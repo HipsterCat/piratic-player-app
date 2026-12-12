@@ -219,7 +219,9 @@ public extension View {
   @ViewBuilder
   func pullToRefresh(_ action: @escaping @Sendable () async -> Void) -> some View {
 #if os(iOS) || os(visionOS)
-    refreshable(action: action)
+    refreshable {
+      await SharedContentRequests.$refreshing.withValue(true) { await action() }
+    }
 #else
     self
 #endif

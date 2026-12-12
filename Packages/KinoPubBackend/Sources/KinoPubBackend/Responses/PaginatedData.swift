@@ -25,3 +25,5 @@ public struct PaginatedData<T: Codable>: Codable {
   }
 
 }
+
+extension PaginatedData: Sendable where T: Sendable {}

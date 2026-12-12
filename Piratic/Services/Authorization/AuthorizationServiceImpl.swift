@@ -129,7 +129,7 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
     if userInitiated {
       clearPersonalSessionData()
     } else {
-      TitleDetailRequests.shared.clearSession()
+      SharedContentRequests.shared.clearSession()
     }
     // Do NOT clear ResponseCache — we only cache immutable reference lists
     // (genres/countries). Those never change per account on kino.pub.

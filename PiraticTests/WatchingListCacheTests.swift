@@ -23,6 +23,20 @@ final class WatchingListCacheTests: XCTestCase {
     try await super.tearDown()
   }
 
+  func testAutomaticCheckSharesRecentBadgeReadButRespectsExpiryAndForce() async throws {
+    let box = WatchingFetchBox()
+    let service = box.service()
+    let cache = WatchingListCache.shared
+    let list = WatchingListCache.List.serials(subscribed: true)
+    _ = try await cache.items(list, using: service)
+    _ = try await cache.automaticCheck(list, using: service)
+    XCTAssertEqual(box.serialFetchesSubscribed, 1)
+    _ = try await cache.automaticCheck(list, using: service, now: Date().addingTimeInterval(16))
+    XCTAssertEqual(box.serialFetchesSubscribed, 2)
+    _ = try await cache.items(list, using: service, force: true)
+    XCTAssertEqual(box.serialFetchesSubscribed, 3)
+  }
+
   func testCacheHitSkipsSecondNetworkCall() async throws {
     let box = WatchingFetchBox()
     let service = box.service()
@@ -396,7 +410,7 @@ private actor DetailSession: URLSessionProtocol {
   func data(for request: URLRequest) async throws -> (Data, URLResponse) {
     let url = try XCTUnwrap(request.url)
     let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-    guard url.path.hasPrefix("/v1/items/") else { return (Data("{}".utf8), response) }
+    guard request.httpMethod == "GET" else { return (Data("{}".utf8), response) }
     paths.append(url.lastPathComponent + (url.query.map { "?" + $0 } ?? ""))
     if failNext {
       failNext = false
@@ -408,6 +422,15 @@ private actor DetailSession: URLSessionProtocol {
     } else {
       try await Task.sleep(for: .milliseconds(20))
     }
+    switch url.path {
+    case "/v1/items", "/v1/items/search", "/v1/items/hot":
+      return (try JSONEncoder().encode(PaginatedData<MediaItem>.mock(data: [])), response)
+    case "/v1/bookmarks", "/v1/bookmarks/7", "/v1/items/similar", "/v1/collections", "/v1/collections/view":
+      return (Data(#"{"items":[]}"#.utf8), response)
+    case "/v1/history":
+      return (Data(#"{"history":[]}"#.utf8), response)
+    default: break
+    }
     let item = MediaItem.mock(id: try XCTUnwrap(Int(url.lastPathComponent)))
     return (try JSONEncoder().encode(SingleItemData.mock(data: item)), response)
   }
@@ -415,6 +438,60 @@ private actor DetailSession: URLSessionProtocol {
 
 @MainActor
 final class TitleDetailRequestTests: XCTestCase {
+  func testCatalogueSharesExactReadsAndRefreshBypassesCompletedResults() async throws {
+    let session = DetailSession()
+    let service = VideoContentServiceImpl(apiClient: APIClient(baseUrl: "https://example.invalid", session: session))
+    let filter = LibraryFilter(contentType: .movie)
+    async let a = service.fetchItems(filter: filter, page: 1, perPage: 12)
+    async let b = service.fetchItems(filter: filter, page: 1, perPage: 12)
+    _ = try await (a, b)
+    _ = try await service.fetchItems(filter: filter, page: 1, perPage: 12)
+    _ = try await service.fetchItems(filter: filter, page: 2, perPage: 12)
+    _ = try await service.fetchItems(filter: filter, page: 1, perPage: 24)
+    var narrowed = filter
+    narrowed.yearFrom = 2024
+    narrowed.yearTo = 2026
+    _ = try await service.fetchItems(filter: narrowed, page: 1, perPage: 12)
+    _ = try await SharedContentRequests.$refreshing.withValue(true) {
+      try await service.fetchItems(filter: filter, page: 1, perPage: 12)
+    }
+    let paths = await session.paths
+    XCTAssertEqual(paths.count, 5)
+    XCTAssertEqual(Set(paths).count, 4)
+  }
+
+  func testCollectionPagesAndContentsShareOnlyMatchingIDs() async throws {
+    let session = DetailSession()
+    let service = CollectionsServiceImpl(apiClient: APIClient(baseUrl: "https://example.invalid", session: session))
+    for _ in 0..<2 {
+      _ = try await service.fetchCollections(page: 1, sort: nil, perpage: 12)
+      _ = try await service.fetchCollection(id: 1)
+      _ = try await service.fetchCollection(id: 2)
+    }
+    let paths = await session.paths
+    XCTAssertEqual(paths.count, 3)
+  }
+
+  func testPersonalAndSearchReadsShareUntilChanged() async throws {
+    let session = DetailSession()
+    let service = VideoContentServiceImpl(apiClient: APIClient(baseUrl: "https://example.invalid", session: session))
+    for _ in 0..<2 {
+      _ = try await service.fetchBookmarks()
+      _ = try await service.fetchBookmarkItems(id: "7", page: nil, perPage: nil)
+      _ = try await service.fetchHistory(page: nil)
+      _ = try await service.fetchSimilar(for: "42")
+      _ = try await service.search(query: "a+b", filter: nil, sort: nil, field: .title, page: nil, perPage: nil)
+      _ = try await service.search(query: "a+b", filter: nil, sort: nil, field: .cast, page: nil, perPage: nil)
+    }
+    let before = await session.paths
+    XCTAssertEqual(before.count, 6)
+    try await service.toggleBookmark(itemId: 42, folderId: 7)
+    _ = try await service.fetchBookmarks()
+    _ = try await service.fetchBookmarkItems(id: "7", page: nil, perPage: nil)
+    let after = await session.paths
+    XCTAssertEqual(after.count, 8)
+  }
+
   func testAllReadersShareOnlyMatchingQueries() async throws {
     let session = DetailSession()
     let client = APIClient(baseUrl: "https://example.invalid", session: session)

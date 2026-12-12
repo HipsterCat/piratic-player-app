@@ -4,7 +4,7 @@ import Foundation
 /// with `field`). It takes the catalog's filters and sort too: `type`, `genre`,
 /// `country`, `year`, `sort` all apply to the matches (verified live 2026-09-25 — see
 /// docs/providers/kinopub/video.md). No `sort` is the server's relevance order.
-public struct SearchItemsRequest: Endpoint {
+public struct SearchItemsRequest: Endpoint, Sendable {
 
   /// `field=` — search one credit field instead of all three.
   public enum Field: String, Sendable {

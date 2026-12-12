@@ -5,7 +5,7 @@
 import Foundation
 
 /// Collection detail + items — `GET /v1/collections/view?id=`.
-public struct CollectionViewRequest: Endpoint {
+public struct CollectionViewRequest: Endpoint, Sendable {
 
   private var id: Int
 

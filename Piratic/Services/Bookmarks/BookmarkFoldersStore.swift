@@ -120,6 +120,7 @@ final class BookmarkFoldersStore: ObservableObject {
 
   /// Mark the list stale after a mutation, without blanking the menus in the meantime.
   func invalidate() {
+    SharedContentRequests.shared.invalidateBookmarks()
     needsRefresh = true
     generation &+= 1
   }

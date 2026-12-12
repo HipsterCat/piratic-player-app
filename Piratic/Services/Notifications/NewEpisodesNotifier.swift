@@ -476,8 +476,8 @@ enum NewEpisodesBackgroundRefresh {
     if let last = defaults.object(forKey: lastRunKey) as? Date,
        Date().timeIntervalSince(last) < minimumInterval - 30 * 60 { return }
     defaults.set(Date(), forKey: lastRunKey)
-    _ = try? await WatchingListCache.shared.serials(
-      subscribedOnly: true, using: AppContext.shared.contentService, force: true)
+    _ = try? await WatchingListCache.shared.automaticCheck(
+      .serials(subscribed: true), using: AppContext.shared.contentService)
     await NewEpisodesNotifier.shared.finishAnnouncing()
   }
 

@@ -61,7 +61,7 @@ final class WatchingListCache {
   @ObservationIgnored private var fetching: Set<List> = []
   /// Bumped on `invalidate` so a fetch that started before the clear cannot write back.
   @ObservationIgnored private var generation = 0
-  let titleDetails = TitleDetailRequests()
+  let contentRequests = SharedContentRequests()
 
   /// Fresh cached items, or `nil` when missing / past TTL.
   func cached(_ list: List, now: Date = Date()) -> [WatchingItem]? {
@@ -101,6 +101,16 @@ final class WatchingListCache {
                using service: VideoContentService,
                force: Bool = false) async throws -> [WatchingItem] {
     try await items(.serials(subscribed: subscribedOnly), using: service, force: force)
+  }
+
+  /// Foreground and notification checks can follow a sidebar fetch by milliseconds.
+  /// A manual refresh or a mutation still uses the unconditional force path.
+  func automaticCheck(_ list: List, using service: VideoContentService,
+                      now: Date = Date()) async throws -> [WatchingItem] {
+    if let entry = entries[list], now.timeIntervalSince(entry.fetchedAt) < SharedContentRequests.lifetime {
+      return entry.items
+    }
+    return try await items(list, using: service, force: true)
   }
 
   func items(_ list: List,
@@ -152,7 +162,7 @@ final class WatchingListCache {
   /// (e.g. Home warming the shared cache before a unit test clears it).
   func invalidate() {
     generation += 1
-    titleDetails.invalidate()
+    contentRequests.invalidate()
     entries.removeAll()
     fetching.removeAll()
     let pending = waiters
@@ -180,7 +190,7 @@ final class WatchingListCache {
 
   /// Account switch: drop the lists and the badge's number with them.
   func clear() {
-    titleDetails.clearSession()
+    contentRequests.clearSession()
     invalidate()
     followedEpisodeTotal = nil
     lastFollowed = nil

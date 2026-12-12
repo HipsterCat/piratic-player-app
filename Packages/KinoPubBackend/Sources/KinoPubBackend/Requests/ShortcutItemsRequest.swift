@@ -1,15 +1,15 @@
 import Foundation
 
-public struct ShortcutItemsRequest: Endpoint {
+public struct ShortcutItemsRequest: Endpoint, Sendable {
 
   private var shortcut: MediaShortcut
-  private var typeParameters: [String: Any]
+  private let filter: LibraryFilter
   private var page: Int?
   private var perPage: Int?
 
   public init(shortcut: MediaShortcut, contentType: MediaType, page: Int? = nil, perPage: Int? = nil) {
     self.shortcut = shortcut
-    self.typeParameters = ["type": contentType.rawValue]
+    self.filter = LibraryFilter(contentType: contentType)
     self.page = page
     self.perPage = perPage
   }
@@ -20,7 +20,7 @@ public struct ShortcutItemsRequest: Endpoint {
   /// a shortcut has its own order.
   public init(shortcut: MediaShortcut, filter: LibraryFilter, page: Int? = nil, perPage: Int? = nil) {
     self.shortcut = shortcut
-    self.typeParameters = filter.serverParameters
+    self.filter = filter
     self.page = page
     self.perPage = perPage
   }
@@ -34,7 +34,7 @@ public struct ShortcutItemsRequest: Endpoint {
   }
 
   public var parameters: [String: Any]? {
-    var params = typeParameters
+    var params = filter.serverParameters
 
     if let page = page {
       params["page"] = "\(page)"
