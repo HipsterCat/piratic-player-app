@@ -12,9 +12,8 @@
 //  - A write is queued inside the same lock that changes memory, so the disk sees
 //    writes in the order memory did. Queued after `unlock()`, two writers could swap
 //    places: progress rolled back after a relaunch, or a cleared title came back.
-//  - A payload is encoded where the item is handed in (`cacheItem`, on the main
-//    actor), never from the player's tick: encoding one every ten seconds of playback
-//    would be work for nothing.
+//  - The background writer encodes a cached title once when progress first needs it.
+//    Later ticks reuse the persisted snapshot until cacheItem replaces the title.
 //
 
 import Foundation
@@ -61,7 +60,7 @@ final class LocalWatchProgressStore: Sendable {
 
   private enum Write: Sendable {
     case record(WatchRecordValue)
-    case snapshot(itemID: Int, payload: Data)
+    indirect case snapshot(MediaItem)
     case deleteAll(itemID: Int)
     case flush(CheckedContinuation<Void, Never>)
   }
@@ -71,13 +70,8 @@ final class LocalWatchProgressStore: Sendable {
     /// that have a resume point (so episode playback, whose `PlayableItem` is an `Episode`,
     /// can still resolve the parent series artwork after a relaunch).
     var snapshots: [Int: MediaItem] = [:]
-    /// Each snapshot's JSON, encoded in `cacheItem` (or read back from disk).
-    var payloads: [Int: Data] = [:]
-    /// Titles whose current payload is already on disk — the player writes every ~10s,
-    /// and rewriting the same payload on each tick would be pure waste.
+    /// The current snapshot is on disk or queued ahead of the next progress tick.
     var persistedSnapshotIDs: Set<Int> = []
-    /// Bumped by each `cacheItem`, so an older encode finishing late cannot win.
-    var payloadGeneration: [Int: Int] = [:]
     /// One per episode (series) or per title (film), keyed by `WatchRecord.key`.
     var records: [String: WatchRecordValue] = [:]
     /// Titles already logged as played without a payload, so the player's ~10s ticks
@@ -112,8 +106,10 @@ final class LocalWatchProgressStore: Sendable {
         switch write {
         case .record(let value):
           await writer.upsert(value)
-        case .snapshot(let itemID, let payload):
-          await writer.upsertSnapshot(itemID: itemID, payload: payload)
+        case .snapshot(let item):
+          if let payload = try? JSONEncoder().encode(item) {
+            await writer.upsertSnapshot(itemID: item.id, payload: payload)
+          }
         case .deleteAll(let itemID):
           await writer.deleteAll(itemID: itemID)
         case .flush(let continuation):
@@ -126,24 +122,13 @@ final class LocalWatchProgressStore: Sendable {
   /// Remember the artwork/title for an item the user is browsing. In memory only; the
   /// payload reaches disk with the title's first resume point.
   ///
-  /// The snapshot is in place at once; its JSON (a whole series with seasons, episodes and
-  /// files) is encoded off the main thread — the title page caches its item on opening and
-  /// again when the details land. A payload a later call already replaced is dropped.
+  /// Encode on the serial background writer when playback first needs this snapshot.
+  /// A short play can otherwise finish before a detached encoder publishes its result,
+  /// leaving a progress record without a title on the next launch.
   func cacheItem(_ item: MediaItem) {
-    let generation = state.withLock { state -> Int in
+    state.withLock { state in
       state.snapshots[item.id] = item
-      state.payloadGeneration[item.id, default: 0] += 1
-      return state.payloadGeneration[item.id, default: 0]
-    }
-    Task.detached(priority: .utility) { [self] in
-      guard let payload = try? JSONEncoder().encode(item) else { return }
-      state.withLock { state in
-        guard state.payloadGeneration[item.id] == generation,
-              state.payloads[item.id] != payload else { return }
-        state.payloads[item.id] = payload
-        // A newer payload than the one on disk goes out with the next write.
-        state.persistedSnapshotIDs.remove(item.id)
-      }
+      state.persistedSnapshotIDs.remove(item.id)
     }
   }
 
@@ -346,11 +331,11 @@ final class LocalWatchProgressStore: Sendable {
                                    updatedAt: Date())
       state.records[value.key] = value
       writes.yield(.record(value))
-      guard state.snapshots[mediaId] != nil else {
+      guard let item = state.snapshots[mediaId] else {
         return (false, state.loggedWithoutSnapshot.insert(mediaId).inserted)
       }
-      if let payload = state.payloads[mediaId], state.persistedSnapshotIDs.insert(mediaId).inserted {
-        writes.yield(.snapshot(itemID: mediaId, payload: payload))
+      if state.persistedSnapshotIDs.insert(mediaId).inserted {
+        writes.yield(.snapshot(item))
       }
       return (true, false)
     }
@@ -376,7 +361,6 @@ final class LocalWatchProgressStore: Sendable {
         do {
           let item = try decoder.decode(MediaItem.self, from: snapshot.payload)
           state.snapshots[snapshot.itemID] = item
-          state.payloads[snapshot.itemID] = snapshot.payload
           state.persistedSnapshotIDs.insert(snapshot.itemID)
         } catch {
           undecodable.append(snapshot.itemID)
@@ -423,12 +407,8 @@ final class LocalWatchProgressStore: Sendable {
       state.records[value.key] = value
       state.snapshots[entry.id] = entry.item
       writes.yield(.record(value))
-      // Still in `init`: nothing else holds these items yet.
-      if let payload = try? JSONEncoder().encode(entry.item) {
-        state.payloads[entry.id] = payload
-        state.persistedSnapshotIDs.insert(entry.id)
-        writes.yield(.snapshot(itemID: entry.id, payload: payload))
-      }
+      state.persistedSnapshotIDs.insert(entry.id)
+      writes.yield(.snapshot(entry.item))
     }
     Logger.app.info("LocalWatchProgressStore: imported \(legacy.count) legacy resume points")
   }
