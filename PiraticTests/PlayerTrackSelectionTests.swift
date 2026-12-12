@@ -653,3 +653,35 @@ final class HLSChaptersTests: XCTestCase {
     XCTAssertNil(list[1]["images"])
   }
 }
+
+@MainActor
+final class ExternalVideoFallbackTests: XCTestCase {
+  func testFailedStartupResolvesNextVideoOnlyOnce() async throws {
+    // Missing files exercise AVPlayer's failure callback without a network dependency.
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let next = ExternalVideo(titleID: 1, titleName: "Film", name: nil,
+                             streamURL: directory.appendingPathComponent("next.mp4"),
+                             userAgent: nil, sourceKey: "lampac-next", isHLS: false)
+    var requests = 0
+    let first = ExternalVideo(titleID: 1, titleName: "Film", name: nil,
+                              streamURL: directory.appendingPathComponent("first.mp4"),
+                              userAgent: nil, sourceKey: "lampac-first", isHLS: false,
+                              fallback: .init {
+                                requests += 1
+                                return next
+                              })
+    let manager = PlayerManager(playItem: first, watchMode: .trailer,
+                                downloadedFilesDatabase: DownloadedFilesDatabase<DownloadMeta>(fileSaver: FileSaver()),
+                                actionsService: UserActionsServiceMock(), contentService: VideoContentServiceMock())
+    defer { manager.tearDownForReplacement() }
+    XCTAssertEqual(requests, 0)
+    await manager.preparePlayback()
+    for _ in 0..<100 {
+      if case .failed = manager.playbackState { break }
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    XCTAssertEqual(requests, 1)
+    XCTAssertEqual(manager.playItem as? ExternalVideo, next)
+    guard case .failed = manager.playbackState else { return XCTFail("Exhausted sources must end startup") }
+  }
+}

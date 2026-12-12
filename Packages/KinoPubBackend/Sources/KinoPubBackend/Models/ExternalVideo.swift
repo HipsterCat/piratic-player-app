@@ -34,9 +34,21 @@ public struct ExternalVideo: PlayableItem, Sendable {
   /// player's Share hands out. Nil shares the title's page instead.
   public let pageURL: URL?
 
+  /// Resolve a different source only if the player cannot start this one.
+  public final class Fallback: Hashable, Sendable {
+    public let resolve: @MainActor @Sendable () async -> ExternalVideo?
+    public init(_ resolve: @escaping @MainActor @Sendable () async -> ExternalVideo?) {
+      self.resolve = resolve
+    }
+    public static func == (lhs: Fallback, rhs: Fallback) -> Bool { lhs === rhs }
+    public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+  }
+  public let fallback: Fallback?
+
   public init(titleID: Int, titleName: String, name: String?, streamURL: URL,
               userAgent: String?, sourceKey: String, isHLS: Bool = true,
-              resumeAt: TimeInterval? = nil, progressKey: String? = nil, pageURL: URL? = nil) {
+              resumeAt: TimeInterval? = nil, progressKey: String? = nil, pageURL: URL? = nil,
+              fallback: Fallback? = nil) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
@@ -47,6 +59,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.resumeAt = resumeAt
     self.progressKey = progressKey
     self.pageURL = pageURL
+    self.fallback = fallback
   }
 
   public var id: Int { titleID }

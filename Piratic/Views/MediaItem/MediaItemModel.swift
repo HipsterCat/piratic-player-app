@@ -1199,7 +1199,7 @@ class MediaItemModel: ObservableObject {
   /// The film a «Где смотреть» card found through Lampac, in our player.
   func lampacPlay(offer: LampacOffer) async -> ExternalVideo? {
     guard let server = LampacAccount.storedServer,
-          let url = await lampacPlayable(offer.file, server: server) else { return nil }
+          let url = await Self.lampacPlayable(offer.file, server: server) else { return nil }
     let path = url.path.lowercased()
     return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: offer.balancer.name,
                          streamURL: url, userAgent: nil,
@@ -1223,10 +1223,10 @@ class MediaItemModel: ObservableObject {
 
   /// Played elsewhere or not by AVPlayer: torrents.
   private static let lampacSkipped: Set<String> = ["pidtor"]
-  /// The ones that gave streams on Sasha's server (2026-12-11) first, in that order; the rest
-  /// as Lampac lists them.
-  private static let lampacPreferred = ["phantom", "collaps", "filmix", "aniliberty", "anidub", "veoveo", "hdvb",
-                                        "vibix", "cdnvideohub", "lift", "kodik", "rutubemovie", "vkmovie"]
+  /// Prefer sources that reached playback in AVPlayer. A valid master alone is
+  /// insufficient (Phantom: incompatible asset, Collaps: empty variant playlists).
+  private static let lampacPreferred = ["veoveo", "filmix", "aniliberty", "anidub", "phantom", "collaps",
+                                        "hdvb", "vibix", "cdnvideohub", "lift", "kodik", "rutubemovie", "vkmovie"]
   static func lampacOrdered(_ balancers: [LampacBalancer]) -> [LampacBalancer] {
     func rank(_ balancer: LampacBalancer) -> Int { lampacPreferred.firstIndex(of: balancer.id) ?? lampacPreferred.count }
     return balancers.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
@@ -1239,35 +1239,47 @@ class MediaItemModel: ObservableObject {
   func lampacPlay(balancer: LampacBalancer? = nil, season: Int? = nil, episode: Int? = nil) async -> ExternalVideo? {
     guard let server = LampacAccount.storedServer else { return nil }
     let candidates = balancer.map { [$0] } ?? Array(lampacBalancers.prefix(4))
-    for candidate in candidates {
-      guard let found = await lampacStream(candidate, server: server, season: season, episode: episode) else { continue }
+    return await Self.lampacVideo(candidates[...], server: server, id: mediaItem.id, title: mediaItem.displayTitle,
+                                  year: identity?.year ?? 0, season: season, episode: episode)
+  }
+
+  static func lampacVideo(_ candidates: ArraySlice<LampacBalancer>, server: LampacServer, id: Int,
+                          title: String, year: Int, season: Int?, episode: Int?) async -> ExternalVideo? {
+    for index in candidates.indices {
+      guard !Task.isCancelled else { return nil }
+      let candidate = candidates[index]
+      guard let found = await lampacStream(candidate, server: server, year: year, season: season, episode: episode),
+            !Task.isCancelled else { continue }
+      let remaining = candidates[(index + 1)...]
+      let fallback = remaining.isEmpty ? nil : ExternalVideo.Fallback {
+        await lampacVideo(remaining, server: server, id: id, title: title, year: year, season: season, episode: episode)
+      }
       if let voice = found.voice { UserDefaults.standard.set(voice, forKey: Self.lampacVoiceKey) }
       var name = "\(candidate.name)"
       if let voice = found.voice { name += " · \(voice)" }
       if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + name }
       let path = found.url.path.lowercased()
-      return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
+      return ExternalVideo(titleID: id, titleName: title, name: name,
                            streamURL: found.url, userAgent: nil,
-                           sourceKey: "lampac-\(candidate.id)-\(mediaItem.id)-\(season ?? 0)-\(episode ?? 0)",
-                           isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), pageURL: nil)
+                           sourceKey: "lampac-\(candidate.id)-\(id)-\(season ?? 0)-\(episode ?? 0)",
+                           isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), fallback: fallback)
     }
     return nil
   }
 
   /// Walks one source's pages to a stream: the closest match when it isn't sure, the season,
   /// the remembered voice when offered, then the film's or the episode's file.
-  private func lampacStream(_ balancer: LampacBalancer, server: LampacServer,
-                            season: Int?, episode: Int?) async -> (url: URL, voice: String?)? {
+  private static func lampacStream(_ balancer: LampacBalancer, server: LampacServer, year: Int,
+                                   season: Int?, episode: Int?) async -> (url: URL, voice: String?)? {
     let wantedVoice = UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
     var url = balancer.url
     var switchedVoice = false
     for _ in 0..<5 {
-      guard let page = try? await LampacClient.page(url, server: server) else { return nil }
+      guard !Task.isCancelled, let page = try? await LampacClient.page(url, server: server) else { return nil }
       switch page {
       case .empty:
         return nil
       case let .similar(matches):
-        let year = identity?.year ?? 0
         guard let match = matches.first(where: { $0.number == year }) ?? (matches.count == 1 ? matches.first : nil)
         else { return nil }
         url = match.url
@@ -1300,7 +1312,7 @@ class MediaItemModel: ObservableObject {
 
   /// A file's stream URL: its own (`play`), the one a `call` row names, or what the call
   /// answers. DASH manifests are left out: AVPlayer plays HLS and files only.
-  private func lampacPlayable(_ file: LampacFile, server: LampacServer) async -> URL? {
+  private static func lampacPlayable(_ file: LampacFile, server: LampacServer) async -> URL? {
     func usable(_ url: URL) -> Bool { !url.path.lowercased().hasSuffix(".mpd") }
     switch file.method {
     case .link:

@@ -184,6 +184,7 @@ class PlayerManager: ObservableObject {
   /// A setlist song's start (`PlaybackSession.start(itemID:at:)`): the stream opens here, and
   /// no resume point, local or the server's, moves it.
   private var startsAt: TimeInterval?
+  private var resolvingFallback: Task<Void, Never>?
   /// Arms when a stream starts preparing. AVFoundation reports a stalled master or
   /// variant fetch as *nothing* — no failure, no log line — so without a timeout a hung
   /// load is an infinite spinner with no way out and no answer for the viewer.
@@ -589,7 +590,8 @@ class PlayerManager: ObservableObject {
     // short timeout is reaching for the network — a package that is not complete, or
     // whose links belong to another account — and the viewer hears why at once rather
     // than after the full wait.
-    armPrepareWatchdog(hasBackup: sourceIndex + 1 < chainCount || source.isFileURL,
+    let hasAlternative = (playItem as? ExternalVideo)?.fallback != nil
+    armPrepareWatchdog(hasBackup: hasAlternative || sourceIndex + 1 < chainCount || source.isFileURL,
                        progressive: !source.isFileURL && source.pathExtension.lowercased() == "mp4")
     if source.isFileURL {
       let offline = AVURLAsset(url: source).assetCache.map { $0.isPlayableOffline ? "yes" : "no" } ?? "-"
@@ -788,8 +790,10 @@ class PlayerManager: ObservableObject {
   private func externalVideoAsset(_ video: ExternalVideo, source: URL) -> AVURLAsset {
     var options: [String: Any] = [:]
     if let userAgent = video.userAgent { options[AVURLAssetHTTPUserAgentKey] = userAgent }
-    // A progressive file (soap4.me's MP4) has no master to filter.
-    guard video.isHLS, !bypassesMasterRewrite, let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
+    // Lampac can hand out a media playlist directly. Leave its relative segments
+    // and redirects to AVPlayer, outside the YouTube codec filter.
+    guard video.isHLS, !video.sourceKey.hasPrefix("lampac-"), !bypassesMasterRewrite,
+          let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
       return AVURLAsset(url: source, options: options)
     }
     let loader = HLSMasterResourceLoader(remote: source, tracks: [], userAgent: video.userAgent) { text, base in
@@ -885,6 +889,7 @@ class PlayerManager: ObservableObject {
     Logger.app.error(
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
     )
+    if tryExternalFallback(message: message) { return }
     if reResolveYouTubeOnce(message: message) { return }
     // The CDN refused the link («У Вас нет разрешения…»): kino.pub signs every link for
     // the IP that asked for it (`id=…;<IPv4 as a number>;<device>;…`, valid a day), so a
@@ -993,6 +998,31 @@ class PlayerManager: ObservableObject {
     center.delete(title)
   }
 
+  /// A provider can return a URL that AVPlayer cannot open. Only switch during
+  /// startup, and detach the failed item before resolving to ignore late callbacks.
+  @MainActor
+  private func tryExternalFallback(message: String) -> Bool {
+    guard playbackState == .preparing, let video = playItem as? ExternalVideo,
+          let fallback = video.fallback else { return false }
+    guard resolvingFallback == nil else { return true }
+    prepareWatchdog?.cancel()
+    player.replaceCurrentItem(with: nil)
+    resolvingFallback = Task { @MainActor [weak self] in
+      let next = await fallback.resolve()
+      guard !Task.isCancelled, let self else { return }
+      self.resolvingFallback = nil
+      guard let next else {
+        self.fail(message)
+        return
+      }
+      self.playItem = next
+      self.sourceChain = nil
+      self.bypassesMasterRewrite = false
+      self.reload()
+    }
+    return true
+  }
+
   /// A YouTube master is signed for the address that resolved it and for a few hours: after
   /// a network change (VPN, hotel Wi-Fi) or from a stale cache entry it fails with 403s,
   /// and reloading the same URL fails again. Once per video: forget the cached stream,
@@ -1060,6 +1090,7 @@ class PlayerManager: ObservableObject {
         guard !Task.isCancelled, self.playbackState == .preparing else { return }
       }
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
+      if self.tryExternalFallback(message: "The stream took too long to respond".localized) { return }
       if self.tryNextSource(reason: "not ready in \(Int(timeout))s") { return }
       if self.fallBackWithoutMasterRewrite(reason: "prepare timed out") { return }
       if self.refreshLinksOnce(reason: "all links timed out") { return }
@@ -1225,6 +1256,8 @@ class PlayerManager: ObservableObject {
   /// Saves the watch mark and tears observers down. Pass `clearItem: true` when leaving
   /// the player for good; `false` when the next item will replace the current one in place.
   private func finalizeCurrentPlayback(clearItem: Bool, keepsLiveSession: Bool = false) {
+    resolvingFallback?.cancel()
+    resolvingFallback = nil
     cardLookup?.cancel()
     cardLookup = nil
     // A Plex / Jellyfin channel holds a tuner on the viewer's server until it is closed.
