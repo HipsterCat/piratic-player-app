@@ -48,10 +48,7 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
     if let status = DebugLaunch.failDetails(for: id) {
       throw APIClientError.httpStatus(status, data: nil)
     }
-    let request = ItemDetailsRequest(id: id, excludeLinks: excludeLinks)
-    let response = try await apiClient.performRequest(with: request,
-                                                      decodingType: SingleItemData<MediaItem>.self)
-    return response
+    return try await TitleDetailRequests.shared.fetch(id: id, excludeLinks: excludeLinks, client: apiClient)
   }
 
   func fetchMediaLinks(mediaId: Int) async throws -> MediaLinks {
@@ -138,6 +135,7 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
   func toggleBookmark(itemId: Int, folderId: Int) async throws {
     let request = ToggleBookmarkRequest(itemId: itemId, folderId: folderId)
     _ = try await apiClient.performRequest(with: request, decodingType: EmptyResponseData.self)
+    await TitleDetailRequests.shared.forget(itemId)
   }
 
   func fetchTVChannels() async throws -> [TVChannel] {
@@ -151,3 +149,76 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
 
 }
 
+/// One short-lived request per API client and exact item query, shared by every caller
+/// of fetchDetails. A link-free series cannot satisfy a request for playable files.
+/// Personal responses live only in memory. Mutations detach the old read so an open
+/// page can finish loading, while an account change also rejects its result.
+@MainActor
+final class TitleDetailRequests {
+  static var shared: TitleDetailRequests { WatchingListCache.shared.titleDetails }
+
+  private struct Key: Hashable {
+    let client: ObjectIdentifier
+    let id: String
+    let excludeLinks: Bool
+  }
+
+  private final class Request {
+    var expires: ContinuousClock.Instant?
+    let client: APIClient // Keep its identity alive for as long as the key is stored.
+    let task: Task<SingleItemData<MediaItem>, Error>
+
+    init(client: APIClient, id: String, excludeLinks: Bool) {
+      self.client = client
+      task = Task {
+        try Task.checkCancellation()
+        return try await client.performRequest(
+          with: ItemDetailsRequest(id: id, excludeLinks: excludeLinks),
+          decodingType: SingleItemData<MediaItem>.self
+        )
+      }
+    }
+  }
+
+  private var requests: [Key: Request] = [:]
+  private var session = 0
+
+  func fetch(id: String, excludeLinks: Bool, client: APIClient) async throws -> SingleItemData<MediaItem> {
+    try Task.checkCancellation()
+    let key = Key(client: ObjectIdentifier(client), id: id, excludeLinks: excludeLinks)
+    let started = session
+    if let expires = requests[key]?.expires, expires <= .now { requests[key] = nil }
+    let existing = requests[key]
+    let request = existing ?? Request(client: client, id: id, excludeLinks: excludeLinks)
+    requests[key] = request
+    let result = await request.task.result
+    guard session == started else { throw CancellationError() }
+    if existing == nil, case .success = result {
+      let deadline = ContinuousClock.now + .seconds(15)
+      request.expires = deadline
+      Task { [weak self, weak request] in
+        try? await Task.sleep(until: deadline, clock: .continuous)
+        if let request, self?.requests[key] === request { self?.requests[key] = nil }
+      }
+    } else if case .failure = result, requests[key] === request {
+      requests[key] = nil
+    }
+    try Task.checkCancellation()
+    return try result.get()
+  }
+
+  func forget(_ id: Int) {
+    let value = String(id)
+    requests = requests.filter { $0.key.id != value }
+  }
+
+  func invalidate() {
+    requests.removeAll()
+  }
+
+  func clearSession() {
+    session += 1
+    for request in requests.values { request.task.cancel() }
+    invalidate()
+  }
+}

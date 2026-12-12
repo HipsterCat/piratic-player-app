@@ -160,7 +160,7 @@ final class MediaLinksResolver {
   /// The file behind `freshFileURL`, with all its links (mp4 and HLS).
   func freshFile(for meta: DownloadMeta, replacing old: URL,
                  using service: VideoContentService) async -> FileInfo? {
-    guard let item = try? await WatchingListCache.shared.backgroundDetails(for: meta.id, using: service) else {
+    guard let item = try? await service.fetchDetails(for: String(meta.id), excludeLinks: true).item else {
       return nil
     }
     let mediaID: Int?

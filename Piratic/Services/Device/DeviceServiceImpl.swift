@@ -41,6 +41,7 @@ final class DeviceServiceImpl: DeviceService, Sendable {
       with: request,
       decodingType: EmptyResponseData.self
     )
+    await TitleDetailRequests.shared.invalidate()
   }
 
   func listDevices() async throws -> [ManagedDevice] {

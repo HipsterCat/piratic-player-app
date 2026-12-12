@@ -25,6 +25,9 @@ The long form of [AGENTS.md › Data and continuity](../../AGENTS.md#data-and-co
   `BookmarkFoldersStore` — the library store does not replace them. **Watching lists**
   (`/v1/watching/movies` + serials×2) share `WatchingListCache` (memory, ~3 min, coalesced;
   cleared on mark/toggle/follow/hide and when playback ends — not on progress ticks).
+  Its `titleDetails` shares identical `fetchDetails` requests across screens for 15 seconds
+  in memory, keyed by client, title and `nolinks`. A successful progress write drops only
+  that title's responses without refreshing the lists. Account changes reject pending reads.
   **All remote images go through `Artwork`** — one decoded memory
   cache keyed by target size, one disk entry per URL, coalescing and prefetch, on every platform.
   Use `CachedRemoteImage`, or `ArtworkImage` when the states need different geometry. `AsyncImage`

@@ -23,34 +23,6 @@ final class WatchingListCacheTests: XCTestCase {
     try await super.tearDown()
   }
 
-  func testHomeAndDownloadsShareLinkFreeDetails() async throws {
-    let box = WatchingFetchBox(delayNanoseconds: 20_000_000)
-    let cache = WatchingListCache()
-    let service = box.service()
-    async let home = cache.backgroundDetails(for: 42, using: service)
-    async let downloads = cache.backgroundDetails(for: 42, using: service)
-    _ = try await (home, downloads)
-    _ = try await cache.backgroundDetails(for: 42, using: service)
-    _ = try await cache.backgroundDetails(for: 43, using: service)
-    XCTAssertEqual(box.detailIDs, ["42", "43"])
-    cache.forgetDetails(for: 42)
-    _ = try await cache.backgroundDetails(for: 42, using: service)
-    cache.clear()
-    _ = try await cache.backgroundDetails(for: 42, using: service)
-    XCTAssertEqual(box.detailIDs, ["42", "43", "42", "42"])
-  }
-
-  func testFailedDetailsCanRetryImmediately() async throws {
-    let box = WatchingFetchBox()
-    let cache = WatchingListCache()
-    box.failDetails = true
-    let failed = try? await cache.backgroundDetails(for: 42, using: box.service())
-    XCTAssertNil(failed)
-    box.failDetails = false
-    _ = try await cache.backgroundDetails(for: 42, using: box.service())
-    XCTAssertEqual(box.detailIDs, ["42", "42"])
-  }
-
   func testCacheHitSkipsSecondNetworkCall() async throws {
     let box = WatchingFetchBox()
     let service = box.service()
@@ -313,8 +285,6 @@ private final class RepaintFlag: Sendable {
 @MainActor
 private final class WatchingFetchBox {
   static let emptyPosters = Posters(small: "", medium: "", big: "")
-  var detailIDs: [String] = []
-  var failDetails = false
   var movieFetches = 0
   var serialFetchesSubscribed = 0
   var serialFetchesUnsubscribed = 0
@@ -355,14 +325,7 @@ private struct DelayingWatchingService: VideoContentService {
     try await base.autocomplete(query: query)
   }
   func fetchDetails(for id: String, excludeLinks: Bool) async throws -> SingleItemData<MediaItem> {
-    XCTAssertTrue(excludeLinks)
-    let delay = try await MainActor.run {
-      box.detailIDs.append(id)
-      if box.failDetails { throw URLError(.timedOut) }
-      return box.delayNanoseconds
-    }
-    try await Task.sleep(nanoseconds: delay)
-    return .mock(data: MediaItem.mock(id: Int(id) ?? 0))
+    try await base.fetchDetails(for: id, excludeLinks: excludeLinks)
   }
   func fetchMediaLinks(mediaId: Int) async throws -> MediaLinks {
     try await base.fetchMediaLinks(mediaId: mediaId)
@@ -415,5 +378,94 @@ private struct DelayingWatchingService: VideoContentService {
   }
   func fetchTVChannels() async throws -> [TVChannel] {
     try await base.fetchTVChannels()
+  }
+}
+
+/// Exercise the actual service and query builder without touching an account.
+private actor DetailSession: URLSessionProtocol {
+  private(set) var paths: [String] = []
+  private var failNext: Bool
+
+  private let resetDuringFirstRead: Bool
+
+  init(failNext: Bool = false, resetDuringFirstRead: Bool = false) {
+    self.failNext = failNext
+    self.resetDuringFirstRead = resetDuringFirstRead
+  }
+
+  func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+    let url = try XCTUnwrap(request.url)
+    let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+    guard url.path.hasPrefix("/v1/items/") else { return (Data("{}".utf8), response) }
+    paths.append(url.lastPathComponent + (url.query.map { "?" + $0 } ?? ""))
+    if failNext {
+      failNext = false
+      throw URLError(.timedOut)
+    }
+    if resetDuringFirstRead, paths.count == 1 {
+      // A successful response already on the wire may arrive after sign-out.
+      await WatchingListCache.shared.clear()
+    } else {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    let item = MediaItem.mock(id: try XCTUnwrap(Int(url.lastPathComponent)))
+    return (try JSONEncoder().encode(SingleItemData.mock(data: item)), response)
+  }
+}
+
+@MainActor
+final class TitleDetailRequestTests: XCTestCase {
+  func testAllReadersShareOnlyMatchingQueries() async throws {
+    let session = DetailSession()
+    let client = APIClient(baseUrl: "https://example.invalid", session: session)
+    let home = VideoContentServiceImpl(apiClient: client)
+    let detail = VideoContentServiceImpl(apiClient: client)
+    async let a = home.fetchDetails(for: "42", excludeLinks: true)
+    async let b = detail.fetchDetails(for: "42", excludeLinks: true)
+    _ = try await (a, b)
+    _ = try await detail.fetchDetails(for: "42", excludeLinks: true)
+    _ = try await detail.fetchDetails(for: "42")
+    _ = try await home.fetchDetails(for: "42")
+    _ = try await home.fetchDetails(for: "43", excludeLinks: true)
+    let paths = await session.paths
+    XCTAssertEqual(paths, ["42?nolinks=1", "42", "43?nolinks=1"])
+  }
+
+  func testMutationAndSessionResetDropPersonalResponses() async throws {
+    let session = DetailSession()
+    let service = VideoContentServiceImpl(apiClient: APIClient(baseUrl: "https://example.invalid", session: session))
+    _ = try await service.fetchDetails(for: "42")
+    _ = try await service.fetchDetails(for: "42", excludeLinks: true)
+    try await service.toggleBookmark(itemId: 42, folderId: 2)
+    _ = try await service.fetchDetails(for: "42")
+    _ = try await service.fetchDetails(for: "42", excludeLinks: true)
+    WatchingListCache.shared.clear()
+    _ = try await service.fetchDetails(for: "42")
+    let paths = await session.paths
+    XCTAssertEqual(paths, ["42", "42?nolinks=1", "42", "42?nolinks=1", "42"])
+  }
+
+  func testLateResponseFromPreviousAccountIsRejected() async throws {
+    let session = DetailSession(resetDuringFirstRead: true)
+    let service = VideoContentServiceImpl(apiClient: APIClient(baseUrl: "https://example.invalid", session: session))
+    do {
+      _ = try await service.fetchDetails(for: "42")
+      XCTFail("A response from the previous session reached the caller")
+    } catch is CancellationError {}
+    _ = try await service.fetchDetails(for: "42")
+    let paths = await session.paths
+    XCTAssertEqual(paths, ["42", "42"])
+  }
+
+  func testFailuresRetryAndClientsStaySeparate() async throws {
+    let session = DetailSession(failNext: true)
+    let first = VideoContentServiceImpl(apiClient: APIClient(baseUrl: "https://example.invalid", session: session))
+    let second = VideoContentServiceImpl(apiClient: APIClient(baseUrl: "https://example.invalid", session: session))
+    let failed = try? await first.fetchDetails(for: "42")
+    XCTAssertNil(failed)
+    _ = try await first.fetchDetails(for: "42")
+    _ = try await second.fetchDetails(for: "42")
+    let paths = await session.paths
+    XCTAssertEqual(paths, ["42", "42", "42"])
   }
 }

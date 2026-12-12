@@ -12,6 +12,7 @@ final class UserActionsServiceImpl: UserActionsService, Sendable {
   func markWatch(id: Int, time: Int, video: Int?, season: Int?) async throws {
     let request = MarkTimeRequest(id: id, time: time, video: video, season: season)
     _ = try await apiClient.performRequest(with: request, decodingType: EmptyResponseData.self)
+    await TitleDetailRequests.shared.forget(id)
   }
 
   func fetchWatchMark(id: Int, video: Int?, season: Int?) async throws -> WatchData {
@@ -24,12 +25,14 @@ final class UserActionsServiceImpl: UserActionsService, Sendable {
     let request = ToggleWatchingRequest(id: id, video: video, season: season)
     let response = try await apiClient.performRequest(with: request,
                                                       decodingType: ToggleWatchingResponse.self)
+    await TitleDetailRequests.shared.forget(id)
     return response.watched
   }
 
   func toggleWatchlist(id: Int) async throws {
     let request = ToggleWatchlistRequest(id: id)
     _ = try await apiClient.performRequest(with: request, decodingType: EmptyResponseData.self)
+    await TitleDetailRequests.shared.forget(id)
   }
 
   func createBookmarkFolder(title: String) async throws -> Int {
@@ -47,27 +50,33 @@ final class UserActionsServiceImpl: UserActionsService, Sendable {
   func removeBookmarkFolder(id: Int) async throws {
     let request = RemoveBookmarkFolderRequest(id: id)
     _ = try await apiClient.performRequest(with: request, decodingType: EmptyResponseData.self)
+    await TitleDetailRequests.shared.invalidate()
   }
 
   func clearHistoryForItem(id: Int) async throws {
     let request = ClearHistoryForItemRequest(id: id)
     _ = try await apiClient.performRequest(with: request, decodingType: EmptyResponseData.self)
+    await TitleDetailRequests.shared.forget(id)
   }
 
   func clearHistoryForMedia(id: Int) async throws {
     let request = ClearHistoryForMediaRequest(id: id)
     _ = try await apiClient.performRequest(with: request, decodingType: EmptyResponseData.self)
+    await TitleDetailRequests.shared.invalidate()
   }
 
   func clearHistoryForSeason(id: Int) async throws {
     let request = ClearHistoryForSeasonRequest(id: id)
     _ = try await apiClient.performRequest(with: request, decodingType: EmptyResponseData.self)
+    await TitleDetailRequests.shared.invalidate()
   }
 
   @discardableResult
   func vote(id: Int, like: Int) async throws -> VoteData {
     let request = VoteRequest(id: id, like: like)
-    return try await apiClient.performRequest(with: request, decodingType: VoteData.self)
+    let response = try await apiClient.performRequest(with: request, decodingType: VoteData.self)
+    await TitleDetailRequests.shared.forget(id)
+    return response
   }
 
 }

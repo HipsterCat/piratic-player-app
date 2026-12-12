@@ -959,6 +959,7 @@ class PlayerManager: ObservableObject {
   private static func onlinePlayable(for meta: DownloadMeta,
                                      using service: VideoContentService) async -> (any PlayableItem)? {
     do {
+      TitleDetailRequests.shared.forget(meta.id)
       var item = try await service.fetchDetails(for: "\(meta.id)", excludeLinks: false).item
       item.stampSeasons()
       if let seasonNumber = meta.metadata.season, let number = meta.metadata.video {

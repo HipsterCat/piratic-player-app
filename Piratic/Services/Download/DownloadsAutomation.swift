@@ -118,7 +118,7 @@ enum AutoContinueDownloads {
   private static func download(mediaId: Int, from season: Int, episode: Int) async {
     let center = AppContext.shared.downloadsCenter
     let service = AppContext.shared.contentService
-    guard var item = try? await WatchingListCache.shared.backgroundDetails(for: mediaId, using: service) else { return }
+    guard var item = try? await service.fetchDetails(for: "\(mediaId)", excludeLinks: true).item else { return }
     item.stampSeasons()
     let ordered = (item.seasons ?? []).flatMap { block in block.episodes.map { (block, $0) } }
     guard let offered = ordered.firstIndex(where: { $0.0.number == season && $0.1.number == episode }) else { return }
