@@ -23,6 +23,34 @@ final class WatchingListCacheTests: XCTestCase {
     try await super.tearDown()
   }
 
+  func testHomeAndDownloadsShareLinkFreeDetails() async throws {
+    let box = WatchingFetchBox(delayNanoseconds: 20_000_000)
+    let cache = WatchingListCache()
+    let service = box.service()
+    async let home = cache.backgroundDetails(for: 42, using: service)
+    async let downloads = cache.backgroundDetails(for: 42, using: service)
+    _ = try await (home, downloads)
+    _ = try await cache.backgroundDetails(for: 42, using: service)
+    _ = try await cache.backgroundDetails(for: 43, using: service)
+    XCTAssertEqual(box.detailIDs, ["42", "43"])
+    cache.forgetDetails(for: 42)
+    _ = try await cache.backgroundDetails(for: 42, using: service)
+    cache.clear()
+    _ = try await cache.backgroundDetails(for: 42, using: service)
+    XCTAssertEqual(box.detailIDs, ["42", "43", "42", "42"])
+  }
+
+  func testFailedDetailsCanRetryImmediately() async throws {
+    let box = WatchingFetchBox()
+    let cache = WatchingListCache()
+    box.failDetails = true
+    let failed = try? await cache.backgroundDetails(for: 42, using: box.service())
+    XCTAssertNil(failed)
+    box.failDetails = false
+    _ = try await cache.backgroundDetails(for: 42, using: box.service())
+    XCTAssertEqual(box.detailIDs, ["42", "42"])
+  }
+
   func testCacheHitSkipsSecondNetworkCall() async throws {
     let box = WatchingFetchBox()
     let service = box.service()
@@ -285,6 +313,8 @@ private final class RepaintFlag: Sendable {
 @MainActor
 private final class WatchingFetchBox {
   static let emptyPosters = Posters(small: "", medium: "", big: "")
+  var detailIDs: [String] = []
+  var failDetails = false
   var movieFetches = 0
   var serialFetchesSubscribed = 0
   var serialFetchesUnsubscribed = 0
@@ -325,7 +355,14 @@ private struct DelayingWatchingService: VideoContentService {
     try await base.autocomplete(query: query)
   }
   func fetchDetails(for id: String, excludeLinks: Bool) async throws -> SingleItemData<MediaItem> {
-    try await base.fetchDetails(for: id, excludeLinks: excludeLinks)
+    XCTAssertTrue(excludeLinks)
+    let delay = try await MainActor.run {
+      box.detailIDs.append(id)
+      if box.failDetails { throw URLError(.timedOut) }
+      return box.delayNanoseconds
+    }
+    try await Task.sleep(nanoseconds: delay)
+    return .mock(data: MediaItem.mock(id: Int(id) ?? 0))
   }
   func fetchMediaLinks(mediaId: Int) async throws -> MediaLinks {
     try await base.fetchMediaLinks(mediaId: mediaId)

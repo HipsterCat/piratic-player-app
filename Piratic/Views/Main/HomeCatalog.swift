@@ -697,7 +697,7 @@ class HomeCatalog: ObservableObject {
     let items = await withTaskGroup(of: (Int, MediaItem?).self) { group in
       for (index, id) in wanted.enumerated() {
         group.addTask { [itemsService] in
-          (index, try? await itemsService.fetchDetails(for: String(id), excludeLinks: true).item)
+          (index, try? await WatchingListCache.shared.backgroundDetails(for: id, using: itemsService))
         }
       }
       var out: [Int: MediaItem] = [:]
@@ -1942,6 +1942,7 @@ class HomeCatalog: ObservableObject {
   /// «Пираты XXI века» in «Продолжить» left it there (Sasha, 2026-11-30).
   static func forgetTitleDetails(_ itemID: Int) {
     detailCache[itemID] = nil
+    WatchingListCache.shared.forgetDetails(for: itemID)
   }
 
   /// The series behind the cards, because **only the title itself knows where its
@@ -2006,10 +2007,12 @@ class HomeCatalog: ObservableObject {
   }
 
   nonisolated private static func fetchTitleDetail(id: Int, using itemsService: VideoContentService) async -> (Int, MediaItem?) {
-    var item = try? await itemsService.fetchDetails(
-      for: "\(id)",
-      excludeLinks: FeatureFlags.seriesDetailsWithoutLinks
-    ).item
+    var item: MediaItem?
+    if FeatureFlags.seriesDetailsWithoutLinks {
+      item = try? await WatchingListCache.shared.backgroundDetails(for: id, using: itemsService)
+    } else {
+      item = try? await itemsService.fetchDetails(for: String(id), excludeLinks: false).item
+    }
     // Every `/v1/watching*` call keys on the item id, and an episode only carries
     // it once its season has been stamped — see `Episode.metadata`.
     item?.stampSeasons()

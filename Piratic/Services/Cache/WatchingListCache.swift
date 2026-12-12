@@ -62,6 +62,45 @@ final class WatchingListCache {
   /// Bumped on `invalidate` so a fetch that started before the clear cannot write back.
   @ObservationIgnored private var generation = 0
 
+  /// Home, automatic downloads and restored downloads ask for the same series a few
+  /// seconds apart. Share only their link-free payloads, never signed URLs or a user
+  /// refresh. Release even a large series after the launch burst without another read.
+  private final class DetailRequest {
+    let task: Task<MediaItem, Error>
+
+    init(id: Int, service: VideoContentService) {
+      task = Task {
+        try Task.checkCancellation()
+        return try await service.fetchDetails(for: String(id), excludeLinks: true).item
+      }
+    }
+  }
+
+  @ObservationIgnored private var details: [Int: DetailRequest] = [:]
+
+  func backgroundDetails(for id: Int, using service: VideoContentService) async throws -> MediaItem {
+    try Task.checkCancellation()
+    let existing = details[id]
+    let request = existing ?? DetailRequest(id: id, service: service)
+    details[id] = request
+    let result = await request.task.result
+    guard !request.task.isCancelled else { throw CancellationError() }
+    if existing == nil, case .success = result {
+      Task { [weak self, weak request] in
+        try? await Task.sleep(for: .seconds(15))
+        if let request, self?.details[id] === request { self?.details[id] = nil }
+      }
+    } else if case .failure = result, details[id] === request {
+      details[id] = nil
+    }
+    try Task.checkCancellation()
+    return try result.get()
+  }
+
+  func forgetDetails(for id: Int) {
+    details.removeValue(forKey: id)?.task.cancel()
+  }
+
   /// Fresh cached items, or `nil` when missing / past TTL.
   func cached(_ list: List, now: Date = Date()) -> [WatchingItem]? {
     guard let entry = entries[list],
@@ -151,6 +190,8 @@ final class WatchingListCache {
   /// (e.g. Home warming the shared cache before a unit test clears it).
   func invalidate() {
     generation += 1
+    for request in details.values { request.task.cancel() }
+    details.removeAll()
     entries.removeAll()
     fetching.removeAll()
     let pending = waiters

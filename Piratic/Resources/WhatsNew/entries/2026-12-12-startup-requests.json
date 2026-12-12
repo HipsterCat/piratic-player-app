@@ -1,0 +1,5 @@
+{
+  "date": "2026-12-12",
+  "ru": ["При запуске «Главная» и загрузки реже запрашивают сведения об одном и том же сериале."],
+  "en": ["Home and Downloads now make fewer repeat requests for the same show at startup."]
+}
