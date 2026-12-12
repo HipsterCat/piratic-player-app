@@ -33490,6 +33490,193 @@
         }
       }
     },
+    "Lampac_Played" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Played here"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уже воспроизводилось"
+          }
+        }
+      }
+    },
+    "Lampac_Failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed to start"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не запустилось"
+          }
+        }
+      }
+    },
+    "Lampac_Incompatible" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incompatible stream"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Несовместимый поток"
+          }
+        }
+      }
+    },
+    "Lampac_Checking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking %@…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверяем %@…"
+          }
+        }
+      }
+    },
+    "Lampac_Opening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening %@…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открываем %@…"
+          }
+        }
+      }
+    },
+    "Lampac_Unsupported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple’s player can’t play the stream from %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плеер Apple не поддерживает поток от %@."
+          }
+        }
+      }
+    },
+    "Lampac_HTTP" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ returned HTTP %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ вернул HTTP %@."
+          }
+        }
+      }
+    },
+    "Lampac_PlayerError" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple’s player couldn’t open %@ (error %@)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плеер Apple не смог открыть %@ (ошибка %@)."
+          }
+        }
+      }
+    },
+    "Lampac_Switching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Trying %@…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Пробуем %@…"
+          }
+        }
+      }
+    },
+    "Lampac_Handoff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you open this in %@, it will receive the stream link from %@. The link may include your Lampac access key."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При открытии в %@ приложение получит ссылку на поток от %@. Ссылка может содержать ключ доступа к Lampac."
+          }
+        }
+      }
+    },
+    "Lampac_OpenIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть в %@"
+          }
+        }
+      }
+    },
     "MediaItem_LampacPlay" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33530,13 +33717,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lampac sources did not give this video."
+            "value" : "Lampac didn’t return a playable link for this video."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Источники Lampac не отдали это видео."
+            "value" : "Не удалось получить от Lampac ссылку для воспроизведения."
           }
         }
       }

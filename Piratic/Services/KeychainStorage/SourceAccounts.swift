@@ -458,11 +458,13 @@ final class LampacAccount {
     }
     guard !balancers.isEmpty else { throw ConnectError.refused }
     try Task.checkCancellation()
+    LampacPlaybackHistory.shared.clear()
     Self.storage.setObject(server, for: .lampacServer)
     self.server = server
   }
 
   func signOut() {
+    LampacPlaybackHistory.shared.clear()
     Self.storage.setObject(nil as LampacServer?, for: .lampacServer)
     server = nil
   }

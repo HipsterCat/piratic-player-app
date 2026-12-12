@@ -656,6 +656,34 @@ final class HLSChaptersTests: XCTestCase {
 
 @MainActor
 final class ExternalVideoFallbackTests: XCTestCase {
+  func testNativeQualityPrecedesDashAndOnlyWebLinksCanLeaveTheApp() async throws {
+    let dash = try XCTUnwrap(URL(string: "https://example.invalid/2160.mpd?sig=abcd"))
+    let native = try XCTUnwrap(URL(string: "https://example.invalid/720.m3u8"))
+    let other = try XCTUnwrap(URL(string: "file:///private/movie"))
+    XCTAssertEqual(MediaItemModel.lampacStreamURL([dash, native]), native)
+    XCTAssertEqual(MediaItemModel.lampacStreamURL([dash]), dash)
+    XCTAssertNil(MediaItemModel.lampacStreamURL([other]))
+  }
+
+  func testOnlyFormatFailuresSuggestAnotherPlayer() async {
+    XCTAssertTrue(PlayerManager.incompatibleStream(NSError(domain: AVFoundationErrorDomain, code: -11848)))
+    XCTAssertFalse(PlayerManager.incompatibleStream(NSError(domain: NSURLErrorDomain, code: -11848)))
+    XCTAssertFalse(PlayerManager.incompatibleStream(URLError(.timedOut) as NSError))
+    XCTAssertFalse(PlayerManager.incompatibleStream(nil))
+  }
+
+  func testRecentPlaybackIsPerEpisodeAndExpires() async {
+    let history = LampacPlaybackHistory()
+    let now = Date()
+    let key = "lampac-one-1-2-3"
+    history.record(.incompatible, key: key, now: now)
+    XCTAssertEqual(history.result(key, now: now), .incompatible)
+    XCTAssertEqual(history.result("lampac-one-1-2-4", now: now), .unknown)
+    history.record(.played, key: key, now: now)
+    XCTAssertEqual(history.result(key, now: now), .played)
+    XCTAssertEqual(history.result(key, now: now.addingTimeInterval(StreamHostHealth.memory)), .unknown)
+  }
+
   func testFailedStartupResolvesNextVideoOnlyOnce() async throws {
     // Missing files exercise AVPlayer's failure callback without a network dependency.
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -666,7 +694,8 @@ final class ExternalVideoFallbackTests: XCTestCase {
     let first = ExternalVideo(titleID: 1, titleName: "Film", name: nil,
                               streamURL: directory.appendingPathComponent("first.mp4"),
                               userAgent: nil, sourceKey: "lampac-first", isHLS: false,
-                              fallback: .init {
+                              fallback: .init { report in
+                                report("Next")
                                 requests += 1
                                 return next
                               })
@@ -674,6 +703,9 @@ final class ExternalVideoFallbackTests: XCTestCase {
                                 downloadedFilesDatabase: DownloadedFilesDatabase<DownloadMeta>(fileSaver: FileSaver()),
                                 actionsService: UserActionsServiceMock(), contentService: VideoContentServiceMock())
     defer { manager.tearDownForReplacement() }
+    var messages: [String] = []
+    let observer = manager.$sourceStatus.sink { if let message = $0 { messages.append(message) } }
+    defer { observer.cancel() }
     XCTAssertEqual(requests, 0)
     await manager.preparePlayback()
     for _ in 0..<100 {
@@ -681,6 +713,9 @@ final class ExternalVideoFallbackTests: XCTestCase {
       try await Task.sleep(for: .milliseconds(50))
     }
     XCTAssertEqual(requests, 1)
+    XCTAssertTrue(messages.contains { $0.contains("Next") })
+    XCTAssertNil(manager.sourceStatus)
+    XCTAssertNil(manager.externalOption)
     XCTAssertEqual(manager.playItem as? ExternalVideo, next)
     guard case .failed = manager.playbackState else { return XCTFail("Exhausted sources must end startup") }
   }

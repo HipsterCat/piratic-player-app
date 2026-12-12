@@ -42,6 +42,8 @@ class PlayerManager: ObservableObject {
   @Published var lastCue: SubtitleCue?
   @Published var subtitlesEnabled: Bool = false
   @Published var currentPlaybackTime: TimeInterval = 0
+  @Published private(set) var sourceStatus: String?
+  private(set) var externalOption: (player: ExternalPlayer, url: URL, source: String)?
   @Published private(set) var playbackState: PlaybackState = .preparing
   /// The downloaded copy that would not open, while `playbackState` is the failure it
   /// caused. A download made under another Кинопаб account, or one AVFoundation can no
@@ -597,6 +599,14 @@ class PlayerManager: ObservableObject {
       let offline = AVURLAsset(url: source).assetCache.map { $0.isPlayableOffline ? "yes" : "no" } ?? "-"
       Logger.app.info("play download item=\(self.playItem.id) playableOffline=\(offline, privacy: .public)")
     }
+    if let video = lampacVideo {
+      if source.pathExtension.lowercased() == "mpd" {
+        prepareWatchdog?.cancel()
+        _ = handleLampacStartup(error: nil, status: nil, message: "")
+        return
+      }
+      sourceStatus = String(format: String(localized: "Lampac_Opening"), video.name ?? "Lampac")
+    }
     let asset = playbackAsset(for: source)
 #if !os(tvOS)
     // Chapters are read once, by whoever loads the asset first: an item made at once left
@@ -814,7 +824,10 @@ class PlayerManager: ObservableObject {
     firstPlayObservation = player.observe(\.timeControlStatus, options: [.new]) { @Sendable [weak self] player, _ in
       guard player.timeControlStatus == .playing else { return }
       DispatchQueue.main.async {
-        guard let self, self.firstPlayObservation != nil else { return }
+        guard let self, self.firstPlayObservation != nil, self.player.currentItem === item else { return }
+        if let video = self.lampacVideo {
+          LampacPlaybackHistory.shared.record(.played, key: video.sourceKey)
+        }
         self.firstPlayObservation = nil
         Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s")
       }
@@ -829,6 +842,8 @@ class PlayerManager: ObservableObject {
           self.prepareWatchdog?.cancel()
           Logger.app.notice("play timing: item \(self.playItem.id) ready after \(self.prepareElapsed, privacy: .public)s link=\(self.sourceIndex + 1) host=\(self.fileURL?.host ?? "-", privacy: .public) kind=\(self.fileURL?.pathExtension ?? "-", privacy: .public) resume=\(Int(self.pendingResumeTime ?? 0)) held=\(self.holdsAtReady)")
           StreamHostHealth.noteSuccess(self.fileURL)
+          self.externalOption = nil
+          self.sourceStatus = nil
           self.playbackState = .ready
           // The resume seek is issued before the play call so the stream opens at the
           // remembered position — AVFoundation applies a queued seek before the first
@@ -889,7 +904,7 @@ class PlayerManager: ObservableObject {
     Logger.app.error(
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
     )
-    if tryExternalFallback(message: message) { return }
+    if handleLampacStartup(error: ns, status: event?.errorStatusCode, message: message) { return }
     if reResolveYouTubeOnce(message: message) { return }
     // The CDN refused the link («У Вас нет разрешения…»): kino.pub signs every link for
     // the IP that asked for it (`id=…;<IPv4 as a number>;<device>;…`, valid a day), so a
@@ -921,6 +936,7 @@ class PlayerManager: ObservableObject {
   /// alert's «Смотреть онлайн» and «Удалить загрузку».
   @MainActor
   private func fail(_ message: String) {
+    sourceStatus = nil
     if let source = fileURL, source.isFileURL {
       Logger.app.error("download failed to play item=\(self.playItem.id): \(message, privacy: .public)")
       failedDownloadURL = source
@@ -998,21 +1014,56 @@ class PlayerManager: ObservableObject {
     center.delete(title)
   }
 
-  /// A provider can return a URL that AVPlayer cannot open. Only switch during
-  /// startup, and detach the failed item before resolving to ignore late callbacks.
-  @MainActor
-  private func tryExternalFallback(message: String) -> Bool {
-    guard playbackState == .preparing, let video = playItem as? ExternalVideo,
-          let fallback = video.fallback else { return false }
+  private var lampacVideo: ExternalVideo? {
+    guard let video = playItem as? ExternalVideo, video.sourceKey.hasPrefix("lampac-") else { return nil }
+    return video
+  }
+
+  static func incompatibleStream(_ error: NSError?) -> Bool {
+    guard let error, error.domain == AVFoundationErrorDomain else { return false }
+    return [AVError.Code.incompatibleAsset, .fileFormatNotRecognized, .decoderNotFound]
+      .contains { $0.rawValue == error.code }
+  }
+
+  /// Remember only actual startup outcomes. The same server proxies unrelated
+  /// sources, so neither a timeout nor an unsupported codec condemns its host.
+  private func handleLampacStartup(error: NSError?, status: Int?, message: String) -> Bool {
+    guard playbackState == .preparing, let video = lampacVideo else { return false }
     guard resolvingFallback == nil else { return true }
+    let incompatible = video.streamURL.pathExtension.lowercased() == "mpd" || Self.incompatibleStream(error)
+    LampacPlaybackHistory.shared.record(incompatible ? .incompatible : .failed, key: video.sourceKey)
+    let name = video.name ?? "Lampac"
+    let reason: String
+    if incompatible {
+      reason = String(format: String(localized: "Lampac_Unsupported"), name)
+    } else if let status, (400...599).contains(status) {
+      reason = String(format: String(localized: "Lampac_HTTP"), name, String(status))
+    } else if error == nil || error?.domain == NSURLErrorDomain {
+      reason = name + " — " + message
+    } else {
+      let code = status.flatMap { $0 == 0 ? nil : $0 } ?? error?.code ?? 0
+      reason = String(format: String(localized: "Lampac_PlayerError"), name, String(code))
+    }
+    // The user must choose the handoff. A private proxy URL can carry a uid.
+    if incompatible, ["http", "https"].contains(video.streamURL.scheme?.lowercased() ?? ""),
+       let player = ExternalPlayer.installed.first(where: { ["iina", "vlc", "infuse", "mpv"].contains($0.id) }) {
+      externalOption = (player, video.streamURL, name)
+    }
+    guard let fallback = video.fallback else {
+      finishLampacFailure(reason)
+      return true
+    }
     prepareWatchdog?.cancel()
     player.replaceCurrentItem(with: nil)
     resolvingFallback = Task { @MainActor [weak self] in
-      let next = await fallback.resolve()
+      let next = await fallback.resolve { [weak self] candidate in
+        guard !Task.isCancelled else { return }
+        self?.sourceStatus = String(format: String(localized: "Lampac_Switching"), reason, candidate)
+      }
       guard !Task.isCancelled, let self else { return }
       self.resolvingFallback = nil
       guard let next else {
-        self.fail(message)
+        self.finishLampacFailure(reason)
         return
       }
       self.playItem = next
@@ -1021,6 +1072,12 @@ class PlayerManager: ObservableObject {
       self.reload()
     }
     return true
+  }
+
+  private func finishLampacFailure(_ reason: String) {
+    guard let option = externalOption else { fail(reason); return }
+    let handoff = String(format: String(localized: "Lampac_Handoff"), option.player.name, option.source)
+    fail(reason + "\n\n" + handoff)
   }
 
   /// A YouTube master is signed for the address that resolved it and for a few hours: after
@@ -1090,7 +1147,7 @@ class PlayerManager: ObservableObject {
         guard !Task.isCancelled, self.playbackState == .preparing else { return }
       }
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
-      if self.tryExternalFallback(message: "The stream took too long to respond".localized) { return }
+      if self.handleLampacStartup(error: nil, status: nil, message: "The stream took too long to respond".localized) { return }
       if self.tryNextSource(reason: "not ready in \(Int(timeout))s") { return }
       if self.fallBackWithoutMasterRewrite(reason: "prepare timed out") { return }
       if self.refreshLinksOnce(reason: "all links timed out") { return }
@@ -1256,6 +1313,8 @@ class PlayerManager: ObservableObject {
   /// Saves the watch mark and tears observers down. Pass `clearItem: true` when leaving
   /// the player for good; `false` when the next item will replace the current one in place.
   private func finalizeCurrentPlayback(clearItem: Bool, keepsLiveSession: Bool = false) {
+    sourceStatus = nil
+    if !keepsLiveSession { externalOption = nil }
     resolvingFallback?.cancel()
     resolvingFallback = nil
     cardLookup?.cancel()
@@ -1366,6 +1425,7 @@ class PlayerManager: ObservableObject {
   /// built afresh and walked from the best link again — the network may be back.
   @MainActor
   func retryAfterFailure() {
+    externalOption = nil
     // «Попробовать снова» with the same signed links only repeats a refused answer: an
     // episode asks kino.pub for fresh ones first.
     didRefreshLinks = false

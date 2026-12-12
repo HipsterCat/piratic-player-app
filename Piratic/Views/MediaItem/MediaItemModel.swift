@@ -16,6 +16,45 @@ enum MediaItemUserVote: Equatable {
   case down
 }
 
+/// A result belongs to one playable on this device. Lampac's online check only
+/// means that the provider found a match, and several providers share a proxy host.
+@MainActor @Observable
+final class LampacPlaybackHistory {
+  static let shared = LampacPlaybackHistory()
+  enum Result: Int { case played, unknown, failed, incompatible }
+  private var results: [String: (Result, Date)] = [:]
+
+  func record(_ result: Result, key: String, now: Date = Date()) {
+    results = results.filter { now.timeIntervalSince($0.value.1) < StreamHostHealth.memory }
+    results[key] = (result, now)
+  }
+
+  func result(_ key: String, now: Date = Date()) -> Result {
+    guard let (result, date) = results[key], now.timeIntervalSince(date) < StreamHostHealth.memory else { return .unknown }
+    return result
+  }
+
+  func clear() { results.removeAll() }
+}
+
+extension LampacBalancer {
+  func playbackKey(_ id: Int, season: Int? = nil, episode: Int? = nil) -> String {
+    "lampac-\(self.id)-\(id)-\(season ?? 0)-\(episode ?? 0)"
+  }
+
+  @MainActor
+  func menuName(_ id: Int, season: Int? = nil, episode: Int? = nil) -> String {
+    let status: String
+    switch LampacPlaybackHistory.shared.result(playbackKey(id, season: season, episode: episode)) {
+    case .unknown: return name
+    case .played: status = String(localized: "Lampac_Played")
+    case .failed: status = String(localized: "Lampac_Failed")
+    case .incompatible: status = String(localized: "Lampac_Incompatible")
+    }
+    return name + " · " + status
+  }
+}
+
 @MainActor
 class MediaItemModel: ObservableObject {
 
@@ -204,6 +243,7 @@ class MediaItemModel: ObservableObject {
   /// The sources the viewer's own Lampac server lists for this title (Rezka's voices through
   /// phantom, Collaps, Kodik…), best first; empty without a server or while unknown.
   @Published public private(set) var lampacBalancers: [LampacBalancer] = []
+  @Published private(set) var lampacStatus: String?
   /// «Где смотреть» services Lampac found this film on, by offer id (`rutube`, `vkvideo`,
   /// `anilibria`): their cards play that video here instead of searching the site.
   @Published public private(set) var lampacOffers: [String: LampacOffer] = [:]
@@ -1203,7 +1243,7 @@ class MediaItemModel: ObservableObject {
     let path = url.path.lowercased()
     return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: offer.balancer.name,
                          streamURL: url, userAgent: nil,
-                         sourceKey: "lampac-\(offer.balancer.id)-\(mediaItem.id)-0-0",
+                         sourceKey: offer.balancer.playbackKey(mediaItem.id),
                          isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), pageURL: nil)
   }
 
@@ -1238,21 +1278,37 @@ class MediaItemModel: ObservableObject {
   /// the source has it.
   func lampacPlay(balancer: LampacBalancer? = nil, season: Int? = nil, episode: Int? = nil) async -> ExternalVideo? {
     guard let server = LampacAccount.storedServer else { return nil }
-    let candidates = balancer.map { [$0] } ?? Array(lampacBalancers.prefix(4))
-    return await Self.lampacVideo(candidates[...], server: server, id: mediaItem.id, title: mediaItem.displayTitle,
-                                  year: identity?.year ?? 0, season: season, episode: episode)
+    let id = mediaItem.id
+    let history = LampacPlaybackHistory.shared
+    let now = Date()
+    let candidates = balancer.map { [$0] } ?? Array(lampacBalancers.sorted {
+      history.result($0.playbackKey(id, season: season, episode: episode), now: now).rawValue
+        < history.result($1.playbackKey(id, season: season, episode: episode), now: now).rawValue
+    }.prefix(4))
+    defer { lampacStatus = nil }
+    return await Self.lampacVideo(candidates[...], server: server, id: id, title: mediaItem.displayTitle,
+                                  year: identity?.year ?? 0, season: season, episode: episode) { [weak self] name in
+      self?.lampacStatus = String(format: String(localized: "Lampac_Checking"), name)
+    }
   }
 
   static func lampacVideo(_ candidates: ArraySlice<LampacBalancer>, server: LampacServer, id: Int,
-                          title: String, year: Int, season: Int?, episode: Int?) async -> ExternalVideo? {
+                          title: String, year: Int, season: Int?, episode: Int?,
+                          progress: @escaping ExternalVideo.Fallback.Progress) async -> ExternalVideo? {
     for index in candidates.indices {
       guard !Task.isCancelled else { return nil }
       let candidate = candidates[index]
+      progress(candidate.name)
       guard let found = await lampacStream(candidate, server: server, year: year, season: season, episode: episode),
-            !Task.isCancelled else { continue }
+            !Task.isCancelled else {
+        guard !Task.isCancelled else { return nil }
+        LampacPlaybackHistory.shared.record(.failed, key: candidate.playbackKey(id, season: season, episode: episode))
+        continue
+      }
       let remaining = candidates[(index + 1)...]
-      let fallback = remaining.isEmpty ? nil : ExternalVideo.Fallback {
-        await lampacVideo(remaining, server: server, id: id, title: title, year: year, season: season, episode: episode)
+      let fallback = remaining.isEmpty ? nil : ExternalVideo.Fallback { report in
+        await lampacVideo(remaining, server: server, id: id, title: title, year: year,
+                          season: season, episode: episode, progress: report)
       }
       if let voice = found.voice { UserDefaults.standard.set(voice, forKey: Self.lampacVoiceKey) }
       var name = "\(candidate.name)"
@@ -1261,7 +1317,7 @@ class MediaItemModel: ObservableObject {
       let path = found.url.path.lowercased()
       return ExternalVideo(titleID: id, titleName: title, name: name,
                            streamURL: found.url, userAgent: nil,
-                           sourceKey: "lampac-\(candidate.id)-\(id)-\(season ?? 0)-\(episode ?? 0)",
+                           sourceKey: candidate.playbackKey(id, season: season, episode: episode),
                            isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), fallback: fallback)
     }
     return nil
@@ -1298,34 +1354,42 @@ class MediaItemModel: ObservableObject {
         // A voice row on a film's page names its voice in `label`.
         let ordered = pool.filter { wantedVoice != nil && ($0.label == wantedVoice || $0.voiceName == wantedVoice) }
           + pool.filter { !(wantedVoice != nil && ($0.label == wantedVoice || $0.voiceName == wantedVoice)) }
+        var dash: (URL, String?)?
         for file in ordered.prefix(3) {
+          guard !Task.isCancelled else { return nil }
           if let stream = await lampacPlayable(file, server: server) {
             let voice = episode == nil ? (file.label ?? activeVoice) : (activeVoice ?? file.voiceName)
-            return (stream, voice)
+            if stream.pathExtension.lowercased() != "mpd" { return (stream, voice) }
+            if dash == nil { dash = (stream, voice) }
           }
         }
-        return nil
+        return dash
       }
     }
     return nil
   }
 
-  /// A file's stream URL: its own (`play`), the one a `call` row names, or what the call
-  /// answers. DASH manifests are left out: AVPlayer plays HLS and files only.
+  /// A higher quality may be DASH-only. Prefer a native rendition, keeping
+  /// the manifest for an explicit external handoff if no alternative exists.
+  static func lampacStreamURL(_ options: [URL]) -> URL? {
+    let streams = options.filter { ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host != nil }
+    return streams.first { $0.pathExtension.lowercased() != "mpd" } ?? streams.first
+  }
+
   private static func lampacPlayable(_ file: LampacFile, server: LampacServer) async -> URL? {
-    func usable(_ url: URL) -> Bool { !url.path.lowercased().hasSuffix(".mpd") }
+    var options: [URL] = []
     switch file.method {
     case .link:
       return nil
     case .play:
-      return usable(file.bestURL) ? server.playable(file.bestURL) : nil
+      options = file.qualities.map(\.url) + [file.url]
     case .call:
-      if let resolved = try? await LampacClient.resolve(file, server: server), usable(resolved.bestURL) {
-        return server.playable(resolved.bestURL)
+      if let resolved = try? await LampacClient.resolve(file, server: server), resolved.method == .play {
+        options = resolved.qualities.map(\.url) + [resolved.url]
       }
-      if let stream = file.stream, usable(stream) { return server.playable(stream) }
-      return nil
+      if let stream = file.stream { options.append(stream) }
     }
+    return lampacStreamURL(options).map(server.playable)
   }
 
   private static let lampacVoiceKey = "lampacVoice"

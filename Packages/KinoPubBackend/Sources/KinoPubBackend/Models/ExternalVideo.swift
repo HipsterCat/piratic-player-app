@@ -36,8 +36,9 @@ public struct ExternalVideo: PlayableItem, Sendable {
 
   /// Resolve a different source only if the player cannot start this one.
   public final class Fallback: Hashable, Sendable {
-    public let resolve: @MainActor @Sendable () async -> ExternalVideo?
-    public init(_ resolve: @escaping @MainActor @Sendable () async -> ExternalVideo?) {
+    public typealias Progress = @MainActor @Sendable (String) -> Void
+    public let resolve: @MainActor @Sendable (@escaping Progress) async -> ExternalVideo?
+    public init(_ resolve: @escaping @MainActor @Sendable (@escaping Progress) async -> ExternalVideo?) {
       self.resolve = resolve
     }
     public static func == (lhs: Fallback, rhs: Fallback) -> Bool { lhs === rhs }

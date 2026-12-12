@@ -304,6 +304,7 @@ struct SeasonsRailView: View {
   var filmixFiles: ((_ season: Int, _ episode: Int) -> [FilmixFile])? = nil
   /// The viewer's Lampac server's sources for this series (empty without one).
   var lampacBalancers: [LampacBalancer] = []
+  var lampacTitleID: Int = 0
   /// An episode (TMDB numbering) through Lampac: a picked source, or nil for any.
   var lampacPlay: ((_ season: Int, _ episode: Int, _ balancer: LampacBalancer?) async -> ExternalVideo?)? = nil
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
@@ -3158,7 +3159,7 @@ struct SeasonsRailView: View {
     }
     return .submenu(id: "lampac-play", title: String(localized: "MediaItem_LampacPlay"), systemImage: "play.tv",
                     children: [any] + lampacBalancers.map { balancer in
-                      MediaCardContextAction(id: "lampac-play-\(balancer.id)", title: balancer.name,
+                      MediaCardContextAction(id: "lampac-play-\(balancer.id)", title: balancer.menuName(lampacTitleID, season: season, episode: episode),
                                              systemImage: "server.rack") {
                         playFromLampac(season: season, episode: episode, balancer: balancer)
                       }

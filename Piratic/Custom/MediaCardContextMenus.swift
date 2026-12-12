@@ -663,6 +663,12 @@ struct ExternalPlayer: Identifiable {
   @MainActor
   func open(_ files: [FileInfo]) {
     guard let stream = Self.streamURL(in: files, progressive: progressive) else { return }
+    open(stream: stream)
+  }
+
+  @MainActor
+  func open(stream: URL) {
+    guard ["http", "https"].contains(stream.scheme?.lowercased() ?? ""), stream.host != nil else { return }
 #if os(macOS)
     let workspace = NSWorkspace.shared
     if let link = link(for: stream) {
