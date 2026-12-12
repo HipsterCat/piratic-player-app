@@ -3089,8 +3089,7 @@ struct SeasonsRailView: View {
       let stamped = filled(episode, in: season)
       entries.insert(.submenu(id: "open-in", title: "Open In".localized, systemImage: "arrow.up.forward.app",
                               children: players.map { player in
-                                MediaCardContextAction(id: "open-in-\(player.id)", title: player.name,
-                                                       systemImage: "play.rectangle") {
+                                player.menuAction {
                                   Task { @MainActor in
                                     let ready = await MediaLinksResolver.shared.filled(
                                       stamped, using: AppContext.shared.contentService)

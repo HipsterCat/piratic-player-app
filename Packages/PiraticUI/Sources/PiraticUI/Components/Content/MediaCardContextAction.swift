@@ -4,6 +4,9 @@
 
 import Foundation
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// Where a card is shown — artwork URL for debug (and later surface-specific
 /// actions) differs between shelf lockups and featured banners.
@@ -25,6 +28,22 @@ public struct MediaCardContextAction: Identifiable {
   public let isSelection: Bool
   public let isOn: Bool
   public let handler: () -> Void
+#if os(macOS)
+  public var applicationIcon: NSImage?
+
+  @MainActor @ViewBuilder
+  public var menuLabel: some View {
+    if let applicationIcon {
+      Label {
+        Text(title)
+      } icon: {
+        Image(nsImage: applicationIcon).renderingMode(.original)
+      }
+    } else {
+      Label(title, systemImage: systemImage)
+    }
+  }
+#endif
 
   public init(id: String,
               title: String,

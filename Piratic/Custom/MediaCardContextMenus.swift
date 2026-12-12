@@ -7,6 +7,7 @@ import Foundation
 import SwiftUI
 #if os(macOS)
 import AppKit
+import Synchronization
 #elseif canImport(UIKit)
 import UIKit
 #endif
@@ -584,6 +585,26 @@ struct ExternalPlayer: Identifiable {
   var progressive = false
 
 #if os(macOS)
+  private var applicationURL: URL?
+  private var icon: NSImage?
+
+  /// Shared by title and episode menus and the Lampac alert. Cache only the
+  /// destinations, never a menu handler, episode, or a signed media URL.
+  @MainActor private static var snapshot: (expires: ContinuousClock.Instant, players: [ExternalPlayer])?
+
+  /// SwiftUI builds submenus with the parent. Defer the Workspace icon request
+  /// until AppKit actually draws the row, then reuse it across sizes and menus.
+  private static func menuIcon(at url: URL) -> NSImage {
+    let cached = Mutex<NSImage?>(nil)
+    return NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+      cached.withLock { image in
+        if image == nil { image = NSWorkspace.shared.icon(forFile: url.path) }
+        image?.draw(in: rect)
+      }
+      return true
+    }
+  }
+
   static let all: [ExternalPlayer] = [
     .init(id: "iina", name: "IINA", prefix: "iina://weblink?url=", probeScheme: "iina",
           bundleID: "com.colliderli.iina"),
@@ -618,19 +639,40 @@ struct ExternalPlayer: Identifiable {
 #endif
 
   /// The players this device has, in the order above.
-  @MainActor static var installed: [ExternalPlayer] { all.filter(\.isInstalled) }
-
-  @MainActor var isInstalled: Bool {
+  @MainActor static var installed: [ExternalPlayer] {
 #if os(macOS)
+    if let snapshot, snapshot.expires > .now { return snapshot.players }
     let workspace = NSWorkspace.shared
-    if let bundleID, workspace.urlForApplication(withBundleIdentifier: bundleID) != nil { return true }
-    if let probeScheme, let probe = URL(string: "\(probeScheme)://"),
-       workspace.urlForApplication(toOpen: probe) != nil { return true }
-    return false
+    let players = all.compactMap { player -> ExternalPlayer? in
+      var installed = player
+      if let bundleID = player.bundleID {
+        installed.applicationURL = workspace.urlForApplication(withBundleIdentifier: bundleID)
+      }
+      if installed.applicationURL == nil, let scheme = player.probeScheme,
+         let probe = URL(string: "\(scheme)://") {
+        installed.applicationURL = workspace.urlForApplication(toOpen: probe)
+      }
+      guard let url = installed.applicationURL else { return nil }
+      installed.icon = menuIcon(at: url)
+      return installed
+    }
+    snapshot = (.now.advanced(by: .seconds(300)), players)
+    return players
 #else
-    guard let probeScheme, let probe = URL(string: "\(probeScheme)://") else { return false }
-    return UIApplication.shared.canOpenURL(probe)
+    return all.filter { player in
+      guard let scheme = player.probeScheme, let probe = URL(string: "\(scheme)://") else { return false }
+      return UIApplication.shared.canOpenURL(probe)
+    }
 #endif
+  }
+
+  func menuAction(_ handler: @escaping () -> Void) -> MediaCardContextAction {
+    var action = MediaCardContextAction(id: "open-in-\(id)", title: name,
+                                        systemImage: "play.rectangle", handler: handler)
+#if os(macOS)
+    action.applicationIcon = icon
+#endif
+    return action
   }
 
   /// The best rung's stream: HLS (every player here takes it, and it keeps every sound
@@ -670,12 +712,10 @@ struct ExternalPlayer: Identifiable {
   func open(stream: URL) {
     guard ["http", "https"].contains(stream.scheme?.lowercased() ?? ""), stream.host != nil else { return }
 #if os(macOS)
-    let workspace = NSWorkspace.shared
-    if let link = link(for: stream) {
-      workspace.open(link)
-    } else if let bundleID, let app = workspace.urlForApplication(withBundleIdentifier: bundleID) {
-      workspace.open([stream], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
-    }
+    // Target the same app whose icon was shown, even with multiple scheme handlers.
+    guard let applicationURL else { return }
+    NSWorkspace.shared.open([link(for: stream) ?? stream], withApplicationAt: applicationURL,
+                            configuration: NSWorkspace.OpenConfiguration())
 #else
     guard let link = link(for: stream) else { return }
     UIApplication.shared.open(link)
