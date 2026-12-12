@@ -423,18 +423,28 @@ final class DownloadsCenter: ObservableObject {
   /// download ends; the caller has checked it fits.
   /// The returned task ends once the transfer has been handed to its engine.
   @discardableResult
-  func start(meta: DownloadMeta, file: FileInfo, estimatedBytes: Int64 = 0) -> Task<Void, Never> {
+  func start(meta: DownloadMeta, file: FileInfo, estimatedBytes: Int64 = 0,
+             origin: DownloadOrigin = .manual) -> Task<Void, Never> {
     guard FeatureFlags.downloadsEnabled else { return Task {} }
     let key = HLSDownloadKey.make(for: meta)
     // Already on its way (another button, Automatic Downloads, a notification's action):
     // one copy per playable.
     guard !isLiveOrStarting(key) else { return Task {} }
-    starting.insert(key)
-    // Asked for after it was watched — a rewatch offline: «watched» must not cancel it.
     let libraryKey = DownloadsLibrary.key(meta)
-    if DownloadWatched.keys(of: [meta]).contains(libraryKey) {
-      startedWatched.insert(libraryKey)
+    let watched = DownloadWatched.keys(of: [meta]).contains(libraryKey)
+    if origin == .manual {
+      AutomaticDownloadExclusions.shared.set(libraryKey, excluded: false)
+      AutoContinueDownloads.forget(meta)
+      if watched { startedWatched.insert(libraryKey) }
+    } else {
+      // Link and skip lookups may have taken seconds. Check again before handing off.
+      guard !watched, !AutomaticDownloadExclusions.shared.keys.contains(libraryKey),
+            origin == .continueWatching ? AutoContinueDownloads.isOn : AutoDownloads.shared.isOn(meta.id)
+      else { return Task {} }
+      startedWatched.remove(libraryKey)
+      if origin == .continueWatching { AutoContinueDownloads.downloadedKeys.insert(libraryKey) }
     }
+    starting.insert(key)
     if estimatedBytes > 0 {
       reservations[HLSDownloadKey.make(for: meta)] = Reservation(bytes: estimatedBytes, since: Date())
     }
@@ -454,6 +464,7 @@ final class DownloadsCenter: ObservableObject {
         case .alreadyDownloading, .alreadyDownloaded:
           return
         case .failed(let reason):
+          guard origin == .manual else { return }
           Logger.app.error("[DOWNLOADS] HLS refused \(ready.notificationTitle): \(reason); trying the file")
           startFile(meta: ready, file: file, waits: waits)
         }
@@ -478,7 +489,10 @@ final class DownloadsCenter: ObservableObject {
       Logger.app.info("[DOWNLOADS] \(download.metadata.notificationTitle): mp4 → HLS")
       queued.removeAll { $0 == url.absoluteString }
       downloadManager.removeDownload(for: url)
-      await start(meta: download.metadata, file: file).value
+      var meta = download.metadata
+      meta.files = [file]
+      let automatic = AutoContinueDownloads.downloadedKeys.contains(DownloadsLibrary.key(meta))
+      await start(meta: meta, file: file, origin: automatic ? .continueWatching : .manual).value
     }
   }
 #endif
@@ -541,7 +555,8 @@ final class DownloadsCenter: ObservableObject {
   }
 
   /// Stops a download and throws away what it fetched.
-  func cancel(_ activity: DownloadActivity) {
+  func cancel(_ activity: DownloadActivity, byUser: Bool = true) {
+    if byUser { AutomaticDownloadExclusions.shared.set(DownloadsLibrary.key(activity.meta), excluded: true) }
     queued.removeAll { $0 == activity.id }
     AutoContinueDownloads.forget(activity.meta)
     switch activity.engine {
@@ -604,9 +619,9 @@ final class DownloadsCenter: ObservableObject {
   }
 
   /// Several finished downloads at once, one reload at the end.
-  func delete(_ titles: [DownloadedTitle]) {
+  func delete(_ titles: [DownloadedTitle], byUser: Bool = true) {
     guard !titles.isEmpty else { return }
-    for title in titles { remove(title) }
+    for title in titles { remove(title, byUser: byUser) }
     reloadDownloaded()
   }
 
@@ -644,7 +659,8 @@ final class DownloadsCenter: ObservableObject {
     reloadDownloaded()
   }
 
-  private func remove(_ title: DownloadedTitle) {
+  private func remove(_ title: DownloadedTitle, byUser: Bool = true) {
+    if byUser { AutomaticDownloadExclusions.shared.set(DownloadsLibrary.key(title.meta), excluded: true) }
     // Gone, so no longer Automatic Downloads': the same episode downloaded again by
     // hand is the viewer's, not swept once watched.
     AutoContinueDownloads.forget(title.meta)

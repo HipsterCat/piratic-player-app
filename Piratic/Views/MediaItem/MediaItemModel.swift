@@ -3164,9 +3164,7 @@ class MediaItemModel: ObservableObject {
   /// Removes one episode's finished download.
   func deleteEpisodeDownload(_ episode: Episode, in season: Season) {
 #if !os(tvOS)
-    libraryState.deleteDownload(itemId: mediaItemId, video: episode.number, season: season.number)
-    AutoContinueDownloads.forget(key: "\(mediaItemId)|\(season.number)|\(episode.number)")
-    AppContext.shared.downloadsCenter.reloadDownloaded()
+    deleteDownload(video: episode.number, season: season.number)
 #endif
   }
 
@@ -3196,13 +3194,21 @@ class MediaItemModel: ObservableObject {
     return
 #else
     let target = currentDownloadTarget
-    libraryState.deleteDownload(
-      itemId: mediaItemId,
-      video: target.video,
-      season: target.season
-    )
+    deleteDownload(video: target.video, season: target.season)
 #endif
   }
+
+#if !os(tvOS)
+  private func deleteDownload(video: Int?, season: Int?) {
+    libraryState.deleteDownload(itemId: mediaItemId, video: video, season: season)
+    if let season, let video {
+      let key = "\(mediaItemId)|\(season)|\(video)"
+      AutomaticDownloadExclusions.shared.set(key, excluded: true)
+      AutoContinueDownloads.forget(key: key)
+    }
+    AppContext.shared.downloadsCenter.reloadDownloaded()
+  }
+#endif
 
   func downloadSeason(_ season: Season) {
     guard !isExternal else { return }

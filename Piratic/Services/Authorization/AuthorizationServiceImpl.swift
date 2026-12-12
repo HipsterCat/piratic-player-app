@@ -140,6 +140,7 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
   /// wiped it, and for a turn the previous account's rows were still served.
   @MainActor
   func clearPersonalSessionData() {
+    AutomaticDownloadExclusions.shared.clear()
     BookmarkMembershipStore.shared.clear()
     AppContext.shared.libraryState.clear()
     AppContext.shared.localProgressStore.clearAll()

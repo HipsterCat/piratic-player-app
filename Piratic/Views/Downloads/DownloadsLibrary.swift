@@ -187,19 +187,21 @@ enum DownloadsLibrary {
 /// and «Удаление старых загрузок».
 @MainActor
 enum DownloadWatched {
+  static func localMark(id: Int, season: Int?, video: Int?, context: AppContext) -> Bool? {
+    let ref = MediaRef(itemID: id, season: season, number: video)
+    if let mark = context.libraryState.watched(ref) { return mark }
+    // Finished records are absent from the resume-only entry lookup.
+    return context.localProgressStore.savedWatch(forId: id, season: season, episode: video)?.isFinished == true ? true : nil
+  }
+
   static func keys(of metas: [DownloadMeta], context: AppContext = .shared) -> Set<String> {
     var snapshots: [Int: MediaItem?] = [:]
     var result = Set<String>()
     for meta in metas {
       let season = meta.metadata.season
       let video = meta.metadata.video
-      let ref = MediaRef(itemID: meta.id, season: season, number: video)
-      if let mark = context.libraryState.watched(ref) {
+      if let mark = localMark(id: meta.id, season: season, video: video, context: context) {
         if mark { result.insert(DownloadsLibrary.key(meta)) }
-        continue
-      }
-      if context.localProgressStore.entry(forId: meta.id, season: season, episode: video)?.finished == true {
-        result.insert(DownloadsLibrary.key(meta))
         continue
       }
       if snapshots[meta.id] == nil {

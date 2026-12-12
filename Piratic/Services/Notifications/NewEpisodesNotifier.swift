@@ -319,7 +319,7 @@ final class NewEpisodesNotifier {
     }
     let outcome = await AppContext.shared.seasonDownloadManager.downloadSeasons(
       mediaId: item.id, seriesTitle: item.localizedTitle, seasons: seasons,
-      quality: nil, using: AppContext.shared.contentService, title: item)
+      quality: nil, using: AppContext.shared.contentService, title: item, origin: .newEpisodes)
     switch outcome {
     case .queued(let count):
       Logger.app.info("[NEW EPISODES] auto-download of \(id): \(count) queued")
