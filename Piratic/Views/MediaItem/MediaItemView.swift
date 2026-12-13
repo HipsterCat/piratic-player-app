@@ -2111,8 +2111,14 @@ struct MediaItemView: View {
         var facts = TitlePlaybackFacts(sourceQuality: Self.soap4meQualityMark(files.map(\.quality).max() ?? file.quality),
                                        captions: files.contains { $0.translate == 2 || $0.translate == 3 })
         let kinds = Set(files.map(\.translate))
-        facts.languages = (kinds.contains(3) || kinds.contains(4) ? [String(localized: "VersionPicker_VoiceOver")] : [])
-          + (kinds.contains(1) || kinds.contains(2) ? [String(localized: "VersionPicker_Original")] : [])
+        // Written like Кинопаб's line (Sasha: «DUB Рус»): soap4.me's voice-over is a Russian
+        // dub, «Рус · DUB»; the original sound by its own short name («Eng»), or «Ориг».
+        let voiced = kinds.contains(3) || kinds.contains(4)
+        let original = kinds.contains(1) || kinds.contains(2)
+        facts.languages = (voiced ? [Self.languageShortName("ru")].compactMap { $0 } : [])
+          + (original ? [itemModel.externalMetadata.titleLanguages.originalKey.flatMap(Self.languageShortName)
+                          ?? AudioTracks.originalLanguageShortName] : [])
+        facts.voicing = voiced ? "DUB" : nil
         var counted = LampacSourceFacts(state: .found)
         let keys = itemModel.soap4meFiles.keys.compactMap { key -> (Int, Int)? in
           let parts = key.split(separator: "x").compactMap { Int($0) }
@@ -2289,6 +2295,13 @@ struct MediaItemView: View {
   }
 
   /// soap4.me's quality number as the hero's quality mark.
+  /// A language by the first three letters of its own name, as Кинопаб writes it: «Рус», «Eng».
+  private static func languageShortName(_ key: String) -> String? {
+    guard let own = Locale(identifier: key).localizedString(forLanguageCode: key), !own.isEmpty else { return nil }
+    let short = own.prefix(3)
+    return short.prefix(1).uppercased() + short.dropFirst()
+  }
+
   private static func soap4meQualityMark(_ quality: Int) -> String? {
     switch quality {
     case 4: "4K"
