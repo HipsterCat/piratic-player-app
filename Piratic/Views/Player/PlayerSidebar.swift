@@ -99,6 +99,16 @@ final class PlayerSidebarModel {
   var playingVersionID: Int? { versions.first(where: \.isNowPlaying)?.id }
 
   private var episodeByID: [Int: Episode] = [:]
+  /// What the last `rebuild` drew, so a watch mark can redraw the rows in place.
+  private var builtItem: (any PlayableItem)?
+  private var builtTitle: MediaItem?
+  /// The series whose episodes the Episodes tab lists.
+  private(set) var seriesID: Int?
+  /// Episodes picked with ⌘- or ⇧-click, for one watch mark over all of them (Sasha,
+  /// 2026-12-13: «мульти выбор серий»). A plain click plays, as before, and clears it.
+  var selection: Set<Int> = []
+  /// The row a ⇧-click extends from.
+  private var selectionAnchor: Int?
   private var variantByID: [Int: PlaybackVariant] = [:]
   private var cardByID: [Int: MediaCard] = [:]
   private var recentByID: [Int: RecentPlaybacks.Entry] = [:]
@@ -247,6 +257,115 @@ final class PlayerSidebarModel {
   func card(_ id: Int) -> MediaCard? { cardByID[id] }
   func recent(_ id: Int) -> RecentPlaybacks.Entry? { recentByID[id] }
 
+  // MARK: Selection and watch marks
+
+  /// The Episodes tab's rows in list order, kino.pub's only (TMDB's holes can't be marked).
+  private var markableRows: [Row] {
+    seasons.flatMap(\.rows).filter { $0.id > 0 && episodeByID[$0.id] != nil }
+  }
+
+  /// ⌘-click: the row in or out of the selection. ⇧-click: every row from the last one
+  /// clicked to this one, as Finder's list.
+  func select(_ id: Int, extending: Bool) {
+    let ids = markableRows.map(\.id)
+    guard ids.contains(id) else { return }
+    if extending, let anchor = selectionAnchor, let from = ids.firstIndex(of: anchor),
+       let to = ids.firstIndex(of: id) {
+      selection.formUnion(ids[min(from, to)...max(from, to)])
+    } else if selection.contains(id) {
+      selection.remove(id)
+      selectionAnchor = id
+    } else {
+      selection.insert(id)
+      selectionAnchor = id
+    }
+  }
+
+  func clearSelection() {
+    selection = []
+    selectionAnchor = nil
+  }
+
+  func isWatched(_ id: Int) -> Bool {
+    markableRows.first { $0.id == id }?.card.isWatched ?? false
+  }
+
+  /// The row and every row before it, across seasons, in list order.
+  func idsUpTo(_ id: Int) -> [Int] {
+    let ids = markableRows.map(\.id)
+    guard let index = ids.firstIndex(of: id) else { return [] }
+    return Array(ids[...index])
+  }
+
+  /// The episodes of the season that holds `id`.
+  func seasonIDs(containing id: Int) -> (number: Int, ids: [Int])? {
+    guard let section = seasons.first(where: { $0.rows.contains { $0.id == id } }),
+          let number = section.rows.first(where: { $0.id == id })?.card.season else { return nil }
+    return (number, section.rows.map(\.id).filter { $0 > 0 && episodeByID[$0] != nil })
+  }
+
+  /// Marks `ids` watched (or new), only those not already so: the rows at once, kino.pub
+  /// after. `/v1/watching/toggle` is the only call kino.pub has and it flips the flag, so
+  /// an episode the server had in the other state (the rows lagging another device) is
+  /// flipped once more. Watched to the credits, «new» also takes the play head back to the
+  /// start, as the title page's rail does (`MediaItemModel.toggleWatched(episode:season:)`).
+  func setWatched(_ ids: [Int], watched: Bool, errorHandler: ErrorHandler) {
+    guard let seriesID else { return }
+    let rows = markableRows
+    let targets: [(season: Int, number: Int, duration: Int, playedToEnd: Bool)] = ids.compactMap { id in
+      guard let row = rows.first(where: { $0.id == id }), row.card.isWatched != watched,
+            let episode = episodeByID[id], let season = row.card.season else { return nil }
+      return (season, episode.number, episode.duration, episode.isWatchedToEnd)
+    }
+    guard !targets.isEmpty else { return }
+    let library = AppContext.shared.libraryState
+    let progress = AppContext.shared.localProgressStore
+    let flag = watched ? 1 : 0
+    for target in targets {
+      library.setWatched(.episode(seriesID, season: target.season, number: target.number), watched)
+      if !watched {
+        progress.recordUnwatched(mediaId: seriesID, duration: Double(max(target.duration, 1)),
+                                 season: target.season, episode: target.number)
+      }
+    }
+    let marked = Set(ids)
+    progress.updateSnapshot(for: seriesID) { item in
+      for id in marked {
+        _ = item.updateEpisode(id: id) { episode in
+          episode.watched = flag
+          if !watched, episode.isWatchedToEnd {
+            episode.watching = EpisodeWatching(status: episode.watching.status, time: 0)
+          }
+        }
+      }
+    }
+    redraw()
+    let actions = AppContext.shared.actionsService
+    Task { @MainActor in
+      do {
+        for target in targets {
+          let now = try await actions.toggleWatching(id: seriesID, video: target.number, season: target.season)
+          if let now, now != flag {
+            _ = try await actions.toggleWatching(id: seriesID, video: target.number, season: target.season)
+          }
+          if !watched, target.playedToEnd {
+            try await actions.markWatch(id: seriesID, time: 0, video: target.number, season: target.season)
+          }
+        }
+      } catch {
+        errorHandler.setError(error)
+      }
+      HomeCatalog.forgetTitleDetails(seriesID)
+      AppContext.shared.contentStore.invalidate(family: .watch)
+    }
+  }
+
+  /// The rows again from what the last load had, with the viewer state as it is now.
+  private func redraw() {
+    guard let builtItem else { return }
+    buildSeasons(playing: builtItem, title: builtTitle)
+  }
+
   private func applyPreferredTab() {
     guard let preferredTab, tabs.contains(preferredTab) else { return }
     tab = preferredTab
@@ -270,6 +389,8 @@ final class PlayerSidebarModel {
   private func rebuild(playing item: any PlayableItem, title: MediaItem?, manager: PlayerManager) {
     if playingID != item.id { pickCounter += 1 }
     playingID = item.id
+    builtItem = item
+    builtTitle = title
     buildSeasons(playing: item, title: title)
     buildVersions(playing: item, title: title)
     buildUpNext(ownerID: item.metadata.id)
@@ -282,10 +403,13 @@ final class PlayerSidebarModel {
     guard let list = PlaybackEpisodes(playing: item, series: title) else {
       seasons = []
       episodeByID = [:]
+      seriesID = nil
+      selection = []
       return
     }
     let viewer = AppContext.shared.viewerState
     episodeByID = list.episodeByID
+    seriesID = list.seriesID
     seasons = list.seasons.map { group in
       let season = list.seasonByID[group.id]
       var numbered: [(number: Int, row: Row)] = group.episodeIDs.compactMap { id in
@@ -690,6 +814,7 @@ private struct PlayerSidebarHost: ViewModifier {
 
 private struct PlayerSidebarPanel: View {
   @Bindable var model: PlayerSidebarModel
+  @Environment(ErrorHandler.self) private var errorHandler
   let isPlaying: Bool
   /// The channel's programme as the player keeps it current (`PlayerManager.liveSchedule`).
   let liveSchedule: [EPGProgram]
@@ -791,15 +916,19 @@ private struct PlayerSidebarPanel: View {
     switch model.tab {
     case .episodes:
       PlayerSidebarList(sections: model.seasons, history: historyAbove,
-                        playingID: model.playingID, isPlaying: isPlaying, onPlay: play)
+                        playingID: model.playingID, isPlaying: isPlaying,
+                        selection: model.selection,
+                        onSelect: { model.select($0, extending: $1) },
+                        menu: menuEntries, onPlay: play)
     case .versions:
       PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.versions)],
                         history: historyAbove,
-                        playingID: model.playingVersionID, isPlaying: isPlaying, onPlay: play)
+                        playingID: model.playingVersionID, isPlaying: isPlaying,
+                        menu: menuEntries, onPlay: play)
     case .upNext:
       PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.upNext)],
                         history: historyAbove,
-                        playingID: nil, isPlaying: isPlaying, onPlay: play)
+                        playingID: nil, isPlaying: isPlaying, menu: menuEntries, onPlay: play)
     case .programme:
       if let channel = model.liveChannel {
         PlayerSidebarProgramme(channel: channel, schedule: liveSchedule)
@@ -811,8 +940,81 @@ private struct PlayerSidebarPanel: View {
       }
     case .history:
       PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.history)], history: [],
-                        playingID: nil, isPlaying: isPlaying, onPlay: play)
+                        playingID: nil, isPlaying: isPlaying, menu: menuEntries, onPlay: play)
     }
+  }
+
+  /// A row's right-click menu (Sasha, 2026-12-13: none at all before). Every row: Play,
+  /// unless it is the one on screen. An episode also gets the title page rail's watch mark
+  /// (`MediaCardContextMenus`, `.episodeRail`), «up to here» over every episode before it,
+  /// and its season's mark; with several episodes picked, the mark for all of them.
+  private func menuEntries(_ id: PlayerSidebarList.RowID,
+                           _ row: PlayerSidebarModel.Row) -> [MediaCardContextEntry] {
+    let canPlay = row.isPlayable && !row.isNowPlaying
+    let onPlay: (() -> Void)? = canPlay ? { model.clearSelection(); play(id) } : nil
+    guard case .row(let rowID) = id, model.tab == .episodes, model.episode(rowID) != nil else {
+      return MediaCardContextMenus.entries(for: row.card, onPlay: onPlay)
+    }
+    let selected = model.selection
+    if selected.count > 1, selected.contains(rowID) {
+      return selectionEntries(Array(selected))
+    }
+    var entries = MediaCardContextMenus.entries(
+      for: row.card, surface: .episodeRail, onPlay: onPlay,
+      onToggleWatched: { model.setWatched([rowID], watched: !row.card.isWatched, errorHandler: errorHandler) })
+    var marks: [MediaCardContextAction] = []
+    let before = model.idsUpTo(rowID)
+    if before.count > 1, before.contains(where: { !model.isWatched($0) }) {
+      marks.append(MediaCardContextAction(id: "mark-watched-up-to-here",
+                                          title: String(localized: "PlayerSidebar_MarkWatchedUpToHere"),
+                                          systemImage: "checkmark.circle") {
+        model.setWatched(before, watched: true, errorHandler: errorHandler)
+      })
+    }
+    if let season = model.seasonIDs(containing: rowID), season.ids.count > 1 {
+      let allWatched = season.ids.allSatisfy(model.isWatched)
+      let label = SeasonText(season.number).formatted(MediaSurface.contextMenu.textLength)
+      marks.append(MediaCardContextAction(
+        id: allWatched ? "mark-season-unwatched" : "mark-season-watched",
+        title: "\((allWatched ? "Mark Season Unwatched" : "Mark Season Watched").localized) · \(label)",
+        systemImage: allWatched ? "eye.slash" : "checkmark.circle.fill") {
+          model.setWatched(season.ids, watched: !allWatched, errorHandler: errorHandler)
+        })
+    }
+    // Right under the episode's own mark.
+    let at = entries.firstIndex(where: { $0.id == "toggle-watched" }).map { $0 + 1 } ?? entries.endIndex
+    entries.insert(contentsOf: marks.map(MediaCardContextEntry.action), at: at)
+    return entries
+  }
+
+  /// Several episodes picked: watched, new, or let go of the pick.
+  private func selectionEntries(_ ids: [Int]) -> [MediaCardContextEntry] {
+    let count = Int64(ids.count)
+    var entries: [MediaCardContextEntry] = []
+    if ids.contains(where: { !model.isWatched($0) }) {
+      entries.append(.action(MediaCardContextAction(
+        id: "mark-selected-watched",
+        title: String(localized: "PlayerSidebar_MarkSelectedWatched \(count)"),
+        systemImage: "checkmark") {
+          model.setWatched(ids, watched: true, errorHandler: errorHandler)
+          model.clearSelection()
+        }))
+    }
+    if ids.contains(where: model.isWatched) {
+      entries.append(.action(MediaCardContextAction(
+        id: "mark-selected-new",
+        title: String(localized: "PlayerSidebar_MarkSelectedNew \(count)"),
+        systemImage: "eye.slash") {
+          model.setWatched(ids, watched: false, errorHandler: errorHandler)
+          model.clearSelection()
+        }))
+    }
+    entries.append(.divider(id: "selection-divider"))
+    entries.append(.action(MediaCardContextAction(
+      id: "deselect",
+      title: String(localized: "PlayerSidebar_Deselect"),
+      systemImage: "xmark.circle") { model.clearSelection() }))
+    return entries
   }
 
   /// History's rows over the list, when it is not a tab of its own.
@@ -822,6 +1024,7 @@ private struct PlayerSidebarPanel: View {
 
   /// A History row above the list arrives as `.history`; the rest as the tab's own.
   private func play(_ id: PlayerSidebarList.RowID) {
+    model.clearSelection()
     switch id {
     case .history(let titleID): onPlay(.history, titleID)
     case .row(let rowID): onPlay(model.tab, rowID)
@@ -897,6 +1100,12 @@ private struct PlayerSidebarList: View {
   let history: [PlayerSidebarModel.Row]
   let playingID: Int?
   let isPlaying: Bool
+  /// Rows picked with ⌘/⇧-click (Episodes only); empty elsewhere.
+  var selection: Set<Int> = []
+  /// ⌘- or ⇧-click on a row (`true` = ⇧, extend). Nil: those clicks play like any other.
+  var onSelect: ((Int, Bool) -> Void)? = nil
+  /// The row's right-click menu.
+  var menu: ((RowID, PlayerSidebarModel.Row) -> [MediaCardContextEntry])? = nil
   let onPlay: (RowID) -> Void
 
   var body: some View {
@@ -940,8 +1149,19 @@ private struct PlayerSidebarList: View {
 
   private func rows(_ rows: [PlayerSidebarModel.Row], id: @escaping (Int) -> RowID) -> some View {
     ForEach(rows) { row in
-      PlayerSidebarRow(row: row, isPlaying: isPlaying) { onPlay(id(row.id)) }
-        .id(id(row.id))
+      let rowID = id(row.id)
+      PlayerSidebarRow(row: row, isPlaying: isPlaying, isSelected: selection.contains(row.id)) {
+        // Finder's list: ⌘ picks one more, ⇧ a run of them; a plain click plays.
+        let flags = NSEvent.modifierFlags
+        if let onSelect, case .row = rowID, flags.contains(.command) || flags.contains(.shift) {
+          onSelect(row.id, flags.contains(.shift))
+        } else if row.isPlayable {
+          onPlay(rowID)
+        }
+      }
+      .modifier(MediaCardContextMenuModifier(isEnabled: menu != nil,
+                                             entriesProvider: { menu?(rowID, row) ?? [] }))
+      .id(rowID)
     }
   }
 
@@ -1001,22 +1221,22 @@ private struct PlayerSidebarHeader: View {
 private struct PlayerSidebarRow: View {
   let row: PlayerSidebarModel.Row
   let isPlaying: Bool
-  let onPlay: () -> Void
+  var isSelected = false
+  let onClick: () -> Void
 
   var body: some View {
-    Button {
-      if row.isPlayable { onPlay() }
-    } label: {
-      PlayerSidebarRowLabel(row: row, isPlaying: isPlaying)
+    Button(action: onClick) {
+      PlayerSidebarRowLabel(row: row, isPlaying: isPlaying, isSelected: isSelected)
     }
     .buttonStyle(.plain)
-    .accessibilityAddTraits(row.isNowPlaying ? .isSelected : [])
+    .accessibilityAddTraits(row.isNowPlaying || isSelected ? .isSelected : [])
   }
 }
 
 private struct PlayerSidebarRowLabel: View {
   let row: PlayerSidebarModel.Row
   let isPlaying: Bool
+  var isSelected = false
 
   @Environment(\.isFocused) private var isFocused
   @State private var isHovered = false
@@ -1062,6 +1282,13 @@ private struct PlayerSidebarRowLabel: View {
     .padding(6)
     .background(.white.opacity(lit ? 0.1 : row.isNowPlaying ? 0.06 : 0),
                 in: .rect(cornerRadius: 10, style: .continuous))
+    // Picked for a mark (⌘/⇧-click): the system's selection colour, as Finder's list.
+    .background {
+      if isSelected {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .fill(Color(nsColor: .selectedContentBackgroundColor).opacity(0.6))
+      }
+    }
     .contentShape(.rect(cornerRadius: 10, style: .continuous))
     .onHover { isHovered = $0 }
   }
