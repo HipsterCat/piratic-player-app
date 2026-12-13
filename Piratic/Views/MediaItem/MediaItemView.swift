@@ -2177,7 +2177,7 @@ struct MediaItemView: View {
     guard found?.state != .missing, found?.state != .noAnswer else { return nil }
     // No quality before the source has shown it has the film or episode.
     guard found?.state == .found else { return nil }
-    let quality = (found?.quality ?? balancer.quality).map(Self.qualityMark)
+    let quality = found?.quality.map(Self.qualityMark)
     var facts = TitlePlaybackFacts(sourceQuality: quality, captions: found?.subtitles ?? false)
     if let voices = found?.voices, voices > 0 {
       facts.languages = [String(format: String(localized: "VersionPicker_Voices"), voices)]
