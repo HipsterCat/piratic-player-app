@@ -53,7 +53,7 @@ struct LibraryView: View {
         .task(id: bookmarksSection) { await bookmarks.activate(bookmarksSection) }
         .task { await cardMenu.refreshFolders() }
         .refreshable {
-          await SharedContentRequests.$refreshing.withValue(true) {
+          await SharedContentRefresh.$active.withValue(true) {
             await catalog.refresh()
             await bookmarks.refresh()
           }

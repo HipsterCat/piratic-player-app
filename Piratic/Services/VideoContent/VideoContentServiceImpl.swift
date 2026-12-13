@@ -154,11 +154,17 @@ extension APIClient {
 /// Identical content reads share one decoded response. The URL includes the server
 /// filters, page and page size. Each caller applies its local filters to its own copy.
 /// Writes, live streams and signed-link refreshes do not enter this path.
+/// Pull-to-refresh marks its reads with `SharedContentRefresh.$active` so they skip the
+/// shared copy. It lives outside the main-actor class: Swift 6.3 (Xcode 26.6) gives the
+/// `@TaskLocal` macro's `$` peer the class's isolation and rejects nonisolated uses.
+enum SharedContentRefresh {
+  @TaskLocal static var active = false
+}
+
 @MainActor
 final class SharedContentRequests {
   static var shared: SharedContentRequests { WatchingListCache.shared.contentRequests }
   nonisolated static let lifetime: TimeInterval = 15
-  @TaskLocal nonisolated static var refreshing = false
 
   private struct Key: Hashable {
     let client: ObjectIdentifier
@@ -196,7 +202,7 @@ final class SharedContentRequests {
     try Task.checkCancellation()
     let key = Key(client: ObjectIdentifier(client), url: url, response: ObjectIdentifier(T.self), titleID: titleID)
     let started = session
-    if let expires = requests[key]?.expires, Self.refreshing || expires <= .now { requests[key] = nil }
+    if let expires = requests[key]?.expires, SharedContentRefresh.active || expires <= .now { requests[key] = nil }
     let existing = requests[key] as? Request<T>
     let request = existing ?? Request(client: client, load: load)
     requests[key] = request

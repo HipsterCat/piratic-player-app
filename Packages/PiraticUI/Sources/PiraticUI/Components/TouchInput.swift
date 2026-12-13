@@ -44,12 +44,18 @@ private struct DirectTouchTap: ViewModifier {
   let action: () -> Void
 
   func body(content: Content) -> some View {
+    // `inputKinds:` is in the macOS 27 SDK only (Xcode 27, Swift 6.4); the Xcode 26.6
+    // builds (CI, TestFlight) compile the plain view.
+    #if compiler(>=6.4)
     if #available(macOS 27.0, *) {
       content.simultaneousGesture(
         SpatialTapGesture(inputKinds: .directTouch).onEnded { _ in action() })
     } else {
       content
     }
+    #else
+    content
+    #endif
   }
 }
 

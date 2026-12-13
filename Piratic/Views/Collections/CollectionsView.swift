@@ -45,7 +45,7 @@ struct CollectionsView: View {
       // Category sections want every collection; by popularity the grid pages as it scrolls.
       .task(id: groupsByCategory) { await model.setGroupsByCategory(groupsByCategory) }
       .refreshable {
-        await SharedContentRequests.$refreshing.withValue(true) { await model.refresh() }
+        await SharedContentRefresh.$active.withValue(true) { await model.refresh() }
       }
       .handleError(state: $errorHandler.state)
   }
