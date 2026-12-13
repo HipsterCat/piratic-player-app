@@ -254,17 +254,23 @@ enum UnifiedSearch {
     let year: Int?
   }
 
+  /// `tmdbFinished`: TMDB has no further page (or failed). Until then kino.pub's extras of a
+  /// page TMDB has not answered yet wait: shown first, TMDB's hits of that page would land
+  /// above them and push them down.
   static func merge(hits: [Hit],
                     links: [String: CatalogTitle],
                     checkedKeys: Set<String>,
                     kinopub: [KinopubEntry],
                     kinopubPageSize: Int = 20,  // `LibraryCatalog.pageSize`
+                    tmdbFinished: Bool = true,
                     images: TitleImageRoute = TitleImageRoute(baseURL: nil),
                     now: Date = Date()) -> [MediaCard] {
     let byID = Dictionary(kinopub.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
     var placed = Set<Int>()
     var out: [MediaCard] = []
-    let lastPage = max(hits.map(\.page).max() ?? 0, kinopub.isEmpty ? 0 : (kinopub.count - 1) / kinopubPageSize + 1)
+    let tmdbPages = hits.map(\.page).max() ?? 0
+    let kinopubPages = kinopub.isEmpty ? 0 : (kinopub.count - 1) / kinopubPageSize + 1
+    let lastPage = tmdbFinished ? max(tmdbPages, kinopubPages) : tmdbPages
     guard lastPage > 0 else { return [] }
     for page in 1...lastPage {
       for hit in hits where hit.page == page {
