@@ -380,6 +380,12 @@ public struct InfoPopupView<Content: View>: View {
             .padding(.top, 8)
             .padding(.bottom, InfoPopupMetrics.padding * 0.75)
             .background { edgeFade(towards: .bottom, fadeOpacity: macEdgeFades.bottom) }
+        } else {
+          // No button: lines still fade out at the panel's bottom edge while more is below,
+          // not cut flat by its rounded corner (Sasha 2026-12-14, the version list).
+          Color.clear
+            .frame(height: 0)
+            .background { edgeFade(towards: .bottom, fadeOpacity: macEdgeFades.bottom) }
         }
       }
       // After the bar, so the clip takes the bar's height in too: clipped on the scroll view
