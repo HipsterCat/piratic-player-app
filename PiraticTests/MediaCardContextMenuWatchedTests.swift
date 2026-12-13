@@ -121,6 +121,15 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     }
     XCTAssertTrue(ids.contains("toggle-watched"))
     XCTAssertFalse(ids.contains(MediaCardContextMenus.watchedMenuID))
+    // «Убрать просмотр» with the undo arrow, never «Mark as New» with an eye (Sasha, 2026-12-13).
+    guard case .action(let toggle) = entries.first(where: {
+      if case .action(let action) = $0 { return action.id == "toggle-watched" }
+      return false
+    }) else {
+      return XCTFail("expected toggle-watched")
+    }
+    XCTAssertEqual(toggle.title, "Menu_MarkUnwatched".localized)
+    XCTAssertEqual(toggle.systemImage, MediaCardContextMenus.unwatchedGlyph)
   }
 
   func testExplicitNewWindowActionIsWired() {

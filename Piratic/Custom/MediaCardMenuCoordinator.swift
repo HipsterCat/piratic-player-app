@@ -451,7 +451,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
     if nowWatched {
       hudToast = HudToast(systemImage: "checkmark", title: "Watched".localized)
     } else {
-      hudToast = HudToast(systemImage: "eye", title: "Marked as New".localized)
+      hudToast = HudToast(systemImage: MediaCardContextMenus.unwatchedGlyph,
+                          title: "Hud_MarkedUnwatched".localized)
     }
   }
 
