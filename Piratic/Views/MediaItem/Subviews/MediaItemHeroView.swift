@@ -949,7 +949,9 @@ struct MediaItemHeroView: View {
           linkProvider: linkProvider,
           kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
           stillURL: pickerStillURL,
-          sources: versionSources
+          sources: versionSources,
+          titleID: mediaItem.id,
+          kinoPubDownloaded: downloadPhase == .downloaded
         )
         .presentationBackground(.clear)
         .pageColorScheme()
@@ -968,7 +970,9 @@ struct MediaItemHeroView: View {
           kinoPubFacts: choosesKinoPubVersion ? nil
             : TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: []),
           stillURL: pickerStillURL,
-          sources: versionSources
+          sources: versionSources,
+          titleID: mediaItem.id,
+          kinoPubDownloaded: downloadPhase == .downloaded
         )
       }
 #endif
@@ -3507,7 +3511,23 @@ struct MediaItemHeroView: View {
   }
 
   private var presentsVersionPicker: Bool {
-    choosesKinoPubVersion || !versionSources.isEmpty
+    choosesKinoPubVersion || (!versionSources.isEmpty && !continuesOwnCopy)
+  }
+
+  /// «Продолжить», or the episode / film is downloaded: Play goes straight on, no question
+  /// where from (Sasha 2026-12-14: «понятно что хочу досмотреть свою скачанную»).
+  private var continuesOwnCopy: Bool {
+    if downloadPhase == .downloaded { return true }
+    if case .resume = mediaItem.playbackButtonContent { return true }
+    return false
+  }
+
+  /// The other source «Продолжить» goes on in: the one last picked in «Выберите версию»,
+  /// unless the copy is downloaded (that plays from disk through kino.pub's route).
+  private var continuingSource: VersionSource? {
+    guard downloadPhase != .downloaded, continuesOwnCopy,
+          let id = VersionSourceMemory.last(for: mediaItem.id) else { return nil }
+    return versionSources.first { $0.id == id }
   }
 
   /// The sheet's variants: the editions when Play chooses among them, none otherwise (the
@@ -3731,6 +3751,16 @@ struct MediaItemHeroView: View {
   private func playControl(_ appearance: MediaActionAppearance) -> some View {
     if isExternalTitle, appearance.id == .play {
       whereToWatchControl(appearance)
+    } else if let source = continuingSource, appearance.id == .play {
+      Button {
+        source.play()
+      } label: {
+        MediaActionLabel(appearance)
+          .frame(minWidth: playMinWidth(appearance))
+      }
+      .mediaActionStyle(appearance)
+      .focused($focus, equals: .play)
+      .accessibilityLabel(Text(appearance.accessibilityLabel))
     } else if presentsVersionPicker, appearance.id == .play {
       Button {
         showsVersionPicker = true

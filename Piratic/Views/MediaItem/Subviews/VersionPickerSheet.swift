@@ -163,6 +163,26 @@ extension TitlePlaybackFacts {
   }
 }
 
+/// Which row of «Выберите версию» was last picked for a film or series, so «Продолжить»
+/// goes on in that source without asking again (Sasha 2026-12-14: «понятно что хочу
+/// досмотреть»).
+enum VersionSourceMemory {
+  static let kinoPub = "kinopub"
+  private static let key = "versionSourceLast.v1"
+  private static let limit = 200
+
+  static func last(for titleID: Int) -> String? {
+    (UserDefaults.standard.dictionary(forKey: key) as? [String: String])?[String(titleID)]
+  }
+
+  static func record(_ sourceID: String, for titleID: Int) {
+    var stored = (UserDefaults.standard.dictionary(forKey: key) as? [String: String]) ?? [:]
+    stored[String(titleID)] = sourceID
+    if stored.count > limit { stored.removeValue(forKey: stored.keys.first { $0 != String(titleID) } ?? "") }
+    UserDefaults.standard.set(stored, forKey: key)
+  }
+}
+
 /// One row of the sheet: a kino.pub edition, kino.pub's own stream of a film with one
 /// edition or of the episode Play opens, or another source.
 enum VersionPickerEntry: Identifiable {
@@ -195,6 +215,10 @@ struct VersionPickerSheet: View {
   /// The still of what plays: the episode's, else the film's.
   var stillURL: URL? = nil
   var sources: [VersionSource] = []
+  /// The page's kino.pub id: the row picked is remembered for its «Продолжить».
+  var titleID: Int? = nil
+  /// Kino.pub's copy of what Play opens is on the device.
+  var kinoPubDownloaded = false
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.mediaNavigation) private var mediaNavigation
@@ -280,6 +304,11 @@ struct VersionPickerSheet: View {
     }
   }
 
+  private func isDownloaded(_ entry: VersionPickerEntry) -> Bool {
+    if case .kinoPub = entry { return kinoPubDownloaded }
+    return false
+  }
+
   private func badge(of entry: VersionPickerEntry) -> AnyView? {
     guard !sources.isEmpty else { return nil }
     return AnyView(mark(of: entry, size: 32))
@@ -329,7 +358,7 @@ struct VersionPickerSheet: View {
       } label: {
         PickerSheetRow(thumbURL: thumbURL(of: entry), thumb: .playableStill,
                        title: title(of: entry), subtitle: subtitle(of: entry), facts: rowFacts(of: entry),
-                       playback: playback(of: entry), badge: badge(of: entry))
+                       playback: playback(of: entry), badge: badge(of: entry), isDownloaded: isDownloaded(entry))
           .pickerSheetStackRow(onHighlight: onHighlight)
       }
       .buttonStyle(.plain)
@@ -357,7 +386,8 @@ struct VersionPickerSheet: View {
           play(entry)
         } label: {
           PickerSheetRow(thumbURL: thumbURL(of: entry), title: title(of: entry),
-                         subtitle: subtitle(of: entry), facts: rowFacts(of: entry), badge: badge(of: entry))
+                         subtitle: subtitle(of: entry), facts: rowFacts(of: entry), badge: badge(of: entry),
+                         isDownloaded: isDownloaded(entry))
             .pickerSheetRowHighlight()
         }
         .buttonStyle(.plain)
@@ -377,6 +407,9 @@ struct VersionPickerSheet: View {
       thumb(for: entry)
         .frame(width: thumbSize.width, height: thumbSize.height)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(alignment: .bottomTrailing) {
+          if isDownloaded(entry) { MediaCardDownloadGlyph(.downloaded).padding(8) }
+        }
       VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry))
       Spacer(minLength: 0)
       if !sources.isEmpty { mark(of: entry, size: 40) }
@@ -442,6 +475,12 @@ struct VersionPickerSheet: View {
 
   private func play(_ entry: VersionPickerEntry) {
     dismiss()
+    if let titleID {
+      switch entry {
+      case .variant, .kinoPub: VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID)
+      case .source(let source): VersionSourceMemory.record(source.id, for: titleID)
+      }
+    }
     switch entry {
     case .variant(let row): play(row.variant)
     case .kinoPub(let item): play(item)
