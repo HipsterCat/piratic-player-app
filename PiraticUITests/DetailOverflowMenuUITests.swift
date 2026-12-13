@@ -32,17 +32,16 @@ final class DetailOverflowMenuUITests: XCTestCase {
     checkMenu(fixture: "film", extra: ["-PIRATICFixtureRealArt", "YES"])
   }
 
-  /// TMDB answers late: the next episode's date makes Follow the hero's lead, and the
-  /// bell beside «…» goes; Follow's state and the dates land with it.
+  /// TMDB answers late on a series watched up to what kino.pub has: the next episode's
+  /// date makes Follow the hero's lead, and the bell beside «…» leaves the bar.
   @MainActor func testMenuStaysOpenWhenBellLeavesBar() {
-    checkMenu(fixture: "awaiting", extra: ["-PIRATICSlowMetadata", "8"], reopenedItem: nil)
-  }
-  @MainActor func testMenuStaysOpenWhenTMDBArrives() {
-    checkMenu(fixture: "seasonStrip", extra: ["-PIRATICSlowMetadata", "8"])
+    checkMenu(fixture: "missing", extra: ["-PIRATICSlowMetadata", "3"],
+              reopenedItem: nil, bellLeaves: true)
   }
 
   @MainActor private func checkMenu(fixture: String, extra: [String] = [],
-                                    reopenedItem: String? = "Mark as Watched") {
+                                    reopenedItem: String? = "Mark as Watched",
+                                    bellLeaves: Bool = false) {
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICDetailFixture", fixture,
                             "-PIRATICSlowDetails", "6",
@@ -52,6 +51,10 @@ final class DetailOverflowMenuUITests: XCTestCase {
     let more = app.buttons["piratic.title.more"].firstMatch
     XCTAssertTrue(more.waitForExistence(timeout: 20),
                   "no «…» in the bar: \(app.navigationBars.buttons.allElementsBoundByIndex.map(\.label))")
+    let bell = app.buttons["piratic.title.bell"].firstMatch
+    if bellLeaves {
+      XCTAssertTrue(bell.exists, "the bell is not in the bar before TMDB answers")
+    }
     more.tap()
     // The details are still on their way: the marks they bring are not in «…» yet, so
     // what follows runs while they land, not after (a slow launch would skip the case).
@@ -63,6 +66,11 @@ final class DetailOverflowMenuUITests: XCTestCase {
     for tick in 1...24 {
       Thread.sleep(forTimeInterval: 0.5)
       XCTAssertTrue(item.exists, "«…» closed by itself \(Double(tick) * 0.5) s after it opened")
+    }
+    if bellLeaves {
+      // The bar did change under the open menu (bounded, not taken on time alone).
+      XCTAssertTrue(bell.waitForNonExistence(timeout: 10), "TMDB never took the bell out of the bar")
+      XCTAssertTrue(item.exists, "«…» closed when the bell left the bar")
     }
     let open = XCTAttachment(screenshot: app.screenshot())
     open.name = "\(fixture) menu still open"

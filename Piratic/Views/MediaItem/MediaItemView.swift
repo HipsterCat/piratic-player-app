@@ -726,6 +726,7 @@ struct MediaItemView: View {
         Label(MediaActionCopy.followTitle(isFollowing: itemModel.isInWatchlist),
               systemImage: itemModel.isInWatchlist ? "bell.fill" : "bell")
       }
+      .accessibilityIdentifier("piratic.title.bell")
 #if os(macOS)
       .help(MediaActionCopy.followTitle(isFollowing: itemModel.isInWatchlist))
 #endif
