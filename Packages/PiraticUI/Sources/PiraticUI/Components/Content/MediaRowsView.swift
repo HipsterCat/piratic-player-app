@@ -798,7 +798,11 @@ public struct MediaCardContextMenuModifier: ViewModifier {
       }
     } else {
       Button(role: action.role, action: action.handler) {
+#if os(macOS)
+        action.menuLabel
+#else
         Label(action.title, systemImage: action.systemImage)
+#endif
       }
       .labelStyle(.titleAndIcon)
       .systemDestructiveTint(action.role)

@@ -8,7 +8,7 @@ import Foundation
 /// The "more like this" list for a single item — `/v1/items/similar?id=<id>`. Returns
 /// the same items envelope the catalog does, without pagination: the endpoint hands
 /// back a fixed handful rather than a paged feed.
-public struct SimilarItemsRequest: Endpoint {
+public struct SimilarItemsRequest: Endpoint, Sendable {
 
   private let id: String
 

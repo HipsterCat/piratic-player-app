@@ -3953,11 +3953,11 @@ struct MediaItemHeroView: View {
       Divider()
     }
     if !players.isEmpty {
-      let target = playTarget
       Menu {
         ForEach(players) { player in
-          Button(player.name) {
+          let action = player.menuAction {
             Task { @MainActor in
+              let target = playTarget
               var files = target.files
               if !files.hasPlayableURLs {
                 // The page comes without links (`nolinks=1`).
@@ -3967,6 +3967,12 @@ struct MediaItemHeroView: View {
               player.open(files)
             }
           }
+#if os(macOS)
+          Button(action: action.handler) { action.menuLabel }
+            .labelStyle(.titleAndIcon)
+#else
+          Button(action.title, action: action.handler)
+#endif
         }
       } label: {
         Label("Open In", systemImage: "arrow.up.forward.app")

@@ -16,7 +16,7 @@ final class CollectionsServiceImpl: CollectionsService, Sendable {
 
   func fetchCollections(page: Int?, sort: String?, perpage: Int?) async throws -> CollectionsData {
     let request = CollectionsRequest(page: page, perpage: perpage, sort: sort)
-    return try await apiClient.performRequest(with: request, decodingType: CollectionsData.self)
+    return try await apiClient.sharedRead(request, as: CollectionsData.self)
   }
 
   /// 🔎 Captured from the PWA on `api2/v1.1`; this asks our own `/v1` for the same
@@ -26,17 +26,13 @@ final class CollectionsServiceImpl: CollectionsService, Sendable {
     let request = ItemCollectionsRequest(itemId: id)
     // The captured payload answers `items`, the listing answers `collections`, and
     // `CollectionsData` already accepts either.
-    let response = try await apiClient.performRequest(with: request,
-                                                      decodingType: CollectionsData.self)
+    let response = try await apiClient.sharedRead(request, as: CollectionsData.self)
     return response.collections
   }
 
   func fetchCollection(id: Int) async throws -> (Collection, [MediaItem]) {
     let request = CollectionViewRequest(id: id)
-    let response = try await apiClient.performRequest(
-      with: request,
-      decodingType: CollectionItemsData.self
-    )
+    let response = try await apiClient.sharedRead(request, as: CollectionItemsData.self)
     let collection = response.collection ?? Collection.mock(id: id)
     return (collection, response.items)
   }

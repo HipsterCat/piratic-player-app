@@ -25,6 +25,11 @@ The long form of [AGENTS.md › Data and continuity](../../AGENTS.md#data-and-co
   `BookmarkFoldersStore` — the library store does not replace them. **Watching lists**
   (`/v1/watching/movies` + serials×2) share `WatchingListCache` (memory, ~3 min, coalesced;
   cleared on mark/toggle/follow/hide and when playback ends — not on progress ticks).
+  Its `contentRequests` shares decoded title, catalogue, collection, search, similar, bookmark and history
+  reads for 15 seconds in memory, keyed by client, complete URL and response type. Local
+  filters run on each caller's copy. Writes drop affected responses without fetching rows.
+  Account changes reject pending reads. Automatic watching checks reuse a list fetched in
+  the last 15 seconds. Manual refresh bypasses completed responses.
   **All remote images go through `Artwork`** — one decoded memory
   cache keyed by target size, one disk entry per URL, coalescing and prefetch, on every platform.
   Use `CachedRemoteImage`, or `ArtworkImage` when the states need different geometry. `AsyncImage`

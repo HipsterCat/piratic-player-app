@@ -4,7 +4,7 @@
 
 import Foundation
 
-public struct BookmarkItemsRequest: Endpoint {
+public struct BookmarkItemsRequest: Endpoint, Sendable {
 
   private var id: String
   private var page: Int?

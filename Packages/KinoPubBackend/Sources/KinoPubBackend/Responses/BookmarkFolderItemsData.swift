@@ -6,7 +6,7 @@ import Foundation
 
 /// Folder contents from `GET /v1/bookmarks/<id>`. Pagination is optional — the
 /// live API sometimes returns the full folder in one shot and sometimes pages.
-public struct BookmarkFolderItemsData: Codable {
+public struct BookmarkFolderItemsData: Codable, Sendable {
   public var items: [MediaItem]
   public var pagination: Pagination?
 

@@ -567,6 +567,12 @@ struct MediaItemView: View {
       }
       .handleError(state: $errorHandler.state)
       .hudToast($itemModel.hudToast)
+      .overlay(alignment: .bottom) {
+        if let message = itemModel.lampacStatus {
+          StatusToastView(systemImage: "play.tv", message: message)
+            .padding().allowsHitTesting(false)
+        }
+      }
       .bookmarkAddedBanner($itemModel.bookmarkBanner) { errorHandler.setError($0) }
       .modifier(VoteChoicePresentation(isPresented: $itemModel.showsVoteChoice,
                                        onVote: { itemModel.vote(up: $0) }))
@@ -968,7 +974,7 @@ struct MediaItemView: View {
         Button("MediaItem_LampacAny") { playFromLampac(nil) }
         Divider()
         ForEach(balancers, id: \.self) { balancer in
-          Button(balancer.name) { playFromLampac(balancer) }
+          Button(balancer.menuName(itemModel.mediaItem.id)) { playFromLampac(balancer) }
         }
       } label: {
         Label("MediaItem_LampacPlay", systemImage: "play.tv")
@@ -1560,6 +1566,7 @@ struct MediaItemView: View {
                           itemModel.filmixFiles(season: season, episode: episode)
                         },
                         lampacBalancers: itemModel.lampacSeriesBalancers,
+                        lampacTitleID: itemModel.mediaItem.id,
                         lampacPlay: { [itemModel] season, episode, balancer in
                           await itemModel.lampacPlay(balancer: balancer, season: season, episode: episode)
                         },

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Pagination: Codable {
+public struct Pagination: Codable, Sendable {
   /// Total number of pages.
   public let total: Int
   public let current: Int

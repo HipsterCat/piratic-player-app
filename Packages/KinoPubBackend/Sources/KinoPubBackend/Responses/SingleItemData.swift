@@ -10,3 +10,5 @@ public struct SingleItemData<T: Codable>: Codable {
   }
 
 }
+
+extension SingleItemData: Sendable where T: Sendable {}

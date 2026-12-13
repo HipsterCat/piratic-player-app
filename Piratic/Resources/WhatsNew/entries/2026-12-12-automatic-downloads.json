@@ -1,0 +1,5 @@
+{
+  "date": "2026-12-12",
+  "ru": ["Автозагрузки пропускают просмотренные и отменённые серии. Если на сервере отсутствует фрагмент потока, приложение один раз пробует запасной вариант со встроенным звуком."],
+  "en": ["Automatic downloads skip watched and cancelled episodes. If a stream segment is missing, the app tries an available stream with built-in audio once."]
+}

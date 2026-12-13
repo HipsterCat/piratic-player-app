@@ -6,7 +6,7 @@
 import Foundation
 
 /// The full catalog listing with sorting and filters — `/v1/items`.
-public struct ItemsRequest: Endpoint {
+public struct ItemsRequest: Endpoint, Sendable {
 
   private let filter: LibraryFilter
   private let page: Int?

@@ -122,6 +122,41 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertEqual(relaunched.entry(forId: filmID, season: nil, episode: nil)?.position, shown)
   }
 
+  @MainActor
+  func testAutomaticDownloadsRespectFinishedAndCancelledEpisodes() throws {
+    var context = AppContext.shared
+    context.localProgressStore = LocalWatchProgressStore(container: container)
+    let episodes = try XCTUnwrap(series().seasons?.first?.episodes)
+    context.localProgressStore.recordFinished(mediaId: seriesID, duration: 2400, season: 1, episode: 1)
+    let suite = UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let key = "\(seriesID)|1|2"
+    AutomaticDownloadExclusions(defaults: defaults).set(key, excluded: true)
+    let restored = AutomaticDownloadExclusions(defaults: defaults)
+    for origin in [DownloadOrigin.continueWatching, .newEpisodes, .manual] {
+      let allowed = episodes.filter {
+        origin.allows(id: seriesID, season: 1, episode: $0, excluded: restored.keys, context: context)
+      }
+      XCTAssertEqual(allowed.map(\.number), origin == .manual ? [1, 2, 3] : [3])
+    }
+    restored.set(key, excluded: false)
+    XCTAssertTrue(restored.keys.isEmpty)
+  }
+
+  func testMissingSegmentFallsBackToMuxedAudioOnlyOnce() throws {
+    let links = URLInfo(http: "", hls: "https://example.invalid/video.m3u8",
+                        hls4: "https://example.invalid/master.m3u8", hls2: "https://example.invalid/muxed.m3u8")
+    let file = FileInfo(codec: "h264", w: 1920, h: 960, quality: "1080p", qualityID: 4, url: links)
+    let master = try XCTUnwrap(URL(string: links.hls4))
+    let missing = NSError(domain: "CoreMediaErrorDomain", code: -12938)
+    let retry = try XCTUnwrap(HLSDownloadRecovery.muxedURL(after: missing, current: master, files: [file], quality: nil))
+    XCTAssertEqual(retry.absoluteString, links.hls2)
+    XCTAssertNil(HLSDownloadRecovery.muxedURL(after: missing, current: retry, files: [file], quality: nil))
+    XCTAssertNil(HLSDownloadRecovery.muxedURL(after: URLError(.timedOut) as NSError,
+                                              current: master, files: [file], quality: nil))
+  }
+
   private func series() throws -> MediaItem {
     let watching = try JSONDecoder().decode(SeasonWatching.self, from: Data(#"{"status": 0}"#.utf8))
     var item = MediaItem.mock(id: seriesID, type: "serial")

@@ -2758,19 +2758,25 @@ private struct GuestListGrid: View {
 
   var body: some View {
     ScrollView {
-      LazyVStack(alignment: .leading, spacing: layout == .list ? 20 : 28) {
-        ForEach(groups) { group in
-          VStack(alignment: .leading, spacing: 12) {
-            if let title = group.title {
-              SectionHeader(title: title, count: group.lists.count.formatted())
-                .padding(.horizontal, layout == .shelves ? inset : 0)
+      if layout == .cards {
+        cardsGrid
+          .padding(.horizontal, inset)
+          .padding(.vertical, 12)
+      } else {
+        LazyVStack(alignment: .leading, spacing: layout == .list ? 20 : 28) {
+          ForEach(groups) { group in
+            VStack(alignment: .leading, spacing: 12) {
+              if let title = group.title {
+                SectionHeader(title: title, count: group.lists.count.formatted())
+                  .padding(.horizontal, layout == .shelves ? inset : 0)
+              }
+              section(sorted(group.lists))
             }
-            section(sorted(group.lists))
           }
         }
+        .padding(.horizontal, layout == .shelves ? 0 : inset)
+        .padding(.vertical, 12)
       }
-      .padding(.horizontal, layout == .shelves ? 0 : inset)
-      .padding(.vertical, 12)
     }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .toolbar {
@@ -2778,14 +2784,34 @@ private struct GuestListGrid: View {
     }
   }
 
+  /// The cards as one grid, a section per group under its heading. The grid is the page's
+  /// only lazy container: a LazyVGrid per group inside a LazyVStack measured its rows
+  /// backwards on every scroll step and dropped about half the frames on a Mac
+  /// (PerfScroll, 2026-12-11). Header gaps as the stacked look had them: 12 pt under a
+  /// heading, 28 pt between groups.
+  private var cardsGrid: some View {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimum), spacing: Self.spacing, alignment: .top)],
+              alignment: .leading, spacing: Self.rowSpacing) {
+      ForEach(groups) { group in
+        Section {
+          ForEach(sorted(group.lists)) { list in GuestListCard(list: list) }
+        } header: {
+          if let title = group.title {
+            SectionHeader(title: title, count: group.lists.count.formatted())
+              .padding(.top, group.id == groups.first?.id ? 0 : 28 - Self.rowSpacing)
+              .padding(.bottom, 12 - Self.rowSpacing)
+          }
+        }
+      }
+    }
+  }
+
   @ViewBuilder
   private func section(_ lists: [CatalogTitlesClient.ListEntry]) -> some View {
     switch layout {
     case .cards:
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimum), spacing: Self.spacing, alignment: .top)],
-                alignment: .leading, spacing: Self.rowSpacing) {
-        ForEach(lists) { list in GuestListCard(list: list) }
-      }
+      // Never reached: the cards are one grid for every group (`cardsGrid`).
+      EmptyView()
     case .shelves:
       // Lazy: a shelf asks for its titles only as it nears the viewport.
       LazyVStack(alignment: .leading, spacing: 28) {

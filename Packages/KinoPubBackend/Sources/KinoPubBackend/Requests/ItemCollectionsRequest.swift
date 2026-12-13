@@ -14,7 +14,7 @@ import Foundation
 ///
 /// The payload is `Collection` with two counters that exist nowhere else (`views`,
 /// `watchers`) and no `wide` poster. See `docs/providers/kinopub/collections.md`.
-public struct ItemCollectionsRequest: Endpoint {
+public struct ItemCollectionsRequest: Endpoint, Sendable {
 
   private let itemId: Int
 

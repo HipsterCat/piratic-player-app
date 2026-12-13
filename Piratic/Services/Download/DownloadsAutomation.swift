@@ -18,10 +18,42 @@
 import Foundation
 import KinoPubBackend
 import PiraticKit
+import PiraticMedia
 import PiraticLogging
 import PiraticUI
 import OSLog
 
+/// An explicit cancellation or a terminal error ends automation for this episode.
+/// Starting it by hand opts it back in. Only playable keys are persisted.
+@MainActor
+struct AutomaticDownloadExclusions {
+  static let shared = AutomaticDownloadExclusions(defaults: .standard)
+  let defaults: UserDefaults
+  private let storageKey = "downloads.automatic.excluded"
+
+  var keys: Set<String> { Set(defaults.stringArray(forKey: storageKey) ?? []) }
+
+  func set(_ key: String, excluded: Bool) {
+    var updated = keys
+    guard updated.contains(key) != excluded else { return }
+    if excluded { updated.insert(key) } else { updated.remove(key) }
+    defaults.set(Array(updated), forKey: storageKey)
+  }
+
+  func clear() { defaults.removeObject(forKey: storageKey) }
+}
+
+enum DownloadOrigin: Sendable {
+  case manual, continueWatching, newEpisodes
+
+  @MainActor
+  func allows(id: Int, season: Int, episode: Episode, excluded: Set<String>,
+              context: AppContext = .shared) -> Bool {
+    guard self != .manual else { return true }
+    guard !episode.isWatched, !excluded.contains("\(id)|\(season)|\(episode.number)") else { return false }
+    return DownloadWatched.localMark(id: id, season: season, video: episode.number, context: context) != true
+  }
+}
 
 @MainActor
 enum AutoContinueDownloads {
@@ -57,6 +89,14 @@ enum AutoContinueDownloads {
     downloadedKeys = keys
   }
 
+  /// A failed transfer must not turn into a brand-new job at every Home refresh.
+  static func failed(_ meta: DownloadMeta) {
+    let key = DownloadsLibrary.key(meta)
+    guard downloadedKeys.contains(key) else { return }
+    AutomaticDownloadExclusions.shared.set(key, excluded: true)
+    forget(key: key)
+  }
+
   private static var lastRun: Date = .distantPast
   private static var running = false
   private static var observer: NSObjectProtocol?
@@ -77,8 +117,9 @@ enum AutoContinueDownloads {
     // The player writes progress every few seconds and marks the end; a mark from the
     // title page or another device arrives as a refetch of Continue Watching.
     for name in [Notification.Name.localWatchProgressDidChange, .contentStoreDidInvalidateWatch] {
-      watchObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-        MainActor.assumeIsolated { DownloadsCleanup.scheduleWatchedCancel() }
+      // A background progress writer must never wait synchronously for the main queue.
+      watchObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+        Task { @MainActor in DownloadsCleanup.scheduleWatchedCancel() }
       })
     }
     // What was left from before this launch, once the restored downloads are listed.
@@ -149,20 +190,10 @@ enum AutoContinueDownloads {
     }
     let outcome = await AppContext.shared.seasonDownloadManager.downloadSeasons(
       mediaId: mediaId, seriesTitle: item.localizedTitle, seasons: seasons,
-      quality: nil, using: service, title: item)
+      quality: nil, using: service, title: item, origin: .continueWatching)
     switch outcome {
     case .queued(let count):
       Logger.app.info("[AUTO DL] \(mediaId): \(count) episodes queued from S\(season)E\(episode)")
-      // Only what this request handed over: none of `wanted` was on the device or on
-      // its way before, so what is on its way now is this request's (a manager may skip
-      // an episode, and a skipped one the viewer starts by hand stays theirs). Asked of
-      // the engines: `activities` lags a quarter of a second, and read here it was
-      // always empty, so nothing was ever remembered as automatic and nothing it fetched
-      // was cancelled or deleted once watched (2026-12-10).
-      let accepted = wanted.filter { pair in
-        center.isLiveOrStarting(itemID: mediaId, season: pair.0.number, video: pair.1.number)
-      }
-      downloadedKeys.formUnion(accepted.map { "\(mediaId)|\($0.0.number)|\($0.1.number)" })
     case .notEnoughSpace:
       // Automatic: no alert for something nobody pressed. Tried again next time.
       Logger.app.info("[AUTO DL] \(mediaId): not enough space, skipped")
@@ -181,7 +212,7 @@ extension AutoContinueDownloads {
     for (season, video) in episodes where automatic.contains("\(mediaId)|\(season)|\(video)") {
       guard let activity = center.activity(itemID: mediaId, season: season, video: video) else { continue }
       Logger.app.info("[AUTO DL] \(mediaId): cancel S\(season)E\(video), before the current episode")
-      center.cancel(activity)
+      center.cancel(activity, byUser: false)
     }
   }
 }
@@ -235,13 +266,15 @@ enum DownloadsCleanup {
     let watched = DownloadWatched.keys(of: center.activities.map(\.meta))
     guard !watched.isEmpty else { return }
     let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let automatic = AutoContinueDownloads.downloadedKeys
     let stale = center.activities.filter { activity in
       let key = DownloadsLibrary.key(activity.meta)
-      return watched.contains(key) && !center.startedWatched.contains(key) && activity.meta.id != playing
+      return watched.contains(key) && activity.meta.id != playing
+        && (automatic.contains(key) || !center.startedWatched.contains(key))
     }
     guard !stale.isEmpty else { return }
     Logger.app.info("[DL CLEANUP] cancelling \(stale.count) unfinished downloads of watched episodes")
-    for activity in stale { center.cancel(activity) }
+    for activity in stale { center.cancel(activity, byUser: false) }
   }
 
   /// Deletes what `removable` lists.
@@ -250,7 +283,7 @@ enum DownloadsCleanup {
     let titles = removable(center: center)
     guard !titles.isEmpty else { return }
     Logger.app.info("[DL CLEANUP] removing \(titles.count) watched downloads")
-    center.delete(titles)
+    center.delete(titles, byUser: false)
     var automatic = AutoContinueDownloads.downloadedKeys
     automatic.subtract(titles.map { DownloadsLibrary.key($0.meta) })
     AutoContinueDownloads.downloadedKeys = automatic

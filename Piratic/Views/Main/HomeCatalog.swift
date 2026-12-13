@@ -1695,16 +1695,20 @@ class HomeCatalog: ObservableObject {
     return (serialCards, movieCards)
   }
 
-  /// `forceLists`: the three watching lists from the network, not `WatchingListCache`'s
-  /// copy of up to three minutes — a foreground check is about another device's plays.
+  /// A foreground check uses only lists fetched in the last few seconds, so another
+  /// device's plays do not have to wait for the ordinary three-minute lifetime.
   private func fetchContinueWatchingCards(limit: Int? = nil, forceLists: Bool = false) async throws -> [MediaCard] {
     let rules = ContinueWatchingPreferences.rules
     let cap = limit ?? rules.maxItems
     let watching = WatchingListCache.shared
     let knownAdds = rules.includesBookmarks ? BookmarkMembershipStore.shared.addedDates() : [:]
-    async let moviesTask = try? watching.movies(using: itemsService, force: forceLists)
-    async let allSerialsTask = try? watching.serials(subscribedOnly: false, using: itemsService, force: forceLists)
-    async let watchlistTask = try? watching.serials(subscribedOnly: true, using: itemsService, force: forceLists)
+    @MainActor @Sendable func list(_ key: WatchingListCache.List) async throws -> [WatchingItem] {
+      if forceLists { return try await watching.automaticCheck(key, using: itemsService) }
+      return try await watching.items(key, using: itemsService)
+    }
+    async let moviesTask = try? list(.movies)
+    async let allSerialsTask = try? list(.serials(subscribed: false))
+    async let watchlistTask = try? list(.serials(subscribed: true))
     async let bookmarksTask = recentBookmarks(rules: rules, knownAdds: knownAdds)
 
     let moviesResult = await moviesTask

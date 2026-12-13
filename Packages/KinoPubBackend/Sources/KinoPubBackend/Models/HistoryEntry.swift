@@ -113,7 +113,7 @@ public extension HistoryEntry {
 }
 
 /// `/v1/history` wraps its rows in a `history` key rather than the usual `items`.
-public struct HistoryData: Codable {
+public struct HistoryData: Codable, Sendable {
   public let history: [HistoryEntry]
   public let pagination: Pagination?
 

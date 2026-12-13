@@ -7,7 +7,7 @@ import Foundation
 
 /// Viewing history, newest first. Used to order the "continue watching" row by when
 /// each title was last played.
-public struct HistoryRequest: Endpoint {
+public struct HistoryRequest: Endpoint, Sendable {
 
   private var page: Int?
   private var perPage: Int
