@@ -511,15 +511,11 @@ struct SearchView: View {
     @Bindable var errorHandler = errorHandler
     return RouteStack(tab: .search) {
       Group {
-#if !os(tvOS)
         // First: kino.pub's API down (502) still leaves TMDB's answer, its links to kino.pub
         // pages from the worker's catalogue.
         if showsUnifiedResults {
           unifiedResults
         } else if catalog.loadFailed && catalog.items.isEmpty {
-#else
-        if catalog.loadFailed && catalog.items.isEmpty {
-#endif
           // First page failed — full-screen retry. A failed page further down keeps
           // the grid and only adds an inline retry at its bottom.
           UnavailableView(title: "Couldn't Load",
@@ -760,6 +756,10 @@ struct SearchView: View {
     }
     return .idle
   }
+#else
+  /// tvOS merges in `tvResults`.
+  private var showsUnifiedResults: Bool { false }
+  private var unifiedResults: some View { EmptyView() }
 #endif
 
   private func applyPending(_ pending: PendingSearch) {
