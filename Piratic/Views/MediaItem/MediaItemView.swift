@@ -2104,19 +2104,45 @@ struct MediaItemView: View {
           playFilmix { await itemModel.filmixPlay(season: numbers?.season, episode: numbers?.episode) }
         }))
     }
+    // Lampac is a server, not a source: each source it found is its own row, under that
+    // service's name and mark (Sasha, 2026-12-13: «это независимые кнопки должны быть»).
     let balancers = numbers == nil ? itemModel.lampacFilmBalancers : itemModel.lampacBalancers
-    if !balancers.isEmpty {
-      let names = balancers.prefix(3).map(\.name).joined(separator: ", ")
+    let itemID = itemModel.mediaItem.id
+    for balancer in balancers {
+      let service = Self.lampacServiceID(balancer.id)
+      // Rutube and VK search by name: a row only when a video named as the film turned up.
+      if let offerID = Self.lampacSearchServices[balancer.id] {
+        guard numbers == nil, let offer = itemModel.lampacOffers[offerID] else { continue }
+        sources.append(VersionSource(id: service, name: balancer.name, play: { playLampacOffer(offer) }))
+        continue
+      }
+      // Filmix with its own row already: Lampac's copy of it would be a second «Filmix».
+      guard !sources.contains(where: { $0.id == service }) else { continue }
       sources.append(VersionSource(
-        id: "lampac", name: "Lampac",
-        detail: String(format: String(localized: "VersionPicker_LampacTries"), names),
+        id: service, name: balancer.name,
+        detail: balancer.menuStatus(itemID, season: numbers?.season, episode: numbers?.episode),
         play: { [itemModel] in
           playSource(failure: String(localized: "MediaItem_LampacPlayFailed")) {
-            await itemModel.lampacPlay(season: numbers?.season, episode: numbers?.episode)
+            await itemModel.lampacPlay(balancer: balancer, season: numbers?.season, episode: numbers?.episode)
           }
         }))
     }
     return sources
+  }
+
+  /// Lampac's module ids that search by name and answer with a «Где смотреть» offer.
+  private static let lampacSearchServices = ["rutubemovie": "rutube", "vkmovie": "vkvideo"]
+
+  /// A Lampac module as the service whose mark it shows (PiraticUI watch/{id}); any other
+  /// module's mark is watch/{module id} (phantom, collaps, veoveo…), its initial until drawn.
+  private static func lampacServiceID(_ module: String) -> String {
+    switch module {
+    case "rezka", "hdrezka": "hdrezka"
+    case "aniliberty", "anilibria": "anilibria"
+    case "rutubemovie": "rutube"
+    case "vkmovie": "vkvideo"
+    default: module
+    }
   }
 
   /// soap4.me's quality number as the hero's quality mark.
