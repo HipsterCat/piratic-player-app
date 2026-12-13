@@ -119,9 +119,15 @@ final class NavigationState {
     if UserDefaults.standard.string(forKey: "PIRATICInitialRoute") == "history" {
       libraryRoutes = [.history]
     }
-    // `downloads`: «Загружено» on the Library tab (with `-PIRATICDownloadsFixture YES`).
-    if UserDefaults.standard.string(forKey: "PIRATICInitialRoute") == "downloads" {
-      libraryRoutes = [.downloads]
+    // `downloads`: «Загружено» on the Library tab (with `-PIRATICDownloadsFixture YES`);
+    // `downloads:<id>` a series' page in it (Mac: on the Downloads place).
+    if let route = UserDefaults.standard.string(forKey: "PIRATICInitialRoute"), route.hasPrefix("downloads") {
+      let series = Int(route.dropFirst("downloads:".count)).map { [Route.downloadedSeries($0)] } ?? []
+      if selectedTab == .downloads {
+        downloadsRoutes = series
+      } else {
+        libraryRoutes = [.downloads] + series
+      }
     }
   }
 #endif
