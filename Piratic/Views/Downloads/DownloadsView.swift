@@ -99,6 +99,9 @@ struct DownloadsView: View {
       .mediaCardNewFolderAlert(cardMenu)
       // The rows' right-click menu reaches Change Images through it.
       .environmentObject(cardMenu)
+      // A watched mark from a row's menu: its tick at once (the mark is local first).
+      .onReceive(cardMenu.$hudToast.compactMap { $0 }) { _ in watchRevision &+= 1 }
+      .task { await cardMenu.refreshFolders() }
       .onAppear {
         center.reloadDownloaded()
         DownloadsCleanup.sweep()
@@ -525,6 +528,8 @@ struct DownloadedSeriesPage: View {
     }
     .mediaCardNewFolderAlert(cardMenu)
     .environmentObject(cardMenu)
+    .onReceive(cardMenu.$hudToast.compactMap { $0 }) { _ in watchRevision &+= 1 }
+    .task { await cardMenu.refreshFolders() }
     .onChange(of: allEntries.isEmpty) { _, empty in
       // The last episode went: back to the list rather than an empty page.
       if empty { dismiss() }
@@ -770,21 +775,21 @@ private struct DownloadEntryRow: View {
     .accessibilityLabel(Text("Downloaded"))
   }
 
+  /// The download's own actions first (Play, pause / resume / cancel, Delete), then the
+  /// card menu every picture has — watched marks, bookmarks, the title, Change Images and
+  /// the picture links (Sasha, 2026-12-13: «действия по контексту = загрузке» on top,
+  /// «с большинством» of the card's below).
   private var contextEntries: [MediaCardContextEntry] {
     var entries: [MediaCardContextEntry] = []
     func action(_ id: String, _ title: String, _ image: String, role: ButtonRole? = nil,
                 _ handler: @escaping () -> Void) {
-      entries.append(.action(MediaCardContextAction(id: id, title: title.localized, systemImage: image,
-                                                    role: role, handler: handler)))
+      entries.append(.action(MediaCardContextAction(id: "download-\(id)", title: title.localized,
+                                                    systemImage: image, role: role, handler: handler)))
     }
     if entry.downloadedTitle != nil {
-      action("play", "Play", "play") { play(meta) }
-    }
-    action("open", entry.isEpisode ? "Downloads_OpenSeries" : "Downloads_OpenTitle", "info.circle") {
-      mediaNavigation?(Route.detailsById(meta.id))
+      action("play", "Play", "play.fill") { play(meta) }
     }
     if let activity {
-      entries.append(.divider(id: "download-divider"))
       if activity.isActive {
         action("pause", "Pause Download", "pause") { center.pause(activity) }
       } else if activity.phase == .interrupted {
@@ -794,25 +799,18 @@ private struct DownloadEntryRow: View {
       }
       action("cancel", "Cancel Download", "xmark", role: .destructive) { center.cancel(activity) }
     } else if let title = entry.downloadedTitle {
-      entries.append(.divider(id: "download-divider"))
       action("delete", "Delete Download", "trash", role: .destructive) { center.delete(title) }
     }
     let card = entry.isEpisode ? stillCard : coverCard
-    if cardMenu.canChangeImages {
-      entries.append(.divider(id: "images-divider"))
-      entries.append(.action(MediaCardContextAction(id: "change-images", title: String(localized: "Change Images"),
-                                                    systemImage: "photo.on.rectangle",
-                                                    handler: { cardMenu.changeImages(card) })))
-    }
-    // Picture links on the grid's terms: admin builds and DEBUG (#429).
-    let rows = MediaCardContextMenus.imageURLRowsEnabled
-      ? MediaCardContextMenus.artworkURLRows(for: card, surface: .shelf) : []
-    if !rows.isEmpty {
-      entries.append(.divider(id: "image-urls-divider"))
-      for (index, row) in rows.enumerated() {
-        entries.append(MediaCardContextMenus.imageURLEntry(index: index, role: row.role, url: row.url,
-                                                           open: { openURL($0) }))
-      }
+    let standard = MediaCardContextMenus.entries(for: card,
+                                                 surface: .shelf,
+                                                 menu: cardMenu,
+                                                 pushRoute: { mediaNavigation?($0) },
+                                                 openURL: { openURL($0) },
+                                                 marksEpisodes: true)
+    if !standard.isEmpty {
+      entries.append(.divider(id: "download-card-divider"))
+      entries.append(contentsOf: standard)
     }
     return entries
   }
