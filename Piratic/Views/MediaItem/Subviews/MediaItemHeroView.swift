@@ -970,6 +970,14 @@ struct MediaItemHeroView: View {
         )
       }
 #endif
+#if DEBUG
+      // `-PIRATICOpenItem <id> -PIRATICOpenVersionPicker YES`: the sheet opens by itself
+      // once another source turns up, for screenshots without a click.
+      .onChange(of: versionSources.map(\.id), initial: true) { _, ids in
+        guard !ids.isEmpty, UserDefaults.standard.bool(forKey: "PIRATICOpenVersionPicker") else { return }
+        showsVersionPicker = true
+      }
+#endif
 #if os(tvOS)
       // `focus` is non-nil exactly while a hero control holds focus. Read here rather
       // than on the page, so a focus move re-renders the hero and nothing else.
