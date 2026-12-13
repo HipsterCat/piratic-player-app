@@ -473,6 +473,7 @@ struct TitleImagePickerSheet: View {
       TitleImageLanguageMark(
         current: file.lang.flatMap { $0 == "und" ? nil : $0 },
         isCorrected: model.isLanguageCorrected(file, kind: kind),
+        original: model.originalLanguage(kind: kind),
         set: { correction in
           Task { await model.setLanguage(file, correction: correction, kind: kind) }
         }
@@ -654,7 +655,16 @@ private struct TitleImageTile<Caption: View>: View {
         }
       )) {
         ForEach(mark.choices, id: \.self) { code in
-          Text(verbatim: TitleImageLanguageMark.name(code)).tag(code)
+          // The original language says so under its name, as a menu subtitle.
+          if code == mark.original {
+            VStack {
+              Text(verbatim: TitleImageLanguageMark.name(code))
+              Text("Original Language")
+            }
+            .tag(code)
+          } else {
+            Text(verbatim: TitleImageLanguageMark.name(code)).tag(code)
+          }
         }
       }
       .pickerStyle(.inline)
@@ -727,16 +737,21 @@ struct TitleImageLanguageMark {
   let current: String?
   /// An admin already filed it there (the menu then offers the source's own tag back).
   let isCorrected: Bool
+  /// The title's original language (Sasha 2026-12-13: a Polish one-sheet the source called
+  /// Russian goes there and leaves the ru / en ladder).
+  var original: String? = nil
   let set: (WorkerImageAdminClient.LanguageCorrection) -> Void
 
   /// The picker's tag for «no text».
   static let textless = "none"
 
-  /// Russian, English, no text, and the file's own other language when it has one.
+  /// Russian, English, the title's original language, the file's own other language when it
+  /// has one, and no text.
   var choices: [String] {
-    var codes = ["ru", "en", Self.textless]
-    if let current, !codes.contains(current) { codes.insert(current, at: 2) }
-    return codes
+    var codes = ["ru", "en"]
+    if let original, !codes.contains(original) { codes.append(original) }
+    if let current, !codes.contains(current) { codes.append(current) }
+    return codes + [Self.textless]
   }
 
   static func name(_ code: String) -> String {
@@ -1126,6 +1141,11 @@ final class TitleImagePickerModel {
       saveError = error.localizedDescription
       return false
     }
+  }
+
+  /// The title's original language, as the worker names it.
+  func originalLanguage(kind: WorkerImageAdminKind) -> String? {
+    catalogs[kind]?.originalLanguage
   }
 
   func isLanguageCorrected(_ file: WorkerImageAdminCandidate, kind: WorkerImageAdminKind) -> Bool {

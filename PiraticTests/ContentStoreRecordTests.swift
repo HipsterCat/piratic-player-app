@@ -113,6 +113,68 @@ final class ContentStoreRecordTests: XCTestCase {
   }
 
   /// The same title as another payload would send it — a different year.
+  // MARK: - A shelf the user has paged
+
+  /// Sasha, 2026-12-13: Home's «Горячие сериалы» went back to page 1 mid-scroll after a
+  /// TTL refresh, and the next page landed after it with every page between gone.
+  func testAPagedShelfKeepsItsPagesOverATTLRefresh() async {
+    let key = RowKey.homeSection("hot")
+    let page1 = (1...12).map { RowEntry.card(MediaCard(MediaItem.mock(id: $0, type: "serial"))) }
+    RowSnapshotStore(directory: directory)
+      .saveAll([key: RowState(entries: page1, fetchedAt: Date(timeIntervalSinceNow: -3600))])
+    // The one-time artwork migration invalidates every catalogue row on a first launch.
+    UserDefaults.standard.set(true, forKey: "ContentStore.kinopubWideArtwork.v1")
+    let store = makeStore()
+    XCTAssertTrue(store.isStale(key))
+
+    store.appendItems((13...24).map { .title(.mock(id: $0, type: "serial")) }, for: key)
+    let calls = FetchCounter()
+    await store.refreshIfStale(key) {
+      _ = await calls.next()
+      return [.title(.mock(id: 99, type: "serial"))]
+    }
+
+    let fetches = await calls.value
+    XCTAssertEqual(fetches, 0, "a paged shelf is not put back to page 1 by its TTL")
+    XCTAssertEqual(store.cards(key).count, 24)
+  }
+
+  func testAPagedShelfStillRefreshesWhenAskedTo() async {
+    let key = RowKey.homeSection("hot")
+    let store = makeStore()
+    store.setItems((1...12).map { .title(.mock(id: $0, type: "serial")) }, for: key)
+    store.appendItems((13...24).map { .title(.mock(id: $0, type: "serial")) }, for: key)
+
+    store.invalidate(family: .catalog)
+    await store.refreshIfStale(key) { [.title(.mock(id: 99, type: "serial"))] }
+
+    XCTAssertEqual(store.cards(key).map(\.id), [99], "pull-to-refresh returns it to page 1")
+  }
+
+  func testAnUnpagedShelfRefreshesOnItsTTL() async {
+    let key = RowKey.homeSection("hot")
+    let page1 = (1...12).map { RowEntry.card(MediaCard(MediaItem.mock(id: $0, type: "serial"))) }
+    RowSnapshotStore(directory: directory)
+      .saveAll([key: RowState(entries: page1, fetchedAt: Date(timeIntervalSinceNow: -3600))])
+    let store = makeStore()
+
+    await store.refreshIfStale(key) { [.title(.mock(id: 99, type: "serial"))] }
+
+    XCTAssertEqual(store.cards(key).map(\.id), [99])
+  }
+
+  /// The «›» page goes on from a 12-card shelf by position: kino.pub pages by number,
+  /// so each page size divides where the grid has read to.
+  func testAShelfsPageGoesOnWhereTheShelfStopped() {
+    XCTAssertTrue(FilteredShelfCatalog.page(forOffset: 0, maxPerPage: 50) == (1, 50))
+    XCTAssertTrue(FilteredShelfCatalog.page(forOffset: 12, maxPerPage: 50) == (2, 12))
+    XCTAssertTrue(FilteredShelfCatalog.page(forOffset: 24, maxPerPage: 50) == (2, 24))
+    XCTAssertTrue(FilteredShelfCatalog.page(forOffset: 48, maxPerPage: 50) == (2, 48))
+    XCTAssertTrue(FilteredShelfCatalog.page(forOffset: 96, maxPerPage: 50) == (3, 48))
+    XCTAssertTrue(FilteredShelfCatalog.page(forOffset: 36, maxPerPage: 50) == (2, 36))
+    XCTAssertTrue(FilteredShelfCatalog.page(forOffset: 100, maxPerPage: 50) == (3, 50))
+  }
+
   private static func mock(id: Int, year: Int) -> MediaItem? {
     guard let data = try? JSONEncoder().encode(MediaItem.mock(id: id, type: "movie")),
           var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }

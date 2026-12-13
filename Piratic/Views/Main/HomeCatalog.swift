@@ -61,17 +61,15 @@ class HomeCatalog: ObservableObject {
       return nil
     }
 
-    /// «See all» for the shelf: the same filter as a grid, or the shortcut's own page
-    /// when it is one type with no genre, else the shortcut list narrowed by the filter
-    /// the shelf itself loads with. Every kino.pub shelf keeps its «›» (Sasha,
-    /// 2026-12-07: «Горячие», «Новинки», «Популярные» had lost theirs since 2026-12-01).
+    /// «See all» for the shelf: the same filter as a grid, or the shortcut list narrowed
+    /// by the filter the shelf itself loads with. Every kino.pub shelf keeps its «›»
+    /// (Sasha, 2026-12-07: «Горячие», «Новинки», «Популярные» had lost theirs since
+    /// 2026-12-01). Both open `FilteredShelfView`, which starts from the shelf's own
+    /// cards (`HomeCatalog.shelfSeed`) — one type no longer goes to `shortcutItems`,
+    /// which knew nothing of the shelf and loaded the list again from zero.
     func destination(excludeConcerts: Bool) -> Route? {
       guard let filter = resolvedFilter(excludeConcerts: excludeConcerts) else { return nil }
       guard let shortcut else { return Route.filteredShelf(filter, title: title) }
-      if filter.contentTypes.count == 1, let type = filter.contentTypes.first,
-         filter.genreIDs.isEmpty {
-        return Route.shortcutItems(shortcut, type, title: title)
-      }
       return Route.shortcutShelf(shortcut, filter, title: title)
     }
 
@@ -727,9 +725,20 @@ class HomeCatalog: ObservableObject {
     var total: Int
     var isLoading = false
     var didFail = false
+    /// When the store's copy of the row got its page 1 (`ContentStore.fetchedAt`). A
+    /// different value there means the row was put back to page 1 under this cursor —
+    /// by a refresh, or by another Home that shares the store — and «page `loaded` + 1»
+    /// no longer follows what is on screen: appended to a fresh page 1 it left a gap of
+    /// every page between (Sasha, 2026-12-13). Nil for guest rows, which the store
+    /// does not hold.
+    var pageOneAt: Date?
 
     var hasMore: Bool { loaded < total }
   }
+
+  /// `total` from a page 1 that has just been fetched, kept for the cursor that is
+  /// rebuilt once the store holds that page (`reconcileCursor`).
+  private var freshPageTotals: [String: Int] = [:]
 
   /// `@Published` so a shelf redraws its tail tile when paging starts, fails or runs
   /// out — the cursor was private state until it had something to say on screen.
@@ -1066,6 +1075,9 @@ class HomeCatalog: ObservableObject {
     guard rowID != Self.continueWatchingRowID,
           rowID != Self.topBookmarksRowID,
           rowID != Self.liveTVRowID else { return }
+    if !isGuest, let key = try? storeKey(forRow: rowID) {
+      reconcileCursor(rowID: rowID, key: key)
+    }
     guard var cursor = cursors[rowID], cursor.hasMore, !cursor.isLoading, !cursor.didFail
     else { return }
 
@@ -1077,19 +1089,26 @@ class HomeCatalog: ObservableObject {
       Task { [weak self] in await self?.loadMoreGuest(rowID: rowID, from: next) }
       return
     }
+    let pageOneAt = cursor.pageOneAt
 
     Task { [weak self] in
       guard let self else { return }
       defer { self.cursors[rowID]?.isLoading = false }
       do {
         let items = try await self.fetchPage(next, ofRow: rowID)
+        let key = try self.storeKey(forRow: rowID)
+        // The row went back to page 1 while this page was out: it follows nothing now.
+        guard self.store.fetchedAt(key) == pageOneAt else {
+          self.reconcileCursor(rowID: rowID, key: key)
+          return
+        }
         guard !items.isEmpty else {
           // Server says there is another page and hands back nothing: stop asking,
           // rather than retrying on every scroll to the end for the rest of the session.
           self.cursors[rowID]?.total = self.cursors[rowID]?.loaded ?? next
           return
         }
-        self.store.appendItems(items, for: try self.storeKey(forRow: rowID))
+        self.store.appendItems(items, for: key)
         self.cursors[rowID]?.loaded = next
         self.cursors[rowID]?.didFail = false
         self.assembleRows()
@@ -1126,24 +1145,59 @@ class HomeCatalog: ObservableObject {
   /// the real pagination. Without this, a TTL-fresh relaunch would paint page 1
   /// and never ask for more.
   private func seedCursorsFromStore() {
-    let defaultPerPage = Self.shelfPageSize
     for spec in activeHomeSections {
-      guard cursors[spec.id] == nil else { continue }
       switch spec.source {
       case .filter, .shortcut:
-        let count = store.cards(.homeSection(spec.id)).count
-        guard count > 0 else { continue }
-        let loaded = max(1, (count + defaultPerPage - 1) / defaultPerPage)
-        cursors[spec.id] = PageCursor(loaded: loaded, total: loaded + 1)
+        reconcileCursor(rowID: spec.id, key: .homeSection(spec.id))
       case .collections:
-        let count = store.cards(.collections).count
-        guard count > 0 else { continue }
-        let loaded = max(1, (count + defaultPerPage - 1) / defaultPerPage)
-        cursors[Self.collectionsRowID] = PageCursor(loaded: loaded, total: loaded + 1)
+        reconcileCursor(rowID: Self.collectionsRowID, key: .collections)
       case .topBookmarks, .liveTV:
         break
       }
     }
+  }
+
+  /// Keeps a shelf's cursor on the row the store holds now. Untouched while the store's
+  /// page 1 is the one the cursor was built on; rebuilt from the row's length when the
+  /// row was replaced (refresh here, or by another Home sharing the store).
+  private func reconcileCursor(rowID: String, key: RowKey) {
+    let fetchedAt = store.fetchedAt(key)
+    if let cursor = cursors[rowID], cursor.pageOneAt == fetchedAt { return }
+    let count = store.cards(key).count
+    guard count > 0, let fetchedAt else {
+      cursors[rowID] = nil
+      return
+    }
+    let loaded = Self.shelfPagesLoaded(count: count)
+    let total = freshPageTotals.removeValue(forKey: rowID).map { max($0, loaded) } ?? loaded + 1
+    cursors[rowID] = PageCursor(loaded: loaded, total: total, pageOneAt: fetchedAt)
+  }
+
+  /// How many shelf pages a row of `count` cards took. A page can come back a card or
+  /// two short (`ContentStore.appendItems` drops repeats), so it rounds up.
+  nonisolated static func shelfPagesLoaded(count: Int) -> Int {
+    max(1, (count + shelfPageSize - 1) / shelfPageSize)
+  }
+
+  /// The cards Home's shelf already shows for its «›» page `route`, in the shelf's order,
+  /// and how far into kino.pub's list they reach — so the page opens on them at once and
+  /// pages on from there, instead of a spinner and the list again from its first page
+  /// (Sasha, 2026-12-13: «данные уже загруженные должны шариться между экранами»).
+  /// Nil when no shelf leads there or a card's listing is gone.
+  static func shelfSeed(for route: Route, store: ContentStore) -> ShelfSeed? {
+    let excludeConcerts = SectionVisibilityStore.shared.excludeConcertsOnHome
+    let matches = homeSectionSpecsByID.values.filter {
+      $0.destination(excludeConcerts: excludeConcerts) == route
+    }
+    for spec in matches.sorted(by: { $0.id < $1.id }) {
+      let cards = store.cards(.homeSection(spec.id))
+      guard !cards.isEmpty else { continue }
+      let items = cards.compactMap { ListedItemCache.shared.item(id: $0.itemID) }
+      // A hole would put the cards after it out of place against the server's pages.
+      guard items.count == cards.count else { continue }
+      return ShelfSeed(items: items, offset: shelfPagesLoaded(count: cards.count) * shelfPageSize)
+    }
+    return nil
   }
 
   private func storeKey(forRow rowID: String) throws -> RowKey {
@@ -2335,7 +2389,7 @@ class HomeCatalog: ObservableObject {
   private func fetchHomeSectionItems(_ spec: HomeSectionSpec, excludeConcerts: Bool) async throws -> [RowItem] {
     guard let filter = spec.resolvedFilter(excludeConcerts: excludeConcerts) else { return [] }
     let data = try await fetchSpecPage(spec, filter: filter, page: nil)
-    cursors[spec.id] = PageCursor(loaded: 1, total: max(data.pagination.total, 1))
+    freshPageTotals[spec.id] = max(data.pagination.total, 1)
     return data.items.map(Self.item(for:))
   }
 
@@ -2390,8 +2444,7 @@ class HomeCatalog: ObservableObject {
     let data = try await collectionsService.fetchCollections(page: nil,
                                                             sort: "views-",
                                                             perpage: Self.shelfPageSize)
-    cursors[Self.collectionsRowID] = PageCursor(loaded: 1,
-                                                total: max(data.pagination?.total ?? 1, 1))
+    freshPageTotals[Self.collectionsRowID] = max(data.pagination?.total ?? 1, 1)
     // No longer capped at twelve: the row pages like the catalogue shelves now, and a
     // hard cap would have been the thing stopping it. `Route.collections` stays as the
     // full grid for anyone who would rather not scroll sideways.

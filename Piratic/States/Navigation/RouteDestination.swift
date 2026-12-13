@@ -87,6 +87,7 @@ struct RouteDestination: View {
     case .filteredShelf(let filter, let title):
       FilteredShelfView.make(filter: filter,
                              title: title,
+                             seed: HomeCatalog.shelfSeed(for: route, store: appContext.contentStore),
                              context: appContext,
                              authState: authState,
                              errorHandler: errorHandler)
@@ -94,6 +95,7 @@ struct RouteDestination: View {
       FilteredShelfView.make(filter: filter,
                              shortcut: shortcut,
                              title: title,
+                             seed: HomeCatalog.shelfSeed(for: route, store: appContext.contentStore),
                              context: appContext,
                              authState: authState,
                              errorHandler: errorHandler)
