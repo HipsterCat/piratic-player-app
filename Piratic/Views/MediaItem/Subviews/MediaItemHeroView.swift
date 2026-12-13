@@ -684,7 +684,7 @@ struct MediaItemOverflowMenu: View {
 
     if isWatched {
       Button(action: onWatchedToggle) {
-        Label("Mark as New", systemImage: "eye")
+        Label("Menu_MarkUnwatched", systemImage: MediaCardContextMenus.unwatchedGlyph)
       }
     }
 

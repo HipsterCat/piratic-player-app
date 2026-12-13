@@ -13276,7 +13276,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отметить просмотренным"
+            "value" : "Отметить просмотр"
           }
         }
       }
@@ -33724,6 +33724,114 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось получить от Lampac ссылку для воспроизведения."
+          }
+        }
+      }
+    },
+    "Menu_MarkUnwatched" : {
+      "comment" : "Menu item that takes a watched mark off (pair of «Отметить просмотр»).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as Unwatched"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать просмотр"
+          }
+        }
+      }
+    },
+    "Menu_ThisEpisode" : {
+      "comment" : "«Отметить просмотр ›» submenu: only this episode; the episode is the subtitle.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Episode"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только эта серия"
+          }
+        }
+      }
+    },
+    "Menu_WholeSeason" : {
+      "comment" : "«Отметить просмотр ›» submenu: the whole season, by number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Season %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь %lld сезон"
+          }
+        }
+      }
+    },
+    "Menu_UpToHere" : {
+      "comment" : "«Отметить просмотр ›» submenu: every episode up to and including this one, earlier seasons too.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to Here"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все серии до"
+          }
+        }
+      }
+    },
+    "Menu_EntireShow" : {
+      "comment" : "«Отметить просмотр ›» submenu: every episode of the series.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entire Show"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь сериал"
+          }
+        }
+      }
+    },
+    "Hud_MarkedUnwatched" : {
+      "comment" : "Toast after a watched mark is taken off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marked as Unwatched"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотр убран"
           }
         }
       }

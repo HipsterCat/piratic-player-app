@@ -293,20 +293,9 @@ struct SeasonsRailView: View {
   /// An episode from soap4.me as a video for our player (TMDB / TVmaze numbering); set only
   /// when soap4.me carries the series and this device may play it (`canPlayFromSoap4me`).
   var soap4mePlay: ((_ season: Int, _ episode: Int, _ eid: Int?) async -> ExternalVideo?)? = nil
-  /// soap4.me's files of each episode (`Soap4meSource.episodeKey`): with more than one, the
-  /// menu entry becomes a voice / quality submenu.
+  /// soap4.me's files of each episode (`Soap4meSource.episodeKey`): an episode kino.pub
+  /// lacks plays from soap4.me when it has any.
   var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
-  /// An episode from Filmix as a video for our player (TMDB / TVmaze numbering, a voice or
-  /// nil for the remembered one); set only when Filmix carries the series surely.
-  /// Gives the video, or why not (e.g. Filmix's CDN limits that file for this address).
-  var filmixPlay: ((_ season: Int, _ episode: Int, _ translation: String?) async -> (video: ExternalVideo?, failure: String?))? = nil
-  /// Filmix's voices of an episode, Russian first: with more than one, the entry is a submenu.
-  var filmixFiles: ((_ season: Int, _ episode: Int) -> [FilmixFile])? = nil
-  /// The viewer's Lampac server's sources for this series (empty without one).
-  var lampacBalancers: [LampacBalancer] = []
-  var lampacTitleID: Int = 0
-  /// An episode (TMDB numbering) through Lampac: a picked source, or nil for any.
-  var lampacPlay: ((_ season: Int, _ episode: Int, _ balancer: LampacBalancer?) async -> ExternalVideo?)? = nil
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
   var episodeStills: ((_ season: Int, _ episode: Int) async -> [URL])? = nil
   /// Rotten Tomatoes' and Metacritic's scores of one episode (worker), for its Info sheet.
@@ -1176,8 +1165,8 @@ struct SeasonsRailView: View {
       let allWatched = !season.episodes.isEmpty && season.episodes.allSatisfy(\.isWatched)
       Button { onToggleSeasonWatched(season) } label: {
         allWatched
-          ? Label("Mark Season Unwatched", systemImage: "eye.slash")
-          : Label("Mark Season Watched", systemImage: "eye")
+          ? Label("Mark Season Unwatched", systemImage: MediaCardContextMenus.unwatchedGlyph)
+          : Label("Mark Season Watched", systemImage: "checkmark")
       }
     }
     if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id) {
@@ -1958,7 +1947,7 @@ struct SeasonsRailView: View {
       let allWatched = !season.episodes.isEmpty && season.episodes.allSatisfy(\.isWatched)
       result.append(.action(.init(id: "season.watched",
                                   title: (allWatched ? "Mark Season Unwatched" : "Mark Season Watched").localized,
-                                  systemImage: allWatched ? "eye.slash" : "eye") {
+                                  systemImage: allWatched ? MediaCardContextMenus.unwatchedGlyph : "checkmark") {
         onToggleSeasonWatched(season)
       }))
     }
@@ -2624,19 +2613,6 @@ struct SeasonsRailView: View {
       .action(MediaCardContextAction(id: "info", title: "Info".localized, systemImage: "info",
                                      handler: { presentEpisodeInfo(entryID: id) }))
     ]
-    if case .unavailable(_, let schedule) = entry, soap4meHas(schedule),
-       let soap4me = soap4meEntry(season: schedule.seasonNumber, episode: schedule.episodeNumber) {
-      items.insert(soap4me, at: 0)
-    }
-    if case .unavailable(_, let schedule) = entry,
-       let filmix = filmixEntry(season: schedule.seasonNumber, episode: schedule.episodeNumber) {
-      items.insert(filmix, at: 0)
-    }
-    if case .unavailable(_, let schedule) = entry,
-       MissingEpisodeAirState(airDate: schedule.airDate).isAired,
-       let lampac = lampacEntry(season: schedule.seasonNumber, episode: schedule.episodeNumber) {
-      items.insert(lampac, at: 0)
-    }
     if case .unavailable(_, let schedule) = entry,
        MissingEpisodeAirState(airDate: schedule.airDate).isAired, let onFindElsewhere {
       items.append(.action(MediaCardContextAction(id: "where-to-watch",
@@ -3061,27 +3037,6 @@ struct SeasonsRailView: View {
       }), at: play + 1)
     }
 #endif
-    let afterDownload = { (entries: [MediaCardContextEntry]) -> Int? in
-      (entries.firstIndex(where: { $0.id == "download" }) ?? entries.firstIndex(where: { $0.id == "play" }))
-        .map { $0 + 1 }
-    }
-    if let soap4me = soap4meEntry(season: row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
-                                  episode: row?.episodeNumber ?? episode.number),
-       let at = afterDownload(entries) {
-      entries.insert(soap4me, at: at)
-    }
-    if let filmix = filmixEntry(season: row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
-                                episode: row?.episodeNumber ?? episode.number),
-       let at = afterDownload(entries) {
-      let afterSoap = entries.firstIndex(where: { $0.id == "soap4me-play" }).map { $0 + 1 }
-      entries.insert(filmix, at: afterSoap ?? at)
-    }
-    if let lampac = lampacEntry(season: row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
-                                episode: row?.episodeNumber ?? episode.number),
-       let at = afterDownload(entries) {
-      let afterOthers = entries.lastIndex(where: { $0.id == "filmix-play" || $0.id == "soap4me-play" }).map { $0 + 1 }
-      entries.insert(lampac, at: afterOthers ?? at)
-    }
 #if !os(tvOS)
     // «Открыть в» right under Play: the same episode in another player.
     let players = ExternalPlayer.installed
@@ -3102,112 +3057,6 @@ struct SeasonsRailView: View {
     }
 #endif
     return entries
-  }
-
-  /// «Смотреть на soap4.me»: the same episode from soap4.me in our player, through the
-  /// worker's account (Sasha, 2026-11-29: «как провайдера»). Trailer mode, so kino.pub's
-  /// progress is not touched.
-  private func soap4meEntry(season: Int, episode: Int) -> MediaCardContextEntry? {
-    guard soap4mePlay != nil else { return nil }
-    let title = String(localized: "MediaItem_Soap4mePlay")
-    let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
-    guard files.count > 1 else {
-      return .action(MediaCardContextAction(id: "soap4me-play", title: title, systemImage: "play.tv") {
-        playFromSoap4me(season: season, episode: episode, eid: nil)
-      })
-    }
-    // Voice-over first, then by quality, best first: «Озвучка · 4K».
-    let sorted = files.sorted { ($0.translate, $0.quality) > ($1.translate, $1.quality) }
-    return .submenu(id: "soap4me-play", title: title, systemImage: "play.tv",
-                    children: sorted.map { file in
-                      MediaCardContextAction(id: "soap4me-play-\(file.eid)", title: Self.soap4meLabel(file),
-                                             systemImage: file.translate >= 3 ? "person.wave.2" : "captions.bubble") {
-                        playFromSoap4me(season: season, episode: episode, eid: file.eid)
-                      }
-                    },
-                    footer: [])
-  }
-
-  /// «Смотреть на Filmix»: the episode from Filmix in our player (trailer mode), a voice
-  /// submenu when Filmix has more than one (Sasha, 2026-12-08: Filmix as a source).
-  private func filmixEntry(season: Int, episode: Int) -> MediaCardContextEntry? {
-    guard filmixPlay != nil, let files = filmixFiles?(season, episode), !files.isEmpty else { return nil }
-    let title = String(localized: "MediaItem_FilmixPlay")
-    guard files.count > 1 else {
-      return .action(MediaCardContextAction(id: "filmix-play", title: title, systemImage: "play.tv") {
-        playFromFilmix(season: season, episode: episode, translation: nil)
-      })
-    }
-    return .submenu(id: "filmix-play", title: title, systemImage: "play.tv",
-                    children: files.enumerated().map { index, file in
-                      MediaCardContextAction(id: "filmix-play-\(index)", title: file.displayName,
-                                             systemImage: "person.wave.2") {
-                        playFromFilmix(season: season, episode: episode, translation: file.translation)
-                      }
-                    },
-                    footer: [])
-  }
-
-  /// «Смотреть через Lampac»: the episode through the viewer's Lampac server, «Любой
-  /// источник» first, then each source by Lampac's name.
-  private func lampacEntry(season: Int, episode: Int) -> MediaCardContextEntry? {
-    guard lampacPlay != nil, !lampacBalancers.isEmpty else { return nil }
-    let any = MediaCardContextAction(id: "lampac-play-any", title: String(localized: "MediaItem_LampacAny"),
-                                     systemImage: "play.tv") {
-      playFromLampac(season: season, episode: episode, balancer: nil)
-    }
-    return .submenu(id: "lampac-play", title: String(localized: "MediaItem_LampacPlay"), systemImage: "play.tv",
-                    children: [any] + lampacBalancers.map { balancer in
-                      MediaCardContextAction(id: "lampac-play-\(balancer.id)", title: balancer.menuName(lampacTitleID, season: season, episode: episode),
-                                             systemImage: "server.rack") {
-                        playFromLampac(season: season, episode: episode, balancer: balancer)
-                      }
-                    },
-                    footer: [])
-  }
-
-  private func playFromLampac(season: Int, episode: Int, balancer: LampacBalancer?) {
-    guard let lampacPlay else { return }
-    Task { @MainActor in
-      guard let video = await lampacPlay(season, episode, balancer) else {
-        errorHandler.setMessage(String(localized: "MediaItem_LampacPlayFailed"))
-        return
-      }
-#if os(macOS)
-      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
-      openWindow(id: PlaybackWindowState.windowID)
-#else
-      mediaNavigation?(linkProvider.trailerPlayer(for: video))
-#endif
-    }
-  }
-
-  private func playFromFilmix(season: Int, episode: Int, translation: String?) {
-    guard let filmixPlay else { return }
-    Task { @MainActor in
-      let outcome = await filmixPlay(season, episode, translation)
-      guard let video = outcome.video else {
-        errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
-        return
-      }
-#if os(macOS)
-      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
-      openWindow(id: PlaybackWindowState.windowID)
-#else
-      mediaNavigation?(linkProvider.trailerPlayer(for: video))
-#endif
-    }
-  }
-
-  /// «Озвучка · 4K», «Оригинал с субтитрами · Full HD».
-  private static func soap4meLabel(_ file: Soap4mePlayback.File) -> String {
-    let kind: String = switch file.translate {
-    case 1: String(localized: "Soap4me_Translate_Original")
-    case 2: String(localized: "Soap4me_Translate_OriginalSubs")
-    case 3: String(localized: "Soap4me_Translate_VoiceSubs")
-    default: String(localized: "Soap4me_Translate_Voice")
-    }
-    return [kind, file.qualityName].compactMap { $0 }.joined(separator: " · ")
   }
 
   private func playFromSoap4me(season: Int, episode: Int, eid: Int?) {

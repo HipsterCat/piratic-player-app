@@ -1120,8 +1120,6 @@ class MediaItemModel: ObservableObject {
   struct FilmixPlayOutcome {
     var video: ExternalVideo?
     var failure: String?
-    /// As the episode rail's `filmixPlay` closure gives it.
-    var pair: (video: ExternalVideo?, failure: String?) { (video, failure) }
   }
 
   /// A film or an episode from Filmix as a video our player opens (trailer mode: nothing is
@@ -1256,10 +1254,10 @@ class MediaItemModel: ObservableObject {
     }
   }
 
-  /// The sources for a film's menu and «Где смотреть»; a series plays from its episode menus.
+  /// The sources for a film's menu and «Где смотреть». A series' episode menus name no
+  /// source (Sasha, 2026-12-13): other sources come from the player's error and the
+  /// episode's «Где смотреть».
   var lampacFilmBalancers: [LampacBalancer] { identity?.isSeries == false ? lampacBalancers : [] }
-  /// The sources for the episode menus.
-  var lampacSeriesBalancers: [LampacBalancer] { identity?.isSeries == true ? lampacBalancers : [] }
 
   /// Played elsewhere or not by AVPlayer: torrents.
   private static let lampacSkipped: Set<String> = ["pidtor"]
@@ -2604,12 +2602,19 @@ class MediaItemModel: ObservableObject {
     let current = mediaItem.episode(id: episode.id) ?? episode
     let previous = current.watched
     // What the rail shows, flag or play head: an episode watched to the credits with no
-    // flag set is «Просмотрено» there, so its menu offers «Отметить как новое».
-    let target = current.isWatched ? 0 : 1
+    // flag set is «Просмотрено» there, so its menu offers «Убрать просмотр». A watched one
+    // played again to mid-way shows its bar, and its menu «Отметить просмотр» (the card's
+    // `showsWatched`): that finishes it again rather than taking the flag off.
+    let target = current.showsWatched ? 0 : 1
     let playedToEnd = current.isWatchedToEnd
+    // Marked watched mid-way: the place left there would keep the card's bar and «Ещё 17м»
+    // over the checkmark, and the menu on «Отметить просмотр» (Sasha, 2026-12-13). Marking
+    // finishes it, as Apple does: the play head goes to the end, after the flag (should
+    // kino.pub set the flag from the play head, the toggle would undo it the other way).
+    let dropsResumePoint = target > 0 && current.watchProgress.resumeFraction != nil
     // `toggle` flips the server's flag. Watched only by its play head, the flag is already
     // off and a toggle would turn it on — rewinding the play head is the whole job.
-    let togglesFlag = target > 0 || previous > 0
+    let togglesFlag = (target > 0) != (previous > 0)
     setWatched([episode.id: target])
     libraryState.setWatched(ref, target > 0)
     presentWatchedHud(nowWatched: target > 0)
@@ -2633,6 +2638,10 @@ class MediaItemModel: ObservableObject {
         // back to the start, or the next payload says watched again.
         if target == 0, playedToEnd {
           try await actionsService.markWatch(id: mediaItemId, time: 0,
+                                             video: episode.number, season: season.number)
+        }
+        if dropsResumePoint {
+          try await actionsService.markWatch(id: mediaItemId, time: episode.duration,
                                              video: episode.number, season: season.number)
         }
         if let watched {
@@ -2663,6 +2672,11 @@ class MediaItemModel: ObservableObject {
           if watched <= 0, $0.isWatchedToEnd {
             $0.watching = EpisodeWatching(status: $0.watching.status, time: 0)
           }
+          // Marked watched, a place mid-way goes to the end: a resume point wins over
+          // the flag on the card (`Episode.showsWatched`), so the checkmark never showed.
+          if watched > 0, $0.watchProgress.resumeFraction != nil {
+            $0.watching = EpisodeWatching(status: $0.watching.status, time: $0.duration)
+          }
         }
       }
     }
@@ -2685,6 +2699,8 @@ class MediaItemModel: ObservableObject {
     // Unmarking: episodes watched to the credits stay watched by their play heads unless
     // those go back to the start too (`toggleWatched(episode:season:)`).
     let playedToEnd = target == 0 ? season.episodes.filter(\.isWatchedToEnd) : []
+    // Marking: places mid-way go to the end after the toggle, or the refetch brings them back.
+    let resumePoints = target > 0 ? season.episodes.filter { $0.watchProgress.resumeFraction != nil } : []
     setWatched(previous.mapValues { _ in target })
     for episode in playedToEnd {
       AppContext.shared.localProgressStore.recordUnwatched(
@@ -2700,6 +2716,10 @@ class MediaItemModel: ObservableObject {
     Task {
       do {
         _ = try await actionsService.toggleWatching(id: mediaItemId, video: nil, season: season.number)
+        for episode in resumePoints {
+          try await actionsService.markWatch(id: mediaItemId, time: episode.duration,
+                                             video: episode.number, season: season.number)
+        }
         for episode in playedToEnd {
           try await actionsService.markWatch(id: mediaItemId, time: 0,
                                              video: episode.number, season: season.number)
@@ -2879,7 +2899,9 @@ class MediaItemModel: ObservableObject {
     if nowWatched {
       presentHud(systemImage: "checkmark", title: "Watched")
     } else {
-      presentHud(systemImage: "eye", title: "Marked as New")
+      // Never the eye (Sasha, 2026-12-13): watched is Apple's checkmark, undoing it the undo arrow.
+      hudToast = HudToast(systemImage: MediaCardContextMenus.unwatchedGlyph,
+                          title: "Hud_MarkedUnwatched".localized)
     }
   }
 
@@ -3326,6 +3348,56 @@ class MediaItemModel: ObservableObject {
     guard let seasons = mediaItem.seasons else { return }
     for season in seasons where season.episodes.contains(where: { !$0.isWatched }) {
       toggleWatched(season: season)
+    }
+  }
+
+  /// «Все серии до»: every episode up to this one, earlier seasons too, marked watched
+  /// (Sasha's menu glossary, 2026-12-06). Earlier seasons take the API's bulk toggle, which
+  /// completes a part-watched season; this season goes episode by episode, since the bulk
+  /// one would mark the episodes after this one too.
+  func markWatched(upTo episode: Episode, in season: Season) {
+    guard !isExternal, let seasons = mediaItem.seasons else { return }
+    let earlier = seasons.filter { $0.number < season.number && $0.episodes.contains { !$0.isWatched } }
+    let current = seasons.first { $0.id == season.id }?.episodes
+      .filter { $0.number <= episode.number && !$0.showsWatched } ?? []
+    guard !earlier.isEmpty || !current.isEmpty else { return }
+    let marked = earlier.flatMap(\.episodes) + current
+    let previous = Dictionary(marked.map { ($0.id, $0.watched) }, uniquingKeysWith: { first, _ in first })
+    let resumePoints = marked.filter { $0.watchProgress.resumeFraction != nil }
+    let seasonOf = Dictionary(seasons.flatMap { s in s.episodes.map { ($0.id, s.number) } },
+                              uniquingKeysWith: { first, _ in first })
+    setWatched(previous.mapValues { _ in 1 })
+    for one in marked {
+      if let number = seasonOf[one.id] {
+        libraryState.setWatched(.episode(mediaItemId, season: number, number: one.number), true)
+      }
+    }
+    presentWatchedHud(nowWatched: true)
+    recordLocalFinished(season: season.number, episode: episode.number, durationSeconds: episode.duration)
+    Task {
+      do {
+        for one in earlier {
+          _ = try await actionsService.toggleWatching(id: mediaItemId, video: nil, season: one.number)
+        }
+        for one in current where one.watched <= 0 {
+          _ = try await actionsService.toggleWatching(id: mediaItemId, video: one.number,
+                                                      season: season.number)
+        }
+        for resume in resumePoints {
+          try await actionsService.markWatch(id: mediaItemId, time: resume.duration,
+                                             video: resume.number, season: seasonOf[resume.id])
+        }
+        HomeCatalog.forgetTitleDetails(mediaItemId)
+        contentStore.invalidate(family: .watch)
+        var refreshed = try await itemsService.fetchDetails(for: "\(mediaItemId)").item
+        refreshed.stampSeasons()
+        mediaItem = refreshed
+        AppContext.shared.localProgressStore.cacheItem(refreshed)
+        isWatched = mediaItem.playbackAction == .playAgain
+      } catch {
+        setWatched(previous)
+        errorHandler.setError(error)
+      }
     }
   }
 

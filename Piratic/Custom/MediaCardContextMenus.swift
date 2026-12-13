@@ -25,6 +25,8 @@ enum MediaCardContextMenus {
   static let bookmarksMenuID = "bookmarks"
   /// Watched submenu — same shape as the detail page's «…» Mark as Watched menu.
   static let watchedMenuID = "watched"
+  /// «Убрать просмотр»: the mark undone, in menus and in its toast.
+  static let unwatchedGlyph = "arrow.uturn.backward"
 
   struct BookmarkFolderOption: Identifiable {
     let id: Int
@@ -129,7 +131,7 @@ enum MediaCardContextMenus {
            .formatted(MediaSurface.contextMenu.textLength)
          entries.append(.submenu(
            id: watchedMenuID,
-           title: String(localized: "MediaAction_MarkWatchedMenu"),
+           title: "MediaAction_MarkWatchedMenu".localized,
            systemImage: "checkmark.circle",
            children: [
              MediaCardContextAction(
@@ -164,8 +166,12 @@ enum MediaCardContextMenus {
          appendDivider()
          entries.append(.action(MediaCardContextAction(
            id: "toggle-watched",
-           title: (card.isWatched ? "Mark as New" : "Mark as Watched").localized,
-           systemImage: card.isWatched ? "eye.slash" : "checkmark",
+           // The glossary's pair, as «…» says it (Sasha, 2026-12-13): «Отметить просмотр» /
+           // «Убрать просмотр», a checkmark, never an eye.
+           title: card.isWatched
+             ? "Menu_MarkUnwatched".localized
+             : "MediaAction_MarkWatchedMenu".localized,
+           systemImage: card.isWatched ? MediaCardContextMenus.unwatchedGlyph : "checkmark",
            handler: onToggleWatched
          )))
          markGroup()
