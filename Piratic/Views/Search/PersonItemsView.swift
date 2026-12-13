@@ -846,8 +846,20 @@ struct PersonItemsView: View {
     // No page-wide animation: the header's text fades on its own (`heroText`), and the
     // grid under it moving in one transaction with an animated header ran the sort bar
     // over the first card for a frame.
-    personMetadata = meta
-    personLoaded = true
+    // The biography's reserved lines close when TMDB has none. That move is animated, and
+    // the grid waits for it to finish, so the filmography's heading glides up once over
+    // the spinner instead of jumping with the grid (Sasha, 2026-12-13).
+    let closesBioRoom = (meta.biography ?? "").isEmpty && !creditsResolved
+    if closesBioRoom {
+      withAnimation(.easeInOut(duration: 0.25)) {
+        personMetadata = meta
+        personLoaded = true
+      }
+      try? await Task.sleep(for: .milliseconds(260))
+    } else {
+      personMetadata = meta
+      personLoaded = true
+    }
     if let found = fetched.catalog {
       catalogTitles = found
       catalogChecked = true
