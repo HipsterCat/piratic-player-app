@@ -881,6 +881,7 @@ class MediaItemModel: ObservableObject {
             "details id=\(self.mediaItemId) nolinks=\(self.excludeLinksOnFetch) type=\(self.mediaItem.type) seasons=\(self.mediaItem.seasons?.count ?? 0) firstEpisodeFiles=\(self.mediaItem.seasons?.first?.episodes.first?.files.count ?? -1) videoFiles=\(self.mediaItem.videos?.first?.files.count ?? -1) trailer=\(self.mediaItem.trailerURL?.host ?? "none")"
           )
           itemLoaded = true
+          kinopubDetailsMissing = false
           loadFailed = false
           loadError = nil
           isRetrying = false
@@ -914,6 +915,7 @@ class MediaItemModel: ObservableObject {
         episodeGridSettled = true
       } catch {
         Logger.app.error("Failed to load item \(self.mediaItemId): \(error)")
+        if await continueWithoutKinopub(after: error) { return }
         loadError = error
         // The card's hero stays; the view puts the failure under it, not over it.
         loadFailed = true
@@ -931,6 +933,85 @@ class MediaItemModel: ObservableObject {
       // them has to have answered before "nothing to recommend" is true.
       await ensureSomethingRelated()
     }
+  }
+
+  /// **Кинопаб is one source of the page, not the page** (Sasha, 2026-12-13: «у меня Lampac,
+  /// TMDB и Filmix — меня должно волновать, что Кинопаб не ответил?»). When its details call
+  /// fails on a page already drawn from the card (or this session's copy of the title), the
+  /// failure is a toast, and everything that does not need Кинопаб loads as usual: TMDB and
+  /// the worker (trailers, reviews, ratings, cast, pictures), Lampac, Filmix. The details are
+  /// asked again quietly a little later. A dead session still gets the full Sign In state,
+  /// and so does a page with nothing to draw.
+  ///
+  /// True when the page went on without Кинопаб.
+  private func continueWithoutKinopub(after error: Error) async -> Bool {
+    if let apiError = error as? APIClientError, apiError.isFatalAuthError || apiError.isCancellation {
+      return false
+    }
+    // This session's last full copy of the title beats the thin card: seasons, credits,
+    // languages (`LocalWatchProgressStore.cacheItem`).
+    if let copy = AppContext.shared.localProgressStore.snapshot(for: mediaItemId), copy.id == mediaItemId,
+       !hasPaintedItem || (copy.seasons?.count ?? 0) >= (mediaItem.seasons?.count ?? 0) {
+      withTransaction(\.disablesAnimations, true) { mediaItem = copy }
+    }
+    guard hasPaintedItem else { return false }
+    errorHandler.setError(error)
+    loadError = nil
+    loadFailed = false
+    isRetrying = false
+    kinopubDetailsMissing = true
+    // Кинопаб's own shelves (credits, collections) wait for its next answer; «Похожие» asks
+    // on its own.
+    moreFromDirectorLoaded = true
+    moreWithActorLoaded = true
+    collectionsLoaded = true
+    if identity == nil { identity = MediaIdentity(mediaItem: mediaItem) }
+    scheduleQuietDetailsRetry()
+    await loadExternalMetadata()
+    if !heroPhase.detailsSettled {
+      Task { @MainActor [heroPhase] in heroPhase.detailsSettled = true }
+    }
+    if let lastSeason = mediaItem.seasons?.last?.number {
+      await ensureSeasonSchedule(lastSeason)
+    }
+    episodeGridSettled = true
+    return true
+  }
+
+  /// The details were not had from Кинопаб this visit; the page runs on the card and the
+  /// other sources until a quiet retry answers.
+  @Published private(set) var kinopubDetailsMissing = false
+
+  /// The page below the hero may draw: Кинопаб's details are in, or the page went on
+  /// without them (`continueWithoutKinopub`).
+  var pageContentReady: Bool { itemLoaded || kinopubDetailsMissing }
+  private var quietRetryAttempt = 0
+
+  /// Asks Кинопаб again at 20 s, 1 min, then every 3 min while the page is open, without
+  /// touching what is on screen until it answers.
+  private func scheduleQuietDetailsRetry() {
+    let delays: [Double] = [20, 60, 180]
+    let delay = delays[min(quietRetryAttempt, delays.count - 1)]
+    quietRetryAttempt += 1
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(delay))
+      guard let self, self.kinopubDetailsMissing else { return }
+      await self.quietDetailsRetry()
+    }
+  }
+
+  private func quietDetailsRetry() async {
+    do {
+      _ = try await itemsService.fetchDetails(for: "\(mediaItemId)", excludeLinks: excludeLinksOnFetch)
+    } catch {
+      Logger.app.info("details id=\(self.mediaItemId) still not answered by Кинопаб: \(error)")
+      scheduleQuietDetailsRetry()
+      return
+    }
+    // It answers again: the normal load takes over (the details are cached by now).
+    kinopubDetailsMissing = false
+    quietRetryAttempt = 0
+    fetchData()
   }
 
   /// The film's other kino.pub card — its 3D copy, or the flat one of a 3D film — attached

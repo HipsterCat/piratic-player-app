@@ -516,8 +516,8 @@ struct MediaItemView: View {
 #if !os(tvOS)
       // TVOE's HLS first (Sasha, 2026-12-02), kino.pub's own trailer when TVOE has none
       // (`HeroTrailerSource`).
-      .task(id: itemModel.itemLoaded ? itemModel.mediaItemId : nil) {
-        guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.itemLoaded else { return }
+      .task(id: itemModel.pageContentReady ? itemModel.mediaItemId : nil) {
+        guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.pageContentReady else { return }
         let item = itemModel.mediaItem
         let start = ContinuousClock.now
 #if os(iOS) || os(visionOS)
@@ -1453,7 +1453,7 @@ struct MediaItemView: View {
   private var titlePageVideos: [TrailerRef] { itemModel.titlePageVideos }
 
   private var trailerEntriesEmpty: Bool {
-    !itemModel.itemLoaded
+    !itemModel.pageContentReady
       || TrailersRailView.entries(item: itemModel.mediaItem, videos: titlePageVideos).isEmpty
   }
 
@@ -1599,7 +1599,7 @@ struct MediaItemView: View {
 #endif
       }
 #if !os(tvOS)
-      if seasonsForDisplay?.isEmpty ?? true, !itemModel.itemLoaded, !itemModel.loadFailed,
+      if seasonsForDisplay?.isEmpty ?? true, !itemModel.pageContentReady, !itemModel.loadFailed,
          itemModel.mediaItem.isEpisodic {
         SeasonsRailView.Placeholder()
       }
