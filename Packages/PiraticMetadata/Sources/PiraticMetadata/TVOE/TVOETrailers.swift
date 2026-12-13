@@ -82,7 +82,7 @@ public final class TVOETrailersClient: Sendable {
   }
 
   private static let introHosts = ["tvoe.live", "servicecdn.ru", "cdnvideo.ru", "start.ru", "start.film",
-                                    "yandex.ru", "yandex.net", "apple.com", "smotrim.ru", "deep-ent.ru"]
+                                    "yandex.ru", "yandex.net", "apple.com", "smotrim.ru", "deep-ent.ru", "trbcdn.net"]
 
   public func reportIntro(url trailer: URL, seconds: Double) async {
     guard seconds > 0, seconds <= 30, let base = configuration.proxyBaseURL else { return }
