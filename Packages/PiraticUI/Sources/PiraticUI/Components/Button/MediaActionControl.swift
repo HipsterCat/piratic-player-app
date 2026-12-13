@@ -117,15 +117,16 @@ public struct MediaActionLabel: View {
       .contentTransition(.symbolEffect(.replace))
       .symbolEffect(.bounce, value: appearance.systemImage)
       .opacity(playLaunching ? 0 : 1)
+      // The spinner stays in the label and only fades: adding and removing a view inside
+      // a focused tvOS Button's label left focus nowhere back from the player (Replay).
       .overlay {
-        if playLaunching {
-          ProgressView()
-            .controlSize(.mini)
+        ProgressView()
+          .controlSize(.mini)
 #if os(tvOS)
-            .scaleEffect(0.5)
+          .scaleEffect(0.5)
 #endif
-            .accessibilityHidden(true)
-        }
+          .opacity(playLaunching ? 1 : 0)
+          .accessibilityHidden(true)
       }
   }
 }

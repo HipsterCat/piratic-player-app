@@ -114,7 +114,7 @@ public struct MediaActionContext: Equatable, Sendable {
   /// Multi-version films (`subtype: multi`) leave this empty: one Play opens the
   /// Choose a Version sheet instead.
   public var versions: [MediaActionVersion]
-  /// One Play opens Choose a Version. The capsule names the kind (`Смотреть фильм`),
+  /// One Play opens Choose a Version. The capsule says the kind's Play (`Смотреть`),
   /// not the first edition's remaining time — that edition is a row in the sheet.
   public var choosesVersion: Bool
   public var loading: Set<MediaActionID>
