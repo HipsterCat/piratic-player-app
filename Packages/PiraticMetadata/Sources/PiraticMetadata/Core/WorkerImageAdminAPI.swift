@@ -111,6 +111,9 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
   /// The poster / cover a card in the asked language is sent now, by the image route's
   /// own chain (kino.pub's file included); nil from an older worker.
   public let served: WorkerImageAdminServedAsset?
+  /// The title's original language (`pl`), so a picture can be filed under it and leave the
+  /// ru / en ladder; nil from an older worker or a title TMDB does not know.
+  public let originalLanguage: String?
 
   public init(
     ok: Bool,
@@ -124,7 +127,8 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
     extra: [String: [WorkerImageAdminCandidate]] = [:],
     sources: [WorkerImageSourceStatus] = [],
     overridden: Set<String> = [],
-    served: WorkerImageAdminServedAsset? = nil
+    served: WorkerImageAdminServedAsset? = nil,
+    originalLanguage: String? = nil
   ) {
     self.ok = ok
     self.id = id
@@ -138,6 +142,7 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
     self.sources = sources
     self.overridden = overridden
     self.served = served
+    self.originalLanguage = originalLanguage
   }
 
   public init(from decoder: Decoder) throws {
@@ -160,7 +165,10 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
                                                      forKey: WorkerImageAdminJSONKey("overridden"))) ?? [])
     served = try? container.decodeIfPresent(WorkerImageAdminServedAsset.self,
                                             forKey: WorkerImageAdminJSONKey("served"))
-    let known = Set(["ok", "id", "kind", "tmdb", "ru", "en", "und", "stored", "sources", "overridden", "served"])
+    originalLanguage = (try? container.decodeIfPresent(String.self, forKey: WorkerImageAdminJSONKey("original_language")))
+      .flatMap { $0.range(of: #"^[a-z]{2,3}$"#, options: .regularExpression) == nil ? nil : $0 }
+    let known = Set(["ok", "id", "kind", "tmdb", "ru", "en", "und", "stored", "sources", "overridden", "served",
+                     "original_language"])
     var extras: [String: [WorkerImageAdminCandidate]] = [:]
     for key in container.allKeys where !known.contains(key.stringValue) {
       if let files = try? container.decodeIfPresent([WorkerImageAdminCandidate].self, forKey: key) {
