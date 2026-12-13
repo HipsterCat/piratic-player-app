@@ -957,6 +957,9 @@ struct MediaItemHeroView: View {
             TitlePlaybackFacts(mediaItem: mediaItem, version: version, metadata: externalMetadata)
           }
         )
+        // A system sheet in the window's scheme from its first frame: over the dark title
+        // page it opened light and then turned dark (Sasha, 2026-12-13).
+        .pageColorScheme()
       }
 #endif
 #if os(tvOS)

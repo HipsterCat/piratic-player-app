@@ -1058,6 +1058,7 @@ struct SeasonsRailView: View {
         SeasonImageBrowserSheet(title: info.title) {
           await seasonPosters?(info.number) ?? []
         }
+        .pageColorScheme()
       }
     }
 #endif
@@ -4335,6 +4336,7 @@ private struct EpisodeComments: View {
             EpisodeCommentsList(comments: comments, replies: replies, page: page)
           }
           .frame(idealWidth: InfoPopupMetrics.maxWidth)
+          .pageColorScheme()
         }
     } else {
       sectionHeader

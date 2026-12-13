@@ -5924,6 +5924,7 @@ struct MediaItemInfoColumns: View {
 #if !os(tvOS)
       .sheet(isPresented: $showsDebugSheet) {
         DebugLogView(entries: debugLog, metadataPath: metadataPath)
+          .pageColorScheme()
       }
 #endif
     }
@@ -8157,6 +8158,7 @@ private struct WhereToWatchHeader: View {
             }
           }
       }
+      .pageColorScheme()
     }
 #endif
   }
@@ -8284,6 +8286,7 @@ private struct WatchOfferCard: View {
             }
           }
       }
+      .pageColorScheme()
     }
 #endif
   }
