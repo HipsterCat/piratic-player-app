@@ -32,6 +32,12 @@ final class DetailOverflowMenuUITests: XCTestCase {
     checkMenu(fixture: "film", extra: ["-PIRATICFixtureRealArt", "YES"])
   }
 
+  /// Кинопаб is down: the details call answers 502 after a while, the page carries on
+  /// from the card with a toast and retries quietly (Sasha's film, 2026-12-13).
+  @MainActor func testFilmMenuStaysOpenWhenDetailsFail() {
+    checkMenu(fixture: "film", extra: ["-PIRATICFailDetails", "502"], reopenedItem: nil)
+  }
+
   /// TMDB answers late on a series watched up to what kino.pub has: the next episode's
   /// date makes Follow the hero's lead, and the bell beside «…» leaves the bar.
   @MainActor func testMenuStaysOpenWhenBellLeavesBar() {
