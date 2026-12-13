@@ -2183,7 +2183,7 @@ struct MediaItemView: View {
   /// module's mark is watch/{module id} (phantom, collaps, veoveo…), its initial until drawn.
   private static func lampacServiceID(_ module: String) -> String {
     switch module {
-    case "rezka", "hdrezka": "hdrezka"
+    case "rezka", "hdrezka", "pizdatoehd": "hdrezka"
     case "aniliberty", "anilibria": "anilibria"
     case "rutubemovie": "rutube"
     case "vkmovie": "vkvideo"
