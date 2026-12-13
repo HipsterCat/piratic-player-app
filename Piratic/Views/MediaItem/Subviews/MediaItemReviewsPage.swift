@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Charts
 import PiraticUI
 import KinoPubBackend
 import PiraticMetadata
@@ -862,26 +863,32 @@ struct ConsensusCard: View {
   }
 }
 
-/// A source's score beside five bars, 1 to 5 stars: Trakt's folded ten, Douban's own five.
+/// A source's score beside its bars, lowest score first: Trakt's folded ten and Douban's
+/// own five, IMDb's and film.ru's ten, AniList's 10…100.
 struct RatingDistributionCard<Footer: View>: View {
   let title: Text
   let score: String
   let votes: Int?
-  /// Votes or shares per bar, 1★…5★; only their proportions matter.
+  /// Votes or shares per bar, lowest score first; only their proportions matter.
   let buckets: [Double]
   let tint: Color
   /// What one bar is worth on the source's own scale: AniList's ten bars read 10…100.
   var labelStep: Int = 1
   @ViewBuilder var footer: Footer
 
+  @Environment(\.dynamicTypeSize) var dynamicTypeSize
+
   var body: some View {
-    let peak = max(buckets.max() ?? 0, .leastNonzeroMagnitude)
+    // Accessibility sizes put the bars under the score: beside it they would keep no width.
+    let layout = dynamicTypeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+      : AnyLayout(HStackLayout(alignment: .bottom, spacing: 24))
     BlockCard {
       VStack(alignment: .leading, spacing: 12) {
         title
           .font(TypeScale.detailBody.weight(.semibold))
           .foregroundStyle(.secondary)
-        HStack(alignment: .bottom, spacing: 24) {
+        layout {
           VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: score)
               .font(.system(.largeTitle, design: .rounded, weight: .semibold))
@@ -894,35 +901,101 @@ struct RatingDistributionCard<Footer: View>: View {
           }
           .fixedSize()
           if !buckets.isEmpty {
-            HStack(alignment: .bottom, spacing: 10) {
-              ForEach(Array(buckets.enumerated()), id: \.offset) { index, value in
-                VStack(spacing: 6) {
-                  GeometryReader { proxy in
-                    let share = CGFloat(value / peak)
-                    ZStack(alignment: .bottom) {
-                      RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.primary.opacity(0.08))
-                      RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(tint.opacity(value == peak ? 0.9 : 0.55))
-                        .frame(height: max(proxy.size.height * share, value > 0 ? 6 : 0))
-                    }
-                  }
-                  .frame(height: 72)
-                  Text(verbatim: "\((index + 1) * labelStep)")
-                    .font(TypeScale.detailBody)
-                    .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: 56)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: "\((index + 1) * labelStep): \(Int((value / max(buckets.reduce(0, +), 1) * 100).rounded()))%"))
-              }
-            }
-            .frame(maxWidth: .infinity)
+            RatingBarsChart(buckets: buckets, tint: tint, labelStep: labelStep)
           }
         }
         footer
       }
     }
+  }
+}
+
+/// The bars as a Swift Chart: each score over a full-height track, the tallest brightest.
+/// The score axis is Charts' own, so when ten labels don't fit it drops the ones that
+/// collide and keeps the first and the last — 1 · 3 · 5 · 7 · 10 — never wraps «10».
+private struct RatingBarsChart: View {
+  let buckets: [Double]
+  let tint: Color
+  let labelStep: Int
+
+  /// Bar width as a share of its slot: Douban's five read as before, IMDb's ten get the
+  /// tighter gaps they need on a phone.
+  private static let barShare = 0.76
+  /// Plot height, and the stub a bar with any votes keeps so it never vanishes.
+  private static let plotHeight: CGFloat = 72
+  private static let stubHeight: CGFloat = 6
+  /// The least gap between two score labels, growing with the text so «1» and «2» never read as «12».
+  @ScaledMetric(relativeTo: .body) private var labelGap: CGFloat = 5
+
+  /// One bar, worked out before the chart so its marks stay simple to type-check.
+  private struct Bar: Identifiable {
+    let id: Int
+    let track: Double
+    let value: Double
+    let isPeak: Bool
+    let label: String
+    let share: String
+  }
+
+  private var bars: [Bar] {
+    let peak = max(buckets.max() ?? 0, .leastNonzeroMagnitude)
+    let total = max(buckets.reduce(0, +), 1)
+    let stub = peak * Double(Self.stubHeight / Self.plotHeight)
+    return buckets.enumerated().map { index, value in
+      let percent = Int((value / total * 100).rounded())
+      return Bar(id: index, track: peak,
+                 value: value > 0 ? max(value, stub) : 0, isPeak: value == peak,
+                 label: "\((index + 1) * labelStep)", share: "\(percent)%")
+    }
+  }
+
+  var body: some View {
+    let peak = max(buckets.max() ?? 0, .leastNonzeroMagnitude)
+    Chart(bars) { bar in
+      trackMark(bar)
+      valueMark(bar)
+    }
+    .chartYScale(domain: 0...peak)
+    .chartYAxis(.hidden)
+    .chartXAxis {
+      AxisMarks(values: bars.map(\.label)) { value in
+        scoreLabel(value)
+      }
+    }
+    .chartPlotStyle { $0.frame(height: Self.plotHeight) }
+    // Five bars as wide as they were (56 pt each, 10 pt apart), not stretched across an iPad.
+    .frame(maxWidth: CGFloat(buckets.count) * 66)
+    .frame(maxWidth: .infinity)
+  }
+
+  /// The ends keep their labels first; the rest fill in where they fit.
+  private func scoreLabel(_ value: AxisValue) -> some AxisMark {
+    let isEnd = value.index == 0 || value.index == value.count - 1
+    let label = value.as(String.self) ?? ""
+    // A categorical axis centres each label under its bar; a numeric one set them off to the
+    // right, and «10» ran past the plot and was dropped.
+    return AxisValueLabel(collisionResolution: .greedy(priority: isEnd ? 1 : 0, minimumSpacing: labelGap)) {
+      Text(verbatim: label)
+        .font(TypeScale.detailBody)
+        .foregroundStyle(.secondary)
+    }
+  }
+
+  private func trackMark(_ bar: Bar) -> some ChartContent {
+    BarMark(x: .value("Score", bar.label), yStart: .value("Share", 0.0),
+            yEnd: .value("Share", bar.track), width: .ratio(Self.barShare))
+      .foregroundStyle(Color.primary.opacity(0.08))
+      .cornerRadius(8, style: .continuous)
+      .accessibilityHidden(true)
+  }
+
+  private func valueMark(_ bar: Bar) -> some ChartContent {
+    BarMark(x: .value("Score", bar.label), yStart: .value("Share", 0.0),
+            yEnd: .value("Share", bar.value), width: .ratio(Self.barShare))
+      .foregroundStyle(tint.opacity(bar.isPeak ? 0.9 : 0.55))
+      .cornerRadius(8, style: .continuous)
+      .accessibilityLabel(Text(verbatim: bar.label))
+      .accessibilityValue(Text(verbatim: bar.share))
   }
 }
 
