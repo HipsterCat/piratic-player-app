@@ -640,7 +640,16 @@ class PlayerManager: ObservableObject {
       Logger.app.info("Setlist chapters: \(locales?.count ?? 0) chapter locales before the item")
     }
 #endif
-    let item = AVPlayerItem(asset: asset)
+    var playable: AVAsset = asset
+    // A source's subtitle files beside its MP4 (soap4.me): joined as the video's own tracks.
+    if let video = externalTitle, !video.isHLS, !video.subtitleFiles.isEmpty {
+      let generation = selectionGeneration
+      let joined = await SidecarSubtitleComposition.asset(remote: asset, subtitles: video.subtitleFiles)
+      // Another play started meanwhile: it owns the player now.
+      guard generation == selectionGeneration, (playItem as? ExternalVideo)?.sourceKey == video.sourceKey else { return }
+      if let joined { playable = joined }
+    }
+    let item = AVPlayerItem(asset: playable)
     // Cap adaptive HLS to the user's chosen quality. Harmless for local/trailer playback.
     if watchMode == .media, let maxResolution = StreamQuality.current.maxResolution {
       item.preferredMaximumResolution = maxResolution
