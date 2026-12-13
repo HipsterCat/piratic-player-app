@@ -311,18 +311,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
       serverErrorRetries[url] = attempt + 1
       Logger.kit.info("[DOWNLOAD] HTTP \(status): retry \(attempt + 1) in \(Int(delay)) s for \(url)")
       download.awaitingRetry()
-      // Only the latest timer may restart it: an older one (the viewer resumed, that
-      // request failed too and scheduled its own) would cut the new backoff short.
-      let token = UUID()
-      retryTokens[url] = token
-      DispatchQueue.main.asyncAfter(deadline: .now() + delay * retryDelayScale) { [weak self, weak download] in
-        // Paused, removed or already started again by the viewer meanwhile: leave it.
-        guard let self, let download, self.retryTokens[url] == token,
-              self.activeDownloads[url] === download,
-              download.state == .inProgress, !download.hasTask else { return }
-        self.retryTokens[url] = nil
-        download.resume()
-      }
+      scheduleRetry(url, download, after: delay)
       return
     }
     serverErrorRetries[url] = nil
@@ -360,6 +349,22 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     onDownloadFailed?(url, download.metadata, URLError(.badServerResponse))
   }
 
+  /// Starts `download` again after `delay` (scaled in tests), unless the viewer paused,
+  /// removed or restarted it meanwhile. Only the latest timer may restart it: an older one
+  /// (the viewer resumed, that request failed too and scheduled its own) would cut the
+  /// new backoff short.
+  private func scheduleRetry(_ url: URL, _ download: Download<Meta>, after delay: TimeInterval) {
+    let token = UUID()
+    retryTokens[url] = token
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay * retryDelayScale) { [weak self, weak download] in
+      guard let self, let download, self.retryTokens[url] == token,
+            self.activeDownloads[url] === download,
+            download.state == .inProgress, !download.hasTask else { return }
+      self.retryTokens[url] = nil
+      download.resume()
+    }
+  }
+
   /// A link refused for good with no fresh one to take its place: the row goes, reported.
   private func dropRefused(_ url: URL, _ download: Download<Meta>) {
     onDownloadFailed?(url, download.metadata, URLError(.badServerResponse))
@@ -382,8 +387,15 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     return attempt < delays.count ? delays[attempt] : nil
   }
 
+  /// The wait before continuing a broken transfer from its resume data, attempt
+  /// `attempt + 1`, or nil once the attempts in a row are spent.
+  nonisolated static func interruptionRetryDelay(attempt: Int) -> TimeInterval? {
+    let delays: [TimeInterval] = [2, 10, 30, 120]
+    return attempt < delays.count ? delays[attempt] : nil
+  }
+
   /// The session stopped a transfer with `error` (its code, `code`).
-  private func transferEnded(_ url: URL, error: Error, code: Int, resumeData: Data?) {
+  func transferEnded(_ url: URL, error: Error, code: Int, resumeData: Data?) {
     guard let download = activeDownloads[url] else { return }
     // The viewer's pause, or a download restored paused whose old task reports in after
     // a force quit: the row stays paused, and keeps the resume data the session handed over.
@@ -393,6 +405,23 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     }
     // A stale callback for a task this download no longer runs (it was resumed since).
     if download.state == .inProgress, download.hasTask, code == NSURLErrorCancelled { return }
+    // The connection broke and the session left resume data (the CDN cuts every response
+    // at about a minute, a network change): it continues from there on its own, after a
+    // pause, as a gateway error does. It used to stop, paused, with «Не удалось
+    // загрузить» posted each time («Раскопки» 1×10 at 1 %, every launch, 2026-12-13).
+    // The count clears with the first new bytes, so a download cut again and again
+    // while it gets somewhere keeps going.
+    if resumeData != nil, code != NSURLErrorCancelled, download.state == .inProgress {
+      let attempt = serverErrorRetries[url, default: 0]
+      if let delay = Self.interruptionRetryDelay(attempt: attempt) {
+        serverErrorRetries[url] = attempt + 1
+        Logger.kit.info("[DOWNLOAD] interrupted (\(code)): continuing in \(Int(delay)) s for \(url)")
+        download.awaitingRetry(resumeData: resumeData)
+        scheduleRetry(url, download, after: delay)
+        return
+      }
+      serverErrorRetries[url] = nil
+    }
     // The session gave up but left resume data (lost network, the app was force quit):
     // keep the row, paused, so it continues from where it stopped instead of vanishing.
     if resumeData != nil {

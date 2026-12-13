@@ -380,7 +380,7 @@ final class DownloadsCenter: ObservableObject {
   /// True when `meta` is downloaded or already on its way, so it needs no new space.
   func isDownloadedOrActive(_ meta: DownloadMeta) -> Bool {
     let key = HLSDownloadKey.make(for: meta)
-    return isLiveOrStarting(key)
+    return isLiveOrStarting(key: key)
       || activities.contains { HLSDownloadKey.make(for: $0.meta) == key }
       || downloaded.contains { HLSDownloadKey.make(for: $0.meta) == key }
   }
@@ -389,11 +389,11 @@ final class DownloadsCenter: ObservableObject {
   /// Asks the engines, not `activities`, which is rebuilt a quarter of a second later —
   /// a second start in that gap made a second copy («Раскопки» 1×06 twice, 2026-12-10).
   func isLiveOrStarting(itemID: Int, season: Int?, video: Int?) -> Bool {
-    isLiveOrStarting("\(itemID)|\(video.map(String.init) ?? "-")|\(season.map(String.init) ?? "-")")
+    isLiveOrStarting(key: "\(itemID)|\(video.map(String.init) ?? "-")|\(season.map(String.init) ?? "-")")
   }
 
   /// By `HLSDownloadKey`.
-  private func isLiveOrStarting(_ key: String) -> Bool {
+  func isLiveOrStarting(key: String) -> Bool {
     starting.contains(key)
       || hlsManager.activeDownloads.contains { HLSDownloadKey.make(for: $0.meta) == key }
       || downloadManager.activeDownloads.values.contains { HLSDownloadKey.make(for: $0.metadata) == key }
@@ -429,10 +429,11 @@ final class DownloadsCenter: ObservableObject {
     let key = HLSDownloadKey.make(for: meta)
     // Already on its way (another button, Automatic Downloads, a notification's action):
     // one copy per playable.
-    guard !isLiveOrStarting(key) else { return Task {} }
+    guard !isLiveOrStarting(key: key) else { return Task {} }
     let libraryKey = DownloadsLibrary.key(meta)
     let watched = DownloadWatched.keys(of: [meta]).contains(libraryKey)
     if origin == .manual {
+      DownloadFailureNotices.clear(meta)
       AutomaticDownloadExclusions.shared.set(libraryKey, excluded: false)
       AutoContinueDownloads.forget(meta)
       if watched { startedWatched.insert(libraryKey) }
@@ -457,7 +458,9 @@ final class DownloadsCenter: ObservableObject {
       // while HLS segments are short requests that all finish.
 #if os(iOS) || os(visionOS) || os(macOS)
       if let hls = URL(string: file.url.hls4), !file.url.hls4.isEmpty {
-        let result = await hlsManager.startDownload(meta: ready, hlsURL: hls, startPaused: waits)
+        // By hand the mp4 takes over if HLS refuses: no failure to report then.
+        let result = await hlsManager.startDownload(meta: ready, hlsURL: hls, startPaused: waits,
+                                                    reportsFailure: origin != .manual)
         switch result {
         case .started:
           if waits { enqueue(HLSDownloadKey.make(for: ready)) }
@@ -484,15 +487,28 @@ final class DownloadsCenter: ObservableObject {
     let files = downloadManager.activeDownloads.values.sorted { $0.metadata.notificationTitle < $1.metadata.notificationTitle }
     for download in files {
       let url = download.url
-      guard let file = await resolve(url, download.metadata), !file.url.hls4.isEmpty,
-            downloadManager.activeDownloads[url] === download else { continue }
-      Logger.app.info("[DOWNLOADS] \(download.metadata.notificationTitle): mp4 → HLS")
-      queued.removeAll { $0 == url.absoluteString }
-      downloadManager.removeDownload(for: url)
+      guard let file = await resolve(url, download.metadata), let hls = URL(string: file.url.hls4),
+            !file.url.hls4.isEmpty, downloadManager.activeDownloads[url] === download else { continue }
       var meta = download.metadata
       meta.files = [file]
-      let automatic = AutoContinueDownloads.downloadedKeys.contains(DownloadsLibrary.key(meta))
-      await start(meta: meta, file: file, origin: automatic ? .continueWatching : .manual).value
+      let ready = await SubtitleSidecarStore.localize(meta)
+      let waits = !simultaneous && isAnyActive
+      // The stream first, the file dropped only once it has started. Dropping it first
+      // lost the download whenever HLS refused, or — by hand — brought it back as an
+      // mp4 with «Не удалось загрузить» posted, at every launch («Раскопки» 1×10,
+      // 2026-12-13). A refusal now leaves the mp4 as it is, quietly.
+      let result = await hlsManager.startDownload(meta: ready, hlsURL: hls, startPaused: waits,
+                                                  reportsFailure: false)
+      guard downloadManager.activeDownloads[url] === download else { continue }
+      switch result {
+      case .started, .alreadyDownloading, .alreadyDownloaded:
+        Logger.app.info("[DOWNLOADS] \(ready.notificationTitle): mp4 → HLS (\(String(describing: result)))")
+        queued.removeAll { $0 == url.absoluteString }
+        downloadManager.removeDownload(for: url)
+        if result == .started, waits { enqueue(HLSDownloadKey.make(for: ready)) }
+      case .failed(let reason):
+        Logger.app.error("[DOWNLOADS] \(ready.notificationTitle): HLS refused (\(reason)), the mp4 stays")
+      }
     }
   }
 #endif
@@ -532,6 +548,7 @@ final class DownloadsCenter: ObservableObject {
 
   /// Continues a paused download — or lines it up next, when only one may run at a time.
   func resume(_ activity: DownloadActivity) {
+    DownloadFailureNotices.clear(activity.meta)
     if activity.phase == .interrupted {
       retry(activity)
       return
