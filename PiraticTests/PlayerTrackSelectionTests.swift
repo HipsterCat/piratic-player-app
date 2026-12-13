@@ -751,6 +751,26 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertTrue(manager.playsTitle)
   }
 
+  /// A film or episode kino.pub doesn't carry keeps this device's place, forgotten once
+  /// watched (Sasha, 2026-12-13).
+  func testExternalTitleKeepsALocalPlace() throws {
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: "ExternalTitleProgressTests"))
+    defaults.removePersistentDomain(forName: "ExternalTitleProgressTests")
+    let video = ExternalVideo(titleID: 9, titleName: "Show", name: nil, streamURL: URL(fileURLWithPath: "/tmp/e.mp4"),
+                              userAgent: nil, sourceKey: "soap4me-1", isHLS: false, content: .title(season: 2, episode: 4))
+    let other = ExternalVideo(titleID: 9, titleName: "Show", name: nil, streamURL: URL(fileURLWithPath: "/tmp/f.mp4"),
+                              userAgent: nil, sourceKey: "filmix-1", isHLS: false, content: .title(season: 2, episode: 5))
+    XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults))
+    ExternalTitleProgress.record(video, position: 600, duration: 2400, defaults: defaults)
+    XCTAssertEqual(ExternalTitleProgress.position(of: video, defaults: defaults), 600)
+    XCTAssertNil(ExternalTitleProgress.position(of: other, defaults: defaults))
+    ExternalTitleProgress.record(video, position: 2300, duration: 2400, defaults: defaults)
+    XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults), "Nearly watched starts over")
+    ExternalTitleProgress.record(video, position: 700, duration: 2400, defaults: defaults)
+    ExternalTitleProgress.finish(video, defaults: defaults)
+    XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults))
+  }
+
   /// A trailer stays a trailer: nothing decided, nothing skipped, nothing marked.
   func testTrailerIsNotTheTitle() {
     let trailer = ExternalVideo(titleID: 7, titleName: "Show", name: "Trailer",
