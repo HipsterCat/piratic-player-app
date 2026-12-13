@@ -72,19 +72,23 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   var window: NSWindow?
 
+  func applicationWillFinishLaunching(_ notification: Notification) {
+#if DEBUG
+    // `-PIRATICBackgroundCopy YES`: a test copy run beside Sasha's app takes no Dock icon,
+    // so a sheet it opens by itself (What's New, `-PIRATICOpenVersionPicker`) doesn't bounce
+    // one at him (2026-12-14: «иконка скачет… раздражает»). Its windows still draw. Set
+    // before launch finishes: from didFinishLaunching the icon still flashed for a moment.
+    if UserDefaults.standard.bool(forKey: "PIRATICBackgroundCopy") {
+      NSApp.setActivationPolicy(.accessory)
+    }
+#endif
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     // No window tabs: Sasha didn't want View → Show Tab Bar / Show All Tabs (2026-12-02).
     // Those items, File → New Tab and the Window menu's tab items all come from this
     // switch. Player, Settings, About and Activity still set `tabbingMode = .disallowed`.
     NSWindow.allowsAutomaticWindowTabbing = false
-#if DEBUG
-    // `-PIRATICBackgroundCopy YES`: a test copy run beside Sasha's app takes no Dock icon,
-    // so a sheet it opens by itself (What's New, `-PIRATICOpenVersionPicker`) doesn't bounce
-    // one at him (2026-12-14: «иконка скачет… раздражает»). Its windows still draw.
-    if UserDefaults.standard.bool(forKey: "PIRATICBackgroundCopy") {
-      NSApp.setActivationPolicy(.accessory)
-    }
-#endif
     NewEpisodesBackgroundRefresh.register()
     // The muted trailer's speaker route, before the first title page plays one.
     MutedPreviewAudioRoute.warm()
