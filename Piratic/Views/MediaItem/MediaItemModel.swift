@@ -60,6 +60,19 @@ extension LampacBalancer {
   }
 }
 
+/// What one Lampac source has for the film or an episode, for «Выберите версию».
+struct LampacSourceFacts: Equatable {
+  enum State: Equatable { case checking, found, missing, noAnswer }
+  var state: State
+  var voices = 0
+  var subtitles = false
+  var quality: String?
+
+  static let checking = LampacSourceFacts(state: .checking)
+  static let missing = LampacSourceFacts(state: .missing)
+  static let noAnswer = LampacSourceFacts(state: .noAnswer)
+}
+
 @MainActor
 class MediaItemModel: ObservableObject {
 
@@ -254,6 +267,9 @@ class MediaItemModel: ObservableObject {
   /// «Где смотреть» services Lampac found this film on, by offer id (`rutube`, `vkvideo`,
   /// `anilibria`): their cards play that video here instead of searching the site.
   @Published public private(set) var lampacOffers: [String: LampacOffer] = [:]
+  /// What each Lampac source has for the film or the episode Play opens, asked when
+  /// «Выберите версию» opens (`probeLampac`), by `LampacBalancer.playbackKey`.
+  @Published private(set) var lampacFacts: [String: LampacSourceFacts] = [:]
 
   /// The title page's YouTube videos: `TrailerRef.forTitlePage`'s languages and order,
   /// without the removed ones (`YouTubeThumbnailProbe`). Empty until they are checked, so
@@ -1379,9 +1395,11 @@ class MediaItemModel: ObservableObject {
   func loadLampac() {
     lampacBalancers = []
     lampacOffers = [:]
+    lampacFacts = [:]
     guard let server = LampacAccount.storedServer, let identity, identity.year > 0 else { return }
     let key = identity.filmixKey
-    let query = LampacQuery(kinopoiskID: identity.kinopoisk, imdbID: identity.imdb,
+    let tmdbID = identity.linkedTMDB.flatMap { $0.split(separator: "/").last.flatMap { Int($0) } }
+    let query = LampacQuery(kinopoiskID: identity.kinopoisk, imdbID: identity.imdb, tmdbID: tmdbID,
                             title: identity.title, originalTitle: identity.originalTitle,
                             year: identity.year, isSeries: identity.isSeries,
                             originalLanguage: identity.isAnime ? "ja" : nil)
@@ -1417,6 +1435,61 @@ class MediaItemModel: ObservableObject {
         lampacOffers[found.0] = found.1
       }
     }
+  }
+
+  /// Asks every Lampac source, in parallel, what it has for the film or this episode:
+  /// whether it has it, how many voices, subtitles, quality (Sasha 2026-12-13: «важно
+  /// понимать че там по сабам аудио и звуку с качеством для сравнения и серии»). Lampac's
+  /// own check says only that a source found the title and its quality; the rest is on the
+  /// source's pages, as Lampa shows them once a source is open. Asked once per page visit.
+  func probeLampac(season: Int?, episode: Int?) {
+    guard let server = LampacAccount.storedServer else { return }
+    let id = mediaItem.id
+    let year = identity?.year ?? 0
+    let pending = lampacBalancers.filter { lampacFacts[$0.playbackKey(id, season: season, episode: episode)] == nil }
+    guard !pending.isEmpty else { return }
+    for balancer in pending {
+      lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = .checking
+    }
+    let key = identity?.filmixKey
+    for balancer in pending {
+      Task { @MainActor [weak self] in
+        let facts = await Self.lampacFacts(balancer, server: server, year: year, season: season, episode: episode)
+        guard let self, self.identity?.filmixKey == key else { return }
+        self.lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = facts
+      }
+    }
+  }
+
+  /// Walks a source's pages to the film or the episode without resolving a stream.
+  static func lampacFacts(_ balancer: LampacBalancer, server: LampacServer, year: Int,
+                          season: Int?, episode: Int?) async -> LampacSourceFacts {
+    var url = balancer.url
+    for _ in 0..<4 {
+      guard let page = try? await LampacClient.page(url, server: server) else { return .noAnswer }
+      switch page {
+      case .empty:
+        return .missing
+      case let .similar(matches):
+        guard let match = matches.first(where: { $0.number == year }) ?? (matches.count == 1 ? matches.first : nil)
+        else { return .missing }
+        url = match.url
+      case let .seasons(_, seasons):
+        guard let season, let next = seasons.first(where: { $0.number == season }) else { return .missing }
+        url = next.url
+      case let .movie(voices, files), let .episodes(voices, files):
+        var pool = files
+        if let episode { pool = pool.filter { $0.episode == episode && ($0.season == nil || season == nil || $0.season == season) } }
+        guard !pool.isEmpty else { return .missing }
+        // A film's page lists one row per voice; an episode's page switches voices by `voice`.
+        let named = Set(pool.compactMap { episode == nil ? ($0.label ?? $0.voiceName) : $0.voiceName })
+        let quality = balancer.quality ?? pool.lazy.compactMap { $0.maxQuality ?? $0.qualities.first?.label }.first
+        return LampacSourceFacts(state: .found, voices: max(voices.count, named.count),
+                                 subtitles: pool.contains { !$0.subtitles.isEmpty },
+                                 quality: quality.map { $0 == "2160p" ? "4K" : $0 })
+      }
+    }
+    return .missing
   }
 
   /// The film a «Где смотреть» card found through Lampac, in our player.

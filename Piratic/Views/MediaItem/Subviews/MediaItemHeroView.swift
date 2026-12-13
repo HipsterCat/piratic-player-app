@@ -819,6 +819,8 @@ struct MediaItemHeroView: View {
   /// Other sources of what Play opens (soap4.me, Filmix, Lampac): with any, Play opens
   /// «Выберите версию» with kino.pub's stream first (Sasha, 2026-12-13).
   var versionSources: [VersionSource] = []
+  /// «Выберите версию» opened: the page asks the sources what they have.
+  var onVersionPickerOpen: (() -> Void)? = nil
   /// Every vote and review behind «Оценки и рецензии» (that section's header count): the
   /// badge after the scores, which scrolls down to it (Sasha, 2026-12-01).
   var ratingsTotal: Int = 0
@@ -970,6 +972,13 @@ struct MediaItemHeroView: View {
         )
       }
 #endif
+      .onChange(of: showsVersionPicker) { _, open in
+        if open { onVersionPickerOpen?() }
+      }
+      // Sources that turn up while the sheet is open are asked too.
+      .onChange(of: versionSources.map(\.id)) { _, _ in
+        if showsVersionPicker { onVersionPickerOpen?() }
+      }
 #if DEBUG
       // `-PIRATICOpenItem <id> -PIRATICOpenVersionPicker YES`: the sheet opens by itself
       // once another source turns up, for screenshots without a click.

@@ -104,9 +104,14 @@ public struct LampacQuery: Sendable, Equatable {
     var items: [URLQueryItem] = []
     if let kinopoiskID, kinopoiskID > 0 { items.append(.init(name: "kinopoisk_id", value: String(kinopoiskID))) }
     if let imdbID, !imdbID.isEmpty { items.append(.init(name: "imdb_id", value: imdbID)) }
+    // Lampac checks which sources have the title only when `id` is there (OnlineApi.cs:
+    // `checkOnlineSearch && id`); Lampa sends TMDB's. Without it, Kinopoisk's as `cub`.
     if let tmdbID, tmdbID > 0 {
       items.append(.init(name: "id", value: String(tmdbID)))
       items.append(.init(name: "source", value: "tmdb"))
+    } else if let kinopoiskID, kinopoiskID > 0 {
+      items.append(.init(name: "id", value: String(kinopoiskID)))
+      items.append(.init(name: "source", value: "cub"))
     }
     if let title, !title.isEmpty { items.append(.init(name: "title", value: title)) }
     if let originalTitle, !originalTitle.isEmpty { items.append(.init(name: "original_title", value: originalTitle)) }
@@ -126,6 +131,11 @@ public struct LampacBalancer: Sendable, Equatable, Hashable {
   /// Its module id, e.g. `rezka`, `kodik`, `collaps`.
   public let id: String
   public let url: URL
+  /// The quality Lampac's online check put after the name: « - 1080p» measured from the
+  /// source's answer, « ~ 1080p» what the module declares (OnlineApi.cs). «4K», «4K HDR».
+  public var quality: String? = nil
+  /// `rch`: the source answers only through Lampa's own client on the viewer's device.
+  public var needsDevice = false
 }
 
 /// A choice Lampac lists that opens another page: a voice, a season, or a possible match.
@@ -210,7 +220,8 @@ public enum LampacClient {
     if let uid = server.uid { items.append(.init(name: "uid", value: uid)) }
     parts.queryItems = items
     guard let url = parts.url else { return [] }
-    let data = try await get(url, session: session)
+    // With `id` Lampac checks every source before answering (up to 10 s each, in parallel).
+    let data = try await get(url, session: session, timeout: 30)
     return parseBalancers(try JSONSerialization.jsonObject(with: data), server: server, query: query.queryItems)
   }
 
@@ -234,7 +245,7 @@ public enum LampacClient {
                       season: file.season, episode: file.episode, title: file.title)
   }
 
-  static func get(_ url: URL, session: URLSession) async throws -> Data {
+  static func get(_ url: URL, session: URLSession, timeout: TimeInterval = timeout) async throws -> Data {
     var request = URLRequest(url: url, timeoutInterval: timeout)
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     let (data, response) = try await session.data(for: request)
@@ -259,8 +270,20 @@ public enum LampacClient {
             (row["show"] as? Bool) != false, seen.insert(url).inserted
       else { return nil }
       let id = (row["balanser"] as? String) ?? url.lastPathComponent
-      return LampacBalancer(name: name, id: id.lowercased(), url: withItems(url, query))
+      let (bare, quality) = splitQuality(name)
+      return LampacBalancer(name: bare, id: id.lowercased(), url: withItems(url, query),
+                            quality: quality, needsDevice: (row["rch"] as? Bool) == true)
     }
+  }
+
+  /// «Filmix - 2160p» / «Zetflix ~ 1080p» → the name and «4K» / «1080p».
+  static func splitQuality(_ name: String) -> (name: String, quality: String?) {
+    guard let match = name.range(of: #"\s+[-~]\s+(4K HDR|4K|\d{3,4}p)$"#, options: .regularExpression) else {
+      return (name, nil)
+    }
+    let quality = name[match].drop { $0 == " " || $0 == "-" || $0 == "~" }
+    let bare = String(name[..<match.lowerBound])
+    return (bare, quality == "2160p" ? "4K" : String(quality))
   }
 
   static func parsePage(_ object: Any, server: LampacServer) -> LampacPage {

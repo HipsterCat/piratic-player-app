@@ -42,6 +42,25 @@ final class LampacClientTests: XCTestCase {
     XCTAssertEqual(kept.filter { $0.name == "kinopoisk_id" }.map(\.value), ["7"])
   }
 
+  /// With `id`, Lampac's online check appends the quality to the name (Sasha's server,
+  /// «Декстер: Воскрешение», 2026-12-13) and flags device-only sources `rch`.
+  func testCheckedEventsCarryQualityAndRCH() throws {
+    let json = #"[{"name":"Filmix - 2160p","url":"/lite/filmix","balanser":"filmix","show":true,"index":0},{"name":"Zetflix ~ 1080p","url":"/lite/zetflix","balanser":"zetflix","show":true},{"name":"Lift - 1080p","url":"/lite/lift","balanser":"lift","show":true,"rch":true},{"name":"UaKino (Украинский) ~ 1080p","url":"/lite/uakino","balanser":"uakino","show":true},{"name":"RHS","url":"/lite/redheadsound","balanser":"redheadsound","show":false}]"#
+    let rows = LampacClient.parseBalancers(try object(json), server: server)
+    XCTAssertEqual(rows.map(\.name), ["Filmix", "Zetflix", "Lift", "UaKino (Украинский)"])
+    XCTAssertEqual(rows.map(\.quality), ["4K", "1080p", "1080p", "1080p"])
+    XCTAssertEqual(rows.map(\.needsDevice), [false, false, true, false])
+  }
+
+  func testQueryAsksForTheCheckWithAnID() {
+    let tmdb = LampacQuery(kinopoiskID: 6058297, tmdbID: 259909, isSeries: true).queryItems
+    XCTAssertEqual(tmdb.first { $0.name == "id" }?.value, "259909")
+    XCTAssertEqual(tmdb.first { $0.name == "source" }?.value, "tmdb")
+    let kp = LampacQuery(kinopoiskID: 6058297, isSeries: true).queryItems
+    XCTAssertEqual(kp.first { $0.name == "id" }?.value, "6058297")
+    XCTAssertEqual(kp.first { $0.name == "source" }?.value, "cub")
+  }
+
   func testPageURLCarriesRJSONAndUID() {
     let url = server.page(URL(string: "https://lampac.example:9118/lite/kodik?kinopoisk_id=5&rjson=False")!)
     let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []

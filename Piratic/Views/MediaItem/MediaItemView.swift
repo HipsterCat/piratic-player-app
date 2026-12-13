@@ -1141,6 +1141,7 @@ struct MediaItemView: View {
                             upcomingReleaseText: itemModel.upcomingReleaseText,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
                             versionSources: versionSources,
+                            onVersionPickerOpen: probeVersionSources,
                             ratingsTotal: heroRatingsTotal,
                             onShowRatings: showRatingsAction,
                             episodeExtras: heroEpisodeExtras,
@@ -2108,6 +2109,7 @@ struct MediaItemView: View {
     // service's name and mark (Sasha, 2026-12-13: «это независимые кнопки должны быть»).
     let balancers = numbers == nil ? itemModel.lampacFilmBalancers : itemModel.lampacBalancers
     let itemID = itemModel.mediaItem.id
+    var lampacMissing: [VersionSource] = []
     for balancer in balancers {
       let service = Self.lampacServiceID(balancer.id)
       // Rutube and VK search by name: a row only when a video named as the film turned up.
@@ -2118,16 +2120,40 @@ struct MediaItemView: View {
       }
       // Filmix with its own row already: Lampac's copy of it would be a second «Filmix».
       guard !sources.contains(where: { $0.id == service }) else { continue }
-      sources.append(VersionSource(
+      let found = itemModel.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
+      let row = VersionSource(
         id: service, name: balancer.name,
-        detail: balancer.menuStatus(itemID, season: numbers?.season, episode: numbers?.episode),
+        facts: Self.lampacRowFacts(balancer, found),
+        detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
         play: { [itemModel] in
           playSource(failure: String(localized: "MediaItem_LampacPlayFailed")) {
             await itemModel.lampacPlay(balancer: balancer, season: numbers?.season, episode: numbers?.episode)
           }
-        }))
+        })
+      // A source without the episode, or silent, goes below the ones that have it.
+      if found?.state == .missing || found?.state == .noAnswer { lampacMissing.append(row) } else { sources.append(row) }
     }
+    sources += lampacMissing
     return sources
+  }
+
+  /// Quality (Lampac's check, else the source's files), voices with the sound glyph, CC.
+  private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?) -> TitlePlaybackFacts? {
+    guard found?.state != .missing, found?.state != .noAnswer else { return nil }
+    var facts = TitlePlaybackFacts(sourceQuality: found?.quality ?? balancer.quality, captions: found?.subtitles ?? false)
+    if let voices = found?.voices, voices > 0 {
+      facts.languages = [String(format: String(localized: "VersionPicker_Voices"), voices)]
+    }
+    return facts.isEmpty ? nil : facts
+  }
+
+  private static func lampacRowDetail(_ found: LampacSourceFacts?, isEpisode: Bool) -> String? {
+    switch found?.state {
+    case .checking: String(localized: "VersionPicker_Checking")
+    case .missing: String(localized: isEpisode ? "VersionPicker_NoEpisode" : "VersionPicker_NoFilm")
+    case .noAnswer: String(localized: "VersionPicker_NoAnswer")
+    case .found, nil: nil
+    }
   }
 
   /// Lampac's module ids that search by name and answer with a «Где смотреть» offer.
@@ -2142,6 +2168,16 @@ struct MediaItemView: View {
     case "rutubemovie": "rutube"
     case "vkmovie": "vkvideo"
     default: module
+    }
+  }
+
+  /// «Выберите версию» opened: ask each Lampac source what it has for what Play opens.
+  private func probeVersionSources() {
+    if itemModel.mediaItem.isSeries {
+      guard let schedule = itemModel.primaryEpisodeSchedule else { return }
+      itemModel.probeLampac(season: schedule.seasonNumber, episode: schedule.episodeNumber)
+    } else {
+      itemModel.probeLampac(season: nil, episode: nil)
     }
   }
 

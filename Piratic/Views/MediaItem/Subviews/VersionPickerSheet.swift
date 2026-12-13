@@ -392,7 +392,7 @@ struct VersionPickerSheet: View {
     case .kinoPub(let item): (item as? PlaybackVariant).flatMap { VersionPickerDiff.subtitle(for: $0, among: [$0]) }
     case .source(let source):
       source.detail ?? source.facts.map { facts in
-        (facts.quality + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
+        (facts.quality + facts.languages + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
       }.flatMap { $0.isEmpty ? nil : $0 }
     }
   }
