@@ -637,6 +637,42 @@ final class ContinueWatchingDetailCache: Sendable {
     return kept
   }
 
+  /// The kept payload whatever its version, while it is young enough to stand on.
+  func kept(id: Int, now: Date = Date()) -> (version: String, item: MediaItem)? {
+    restoreIfNeeded()
+    return state.withLock { state in
+      guard let entry = state.entries[id],
+            now.timeIntervalSince(entry.fetchedAt) <= Self.maxAge else { return nil }
+      return (entry.version, entry.item)
+    }
+  }
+
+  /// Same episodes on kino.pub: `total` known and unchanged (a new episode raises it).
+  static func sameEpisodes(from old: String, to new: String) -> Bool {
+    let before = old.split(separator: "/", omittingEmptySubsequences: false)
+    let after = new.split(separator: "/", omittingEmptySubsequences: false)
+    guard before.count == 3, after.count == 3, Int(before[1]) != nil else { return false }
+    return before[1] == after[1]
+  }
+
+  /// `/v1/watching?id=` laid over a kept payload: each episode's mark and place. Nil when
+  /// the reply names an episode the payload lacks — the title changed, fetch it whole.
+  static func overlaying(_ marks: WatchData, on item: MediaItem) -> MediaItem? {
+    guard let markSeasons = marks.item.seasons, !markSeasons.isEmpty, let seasons = item.seasons else { return nil }
+    var updated = item
+    for markSeason in markSeasons {
+      guard let season = seasons.first(where: { $0.number == markSeason.number }) else { return nil }
+      for mark in markSeason.episodes {
+        guard let episode = season.episodes.first(where: { $0.number == mark.number }) else { return nil }
+        updated.updateEpisode(id: episode.id) {
+          $0.watched = mark.status
+          $0.watching = EpisodeWatching(status: mark.status, time: Int(mark.time))
+        }
+      }
+    }
+    return updated
+  }
+
   static func countsMovedOnlyBy(finished: Int, from old: String, to new: String) -> Bool {
     let before = old.split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
     let after = new.split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }

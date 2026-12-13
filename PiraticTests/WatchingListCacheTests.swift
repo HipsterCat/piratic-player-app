@@ -666,6 +666,32 @@ final class KinopubRequestBudgetTests: XCTestCase {
     XCTAssertEqual(cache.fetchedAt(id: 5), fetched, "later local plays still lay over it")
   }
 
+  func testMarksOnlyWhileTheEpisodesStand() {
+    XCTAssertTrue(ContinueWatchingDetailCache.sameEpisodes(from: "3/10/2", to: "5/10/0"))
+    XCTAssertFalse(ContinueWatchingDetailCache.sameEpisodes(from: "3/10/2", to: "3/11/3"), "new episode")
+    XCTAssertFalse(ContinueWatchingDetailCache.sameEpisodes(from: "-/-/-", to: "-/-/-"), "a film")
+  }
+
+  func testWatchingMarksLayOverTheKeptPayload() throws {
+    let watching = try JSONDecoder().decode(SeasonWatching.self, from: Data(#"{"status":0}"#.utf8))
+    func episode(_ number: Int) -> Episode {
+      Episode(id: 100 + number, title: "E\(number)", thumbnail: "", duration: 2_000, tracks: 1, number: number,
+              ac3: 0, audios: [], watched: -1, watching: EpisodeWatching(status: -1, time: 0),
+              subtitles: [], files: [])
+    }
+    var base = item(id: 8)
+    base.seasons = [Season(id: 1, title: "", number: 1, watching: watching, episodes: [episode(1), episode(2)])]
+    let reply = #"{"item":{"seasons":[{"id":1,"number":1,"status":0,"episodes":[{"id":101,"number":1,"title":"E1","time":2000,"status":1},{"id":102,"number":2,"title":"E2","time":610,"status":0}]}]}}"#
+    let marks = try JSONDecoder().decode(WatchData.self, from: Data(reply.utf8))
+    let updated = try XCTUnwrap(ContinueWatchingDetailCache.overlaying(marks, on: base))
+    XCTAssertEqual(updated.seasons?[0].episodes[0].watched, 1)
+    XCTAssertEqual(updated.seasons?[0].episodes[1].watching.time, 610)
+
+    let unknown = #"{"item":{"seasons":[{"id":1,"number":1,"status":0,"episodes":[{"id":103,"number":3,"title":"E3","time":0,"status":-1}]}]}}"#
+    XCTAssertNil(ContinueWatchingDetailCache.overlaying(
+      try JSONDecoder().decode(WatchData.self, from: Data(unknown.utf8)), on: base), "the title changed: whole payload")
+  }
+
   private func item(id: Int) -> MediaItem {
     MediaItem(id: id, type: "serial", subtype: "", title: "T", year: 2026, cast: "", director: "",
               genres: [], countries: [], voice: nil, duration: KinoPubBackend.Duration(average: 0, total: 0),

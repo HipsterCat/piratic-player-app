@@ -2021,6 +2021,10 @@ class HomeCatalog: ObservableObject {
     let cacheGeneration = Self.detailCache.generation
     var priorityIDs: [Int] = []
     var secondaryIDs: [Int] = []
+    // Kept payloads whose episodes still stand (same `total`): only their marks moved, so
+    // `/v1/watching?id=` (1–3 KB) answers instead of the whole title (15–70 KB; Sasha's
+    // Mac, 2026-12-13).
+    var marksOnly: [Int: MediaItem] = [:]
     for item in items {
       if let version = versions[item.id],
          var hit = Self.detailCache.item(id: item.id, version: version)
@@ -2036,6 +2040,11 @@ class HomeCatalog: ObservableObject {
         byID[item.id] = hit
         continue
       }
+      if item.isEpisodicType, let version = versions[item.id],
+         let kept = Self.detailCache.kept(id: item.id),
+         ContinueWatchingDetailCache.sameEpisodes(from: kept.version, to: version) {
+        marksOnly[item.id] = kept.item
+      }
       if !serverListed.contains(item.id) || item.isEpisodicType || item.isMultiVersion || item.isConcert {
         priorityIDs.append(item.id)
       } else {
@@ -2050,15 +2059,18 @@ class HomeCatalog: ObservableObject {
     return await withTaskGroup(of: (Int, MediaItem?).self) { group in
       var pending = ids.makeIterator()
       let service = itemsService
+      let actions = actionsService
       for _ in 0..<Self.detailConcurrency {
         guard let id = pending.next() else { break }
-        group.addTask { await Self.fetchTitleDetail(id: id, using: service) }
+        let base = marksOnly[id]
+        group.addTask { await Self.fetchTitleDetail(id: id, over: base, using: service, actions: actions) }
       }
-      for await (id, item) in group {
+      for await (id, fetched) in group {
         if let next = pending.next() {
-          group.addTask { await Self.fetchTitleDetail(id: next, using: service) }
+          let base = marksOnly[next]
+          group.addTask { await Self.fetchTitleDetail(id: next, over: base, using: service, actions: actions) }
         }
-        guard let item else { continue }
+        guard let item = fetched else { continue }
         byID[id] = item
         if let version = versions[id] { Self.detailCache.store(item, id: id, version: version, generation: cacheGeneration) }
       }
@@ -2066,7 +2078,21 @@ class HomeCatalog: ObservableObject {
     }
   }
 
-  nonisolated private static func fetchTitleDetail(id: Int, using itemsService: VideoContentService) async -> (Int, MediaItem?) {
+  nonisolated private static func fetchTitleDetail(id: Int, over base: MediaItem?,
+                                                   using itemsService: VideoContentService,
+                                                   actions: UserActionsService) async -> (Int, MediaItem?) {
+    if let base {
+      // Marks only. A reply that names an episode the kept payload lacks means the title
+      // changed after all: the whole payload then, once.
+      // A failed call (kino.pub down) is not retried as a bigger one.
+      guard let marks = try? await actions.fetchWatchMark(id: id, video: nil, season: nil) else {
+        return (id, nil)
+      }
+      if var item = ContinueWatchingDetailCache.overlaying(marks, on: base) {
+        item.stampSeasons()
+        return (id, item)
+      }
+    }
     var item = try? await itemsService.fetchDetails(
       for: "\(id)",
       excludeLinks: FeatureFlags.seriesDetailsWithoutLinks
