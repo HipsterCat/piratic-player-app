@@ -1151,7 +1151,7 @@ struct MediaItemHeroView: View {
     (heroBandSize.width * 9 / 16).rounded()
   }
 
-  /// Where the words may start in portrait, from the top of the band; nil elsewhere.
+  /// Where the title starts in portrait, from the top of the band; nil elsewhere.
   private var padPortraitContentTop: CGFloat? {
     guard padPortraitHero, heroBandSize.width > 0 else { return nil }
     return (padPortraitPictureHeight * Self.padPortraitWordsAt).rounded()
@@ -1225,12 +1225,11 @@ struct MediaItemHeroView: View {
       } else {
         // At least the band's aspect, taller when the words need it — the poster hero
         // shows its whole synopsis, and nothing may run off the top (Sasha, 2026-11-08).
-        HeroBandLayout(aspect: resolvedBandAspect,
-                       chromeInset: phase.topChromeInset,
-                       contentTop: padPortraitContentTop) {
-          // The picture runs under the toolbar; the title starts below it.
+        HeroBandLayout(aspect: resolvedBandAspect) {
+          // The picture runs under the toolbar; the title starts below it — in portrait,
+          // low on the picture, with the rest of the words right under it.
           content
-            .padding(.top, phase.topChromeInset)
+            .padding(.top, max(phase.topChromeInset, padPortraitContentTop ?? 0))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity)
@@ -4449,20 +4448,11 @@ struct HeroOverscrollClip: Shape {
 
 private struct HeroBandLayout: Layout {
   var aspect: CGFloat
-  /// The bars' height the content is padded by at its top.
-  var chromeInset: CGFloat = 0
-  /// The words start no higher than this, from the band's top (iPad portrait): the band
-  /// grows by what that pushes below.
-  var contentTop: CGFloat? = nil
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let width = proposal.width ?? subviews.first?.sizeThatFits(.unspecified).width ?? 0
     let natural = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
-    var height = max(natural, width / aspect)
-    if let contentTop, contentTop > chromeInset {
-      height = max(height, natural - chromeInset + contentTop)
-    }
-    return CGSize(width: width, height: height.rounded())
+    return CGSize(width: width, height: max(natural, width / aspect))
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
