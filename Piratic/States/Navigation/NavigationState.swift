@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import KinoPubBackend
 import PiraticLogging
+import PiraticUI
 #if os(macOS)
 import AppKit
 #endif
