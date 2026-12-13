@@ -789,40 +789,7 @@ struct MediaItemView: View {
   /// The page's secondary actions, in the one place a platform with a toolbar puts
   /// them. Same list the tvOS hero shows in its overflow circle.
   private var overflowMenu: some View {
-#if os(macOS)
-    Menu { DeferredMenuContent { overflowMenuItems }} label: {
-      // A film has no bell beside it, so this «…» stands alone in its glass as the
-      // external one does, and stayed black over the dark page beside white Back /
-      // Forward (Sasha, 2026-12-10). Beside the bell the label is white either way.
-      LoneMenuLabel(phase: itemModel.heroPhase, overDarkPage: usesBlurredBackdrop) {
-        Label("More", systemImage: "ellipsis")
-      }
-    }
-    .menuIndicator(.hidden)
-    .help("More")
-    .task {
-      guard !overflowMenuFilled else { return }
-      try? await Task.sleep(for: .seconds(1.5))
-      overflowMenuFilled = true
-    }
-#else
-    // Built when it opens, untouched while open: the details arriving re-ran the page and
-    // closed an open «…» with every update (Sasha, 2026-12-13). The phone's size class
-    // changes what it holds (Download, «Перейти в»).
-    MenuBuiltOnOpen(key: barCarriesActions) {
-      overflowMenuItems
-    } label: {
-      Label("More", systemImage: "ellipsis")
-        .accessibilityIdentifier("piratic.title.more")
-    }
-#endif
-    // Never greyed out while the details load: what it holds works from the card's copy,
-    // and what needs the details waits for them inside (Sasha, 2026-12-01).
-  }
-
-  /// What «…» holds, read when it opens.
-  @ViewBuilder
-  private var overflowMenuItems: some View {
+    Menu { DeferredMenuContent {
 #if os(macOS)
       watchedMenuItems
       // The Mac's row has no «…» of its own either: the title's pages elsewhere — Кинопаб,
@@ -862,6 +829,30 @@ struct MediaItemView: View {
       if !itemModel.isExternal, fillsOverflowMenu {
         addBookmarkToMenu
       }
+    }} label: {
+#if os(macOS)
+      // A film has no bell beside it, so this «…» stands alone in its glass as the
+      // external one does, and stayed black over the dark page beside white Back /
+      // Forward (Sasha, 2026-12-10). Beside the bell the label is white either way.
+      LoneMenuLabel(phase: itemModel.heroPhase, overDarkPage: usesBlurredBackdrop) {
+        Label("More", systemImage: "ellipsis")
+      }
+#else
+      Label("More", systemImage: "ellipsis")
+        .accessibilityIdentifier("piratic.title.more")
+#endif
+    }
+#if os(macOS)
+    .menuIndicator(.hidden)
+    .help("More")
+    .task {
+      guard !overflowMenuFilled else { return }
+      try? await Task.sleep(for: .seconds(1.5))
+      overflowMenuFilled = true
+    }
+#endif
+    // Never greyed out while the details load: what it holds works from the card's copy,
+    // and what needs the details waits for them inside (Sasha, 2026-12-01).
   }
 #endif
 
@@ -924,26 +915,7 @@ struct MediaItemView: View {
   /// «…» on a title kino.pub does not have: «Перейти в» — TMDB from the start, IMDb, Trakt,
   /// Кинопоиск and the rest as the sources name them.
   private var externalOverflowMenu: some View {
-#if os(macOS)
-    Menu { externalOverflowMenuItems } label: {
-      LoneMenuLabel(phase: itemModel.heroPhase, overDarkPage: usesBlurredBackdrop) {
-        Label("More", systemImage: "ellipsis")
-      }
-    }
-    .menuIndicator(.hidden)
-    .help("More")
-#else
-    // Built when it opens: Filmix and Lampac arriving closed an open one (`overflowMenu`).
-    MenuBuiltOnOpen {
-      externalOverflowMenuItems
-    } label: {
-      Label("More", systemImage: "ellipsis")
-    }
-#endif
-  }
-
-  @ViewBuilder
-  private var externalOverflowMenuItems: some View {
+    Menu {
       // A submenu like «Ещё», not a section: with every id of the title the list is long
       // (Sasha 2026-12-06).
       if !externalLinks.isEmpty {
@@ -964,6 +936,19 @@ struct MediaItemView: View {
         Divider()
         TitleImageAdminMenuItems(actions: imageAdminActions)
       }
+    } label: {
+#if os(macOS)
+      LoneMenuLabel(phase: itemModel.heroPhase, overDarkPage: usesBlurredBackdrop) {
+        Label("More", systemImage: "ellipsis")
+      }
+#else
+      Label("More", systemImage: "ellipsis")
+#endif
+    }
+#if os(macOS)
+    .menuIndicator(.hidden)
+    .help("More")
+#endif
   }
 
   /// «Смотреть на Filmix» for a film Filmix carries surely: one voice plays at once, more
