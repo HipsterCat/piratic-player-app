@@ -14,7 +14,7 @@
 //  - Replay, when it leads, has the focus on opening and after the player too;
 //  - episodes TMDB lists and kino.pub does not have: a lock, «Сегодня» … «3 дня назад»,
 //    «Позже» (the screenshots are the check; the badge is drawn, not an element);
-//  - a multi-version film has one Play («Смотреть фильм»); Select opens Choose a
+//  - a multi-version film has one Play («Смотреть»); Select opens Choose a
 //    Version with the first row focused. Concerts still use version pills.
 //
 //  Runs in Russian so the labels are the ones Sasha reads. Screenshots go to the result
