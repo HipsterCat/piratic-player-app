@@ -706,7 +706,10 @@ private struct DownloadEntryRow: View {
         // Under a season header the season is said already.
         EpisodeText(season: showsSeriesTitle ? meta.metadata.season : nil, number: $0).formatted(.long)
       } ?? meta.episodeLabel
-      return [showsSeriesTitle ? meta.localizedTitle : nil, marker].compactMap { $0 }.joined(separator: " · ")
+      let line = [showsSeriesTitle ? meta.localizedTitle : nil, marker].compactMap { $0 }.joined(separator: " · ")
+      // An episode with no name is called by its number: once, not over itself (Sasha,
+      // 2026-12-13, «2 серия» over «2 серия»).
+      return line == title ? nil : line
     }
     return meta.year.map(String.init)
   }
@@ -749,8 +752,8 @@ private struct DownloadEntryRow: View {
 
   private var detail: String? {
     var parts: [String] = []
+    // Size only: «Нет меток пропуска» is not the row's business (Sasha, 2026-12-13).
     if let size, size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) }
-    if meta.showsMissingSkipTimings { parts.append("No skip timings".localized) }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
