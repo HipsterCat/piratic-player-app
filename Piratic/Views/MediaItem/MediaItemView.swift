@@ -2304,19 +2304,52 @@ struct MediaItemBlurredBackdrop: View {
   private static let dimIncreasedContrast: Double = 0.7
 }
 
-/// `.dark` for what it wraps when on; nothing at all when off.
+/// `.dark` for what it wraps when on; nothing at all when off. Keeps the scheme it
+/// replaced as `unforcedColorScheme`, for sheets opened from inside (`unforcingColorScheme`).
 struct ForcedDarkScheme: ViewModifier {
   let isOn: Bool
+  @Environment(\.colorScheme) private var outer
 
   func body(content: Content) -> some View {
     if isOn {
-      content.environment(\.colorScheme, .dark)
+      content
+        .environment(\.colorScheme, .dark)
+        .environment(\.unforcedColorScheme, outer)
     } else {
       content
     }
   }
 }
 #endif
+
+extension EnvironmentValues {
+  /// The window's scheme under a `ForcedDarkScheme`; `nil` when nothing forced it.
+  @Entry var unforcedColorScheme: ColorScheme? = nil
+}
+
+/// A sheet presented from inside the dark title page (a card's «…» in its rows) inherits
+/// the forced `.dark`, while its system background follows the window: white text on a
+/// light sheet in Light (Change Images, 2026-12-13). This gives the sheet the window's.
+private struct UnforcingColorScheme: ViewModifier {
+  @Environment(\.unforcedColorScheme) private var unforced
+
+  func body(content: Content) -> some View {
+    if let unforced {
+      content
+        .environment(\.colorScheme, unforced)
+        .environment(\.unforcedColorScheme, nil)
+    } else {
+      content
+    }
+  }
+}
+
+extension View {
+  /// Sheet content: back to the window's scheme if a `ForcedDarkScheme` above forced dark.
+  func unforcingColorScheme() -> some View {
+    modifier(UnforcingColorScheme())
+  }
+}
 
 #if os(iOS) || os(visionOS)
 /// UIKit's view-controller appearance calls for a SwiftUI page: `viewWillDisappear`

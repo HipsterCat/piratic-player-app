@@ -20,6 +20,8 @@ extension View {
                             images: AppContext.shared.metadataService.images,
                             onSaved: {},
                             initialKind: target.initialKind)
+      // On the dark title page (its rows' cards) the sheet would inherit forced dark.
+      .unforcingColorScheme()
     }
     .alert("New Folder", isPresented: Binding(
       get: { menu.newFolderItemID != nil },
