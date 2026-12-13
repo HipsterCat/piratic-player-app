@@ -5924,6 +5924,7 @@ struct MediaItemInfoColumns: View {
 #if !os(tvOS)
       .sheet(isPresented: $showsDebugSheet) {
         DebugLogView(entries: debugLog, metadataPath: metadataPath)
+          .pageColorScheme()
       }
 #endif
     }
@@ -8157,6 +8158,7 @@ private struct WhereToWatchHeader: View {
             }
           }
       }
+      .pageColorScheme()
     }
 #endif
   }
@@ -8284,6 +8286,7 @@ private struct WatchOfferCard: View {
             }
           }
       }
+      .pageColorScheme()
     }
 #endif
   }
@@ -8370,6 +8373,9 @@ private struct KinoPubWatchLabel: View {
   }
 }
 
+#endif
+
+// Shared with «Выберите версию», which tvOS draws too.
 /// Кинопаб's tile beside the services' app icons: the same full rounded square, black in
 /// every appearance, its white mark inside (Sasha, 2026-12-07: the bare mark floated small
 /// next to soap4.me's and the TV's full icons; «черную бы кинопаба»).
@@ -8424,4 +8430,3 @@ struct WatchProviderLogo: View {
     }
   }
 }
-#endif

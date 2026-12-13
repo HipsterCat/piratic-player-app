@@ -213,6 +213,18 @@ public enum DebugLaunch {
 #endif
   }
 
+  /// `-PIRATICSlowMetadata <seconds>`: the detail fixture's stand-in TMDB answers that late
+  /// instead of on the first frame — the bell, Follow and the episode dates arrive while
+  /// the page is up, as they do from the real TMDB.
+  public static var slowMetadata: TimeInterval? {
+#if DEBUG
+    UserDefaults.standard.object(forKey: "PIRATICSlowMetadata") == nil
+      ? nil : UserDefaults.standard.double(forKey: "PIRATICSlowMetadata")
+#else
+    nil
+#endif
+  }
+
   /// `-PIRATICFailDetails <status>[:<id>]`: a title's details call fails with that HTTP
   /// status (`502`), for every title or only for `<id>` (`502:9902`) — the live API and
   /// the stand-in alike, to see the page's failure state without waiting for kino.pub

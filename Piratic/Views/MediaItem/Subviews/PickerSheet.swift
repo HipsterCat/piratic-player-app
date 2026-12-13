@@ -28,19 +28,21 @@ import KinoPubBackend
 extension PickerSheetRow {
   init(thumbURL: URL?, thumb: PickerSheetThumb = .still, eyebrow: String? = nil,
        title: String, subtitle: String? = nil, facts: TitlePlaybackFacts?,
-       playback: PickerSheetPlayback? = nil, @ViewBuilder trailing: @escaping () -> Trailing) {
+       playback: PickerSheetPlayback? = nil, badge: AnyView? = nil, isDownloaded: Bool = false,
+       @ViewBuilder trailing: @escaping () -> Trailing) {
     self.init(thumbURL: thumbURL, thumb: thumb, eyebrow: eyebrow, title: title, subtitle: subtitle,
               detail: facts.flatMap { $0.isEmpty ? nil : AnyView(PickerSheetFactsLine(facts: $0)) },
-              playback: playback, trailing: trailing)
+              playback: playback, badge: badge, isDownloaded: isDownloaded, trailing: trailing)
   }
 }
 
 extension PickerSheetRow where Trailing == EmptyView {
   init(thumbURL: URL?, thumb: PickerSheetThumb = .still, eyebrow: String? = nil,
        title: String, subtitle: String? = nil, facts: TitlePlaybackFacts?,
-       playback: PickerSheetPlayback? = nil) {
+       playback: PickerSheetPlayback? = nil, badge: AnyView? = nil, isDownloaded: Bool = false) {
     self.init(thumbURL: thumbURL, thumb: thumb, eyebrow: eyebrow, title: title,
-              subtitle: subtitle, facts: facts, playback: playback, trailing: { EmptyView() })
+              subtitle: subtitle, facts: facts, playback: playback, badge: badge, isDownloaded: isDownloaded,
+              trailing: { EmptyView() })
   }
 }
 

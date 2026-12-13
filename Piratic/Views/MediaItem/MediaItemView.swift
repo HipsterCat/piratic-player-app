@@ -405,24 +405,37 @@ struct MediaItemView: View {
             externalOverflowMenu
           }
         } else {
-        ToolbarItemGroup(placement: .primaryAction) {
 #if os(macOS)
+        ToolbarItemGroup(placement: .primaryAction) {
           // One glass group, the way Notes pairs Share with its «…»: the bell and More,
           // as the iPhone's bar has them; Bookmarks are in the hero's row on both
           // (Sasha, 2026-11-23: the Mac had them the other way round).
           followToolbarButton
-#endif
-#if os(iOS) || os(visionOS)
-          // iPhone: the bell and Download beside «…», in its glass group the way Podcasts
-          // and the TV app have them (Sasha, 2026-12-06: Download was only inside «…»);
-          // Bookmarks are in the hero's row as on the Home banner.
-          followToolbarButton
-          if barCarriesDownload {
-            downloadToolbarButton
-          }
-#endif
           overflowMenu
         }
+#else
+        // iPhone: the bell and Download beside «…», in one glass group the way Podcasts
+        // and the TV app have them (Sasha, 2026-12-06: Download was only inside «…»);
+        // Bookmarks are in the hero's row as on the Home banner.
+        //
+        // The same items from the first frame to the last: a bar whose set of items
+        // changes hands UIKit new buttons and closes an open «…» — the bell leaving when
+        // TMDB made Follow the hero's lead closed it under the finger (Sasha, 2026-12-13;
+        // `DetailOverflowMenuUITests`). The bell is hidden in place instead, and a
+        // label or glyph changing inside an item leaves the menu open.
+        ToolbarItem(placement: .primaryAction) {
+          bellToolbarButton
+        }
+        .hidden(!showsToolbarBell)
+        if barCarriesDownload {
+          ToolbarItem(placement: .primaryAction) {
+            downloadToolbarButton
+          }
+        }
+        ToolbarItem(placement: .primaryAction) {
+          overflowMenu
+        }
+#endif
         }
       }
 #endif
@@ -712,24 +725,33 @@ struct MediaItemView: View {
   /// hero's row (nothing left to play), where it would be said twice.
   @ViewBuilder
   private var followToolbarButton: some View {
-    let _ = PerfCounters.bump("page.toolbar")
+    if showsToolbarBell {
+      bellToolbarButton
+    }
+  }
+
+  /// From the first frame: the listing names the type, and the library knows whether it
+  /// is followed (Sasha, 2026-12-01: the bell came with the details and pushed «…» over).
+  private var showsToolbarBell: Bool {
     let item = itemModel.mediaItem
-    // From the first frame: the listing names the type, and the library knows whether it
-    // is followed (Sasha, 2026-12-01: the bell came with the details and pushed «…» over).
-    if item.isEpisodic,
-       !MediaItemHeroView.promotesFollow(mediaItem: item,
-                                         awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
-                                         canFollow: true) {
-      Button {
+    return item.isEpisodic
+      && !MediaItemHeroView.promotesFollow(mediaItem: item,
+                                           awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
+                                           canFollow: true)
+  }
+
+  private var bellToolbarButton: some View {
+    let _ = PerfCounters.bump("page.toolbar")
+    return Button {
         itemModel.toggleWatchlist()
       } label: {
         Label(MediaActionCopy.followTitle(isFollowing: itemModel.isInWatchlist),
               systemImage: itemModel.isInWatchlist ? "bell.fill" : "bell")
       }
+      .accessibilityIdentifier("piratic.title.bell")
 #if os(macOS)
       .help(MediaActionCopy.followTitle(isFollowing: itemModel.isInWatchlist))
 #endif
-    }
   }
 
 #endif
@@ -839,6 +861,7 @@ struct MediaItemView: View {
       }
 #else
       Label("More", systemImage: "ellipsis")
+        .accessibilityIdentifier("piratic.title.more")
 #endif
     }
 #if os(macOS)
@@ -1140,6 +1163,9 @@ struct MediaItemView: View {
                             isUnreleasedTitle: itemModel.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
+                            versionSources: versionSources,
+                            onVersionPickerOpen: probeVersionSources,
+                            versionSourcesSearching: itemModel.lampacSearching,
                             ratingsTotal: heroRatingsTotal,
                             onShowRatings: showRatingsAction,
                             episodeExtras: heroEpisodeExtras,
@@ -2058,6 +2084,266 @@ struct MediaItemView: View {
       navigationState.push(.trailerPlayer(video, token: UUID()))
 #endif
     }
+  }
+
+  // MARK: Other sources as versions
+
+  /// The other sources of what Play opens — the film, or the episode Play would start —
+  /// as rows of «Выберите версию» after kino.pub's (Sasha, 2026-12-13, card: «Выбор версии
+  /// на каждом „Смотреть“», films and series alike). Each is listed only when it has it:
+  /// soap4.me's files for the episode (its film: the «Где смотреть» offer), Filmix's voices,
+  /// the sources the viewer's Lampac server found.
+  private var versionSources: [VersionSource] {
+    guard !itemModel.isExternal else { return [] }
+    var sources: [VersionSource] = []
+    let numbers: (season: Int, episode: Int)?
+    if itemModel.mediaItem.isSeries {
+      guard let schedule = itemModel.primaryEpisodeSchedule else { return [] }
+      numbers = (schedule.seasonNumber, schedule.episodeNumber)
+    } else {
+      numbers = nil
+    }
+    if let numbers {
+      if let file = itemModel.soap4meDefaultFile(season: numbers.season, episode: numbers.episode) {
+        // What the episode has on soap4.me (Sasha 2026-12-14: «по соап4ме озвучки не
+        // пишешь»): its best quality, voice-over and/or original, subtitles; and the seasons.
+        let files = itemModel.soap4meFiles[Soap4meSource.episodeKey(season: numbers.season, episode: numbers.episode)] ?? [file]
+        var facts = TitlePlaybackFacts(sourceQuality: Self.soap4meQualityMark(files.map(\.quality).max() ?? file.quality),
+                                       captions: files.contains { $0.translate == 2 || $0.translate == 3 })
+        let kinds = Set(files.map(\.translate))
+        // Written like Кинопаб's line (Sasha: «DUB Рус»): soap4.me's voice-over is a Russian
+        // dub, «Рус · DUB»; the original sound by its own short name («Eng»), or «Ориг».
+        let voiced = kinds.contains(3) || kinds.contains(4)
+        let original = kinds.contains(1) || kinds.contains(2)
+        facts.languages = (voiced ? [Self.languageShortName("ru")].compactMap { $0 } : [])
+          + (original ? [itemModel.externalMetadata.titleLanguages.originalKey.flatMap(Self.languageShortName)
+                          ?? AudioTracks.originalLanguageShortName] : [])
+        facts.voicing = voiced ? "DUB" : nil
+        var counted = LampacSourceFacts(state: .found)
+        let keys = itemModel.soap4meFiles.keys.compactMap { key -> (Int, Int)? in
+          let parts = key.split(separator: "x").compactMap { Int($0) }
+          return parts.count == 2 ? (parts[0], parts[1]) : nil
+        }
+        counted.seasons = Array(Set(keys.map(\.0))).sorted()
+        counted.episodes = keys.filter { $0.0 == numbers.season }.count
+        sources.append(VersionSource(
+          id: "soap4me", name: "soap4.me",
+          facts: facts,
+          extent: Self.lampacExtent(counted),
+          play: { [itemModel] in
+            playSource(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
+              await itemModel.soap4mePlay(season: numbers.season, episode: numbers.episode)
+            }
+          }))
+      }
+    } else if let offer = itemModel.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
+              itemModel.playsSoap4meInApp(offer) {
+      sources.append(VersionSource(id: "soap4me", name: "soap4.me", play: { playSoap4meMovie() }))
+    }
+    if let voice = itemModel.filmixDefaultVoice(season: numbers?.season, episode: numbers?.episode) {
+      let limit = FilmixAccount.shared.qualityLimit
+      var facts = TitlePlaybackFacts(sourceQuality: limit >= 2160 ? "4K" : limit >= 720 ? "HD" : "SD", captions: false)
+      let voices = itemModel.filmixFiles(season: numbers?.season, episode: numbers?.episode).count
+      if voices > 1 { facts.languages = [String(format: String(localized: "VersionPicker_Voices"), voices)] }
+      var extent: String?
+      if let numbers {
+        let found = itemModel.filmixExtent(season: numbers.season)
+        var counted = LampacSourceFacts(state: .found)
+        counted.seasons = found.seasons
+        counted.episodes = found.episodes
+        extent = Self.lampacExtent(counted)
+      }
+      sources.append(VersionSource(
+        id: "filmix", name: "Filmix",
+        facts: facts,
+        detail: voice,
+        extent: extent,
+        play: { [itemModel] in
+          playFilmix { await itemModel.filmixPlay(season: numbers?.season, episode: numbers?.episode) }
+        }))
+    }
+    // Lampac is a server, not a source: each source it found is its own row, under that
+    // service's name and mark (Sasha, 2026-12-13: «это независимые кнопки должны быть»).
+    let balancers = numbers == nil ? itemModel.lampacFilmBalancers : itemModel.lampacBalancers
+    let itemID = itemModel.mediaItem.id
+    var lampacMissing: [VersionSource] = []
+    for balancer in balancers {
+      let service = Self.lampacServiceID(balancer.id)
+      // Rutube and VK search by name: a row only when a video named as the film turned up.
+      if let offerID = Self.lampacSearchServices[balancer.id] {
+        guard numbers == nil, let offer = itemModel.lampacOffers[offerID] else { continue }
+        sources.append(VersionSource(id: service, name: balancer.name, play: { playLampacOffer(offer) }))
+        continue
+      }
+      // Filmix with its own row already: one «Filmix», the better of the two — Lampac's
+      // when its check says more than our account gets (its 4K beside our guest SD).
+      let found = itemModel.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
+      if let own = sources.firstIndex(where: { $0.id == service }) {
+        // Only once Lampac's copy really has it: a quality it hasn't shown is no reason
+        // (Sasha 2026-12-14: «не нашелся же а обман получается»).
+        guard found?.state == .found,
+              Self.qualityRank(found?.quality.map(Self.qualityMark)) > Self.qualityRank(sources[own].facts?.quality.first)
+        else { continue }
+        sources.remove(at: own)
+      }
+      let row = VersionSource(
+        id: service, name: balancer.name,
+        facts: Self.lampacRowFacts(balancer, found),
+        detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
+        status: found == nil || found?.state == .checking ? .checking
+          : (found?.state == .missing || found?.state == .noAnswer) ? .missing : .ready,
+        extent: numbers == nil ? nil : found.flatMap(Self.lampacExtent),
+        play: { [itemModel] in
+          playSource(failure: String(localized: "MediaItem_LampacPlayFailed")) {
+            await itemModel.lampacPlay(balancer: balancer, season: numbers?.season, episode: numbers?.episode)
+          }
+        })
+      // A source without the episode, or silent, goes below the ones that have it.
+      if found?.state == .missing || found?.state == .noAnswer { lampacMissing.append(row) } else { sources.append(row) }
+    }
+    sources += lampacMissing
+    // Then the services «Где смотреть» knows (Иви, Кинопоиск, Okko…): each opens in its own
+    // app or site (Sasha 2026-12-14: «наш сервер отвечает за где смотреть… в конец можно их
+    // вставлять»). Searches by name (Rutube, VK) are not a copy of this episode: left out.
+    let listed = Set(sources.map(\.id))
+    // One row per service: Paramount+ comes as seven channels and plans.
+    var families = Set<String>()
+    // Russian services first (Иви, Кинопоиск, Okko, Кион…), then the ones abroad; each
+    // group keeps the worker's order.
+    let offers = itemModel.watchOffers ?? []
+    let russianFirst = offers.filter { $0.countries.contains("RU") } + offers.filter { !$0.countries.contains("RU") }
+    for offer in russianFirst {
+      let id = offer.provider.id
+      let family = String(offer.provider.name.lowercased().prefix { $0 != " " }.filter(\.isLetter))
+      guard families.insert(family.isEmpty ? id : family).inserted else { continue }
+      guard !listed.contains(id), !["kinopub", "soap4me", "filmix"].contains(id),
+            !offer.kinds.contains(.search) || offer.kinds.count > 1,
+            let url = offer.url else { continue }
+      sources.append(VersionSource(
+        id: id, name: offer.provider.name,
+        detail: String(format: String(localized: "VersionPicker_OpensIn"), WatchOfferText.line(offer)),
+        opensOutside: true,
+        logo: offer.provider.logo,
+        play: { openURL(url) }))
+    }
+    return sources
+  }
+
+  /// Quality (Lampac's check, else the source's files), voices with the sound glyph, CC.
+  private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?) -> TitlePlaybackFacts? {
+    guard found?.state != .missing, found?.state != .noAnswer else { return nil }
+    // No quality before the source has shown it has the film or episode.
+    guard found?.state == .found else { return nil }
+    let quality = found?.quality.map(Self.qualityMark)
+    var facts = TitlePlaybackFacts(sourceQuality: quality, captions: found?.subtitles ?? false)
+    if let voices = found?.voices, voices > 0 {
+      facts.languages = [String(format: String(localized: "VersionPicker_Voices"), voices)]
+    }
+    return facts.isEmpty ? nil : facts
+  }
+
+  /// «Сезоны 1–2» where the source has several seasons, «7 серий» for one.
+  private static func lampacExtent(_ found: LampacSourceFacts) -> String? {
+    guard found.state == .found || !found.seasons.isEmpty else { return nil }
+    if found.seasons.count > 1, let first = found.seasons.first, let last = found.seasons.last {
+      return String(format: String(localized: "VersionPicker_Seasons"), first, last)
+    }
+    guard found.episodes > 0 else { return nil }
+    return String(format: String(localized: "VersionPicker_EpisodeCount"), found.episodes)
+  }
+
+  private static func lampacRowDetail(_ found: LampacSourceFacts?, isEpisode: Bool) -> String? {
+    switch found?.state {
+    case .checking: String(localized: "VersionPicker_Checking")
+    case .missing: String(localized: isEpisode ? "VersionPicker_NoEpisode" : "VersionPicker_NoFilm")
+    case .noAnswer: String(localized: "VersionPicker_NoAnswer")
+    case .found, nil: nil
+    }
+  }
+
+  /// Lampac's module ids that search by name and answer with a «Где смотреть» offer.
+  private static let lampacSearchServices = ["rutubemovie": "rutube", "vkmovie": "vkvideo"]
+
+  /// A Lampac module as the service whose mark it shows (PiraticUI watch/{id}); any other
+  /// module's mark is watch/{module id} (phantom, collaps, veoveo…), its initial until drawn.
+  private static func lampacServiceID(_ module: String) -> String {
+    switch module {
+    case "rezka", "hdrezka", "pizdatoehd": "hdrezka"
+    case "aniliberty", "anilibria": "anilibria"
+    case "rutubemovie": "rutube"
+    case "vkmovie": "vkvideo"
+    default: module
+    }
+  }
+
+  /// «Выберите версию» opened: ask each Lampac source what it has for what Play opens.
+  private func probeVersionSources() {
+    if itemModel.mediaItem.isSeries {
+      guard let schedule = itemModel.primaryEpisodeSchedule else { return }
+      itemModel.probeLampac(season: schedule.seasonNumber, episode: schedule.episodeNumber)
+    } else {
+      itemModel.probeLampac(season: nil, episode: nil)
+    }
+  }
+
+  /// «2160p» / «1080p» / «480p» as the badges the hero draws: 4K, HD, SD (`badges/`).
+  private static func qualityMark(_ label: String) -> String {
+    let lower = label.lowercased()
+    if lower.hasPrefix("4k") || lower.contains("2160") { return "4K" }
+    let lines = Int(lower.prefix { $0.isNumber }) ?? 0
+    return lines >= 720 ? "HD" : "SD"
+  }
+
+  private static func qualityRank(_ mark: String?) -> Int {
+    switch mark { case "4K": 3; case "HD": 2; case "SD": 1; default: 0 }
+  }
+
+  /// soap4.me's quality number as the hero's quality mark.
+  /// A language by the first three letters of its own name, as Кинопаб writes it: «Рус», «Eng».
+  private static func languageShortName(_ key: String) -> String? {
+    guard let own = Locale(identifier: key).localizedString(forLanguageCode: key), !own.isEmpty else { return nil }
+    let short = own.prefix(3)
+    return short.prefix(1).uppercased() + short.dropFirst()
+  }
+
+  private static func soap4meQualityMark(_ quality: Int) -> String? {
+    switch quality {
+    case 4: "4K"
+    case 2, 3: "HD"
+    case 1: "SD"
+    default: nil
+    }
+  }
+
+  /// Another source's stream in our player, or a toast when it gives none.
+  private func playSource(failure: String, _ resolve: @escaping @MainActor () async -> ExternalVideo?) {
+    Task { @MainActor in
+      guard let video = await resolve() else {
+        errorHandler.setMessage(failure)
+        return
+      }
+      showExternalPlayer(video)
+    }
+  }
+
+  private func playFilmix(_ resolve: @escaping @MainActor () async -> MediaItemModel.FilmixPlayOutcome) {
+    Task { @MainActor in
+      let outcome = await resolve()
+      guard let video = outcome.video else {
+        errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
+        return
+      }
+      showExternalPlayer(video)
+    }
+  }
+
+  private func showExternalPlayer(_ video: ExternalVideo) {
+#if os(macOS)
+    PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+    openWindowForSoap4me(id: PlaybackWindowState.windowID)
+#else
+    navigationState.push(.trailerPlayer(video, token: UUID()))
+#endif
   }
 
   private static func openWatchlist(_ navigationState: NavigationState) {

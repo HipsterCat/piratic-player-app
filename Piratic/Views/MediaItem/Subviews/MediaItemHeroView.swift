@@ -816,6 +816,13 @@ struct MediaItemHeroView: View {
   var upcomingReleaseText: String? = nil
   /// Such a title's Trailer: TMDB's first video for the title page (it has no kino.pub one).
   var externalTrailer: TrailerRef? = nil
+  /// Other sources of what Play opens (soap4.me, Filmix, Lampac): with any, Play opens
+  /// «Выберите версию» with kino.pub's stream first (Sasha, 2026-12-13).
+  var versionSources: [VersionSource] = []
+  /// «Выберите версию» opened: the page asks the sources what they have.
+  var onVersionPickerOpen: (() -> Void)? = nil
+  /// Lampac is still looking for more sources.
+  var versionSourcesSearching = false
   /// Every vote and review behind «Оценки и рецензии» (that section's header count): the
   /// badge after the scores, which scrolls down to it (Sasha, 2026-12-01).
   var ratingsTotal: Int = 0
@@ -837,6 +844,21 @@ struct MediaItemHeroView: View {
   @State private var captionArtLuminance: Double?
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
+#if !os(tvOS)
+  /// The list's live sources, kept here so the Mac's page panel stays up to date.
+  @StateObject private var pickerFeed = VersionPickerFeed()
+  @AppStorage("versionPickerSourceList") private var versionSourceListLayout = true
+#endif
+#if os(macOS)
+  /// On the Mac the list of sources is the page's own panel, as «Инфо» (Sasha 2026-12-14:
+  /// closes by a click outside and Escape, no Dock bounce); the stills rows stay a sheet.
+  private var pickerAsPanel: Bool {
+    versionSourceListLayout && versionSources.contains { !$0.opensOutside }
+  }
+#endif
+#if DEBUG
+  @MainActor private static var debugOpenedVersionPicker = false
+#endif
   /// Bumped by a tap on the logo or the lines under it: the synopsis opens its Info, as
   /// «ЕЩЁ» does (Sasha, 2026-12-06: «по клику на лого и … страной и жанрами»).
   @State private var infoOpenRequest = 0
@@ -852,6 +874,10 @@ struct MediaItemHeroView: View {
 #endif
 #if os(iOS) || os(visionOS)
   @Environment(NavigationState.self) private var navigationState
+#endif
+#if os(macOS)
+  /// Where the Mac's player window is opened from (the version panel's Кинопаб rows).
+  @Environment(NavigationState.self) private var macNavigationState
 #endif
   @State private var showNewFolderAlert = false
   @State private var newFolderName = ""
@@ -938,25 +964,105 @@ struct MediaItemHeroView: View {
       // navigation bar (the green truncated «Выберите версию»).
       .fullScreenCover(isPresented: $showsVersionPicker) {
         VersionPickerSheet(
-          variants: mediaItem.playbackVariants,
+          variants: pickerVariants,
           fallbackStillURL: mediaItem.posters.wideURL
             ?? (mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big),
-          linkProvider: linkProvider
+          linkProvider: linkProvider,
+          kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
+          stillURL: pickerStillURL,
+          sources: versionSources,
+          titleID: mediaItem.id,
+          kinoPubDownloaded: downloadPhase == .downloaded,
+          searching: versionSourcesSearching
         )
         .presentationBackground(.clear)
         .pageColorScheme()
       }
 #else
-      .sheet(isPresented: $showsVersionPicker) {
+      .sheet(isPresented: versionSheetBinding) {
         VersionPickerSheet(
-          variants: mediaItem.playbackVariants,
+          variants: pickerVariants,
           fallbackStillURL: mediaItem.posters.wideURL
             ?? (mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big),
           linkProvider: linkProvider,
           facts: { [mediaItem, externalMetadata] version in
             TitlePlaybackFacts(mediaItem: mediaItem, version: version, metadata: externalMetadata)
-          }
+          },
+          kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
+          kinoPubFacts: choosesKinoPubVersion ? nil
+            : TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: []),
+          stillURL: pickerStillURL,
+          sources: versionSources,
+          titleID: mediaItem.id,
+          kinoPubDownloaded: downloadPhase == .downloaded,
+          searching: versionSourcesSearching,
+          feed: pickerFeed
         )
+        // A system sheet in the window's scheme from its first frame: over the dark title
+        // page it opened light and then turned dark (Sasha, 2026-12-13).
+        .pageColorScheme()
+      }
+#if os(macOS)
+      .infoPopup(Text("Choose a Version"), isPresented: versionPanelBinding) {
+        // One size from the first frame: sources that come in later scroll inside it
+        // instead of growing the panel and moving its close button (Sasha, 2026-12-14).
+        ScrollView(.vertical) {
+          VersionSourceList(
+            feed: pickerFeed,
+            variants: pickerVariants,
+            facts: { [mediaItem, externalMetadata] version in
+              TitlePlaybackFacts(mediaItem: mediaItem, version: version, metadata: externalMetadata)
+            },
+            kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
+            kinoPubFacts: choosesKinoPubVersion ? nil
+              : TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: []),
+            titleID: mediaItem.id,
+            kinoPubDownloaded: downloadPhase == .downloaded,
+            inPanel: true,
+            close: { showsVersionPicker = false },
+            playItem: { [macNavigationState] item in
+              PlaybackWindowState.shared.show(item: item, mode: .media, from: macNavigationState)
+            })
+        }
+        .onScrollPhaseChange { _, phase in
+          if phase == .interacting { pickerFeed.freeze() }
+        }
+        // 12 pt into the panel's margin: the rows' own inset, so their text lines up with
+        // the title (Sasha 2026-12-14: «дополнительные отступы»).
+        .frame(width: 544, height: 520)
+        .padding(.horizontal, -12)
+      }
+#endif
+      // The page keeps what the list shows, so a list that is up follows it.
+      .onChange(of: VersionSource.key(versionSources), initial: true) { _, _ in
+        pickerFeed.sources = versionSources
+      }
+      .onChange(of: versionSourcesSearching, initial: true) { _, searching in
+        pickerFeed.searching = searching
+      }
+      .onChange(of: showsVersionPicker) { _, open in
+        if !open { pickerFeed.reset() }
+      }
+#endif
+      .onChange(of: showsVersionPicker) { _, open in
+        if open { onVersionPickerOpen?() }
+      }
+      // Sources that turn up while the sheet is open are asked too.
+      .onChange(of: versionSources.map(\.id)) { _, _ in
+        if showsVersionPicker { onVersionPickerOpen?() }
+      }
+#if DEBUG
+      // `-PIRATICOpenItem <id> -PIRATICOpenVersionPicker YES`: the sheet opens by itself
+      // once another source turns up, for screenshots without a click.
+      .onChange(of: versionSources.map(\.id), initial: true) { _, ids in
+        guard !ids.isEmpty, !Self.debugOpenedVersionPicker,
+              UserDefaults.standard.bool(forKey: "PIRATICOpenVersionPicker") else { return }
+        Self.debugOpenedVersionPicker = true
+        // After the page has settled: a sheet asked for while it is being built is dropped.
+        Task { @MainActor in
+          try? await Task.sleep(for: .milliseconds(800))
+          showsVersionPicker = true
+        }
       }
 #endif
 #if os(tvOS)
@@ -3445,7 +3551,7 @@ struct MediaItemHeroView: View {
       showsMore: showsMore,
       promoteFollow: promote,
       versions: versionPills,
-      choosesVersion: presentsVersionPicker,
+      choosesVersion: choosesKinoPubVersion,
       loading: whereToWatchWaits ? loadingActions.union([.play]) : loadingActions,
       seasonCount: mediaItem.seasons?.count,
       whereToWatchTitle: isExternalTitle ? "MediaItem_WhereToWatch".localized : nil,
@@ -3473,8 +3579,59 @@ struct MediaItemHeroView: View {
     !mediaItem.isMultiVersion && mediaItem.playChoices.count > 1
   }
 
-  private var presentsVersionPicker: Bool {
+  /// A film in several editions on kino.pub: Play names no episode or resume point.
+  private var choosesKinoPubVersion: Bool {
     mediaItem.isMultiVersion && mediaItem.playbackVariants.count > 1
+  }
+
+#if !os(tvOS)
+  private var versionSheetBinding: Binding<Bool> {
+#if os(macOS)
+    Binding(get: { showsVersionPicker && !pickerAsPanel }, set: { showsVersionPicker = $0 })
+#else
+    $showsVersionPicker
+#endif
+  }
+#endif
+#if os(macOS)
+  private var versionPanelBinding: Binding<Bool> {
+    Binding(get: { showsVersionPicker && pickerAsPanel }, set: { showsVersionPicker = $0 })
+  }
+#endif
+
+  private var presentsVersionPicker: Bool {
+    // Services that only open elsewhere don't make Play ask: one that plays here has to.
+    choosesKinoPubVersion || (versionSources.contains { !$0.opensOutside } && !continuesOwnCopy)
+  }
+
+  /// «Продолжить», or the episode / film is downloaded: Play goes straight on, no question
+  /// where from (Sasha 2026-12-14: «понятно что хочу досмотреть свою скачанную»).
+  private var continuesOwnCopy: Bool {
+    if downloadPhase == .downloaded { return true }
+    if case .resume = mediaItem.playbackButtonContent { return true }
+    return false
+  }
+
+  /// The other source «Продолжить» goes on in: the one last picked in «Выберите версию»,
+  /// unless the copy is downloaded (that plays from disk through kino.pub's route).
+  private var continuingSource: VersionSource? {
+    guard downloadPhase != .downloaded, continuesOwnCopy,
+          let id = VersionSourceMemory.last(for: mediaItem.id) else { return nil }
+    return versionSources.first { $0.id == id && !$0.opensOutside }
+  }
+
+  /// The sheet's variants: the editions when Play chooses among them, none otherwise (the
+  /// sheet's «Кинопаб» row then plays `playTarget`).
+  private var pickerVariants: [PlaybackVariant] {
+    choosesKinoPubVersion ? mediaItem.playbackVariants : []
+  }
+
+  /// The still of what Play opens: the episode's frame, else the film's wide art.
+  private var pickerStillURL: URL? {
+    if let (_, episode) = mediaItem.primaryEpisode, !episode.thumbnail.isEmpty {
+      return URL(string: episode.thumbnail)
+    }
+    return nil
   }
 
   /// Whether labelled Follow leads the row. Shared with the page, whose `defaultFocus`
@@ -3684,6 +3841,16 @@ struct MediaItemHeroView: View {
   private func playControl(_ appearance: MediaActionAppearance) -> some View {
     if isExternalTitle, appearance.id == .play {
       whereToWatchControl(appearance)
+    } else if let source = continuingSource, appearance.id == .play {
+      Button {
+        source.play()
+      } label: {
+        MediaActionLabel(appearance)
+          .frame(minWidth: playMinWidth(appearance))
+      }
+      .mediaActionStyle(appearance)
+      .focused($focus, equals: .play)
+      .accessibilityLabel(Text(appearance.accessibilityLabel))
     } else if presentsVersionPicker, appearance.id == .play {
       Button {
         showsVersionPicker = true

@@ -14,7 +14,6 @@
 //  the mark + name a cell draws until then (`SourceLogo`).
 //
 
-#if !os(tvOS)
 import SwiftUI
 import PiraticUI
 import PiraticMetadata
@@ -81,6 +80,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
   }
 }
 
+#if !os(tvOS)
 struct AddSourceSheet: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.appContext) private var appContext
@@ -357,7 +357,8 @@ extension ConnectedSource {
     }
     if let server = LampacAccount.shared.server {
       rows.append(ConnectedSource(id: "lampac", provider: .lampac, title: SourceProvider.lampac.name,
-                                  detail: server.baseURL.host()))
+                                  detail: LampacAccount.shared.usesBuiltIn ? "Source_Lampac_BuiltIn".localized
+                                                                           : server.baseURL.host()))
     }
     for source in TVSourceStore.shared.sources {
       let provider: SourceProvider = switch source.kind {
@@ -448,7 +449,7 @@ struct SourceAccountsSection: View {
 #if os(macOS)
     .sheet(isPresented: $editsLampac) {
       SourceFormSheet(title: SourceProvider.lampac.name) {
-        LampacConnectForm(server: LampacAccount.shared.server, done: { editsLampac = false })
+        LampacConnectForm(server: LampacAccount.shared.ownServer, done: { editsLampac = false })
       }
     }
 #endif
@@ -540,6 +541,8 @@ struct SourceAccountsSection: View {
   }
 }
 
+#endif
+
 // MARK: - Logo
 
 /// A source's logo in its cell: the full wordmark when the asset exists, else the square
@@ -592,6 +595,33 @@ struct SourceMark: View {
         .frame(width: side, height: side)
         .background(.fill.tertiary, in: .rect(cornerRadius: side * 0.22, style: .continuous))
     }
+  }
+}
+
+/// One source's own form alone in a sheet, without the provider list: what Apple TV's
+/// Settings › Account › Sources opens (`TVSettingsCatalog.sourcesSection`). soap4.me signs
+/// in with login and password, Lampac connects by address and key.
+struct SourceSignInSheet: View {
+  let provider: SourceProvider
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    SourceFormSheet(title: provider.name) {
+      switch provider {
+      case .lampac: LampacConnectForm(server: LampacAccount.shared.ownServer, done: { dismiss() })
+      default: Soap4meSignInForm(done: { dismiss() })
+      }
+    }
+  }
+}
+
+/// Filmix's device code alone over Settings (Apple TV). The code screen closes itself once
+/// Filmix confirms the code and cancels it if the viewer leaves (`AccountSignInView`).
+struct FilmixSignInSheet: View {
+  var body: some View {
+    // Filmix's site is filmix.my/consoles; its codes are four characters.
+    AccountSignInView(account: FilmixAccount.shared, name: SourceProvider.filmix.name,
+                      host: "filmix.my/consoles", mark: nil, placeholderTiles: 4)
   }
 }
 
@@ -649,7 +679,7 @@ private struct SourceCellButtonStyle: ButtonStyle {
 
 /// The viewer's Lampac server: its address and the key (`uid`) its `accsdb` knows them by,
 /// checked by asking it for a title's sources before the sheet closes.
-private struct LampacConnectForm: View {
+struct LampacConnectForm: View {
   let done: () -> Void
   @State private var address: String
   @State private var key: String
@@ -728,7 +758,7 @@ private struct LampacConnectForm: View {
 // MARK: - soap4.me
 
 /// soap4.me's login and password, checked by signing in before the sheet closes.
-private struct Soap4meSignInForm: View {
+struct Soap4meSignInForm: View {
   let done: () -> Void
   @State private var login = ""
   @State private var password = ""
@@ -796,4 +826,3 @@ private struct Soap4meSignInForm: View {
     }
   }
 }
-#endif

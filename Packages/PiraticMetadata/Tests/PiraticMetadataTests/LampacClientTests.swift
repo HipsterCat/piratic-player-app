@@ -42,6 +42,26 @@ final class LampacClientTests: XCTestCase {
     XCTAssertEqual(kept.filter { $0.name == "kinopoisk_id" }.map(\.value), ["7"])
   }
 
+  /// With `id`, Lampac's online check appends the quality to the name (Sasha's server,
+  /// «Декстер: Воскрешение», 2026-12-13) and flags device-only sources `rch`.
+  func testCheckedEventsCarryQualityAndRCH() throws {
+    let json = #"[{"name":"Filmix - 2160p","url":"/lite/filmix","balanser":"filmix","show":true,"index":0},{"name":"Zetflix ~ 1080p","url":"/lite/zetflix","balanser":"zetflix","show":true},{"name":"Lift - 1080p","url":"/lite/lift","balanser":"lift","show":true,"rch":true},{"name":"UaKino (Украинский) ~ 1080p","url":"/lite/uakino","balanser":"uakino","show":true},{"name":"RHS","url":"/lite/redheadsound","balanser":"redheadsound","show":false}]"#
+    let rows = LampacClient.parseBalancers(try object(json), server: server)
+    XCTAssertEqual(rows.map(\.name), ["Filmix", "Zetflix", "Lift", "UaKino (Украинский)"])
+    // « ~ » is only declared by the module: not a quality.
+    XCTAssertEqual(rows.map(\.quality), ["4K", nil, "1080p", nil])
+    XCTAssertEqual(rows.map(\.needsDevice), [false, false, true, false])
+  }
+
+  func testQueryAsksForTheCheckWithAnID() {
+    let tmdb = LampacQuery(kinopoiskID: 6058297, tmdbID: 259909, isSeries: true).queryItems
+    XCTAssertEqual(tmdb.first { $0.name == "id" }?.value, "259909")
+    XCTAssertEqual(tmdb.first { $0.name == "source" }?.value, "tmdb")
+    let kp = LampacQuery(kinopoiskID: 6058297, isSeries: true).queryItems
+    XCTAssertEqual(kp.first { $0.name == "id" }?.value, "6058297")
+    XCTAssertEqual(kp.first { $0.name == "source" }?.value, "cub")
+  }
+
   func testPageURLCarriesRJSONAndUID() {
     let url = server.page(URL(string: "https://lampac.example:9118/lite/kodik?kinopoisk_id=5&rjson=False")!)
     let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -132,7 +152,8 @@ final class LampacClientTests: XCTestCase {
     let query = LampacQuery(kinopoiskID: 409424, imdbID: "tt1160419", title: "Дюна", originalTitle: "Dune",
                             year: 2021, isSeries: false)
     let names = query.queryItems.map(\.name)
-    XCTAssertEqual(names, ["kinopoisk_id", "imdb_id", "title", "original_title", "year", "serial"])
+    // `id` (Kinopoisk's as `cub` without TMDB's) turns on Lampac's check of its sources.
+    XCTAssertEqual(names, ["kinopoisk_id", "imdb_id", "id", "source", "title", "original_title", "year", "serial"])
   }
 
   /// Real answers for «Дюна» 2021: VK's four videos are the film, Rutube's three are not.

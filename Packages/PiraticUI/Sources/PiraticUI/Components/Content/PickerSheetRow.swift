@@ -56,12 +56,19 @@ public struct PickerSheetRow<Trailing: View>: View {
   /// A row that plays: its still answers the row's hover / focus as a horizontal card's
   /// does — play in the middle, the time chip and progress at the bottom.
   var playback: PickerSheetPlayback? = nil
+  /// A mark at the row's trailing end, never on the picture (Sasha 2026-12-14): whose
+  /// stream the row plays, in Choose a Version's rows of other sources beside Кинопаб.
+  var badge: AnyView? = nil
+  /// The copy on the device: the download glyph in the picture's corner, as on cards
+  /// (Sasha 2026-12-14: «в версиях не показывает на превьюшке какая скачана»).
+  var isDownloaded = false
   @ViewBuilder var trailing: () -> Trailing
 
   public init(thumbURL: URL?, thumb: PickerSheetThumb = .still, eyebrow: String? = nil,
               title: String, subtitle: String? = nil, detail: AnyView? = nil,
-              playback: PickerSheetPlayback? = nil,
+              playback: PickerSheetPlayback? = nil, badge: AnyView? = nil, isDownloaded: Bool = false,
               @ViewBuilder trailing: @escaping () -> Trailing) {
+    self.isDownloaded = isDownloaded
     self.thumbURL = thumbURL
     self.thumb = thumb
     self.eyebrow = eyebrow
@@ -69,6 +76,7 @@ public struct PickerSheetRow<Trailing: View>: View {
     self.subtitle = subtitle
     self.detail = detail
     self.playback = playback
+    self.badge = badge
     self.trailing = trailing
   }
 
@@ -89,6 +97,11 @@ public struct PickerSheetRow<Trailing: View>: View {
       .frame(width: thumb.size.width, height: thumb.size.height)
       .overlay { playChrome }
       .clipShape(RoundedRectangle(cornerRadius: thumb.cornerRadius, style: .continuous))
+      .overlay(alignment: .bottomTrailing) {
+        if isDownloaded {
+          MediaCardDownloadGlyph(.downloaded).padding(6)
+        }
+      }
       .animation(.easeOut(duration: 0.15), value: isHighlighted)
       .accessibilityHidden(true)
 
@@ -118,6 +131,7 @@ public struct PickerSheetRow<Trailing: View>: View {
         }
       }
       Spacer(minLength: 8)
+      if let badge { badge }
       trailing()
     }
     .padding(.vertical, 4)

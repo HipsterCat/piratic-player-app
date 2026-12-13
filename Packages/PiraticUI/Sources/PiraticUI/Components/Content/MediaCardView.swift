@@ -183,8 +183,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
 
   public func withArtworkIDs(imdb: Int?, kinopoisk: Int?) -> MediaCard {
     var card = self
-    if !(imdbID.map { $0 > 0 } ?? false) { card.imdbID = imdb }
-    if !(kinopoiskID.map { $0 > 0 } ?? false) { card.kinopoiskID = kinopoisk }
+    // Only a real id fills a gap: kino.pub's 0 means "none", the same as nil.
+    if !(imdbID.map { $0 > 0 } ?? false), let imdb, imdb > 0 { card.imdbID = imdb }
+    if !(kinopoiskID.map { $0 > 0 } ?? false), let kinopoisk, kinopoisk > 0 { card.kinopoiskID = kinopoisk }
     return card
   }
 

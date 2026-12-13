@@ -44,15 +44,36 @@ extension LampacBalancer {
 
   @MainActor
   func menuName(_ id: Int, season: Int? = nil, episode: Int? = nil) -> String {
-    let status: String
-    switch LampacPlaybackHistory.shared.result(playbackKey(id, season: season, episode: episode)) {
-    case .unknown: return name
-    case .played: status = String(localized: "Lampac_Played")
-    case .failed: status = String(localized: "Lampac_Failed")
-    case .incompatible: status = String(localized: "Lampac_Incompatible")
-    }
+    guard let status = menuStatus(id, season: season, episode: episode) else { return name }
     return name + " · " + status
   }
+
+  /// How this source did last time for this film or episode, or nil when it hasn't been tried.
+  @MainActor
+  func menuStatus(_ id: Int, season: Int? = nil, episode: Int? = nil) -> String? {
+    switch LampacPlaybackHistory.shared.result(playbackKey(id, season: season, episode: episode)) {
+    case .unknown: nil
+    case .played: String(localized: "Lampac_Played")
+    case .failed: String(localized: "Lampac_Failed")
+    case .incompatible: String(localized: "Lampac_Incompatible")
+    }
+  }
+}
+
+/// What one Lampac source has for the film or an episode, for «Выберите версию».
+struct LampacSourceFacts: Equatable {
+  enum State: Equatable { case checking, found, missing, noAnswer }
+  var state: State
+  var voices = 0
+  var subtitles = false
+  var quality: String?
+  /// The source's seasons (numbers), and how many episodes the asked season has.
+  var seasons: [Int] = []
+  var episodes = 0
+
+  static let checking = LampacSourceFacts(state: .checking)
+  static let missing = LampacSourceFacts(state: .missing)
+  static let noAnswer = LampacSourceFacts(state: .noAnswer)
 }
 
 @MainActor
@@ -249,6 +270,14 @@ class MediaItemModel: ObservableObject {
   /// «Где смотреть» services Lampac found this film on, by offer id (`rutube`, `vkvideo`,
   /// `anilibria`): their cards play that video here instead of searching the site.
   @Published public private(set) var lampacOffers: [String: LampacOffer] = [:]
+  /// What each Lampac source has for the film or the episode Play opens, asked when
+  /// «Выберите версию» opens (`probeLampac`), by `LampacBalancer.playbackKey`.
+  @Published private(set) var lampacFacts: [String: LampacSourceFacts] = [:]
+  /// Lampac is still checking which of its sources have the title.
+  @Published private(set) var lampacSearching = false
+  /// «Выберите версию» was opened on this page: sources arriving later are asked too.
+  private var lampacPickerOpen = false
+  private var lampacProbeEpisode: (season: Int, episode: Int)?
 
   /// The title page's YouTube videos: `TrailerRef.forTitlePage`'s languages and order,
   /// without the removed ones (`YouTubeThumbnailProbe`). Empty until they are checked, so
@@ -1128,10 +1157,30 @@ class MediaItemModel: ObservableObject {
     return await metadataService.soap4meEpisode(sid: sid, season: season, episode: episode)
   }
 
-  /// Whether this series can play from soap4.me: soap4.me carries it and this device holds
-  /// the worker's admin token (the stream is the owner's paid account, Sasha 2026-11-29).
+  /// Whether this series can play from soap4.me: soap4.me carries it, and the viewer signed
+  /// in with their own soap4.me account (Sasha 2026-12-13: friends while Кинопаб is down) or
+  /// this device holds the worker's admin token (the owner's paid account, 2026-11-29).
   var canPlayFromSoap4me: Bool {
-    externalMetadata.soap4meID != nil && WorkerImageAdminTokenStore.isConfigured
+    externalMetadata.soap4meID != nil && Self.hasSoap4meAccess
+  }
+
+  /// The viewer's own soap4.me account, else the worker's on the owner's devices.
+  private static var hasSoap4meAccess: Bool {
+    Soap4meAccount.shared.isSignedIn || WorkerImageAdminTokenStore.isConfigured
+  }
+
+  /// A play with the viewer's own account that soap4.me refused as signed out: the session
+  /// goes, so Settings offers to sign in again.
+  private func soap4meOwnPlay<T>(_ play: (Soap4meAccountClient) async throws -> T) async -> T? {
+    guard let client = Soap4meAccount.client else { return nil }
+    do {
+      return try await play(client)
+    } catch Soap4meAccountClient.Failure.signedOut {
+      Soap4meAccount.shared.expire()
+      return nil
+    } catch {
+      return nil
+    }
   }
 
   private func loadSoap4meFiles() {
@@ -1152,17 +1201,29 @@ class MediaItemModel: ObservableObject {
   /// one, the remembered voice and quality (`Soap4meSource.pick`), else the worker's best.
   /// Numbered as TMDB / TVmaze number it.
   func soap4mePlay(season: Int, episode: Int, eid: Int? = nil) async -> ExternalVideo? {
-    guard let sid = externalMetadata.soap4meID, let token = WorkerImageAdminTokenStore.token else { return nil }
+    guard let sid = externalMetadata.soap4meID else { return nil }
     let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
     let defaults = UserDefaults.standard
     if let eid, let picked = files.first(where: { $0.eid == eid }) {
       defaults.set(picked.translate, forKey: Self.soap4meTranslateKey)
       defaults.set(picked.quality, forKey: Self.soap4meQualityKey)
     }
-    let chosen = eid ?? Soap4meSource.pick(files, translate: defaults.object(forKey: Self.soap4meTranslateKey) as? Int,
-                                           quality: defaults.object(forKey: Self.soap4meQualityKey) as? Int)?.eid
-    guard let playback = await metadataService.soap4mePlayback(sid: sid, season: season, episode: episode,
-                                                               eid: chosen, adminToken: token) else { return nil }
+    let translate = defaults.object(forKey: Self.soap4meTranslateKey) as? Int
+    let quality = defaults.object(forKey: Self.soap4meQualityKey) as? Int
+    let playback: Soap4mePlayback
+    if Soap4meAccount.shared.isSignedIn {
+      // The viewer's own account, straight from the device: its subscription, its progress.
+      guard let own = await soap4meOwnPlay({
+        try await $0.playback(sid: sid, season: season, episode: episode, eid: eid, translate: translate, quality: quality)
+      }) else { return nil }
+      playback = own
+    } else {
+      let chosen = eid ?? Soap4meSource.pick(files, translate: translate, quality: quality)?.eid
+      guard let token = WorkerImageAdminTokenStore.token,
+            let viaWorker = await metadataService.soap4mePlayback(sid: sid, season: season, episode: episode,
+                                                                  eid: chosen, adminToken: token) else { return nil }
+      playback = viaWorker
+    }
     let number = String(format: "S%02dE%02d", season, episode)
     let name = playback.title.map { "\(number) \($0)" } ?? number
     return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
@@ -1171,7 +1232,7 @@ class MediaItemModel: ObservableObject {
                                  resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
                                  progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
                                                                         eid: playback.eid),
-                                 pageURL: soap4mePageURL),
+                                 pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)),
                    season: season, episode: episode)
   }
 
@@ -1190,21 +1251,32 @@ class MediaItemModel: ObservableObject {
   }
 
   func playsSoap4meInApp(_ offer: WatchOffer) -> Bool {
-    offer.provider.id == "soap4me" && !mediaItem.isSeries && WorkerImageAdminTokenStore.isConfigured
+    guard offer.provider.id == "soap4me", !mediaItem.isSeries else { return false }
+    return WorkerImageAdminTokenStore.isConfigured || (Soap4meAccount.shared.isSignedIn && offer.soap4meMovieID != nil)
   }
 
   /// The film from soap4.me as a video our player opens: from where soap4.me says the viewer
   /// stopped, its progress going back there (Sasha, 2026-11-30: «делаем всё … внутри»).
   func soap4mePlayMovie() async -> ExternalVideo? {
-    guard !mediaItem.isSeries, let token = WorkerImageAdminTokenStore.token,
-          let playback = await metadataService.soap4meMoviePlayback(imdb: identity?.imdb, kp: identity?.kinopoisk,
-                                                                   adminToken: token) else { return nil }
+    guard !mediaItem.isSeries else { return nil }
+    let playback: Soap4meMoviePlayback
+    if Soap4meAccount.shared.isSignedIn,
+       let id = watchOffers?.first(where: { $0.provider.id == "soap4me" })?.soap4meMovieID {
+      // The viewer's own account, by soap4.me's id on «Где смотреть»'s card.
+      guard let own = await soap4meOwnPlay({ try await $0.moviePlayback(id: id) }) else { return nil }
+      playback = own
+    } else {
+      guard let token = WorkerImageAdminTokenStore.token,
+            let viaWorker = await metadataService.soap4meMoviePlayback(imdb: identity?.imdb, kp: identity?.kinopoisk,
+                                                                      adminToken: token) else { return nil }
+      playback = viaWorker
+    }
     return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: "soap4.me",
                                  streamURL: playback.streamURL, userAgent: nil,
                                  sourceKey: "soap4me-movie-\(playback.id)",
                                  isHLS: false, resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
                                  progressKey: Soap4meSource.movieProgressKey(id: playback.id),
-                                 pageURL: soap4mePageURL))
+                                 pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)))
   }
 
   /// The show's page on soap4.me, as its score links it: what the player's Share hands out
@@ -1214,6 +1286,29 @@ class MediaItemModel: ObservableObject {
   }
 
   // MARK: Other sources' copies
+
+  /// soap4.me's subtitle files in kino.pub's shape, which the player's subtitle decision
+  /// reads (a file without a language is taken as English: soap4.me subtitles foreign shows).
+  static func subtitles(_ files: [Soap4meSubtitle]) -> [Subtitle] {
+    files.map { Subtitle(lang: $0.language ?? "en", shift: 0, embed: false, url: $0.url.absoluteString) }
+  }
+
+  /// The file `soap4mePlay` opens for an episode without a pick: the remembered voice and
+  /// quality, else the best. Nil when soap4.me has none for it or this device can't play it.
+  func soap4meDefaultFile(season: Int, episode: Int) -> Soap4mePlayback.File? {
+    guard canPlayFromSoap4me else { return nil }
+    let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
+    let defaults = UserDefaults.standard
+    return Soap4meSource.pick(files, translate: defaults.object(forKey: Self.soap4meTranslateKey) as? Int,
+                              quality: defaults.object(forKey: Self.soap4meQualityKey) as? Int)
+  }
+
+  /// The voice `filmixPlay` opens without a pick: the remembered one, else the first.
+  func filmixDefaultVoice(season: Int? = nil, episode: Int? = nil) -> String? {
+    let files = filmixFiles(season: season, episode: episode)
+    let wanted = UserDefaults.standard.string(forKey: Self.filmixVoiceKey)
+    return (files.first { FilmixFile.voiceKey($0.translation) == wanted } ?? files.first)?.displayName
+  }
 
   /// Another source's copy of this film (no numbers) or of an episode (official numbering)
   /// as the title itself: the player then treats it as it treats kino.pub's stream —
@@ -1266,6 +1361,12 @@ class MediaItemModel: ObservableObject {
 
   /// The voices Filmix offers for a film, or an episode (TMDB / TVmaze numbering), Russian
   /// first (Filmix lists Ukrainian ones beside them).
+  /// Filmix's seasons of the series, and how many episodes `season` has there.
+  func filmixExtent(season: Int) -> (seasons: [Int], episodes: Int) {
+    guard let post = filmixPost else { return ([], 0) }
+    return (post.episodes.keys.sorted(), post.episodes[season]?.count ?? 0)
+  }
+
   func filmixFiles(season: Int? = nil, episode: Int? = nil) -> [FilmixFile] {
     guard let post = filmixPost else { return [] }
     let files = if let season, let episode { post.files(season: season, episode: episode) } else { post.movie }
@@ -1351,16 +1452,26 @@ class MediaItemModel: ObservableObject {
   func loadLampac() {
     lampacBalancers = []
     lampacOffers = [:]
+    lampacFacts = [:]
+    lampacPickerOpen = false
     guard let server = LampacAccount.storedServer, let identity, identity.year > 0 else { return }
     let key = identity.filmixKey
-    let query = LampacQuery(kinopoiskID: identity.kinopoisk, imdbID: identity.imdb,
+    let tmdbID = identity.linkedTMDB.flatMap { $0.split(separator: "/").last.flatMap { Int($0) } }
+    let query = LampacQuery(kinopoiskID: identity.kinopoisk, imdbID: identity.imdb, tmdbID: tmdbID,
                             title: identity.title, originalTitle: identity.originalTitle,
                             year: identity.year, isSeries: identity.isSeries,
                             originalLanguage: identity.isAnime ? "ja" : nil)
+    lampacSearching = true
     Task { @MainActor [weak self] in
-      guard let found = try? await LampacClient.balancers(for: query, server: server) else { return }
+      // Sources come in as Lampac's check finds them, each with its checked quality.
+      try? await LampacClient.liveBalancers(for: query, server: server) { [weak self] found in
+        guard let self, self.identity?.filmixKey == key else { return }
+        self.lampacBalancers = Self.lampacOrdered(found.filter { !Self.lampacSkipped.contains($0.id) })
+        if self.lampacPickerOpen { self.probeLampac(season: self.lampacProbeEpisode?.season,
+                                                    episode: self.lampacProbeEpisode?.episode) }
+      }
       guard let self, self.identity?.filmixKey == key else { return }
-      self.lampacBalancers = Self.lampacOrdered(found.filter { !Self.lampacSkipped.contains($0.id) })
+      self.lampacSearching = false
       await self.checkLampacOffers(server: server, key: key)
     }
   }
@@ -1389,6 +1500,73 @@ class MediaItemModel: ObservableObject {
         lampacOffers[found.0] = found.1
       }
     }
+  }
+
+  /// Asks every Lampac source, in parallel, what it has for the film or this episode:
+  /// whether it has it, how many voices, subtitles, quality (Sasha 2026-12-13: «важно
+  /// понимать че там по сабам аудио и звуку с качеством для сравнения и серии»). Lampac's
+  /// own check says only that a source found the title and its quality; the rest is on the
+  /// source's pages, as Lampa shows them once a source is open. Asked once per page visit.
+  func probeLampac(season: Int?, episode: Int?) {
+    lampacPickerOpen = true
+    lampacProbeEpisode = episode.map { (season ?? 0, $0) }
+    guard let server = LampacAccount.storedServer else { return }
+    let id = mediaItem.id
+    let year = identity?.year ?? 0
+    let pending = lampacBalancers.filter { lampacFacts[$0.playbackKey(id, season: season, episode: episode)] == nil }
+    guard !pending.isEmpty else { return }
+    for balancer in pending {
+      lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = .checking
+    }
+    let key = identity?.filmixKey
+    for balancer in pending {
+      Task { @MainActor [weak self] in
+        let facts = await Self.lampacFacts(balancer, server: server, year: year, season: season, episode: episode)
+        guard let self, self.identity?.filmixKey == key else { return }
+        self.lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = facts
+      }
+    }
+  }
+
+  /// Walks a source's pages to the film or the episode without resolving a stream.
+  static func lampacFacts(_ balancer: LampacBalancer, server: LampacServer, year: Int,
+                          season: Int?, episode: Int?) async -> LampacSourceFacts {
+    var url = balancer.url
+    var seasonNumbers: [Int] = []
+    for _ in 0..<4 {
+      guard let page = try? await LampacClient.page(url, server: server) else { return .noAnswer }
+      switch page {
+      case .empty:
+        return .missing
+      case let .similar(matches):
+        guard let match = matches.first(where: { $0.number == year }) ?? (matches.count == 1 ? matches.first : nil)
+        else { return .missing }
+        url = match.url
+      case let .seasons(_, seasons):
+        seasonNumbers = seasons.compactMap(\.number).sorted()
+        guard let season, let next = seasons.first(where: { $0.number == season }) else {
+          var missing = LampacSourceFacts.missing
+          missing.seasons = seasonNumbers
+          return missing
+        }
+        url = next.url
+      case let .movie(voices, files), let .episodes(voices, files):
+        let episodeCount = Set(files.compactMap(\.episode)).count
+        var pool = files
+        if let episode { pool = pool.filter { $0.episode == episode && ($0.season == nil || season == nil || $0.season == season) } }
+        guard !pool.isEmpty else { return .missing }
+        // A film's page lists one row per voice; an episode's page switches voices by `voice`.
+        let named = Set(pool.compactMap { episode == nil ? ($0.label ?? $0.voiceName) : $0.voiceName })
+        // Only the episode's own files: Lampac's check measures the source's best file,
+        // not this episode (Filmix «- 2160p», this episode 480p).
+        let quality = pool.lazy.compactMap { $0.maxQuality ?? $0.qualities.first?.label }.first
+        return LampacSourceFacts(state: .found, voices: max(voices.count, named.count),
+                                 subtitles: pool.contains { !$0.subtitles.isEmpty },
+                                 quality: quality.map { $0 == "2160p" ? "4K" : $0 },
+                                 seasons: seasonNumbers, episodes: episodeCount)
+      }
+    }
+    return .missing
   }
 
   /// The film a «Где смотреть» card found through Lampac, in our player.
@@ -1422,8 +1600,20 @@ class MediaItemModel: ObservableObject {
   /// insufficient (Phantom: incompatible asset, Collaps: empty variant playlists).
   private static let lampacPreferred = ["veoveo", "filmix", "aniliberty", "anidub", "phantom", "collaps",
                                         "hdvb", "vibix", "cdnvideohub", "lift", "kodik", "rutubemovie", "vkmovie"]
+  /// Lampac names a dub in another language in brackets: «UaKino (Украинский)».
+  static func isOtherLanguage(_ name: String) -> Bool {
+    guard let open = name.lastIndex(of: "("), name.hasSuffix(")") else { return false }
+    let word = name[name.index(after: open)..<name.index(before: name.endIndex)].lowercased()
+    return word.hasSuffix("ский") && word != "русский"
+  }
+
   static func lampacOrdered(_ balancers: [LampacBalancer]) -> [LampacBalancer] {
-    func rank(_ balancer: LampacBalancer) -> Int { lampacPreferred.firstIndex(of: balancer.id) ?? lampacPreferred.count }
+    func rank(_ balancer: LampacBalancer) -> Int {
+      // Sources in another language («Eneyida (Украинский)», «Kinoflix (Грузинский)») go last
+      // (Sasha 2026-12-13: «пусть будут в конце»).
+      if isOtherLanguage(balancer.name) { return lampacPreferred.count + 1 }
+      return lampacPreferred.firstIndex(of: balancer.id) ?? lampacPreferred.count
+    }
     return balancers.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
   }
 
@@ -1859,7 +2049,8 @@ class MediaItemModel: ObservableObject {
   /// reclaim loops that used to move it were removed (Sasha, 2026-12-01).
   @discardableResult
   private func applyLaunchedDetailFixtureMetadata() -> Bool {
-    guard let fixture = DetailFixture.launched, fixture.itemID == mediaItemId,
+    guard DebugLaunch.slowMetadata == nil,
+          let fixture = DetailFixture.launched, fixture.itemID == mediaItemId,
           mediaItem.id == fixture.itemID else { return false }
     identity = MediaIdentity(mediaItem: mediaItem)
     var meta = fixture.metadata

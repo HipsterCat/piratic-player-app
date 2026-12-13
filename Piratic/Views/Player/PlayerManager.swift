@@ -640,7 +640,16 @@ class PlayerManager: ObservableObject {
       Logger.app.info("Setlist chapters: \(locales?.count ?? 0) chapter locales before the item")
     }
 #endif
-    let item = AVPlayerItem(asset: asset)
+    var playable: AVAsset = asset
+    // A source's subtitle files beside its MP4 (soap4.me): joined as the video's own tracks.
+    if let video = externalTitle, !video.isHLS, !video.subtitleFiles.isEmpty {
+      let generation = selectionGeneration
+      let joined = await SidecarSubtitleComposition.asset(remote: asset, subtitles: video.subtitleFiles)
+      // Another play started meanwhile: it owns the player now.
+      guard generation == selectionGeneration, (playItem as? ExternalVideo)?.sourceKey == video.sourceKey else { return }
+      if let joined { playable = joined }
+    }
+    let item = AVPlayerItem(asset: playable)
     // Cap adaptive HLS to the user's chosen quality. Harmless for local/trailer playback.
     if watchMode == .media, let maxResolution = StreamQuality.current.maxResolution {
       item.preferredMaximumResolution = maxResolution
@@ -661,6 +670,10 @@ class PlayerManager: ObservableObject {
     // unless kino.pub's place for the same film or episode is further on.
     if let video = playItem as? ExternalVideo, let resume = video.resumeAt, resume > 5 {
       pendingResumeTime = max(resume, pendingResumeTime ?? 0)
+    }
+    // Another source's film or episode kino.pub doesn't carry: this device's own place.
+    if let video = externalTitle, video.kinoPubMark == nil, let local = ExternalTitleProgress.position(of: video) {
+      pendingResumeTime = max(local, pendingResumeTime ?? 0)
     }
     if startsFromBeginning {
       pendingResumeTime = nil
@@ -1581,6 +1594,9 @@ class PlayerManager: ObservableObject {
       if let video = playItem as? ExternalVideo, video.progressKey != nil {
         reportExternalProgress(video, time: player.currentItem?.duration.seconds ?? 0, finished: true)
       }
+      if let video = externalTitle, video.kinoPubMark == nil {
+        ExternalTitleProgress.finish(video)
+      }
       // Another source's film or episode: watched on kino.pub too, like its own stream.
       if marksTitle {
         if !reportedFinished { watchMeter.addFinished() }
@@ -1927,6 +1943,9 @@ class PlayerManager: ObservableObject {
     // 163 s → 1x06 «resume=163»).
     guard let current = player.currentItem, current === preparedItem,
           preparedItemPlayID == playItem.id else { return }
+    if let video = externalTitle, video.kinoPubMark == nil {
+      ExternalTitleProgress.record(video, position: time, duration: player.currentItem?.duration.seconds ?? 0)
+    }
     if let video = playItem as? ExternalVideo, video.progressKey != nil {
       reportExternalProgress(video, time: time, finished: false)
       // Its kino.pub place (a film or an episode kino.pub carries) is kept as well.
@@ -1992,6 +2011,19 @@ class PlayerManager: ObservableObject {
     let nearEnd = duration.isFinite && duration > 0 && time / duration >= 0.9
     let watched = (finished || nearEnd) && !reportedExternalWatched
     if watched { reportedExternalWatched = true }
+    // The viewer's own soap4.me account played it when one is signed in (as
+    // `MediaItemModel.soap4mePlay` chose), else the worker's on the owner's devices.
+    if let own = Soap4meAccount.client {
+      Task.detached(priority: .utility) {
+        if let movie = Soap4meSource.parseMovieProgressKey(key) {
+          try? await own.saveMovieProgress(id: movie, time: time, watched: watched)
+        } else if let ref = Soap4meSource.parseProgressKey(key) {
+          try? await own.saveProgress(sid: ref.sid, season: ref.season, episode: ref.episode, eid: ref.eid,
+                                      time: time, watched: watched)
+        }
+      }
+      return
+    }
     guard let token = WorkerImageAdminTokenStore.token else { return }
     let service = metadataService
     Task.detached(priority: .utility) {
@@ -3861,5 +3893,47 @@ extension PlayerManager {
     let titleID = item.metadata.id
     if let external = ExternalTitle(itemID: titleID) { return external.tmdbPageURL }
     return kinopubWebURL(itemID: titleID)
+  }
+}
+
+/// Where this device stopped in another source's film or episode that kino.pub doesn't
+/// carry (Sasha, 2026-12-13: «пока хотя бы локально хотелось бы сохранить»): the next play
+/// from any source opens there. A carried one keeps its place in kino.pub's progress
+/// instead (`ExternalVideo.kinoPubMark`). Small on purpose: the latest 100 places, one
+/// UserDefaults key.
+enum ExternalTitleProgress {
+  private static let key = "externalTitleProgress.v1"
+  private static let limit = 100
+
+  private static func id(_ video: ExternalVideo) -> String {
+    let numbers = video.officialEpisode
+    return "\(video.titleID)-\(numbers?.season ?? 0)-\(numbers?.episode ?? 0)"
+  }
+
+  /// Seconds into it, unless it was watched to the end (or nearly: past 90 %).
+  static func position(of video: ExternalVideo, defaults: UserDefaults = .standard) -> TimeInterval? {
+    guard let row = (defaults.dictionary(forKey: key) as? [String: [Double]])?[id(video)], row.count >= 2,
+          row[0] > 5 else { return nil }
+    if row[1] > 0, row[0] / row[1] >= 0.9 { return nil }
+    return row[0]
+  }
+
+  static func record(_ video: ExternalVideo, position: TimeInterval, duration: TimeInterval,
+                     defaults: UserDefaults = .standard) {
+    guard position.isFinite, position > 5 else { return }
+    var all = defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]
+    all[id(video)] = [position, duration.isFinite ? duration : 0, Date().timeIntervalSince1970]
+    if all.count > limit {
+      for old in all.sorted(by: { ($0.value.last ?? 0) < ($1.value.last ?? 0) }).prefix(all.count - limit) {
+        all[old.key] = nil
+      }
+    }
+    defaults.set(all, forKey: key)
+  }
+
+  static func finish(_ video: ExternalVideo, defaults: UserDefaults = .standard) {
+    var all = defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]
+    guard all.removeValue(forKey: id(video)) != nil else { return }
+    defaults.set(all, forKey: key)
   }
 }

@@ -396,9 +396,9 @@ final class UnifiedSearchTests: XCTestCase {
   }
 
   func testKinopubExtrasOfAPageTMDBHasNotAnsweredWait() {
-    let kinopub = (0..<21).map { kinopub(1000 + $0, "K\($0)", year: 2000) }
+    let rows = (0..<21).map { kinopub(1000 + $0, "K\($0)", year: 2000) }
     let cards = UnifiedSearch.merge(hits: [hit(1, "A", year: 2020)], links: [:], checkedKeys: [],
-                                    kinopub: kinopub, tmdbFinished: false)
+                                    kinopub: rows, tmdbFinished: false)
     // TMDB page 1 + kino.pub page 1's twenty; page 2's one waits for TMDB page 2.
     XCTAssertEqual(cards.count, 21)
     XCTAssertFalse(cards.contains { $0.id == 1020 })
