@@ -89,6 +89,9 @@ final class Soap4meSourceTests: XCTestCase {
     XCTAssertEqual(playback.streamURL.host, "storage.soap4youand.me")
     XCTAssertEqual(playback.files.first?.qualityName, "4K")
     XCTAssertEqual(playback.title, "Пилот")
+    XCTAssertEqual(playback.subtitles, [])
+    let withSubs = try JSONDecoder().decode(Soap4mePlayDTO.self, from: Data(#"{"sid": 1, "season": 1, "episode": 1, "eid": 2, "stream": "https://s/2/", "subtitles": [{"language": "en", "url": "https://s/en.srt"}]}"#.utf8))
+    XCTAssertEqual(Soap4meSource.playback(withSubs)?.subtitles.first?.language, "en")
     let empty = try JSONDecoder().decode(Soap4mePlayDTO.self, from: Data(#"{"sid": 1, "season": 1, "episode": 1, "files": [], "stream": null}"#.utf8))
     XCTAssertNil(Soap4meSource.playback(empty))
   }

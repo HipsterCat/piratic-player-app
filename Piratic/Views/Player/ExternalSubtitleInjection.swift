@@ -448,3 +448,206 @@ extension PlayerManager {
     return await PlaybackMediaContext.subtitleTarget(for: enrichment, service: AppContext.shared.metadataService)
   }
 }
+
+// MARK: - Subtitle files beside a progressive file
+
+/// **Subtitles a source keeps apart from its MP4** (soap4.me's SRTs, Sasha 2026-12-13: the
+/// account's «always» subtitles never came on for a soap4.me film) as the video's own
+/// tracks: each SRT is written once into a small QuickTime file with a 3GPP text track, and
+/// an `AVMutableComposition` lays it beside the remote MP4's picture and sound. The system
+/// player then lists it in its own Subtitles menu, and the player's subtitle decision picks
+/// it like any rendition (probe on Sasha's Mac, macOS 27.3: a legible group with the
+/// language, every cue on time, playback at rate 1 from the remote file).
+///
+/// An HLS master can't be joined this way (its renditions are the master's to list); a file
+/// with several sound tracks isn't either — a composition plays all of them at once.
+enum SidecarSubtitleComposition {
+
+  /// The composition, or nil to play `remote` as it is (nothing usable, or the file isn't
+  /// one picture and one sound). Subtitle files that don't answer within `deadline` are
+  /// left out rather than holding the first frame.
+  static func asset(remote: AVURLAsset, subtitles: [Subtitle],
+                    deadline: Swift.Duration = .seconds(4)) async -> AVAsset? {
+    guard !subtitles.isEmpty,
+          let duration = try? await remote.load(.duration), duration.isNumeric, duration.seconds > 0,
+          let tracks = try? await remote.load(.tracks) else { return nil }
+    let audio = tracks.filter { $0.mediaType == .audio }
+    guard audio.count <= 1, let video = tracks.first(where: { $0.mediaType == .video }) else {
+      Logger.app.info("Sidecar subtitles: \(audio.count) sound tracks, playing the file as it is")
+      return nil
+    }
+    // nil from the group is the deadline; a file that failed answers with no URL.
+    let files = await withTaskGroup(of: (Int, URL?)?.self) { group in
+      for (index, subtitle) in subtitles.enumerated() {
+        group.addTask { (index, await movie(for: subtitle)) }
+      }
+      group.addTask {
+        try? await Task.sleep(for: deadline)
+        return nil
+      }
+      var found: [(Int, URL)] = []
+      var answered = 0
+      for await result in group {
+        guard let result else { break }
+        answered += 1
+        if let file = result.1 { found.append((result.0, file)) }
+        if answered == subtitles.count { break }
+      }
+      group.cancelAll()
+      return found.sorted { $0.0 < $1.0 }
+    }
+    guard !files.isEmpty else { return nil }
+
+    let composition = AVMutableComposition()
+    let range = CMTimeRange(start: .zero, duration: duration)
+    do {
+      for track in [video] + audio {
+        guard let added = composition.addMutableTrack(withMediaType: track.mediaType,
+                                                      preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+        try added.insertTimeRange(range, of: track, at: .zero)
+        if track.mediaType == .video {
+          added.preferredTransform = (try? await track.load(.preferredTransform)) ?? .identity
+        }
+        added.languageCode = try? await track.load(.languageCode)
+        added.extendedLanguageTag = try? await track.load(.extendedLanguageTag)
+      }
+    } catch {
+      Logger.app.error("Sidecar subtitles: picture/sound not joined: \(error.localizedDescription, privacy: .public)")
+      return nil
+    }
+    for (index, file) in files {
+      let source = AVURLAsset(url: file)
+      guard let text = try? await source.load(.tracks).first,
+            let span = try? await text.load(.timeRange),
+            let added = composition.addMutableTrack(withMediaType: text.mediaType,
+                                                    preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+      let clipped = CMTimeRange(start: span.start, end: CMTimeMinimum(span.end, duration))
+      guard (try? added.insertTimeRange(clipped, of: text, at: clipped.start)) != nil else { continue }
+      let key = SubtitleTracks.languageKey(subtitles[index].lang)
+      added.extendedLanguageTag = key
+      added.languageCode = Locale.Language(identifier: key).languageCode?.identifier(.alpha3)
+    }
+    Logger.app.info("Sidecar subtitles: \(files.count) of \(subtitles.count) files joined")
+    return composition
+  }
+
+  // MARK: The text file
+
+  /// The SRT as a QuickTime file with one 3GPP text track, kept in Caches by the SRT's
+  /// address (the same episode opened again writes nothing).
+  private static func movie(for subtitle: Subtitle) async -> URL? {
+    guard let url = URL(string: subtitle.url) else { return nil }
+    let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("SidecarSubtitles", isDirectory: true)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    // A stable name from the address's own bytes (`hashValue` changes every launch).
+    let stable = subtitle.url.utf8.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1)) &* 1099511628211 }
+    let file = folder.appendingPathComponent("\(String(stable, radix: 36))-\(subtitle.shift).mov")
+    if FileManager.default.fileExists(atPath: file.path) { return file }
+    guard let (data, response) = try? await URLSession.shared.data(from: url),
+          (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+          let content = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251)
+    else { return nil }
+    let cues = SubtitleCueParser.parse(content, shiftMilliseconds: subtitle.shift)
+      .filter { $0.end > $0.start && !$0.displayText.isEmpty }
+      .sorted { $0.start < $1.start }
+    guard !cues.isEmpty, !Task.isCancelled else { return nil }
+    let temporary = folder.appendingPathComponent(UUID().uuidString + ".mov")
+    guard await write(cues, language: SubtitleTracks.languageKey(subtitle.lang), to: temporary) else {
+      try? FileManager.default.removeItem(at: temporary)
+      return nil
+    }
+    try? FileManager.default.moveItem(at: temporary, to: file)
+    return FileManager.default.fileExists(atPath: file.path) ? file : nil
+  }
+
+  private static func write(_ cues: [SubtitleCue], language: String, to url: URL) async -> Bool {
+    guard let format = textFormat(), let writer = try? AVAssetWriter(outputURL: url, fileType: .mov) else { return false }
+    let input = AVAssetWriterInput(mediaType: .subtitle, outputSettings: nil, sourceFormatHint: format)
+    input.extendedLanguageTag = language
+    input.languageCode = Locale.Language(identifier: language).languageCode?.identifier(.alpha3)
+    input.expectsMediaDataInRealTime = false
+    guard writer.canAdd(input) else { return false }
+    writer.add(input)
+    guard writer.startWriting() else { return false }
+    writer.startSession(atSourceTime: .zero)
+    var at: TimeInterval = 0
+    for cue in cues {
+      // A cue overlapping the previous one starts where that one ended.
+      let start = max(cue.start, at)
+      guard cue.end > start else { continue }
+      // The gap is an empty sample: a 3GPP text track is continuous.
+      if start > at, let gap = sample("", from: at, to: start, format: format) {
+        guard await append(gap, to: input) else { return false }
+      }
+      if let text = sample(cue.displayText, from: start, to: cue.end, format: format) {
+        guard await append(text, to: input) else { return false }
+      }
+      at = cue.end
+    }
+    input.markAsFinished()
+    writer.endSession(atSourceTime: CMTime(seconds: at, preferredTimescale: 1000))
+    await writer.finishWriting()
+    return writer.status == .completed
+  }
+
+  private static func append(_ sample: CMSampleBuffer, to input: AVAssetWriterInput) async -> Bool {
+    while !input.isReadyForMoreMediaData {
+      try? await Task.sleep(for: .milliseconds(5))
+    }
+    return input.append(sample)
+  }
+
+  /// White text, no box, bottom-centred: the system player restyles it from the viewer's
+  /// caption settings anyway.
+  private static func textFormat() -> CMFormatDescription? {
+    let white: [CFString: Any] = [kCMTextFormatDescriptionColor_Red: 255, kCMTextFormatDescriptionColor_Green: 255,
+                                  kCMTextFormatDescriptionColor_Blue: 255, kCMTextFormatDescriptionColor_Alpha: 255]
+    let clear: [CFString: Any] = [kCMTextFormatDescriptionColor_Red: 0, kCMTextFormatDescriptionColor_Green: 0,
+                                  kCMTextFormatDescriptionColor_Blue: 0, kCMTextFormatDescriptionColor_Alpha: 0]
+    let box: [CFString: Any] = [kCMTextFormatDescriptionRect_Top: 0, kCMTextFormatDescriptionRect_Left: 0,
+                                kCMTextFormatDescriptionRect_Bottom: 0, kCMTextFormatDescriptionRect_Right: 0]
+    let style: [CFString: Any] = [kCMTextFormatDescriptionStyle_StartChar: 0, kCMTextFormatDescriptionStyle_EndChar: 0,
+                                  kCMTextFormatDescriptionStyle_Font: 1, kCMTextFormatDescriptionStyle_FontFace: 0,
+                                  kCMTextFormatDescriptionStyle_ForegroundColor: white,
+                                  kCMTextFormatDescriptionStyle_FontSize: 18]
+    let extensions: [CFString: Any] = [
+      kCMTextFormatDescriptionExtension_DisplayFlags: 0,
+      kCMTextFormatDescriptionExtension_BackgroundColor: clear,
+      kCMTextFormatDescriptionExtension_DefaultTextBox: box,
+      kCMTextFormatDescriptionExtension_DefaultStyle: style,
+      kCMTextFormatDescriptionExtension_HorizontalJustification: 1,
+      kCMTextFormatDescriptionExtension_VerticalJustification: -1,
+      kCMTextFormatDescriptionExtension_FontTable: ["1": "Sans-Serif"],
+    ]
+    var format: CMFormatDescription?
+    let status = CMFormatDescriptionCreate(allocator: nil, mediaType: kCMMediaType_Subtitle,
+                                           mediaSubType: kCMTextFormatType_3GText,
+                                           extensions: extensions as CFDictionary, formatDescriptionOut: &format)
+    return status == noErr ? format : nil
+  }
+
+  /// One 3GPP text sample: a big-endian UTF-8 length, then the text (at most 65 535 bytes).
+  private static func sample(_ text: String, from start: TimeInterval, to end: TimeInterval,
+                             format: CMFormatDescription) -> CMSampleBuffer? {
+    let utf8 = Array(text.utf8.prefix(Int(UInt16.max)))
+    var bytes = [UInt8(utf8.count >> 8 & 0xff), UInt8(utf8.count & 0xff)] + utf8
+    var block: CMBlockBuffer?
+    guard CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes.count,
+                                             blockAllocator: nil, customBlockSource: nil, offsetToData: 0,
+                                             dataLength: bytes.count, flags: 0, blockBufferOut: &block) == noErr,
+          let block,
+          CMBlockBufferReplaceDataBytes(with: &bytes, blockBuffer: block, offsetIntoDestination: 0,
+                                        dataLength: bytes.count) == noErr else { return nil }
+    var timing = CMSampleTimingInfo(duration: CMTime(seconds: end - start, preferredTimescale: 1000),
+                                    presentationTimeStamp: CMTime(seconds: start, preferredTimescale: 1000),
+                                    decodeTimeStamp: .invalid)
+    var size = bytes.count
+    var sample: CMSampleBuffer?
+    guard CMSampleBufferCreate(allocator: nil, dataBuffer: block, dataReady: true, makeDataReadyCallback: nil,
+                               refcon: nil, formatDescription: format, sampleCount: 1, sampleTimingEntryCount: 1,
+                               sampleTimingArray: &timing, sampleSizeEntryCount: 1, sampleSizeArray: &size,
+                               sampleBufferOut: &sample) == noErr else { return nil }
+    return sample
+  }
+}

@@ -32453,6 +32453,40 @@
         }
       }
     },
+    "VersionPicker_KinoPub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб"
+          }
+        }
+      }
+    },
+    "VersionPicker_LampacTries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tries %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пробует %@"
+          }
+        }
+      }
+    },
     "VersionPicker_None" : {
       "extractionState" : "manual",
       "localizations" : {

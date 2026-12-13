@@ -9,6 +9,7 @@
 import SwiftUI
 import KinoPubBackend
 import PiraticMedia
+import PiraticMetadata
 import PiraticUI
 
 /// One row in the version chooser: thumb + title + distinguishing subtitle.
@@ -134,13 +135,66 @@ enum VersionPickerDiff {
 #endif
 }
 
-/// «Choose a Version» — first row focused by default; Select plays that edition.
+/// Another source's copy of what Play opens — soap4.me, Filmix, Lampac — as a row of
+/// «Выберите версию», beside kino.pub's (Sasha, 2026-12-13: «в версиях было бы замечательно
+/// предлагать по клику на смотреть варианты… филмикс лампак соап»). The page resolves the
+/// stream when the row is picked; the player treats it as the title itself.
+struct VersionSource: Identifiable {
+  /// The provider's id, as «Где смотреть» knows it («soap4me», «filmix», «lampac»).
+  let id: String
+  let name: String
+  /// Quality and subtitles where the source says them before playing.
+  var facts: TitlePlaybackFacts? = nil
+  /// A typed line where there are no facts: the voice, the sources Lampac tries.
+  var detail: String? = nil
+  let play: @MainActor () -> Void
+}
+
+extension TitlePlaybackFacts {
+  /// A source's line from what it lists before playing: its best quality mark («4K», «HD»,
+  /// «SD») and whether it brings subtitles.
+  init(sourceQuality: String?, captions: Bool) {
+    runtime = nil
+    quality = sourceQuality.map { [$0] } ?? []
+    languages = []
+    voicing = nil
+    self.captions = captions
+    ratings = []
+  }
+}
+
+/// One row of the sheet: a kino.pub edition, kino.pub's own stream of a film with one
+/// edition or of the episode Play opens, or another source.
+enum VersionPickerEntry: Identifiable {
+  case variant(VersionPickerRow)
+  case kinoPub(any PlayableItem)
+  case source(VersionSource)
+
+  var id: String {
+    switch self {
+    case .variant(let row): "variant-\(row.id)"
+    case .kinoPub: "kinopub"
+    case .source(let source): "source-\(source.id)"
+    }
+  }
+}
+
+/// «Choose a Version» — first row focused by default; Select plays that edition, kino.pub's
+/// stream or another source's.
 struct VersionPickerSheet: View {
   let variants: [PlaybackVariant]
   let fallbackStillURL: String?
   let linkProvider: NavigationLinkProvider
   /// A version's playback line in the hero's format; nil keeps the typed diff subtitle.
   var facts: (@MainActor (PlaybackVariant) -> TitlePlaybackFacts)? = nil
+  /// What Play opens on kino.pub when the film has one edition (or it is an episode):
+  /// the sheet's first row, «Кинопаб». Nil with `variants`.
+  var kinoPubTarget: (any PlayableItem)? = nil
+  /// kino.pub's row line in the hero's format.
+  var kinoPubFacts: TitlePlaybackFacts? = nil
+  /// The still of what plays: the episode's, else the film's.
+  var stillURL: URL? = nil
+  var sources: [VersionSource] = []
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.mediaNavigation) private var mediaNavigation
@@ -148,10 +202,15 @@ struct VersionPickerSheet: View {
   @Environment(NavigationState.self) private var navigationState
 #endif
 #if os(tvOS)
-  @FocusState private var focusedID: Int?
+  @FocusState private var focusedID: String?
 #endif
 
-  private var rows: [VersionPickerRow] { VersionPickerDiff.rows(for: variants) }
+  private var entries: [VersionPickerEntry] {
+    let kino: [VersionPickerEntry] = variants.count > 1
+      ? VersionPickerDiff.rows(for: variants).map(VersionPickerEntry.variant)
+      : (kinoPubTarget ?? variants.first).map { [.kinoPub($0)] } ?? []
+    return kino + sources.map(VersionPickerEntry.source)
+  }
 
   var body: some View {
 #if os(tvOS)
@@ -176,6 +235,55 @@ struct VersionPickerSheet: View {
 #endif
   }
 
+  // MARK: What a row says
+
+  private func title(of entry: VersionPickerEntry) -> String {
+    switch entry {
+    case .variant(let row): row.title
+    case .kinoPub: String(localized: "VersionPicker_KinoPub")
+    case .source(let source): source.name
+    }
+  }
+
+  private func subtitle(of entry: VersionPickerEntry) -> String? {
+    switch entry {
+    case .variant(let row): row.subtitle
+    case .kinoPub: nil
+    case .source(let source): source.detail
+    }
+  }
+
+  private func rowFacts(of entry: VersionPickerEntry) -> TitlePlaybackFacts? {
+    switch entry {
+    case .variant(let row): facts?(row.variant)
+    case .kinoPub: kinoPubFacts
+    case .source(let source): source.facts
+    }
+  }
+
+  private func thumbURL(of entry: VersionPickerEntry) -> URL? {
+    switch entry {
+    case .variant(let row): thumbURL(for: row.variant)
+    case .kinoPub, .source: stillURL ?? URL(string: fallbackStillURL ?? "")
+    }
+  }
+
+  /// Whose stream it is, in the picture's corner — only once there is more than kino.pub.
+  @ViewBuilder
+  private func mark(of entry: VersionPickerEntry, size: CGFloat) -> some View {
+    switch entry {
+    case .variant, .kinoPub:
+      KinoPubAppIcon(size: size)
+    case .source(let source):
+      WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name), size: size)
+    }
+  }
+
+  private func badge(of entry: VersionPickerEntry) -> AnyView? {
+    guard !sources.isEmpty else { return nil }
+    return AnyView(mark(of: entry, size: 22))
+  }
+
 #if os(tvOS)
   /// Compact rows over the hero: a centred title, then poster + name + one audio line.
   /// No navigation bar — that bar was the green truncated header.
@@ -187,11 +295,11 @@ struct VersionPickerSheet: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
       VStack(spacing: 12) {
-        ForEach(rows) { row in
+        ForEach(entries) { entry in
           Button {
-            play(row.variant)
+            play(entry)
           } label: {
-            rowLabel(row)
+            rowLabel(entry)
           }
           .buttonStyle(.card)
           // The card style paints the focused row white and recolors the label.
@@ -199,34 +307,43 @@ struct VersionPickerSheet: View {
           // it the button accepts the card's spare height and the sheet grows a
           // blank band under the last edition.
           .fixedSize(horizontal: false, vertical: true)
-          .focused($focusedID, equals: row.id)
-          .accessibilityIdentifier("piratic.versionPicker.\(row.id)")
+          .focused($focusedID, equals: entry.id)
+          .accessibilityIdentifier("piratic.versionPicker.\(entry.id)")
         }
       }
     }
     .padding(40)
     .tvHeroSheet()
-    .defaultFocus($focusedID, rows.first?.id, priority: .userInitiated)
-    .onAppear { focusedID = rows.first?.id }
+    .defaultFocus($focusedID, entries.first?.id, priority: .userInitiated)
+    .onAppear { focusedID = entries.first?.id }
     .onExitCommand { dismiss() }
   }
 #endif
 
 #if os(macOS)
   private var macRows: some View {
-    PickerSheetRowStack(items: rows) { row, onHighlight in
+    PickerSheetRowStack(items: entries) { entry, onHighlight in
       Button {
-        play(row.variant)
+        play(entry)
       } label: {
-        PickerSheetRow(thumbURL: thumbURL(for: row.variant), thumb: .playableStill,
-                       title: row.title, subtitle: row.subtitle, facts: facts?(row.variant),
-                       playback: PickerSheetPlayback(row.variant))
+        PickerSheetRow(thumbURL: thumbURL(of: entry), thumb: .playableStill,
+                       title: title(of: entry), subtitle: subtitle(of: entry), facts: rowFacts(of: entry),
+                       playback: playback(of: entry), badge: badge(of: entry))
           .pickerSheetStackRow(onHighlight: onHighlight)
       }
       .buttonStyle(.plain)
-      .accessibilityIdentifier("piratic.versionPicker.\(row.id)")
+      .accessibilityIdentifier("piratic.versionPicker.\(entry.id)")
   }
     .padding(.bottom, 12)
+  }
+
+  private func playback(of entry: VersionPickerEntry) -> PickerSheetPlayback? {
+    switch entry {
+    case .variant(let row): PickerSheetPlayback(row.variant)
+    case .kinoPub(let item): (item as? PlaybackVariant).map(PickerSheetPlayback.init)
+      ?? PickerSheetPlayback(durationSeconds: 0, progress: nil, isWatched: false)
+    case .source: PickerSheetPlayback(durationSeconds: 0, progress: nil, isWatched: false)
+    }
   }
 #endif
 
@@ -234,16 +351,16 @@ struct VersionPickerSheet: View {
   @ViewBuilder
   private var list: some View {
     List {
-      ForEach(rows) { row in
+      ForEach(entries) { entry in
         Button {
-          play(row.variant)
+          play(entry)
         } label: {
-          PickerSheetRow(thumbURL: thumbURL(for: row.variant), title: row.title,
-                         subtitle: row.subtitle, facts: facts?(row.variant))
+          PickerSheetRow(thumbURL: thumbURL(of: entry), title: title(of: entry),
+                         subtitle: subtitle(of: entry), facts: rowFacts(of: entry), badge: badge(of: entry))
             .pickerSheetRowHighlight()
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("piratic.versionPicker.\(row.id)")
+        .accessibilityIdentifier("piratic.versionPicker.\(entry.id)")
       }
     }
   }
@@ -254,49 +371,46 @@ struct VersionPickerSheet: View {
   }
 
 #if os(tvOS)
-  private func rowLabel(_ row: VersionPickerRow) -> some View {
+  private func rowLabel(_ entry: VersionPickerEntry) -> some View {
     HStack(alignment: .center, spacing: 16) {
-      thumb(for: row.variant)
+      thumb(for: entry)
         .frame(width: thumbSize.width, height: thumbSize.height)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-      VersionRowText(title: row.title, subtitle: row.subtitle)
+        .overlay(alignment: .bottomTrailing) {
+          if !sources.isEmpty { mark(of: entry, size: 28).padding(6) }
+        }
+      VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry))
       Spacer(minLength: 0)
     }
     .padding(.vertical, 6)
     .contentShape(Rectangle())
   }
 
+  /// The TV's one line: an edition's audio, a source's own words.
+  private func tvSubtitle(of entry: VersionPickerEntry) -> String? {
+    switch entry {
+    case .variant(let row): row.subtitle
+    case .kinoPub(let item): (item as? PlaybackVariant).flatMap { VersionPickerDiff.subtitle(for: $0, among: [$0]) }
+    case .source(let source):
+      source.detail ?? source.facts.map { facts in
+        (facts.quality + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
+      }.flatMap { $0.isEmpty ? nil : $0 }
+    }
+  }
+
   @ViewBuilder
-  private func thumb(for variant: PlaybackVariant) -> some View {
-    let raw = variant.thumbnail.isEmpty ? (fallbackStillURL ?? "") : variant.thumbnail
-    let url = URL(string: raw)
+  private func thumb(for entry: VersionPickerEntry) -> some View {
     CachedRemoteImage(
-      url: url,
+      url: thumbURL(of: entry),
       size: thumbSize,
       contentMode: .fill,
-      placeholder: {
-#if os(tvOS)
-        Color.clear
-#else
-        Color.secondary.opacity(0.25)
-#endif
-      },
-      failure: {
-#if os(tvOS)
-        Color.clear
-#else
-        Color.secondary.opacity(0.25)
-#endif
-      }
+      placeholder: { Color.clear },
+      failure: { Color.clear }
     )
   }
 
   private var thumbSize: CGSize {
-#if os(tvOS)
     CGSize(width: 136, height: 76)
-#else
-    CGSize(width: 96, height: 54)
-#endif
   }
 
   /// `.buttonStyle(.card)` paints the focused row white and does not recolor a
@@ -327,12 +441,20 @@ struct VersionPickerSheet: View {
 
 #endif
 
-  private func play(_ variant: PlaybackVariant) {
+  private func play(_ entry: VersionPickerEntry) {
     dismiss()
+    switch entry {
+    case .variant(let row): play(row.variant)
+    case .kinoPub(let item): play(item)
+    case .source(let source): source.play()
+    }
+  }
+
+  private func play(_ item: any PlayableItem) {
 #if os(macOS)
-    PlaybackWindowState.shared.show(item: variant, mode: .media, from: navigationState)
+    PlaybackWindowState.shared.show(item: item, mode: .media, from: navigationState)
 #else
-    mediaNavigation?(linkProvider.player(for: variant))
+    mediaNavigation?(linkProvider.player(for: item))
 #endif
   }
 }

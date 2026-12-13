@@ -751,6 +751,43 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertTrue(manager.playsTitle)
   }
 
+  /// A film or episode kino.pub doesn't carry keeps this device's place, forgotten once
+  /// watched (Sasha, 2026-12-13).
+  func testExternalTitleKeepsALocalPlace() throws {
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: "ExternalTitleProgressTests"))
+    defaults.removePersistentDomain(forName: "ExternalTitleProgressTests")
+    let video = ExternalVideo(titleID: 9, titleName: "Show", name: nil, streamURL: URL(fileURLWithPath: "/tmp/e.mp4"),
+                              userAgent: nil, sourceKey: "soap4me-1", isHLS: false, content: .title(season: 2, episode: 4))
+    let other = ExternalVideo(titleID: 9, titleName: "Show", name: nil, streamURL: URL(fileURLWithPath: "/tmp/f.mp4"),
+                              userAgent: nil, sourceKey: "filmix-1", isHLS: false, content: .title(season: 2, episode: 5))
+    XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults))
+    ExternalTitleProgress.record(video, position: 600, duration: 2400, defaults: defaults)
+    XCTAssertEqual(ExternalTitleProgress.position(of: video, defaults: defaults), 600)
+    XCTAssertNil(ExternalTitleProgress.position(of: other, defaults: defaults))
+    ExternalTitleProgress.record(video, position: 2300, duration: 2400, defaults: defaults)
+    XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults), "Nearly watched starts over")
+    ExternalTitleProgress.record(video, position: 700, duration: 2400, defaults: defaults)
+    ExternalTitleProgress.finish(video, defaults: defaults)
+    XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults))
+  }
+
+  /// soap4.me's SRT beside a remote MP4 becomes a subtitle option of the composition.
+  /// Needs the network (a public 10 s sample); skipped without it.
+  func testSidecarSRTBecomesALegibleOption() async throws {
+    let srt = FileManager.default.temporaryDirectory.appendingPathComponent("sidecar-\(UUID().uuidString).srt")
+    try "1\n00:00:01,000 --> 00:00:03,000\nFirst <i>line</i>\n\n2\n00:00:04,000 --> 00:00:06,000\nВторая\n"
+      .write(to: srt, atomically: true, encoding: .utf8)
+    let remote = AVURLAsset(url: try XCTUnwrap(URL(string:
+      "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4")))
+    guard (try? await remote.load(.duration)) != nil else { throw XCTSkip("sample video unreachable") }
+    let joined = await SidecarSubtitleComposition.asset(
+      remote: remote, subtitles: [Subtitle(lang: "eng", shift: 0, embed: false, url: srt.absoluteString)])
+    let asset = try XCTUnwrap(joined)
+    let loaded = try await asset.loadMediaSelectionGroup(for: .legible)
+    let group = try XCTUnwrap(loaded)
+    XCTAssertTrue(group.options.contains { $0.extendedLanguageTag == "en" }, "\(group.options.map(\.displayName))")
+  }
+
   /// A trailer stays a trailer: nothing decided, nothing skipped, nothing marked.
   func testTrailerIsNotTheTitle() {
     let trailer = ExternalVideo(titleID: 7, titleName: "Show", name: "Trailer",

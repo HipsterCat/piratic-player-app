@@ -1171,7 +1171,7 @@ class MediaItemModel: ObservableObject {
                                  resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
                                  progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
                                                                         eid: playback.eid),
-                                 pageURL: soap4mePageURL),
+                                 pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)),
                    season: season, episode: episode)
   }
 
@@ -1204,7 +1204,7 @@ class MediaItemModel: ObservableObject {
                                  sourceKey: "soap4me-movie-\(playback.id)",
                                  isHLS: false, resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
                                  progressKey: Soap4meSource.movieProgressKey(id: playback.id),
-                                 pageURL: soap4mePageURL))
+                                 pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)))
   }
 
   /// The show's page on soap4.me, as its score links it: what the player's Share hands out
@@ -1214,6 +1214,29 @@ class MediaItemModel: ObservableObject {
   }
 
   // MARK: Other sources' copies
+
+  /// soap4.me's subtitle files in kino.pub's shape, which the player's subtitle decision
+  /// reads (a file without a language is taken as English: soap4.me subtitles foreign shows).
+  static func subtitles(_ files: [Soap4meSubtitle]) -> [Subtitle] {
+    files.map { Subtitle(lang: $0.language ?? "en", shift: 0, embed: false, url: $0.url.absoluteString) }
+  }
+
+  /// The file `soap4mePlay` opens for an episode without a pick: the remembered voice and
+  /// quality, else the best. Nil when soap4.me has none for it or this device can't play it.
+  func soap4meDefaultFile(season: Int, episode: Int) -> Soap4mePlayback.File? {
+    guard canPlayFromSoap4me else { return nil }
+    let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
+    let defaults = UserDefaults.standard
+    return Soap4meSource.pick(files, translate: defaults.object(forKey: Self.soap4meTranslateKey) as? Int,
+                              quality: defaults.object(forKey: Self.soap4meQualityKey) as? Int)
+  }
+
+  /// The voice `filmixPlay` opens without a pick: the remembered one, else the first.
+  func filmixDefaultVoice(season: Int? = nil, episode: Int? = nil) -> String? {
+    let files = filmixFiles(season: season, episode: episode)
+    let wanted = UserDefaults.standard.string(forKey: Self.filmixVoiceKey)
+    return (files.first { FilmixFile.voiceKey($0.translation) == wanted } ?? files.first)?.displayName
+  }
 
   /// Another source's copy of this film (no numbers) or of an episode (official numbering)
   /// as the title itself: the player then treats it as it treats kino.pub's stream —

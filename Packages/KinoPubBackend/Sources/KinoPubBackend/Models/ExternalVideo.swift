@@ -66,12 +66,15 @@ public struct ExternalVideo: PlayableItem, Sendable {
   /// The title as the page had it (ids, seasons): what skip times, subtitles and the info
   /// panel are asked about, also for a title kino.pub doesn't carry.
   public let title: MediaItem?
+  /// Subtitle files the source keeps apart from the stream (soap4.me's SRTs): the player
+  /// decides them as it decides kino.pub's and shows them as the stream's own tracks.
+  public let subtitleFiles: [Subtitle]
 
   public init(titleID: Int, titleName: String, name: String?, streamURL: URL,
               userAgent: String?, sourceKey: String, isHLS: Bool = true,
               resumeAt: TimeInterval? = nil, progressKey: String? = nil, pageURL: URL? = nil,
               fallback: Fallback? = nil, content: Content = .trailer, kinoPubMark: WatchingMetadata? = nil,
-              title: MediaItem? = nil) {
+              title: MediaItem? = nil, subtitleFiles: [Subtitle] = []) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
@@ -86,6 +89,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.content = content
     self.kinoPubMark = kinoPubMark.flatMap { $0.isResolved ? $0 : nil }
     self.title = title
+    self.subtitleFiles = subtitleFiles
   }
 
   /// The film or an episode itself, not a video about it.
@@ -106,7 +110,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
     ExternalVideo(titleID: titleID, titleName: titleName, name: name, streamURL: streamURL,
                   userAgent: userAgent, sourceKey: sourceKey, isHLS: isHLS, resumeAt: resumeAt,
                   progressKey: progressKey, pageURL: pageURL, fallback: fallback,
-                  content: content, kinoPubMark: kinoPubMark, title: title)
+                  content: content, kinoPubMark: kinoPubMark, title: title, subtitleFiles: subtitleFiles)
   }
 
   public var id: Int { titleID }
@@ -114,7 +118,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
   public var trailer: Trailer? { Trailer(id: 0, file: "", url: streamURL.absoluteString) }
   /// kino.pub's place for it when there is one (`kinoPubMark`), the title alone otherwise.
   public var metadata: WatchingMetadata { kinoPubMark ?? WatchingMetadata(id: titleID) }
-  public var subtitles: [Subtitle] { [] }
+  public var subtitles: [Subtitle] { subtitleFiles }
 
   /// «Film — Official Trailer», or the film alone.
   public var displayTitle: String {
