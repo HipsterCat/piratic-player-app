@@ -61,6 +61,10 @@ final class PictureInPictureKeeper {
   private var push: ((Route) -> Void)?
   private var pendingRestore: ((Bool) -> Void)?
   private var isRestoring = false
+#if os(iOS) || os(visionOS)
+  /// The window the player was presented in, for taking down a sheet before the restore.
+  private weak var window: UIWindow?
+#endif
 
   /// PiP is about to start: hold what the leaving route would release.
   func willStart(controller: AVPlayerViewController,
@@ -75,6 +79,9 @@ final class PictureInPictureKeeper {
     self.systemInfoActions = systemInfoActions
     self.push = push
     isRestoring = false
+#if os(iOS) || os(visionOS)
+    window = controller.viewIfLoaded?.window ?? controller.presentingViewController?.viewIfLoaded?.window
+#endif
   }
 
   /// The held controller, when it is `manager`'s — a restored route takes it instead of a
@@ -123,8 +130,44 @@ final class PictureInPictureKeeper {
     Logger.app.info("PiP: restoring item \(manager.pictureInPictureLogID)")
     isRestoring = true
     pendingRestore = completion
+#if os(iOS) || os(visionOS)
+    // A sheet opened while the film played in the window (Settings on iPad, Sasha
+    // 2026-12-13): the route went on the stack under it, the stage's `present` was refused
+    // (the window's root is already presenting the sheet), AVKit's picture had nowhere to
+    // land and vanished, and a black stage sat beside the sidebar until AVKit gave up. The
+    // TV app takes the sheet down and the film comes back over the page: same here — the
+    // route is pushed once the sheet is gone.
+    if let root = (window ?? Self.activeWindow)?.rootViewController,
+       let sheet = root.presentedViewController {
+      Logger.app.info("PiP: restore — taking down \(String(describing: type(of: sheet)), privacy: .public) first")
+      root.dismiss(animated: true) { push(route) }
+      return
+    }
+#endif
     push(route)
   }
+
+#if DEBUG && os(iOS)
+  /// `PiPRestoreProbe`: the window's «back to full screen», pressed from code.
+  func stopForProbe() {
+    let stop = NSSelectorFromString("stopPictureInPicture")
+    guard let controller, controller.responds(to: stop) else {
+      Logger.app.error("PiP probe: nothing in the window, or no stopPictureInPicture")
+      return
+    }
+    controller.perform(stop)
+  }
+#endif
+
+#if os(iOS) || os(visionOS)
+  /// The key window of the foreground scene, when the player's own window is gone.
+  private static var activeWindow: UIWindow? {
+    UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .first { $0.activationState == .foregroundActive }?
+      .keyWindow
+  }
+#endif
 
   /// PiP ended — back to full screen, or the window was closed.
   func didStop(manager: PlayerManager) {
@@ -142,6 +185,9 @@ final class PictureInPictureKeeper {
     push = nil
     pendingRestore = nil
     isRestoring = false
+#if os(iOS) || os(visionOS)
+    window = nil
+#endif
   }
 }
 #endif
