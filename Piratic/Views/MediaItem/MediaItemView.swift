@@ -2208,7 +2208,11 @@ struct MediaItemView: View {
     let listed = Set(sources.map(\.id))
     // One row per service: Paramount+ comes as seven channels and plans.
     var families = Set<String>()
-    for offer in itemModel.watchOffers ?? [] {
+    // Russian services first (Иви, Кинопоиск, Okko, Кион…), then the ones abroad; each
+    // group keeps the worker's order.
+    let offers = itemModel.watchOffers ?? []
+    let russianFirst = offers.filter { $0.countries.contains("RU") } + offers.filter { !$0.countries.contains("RU") }
+    for offer in russianFirst {
       let id = offer.provider.id
       let family = String(offer.provider.name.lowercased().prefix { $0 != " " }.filter(\.isLetter))
       guard families.insert(family.isEmpty ? id : family).inserted else { continue }
