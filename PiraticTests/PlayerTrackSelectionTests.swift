@@ -783,7 +783,8 @@ final class ExternalVideoFallbackTests: XCTestCase {
     let joined = await SidecarSubtitleComposition.asset(
       remote: remote, subtitles: [Subtitle(lang: "eng", shift: 0, embed: false, url: srt.absoluteString)])
     let asset = try XCTUnwrap(joined)
-    let group = try await XCTUnwrap(asset.loadMediaSelectionGroup(for: .legible))
+    let loaded = try await asset.loadMediaSelectionGroup(for: .legible)
+    let group = try XCTUnwrap(loaded)
     XCTAssertTrue(group.options.contains { $0.extendedLanguageTag == "en" }, "\(group.options.map(\.displayName))")
   }
 

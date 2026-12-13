@@ -467,7 +467,7 @@ enum SidecarSubtitleComposition {
   /// one picture and one sound). Subtitle files that don't answer within `deadline` are
   /// left out rather than holding the first frame.
   static func asset(remote: AVURLAsset, subtitles: [Subtitle],
-                    deadline: Duration = .seconds(4)) async -> AVAsset? {
+                    deadline: Swift.Duration = .seconds(4)) async -> AVAsset? {
     guard !subtitles.isEmpty,
           let duration = try? await remote.load(.duration), duration.isNumeric, duration.seconds > 0,
           let tracks = try? await remote.load(.tracks) else { return nil }
