@@ -9,7 +9,8 @@
 //  suspect in the kino.pub ban (onboarding-without-kinopub, 2026-12-03).
 //
 //  Filmix's token is used for playback (720p signed in, more with PRO; 480p without it);
-//  soap4.me still plays through the worker's account and sakh.tv not at all.
+//  soap4.me plays through the viewer's own account when signed in (`Soap4meAccountClient`,
+//  Sasha 2026-12-13), else through the worker's on the owner's devices; sakh.tv not at all.
 //
 
 import Foundation
@@ -49,6 +50,21 @@ final class Soap4meAccount {
 
   private(set) var session: Session? = Soap4meAccount.storage.object(for: .soap4meSession)
   var isSignedIn: Bool { session != nil }
+
+  /// The viewer's own account for playback, read straight from the Keychain so the player
+  /// (off the main actor) can save progress with it. Nil when not signed in.
+  nonisolated static var client: Soap4meAccountClient? {
+    storage.object(for: .soap4meSession).map {
+      Soap4meAccountClient(session: .init(token: $0.token, cookies: $0.cookies))
+    }
+  }
+
+  /// soap4.me stopped taking the token (401): the session is dropped so Settings offers to
+  /// sign in again, instead of every play failing the same way.
+  func expire() {
+    Self.storage.setObject(nil as Session?, for: .soap4meSession)
+    session = nil
+  }
 
   nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.soap4me",
                                                                syncsAcrossDevices: false)

@@ -1992,6 +1992,19 @@ class PlayerManager: ObservableObject {
     let nearEnd = duration.isFinite && duration > 0 && time / duration >= 0.9
     let watched = (finished || nearEnd) && !reportedExternalWatched
     if watched { reportedExternalWatched = true }
+    // The viewer's own soap4.me account played it when one is signed in (as
+    // `MediaItemModel.soap4mePlay` chose), else the worker's on the owner's devices.
+    if let own = Soap4meAccount.client {
+      Task.detached(priority: .utility) {
+        if let movie = Soap4meSource.parseMovieProgressKey(key) {
+          try? await own.saveMovieProgress(id: movie, time: time, watched: watched)
+        } else if let ref = Soap4meSource.parseProgressKey(key) {
+          try? await own.saveProgress(sid: ref.sid, season: ref.season, episode: ref.episode, eid: ref.eid,
+                                      time: time, watched: watched)
+        }
+      }
+      return
+    }
     guard let token = WorkerImageAdminTokenStore.token else { return }
     let service = metadataService
     Task.detached(priority: .utility) {

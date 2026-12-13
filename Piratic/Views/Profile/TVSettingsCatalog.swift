@@ -189,7 +189,70 @@ final class TVSettingsCatalog {
                description: "Settings_Tip_Logout".localized,
                kind: .action(pushes: false) { [unowned self] in self.onLogout() }),
       ]),
+      sourcesSection(),
     ]
+  }
+
+  /// The viewer's own playback sources besides Кинопаб, as the Mac's Settings › Аккаунт
+  /// «Источники» lists them (Sasha 2026-12-13: friends watch through their own soap4.me, or
+  /// a Lampac server, while Кинопаб is down). Each row opens its form (`Soap4meSignInForm`,
+  /// `LampacConnectForm`); a connected one offers to sign out.
+  private func sourcesSection() -> TSKSection {
+    let soap4me = Soap4meAccount.shared
+    let lampac = LampacAccount.shared
+    var rows: [TSKRow] = []
+    if let login = soap4me.session?.login {
+      rows.append(TSKRow(title: "soap4.me",
+                         description: "Source_Soap4me_Footer".localized,
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.confirmSourceSignOut(name: "soap4.me") { soap4me.signOut() }
+                         },
+                         trailingValue: login))
+    } else {
+      rows.append(TSKRow(title: "soap4.me",
+                         description: "Source_Soap4me_Footer".localized,
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.presentSourceForm(.soap4me)
+                         },
+                         trailingValue: "TVSource_SignIn".localized))
+    }
+    if let server = lampac.server {
+      rows.append(TSKRow(title: "Lampac",
+                         description: "Source_Lampac_Footer".localized,
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.confirmSourceSignOut(name: "Lampac") { lampac.signOut() }
+                         },
+                         trailingValue: server.baseURL.host() ?? server.baseURL.absoluteString))
+    } else {
+      rows.append(TSKRow(title: "Lampac",
+                         description: "Source_Lampac_Footer".localized,
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.presentSourceForm(.lampac)
+                         },
+                         trailingValue: "Source_Lampac_Connect".localized))
+    }
+    return TSKSection(title: "Source_Section".localized, rows: rows)
+  }
+
+  /// A source's sign-in form over Settings, as «Добавить источник» opens it on the Mac.
+  private func presentSourceForm(_ provider: SourceProvider) {
+    let form = SourceSignInSheet(provider: provider)
+      .onDisappear { [weak self] in self?.host.reloadPages() }
+    present(form, inStack: false)
+  }
+
+  private func confirmSourceSignOut(name: String, signOut: @escaping @MainActor () -> Void) {
+    let alert = UIAlertController(
+      title: String(format: "Sign out of %@?".localized, name),
+      message: nil,
+      preferredStyle: .alert
+    )
+    alert.addAction(UIAlertAction(title: "Sign Out".localized, style: .destructive) { [weak self] _ in
+      signOut()
+      self?.host.reloadPages()
+    })
+    alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+    host.presentPopup(alert)
   }
 
   /// Every device's watch time, and what speed and Skip saved once there is a minute of it.
