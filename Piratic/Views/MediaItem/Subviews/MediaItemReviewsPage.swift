@@ -910,7 +910,7 @@ struct RatingDistributionCard<Footer: View>: View {
   }
 }
 
-/// The bars as a Swift Chart: each score over a full-height track, the tallest brightest.
+/// The bars as a Swift Chart (rectangles spanning value ranges on both axes): each score over a full-height track, the tallest brightest.
 /// The score axis is Charts' own, so when ten labels don't fit it drops the ones that
 /// collide and keeps the first and the last — 1 · 3 · 5 · 7 · 10 — never wraps «10».
 private struct RatingBarsChart: View {
@@ -983,16 +983,16 @@ private struct RatingBarsChart: View {
   }
 
   private func trackMark(_ bar: Bar) -> some ChartContent {
-    BarMark(xStart: .value("Score", bar.start), xEnd: .value("Score", bar.end),
-            yStart: .value("Share", 0.0), yEnd: .value("Share", bar.track))
+    RectangleMark(xStart: .value("Score", bar.start), xEnd: .value("Score", bar.end),
+                  yStart: .value("Share", 0.0), yEnd: .value("Share", bar.track))
       .foregroundStyle(Color.primary.opacity(0.08))
       .cornerRadius(8, style: .continuous)
       .accessibilityHidden(true)
   }
 
   private func valueMark(_ bar: Bar) -> some ChartContent {
-    BarMark(xStart: .value("Score", bar.start), xEnd: .value("Score", bar.end),
-            yStart: .value("Share", 0.0), yEnd: .value("Share", bar.value))
+    RectangleMark(xStart: .value("Score", bar.start), xEnd: .value("Score", bar.end),
+                  yStart: .value("Share", 0.0), yEnd: .value("Share", bar.value))
       .foregroundStyle(tint.opacity(bar.isPeak ? 0.9 : 0.55))
       .cornerRadius(8, style: .continuous)
       .accessibilityLabel(Text(verbatim: bar.label))
