@@ -2023,8 +2023,10 @@ private struct MediaItemPosterShelfSkeleton: View {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(alignment: .top, spacing: metrics.gutter) {
           ForEach(0..<metrics.columns, id: \.self) { _ in
+            // The card's own empty plate (`MediaCardView`): with no fill the shape took the
+            // foreground style and drew solid white posters on the dark page (2026-12-13).
             RoundedRectangle(cornerRadius: MediaCardView.cornerRadius, style: .continuous)
-//              .fill(Color.Piratic.selectionBackground.opacity(0.45))
+              .fill(.fill.tertiary)
               .aspectRatio(CardAspect.poster.ratio, contentMode: .fill)
               .containerRelativeFrame(.horizontal,
                                       count: metrics.columns,
@@ -4229,7 +4231,7 @@ struct MediaItemBadgeCardsSection: View {
           SensitiveContentCard(warnings: warnings)
         }
         if showsSkipSegments {
-          SkipSegmentsCard(preview: skipPreview)
+          SkipSegmentsCard(preview: skipPreview, anime: mediaItem.presentation.isAnime)
         }
         if !audioGroups.isEmpty || !subtitleGroups.isEmpty {
           LanguagesCard(audioGroups: audioGroups,
@@ -4249,10 +4251,11 @@ struct MediaItemBadgeCardsSection: View {
 /// rail. Nil preview: still asking.
 private struct SkipSegmentsCard: View {
   let preview: SkipSegmentsPreview?
+  let anime: Bool
 
   var body: some View {
     SummaryStyleCard(Text("MediaItem_SkipSegments"),
-                     subtitle: preview?.subtitle ?? SkipSegmentsPreview.sources(nil)) {
+                     subtitle: preview?.subtitle ?? SkipSegmentsPreview.sources(nil, anime: anime)) {
       if let preview {
         if preview.rows.isEmpty {
           Text("MediaItem_SkipSegmentsNone")

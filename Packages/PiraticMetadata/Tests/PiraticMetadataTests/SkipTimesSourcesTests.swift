@@ -211,4 +211,39 @@ final class MoreSkipTimesSourcesTests: XCTestCase {
     XCTAssertEqual(merged?.intro?.source, .introdb)
     XCTAssertEqual(merged?.recap?.source, .introDBApp)
   }
+
+  func testAnimeSourcesAreNotAskedAboutOtherTitles() async {
+    let skip = StubSkipSource(id: .skipDB)
+    let ani = StubSkipSource(id: .aniSkip)
+    let service = MetadataService(sources: [skip, ani])
+    let answers = await service.skipSegmentsBySource(for: breakingBad, season: 1, episode: 1, durationMs: nil)
+    XCTAssertEqual(Set(answers.keys), [.skipDB])
+    let anime = MediaIdentity(kinopubId: 2, imdb: "tt0994314", kinopoisk: nil, title: "Код Гиас",
+                              originalTitle: "Code Geass", year: 2006, isSeries: true, mal: 1575, isAnime: true)
+    let animeAnswers = await service.skipSegmentsBySource(for: anime, season: 1, episode: 1, durationMs: nil)
+    XCTAssertEqual(Set(animeAnswers.keys), [.skipDB, .aniSkip])
+  }
+
+  func testASourceThatHangsIsLeftOutAtTheDeadline() async {
+    let service = MetadataService(sources: [StubSkipSource(id: .skipDB),
+                                            StubSkipSource(id: .introdb, delay: 60)])
+    let started = Date()
+    let answers = await service.skipSegmentsBySource(for: breakingBad, season: 1, episode: 1, durationMs: nil)
+    XCTAssertEqual(Set(answers.keys), [.skipDB])
+    XCTAssertLessThan(Date().timeIntervalSince(started), MetadataService.skipSourceDeadline + 3)
+  }
+}
+
+private struct StubSkipSource: MetadataSource {
+  let id: MetadataSourceID
+  var delay: Double = 0
+  var isConfigured: Bool { true }
+
+  func segments(for identity: MediaIdentity, season: Int?, episode: Int?,
+                durationMs: Int?) async throws -> SkipSegments? {
+    if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+    var result = SkipSegments()
+    result[.intro] = .init(startMs: 1_000, endMs: 60_000, source: id)
+    return result
+  }
 }

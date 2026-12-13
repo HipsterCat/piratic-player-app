@@ -989,7 +989,7 @@ enum MediaItemTVSections {
       let preview = input.skipPreview
       var rows: [TVPageInfoCard.Spec.Row] = [
         .init(id: "skip.caption", text: "MediaItem_SkipSegments".localized, style: .caption),
-        .init(id: "skip.sources", text: preview?.subtitle ?? SkipSegmentsPreview.sources(nil), style: .detail),
+        .init(id: "skip.sources", text: preview?.subtitle ?? SkipSegmentsPreview.sources(nil, anime: item.presentation.isAnime), style: .detail),
       ]
       if let preview {
         if preview.rows.isEmpty {

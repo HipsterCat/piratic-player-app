@@ -35,7 +35,7 @@ public final class SkipDBSource: MetadataSource, Sendable {
     guard isConfigured else { throw MetadataError.notConfigured }
     guard let url = Self.url(identity: identity, season: season, episode: episode, durationMs: durationMs)
     else { return nil }
-    let entry = await cache.deduped(key: "skipdb/\(url.query ?? "")", ttl: SkipTimes.ttl) { [session] in
+    let entry = await cache.deduped(key: "skipdb/\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true) { [session] in
       await SkipTimes.get(url, session: session)
     }
     guard let entry, !entry.isNegative,
@@ -103,7 +103,7 @@ public final class TheIntroDBSource: MetadataSource, Sendable {
     guard isConfigured else { throw MetadataError.notConfigured }
     guard let url = Self.url(identity: identity, season: season, episode: episode, durationMs: durationMs)
     else { return nil }
-    let entry = await cache.deduped(key: "theintrodb/\(url.query ?? "")", ttl: SkipTimes.ttl) { [session] in
+    let entry = await cache.deduped(key: "theintrodb/\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true) { [session] in
       await SkipTimes.get(url, session: session)
     }
     guard let entry, !entry.isNegative,
@@ -176,7 +176,7 @@ public final class IntroDBAppSource: MetadataSource, Sendable {
                        durationMs: Int?) async throws -> SkipSegments? {
     guard isConfigured else { throw MetadataError.notConfigured }
     guard let url = Self.url(identity: identity, season: season, episode: episode) else { return nil }
-    let entry = await cache.deduped(key: "introdbapp/\(url.query ?? "")", ttl: SkipTimes.ttl) { [session] in
+    let entry = await cache.deduped(key: "introdbapp/\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true) { [session] in
       await SkipTimes.get(url, session: session)
     }
     guard let entry, !entry.isNegative,
@@ -218,7 +218,10 @@ public final class IntroDBAppSource: MetadataSource, Sendable {
 }
 
 enum SkipTimes {
-  /// Times change rarely once approved; a day keeps one episode to one call a day.
+  /// Times change rarely once approved; a day keeps one episode to one call a day. Past it
+  /// the copy on disk is served at once and refreshed behind it (`serveStale`), so a source
+  /// that is down or slow never holds an episode the app has already asked about
+  /// (Sasha, 2026-12-13: a backup for when they do not answer).
   static let ttl: TimeInterval = 60 * 60 * 24
 
   static var decoder: JSONDecoder {
