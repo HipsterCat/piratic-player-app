@@ -268,7 +268,8 @@ struct VersionPickerSheet: View {
     }
   }
 
-  /// Whose stream it is, in the picture's corner — only once there is more than kino.pub.
+  /// Whose stream it is, at the row's trailing end, never on the still (Sasha 2026-12-14:
+  /// «не на серии... справа в ячейке») — only once there is more than kino.pub.
   @ViewBuilder
   private func mark(of entry: VersionPickerEntry, size: CGFloat) -> some View {
     switch entry {
@@ -281,7 +282,7 @@ struct VersionPickerSheet: View {
 
   private func badge(of entry: VersionPickerEntry) -> AnyView? {
     guard !sources.isEmpty else { return nil }
-    return AnyView(mark(of: entry, size: 22))
+    return AnyView(mark(of: entry, size: 32))
   }
 
 #if os(tvOS)
@@ -376,11 +377,9 @@ struct VersionPickerSheet: View {
       thumb(for: entry)
         .frame(width: thumbSize.width, height: thumbSize.height)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(alignment: .bottomTrailing) {
-          if !sources.isEmpty { mark(of: entry, size: 28).padding(6) }
-        }
       VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry))
       Spacer(minLength: 0)
+      if !sources.isEmpty { mark(of: entry, size: 40) }
     }
     .padding(.vertical, 6)
     .contentShape(Rectangle())
