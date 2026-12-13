@@ -194,6 +194,25 @@ enum DownloadWatched {
     return context.localProgressStore.savedWatch(forId: id, season: season, episode: video)?.isFinished == true ? true : nil
   }
 
+  /// What a row's still shows of the viewing: the bar of a place mid-way, else the tick of
+  /// a watched one — the episode cards' rule (`MediaCard(episode:)`): a place wins over
+  /// the watched mark, so a watched episode played again shows where it stopped.
+  struct State: Equatable {
+    var progress: Double?
+    var isWatched: Bool
+  }
+
+  static func state(of meta: DownloadMeta, watched: Set<String>, context: AppContext = .shared) -> State {
+#if DEBUG
+    if let fixture = DownloadsFixture.watchState(of: meta) { return fixture }
+#endif
+    let progress = context.localProgressStore
+      .savedWatch(forId: meta.id, season: meta.metadata.season, episode: meta.metadata.video)?
+      .resumeFraction
+    return State(progress: progress,
+                 isWatched: progress == nil && watched.contains(DownloadsLibrary.key(meta)))
+  }
+
   static func keys(of metas: [DownloadMeta], context: AppContext = .shared) -> Set<String> {
     var snapshots: [Int: MediaItem?] = [:]
     var result = Set<String>()

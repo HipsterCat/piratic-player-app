@@ -797,8 +797,31 @@ enum DownloadsFixture {
     return result
   }
 
+  /// The first series' id: its S1E1 reads watched and S1E2 half-way (`watchState`).
+  private static var firstSeries: Int?
+
+  /// Fixture viewing for the rows' still: S1E1 watched, S1E2 at 40 %.
+  static func watchState(of meta: DownloadMeta) -> DownloadWatched.State? {
+    guard isOn, meta.id == firstSeries, meta.metadata.season == 1 else { return nil }
+    switch meta.metadata.video {
+    case 1: return .init(progress: nil, isWatched: true)
+    case 2: return .init(progress: 0.4, isWatched: false)
+    default: return nil
+    }
+  }
+
+  private static let knownTitles: [MediaCard] = [
+    MediaCard(id: 128098, posterURL: "", title: "Купертино", itemID: 128098, isSeries: true),
+    MediaCard(id: 129352, posterURL: "", title: "Раскопки", itemID: 129352, isSeries: true),
+    MediaCard(id: 129553, posterURL: "", title: "Перезапуск", itemID: 129553, isSeries: true),
+    MediaCard(id: 129589, posterURL: "", title: "Перезапуск (2016)", itemID: 129589, isSeries: false)
+  ]
+
   private static func build() -> (downloaded: [DownloadedTitle], activities: [DownloadActivity]) {
-    let cards = AppContext.shared.contentStore.allCards
+    // A simulator without Kinopub has no Home cache: two known series and a film by id,
+    // their pictures from the worker's routes as on every page.
+    let cached = AppContext.shared.contentStore.allCards
+    let cards = cached.isEmpty ? Self.knownTitles : cached
     var seen = Set<Int>()
     let unique = cards.filter { seen.insert($0.itemID).inserted && $0.itemID > 0 }
     let series = Array(unique.filter(\.isSeries).prefix(3))
@@ -830,6 +853,7 @@ enum DownloadsFixture {
     }
     for (index, card) in series.enumerated() {
       let episodes = index == 0 ? [(1, 1), (1, 2), (2, 1), (2, 2)] : [(1, index + 1)]
+      if index == 0 { firstSeries = card.itemID }
       for (season, episode) in episodes {
         if let made = title(meta(card, season: season, episode: episode)) { downloaded.append(made) }
       }

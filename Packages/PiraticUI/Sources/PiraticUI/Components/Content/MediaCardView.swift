@@ -946,6 +946,7 @@ public struct MediaCardView: View {
   }
   @Environment(\.keyboardCardFocused) private var keyboardCardFocused
   @Environment(\.mediaCardDateHelp) private var dateHelp
+  @Environment(\.mediaCardHidesDownloadMark) private var hidesDownloadMark
 #if !os(tvOS)
   @State private var isHovered = false
   /// Pointer over the unwatched count chip — expands «2» → «2 серии» without hiding it.
@@ -1485,7 +1486,7 @@ public struct MediaCardView: View {
   /// download of its title. Downloads do not exist on tvOS.
   private var downloadMark: MediaCardDownloadMarks.Mark? {
     // A collection's id is no title's.
-    guard !card.opensCollection else { return nil }
+    guard !card.opensCollection, !hidesDownloadMark else { return nil }
     let entry = downloadEntry
     return MediaCardDownloadMarks.shared.mark(itemID: entry.itemID, season: entry.season, video: entry.video)
   }

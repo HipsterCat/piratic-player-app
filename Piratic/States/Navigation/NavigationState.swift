@@ -118,6 +118,10 @@ final class NavigationState {
     if UserDefaults.standard.string(forKey: "PIRATICInitialRoute") == "history" {
       libraryRoutes = [.history]
     }
+    // `downloads`: «Загружено» on the Library tab (with `-PIRATICDownloadsFixture YES`).
+    if UserDefaults.standard.string(forKey: "PIRATICInitialRoute") == "downloads" {
+      libraryRoutes = [.downloads]
+    }
   }
 #endif
 
