@@ -87,6 +87,9 @@ struct DownloadsView: View {
                                center: center,
                                hasDownloads: !(center.downloaded.isEmpty && center.activities.isEmpty),
                                onDeleteAll: { confirmsDeleteAll = true })
+#if os(macOS)
+            .modifier(DownloadsToolbarTips())
+#endif
         }
       }
       .confirmationDialog("Downloads_DeleteAllTitle".localized,
@@ -156,7 +159,9 @@ struct DownloadsView: View {
         AnyView(VStack(spacing: 0) {
           DownloadsHeldBackNote(center: center)
             .padding(.horizontal, inset)
+#if !os(macOS)
           DownloadsTipsBar(horizontalInset: inset)
+#endif
         })
       })
   }
@@ -247,11 +252,13 @@ struct DownloadsView: View {
 #if !os(tvOS)
         .listRowSeparator(.hidden)
 #endif
+#if !os(macOS)
       DownloadsTipsBar(horizontalInset: 16)
         // The bar has the page margin of its own, as above the grid.
         .listRowInsets(EdgeInsets())
 #if !os(tvOS)
         .listRowSeparator(.hidden)
+#endif
 #endif
       ForEach(sorted.indices, id: \.self) { index in
         let entry = sorted[index]

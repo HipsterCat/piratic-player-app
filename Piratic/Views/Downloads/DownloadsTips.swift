@@ -99,9 +99,10 @@ struct AutomaticDownloadsInlineTip: View {
       AutomaticDownloadsTip.isOff = false
       tip.invalidate(reason: .actionPerformed)
     }
-    // The app's accent is the label colour, which paints the action as a blank pill
-    // (white in Dark): the system accent, as Podcasts' own tip draws «Включить…».
-    .tint(.accentColor)
+    // The app's tint is the label colour, which paints the action as a blank pill
+    // (white in Dark; `.accentColor` resolves to it too, simulator 2026-12-13): system
+    // blue, as Podcasts' own tip draws «Включить…» in its accent.
+    .tint(.blue)
     // The setting decides, before Downloads has counted anything.
     .onAppear { AutomaticDownloadsTip.isOff = !AutoContinueDownloads.isOn }
   }
@@ -123,16 +124,25 @@ struct DownloadsTipsBar: View {
         confirmsCleanup = true
       }
     }
-    // The system accent for both tips' actions (see `AutomaticDownloadsInlineTip`).
-    .tint(.accentColor)
+    // System blue for both tips' actions (see `AutomaticDownloadsInlineTip`).
+    .tint(.blue)
     .padding(.horizontal, horizontalInset)
     .padding(.vertical, 4)
-    .confirmationDialog("Downloads_CleanupConfirmTitle".localized,
-                        isPresented: $confirmsCleanup, titleVisibility: .visible) {
+    .downloadsCleanupConfirmation(isPresented: $confirmsCleanup) {
+      cleanup.invalidate(reason: .actionPerformed)
+    }
+  }
+}
+
+extension View {
+  /// «Удалить просмотренные загрузки?» with what goes now; on yes, Remove Watched is on.
+  func downloadsCleanupConfirmation(isPresented: Binding<Bool>, onConfirm: @escaping () -> Void) -> some View {
+    confirmationDialog("Downloads_CleanupConfirmTitle".localized,
+                       isPresented: isPresented, titleVisibility: .visible) {
       Button("Downloads_CleanupConfirm".localized, role: .destructive) {
         DownloadsCleanup.isOn = true
         RemoveWatchedDownloadsTip.isOff = false
-        cleanup.invalidate(reason: .actionPerformed)
+        onConfirm()
       }
       Button("Cancel".localized, role: .cancel) {}
     } message: {
@@ -142,3 +152,34 @@ struct DownloadsTipsBar: View {
     }
   }
 }
+
+#if os(macOS)
+/// The Mac's tips: a popover from the page's «⋯», one at a time, as Mac apps point at a
+/// toolbar control — not a panel across the whole page above the grid, which macOS 27
+/// draws with a window-wide button (Sasha, 2026-12-13: «гигантский тип»).
+struct DownloadsToolbarTips: ViewModifier {
+  @State private var tips = TipGroup(.ordered) {
+    AutomaticDownloadsTip()
+    RemoveWatchedDownloadsTip()
+  }
+  @State private var confirmsCleanup = false
+
+  func body(content: Content) -> some View {
+    content
+      .popoverTip(tips.currentTip, arrowEdge: .top) { action in
+        guard action.id == "enable" else { return }
+        if tips.currentTip is AutomaticDownloadsTip {
+          AutoContinueDownloads.isOn = true
+          AutomaticDownloadsTip.isOff = false
+          tips.currentTip?.invalidate(reason: .actionPerformed)
+        } else {
+          confirmsCleanup = true
+        }
+      }
+      .downloadsCleanupConfirmation(isPresented: $confirmsCleanup) {
+        RemoveWatchedDownloadsTip().invalidate(reason: .actionPerformed)
+      }
+      .onAppear { AutomaticDownloadsTip.isOff = !AutoContinueDownloads.isOn }
+  }
+}
+#endif
