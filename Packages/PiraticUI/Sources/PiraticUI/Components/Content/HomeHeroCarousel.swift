@@ -744,6 +744,11 @@ public struct HomeHeroCarousel: View {
       }
       .padding(.leading, Metrics.arrowEdgeInset + (pageMargins?.coveredLeading ?? 0))
       .padding(.trailing, Metrics.arrowEdgeInset + (pageMargins?.coveredTrailing ?? 0))
+#if os(macOS)
+      // Centred on the picture that is seen, toolbar strip included, not on the frame
+      // under the toolbar: they sat `topBleed / 2` low (Sasha, 2026-12-13).
+      .offset(y: -topBleed / 2)
+#endif
     }
   }
 #endif
