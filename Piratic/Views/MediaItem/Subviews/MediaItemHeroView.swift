@@ -844,6 +844,9 @@ struct MediaItemHeroView: View {
   @State private var captionArtLuminance: Double?
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
+#if DEBUG
+  @MainActor private static var debugOpenedVersionPicker = false
+#endif
   /// Bumped by a tap on the logo or the lines under it: the synopsis opens its Info, as
   /// «ЕЩЁ» does (Sasha, 2026-12-06: «по клику на лого и … страной и жанрами»).
   @State private var infoOpenRequest = 0
@@ -994,8 +997,14 @@ struct MediaItemHeroView: View {
       // `-PIRATICOpenItem <id> -PIRATICOpenVersionPicker YES`: the sheet opens by itself
       // once another source turns up, for screenshots without a click.
       .onChange(of: versionSources.map(\.id), initial: true) { _, ids in
-        guard !ids.isEmpty, UserDefaults.standard.bool(forKey: "PIRATICOpenVersionPicker") else { return }
-        showsVersionPicker = true
+        guard !ids.isEmpty, !Self.debugOpenedVersionPicker,
+              UserDefaults.standard.bool(forKey: "PIRATICOpenVersionPicker") else { return }
+        Self.debugOpenedVersionPicker = true
+        // After the page has settled: a sheet asked for while it is being built is dropped.
+        Task { @MainActor in
+          try? await Task.sleep(for: .milliseconds(800))
+          showsVersionPicker = true
+        }
       }
 #endif
 #if os(tvOS)
