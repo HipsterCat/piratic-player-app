@@ -732,6 +732,12 @@ class MediaItemModel: ObservableObject {
     if PerfCounters.isOn {
       objectWillChange.sink { _ in PerfCounters.bump("model.change") }.store(in: &libraryCancellables)
     }
+    // `kinopubIsDown` is read from the monitor, which SwiftUI does not watch: a new answer
+    // redraws the page, so shelf skeletons leave the moment an outage is reported.
+    NotificationCenter.default.publisher(for: KinopubStatusMonitor.didChangeNotification)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in self?.objectWillChange.send() }
+      .store(in: &libraryCancellables)
     let pageItemID = mediaItemId
     libraryState.changes
       .filter { $0 == nil || $0 == pageItemID }

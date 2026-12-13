@@ -692,19 +692,13 @@ public actor MetadataService {
             try? await source.segments(for: identity, season: season,
                                        episode: episode, durationMs: durationMs)
           }
-          return await withTaskGroup(of: SkipSegments??.self) { race in
-            race.addTask { .some(await asked.value) }
-            race.addTask {
-              try? await Task.sleep(for: .seconds(deadline))
-              return .none
-            }
-            let first = await race.next() ?? nil
-            race.cancelAll()
-            if first == nil {
-              Logger.metadata.info("skip times: \(source.id.rawValue) gave no answer in \(deadline) s")
-            }
-            return (source.id, first ?? nil)
+          // `withDeadline` resumes at the deadline without awaiting the request, so one
+          // hung source never holds the others' answers.
+          let first: SkipSegments?? = await withDeadline(seconds: deadline) { .some(await asked.value) }
+          if first == nil {
+            Logger.metadata.info("skip times: \(source.id.rawValue) gave no answer in \(deadline) s")
           }
+          return (source.id, first ?? nil)
         }
       }
       var found: [MetadataSourceID: SkipSegments] = [:]
