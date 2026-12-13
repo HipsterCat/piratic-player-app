@@ -20181,6 +20181,23 @@
         }
       }
     },
+    "NewEpisodes_Open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть в %@"
+          }
+        }
+      }
+    },
     "NewEpisodes_Season" : {
       "extractionState" : "manual",
       "localizations" : {

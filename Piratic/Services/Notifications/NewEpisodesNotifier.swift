@@ -49,6 +49,7 @@ final class NewEpisodesNotifier {
   nonisolated static let category = "piratic.newEpisode"
   nonisolated static let watchAction = "piratic.newEpisode.watch"
   nonisolated static let downloadAction = "piratic.newEpisode.download"
+  nonisolated static let openAction = "piratic.newEpisode.open"
 
   private static let totalsKey = "notifications.newEpisodes.totals"
 
@@ -168,30 +169,69 @@ final class NewEpisodesNotifier {
     let seasonBefore = all.prefix(start).map(\.season).max() ?? 0
     let opens = first.season > seasonBefore && seasonBefore > 0
 
-    // «Раскопки: 7 новых серий» and nothing listed (Sasha, 2026-12-01). One episode
-    // names itself under the title; a new season says so.
+    // As Podcasts tells about a new episode (Sasha, 2026-12-13): the series is the title,
+    // the episode its line — or how many came out, or that a season did — and the
+    // series' poster sits beside it, the way a podcast's artwork does.
+    let language = MediaLanguage.current
+    let schedule = await Self.schedule(of: details, seasons: Set(announced.map(\.season)))
     let content = UNMutableNotificationContent()
+    content.title = details.localizedTitle
     let count = NewEpisodesCountText(announced.count)?.formatted() ?? ""
-    content.title = "\(details.localizedTitle): \(count)"
+    let countLine = count.prefix(1).uppercased() + count.dropFirst()
     if opens {
-      content.body = "NewEpisodes_Season".localized
+      content.body = announced.count == 1
+        ? "NewEpisodes_Season".localized
+        : "\("NewEpisodes_Season".localized) · \(count)"
     } else if announced.count == 1 {
-      let name = await Self.episodeName(first.episode, season: first.season, of: details)
+      let name = Self.episodeName(first.episode, season: first.season, schedule: schedule)
       content.body = EpisodeText(season: first.season, number: first.episode.number,
                                  name: name, seasonCount: seasons.count).formatted(.long)
+    } else {
+      content.body = countLine
     }
     content.sound = .default
     content.threadIdentifier = "series-\(details.id)"
     content.categoryIdentifier = Self.category
-    content.userInfo = [
+    var info: [AnyHashable: Any] = [
       "mediaId": details.id, "before": start,
       "season": first.season, "episode": first.episode.number,
       "episodes": announced.map { [$0.season, $0.episode.number] },
     ]
-    // The series' own wide cover in the cover language (ru cover → en cover → textless
-    // backdrop → kino.pub wide, the worker's chain), never an episode still.
-    if let cover = Self.seriesCoverURL(details),
-       let attachment = await Self.attachment(from: cover, id: "\(details.id)-\(announced.count)") {
+
+    // What the expanded notification lays out (PiraticNotificationContent).
+    let now = Date()
+    let rows = announced.prefix(NewEpisodeCard.listLimit).map { entry in
+      let listed = schedule.first { $0.seasonNumber == entry.season && $0.episodeNumber == entry.episode.number }
+      // A day still ahead is TMDB's broadcast slot, not when kino.pub has it.
+      let aired = listed?.airDate.flatMap { $0 > now ? nil : $0 } ?? now
+      return NewEpisodeCard.Episode(
+        season: entry.season, episode: entry.episode.number,
+        reference: EpisodeText(season: entry.season, number: entry.episode.number,
+                               seasonCount: seasons.count).formatted(.long, language: language),
+        name: EpisodeTitle.meaningful(Self.episodeName(entry.episode, season: entry.season, schedule: schedule)),
+        overview: listed?.overview.flatMap { $0.isEmpty ? nil : $0 },
+        duration: RuntimeText(seconds: entry.episode.duration).formatted(.medium, language: language),
+        aired: aired,
+        airedText: ReleaseDayText(aired).formatted(language: language),
+        still: listed?.still ?? URL(string: entry.episode.thumbnail),
+        link: TopShelfLink.episode(details.id, season: entry.season, episode: entry.episode.number).url)
+    }
+    let hidden = announced.count - rows.count
+    let card = NewEpisodeCard(
+      mediaId: details.id,
+      header: announced.count == 1 ? "NewEpisodes_One".localized : countLine,
+      series: details.localizedTitle,
+      poster: Self.seriesPosterURL(details), episodes: Array(rows),
+      more: hidden > 0 ? String(format: "NewEpisodes_More".localized, hidden) : nil,
+      today: HistoryDayText(now).formatted(language: language),
+      yesterday: HistoryDayText(now.addingTimeInterval(-86_400)).formatted(language: language),
+      play: "NewEpisodes_Watch".localized)
+    info[NewEpisodeCard.userInfoKey] = card.data
+    content.userInfo = info
+    // The series' poster, as Podcasts shows a show's artwork: the thumbnail on the right
+    // of the banner, and the picture in the expanded card's corner.
+    if let poster = card.poster,
+       let attachment = await Self.attachment(from: poster, id: "\(details.id)-\(announced.count)") {
       content.attachments = [attachment]
     }
     center.removeDeliveredNotifications(withIdentifiers: [identifier])
@@ -208,20 +248,29 @@ final class NewEpisodesNotifier {
   /// The episode's name in the app's language. A fresh episode often comes from kino.pub
   /// with only its English name («How to Tell If You Are a Demigod», Sasha 2026-12-01);
   /// in Russian, TMDB's Russian name takes its place when TMDB has one.
-  private static func episodeName(_ episode: Episode, season: Int, of title: MediaItem) async -> String? {
+  private static func episodeName(_ episode: Episode, season: Int, schedule: [EpisodeSchedule]) -> String? {
     let supplied = episode.displayName
     guard MediaLanguage.current == .ru, !(supplied?.containsCyrillic ?? false) else { return supplied }
-    let schedule = await AppContext.shared.metadataService
-      .schedule(for: MediaIdentity(mediaItem: title), season: season, language: "ru")
     let russian = EpisodeTitle.meaningful(
       schedule.first(where: { $0.seasonNumber == season && $0.episodeNumber == episode.number })?.name)
     return russian?.containsCyrillic == true ? russian : supplied
   }
 
-  /// The title's wide cover as every wide title card asks for it.
-  private static func seriesCoverURL(_ item: MediaItem) -> URL? {
-    let card = MediaCard(item).withLandscapeImage(MediaCard.titleWideArtwork(posters: item.posters))
-    return URL(string: card.landscapeArtworkURL ?? card.posterURL)
+  /// TMDB's episodes of the seasons a notification names, in the app's language: the
+  /// names, synopses, air days and stills the expanded notification shows.
+  private static func schedule(of title: MediaItem, seasons: Set<Int>) async -> [EpisodeSchedule] {
+    let language = MediaLanguage.current == .ru ? "ru" : "en"
+    var all: [EpisodeSchedule] = []
+    for season in seasons.sorted() {
+      all += await AppContext.shared.metadataService
+        .schedule(for: MediaIdentity(mediaItem: title), season: season, language: language)
+    }
+    return all
+  }
+
+  /// The title's poster as every poster card asks for it.
+  private static func seriesPosterURL(_ item: MediaItem) -> URL? {
+    URL(string: MediaCard(item).posterURL)
   }
 
 #if canImport(UserNotifications) && !os(tvOS)
@@ -247,18 +296,27 @@ final class NewEpisodesNotifier {
     }
   }
 
-  /// Watch / Download on a new-episode notification.
+  /// Watch / Open / Download on a new-episode notification, with their symbols, as
+  /// Podcasts offers Play and Open in Podcasts.
   static func registerCategory() {
     // Only Sendable values cross into the completion handler, which runs off the main
     // actor; the category itself is built there.
     let identifier = category
+    let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Piratic"
     let watch = (id: watchAction, title: "NewEpisodes_Watch".localized)
+    let open = (id: openAction, title: String(format: "NewEpisodes_Open".localized, appName))
     let download = FeatureFlags.downloadsEnabled
       ? (id: downloadAction, title: "NewEpisodes_Download".localized) : nil
     UNUserNotificationCenter.current().getNotificationCategories { existing in
-      var actions = [UNNotificationAction(identifier: watch.id, title: watch.title, options: [.foreground])]
+      var actions = [
+        UNNotificationAction(identifier: watch.id, title: watch.title, options: [.foreground],
+                             icon: UNNotificationActionIcon(systemImageName: "play")),
+        UNNotificationAction(identifier: open.id, title: open.title, options: [.foreground],
+                             icon: UNNotificationActionIcon(systemImageName: "arrow.up.forward.app")),
+      ]
       if let download {
-        actions.append(UNNotificationAction(identifier: download.id, title: download.title, options: []))
+        actions.append(UNNotificationAction(identifier: download.id, title: download.title, options: [],
+                                            icon: UNNotificationActionIcon(systemImageName: "arrow.down.circle")))
       }
       var all = existing.filter { $0.identifier != identifier }
       all.insert(UNNotificationCategory(identifier: identifier, actions: actions,
@@ -350,7 +408,8 @@ final class NewEpisodesNotifier {
 @Observable
 final class NotificationRoute {
   static let shared = NotificationRoute()
-  var pendingTitleID: Int?
+  /// A title's page, or one episode in the player over it (Watch).
+  var pending: TopShelfLink?
 }
 
 #if canImport(UserNotifications) && !os(tvOS)
@@ -399,8 +458,11 @@ final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate,
 #else
           await NewEpisodesNotifier.shared.downloadEpisodes(mediaId: mediaId, episodes)
 #endif
+        } else if action == NewEpisodesNotifier.watchAction, let first = episodes.first {
+          // Watch plays the first episode it announced, as Podcasts' Play does.
+          NotificationRoute.shared.pending = .episode(mediaId, season: first.season, episode: first.episode)
         } else if action != UNNotificationDismissActionIdentifier {
-          NotificationRoute.shared.pendingTitleID = mediaId
+          NotificationRoute.shared.pending = .title(mediaId)
         }
       } else {
         NotificationCenter.default.post(name: .openDownloads, object: nil)

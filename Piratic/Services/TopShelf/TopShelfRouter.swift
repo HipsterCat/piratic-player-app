@@ -16,10 +16,30 @@ enum TopShelfRouter {
   static func open(_ link: TopShelfLink, navigation: NavigationState, context: AppContext = .shared) {
     let itemID: Int
     switch link {
-    case .title(let id), .play(let id): itemID = id
+    case .title(let id), .play(let id), .episode(let id, _, _): itemID = id
     }
     navigation.selectBrowseTab(.home)
     navigation.mainRoutes = [.detailsById(itemID)]
+
+    // One named episode (a new-episode notification's Play): the player over its page.
+    if case .episode(_, let season, let episode) = link {
+      Task {
+        do {
+          var item = try await context.contentService.fetchDetails(for: "\(itemID)").item
+          item.stampSeasons()
+          context.localProgressStore.cacheItem(item)
+          guard let found = item.seasons?.first(where: { $0.number == season }),
+                let picked = found.episodes.first(where: { $0.number == episode }),
+                navigation.mainRoutes == [.detailsById(itemID)] else { return }
+          let stamped = picked.stamped(season: found.number, mediaId: item.id,
+                                       seriesTitle: picked.seriesTitle)
+          navigation.mainRoutes.append(.player(stamped, token: UUID()))
+        } catch {
+          Logger.app.error("Link: could not load \(itemID) S\(season)E\(episode) for playback: \(error)")
+        }
+      }
+      return
+    }
 
     // Play resumes what Continue Watching offers. A title that is not there (a catalog
     // poster, or a card that left the row since the shelf was written) has nothing to
