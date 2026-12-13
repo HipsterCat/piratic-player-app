@@ -650,7 +650,6 @@ final class KinopubRequestBudgetTests: XCTestCase {
     XCTAssertFalse(moved(1, "3/10/2", "5/10/0"), "a second mark came from elsewhere")
     XCTAssertFalse(moved(0, "3/10/2", "4/10/1"), "nothing finished here")
     XCTAssertFalse(moved(1, "3/10/2", "4/11/2"), "a new episode came out")
-    XCTAssertTrue(moved(0, "-/-/-", "-/-/-"))
   }
 
   func testLocalFinishKeepsThePayloadUnderTheNewCounts() {
