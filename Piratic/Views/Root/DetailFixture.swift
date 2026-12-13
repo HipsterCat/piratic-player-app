@@ -661,9 +661,11 @@ struct DetailFixtureRoot: View {
       path = [.details(start.makeItem())]
     }
 #if os(iOS)
-    .task {
-      guard UserDefaults.standard.bool(forKey: "PIRATICPiPRestoreProbe") else { return }
-      await PiPRestoreProbe.run(play: { path.append($0) }, sheet: { probeSheet = $0 })
+    .onAppear {
+      // Its own task: the stack's `.task` is cancelled once the player covers it.
+      guard UserDefaults.standard.bool(forKey: "PIRATICPiPRestoreProbe"), !PiPRestoreProbe.started else { return }
+      PiPRestoreProbe.started = true
+      Task { await PiPRestoreProbe.run(play: { path.append($0) }, sheet: { probeSheet = $0 }) }
     }
     .sheet(isPresented: $probeSheet) {
       NavigationStack { Text(verbatim: "Probe sheet").navigationTitle(Text(verbatim: "Аккаунт")) }
@@ -683,6 +685,8 @@ struct DetailFixtureRoot: View {
 /// `simctl io screenshot` show whether the player comes back with no black gap.
 @MainActor
 enum PiPRestoreProbe {
+  static var started = false
+
   static func run(play: (Route) -> Void, sheet: (Bool) -> Void) async {
     guard let fixture = DetailFixture.launched else { return }
     try? await Task.sleep(for: .seconds(2))
