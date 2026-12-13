@@ -275,6 +275,9 @@ class MediaItemModel: ObservableObject {
   @Published private(set) var lampacFacts: [String: LampacSourceFacts] = [:]
   /// Lampac is still checking which of its sources have the title.
   @Published private(set) var lampacSearching = false
+  /// «Выберите версию» was opened on this page: sources arriving later are asked too.
+  private var lampacPickerOpen = false
+  private var lampacProbeEpisode: (season: Int, episode: Int)?
 
   /// The title page's YouTube videos: `TrailerRef.forTitlePage`'s languages and order,
   /// without the removed ones (`YouTubeThumbnailProbe`). Empty until they are checked, so
@@ -1401,6 +1404,7 @@ class MediaItemModel: ObservableObject {
     lampacBalancers = []
     lampacOffers = [:]
     lampacFacts = [:]
+    lampacPickerOpen = false
     guard let server = LampacAccount.storedServer, let identity, identity.year > 0 else { return }
     let key = identity.filmixKey
     let tmdbID = identity.linkedTMDB.flatMap { $0.split(separator: "/").last.flatMap { Int($0) } }
@@ -1410,11 +1414,15 @@ class MediaItemModel: ObservableObject {
                             originalLanguage: identity.isAnime ? "ja" : nil)
     lampacSearching = true
     Task { @MainActor [weak self] in
-      let found = try? await LampacClient.balancers(for: query, server: server)
+      // Sources come in as Lampac's check finds them, each with its checked quality.
+      try? await LampacClient.liveBalancers(for: query, server: server) { [weak self] found in
+        guard let self, self.identity?.filmixKey == key else { return }
+        self.lampacBalancers = Self.lampacOrdered(found.filter { !Self.lampacSkipped.contains($0.id) })
+        if self.lampacPickerOpen { self.probeLampac(season: self.lampacProbeEpisode?.season,
+                                                    episode: self.lampacProbeEpisode?.episode) }
+      }
       guard let self, self.identity?.filmixKey == key else { return }
       self.lampacSearching = false
-      guard let found else { return }
-      self.lampacBalancers = Self.lampacOrdered(found.filter { !Self.lampacSkipped.contains($0.id) })
       await self.checkLampacOffers(server: server, key: key)
     }
   }
@@ -1451,6 +1459,8 @@ class MediaItemModel: ObservableObject {
   /// own check says only that a source found the title and its quality; the rest is on the
   /// source's pages, as Lampa shows them once a source is open. Asked once per page visit.
   func probeLampac(season: Int?, episode: Int?) {
+    lampacPickerOpen = true
+    lampacProbeEpisode = episode.map { (season ?? 0, $0) }
     guard let server = LampacAccount.storedServer else { return }
     let id = mediaItem.id
     let year = identity?.year ?? 0

@@ -225,6 +225,49 @@ public enum LampacClient {
     return parseBalancers(try JSONSerialization.jsonObject(with: data), server: server, query: query.queryItems)
   }
 
+  /// Which sources have the title, as Lampac's check finds them (`life=true`): `/lite/events`
+  /// answers `{life, memkey}` at once, then `/lifeevents?memkey=&seen=` (long poll, ≤1.5 s)
+  /// grows `online` until `ready`. Only this way the names carry the checked quality
+  /// («Phantom ~ 2160p»; OnlineApi.cs `checkSearch`: `if (work && life)`). `update` gets the
+  /// whole list each time it grows. A server answering the list at once is taken as is.
+  public static func liveBalancers(for query: LampacQuery, server: LampacServer, budget: TimeInterval = 30,
+                                   session: URLSession = .shared,
+                                   update: @MainActor @Sendable ([LampacBalancer]) -> Void) async throws {
+    guard var parts = URLComponents(url: server.baseURL.appendingPathComponent("lite/events"),
+                                    resolvingAgainstBaseURL: false) else { return }
+    var items = query.queryItems + [URLQueryItem(name: "life", value: "true")]
+    if let uid = server.uid { items.append(.init(name: "uid", value: uid)) }
+    parts.queryItems = items
+    guard let url = parts.url else { return }
+    let first = try JSONSerialization.jsonObject(with: try await get(url, session: session, timeout: 30))
+    guard let head = first as? [String: Any], let memkey = head["memkey"] as? String else {
+      await update(parseBalancers(first, server: server, query: query.queryItems))
+      return
+    }
+    let deadline = Date().addingTimeInterval(budget)
+    var seen = 0
+    var last: [LampacBalancer] = []
+    while Date() < deadline, !Task.isCancelled {
+      guard var poll = URLComponents(url: server.baseURL.appendingPathComponent("lifeevents"),
+                                     resolvingAgainstBaseURL: false) else { return }
+      var pollItems = [URLQueryItem(name: "memkey", value: memkey), URLQueryItem(name: "seen", value: String(seen))]
+      if let uid = server.uid { pollItems.append(.init(name: "uid", value: uid)) }
+      poll.queryItems = pollItems
+      guard let pollURL = poll.url,
+            let answer = try? JSONSerialization.jsonObject(with: try await get(pollURL, session: session)) as? [String: Any]
+      else { try? await Task.sleep(for: .milliseconds(500)); continue }
+      let online = answer["online"] as? [[String: Any]] ?? []
+      seen = online.count
+      let found = parseBalancers(online, server: server, query: query.queryItems)
+      if found != last {
+        last = found
+        await update(found)
+      }
+      if (answer["ready"] as? Bool) == true { return }
+      if online.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
+    }
+  }
+
   /// A source's page (a balancer's `url`, a voice, a season).
   public static func page(_ url: URL, server: LampacServer, session: URLSession = .shared) async throws -> LampacPage {
     let data = try await get(server.page(url), session: session)
