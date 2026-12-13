@@ -157,13 +157,18 @@ struct AppContext: AppContextProtocol {
       maxResolutionProvider: { StreamQuality.current.maxHeight }
     )
     hlsDownloadManager.onDownloadFinished = { meta in
+      DownloadFailureNotices.clear(meta)
       if !seasonDownloadManager.handleFinished(meta: meta) {
         downloadNotificationManager.notifyFinished(title: meta.notificationTitle, identifier: "\(meta.id)")
       }
     }
     hlsDownloadManager.onDownloadFailed = { meta in
       AutoContinueDownloads.failed(meta)
-      downloadNotificationManager.notifyFailed(title: meta.notificationTitle, identifier: "\(meta.id)")
+      seasonDownloadManager.handleFailed(meta: meta)
+      // Once per download, not at every attempt (`DownloadFailureNotices`).
+      if DownloadFailureNotices.shouldNotify(meta) {
+        downloadNotificationManager.notifyFailed(title: meta.notificationTitle, identifier: "\(meta.id)")
+      }
     }
     // Deferred a tick: reattaching to a background AVAssetDownloadURLSession is an XPC round
     // trip to nsurlsessiond (~20-25ms measured, main-thread-only work since AVAssetDownloadURLSession
@@ -180,13 +185,18 @@ struct AppContext: AppContextProtocol {
       filesToReattach.reattachBackgroundTasks()
     }
     downloadManager.onDownloadFinished = { _, meta in
+      DownloadFailureNotices.clear(meta)
       if !seasonDownloadManager.handleFinished(meta: meta) {
         downloadNotificationManager.notifyFinished(title: meta.notificationTitle, identifier: "\(meta.id)")
       }
     }
     downloadManager.onDownloadFailed = { _, meta, _ in
       AutoContinueDownloads.failed(meta)
-      downloadNotificationManager.notifyFailed(title: meta.notificationTitle, identifier: "\(meta.id)")
+      seasonDownloadManager.handleFailed(meta: meta)
+      // Once per download, not at every attempt (`DownloadFailureNotices`).
+      if DownloadFailureNotices.shouldNotify(meta) {
+        downloadNotificationManager.notifyFailed(title: meta.notificationTitle, identifier: "\(meta.id)")
+      }
     }
 
     let apiClient = makeApiClient(with: configuration.baseURL, accessTokenService: accessTokenService)

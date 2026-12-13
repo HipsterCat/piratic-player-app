@@ -108,6 +108,39 @@ extension NSSharingServicePicker {
   }
 }
 
+/// Seeks for the film keys (`MacPlayerWindowChrome.handleKey`).
+@MainActor
+enum MacPlayerKeys {
+  /// YouTube's J/L step.
+  static let skipInterval: Double = 10
+  /// YouTube's ← → step.
+  static let arrowInterval: Double = 5
+  /// The top row's digits (not the keypad's), key code → digit.
+  static let digitKeyCodes: [UInt16: Int] = [29: 0, 18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
+
+  static func skip(_ player: AVPlayer, by seconds: Double) {
+    guard let item = player.currentItem else { return }
+    let now = item.currentTime().seconds
+    guard now.isFinite else { return }
+    var target = max(now + seconds, 0)
+    let duration = item.duration.seconds
+    if duration.isFinite, duration > 0 { target = min(target, max(duration - 1, 0)) }
+    seek(player, to: target)
+  }
+
+  /// YouTube's digits: 0 the start, 5 the middle, 9 nine tenths in.
+  static func jump(_ player: AVPlayer, toFraction fraction: Double) {
+    guard let duration = player.currentItem?.duration.seconds, duration.isFinite, duration > 0 else { return }
+    seek(player, to: duration * fraction)
+  }
+
+  private static func seek(_ player: AVPlayer, to seconds: Double) {
+    let tolerance = CMTime(seconds: 0.5, preferredTimescale: 600)
+    player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
+                toleranceBefore: tolerance, toleranceAfter: tolerance)
+  }
+}
+
 @MainActor
 final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
 
@@ -129,6 +162,7 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
   private var appearanceObservation: NSKeyValueObservation?
   private var behaviorObservation: NSKeyValueObservation?
   private weak var titlebarBacking: NSVisualEffectView?
+  private var keyMonitor: Any?
   /// A channel: no strip behind the traffic lights, which float over the picture as in
   /// the system player (Sasha, 2026-12-02). A film keeps the frosted strip with its name.
   var bareTitlebar = false {
@@ -160,6 +194,17 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
       playerView.addGestureRecognizer(recognizer)
       doubleClick = recognizer
     }
+    if keyMonitor == nil {
+      keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        let windowNumber = event.windowNumber
+        let handled = MainActor.assumeIsolated { () -> Bool in
+          guard let self, let window = self.window, window.windowNumber == windowNumber,
+                !(window.firstResponder is NSText) else { return false }
+          return self.handleKey(event, in: window)
+        }
+        return handled ? nil : event
+      }
+    }
     follow(manager)
     adopt(playerView.window)
   }
@@ -176,6 +221,8 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
     windowTokens = []
     if let doubleClick { playerView?.removeGestureRecognizer(doubleClick) }
     doubleClick = nil
+    if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+    keyMonitor = nil
     setTitlebar(visible: true, animated: false)
   }
 
@@ -388,6 +435,57 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
 
   /// A double-click on the picture toggles full screen, as in IINA and QuickTime. Not on
   /// AVKit's controls: a fast double-click on a button there is two presses of it.
+  // MARK: Keys
+
+  /// **The keys viewers bring from YouTube, on top of AVKit's own** (Sasha, 2026-12-13: a
+  /// viewer pressed F out of habit, and a keyboard without fn has no way to the system's
+  /// fn-F). Probed on macOS 27.3: AVKit answers Space, ↑ ↓ volume, ⌥← ⌥→ start and end,
+  /// ← → a frame (pausing first), J/L as QuickTime's shuttle (backwards, 2×); it leaves F,
+  /// M, digits and «,» «.» unused. Here: F full screen (the window's, as the green button
+  /// and a double-click), K play/pause, J/L ∓10 s, ← → ∓5 s while playing (paused, AVKit's
+  /// frame step stays), M mute, 0–9 a tenth of the film each, «,» «.» a frame while paused.
+  /// A local monitor, so it runs before AVKit's own button takes the key. A channel under
+  /// `MacLiveControls` has its own set and is left alone; a text field keeps its typing.
+  private func handleKey(_ event: NSEvent, in window: NSWindow) -> Bool {
+    guard let manager, let player = playerView?.player, player === manager.player,
+          !(manager.watchMode == .live && FeatureFlags.macLiveControls) else { return false }
+    let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+    guard mods.isEmpty else { return false }
+    // Key codes, not characters: the same keys on a Russian layout (А, Л, О, Д, Ь, Б, Ю).
+    switch event.keyCode {
+    case 3: // F
+      window.toggleFullScreen(nil)
+    case 40: // K
+      player.timeControlStatus == .paused ? player.play() : player.pause()
+    case 38: // J
+      MacPlayerKeys.skip(player, by: -MacPlayerKeys.skipInterval)
+    case 37: // L
+      MacPlayerKeys.skip(player, by: MacPlayerKeys.skipInterval)
+    case 46: // M
+      player.isMuted.toggle()
+    case let code where (code == 123 || code == 124)
+      && player.timeControlStatus != .paused && pictureHasKeys(in: window):
+      // ← →: AVKit pauses and steps one frame even while playing (probed on macOS 27.3);
+      // YouTube's 5 s instead. Paused, the frame step stays AVKit's.
+      MacPlayerKeys.skip(player, by: event.keyCode == 123 ? -MacPlayerKeys.arrowInterval : MacPlayerKeys.arrowInterval)
+    case 43, 47: // «,» «.»: a frame, while paused (YouTube's)
+      guard player.timeControlStatus == .paused else { return false }
+      player.currentItem?.step(byCount: event.keyCode == 43 ? -1 : 1)
+    case let code where MacPlayerKeys.digitKeyCodes[code] != nil:
+      MacPlayerKeys.jump(player, toFraction: Double(MacPlayerKeys.digitKeyCodes[code]!) / 10)
+    default:
+      return false
+    }
+    return true
+  }
+
+  /// The keyboard is on the picture (AVKit keeps it on a button inside its view), not on
+  /// the episode list beside it, whose rows the arrows move between.
+  private func pictureHasKeys(in window: NSWindow) -> Bool {
+    guard let playerView, let responder = window.firstResponder as? NSView else { return true }
+    return responder === playerView || responder.isDescendant(of: playerView)
+  }
+
   @objc private func doubleClicked(_ recognizer: NSClickGestureRecognizer) {
     guard recognizer.state == .ended else { return }
     window?.toggleFullScreen(nil)

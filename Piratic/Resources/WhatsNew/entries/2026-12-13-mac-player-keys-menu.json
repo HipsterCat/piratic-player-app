@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "ru": [
+    "Плеер на Mac понимает привычные клавиши YouTube: F — полный экран, K — пауза, J и L — на 10 секунд назад и вперёд, ← и → — на 5 секунд, M — звук, 0–9 — переход к доле фильма, «,» и «.» — по кадру на паузе.",
+    "В списке серий справа в плеере появилось меню по правому клику: «Смотреть», отметка серии, «Отметить все до этой серии» и весь сезон. Несколько серий выделяются через ⌘ или ⇧ и отмечаются разом."
+  ],
+  "en": [
+    "The Mac player answers YouTube's keys: F full screen, K pause, J and L 10 seconds back and forward, ← and → 5 seconds, M mute, 0–9 jump through the film, «,» and «.» a frame at a time while paused.",
+    "The player's episode list now has a right-click menu: Play, the episode's watch mark, Mark Watched Up to Here and the whole season. Pick several episodes with ⌘ or ⇧ to mark them at once."
+  ]
+}

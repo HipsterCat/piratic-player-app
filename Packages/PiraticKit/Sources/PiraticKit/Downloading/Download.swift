@@ -81,26 +81,43 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
   /// a paused download, not a failed one (it used to drop the row from the list).
   public func pause() {
     guard state != .paused else { return }
+    resumesAfterPause = false
     state = .paused
     speed = 0
     smoothedRemaining = nil
     let pausing = task
     task = nil
+    if pausing != nil { awaitingPauseData = true }
     // The session calls back on its delegate queue.
     pausing?.cancel(byProducingResumeData: { @Sendable [weak self] data in
       DispatchQueue.main.async {
         guard let self else { return }
+        self.awaitingPauseData = false
         if let data { self.resumeData = data }
         Logger.kit.debug("[DOWNLOAD] Download for url: \(self.url.absoluteString) is paused (resume data: \(data != nil))")
+        // Continue was pressed before the session handed the resume data over: it
+        // continues now, from where it stopped, not from the start.
+        if self.resumesAfterPause {
+          self.resumesAfterPause = false
+          self.state = .paused
+          self.resume()
+          return
+        }
         self.onStateChange?(self)
       }
     })
     onStateChange?(self)
   }
 
+  /// A pause's resume data is still on its way from the session.
+  private var awaitingPauseData = false
+  /// Continue was pressed while it was: resume once it arrives.
+  private var resumesAfterPause = false
+
   /// Stops the download for good: no resume data, nothing persisted afterwards.
   public func cancel() {
     onStateChange = nil
+    resumesAfterPause = false
     task?.cancel()
     task = nil
     resumeData = nil
@@ -110,6 +127,22 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
   /// Resumes the download. If the download is already in progress, this method has no effect.
   public func resume() {
     if task != nil, state == .inProgress { return }
+    // Pause then Continue in quick succession: without waiting for the resume data the
+    // transfer started over from 0 (Sasha 2026-12-13: «паузу ставил потом плей — не
+    // срабатывал»).
+    if awaitingPauseData {
+      resumesAfterPause = true
+      state = .inProgress
+      // The session may never answer (the task had already ended): not held for good.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+        guard let self, self.resumesAfterPause else { return }
+        self.awaitingPauseData = false
+        self.resumesAfterPause = false
+        self.state = .paused
+        self.resume()
+      }
+      return
+    }
     if let resumeData = self.resumeData {
       task = manager.session.downloadTask(withResumeData: resumeData)
       self.resumeData = nil
@@ -142,10 +175,11 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
   }
 
   /// A gateway error ended the transfer and the manager starts it over shortly: no task,
-  /// no resume data (that request spent it), still running as far as the viewer can tell.
-  internal func awaitingRetry() {
+  /// no resume data (that request spent it) unless the session left some to continue
+  /// from, still running as far as the viewer can tell.
+  internal func awaitingRetry(resumeData: Data? = nil) {
     task = nil
-    resumeData = nil
+    self.resumeData = resumeData
     speed = 0
     smoothedRemaining = nil
     onStateChange?(self)

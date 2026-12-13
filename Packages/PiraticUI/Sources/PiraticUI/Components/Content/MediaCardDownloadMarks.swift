@@ -27,6 +27,10 @@ public final class MediaCardDownloadMarks {
   /// `"<title>"` for any file of a title, `"<title>|<season>|<episode>"` for one episode.
   private(set) var downloaded: Set<String> = []
   private(set) var downloading: Set<String> = []
+  /// How many episodes of each title are on the device, by title id. A poster whose
+  /// series has more episodes to watch than that is not «all downloaded» (Sasha
+  /// 2026-12-13: «12 12 12» read «3 серии» under a full glyph with two downloaded).
+  private(set) var downloadedEpisodes: [Int: Int] = [:]
 
   public init() {}
 
@@ -49,6 +53,17 @@ public final class MediaCardDownloadMarks {
     let going = Self.keys(for: downloading)
     if done != self.downloaded { self.downloaded = done }
     if going != self.downloading { self.downloading = going }
+    var counts: [Int: Int] = [:]
+    for entry in Set(downloaded) where entry.season != nil { counts[entry.itemID, default: 0] += 1 }
+    if counts != downloadedEpisodes { downloadedEpisodes = counts }
+  }
+
+  /// How much of what a poster promises is on the device: episodes downloaded out of
+  /// `unwatched` (the count the card shows), below 1 only when some are missing. Nil for
+  /// a film, a series without a count, or nothing downloaded.
+  public func downloadedShare(itemID: Int, unwatched: Int?) -> Double? {
+    guard let unwatched, unwatched > 0, let count = downloadedEpisodes[itemID], count > 0 else { return nil }
+    return min(1, Double(count) / Double(unwatched))
   }
 
   /// A poster asks for its title (`season` nil); an episode card for its episode.
@@ -113,22 +128,42 @@ public final class MediaCardDownloadMarks {
 public struct MediaCardDownloadGlyph: View {
   let mark: MediaCardDownloadMarks.Mark
   let entry: MediaCardDownloadMarks.Entry?
+  let share: Double?
 
-  /// - Parameter entry: what the card speaks for, to read a download's progress by; nil
-  ///   where only finished downloads are shown.
-  public init(_ mark: MediaCardDownloadMarks.Mark, entry: MediaCardDownloadMarks.Entry? = nil) {
+  /// - Parameters:
+  ///   - entry: what the card speaks for, to read a download's progress by; nil where
+  ///     only finished downloads are shown.
+  ///   - share: for a finished mark, the part of the poster's episodes on the device
+  ///     (`MediaCardDownloadMarks.downloadedShare`); under 1 it is drawn as a still ring
+  ///     of that size, not the full glyph.
+  public init(_ mark: MediaCardDownloadMarks.Mark, entry: MediaCardDownloadMarks.Entry? = nil,
+              share: Double? = nil) {
     self.mark = mark
     self.entry = entry
+    self.share = share
   }
 
   public var body: some View {
     switch mark {
     case .downloaded:
-      Image(systemName: "arrow.down.circle.fill")
-        .font(.body)
-        .symbolRenderingMode(.palette)
-        .foregroundStyle(.black.opacity(0.75), .white)
-        .accessibilityLabel(Text("Downloaded"))
+      if let share, share < 1 {
+        // Some of the episodes: the arrow inside tells it from a download on its way.
+        MediaCardDownloadRing(value: share)
+          .overlay {
+            Image(systemName: "arrow.down")
+              .font(.caption2.weight(.bold))
+              .imageScale(.small)
+              .foregroundStyle(.white)
+          }
+          .accessibilityLabel(Text("Downloaded"))
+          .accessibilityValue(Text(share.formatted(.percent.precision(.fractionLength(0)))))
+      } else {
+        Image(systemName: "arrow.down.circle.fill")
+          .font(.body)
+          .symbolRenderingMode(.palette)
+          .foregroundStyle(.black.opacity(0.75), .white)
+          .accessibilityLabel(Text("Downloaded"))
+      }
     case .downloading:
       if let entry {
         MediaCardDownloadProgressRing(entry: entry)
@@ -137,20 +172,29 @@ public struct MediaCardDownloadGlyph: View {
   }
 }
 
+/// A ring of `value` on the glyph's dark disc — the size of the download glyph.
+private struct MediaCardDownloadRing: View {
+  let value: Double
+  @ScaledMetric(relativeTo: .body) private var side: CGFloat = 17
+
+  var body: some View {
+    CircularProgressRing(progress: value, lineWidth: 2, color: .white, track: .white.opacity(0.3))
+      .padding(2)
+      .background(.black.opacity(0.55), in: Circle())
+      .frame(width: side, height: side)
+      .accessibilityElement()
+  }
+}
+
 /// The ring alone, so a progress tick redraws it and not the card around it.
 private struct MediaCardDownloadProgressRing: View {
   let entry: MediaCardDownloadMarks.Entry
-  @ScaledMetric(relativeTo: .body) private var side: CGFloat = 17
 
   var body: some View {
     if let value = MediaCardDownloadMarks.shared.progress(itemID: entry.itemID,
                                                           season: entry.season,
                                                           video: entry.video) {
-      CircularProgressRing(progress: value, lineWidth: 2, color: .white, track: .white.opacity(0.3))
-        .padding(2)
-        .background(.black.opacity(0.55), in: Circle())
-        .frame(width: side, height: side)
-        .accessibilityElement()
+      MediaCardDownloadRing(value: value)
         .accessibilityLabel(Text("Downloading"))
         .accessibilityValue(Text(value.formatted(.percent.precision(.fractionLength(0)))))
     }
