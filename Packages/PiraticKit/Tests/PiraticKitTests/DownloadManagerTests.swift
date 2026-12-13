@@ -322,10 +322,13 @@ final class DownloadManagerTests: XCTestCase {
     XCTAssertEqual(download.state, .paused)
   }
 
-  /// The session gave up but left resume data (network, force quit): keep it, paused.
-  func testFailureWithResumeDataPausesTheDownload() async {
+  /// The session broke the transfer but left resume data (network, the CDN's cut): the row
+  /// stays, keeps the resume data and waits to continue on its own. Once the attempts are
+  /// spent it ends paused (testABrokenTransferContinuesBeforeFailing).
+  func testFailureWithResumeDataKeepsTheDownload() async {
     let download = registerDownload()
     download.state = .inProgress
+    downloadManager.retryDelayScale = 1_000_000  // the scheduled restart never fires here
     let lost = NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost,
                        userInfo: [NSURLSessionDownloadTaskResumeData: Data([1, 2, 3])])
 
@@ -333,7 +336,7 @@ final class DownloadManagerTests: XCTestCase {
     await drainMainQueue()
 
     XCTAssertNotNil(downloadManager.activeDownloads[url])
-    XCTAssertEqual(download.state, .paused)
+    XCTAssertEqual(download.state, .inProgress)
     XCTAssertEqual(download.resumeData, Data([1, 2, 3]))
   }
 
