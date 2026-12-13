@@ -151,6 +151,8 @@ struct VersionSource: Identifiable {
   var status: VersionSourceStatus = .ready
   /// «Сезоны 1–2» / «7 серий»: what the source has of the series, when it can differ.
   var extent: String? = nil
+  /// Opens the service's own app or site, not our player.
+  var opensOutside = false
   let play: @MainActor () -> Void
 }
 
@@ -514,15 +516,17 @@ struct VersionPickerSheet: View {
   /// A row's status as shown: «checking» until it has been on screen a moment, so an answer
   /// that came at once still reads as found, not as a jump.
   private func shownStatus(_ source: VersionSource) -> VersionSourceStatus {
-    settledSourceIDs.contains(source.id) ? source.status : .checking
+    source.opensOutside || settledSourceIDs.contains(source.id) ? source.status : .checking
   }
 
   /// Rows on screen: found first, best quality first among them (Sasha 2026-12-14: «хочу
   /// их сортировать по качеству»), then more voices; then the ones still searching, then
   /// the ones without it. A row moves as soon as its answer shows.
   private var orderedSources: [VersionSource] {
-    func rank(_ status: VersionSourceStatus) -> Int {
-      switch status { case .ready: 0; case .checking: 1; case .missing: 2 }
+    func rank(_ source: VersionSource) -> Int {
+      // Services that open elsewhere go after every source that plays here.
+      if source.opensOutside { return 3 }
+      switch shownStatus(source) { case .ready: return 0; case .checking: return 1; case .missing: return 2 }
     }
     func quality(_ source: VersionSource) -> Int {
       guard shownStatus(source) == .ready else { return 0 }
@@ -535,8 +539,8 @@ struct VersionPickerSheet: View {
     let byID = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let sorted = shownSourceIDs.compactMap { byID[$0] }.enumerated()
       .sorted { lhs, rhs in
-        let left = (rank(shownStatus(lhs.element)), -quality(lhs.element), -voices(lhs.element), lhs.offset)
-        let right = (rank(shownStatus(rhs.element)), -quality(rhs.element), -voices(rhs.element), rhs.offset)
+        let left = (rank(lhs.element), -quality(lhs.element), -voices(lhs.element), lhs.offset)
+        let right = (rank(rhs.element), -quality(rhs.element), -voices(rhs.element), rhs.offset)
         return left < right
       }
       .map(\.element)
@@ -588,14 +592,14 @@ struct VersionPickerSheet: View {
         ForEach(ordered) { source in
           let status = shownStatus(source)
           Button {
-            if let titleID { VersionSourceMemory.record(source.id, for: titleID) }
+            if let titleID, !source.opensOutside { VersionSourceMemory.record(source.id, for: titleID) }
             dismiss()
             source.play()
           } label: {
             SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name),
                                                           size: SourceListRow.markSize)),
                           name: source.name, extent: source.extent, facts: source.facts,
-                          detail: source.detail, status: status)
+                          detail: source.detail, status: status, opensOutside: source.opensOutside)
           }
           .buttonStyle(.plain)
           .disabled(status == .missing)
@@ -669,7 +673,8 @@ struct VersionPickerSheet: View {
     if let titleID {
       switch entry {
       case .variant, .kinoPub: VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID)
-      case .source(let source): VersionSourceMemory.record(source.id, for: titleID)
+      case .source(let source):
+        if !source.opensOutside { VersionSourceMemory.record(source.id, for: titleID) }
       }
     }
     switch entry {
@@ -701,6 +706,7 @@ private struct SourceListRow: View {
   let detail: String?
   let status: VersionSourceStatus
   var isDownloaded = false
+  var opensOutside = false
   @State private var isHovered = false
 
   var body: some View {
@@ -745,6 +751,11 @@ private struct SourceListRow: View {
         .foregroundStyle(.secondary)
       }
       Spacer(minLength: 8)
+      if opensOutside {
+        Image(systemName: "arrow.up.right")
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(.secondary)
+      }
     }
     .opacity(status == .missing ? 0.55 : 1)
     .padding(.vertical, 8)

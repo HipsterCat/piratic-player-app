@@ -3527,7 +3527,8 @@ struct MediaItemHeroView: View {
   }
 
   private var presentsVersionPicker: Bool {
-    choosesKinoPubVersion || (!versionSources.isEmpty && !continuesOwnCopy)
+    // Services that only open elsewhere don't make Play ask: one that plays here has to.
+    choosesKinoPubVersion || (versionSources.contains { !$0.opensOutside } && !continuesOwnCopy)
   }
 
   /// «Продолжить», or the episode / film is downloaded: Play goes straight on, no question
@@ -3543,7 +3544,7 @@ struct MediaItemHeroView: View {
   private var continuingSource: VersionSource? {
     guard downloadPhase != .downloaded, continuesOwnCopy,
           let id = VersionSourceMemory.last(for: mediaItem.id) else { return nil }
-    return versionSources.first { $0.id == id }
+    return versionSources.first { $0.id == id && !$0.opensOutside }
   }
 
   /// The sheet's variants: the editions when Play chooses among them, none otherwise (the

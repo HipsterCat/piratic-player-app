@@ -2181,6 +2181,21 @@ struct MediaItemView: View {
       if found?.state == .missing || found?.state == .noAnswer { lampacMissing.append(row) } else { sources.append(row) }
     }
     sources += lampacMissing
+    // Then the services «Где смотреть» knows (Иви, Кинопоиск, Okko…): each opens in its own
+    // app or site (Sasha 2026-12-14: «наш сервер отвечает за где смотреть… в конец можно их
+    // вставлять»). Searches by name (Rutube, VK) are not a copy of this episode: left out.
+    let listed = Set(sources.map(\.id))
+    for offer in itemModel.watchOffers ?? [] {
+      let id = offer.provider.id
+      guard !listed.contains(id), !["kinopub", "soap4me", "filmix"].contains(id),
+            !offer.kinds.contains(.search) || offer.kinds.count > 1,
+            let url = offer.url else { continue }
+      sources.append(VersionSource(
+        id: id, name: offer.provider.name,
+        detail: String(format: String(localized: "VersionPicker_OpensIn"), WatchOfferText.line(offer)),
+        opensOutside: true,
+        play: { openURL(url) }))
+    }
     return sources
   }
 

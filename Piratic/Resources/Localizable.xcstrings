@@ -32545,6 +32545,23 @@
         }
       }
     },
+    "VersionPicker_OpensIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · opens there"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · откроется там"
+          }
+        }
+      }
+    },
     "VersionPicker_SearchingSources" : {
       "extractionState" : "manual",
       "localizations" : {
