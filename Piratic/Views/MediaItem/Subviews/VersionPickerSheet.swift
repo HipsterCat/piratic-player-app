@@ -239,8 +239,10 @@ struct VersionPickerSheet: View {
   @AppStorage("versionPickerSourceList") private var sourceListLayout = true
   /// The list's live sources, when the page keeps them (`MediaItemHeroView`); else the
   /// sheet's own copy of `sources`.
+#if !os(tvOS)
   var feed: VersionPickerFeed? = nil
   @StateObject private var ownFeed = VersionPickerFeed()
+#endif
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.mediaNavigation) private var mediaNavigation
