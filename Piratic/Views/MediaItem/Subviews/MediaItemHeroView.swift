@@ -1153,7 +1153,9 @@ struct MediaItemHeroView: View {
 
   /// Where the title starts in portrait, from the top of the band; nil elsewhere.
   private var padPortraitContentTop: CGFloat? {
-    guard padPortraitHero, heroBandSize.width > 0 else { return nil }
+    // With no picture there is nothing to keep clear: the words stay at the top, or the
+    // upper half of the hero was empty black.
+    guard padPortraitHero, showsPicture, heroBandSize.width > 0 else { return nil }
     return (padPortraitPictureHeight * Self.padPortraitWordsAt).rounded()
   }
 
