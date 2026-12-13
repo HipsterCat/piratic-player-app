@@ -33386,6 +33386,24 @@
         }
       }
     },
+    "WhereToWatch_TabWorld" : {
+      "comment" : "«Где смотреть» popup's country switch: the whole-world tab, short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "World"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь мир"
+          }
+        }
+      }
+    },
     "Whether subtitles appear by default follows Settings › Accessibility › Subtitles & Captioning. They also come on whenever the audio is in a language you do not read." : {
       "extractionState" : "manual",
       "localizations" : {

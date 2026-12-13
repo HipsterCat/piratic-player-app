@@ -8011,6 +8011,10 @@ struct WhereToWatchPopup: ViewModifier {
 
   @State private var ipStore = IPCountryStore.shared
   @State private var isPresented = false
+  /// kino.pub's row pressed: run once the popup is gone. On iPhone the popup is a sheet, and
+  /// the sign-in sheet asked for while it was still up never appeared (a friend's tap on
+  /// «In Piratic · sign in needed» did nothing, 2026-12-14).
+  @State private var afterDismiss: (() -> Void)?
 
   /// A press waiting for the IP lookup: the glyph turns into a spinner.
   @MainActor static func waits(_ request: Bool) -> Bool {
@@ -8036,6 +8040,11 @@ struct WhereToWatchPopup: ViewModifier {
       .infoPopup(Text("MediaItem_WhereToWatch"),
                  subtitle: Text(verbatim: title),
                  isPresented: $isPresented,
+                 onDismiss: {
+                   let action = afterDismiss
+                   afterDismiss = nil
+                   action?()
+                 },
                  header: header,
                  refreshKey: WhereToWatchPopupKey(
                    sheet: WhereToWatchSheetKey(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
@@ -8044,8 +8053,8 @@ struct WhereToWatchPopup: ViewModifier {
         WhereToWatchSheet(offers: offers, country: offersCountry, kinoPubCatalogID: kinoPubCatalogID,
                           kinoPubConnected: kinoPubConnected,
                           openKinoPub: { id in
+                            afterDismiss = { openKinoPub(id) }
                             isPresented = false
-                            openKinoPub(id)
                           },
                           loading: loading || offersCountry != country)
           // Left / right switch the country from the keyboard: Tab stays in the rows (it
@@ -8075,7 +8084,7 @@ struct WhereToWatchPopup: ViewModifier {
     AnyView(
       Picker("MediaItem_WhereToWatch", selection: Binding(get: { country }, set: { selectCountry($0) })) {
         ForEach(tabs, id: \.self) { code in
-          Text(verbatim: WhereToWatchPreferences.countryName(code)).tag(code)
+          Text(verbatim: WhereToWatchPreferences.tabName(code)).tag(code)
         }
       }
       .pickerStyle(.segmented)

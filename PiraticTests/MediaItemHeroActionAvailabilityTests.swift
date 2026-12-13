@@ -87,3 +87,32 @@ final class TitleIDInputTests: XCTestCase {
   }
 #endif
 }
+
+/// «Где смотреть» popup's country switch: the viewer's own countries, each once — never
+/// a fixed «ОАЭ» for everyone (Sasha, 2026-12-14).
+final class WhereToWatchPopupCountriesTests: XCTestCase {
+  func testFriendInTheUSAGetsRussiaUSAWorld() {
+    XCTAssertEqual(WhereToWatchPreferences.popupCountries(ip: "US", current: "RU", device: "US", timeZone: "US"),
+                   ["RU", "US", "ALL"])
+  }
+
+  func testViewerInRussiaGetsRussiaAndWorld() {
+    XCTAssertEqual(WhereToWatchPreferences.popupCountries(ip: "RU", current: "RU", device: "RU", timeZone: "RU"),
+                   ["RU", "ALL"])
+  }
+
+  func testVPNAndRegionDifferBothShown() {
+    XCTAssertEqual(WhereToWatchPreferences.popupCountries(ip: "AE", current: "RU", device: "US", timeZone: "AE"),
+                   ["RU", "AE", "US", "ALL"])
+  }
+
+  func testUnknownIPFallsBackToTimeZone() {
+    XCTAssertEqual(WhereToWatchPreferences.popupCountries(ip: nil, current: "RU", device: "RU", timeZone: "DE"),
+                   ["RU", "DE", "ALL"])
+  }
+
+  func testCountryOnScreenStaysAmongTabs() {
+    XCTAssertEqual(WhereToWatchPreferences.popupCountries(ip: "US", current: "GB", device: "US", timeZone: "US"),
+                   ["RU", "US", "GB", "ALL"])
+  }
+}
