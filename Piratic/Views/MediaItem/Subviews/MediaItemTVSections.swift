@@ -400,7 +400,7 @@ enum MediaItemTVSections {
     let names = MediaPerson.each(of: input.mediaItem.directorNames, role: .director, limit: 3).map(\.name)
     return TitleMetadata.enrich(names: names, roleDepartment: "Directing", from: input.metadata).map { member in
       let person = MediaPerson.from(member, role: .director,
-                                    photoURL: member.photo ?? ActorImageProvider.photoURL(for: member.name),
+                                    photoURL: ActorImageProvider.portraitURL(for: member) ?? member.photo,
                                     sourceItemID: input.mediaItem.id)
       return card(for: person, caption: profile.authorRoleKey.localized)
     }
@@ -418,7 +418,7 @@ enum MediaItemTVSections {
                                    isEpisodic: input.mediaItem.isEpisodicType)
     return ordered.map { member in
       let person = MediaPerson.from(member, role: .actor,
-                                    photoURL: member.photo ?? ActorImageProvider.photoURL(for: member.name),
+                                    photoURL: ActorImageProvider.portraitURL(for: member) ?? member.photo,
                                     sourceItemID: input.mediaItem.id)
       var parts: [String] = []
       if let character = CreditWording.castCaption(member.character, gender: member.gender, compact: true) {

@@ -473,7 +473,9 @@ struct CastAndCrew: Hashable {
   }
 
   func entry(for member: CastMember, role: MediaPerson.Role, index: Int) -> Entry {
-    let photo = member.photo ?? ActorImageProvider.photoURL(for: member.name)
+    // Through the worker (md5 of the Russian name, else TMDB); the card's own face is
+    // the fallback when the worker cannot answer.
+    let photo = ActorImageProvider.portraitURL(for: member) ?? member.photo
     let person = MediaPerson.from(member, role: role, photoURL: photo,
                                   sourceItemID: item.id)
     let roleLine = member.character?.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -210,6 +210,8 @@ struct AppContext: AppContextProtocol {
     let metadataConfig = MetadataConfiguration(
       proxyBaseURL: configuration.tmdbProxyBaseURL.flatMap(URL.init(string:))
     )
+    // People's faces through the worker's /img/person (md5 of the Russian name, else TMDB).
+    ActorImageProvider.workerBase = metadataConfig.proxyBaseURL
     // Every vertical cover goes through the worker's poster route, not kino.pub's CDN.
     CoverArtwork.configureWorker(TitleImageRoute(baseURL: metadataConfig.proxyBaseURL),
                                  pixelWidth: ArtworkPixelWidth.poster,
