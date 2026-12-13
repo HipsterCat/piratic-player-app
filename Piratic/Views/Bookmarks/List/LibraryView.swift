@@ -126,7 +126,7 @@ struct LibraryView: View {
     List {
       placeRow(title: "History".localized, systemImage: "clock.arrow.circlepath",
                count: nil, route: .history)
-        .listRowSeparator(lastPlace == .history ? .hidden : .automatic, edges: .bottom)
+        .placeSeparator(hidden: lastPlace == .history)
       // «Загружено», as the TV app's Library has it on iPhone: the phone has no sidebar
       // to hold Downloads, so this row is its one way in.
       if FeatureFlags.downloadsEnabled {
@@ -134,22 +134,26 @@ struct LibraryView: View {
                  route: .downloads) {
           DownloadsPlaceCount()
         }
-        .listRowSeparator(lastPlace == .downloads ? .hidden : .automatic, edges: .bottom)
+        .placeSeparator(hidden: lastPlace == .downloads)
       }
       if folders.count > 1 {
         placeRow(title: "BookmarkCollections".localized, systemImage: "square.stack",
                  count: "\(folders.count)", route: .bookmarkFolders(folders))
-          .listRowSeparator(.hidden, edges: .bottom)
+          .placeSeparator(hidden: true)
       }
     }
     .listStyle(.plain)
+#if !os(tvOS)
     .scrollContentBackground(.hidden)
+#endif
     .scrollDisabled(true)
     .contentMargins(.vertical, 0, for: .scrollContent)
     .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
       if height > 0 { placesHeight = height }
     }
-    .frame(height: placesHeight)
+    // A List proposed no height lays out no rows, so nothing would be measured: it
+    // starts one point tall and grows to its content.
+    .frame(height: placesHeight ?? 1)
   }
 
   private enum PlaceKind { case history, downloads, collections }
@@ -339,6 +343,18 @@ struct BookmarkFoldersView: View {
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
     .platformNavigationTitle("BookmarkCollections".localized)
     .background(Color.Piratic.background)
+  }
+}
+
+private extension View {
+  /// The system separator under a place row, hidden under the last one (tvOS lists
+  /// have no separators).
+  @ViewBuilder func placeSeparator(hidden: Bool) -> some View {
+#if os(tvOS)
+    self
+#else
+    listRowSeparator(hidden ? .hidden : .automatic, edges: .bottom)
+#endif
   }
 }
 
