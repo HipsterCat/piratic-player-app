@@ -41,6 +41,12 @@ final class ContentStore {
   /// constantly but the row never changed": the stale decode landed after a newer
   /// invalidate and stamped `fetchedAt = now`.
   private var generation: [RowKey: Int] = [:]
+  /// Rows the user has paged past their first page in this run of the app. A TTL
+  /// refresh would put such a row back to page 1 under the user's thumb: the cards
+  /// between page 1 and the next page vanished mid-scroll (Sasha, 2026-12-13, Home's
+  /// «Горячие сериалы»). They keep what they hold until an explicit refresh
+  /// (`invalidate`, pull-to-refresh) or the next launch.
+  private var pagedKeys: Set<RowKey> = []
   private let disk: RowSnapshotStore
   let records: MediaRecordStore
   /// Nil in tests and previews: the cards come out with what their payload reported.
@@ -146,6 +152,10 @@ final class ContentStore {
   /// waits for whichever attempt (this one or one already in flight) to finish.
   func refreshIfStale(_ key: RowKey, fetch: @escaping @Sendable () async throws -> [RowItem]) async {
     guard isStale(key) else { return }
+    // Paged by the user and not invalidated: its pages stay (`pagedKeys`).
+    if pagedKeys.contains(key), let fetchedAt = rows[key]?.fetchedAt, fetchedAt != .distantPast {
+      return
+    }
     await refresh(key, fetch: fetch)
   }
 
@@ -182,6 +192,7 @@ final class ContentStore {
       let items = try await fetch()
       guard (generation[key] ?? 0) == gen else { return }
       rows[key] = RowState(entries: entries(items), fetchedAt: Date())
+      pagedKeys.remove(key)
       lastErrors[key] = nil
       save()
       if key == .continueWatching {
@@ -204,6 +215,7 @@ final class ContentStore {
   /// it from several endpoints. Counts as freshly fetched.
   func setItems(_ items: [RowItem], for key: RowKey) {
     bump(key)
+    pagedKeys.remove(key)
     rows[key] = RowState(entries: entries(items), fetchedAt: Date())
     save()
   }
@@ -228,6 +240,7 @@ final class ContentStore {
     guard !fresh.isEmpty else { return }
     state.entries.append(contentsOf: fresh)
     rows[key] = state
+    pagedKeys.insert(key)
     save()
   }
 
