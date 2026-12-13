@@ -260,13 +260,13 @@ struct DownloadsView: View {
     let sorted = DownloadsLibrary.sorted(entries, by: sort, descending: sortDescending)
     return List {
       DownloadsHeldBackNote(center: center)
-        .listRowInsets(EdgeInsets())
+        .listRowInsets(.vertical, 0)
         .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
 #if !os(tvOS)
         .listRowSeparator(.hidden)
 #endif
       DownloadsTipsBar(horizontalInset: 0)
-        .listRowInsets(EdgeInsets())
+        .listRowInsets(.vertical, 0)
         .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
 #if !os(tvOS)
         .listRowSeparator(.hidden)
@@ -641,6 +641,10 @@ private struct DownloadEntryRow: View {
           footer
         }
       }
+#if !os(tvOS)
+      // The separator from the text, past the picture, as Mail's rows have it.
+      .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+#endif
       Spacer(minLength: 8)
       // The status where the ring is: the ring on its way, the downloaded glyph once
       // done — here and not again on the still (Sasha, 2026-12-13).
@@ -653,6 +657,10 @@ private struct DownloadEntryRow: View {
       // (Sasha, 2026-12-13: «три точки добавь еще как отдельную кнопку»).
       moreMenu
     }
+#if !os(tvOS)
+    // …and to the row's end on the margin: the Mac's table ran it to the window's edge.
+    .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
+#endif
     .padding(.vertical, 4)
 #if os(macOS)
     // The lit row's plate: as far past the picture on the left as above and below it
@@ -1119,40 +1127,49 @@ func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> St
 /// The grid's page margin on a row of the flat list, so «Загружено» keeps its edges
 /// grouped or not (Sasha, 2026-12-13: «сделай отступы просто такие же как у грида»):
 /// the Mac's scene padding, as `MediaCardsListView` has there; elsewhere the shelf
-/// inset for the list's width. The row's own horizontal insets go, so it is not doubled.
+/// inset for the list's width. Given as the row's own insets, not padding inside a row
+/// with none, so the list keeps its cell: the separator starts at the text and ends on
+/// the margin, and moves with the row on a swipe, as Mail's does (Sasha, 2026-12-13:
+/// «в ячейках по умолчанию… отодвигается полоска… а тут кастом наворотил»).
 private struct DownloadsListMargin: ViewModifier {
   /// The list's frame in the window.
   let list: CGRect
   /// Mac: how far in from the list's sides the table lays its cells, which no row inset
-  /// or content margin takes away; the scene padding goes on less that.
+  /// or content margin takes away; the row's inset is the scene padding less that.
   let cellInset: EdgeInsets
   /// Where a row that measures writes it. The note and the tips, often empty, only read.
   var measured: Binding<EdgeInsets>? = nil
   @Environment(\.dynamicTypeSize) private var typeSize
+#if os(macOS)
+  /// The window's scene padding, read off a probe: the system's margin, not a number of ours.
+  @State private var scenePadding: CGFloat = 0
+#endif
 
   func body(content: Content) -> some View {
 #if os(macOS)
-    let row = content
-      .scenePadding(.horizontal)
-      .padding(.leading, -cellInset.leading)
-      .padding(.trailing, -cellInset.trailing)
-      .listRowInsets(.horizontal, 0)
-    if let measured {
-      row.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cell in
-        guard list.width > 0 else { return }
-        let inset = EdgeInsets(top: 0, leading: max(0, (cell.minX - list.minX).rounded()),
-                               bottom: 0, trailing: max(0, (list.maxX - cell.maxX).rounded()))
+    let leading = max(0, scenePadding - cellInset.leading)
+    let trailing = max(0, scenePadding - cellInset.trailing)
+    content
+      .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { row in
+        // The row lies the table's own inset plus ours in from the list's sides.
+        guard let measured, list.width > 0 else { return }
+        let inset = EdgeInsets(top: 0, leading: max(0, (row.minX - list.minX - leading).rounded()),
+                               bottom: 0, trailing: max(0, (list.maxX - row.maxX - trailing).rounded()))
         if inset != measured.wrappedValue { measured.wrappedValue = inset }
       }
-    } else {
-      row
-    }
+      .background {
+        Color.clear.frame(width: 0, height: 0)
+          .scenePadding(.horizontal)
+          .onGeometryChange(for: CGFloat.self) { $0.size.width / 2 } action: { scenePadding = $0 }
+          .hidden()
+      }
+      .listRowInsets(.leading, leading)
+      .listRowInsets(.trailing, trailing)
 #elseif os(tvOS)
     content
 #else
     content
-      .padding(.horizontal, ShelfMetrics.posters(width: list.width, typeSize: typeSize).inset)
-      .listRowInsets(.horizontal, 0)
+      .listRowInsets(.horizontal, ShelfMetrics.posters(width: list.width, typeSize: typeSize).inset)
 #endif
   }
 }
