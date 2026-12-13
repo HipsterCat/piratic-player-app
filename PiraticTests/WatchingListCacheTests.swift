@@ -612,6 +612,27 @@ final class KinopubRequestBudgetTests: XCTestCase {
     XCTAssertTrue(AppAbsence.returnedAfterLongAbsence(now: start.addingTimeInterval(400)))
   }
 
+  func testQuickReturnRightAfterAnAnswerStillCounts() {
+    let start = Date().addingTimeInterval(1_000)
+    AppAbsence.left(at: start)
+    XCTAssertTrue(AppAbsence.returnedAfterLongAbsence(now: start.addingTimeInterval(AppAbsence.recheckAfter + 1)))
+    // Away again a second later and back at once: a new departure, not the last answer.
+    let second = start.addingTimeInterval(AppAbsence.recheckAfter + 1.5)
+    AppAbsence.left(at: second)
+    XCTAssertFalse(AppAbsence.returnedAfterLongAbsence(now: second.addingTimeInterval(0.2)))
+  }
+
+  func testClearBeforeAPendingSaveLeavesNoOldAccountOnDisk() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let cache = ContinueWatchingDetailCache(directory: dir, usesDisk: true)
+    cache.store(item(id: 9), id: 9, version: "v")
+    cache.clear()
+    RunLoop.current.run(until: Date().addingTimeInterval(3))
+    let relaunched = ContinueWatchingDetailCache(directory: dir, usesDisk: true)
+    XCTAssertNil(relaunched.item(id: 9, version: "v"))
+  }
+
   private func item(id: Int) -> MediaItem {
     MediaItem(id: id, type: "serial", subtype: "", title: "T", year: 2026, cast: "", director: "",
               genres: [], countries: [], voice: nil, duration: KinoPubBackend.Duration(average: 0, total: 0),

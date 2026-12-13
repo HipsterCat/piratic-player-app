@@ -53,7 +53,9 @@ enum AppAbsence {
   private static var leftAt: Date?
 
   static func left(at date: Date = Date()) {
-    if leftAt == nil { leftAt = date }
+    guard leftAt == nil else { return }
+    leftAt = date
+    lastAnswer = nil
   }
 
   /// True on first activation and after `recheckAfter` away; clears the mark either way.

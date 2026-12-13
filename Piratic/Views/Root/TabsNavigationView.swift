@@ -224,8 +224,14 @@ struct TabsNavigationView: View {
       // Back from the background: kino.pub may have new episodes, or the list changed on
       // another device. Same two-minute floor as a tab switch.
       .onChange(of: scenePhase) { _, phase in
-        if phase == .background { NewEpisodesBackgroundRefresh.schedule() }
-        guard phase == .active, authState.phase == .signedIn else { return }
+        if phase == .background {
+          NewEpisodesBackgroundRefresh.schedule()
+          AppAbsence.left()
+        }
+        // A glance away (under `AppAbsence.recheckAfter`) leaves the folders as they were;
+        // first activation, tab changes and edits still sync.
+        guard phase == .active, authState.phase == .signedIn,
+              AppAbsence.returnedAfterLongAbsence() else { return }
         Task { await syncSidebarFolders() }
       }
       // DESIGN: offline / reachability banner when `networkMonitor.isOnline` flips false.

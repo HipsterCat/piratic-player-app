@@ -519,6 +519,7 @@ final class ListedItemCache: Sendable {
   }
 
   private let restoreLock = NSLock()
+  private let saveLock = NSLock()
 
   func clear() {
     state.withLock {
@@ -554,6 +555,8 @@ final class ContinueWatchingDetailCache: Sendable {
     var entries: [Int: Entry] = [:]
     var restored = false
     var saveScheduled = false
+    /// Moves on `clear()`: a read or write begun before it must not bring the old account back.
+    var generation = 0
   }
 
   private let state = Mutex(State())
@@ -607,9 +610,13 @@ final class ContinueWatchingDetailCache: Sendable {
 
   /// Account switch: the next account's marks are its own.
   func clear() {
+    // Under the write lock: a save that already took its snapshot finishes before the file goes.
+    saveLock.lock()
+    defer { saveLock.unlock() }
     state.withLock {
       $0.entries = [:]
       $0.restored = true
+      $0.generation += 1
     }
     if usesDisk { try? FileManager.default.removeItem(at: fileURL) }
   }
@@ -622,10 +629,12 @@ final class ContinueWatchingDetailCache: Sendable {
     defer { restoreLock.unlock() }
     guard !state.withLock({ $0.restored }) else { return }
     let now = Date()
+    let generation = state.withLock { $0.generation }
     let saved: [Int: Entry] = writesDisk
       ? (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode([Int: Entry].self, from: $0) } ?? [:]
       : [:]
     state.withLock { state in
+      guard state.generation == generation else { return }
       state.restored = true
       for (id, entry) in saved where state.entries[id] == nil
         && now.timeIntervalSince(entry.fetchedAt) <= Self.maxAge {
@@ -653,12 +662,18 @@ final class ContinueWatchingDetailCache: Sendable {
     let url = fileURL
     Task.detached(priority: .utility) { [self] in
       try? await Task.sleep(for: .seconds(2))
-      let entries = state.withLock { state -> [Int: Entry] in
-        state.saveScheduled = false
-        return state.entries
-      }
-      guard let data = try? JSONEncoder().encode(entries) else { return }
-      try? data.write(to: url, options: [.atomic])
+      self.write(to: url)
     }
+  }
+
+  private func write(to url: URL) {
+    saveLock.lock()
+    defer { saveLock.unlock() }
+    let entries = state.withLock { state -> [Int: Entry] in
+      state.saveScheduled = false
+      return state.entries
+    }
+    guard let data = try? JSONEncoder().encode(entries) else { return }
+    try? data.write(to: url, options: [.atomic])
   }
 }
