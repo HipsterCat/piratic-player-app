@@ -210,7 +210,7 @@ final class NewEpisodesNotifier {
                                seasonCount: seasons.count).formatted(.long, language: language),
         name: EpisodeTitle.meaningful(Self.episodeName(entry.episode, season: entry.season, schedule: schedule)),
         overview: listed?.overview.flatMap { $0.isEmpty ? nil : $0 },
-        duration: RuntimeText(seconds: entry.episode.duration).formatted(.medium, language: language),
+        durationSeconds: entry.episode.duration,
         aired: aired,
         airedText: ReleaseDayText(aired).formatted(language: language),
         still: listed?.still ?? URL(string: entry.episode.thumbnail),

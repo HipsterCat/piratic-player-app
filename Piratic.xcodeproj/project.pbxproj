@@ -345,6 +345,7 @@
 		30F043BC636B888700A2E67A /* NewEpisodeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C00593C7DE71815FD8ED15 /* NewEpisodeCard.swift */; };
 		4EAB5FCC0D8410BB35C5739C /* NewEpisodeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C00593C7DE71815FD8ED15 /* NewEpisodeCard.swift */; };
 		69713E110A84AB0953F0C3B5 /* PiraticNotificationContent.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D15C2F9081B0499BD5B64831 /* PiraticNotificationContent.appex */; platformFilters = (ios, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		6E2891E143093E44C1DC2043 /* PiraticUI in Frameworks */ = {isa = PBXBuildFile; productRef = 06CA4BFAC9FE8C7D64E55409 /* PiraticUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -780,6 +781,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6E2891E143093E44C1DC2043 /* PiraticUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1794,6 +1796,9 @@
 			dependencies = (
 			);
 			name = PiraticNotificationContent;
+			packageProductDependencies = (
+				06CA4BFAC9FE8C7D64E55409 /* PiraticUI */,
+			);
 			productName = PiraticNotificationContent;
 			productReference = D15C2F9081B0499BD5B64831 /* PiraticNotificationContent.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -2848,6 +2853,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = CCF388332A71C83500242581 /* XCRemoteSwiftPackageReference "KeychainAccess" */;
 			productName = KeychainAccess;
+		};
+		06CA4BFAC9FE8C7D64E55409 /* PiraticUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PiraticUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

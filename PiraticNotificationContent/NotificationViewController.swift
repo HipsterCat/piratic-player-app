@@ -3,11 +3,12 @@
 //  PiraticNotificationContent
 //
 //  A new-episode notification pressed and held, as Podcasts shows one (Sasha
-//  2026-12-13): «Новая серия» over the series' name and its poster, the episode's day,
-//  name, synopsis and length; several episodes as a list, each with its own play button.
-//  Watch / Open / Download stay the system's buttons under it.
+//  2026-12-13): «Новая серия» over the series' name and its poster, then the episode —
+//  or each of several — as a row that plays, with the synopsis when there is one
+//  episode. Watch / Open / Download stay the system's buttons under it.
 //
 
+import PiraticUI
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -17,9 +18,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   private var host: UIHostingController<NewEpisodeCardView>?
 
   func didReceive(_ notification: UNNotification) {
-    let content = notification.request.content
-    guard let card = NewEpisodeCard(userInfo: content.userInfo) else { return }
-    let view = NewEpisodeCardView(card: card, poster: Self.image(content.attachments.first)) { [weak self] episode in
+    guard let card = NewEpisodeCard(userInfo: notification.request.content.userInfo) else { return }
+    let view = NewEpisodeCardView(card: card) { [weak self] episode in
       self?.play(episode)
     }
     if let host {
@@ -67,158 +67,56 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
       }
     }
   }
-
-  /// The poster the app attached, read where the system keeps it.
-  private static func image(_ attachment: UNNotificationAttachment?) -> UIImage? {
-    guard let url = attachment?.url else { return nil }
-    let scoped = url.startAccessingSecurityScopedResource()
-    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-    return UIImage(contentsOfFile: url.path)
-  }
 }
 
 // MARK: - Card
 
+/// Our own rows, not a new design (Sasha 2026-12-13: «переиспользуй наши карточки…
+/// как в загрузках»): Download's season header row — the series' poster, «НОВАЯ СЕРИЯ»
+/// over the series' name — then a row per episode as in Download's episode list, its
+/// still lit as a horizontal card under the pointer is (play circle, time chip), since
+/// a tap on it plays. One episode keeps its synopsis under its row.
 struct NewEpisodeCardView: View {
   let card: NewEpisodeCard
-  let poster: UIImage?
   let play: (NewEpisodeCard.Episode) -> Void
 
   var body: some View {
-    Group {
-      if card.episodes.count == 1, let episode = card.episodes.first {
-        single(episode)
-      } else {
-        list
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  // MARK: One episode
-
-  private func single(_ episode: NewEpisodeCard.Episode) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .top, spacing: 16) {
-        VStack(alignment: .leading, spacing: 0) {
-          heading
-          Text([card.day(of: episode), episode.name == nil ? nil : episode.reference]
-            .compactMap { $0 }.joined(separator: " · "))
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .padding(.top, 14)
-          Text(episode.name ?? episode.reference)
-            .font(.body)
-            .padding(.top, 2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        artwork
-          .frame(width: 76)
-      }
-      .padding(16)
-      if episode.overview != nil || episode.duration != nil {
+      PickerSheetRow(thumbURL: card.poster, thumb: .poster, eyebrow: card.header, title: card.series)
+        .padding(.vertical, 8)
+      ForEach(card.episodes, id: \.self) { episode in
         Divider()
-        VStack(alignment: .leading, spacing: 12) {
-          if let overview = episode.overview {
-            Text(overview).font(.body)
-          }
-          if let duration = episode.duration {
-            Text(duration).font(.subheadline).foregroundStyle(.secondary)
-          }
+          .padding(.leading, PickerSheetThumb.still.size.width + PickerSheetRow<EmptyView>.thumbSpacing)
+        Button {
+          play(episode)
+        } label: {
+          PickerSheetRow(thumbURL: episode.still, thumb: .still,
+                         eyebrow: episode.name == nil ? nil : episode.reference,
+                         title: episode.name ?? episode.reference,
+                         subtitle: card.day(of: episode),
+                         playback: PickerSheetPlayback(durationSeconds: episode.durationSeconds,
+                                                       progress: nil, isWatched: false))
+            .environment(\.pickerSheetRowHighlighted, episode.link != nil)
         }
-        .padding(16)
-      }
-    }
-  }
-
-  // MARK: Several
-
-  private var list: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      heading
-        .padding([.horizontal, .top], 16)
-        .padding(.bottom, 8)
-      ForEach(Array(card.episodes.enumerated()), id: \.element) { index, episode in
-        if index > 0 { Divider().padding(.leading, 16 + 96 + 12) }
-        row(episode)
+        .buttonStyle(.plain)
+        .disabled(episode.link == nil)
+        .accessibilityHint(Text(card.play))
+        .padding(.vertical, 8)
+        if card.episodes.count == 1, let overview = episode.overview {
+          Text(overview)
+            .font(.body)
+            .padding(.bottom, 8)
+        }
       }
       if let more = card.more {
         Text(more)
           .font(.subheadline)
           .foregroundStyle(.secondary)
-          .padding(.horizontal, 16)
-          .padding(.top, 4)
-      }
-    }
-    .padding(.bottom, 12)
-  }
-
-  private func row(_ episode: NewEpisodeCard.Episode) -> some View {
-    HStack(spacing: 12) {
-      AsyncImage(url: episode.still) { image in
-        image.resizable().aspectRatio(contentMode: .fill)
-      } placeholder: {
-        Rectangle().fill(.quaternary)
-      }
-      .frame(width: 96, height: 54)
-      .clipShape(.rect(cornerRadius: 6))
-      VStack(alignment: .leading, spacing: 2) {
-        Text(episode.name ?? episode.reference)
-          .font(.body)
-          .lineLimit(2)
-        Text([episode.name == nil ? nil : episode.reference, episode.duration]
-          .compactMap { $0 }.joined(separator: " · "))
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      if episode.link != nil {
-        Button {
-          play(episode)
-        } label: {
-          Image(systemName: "play.fill")
-            .font(.body)
-            .foregroundStyle(.tint)
-            .frame(width: 36, height: 36)
-            .background(.fill.tertiary, in: .circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(card.play), \(episode.name ?? episode.reference)")
+          .padding(.vertical, 8)
       }
     }
     .padding(.horizontal, 16)
-    .padding(.vertical, 10)
-  }
-
-  // MARK: Shared
-
-  /// «Новая серия» over the series' name, in the tint, as Podcasts puts «From <show>».
-  private var heading: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(card.header)
-        .font(.title.bold())
-      Text(card.series)
-        .font(.body)
-        .foregroundStyle(.tint)
-    }
-  }
-
-  @ViewBuilder
-  private var artwork: some View {
-    Group {
-      if let poster {
-        Image(uiImage: poster).resizable().aspectRatio(contentMode: .fill)
-      } else {
-        AsyncImage(url: card.poster) { image in
-          image.resizable().aspectRatio(contentMode: .fill)
-        } placeholder: {
-          Rectangle().fill(.quaternary)
-        }
-      }
-    }
-    .aspectRatio(2 / 3, contentMode: .fit)
-    .clipShape(.rect(cornerRadius: 6))
-    .accessibilityHidden(true)
+    .padding(.vertical, 8)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }

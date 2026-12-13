@@ -18,8 +18,8 @@ struct NewEpisodeCard: Codable, Hashable, Sendable {
     /// The episode's own name, in the app's language when there is one.
     var name: String?
     var overview: String?
-    /// «43 мин».
-    var duration: String?
+    /// Its length, for the time chip on the still.
+    var durationSeconds: Int
     /// The day it aired (TMDB), else when the app first saw it.
     var aired: Date?
     /// The same day spelled out, for anything older than yesterday: «11 декабря 2026».
