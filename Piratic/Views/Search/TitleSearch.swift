@@ -53,6 +53,14 @@ final class TitleSearch {
   /// The title page each card opens with, and its TMDB key (`movie/603`).
   private var items: [Int: MediaItem] = [:]
   private var keys: [Int: String] = [:]
+  /// The page each card came on and its names, for `UnifiedSearch`.
+  private var pages: [Int: Int] = [:]
+  private var names: [Int: [String]] = [:]
+  /// Which results kino.pub has, by TMDB key — the worker's catalogue (`/v1/title`), so it
+  /// answers while kino.pub's own API is down. `checkedKeys`: keys the worker has answered
+  /// for, there or not. Kept for the launch (keys only, a few hundred at most), never saved.
+  private(set) var links: [String: CatalogTitle] = [:]
+  private(set) var checkedKeys: Set<String> = []
   private var nextPage = 1
   private var searchTask: Task<Void, Never>?
   private var trendingTask: Task<Void, Never>?
@@ -96,6 +104,23 @@ final class TitleSearch {
     searchTask = Task { [weak self] in await self?.load(page: page, for: asked) }
   }
 
+  /// The next page of an answered query: the signed-in page asks this for TMDB beside
+  /// kino.pub's own next page once its merged list reaches its end.
+  func loadNextPage() {
+    guard let last = cards.last else { return }
+    loadMore(after: last)
+  }
+
+  var canLoadMore: Bool { !reachedEnd && !query.isEmpty && answeredQuery == query }
+
+  /// TMDB's answer for what is typed, as `UnifiedSearch` reads it.
+  var hits: [UnifiedSearch.Hit] {
+    cards.map { card in
+      UnifiedSearch.Hit(card: card, key: keys[card.id] ?? "", page: pages[card.id] ?? 1,
+                        names: names[card.id] ?? [card.title])
+    }
+  }
+
   func retry() {
     let asked = query
     guard !asked.isEmpty else { return }
@@ -132,7 +157,10 @@ final class TitleSearch {
       cards.append(entry.card)
       items[entry.card.id] = entry.item
       keys[entry.card.id] = title.key
+      pages[entry.card.id] = page
+      names[entry.card.id] = [title.title, title.originalTitle].compactMap { $0 }
     }
+    linkKinopub(result.titles.map(\.key))
     nextPage = page + 1
     reachedEnd = nextPage > min(result.totalPages, Self.maxPages) || (result.titles.isEmpty && result.people.isEmpty)
   }
@@ -161,10 +189,28 @@ final class TitleSearch {
     }
   }
 
+  /// One worker round for a page's keys, behind the page: the cards are up before it answers.
+  private func linkKinopub(_ newKeys: [String]) {
+    let wanted = Array(Set(newKeys.filter { !$0.isEmpty && !checkedKeys.contains($0) }))
+    guard !wanted.isEmpty, let lookup = AppContext.shared.metadataService.catalogTitles else { return }
+    Task { [weak self] in
+      guard let found = await lookup.byTMDB(wanted) else { return }
+      guard let self else { return }
+      for key in wanted {
+        if let title = found[key], !title.kinopubIDs.isEmpty { links[key] = title }
+      }
+      checkedKeys.formUnion(wanted)
+    }
+  }
+
   /// Where a card leads: with kino.pub connected, its kino.pub page when kino.pub has the
   /// title; otherwise the TMDB title page the guest rows open.
   func route(for card: MediaCard, signedIn: Bool) async -> Route {
-    if signedIn, let key = keys[card.id],
+    if card.id > 0 { return .detailsById(card.id) }
+    if signedIn, let key = keys[card.id], let id = links[key]?.kinopubIDs.first {
+      return .detailsById(id)
+    }
+    if signedIn, let key = keys[card.id], !checkedKeys.contains(key),
        let found = await AppContext.shared.metadataService.catalogTitles?.byTMDB([key])?[key],
        let id = found.kinopubIDs.first {
       return .detailsById(id)
@@ -181,6 +227,133 @@ final class TitleSearch {
     return Person(id: person.id, name: person.name, caption: person.knownFor.first ?? trade,
                   photoURL: TMDBImageURL.url(path: person.profilePath, size: .profileW185, proxyBase: images.baseURL),
                   department: person.department)
+  }
+}
+
+/// One answer for a typed query with kino.pub connected (Sasha 2026-12-13: «искать через тмдб
+/// по умолчанию подмешивая результаты кинопаба»): TMDB's results in TMDB's order, each that
+/// kino.pub has as its kino.pub card, the rest marked «Недоступно» as on a person's page; then
+/// what kino.pub found that TMDB did not (a Russian show TMDB misses). Page by page — TMDB's
+/// page 1, kino.pub's extras from its page 1, TMDB's page 2… — so a page that arrives only
+/// adds at the end, never moves what is on screen.
+///
+/// Matched by TMDB id through the worker's catalogue; by name and year when the worker
+/// holds no link (a kino.pub card it has not matched yet).
+enum UnifiedSearch {
+  struct Hit {
+    let card: MediaCard
+    /// `movie/603`.
+    let key: String
+    let page: Int
+    let names: [String]
+  }
+
+  struct KinopubEntry {
+    let card: MediaCard
+    let names: [String]
+    let year: Int?
+  }
+
+  static func merge(hits: [Hit],
+                    links: [String: CatalogTitle],
+                    checkedKeys: Set<String>,
+                    kinopub: [KinopubEntry],
+                    kinopubPageSize: Int = LibraryCatalog.pageSize,
+                    images: TitleImageRoute = TitleImageRoute(baseURL: nil),
+                    now: Date = Date()) -> [MediaCard] {
+    let byID = Dictionary(kinopub.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
+    var placed = Set<Int>()
+    var out: [MediaCard] = []
+    let lastPage = max(hits.map(\.page).max() ?? 0, kinopub.isEmpty ? 0 : (kinopub.count - 1) / kinopubPageSize + 1)
+    guard lastPage > 0 else { return [] }
+    for page in 1...lastPage {
+      for hit in hits where hit.page == page {
+        if let title = links[hit.key], let first = title.kinopubIDs.first {
+          // Any of its kino.pub cards (a film's 3D copy) already up: one card for the title.
+          guard !title.kinopubIDs.contains(where: placed.contains) else { continue }
+          placed.formUnion(title.kinopubIDs)
+          let id = title.kinopubIDs.first(where: { byID[$0] != nil }) ?? first
+          out.append(byID[id]?.card ?? linkedCard(hit.card, title: title, kinopubID: id, images: images))
+        } else if let entry = nameMatch(hit, in: kinopub, placed: placed) {
+          placed.insert(entry.card.id)
+          out.append(entry.card)
+        } else {
+          var card = hit.card
+          // Only once the worker has said so, and not for what is not out yet: an
+          // announced film is nowhere, not missing from kino.pub alone.
+          if checkedKeys.contains(hit.key), !isUnreleased(card, now: now) {
+            card.unavailableNotice = "MediaItem_NotOnKinoPubChip".localized
+          }
+          out.append(card)
+        }
+      }
+      let pageEntries = kinopub.enumerated()
+        .filter { $0.offset / kinopubPageSize + 1 == page }
+        .map(\.element)
+      for entry in pageEntries where !placed.contains(entry.card.id) {
+        placed.insert(entry.card.id)
+        out.append(entry.card)
+      }
+    }
+    return out
+  }
+
+  /// A kino.pub card of the same name within a year (kino.pub dates a series by its first
+  /// season, TMDB by its premiere — they differ by one now and then).
+  private static func nameMatch(_ hit: Hit, in kinopub: [KinopubEntry], placed: Set<Int>) -> KinopubEntry? {
+    let wanted = Set(hit.names.map(normalize).filter { !$0.isEmpty })
+    guard !wanted.isEmpty, let year = hit.card.year else { return nil }
+    return kinopub.first { entry in
+      guard !placed.contains(entry.card.id), let other = entry.year, abs(other - year) <= 1 else { return false }
+      return entry.names.contains { wanted.contains(normalize($0)) }
+    }
+  }
+
+  private static func isUnreleased(_ card: MediaCard, now: Date) -> Bool {
+    if let day = card.releaseDate { return day > now }
+    guard let year = card.year, year > 0 else { return false }
+    return year > Calendar.current.component(.year, from: now)
+  }
+
+  /// A TMDB result kino.pub has but whose card is not among kino.pub's own hits: kino.pub's
+  /// id, name and poster, the scores the worker holds.
+  static func linkedCard(_ card: MediaCard, title: CatalogTitle, kinopubID: Int,
+                         images: TitleImageRoute) -> MediaCard {
+    let poster = images.url(.poster, kinopubID: kinopubID, imdb: nil, width: PersonFilmography.posterPixelWidth)?
+      .absoluteString ?? card.posterURL
+    let name = title.title?.ru.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } ?? card.title
+    let original = title.title?.original.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+    var linked = MediaCard(
+      id: kinopubID,
+      posterURL: poster,
+      title: name,
+      scores: MediaScores(
+        imdb: title.ratings["imdb"]?.value, imdbVotes: title.ratings["imdb"]?.votes,
+        kinopoisk: title.ratings["kinopoisk"]?.value, kinopoiskVotes: title.ratings["kinopoisk"]?.votes,
+        tmdb: card.scores.tmdb, tmdbVotes: card.scores.tmdbVotes
+      ),
+      isSeries: title.kind.map { $0 == "show" } ?? card.isSeries,
+      year: title.year ?? card.year,
+      primaryAction: .openDetail,
+      originalTitle: original
+    )
+    linked.releaseDate = card.releaseDate
+    return linked
+  }
+
+  /// A kino.pub listing card with the names matching reads.
+  static func entry(_ item: MediaItem, images: TitleImageRoute) -> KinopubEntry {
+    KinopubEntry(card: PersonFilmography.kinopubCard(item, images: images),
+                 names: [item.title, item.localizedTitle, item.originalTitle],
+                 year: item.year > 0 ? item.year : nil)
+  }
+
+  static func normalize(_ name: String) -> String {
+    name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "ru"))
+      .replacingOccurrences(of: "ё", with: "е")
+      .components(separatedBy: CharacterSet.alphanumerics.inverted)
+      .filter { !$0.isEmpty }
+      .joined(separator: " ")
   }
 }
 
@@ -424,7 +597,7 @@ struct GuestSearchView: View {
 }
 
 /// People as the title page's cast rail draws them: round portrait, name, what they are known for.
-private struct SearchPeopleRail: View {
+struct SearchPeopleRail: View {
   let title: LocalizedStringKey
   let people: [TitleSearch.Person]
   let inset: CGFloat
