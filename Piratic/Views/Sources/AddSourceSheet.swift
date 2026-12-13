@@ -656,10 +656,13 @@ private struct LampacConnectForm: View {
   @State private var isWorking = false
   @State private var error: String?
   @State private var task: Task<Void, Never>?
+  /// Opened from Settings to change a connected server: its confirm says «Готово».
+  private let isEditing: Bool
 
   /// `server`: the connected one, when Settings opens it to change.
   init(server: LampacServer? = nil, done: @escaping () -> Void) {
     self.done = done
+    isEditing = server != nil
     var address = server?.baseURL.absoluteString ?? ""
     if address.hasSuffix("/") { address.removeLast() }
     _address = State(initialValue: address)
@@ -697,7 +700,7 @@ private struct LampacConnectForm: View {
     .onChange(of: address) { error = nil }
     .onChange(of: key) { error = nil }
     .onDisappear { task?.cancel() }
-    .tvSourceConfirm("Source_Lampac_Connect".localized, isEnabled: canConnect, isBusy: isWorking) {
+    .tvSourceConfirm((isEditing ? "Done" : "Source_Lampac_Connect").localized, isEnabled: canConnect, isBusy: isWorking) {
       connect()
     }
   }
