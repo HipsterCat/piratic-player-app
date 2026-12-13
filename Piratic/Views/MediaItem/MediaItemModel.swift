@@ -67,6 +67,9 @@ struct LampacSourceFacts: Equatable {
   var voices = 0
   var subtitles = false
   var quality: String?
+  /// The source's seasons (numbers), and how many episodes the asked season has.
+  var seasons: [Int] = []
+  var episodes = 0
 
   static let checking = LampacSourceFacts(state: .checking)
   static let missing = LampacSourceFacts(state: .missing)
@@ -270,6 +273,8 @@ class MediaItemModel: ObservableObject {
   /// What each Lampac source has for the film or the episode Play opens, asked when
   /// «Выберите версию» opens (`probeLampac`), by `LampacBalancer.playbackKey`.
   @Published private(set) var lampacFacts: [String: LampacSourceFacts] = [:]
+  /// Lampac is still checking which of its sources have the title.
+  @Published private(set) var lampacSearching = false
 
   /// The title page's YouTube videos: `TrailerRef.forTitlePage`'s languages and order,
   /// without the removed ones (`YouTubeThumbnailProbe`). Empty until they are checked, so
@@ -1403,9 +1408,12 @@ class MediaItemModel: ObservableObject {
                             title: identity.title, originalTitle: identity.originalTitle,
                             year: identity.year, isSeries: identity.isSeries,
                             originalLanguage: identity.isAnime ? "ja" : nil)
+    lampacSearching = true
     Task { @MainActor [weak self] in
-      guard let found = try? await LampacClient.balancers(for: query, server: server) else { return }
+      let found = try? await LampacClient.balancers(for: query, server: server)
       guard let self, self.identity?.filmixKey == key else { return }
+      self.lampacSearching = false
+      guard let found else { return }
       self.lampacBalancers = Self.lampacOrdered(found.filter { !Self.lampacSkipped.contains($0.id) })
       await self.checkLampacOffers(server: server, key: key)
     }
@@ -1465,6 +1473,7 @@ class MediaItemModel: ObservableObject {
   static func lampacFacts(_ balancer: LampacBalancer, server: LampacServer, year: Int,
                           season: Int?, episode: Int?) async -> LampacSourceFacts {
     var url = balancer.url
+    var seasonNumbers: [Int] = []
     for _ in 0..<4 {
       guard let page = try? await LampacClient.page(url, server: server) else { return .noAnswer }
       switch page {
@@ -1475,9 +1484,15 @@ class MediaItemModel: ObservableObject {
         else { return .missing }
         url = match.url
       case let .seasons(_, seasons):
-        guard let season, let next = seasons.first(where: { $0.number == season }) else { return .missing }
+        seasonNumbers = seasons.compactMap(\.number).sorted()
+        guard let season, let next = seasons.first(where: { $0.number == season }) else {
+          var missing = LampacSourceFacts.missing
+          missing.seasons = seasonNumbers
+          return missing
+        }
         url = next.url
       case let .movie(voices, files), let .episodes(voices, files):
+        let episodeCount = Set(files.compactMap(\.episode)).count
         var pool = files
         if let episode { pool = pool.filter { $0.episode == episode && ($0.season == nil || season == nil || $0.season == season) } }
         guard !pool.isEmpty else { return .missing }
@@ -1486,7 +1501,8 @@ class MediaItemModel: ObservableObject {
         let quality = balancer.quality ?? pool.lazy.compactMap { $0.maxQuality ?? $0.qualities.first?.label }.first
         return LampacSourceFacts(state: .found, voices: max(voices.count, named.count),
                                  subtitles: pool.contains { !$0.subtitles.isEmpty },
-                                 quality: quality.map { $0 == "2160p" ? "4K" : $0 })
+                                 quality: quality.map { $0 == "2160p" ? "4K" : $0 },
+                                 seasons: seasonNumbers, episodes: episodeCount)
       }
     }
     return .missing

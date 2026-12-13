@@ -821,6 +821,8 @@ struct MediaItemHeroView: View {
   var versionSources: [VersionSource] = []
   /// «Выберите версию» opened: the page asks the sources what they have.
   var onVersionPickerOpen: (() -> Void)? = nil
+  /// Lampac is still looking for more sources.
+  var versionSourcesSearching = false
   /// Every vote and review behind «Оценки и рецензии» (that section's header count): the
   /// badge after the scores, which scrolls down to it (Sasha, 2026-12-01).
   var ratingsTotal: Int = 0
@@ -951,7 +953,8 @@ struct MediaItemHeroView: View {
           stillURL: pickerStillURL,
           sources: versionSources,
           titleID: mediaItem.id,
-          kinoPubDownloaded: downloadPhase == .downloaded
+          kinoPubDownloaded: downloadPhase == .downloaded,
+          searching: versionSourcesSearching
         )
         .presentationBackground(.clear)
         .pageColorScheme()
@@ -972,7 +975,8 @@ struct MediaItemHeroView: View {
           stillURL: pickerStillURL,
           sources: versionSources,
           titleID: mediaItem.id,
-          kinoPubDownloaded: downloadPhase == .downloaded
+          kinoPubDownloaded: downloadPhase == .downloaded,
+          searching: versionSourcesSearching
         )
       }
 #endif

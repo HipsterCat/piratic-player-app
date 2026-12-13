@@ -147,7 +147,15 @@ struct VersionSource: Identifiable {
   var facts: TitlePlaybackFacts? = nil
   /// A typed line where there are no facts: the voice, the sources Lampac tries.
   var detail: String? = nil
+  /// Where the source's own search stands (Lampac's sources are asked as the sheet opens).
+  var status: VersionSourceStatus = .ready
+  /// «Сезоны 1–2» / «7 серий»: what the source has of the series, when it can differ.
+  var extent: String? = nil
   let play: @MainActor () -> Void
+}
+
+enum VersionSourceStatus: Equatable {
+  case checking, ready, missing
 }
 
 extension TitlePlaybackFacts {
@@ -219,6 +227,14 @@ struct VersionPickerSheet: View {
   var titleID: Int? = nil
   /// Kino.pub's copy of what Play opens is on the device.
   var kinoPubDownloaded = false
+  /// More sources may still turn up (Lampac's check of its sources runs ~10 s).
+  var searching = false
+
+  /// Trial layout (Sasha 2026-12-14): a list of sources — mark, name, its search spinner,
+  /// found ones rising to the top — with kino.pub's editions under Кинопаб. Off by default:
+  /// `defaults write com.soda.kinopub versionPickerSourceList -bool YES`, or the launch
+  /// argument `-versionPickerSourceList YES`.
+  @AppStorage("versionPickerSourceList") private var sourceListLayout = false
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.mediaNavigation) private var mediaNavigation
@@ -237,6 +253,19 @@ struct VersionPickerSheet: View {
   }
 
   var body: some View {
+#if !os(tvOS)
+    if sourceListLayout && !sources.isEmpty {
+      sourceList
+    } else {
+      versionsBody
+    }
+#else
+    versionsBody
+#endif
+  }
+
+  @ViewBuilder
+  private var versionsBody: some View {
 #if os(tvOS)
     tvSheet
 #elseif os(macOS)
@@ -473,6 +502,99 @@ struct VersionPickerSheet: View {
 
 #endif
 
+#if !os(tvOS)
+  // MARK: Trial: a list of sources
+
+  /// Found sources first, then the ones still searching, then the ones without it; the
+  /// list animates as answers come in.
+  private var orderedSources: [VersionSource] {
+    func rank(_ status: VersionSourceStatus) -> Int {
+      switch status { case .ready: 0; case .checking: 1; case .missing: 2 }
+    }
+    return sources.enumerated()
+      .sorted { (rank($0.element.status), $0.offset) < (rank($1.element.status), $1.offset) }
+      .map(\.element)
+  }
+
+  private var sourceList: some View {
+    let ordered = orderedSources
+    return ScrollView(.vertical) {
+      LazyVStack(alignment: .leading, spacing: 2) {
+        kinoPubSourceRow
+        ForEach(ordered) { source in
+          Button {
+            if let titleID { VersionSourceMemory.record(source.id, for: titleID) }
+            dismiss()
+            source.play()
+          } label: {
+            SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name),
+                                                          size: SourceListRow.markSize)),
+                          name: source.name, extent: source.extent, facts: source.facts,
+                          detail: source.detail, status: source.status)
+          }
+          .buttonStyle(.plain)
+          .disabled(source.status == .missing)
+          .transition(.opacity.combined(with: .move(edge: .bottom)))
+        }
+        if searching {
+          HStack(spacing: 12) {
+            ProgressView().controlSize(.small)
+              .frame(width: SourceListRow.markSize)
+            Text("VersionPicker_SearchingSources")
+              .foregroundStyle(.secondary)
+          }
+          .padding(.vertical, 10)
+          .padding(.horizontal, 12)
+          .transition(.opacity)
+        }
+      }
+      .padding(.horizontal, 12)
+      .padding(.bottom, 16)
+      .animation(.spring(duration: 0.45, bounce: 0.15), value: ordered.map(\.id))
+      .animation(.easeOut(duration: 0.2), value: ordered.map(\.status))
+      .animation(.easeOut(duration: 0.2), value: searching)
+    }
+#if os(macOS)
+    .pickerSheetPage(String(localized: "Choose a Version"), close: { dismiss() })
+    .frame(width: 560, height: 620)
+#else
+    .pickerSheetPage(String(localized: "Choose a Version"), close: { dismiss() })
+#endif
+  }
+
+  /// Кинопаб first: its own row, and its editions (2D / 3D, director's cut) under it.
+  @ViewBuilder
+  private var kinoPubSourceRow: some View {
+    let kinoMark = AnyView(KinoPubAppIcon(size: SourceListRow.markSize))
+    if variants.count > 1 {
+      SourceListRow(mark: kinoMark, name: String(localized: "VersionPicker_KinoPub"),
+                    extent: nil, facts: nil, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
+      ForEach(VersionPickerDiff.rows(for: variants)) { row in
+        Button {
+          if let titleID { VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID) }
+          dismiss()
+          play(row.variant)
+        } label: {
+          SourceListRow(mark: nil, name: row.title, extent: nil, facts: facts?(row.variant),
+                        detail: row.subtitle, status: .ready)
+            .padding(.leading, SourceListRow.markSize + 12)
+        }
+        .buttonStyle(.plain)
+      }
+    } else if let target = kinoPubTarget ?? variants.first {
+      Button {
+        if let titleID { VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID) }
+        dismiss()
+        play(target)
+      } label: {
+        SourceListRow(mark: kinoMark, name: String(localized: "VersionPicker_KinoPub"), extent: nil,
+                      facts: kinoPubFacts, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
+      }
+      .buttonStyle(.plain)
+    }
+  }
+#endif
+
   private func play(_ entry: VersionPickerEntry) {
     dismiss()
     if let titleID {
@@ -496,6 +618,69 @@ struct VersionPickerSheet: View {
 #endif
   }
 }
+
+#if !os(tvOS)
+/// One source in the trial list: its mark on the left, the name with what it has under
+/// it, and on the right its search spinner or why it has nothing.
+private struct SourceListRow: View {
+  static let markSize: CGFloat = 36
+
+  let mark: AnyView?
+  let name: String
+  let extent: String?
+  let facts: TitlePlaybackFacts?
+  let detail: String?
+  let status: VersionSourceStatus
+  var isDownloaded = false
+  @State private var isHovered = false
+
+  var body: some View {
+    HStack(spacing: 12) {
+      if let mark {
+        mark.frame(width: Self.markSize, height: Self.markSize)
+      }
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 6) {
+          Text(name).font(.body).lineLimit(1)
+          if isDownloaded {
+            MediaCardDownloadGlyph(.downloaded)
+          }
+        }
+        HStack(spacing: 8) {
+          if let extent {
+            Text(extent)
+          }
+          if let facts, !facts.isEmpty, status != .missing {
+            TitlePlaybackItems(facts: facts).lineLimit(1).fixedSize()
+          } else if let detail, status == .ready {
+            Text(detail).lineLimit(1)
+          }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 8)
+      switch status {
+      case .checking:
+        ProgressView().controlSize(.small)
+      case .missing:
+        Text(detail ?? "").font(.subheadline).foregroundStyle(.tertiary).lineLimit(1)
+      case .ready:
+        EmptyView()
+      }
+    }
+    .opacity(status == .missing ? 0.55 : 1)
+    .padding(.vertical, 8)
+    .padding(.horizontal, 12)
+    .background(.primary.opacity(isHovered && status != .missing ? 0.08 : 0),
+                in: .rect(cornerRadius: 10, style: .continuous))
+    .contentShape(.rect(cornerRadius: 10, style: .continuous))
+#if os(macOS)
+    .onHover { isHovered = $0 }
+#endif
+  }
+}
+#endif
 
 #if DEBUG
 #Preview("Choose a Version") {

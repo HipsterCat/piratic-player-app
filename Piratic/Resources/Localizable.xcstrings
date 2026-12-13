@@ -32453,6 +32453,13 @@
         }
       }
     },
+    "VersionPicker_EpisodeCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld episode" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld episodes" } } } } },
+        "ru" : { "variations" : { "plural" : { "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld серия" } }, "few" : { "stringUnit" : { "state" : "translated", "value" : "%lld серии" } }, "many" : { "stringUnit" : { "state" : "translated", "value" : "%lld серий" } }, "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld серии" } } } } }
+      }
+    },
     "VersionPicker_KinoPub" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32534,6 +32541,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не нашлось"
+          }
+        }
+      }
+    },
+    "VersionPicker_SearchingSources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for more sources…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ищу ещё источники…"
+          }
+        }
+      }
+    },
+    "VersionPicker_Seasons" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seasons %1$lld–%2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сезоны %1$lld–%2$lld"
           }
         }
       }

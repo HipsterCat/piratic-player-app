@@ -1142,6 +1142,7 @@ struct MediaItemView: View {
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
                             versionSources: versionSources,
                             onVersionPickerOpen: probeVersionSources,
+                            versionSourcesSearching: itemModel.lampacSearching,
                             ratingsTotal: heroRatingsTotal,
                             onShowRatings: showRatingsAction,
                             episodeExtras: heroEpisodeExtras,
@@ -2130,6 +2131,9 @@ struct MediaItemView: View {
         id: service, name: balancer.name,
         facts: Self.lampacRowFacts(balancer, found),
         detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
+        status: found?.state == .checking ? .checking
+          : (found?.state == .missing || found?.state == .noAnswer) ? .missing : .ready,
+        extent: numbers == nil ? nil : found.flatMap(Self.lampacExtent),
         play: { [itemModel] in
           playSource(failure: String(localized: "MediaItem_LampacPlayFailed")) {
             await itemModel.lampacPlay(balancer: balancer, season: numbers?.season, episode: numbers?.episode)
@@ -2151,6 +2155,16 @@ struct MediaItemView: View {
       facts.languages = [String(format: String(localized: "VersionPicker_Voices"), voices)]
     }
     return facts.isEmpty ? nil : facts
+  }
+
+  /// «Сезоны 1–2» where the source has several seasons, «7 серий» for one.
+  private static func lampacExtent(_ found: LampacSourceFacts) -> String? {
+    guard found.state == .found || !found.seasons.isEmpty else { return nil }
+    if found.seasons.count > 1, let first = found.seasons.first, let last = found.seasons.last {
+      return String(format: String(localized: "VersionPicker_Seasons"), first, last)
+    }
+    guard found.episodes > 0 else { return nil }
+    return String(format: String(localized: "VersionPicker_EpisodeCount"), found.episodes)
   }
 
   private static func lampacRowDetail(_ found: LampacSourceFacts?, isEpisode: Bool) -> String? {
