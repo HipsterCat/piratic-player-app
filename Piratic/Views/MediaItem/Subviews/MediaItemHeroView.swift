@@ -1130,6 +1130,37 @@ struct MediaItemHeroView: View {
 #endif
   /// The page's side margins on a bleeding page (`PageMargins`), iOS only.
   @Environment(\.pageMargins) private var pageMargins
+#if os(iOS)
+  /// The page's scroll view is taller than wide: an iPad in portrait, or a tall window.
+  @State private var isPortraitViewport = false
+#endif
+
+  /// iPad portrait: at 16:9 of the narrow width the band was all words, over nearly the
+  /// whole picture and its trailer (Sasha, 2026-12-13). The words start low on the
+  /// picture instead and run on below it.
+  private var padPortraitHero: Bool {
+#if os(iOS)
+    isPortraitViewport && !phoneHeroGrows
+#else
+    false
+#endif
+  }
+
+  /// The picture's height from the top of the band, under the bars: 16:9 of the width.
+  private var padPortraitPictureHeight: CGFloat {
+    (heroBandSize.width * 9 / 16).rounded()
+  }
+
+  /// Where the title starts in portrait, from the top of the band; nil elsewhere.
+  private var padPortraitContentTop: CGFloat? {
+    // With no picture there is nothing to keep clear: the words stay at the top, or the
+    // upper half of the hero was empty black.
+    guard padPortraitHero, showsPicture, heroBandSize.width > 0 else { return nil }
+    return (padPortraitPictureHeight * Self.padPortraitWordsAt).rounded()
+  }
+
+  /// The logo's top in portrait, as a share of the picture: its lower part only.
+  static let padPortraitWordsAt: CGFloat = 0.62
 
   /// Phone: the band grows with the title, plot and buttons. A fixed 16:9 clipped
   /// all of that into one short strip, and none of it was further up the scroll.
@@ -1197,9 +1228,10 @@ struct MediaItemHeroView: View {
         // At least the band's aspect, taller when the words need it — the poster hero
         // shows its whole synopsis, and nothing may run off the top (Sasha, 2026-11-08).
         HeroBandLayout(aspect: resolvedBandAspect) {
-          // The picture runs under the toolbar; the title starts below it.
+          // The picture runs under the toolbar; the title starts below it — in portrait,
+          // low on the picture, with the rest of the words right under it.
           content
-            .padding(.top, phase.topChromeInset)
+            .padding(.top, max(phase.topChromeInset, padPortraitContentTop ?? 0))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity)
@@ -1210,6 +1242,16 @@ struct MediaItemHeroView: View {
           if size.width > 0 { HomeHeroCarousel.lastWidth = size.width }
 #endif
         }
+#if os(iOS)
+        .onGeometryChange(for: Bool.self) { proxy in
+          // The scroll view's own size, which the hero's height does not change.
+          guard let viewport = proxy.bounds(of: .scrollView(axis: .vertical))?.size,
+                viewport.width > 0 else { return false }
+          return viewport.height > viewport.width
+        } action: { portrait in
+          if isPortraitViewport != portrait { isPortraitViewport = portrait }
+        }
+#endif
         .background(alignment: .topTrailing) {
           // Top-trailing, below the toolbar, in the band's upper half: it was centred
           // and filled the band, over the synopsis (Sasha, 2026-10-30).
@@ -1225,18 +1267,37 @@ struct MediaItemHeroView: View {
         }
         .background {
           ZStack {
-#if os(iOS) || os(visionOS)
+#if os(iOS)
+            if padPortraitHero {
+              // The picture keeps its 16:9 at the top and the glass carries it on under
+              // the words, as the Apple TV app's portrait iPad page does (Sasha,
+              // 2026-12-13: the words covered nearly all of the trailer).
+              compactBackdrop(still: padPortraitPictureHeight - phase.topChromeInset,
+                              drawsPoster: false)
+            } else {
+              GeometryReader { proxy in
+                wideScrollingBackdrop(size: proxy.size)
+              }
+              if !usesAdaptivePosterHero {
+                scrollingScrim
+              }
+            }
+#elseif os(visionOS)
             GeometryReader { proxy in
               wideScrollingBackdrop(size: proxy.size)
             }
-#else
-            scrollingBackdrop
-#endif
             if !usesAdaptivePosterHero {
               scrollingScrim
             }
+#else
+            scrollingBackdrop
+            if !usesAdaptivePosterHero {
+              scrollingScrim
+            }
+#endif
           }
-          .modifier(HeroPictureDissolve(isOn: blursIntoPage))
+          // The portrait backdrop dissolves itself (`compactBackdrop`).
+          .modifier(HeroPictureDissolve(isOn: blursIntoPage && !padPortraitHero))
           // The picture's crossfade, on the picture only. On the whole hero it also
           // animated the details landing in the same update (`showsPicture` follows the
           // payload's `wide`): old and new facts lines and buttons crossfaded over each
@@ -1372,10 +1433,17 @@ struct MediaItemHeroView: View {
     max(0, (phoneStillHeight * Self.phonePlayAt).rounded() - Self.actionsGap)
   }
 
-  @ViewBuilder
   private var phoneBackdrop: some View {
+    compactBackdrop(still: phoneStillHeight, drawsPoster: true)
+  }
+
+  /// The phone's picture: sharp from the top edge for `still` under the bars, then the
+  /// same picture carried on below as blurred glass (`backgroundExtensionEffect`) — or,
+  /// with the page's blurred backdrop, fading into that. The iPad's portrait hero takes
+  /// it too (`padPortraitHero`), with the 16:9 picture as `still`.
+  @ViewBuilder
+  private func compactBackdrop(still: CGFloat, drawsPoster: Bool) -> some View {
     let size = heroBandSize
-    let still = phoneStillHeight
     let blurs = blursIntoPage
     ZStack(alignment: .top) {
       // With the page's blurred backdrop the hero draws no blurred layer of its own: the
@@ -1412,7 +1480,7 @@ struct MediaItemHeroView: View {
           .mask { blurs ? CompactHeroPicture.fromTopLongFade : CompactHeroPicture.fromTopFade }
           .transition(.opacity)
       }
-      if showsCornerPoster, let url = heroPosterURL, still > 0 {
+      if drawsPoster, showsCornerPoster, let url = heroPosterURL, still > 0 {
         let posterHeight = (still * Self.phonePosterShare).rounded()
         CachedRemoteImage(url: url, contentMode: .fit)
           .frame(width: (posterHeight * CardAspect.poster.ratio).rounded(), height: posterHeight)
