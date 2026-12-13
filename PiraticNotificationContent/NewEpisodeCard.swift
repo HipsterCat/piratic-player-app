@@ -62,7 +62,9 @@ struct NewEpisodeCard: Codable, Hashable, Sendable {
   }
 
   init?(userInfo: [AnyHashable: Any]) {
-    guard let data = userInfo[Self.userInfoKey] as? Data,
+    // Data as the app posts it; a JSON string as a test push (`simctl push`) can carry it.
+    let raw = userInfo[Self.userInfoKey]
+    guard let data = raw as? Data ?? (raw as? String)?.data(using: .utf8),
           let card = try? JSONDecoder().decode(Self.self, from: data) else { return nil }
     self = card
   }
