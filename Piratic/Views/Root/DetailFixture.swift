@@ -577,11 +577,13 @@ struct DetailFixtureMetadataSource: MetadataSource {
   var isConfigured: Bool { true }
 
   func titleMetadata(for identity: MediaIdentity) async throws -> TitleMetadata? {
-    DetailFixture.allCases.first { $0.itemID == identity.kinopubId }?.metadata
+    if let delay = DebugLaunch.slowMetadata { try? await Task.sleep(for: .seconds(delay)) }
+    return DetailFixture.allCases.first { $0.itemID == identity.kinopubId }?.metadata
   }
 
   func schedule(for identity: MediaIdentity, season: Int) async throws -> [EpisodeSchedule] {
-    DetailFixture.allCases.first { $0.itemID == identity.kinopubId }?.schedule(season: season) ?? []
+    if let delay = DebugLaunch.slowMetadata { try? await Task.sleep(for: .seconds(delay)) }
+    return DetailFixture.allCases.first { $0.itemID == identity.kinopubId }?.schedule(season: season) ?? []
   }
 }
 

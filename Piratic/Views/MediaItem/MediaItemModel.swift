@@ -1930,7 +1930,8 @@ class MediaItemModel: ObservableObject {
   /// reclaim loops that used to move it were removed (Sasha, 2026-12-01).
   @discardableResult
   private func applyLaunchedDetailFixtureMetadata() -> Bool {
-    guard let fixture = DetailFixture.launched, fixture.itemID == mediaItemId,
+    guard DebugLaunch.slowMetadata == nil,
+          let fixture = DetailFixture.launched, fixture.itemID == mediaItemId,
           mediaItem.id == fixture.itemID else { return false }
     identity = MediaIdentity(mediaItem: mediaItem)
     var meta = fixture.metadata
