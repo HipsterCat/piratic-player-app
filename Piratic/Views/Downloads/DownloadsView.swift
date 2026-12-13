@@ -40,6 +40,11 @@ struct DownloadsView: View {
   @AppStorage(DownloadsOptions.coverStyleKey) private var coverStyleRaw = MediaCardRailStyle.posters.rawValue
   /// The row under the pointer (Mac): lit as a list cell, its still's Play on.
   @State private var hoveredRow: String?
+  /// The flat list's frame in the window, for the grid's page margin on its rows.
+  @State private var listFrame: CGRect = .zero
+  /// How far in from the list's sides the Mac's table lays its cells (see
+  /// `DownloadsListMargin`), measured on the download rows.
+  @State private var cellInset = EdgeInsets()
   /// Automatic Downloads, watched so the empty page's offer turns into its «on» line.
   @AppStorage(AutoContinueDownloads.enabledKey) private var autoDownloadsOn = false
 
@@ -242,14 +247,14 @@ struct DownloadsView: View {
     let sorted = DownloadsLibrary.sorted(entries, by: sort, descending: sortDescending)
     return List {
       DownloadsHeldBackNote(center: center)
-        .padding(.horizontal, 16)
         .listRowInsets(EdgeInsets())
+        .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
 #if !os(tvOS)
         .listRowSeparator(.hidden)
 #endif
-      DownloadsTipsBar(horizontalInset: 16)
-        // The bar has the page margin of its own, as above the grid.
+      DownloadsTipsBar(horizontalInset: 0)
         .listRowInsets(EdgeInsets())
+        .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
 #if !os(tvOS)
         .listRowSeparator(.hidden)
 #endif
@@ -258,6 +263,7 @@ struct DownloadsView: View {
         DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: true,
                          watch: DownloadWatched.state(of: entry.meta, watched: watched),
                          isLit: hoveredRow == entry.id, play: play)
+          .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset, measured: $cellInset))
           .modifier(DownloadRowHoverChrome(id: entry.id,
                                            previousID: index > 0 ? sorted[index - 1].id : nil,
                                            nextID: index + 1 < sorted.count ? sorted[index + 1].id : nil,
@@ -265,6 +271,7 @@ struct DownloadsView: View {
       }
     }
     .listStyle(.plain)
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { listFrame = $0 }
     // The note and the tips are rows that are often empty: at the system's 44 pt
     // minimum they left a gap under the title (Sasha, 2026-12-13: «отступ гигантский»).
     .environment(\.defaultMinListRowHeight, 0)
@@ -1010,6 +1017,47 @@ func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> St
     return parts.joined(separator: " · ")
   }
 
+
+/// The grid's page margin on a row of the flat list, so «Загружено» keeps its edges
+/// grouped or not (Sasha, 2026-12-13: «сделай отступы просто такие же как у грида»):
+/// the Mac's scene padding, as `MediaCardsListView` has there; elsewhere the shelf
+/// inset for the list's width. The row's own horizontal insets go, so it is not doubled.
+private struct DownloadsListMargin: ViewModifier {
+  /// The list's frame in the window.
+  let list: CGRect
+  /// Mac: how far in from the list's sides the table lays its cells, which no row inset
+  /// or content margin takes away; the scene padding goes on less that.
+  let cellInset: EdgeInsets
+  /// Where a row that measures writes it. The note and the tips, often empty, only read.
+  var measured: Binding<EdgeInsets>? = nil
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  func body(content: Content) -> some View {
+#if os(macOS)
+    let row = content
+      .scenePadding(.horizontal)
+      .padding(.leading, -cellInset.leading)
+      .padding(.trailing, -cellInset.trailing)
+      .listRowInsets(.horizontal, 0)
+    if let measured {
+      row.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cell in
+        guard list.width > 0 else { return }
+        let inset = EdgeInsets(top: 0, leading: max(0, (cell.minX - list.minX).rounded()),
+                               bottom: 0, trailing: max(0, (list.maxX - cell.maxX).rounded()))
+        if inset != measured.wrappedValue { measured.wrappedValue = inset }
+      }
+    } else {
+      row
+    }
+#elseif os(tvOS)
+    content
+#else
+    content
+      .padding(.horizontal, ShelfMetrics.posters(width: list.width, typeSize: typeSize).inset)
+      .listRowInsets(.horizontal, 0)
+#endif
+  }
+}
 
 /// Mac: the row under the pointer lit as a list cell — the light edge to edge in the row,
 /// the separators on both its sides gone (Sasha, 2026-12-09: a separator crossing the lit
