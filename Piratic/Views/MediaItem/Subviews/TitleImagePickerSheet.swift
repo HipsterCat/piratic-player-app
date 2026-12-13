@@ -57,6 +57,7 @@ struct TitleImagePickerSheet: View {
   @State private var linkText = ""
 #if !os(tvOS)
   @State private var photoItem: PhotosPickerItem?
+  @State private var showsPhotoPicker = false
   @State private var showsFileImporter = false
   /// A picture read and ready to upload, waiting for its language.
   @State private var pendingUpload: TitleImageUpload?
@@ -98,9 +99,7 @@ struct TitleImagePickerSheet: View {
             .fixedSize()
 #endif
             Spacer(minLength: 0)
-#if !os(tvOS)
-            uploadMenu
-#endif
+#if os(tvOS)
             Button {
               linkText = ""
               showsLinkEntry = true
@@ -108,9 +107,12 @@ struct TitleImagePickerSheet: View {
               Label("Image Link", systemImage: "link")
             }
             .disabled(model.isSaving)
+#else
+            addImageMenu
+#endif
           }
 #if os(iOS) || os(visionOS)
-          // Four segments and two buttons: on a phone the buttons keep only their symbols.
+          // Four segments and a button: on a phone the button keeps only its symbol.
           .labelStyle(TitleImagePickerToolbarLabelStyle())
 #endif
 
@@ -136,6 +138,11 @@ struct TitleImagePickerSheet: View {
     }
     .task(id: kind) { await model.load(kind) }
 #if !os(tvOS)
+#if os(iOS) || os(visionOS)
+    // Presented from the sheet, not from inside the Menu: a PhotosPicker row in a Menu
+    // lost its presentation when the menu closed (Sasha 2026-12-13, «кнопка не рабочая»).
+    .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItem, matching: .images)
+#endif
     .onChange(of: photoItem) { _, item in
       guard let item else { return }
       photoItem = nil
@@ -273,18 +280,30 @@ struct TitleImagePickerSheet: View {
   }
 
 #if !os(tvOS)
-  private var uploadMenu: some View {
+  /// One «Add» menu (Sasha 2026-12-13): Photos first on iPhone and iPad, then a file, then a
+  /// link. The Mac has no Photos row (its Photo Library picker was of no use there).
+  private var addImageMenu: some View {
     Menu {
-      PhotosPicker(selection: $photoItem, matching: .images) {
+#if os(iOS) || os(visionOS)
+      Button {
+        showsPhotoPicker = true
+      } label: {
         Label("Photo Library", systemImage: "photo.on.rectangle")
       }
+#endif
       Button {
         showsFileImporter = true
       } label: {
         Label("Choose File…", systemImage: "folder")
       }
+      Button {
+        linkText = ""
+        showsLinkEntry = true
+      } label: {
+        Label("Image Link", systemImage: "link")
+      }
     } label: {
-      Label("Upload", systemImage: "square.and.arrow.up")
+      Label("Add Image", systemImage: "photo.badge.plus")
     }
     .fixedSize()
     .disabled(model.isSaving)
