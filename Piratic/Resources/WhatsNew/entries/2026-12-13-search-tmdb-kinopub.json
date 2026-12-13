@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-13",
+  "ru": [
+    "Поиск находит фильмы и сериалы по всей базе TMDB, а то, что есть на Кинопабе, открывается его страницей. Остальное помечено «Недоступно».",
+    "Можно искать с годом («Бункер 2026») и с опечатками.",
+    "Поиск работает, даже когда Кинопаб недоступен.",
+    "На iPhone и iPad фильтры стоят прямо под полем поиска, пока вы ищете."
+  ],
+  "en": [
+    "Search finds films and series across all of TMDB; titles on Kinopub open their Kinopub page, the rest are marked Unavailable.",
+    "Search with a year («Bunker 2026») or with typos.",
+    "Search keeps working while Kinopub is down.",
+    "On iPhone and iPad the filters sit right under the search field while you search."
+  ]
+}

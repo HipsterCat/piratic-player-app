@@ -120,11 +120,12 @@ struct SearchView: View {
           // loaded: paging under them found a match or two a page, so the short grid kept
           // reaching its end and ran the listing to page 44 (2026-09-27). Nor do the
           // filter chips, the top cards or "Other Results" stand for the next page.
-          guard letterFilter == nil, Self.pagedSectionIDs.contains(section.id) || section.id.hasPrefix("kind."),
-                let last = catalog.items.last else { return }
-          catalog.loadMoreContent(after: last)
+          guard letterFilter == nil, Self.pagedSectionIDs.contains(section.id) || section.id.hasPrefix("kind.")
+          else { return }
+          // TMDB pages on its own: kino.pub may have nothing (no hits, or its API down).
           let search = TitleSearch.shared
           if catalog.isSearching, search.canLoadMore, !search.isLoading { search.loadNextPage() }
+          if let last = catalog.items.last { catalog.loadMoreContent(after: last) }
         },
         contextMenuProvider: { card in
           // A TMDB-only result has no kino.pub actions.
@@ -278,10 +279,13 @@ struct SearchView: View {
     let search = TitleSearch.shared
     guard catalog.searchField == nil, search.query == catalog.searchQuery,
           search.answeredQuery == search.query else { return merged }
+    // kino.pub's rows of the last query (still in its debounce) stay out of this one.
+    let current = catalog.itemsQuery == search.query ? merged : localMatches
     return UnifiedSearch.merge(hits: search.hits,
                                links: search.links,
                                checkedKeys: search.checkedKeys,
-                               kinopub: merged.map { UnifiedSearch.KinopubEntry(card: $0, names: [$0.title], year: $0.year) },
+                               kinopub: current.map { UnifiedSearch.KinopubEntry(card: $0, names: [$0.title], year: $0.year) },
+                               tmdbFinished: !search.canLoadMore || search.loadFailed,
                                images: appContext.metadataService.images)
   }
 
@@ -680,11 +684,13 @@ struct SearchView: View {
   private var unifiedCards: [MediaCard] {
     let answered = titleSearch.answeredQuery == titleSearch.query
     let images = appContext.metadataService.images
-    let kinopub = answered ? catalog.items.map { UnifiedSearch.entry($0, images: images) } : []
+    let kinopub = answered && catalog.itemsQuery == titleSearch.query
+      ? catalog.items.map { UnifiedSearch.entry($0, images: images) } : []
     return UnifiedSearch.merge(hits: titleSearch.hits,
                                links: titleSearch.links,
                                checkedKeys: titleSearch.checkedKeys,
                                kinopub: kinopub,
+                               tmdbFinished: !titleSearch.canLoadMore || titleSearch.loadFailed,
                                images: images)
   }
 
@@ -738,6 +744,8 @@ struct SearchView: View {
         onRetryPagination: {
           if titleSearch.loadFailed { titleSearch.retry() }
           if catalog.paginationFailed { catalog.retryPagination() }
+          // kino.pub's first page failed (its API down): TMDB's answer stays up meanwhile.
+          if catalog.loadFailed { Task { await catalog.refresh() } }
         },
         header: people.isEmpty ? nil : { inset in
           AnyView(SearchPeopleRail(title: "Search_People", people: people, inset: inset))
@@ -749,7 +757,8 @@ struct SearchView: View {
   private func unifiedPagination(count: Int) -> PaginationState {
     let tmdbMore = titleSearch.isLoading && titleSearch.answeredQuery == titleSearch.query
     if tmdbMore || catalog.isLoadingMore { return PaginationState(phase: .loading, loadedCount: count) }
-    if (titleSearch.loadFailed && titleSearch.answeredQuery == titleSearch.query) || catalog.paginationFailed {
+    if (titleSearch.loadFailed && titleSearch.answeredQuery == titleSearch.query) || catalog.paginationFailed
+        || catalog.loadFailed {
       return PaginationState(phase: .failed, loadedCount: count)
     }
     if !titleSearch.canLoadMore && !catalog.hasMorePages && !catalog.isLoading {

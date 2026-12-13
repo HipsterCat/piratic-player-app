@@ -1465,6 +1465,12 @@ enum TitleImageSource {
     case "smotrim": "Смотрим"
     case "smotreshka": "Смотрёшка"
     case "deep": "Deep"
+    case "anilibria": "AniLibria"
+    case "shikimori": "Shikimori"
+    case "mal": "MyAnimeList"
+    case "anilist": "AniList"
+    case "simkl": "Simkl"
+    case "myshows": "MyShows"
     case "wikidata": "Wikidata"
     case "tpdb": "ThePosterDB"
     case "upload": String(localized: "Uploaded")
@@ -1479,6 +1485,7 @@ enum TitleImageSource {
     case "fanart": "FANART"
     case "tvdb": "TVDB"
     case "tpdb": "TPDB"
+    case "mal": "MAL"
     default: name(source).uppercased()
     }
   }

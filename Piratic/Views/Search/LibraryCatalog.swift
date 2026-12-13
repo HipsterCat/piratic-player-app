@@ -81,6 +81,10 @@ class LibraryCatalog: ObservableObject {
     return pagination.current < pagination.total
   }
   @Published public var query: String = ""
+  /// The query `items` answer — `query` runs ahead of it while the next search is in its
+  /// debounce. Search's merged answer (`UnifiedSearch`) joins kino.pub's rows only when
+  /// both sides answer the same text.
+  @Published public private(set) var itemsQuery: String = ""
   static let pageSize = 20
   @Published public var filter: LibraryFilter = LibraryFilter()
   /// Each loaded title's type, for filing results by kind — `MediaItem.type` is a string.
@@ -265,6 +269,7 @@ class LibraryCatalog: ObservableObject {
       // of results needs before the next page is asked for. Silent revalidation is
       // always page 1, even when later pages are already painted.
       let page = silent ? 1 : (pagination.map { $0.current + 1 } ?? 1)
+      let asked = searchQuery
       let data: PaginatedData<MediaItem>
       if isSearching {
         // Search takes the catalog's filters and sort (verified live 2026-09-25).
@@ -316,6 +321,7 @@ class LibraryCatalog: ObservableObject {
       }
       guard generation == loadGeneration, !Task.isCancelled else { return }
       handle(data, isFirstPage: isFirstPage, silent: silent)
+      itemsQuery = asked
       loadFailed = false
       loadError = nil
       paginationFailed = false
