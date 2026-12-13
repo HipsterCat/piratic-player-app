@@ -86,11 +86,13 @@ struct NewEpisodeCardView: View {
         .padding(.vertical, 8)
       ForEach(card.episodes, id: \.self) { episode in
         Divider()
-          .padding(.leading, PickerSheetThumb.still.size.width + PickerSheetRow<EmptyView>.thumbSpacing)
+          .padding(.leading, PickerSheetThumb.playableStill.size.width + PickerSheetRow<EmptyView>.thumbSpacing)
         Button {
           play(episode)
         } label: {
-          PickerSheetRow(thumbURL: episode.still, thumb: .still,
+          // The tall still Choose a Version plays from: the play circle and the time
+          // chip need its height not to collide (they did at 54 pt).
+          PickerSheetRow(thumbURL: episode.still, thumb: .playableStill,
                          eyebrow: episode.name == nil ? nil : episode.reference,
                          title: episode.name ?? episode.reference,
                          subtitle: card.day(of: episode),
