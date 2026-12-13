@@ -212,7 +212,10 @@ struct MediaItemView: View {
   /// Download is in the bar on every iPhone, on its side too: a Pro Max in landscape is
   /// regular width and gets the iPad's row, where Download wrapped onto a line of its own
   /// under Play (Sasha, 2026-12-09).
-  private var barCarriesDownload: Bool { barCarriesActions || verticalSizeClass == .compact }
+  ///
+  /// iPad too since 2026-12-13 (Sasha picked «наверх, как на iPhone»): the bell and
+  /// Download sit in the bar beside «…» on every iPhone and iPad, not in the hero's row.
+  private var barCarriesDownload: Bool { true }
 #endif
   /// The hero leaves Download out when the bar has it (iPhone only).
   private var heroDownloadInBar: Bool {
@@ -408,9 +411,7 @@ struct MediaItemView: View {
           // iPhone: the bell and Download beside «…», in its glass group the way Podcasts
           // and the TV app have them (Sasha, 2026-12-06: Download was only inside «…»);
           // Bookmarks are in the hero's row as on the Home banner.
-          if barCarriesActions {
-            followToolbarButton
-          }
+          followToolbarButton
           if barCarriesDownload {
             downloadToolbarButton
           }
@@ -516,8 +517,8 @@ struct MediaItemView: View {
 #if !os(tvOS)
       // TVOE's HLS first (Sasha, 2026-12-02), kino.pub's own trailer when TVOE has none
       // (`HeroTrailerSource`).
-      .task(id: itemModel.itemLoaded ? itemModel.mediaItemId : nil) {
-        guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.itemLoaded else { return }
+      .task(id: itemModel.pageContentReady ? itemModel.mediaItemId : nil) {
+        guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.pageContentReady else { return }
         let item = itemModel.mediaItem
         let start = ContinuousClock.now
 #if os(iOS) || os(visionOS)
@@ -1453,7 +1454,7 @@ struct MediaItemView: View {
   private var titlePageVideos: [TrailerRef] { itemModel.titlePageVideos }
 
   private var trailerEntriesEmpty: Bool {
-    !itemModel.itemLoaded
+    !itemModel.pageContentReady
       || TrailersRailView.entries(item: itemModel.mediaItem, videos: titlePageVideos).isEmpty
   }
 
@@ -1599,7 +1600,7 @@ struct MediaItemView: View {
 #endif
       }
 #if !os(tvOS)
-      if seasonsForDisplay?.isEmpty ?? true, !itemModel.itemLoaded, !itemModel.loadFailed,
+      if seasonsForDisplay?.isEmpty ?? true, !itemModel.pageContentReady, !itemModel.loadFailed,
          itemModel.mediaItem.isEpisodic {
         SeasonsRailView.Placeholder()
       }
