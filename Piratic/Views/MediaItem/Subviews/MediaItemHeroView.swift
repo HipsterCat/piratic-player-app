@@ -1015,6 +1015,7 @@ struct MediaItemHeroView: View {
             : TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: []),
           titleID: mediaItem.id,
           kinoPubDownloaded: downloadPhase == .downloaded,
+          inPanel: true,
           close: { showsVersionPicker = false },
           playItem: { [macNavigationState] item in
             PlaybackWindowState.shared.show(item: item, mode: .media, from: macNavigationState)

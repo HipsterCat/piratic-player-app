@@ -617,6 +617,10 @@ struct VersionSourceList: View {
   var kinoPubFacts: TitlePlaybackFacts? = nil
   var titleID: Int? = nil
   var kinoPubDownloaded = false
+  /// In the Mac page panel, which pads its body itself: rows' text lines up with the panel's
+  /// title and their hover highlight reaches into its margin (Sasha 2026-12-14: «дополнительные
+  /// отступы»). The sheet keeps its own margins.
+  var inPanel = false
   let close: @MainActor () -> Void
   let playItem: @MainActor (any PlayableItem) -> Void
 
@@ -725,8 +729,8 @@ struct VersionSourceList: View {
         .transition(.opacity)
       }
     }
-    .padding(.horizontal, 12)
-    .padding(.bottom, 16)
+    .padding(.horizontal, inPanel ? -12 : 12)
+    .padding(.bottom, inPanel ? 0 : 16)
     .animation(.easeOut(duration: 0.25), value: feed.searching)
     .onChange(of: feed.freezeRequested) { _, requested in
       if requested, feed.frozen == nil { feed.frozen = orderedSources.map(\.id) }
