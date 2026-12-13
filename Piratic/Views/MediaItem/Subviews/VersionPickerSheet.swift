@@ -617,8 +617,9 @@ struct VersionSourceList: View {
   var kinoPubFacts: TitlePlaybackFacts? = nil
   var titleID: Int? = nil
   var kinoPubDownloaded = false
-  /// In the Mac page panel, which pads its body itself: rows' text lines up with the panel's
-  /// title and their hover highlight reaches into its margin (Sasha 2026-12-14: «дополнительные
+  /// In the Mac page panel, which pads its body itself (its scroll view reaches 12 pt into
+  /// the panel's margin, so rows' text lines up with the title and the hover highlight sits
+  /// in the margin) (Sasha 2026-12-14: «дополнительные
   /// отступы»). The sheet keeps its own margins.
   var inPanel = false
   let close: @MainActor () -> Void
@@ -665,6 +666,14 @@ struct VersionSourceList: View {
 
   /// New sources fly in one at a time, 0.15 s apart, however fast Lampac answered.
   private func revealSources() async {
+    // Every source known when the list opens is there at once (Sasha 2026-12-14: «по
+    // умолчанию не показываешь все их… попап постоянно растет»); only late arrivals fly in.
+    if feed.shown.isEmpty {
+      let now = Date()
+      feed.shown = feed.sources.map(\.id)
+      for source in feed.sources { feed.shownAt[source.id] = now }
+      return
+    }
     for source in feed.sources where !feed.shown.contains(source.id) {
       guard !Task.isCancelled else { return }
       withAnimation(.spring(duration: 0.5, bounce: 0.2)) {
@@ -729,7 +738,7 @@ struct VersionSourceList: View {
         .transition(.opacity)
       }
     }
-    .padding(.horizontal, inPanel ? -12 : 12)
+    .padding(.horizontal, inPanel ? 0 : 12)
     .padding(.bottom, inPanel ? 0 : 16)
     .animation(.easeOut(duration: 0.25), value: feed.searching)
     .onChange(of: feed.freezeRequested) { _, requested in

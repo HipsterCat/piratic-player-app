@@ -1004,23 +1004,33 @@ struct MediaItemHeroView: View {
       }
 #if os(macOS)
       .infoPopup(Text("Choose a Version"), isPresented: versionPanelBinding) {
-        VersionSourceList(
-          feed: pickerFeed,
-          variants: pickerVariants,
-          facts: { [mediaItem, externalMetadata] version in
-            TitlePlaybackFacts(mediaItem: mediaItem, version: version, metadata: externalMetadata)
-          },
-          kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
-          kinoPubFacts: choosesKinoPubVersion ? nil
-            : TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: []),
-          titleID: mediaItem.id,
-          kinoPubDownloaded: downloadPhase == .downloaded,
-          inPanel: true,
-          close: { showsVersionPicker = false },
-          playItem: { [macNavigationState] item in
-            PlaybackWindowState.shared.show(item: item, mode: .media, from: macNavigationState)
-          })
-        .frame(minWidth: 480)
+        // One size from the first frame: sources that come in later scroll inside it
+        // instead of growing the panel and moving its close button (Sasha, 2026-12-14).
+        ScrollView(.vertical) {
+          VersionSourceList(
+            feed: pickerFeed,
+            variants: pickerVariants,
+            facts: { [mediaItem, externalMetadata] version in
+              TitlePlaybackFacts(mediaItem: mediaItem, version: version, metadata: externalMetadata)
+            },
+            kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
+            kinoPubFacts: choosesKinoPubVersion ? nil
+              : TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: []),
+            titleID: mediaItem.id,
+            kinoPubDownloaded: downloadPhase == .downloaded,
+            inPanel: true,
+            close: { showsVersionPicker = false },
+            playItem: { [macNavigationState] item in
+              PlaybackWindowState.shared.show(item: item, mode: .media, from: macNavigationState)
+            })
+        }
+        .onScrollPhaseChange { _, phase in
+          if phase == .interacting { pickerFeed.freeze() }
+        }
+        // 12 pt into the panel's margin: the rows' own inset, so their text lines up with
+        // the title (Sasha 2026-12-14: «дополнительные отступы»).
+        .frame(width: 544, height: 520)
+        .padding(.horizontal, -12)
       }
 #endif
       // The page keeps what the list shows, so a list that is up follows it.
