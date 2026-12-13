@@ -643,6 +643,29 @@ final class KinopubRequestBudgetTests: XCTestCase {
     XCTAssertEqual(cache.item(id: 4, version: "v")?.id, 4)
   }
 
+  func testCountsMovedOnlyByThisDevicesFinishedEpisodes() {
+    let moved = ContinueWatchingDetailCache.countsMovedOnlyBy
+    XCTAssertTrue(moved(1, "3/10/2", "4/10/1"), "one episode finished here")
+    XCTAssertTrue(moved(1, "3/10/2", "3/10/2"))
+    XCTAssertFalse(moved(1, "3/10/2", "5/10/0"), "a second mark came from elsewhere")
+    XCTAssertFalse(moved(0, "3/10/2", "4/10/1"), "nothing finished here")
+    XCTAssertFalse(moved(1, "3/10/2", "4/11/2"), "a new episode came out")
+    XCTAssertTrue(moved(0, "-/-/-", "-/-/-"))
+  }
+
+  func testLocalFinishKeepsThePayloadUnderTheNewCounts() {
+    let cache = ContinueWatchingDetailCache(directory: nil, usesDisk: false)
+    let fetched = Date()
+    cache.store(item(id: 5), id: 5, version: "3/10/2", now: fetched)
+    let finished = WatchRecordValue(itemID: 5, season: 1, episode: 4, position: 2_400, duration: 2_400,
+                                    updatedAt: fetched.addingTimeInterval(60))
+    XCTAssertNil(cache.itemExplainedLocally(id: 5, version: "4/10/1", plays: [], now: fetched))
+    XCTAssertEqual(cache.itemExplainedLocally(id: 5, version: "4/10/1", plays: [finished],
+                                              now: fetched.addingTimeInterval(120))?.id, 5)
+    XCTAssertEqual(cache.item(id: 5, version: "4/10/1", now: fetched.addingTimeInterval(120))?.id, 5)
+    XCTAssertEqual(cache.fetchedAt(id: 5), fetched, "later local plays still lay over it")
+  }
+
   private func item(id: Int) -> MediaItem {
     MediaItem(id: id, type: "serial", subtype: "", title: "T", year: 2026, cast: "", director: "",
               genres: [], countries: [], voice: nil, duration: KinoPubBackend.Duration(average: 0, total: 0),

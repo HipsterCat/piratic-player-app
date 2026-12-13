@@ -580,7 +580,7 @@ final class ContinueWatchingDetailCache: Sendable {
 
   func item(id: Int, version: String, now: Date = Date()) -> MediaItem? {
     restoreIfNeeded()
-    return state.withLock { state in
+    let kept: MediaItem? = state.withLock { state in
       guard let entry = state.entries[id], entry.version == version,
             now.timeIntervalSince(entry.fetchedAt) <= Self.maxAge else { return nil }
       return entry.item
@@ -603,6 +603,52 @@ final class ContinueWatchingDetailCache: Sendable {
       return true
     }
     if kept { scheduleSave() }
+  }
+
+  /// The server's counts for a title in its watching list: the payload stands while they hold.
+  /// This device's plays are not part of it: they are laid over the kept payload instead.
+  static func version(of item: WatchingItem) -> String {
+    [item.watched, item.total, item.new].map { $0.map(String.init) ?? "-" }.joined(separator: "/")
+  }
+
+  /// When the kept payload was fetched, to lay later local plays over it.
+  func fetchedAt(id: Int) -> Date? {
+    state.withLock { $0.entries[id]?.fetchedAt }
+  }
+
+  /// A payload whose counts moved only because of this device: an episode finished here
+  /// raised `watched` (and lowered `new`) by one. Nothing else may differ — no new episode
+  /// (`total`), and no more marks than this device's finished plays since the fetch. The
+  /// entry takes the new version so the next launch hits it directly.
+  func itemExplainedLocally(id: Int, version: String, plays: [WatchRecordValue],
+                            now: Date = Date()) -> MediaItem? {
+    restoreIfNeeded()
+    return state.withLock { state in
+      guard let entry = state.entries[id],
+            now.timeIntervalSince(entry.fetchedAt) <= Self.maxAge else { return nil }
+      let later = plays.filter { $0.updatedAt > entry.fetchedAt }
+      guard !later.isEmpty,
+            Self.countsMovedOnlyBy(finished: later.filter { $0.watch.isFinished }.count,
+                                   from: entry.version, to: version) else { return nil }
+      state.entries[id] = Entry(version: version, fetchedAt: entry.fetchedAt, item: entry.item)
+      return entry.item
+    }
+    if kept != nil { scheduleSave() }
+    return kept
+  }
+
+  static func countsMovedOnlyBy(finished: Int, from old: String, to new: String) -> Bool {
+    let before = old.split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
+    let after = new.split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
+    guard before.count == 3, after.count == 3,
+          let watchedBefore = before[0], let watchedAfter = after[0],
+          before[1] == after[1] else { return false }
+    let marked = watchedAfter - watchedBefore
+    guard (0...finished).contains(marked) else { return false }
+    if let newBefore = before[2], let newAfter = after[2] {
+      return (0...finished).contains(newBefore - newAfter)
+    }
+    return before[2] == after[2]
   }
 
   /// A watch mark on this title: its kept payload says what was watched before it.

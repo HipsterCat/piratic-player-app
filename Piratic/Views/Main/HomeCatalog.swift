@@ -1714,12 +1714,7 @@ class HomeCatalog: ObservableObject {
     for entry in localProgressStore.allEntries() where localByID[entry.id] == nil {
       localByID[entry.id] = entry
     }
-    let plays = localProgressStore.lastPlayedByItemID()
-    func version(_ item: WatchingItem) -> String {
-      [item.watched, item.total, item.new,
-       plays[item.id].map { Int($0.updatedAt.timeIntervalSince1970) }]
-        .map { $0.map(String.init) ?? "-" }.joined(separator: "/")
-    }
+    let version = ContinueWatchingDetailCache.version(of:)
     // `titleDetails` asks for at most `detailLimit` at once; the lists run to ~50 each.
     var details: [Int: MediaItem] = [:]
     let all = serials + movies
@@ -1827,11 +1822,7 @@ class HomeCatalog: ObservableObject {
     // The details payload gives the server's watch state for local plays and bookmarks.
     let serverListed = unfinishedIDs.union(watchlistIDs)
     // Refresh the details payload when the server's counts or local viewing activity change.
-    func version(_ item: WatchingItem) -> String {
-      [item.watched, item.total, item.new,
-       plays[item.id].map { Int($0.updatedAt.timeIntervalSince1970) }]
-        .map { $0.map(String.init) ?? "-" }.joined(separator: "/")
-    }
+    let version = ContinueWatchingDetailCache.version(of:)
 
     // "When did the new episode come out" is only on the title's payload (`updated_at`);
     // the list carries none. It is sorted by that date, newest first (live 2026-10-25),
@@ -2031,7 +2022,16 @@ class HomeCatalog: ObservableObject {
     var priorityIDs: [Int] = []
     var secondaryIDs: [Int] = []
     for item in items {
-      if let version = versions[item.id], var hit = Self.detailCache.item(id: item.id, version: version) {
+      if let version = versions[item.id],
+         var hit = Self.detailCache.item(id: item.id, version: version)
+           ?? Self.detailCache.itemExplainedLocally(id: item.id, version: version,
+                                                    plays: localProgressStore.records(forItem: item.id)) {
+        // This device's plays since the payload was fetched: the episode it finished or
+        // stopped in reads as it is now, so the card offers the right next one without
+        // asking kino.pub again (Sasha, 2026-12-13).
+        if let fetchedAt = Self.detailCache.fetchedAt(id: item.id) {
+          localProgressStore.layPositions(over: &hit, writtenAfter: fetchedAt)
+        }
         hit.stampSeasons()
         byID[item.id] = hit
         continue
