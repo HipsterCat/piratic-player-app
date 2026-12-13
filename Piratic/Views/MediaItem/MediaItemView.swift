@@ -212,7 +212,10 @@ struct MediaItemView: View {
   /// Download is in the bar on every iPhone, on its side too: a Pro Max in landscape is
   /// regular width and gets the iPad's row, where Download wrapped onto a line of its own
   /// under Play (Sasha, 2026-12-09).
-  private var barCarriesDownload: Bool { barCarriesActions || verticalSizeClass == .compact }
+  ///
+  /// iPad too since 2026-12-13 (Sasha picked «наверх, как на iPhone»): the bell and
+  /// Download sit in the bar beside «…» on every iPhone and iPad, not in the hero's row.
+  private var barCarriesDownload: Bool { true }
 #endif
   /// The hero leaves Download out when the bar has it (iPhone only).
   private var heroDownloadInBar: Bool {
@@ -408,9 +411,7 @@ struct MediaItemView: View {
           // iPhone: the bell and Download beside «…», in its glass group the way Podcasts
           // and the TV app have them (Sasha, 2026-12-06: Download was only inside «…»);
           // Bookmarks are in the hero's row as on the Home banner.
-          if barCarriesActions {
-            followToolbarButton
-          }
+          followToolbarButton
           if barCarriesDownload {
             downloadToolbarButton
           }

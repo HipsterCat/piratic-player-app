@@ -3448,7 +3448,16 @@ struct MediaItemHeroView: View {
     // A phone on its side gets this row too, Download aside: it is in the bar.
     guard phoneHeroGrows else {
       return row
-        .filter { $0.id != .markWatched && !(downloadInBar && $0.id == .download) }
+        .filter { appearance in
+          switch appearance.id {
+          case .markWatched: false
+          case .download: !downloadInBar
+          // The bell is in the bar beside «…» on the iPad too (2026-12-13); a Follow that
+          // leads the row as a pill stays, as on the iPhone.
+          case .follow: appearance.chrome != .circle
+          default: true
+          }
+        }
         .map(Self.trailerSaysItsWord)
     }
     // iPhone: what plays, and Bookmarks, as on the Home banner (Sasha, 2026-11-10,
