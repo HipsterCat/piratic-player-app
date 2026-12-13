@@ -2,15 +2,27 @@
 //  ExternalVideo.swift
 //  KinoPubBackend
 //
-//  A video about a title that lives somewhere else — a YouTube trailer, teaser or clip —
-//  played in our own player. The player opens a trailer's `trailerURL`, so this is a
-//  trailer with the stream resolved for it; it reports nothing (trailer mode) and borrows
-//  the title's id so the info panel and window title describe the right film.
+//  A video that lives somewhere else, played in our own player: a YouTube trailer, teaser
+//  or clip about a title, or the film or an episode itself from another source (soap4.me,
+//  Filmix, Lampac). The player opens a trailer's `trailerURL`, so this is a trailer with
+//  the stream resolved for it, and it borrows the title's id so the info panel and window
+//  title describe the right film. A trailer reports nothing; the film or an episode itself
+//  (`content`) plays like kino.pub's own stream: subtitles, skip times, resume and marks.
 //
 
 import Foundation
 
 public struct ExternalVideo: PlayableItem, Sendable {
+  /// What the video is: about the title, or the title itself.
+  public enum Content: Hashable, Sendable {
+    /// A trailer, a teaser, a clip: nothing to skip, nothing to mark, no subtitles.
+    case trailer
+    /// The film (`season`/`episode` nil) or one episode of the series, numbered the
+    /// official way (TMDB's, which SkipDB, TheIntroDB and soap4.me share), not kino.pub's
+    /// season blocks.
+    case title(season: Int?, episode: Int?)
+  }
+
   /// The title this video is about.
   public let titleID: Int
   public let titleName: String
@@ -45,11 +57,21 @@ public struct ExternalVideo: PlayableItem, Sendable {
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
   }
   public let fallback: Fallback?
+  public let content: Content
+  /// kino.pub's own place for the same film or episode, when kino.pub carries it: the
+  /// player keeps the resume point, Continue Watching and the watched mark there, as it
+  /// does for kino.pub's stream, so the next visit and the episode card agree whatever
+  /// source played it.
+  public let kinoPubMark: WatchingMetadata?
+  /// The title as the page had it (ids, seasons): what skip times, subtitles and the info
+  /// panel are asked about, also for a title kino.pub doesn't carry.
+  public let title: MediaItem?
 
   public init(titleID: Int, titleName: String, name: String?, streamURL: URL,
               userAgent: String?, sourceKey: String, isHLS: Bool = true,
               resumeAt: TimeInterval? = nil, progressKey: String? = nil, pageURL: URL? = nil,
-              fallback: Fallback? = nil) {
+              fallback: Fallback? = nil, content: Content = .trailer, kinoPubMark: WatchingMetadata? = nil,
+              title: MediaItem? = nil) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
@@ -61,12 +83,37 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.progressKey = progressKey
     self.pageURL = pageURL
     self.fallback = fallback
+    self.content = content
+    self.kinoPubMark = kinoPubMark.flatMap { $0.isResolved ? $0 : nil }
+    self.title = title
+  }
+
+  /// The film or an episode itself, not a video about it.
+  public var isTitle: Bool {
+    if case .title = content { return true }
+    return false
+  }
+
+  /// The episode in the official numbering; nil for a film or a trailer.
+  public var officialEpisode: (season: Int, episode: Int)? {
+    guard case let .title(season?, episode?) = content else { return nil }
+    return (season, episode)
+  }
+
+  /// The same video with the stream another source resolved (`Fallback`), keeping what
+  /// it is.
+  public func with(content: Content, kinoPubMark: WatchingMetadata?, title: MediaItem?) -> ExternalVideo {
+    ExternalVideo(titleID: titleID, titleName: titleName, name: name, streamURL: streamURL,
+                  userAgent: userAgent, sourceKey: sourceKey, isHLS: isHLS, resumeAt: resumeAt,
+                  progressKey: progressKey, pageURL: pageURL, fallback: fallback,
+                  content: content, kinoPubMark: kinoPubMark, title: title)
   }
 
   public var id: Int { titleID }
   public var files: [FileInfo] { [] }
   public var trailer: Trailer? { Trailer(id: 0, file: "", url: streamURL.absoluteString) }
-  public var metadata: WatchingMetadata { WatchingMetadata(id: titleID) }
+  /// kino.pub's place for it when there is one (`kinoPubMark`), the title alone otherwise.
+  public var metadata: WatchingMetadata { kinoPubMark ?? WatchingMetadata(id: titleID) }
   public var subtitles: [Subtitle] { [] }
 
   /// «Film — Official Trailer», or the film alone.

@@ -1165,13 +1165,14 @@ class MediaItemModel: ObservableObject {
                                                                eid: chosen, adminToken: token) else { return nil }
     let number = String(format: "S%02dE%02d", season, episode)
     let name = playback.title.map { "\(number) \($0)" } ?? number
-    return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
-                         streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-\(playback.eid)",
-                         isHLS: false,
-                         resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
-                         progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
-                                                                eid: playback.eid),
-                         pageURL: soap4mePageURL)
+    return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
+                                 streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-\(playback.eid)",
+                                 isHLS: false,
+                                 resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
+                                 progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
+                                                                        eid: playback.eid),
+                                 pageURL: soap4mePageURL),
+                   season: season, episode: episode)
   }
 
   /// Whether «Где смотреть»'s soap4.me card plays this film here: soap4.me carries it (its
@@ -1198,17 +1199,48 @@ class MediaItemModel: ObservableObject {
     guard !mediaItem.isSeries, let token = WorkerImageAdminTokenStore.token,
           let playback = await metadataService.soap4meMoviePlayback(imdb: identity?.imdb, kp: identity?.kinopoisk,
                                                                    adminToken: token) else { return nil }
-    return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: "soap4.me",
-                         streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-movie-\(playback.id)",
-                         isHLS: false, resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
-                         progressKey: Soap4meSource.movieProgressKey(id: playback.id),
-                         pageURL: soap4mePageURL)
+    return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: "soap4.me",
+                                 streamURL: playback.streamURL, userAgent: nil,
+                                 sourceKey: "soap4me-movie-\(playback.id)",
+                                 isHLS: false, resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
+                                 progressKey: Soap4meSource.movieProgressKey(id: playback.id),
+                                 pageURL: soap4mePageURL))
   }
 
   /// The show's page on soap4.me, as its score links it: what the player's Share hands out
   /// for a soap4.me video. Nil (the title's own page then) when soap4.me gave none.
   private var soap4mePageURL: URL? {
     externalMetadata.externalRatings.first { $0.kind == .soap4me }?.url
+  }
+
+  // MARK: Other sources' copies
+
+  /// Another source's copy of this film (no numbers) or of an episode (official numbering)
+  /// as the title itself: the player then treats it as it treats kino.pub's stream —
+  /// subtitles and the dub decided, skip times, and the resume point and the watched mark
+  /// kept in kino.pub's place for it, when kino.pub carries it (Sasha, 2026-12-13: «почему
+  /// разные плееры такие?»).
+  func asTitle(_ video: ExternalVideo, season: Int? = nil, episode: Int? = nil) -> ExternalVideo {
+    video.with(content: .title(season: season, episode: episode),
+               kinoPubMark: kinoPubMark(season: season, episode: episode),
+               title: mediaItem)
+  }
+
+  /// kino.pub's place for a film, or for an episode in the official numbering (lined up
+  /// with kino.pub's season blocks the way the rail lines them up). Nil when kino.pub
+  /// doesn't carry it, or the episode didn't line up.
+  func kinoPubMark(season: Int?, episode: Int?) -> WatchingMetadata? {
+    guard !isExternal else { return nil }
+    guard let season, let episode else {
+      guard !mediaItem.isSeries, !(mediaItem.videos ?? []).isEmpty else { return nil }
+      return mediaItem.metadata
+    }
+    let seasons = mediaItem.seasons ?? []
+    let alignment = KinoEpisodeGrid.alignment(seasons: seasons, official: officialEpisodes)
+    guard let hit = alignment.hits.first(where: { $0.official.season == season && $0.official.number == episode }),
+          let block = seasons.first(where: { $0.id == hit.kino.blockID }),
+          let found = block.episodes.first(where: { $0.number == hit.kino.number }) else { return nil }
+    return found.stamped(season: block.number, mediaId: block.mediaId ?? mediaItem.id, seriesTitle: mediaItem.displayTitle).metadata
   }
 
   // MARK: Filmix
@@ -1276,10 +1308,11 @@ class MediaItemModel: ObservableObject {
     func video(_ file: FilmixFile, _ url: URL) -> ExternalVideo {
       var name = "Filmix · \(file.displayName)"
       if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + file.displayName }
-      return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
-                           streamURL: url, userAgent: nil,
-                           sourceKey: "filmix-\(id)-\(season ?? 0)-\(episode ?? 0)-\(FilmixFile.voiceKey(file.translation))",
-                           isHLS: false, pageURL: fresh.pageURL)
+      return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
+                                   streamURL: url, userAgent: nil,
+                                   sourceKey: "filmix-\(id)-\(season ?? 0)-\(episode ?? 0)-\(FilmixFile.voiceKey(file.translation))",
+                                   isHLS: false, pageURL: fresh.pageURL),
+                     season: season, episode: episode)
     }
     // A picked voice is played or reported, never swapped for another.
     let candidates = translation != nil ? [first] : [first] + files.filter { $0 != first }
@@ -1363,10 +1396,10 @@ class MediaItemModel: ObservableObject {
     guard let server = LampacAccount.storedServer,
           let url = await Self.lampacPlayable(offer.file, server: server) else { return nil }
     let path = url.path.lowercased()
-    return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: offer.balancer.name,
-                         streamURL: url, userAgent: nil,
-                         sourceKey: offer.balancer.playbackKey(mediaItem.id),
-                         isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), pageURL: nil)
+    return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: offer.balancer.name,
+                                 streamURL: url, userAgent: nil,
+                                 sourceKey: offer.balancer.playbackKey(mediaItem.id),
+                                 isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), pageURL: nil))
   }
 
   /// «Где смотреть» with the services Lampac found turned from a search into a free card.
@@ -1408,10 +1441,11 @@ class MediaItemModel: ObservableObject {
         < history.result($1.playbackKey(id, season: season, episode: episode), now: now).rawValue
     }.prefix(4))
     defer { lampacStatus = nil }
-    return await Self.lampacVideo(candidates[...], server: server, id: id, title: mediaItem.displayTitle,
-                                  year: identity?.year ?? 0, season: season, episode: episode) { [weak self] name in
+    let found = await Self.lampacVideo(candidates[...], server: server, id: id, title: mediaItem.displayTitle,
+                                       year: identity?.year ?? 0, season: season, episode: episode) { [weak self] name in
       self?.lampacStatus = String(format: String(localized: "Lampac_Checking"), name)
     }
+    return found.map { asTitle($0, season: season, episode: episode) }
   }
 
   static func lampacVideo(_ candidates: ArraySlice<LampacBalancer>, server: LampacServer, id: Int,
