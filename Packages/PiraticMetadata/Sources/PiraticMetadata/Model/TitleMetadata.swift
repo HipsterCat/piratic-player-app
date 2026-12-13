@@ -34,6 +34,11 @@ public struct CastMember: Sendable, Hashable, Identifiable {
   public var localizedName: String?
   public var character: String?
   public var photo: URL?
+  /// The face `photo` beat (TMDB under a Kinopoisk one, as a rule). Kinopoisk answers a
+  /// real image for a missing portrait — a pale card with its mark — that its URL cannot
+  /// tell apart; the avatar sees it once decoded and falls back to this instead of
+  /// initials (Sasha, 2026-12-13: Ella Stiller had a TMDB photo and showed «ES»).
+  public var photoFallback: URL?
   public var department: String?
   public var tmdbPersonId: Int?
   public var episodeCount: Int?
@@ -50,13 +55,15 @@ public struct CastMember: Sendable, Hashable, Identifiable {
     tmdbPersonId: Int? = nil,
     episodeCount: Int? = nil,
     order: Int? = nil,
-    gender: PersonGender? = nil
+    gender: PersonGender? = nil,
+    photoFallback: URL? = nil
   ) {
     self.gender = gender
     self.name = name
     self.localizedName = localizedName
     self.character = character
     self.photo = photo
+    self.photoFallback = photoFallback == photo ? nil : photoFallback
     self.department = department
     self.tmdbPersonId = tmdbPersonId
     self.episodeCount = episodeCount
@@ -1590,7 +1597,9 @@ public struct TitleMetadata: Sendable {
       if merged.character == nil || merged.character?.isEmpty == true {
         merged.character = hit.character
       }
-      merged.photo = PersonPhoto.picking(existing: merged.photo, candidate: hit.photo)
+      let faces = PersonPhoto.ranked([merged.photo, hit.photo, merged.photoFallback, hit.photoFallback])
+      merged.photo = faces.first
+      merged.photoFallback = faces.dropFirst().first
       if merged.tmdbPersonId == nil { merged.tmdbPersonId = hit.tmdbPersonId }
       if merged.episodeCount == nil { merged.episodeCount = hit.episodeCount }
       if merged.localizedName == nil { merged.localizedName = hit.localizedName }
@@ -1703,7 +1712,8 @@ public struct TitleMetadata: Sendable {
           tmdbPersonId: hit.tmdbPersonId,
           episodeCount: hit.episodeCount,
           order: hit.order,
-          gender: hit.gender
+          gender: hit.gender,
+          photoFallback: hit.photoFallback ?? hit.photo
         )
       }
       return CastMember(name: name, department: roleDepartment)
