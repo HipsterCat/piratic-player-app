@@ -43,6 +43,34 @@ struct AutomaticDownloadExclusions {
   func clear() { defaults.removeObject(forKey: storageKey) }
 }
 
+/// «Не удалось загрузить» once per download (Sasha 2026-12-13: «Раскопки» 1×10 posted it
+/// at every launch, as each launch tried again). Told again only after it has finished,
+/// or once the viewer starts, continues or retries it by hand. By `HLSDownloadKey`,
+/// either engine.
+@MainActor
+enum DownloadFailureNotices {
+  private static let storageKey = "downloads.failureNotified"
+
+  private static var keys: Set<String> {
+    get { Set(UserDefaults.standard.stringArray(forKey: storageKey) ?? []) }
+    set { UserDefaults.standard.set(Array(newValue), forKey: storageKey) }
+  }
+
+  /// True the first time `meta` fails since it was last cleared.
+  static func shouldNotify(_ meta: DownloadMeta) -> Bool {
+    var current = keys
+    guard current.insert(HLSDownloadKey.make(for: meta)).inserted else { return false }
+    keys = current
+    return true
+  }
+
+  static func clear(_ meta: DownloadMeta) {
+    var current = keys
+    guard current.remove(HLSDownloadKey.make(for: meta)) != nil else { return }
+    keys = current
+  }
+}
+
 enum DownloadOrigin: Sendable {
   case manual, continueWatching, newEpisodes
 
