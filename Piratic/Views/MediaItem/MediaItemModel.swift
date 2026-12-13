@@ -3404,13 +3404,12 @@ class MediaItemModel: ObservableObject {
         isWatched = mediaItem.playbackAction == .playAgain
       } catch {
         // Some toggles may have landed: kino.pub's own flags, not the old ones, or a retry
-        // would flip those back.
+        // would flip those back. Without them the marks stay as shown (the next load
+        // corrects them), never the old flags.
         if var refreshed = try? await itemsService.fetchDetails(for: "\(mediaItemId)").item {
           refreshed.stampSeasons()
           mediaItem = refreshed
           isWatched = mediaItem.playbackAction == .playAgain
-        } else {
-          setWatched(previous)
         }
         errorHandler.setError(error)
       }
