@@ -341,9 +341,10 @@ enum KinopubOutageText {
     return String(localized: "Outage: \(parts.joined(separator: ", "))")
   }
 
-  /// The last finished outage, «API, 23:01–23:06».
+  /// The last finished outage, «API, 23:01–23:06». Nothing while one is going on: an old
+  /// «ended» line under a red «Сбой» read as if the current one were over (Sasha, 2026-12-13).
   static func lastOutage(_ status: KinopubServiceStatus?) -> String? {
-    guard let last = status?.recent.first(where: { $0.end != nil }), let end = last.end else { return nil }
+    guard status?.ongoing.isEmpty == true, let last = status?.recent.first(where: { $0.end != nil }), let end = last.end else { return nil }
     return String(localized: "Last outage: \(last.component), \(time(last.start))–\(time(end))")
   }
 

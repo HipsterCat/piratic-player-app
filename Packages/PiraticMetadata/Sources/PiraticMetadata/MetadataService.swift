@@ -679,15 +679,31 @@ public actor MetadataService {
   /// (handing IntroDB's open data on to SkipDB).
   public func skipSegmentsBySource(for identity: MediaIdentity, season: Int?, episode: Int?,
                                    durationMs: Int?) async -> [MetadataSourceID: SkipSegments] {
-    let configured = sources.filter(\.isConfigured)
+    let configured = sources.filter { source in
+      source.isConfigured && (identity.isAnime || !Self.animeSkipSources.contains(source.id))
+    }
+    let deadline = Self.skipSourceDeadline
     return await withTaskGroup(of: (MetadataSourceID, SkipSegments?).self) { group in
       for source in configured {
         group.addTask {
-          do {
-            return (source.id, try await source.segments(for: identity, season: season,
-                                                         episode: episode, durationMs: durationMs))
-          } catch {
-            return (source.id, nil)
+          // A source that has not answered by the deadline is left out; its own request
+          // runs on and fills the cache for the next look.
+          let asked = Task {
+            try? await source.segments(for: identity, season: season,
+                                       episode: episode, durationMs: durationMs)
+          }
+          return await withTaskGroup(of: SkipSegments??.self) { race in
+            race.addTask { .some(await asked.value) }
+            race.addTask {
+              try? await Task.sleep(for: .seconds(deadline))
+              return .none
+            }
+            let first = await race.next() ?? nil
+            race.cancelAll()
+            if first == nil {
+              Logger.metadata.info("skip times: \(source.id.rawValue) gave no answer in \(deadline) s")
+            }
+            return (source.id, first ?? nil)
           }
         }
       }
@@ -698,6 +714,13 @@ public actor MetadataService {
       return found
     }
   }
+
+  /// The sources that know only anime: never asked about anything else (Sasha, 2026-12-13).
+  public static let animeSkipSources: Set<MetadataSourceID> = [.aniSkip, .animeSkip, .aniLibria]
+
+  /// How long one skip-times source may take. The answers are kept a day and served stale
+  /// after that, so a slow source costs one look, not every one.
+  static let skipSourceDeadline: Double = 5
 
   /// The answers folded in `order`: the first that knows a kind keeps it.
   public static func merged(_ answers: [MetadataSourceID: SkipSegments],
