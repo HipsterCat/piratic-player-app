@@ -239,6 +239,8 @@ struct VersionPickerSheet: View {
   @State private var shownSourceIDs: [String] = []
   @State private var settledSourceIDs: Set<String> = []
   @State private var shownAt: [String: Date] = [:]
+  /// The order when the pointer first came over the list (or it was scrolled).
+  @State private var frozenSourceOrder: [String]?
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.mediaNavigation) private var mediaNavigation
@@ -531,13 +533,17 @@ struct VersionPickerSheet: View {
       return Int(line.filter(\.isNumber)) ?? 0
     }
     let byID = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    return shownSourceIDs.compactMap { byID[$0] }.enumerated()
+    let sorted = shownSourceIDs.compactMap { byID[$0] }.enumerated()
       .sorted { lhs, rhs in
         let left = (rank(shownStatus(lhs.element)), -quality(lhs.element), -voices(lhs.element), lhs.offset)
         let right = (rank(shownStatus(rhs.element)), -quality(rhs.element), -voices(rhs.element), rhs.offset)
         return left < right
       }
       .map(\.element)
+    // Once the pointer is on the list, rows stay put under it; later ones go below.
+    guard let frozenSourceOrder else { return sorted }
+    let kept = frozenSourceOrder.compactMap { byID[$0] }.filter { shownSourceIDs.contains($0.id) }
+    return kept + sorted.filter { !frozenSourceOrder.contains($0.id) }
   }
 
   /// New sources fly in one at a time, 0.15 s apart, however fast Lampac answered.
@@ -610,6 +616,14 @@ struct VersionPickerSheet: View {
       .padding(.horizontal, 12)
       .padding(.bottom, 16)
       .animation(.easeOut(duration: 0.25), value: searching)
+#if os(macOS)
+      .onContinuousHover { phase in
+        if case .active = phase, frozenSourceOrder == nil { frozenSourceOrder = orderedSources.map(\.id) }
+      }
+#endif
+    }
+    .onScrollPhaseChange { _, phase in
+      if phase == .interacting, frozenSourceOrder == nil { frozenSourceOrder = orderedSources.map(\.id) }
     }
     .task(id: sources.map(\.id)) { await revealSources() }
     .task(id: sources.map { "\($0.id)\($0.status)" }) { await settleSources() }
