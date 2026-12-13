@@ -2024,7 +2024,7 @@ class HomeCatalog: ObservableObject {
     // Kept payloads whose episodes still stand (same `total`): only their marks moved, so
     // `/v1/watching?id=` (1–3 KB) answers instead of the whole title (15–70 KB; Sasha's
     // Mac, 2026-12-13).
-    var marksOnly: [Int: MediaItem] = [:]
+    var marksOnly: [Int: (item: MediaItem, payloadAt: Date)] = [:]
     for item in items {
       if let version = versions[item.id],
          var hit = Self.detailCache.item(id: item.id, version: version)
@@ -2043,7 +2043,7 @@ class HomeCatalog: ObservableObject {
       if item.isEpisodicType, let version = versions[item.id],
          let kept = Self.detailCache.kept(id: item.id),
          ContinueWatchingDetailCache.sameEpisodes(from: kept.version, to: version) {
-        marksOnly[item.id] = kept.item
+        marksOnly[item.id] = (kept.item, kept.payloadAt)
       }
       if !serverListed.contains(item.id) || item.isEpisodicType || item.isMultiVersion || item.isConcert {
         priorityIDs.append(item.id)
@@ -2056,23 +2056,26 @@ class HomeCatalog: ObservableObject {
 
     // At most `detailConcurrency` payloads in flight: sixteen at once on every return to
     // the app is a burst kino.pub reads as a bot (account banned 2026-12-03).
-    return await withTaskGroup(of: (Int, MediaItem?).self) { group in
+    return await withTaskGroup(of: (Int, MediaItem?, Bool).self) { group in
       var pending = ids.makeIterator()
       let service = itemsService
       let actions = actionsService
       for _ in 0..<Self.detailConcurrency {
         guard let id = pending.next() else { break }
-        let base = marksOnly[id]
+        let base = marksOnly[id]?.item
         group.addTask { await Self.fetchTitleDetail(id: id, over: base, using: service, actions: actions) }
       }
-      for await (id, fetched) in group {
+      for await (id, fetched, marksOnlyRefresh) in group {
         if let next = pending.next() {
-          let base = marksOnly[next]
+          let base = marksOnly[next]?.item
           group.addTask { await Self.fetchTitleDetail(id: next, over: base, using: service, actions: actions) }
         }
         guard let item = fetched else { continue }
         byID[id] = item
-        if let version = versions[id] { Self.detailCache.store(item, id: id, version: version, generation: cacheGeneration) }
+        if let version = versions[id] {
+          Self.detailCache.store(item, id: id, version: version, generation: cacheGeneration,
+                                 payloadAt: marksOnlyRefresh ? marksOnly[id]?.payloadAt : nil)
+        }
       }
       return byID
     }
@@ -2080,17 +2083,17 @@ class HomeCatalog: ObservableObject {
 
   nonisolated private static func fetchTitleDetail(id: Int, over base: MediaItem?,
                                                    using itemsService: VideoContentService,
-                                                   actions: UserActionsService) async -> (Int, MediaItem?) {
+                                                   actions: UserActionsService) async -> (Int, MediaItem?, Bool) {
     if let base {
       // Marks only. A reply that names an episode the kept payload lacks means the title
       // changed after all: the whole payload then, once.
       // A failed call (kino.pub down) is not retried as a bigger one.
       guard let marks = try? await actions.fetchWatchMark(id: id, video: nil, season: nil) else {
-        return (id, nil)
+        return (id, nil, false)
       }
       if var item = ContinueWatchingDetailCache.overlaying(marks, on: base) {
         item.stampSeasons()
-        return (id, item)
+        return (id, item, true)
       }
     }
     var item = try? await itemsService.fetchDetails(
@@ -2100,7 +2103,7 @@ class HomeCatalog: ObservableObject {
     // Every `/v1/watching*` call keys on the item id, and an episode only carries
     // it once its season has been stamped — see `Episode.metadata`.
     item?.stampSeasons()
-    return (id, item)
+    return (id, item, false)
   }
 
   /// Continue-watching cards are landscape wide covers — episode stills are too

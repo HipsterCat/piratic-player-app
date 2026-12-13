@@ -545,9 +545,19 @@ final class ContinueWatchingDetailCache: Sendable {
   static let maxAge: TimeInterval = 6 * 60 * 60
 
   private struct Entry: Codable {
+    /// The counts the entry answers for now — moved on by a locally explained change.
     let version: String
+    /// When the marks in `item` were last read from kino.pub (local plays after it are laid over).
     let fetchedAt: Date
     let item: MediaItem
+    /// The counts kino.pub last confirmed (nil: `version`). A local finish is credited
+    /// against these, so one finished episode explains one change, not every later one.
+    var confirmed: String? = nil
+    /// When the whole payload was read (nil: `fetchedAt`). A marks-only refresh keeps it,
+    /// so episode names and runtimes still go after `maxAge`.
+    var payloadAt: Date? = nil
+
+    var age: Date { payloadAt ?? fetchedAt }
   }
 
   private struct State {
@@ -582,7 +592,7 @@ final class ContinueWatchingDetailCache: Sendable {
     restoreIfNeeded()
     return state.withLock { state in
       guard let entry = state.entries[id], entry.version == version,
-            now.timeIntervalSince(entry.fetchedAt) <= Self.maxAge else { return nil }
+            now.timeIntervalSince(entry.age) <= Self.maxAge else { return nil }
       return entry.item
     }
   }
@@ -590,13 +600,15 @@ final class ContinueWatchingDetailCache: Sendable {
   /// Taken before a fetch; `store` drops a reply that comes back after `clear()`.
   var generation: Int { state.withLock { $0.generation } }
 
-  func store(_ item: MediaItem, id: Int, version: String, generation: Int? = nil, now: Date = Date()) {
+  /// `payloadAt`: for a marks-only refresh, when the payload under the marks was read.
+  func store(_ item: MediaItem, id: Int, version: String, generation: Int? = nil,
+             payloadAt: Date? = nil, now: Date = Date()) {
     restoreIfNeeded()
     let kept = state.withLock { state -> Bool in
       if let generation, generation != state.generation { return false }
-      state.entries[id] = Entry(version: version, fetchedAt: now, item: item)
+      state.entries[id] = Entry(version: version, fetchedAt: now, item: item, payloadAt: payloadAt)
       if state.entries.count > capacity {
-        let oldest = state.entries.sorted { $0.value.fetchedAt < $1.value.fetchedAt }
+        let oldest = state.entries.sorted { $0.value.age < $1.value.age }
           .prefix(state.entries.count - capacity).map(\.key)
         oldest.forEach { state.entries[$0] = nil }
       }
@@ -625,12 +637,14 @@ final class ContinueWatchingDetailCache: Sendable {
     restoreIfNeeded()
     let kept: MediaItem? = state.withLock { state in
       guard let entry = state.entries[id],
-            now.timeIntervalSince(entry.fetchedAt) <= Self.maxAge else { return nil }
+            now.timeIntervalSince(entry.age) <= Self.maxAge else { return nil }
       let later = plays.filter { $0.updatedAt > entry.fetchedAt }
+      let confirmed = entry.confirmed ?? entry.version
       guard !later.isEmpty,
             Self.countsMovedOnlyBy(finished: later.filter { $0.watch.isFinished }.count,
-                                   from: entry.version, to: version) else { return nil }
-      state.entries[id] = Entry(version: version, fetchedAt: entry.fetchedAt, item: entry.item)
+                                   from: confirmed, to: version) else { return nil }
+      state.entries[id] = Entry(version: version, fetchedAt: entry.fetchedAt, item: entry.item,
+                                confirmed: confirmed, payloadAt: entry.payloadAt)
       return entry.item
     }
     if kept != nil { scheduleSave() }
@@ -638,12 +652,12 @@ final class ContinueWatchingDetailCache: Sendable {
   }
 
   /// The kept payload whatever its version, while it is young enough to stand on.
-  func kept(id: Int, now: Date = Date()) -> (version: String, item: MediaItem)? {
+  func kept(id: Int, now: Date = Date()) -> (version: String, item: MediaItem, payloadAt: Date)? {
     restoreIfNeeded()
     return state.withLock { state in
       guard let entry = state.entries[id],
-            now.timeIntervalSince(entry.fetchedAt) <= Self.maxAge else { return nil }
-      return (entry.version, entry.item)
+            now.timeIntervalSince(entry.age) <= Self.maxAge else { return nil }
+      return (entry.version, entry.item, entry.age)
     }
   }
 
@@ -726,7 +740,7 @@ final class ContinueWatchingDetailCache: Sendable {
       guard state.generation == generation else { return }
       state.restored = true
       for (id, entry) in saved where state.entries[id] == nil
-        && now.timeIntervalSince(entry.fetchedAt) <= Self.maxAge {
+        && now.timeIntervalSince(entry.age) <= Self.maxAge {
         state.entries[id] = entry
       }
     }

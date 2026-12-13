@@ -665,6 +665,29 @@ final class KinopubRequestBudgetTests: XCTestCase {
     XCTAssertEqual(cache.fetchedAt(id: 5), fetched, "later local plays still lay over it")
   }
 
+  func testOneLocalFinishExplainsOneChangeOnly() {
+    let cache = ContinueWatchingDetailCache(directory: nil, usesDisk: false)
+    let fetched = Date()
+    cache.store(item(id: 6), id: 6, version: "3/10/7", now: fetched)
+    let e4 = WatchRecordValue(itemID: 6, season: 1, episode: 4, position: 2_400, duration: 2_400,
+                              updatedAt: fetched.addingTimeInterval(60))
+    let later = fetched.addingTimeInterval(120)
+    XCTAssertNotNil(cache.itemExplainedLocally(id: 6, version: "4/10/6", plays: [e4], now: later))
+    XCTAssertNil(cache.itemExplainedLocally(id: 6, version: "5/10/5", plays: [e4], now: later),
+                 "the second mark came from another device")
+  }
+
+  func testMarksOnlyRefreshKeepsThePayloadAge() {
+    let cache = ContinueWatchingDetailCache(directory: nil, usesDisk: false)
+    let start = Date()
+    cache.store(item(id: 7), id: 7, version: "3/10/7", now: start)
+    let fiveHours = start.addingTimeInterval(5 * 60 * 60)
+    cache.store(item(id: 7), id: 7, version: "4/10/6", payloadAt: start, now: fiveHours)
+    XCTAssertNotNil(cache.item(id: 7, version: "4/10/6", now: fiveHours))
+    XCTAssertNil(cache.item(id: 7, version: "4/10/6",
+                            now: start.addingTimeInterval(ContinueWatchingDetailCache.maxAge + 1)))
+  }
+
   func testMarksOnlyWhileTheEpisodesStand() {
     XCTAssertTrue(ContinueWatchingDetailCache.sameEpisodes(from: "3/10/2", to: "5/10/0"))
     XCTAssertFalse(ContinueWatchingDetailCache.sameEpisodes(from: "3/10/2", to: "3/11/3"), "new episode")
