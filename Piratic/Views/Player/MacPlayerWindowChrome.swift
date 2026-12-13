@@ -113,6 +113,8 @@ extension NSSharingServicePicker {
 enum MacPlayerKeys {
   /// YouTube's J/L step.
   static let skipInterval: Double = 10
+  /// YouTube's ← → step.
+  static let arrowInterval: Double = 5
   /// The top row's digits (not the keypad's), key code → digit.
   static let digitKeyCodes: [UInt16: Int] = [29: 0, 18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
 
@@ -437,11 +439,13 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
 
   /// **The keys viewers bring from YouTube, on top of AVKit's own** (Sasha, 2026-12-13: a
   /// viewer pressed F out of habit, and a keyboard without fn has no way to the system's
-  /// fn-F). AVKit keeps Space, ← → and the rest it already answers; these are the keys it
-  /// leaves unused: F full screen (the window's, as the green button and a double-click),
-  /// K play/pause, J/L ∓10 s, M mute, 0–9 a tenth of the film each, «,» «.» a frame back
-  /// and forward while paused. A channel under `MacLiveControls` has its own set, so it is left alone
-  /// here; a text field keeps its typing.
+  /// fn-F). Probed on macOS 27.3: AVKit answers Space, ↑ ↓ volume, ⌥← ⌥→ start and end,
+  /// ← → a frame (pausing first), J/L as QuickTime's shuttle (backwards, 2×); it leaves F,
+  /// M, digits and «,» «.» unused. Here: F full screen (the window's, as the green button
+  /// and a double-click), K play/pause, J/L ∓10 s, ← → ∓5 s while playing (paused, AVKit's
+  /// frame step stays), M mute, 0–9 a tenth of the film each, «,» «.» a frame while paused.
+  /// A local monitor, so it runs before AVKit's own button takes the key. A channel under
+  /// `MacLiveControls` has its own set and is left alone; a text field keeps its typing.
   private func handleKey(_ event: NSEvent, in window: NSWindow) -> Bool {
     guard let manager, let player = playerView?.player, player === manager.player,
           !(manager.watchMode == .live && FeatureFlags.macLiveControls) else { return false }
@@ -459,6 +463,11 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
       MacPlayerKeys.skip(player, by: MacPlayerKeys.skipInterval)
     case 46: // M
       player.isMuted.toggle()
+    case let code where (code == 123 || code == 124)
+      && player.timeControlStatus != .paused && pictureHasKeys(in: window):
+      // ← →: AVKit pauses and steps one frame even while playing (probed on macOS 27.3);
+      // YouTube's 5 s instead. Paused, the frame step stays AVKit's.
+      MacPlayerKeys.skip(player, by: event.keyCode == 123 ? -MacPlayerKeys.arrowInterval : MacPlayerKeys.arrowInterval)
     case 43, 47: // «,» «.»: a frame, while paused (YouTube's)
       guard player.timeControlStatus == .paused else { return false }
       player.currentItem?.step(byCount: event.keyCode == 43 ? -1 : 1)
@@ -468,6 +477,13 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
       return false
     }
     return true
+  }
+
+  /// The keyboard is on the picture (AVKit keeps it on a button inside its view), not on
+  /// the episode list beside it, whose rows the arrows move between.
+  private func pictureHasKeys(in window: NSWindow) -> Bool {
+    guard let playerView, let responder = window.firstResponder as? NSView else { return true }
+    return responder === playerView || responder.isDescendant(of: playerView)
   }
 
   @objc private func doubleClicked(_ recognizer: NSClickGestureRecognizer) {
