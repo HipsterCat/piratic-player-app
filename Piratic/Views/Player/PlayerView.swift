@@ -65,6 +65,14 @@ struct PlayerView: View {
 #endif
     }
     .ignoresSafeArea(.all)
+#if os(macOS) || os(tvOS)
+    .overlay(alignment: .bottom) {
+      if let message = playerManager.sourceStatus {
+        StatusToastView(systemImage: "play.tv", message: message)
+          .padding().allowsHitTesting(false)
+      }
+    }
+#endif
 #if os(macOS)
     // The slide-out list on the right: episodes, versions, Continue Watching. Outside the
     // safe-area escape, so the floating panel starts under the title bar.
@@ -83,6 +91,12 @@ struct PlayerView: View {
           closeAfterFailure()
         }
       } else {
+        if let option = playerManager.externalOption {
+          Button(String(format: String(localized: "Lampac_OpenIn"), option.player.name)) {
+            option.player.open(stream: option.url)
+            closeAfterFailure()
+          }
+        }
         Button("Try Again") { playerManager.retryAfterFailure() }
       }
       Button("Close", role: .cancel) { closeAfterFailure() }
@@ -652,12 +666,35 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
 
     // MARK: Failure
 
+    private var statusObservation: AnyCancellable?
+    private weak var statusView: UIView?
     private var failureObservation: AnyCancellable?
     private weak var failureAlert: UIAlertController?
 
     /// A stream or a download that failed for good gets its alert over the presented
     /// player, where the viewer is looking — and it stays until they answer it.
     func observeFailure(on manager: PlayerManager) {
+      // AVKit presents above the SwiftUI route on iPhone, iPad and Vision.
+      statusObservation = manager.$sourceStatus.removeDuplicates()
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] message in
+          guard let self else { return }
+          self.statusView?.removeFromSuperview()
+          guard let message, let overlay = self.controller?.contentOverlayView else { return }
+          let toast = UIHostingConfiguration {
+            StatusToastView(systemImage: "play.tv", message: message)
+          }.makeContentView()
+          toast.translatesAutoresizingMaskIntoConstraints = false
+          toast.isUserInteractionEnabled = false
+          overlay.addSubview(toast)
+          self.statusView = toast
+          let guide = overlay.safeAreaLayoutGuide
+          NSLayoutConstraint.activate([
+            toast.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
+            toast.widthAnchor.constraint(lessThanOrEqualTo: guide.widthAnchor),
+            toast.bottomAnchor.constraint(equalTo: guide.bottomAnchor)
+          ])
+        }
       failureObservation = manager.$playbackState
         .receive(on: DispatchQueue.main)
         .sink { [weak self, weak manager] state in
@@ -697,6 +734,13 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
       } else {
         alert.addAction(UIAlertAction(title: "Try Again".localized, style: .default) { [weak manager] _ in
           manager?.retryAfterFailure()
+        })
+      }
+      if let option = manager.externalOption {
+        let title = String(format: String(localized: "Lampac_OpenIn"), option.player.name)
+        alert.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+          option.player.open(stream: option.url)
+          self?.closeUnderAlert()
         })
       }
       alert.addAction(UIAlertAction(title: "Close".localized, style: .cancel) { [weak self] _ in

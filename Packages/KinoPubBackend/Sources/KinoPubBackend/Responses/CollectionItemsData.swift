@@ -4,7 +4,7 @@
 
 import Foundation
 
-public struct CollectionItemsData: Decodable {
+public struct CollectionItemsData: Decodable, Sendable {
 
   public let collection: Collection?
   public let items: [MediaItem]

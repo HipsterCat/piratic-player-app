@@ -41,3 +41,5 @@ public struct ArrayData<T: Codable>: Codable {
   }
 
 }
+
+extension ArrayData: Sendable where T: Sendable {}

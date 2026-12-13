@@ -162,6 +162,7 @@ struct AppContext: AppContextProtocol {
       }
     }
     hlsDownloadManager.onDownloadFailed = { meta in
+      AutoContinueDownloads.failed(meta)
       downloadNotificationManager.notifyFailed(title: meta.notificationTitle, identifier: "\(meta.id)")
     }
     // Deferred a tick: reattaching to a background AVAssetDownloadURLSession is an XPC round
@@ -184,6 +185,7 @@ struct AppContext: AppContextProtocol {
       }
     }
     downloadManager.onDownloadFailed = { _, meta, _ in
+      AutoContinueDownloads.failed(meta)
       downloadNotificationManager.notifyFailed(title: meta.notificationTitle, identifier: "\(meta.id)")
     }
 

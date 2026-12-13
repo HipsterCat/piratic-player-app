@@ -319,7 +319,7 @@ final class NewEpisodesNotifier {
     }
     let outcome = await AppContext.shared.seasonDownloadManager.downloadSeasons(
       mediaId: item.id, seriesTitle: item.localizedTitle, seasons: seasons,
-      quality: nil, using: AppContext.shared.contentService, title: item)
+      quality: nil, using: AppContext.shared.contentService, title: item, origin: .newEpisodes)
     switch outcome {
     case .queued(let count):
       Logger.app.info("[NEW EPISODES] auto-download of \(id): \(count) queued")
@@ -476,8 +476,8 @@ enum NewEpisodesBackgroundRefresh {
     if let last = defaults.object(forKey: lastRunKey) as? Date,
        Date().timeIntervalSince(last) < minimumInterval - 30 * 60 { return }
     defaults.set(Date(), forKey: lastRunKey)
-    _ = try? await WatchingListCache.shared.serials(
-      subscribedOnly: true, using: AppContext.shared.contentService, force: true)
+    _ = try? await WatchingListCache.shared.automaticCheck(
+      .serials(subscribed: true), using: AppContext.shared.contentService)
     await NewEpisodesNotifier.shared.finishAnnouncing()
   }
 

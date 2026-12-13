@@ -6,7 +6,7 @@
 import Foundation
 
 /// Which bookmark folders already contain an item.
-public struct ItemFoldersRequest: Endpoint {
+public struct ItemFoldersRequest: Endpoint, Sendable {
 
   private var itemId: Int
 

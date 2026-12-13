@@ -312,6 +312,7 @@ final class ContentStore {
   /// watched, ...) that this store can't see directly: force every row in the family
   /// to refetch next time it's asked for, instead of waiting out its TTL.
   func invalidate(family: RowKey.Family) {
+    if family == .bookmarks { SharedContentRequests.shared.invalidateBookmarks() }
     var didWatch = false
     for key in Set(rows.keys).union(inFlight.keys) where key.family == family {
       bump(key)

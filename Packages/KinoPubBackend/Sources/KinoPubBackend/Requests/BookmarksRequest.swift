@@ -1,6 +1,6 @@
 import Foundation
 
-public struct BookmarksRequest: Endpoint {
+public struct BookmarksRequest: Endpoint, Sendable {
 
 
   public init() {}

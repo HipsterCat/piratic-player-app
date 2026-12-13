@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  Downloads an entire season in one action, each episode through `DownloadsCenter`
-//  (HLS on iPhone and iPad, mp4 on the Mac). Tracks per-season group progress and posts a single "season downloaded"
+//  (HLS where available). Tracks per-season group progress and posts a single "season downloaded"
 //  notification when the last episode of a group finishes.
 //
 
@@ -99,15 +99,18 @@ final class SeasonDownloadManager: ObservableObject {
                        seasons: [Season],
                        quality: String?,
                        using service: VideoContentService,
-                       title: MediaItem? = nil) async -> Outcome {
+                       title: MediaItem? = nil,
+                       origin: DownloadOrigin = .manual) async -> Outcome {
     guard let center else { return .queued(0) }
     var ready: [(season: Season, episode: Episode, file: FileInfo, meta: DownloadMeta)] = []
     // Every episode's links at once, not one request after another (the resolver joins
     // a request already in flight for the same episode).
+    let excluded = AutomaticDownloadExclusions.shared.keys
     let listed = seasons.flatMap { season in
       season.episodes
         .filter {
-          center.activity(itemID: mediaId, season: season.number, video: $0.number) == nil
+          origin.allows(id: mediaId, season: season.number, episode: $0, excluded: excluded)
+            && center.activity(itemID: mediaId, season: season.number, video: $0.number) == nil
             && center.downloadedTitle(itemID: mediaId, season: season.number, video: $0.number) == nil
         }
         .map { (season: season, episode: $0) }
@@ -153,17 +156,17 @@ final class SeasonDownloadManager: ObservableObject {
       let shortage = DownloadSpaceShortage(
         neededBytes: sizes.reduce(0, +), freeBytes: free, total: prepared.count, fitting: fitting,
         startFitting: { [weak self] in
-          Task { @MainActor in await self?.start(first, title: title) }
+          Task { @MainActor in await self?.start(first, title: title, origin: origin) }
         })
       return .notEnoughSpace(shortage)
     }
-    return .queued(await start(prepared, title: title))
+    return .queued(await start(prepared, title: title, origin: origin))
   }
 
   /// Hands `prepared` to the center (skip timings fetched first, while online) and
   /// tracks one group per season.
   @discardableResult
-  private func start(_ prepared: [Prepared], title: MediaItem?) async -> Int {
+  private func start(_ prepared: [Prepared], title: MediaItem?, origin: DownloadOrigin) async -> Int {
     guard let center, !prepared.isEmpty else { return 0 }
     // Each episode starts the moment its own skip timings are in, all asked at once:
     // one after another they held the whole season back for seconds (a metadata pass
@@ -180,7 +183,7 @@ final class SeasonDownloadManager: ObservableObject {
           }
           let ready = meta
           // Until the engine holds it: callers (Automatic Downloads) look for it right after.
-          await center.start(meta: ready, file: item.file, estimatedBytes: item.bytes).value
+          await center.start(meta: ready, file: item.file, estimatedBytes: item.bytes, origin: origin).value
           return (index, ready)
         }
       }
@@ -190,6 +193,7 @@ final class SeasonDownloadManager: ObservableObject {
     }
     var keysBySeason: [Int: (title: String, mediaId: Int, keys: Set<String>)] = [:]
     for (item, meta) in zip(prepared, metas) {
+      guard center.isDownloadedOrActive(meta) else { continue }
       let number = item.season.number
       var entry = keysBySeason[number] ?? (title: meta.localizedTitle, mediaId: meta.id, keys: Set<String>())
       entry.keys.insert(HLSDownloadKey.make(for: meta))
@@ -205,7 +209,7 @@ final class SeasonDownloadManager: ObservableObject {
                          pendingKeys: entry.keys)
       Logger.app.info("[SEASON DL] Queued \(entry.keys.count) episodes for \(id)")
     }
-    return prepared.count
+    return keysBySeason.values.reduce(0) { $0 + $1.keys.count }
   }
 
   /// Advances the season group a finished download belongs to. Returns `true` when it was

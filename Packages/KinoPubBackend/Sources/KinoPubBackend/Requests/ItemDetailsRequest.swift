@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ItemDetailsRequest: Endpoint {
+public struct ItemDetailsRequest: Endpoint, Sendable {
 
   private var id: String
   private var excludeLinks: Bool

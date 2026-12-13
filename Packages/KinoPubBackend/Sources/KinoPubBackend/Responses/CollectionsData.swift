@@ -4,7 +4,7 @@
 
 import Foundation
 
-public struct CollectionsData: Decodable {
+public struct CollectionsData: Decodable, Sendable {
 
   public let collections: [Collection]
   public let pagination: Pagination?

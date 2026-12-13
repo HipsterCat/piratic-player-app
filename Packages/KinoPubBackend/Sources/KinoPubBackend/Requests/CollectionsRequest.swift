@@ -5,7 +5,7 @@
 import Foundation
 
 /// Lists curated collections — `GET /v1/collections`.
-public struct CollectionsRequest: Endpoint {
+public struct CollectionsRequest: Endpoint, Sendable {
 
   private var page: Int?
   private var perpage: Int?

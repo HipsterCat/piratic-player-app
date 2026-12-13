@@ -128,6 +128,8 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
     // after device-code success.
     if userInitiated {
       clearPersonalSessionData()
+    } else {
+      SharedContentRequests.shared.clearSession()
     }
     // Do NOT clear ResponseCache — we only cache immutable reference lists
     // (genres/countries). Those never change per account on kino.pub.
@@ -138,6 +140,7 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
   /// wiped it, and for a turn the previous account's rows were still served.
   @MainActor
   func clearPersonalSessionData() {
+    AutomaticDownloadExclusions.shared.clear()
     BookmarkMembershipStore.shared.clear()
     AppContext.shared.libraryState.clear()
     AppContext.shared.localProgressStore.clearAll()

@@ -22,6 +22,13 @@ public final class APIClient: Sendable {
     self.requestBuilder = RequestBuilder(baseURL: self.baseUrl)
   }
 
+  /// Canonical URL before host failover and authentication. Only header-free reads
+  /// are eligible for sharing by callers that also isolate client and account.
+  public func readURL(for endpoint: Endpoint) -> URL? {
+    guard endpoint.method == "GET", endpoint.isReadOnly, endpoint.headers == nil else { return nil }
+    return requestBuilder.build(with: endpoint)?.url
+  }
+
   /// - Parameter forceRefresh: when true, skips any cached value and always hits the network
   ///   (the fresh result still updates the cache).
   public func performRequest<T: Decodable>(with requestData: Endpoint,
