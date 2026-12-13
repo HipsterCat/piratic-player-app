@@ -1450,8 +1450,20 @@ class MediaItemModel: ObservableObject {
   /// insufficient (Phantom: incompatible asset, Collaps: empty variant playlists).
   private static let lampacPreferred = ["veoveo", "filmix", "aniliberty", "anidub", "phantom", "collaps",
                                         "hdvb", "vibix", "cdnvideohub", "lift", "kodik", "rutubemovie", "vkmovie"]
+  /// Lampac names a dub in another language in brackets: «UaKino (Украинский)».
+  static func isOtherLanguage(_ name: String) -> Bool {
+    guard let open = name.lastIndex(of: "("), name.hasSuffix(")") else { return false }
+    let word = name[name.index(after: open)..<name.index(before: name.endIndex)].lowercased()
+    return word.hasSuffix("ский") && word != "русский"
+  }
+
   static func lampacOrdered(_ balancers: [LampacBalancer]) -> [LampacBalancer] {
-    func rank(_ balancer: LampacBalancer) -> Int { lampacPreferred.firstIndex(of: balancer.id) ?? lampacPreferred.count }
+    func rank(_ balancer: LampacBalancer) -> Int {
+      // Sources in another language («Eneyida (Украинский)», «Kinoflix (Грузинский)») go last
+      // (Sasha 2026-12-13: «пусть будут в конце»).
+      if isOtherLanguage(balancer.name) { return lampacPreferred.count + 1 }
+      return lampacPreferred.firstIndex(of: balancer.id) ?? lampacPreferred.count
+    }
     return balancers.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
   }
 
