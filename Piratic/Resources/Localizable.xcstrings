@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Remove from Continue Watching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Continue Watching"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать из «Продолжить»"
+          }
+        }
+      }
+    },
     "Wait for the save to finish, then try again." : {
       "localizations" : {
         "ru" : {
@@ -13276,7 +13293,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отметить просмотренным"
+            "value" : "Отметить просмотр"
           }
         }
       }
@@ -20164,6 +20181,23 @@
         }
       }
     },
+    "NewEpisodes_Open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть в %@"
+          }
+        }
+      }
+    },
     "NewEpisodes_Season" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22684,6 +22718,23 @@
         }
       }
     },
+    "PlayerSidebar_Deselect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deselect All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снять выделение"
+          }
+        }
+      }
+    },
     "PlayerSidebar_Hide" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22731,6 +22782,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Список"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_MarkSelectedNew %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark %lld Episodes as New"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отметить как новые: %lld"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_MarkSelectedWatched %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark %lld Episodes Watched"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отметить просмотренными: %lld"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_MarkWatchedUpToHere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark Watched Up to Here"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отметить все до этой серии"
           }
         }
       }
@@ -33724,6 +33826,114 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось получить от Lampac ссылку для воспроизведения."
+          }
+        }
+      }
+    },
+    "Menu_MarkUnwatched" : {
+      "comment" : "Menu item that takes a watched mark off (pair of «Отметить просмотр»).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as Unwatched"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать просмотр"
+          }
+        }
+      }
+    },
+    "Menu_ThisEpisode" : {
+      "comment" : "«Отметить просмотр ›» submenu: only this episode; the episode is the subtitle.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Episode"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только эта серия"
+          }
+        }
+      }
+    },
+    "Menu_WholeSeason" : {
+      "comment" : "«Отметить просмотр ›» submenu: the whole season, by number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Season %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь %lld сезон"
+          }
+        }
+      }
+    },
+    "Menu_UpToHere" : {
+      "comment" : "«Отметить просмотр ›» submenu: every episode up to and including this one, earlier seasons too.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to Here"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все серии до"
+          }
+        }
+      }
+    },
+    "Menu_EntireShow" : {
+      "comment" : "«Отметить просмотр ›» submenu: every episode of the series.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entire Show"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь сериал"
+          }
+        }
+      }
+    },
+    "Hud_MarkedUnwatched" : {
+      "comment" : "Toast after a watched mark is taken off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marked as Unwatched"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотр убран"
           }
         }
       }

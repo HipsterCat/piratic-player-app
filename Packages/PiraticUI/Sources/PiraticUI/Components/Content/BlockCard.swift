@@ -219,6 +219,10 @@ public extension EnvironmentValues {
   /// never on the whole card: a card-wide `.help` popped up over the still and even the
   /// season pills above it (Sasha, 2026-12-07).
   @Entry var mediaCardDateHelp: String? = nil
+
+  /// The card leaves its download glyph to its row: a Downloads list row says the status
+  /// at its trailing edge, where a download's ring is, not twice (Sasha, 2026-12-13).
+  @Entry var mediaCardHidesDownloadMark: Bool = false
 }
 
 /// Press feedback for every card-shaped control on the pointer platforms (`BlockCard`,

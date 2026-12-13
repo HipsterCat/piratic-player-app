@@ -7,7 +7,8 @@
 //  переиспользовать тот же контрол, где версии на выбор предлагались, однако в виде
 //  пейджа, как у Эпл»). A row is a picture, an optional eyebrow, a title, a subtitle and
 //  a trailing control; a page is a system list in a navigation stack with the sheet's
-//  close button, so a second page is a push with the system Back.
+//  close button, so a second page is a push with the system Back. The row itself is
+//  PiraticUI's `PickerSheetRow`.
 //
 //  iOS / iPadOS / macOS. tvOS keeps its own compact version sheet.
 //
@@ -21,208 +22,61 @@ import KinoPubBackend
 
 #if !os(tvOS)
 
-/// The picture beside a row: an episode's or a version's still, or a season's poster.
-enum PickerSheetThumb {
-  case still
-  case poster
-  /// A still that answers hover with the play circle and the time chip: tall enough for
-  /// both one above the other (at 54 pt the chip ran into the circle, 2026-12-09).
-  case playableStill
-
-  /// The height both shapes share, so poster rows and still rows line up.
-  static let height: CGFloat = 54
-  static let playableHeight: CGFloat = 80
-
-  var size: CGSize {
-    switch self {
-    case .still: CGSize(width: Self.height * 16 / 9, height: Self.height)
-    case .poster: CGSize(width: Self.height * 2 / 3, height: Self.height)
-    case .playableStill: CGSize(width: Self.playableHeight * 16 / 9, height: Self.playableHeight)
-    }
-  }
-
-  var cornerRadius: CGFloat {
-    switch self {
-    case .still, .playableStill: 10
-    case .poster: 6
-    }
+/// Choose a Version's row: the hero's playback line (runtime, quality, sound, voicing,
+/// CC) under the title in place of a typed subtitle; what does not fit gives way as in
+/// the hero — the voicing, then all but the first language.
+extension PickerSheetRow {
+  init(thumbURL: URL?, thumb: PickerSheetThumb = .still, eyebrow: String? = nil,
+       title: String, subtitle: String? = nil, facts: TitlePlaybackFacts?,
+       playback: PickerSheetPlayback? = nil, @ViewBuilder trailing: @escaping () -> Trailing) {
+    self.init(thumbURL: thumbURL, thumb: thumb, eyebrow: eyebrow, title: title, subtitle: subtitle,
+              detail: facts.flatMap { $0.isEmpty ? nil : AnyView(PickerSheetFactsLine(facts: $0)) },
+              playback: playback, trailing: trailing)
   }
 }
 
-/// One row of a picker sheet. `trailing` is the row's own control (a download button,
-/// a chevron is the list's when the row is a `NavigationLink`).
-struct PickerSheetRow<Trailing: View>: View {
-  let thumbURL: URL?
-  var thumb: PickerSheetThumb = .still
-  /// Small caps above the title, as the TV app's «СЕРИЯ 1».
-  var eyebrow: String? = nil
-  let title: String
-  var subtitle: String? = nil
-  /// The hero's playback line under the title (a version: runtime, quality, sound,
-  /// voicing, CC), in place of a typed subtitle.
-  var facts: TitlePlaybackFacts? = nil
-  /// A row that plays: its still answers the row's hover / focus as a horizontal card's
-  /// does — play in the middle, the time chip and progress at the bottom.
-  var playback: PickerSheetPlayback? = nil
-  @ViewBuilder var trailing: () -> Trailing
+extension PickerSheetRow where Trailing == EmptyView {
+  init(thumbURL: URL?, thumb: PickerSheetThumb = .still, eyebrow: String? = nil,
+       title: String, subtitle: String? = nil, facts: TitlePlaybackFacts?,
+       playback: PickerSheetPlayback? = nil) {
+    self.init(thumbURL: thumbURL, thumb: thumb, eyebrow: eyebrow, title: title,
+              subtitle: subtitle, facts: facts, playback: playback, trailing: { EmptyView() })
+  }
+}
 
-  @Environment(\.pickerSheetRowHighlighted) private var isHighlighted
-
-  /// Between the picture and the text.
-  static var thumbSpacing: CGFloat { 14 }
+private struct PickerSheetFactsLine: View {
+  let facts: TitlePlaybackFacts
 
   var body: some View {
-    HStack(alignment: .center, spacing: Self.thumbSpacing) {
-      CachedRemoteImage(
-        url: thumbURL,
-        size: thumb.size,
-        contentMode: .fill,
-        placeholder: { Color.secondary.opacity(0.2) },
-        failure: { Color.secondary.opacity(0.2) }
-      )
-      .frame(width: thumb.size.width, height: thumb.size.height)
-      .overlay { playChrome }
-      .clipShape(RoundedRectangle(cornerRadius: thumb.cornerRadius, style: .continuous))
-      .animation(.easeOut(duration: 0.15), value: isHighlighted)
-      .accessibilityHidden(true)
-
-      VStack(alignment: .leading, spacing: 2) {
-        if let eyebrow {
-          Text(eyebrow)
-            .font(.caption)
-            .textCase(.uppercase)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-        Text(title)
-          .font(.body)
-          .foregroundStyle(.primary)
-          .multilineTextAlignment(.leading)
-          .lineLimit(2)
-        if let facts, !facts.isEmpty {
-          // What does not fit gives way as in the hero: the voicing, then all but the
-          // first language.
-          ViewThatFits(in: .horizontal) {
-            factsRow(facts)
-            factsRow(facts.trimmed(voicing: true))
-            factsRow(facts.trimmed(voicing: true, languagesAfterFirst: true))
-          }
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-        } else if let subtitle {
-          Text(subtitle)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.leading)
-            .lineLimit(1)
-        }
-      }
-      Spacer(minLength: 8)
-      trailing()
+    ViewThatFits(in: .horizontal) {
+      row(facts)
+      row(facts.trimmed(voicing: true))
+      row(facts.trimmed(voicing: true, languagesAfterFirst: true))
     }
-    .padding(.vertical, 4)
-    .contentShape(Rectangle())
   }
 
-  private func factsRow(_ facts: TitlePlaybackFacts) -> some View {
+  private func row(_ facts: TitlePlaybackFacts) -> some View {
     HStack(spacing: MediaItemHeroView.metaSpacing) {
       TitlePlaybackItems(facts: facts)
     }
     .lineLimit(1)
     .fixedSize()
   }
-
-  @ViewBuilder
-  private var playChrome: some View {
-    if let playback {
-      ZStack {
-        if isHighlighted {
-          Color.black.opacity(0.1)
-          if playback.showsPlay {
-            LandscapePlayChromeView(glyph: .play)
-              .transition(.opacity.combined(with: .scale(scale: 0.92)))
-          }
-        }
-        // As the horizontal cards: the duration bottom-leading on hover only, the watched
-        // mark a white circle top-leading that opens into «✓ Просмотрено» on hover
-        // (Sasha 2026-12-09: the check sat at the bottom, not round).
-        if let badge = LandscapeTimeBadge(durationSeconds: playback.durationSeconds,
-                                          progress: playback.progress,
-                                          isWatched: false,
-                                          includeDuration: isHighlighted) {
-          badge
-            .padding(6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        }
-        if playback.isWatched {
-          WatchedCornerBadge(expanded: isHighlighted)
-            .padding(6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-        if isHighlighted, let progress = playback.progress {
-          PickerSheetProgressBar(fraction: progress)
-            .frame(maxHeight: .infinity, alignment: .bottom)
-        }
-      }
-      .allowsHitTesting(false)
-    }
-  }
 }
 
-/// What a playable row's still shows on hover / focus.
-struct PickerSheetPlayback: Hashable {
-  let durationSeconds: Int
-  /// `resumeFraction`: nil unless part-watched.
-  let progress: Double?
-  let isWatched: Bool
-  /// The play circle in the middle: only where a click on the row plays. Download's
-  /// episode rows download, so theirs answer hover with the time chip alone.
-  var showsPlay = true
-
+extension PickerSheetPlayback {
   init(_ variant: PlaybackVariant) {
-    durationSeconds = variant.duration
-    isWatched = variant.isWatched
-    progress = variant.isWatched ? nil : variant.watchProgress.resumeFraction
+    self.init(durationSeconds: variant.duration,
+              progress: variant.isWatched ? nil : variant.watchProgress.resumeFraction,
+              isWatched: variant.isWatched)
   }
 
   /// An episode's still that does not play: the time chip and progress, no circle.
   init(episode: Episode) {
-    durationSeconds = episode.duration
-    isWatched = episode.showsWatched
-    progress = episode.watchProgress.resumeFraction
-    showsPlay = false
-  }
-}
-
-/// The resume line along a still's bottom, as the horizontal cards draw it.
-private struct PickerSheetProgressBar: View {
-  let fraction: Double
-
-  var body: some View {
-    GeometryReader { geometry in
-      ZStack(alignment: .leading) {
-        Capsule().fill(Color.white.opacity(0.35))
-        Capsule()
-          .fill(Color.white)
-          .frame(width: geometry.size.width * min(max(fraction, 0), 1))
-      }
-    }
-    .frame(height: 3)
-    .padding(.horizontal, 1)
-  }
-}
-
-extension EnvironmentValues {
-  /// The picker row under the pointer or keyboard focus (`pickerSheetRowHighlight`).
-  @Entry var pickerSheetRowHighlighted = false
-}
-
-extension PickerSheetRow where Trailing == EmptyView {
-  init(thumbURL: URL?, thumb: PickerSheetThumb = .still, eyebrow: String? = nil,
-       title: String, subtitle: String? = nil, facts: TitlePlaybackFacts? = nil,
-       playback: PickerSheetPlayback? = nil) {
-    self.init(thumbURL: thumbURL, thumb: thumb, eyebrow: eyebrow, title: title,
-              subtitle: subtitle, facts: facts, playback: playback, trailing: { EmptyView() })
+    self.init(durationSeconds: episode.duration,
+              progress: episode.watchProgress.resumeFraction,
+              isWatched: episode.showsWatched,
+              showsPlay: false)
   }
 }
 

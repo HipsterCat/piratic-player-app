@@ -136,7 +136,13 @@ public struct CollectionTile: View {
         // poster's caption does under `.borderless`.
         .hoverEffect(.highlight)
 #endif
-      caption
+      // Its own equatable view: hover and focus re-run this body (the fan hops), and the
+      // caption — CPU-drawn text, a ViewThatFits measuring up to three lines, tooltips —
+      // must not be rebuilt with it. On a scrolling Mac grid every card that passes under
+      // the pointer flips hover; rebuilding the caption each time cost about a third of
+      // the frames (PerfScroll, 2026-12-11).
+      CollectionTileCaption(title: title, total: total, stats: stats)
+        .equatable()
     }
 #if !os(tvOS)
     .contentShape(Rectangle())
@@ -146,8 +152,21 @@ public struct CollectionTile: View {
     .accessibilityElement(children: .combine)
   }
 
-  /// Always two lines, so a card whose counts arrive later does not change height.
-  private var caption: some View {
+#if os(tvOS)
+  private static let captionSpacing: CGFloat = 20
+#else
+  private static let captionSpacing: CGFloat = 6
+#endif
+}
+
+/// The name and the counts under a collection card. Always two lines, so a card whose
+/// counts arrive later does not change height.
+private struct CollectionTileCaption: View, Equatable {
+  let title: String
+  let total: String?
+  let stats: [CollectionTileStat]
+
+  var body: some View {
     VStack(spacing: 2) {
       Text(title)
         .font(TypeScale.episodeCardTitle)
@@ -192,12 +211,6 @@ public struct CollectionTile: View {
     }
     .fixedSize(horizontal: true, vertical: false)
   }
-
-#if os(tvOS)
-  private static let captionSpacing: CGFloat = 20
-#else
-  private static let captionSpacing: CGFloat = 6
-#endif
 }
 
 /// The plate and what is on it. Separate from the caption so a rail or a sheet can show
@@ -366,8 +379,9 @@ private struct CollectionFanCover: View {
 
   @State private var failed = false
 
-  /// Invalidate when Appearance › Covers changes, as `MediaCardView` does.
-  @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
+  /// Invalidate when Appearance › Covers changes, as `MediaCardView` does: through the
+  /// shared settings snapshot, not an `@AppStorage` (a defaults observer) per cover.
+  private var coverLanguage: String { MediaCardDisplaySettings.shared.snapshot.coverLanguage }
 
   private static func shape(for size: CGSize) -> RoundedRectangle {
     RoundedRectangle(cornerRadius: max(4, size.width * 0.06), style: .continuous)

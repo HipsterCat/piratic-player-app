@@ -29,6 +29,12 @@ final class SeasonDownloadManager: ObservableObject {
     /// `HLSDownloadKey`s of the episodes still downloading — the same key for either
     /// engine, so a season finishes whichever one fetched its episodes.
     var pendingKeys: Set<String>
+    /// The viewer asked for the whole season: only then does the end say «Сезон
+    /// загружен». Automatic Downloads fetching two new episodes is not a season (Sasha
+    /// 2026-12-13: «Купертино — 1 сезон» for one episode, «12 12 12» for two).
+    let isWholeSeason: Bool
+    /// Episodes that finished, in the order they did.
+    var finished: [DownloadMeta] = []
 
     var progress: Double { total > 0 ? Double(completed) / Double(total) : 0 }
     var isComplete: Bool { completed >= total }
@@ -156,17 +162,27 @@ final class SeasonDownloadManager: ObservableObject {
       let shortage = DownloadSpaceShortage(
         neededBytes: sizes.reduce(0, +), freeBytes: free, total: prepared.count, fitting: fitting,
         startFitting: { [weak self] in
-          Task { @MainActor in await self?.start(first, title: title, origin: origin) }
+          // Only the first few: not the whole season any more.
+          Task { @MainActor in await self?.start(first, title: title, origin: origin, wholeSeasons: []) }
         })
       return .notEnoughSpace(shortage)
     }
-    return .queued(await start(prepared, title: title, origin: origin))
+    // A whole season: asked by hand, and every episode of it is now downloaded or on its
+    // way — not a few of its episodes (unwatched ones, a notification's new ones).
+    let wholeSeasons = Set(seasons.filter { season in
+      guard origin == .manual else { return false }
+      let all = (title?.seasons?.first { $0.number == season.number } ?? season).episodes
+      let asked = Set(season.episodes.map(\.number))
+      return !all.isEmpty && all.allSatisfy { asked.contains($0.number) }
+    }.map(\.number))
+    return .queued(await start(prepared, title: title, origin: origin, wholeSeasons: wholeSeasons))
   }
 
   /// Hands `prepared` to the center (skip timings fetched first, while online) and
   /// tracks one group per season.
   @discardableResult
-  private func start(_ prepared: [Prepared], title: MediaItem?, origin: DownloadOrigin) async -> Int {
+  private func start(_ prepared: [Prepared], title: MediaItem?, origin: DownloadOrigin,
+                     wholeSeasons: Set<Int>) async -> Int {
     guard let center, !prepared.isEmpty else { return 0 }
     // Each episode starts the moment its own skip timings are in, all asked at once:
     // one after another they held the whole season back for seconds (a metadata pass
@@ -206,7 +222,8 @@ final class SeasonDownloadManager: ObservableObject {
                          seasonNumber: number,
                          total: entry.keys.count,
                          completed: 0,
-                         pendingKeys: entry.keys)
+                         pendingKeys: entry.keys,
+                         isWholeSeason: wholeSeasons.contains(number))
       Logger.app.info("[SEASON DL] Queued \(entry.keys.count) episodes for \(id)")
     }
     return keysBySeason.values.reduce(0) { $0 + $1.keys.count }
@@ -220,14 +237,42 @@ final class SeasonDownloadManager: ObservableObject {
     guard let id = groups.first(where: { $0.value.pendingKeys.contains(key) })?.key else { return false }
     groups[id]?.pendingKeys.remove(key)
     groups[id]?.completed += 1
-    if let group = groups[id], group.isComplete {
-      notifications.notifySeasonFinished(
-        title: "\(group.seriesTitle) — \(seasonLabel(group.seasonNumber))",
-        identifier: group.id)
-      Logger.app.info("[SEASON DL] Completed group \(group.id)")
-      groups[id] = nil
-    }
+    groups[id]?.finished.append(meta)
+    finishIfDone(id)
     return true
+  }
+
+  /// A download of a group that failed for good (gone, not kept paused): the group no
+  /// longer waits for it, and ends with what did arrive. Checked a beat later — the
+  /// engine reports a failure before it lets the download go.
+  func handleFailed(meta: DownloadMeta) {
+    let key = HLSDownloadKey.make(for: meta)
+    Task { @MainActor [weak self] in
+      guard let self, let center = self.center,
+            let id = self.groups.first(where: { $0.value.pendingKeys.contains(key) })?.key,
+            !center.isLiveOrStarting(key: key) else { return }
+      self.groups[id]?.pendingKeys.remove(key)
+      self.finishIfDone(id)
+    }
+  }
+
+  /// Once nothing of a group is left on its way, says what came of it: «Сезон загружен»
+  /// only for a whole season asked for; otherwise «Загрузка завершена» with the episode,
+  /// or with how many episodes, of which series and season.
+  private func finishIfDone(_ id: String) {
+    guard let group = groups[id], group.pendingKeys.isEmpty else { return }
+    groups[id] = nil
+    Logger.app.info("[SEASON DL] Completed group \(group.id): \(group.completed) of \(group.total)")
+    guard let first = group.finished.first else { return }
+    let season = seasonLabel(group.seasonNumber)
+    if group.isWholeSeason, group.completed == group.total {
+      notifications.notifySeasonFinished(title: "\(group.seriesTitle) — \(season)", identifier: group.id)
+    } else if group.finished.count == 1 {
+      notifications.notifyFinished(title: first.notificationTitle, identifier: "\(first.id)")
+    } else {
+      let count = UnwatchedEpisodesCountText(group.finished.count).formatted()
+      notifications.notifyFinished(title: "\(group.seriesTitle) — \(season), \(count)", identifier: group.id)
+    }
   }
 
   // MARK: - Helpers

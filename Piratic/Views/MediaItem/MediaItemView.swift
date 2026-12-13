@@ -657,30 +657,33 @@ struct MediaItemView: View {
     // the rest of the menu works and this part waits.
     if !itemModel.isWatched, itemModel.itemLoaded {
       if let (season, episode) = itemModel.mediaItem.primaryEpisode {
-        // One «Mark as Watched ›» opening the episode, the season and the rest, the way
-        // Download is (Sasha, 2026-11-16); the season or episode is each item's subtitle.
+        // One «Отметить просмотр ›» opening the episode, the season and the rest, the way
+        // Download is (Sasha, 2026-11-16); words from his menu glossary (2026-12-06): what
+        // it is about is the subtitle, not the title.
+        let episodeLabel = EpisodeText(season: season.number, number: episode.number).text(for: .contextMenu)
         Menu {
           Button {
             itemModel.toggleWatched()
           } label: {
-            Label("Mark Episode Watched", systemImage: "checkmark")
-            Text(verbatim: EpisodeText(season: season.number, number: episode.number).text(for: .contextMenu))
+            Label("Menu_ThisEpisode", systemImage: "checkmark")
+            Text(verbatim: episodeLabel)
           }
           Button {
             itemModel.toggleWatched(season: season)
           } label: {
-            Label("Mark Season Watched", systemImage: "checkmark.circle")
-            Text(verbatim: SeasonText(season.number).formatted(.long))
+            Label(String(format: "Menu_WholeSeason".localized, season.number),
+                  systemImage: "checkmark.circle")
           }
           Button {
-            itemModel.markUnwatchedInSeason(season)
+            itemModel.markWatched(upTo: episode, in: season)
           } label: {
-            Label("Mark Unwatched in Season", systemImage: "checkmark.circle")
+            Label("Menu_UpToHere", systemImage: "checkmark.circle")
+            Text(verbatim: episodeLabel)
           }
           Button {
             itemModel.markAllEpisodesWatched()
           } label: {
-            Label("Mark All Episodes Watched", systemImage: "checkmark.circle.fill")
+            Label("Menu_EntireShow", systemImage: "checkmark.circle.fill")
           }
         } label: {
           Label("MediaAction_MarkWatchedMenu", systemImage: "checkmark.circle")
@@ -1559,17 +1562,6 @@ struct MediaItemView: View {
                           await itemModel.soap4mePlay(season: season, episode: episode, eid: eid)
                         } : nil,
                         soap4meFiles: itemModel.soap4meFiles,
-                        filmixPlay: itemModel.filmixPost?.episodes.isEmpty == false ? { [itemModel] season, episode, voice in
-                          await itemModel.filmixPlay(season: season, episode: episode, translation: voice).pair
-                        } : nil,
-                        filmixFiles: { [itemModel] season, episode in
-                          itemModel.filmixFiles(season: season, episode: episode)
-                        },
-                        lampacBalancers: itemModel.lampacSeriesBalancers,
-                        lampacTitleID: itemModel.mediaItem.id,
-                        lampacPlay: { [itemModel] season, episode, balancer in
-                          await itemModel.lampacPlay(balancer: balancer, season: season, episode: episode)
-                        },
                         episodeStills: { [itemModel] season, episode in
                           await itemModel.episodeStills(season: season, episode: episode)
                         },

@@ -25,10 +25,8 @@ struct LibraryView: View {
   @StateObject private var bookmarks: LibrarySectionCatalog
   @State private var bookmarksSection: LibrarySection = .allBookmarks
   @State private var width: CGFloat = 390
-  /// The Library cell's proportions, as Music's and Podcasts' (iOS 26).
-  @ScaledMetric(relativeTo: .body) private var placeRowHeight: CGFloat = 52
-  @ScaledMetric(relativeTo: .title2) private var placeIconColumn: CGFloat = 30
-  @ScaledMetric(relativeTo: .body) private var placeIconSpacing: CGFloat = 11
+  /// The places list's own content height (it doesn't scroll inside the page).
+  @State private var placesHeight: CGFloat?
 
   /// iPhone: Settings behind a gear in the bar, not a tab of its own.
   private let settings: AnyView?
@@ -55,7 +53,7 @@ struct LibraryView: View {
         .task(id: bookmarksSection) { await bookmarks.activate(bookmarksSection) }
         .task { await cardMenu.refreshFolders() }
         .refreshable {
-          await SharedContentRequests.$refreshing.withValue(true) {
+          await SharedContentRefresh.$active.withValue(true) {
             await catalog.refresh()
             await bookmarks.refresh()
           }
@@ -120,10 +118,15 @@ struct LibraryView: View {
   // The page is not a `List` (tried 2026-12-01): its rail and poster grid would be List
   // rows, and a row takes every link and context menu inside it as its own — one tap
   // pushed a whole grid row, every card's menu was the row's first card (simulator).
+  // The places alone are a real `List`, so their cells are the system's: its row
+  // highlight, disclosure chevron, value colour and separators — inset to the title,
+  // none under the last row (Sasha, 2026-12-13: no hand-drawn lines). It doesn't scroll
+  // on its own and is as tall as its rows, measured from the list itself.
   private var places: some View {
-    VStack(spacing: 0) {
+    List {
       placeRow(title: "History".localized, systemImage: "clock.arrow.circlepath",
                count: nil, route: .history)
+        .placeSeparator(hidden: lastPlace == .history)
       // «Загружено», as the TV app's Library has it on iPhone: the phone has no sidebar
       // to hold Downloads, so this row is its one way in.
       if FeatureFlags.downloadsEnabled {
@@ -131,52 +134,55 @@ struct LibraryView: View {
                  route: .downloads) {
           DownloadsPlaceCount()
         }
+        .placeSeparator(hidden: lastPlace == .downloads)
       }
       if folders.count > 1 {
         placeRow(title: "BookmarkCollections".localized, systemImage: "square.stack",
                  count: "\(folders.count)", route: .bookmarkFolders(folders))
+          .placeSeparator(hidden: true)
       }
     }
+    .listStyle(.plain)
+#if !os(tvOS)
+    .scrollContentBackground(.hidden)
+#endif
+    .scrollDisabled(true)
+    .contentMargins(.vertical, 0, for: .scrollContent)
+    .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+      if height > 0 { placesHeight = height }
+    }
+    // A List proposed no height lays out no rows, so nothing would be measured: it
+    // starts one point tall and grows to its content.
+    .frame(height: placesHeight ?? 1)
   }
 
-  /// A navigation cell: `Label` in front, the count as the trailing value, the system
-  /// disclosure glyph. The whole row is the hit target and highlights while pressed,
-  /// as a table cell does (Sasha, 2026-12-01).
+  private enum PlaceKind { case history, downloads, collections }
+
+  /// The bottom row: the one without a separator under it.
+  private var lastPlace: PlaceKind {
+    if folders.count > 1 { return .collections }
+    return FeatureFlags.downloadsEnabled ? .downloads : .history
+  }
+
   private func placeRow(title: String, systemImage: String, count: String?, route: Route) -> some View {
     placeRow(title: title, systemImage: systemImage, route: route) {
       if let count { Text(count) }
     }
   }
 
-  /// Music's and Podcasts' Library cell (Sasha, 2026-12-06): the glyph large in a column
-  /// of its own, the title lined up after it, the count in the secondary colour, and a
-  /// separator under every row from the title to the trailing margin.
+  /// A system cell: `NavigationLink` with a `Label` and the count as `LabeledContent`'s
+  /// value. The List draws the chevron, the press highlight and the separator.
   private func placeRow<Value: View>(title: String, systemImage: String, route: Route,
                                      @ViewBuilder value: () -> Value) -> some View {
     NavigationLink(value: route) {
-      HStack(spacing: placeIconSpacing) {
-        Image(systemName: systemImage)
-          .font(.title2)
-          .frame(width: placeIconColumn)
-        HStack {
-          Text(title)
-            .frame(maxWidth: .infinity, alignment: .leading)
-          value()
-            .foregroundStyle(.secondary)
-          Image(systemName: "chevron.forward")
-            .font(.body.weight(.semibold))
-            .imageScale(.small)
-            .foregroundStyle(.tertiary)
-        }
-        .frame(maxHeight: .infinity)
-        .overlay(alignment: .bottom) { Divider() }
+      LabeledContent {
+        value()
+      } label: {
+        Label(title, systemImage: systemImage)
       }
-      .padding(.horizontal, metrics.inset)
-      .frame(maxWidth: .infinity, minHeight: placeRowHeight)
-      .fixedSize(horizontal: false, vertical: true)
-      .contentShape(.rect)
     }
-    .buttonStyle(PlaceRowButtonStyle())
+    .listRowBackground(Color.clear)
+    .listRowInsets(.horizontal, metrics.inset)
   }
 
   private var continueRow: MediaRow? {
@@ -340,16 +346,14 @@ struct BookmarkFoldersView: View {
   }
 }
 
-/// A table cell's press: the system fill behind the whole row while it is held, and the
-/// pointer's highlight on iPad.
-private struct PlaceRowButtonStyle: ButtonStyle {
-  // Spelled out: the app's own `Configuration` protocol shadows the style's.
-  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
-    configuration.label
-      .foregroundStyle(Color.Piratic.text)
-      .background(configuration.isPressed ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear))
-#if os(iOS) || os(visionOS)
-      .hoverEffect(.highlight)
+private extension View {
+  /// The system separator under a place row, hidden under the last one (tvOS lists
+  /// have no separators).
+  @ViewBuilder func placeSeparator(hidden: Bool) -> some View {
+#if os(tvOS)
+    self
+#else
+    listRowSeparator(hidden ? .hidden : .automatic, edges: .bottom)
 #endif
   }
 }

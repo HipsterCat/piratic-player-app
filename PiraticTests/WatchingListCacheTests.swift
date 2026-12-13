@@ -452,7 +452,7 @@ final class TitleDetailRequestTests: XCTestCase {
     narrowed.yearFrom = 2024
     narrowed.yearTo = 2026
     _ = try await service.fetchItems(filter: narrowed, page: 1, perPage: 12)
-    _ = try await SharedContentRequests.$refreshing.withValue(true) {
+    _ = try await SharedContentRefresh.$active.withValue(true) {
       try await service.fetchItems(filter: filter, page: 1, perPage: 12)
     }
     let paths = await session.paths

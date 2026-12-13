@@ -288,8 +288,12 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
 
   /// Starts (or no-ops if already running) an HLS download of `hlsURL` for `meta`, returning what
   /// happened so the caller can tell the user (including *why* it didn't start).
+  /// - Parameter reportsFailure: false when the caller has somewhere else to go if this
+  ///   refuses (the mp4): a refusal then posts no «Не удалось загрузить», as the download
+  ///   goes on another way.
   @discardableResult
-  public func startDownload(meta: DownloadMeta, hlsURL: URL, startPaused: Bool = false) async -> HLSDownloadStartResult {
+  public func startDownload(meta: DownloadMeta, hlsURL: URL, startPaused: Bool = false,
+                            reportsFailure: Bool = true) async -> HLSDownloadStartResult {
     let key = HLSDownloadKey.make(for: meta)
 
     // Already downloading?
@@ -302,7 +306,8 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       Logger.kit.debug("[HLS] asset already downloaded for key \(key)")
       return .alreadyDownloaded
     }
-    return await launch(meta: meta, hlsURL: hlsURL, retryCount: 0, startPaused: startPaused)
+    return await launch(meta: meta, hlsURL: hlsURL, retryCount: 0, startPaused: startPaused,
+                        reportsFailure: reportsFailure)
       ? .started
       : .failed(lastError ?? "Couldn't start download".localized)
   }
@@ -312,7 +317,8 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// a heavily rate-limited title can still complete rather than failing outright.
   @discardableResult
   private func launch(meta: DownloadMeta, hlsURL: URL, retryCount: Int,
-                      after delay: TimeInterval = 0, startPaused: Bool = false) async -> Bool {
+                      after delay: TimeInterval = 0, startPaused: Bool = false,
+                      reportsFailure: Bool = true) async -> Bool {
     let key = HLSDownloadKey.make(for: meta)
     guard !Task.isCancelled else { return false }
     let asset = AVURLAsset(url: hlsURL)
@@ -328,7 +334,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       lastError = String(format: "Couldn't start downloading “%@” (the server didn't return a valid HLS stream).".localized,
                          meta.notificationTitle)
       removePending(key: key)
-      onDownloadFailed?(meta)
+      if reportsFailure { onDownloadFailed?(meta) }
       return false
     }
 
@@ -370,7 +376,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       lastError = String(format: "Couldn't start downloading “%@” (the server didn't return a valid HLS stream).".localized,
                          meta.notificationTitle)
       removePending(key: key)
-      onDownloadFailed?(meta)
+      if reportsFailure { onDownloadFailed?(meta) }
       return false
     }
 
@@ -446,10 +452,16 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// Continues a paused (or queued) download.
   public func resumeDownload(key: String) {
     guard let idx = activeDownloads.firstIndex(where: { $0.id == key }) else { return }
-    if let task = tasks[key] {
+    // A task the session already ended (failed or cancelled while suspended) ignores
+    // `resume()`: Continue did nothing (Sasha 2026-12-13). Such a one starts again.
+    if let task = tasks[key], task.state == .suspended || task.state == .running {
       task.resume()
     } else if replacements[key] == nil, let entry = readPending().first(where: { $0.key == key }), let url = URL(string: entry.hlsURLString) {
-      // No task to resume (it did not survive): fetch again.
+      // No task to resume (it did not survive, or has ended): fetch again.
+      if let stale = tasks.removeValue(forKey: key) {
+        contexts[stale.taskIdentifier] = nil
+        stale.taskDescription = nil
+      }
       deletePartial(entry)
       replace(entry.meta, key: key, url: url, retryCount: entry.retryCount)
     }
@@ -760,7 +772,8 @@ public final class HLSAssetDownloadManager: ObservableObject {
               maxResolutionProvider: @escaping @MainActor () -> Int? = { nil }) {}
 
   @discardableResult
-  public func startDownload(meta: DownloadMeta, hlsURL: URL, startPaused: Bool = false) async -> HLSDownloadStartResult {
+  public func startDownload(meta: DownloadMeta, hlsURL: URL, startPaused: Bool = false,
+                            reportsFailure: Bool = true) async -> HLSDownloadStartResult {
     Logger.kit.debug("[HLS] HLS downloads are not supported on this platform; ignoring.")
     return .failed("HLS downloads are not supported on this platform.")
   }

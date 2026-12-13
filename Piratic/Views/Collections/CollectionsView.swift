@@ -45,7 +45,7 @@ struct CollectionsView: View {
       // Category sections want every collection; by popularity the grid pages as it scrolls.
       .task(id: groupsByCategory) { await model.setGroupsByCategory(groupsByCategory) }
       .refreshable {
-        await SharedContentRequests.$refreshing.withValue(true) { await model.refresh() }
+        await SharedContentRefresh.$active.withValue(true) { await model.refresh() }
       }
       .handleError(state: $errorHandler.state)
   }
@@ -152,20 +152,30 @@ struct CollectionsView: View {
   @ViewBuilder
   private var cards: some View {
     ScrollView {
-      LazyVStack(alignment: .leading, spacing: Self.sectionSpacing) {
-        pageHeader
-          .padding(.horizontal, Self.horizontalInset)
-        if !groupsByCategory {
-          LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.cardMinimumWidth),
-                                       spacing: Self.cardSpacing, alignment: .top)],
-                    alignment: .leading, spacing: Self.cardRowSpacing) {
+      if !groupsByCategory {
+        // The grid is the page's only lazy container, the View menu and the pagination
+        // footer its section's header and footer. A LazyVGrid inside a LazyVStack measured
+        // its rows backwards on every scroll step (Mac sample, PerfScroll 2026-12-11).
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.cardMinimumWidth),
+                                     spacing: Self.cardSpacing, alignment: .top)],
+                  alignment: .leading, spacing: Self.cardRowSpacing) {
+          Section {
             ForEach(model.collections) { collection in
               card(for: collection)
                 .onAppear { model.loadMoreIfNeeded(after: collection) }
             }
+          } header: {
+            pageHeader
+          } footer: {
+            PaginationFooter(state: model.paginationState, onRetry: { model.retryPagination() })
           }
-          .padding(.horizontal, Self.horizontalInset)
-        } else {
+        }
+        .padding(.horizontal, Self.horizontalInset)
+        .padding(.vertical, Self.verticalInset)
+      } else {
+        LazyVStack(alignment: .leading, spacing: Self.sectionSpacing) {
+          pageHeader
+            .padding(.horizontal, Self.horizontalInset)
           ForEach(sections, id: \.id) { section in
             VStack(alignment: .leading, spacing: Metrics.sectionHeaderSpacing) {
               if let title = section.title {
@@ -181,10 +191,10 @@ struct CollectionsView: View {
               }
             }
           }
+          PaginationFooter(state: model.paginationState, onRetry: { model.retryPagination() })
         }
-        PaginationFooter(state: model.paginationState, onRetry: { model.retryPagination() })
+        .padding(.vertical, Self.verticalInset)
       }
-      .padding(.vertical, Self.verticalInset)
     }
 #if os(tvOS)
     .scrollClipDisabled()

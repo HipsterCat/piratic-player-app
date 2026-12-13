@@ -121,6 +121,15 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     }
     XCTAssertTrue(ids.contains("toggle-watched"))
     XCTAssertFalse(ids.contains(MediaCardContextMenus.watchedMenuID))
+    // «Убрать просмотр» with the undo arrow, never «Mark as New» with an eye (Sasha, 2026-12-13).
+    guard case .action(let toggle) = entries.first(where: {
+      if case .action(let action) = $0 { return action.id == "toggle-watched" }
+      return false
+    }) else {
+      return XCTFail("expected toggle-watched")
+    }
+    XCTAssertEqual(toggle.title, "Menu_MarkUnwatched".localized)
+    XCTAssertEqual(toggle.systemImage, MediaCardContextMenus.unwatchedGlyph)
   }
 
   func testExplicitNewWindowActionIsWired() {
@@ -273,5 +282,41 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     )
     XCTAssertNil(HomeCatalog.continuePeekHint(for: .watched(Date())))
     XCTAssertNil(HomeCatalog.continuePeekHint(for: .released(Date())))
+  }
+
+  // MARK: Picture links (Sasha 2026-12-11: «пропало опять в меню ссылка» in the Release app)
+
+  /// The CW card menu keeps its picture URL rows whenever they are enabled, after
+  /// «Сменить изображения», and «Hide» reads as a translated row.
+  func testContinueWatchingMenuKeepsImageURLRows() {
+    let entries = MediaCardContextMenus.entries(
+      for: seriesCard(),
+      onPlay: {},
+      onHide: {},
+      onChangeImages: {},
+      onOpenImageURL: { _ in },
+      showsImageURLs: true
+    )
+    let ids = entries.map(\.id)
+    XCTAssertTrue(ids.contains("debug-image-url-0"), "picture link rows dropped: \(ids)")
+    XCTAssertLessThan(ids.firstIndex(of: "change-images") ?? .max,
+                      ids.firstIndex(of: "debug-image-url-0") ?? .min)
+    let hide = entries.compactMap { entry -> MediaCardContextAction? in
+      if case .action(let action) = entry, action.id == "hide" { return action }
+      return nil
+    }.first
+    XCTAssertEqual(hide?.title, String(localized: "Remove from Continue Watching"))
+    XCTAssertNotEqual(hide?.title, "Hide")
+  }
+
+  /// The rows are not a DEBUG-only thing: the admin's Release build shows them too.
+  func testImageURLRowsFollowAdminTokenOutsideDebug() {
+#if DEBUG
+    XCTAssertTrue(MediaCardContextMenus.imageURLRowsEnabled)
+#elseif !os(tvOS)
+    XCTAssertEqual(MediaCardContextMenus.imageURLRowsEnabled, WorkerImageAdminTokenStore.isConfigured)
+#endif
+    let off = MediaCardContextMenus.entries(for: seriesCard(), onOpenImageURL: { _ in }, showsImageURLs: false)
+    XCTAssertFalse(off.contains { $0.id.hasPrefix("debug-image-url") })
   }
 }

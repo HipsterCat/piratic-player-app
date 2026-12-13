@@ -25,6 +25,8 @@ enum MediaCardContextMenus {
   static let bookmarksMenuID = "bookmarks"
   /// Watched submenu — same shape as the detail page's «…» Mark as Watched menu.
   static let watchedMenuID = "watched"
+  /// «Убрать просмотр»: the mark undone, in menus and in its toast.
+  static let unwatchedGlyph = "arrow.uturn.backward"
 
   struct BookmarkFolderOption: Identifiable {
     let id: Int
@@ -73,7 +75,9 @@ enum MediaCardContextMenus {
     onChangeImages: (() -> Void)? = nil,
     onOpenImageURL: ((URL) -> Void)? = nil,
     /// DEBUG menu rows — when empty, falls back to the card's painted artwork URL.
-    debugImageURLs: [URL] = []
+    debugImageURLs: [URL] = [],
+    /// Whether the picture URL rows show (`imageURLRowsEnabled` by default).
+    showsImageURLs: Bool = MediaCardContextMenus.imageURLRowsEnabled
   ) -> [MediaCardContextEntry] {
     // TODO(downloads): when `FeatureFlags.downloadsEnabled` ships, add Download here.
     var entries: [MediaCardContextEntry] = []
@@ -129,7 +133,7 @@ enum MediaCardContextMenus {
            .formatted(MediaSurface.contextMenu.textLength)
          entries.append(.submenu(
            id: watchedMenuID,
-           title: String(localized: "MediaAction_MarkWatchedMenu"),
+           title: "MediaAction_MarkWatchedMenu".localized,
            systemImage: "checkmark.circle",
            children: [
              MediaCardContextAction(
@@ -164,8 +168,12 @@ enum MediaCardContextMenus {
          appendDivider()
          entries.append(.action(MediaCardContextAction(
            id: "toggle-watched",
-           title: (card.isWatched ? "Mark as New" : "Mark as Watched").localized,
-           systemImage: card.isWatched ? "eye.slash" : "checkmark",
+           // The glossary's pair, as «…» says it (Sasha, 2026-12-13): «Отметить просмотр» /
+           // «Убрать просмотр», a checkmark, never an eye.
+           title: card.isWatched
+             ? "Menu_MarkUnwatched".localized
+             : "MediaAction_MarkWatchedMenu".localized,
+           systemImage: card.isWatched ? MediaCardContextMenus.unwatchedGlyph : "checkmark",
            handler: onToggleWatched
          )))
          markGroup()
@@ -289,7 +297,7 @@ enum MediaCardContextMenus {
       appendDivider()
       entries.append(.action(MediaCardContextAction(
         id: "hide",
-        title: "Hide",
+        title: String(localized: "Remove from Continue Watching"),
         systemImage: "trash",
         handler: onHide
       )))
@@ -308,9 +316,11 @@ enum MediaCardContextMenus {
       markGroup()
     }
 
-    // MARK: Debug
-#if DEBUG
-    if let onOpenImageURL {
+    // MARK: Image URLs
+    // Where the card's pictures come from: DEBUG builds and any build with the admin
+    // token (Sasha uses the Release/TestFlight app daily; the rows sat behind DEBUG and
+    // «пропало опять» there, 2026-12-11). `MediaCardContextMenusTests` guards this.
+    if showsImageURLs, let onOpenImageURL {
       let rows = debugImageURLs.isEmpty
         ? artworkURLRows(for: card, surface: surface)
         : debugImageURLs.map { (role: String?.none, url: $0) }
@@ -321,13 +331,21 @@ enum MediaCardContextMenus {
         }
       }
     }
-#else
-    _ = debugImageURLs
-    _ = onOpenImageURL
-    _ = surface
-#endif
 
     return entries
+  }
+
+  /// Picture URL rows in card menus: always in DEBUG, in other builds for the admin (the
+  /// one who can Change Images, so the one who needs to see where a picture came from).
+  static var imageURLRowsEnabled: Bool {
+#if DEBUG
+    return true
+#elseif os(tvOS)
+    // No Copy on tvOS and its openers drop the URL: the rows would do nothing there.
+    return false
+#else
+    return WorkerImageAdminTokenStore.isConfigured
+#endif
   }
 
   /// Every picture the card can draw: the cover at rest first, then the hover / peek
@@ -460,7 +478,9 @@ enum MediaCardContextMenus {
     includeGoToTitle: Bool = true,
     /// The folder this card was listed from: kino.pub's own word that the title is in it,
     /// for a listing payload that carries no `bookmarks`.
-    listedInFolder: Int? = nil
+    listedInFolder: Int? = nil,
+    /// An episode card's watched marks outside Continue Watching (Downloads rows).
+    marksEpisodes: Bool = false
   ) -> [MediaCardContextEntry] {
     let hint = (card.reportedState.bookmarkFolderIDs ?? [])
       .union(listedInFolder.map { [$0] } ?? [])
@@ -470,7 +490,7 @@ enum MediaCardContextMenus {
     }
 
     let canMarkWatched: Bool = {
-      if isContinueWatchingStyle { return card.canToggleWatched || !card.isSeries }
+      if isContinueWatchingStyle || marksEpisodes { return card.canToggleWatched || !card.isSeries }
       return !card.isSeries
     }()
     let watchedSubmenu: WatchedSubmenu? = {
@@ -546,17 +566,13 @@ enum MediaCardContextMenus {
             listedInFolder: listedInFolder)
   }
 
-  /// DEBUG-only image URL rows (cast photos, etc.).
+  /// Image URL rows (cast photos, etc.), on the same terms as the card menu's.
   static func debugImageEntries(urls: [URL],
                                 openURL: @escaping (URL) -> Void) -> [MediaCardContextEntry] {
-#if DEBUG
+    guard imageURLRowsEnabled else { return [] }
     return urls.enumerated().map { index, url in
       imageURLEntry(index: index, role: nil, url: url, open: openURL)
     }
-#else
-    _ = (urls, openURL)
-    return []
-#endif
   }
 }
 

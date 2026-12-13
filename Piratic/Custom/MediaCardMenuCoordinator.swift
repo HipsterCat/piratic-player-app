@@ -11,6 +11,7 @@ import Foundation
 import KinoPubBackend
 import PiraticUI
 import PiraticMetadata
+import PiraticMedia
 import OSLog
 import PiraticLogging
 
@@ -360,12 +361,19 @@ final class MediaCardMenuCoordinator: ObservableObject {
       contentStore.removeCard(id: card.id, from: .continueWatching)
       AppContext.shared.localProgressStore.clear(id: card.itemID)
     }
+    // The optimistic mark the title page sets too, so a list that reads local marks
+    // (Downloads' ticks) follows at once; fresh server data reconciles it away.
+    let ref = MediaRef(itemID: card.itemID, season: card.season, number: video)
+    let library = AppContext.shared.libraryState
+    let previous = library.watched(ref)
+    library.setWatched(ref, markingWatched)
     presentWatchedHud(nowWatched: markingWatched)
     Task {
       do {
         try await actionsService.toggleWatching(id: card.itemID, video: video, season: card.season)
         watchMarkLanded(on: card.itemID)
       } catch {
+        library.setWatched(ref, previous ?? !markingWatched)
         errorHandler?.setError(error)
         if removeFromContinueWatching {
           contentStore.invalidate(family: .watch)
@@ -443,7 +451,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
     if nowWatched {
       hudToast = HudToast(systemImage: "checkmark", title: "Watched".localized)
     } else {
-      hudToast = HudToast(systemImage: "eye", title: "Marked as New".localized)
+      hudToast = HudToast(systemImage: MediaCardContextMenus.unwatchedGlyph,
+                          title: "Hud_MarkedUnwatched".localized)
     }
   }
 

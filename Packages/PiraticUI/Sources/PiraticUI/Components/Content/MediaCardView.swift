@@ -946,6 +946,7 @@ public struct MediaCardView: View {
   }
   @Environment(\.keyboardCardFocused) private var keyboardCardFocused
   @Environment(\.mediaCardDateHelp) private var dateHelp
+  @Environment(\.mediaCardHidesDownloadMark) private var hidesDownloadMark
 #if !os(tvOS)
   @State private var isHovered = false
   /// Pointer over the unwatched count chip — expands «2» → «2 серии» without hiding it.
@@ -1410,7 +1411,7 @@ public struct MediaCardView: View {
       // On the device or on its way — bottom trailing on both shapes, clear of the
       // watched check, the bookmark and the time chip (bottom leading).
       if let downloadMark {
-        MediaCardDownloadGlyph(downloadMark, entry: downloadEntry)
+        MediaCardDownloadGlyph(downloadMark, entry: downloadEntry, share: downloadShare)
           .padding(6)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
           .allowsHitTesting(false)
@@ -1485,9 +1486,16 @@ public struct MediaCardView: View {
   /// download of its title. Downloads do not exist on tvOS.
   private var downloadMark: MediaCardDownloadMarks.Mark? {
     // A collection's id is no title's.
-    guard !card.opensCollection else { return nil }
+    guard !card.opensCollection, !hidesDownloadMark else { return nil }
     let entry = downloadEntry
     return MediaCardDownloadMarks.shared.mark(itemID: entry.itemID, season: entry.season, video: entry.video)
+  }
+
+  /// A poster of a followed series: how many of the episodes it counts are on the device
+  /// — two of «3 серии» is not the full glyph.
+  private var downloadShare: Double? {
+    guard !card.usesStillChrome else { return nil }
+    return MediaCardDownloadMarks.shared.downloadedShare(itemID: card.itemID, unwatched: unwatchedEpisodeCount)
   }
 
   /// What the card's download glyph speaks for: its episode, or any file of its title.
@@ -1699,15 +1707,17 @@ public struct MediaCardView: View {
     let decodeSize = artworkDecodeSize
 #if os(macOS)
     // The poster route already has a fixed source width. Keep one bounded
-    // decode per poster while the live grid scales the bitmap to its frame.
-    let coverSize = !card.isLandscape && decodeSize.width > 1
+    // decode per poster while the live grid scales the bitmap to its frame. That size
+    // does not wait for the width probe: a poster coming into view paints its cover on
+    // its first pass instead of building the plate first (PerfScroll, 2026-12-11).
+    let coverSize = !card.isLandscape
       ? CGSize(width: 256, height: 256 / aspect.ratio) : decodeSize
 #else
     let coverSize = decodeSize
 #endif
     return Color.clear
       .overlay {
-        if decodeSize.width > 1 {
+        if coverSize.width > 1 {
           cardArtwork(size: coverSize)
         } else {
           artworkPlate
@@ -1763,16 +1773,23 @@ public struct MediaCardView: View {
   private func cardArtwork(size: CGSize) -> some View {
     let _ = (coverLanguage, coverRevision)
     let ladder = card.artworkLadder
+    // A cover already decoded in memory paints on this very pass (`paintsFromMemory`), so
+    // no plate is built under it at all. Building it for every card scrolling into view
+    // — a colour mesh the Mac rasterises on the CPU, a glyph, the name — only to drop it
+    // a frame later was most of a shelf's 60–90 ms hitch on Mac Home (PerfScroll,
+    // 2026-12-11).
+    let painted = coverShown || FallbackRemoteImage.hasCachedImage(urls: ladder, size: size)
     ZStack {
       // Only until the cover is in. Left under it, every poster on the page kept its
       // colour mesh — which the Mac rasterises on the CPU, one layer per card — plus a
       // hidden glyph and name, all drawn and re-laid on every frame of Home's scroll
       // (Instruments, 2026-12-06). The cover is opaque and does not fade in here
       // (`keepsImageWhileReloading`), so dropping the plate under it shows nothing.
-      if !coverShown {
+      if !painted {
         artworkPlate
       }
       FallbackRemoteImage(urls: ladder, size: size, keepsImageWhileReloading: true,
+                          paintsFromMemory: true,
                           onLoaded: {
                             if !coverShown { coverShown = true }
                             Self.noteColors(of: ladder)

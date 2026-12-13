@@ -1462,6 +1462,9 @@ enum TitleImageSource {
     case "filmix": "Filmix"
     case "start": "START"
     case "ivi": "Иви"
+    case "smotrim": "Смотрим"
+    case "smotreshka": "Смотрёшка"
+    case "deep": "Deep"
     case "wikidata": "Wikidata"
     case "tpdb": "ThePosterDB"
     case "upload": String(localized: "Uploaded")

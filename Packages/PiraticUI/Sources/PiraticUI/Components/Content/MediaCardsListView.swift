@@ -268,7 +268,13 @@ public struct MediaCardsListView: View {
   private var swiftUIGrid: some View {
     ScrollView {
       if let header {
-        header(metrics.inset)
+        // The grid's own margin: on the Mac the scene padding, not the shelf inset, which
+        // put the Downloads tip 25 pt inside the first card (Sasha, 2026-12-13).
+        if usesScenePadding {
+          header(0).scenePadding(.horizontal)
+        } else {
+          header(metrics.inset)
+        }
       }
       if sections.isEmpty {
         pageInset(grid(of: cards))
