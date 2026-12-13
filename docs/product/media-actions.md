@@ -23,7 +23,7 @@ Episode and time wording come from [media-text.md](media-text.md) (short episode
 
 | Kind | EN | RU |
 | --- | --- | --- |
-| Fiction / animation / documentary film | Watch Movie | Смотреть фильм |
+| Fiction / animation / documentary film | Play | Смотреть (not «Смотреть фильм»: it wrapped the iPad hero row, Sasha 2026-12-13) |
 | Concert / stand-up | Watch Now | Смотреть |
 | Series / show / docuseries (unwatched) | `Play S1, E1` | `1 сезон, 1 серия` |
 | Series watched (replay) | `Replay S1, E1` | `↻ 1 сезон, 1 серия` |
@@ -34,7 +34,7 @@ Episode and time wording come from [media-text.md](media-text.md) (short episode
 Legend: `[pill]` · `(circle)` · `…` = More (tvOS)
 
 ### Movie · unwatched
-`[Смотреть фильм]` · `[Трейлер]` · `(bookmark)` · `(✓)` · `(download)` · `(…)`
+`[Смотреть]` · `[Трейлер]` · `(bookmark)` · `(✓)` · `(download)` · `(…)`
 
 ### Movie · in progress
 `[▶ ▬ Ещё 53 мин]` · `[Просмотрено]` · `[Трейлер]` · `(bookmark)` · `(download)` · `(…)`
@@ -44,9 +44,9 @@ Legend: `[pill]` · `(circle)` · `…` = More (tvOS)
 \* download only while not yet on disk — see Download below.
 
 ### Movie · several versions (`subtype: multi`)
-`[Смотреть фильм]` · `[Трейлер]` · `(bookmark)` · `(✓)` · `(…)`
+`[Смотреть]` · `[Трейлер]` · `(bookmark)` · `(✓)` · `(…)`
 
-One Play — the kind title (`Смотреть фильм` / Play Again). Not the first edition's
+One Play — `Смотреть` / Play Again. Not the first edition's
 remaining time; that time belongs to its row in the sheet.
 Select opens an Apple TV-style **Choose a Version** sheet: first row focused by
 default; each row is a small poster, the version name, and one line (`Звук: …` /

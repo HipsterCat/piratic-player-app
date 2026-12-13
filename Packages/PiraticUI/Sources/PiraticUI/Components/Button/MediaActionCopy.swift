@@ -39,9 +39,9 @@ public enum MediaActionCopy {
     case .standup:
       let value = localized("MediaAction_WatchNow")
       return value == "MediaAction_WatchNow" ? "Watch Now" : value
-    case .documentary, .fiction, .animation:
-      return localized("Watch Movie")
-    case .show:
+    // A film says «Смотреть», the series' word: «Смотреть фильм» wrapped the iPad hero
+    // row (Sasha, 2026-12-13).
+    case .documentary, .fiction, .animation, .show:
       return localized("Play")
     }
   }
@@ -78,7 +78,7 @@ public enum MediaActionCopy {
 
   /// Primary play capsule title for a given playback state + presentation kind.
   /// `isSeries` is the title's type, including before `seasons` has arrived: a known
-  /// series must not say "Watch Movie" in that gap.
+  /// series says the series' Play in that gap.
   public static func playCaption(
     playback: PlaybackButtonContent,
     kind: MediaPresentationKind,

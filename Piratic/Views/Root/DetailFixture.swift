@@ -27,6 +27,8 @@ import UIKit
 import KinoPubBackend
 import PiraticMetadata
 import PiraticUI
+import PiraticLogging
+import OSLog
 
 enum DetailFixture: String, CaseIterable, Identifiable {
   /// One episode short of caught up (S2E4 unwatched); TMDB has S2E5 nine days out.
@@ -354,12 +356,14 @@ enum DetailFixture: String, CaseIterable, Identifiable {
 
   /// Apple's sample stream as a kino.pub file, for `-PIRATICFixtureRealPlayer`.
   private static var sampleFile: [String: Any] {
-#if os(tvOS)
-    let stream = TVChannelsFixture.sampleStream
+#if os(macOS)
+    return [:]
+#else
+    // iPad too: Picture in Picture is checked there (`-PIRATICPiPRestoreProbe`).
+    let stream = DebugLaunch.fixtureStream
+      ?? "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8"
     return ["codec": "h264", "w": 1920, "h": 1080, "quality": "1080p", "quality_id": 3,
             "url": ["http": stream, "hls": stream, "hls4": stream, "hls2": stream]]
-#else
-    return [:]
 #endif
   }
 
@@ -658,8 +662,57 @@ struct DetailFixtureRoot: View {
       }
       path = [.details(start.makeItem())]
     }
+#if os(iOS)
+    .onAppear {
+      // Its own task: the stack's `.task` is cancelled once the player covers it.
+      guard UserDefaults.standard.bool(forKey: "PIRATICPiPRestoreProbe"), !PiPRestoreProbe.started else { return }
+      PiPRestoreProbe.started = true
+      Task { await PiPRestoreProbe.run(play: { path.append($0) }, sheet: { probeSheet = $0 }) }
+    }
+    .sheet(isPresented: $probeSheet) {
+      NavigationStack { Text(verbatim: "Probe sheet").navigationTitle(Text(verbatim: "Аккаунт")) }
+    }
+#endif
+  }
+#if os(iOS)
+  @State private var probeSheet = false
+#endif
+}
+
+#if os(iOS)
+/// `-PIRATICDetailFixture awaiting -PIRATICFixtureRealPlayer YES -PIRATICPiPRestoreProbe YES`
+/// (iPad simulator): the 2026-12-13 iPad case in one run — an episode plays, goes into
+/// Picture in Picture, a sheet opens over the page, and the window's «back to full screen»
+/// fires while the sheet is up. Every step logs under `PiP probe:`; screenshots from
+/// `simctl io screenshot` show whether the player comes back with no black gap.
+@MainActor
+enum PiPRestoreProbe {
+  static var started = false
+
+  static func run(play: (Route) -> Void, sheet: (Bool) -> Void) async {
+    guard let fixture = DetailFixture.launched else { return }
+    try? await Task.sleep(for: .seconds(2))
+    var item = fixture.makeItem()
+    item.stampSeasons()
+    guard let season = item.seasons?.first, let episode = season.episodes.first else {
+      Logger.app.error("PiP probe: the fixture has no episode")
+      return
+    }
+    Logger.app.info("PiP probe: play")
+    play(.player(episode.stamped(season: season.number, mediaId: item.id, seriesTitle: item.title),
+                 token: UUID()))
+    try? await Task.sleep(for: .seconds(8))
+    Logger.app.info("PiP probe: into the window")
+    await PlayerPresentationController.moveOnScreenPlayerToPictureInPicture()
+    try? await Task.sleep(for: .seconds(4))
+    Logger.app.info("PiP probe: sheet up")
+    sheet(true)
+    try? await Task.sleep(for: .seconds(3))
+    Logger.app.info("PiP probe: back to full screen")
+    PictureInPictureKeeper.shared.stopForProbe()
   }
 }
+#endif
 
 #if !os(tvOS)
 /// UI-test readout of distinct vertical offsets observed on display-link callbacks.

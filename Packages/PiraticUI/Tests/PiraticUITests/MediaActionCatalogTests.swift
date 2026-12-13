@@ -116,8 +116,6 @@ final class MediaActionCatalogTests: XCTestCase {
     )
   }
 
-  /// A listing card knows the type before `seasons` arrives. That gap must not say
-  /// "Watch Movie".
   /// One Play opens the version sheet. The first edition's remaining time stays in
   /// that sheet, not on the capsule.
   func testMultiVersionPlayNamesTheKindNotTheFirstEditionsTime() {
@@ -148,7 +146,6 @@ final class MediaActionCatalogTests: XCTestCase {
       isSeries: true
     ))
     XCTAssertEqual(play.title, MediaActionCopy.localized("Play"))
-    XCTAssertNotEqual(play.title, MediaActionCopy.playTitle(kind: .fiction))
   }
 
   func testSeriesPlaySaysTheVerbAndSpeaksTheEpisode() {
@@ -279,7 +276,7 @@ final class MediaActionCatalogTests: XCTestCase {
 
   // MARK: - Versions of one film
 
-  /// Two named versions: two play pills in place of «Смотреть фильм», each labelled with
+  /// Two named versions: two play pills in place of «Смотреть», each labelled with
   /// its version's name, the first prominent.
   func testTwoVersionsAreTwoNamedPlayPills() {
     let row = MediaActionCatalog.row(for: MediaActionContext(

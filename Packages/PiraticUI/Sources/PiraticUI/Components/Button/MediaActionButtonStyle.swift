@@ -265,7 +265,7 @@ private struct MediaActionCatalogPreviewRow: View {
     VStack(alignment: .leading, spacing: 28) {
       // Labels match docs/product/media-actions.md — open that file to read the matrix.
       MediaActionCatalogPreviewRow(
-        title: "Movie · unwatched → Смотреть фильм",
+        title: "Movie · unwatched → Смотреть",
         context: MediaActionContext(
           playback: .play(season: nil, episode: nil),
           kind: .fiction,
@@ -361,7 +361,7 @@ private struct MediaActionCatalogPreviewRow: View {
         )
       )
       MediaActionCatalogPreviewRow(
-        title: "Documentary · unwatched → Смотреть фильм",
+        title: "Documentary · unwatched → Смотреть",
         context: MediaActionContext(
           playback: .play(season: nil, episode: nil),
           kind: .documentary,

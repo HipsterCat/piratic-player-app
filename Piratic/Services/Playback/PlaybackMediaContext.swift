@@ -31,6 +31,9 @@ enum PlaybackMediaContext {
       let number: Int
       let title: String
       let runtimeMinutes: Int?
+      /// The numbers are the official ones already (another source's episode,
+      /// `ExternalVideo.Content`), not kino.pub's block and place in it.
+      var isOfficial = false
     }
 
     let title: MediaItem
@@ -65,9 +68,17 @@ enum PlaybackMediaContext {
                                     runtimeMinutes: episode.duration >= 60 ? episode.duration / 60 : nil)
       }
     }
+    // Another source's film or episode: the title itself, numbered the official way.
+    if !isTrailer, let video = item as? ExternalVideo, video.isTitle {
+      let episode = video.officialEpisode.map {
+        Enrichment.EpisodeKey(kinoSeason: $0.season, titleSeason: $0.season, number: $0.episode,
+                              title: "", runtimeMinutes: nil, isOfficial: true)
+      }
+      return Enrichment(title: title, titleIsParent: episode != nil, episode: episode)
+    }
     let isEpisodeDownload = (item as? DownloadMeta)?.episode != nil
     return Enrichment(title: title,
-                      titleIsParent: isTrailer || item is Episode || isEpisodeDownload,
+                      titleIsParent: isTrailer || item is Episode || isEpisodeDownload || item is ExternalVideo,
                       episode: key)
   }
 
@@ -87,6 +98,14 @@ enum PlaybackMediaContext {
     }
 
     guard let episode = enrichment.episode else { return draft }
+    if episode.isOfficial {
+      let schedule = await service.episodeGrid(for: identity, seasons: [episode.kinoSeason])
+      if let season = meta.seasonFragment(number: episode.kinoSeason) { draft.season.append(season) }
+      if let row = schedule.first(where: { $0.seasonNumber == episode.kinoSeason && $0.episodeNumber == episode.number }) {
+        draft.item.append(row.mediaFragment)
+      }
+      return draft
+    }
     let tmdbSeasons = Set(meta.seasonSummaries.map(\.seasonNumber))
     let tmdbSeason = TMDBSeasonMatch.tmdbSeason(
       kinoNumber: episode.kinoSeason,

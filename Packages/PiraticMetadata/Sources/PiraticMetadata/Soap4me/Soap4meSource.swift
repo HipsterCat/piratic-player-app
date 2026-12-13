@@ -236,7 +236,8 @@ public final class Soap4meSource: MetadataSource, Sendable {
           let data = try? await client.getData(url: url, headers: ["Authorization": "Bearer \(adminToken)"]),
           let dto = try? client.decode(Soap4meMoviePlayDTO.self, from: data),
           let stream = URL(string: dto.stream) else { return nil }
-    return Soap4meMoviePlayback(id: dto.id, streamURL: stream, startFrom: dto.startFrom ?? 0, title: dto.title)
+    return Soap4meMoviePlayback(id: dto.id, streamURL: stream, startFrom: dto.startFrom ?? 0, title: dto.title,
+                                subtitles: Soap4meSubtitle.list(dto.subtitles))
   }
 
   /// Where the viewer stopped in a film — and, with `watched`, the film seen — on soap4.me.
@@ -278,8 +279,33 @@ public final class Soap4meSource: MetadataSource, Sendable {
     return Soap4mePlayback(
       sid: dto.sid, season: dto.season, episode: dto.episode, eid: eid, streamURL: stream,
       files: (dto.files ?? []).map(Soap4mePlayback.File.init),
-      startFrom: dto.startFrom ?? 0, title: dto.title)
+      startFrom: dto.startFrom ?? 0, title: dto.title,
+      subtitles: Soap4meSubtitle.list(dto.subtitles))
   }
+}
+
+/// One of soap4.me's subtitle files (SRT), separate from the MP4: `language` is soap4.me's
+/// key («en», «ru»), nil when it named none.
+public struct Soap4meSubtitle: Sendable, Equatable {
+  public let language: String?
+  public let url: URL
+
+  public init(language: String?, url: URL) {
+    self.language = language
+    self.url = url
+  }
+
+  static func list(_ dtos: [Soap4meSubtitleDTO]?) -> [Soap4meSubtitle] {
+    (dtos ?? []).compactMap { dto in
+      URL(string: dto.url).map { Soap4meSubtitle(language: dto.language, url: $0) }
+    }
+  }
+}
+
+/// The worker's `subtitleFiles`.
+struct Soap4meSubtitleDTO: Decodable {
+  let language: String?
+  let url: String
 }
 
 /// A soap4.me film ready to play (its description's `stream_url`).
@@ -289,6 +315,7 @@ public struct Soap4meMoviePlayback: Sendable, Equatable {
   /// Where the account stopped watching, seconds.
   public let startFrom: Double
   public let title: String?
+  public var subtitles: [Soap4meSubtitle] = []
 }
 
 /// The worker's `/v1/soap4me/movie/play`.
@@ -297,6 +324,7 @@ struct Soap4meMoviePlayDTO: Decodable {
   let stream: String
   let startFrom: Double?
   let title: String?
+  let subtitles: [Soap4meSubtitleDTO]?
 }
 
 /// A soap4.me episode ready to play: a progressive MP4 that AVPlayer opens as is.
@@ -332,6 +360,7 @@ public struct Soap4mePlayback: Sendable, Equatable {
   public let startFrom: Int
   /// The episode's name on soap4.me (Russian when it has one).
   public let title: String?
+  public var subtitles: [Soap4meSubtitle] = []
 }
 
 /// soap4.me on one episode: its score, 0…10, with voters, and its viewers' comments.
@@ -409,6 +438,7 @@ struct Soap4mePlayDTO: Decodable {
   let stream: String?
   let startFrom: Int?
   let title: String?
+  let subtitles: [Soap4meSubtitleDTO]?
 }
 
 /// The worker's `/v1/soap4me/{sid}/comments/{s}/{e}` (`compactComments`).

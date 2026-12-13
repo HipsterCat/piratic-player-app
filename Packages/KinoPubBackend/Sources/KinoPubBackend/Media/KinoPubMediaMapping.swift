@@ -135,6 +135,14 @@ public enum KinoPubMediaMapping {
       return MediaContextDraft(item: parent + [variant.mediaFragment])
     case let media as MediaItem:
       return MediaContextDraft(item: [media.mediaFragment])
+    case let video as ExternalVideo:
+      // Another source's episode: the episode of this show, numbered the official way.
+      guard let numbers = video.officialEpisode else { return MediaContextDraft(item: parent) }
+      let episode = MediaFragment(.kinopub, .episode, language: KinoPubMediaMapping.language) { entity in
+        entity.seasonNumber = numbers.season
+        entity.episodeNumber = numbers.episode
+      }
+      return MediaContextDraft(item: [episode], parent: parent)
     default:
       return MediaContextDraft(item: parent)
     }

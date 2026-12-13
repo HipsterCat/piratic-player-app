@@ -189,7 +189,115 @@ final class TVSettingsCatalog {
                description: "Settings_Tip_Logout".localized,
                kind: .action(pushes: false) { [unowned self] in self.onLogout() }),
       ]),
+      sourcesSection(),
     ]
+  }
+
+  /// The viewer's own playback sources besides Кинопаб, as the Mac's Settings › Аккаунт
+  /// «Источники» lists them (Sasha 2026-12-13: friends watch through their own soap4.me, or
+  /// a Lampac server, while Кинопаб is down). Each row opens its form (`Soap4meSignInForm`,
+  /// `LampacConnectForm`); a connected one offers to sign out.
+  private func sourcesSection() -> TSKSection {
+    let soap4me = Soap4meAccount.shared
+    let lampac = LampacAccount.shared
+    var rows: [TSKRow] = []
+    if let login = soap4me.session?.login {
+      rows.append(TSKRow(title: "soap4.me",
+                         description: "Source_Soap4me_Footer".localized,
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.confirmSourceSignOut(name: "soap4.me") { soap4me.signOut() }
+                         },
+                         trailingValue: login))
+    } else {
+      rows.append(TSKRow(title: "soap4.me",
+                         description: "Source_Soap4me_Footer".localized,
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.presentSourceForm(.soap4me)
+                         },
+                         trailingValue: "TVSource_SignIn".localized))
+    }
+    let filmix = FilmixAccount.shared
+    if let name = filmix.username {
+      rows.append(TSKRow(title: "Filmix",
+                         description: "Source_Filmix_TVFooter".localized,
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.confirmSourceSignOut(name: "Filmix") { filmix.signOut() }
+                         },
+                         trailingValue: filmix.isPro ? "\(name) · PRO" : name))
+    } else {
+      rows.append(TSKRow(title: "Filmix",
+                         description: "Source_Filmix_TVFooter".localized,
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.presentSourceForm(.filmix)
+                         },
+                         trailingValue: "TVSource_SignIn".localized))
+    }
+    // «Наш» server comes by itself (`LampacAccount.refreshBuiltIn`); the viewer's own wins.
+    let lampacValue: String = if lampac.usesBuiltIn {
+      "Source_Lampac_BuiltIn".localized
+    } else if let server = lampac.server {
+      server.baseURL.host() ?? server.baseURL.absoluteString
+    } else {
+      "Source_Lampac_Connect".localized
+    }
+    rows.append(TSKRow(title: "Lampac",
+                       description: lampac.usesBuiltIn ? "Source_Lampac_BuiltIn_Footer".localized
+                                                       : "Source_Lampac_Footer".localized,
+                       kind: .action(pushes: false) { [unowned self] in self.lampacActions() },
+                       trailingValue: lampacValue))
+    return TSKSection(title: "Source_Section".localized, rows: rows)
+  }
+
+  /// A source's sign-in form over Settings, as «Добавить источник» opens it on the Mac.
+  private func presentSourceForm(_ provider: SourceProvider) {
+    let reload: () -> Void = { [weak self] in self?.host.reloadPages() }
+    if provider == .filmix {
+      present(FilmixSignInSheet().onDisappear(perform: reload), inStack: false)
+    } else {
+      present(SourceSignInSheet(provider: provider).onDisappear(perform: reload), inStack: false)
+    }
+  }
+
+  /// Lampac's row: connect another server, go back to «наш», or disconnect.
+  private func lampacActions() {
+    let lampac = LampacAccount.shared
+    guard lampac.isSignedIn || lampac.hasBuiltIn else {
+      presentSourceForm(.lampac)
+      return
+    }
+    let alert = UIAlertController(title: "Lampac", message: nil, preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: "Source_Lampac_Other".localized, style: .default) { [weak self] _ in
+      self?.presentSourceForm(.lampac)
+    })
+    if lampac.hasBuiltIn, !lampac.usesBuiltIn {
+      alert.addAction(UIAlertAction(title: "Source_Lampac_UseBuiltIn".localized, style: .default) { [weak self] _ in
+        if lampac.ownServer != nil { lampac.signOut() }
+        lampac.useBuiltIn()
+        self?.host.reloadPages()
+      })
+    }
+    if lampac.isSignedIn {
+      alert.addAction(UIAlertAction(title: "Sign Out".localized, style: .destructive) { [weak self] _ in
+        lampac.signOut()
+        self?.host.reloadPages()
+      })
+    }
+    alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+    host.presentPopup(alert)
+  }
+
+  private func confirmSourceSignOut(name: String, signOut: @escaping @MainActor () -> Void) {
+    let alert = UIAlertController(
+      title: String(format: "Sign out of %@?".localized, name),
+      message: nil,
+      preferredStyle: .alert
+    )
+    alert.addAction(UIAlertAction(title: "Sign Out".localized, style: .destructive) { [weak self] _ in
+      signOut()
+      self?.host.reloadPages()
+    })
+    alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+    host.presentPopup(alert)
   }
 
   /// Every device's watch time, and what speed and Skip saved once there is a minute of it.

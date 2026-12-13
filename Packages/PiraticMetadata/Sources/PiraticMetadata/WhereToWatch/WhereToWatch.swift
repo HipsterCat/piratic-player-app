@@ -24,6 +24,9 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
   public let url: URL?
   /// The service's own app link on Apple TV, when JustWatch has one.
   public let tvos: URL?
+  /// soap4.me's own id of a film (`movieId` on its card), what the viewer's own soap4.me
+  /// account plays it by (`Soap4meAccountClient.moviePlayback`).
+  public var soap4meMovieID: Int? = nil
 
   public var id: String { provider.id }
 
@@ -37,7 +40,7 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     self.tvos = tvos
   }
 
-  enum CodingKeys: String, CodingKey { case provider, kinds, countries, price, url, tvos }
+  enum CodingKeys: String, CodingKey { case provider, kinds, countries, price, url, tvos, movieId }
 
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -51,6 +54,7 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     price = try? c.decodeIfPresent(String.self, forKey: .price)
     url = (try? c.decodeIfPresent(String.self, forKey: .url)).flatMap { $0 }.flatMap(URL.init(string:))
     tvos = (try? c.decodeIfPresent(String.self, forKey: .tvos)).flatMap { $0 }.flatMap(URL.init(string:))
+    soap4meMovieID = (try? c.decodeIfPresent(Int.self, forKey: .movieId)).flatMap { $0 }
   }
 }
 
