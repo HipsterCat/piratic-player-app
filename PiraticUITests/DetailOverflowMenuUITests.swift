@@ -32,7 +32,17 @@ final class DetailOverflowMenuUITests: XCTestCase {
     checkMenu(fixture: "film", extra: ["-PIRATICFixtureRealArt", "YES"])
   }
 
-  @MainActor private func checkMenu(fixture: String, extra: [String] = []) {
+  /// TMDB answers late: the next episode's date makes Follow the hero's lead, and the
+  /// bell beside «…» goes; Follow's state and the dates land with it.
+  @MainActor func testMenuStaysOpenWhenBellLeavesBar() {
+    checkMenu(fixture: "awaiting", extra: ["-PIRATICSlowMetadata", "8"], reopenedItem: nil)
+  }
+  @MainActor func testMenuStaysOpenWhenTMDBArrives() {
+    checkMenu(fixture: "seasonStrip", extra: ["-PIRATICSlowMetadata", "8"])
+  }
+
+  @MainActor private func checkMenu(fixture: String, extra: [String] = [],
+                                    reopenedItem: String? = "Mark as Watched") {
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICDetailFixture", fixture,
                             "-PIRATICSlowDetails", "6",
@@ -63,8 +73,10 @@ final class DetailOverflowMenuUITests: XCTestCase {
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
     XCTAssertTrue(item.waitForNonExistence(timeout: 5))
     more.tap()
-    XCTAssertTrue(app.buttons["Mark as Watched"].firstMatch.waitForExistence(timeout: 5),
-                  app.debugDescription)
+    if let reopenedItem {
+      XCTAssertTrue(app.buttons[reopenedItem].firstMatch.waitForExistence(timeout: 5),
+                    app.debugDescription)
+    }
   }
 }
 #endif
