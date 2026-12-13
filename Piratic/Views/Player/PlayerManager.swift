@@ -87,6 +87,23 @@ class PlayerManager: ObservableObject {
   private var watchMeterToken: Any?
   private(set) var playItem: any PlayableItem
   private(set) var watchMode: WatchMode
+
+  /// The film or an episode itself from another source (soap4.me, Filmix, Lampac). It comes
+  /// through the trailer route — no kino.pub links to build — but it is the title, not a
+  /// video about it.
+  var externalTitle: ExternalVideo? {
+    guard watchMode == .trailer, let video = playItem as? ExternalVideo, video.isTitle else { return nil }
+    return video
+  }
+
+  /// A film or an episode, whoever streams it (Sasha, 2026-12-13: «почему разные плееры
+  /// такие?»): the dub and subtitles are decided and remembered, skip times are asked for.
+  var playsTitle: Bool { watchMode == .media || externalTitle != nil }
+
+  /// The resume point, Continue Watching and the watched mark are kept in kino.pub's place
+  /// for it: kino.pub's own stream, or another source's copy of a film or an episode
+  /// kino.pub carries (`ExternalVideo.kinoPubMark`).
+  private var marksTitle: Bool { watchMode == .media || externalTitle?.kinoPubMark != nil }
   // Readable from PlayerManager extensions in other files (e.g. PlaybackSkip).
   private(set) var downloadedFilesDatabase: DownloadedFilesDatabase<DownloadMeta>
   private var rateObservation: NSKeyValueObservation?
@@ -149,6 +166,9 @@ class PlayerManager: ObservableObject {
   private var didPreparePlayback = false
   /// Playback position of the last successful `/v1/watching/marktime` tick.
   private var lastServerMarkPosition: TimeInterval = 0
+  /// The same for an external video's provider (`reportExternalProgress`), kept apart: a
+  /// film or an episode kino.pub carries is reported to both on their own cadence.
+  private var lastExternalMarkPosition: TimeInterval = 0
   /// This stream has been reported finished (`markFinished`). No position after that may
   /// overwrite it: a Skip that finishes the title leaves the playhead at the credits, and
   /// the closing mark from `finalizeCurrentPlayback` would put the episode back to ~80 %
@@ -438,7 +458,7 @@ class PlayerManager: ObservableObject {
   /// The scopes this playback teaches and reads. A trailer teaches nothing; the rest is
   /// `PlaybackPreflight`'s to decide, so a card and the player read the same history.
   private var trackScopes: [TrackMemoryScope] {
-    guard watchMode == .media else { return [] }
+    guard playsTitle else { return [] }
     return preflight.scopes(for: playItem, profile: trackProfile)
   }
 
@@ -628,7 +648,7 @@ class PlayerManager: ObservableObject {
     // The resume point we already have, before any network: the local store is written
     // every ten seconds of playback and answered synchronously. The server's mark is
     // still fetched on ready and can move the position forward (see `fetchWatchMark`).
-    if watchMode == .media, canReportWatching,
+    if marksTitle, canReportWatching,
        let entry = AppContext.shared.localProgressStore
         .entry(forId: playItem.metadata.id,
                season: playItem.metadata.season,
@@ -637,9 +657,10 @@ class PlayerManager: ObservableObject {
       // sent the next episode straight to its own end (Sasha, 2026-11-10).
       pendingResumeTime = entry.finished ? nil : entry.position
     }
-    // The provider's own resume point (soap4.me's `start_from`), for a video it keeps.
+    // The provider's own resume point (soap4.me's `start_from`), for a video it keeps —
+    // unless kino.pub's place for the same film or episode is further on.
     if let video = playItem as? ExternalVideo, let resume = video.resumeAt, resume > 5 {
-      pendingResumeTime = resume
+      pendingResumeTime = max(resume, pendingResumeTime ?? 0)
     }
     if startsFromBeginning {
       pendingResumeTime = nil
@@ -1066,7 +1087,8 @@ class PlayerManager: ObservableObject {
         self.finishLampacFailure(reason)
         return
       }
-      self.playItem = next
+      // Another source for the same film or episode: still the title, with its place.
+      self.playItem = next.with(content: video.content, kinoPubMark: video.kinoPubMark, title: video.title)
       self.sourceChain = nil
       self.bypassesMasterRewrite = false
       self.reload()
@@ -1329,6 +1351,7 @@ class PlayerManager: ObservableObject {
     let stoppedAt = player.currentTime().seconds
     if stoppedAt.isFinite, stoppedAt > 0 {
       lastServerMarkPosition = 0
+      lastExternalMarkPosition = 0
       saveWatchMark(time: stoppedAt)
     }
     noteViewerPicks()
@@ -1558,6 +1581,11 @@ class PlayerManager: ObservableObject {
       if let video = playItem as? ExternalVideo, video.progressKey != nil {
         reportExternalProgress(video, time: player.currentItem?.duration.seconds ?? 0, finished: true)
       }
+      // Another source's film or episode: watched on kino.pub too, like its own stream.
+      if marksTitle {
+        if !reportedFinished { watchMeter.addFinished() }
+        markFinished()
+      }
       onPlaybackEnded?(.dismiss)
       return
     }
@@ -1582,7 +1610,7 @@ class PlayerManager: ObservableObject {
 
   /// Nothing to pick from on a trailer, or on an item the API gave no tracks for.
   var canChooseSubtitles: Bool {
-    watchMode == .media && !subtitleTracks.isEmpty
+    playsTitle && !subtitleTracks.isEmpty
   }
 
   /// **Which dub and which subtitles this opens with.** Asked at both the points that need
@@ -1623,7 +1651,7 @@ class PlayerManager: ObservableObject {
   /// carries it to the legible group). The sidecar-SRT overlay — the dual-subtitle
   /// stage — stays compiled behind `FeatureFlags.tvOSSidecarSubtitles`, off.
   private func configureSubtitles() {
-    guard watchMode == .media else { return }
+    guard playsTitle else { return }
     subtitleTracks = SubtitleSelector.tracks(in: playItem.subtitles)
 #if os(tvOS)
     if FeatureFlags.tvOSSidecarSubtitles {
@@ -1875,6 +1903,10 @@ class PlayerManager: ObservableObject {
   func recordWatchStats() {
     let gathered = watchMeter.drain()
     guard !gathered.isEmpty else { return }
+    if externalTitle != nil {
+      WatchStatsStore.shared.add(gathered, itemID: playItem.metadata.id)
+      return
+    }
     switch watchMode {
     case .media: WatchStatsStore.shared.add(gathered, itemID: playItem.metadata.id)
     // Counted apart, so a night of football does not swell the films-and-series total.
@@ -1897,9 +1929,10 @@ class PlayerManager: ObservableObject {
           preparedItemPlayID == playItem.id else { return }
     if let video = playItem as? ExternalVideo, video.progressKey != nil {
       reportExternalProgress(video, time: time, finished: false)
-      return
+      // Its kino.pub place (a film or an episode kino.pub carries) is kept as well.
+      guard marksTitle else { return }
     }
-    guard watchMode == .media, canReportWatching, !reportedFinished else { return }
+    guard marksTitle, canReportWatching, !reportedFinished else { return }
 
     let duration = player.currentItem?.duration.seconds ?? 0
     AppContext.shared.localProgressStore.recordProgress(
@@ -1938,6 +1971,7 @@ class PlayerManager: ObservableObject {
     let time = player.currentTime().seconds
     guard time.isFinite, time > 0, abs(time - lastServerMarkPosition) >= 2 else { return }
     lastServerMarkPosition = 0
+    lastExternalMarkPosition = 0
     saveWatchMark(time: time)
   }
 
@@ -1948,11 +1982,11 @@ class PlayerManager: ObservableObject {
   private func reportExternalProgress(_ video: ExternalVideo, time: TimeInterval, finished: Bool) {
     guard let key = video.progressKey, time.isFinite, time > 0 else { return }
     if !finished {
-      let due = lastServerMarkPosition == 0
+      let due = lastExternalMarkPosition == 0
         ? time >= Self.serverMarkInterval
-        : abs(time - lastServerMarkPosition) >= Self.serverMarkInterval
+        : abs(time - lastExternalMarkPosition) >= Self.serverMarkInterval
       guard due else { return }
-      lastServerMarkPosition = time
+      lastExternalMarkPosition = time
     }
     let duration = player.currentItem?.duration.seconds ?? 0
     let nearEnd = duration.isFinite && duration > 0 && time / duration >= 0.9
@@ -1970,7 +2004,7 @@ class PlayerManager: ObservableObject {
   /// keep a finished tombstone (not a clear) so Home can hide a film / step a series without
   /// invalidating the rest of the Home cache.
   private func markFinished() {
-    guard watchMode == .media, canReportWatching else { return }
+    guard marksTitle, canReportWatching else { return }
     let duration = player.currentItem?.duration.seconds ?? 0
     guard duration.isFinite, duration > 0 else { return }
     reportedFinished = true
@@ -2028,7 +2062,7 @@ class PlayerManager: ObservableObject {
   /// so this fetch only moves the playhead when the server knows a *further* position.
   @MainActor
   func fetchWatchMark() async {
-    guard watchMode == .media, canReportWatching, !didFetchWatchMark else { return }
+    guard marksTitle, canReportWatching, !didFetchWatchMark else { return }
     didFetchWatchMark = true
     // Asked to start over: the server's mark is not applied either — once. A later reload
     // resumes from what this run saved.
@@ -2245,7 +2279,8 @@ extension PlayerManager {
       return
     }
     let title = titleContext
-    let isTrailer = watchMode == .trailer
+    // Another source's film or episode is described as the title, not as its trailer.
+    let isTrailer = watchMode == .trailer && externalTitle == nil
 #if DEBUG
     if let delay = DebugLaunch.slowInfo {
       Task { @MainActor [weak self] in
@@ -2385,6 +2420,7 @@ extension PlayerManager {
   /// the same snapshot `PlaybackSession` reads to decide which dub to open with.
   private var titleContext: MediaItem? {
     (playItem as? MediaItem)
+      ?? (playItem as? ExternalVideo)?.title
       ?? AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id)
   }
 
@@ -2443,7 +2479,7 @@ extension PlayerManager {
   /// **On every platform.** This was tvOS-only, which left the iPhone and the Mac with
   /// whatever the master marked `DEFAULT` and a per-season memory that never applied.
   private func configureDefaultAudioWhenReady() {
-    guard watchMode == .media, let item = player.currentItem else { return }
+    guard playsTitle, let item = player.currentItem else { return }
     if item.status == .readyToPlay {
       applyAudibleGroup(from: item)
       return
@@ -2557,7 +2593,7 @@ extension PlayerManager {
   /// the new one too; one episode can therefore contribute a unit to two dubs, which
   /// costs a little precision and keeps the switch meaningful for the next episode.
   func persistAudioSelectionIfNeeded(at position: TimeInterval) {
-    guard watchMode == .media,
+    guard playsTitle,
           position >= WatchProgress.enterContinueWatchingSeconds,
           let option = currentAudioOption,
           let group = audibleGroup else { return }
@@ -2581,7 +2617,7 @@ extension PlayerManager {
     legibleGroup = group
     let options = playableOptions(in: group, of: item)
     legibleOptions = options
-    guard watchMode == .media else {
+    guard playsTitle else {
       item.select(nil, in: group)
       return
     }
@@ -2713,7 +2749,7 @@ extension PlayerManager {
   func noteViewerPicks(settling: Bool = false) {
     // While the item loads, AVFoundation selects and drops renditions by itself, with
     // automatic criteria off or not; none of that is the viewer.
-    guard watchMode == .media, player.currentItem?.status == .readyToPlay else { return }
+    guard playsTitle, player.currentItem?.status == .readyToPlay else { return }
     if let pick = audioPicks.observe(currentAudioSignature, settling: settling) {
       viewerPicked(audio: pick)
     }
@@ -2741,7 +2777,7 @@ extension PlayerManager {
   /// The legible group kept while the item loaded (`pinMediaSelection`), applied now that
   /// it is ready.
   private func applyPendingLegibleGroup(on item: AVPlayerItem) {
-    guard watchMode == .media, player.currentItem === item, let group = legibleGroup else { return }
+    guard playsTitle, player.currentItem === item, let group = legibleGroup else { return }
 #if os(tvOS)
     if FeatureFlags.tvOSSidecarSubtitles { return }
 #endif
@@ -2751,7 +2787,7 @@ extension PlayerManager {
   /// Apply the subtitle decision again now that the dub is known, as long as the viewer
   /// has not picked subtitles themselves in this playback (their pick always stands).
   private func redecideSubtitlesAfterAudio(on item: AVPlayerItem) {
-    guard watchMode == .media,
+    guard playsTitle,
           player.currentItem === item,
           subtitlePicks.latestPick == nil,
           let group = legibleGroup else { return }

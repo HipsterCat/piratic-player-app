@@ -719,4 +719,47 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertEqual(manager.playItem as? ExternalVideo, next)
     guard case .failed = manager.playbackState else { return XCTFail("Exhausted sources must end startup") }
   }
+  /// Another source's episode plays like kino.pub's own: subtitles, skip times and its
+  /// kino.pub place survive a switch to the next source (Sasha, 2026-12-13).
+  func testAnotherSourcesEpisodeStaysTheTitleAcrossFallback() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let mark = WatchingMetadata(id: 7, video: 2, season: 1)
+    let next = ExternalVideo(titleID: 7, titleName: "Show", name: nil,
+                             streamURL: directory.appendingPathComponent("next.mp4"),
+                             userAgent: nil, sourceKey: "lampac-next", isHLS: false)
+    let first = ExternalVideo(titleID: 7, titleName: "Show", name: nil,
+                              streamURL: directory.appendingPathComponent("first.mp4"),
+                              userAgent: nil, sourceKey: "lampac-first", isHLS: false,
+                              fallback: .init { _ in next },
+                              content: .title(season: 1, episode: 3), kinoPubMark: mark)
+    XCTAssertEqual(first.metadata, mark)
+    XCTAssertEqual(first.officialEpisode?.episode, 3)
+    let manager = PlayerManager(playItem: first, watchMode: .trailer,
+                                downloadedFilesDatabase: DownloadedFilesDatabase<DownloadMeta>(fileSaver: FileSaver()),
+                                actionsService: UserActionsServiceMock(), contentService: VideoContentServiceMock())
+    defer { manager.tearDownForReplacement() }
+    XCTAssertTrue(manager.playsTitle)
+    await manager.preparePlayback()
+    for _ in 0..<100 {
+      if (manager.playItem as? ExternalVideo)?.sourceKey == "lampac-next" { break }
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    let playing = try XCTUnwrap(manager.playItem as? ExternalVideo)
+    XCTAssertEqual(playing.sourceKey, "lampac-next")
+    XCTAssertEqual(playing.content, .title(season: 1, episode: 3))
+    XCTAssertEqual(playing.metadata, mark)
+    XCTAssertTrue(manager.playsTitle)
+  }
+
+  /// A trailer stays a trailer: nothing decided, nothing skipped, nothing marked.
+  func testTrailerIsNotTheTitle() {
+    let trailer = ExternalVideo(titleID: 7, titleName: "Show", name: "Trailer",
+                                streamURL: URL(fileURLWithPath: "/tmp/t.m3u8"), userAgent: nil, sourceKey: "yt")
+    let manager = PlayerManager(playItem: trailer, watchMode: .trailer,
+                                downloadedFilesDatabase: DownloadedFilesDatabase<DownloadMeta>(fileSaver: FileSaver()),
+                                actionsService: UserActionsServiceMock(), contentService: VideoContentServiceMock())
+    defer { manager.tearDownForReplacement() }
+    XCTAssertFalse(manager.playsTitle)
+    XCTAssertNil(manager.externalTitle)
+  }
 }
