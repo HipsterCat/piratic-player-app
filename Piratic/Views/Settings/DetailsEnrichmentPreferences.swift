@@ -324,6 +324,11 @@ enum WhereToWatchPreferences {
     return [(allCountries, countryName(allCountries)), (defaultCountry, countryName(defaultCountry))] + named
   }
 
+  /// The popup switch's segment: «World», not «Worldwide», in English (Sasha, 2026-12-14).
+  static func tabName(_ code: String) -> String {
+    code == allCountries ? "WhereToWatch_TabWorld".localized : countryName(code)
+  }
+
   static func countryName(_ code: String) -> String {
     if code == allCountries { return "Settings_WhereToWatch_AllCountries".localized }
     let russian = Bundle.main.preferredLocalizations.first?.hasPrefix("ru") == true
@@ -428,15 +433,19 @@ enum WhereToWatchPreferences {
       .filter { seen.insert($0).inserted }
   }
 
-  /// The popup's switch (Sasha, 2026-12-07: «Россия/ОАЭ/США/Весь мир»): those four in his
-  /// order; the IP address's country first when it is none of them, and the country on screen
-  /// (one picked in Settings) when it is none of them either.
-  static func popupCountries(ip: String?, current: String) -> [String] {
-    var tabs = [defaultCountry, "AE", "US", allCountries]
-    for extra in [current, ip].compactMap({ $0 }) where !tabs.contains(extra) {
-      tabs.insert(extra, at: 0)
-    }
-    return tabs
+  /// The popup's switch: Russia, then the viewer's own countries — the IP address's (what a
+  /// service sees), the device's region, the time zone's while the IP is unknown — the one on
+  /// screen, the whole world. Each once, so a viewer whose IP and device agree gets one tab
+  /// for both (Sasha, 2026-12-14: a friend in the USA saw «ОАЭ», Sasha's own country, which
+  /// 2026-12-07's fixed «Россия/ОАЭ/США/Весь мир» gave everyone).
+  static func popupCountries(ip: String?, current: String,
+                             device: String? = deviceCountry,
+                             timeZone: String? = timeZoneCountry) -> [String] {
+    var seen = Set<String>()
+    let own = ip != nil ? [ip, device] : [device, timeZone]
+    return ([defaultCountry] + own + [current, allCountries])
+      .compactMap { $0 }
+      .filter { seen.insert($0).inserted }
   }
 
   /// The country of the viewer's IP address, which is what a service sees (through a VPN, the

@@ -858,6 +858,7 @@ struct MediaItemHeroView: View {
 #endif
 #if DEBUG
   @MainActor private static var debugOpenedVersionPicker = false
+  @MainActor private static var debugOpenedWhereToWatch = false
 #endif
   /// Bumped by a tap on the logo or the lines under it: the synopsis opens its Info, as
   /// «ЕЩЁ» does (Sasha, 2026-12-06: «по клику на лого и … страной и жанрами»).
@@ -3908,6 +3909,17 @@ struct MediaItemHeroView: View {
     .mediaActionStyle(appearance)
     .focused($focus, equals: .play)
     .accessibilityLabel(Text(appearance.accessibilityLabel))
+#if DEBUG && !os(tvOS)
+    // `-PIRATICOpenTMDB movie/<id>:<year>:<name> -PIRATICOpenWhereToWatch YES`: the popup
+    // opens by itself once the page settles, for screenshots without a tap.
+    .task {
+      guard !Self.debugOpenedWhereToWatch,
+            UserDefaults.standard.bool(forKey: "PIRATICOpenWhereToWatch") else { return }
+      Self.debugOpenedWhereToWatch = true
+      try? await Task.sleep(for: .milliseconds(1500))
+      whereToWatchRequest = true
+    }
+#endif
 #if os(tvOS)
     .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers,
                                  kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,

@@ -7896,31 +7896,33 @@ struct WhereToWatchSheet: View {
       : pressed == id ? AnyShapeStyle(.fill.secondary)
       : hovered == id || (showsFocus && focused == id) ? AnyShapeStyle(.fill.tertiary)
       : AnyShapeStyle(.clear)
-    return label()
-      .padding(.vertical, 8)
-      .padding(.horizontal, Self.rowOutset)
-      .background { shape.fill(fill) }
-      .contentShape(shape)
-      .padding(.horizontal, -Self.rowOutset)
-      // `.edit`: focusable whatever the keyboard-navigation setting; `.activate` takes
-      // focus only with Full Keyboard Access, so the sheet never held the keyboard.
-      .focusable(enabled, interactions: .edit)
-      .focused($focused, equals: id)
-      .focusEffectDisabled()
-      .onHover { inside in
-        if inside { hovered = id } else if hovered == id { hovered = nil }
-      }
-      .simultaneousGesture(
-        DragGesture(minimumDistance: 0)
-          .onChanged { _ in if enabled, pressed != id { pressed = id } }
-          .onEnded { _ in pressed = nil }
-      )
-      .onTapGesture { if enabled { action() } }
-      .onKeyPress(.return) { if enabled { action() }; return .handled }
-      .onKeyPress(.space) { if enabled { action() }; return .handled }
-      .accessibilityElement(children: .combine)
-      .accessibilityAddTraits(.isButton)
-      .accessibilityAction { if enabled { action() } }
+    // A system button, so a tap inside the scroll view is told from a scroll by the system:
+    // with a zero-distance drag beside `onTapGesture` for the pressed fill, iPhone ended
+    // every touch as the drag and no row ever ran — kino.pub's «sign in needed» did nothing
+    // on a friend's phone (Sasha, 2026-12-14). The style hands the pressed state back.
+    return Button {
+      if enabled { action() }
+    } label: {
+      label()
+        .padding(.vertical, 8)
+        .padding(.horizontal, Self.rowOutset)
+        .background { shape.fill(fill) }
+        .contentShape(shape)
+    }
+    .buttonStyle(WhereToWatchRowStyle { down in
+      if down, enabled { pressed = id } else if pressed == id { pressed = nil }
+    })
+    .padding(.horizontal, -Self.rowOutset)
+    // `.edit`: focusable whatever the keyboard-navigation setting; `.activate` takes
+    // focus only with Full Keyboard Access, so the sheet never held the keyboard.
+    .focusable(enabled, interactions: .edit)
+    .focused($focused, equals: id)
+    .focusEffectDisabled()
+    .onHover { inside in
+      if inside { hovered = id } else if hovered == id { hovered = nil }
+    }
+    .onKeyPress(.return) { if enabled { action() }; return .handled }
+    .onKeyPress(.space) { if enabled { action() }; return .handled }
   }
 
   private func row(_ offer: WatchOffer) -> some View {
@@ -7984,6 +7986,17 @@ private struct WhereToWatchPopupKey: Equatable {
   let loading: Bool
 }
 
+/// A «Где смотреть» row's press: the label as drawn, the pressed state handed to the sheet,
+/// which lights the row and hides the separators beside it.
+private struct WhereToWatchRowStyle: ButtonStyle {
+  let pressedChanged: (Bool) -> Void
+
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+    configuration.label
+      .onChange(of: configuration.isPressed) { _, down in pressedChanged(down) }
+  }
+}
+
 /// «Где смотреть» in the shared info popup, with a switch of countries in its bar like the
 /// episode Info's «Сериал | Сезон | Серия» (Sasha, 2026-12-07: «сверху свитчер … Россия/ОАЭ/
 /// США/Весь мир»). Opened by the hero's button on a page kino.pub lacks and by the magnifying
@@ -8011,6 +8024,10 @@ struct WhereToWatchPopup: ViewModifier {
 
   @State private var ipStore = IPCountryStore.shared
   @State private var isPresented = false
+  /// kino.pub's row pressed: run once the popup is gone. On iPhone the popup is a sheet, and
+  /// the sign-in sheet asked for while it was still up never appeared (a friend's tap on
+  /// «In Piratic · sign in needed» did nothing, 2026-12-14).
+  @State private var afterDismiss: (() -> Void)?
 
   /// A press waiting for the IP lookup: the glyph turns into a spinner.
   @MainActor static func waits(_ request: Bool) -> Bool {
@@ -8036,6 +8053,11 @@ struct WhereToWatchPopup: ViewModifier {
       .infoPopup(Text("MediaItem_WhereToWatch"),
                  subtitle: Text(verbatim: title),
                  isPresented: $isPresented,
+                 onDismiss: {
+                   let action = afterDismiss
+                   afterDismiss = nil
+                   action?()
+                 },
                  header: header,
                  refreshKey: WhereToWatchPopupKey(
                    sheet: WhereToWatchSheetKey(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
@@ -8044,8 +8066,8 @@ struct WhereToWatchPopup: ViewModifier {
         WhereToWatchSheet(offers: offers, country: offersCountry, kinoPubCatalogID: kinoPubCatalogID,
                           kinoPubConnected: kinoPubConnected,
                           openKinoPub: { id in
+                            afterDismiss = { openKinoPub(id) }
                             isPresented = false
-                            openKinoPub(id)
                           },
                           loading: loading || offersCountry != country)
           // Left / right switch the country from the keyboard: Tab stays in the rows (it
@@ -8075,7 +8097,7 @@ struct WhereToWatchPopup: ViewModifier {
     AnyView(
       Picker("MediaItem_WhereToWatch", selection: Binding(get: { country }, set: { selectCountry($0) })) {
         ForEach(tabs, id: \.self) { code in
-          Text(verbatim: WhereToWatchPreferences.countryName(code)).tag(code)
+          Text(verbatim: WhereToWatchPreferences.tabName(code)).tag(code)
         }
       }
       .pickerStyle(.segmented)
