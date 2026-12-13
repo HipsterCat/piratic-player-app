@@ -614,6 +614,16 @@ struct SourceSignInSheet: View {
   }
 }
 
+/// Filmix's device code alone over Settings (Apple TV). The code screen closes itself once
+/// Filmix confirms the code and cancels it if the viewer leaves (`AccountSignInView`).
+struct FilmixSignInSheet: View {
+  var body: some View {
+    // Filmix's site is filmix.my/consoles; its codes are four characters.
+    AccountSignInView(account: FilmixAccount.shared, name: SourceProvider.filmix.name,
+                      host: "filmix.my/consoles", mark: nil, placeholderTiles: 4)
+  }
+}
+
 #if os(macOS)
 /// Add Account's cell: under the pointer the row gets a rounded highlight inset from the
 /// group's edges (concentric with its corners), darker on press, and the separators beside

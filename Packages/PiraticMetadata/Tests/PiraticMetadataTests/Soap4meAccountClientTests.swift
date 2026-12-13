@@ -43,9 +43,9 @@ final class Soap4meAccountClientTests: XCTestCase {
       await recorder.add(request)
       let path = request.url!.path
       let body: String
-      if path.hasSuffix("/episodes/42/") {
+      if path.hasSuffix("/episodes/42") {
         body = list
-      } else if path.hasSuffix("/play/episode/557/") {
+      } else if path.hasSuffix("/play/episode/557") {
         body = #"{"ok": 1, "stream": "https://storage.example/v.mp4", "start_from": "61"}"#
       } else {
         body = "{}"

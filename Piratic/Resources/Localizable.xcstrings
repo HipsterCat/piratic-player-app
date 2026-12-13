@@ -33573,6 +33573,23 @@
         }
       }
     },
+    "Source_Filmix_TVFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with a code at filmix.my/consoles. Without an account Filmix plays 480p, with one 720p, with PRO higher."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вход по коду на filmix.my/consoles. Без аккаунта Filmix играет в 480p, с аккаунтом в 720p, с PRO выше."
+          }
+        }
+      }
+    },
     "Source_Lampac_Footer" : {
       "extractionState" : "manual",
       "localizations" : {

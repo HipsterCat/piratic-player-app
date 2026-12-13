@@ -216,6 +216,22 @@ final class TVSettingsCatalog {
                          },
                          trailingValue: "TVSource_SignIn".localized))
     }
+    let filmix = FilmixAccount.shared
+    if let name = filmix.username {
+      rows.append(TSKRow(title: "Filmix",
+                         description: "Source_Filmix_TVFooter".localized,
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.confirmSourceSignOut(name: "Filmix") { filmix.signOut() }
+                         },
+                         trailingValue: filmix.isPro ? "\(name) · PRO" : name))
+    } else {
+      rows.append(TSKRow(title: "Filmix",
+                         description: "Source_Filmix_TVFooter".localized,
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.presentSourceForm(.filmix)
+                         },
+                         trailingValue: "TVSource_SignIn".localized))
+    }
     if let server = lampac.server {
       rows.append(TSKRow(title: "Lampac",
                          description: "Source_Lampac_Footer".localized,
@@ -236,9 +252,12 @@ final class TVSettingsCatalog {
 
   /// A source's sign-in form over Settings, as «Добавить источник» opens it on the Mac.
   private func presentSourceForm(_ provider: SourceProvider) {
-    let form = SourceSignInSheet(provider: provider)
-      .onDisappear { [weak self] in self?.host.reloadPages() }
-    present(form, inStack: false)
+    let reload: () -> Void = { [weak self] in self?.host.reloadPages() }
+    if provider == .filmix {
+      present(FilmixSignInSheet().onDisappear(perform: reload), inStack: false)
+    } else {
+      present(SourceSignInSheet(provider: provider).onDisappear(perform: reload), inStack: false)
+    }
   }
 
   private func confirmSourceSignOut(name: String, signOut: @escaping @MainActor () -> Void) {
