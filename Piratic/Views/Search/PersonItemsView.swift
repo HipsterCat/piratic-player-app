@@ -897,7 +897,7 @@ struct PersonItemsView: View {
   }
 
   /// How long the grid drawn from TMDB and the worker waits for kino.pub's first page.
-  static let kinopubGrace: Duration = .seconds(1.5)
+  static let kinopubGrace: Swift.Duration = .milliseconds(1500)
 
   /// Built the same way from every navigation stack; only the routes differ.
   static func make(person: MediaPerson,
