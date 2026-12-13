@@ -975,7 +975,10 @@ private struct RatingBarsChart: View {
   private func scoreLabel(_ value: AxisValue) -> some AxisMark {
     let isEnd = value.index == 0 || value.index == value.count - 1
     let slot = value.as(Int.self) ?? 0
-    return AxisValueLabel(collisionResolution: .greedy(priority: isEnd ? 1 : 0, minimumSpacing: 4)) {
+    // Centred under its bar: a numeric axis otherwise starts the label at the tick, and «10»
+    // then runs past the plot and is dropped.
+    return AxisValueLabel(anchor: .top,
+                          collisionResolution: .greedy(priority: isEnd ? 1 : 0, minimumSpacing: 4)) {
       Text(verbatim: "\(slot * labelStep)")
         .font(TypeScale.detailBody)
         .foregroundStyle(.secondary)
