@@ -255,6 +255,36 @@ building them in the same pass was worse every run (warm sum +0.8–1.3 s). Resu
 ≈1840 → ≈1160 ms, warm ≈2170 → ≈1640 ms, worst single stall 450–550 → ~400 ms. Total
 stalled time is about the same: it is split into shorter stalls, not removed.
 
+## 5b. Scroll and hover drops without Instruments (`-PIRATICPerfScroll`)
+
+Mac only. Launch a **Release** build with
+
+```bash
+open -g -n <DerivedData>/Build/Products/Release/<App>.app --args \
+  -PIRATICPerfScroll home -NSAppSleepDisabled YES      # or collections[:<sidebar group>]
+log show --last 3m --predicate 'processID == <pid> AND eventMessage CONTAINS "perf scroll"' --style compact
+```
+
+The window goes to the screen's corner behind other windows, the page settles 10 s, then
+three rounds of: glide down 2400 pt, back up, pointer sweep, 2.5 s each on the window's
+display link. Each phase logs frames seen, dropped, the worst frame, and main-thread stalls
+over 50 ms (`MainThreadStallMeter`). What's New never shows in a perf run. For a profile,
+`/usr/bin/sample <pid> 14` during the run is enough (no ktrace). Runs vary ±30 % when the
+Mac is busy: compare several phases, not one.
+
+Measured 2026-12-11 (dropped of ~300 frames per phase, 120 Hz):
+- «Подборки» fanned cards: 137–160 → 30–90. A LazyVGrid per group nested in a LazyVStack
+  measured rows backwards each scroll step (now one LazyVGrid with sections), and every card
+  that passed under the pointer rebuilt its CPU-drawn caption on the hover flip (caption is
+  now its own equatable view). Made no difference: tooltips, ViewThatFits, shadows,
+  context menu, glass rim, clipping; `drawingGroup` made it worse.
+- Home: 30–60 dropped with 3–6 stalls of 60–90 ms per phase, revisits too (the lazy stack
+  rebuilds shelves). With bare rectangles for cards the down-scroll stalls vanished: the
+  cost is building ~8 `MediaCardView`s per shelf. Posters now paint a cover already in
+  memory on their first pass instead of building the colour-mesh plate first (fewer
+  stalls, not none). The banner rebuilt on scrolling back to the top adds one ~90 ms
+  stall; it is torn down on purpose (its trailer stops on disappear).
+
 ## 6. XCTest UI performance tests
 
 `PiraticUITests/PerformanceUITests.swift`.
