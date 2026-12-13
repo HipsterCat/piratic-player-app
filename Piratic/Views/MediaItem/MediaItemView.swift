@@ -2185,8 +2185,12 @@ struct MediaItemView: View {
     // app or site (Sasha 2026-12-14: «наш сервер отвечает за где смотреть… в конец можно их
     // вставлять»). Searches by name (Rutube, VK) are not a copy of this episode: left out.
     let listed = Set(sources.map(\.id))
+    // One row per service: Paramount+ comes as seven channels and plans.
+    var families = Set<String>()
     for offer in itemModel.watchOffers ?? [] {
       let id = offer.provider.id
+      let family = String(offer.provider.name.lowercased().prefix { $0 != " " }.filter(\.isLetter))
+      guard families.insert(family.isEmpty ? id : family).inserted else { continue }
       guard !listed.contains(id), !["kinopub", "soap4me", "filmix"].contains(id),
             !offer.kinds.contains(.search) || offer.kinds.count > 1,
             let url = offer.url else { continue }
@@ -2194,6 +2198,7 @@ struct MediaItemView: View {
         id: id, name: offer.provider.name,
         detail: String(format: String(localized: "VersionPicker_OpensIn"), WatchOfferText.line(offer)),
         opensOutside: true,
+        logo: offer.provider.logo,
         play: { openURL(url) }))
     }
     return sources

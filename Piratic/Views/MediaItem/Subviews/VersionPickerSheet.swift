@@ -153,6 +153,8 @@ struct VersionSource: Identifiable {
   var extent: String? = nil
   /// Opens the service's own app or site, not our player.
   var opensOutside = false
+  /// The service's logo from «Где смотреть» (else the bundled mark by `id`, else a letter).
+  var logo: URL? = nil
   let play: @MainActor () -> Void
 }
 
@@ -337,7 +339,7 @@ struct VersionPickerSheet: View {
     case .variant, .kinoPub:
       KinoPubAppIcon(size: size)
     case .source(let source):
-      WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name), size: size)
+      WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo), size: size)
     }
   }
 
@@ -629,9 +631,10 @@ struct VersionSourceList: View {
   /// the ones without it. A row moves as soon as its answer shows.
   private var orderedSources: [VersionSource] {
     func rank(_ source: VersionSource) -> Int {
-      // Services that open elsewhere go after every source that plays here.
-      if source.opensOutside { return 3 }
-      switch shownStatus(source) { case .ready: return 0; case .checking: return 1; case .missing: return 2 }
+      // Services that open elsewhere go after every source that plays here, above the
+      // ones that have nothing.
+      if source.opensOutside { return 2 }
+      switch shownStatus(source) { case .ready: return 0; case .checking: return 1; case .missing: return 3 }
     }
     func quality(_ source: VersionSource) -> Int {
       guard shownStatus(source) == .ready else { return 0 }
@@ -700,7 +703,7 @@ struct VersionSourceList: View {
           close()
           source.play()
         } label: {
-          SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name),
+          SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
                                                         size: SourceListRow.markSize)),
                         name: source.name, extent: source.extent, facts: source.facts,
                         detail: source.detail, status: status, opensOutside: source.opensOutside)
