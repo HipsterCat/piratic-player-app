@@ -751,7 +751,7 @@ struct VersionSourceList: View {
   /// Кинопаб first: its own row, and its editions (2D / 3D, director's cut) under it.
   @ViewBuilder
   private var kinoPubSourceRow: some View {
-    let kinoMark = AnyView(KinoPubAppIcon(size: SourceListRow.markSize))
+    let kinoMark = AnyView(KinoPubRoundMark(size: SourceListRow.markSize))
     if variants.count > 1 {
       SourceListRow(mark: kinoMark, name: String(localized: "VersionPicker_KinoPub"),
                     extent: nil, facts: nil, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
@@ -889,3 +889,19 @@ private enum PreviewVideo {
   }
 }
 #endif
+
+
+/// Кинопаб's own round mark (Sasha 2026-12-14: «для кинопаба же отдельно была круглая белая
+/// иконка и тёмная»): the white disc in dark, the dark disc in light.
+struct KinoPubRoundMark: View {
+  let size: CGFloat
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View {
+    ProviderMark.image(named: colorScheme == .dark ? "kinopub_big_white" : "kinopub_big_color")?
+      .resizable()
+      .aspectRatio(contentMode: .fit)
+      .frame(width: size, height: size)
+      .accessibilityHidden(true)
+  }
+}
