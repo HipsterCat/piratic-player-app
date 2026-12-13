@@ -195,7 +195,7 @@ struct SettingsSearchIndex {
 
 /// Hand-maintained flat list of nested Settings controls.
 enum SettingsSearchCatalog {
-  static let entries: [SettingsSearchEntry] = base + platformExtras + integrations
+  static let entries: [SettingsSearchEntry] = base + integrations
 
   /// Shared across iOS and macOS. No `#if` inside this literal — Swift rejects
   /// conditional compilation in container literals.
@@ -250,7 +250,7 @@ enum SettingsSearchCatalog {
           category: .account),
 
     // General
-    .init("general-language", titleKey: "Select Language",
+    .init("general-language", titleKey: "App Language",
           keywords: "language locale язык интерфейс",
           category: .general),
     .init("general-version", titleKey: "App version",
@@ -464,18 +464,6 @@ enum SettingsSearchCatalog {
           keywords: "about version licenses о программе лицензии",
           category: .about),
   ]
-
-  private static var platformExtras: [SettingsSearchEntry] {
-#if os(macOS)
-    [
-      .init("general-always-on-top", titleKey: "AlwaysOnTop",
-            keywords: "window always on top поверх окон",
-            category: .general),
-    ]
-#else
-    []
-#endif
-  }
 
   private static var integrations: [SettingsSearchEntry] {
     Integration.allCases.map { integration in

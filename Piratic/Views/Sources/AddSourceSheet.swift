@@ -17,6 +17,7 @@
 #if !os(tvOS)
 import SwiftUI
 import PiraticUI
+import PiraticMetadata
 
 /// A playback source the viewer connects with their own account or address.
 enum SourceProvider: String, CaseIterable, Identifiable {
@@ -395,18 +396,17 @@ struct SourceAccountsSection: View {
   @State private var sakhTV = SakhTVAccount.shared
   @State private var tvSources = TVSourceStore.shared
   @State private var removing: ConnectedSource?
+#if os(macOS)
+  @Environment(SettingsHistory.self) private var history: SettingsHistory?
+  @State private var editsLampac = false
+#endif
 
   var body: some View {
     let rows = ConnectedSource.all(kinoPubUser: kinoPubUser)
     Section {
       ForEach(rows) { row in
 #if os(macOS)
-        LabeledContent {
-          Button(row.tvSourceID == nil ? "Source_SignOut" : "TVSource_Remove") { removing = row }
-            .buttonStyle(.bordered)
-        } label: {
-          sourceLabel(row)
-        }
+        macRow(row)
 #else
         Button { removing = row } label: {
           sourceLabel(row)
@@ -445,7 +445,72 @@ struct SourceAccountsSection: View {
         disconnect(row)
       }
     }
+#if os(macOS)
+    .sheet(isPresented: $editsLampac) {
+      SourceFormSheet(title: SourceProvider.lampac.name) {
+        LampacConnectForm(server: LampacAccount.shared.server, done: { editsLampac = false })
+      }
+    }
+#endif
   }
+
+#if os(macOS)
+  /// Internet Accounts / Wi‑Fi: a click on the row opens what the source has to set
+  /// (kino.pub › «Сеть и подключение», Lampac › its address and key), with a chevron
+  /// where there is something; signing out sits in the row's «…» menu (Sasha
+  /// 2026-12-13), never as a bordered button in the row's box.
+  private func macRow(_ row: ConnectedSource) -> some View {
+    let opensSettings = hasSettings(row)
+    return HStack(spacing: 8) {
+      if opensSettings {
+        Button { openSettings(row) } label: {
+          sourceLabel(row)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+      } else {
+        sourceLabel(row)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      Menu {
+        Button(row.tvSourceID == nil ? "Logout…" : "TVSource_RemoveEllipsis", role: .destructive) {
+          removing = row
+        }
+        .systemDestructiveTint()
+      } label: {
+        Image(systemName: "ellipsis")
+          .accessibilityLabel(Text("SectionMenuMore"))
+      }
+      .menuStyle(.button)
+      .menuIndicator(.hidden)
+      .buttonStyle(.bordered)
+      .buttonBorderShape(.circle)
+      .fixedSize()
+      if opensSettings {
+        Image(systemName: "chevron.right")
+          .font(.footnote.weight(.semibold))
+          .foregroundStyle(.tertiary)
+          .contentShape(.rect)
+          .onTapGesture { openSettings(row) }
+          .accessibilityHidden(true)
+      }
+    }
+  }
+
+  private func hasSettings(_ row: ConnectedSource) -> Bool {
+    guard row.tvSourceID == nil else { return false }
+    return row.provider == .kinopub || row.provider == .lampac
+  }
+
+  private func openSettings(_ row: ConnectedSource) {
+    switch row.provider {
+    case .kinopub: history?.visit(SettingsLocation(category: .network))
+    case .lampac: editsLampac = true
+    default: break
+    }
+  }
+#endif
 
   private func sourceLabel(_ row: ConnectedSource) -> some View {
     HStack(spacing: 10) {
@@ -586,11 +651,20 @@ private struct SourceCellButtonStyle: ButtonStyle {
 /// checked by asking it for a title's sources before the sheet closes.
 private struct LampacConnectForm: View {
   let done: () -> Void
-  @State private var address = ""
-  @State private var key = ""
+  @State private var address: String
+  @State private var key: String
   @State private var isWorking = false
   @State private var error: String?
   @State private var task: Task<Void, Never>?
+
+  /// `server`: the connected one, when Settings opens it to change.
+  init(server: LampacServer? = nil, done: @escaping () -> Void) {
+    self.done = done
+    var address = server?.baseURL.absoluteString ?? ""
+    if address.hasSuffix("/") { address.removeLast() }
+    _address = State(initialValue: address)
+    _key = State(initialValue: server?.uid ?? "")
+  }
 
   private var canConnect: Bool { LampacAccount.serverURL(from: address) != nil }
 
