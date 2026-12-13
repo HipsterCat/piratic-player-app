@@ -532,6 +532,7 @@ struct PersonItemsView: View {
           // Beside the photo; the bar names them only once this is scrolled away
           // (Sasha, 2026-11-30).
           Text(resolvedPerson.name)
+            .contentTransition(.opacity)
             .font(Self.nameFont)
             .foregroundStyle(Color.Piratic.text)
             .fixedSize(horizontal: false, vertical: true)
@@ -546,8 +547,22 @@ struct PersonItemsView: View {
               .font(Self.metaFont)
               .foregroundStyle(Color.Piratic.subtitle)
           }
+          if awaitingPerson {
+            // The role and birth lines' room while TMDB is asked: the name, centred on the
+            // photo, no longer slides up when they come in (Sasha, 2026-12-13).
+            Group {
+              Text(verbatim: " ").font(Self.roleFont)
+              Text(verbatim: " ").font(Self.metaFont)
+              Text(verbatim: " ").font(Self.metaFont)
+            }
+            .hidden()
+            .accessibilityHidden(true)
+          }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Inside the photo's height: the text cross-fades, nothing below it moves.
+        .animation(.easeInOut(duration: 0.25), value: personLoaded)
+        .animation(.easeInOut(duration: 0.25), value: resolvedPerson.name)
       }
 
       bioSlot
@@ -728,6 +743,11 @@ struct PersonItemsView: View {
   }
 #endif
 
+  /// TMDB is still being asked about the person: the header keeps room for what it adds.
+  private var awaitingPerson: Bool {
+    !personLoaded && resolvedPerson.tmdbPersonId != nil
+  }
+
   /// The face the page was opened with, its fallback, TMDB's portrait, kino.pub's by name.
   private var photoCandidates: [URL] {
     var out: [URL] = []
@@ -823,11 +843,11 @@ struct PersonItemsView: View {
     }
     let meta = fetched.metadata
     let beforeNames = resolvedPerson.queryNames
-    // Name, roles and dates cross-fade in together; the header does not jump.
-    withAnimation(.easeInOut(duration: 0.25)) {
-      personMetadata = meta
-      personLoaded = true
-    }
+    // No page-wide animation: the header's text fades on its own (`heroText`), and the
+    // grid under it moving in one transaction with an animated header ran the sort bar
+    // over the first card for a frame.
+    personMetadata = meta
+    personLoaded = true
     if let found = fetched.catalog {
       catalogTitles = found
       catalogChecked = true
@@ -841,9 +861,7 @@ struct PersonItemsView: View {
     ) {
       enriched = enriched.withDisplayName(preferred)
     }
-    withAnimation(.easeInOut(duration: 0.25)) {
-      resolvedPerson = enriched
-    }
+    resolvedPerson = enriched
     // Empty or thin Kinopub result with new spellings — try again with also_known_as. Only
     // once kino.pub has answered: while its first page is still out, asking again would
     // throw that request away and start over.
