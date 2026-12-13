@@ -239,7 +239,7 @@ struct VersionPickerSheet: View {
   @State private var shownSourceIDs: [String] = []
   @State private var settledSourceIDs: Set<String> = []
   @State private var shownAt: [String: Date] = [:]
-  /// The order when the pointer first came over the list (or it was scrolled).
+  /// The order when the list was first scrolled.
   @State private var frozenSourceOrder: [String]?
 
   @Environment(\.dismiss) private var dismiss
@@ -540,7 +540,8 @@ struct VersionPickerSheet: View {
         return left < right
       }
       .map(\.element)
-    // Once the pointer is on the list, rows stay put under it; later ones go below.
+    // Once the list is scrolled, rows stay put; later ones go below. (Not on hover: the
+    // sheet opens under the pointer that pressed Play.)
     guard let frozenSourceOrder else { return sorted }
     let kept = frozenSourceOrder.compactMap { byID[$0] }.filter { shownSourceIDs.contains($0.id) }
     return kept + sorted.filter { !frozenSourceOrder.contains($0.id) }
@@ -616,11 +617,6 @@ struct VersionPickerSheet: View {
       .padding(.horizontal, 12)
       .padding(.bottom, 16)
       .animation(.easeOut(duration: 0.25), value: searching)
-#if os(macOS)
-      .onContinuousHover { phase in
-        if case .active = phase, frozenSourceOrder == nil { frozenSourceOrder = orderedSources.map(\.id) }
-      }
-#endif
     }
     .onScrollPhaseChange { _, phase in
       if phase == .interacting, frozenSourceOrder == nil { frozenSourceOrder = orderedSources.map(\.id) }
