@@ -519,7 +519,6 @@ final class ListedItemCache: Sendable {
   }
 
   private let restoreLock = NSLock()
-  private let saveLock = NSLock()
 
   func clear() {
     state.withLock {
@@ -588,17 +587,22 @@ final class ContinueWatchingDetailCache: Sendable {
     }
   }
 
-  func store(_ item: MediaItem, id: Int, version: String, now: Date = Date()) {
+  /// Taken before a fetch; `store` drops a reply that comes back after `clear()`.
+  var generation: Int { state.withLock { $0.generation } }
+
+  func store(_ item: MediaItem, id: Int, version: String, generation: Int? = nil, now: Date = Date()) {
     restoreIfNeeded()
-    state.withLock { state in
+    let kept = state.withLock { state -> Bool in
+      if let generation, generation != state.generation { return false }
       state.entries[id] = Entry(version: version, fetchedAt: now, item: item)
       if state.entries.count > capacity {
         let oldest = state.entries.sorted { $0.value.fetchedAt < $1.value.fetchedAt }
           .prefix(state.entries.count - capacity).map(\.key)
         oldest.forEach { state.entries[$0] = nil }
       }
+      return true
     }
-    scheduleSave()
+    if kept { scheduleSave() }
   }
 
   /// A watch mark on this title: its kept payload says what was watched before it.
@@ -610,7 +614,10 @@ final class ContinueWatchingDetailCache: Sendable {
 
   /// Account switch: the next account's marks are its own.
   func clear() {
-    // Under the write lock: a save that already took its snapshot finishes before the file goes.
+    // Under both locks: a restore reading the old file, or a save that already took its
+    // snapshot, finishes before memory and the file go.
+    restoreLock.lock()
+    defer { restoreLock.unlock() }
     saveLock.lock()
     defer { saveLock.unlock() }
     state.withLock {
@@ -644,6 +651,7 @@ final class ContinueWatchingDetailCache: Sendable {
   }
 
   private let restoreLock = NSLock()
+  private let saveLock = NSLock()
 
   /// Reads last launch's payloads now, off the main thread (`ContentStore.init`).
   func warm() {

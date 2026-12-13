@@ -2026,6 +2026,8 @@ class HomeCatalog: ObservableObject {
                             serverListed: Set<Int>,
                             versions: [Int: String]) async -> [Int: MediaItem] {
     var byID: [Int: MediaItem] = [:]
+    // A reply that lands after an account switch must not be kept for the next account.
+    let cacheGeneration = Self.detailCache.generation
     var priorityIDs: [Int] = []
     var secondaryIDs: [Int] = []
     for item in items {
@@ -2058,7 +2060,7 @@ class HomeCatalog: ObservableObject {
         }
         guard let item else { continue }
         byID[id] = item
-        if let version = versions[id] { Self.detailCache.store(item, id: id, version: version) }
+        if let version = versions[id] { Self.detailCache.store(item, id: id, version: version, generation: cacheGeneration) }
       }
       return byID
     }

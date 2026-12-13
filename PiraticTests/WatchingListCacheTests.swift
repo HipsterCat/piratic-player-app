@@ -633,6 +633,16 @@ final class KinopubRequestBudgetTests: XCTestCase {
     XCTAssertNil(relaunched.item(id: 9, version: "v"))
   }
 
+  func testReplyFromBeforeAnAccountSwitchIsNotKept() {
+    let cache = ContinueWatchingDetailCache(directory: nil, usesDisk: false)
+    let before = cache.generation
+    cache.clear()
+    cache.store(item(id: 4), id: 4, version: "v", generation: before)
+    XCTAssertNil(cache.item(id: 4, version: "v"))
+    cache.store(item(id: 4), id: 4, version: "v", generation: cache.generation)
+    XCTAssertEqual(cache.item(id: 4, version: "v")?.id, 4)
+  }
+
   private func item(id: Int) -> MediaItem {
     MediaItem(id: id, type: "serial", subtype: "", title: "T", year: 2026, cast: "", director: "",
               genres: [], countries: [], voice: nil, duration: KinoPubBackend.Duration(average: 0, total: 0),
