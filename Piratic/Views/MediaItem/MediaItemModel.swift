@@ -611,9 +611,16 @@ class MediaItemModel: ObservableObject {
     return rows
   }
 
+  /// Кинопаб's status page (through our worker) reports its API down right now.
+  static var kinopubIsDown: Bool { KinopubStatusMonitor.shared.current?.apiOutage != nil }
+
   /// Titles for person shelves still in flight — rendered as skeleton rails
   /// alongside `relatedRows` until their query resolves one way or the other.
   public var pendingRelatedShelfTitles: [String] {
+    // While Кинопаб is down a shelf only appears once it has cards: a row of empty
+    // posters for a query that will most likely fail promises what is not coming
+    // (Sasha, 2026-12-13).
+    guard !Self.kinopubIsDown else { return [] }
     var titles: [String] = []
     if !shelfAuthors.isEmpty, moreFromDirector.isEmpty, !moreFromDirectorLoaded {
       titles.append(authorShelfTitle)
@@ -638,7 +645,7 @@ class MediaItemModel: ObservableObject {
     let authors = shelfAuthors
     guard !authors.isEmpty else { return nil }
     return RelatedPeopleGroup(title: mediaItem.presentation.similarAuthorTitleKey(count: authors.count).localized,
-                              isPending: moreFromDirector.isEmpty && !moreFromDirectorLoaded)
+                              isPending: moreFromDirector.isEmpty && !moreFromDirectorLoaded && !Self.kinopubIsDown)
   }
 
   /// "Эти же актёры". A concert or a stand-up set keeps its role-worded shelf title
@@ -649,7 +656,7 @@ class MediaItemModel: ObservableObject {
     let title = mediaItem.presentation.castShelfTitleKey(count: cast.count) != nil
       ? castShelfTitle
       : "MediaItem_SimilarCast".localized
-    return RelatedPeopleGroup(title: title, isPending: moreWithActor.isEmpty && !moreWithActorLoaded)
+    return RelatedPeopleGroup(title: title, isPending: moreWithActor.isEmpty && !moreWithActorLoaded && !Self.kinopubIsDown)
   }
 
   /// A related row's card back to its source item — `MediaCard` alone doesn't carry
@@ -1756,6 +1763,13 @@ class MediaItemModel: ObservableObject {
       await loadExternalTitleMetadata(identity, external: external, generation: generation, started: started)
       return
     }
+    // A film's skip times need nothing from the other sources (only an episode needs the
+    // official numbering below), so the card no longer waits for the slowest of them
+    // (Sasha, 2026-12-13: «Главы и сегменты» span on a film for the whole page load).
+    let skipPreviewWaitsForGrid = mediaItem.primaryEpisode != nil
+    if !skipPreviewWaitsForGrid {
+      Task { [weak self] in await self?.loadSkipPreview(generation: generation) }
+    }
     let meta: TitleMetadata
     if usesTitleCard {
       Logger.metadata.info("title card fetch kinopub=\(self.mediaItemId)")
@@ -1823,9 +1837,12 @@ class MediaItemModel: ObservableObject {
     }
     // After the grid: the skip times ask in the official numbering, from the same cached calls.
     // Nothing plays on a title kino.pub does not have.
-    guard external == nil else { return }
-    let item = mediaItem
-    let preview = await SkipSegmentsPreview.load(for: item, service: metadataService)
+    guard external == nil, skipPreviewWaitsForGrid else { return }
+    await loadSkipPreview(generation: generation)
+  }
+
+  private func loadSkipPreview(generation: Int) async {
+    let preview = await SkipSegmentsPreview.load(for: mediaItem, service: metadataService)
     guard generation == metadataLoadGeneration else { return }
     skipPreview = preview
   }
