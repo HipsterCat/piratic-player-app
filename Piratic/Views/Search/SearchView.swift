@@ -565,6 +565,7 @@ struct SearchView: View {
       }
       .navigationTitle("Search")
 #elseif os(iOS) || os(visionOS)
+      .modifier(SearchFilterPills(catalog: catalog, query: searchFieldText))
       // App Store / Music / TV Search: field always under the large title — not pull-to-reveal
       // (`.automatic`), which on iPhone with `.inlineLarge` often painted a dead, non-tappable
       // drawer (KP-53). `navigationBarDrawer` is iOS-only; tvOS keeps `.automatic` below.
@@ -1421,6 +1422,26 @@ struct TVSearchSessionContainer<Content: View>: View {
   var body: some View {
     content(session)
       .onAppear { session.startIfNeeded() }
+  }
+}
+#endif
+
+#if os(iOS) || os(visionOS)
+/// While the field is in use, the filters stand as a row of pills right under it, as in
+/// Maps and App Store: searching, the bar's toolbar with its Filters button is gone with
+/// the large title (Sasha 2026-12-13: «Пилюли под полем ввода когда запрос, сверху тулбар
+/// остается как прежде когда неактивен»). Applied inside `.searchable` to read `isSearching`.
+private struct SearchFilterPills: ViewModifier {
+  @ObservedObject var catalog: LibraryCatalog
+  let query: String
+  @Environment(\.isSearching) private var isSearching
+
+  func body(content: Content) -> some View {
+    content.safeAreaBar(edge: .top) {
+      if isSearching || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        LibraryFiltersBar(catalog: catalog)
+      }
+    }
   }
 }
 #endif
