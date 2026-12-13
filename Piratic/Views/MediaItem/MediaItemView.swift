@@ -813,6 +813,7 @@ struct MediaItemView: View {
       overflowMenuItems
     } label: {
       Label("More", systemImage: "ellipsis")
+        .accessibilityIdentifier("piratic.title.more")
     }
 #endif
     // Never greyed out while the details load: what it holds works from the card's copy,

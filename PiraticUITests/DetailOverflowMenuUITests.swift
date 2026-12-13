@@ -26,8 +26,9 @@ final class DetailOverflowMenuUITests: XCTestCase {
                             "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     app.launch()
 
-    let more = app.buttons["More"].firstMatch
-    XCTAssertTrue(more.waitForExistence(timeout: 20), app.debugDescription)
+    let more = app.buttons["piratic.title.more"].firstMatch
+    XCTAssertTrue(more.waitForExistence(timeout: 20),
+                  "no «…» in the bar: \(app.navigationBars.buttons.allElementsBoundByIndex.map(\.label))")
     more.tap()
     // Always in «…», details or not.
     let item = app.buttons["Remove from Recently Watched"].firstMatch

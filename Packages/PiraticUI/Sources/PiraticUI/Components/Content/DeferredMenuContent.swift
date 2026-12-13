@@ -29,15 +29,15 @@ public struct DeferredMenuContent<Content: View>: View {
 /// A toolbar `Menu` on iPhone and iPad closed by itself while a title page's details were
 /// arriving (Sasha, 2026-12-13): every model update re-ran the page's body, which handed
 /// the bar a new `Menu` (its content closure is a new value each pass), and the bar set a
-/// new menu on its button, dismissing the open one. Here the page's passes stop at an
-/// `EquatableView` that compares `key` only, so the bar's button is not touched; the items
+/// new menu on its button, dismissing the open one. Here the page's passes stop at this
+/// view, `Equatable` on `key` only, so the bar's button is not touched; the items
 /// are `DeferredMenuContent`, built from the state of the moment the menu opens.
 ///
 /// `key` is what may change the menu's shape from outside (a size class): nothing else
 /// reaches the menu while it is closed or open. The label is drawn once per `key`, so it
 /// must not depend on changing state. The content closure reads the page's state when it
 /// runs (a `@StateObject`'s object, `@State` storage), not a snapshot of the first pass.
-public struct MenuBuiltOnOpen<Content: View, Label: View>: View {
+public struct MenuBuiltOnOpen<Content: View, Label: View>: View, Equatable {
   private let key: AnyHashable
   private let content: () -> Content
   private let label: () -> Label
@@ -50,23 +50,15 @@ public struct MenuBuiltOnOpen<Content: View, Label: View>: View {
     self.label = label
   }
 
+  /// SwiftUI compares a view that is not plain data (closures) with this when it is
+  /// `Equatable`: no `.equatable()` wrapper, so the bar still sees a `Menu` as its item.
+  public nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+
   public var body: some View {
-    Stable(key: key, content: content, label: label).equatable()
-  }
-
-  private struct Stable: View, Equatable {
-    let key: AnyHashable
-    let content: () -> Content
-    let label: () -> Label
-
-    static func == (lhs: Stable, rhs: Stable) -> Bool { lhs.key == rhs.key }
-
-    var body: some View {
-      Menu {
-        DeferredMenuContent(content)
-      } label: {
-        label()
-      }
+    Menu {
+      DeferredMenuContent(content)
+    } label: {
+      label()
     }
   }
 }
