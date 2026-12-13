@@ -2056,6 +2056,9 @@ class HomeCatalog: ObservableObject {
 
     // At most `detailConcurrency` payloads in flight: sixteen at once on every return to
     // the app is a burst kino.pub reads as a bot (account banned 2026-12-03).
+    // Marks are as of the request, not its answer: a play written while it was in
+    // flight must still be laid over the kept payload next time.
+    let requestedAt = Date()
     return await withTaskGroup(of: (Int, MediaItem?, Bool).self) { group in
       var pending = ids.makeIterator()
       let service = itemsService
@@ -2074,7 +2077,8 @@ class HomeCatalog: ObservableObject {
         byID[id] = item
         if let version = versions[id] {
           Self.detailCache.store(item, id: id, version: version, generation: cacheGeneration,
-                                 payloadAt: marksOnlyRefresh ? marksOnly[id]?.payloadAt : nil)
+                                 payloadAt: marksOnlyRefresh ? marksOnly[id]?.payloadAt : requestedAt,
+                                 now: requestedAt)
         }
       }
       return byID
