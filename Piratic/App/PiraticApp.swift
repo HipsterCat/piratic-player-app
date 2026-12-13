@@ -87,7 +87,6 @@ struct PiraticApp: App {
                                          handlesAppWideAuthEvents: true)
   
 #if os(macOS)
-  @State private var windowSettings = WindowSettings()
   /// Finder / Photos style: icon + title in the unified toolbar; user can change
   /// it from View ›. Bound so the choice sticks across launches (KP-105).
   @AppStorage("ToolbarLabelStyle") private var toolbarLabelStyle: ToolbarLabelStyle = .titleAndIcon
@@ -288,7 +287,6 @@ struct PiraticApp: App {
     Window("Settings", id: SettingsWindow.id) {
       SettingsView()
         .listedInWindowMenu(disallowTabbing: true)
-        .environment(windowSettings)
         .environmentObject(authState)
         .environment(errorHandler)
 //        // .preferredColorScheme(.dark)
@@ -362,9 +360,6 @@ struct PiraticApp: App {
       .environmentObject(authState)
       .environment(errorHandler)
       .environmentObject(networkMonitor)
-#if os(macOS)
-      .environment(windowSettings)
-#endif
       .piraticLaunchColorScheme()
       .piraticAppearancePreference()
       .piraticAppLanguage(appLanguage)

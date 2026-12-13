@@ -12,9 +12,6 @@ struct GeneralSettingsPane: View {
   @AppStorage("selectedLanguage") private var selectedLanguage: String = (
     Locale.current.language.languageCode?.identifier ?? "en"
   )
-#if os(macOS)
-  @Environment(WindowSettings.self) private var windowSettings
-#endif
 
   var body: some View {
 #if os(macOS)
@@ -26,16 +23,11 @@ struct GeneralSettingsPane: View {
 
 #if os(macOS)
   private var macBody: some View {
-    @Bindable var windowSettings = windowSettings
     // The account and Logout are the profile row's page (`AccountSettingsPane`), the
-    // version is About's.
-    return Form {
+    // version is About's. «Show above other windows» left (Sasha 2026-12-13: only the
+    // player would want it).
+    Form {
       languageSection
-      Section {
-        Toggle("AlwaysOnTop", isOn: $windowSettings.alwaysOnTop)
-      } header: {
-        Text("Settings_Window")
-      }
     }
     .formStyle(.grouped)
   }
@@ -51,8 +43,10 @@ struct GeneralSettingsPane: View {
 #endif
 
   private var languageSection: some View {
-    Section("Language") {
-      Picker("Select Language", selection: $selectedLanguage) {
+    // One row, so no «Язык» heading over it and no «Выберите язык»: the row says what
+    // it is (Sasha 2026-12-13).
+    Section {
+      Picker("App Language", selection: $selectedLanguage) {
         ForEach(model.availableLanguages.keys.sorted(), id: \.self) { key in
           Text(model.availableLanguages[key] ?? key).tag(key)
         }
@@ -132,19 +126,8 @@ struct AccountSettingsPane: View {
       }
       .formStyle(.grouped)
 
-#if os(macOS)
-      if isSignedIn {
-        SettingsGroupFooter {
-          EmptyView()
-        } buttons: {
-          Button("Logout…", role: .destructive) {
-            showLogoutAlert = true
-          }
-        }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 16)
-      }
-#endif
+      // No account-wide «Выйти…» under the list on the Mac: each source signs out from
+      // its own row's «…» (Sasha 2026-12-13: «откуда выйти?»).
     }
     .sheet(isPresented: $showsSignIn) {
 #if os(tvOS)
