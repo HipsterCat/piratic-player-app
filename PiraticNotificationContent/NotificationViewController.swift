@@ -59,13 +59,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
   /// notification's own tap — the series' page — is the answer.
   private func play(_ episode: NewEpisodeCard.Episode) {
     guard let link = episode.link, let context = extensionContext else { return }
-    context.open(link) { opened in
-      DispatchQueue.main.async {
-        if opened {
-          context.dismissNotificationContentExtension()
-        } else {
-          context.performNotificationDefaultAction()
-        }
+    Task {
+      if await context.open(link) {
+        context.dismissNotificationContentExtension()
+      } else {
+        context.performNotificationDefaultAction()
       }
     }
   }
