@@ -2242,6 +2242,7 @@ struct MediaItemSetlistSection: View {
         .horizontalPagingArrows()
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .scrollTargetBehavior(.viewAligned)
+        .modifier(ContextMenuLiftRoom())
       }
       .onGeometryChange(for: CGFloat.self) { proxy in
         proxy.size.width

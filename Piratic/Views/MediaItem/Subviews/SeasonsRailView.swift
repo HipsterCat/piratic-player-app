@@ -2385,6 +2385,7 @@ struct SeasonsRailView: View {
     .pageContentMargins(fallback: pageInset)
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
     .scrollPosition($railPosition, anchor: .leading)
+    .modifier(ContextMenuLiftRoom())
     .onScrollGeometryChange(for: Bool.self) { geometry in
       let ready = geometry.contentInsets.leading > 0 || geometry.contentInsets.trailing > 0
       railVisibility.hasFinalInsets = ready
@@ -5216,6 +5217,7 @@ struct TrailersRailView: View {
     // Content margins, not padding, so a snapped card lands on the page margin.
     .pageContentMargins(fallback: pageInset)
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
+    .modifier(ContextMenuLiftRoom())
   }
 
   /// Every video, the rail's columns wrapped into rows.

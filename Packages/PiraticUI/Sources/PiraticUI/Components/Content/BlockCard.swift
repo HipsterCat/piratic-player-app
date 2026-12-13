@@ -298,6 +298,8 @@ public struct BlockRail<Content: View>: View {
     .scrollTargetBehavior(.viewAligned)
     // Left / Right card by card when a card in it holds the keyboard (Mac).
     .keyboardFocusRail()
+    // A long-pressed card (a collection's peek) grows past the rail's top edge.
+    .modifier(ContextMenuLiftRoom())
   }
 }
 

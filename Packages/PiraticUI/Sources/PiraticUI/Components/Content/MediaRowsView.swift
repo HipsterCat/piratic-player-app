@@ -524,6 +524,8 @@ public struct MediaRowsView: View {
     .buttonStyle(.borderless)
     .scrollClipDisabled()
      .focusSection()
+#else
+    .modifier(ContextMenuLiftRoom())
 #endif
   }
 
@@ -896,3 +898,23 @@ public struct MediaCardContextMenuItems: View {
 //  .frame(width: 500, height: 200)
 }
 #endif
+
+/// Lets a long-pressed card in a horizontal rail lift past the rail's bounds.
+///
+/// UIKit grows the pressed view in place before the context menu's preview takes over,
+/// and a horizontal `ScrollView` clips its content to its own frame: the rail's vertical
+/// lift padding is narrower than that growth, so the card's top was cut flat (Sasha,
+/// 2026-12-13, iPad Home). The rails already run edge to edge with content margins, so
+/// dropping the clip shows nothing more at rest. tvOS has its own `scrollClipDisabled`
+/// for the focus lift; the Mac has no press lift (a right-click menu has no preview).
+public struct ContextMenuLiftRoom: ViewModifier {
+  public init() {}
+
+  public func body(content: Content) -> some View {
+#if os(iOS) || os(visionOS)
+    content.scrollClipDisabled()
+#else
+    content
+#endif
+  }
+}
