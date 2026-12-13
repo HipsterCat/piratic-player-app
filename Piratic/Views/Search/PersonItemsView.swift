@@ -748,16 +748,15 @@ struct PersonItemsView: View {
     !personLoaded && resolvedPerson.tmdbPersonId != nil
   }
 
-  /// The face the page was opened with, its fallback, TMDB's portrait, kino.pub's by name.
+  /// The face the page was opened with (the rail's), the worker's for this name and TMDB id,
+  /// then what is left: the rail's fallback and TMDB's portrait from the person request.
   private var photoCandidates: [URL] {
     var out: [URL] = []
-    let urls = [resolvedPerson.photoURL, resolvedPerson.photoFallbackURL, personMetadata.photo,
-                ActorImageProvider.photoURL(for: resolvedPerson.name)]
+    let urls = [resolvedPerson.photoURL,
+                ActorImageProvider.portraitURL(name: person.name, tmdbPersonId: resolvedPerson.tmdbPersonId),
+                resolvedPerson.photoFallbackURL, personMetadata.photo]
     for url in urls.compactMap({ $0 }) where !out.contains(url) { out.append(url) }
-    // kino.pub's face by name is only Kinopoisk's photo under an md5 of the spelling it
-    // has: last, after TMDB (Sasha, 2026-12-13).
-    let byName = out.filter(ActorImageProvider.isNameLookup)
-    return out.filter { !ActorImageProvider.isNameLookup($0) } + byName
+    return out
   }
 
   private var biography: String? {
