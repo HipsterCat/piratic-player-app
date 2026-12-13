@@ -7896,31 +7896,33 @@ struct WhereToWatchSheet: View {
       : pressed == id ? AnyShapeStyle(.fill.secondary)
       : hovered == id || (showsFocus && focused == id) ? AnyShapeStyle(.fill.tertiary)
       : AnyShapeStyle(.clear)
-    return label()
-      .padding(.vertical, 8)
-      .padding(.horizontal, Self.rowOutset)
-      .background { shape.fill(fill) }
-      .contentShape(shape)
-      .padding(.horizontal, -Self.rowOutset)
-      // `.edit`: focusable whatever the keyboard-navigation setting; `.activate` takes
-      // focus only with Full Keyboard Access, so the sheet never held the keyboard.
-      .focusable(enabled, interactions: .edit)
-      .focused($focused, equals: id)
-      .focusEffectDisabled()
-      .onHover { inside in
-        if inside { hovered = id } else if hovered == id { hovered = nil }
-      }
-      .simultaneousGesture(
-        DragGesture(minimumDistance: 0)
-          .onChanged { _ in if enabled, pressed != id { pressed = id } }
-          .onEnded { _ in pressed = nil }
-      )
-      .onTapGesture { if enabled { action() } }
-      .onKeyPress(.return) { if enabled { action() }; return .handled }
-      .onKeyPress(.space) { if enabled { action() }; return .handled }
-      .accessibilityElement(children: .combine)
-      .accessibilityAddTraits(.isButton)
-      .accessibilityAction { if enabled { action() } }
+    // A system button, so a tap inside the scroll view is told from a scroll by the system:
+    // with a zero-distance drag beside `onTapGesture` for the pressed fill, iPhone ended
+    // every touch as the drag and no row ever ran — kino.pub's «sign in needed» did nothing
+    // on a friend's phone (Sasha, 2026-12-14). The style hands the pressed state back.
+    return Button {
+      if enabled { action() }
+    } label: {
+      label()
+        .padding(.vertical, 8)
+        .padding(.horizontal, Self.rowOutset)
+        .background { shape.fill(fill) }
+        .contentShape(shape)
+    }
+    .buttonStyle(WhereToWatchRowStyle { down in
+      if down, enabled { pressed = id } else if pressed == id { pressed = nil }
+    })
+    .padding(.horizontal, -Self.rowOutset)
+    // `.edit`: focusable whatever the keyboard-navigation setting; `.activate` takes
+    // focus only with Full Keyboard Access, so the sheet never held the keyboard.
+    .focusable(enabled, interactions: .edit)
+    .focused($focused, equals: id)
+    .focusEffectDisabled()
+    .onHover { inside in
+      if inside { hovered = id } else if hovered == id { hovered = nil }
+    }
+    .onKeyPress(.return) { if enabled { action() }; return .handled }
+    .onKeyPress(.space) { if enabled { action() }; return .handled }
   }
 
   private func row(_ offer: WatchOffer) -> some View {
@@ -7982,6 +7984,17 @@ private struct WhereToWatchPopupKey: Equatable {
   let country: String
   let tabs: [String]
   let loading: Bool
+}
+
+/// A «Где смотреть» row's press: the label as drawn, the pressed state handed to the sheet,
+/// which lights the row and hides the separators beside it.
+private struct WhereToWatchRowStyle: ButtonStyle {
+  let pressedChanged: (Bool) -> Void
+
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+    configuration.label
+      .onChange(of: configuration.isPressed) { _, down in pressedChanged(down) }
+  }
 }
 
 /// «Где смотреть» in the shared info popup, with a switch of countries in its bar like the

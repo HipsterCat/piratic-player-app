@@ -274,6 +274,17 @@ public struct InfoPopupView<Content: View>: View {
   private var systemPanel: some View {
     NavigationStack {
       ScrollView(.vertical) {
+        if header != nil, let subtitle {
+          // With a switch in the title's place the subtitle leaves the bar: under the
+          // principal item it made the bar taller and lifted the switch ~20 pt above the
+          // close button (a friend's iPhone, Sasha 2026-12-14). It leads the content instead.
+          subtitle
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, InfoPopupMetrics.padding)
+        }
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
@@ -287,7 +298,7 @@ public struct InfoPopupView<Content: View>: View {
       }
       .preference(key: InfoPopupContentHeightKey.self, value: iosContentHeight)
       .navigationTitle(plainTitle ?? title)
-      .modifier(OptionalNavigationSubtitle(subtitle: subtitle))
+      .modifier(OptionalNavigationSubtitle(subtitle: header == nil ? subtitle : nil))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         if let header {
