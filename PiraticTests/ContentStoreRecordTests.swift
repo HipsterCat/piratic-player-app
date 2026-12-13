@@ -67,6 +67,7 @@ final class ContentStoreRecordTests: XCTestCase {
     store.setItems([.title(.mock(id: 10, type: "movie")), .title(.mock(id: 11, type: "movie"))],
                    for: .folder(1))
     store.removeCard(id: 11, from: .folder(1))
+    store.flushPendingSave()
 
     let relaunched = makeStore()
     XCTAssertEqual(relaunched.cards(.folder(1)).map(\.id), [10])
@@ -81,6 +82,7 @@ final class ContentStoreRecordTests: XCTestCase {
 
     store.refreshRecord(with: .mock(id: 12, type: "movie"))
     XCTAssertNil(store.records.record(for: .title(12)), "a title no row shows is not kept")
+    store.flushPendingSave()
     XCTAssertEqual(makeStore().cards(.folder(1)).first?.year, 1999, "and the refresh is on disk")
   }
 

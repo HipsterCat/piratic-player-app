@@ -20,10 +20,12 @@ final class AppChangelogTests: XCTestCase {
     let urls = Bundle.main.urls(forResourcesWithExtension: "json",
                                 subdirectory: AppChangelog.entriesSubdirectory) ?? []
     XCTAssertFalse(urls.isEmpty, "WhatsNew/entries must be bundled as a folder reference")
+    let versions = AppChangelog.loadVersionStarts()
     for url in urls {
       let name = url.lastPathComponent
       let fragment = try AppChangelog.decodeFragment(
-        Data(contentsOf: url), fallbackID: url.deletingPathExtension().lastPathComponent)
+        Data(contentsOf: url), fallbackID: url.deletingPathExtension().lastPathComponent,
+        versions: versions)
       XCTAssertFalse(fragment.ru.isEmpty, "\(name): ru bullets are required")
       XCTAssertFalse(fragment.en.isEmpty, "\(name): en bullets are required")
       XCTAssertNotNil(fragment.date, "\(name): date sorts the list")

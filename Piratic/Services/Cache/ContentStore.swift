@@ -292,6 +292,15 @@ final class ContentStore {
     }
   }
 
+  /// Writes a save that is still waiting out its moment now. Tests read the files back
+  /// with a second store right away.
+  func flushPendingSave() {
+    guard let saveTask else { return }
+    saveTask.cancel()
+    self.saveTask = nil
+    saveNow()
+  }
+
   /// Rows and the records they refer to are written together, and a record no row
   /// refers to any more goes with them.
   private func saveNow() {
