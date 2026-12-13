@@ -956,6 +956,13 @@ class MediaItemModel: ObservableObject {
        !hasPaintedItem || (copy.seasons?.count ?? 0) >= (mediaItem.seasons?.count ?? 0) {
       withTransaction(\.disablesAnimations, true) { mediaItem = copy }
     }
+    // Opened by id with nothing better (a Continue Watching card, a history row): the card
+    // a row already holds names the title, its poster, picture and Kinopoisk id — enough
+    // for our worker to find the logo, the cover and the rest by the Кинопаб id
+    // (Sasha, 2026-12-13: «не обмениваться данными между методами — грех»).
+    if !hasPaintedItem, let standIn = cardStandIn() {
+      withTransaction(\.disablesAnimations, true) { mediaItem = standIn }
+    }
     guard hasPaintedItem else { return false }
     errorHandler.setError(error)
     loadError = nil
@@ -978,6 +985,27 @@ class MediaItemModel: ObservableObject {
     }
     episodeGridSettled = true
     return true
+  }
+
+  /// The title as a card some row already shows it (`ContentStore`): Continue Watching,
+  /// history, a shelf. Nil when no row has it.
+  private func cardStandIn() -> MediaItem? {
+    guard let card = contentStore.allCards.first(where: { $0.itemID == mediaItemId && !$0.opensCollection })
+    else { return nil }
+    let poster = card.posterURL
+    let seconds = TimeInterval(card.durationSeconds ?? 0)
+    return MediaItem(
+      id: mediaItemId, type: card.isSeries ? "serial" : "movie", subtype: "", title: card.title,
+      year: card.year ?? 0, cast: "", director: "", genres: [], countries: [], voice: nil,
+      duration: Duration(average: card.isSeries ? 0 : seconds, total: card.isSeries ? 0 : seconds),
+      langs: 0, quality: 0, plot: card.overview ?? "",
+      imdb: nil, imdbRating: card.imdbRating, imdbVotes: nil,
+      kinopoisk: card.kinopoiskID, kinopoiskRating: card.kinopoiskRating, kinopoiskVotes: nil,
+      rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
+      posters: Posters(small: poster, medium: poster, big: poster, wide: card.backdropURL),
+      trailer: nil, finished: false, advert: false, poorQuality: false,
+      createdAt: 0, updatedAt: 0, inWatchlist: nil, subscribed: nil, ac3: nil,
+      bookmarks: nil, seasons: nil, videos: nil)
   }
 
   /// The details were not had from Кинопаб this visit; the page runs on the card and the

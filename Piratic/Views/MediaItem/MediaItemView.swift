@@ -326,6 +326,11 @@ struct MediaItemView: View {
           UnavailableView(loadError: itemModel.loadError, isRetrying: itemModel.isRetrying,
                           onRetry: { itemModel.retry() },
                           onSignIn: { authState.requestReauthentication(reason: "title details") })
+#if !os(tvOS)
+            // Over the blurred picture, as the page itself: its dark text sat unreadable on
+            // a light backdrop (Sasha, 2026-12-13).
+            .modifier(ForcedDarkScheme(isOn: usesBlurredBackdrop))
+#endif
         } else if !itemModel.itemLoaded && !itemModel.hasPaintedItem {
 #if !os(tvOS)
           LoadingIndicatorView(delay: .milliseconds(700))
