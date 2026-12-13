@@ -754,7 +754,10 @@ struct PersonItemsView: View {
     let urls = [resolvedPerson.photoURL, resolvedPerson.photoFallbackURL, personMetadata.photo,
                 ActorImageProvider.photoURL(for: resolvedPerson.name)]
     for url in urls.compactMap({ $0 }) where !out.contains(url) { out.append(url) }
-    return out
+    // kino.pub's face by name is only Kinopoisk's photo under an md5 of the spelling it
+    // has: last, after TMDB (Sasha, 2026-12-13).
+    let byName = out.filter(ActorImageProvider.isNameLookup)
+    return out.filter { !ActorImageProvider.isNameLookup($0) } + byName
   }
 
   private var biography: String? {

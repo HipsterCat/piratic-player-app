@@ -29,6 +29,11 @@ enum ActorImageProvider {
     return URL(string: "https://m.pushbr.com/actors/\(hex).jpg")
   }
 
+  /// A URL this provider made: a guess by name, never better than a real face.
+  static func isNameLookup(_ url: URL) -> Bool {
+    url.host == "m.pushbr.com" && url.path.hasPrefix("/actors/")
+  }
+
   static func photoURLString(for name: String) -> String? {
     photoURL(for: name)?.absoluteString
   }
