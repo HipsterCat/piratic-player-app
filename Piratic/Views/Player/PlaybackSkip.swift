@@ -388,6 +388,7 @@ extension PlaybackMediaContext {
   /// subtitle services share) rather than kino.pub's season blocks.
   static func officialNumbering(of episode: Enrichment.EpisodeKey, identity: MediaIdentity,
                                 tmdbSeasons: Set<Int>, service: MetadataService) async -> (season: Int, episode: Int) {
+    if episode.isOfficial { return (episode.kinoSeason, episode.number) }
     let tmdbSeason = TMDBSeasonMatch.tmdbSeason(kinoNumber: episode.kinoSeason,
                                                 titleNumber: episode.titleSeason,
                                                 tmdbSeasons: tmdbSeasons)
@@ -455,7 +456,7 @@ extension PlayerManager {
   /// IMDb id: Continue Watching, search) is filled from one light details call, the same
   /// one the info panel makes and the cache answers.
   func loadSkipSegments(on item: AVPlayerItem) {
-    guard watchMode == .media else { return }
+    guard playsTitle else { return }
     clearSkipSegments()
     let fallbackSeconds = Double((playItem as? Episode)?.duration ?? 0)
     let current = item.duration.seconds
@@ -482,6 +483,7 @@ extension PlayerManager {
       guard let playing = self?.playItem else { return }
       let id = playing.metadata.id
       var title = (playing as? MediaItem)
+        ?? (playing as? ExternalVideo)?.title
         ?? AppContext.shared.localProgressStore.snapshot(for: id)
       if (title?.imdb ?? 0) <= 0 {
         title = try? await contentService.fetchDetails(for: String(id), excludeLinks: true).item
