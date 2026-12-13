@@ -202,41 +202,77 @@ enum DownloadWatched {
     var isWatched: Bool
   }
 
-  static func state(of meta: DownloadMeta, watched: Set<String>, context: AppContext = .shared) -> State {
+  /// The row's viewing from what `viewing(of:)` worked out for the page.
+  static func state(of meta: DownloadMeta, in viewing: Viewing) -> State {
 #if DEBUG
     if let fixture = DownloadsFixture.watchState(of: meta) { return fixture }
 #endif
-    let progress = context.localProgressStore
-      .savedWatch(forId: meta.id, season: meta.metadata.season, episode: meta.metadata.video)?
-      .resumeFraction
-    return State(progress: progress,
-                 isWatched: progress == nil && watched.contains(DownloadsLibrary.key(meta)))
+    let key = DownloadsLibrary.key(meta)
+    let progress = viewing.progress[key]
+    return State(progress: progress, isWatched: progress == nil && viewing.watched.contains(key))
+  }
+
+  /// Watched downloads and the places mid-way, by `DownloadsLibrary.key`.
+  struct Viewing: Equatable {
+    var watched: Set<String> = []
+    var progress: [String: Double] = [:]
   }
 
   static func keys(of metas: [DownloadMeta], context: AppContext = .shared) -> Set<String> {
+    viewing(of: metas, context: context).watched
+  }
+
+  /// This device's resume point first, else the account's from the title's last known
+  /// payload — the bar the title page's episode card shows (Sasha, 2026-12-13: «не видно
+  /// что серия просмотрена уже в загрузках как в странице сериала»).
+  static func viewing(of metas: [DownloadMeta], context: AppContext = .shared,
+                      fresh: [Int: MediaItem] = [:]) -> Viewing {
     var snapshots: [Int: MediaItem?] = [:]
-    var result = Set<String>()
+    var result = Viewing()
+    func snapshot(_ id: Int) -> MediaItem? {
+      if let item = fresh[id] { return item }
+      if snapshots[id] == nil {
+        snapshots[id] = .some(context.localProgressStore.snapshot(for: id))
+      }
+      return snapshots[id] ?? nil
+    }
     for meta in metas {
+      let key = DownloadsLibrary.key(meta)
       let season = meta.metadata.season
       let video = meta.metadata.video
+      let item = snapshot(meta.id)
+      let episode = season.flatMap { season in
+        item?.seasons?.first(where: { $0.number == season })?.episodes.first(where: { $0.number == video })
+      }
+      let film = season == nil ? (item?.videos?.first(where: { $0.number == video }) ?? item?.videos?.first) : nil
+      let local = context.localProgressStore.savedWatch(forId: meta.id, season: season, episode: video)
+      if let place = local?.resumeFraction ?? episode?.watchProgress.resumeFraction ?? film?.watchProgress.resumeFraction {
+        result.progress[key] = place
+      }
       if let mark = localMark(id: meta.id, season: season, video: video, context: context) {
-        if mark { result.insert(DownloadsLibrary.key(meta)) }
+        if mark { result.watched.insert(key) }
         continue
       }
-      if snapshots[meta.id] == nil {
-        snapshots[meta.id] = .some(context.localProgressStore.snapshot(for: meta.id))
-      }
-      guard let item = snapshots[meta.id] ?? nil else { continue }
-      if let season {
-        let episode = item.seasons?.first(where: { $0.number == season })?
-          .episodes.first(where: { $0.number == video })
-        if episode?.isWatched == true { result.insert(DownloadsLibrary.key(meta)) }
-      } else if let film = item.videos?.first(where: { $0.number == video }) ?? item.videos?.first,
-                film.isWatched {
-        result.insert(DownloadsLibrary.key(meta))
-      }
+      if episode?.isWatched == true || film?.isWatched == true { result.watched.insert(key) }
     }
     return result
+  }
+
+  /// The titles' payloads as the account has them now, as the title page asks for them
+  /// (shared requests, no links): the device's last snapshot can predate a play on
+  /// another device. Offline, none — the snapshot stands.
+  static func freshItems(for metas: [DownloadMeta], context: AppContext = .shared) async -> [Int: MediaItem] {
+    var items: [Int: MediaItem] = [:]
+    var seen = Set<Int>()
+    // One after another: a handful of titles, each answered from the shared cache once
+    // the title page or Home has asked.
+    for id in metas.map(\.id) where seen.insert(id).inserted && seen.count <= 24 {
+      guard !Task.isCancelled else { break }
+      if let item = try? await context.contentService.fetchDetails(for: String(id), excludeLinks: true).item {
+        items[id] = item
+      }
+    }
+    return items
   }
 }
 
