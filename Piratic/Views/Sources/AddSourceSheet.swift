@@ -357,7 +357,8 @@ extension ConnectedSource {
     }
     if let server = LampacAccount.shared.server {
       rows.append(ConnectedSource(id: "lampac", provider: .lampac, title: SourceProvider.lampac.name,
-                                  detail: server.baseURL.host()))
+                                  detail: LampacAccount.shared.usesBuiltIn ? "Source_Lampac_BuiltIn".localized
+                                                                           : server.baseURL.host()))
     }
     for source in TVSourceStore.shared.sources {
       let provider: SourceProvider = switch source.kind {
@@ -448,7 +449,7 @@ struct SourceAccountsSection: View {
 #if os(macOS)
     .sheet(isPresented: $editsLampac) {
       SourceFormSheet(title: SourceProvider.lampac.name) {
-        LampacConnectForm(server: LampacAccount.shared.server, done: { editsLampac = false })
+        LampacConnectForm(server: LampacAccount.shared.ownServer, done: { editsLampac = false })
       }
     }
 #endif
@@ -607,7 +608,7 @@ struct SourceSignInSheet: View {
   var body: some View {
     SourceFormSheet(title: provider.name) {
       switch provider {
-      case .lampac: LampacConnectForm(server: LampacAccount.shared.server, done: { dismiss() })
+      case .lampac: LampacConnectForm(server: LampacAccount.shared.ownServer, done: { dismiss() })
       default: Soap4meSignInForm(done: { dismiss() })
       }
     }

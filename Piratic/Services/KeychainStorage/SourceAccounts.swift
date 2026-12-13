@@ -406,6 +406,8 @@ final class FilmixAccount: AccountSigningIn {
 
 private extension Key where Value == LampacServer {
   static var lampacServer: Key<LampacServer> { .init(rawValue: "server") }
+  /// «Наш» server, handed out by the worker to the TestFlight build (`refreshBuiltIn`).
+  static var lampacBuiltInServer: Key<LampacServer> { .init(rawValue: "builtInServer") }
 }
 
 /// The viewer's own Lampac server (lampac-nextgen/lampac): its address and the key its
@@ -431,12 +433,62 @@ final class LampacAccount {
     }
   }
 
-  private(set) var server: LampacServer? = LampacAccount.storage.object(for: .lampacServer)
+  /// The server the viewer connected themselves; it wins over the built-in one.
+  private(set) var ownServer: LampacServer? = LampacAccount.storage.object(for: .lampacServer)
+  /// «Наш» Lampac (Sasha 2026-12-13): every copy of the TestFlight build gets the owner's server
+  /// from the worker (`GET /v1/lampac/server` with the build's app key), no typing. Off once the
+  /// viewer disconnects it in Settings.
+  private(set) var builtInServer: LampacServer? = LampacAccount.builtInIfOn
+  var server: LampacServer? { ownServer ?? builtInServer }
   var isSignedIn: Bool { server != nil }
+  /// Whether the server in use is the built-in one.
+  var usesBuiltIn: Bool { ownServer == nil && builtInServer != nil }
 
   nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.lampac",
                                                                syncsAcrossDevices: false)
-  nonisolated static var storedServer: LampacServer? { storage.object(for: .lampacServer) }
+  nonisolated static var storedServer: LampacServer? { storage.object(for: .lampacServer) ?? builtInIfOn }
+  nonisolated private static let builtInOffKey = "lampacBuiltInOff"
+  nonisolated private static var builtInIfOn: LampacServer? {
+    UserDefaults.standard.bool(forKey: builtInOffKey) ? nil : storage.object(for: .lampacBuiltInServer)
+  }
+
+  /// Asks the worker for the built-in server (at launch); kept in the Keychain so it works
+  /// offline and when the worker is slow. A build without the app key asks nothing; a 404
+  /// (the key retired, the server gone) drops it.
+  func refreshBuiltIn() async {
+    guard let key = (Bundle.main.object(forInfoDictionaryKey: "PiraticAppKey") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+          !key.isEmpty, !key.hasPrefix("$("),
+          let base = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)) else { return }
+    var request = URLRequest(url: base.appending(path: "v1/lampac/server"))
+    request.timeoutInterval = 15
+    request.setValue(key, forHTTPHeaderField: "X-Piratic-App-Key")
+    guard let (data, response) = try? await URLSession.shared.data(for: request),
+          let status = (response as? HTTPURLResponse)?.statusCode else { return }
+    struct Answer: Decodable { let address: String; let uid: String }
+    let server: LampacServer?
+    if status == 200, let answer = try? JSONDecoder().decode(Answer.self, from: data),
+       let url = Self.serverURL(from: answer.address) {
+      server = LampacServer(baseURL: url, uid: answer.uid)
+    } else if status == 404 {
+      server = nil
+    } else {
+      return
+    }
+    guard server != Self.storage.object(for: .lampacBuiltInServer) else { return }
+    if usesBuiltIn { LampacPlaybackHistory.shared.clear() }
+    Self.storage.setObject(server, for: .lampacBuiltInServer)
+    builtInServer = Self.builtInIfOn
+  }
+
+  /// Turns the built-in server back on after a disconnect.
+  func useBuiltIn() {
+    UserDefaults.standard.set(false, forKey: Self.builtInOffKey)
+    builtInServer = Self.builtInIfOn
+  }
+
+  /// Whether this build has a built-in server to offer (Settings «Подключить наш»).
+  var hasBuiltIn: Bool { Self.storage.object(for: .lampacBuiltInServer) != nil }
 
   /// «89.110.70.54:9118», «lampac.example.com», a full URL: http when no scheme is typed
   /// (Lampac listens on plain http unless put behind a proxy).
@@ -476,12 +528,19 @@ final class LampacAccount {
     try Task.checkCancellation()
     LampacPlaybackHistory.shared.clear()
     Self.storage.setObject(server, for: .lampacServer)
-    self.server = server
+    ownServer = server
   }
 
+  /// Disconnects the server in use: the viewer's own (the built-in one, if any, takes over),
+  /// else the built-in one, which stays off until `useBuiltIn`.
   func signOut() {
     LampacPlaybackHistory.shared.clear()
-    Self.storage.setObject(nil as LampacServer?, for: .lampacServer)
-    server = nil
+    if ownServer != nil {
+      Self.storage.setObject(nil as LampacServer?, for: .lampacServer)
+      ownServer = nil
+    } else {
+      UserDefaults.standard.set(true, forKey: Self.builtInOffKey)
+      builtInServer = nil
+    }
   }
 }

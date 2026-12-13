@@ -33607,6 +33607,74 @@
         }
       }
     },
+    "Source_Lampac_BuiltIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Our server"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наш сервер"
+          }
+        }
+      }
+    },
+    "Source_Lampac_BuiltIn_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lampac from Piratic, connected by itself. Add your own server to use it instead."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lampac от Piratic, подключён сам. Можно указать свой сервер, тогда будет работать он."
+          }
+        }
+      }
+    },
+    "Source_Lampac_Other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Another Server…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Указать другой сервер…"
+          }
+        }
+      }
+    },
+    "Source_Lampac_UseBuiltIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Our Server"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить наш сервер"
+          }
+        }
+      }
+    },
     "Source_Lampac_Connect" : {
       "extractionState" : "manual",
       "localizations" : {

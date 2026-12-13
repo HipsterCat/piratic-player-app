@@ -108,6 +108,8 @@ struct PiraticApp: App {
       // the device for Settings › Advanced › Diagnostics. Launch counts to Home's content.
       DiagnosticReports.start()
       DiagnosticReports.beginLaunchToContent()
+      // «Наш» Lampac for this build, from the worker (friends watch without typing it in).
+      Task(priority: .utility) { await LampacAccount.shared.refreshBuiltIn() }
       Artwork.startRememberingDisplayScale()
       // Cards draw a spinner where Play sits while their press loads a stream.
       MediaCardLaunchSpinner.install()
