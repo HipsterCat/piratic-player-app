@@ -10,6 +10,7 @@ import XCTest
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
+import PiraticUI
 @testable import Piratic
 
 final class PersonFilmographyTests: XCTestCase {
@@ -372,12 +373,11 @@ final class UnifiedSearchTests: XCTestCase {
   }
 
   func testLinkedTitleNotInKinopubHitsGetsKinopubID() {
-    let links = ["movie/1": CatalogTitle(query: "tmdb:movie/1", title: .init(ru: "Бункер", original: "Bunker"),
-                                         kinopubIDs: [777])]
+    let links = ["movie/1": CatalogTitle(query: "tmdb:movie/1", kinopubIDs: [777])]
     let cards = UnifiedSearch.merge(hits: [hit(1, "Bunker", year: 2026)], links: links,
                                     checkedKeys: ["movie/1"], kinopub: [])
     XCTAssertEqual(cards.map(\.id), [777])
-    XCTAssertEqual(cards.first?.title, "Бункер")
+    XCTAssertEqual(cards.first?.title, "Bunker")
   }
 
   func testNameAndYearMatchWhenTheWorkerHasNoLink() {
