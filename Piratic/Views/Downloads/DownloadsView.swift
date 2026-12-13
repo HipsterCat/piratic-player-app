@@ -268,6 +268,10 @@ struct DownloadsView: View {
                          watch: DownloadWatched.state(of: entry.meta, watched: watched),
                          isLit: hoveredRow == entry.id, play: play)
           .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset, measured: $cellInset))
+#if os(iOS) || os(visionOS)
+          // No line over the first row: above it are only the (often empty) note and tips.
+          .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
+#endif
           .modifier(DownloadRowHoverChrome(id: entry.id,
                                            previousID: index > 0 ? sorted[index - 1].id : nil,
                                            nextID: index + 1 < sorted.count ? sorted[index + 1].id : nil,

@@ -115,30 +115,25 @@ struct DownloadsTipsBar: View {
   /// The page margin the grid or list below uses.
   var horizontalInset: CGFloat
   @State private var confirmsCleanup = false
-  @State private var showsAutomatic = false
-  @State private var showsCleanup = false
-  private let automatic = AutomaticDownloadsTip()
+  /// Whether either tip is drawn now: measured, since TipKit only decides once a
+  /// `TipView` is on screen (gating on `shouldDisplayUpdates` showed none, 2026-12-13).
+  @State private var hasTips = false
   private let cleanup = RemoveWatchedDownloadsTip()
 
   var body: some View {
-    Group {
-      if showsAutomatic || showsCleanup {
-        VStack(spacing: 12) {
-          AutomaticDownloadsInlineTip()
-          TipView(cleanup) { action in
-            guard action.id == "enable" else { return }
-            confirmsCleanup = true
-          }
-        }
-        .tint(Self.actionTint)
-        .padding(.horizontal, horizontalInset)
-        // The grid's top margin above, a row's gap under it.
-        .padding(.top, Metrics.focusPadding)
-        .padding(.bottom)
+    VStack(spacing: 12) {
+      AutomaticDownloadsInlineTip()
+      TipView(cleanup) { action in
+        guard action.id == "enable" else { return }
+        confirmsCleanup = true
       }
     }
-    .task { for await shows in automatic.shouldDisplayUpdates { showsAutomatic = shows } }
-    .task { for await shows in cleanup.shouldDisplayUpdates { showsCleanup = shows } }
+    .tint(Self.actionTint)
+    .onGeometryChange(for: Bool.self) { $0.size.height > 1 } action: { hasTips = $0 }
+    .padding(.horizontal, horizontalInset)
+    // The grid's top margin above, a row's gap under it; nothing while no tip shows.
+    .padding(.top, hasTips ? Metrics.focusPadding : 0)
+    .padding(.bottom, hasTips ? nil : 0)
     .downloadsCleanupConfirmation(isPresented: $confirmsCleanup) {
       cleanup.invalidate(reason: .actionPerformed)
     }
