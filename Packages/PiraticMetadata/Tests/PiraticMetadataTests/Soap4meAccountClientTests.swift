@@ -46,7 +46,7 @@ final class Soap4meAccountClientTests: XCTestCase {
       if path.hasSuffix("/episodes/42") {
         body = list
       } else if path.hasSuffix("/play/episode/557") {
-        body = #"{"ok": 1, "stream": "https://storage.example/v.mp4", "start_from": "61"}"#
+        body = #"{"ok": 1, "stream": "https://storage.example/v.mp4", "start_from": "61", "subs": {"available": 1, "ru": "https://s.example/ru.srt", "en": "https://s.example/en.srt"}}"#
       } else {
         body = "{}"
       }
@@ -59,6 +59,7 @@ final class Soap4meAccountClientTests: XCTestCase {
     XCTAssertEqual(playback.streamURL.absoluteString, "https://storage.example/v.mp4")
     XCTAssertEqual(playback.startFrom, 61)
     XCTAssertEqual(playback.title, "Отцовство")
+    XCTAssertEqual(playback.subtitles.map(\.language), ["en", "ru"])
     let requests = await recorder.requests
     XCTAssertEqual(requests.count, 2)
     let play = requests[1]

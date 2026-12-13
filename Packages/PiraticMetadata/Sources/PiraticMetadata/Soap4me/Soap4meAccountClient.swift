@@ -65,7 +65,8 @@ public struct Soap4meAccountClient: Sendable {
       throw Failure.refused(Self.message(answer))
     }
     return Soap4mePlayback(sid: sid, season: season, episode: episode, eid: chosen.file.eid, streamURL: stream,
-                           files: files, startFrom: Self.int(answer["start_from"]) ?? 0, title: row.title)
+                           files: files, startFrom: Self.int(answer["start_from"]) ?? 0, title: row.title,
+                           subtitles: Self.subtitles(answer["subs"]))
   }
 
   /// Where the account stopped in `eid` and, with `watched`, the episode marked seen.
@@ -86,7 +87,8 @@ public struct Soap4meAccountClient: Sendable {
     }
     let title = (answer["title_ru"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? answer["title"] as? String
     return Soap4meMoviePlayback(id: id, streamURL: stream,
-                                startFrom: Double(Self.int(answer["start_from"]) ?? 0), title: title)
+                                startFrom: Double(Self.int(answer["start_from"]) ?? 0), title: title,
+                                subtitles: Self.subtitles(answer["subs"]))
   }
 
   public func saveMovieProgress(id: Int, time: TimeInterval, watched: Bool) async throws {
@@ -129,6 +131,27 @@ public struct Soap4meAccountClient: Sendable {
   }
 
   static let qualityNames = [1: "SD", 2: "HD", 3: "Full HD", 4: "4K"]
+
+  /// soap4.me's `subs` as the worker reads them (`subtitleFiles`): `{lang: url, available}`, or
+  /// a list of links or `{lang|language, url|file|src}`. http(s) links only.
+  static func subtitles(_ subs: Any?) -> [Soap4meSubtitle] {
+    func link(_ value: Any?) -> URL? {
+      guard let text = value as? String, text.hasPrefix("http://") || text.hasPrefix("https://") else { return nil }
+      return URL(string: text)
+    }
+    if let list = subs as? [Any] {
+      return list.compactMap { item in
+        if let url = link(item) { return Soap4meSubtitle(language: nil, url: url) }
+        guard let object = item as? [String: Any],
+              let url = link(object["url"]) ?? link(object["file"]) ?? link(object["src"]) else { return nil }
+        return Soap4meSubtitle(language: (object["lang"] ?? object["language"]) as? String, url: url)
+      }
+    }
+    guard let object = subs as? [String: Any] else { return [] }
+    return object.compactMap { key, value in
+      key == "available" ? nil : link(value).map { Soap4meSubtitle(language: key, url: $0) }
+    }.sorted { ($0.language ?? "") < ($1.language ?? "") }
+  }
 
   /// md5(token + eid + sid + file hash), lowercase hex: what `play/episode/{eid}/` checks.
   static func streamHash(token: String, eid: Int, sid: Int, fileHash: String) -> String {
