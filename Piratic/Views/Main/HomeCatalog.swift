@@ -1987,9 +1987,9 @@ class HomeCatalog: ObservableObject {
   private static let detailLimit = ContinueWatchingOrder.maxItems + spareCards
 
   /// Payloads already fetched this session, with the version they answered
-  /// (`fetchContinueWatchingCards`). A refresh reuses one until its title moves. Not on
-  /// disk: tvOS purges `Caches/`, and a cold launch asking once is the price.
-  private static var detailCache: [Int: (version: String, item: MediaItem)] = [:]
+  /// (`fetchContinueWatchingCards`). A refresh reuses one until its title moves, and so
+  /// does the next launch (`ContinueWatchingDetailCache`, on disk; tvOS may purge it).
+  private static var detailCache: ContinueWatchingDetailCache { .shared }
 
   /// Payload requests in flight at once (`titleDetails`).
   private static let detailConcurrency = 4
@@ -1999,7 +1999,7 @@ class HomeCatalog: ObservableObject {
   /// so the refetch after it painted the old card back — «Отметить просмотренным» on
   /// «Пираты XXI века» in «Продолжить» left it there (Sasha, 2026-11-30).
   static func forgetTitleDetails(_ itemID: Int) {
-    detailCache[itemID] = nil
+    detailCache.forget(itemID)
   }
 
   /// The series behind the cards, because **only the title itself knows where its
@@ -2029,8 +2029,9 @@ class HomeCatalog: ObservableObject {
     var priorityIDs: [Int] = []
     var secondaryIDs: [Int] = []
     for item in items {
-      if let hit = Self.detailCache[item.id], hit.version == versions[item.id] {
-        byID[item.id] = hit.item
+      if let version = versions[item.id], var hit = Self.detailCache.item(id: item.id, version: version) {
+        hit.stampSeasons()
+        byID[item.id] = hit
         continue
       }
       if !serverListed.contains(item.id) || item.isEpisodicType || item.isMultiVersion || item.isConcert {
@@ -2057,7 +2058,7 @@ class HomeCatalog: ObservableObject {
         }
         guard let item else { continue }
         byID[id] = item
-        if let version = versions[id] { Self.detailCache[id] = (version, item) }
+        if let version = versions[id] { Self.detailCache.store(item, id: id, version: version) }
       }
       return byID
     }

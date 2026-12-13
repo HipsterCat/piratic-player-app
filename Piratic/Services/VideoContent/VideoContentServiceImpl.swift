@@ -165,6 +165,22 @@ enum SharedContentRefresh {
 final class SharedContentRequests {
   static var shared: SharedContentRequests { WatchingListCache.shared.contentRequests }
   nonisolated static let lifetime: TimeInterval = 15
+  /// Catalogue reads — shelves, a genre's or a person's titles, Similar, collections,
+  /// search: nothing the viewer does moves them, and a title page opened again a minute
+  /// later asked for all five of its lists again; back and forth on a genre page, five
+  /// times in ten seconds (Pulse log, 2026-12-13). Titles' own payloads and the personal
+  /// lists keep `lifetime`: they carry watch state.
+  nonisolated static let catalogueLifetime: TimeInterval = 10 * 60
+
+  nonisolated static func lifetime(for url: URL) -> TimeInterval {
+    let parts = url.pathComponents
+    let personal: Set<String> = ["bookmarks", "watching", "history", "user", "device"]
+    if parts.contains(where: personal.contains) { return lifetime }
+    // `/v1/items/{id}`: the title's payload (watch marks inside).
+    if let last = parts.last, Int(last) != nil, parts.dropLast().last == "items",
+       !parts.contains("collections") { return lifetime }
+    return catalogueLifetime
+  }
 
   private struct Key: Hashable {
     let client: ObjectIdentifier
@@ -209,7 +225,7 @@ final class SharedContentRequests {
     let result = await request.task.result
     guard session == started else { throw CancellationError() }
     if existing == nil, case .success = result {
-      let deadline = ContinuousClock.now + .seconds(Self.lifetime)
+      let deadline = ContinuousClock.now + .seconds(Self.lifetime(for: url))
       request.expires = deadline
       Task { [weak self, weak request] in
         try? await Task.sleep(until: deadline, clock: .continuous)

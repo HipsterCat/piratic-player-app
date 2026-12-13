@@ -299,6 +299,8 @@ struct AppContext: AppContextProtocol {
 #endif
     let localProgressStore = isFixtureRun ? LocalWatchProgressStore(container: WatchLibrary.makeInMemoryContainer()) : LocalWatchProgressStore()
 #endif
+    // Stand-in titles' payloads stay in memory too.
+    if isFixtureRun { ContinueWatchingDetailCache.keepToMemoryForFixture() }
     let libraryState = MediaLibraryStore(
       downloadManager: downloadManager,
       hlsDownloadManager: hlsDownloadManager,

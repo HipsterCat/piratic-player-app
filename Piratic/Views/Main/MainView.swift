@@ -42,6 +42,32 @@ struct MainStack: View {
   }
 }
 
+/// How long the app was away before coming back to the front. A glance at another app
+/// (Cmd-Tab and back, Control Center) asked kino.pub for the three watching lists and the
+/// bookmarks again whenever the row was past its minute — on the Mac that was every
+/// couple of minutes of work in other apps (Pulse log, 2026-12-13). Finishing an episode on
+/// another device takes longer than `recheckAfter`, so the row still catches it.
+@MainActor
+enum AppAbsence {
+  static let recheckAfter: TimeInterval = 90
+  private static var leftAt: Date?
+
+  static func left(at date: Date = Date()) {
+    if leftAt == nil { leftAt = date }
+  }
+
+  /// True on first activation and after `recheckAfter` away; clears the mark either way.
+  /// Several windows each ask once per return: the first answer is kept for a moment.
+  static func returnedAfterLongAbsence(now: Date = Date()) -> Bool {
+    if let answer = lastAnswer, now.timeIntervalSince(answer.at) < 2 { return answer.value }
+    let value = leftAt.map { now.timeIntervalSince($0) >= recheckAfter } ?? true
+    leftAt = nil
+    lastAnswer = (now, value)
+    return value
+  }
+  private static var lastAnswer: (at: Date, value: Bool)?
+}
+
 struct MainView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
@@ -204,6 +230,7 @@ struct MainView: View {
         flushWatchMarks()
       }
       .onChange(of: scenePhase) { _, phase in
+        if phase == .background { AppAbsence.left() }
         guard phase == .active else { return }
         returnedToForeground()
       }
@@ -213,8 +240,11 @@ struct MainView: View {
       // 2026-12-09). The app coming forward is the Mac's foreground.
       // Only the row's refresh: Cmd-Tab is frequent, and nothing local changed meanwhile,
       // so no repaint of every mounted page.
+      .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+        AppAbsence.left()
+      }
       .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-        guard catalog.includesContinueWatching else { return }
+        guard catalog.includesContinueWatching, AppAbsence.returnedAfterLongAbsence() else { return }
         Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
       }
 #endif
@@ -246,7 +276,9 @@ struct MainView: View {
   /// minute (another device may have finished or started something), pending marks out.
   private func returnedToForeground() {
     catalog.repaintFromLocalProgress()
-    Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
+    if AppAbsence.returnedAfterLongAbsence() {
+      Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
+    }
     flushWatchMarks()
   }
 

@@ -26,10 +26,19 @@ The long form of [AGENTS.md › Data and continuity](../../AGENTS.md#data-and-co
   (`/v1/watching/movies` + serials×2) share `WatchingListCache` (memory, ~3 min, coalesced;
   cleared on mark/toggle/follow/hide and when playback ends — not on progress ticks).
   Its `contentRequests` shares decoded title, catalogue, collection, search, similar, bookmark and history
-  reads for 15 seconds in memory, keyed by client, complete URL and response type. Local
+  reads in memory, keyed by client, complete URL and response type: titles' payloads and the
+  personal lists (bookmarks, watching, history, user, device) for 15 seconds, catalogue reads
+  (shelves, genre/person lists, Similar, collections, search) for 10 minutes
+  (`SharedContentRequests.lifetime(for:)`). Local
   filters run on each caller's copy. Writes drop affected responses without fetching rows.
   Account changes reject pending reads. Automatic watching checks reuse a list fetched in
-  the last 15 seconds. Manual refresh bypasses completed responses.
+  the last 15 seconds. Manual refresh bypasses completed responses. Continue Watching's
+  title payloads (`ContinueWatchingDetailCache`, the old in-memory `HomeCatalog.detailCache`)
+  are kept on disk by title version (list counts + this device's last play) for at most
+  6 hours, so a relaunch does not re-ask kino.pub for every card. A return to the app
+  re-checks the watching lists only after 90 s away (`AppAbsence`): a Cmd-Tab glance does not.
+  Measured from the Mac app's Pulse log (2026-11-30…12-13, 3 669 kino.pub requests): half
+  were the launch burst, of which ~14 per launch were these payloads.
   **All remote images go through `Artwork`** — one decoded memory
   cache keyed by target size, one disk entry per URL, coalescing and prefetch, on every platform.
   Use `CachedRemoteImage`, or `ArtworkImage` when the states need different geometry. `AsyncImage`

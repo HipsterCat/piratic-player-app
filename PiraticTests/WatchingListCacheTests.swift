@@ -546,3 +546,80 @@ final class TitleDetailRequestTests: XCTestCase {
     XCTAssertEqual(paths, ["42", "42", "42"])
   }
 }
+
+/// Fewer kino.pub requests without staler screens (2026-12-13): which reads are kept for
+/// ten minutes, the Continue Watching payloads kept across launches, and the glance at
+/// another app that no longer re-asks the watching lists.
+@MainActor
+final class KinopubRequestBudgetTests: XCTestCase {
+
+  func testCatalogueReadsLastLongerThanPersonalOnes() throws {
+    func lifetime(_ string: String) -> TimeInterval {
+      SharedContentRequests.lifetime(for: URL(string: string)!)
+    }
+    let short = SharedContentRequests.lifetime
+    let long = SharedContentRequests.catalogueLifetime
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/items/129352?nolinks=1"), short)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/api/v1/items/129352"), short)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/bookmarks/2915659"), short)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/history?perpage=50"), short)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/watching/serials?subscribed=1"), short)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/items/similar?id=129352"), long)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/items?director=X&perpage=16&sort=-year"), long)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/items?genre=30&perpage=50&sort=-created"), long)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/api2/v1.1/items/collections/129352"), long)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/collections/view?id=919"), long)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/items/search?q=drop&perpage=20"), long)
+  }
+
+  func testDetailCacheKeepsAPayloadAcrossLaunchesWhileItsVersionHolds() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let now = Date()
+    let first = ContinueWatchingDetailCache(directory: dir, usesDisk: true)
+    first.store(item(id: 7), id: 7, version: "1/10/9/-", now: now)
+    // The write waits a moment for the rest of the batch.
+    let file = dir.appendingPathComponent("continue-watching-details-v1.json")
+    let deadline = Date().addingTimeInterval(5)
+    while !FileManager.default.fileExists(atPath: file.path), Date() < deadline {
+      RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+    }
+    let relaunched = ContinueWatchingDetailCache(directory: dir, usesDisk: true)
+    XCTAssertEqual(relaunched.item(id: 7, version: "1/10/9/-", now: now)?.id, 7)
+    XCTAssertNil(relaunched.item(id: 7, version: "2/10/8/-", now: now), "the title moved")
+    XCTAssertNil(relaunched.item(id: 7, version: "1/10/9/-",
+                                 now: now.addingTimeInterval(ContinueWatchingDetailCache.maxAge + 1)))
+    relaunched.forget(7)
+    XCTAssertNil(relaunched.item(id: 7, version: "1/10/9/-", now: now))
+  }
+
+  func testDetailCacheInMemoryForTests() {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let cache = ContinueWatchingDetailCache(directory: dir, usesDisk: false)
+    cache.store(item(id: 3), id: 3, version: "v")
+    XCTAssertEqual(cache.item(id: 3, version: "v")?.id, 3)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+  }
+
+  func testGlanceAtAnotherAppDoesNotRecheck() {
+    let start = Date()
+    _ = AppAbsence.returnedAfterLongAbsence(now: start.addingTimeInterval(-100))
+    AppAbsence.left(at: start)
+    XCTAssertFalse(AppAbsence.returnedAfterLongAbsence(now: start.addingTimeInterval(20)))
+    AppAbsence.left(at: start.addingTimeInterval(30))
+    XCTAssertTrue(AppAbsence.returnedAfterLongAbsence(now: start.addingTimeInterval(30 + AppAbsence.recheckAfter + 1)))
+    // No mark (first activation, or the iPhone's Control Center): as before.
+    XCTAssertTrue(AppAbsence.returnedAfterLongAbsence(now: start.addingTimeInterval(400)))
+  }
+
+  private func item(id: Int) -> MediaItem {
+    MediaItem(id: id, type: "serial", subtype: "", title: "T", year: 2026, cast: "", director: "",
+              genres: [], countries: [], voice: nil, duration: KinoPubBackend.Duration(average: 0, total: 0),
+              langs: 0, quality: 0, plot: "", imdb: nil, imdbRating: nil, imdbVotes: nil,
+              kinopoisk: nil, kinopoiskRating: nil, kinopoiskVotes: nil, rating: 0, ratingVotes: 0,
+              ratingPercentage: 0, views: 0, comments: 0,
+              posters: Posters(small: "", medium: "", big: "", wide: ""), trailer: nil,
+              finished: false, advert: false, poorQuality: false, createdAt: 0, updatedAt: 0,
+              inWatchlist: false, subscribed: false, ac3: nil, bookmarks: nil, seasons: nil, videos: nil)
+  }
+}
