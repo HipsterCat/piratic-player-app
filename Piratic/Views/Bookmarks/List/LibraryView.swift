@@ -158,18 +158,23 @@ struct LibraryView: View {
         Image(systemName: systemImage)
           .font(.title2)
           .frame(width: placeIconColumn)
-        HStack {
-          Text(title)
-            .frame(maxWidth: .infinity, alignment: .leading)
-          value()
-            .foregroundStyle(.secondary)
-          Image(systemName: "chevron.forward")
-            .font(.body.weight(.semibold))
-            .imageScale(.small)
-            .foregroundStyle(.tertiary)
+        // The separator is the last child of a VStack, so it is a horizontal line. In an
+        // `.overlay` of the HStack it took the HStack's axis and stood upright in the
+        // middle of the row (Sasha, 2026-12-13).
+        VStack(spacing: 0) {
+          HStack {
+            Text(title)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            value()
+              .foregroundStyle(.secondary)
+            Image(systemName: "chevron.forward")
+              .font(.body.weight(.semibold))
+              .imageScale(.small)
+              .foregroundStyle(.tertiary)
+          }
+          .frame(maxHeight: .infinity)
+          Divider()
         }
-        .frame(maxHeight: .infinity)
-        .overlay(alignment: .bottom) { Divider() }
       }
       .padding(.horizontal, metrics.inset)
       .frame(maxWidth: .infinity, minHeight: placeRowHeight)
