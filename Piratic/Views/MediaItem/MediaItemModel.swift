@@ -2712,6 +2712,8 @@ class MediaItemModel: ObservableObject {
     let playedToEnd = target == 0 ? season.episodes.filter(\.isWatchedToEnd) : []
     // Marking: places mid-way go to the end after the toggle, or the refetch brings them back.
     let resumePoints = target > 0 ? season.episodes.filter { $0.watchProgress.resumeFraction != nil } : []
+    let previousWatching = Dictionary(resumePoints.map { ($0.id, $0.watching) },
+                                      uniquingKeysWith: { first, _ in first })
     setWatched(previous.mapValues { _ in target })
     for episode in playedToEnd {
       AppContext.shared.localProgressStore.recordUnwatched(
@@ -2746,6 +2748,18 @@ class MediaItemModel: ObservableObject {
         isWatched = mediaItem.playbackAction == .playAgain
       } catch {
         setWatched(previous)
+        if !previousWatching.isEmpty {
+          // The places mid-way, as they were: the mark moved them to the end.
+          let restore: (inout MediaItem) -> Void = { item in
+            for (id, watching) in previousWatching {
+              item.updateEpisode(id: id) { $0.watching = watching }
+            }
+          }
+          var item = mediaItem
+          restore(&item)
+          mediaItem = item
+          AppContext.shared.localProgressStore.updateSnapshot(for: mediaItemId, restore)
+        }
         errorHandler.setError(error)
       }
     }
@@ -3409,6 +3423,7 @@ class MediaItemModel: ObservableObject {
         if var refreshed = try? await itemsService.fetchDetails(for: "\(mediaItemId)").item {
           refreshed.stampSeasons()
           mediaItem = refreshed
+          AppContext.shared.localProgressStore.cacheItem(refreshed)
           isWatched = mediaItem.playbackAction == .playAgain
         }
         errorHandler.setError(error)
