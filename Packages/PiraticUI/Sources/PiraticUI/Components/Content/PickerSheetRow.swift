@@ -56,8 +56,8 @@ public struct PickerSheetRow<Trailing: View>: View {
   /// A row that plays: its still answers the row's hover / focus as a horizontal card's
   /// does — play in the middle, the time chip and progress at the bottom.
   var playback: PickerSheetPlayback? = nil
-  /// A small mark in the picture's corner: whose stream the row plays, in Choose a
-  /// Version's rows of other sources (soap4.me, Filmix, Lampac beside Кинопаб).
+  /// A mark at the row's trailing end, never on the picture (Sasha 2026-12-14): whose
+  /// stream the row plays, in Choose a Version's rows of other sources beside Кинопаб.
   var badge: AnyView? = nil
   @ViewBuilder var trailing: () -> Trailing
 
@@ -93,13 +93,6 @@ public struct PickerSheetRow<Trailing: View>: View {
       .frame(width: thumb.size.width, height: thumb.size.height)
       .overlay { playChrome }
       .clipShape(RoundedRectangle(cornerRadius: thumb.cornerRadius, style: .continuous))
-      .overlay(alignment: .bottomTrailing) {
-        if let badge {
-          badge
-            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-            .padding(5)
-        }
-      }
       .animation(.easeOut(duration: 0.15), value: isHighlighted)
       .accessibilityHidden(true)
 
@@ -129,6 +122,7 @@ public struct PickerSheetRow<Trailing: View>: View {
         }
       }
       Spacer(minLength: 8)
+      if let badge { badge }
       trailing()
     }
     .padding(.vertical, 4)

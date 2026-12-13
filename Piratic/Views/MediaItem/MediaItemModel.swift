@@ -44,14 +44,19 @@ extension LampacBalancer {
 
   @MainActor
   func menuName(_ id: Int, season: Int? = nil, episode: Int? = nil) -> String {
-    let status: String
-    switch LampacPlaybackHistory.shared.result(playbackKey(id, season: season, episode: episode)) {
-    case .unknown: return name
-    case .played: status = String(localized: "Lampac_Played")
-    case .failed: status = String(localized: "Lampac_Failed")
-    case .incompatible: status = String(localized: "Lampac_Incompatible")
-    }
+    guard let status = menuStatus(id, season: season, episode: episode) else { return name }
     return name + " · " + status
+  }
+
+  /// How this source did last time for this film or episode, or nil when it hasn't been tried.
+  @MainActor
+  func menuStatus(_ id: Int, season: Int? = nil, episode: Int? = nil) -> String? {
+    switch LampacPlaybackHistory.shared.result(playbackKey(id, season: season, episode: episode)) {
+    case .unknown: nil
+    case .played: String(localized: "Lampac_Played")
+    case .failed: String(localized: "Lampac_Failed")
+    case .incompatible: String(localized: "Lampac_Incompatible")
+    }
   }
 }
 
