@@ -515,14 +515,28 @@ struct VersionPickerSheet: View {
     settledSourceIDs.contains(source.id) ? source.status : .checking
   }
 
-  /// Rows on screen: found first, then the ones still searching, then the ones without it.
+  /// Rows on screen: found first, best quality first among them (Sasha 2026-12-14: «хочу
+  /// их сортировать по качеству»), then more voices; then the ones still searching, then
+  /// the ones without it. A row moves as soon as its answer shows.
   private var orderedSources: [VersionSource] {
     func rank(_ status: VersionSourceStatus) -> Int {
       switch status { case .ready: 0; case .checking: 1; case .missing: 2 }
     }
+    func quality(_ source: VersionSource) -> Int {
+      guard shownStatus(source) == .ready else { return 0 }
+      switch source.facts?.quality.first { case "4K": return 3; case "HD": return 2; case "SD": return 1; default: return 0 }
+    }
+    func voices(_ source: VersionSource) -> Int {
+      guard shownStatus(source) == .ready, let line = source.facts?.languages.first else { return 0 }
+      return Int(line.filter(\.isNumber)) ?? 0
+    }
     let byID = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     return shownSourceIDs.compactMap { byID[$0] }.enumerated()
-      .sorted { (rank(shownStatus($0.element)), $0.offset) < (rank(shownStatus($1.element)), $1.offset) }
+      .sorted { lhs, rhs in
+        let left = (rank(shownStatus(lhs.element)), -quality(lhs.element), -voices(lhs.element), lhs.offset)
+        let right = (rank(shownStatus(rhs.element)), -quality(rhs.element), -voices(rhs.element), rhs.offset)
+        return left < right
+      }
       .map(\.element)
   }
 
