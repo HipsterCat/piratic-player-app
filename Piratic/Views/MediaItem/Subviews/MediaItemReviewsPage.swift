@@ -925,49 +925,78 @@ private struct RatingBarsChart: View {
   private static let plotHeight: CGFloat = 72
   private static let stubHeight: CGFloat = 6
 
-  var body: some View {
+  /// One bar, worked out before the chart so its marks stay simple to type-check.
+  private struct Bar: Identifiable {
+    let id: Int
+    let start: Double
+    let end: Double
+    let track: Double
+    let value: Double
+    let isPeak: Bool
+    let label: String
+    let share: String
+  }
+
+  private var bars: [Bar] {
     let peak = max(buckets.max() ?? 0, .leastNonzeroMagnitude)
     let total = max(buckets.reduce(0, +), 1)
     let half = Self.barShare / 2
-    Chart {
-      ForEach(Array(buckets.enumerated()), id: \.offset) { index, value in
-        let slot = Double(index + 1)
-        BarMark(xStart: .value("Score", slot - half), xEnd: .value("Score", slot + half),
-                yStart: .value("Share", 0), yEnd: .value("Share", peak))
-          .foregroundStyle(Color.primary.opacity(0.08))
-          .cornerRadius(8, style: .continuous)
-          .accessibilityHidden(true)
-        if value > 0 {
-          BarMark(xStart: .value("Score", slot - half), xEnd: .value("Score", slot + half),
-                  yStart: .value("Share", 0),
-                  yEnd: .value("Share", max(value, peak * Self.stubHeight / Self.plotHeight)))
-            .foregroundStyle(tint.opacity(value == peak ? 0.9 : 0.55))
-            .cornerRadius(8, style: .continuous)
-            .accessibilityLabel(Text(verbatim: "\((index + 1) * labelStep)"))
-            .accessibilityValue(Text(verbatim: "\(Int((value / total * 100).rounded()))%"))
-        }
-      }
+    let stub = peak * Double(Self.stubHeight / Self.plotHeight)
+    return buckets.enumerated().map { index, value in
+      let slot = Double(index + 1)
+      let percent = Int((value / total * 100).rounded())
+      return Bar(id: index, start: slot - half, end: slot + half, track: peak,
+                 value: value > 0 ? max(value, stub) : 0, isPeak: value == peak,
+                 label: "\((index + 1) * labelStep)", share: "\(percent)%")
+    }
+  }
+
+  var body: some View {
+    let peak = max(buckets.max() ?? 0, .leastNonzeroMagnitude)
+    Chart(bars) { bar in
+      trackMark(bar)
+      valueMark(bar)
     }
     .chartXScale(domain: 0.5...(Double(buckets.count) + 0.5))
     .chartYScale(domain: 0...peak)
     .chartYAxis(.hidden)
     .chartXAxis {
       AxisMarks(values: Array(1...buckets.count)) { value in
-        // The ends keep their labels first; the rest fill in where they fit.
-        let isEnd = value.index == 0 || value.index == value.count - 1
-        AxisValueLabel(collisionResolution: .greedy(priority: isEnd ? 1 : 0, minimumSpacing: 4)) {
-          if let slot = value.as(Int.self) {
-            Text(verbatim: "\(slot * labelStep)")
-              .font(TypeScale.detailBody)
-              .foregroundStyle(.secondary)
-          }
-        }
+        scoreLabel(value)
       }
     }
     .chartPlotStyle { $0.frame(height: Self.plotHeight) }
     // Five bars as wide as they were (56 pt each, 10 pt apart), not stretched across an iPad.
     .frame(maxWidth: CGFloat(buckets.count) * 66)
     .frame(maxWidth: .infinity)
+  }
+
+  /// The ends keep their labels first; the rest fill in where they fit.
+  private func scoreLabel(_ value: AxisValue) -> some AxisMark {
+    let isEnd = value.index == 0 || value.index == value.count - 1
+    let slot = value.as(Int.self) ?? 0
+    return AxisValueLabel(collisionResolution: .greedy(priority: isEnd ? 1 : 0, minimumSpacing: 4)) {
+      Text(verbatim: "\(slot * labelStep)")
+        .font(TypeScale.detailBody)
+        .foregroundStyle(.secondary)
+    }
+  }
+
+  private func trackMark(_ bar: Bar) -> some ChartContent {
+    BarMark(xStart: .value("Score", bar.start), xEnd: .value("Score", bar.end),
+            yStart: .value("Share", 0.0), yEnd: .value("Share", bar.track))
+      .foregroundStyle(Color.primary.opacity(0.08))
+      .cornerRadius(8, style: .continuous)
+      .accessibilityHidden(true)
+  }
+
+  private func valueMark(_ bar: Bar) -> some ChartContent {
+    BarMark(xStart: .value("Score", bar.start), xEnd: .value("Score", bar.end),
+            yStart: .value("Share", 0.0), yEnd: .value("Share", bar.value))
+      .foregroundStyle(tint.opacity(bar.isPeak ? 0.9 : 0.55))
+      .cornerRadius(8, style: .continuous)
+      .accessibilityLabel(Text(verbatim: bar.label))
+      .accessibilityValue(Text(verbatim: bar.share))
   }
 }
 
