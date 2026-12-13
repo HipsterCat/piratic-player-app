@@ -215,15 +215,15 @@ struct DownloadsView: View {
                                                   systemImage: "trash", role: .destructive, handler: {
       remove(group.entries)
     })))
-    // The image actions every other card has: Change Images, and in DEBUG the picture URLs.
+    // The image actions every other card has: Change Images and the picture URLs.
     if cardMenu.canChangeImages {
       entries.append(.divider(id: "images-divider"))
       entries.append(.action(MediaCardContextAction(id: "change-images", title: String(localized: "Change Images"),
                                                     systemImage: "photo.on.rectangle",
                                                     handler: { cardMenu.changeImages(card) })))
     }
-#if DEBUG
-    let rows = MediaCardContextMenus.artworkURLRows(for: card, surface: .shelf)
+    let rows = MediaCardContextMenus.imageURLRowsEnabled
+      ? MediaCardContextMenus.artworkURLRows(for: card, surface: .shelf) : []
     if !rows.isEmpty {
       entries.append(.divider(id: "image-urls-divider"))
       for (index, row) in rows.enumerated() {
@@ -231,7 +231,6 @@ struct DownloadsView: View {
                                                            open: { openURL($0) }))
       }
     }
-#endif
     return entries
   }
 
