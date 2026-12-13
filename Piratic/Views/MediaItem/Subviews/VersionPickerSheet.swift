@@ -237,12 +237,10 @@ struct VersionPickerSheet: View {
   /// found, kino.pub's editions under Кинопаб. The earlier rows of stills stay behind
   /// `defaults write com.soda.kinopub versionPickerSourceList -bool NO`.
   @AppStorage("versionPickerSourceList") private var sourceListLayout = true
-  /// Rows shown so far, in the order they flew in; and the ones whose answer is shown.
-  @State private var shownSourceIDs: [String] = []
-  @State private var settledSourceIDs: Set<String> = []
-  @State private var shownAt: [String: Date] = [:]
-  /// The order when the list was first scrolled.
-  @State private var frozenSourceOrder: [String]?
+  /// The list's live sources, when the page keeps them (`MediaItemHeroView`); else the
+  /// sheet's own copy of `sources`.
+  var feed: VersionPickerFeed? = nil
+  @StateObject private var ownFeed = VersionPickerFeed()
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.mediaNavigation) private var mediaNavigation
@@ -513,158 +511,27 @@ struct VersionPickerSheet: View {
 #if !os(tvOS)
   // MARK: Trial: a list of sources
 
-  /// A row's status as shown: «checking» until it has been on screen a moment, so an answer
-  /// that came at once still reads as found, not as a jump.
-  private func shownStatus(_ source: VersionSource) -> VersionSourceStatus {
-    source.opensOutside || settledSourceIDs.contains(source.id) ? source.status : .checking
-  }
-
-  /// Rows on screen: found first, best quality first among them (Sasha 2026-12-14: «хочу
-  /// их сортировать по качеству»), then more voices; then the ones still searching, then
-  /// the ones without it. A row moves as soon as its answer shows.
-  private var orderedSources: [VersionSource] {
-    func rank(_ source: VersionSource) -> Int {
-      // Services that open elsewhere go after every source that plays here.
-      if source.opensOutside { return 3 }
-      switch shownStatus(source) { case .ready: return 0; case .checking: return 1; case .missing: return 2 }
-    }
-    func quality(_ source: VersionSource) -> Int {
-      guard shownStatus(source) == .ready else { return 0 }
-      switch source.facts?.quality.first { case "4K": return 3; case "HD": return 2; case "SD": return 1; default: return 0 }
-    }
-    func voices(_ source: VersionSource) -> Int {
-      guard shownStatus(source) == .ready, let line = source.facts?.languages.first else { return 0 }
-      return Int(line.filter(\.isNumber)) ?? 0
-    }
-    let byID = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    let sorted = shownSourceIDs.compactMap { byID[$0] }.enumerated()
-      .sorted { lhs, rhs in
-        let left = (rank(lhs.element), -quality(lhs.element), -voices(lhs.element), lhs.offset)
-        let right = (rank(rhs.element), -quality(rhs.element), -voices(rhs.element), rhs.offset)
-        return left < right
-      }
-      .map(\.element)
-    // Once the list is scrolled, rows stay put; later ones go below. (Not on hover: the
-    // sheet opens under the pointer that pressed Play.)
-    guard let frozenSourceOrder else { return sorted }
-    let kept = frozenSourceOrder.compactMap { byID[$0] }.filter { shownSourceIDs.contains($0.id) }
-    return kept + sorted.filter { !frozenSourceOrder.contains($0.id) }
-  }
-
-  /// New sources fly in one at a time, 0.15 s apart, however fast Lampac answered.
-  private func revealSources() async {
-    for source in sources where !shownSourceIDs.contains(source.id) {
-      guard !Task.isCancelled else { return }
-      withAnimation(.spring(duration: 0.5, bounce: 0.2)) {
-        shownSourceIDs.append(source.id)
-      }
-      shownAt[source.id] = Date()
-      try? await Task.sleep(for: .milliseconds(150))
-    }
-  }
-
-  /// A row's answer shows no sooner than 0.8 s after it flew in; then it moves to its place.
-  private func settleSources() async {
-    while !Task.isCancelled {
-      let now = Date()
-      let due = sources.filter { source in
-        source.status != .checking && !settledSourceIDs.contains(source.id)
-          && shownAt[source.id].map { now.timeIntervalSince($0) >= 0.8 } == true
-      }
-      if let next = due.first {
-        withAnimation(.spring(duration: 0.55, bounce: 0.15)) {
-          _ = settledSourceIDs.insert(next.id)
-        }
-        try? await Task.sleep(for: .milliseconds(180))
-        continue
-      }
-      let waiting = sources.contains { $0.status == .checking || !settledSourceIDs.contains($0.id) }
-      guard waiting else { return }
-      try? await Task.sleep(for: .milliseconds(150))
-    }
-  }
-
   private var sourceList: some View {
-    let ordered = orderedSources
+    let listFeed = feed ?? ownFeed
     return ScrollView(.vertical) {
-      VStack(alignment: .leading, spacing: 2) {
-        kinoPubSourceRow
-        ForEach(ordered) { source in
-          let status = shownStatus(source)
-          Button {
-            if let titleID, !source.opensOutside { VersionSourceMemory.record(source.id, for: titleID) }
-            dismiss()
-            source.play()
-          } label: {
-            SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name),
-                                                          size: SourceListRow.markSize)),
-                          name: source.name, extent: source.extent, facts: source.facts,
-                          detail: source.detail, status: status, opensOutside: source.opensOutside)
-          }
-          .buttonStyle(.plain)
-          .disabled(status == .missing)
-          .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)).combined(with: .scale(scale: 0.96)),
-                                  removal: .opacity))
-        }
-        if searching || shownSourceIDs.count < sources.count {
-          HStack(spacing: 12) {
-            ProgressView().controlSize(.small)
-              .frame(width: SourceListRow.markSize)
-            Text("VersionPicker_SearchingSources")
-              .foregroundStyle(.secondary)
-          }
-          .padding(.vertical, 10)
-          .padding(.horizontal, 12)
-          .transition(.opacity)
-        }
-      }
-      .padding(.horizontal, 12)
-      .padding(.bottom, 16)
-      .animation(.easeOut(duration: 0.25), value: searching)
+      VersionSourceList(feed: listFeed, variants: variants, facts: facts, kinoPubTarget: kinoPubTarget,
+                        kinoPubFacts: kinoPubFacts, titleID: titleID, kinoPubDownloaded: kinoPubDownloaded,
+                        close: { dismiss() }, playItem: { play($0) })
     }
     .onScrollPhaseChange { _, phase in
-      if phase == .interacting, frozenSourceOrder == nil { frozenSourceOrder = orderedSources.map(\.id) }
+      if phase == .interacting { listFeed.freeze() }
     }
-    .task(id: sources.map(\.id)) { await revealSources() }
-    .task(id: sources.map { "\($0.id)\($0.status)" }) { await settleSources() }
+    .task(id: VersionSource.key(sources) + "\(searching)") {
+      guard feed == nil else { return }
+      ownFeed.sources = sources
+      ownFeed.searching = searching
+    }
 #if os(macOS)
     .pickerSheetPage(String(localized: "Choose a Version"), close: { dismiss() })
     .frame(width: 560, height: 620)
 #else
     .pickerSheetPage(String(localized: "Choose a Version"), close: { dismiss() })
 #endif
-  }
-
-  /// Кинопаб first: its own row, and its editions (2D / 3D, director's cut) under it.
-  @ViewBuilder
-  private var kinoPubSourceRow: some View {
-    let kinoMark = AnyView(KinoPubAppIcon(size: SourceListRow.markSize))
-    if variants.count > 1 {
-      SourceListRow(mark: kinoMark, name: String(localized: "VersionPicker_KinoPub"),
-                    extent: nil, facts: nil, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
-      ForEach(VersionPickerDiff.rows(for: variants)) { row in
-        Button {
-          if let titleID { VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID) }
-          dismiss()
-          play(row.variant)
-        } label: {
-          SourceListRow(mark: nil, name: row.title, extent: nil, facts: facts?(row.variant),
-                        detail: row.subtitle, status: .ready)
-            .padding(.leading, SourceListRow.markSize + 12)
-        }
-        .buttonStyle(.plain)
-      }
-    } else if let target = kinoPubTarget ?? variants.first {
-      Button {
-        if let titleID { VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID) }
-        dismiss()
-        play(target)
-      } label: {
-        SourceListRow(mark: kinoMark, name: String(localized: "VersionPicker_KinoPub"), extent: nil,
-                      facts: kinoPubFacts, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
-      }
-      .buttonStyle(.plain)
-    }
   }
 #endif
 
@@ -692,6 +559,210 @@ struct VersionPickerSheet: View {
 #endif
   }
 }
+
+#if !os(tvOS)
+/// What «Выберите версию» lists, kept by the page while the list is up: the sources as they
+/// come in, and which rows have flown in and settled. The Mac's page-hosted panel holds a
+/// copy of its view; this object is what keeps it live (and the reveal from starting over).
+@MainActor
+final class VersionPickerFeed: ObservableObject {
+  @Published var sources: [VersionSource] = []
+  @Published var searching = false
+  /// Rows shown so far, in the order they flew in; the ones whose answer is shown.
+  @Published var shown: [String] = []
+  @Published var settled: Set<String> = []
+  var shownAt: [String: Date] = [:]
+  /// The order when the list was first scrolled.
+  @Published var frozen: [String]?
+
+  /// Asks the list to hold its current order (it knows the sorted one).
+  @Published var freezeRequested = false
+
+  func freeze() {
+    guard frozen == nil, !freezeRequested else { return }
+    freezeRequested = true
+  }
+
+  /// The list closed: it flies in again next time.
+  func reset() {
+    shown = []
+    settled = []
+    shownAt = [:]
+    frozen = nil
+    freezeRequested = false
+  }
+}
+
+extension VersionSource {
+  /// What a row draws, to notice a change (the play closure aside).
+  static func key(_ sources: [VersionSource]) -> String {
+    sources.map { source in
+      let facts = source.facts.map { "\($0.quality)\($0.languages)\($0.captions)" } ?? ""
+      return "\(source.id)|\(source.status)|\(source.detail ?? "")|\(source.extent ?? "")|\(facts)"
+    }.joined(separator: ";")
+  }
+}
+
+/// The list of sources: Кинопаб (its editions under it), then every other source with its
+/// mark, a loader in place of its facts until it answers, found ones by quality.
+struct VersionSourceList: View {
+  @ObservedObject var feed: VersionPickerFeed
+  let variants: [PlaybackVariant]
+  var facts: (@MainActor (PlaybackVariant) -> TitlePlaybackFacts)? = nil
+  var kinoPubTarget: (any PlayableItem)? = nil
+  var kinoPubFacts: TitlePlaybackFacts? = nil
+  var titleID: Int? = nil
+  var kinoPubDownloaded = false
+  let close: @MainActor () -> Void
+  let playItem: @MainActor (any PlayableItem) -> Void
+
+  /// A row's status as shown: «checking» until it has been on screen a moment, so an answer
+  /// that came at once still reads as found, not as a jump.
+  private func shownStatus(_ source: VersionSource) -> VersionSourceStatus {
+    source.opensOutside || feed.settled.contains(source.id) ? source.status : .checking
+  }
+
+  /// Rows on screen: found first, best quality first among them (Sasha 2026-12-14: «хочу
+  /// их сортировать по качеству»), then more voices; then the ones still searching, then
+  /// the ones without it. A row moves as soon as its answer shows.
+  private var orderedSources: [VersionSource] {
+    func rank(_ source: VersionSource) -> Int {
+      // Services that open elsewhere go after every source that plays here.
+      if source.opensOutside { return 3 }
+      switch shownStatus(source) { case .ready: return 0; case .checking: return 1; case .missing: return 2 }
+    }
+    func quality(_ source: VersionSource) -> Int {
+      guard shownStatus(source) == .ready else { return 0 }
+      switch source.facts?.quality.first { case "4K": return 3; case "HD": return 2; case "SD": return 1; default: return 0 }
+    }
+    func voices(_ source: VersionSource) -> Int {
+      guard shownStatus(source) == .ready, let line = source.facts?.languages.first else { return 0 }
+      return Int(line.filter(\.isNumber)) ?? 0
+    }
+    let byID = Dictionary(feed.sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let sorted = feed.shown.compactMap { byID[$0] }.enumerated()
+      .sorted { lhs, rhs in
+        let left = (rank(lhs.element), -quality(lhs.element), -voices(lhs.element), lhs.offset)
+        let right = (rank(rhs.element), -quality(rhs.element), -voices(rhs.element), rhs.offset)
+        return left < right
+      }
+      .map(\.element)
+    // Once the list is scrolled, rows stay put; later ones go below. (Not on hover: the
+    // sheet opens under the pointer that pressed Play.)
+    guard let frozen = feed.frozen else { return sorted }
+    let kept = frozen.compactMap { byID[$0] }.filter { feed.shown.contains($0.id) }
+    return kept + sorted.filter { !frozen.contains($0.id) }
+  }
+
+  /// New sources fly in one at a time, 0.15 s apart, however fast Lampac answered.
+  private func revealSources() async {
+    for source in feed.sources where !feed.shown.contains(source.id) {
+      guard !Task.isCancelled else { return }
+      withAnimation(.spring(duration: 0.5, bounce: 0.2)) {
+        feed.shown.append(source.id)
+      }
+      feed.shownAt[source.id] = Date()
+      try? await Task.sleep(for: .milliseconds(150))
+    }
+  }
+
+  /// A row's answer shows no sooner than 0.8 s after it flew in; then it moves to its place.
+  private func settleSources() async {
+    while !Task.isCancelled {
+      let now = Date()
+      let due = feed.sources.filter { source in
+        source.status != .checking && !feed.settled.contains(source.id)
+          && feed.shownAt[source.id].map { now.timeIntervalSince($0) >= 0.8 } == true
+      }
+      if let next = due.first {
+        withAnimation(.spring(duration: 0.55, bounce: 0.15)) {
+          _ = feed.settled.insert(next.id)
+        }
+        try? await Task.sleep(for: .milliseconds(180))
+        continue
+      }
+      let waiting = feed.sources.contains { $0.status == .checking || !feed.settled.contains($0.id) }
+      guard waiting else { return }
+      try? await Task.sleep(for: .milliseconds(150))
+    }
+  }
+
+  var body: some View {
+    let ordered = orderedSources
+    VStack(alignment: .leading, spacing: 2) {
+      kinoPubSourceRow
+      ForEach(ordered) { source in
+        let status = shownStatus(source)
+        Button {
+          if let titleID, !source.opensOutside { VersionSourceMemory.record(source.id, for: titleID) }
+          close()
+          source.play()
+        } label: {
+          SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name),
+                                                        size: SourceListRow.markSize)),
+                        name: source.name, extent: source.extent, facts: source.facts,
+                        detail: source.detail, status: status, opensOutside: source.opensOutside)
+        }
+        .buttonStyle(.plain)
+        .disabled(status == .missing)
+        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)).combined(with: .scale(scale: 0.96)),
+                                removal: .opacity))
+      }
+      if feed.searching || feed.shown.count < feed.sources.count {
+        HStack(spacing: 12) {
+          ProgressView().controlSize(.small)
+            .frame(width: SourceListRow.markSize)
+          Text("VersionPicker_SearchingSources")
+            .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .transition(.opacity)
+      }
+    }
+    .padding(.horizontal, 12)
+    .padding(.bottom, 16)
+    .animation(.easeOut(duration: 0.25), value: feed.searching)
+    .onChange(of: feed.freezeRequested) { _, requested in
+      if requested, feed.frozen == nil { feed.frozen = orderedSources.map(\.id) }
+    }
+    .task(id: feed.sources.map(\.id)) { await revealSources() }
+    .task(id: feed.sources.map { "\($0.id)\($0.status)" }) { await settleSources() }
+  }
+
+  /// Кинопаб first: its own row, and its editions (2D / 3D, director's cut) under it.
+  @ViewBuilder
+  private var kinoPubSourceRow: some View {
+    let kinoMark = AnyView(KinoPubAppIcon(size: SourceListRow.markSize))
+    if variants.count > 1 {
+      SourceListRow(mark: kinoMark, name: String(localized: "VersionPicker_KinoPub"),
+                    extent: nil, facts: nil, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
+      ForEach(VersionPickerDiff.rows(for: variants)) { row in
+        Button {
+          if let titleID { VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID) }
+          close()
+          playItem(row.variant)
+        } label: {
+          SourceListRow(mark: nil, name: row.title, extent: nil, facts: facts?(row.variant),
+                        detail: row.subtitle, status: .ready)
+            .padding(.leading, SourceListRow.markSize + 12)
+        }
+        .buttonStyle(.plain)
+      }
+    } else if let target = kinoPubTarget ?? variants.first {
+      Button {
+        if let titleID { VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID) }
+        close()
+        playItem(target)
+      } label: {
+        SourceListRow(mark: kinoMark, name: String(localized: "VersionPicker_KinoPub"), extent: nil,
+                      facts: kinoPubFacts, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
+      }
+      .buttonStyle(.plain)
+    }
+  }
+}
+#endif
 
 #if !os(tvOS)
 /// One source in the trial list: its mark on the left, the name with what it has under

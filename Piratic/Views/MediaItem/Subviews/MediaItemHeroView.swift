@@ -844,6 +844,18 @@ struct MediaItemHeroView: View {
   @State private var captionArtLuminance: Double?
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
+#if !os(tvOS)
+  /// The list's live sources, kept here so the Mac's page panel stays up to date.
+  @StateObject private var pickerFeed = VersionPickerFeed()
+  @AppStorage("versionPickerSourceList") private var versionSourceListLayout = true
+#endif
+#if os(macOS)
+  /// On the Mac the list of sources is the page's own panel, as «Инфо» (Sasha 2026-12-14:
+  /// closes by a click outside and Escape, no Dock bounce); the stills rows stay a sheet.
+  private var pickerAsPanel: Bool {
+    versionSourceListLayout && versionSources.contains { !$0.opensOutside }
+  }
+#endif
 #if DEBUG
   @MainActor private static var debugOpenedVersionPicker = false
 #endif
@@ -862,6 +874,10 @@ struct MediaItemHeroView: View {
 #endif
 #if os(iOS) || os(visionOS)
   @Environment(NavigationState.self) private var navigationState
+#endif
+#if os(macOS)
+  /// Where the Mac's player window is opened from (the version panel's Кинопаб rows).
+  @Environment(NavigationState.self) private var macNavigationState
 #endif
   @State private var showNewFolderAlert = false
   @State private var newFolderName = ""
@@ -963,7 +979,7 @@ struct MediaItemHeroView: View {
         .pageColorScheme()
       }
 #else
-      .sheet(isPresented: $showsVersionPicker) {
+      .sheet(isPresented: versionSheetBinding) {
         VersionPickerSheet(
           variants: pickerVariants,
           fallbackStillURL: mediaItem.posters.wideURL
@@ -979,11 +995,42 @@ struct MediaItemHeroView: View {
           sources: versionSources,
           titleID: mediaItem.id,
           kinoPubDownloaded: downloadPhase == .downloaded,
-          searching: versionSourcesSearching
+          searching: versionSourcesSearching,
+          feed: pickerFeed
         )
         // A system sheet in the window's scheme from its first frame: over the dark title
         // page it opened light and then turned dark (Sasha, 2026-12-13).
         .pageColorScheme()
+      }
+#if os(macOS)
+      .infoPopup(Text("Choose a Version"), isPresented: versionPanelBinding) {
+        VersionSourceList(
+          feed: pickerFeed,
+          variants: pickerVariants,
+          facts: { [mediaItem, externalMetadata] version in
+            TitlePlaybackFacts(mediaItem: mediaItem, version: version, metadata: externalMetadata)
+          },
+          kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
+          kinoPubFacts: choosesKinoPubVersion ? nil
+            : TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: []),
+          titleID: mediaItem.id,
+          kinoPubDownloaded: downloadPhase == .downloaded,
+          close: { showsVersionPicker = false },
+          playItem: { [macNavigationState] item in
+            PlaybackWindowState.shared.show(item: item, mode: .media, from: macNavigationState)
+          })
+        .frame(minWidth: 480)
+      }
+#endif
+      // The page keeps what the list shows, so a list that is up follows it.
+      .onChange(of: VersionSource.key(versionSources), initial: true) { _, _ in
+        pickerFeed.sources = versionSources
+      }
+      .onChange(of: versionSourcesSearching, initial: true) { _, searching in
+        pickerFeed.searching = searching
+      }
+      .onChange(of: showsVersionPicker) { _, open in
+        if !open { pickerFeed.reset() }
       }
 #endif
       .onChange(of: showsVersionPicker) { _, open in
@@ -3525,6 +3572,21 @@ struct MediaItemHeroView: View {
   private var choosesKinoPubVersion: Bool {
     mediaItem.isMultiVersion && mediaItem.playbackVariants.count > 1
   }
+
+#if !os(tvOS)
+  private var versionSheetBinding: Binding<Bool> {
+#if os(macOS)
+    Binding(get: { showsVersionPicker && !pickerAsPanel }, set: { showsVersionPicker = $0 })
+#else
+    $showsVersionPicker
+#endif
+  }
+#endif
+#if os(macOS)
+  private var versionPanelBinding: Binding<Bool> {
+    Binding(get: { showsVersionPicker && pickerAsPanel }, set: { showsVersionPicker = $0 })
+  }
+#endif
 
   private var presentsVersionPicker: Bool {
     // Services that only open elsewhere don't make Play ask: one that plays here has to.
