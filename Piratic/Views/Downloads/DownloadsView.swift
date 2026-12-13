@@ -40,6 +40,11 @@ struct DownloadsView: View {
   @AppStorage(DownloadsOptions.coverStyleKey) private var coverStyleRaw = MediaCardRailStyle.posters.rawValue
   /// The row under the pointer (Mac): lit as a list cell, its still's Play on.
   @State private var hoveredRow: String?
+  /// The flat list's frame in the window, for the grid's page margin on its rows.
+  @State private var listFrame: CGRect = .zero
+  /// How far in from the list's sides the Mac's table lays its cells (see
+  /// `DownloadsListMargin`), measured on the download rows.
+  @State private var cellInset = EdgeInsets()
   /// Automatic Downloads, watched so the empty page's offer turns into its «on» line.
   @AppStorage(AutoContinueDownloads.enabledKey) private var autoDownloadsOn = false
 
@@ -97,6 +102,11 @@ struct DownloadsView: View {
         Text("Downloads_DeleteAllMessage".localized)
       }
       .mediaCardNewFolderAlert(cardMenu)
+      // The rows' right-click menu reaches Change Images through it.
+      .environmentObject(cardMenu)
+      // A watched mark from a row's menu: its tick at once (the mark is local first).
+      .onReceive(cardMenu.$hudToast.compactMap { $0 }) { _ in watchRevision &+= 1 }
+      .task { await cardMenu.refreshFolders() }
       .onAppear {
         center.reloadDownloaded()
         DownloadsCleanup.sweep()
@@ -172,8 +182,9 @@ struct DownloadsView: View {
       ?? first?.imageUrl ?? ""
     var stats: [MediaCardCaptionStat] = []
     if group.isSeries {
-      stats.append(MediaCardCaptionStat(systemImage: group.isDownloading ? "arrow.down.circle.dotted" : "arrow.down.circle",
-                                        value: episodeCount(group.entries.count)))
+      // Plain words, as the film's year line: the cover already wears the download glyph
+      // (Sasha, 2026-12-13: «иконка какая-то у кол-ва серий»).
+      stats.append(MediaCardCaptionStat(systemImage: "", value: episodeCount(group.entries.count)))
     } else if let first {
       let parts = [first.year.map(String.init), first.durationSeconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) }]
         .compactMap { $0 }
@@ -240,21 +251,27 @@ struct DownloadsView: View {
     let sorted = DownloadsLibrary.sorted(entries, by: sort, descending: sortDescending)
     return List {
       DownloadsHeldBackNote(center: center)
-        .padding(.horizontal, 16)
         .listRowInsets(EdgeInsets())
+        .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
 #if !os(tvOS)
         .listRowSeparator(.hidden)
 #endif
-      DownloadsTipsBar(horizontalInset: 16)
-        // The bar has the page margin of its own, as above the grid.
+      DownloadsTipsBar(horizontalInset: 0)
         .listRowInsets(EdgeInsets())
+        .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
 #if !os(tvOS)
         .listRowSeparator(.hidden)
 #endif
       ForEach(sorted.indices, id: \.self) { index in
         let entry = sorted[index]
         DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: true,
+                         watch: DownloadWatched.state(of: entry.meta, watched: watched),
                          isLit: hoveredRow == entry.id, play: play)
+          .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset, measured: $cellInset))
+#if os(iOS) || os(visionOS)
+          // No line over the first row: above it are only the (often empty) note and tips.
+          .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
+#endif
           .modifier(DownloadRowHoverChrome(id: entry.id,
                                            previousID: index > 0 ? sorted[index - 1].id : nil,
                                            nextID: index + 1 < sorted.count ? sorted[index + 1].id : nil,
@@ -262,6 +279,10 @@ struct DownloadsView: View {
       }
     }
     .listStyle(.plain)
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { listFrame = $0 }
+    // The note and the tips are rows that are often empty: at the system's 44 pt
+    // minimum they left a gap under the title (Sasha, 2026-12-13: «отступ гигантский»).
+    .environment(\.defaultMinListRowHeight, 0)
   }
 
   // MARK: Actions
@@ -407,8 +428,12 @@ struct DownloadedSeriesPage: View {
   @ObservedObject private var badge: DownloadsBadge
   @AppStorage(DownloadsOptions.hideWatchedKey) private var hidesWatched = false
   @State private var watched: Set<String> = []
+  /// Bumps when watch marks change, so the rows' bars and ticks follow them.
+  @State private var watchRevision = 0
   /// The row under the pointer (Mac): lit as a list cell, its still's Play on.
   @State private var hoveredRow: String?
+  /// Hosts Change Images from a row's right-click menu.
+  @StateObject private var cardMenu = MediaCardMenuCoordinator()
   @Environment(\.mediaNavigation) private var mediaNavigation
   @Environment(\.dismiss) private var dismiss
   @Environment(NavigationState.self) private var navigationState
@@ -455,6 +480,7 @@ struct DownloadedSeriesPage: View {
           ForEach(rows.indices, id: \.self) { index in
             let entry = rows[index]
             DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: false,
+                             watch: DownloadWatched.state(of: entry.meta, watched: watched),
                              isLit: hoveredRow == entry.id, play: play)
               .modifier(DownloadRowHoverChrome(id: entry.id,
                                                previousID: index > 0 ? rows[index - 1].id : nil,
@@ -503,9 +529,18 @@ struct DownloadedSeriesPage: View {
         }
       }
     }
-    .task(id: badge.revision) {
+    .task(id: [badge.revision, watchRevision]) {
       watched = DownloadWatched.keys(of: center.downloaded.filter { $0.meta.id == seriesID }.map(\.meta))
     }
+    // As on the Downloads page: one recount after the player's last resume-point write.
+    .onReceive(NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
+      .debounce(for: .seconds(10), scheduler: RunLoop.main)) { _ in
+      watchRevision &+= 1
+    }
+    .mediaCardNewFolderAlert(cardMenu)
+    .environmentObject(cardMenu)
+    .onReceive(cardMenu.$hudToast.compactMap { $0 }) { _ in watchRevision &+= 1 }
+    .task { await cardMenu.refreshFolders() }
     .onChange(of: allEntries.isEmpty) { _, empty in
       // The last episode went: back to the list rather than an empty page.
       if empty { dismiss() }
@@ -517,19 +552,29 @@ struct DownloadedSeriesPage: View {
 
 /// One episode or film, finished or downloading — the flat list and a series' page.
 /// Picture, a small line above the name (series and episode, or the year), the name,
-/// and under it Play with the runtime; the status and «⋯» trail. A tap plays a finished
-/// one and opens the title of one still downloading. Swipe deletes or cancels.
+/// and under it quality and size; the download's status trails. No buttons in the row
+/// (Sasha, 2026-12-13): the still plays, as on every episode card, and a tap anywhere
+/// plays a finished one or opens the title of one still downloading. The trailing glyph
+/// opens the row's menu (as the TV app's), swipe deletes or cancels.
 private struct DownloadEntryRow: View {
   let entry: DownloadEntry
   @ObservedObject var center: DownloadsCenter
   let showsSeriesTitle: Bool
+  /// The viewing: the still's bar or watched tick, as every episode card has them.
+  var watch = DownloadWatched.State(progress: nil, isWatched: false)
   /// The pointer is on the row (Mac): the still is in its hover state — Play and the
   /// runtime on it — wherever on the row the pointer is (Sasha, 2026-12-09).
   var isLit: Bool = false
   let play: (DownloadMeta) -> Void
 
   @Environment(\.mediaNavigation) private var mediaNavigation
-  @ScaledMetric(relativeTo: .body) private var thumbHeight: CGFloat = 62
+  @Environment(\.openURL) private var openURL
+  @EnvironmentObject private var cardMenu: MediaCardMenuCoordinator
+  /// Wider than the 110 pt it was: the picture is what a row is read by (Sasha,
+  /// 2026-12-13: «увеличить по умолчанию широкую карточку»).
+  @ScaledMetric(relativeTo: .body) private var thumbWidth: CGFloat = 150
+  /// `DownloadActivityControl`'s ring size, so finished and running rows line up.
+  @ScaledMetric(relativeTo: .body) private var glyphSide: CGFloat = 26
   @State private var size: Int64?
 
   private var meta: DownloadMeta { entry.meta }
@@ -559,10 +604,13 @@ private struct DownloadEntryRow: View {
         }
       }
       Spacer(minLength: 8)
+      // The status where the ring is: the ring on its way, the downloaded glyph once
+      // done — here and not again on the still (Sasha, 2026-12-13).
       if let activity {
         DownloadActivityControl(activity: activity, center: center)
+      } else {
+        downloadedMenu
       }
-      rowMenu
     }
     .padding(.vertical, 4)
     .contentShape(Rectangle())
@@ -584,7 +632,10 @@ private struct DownloadEntryRow: View {
       }
     }
 #endif
-    .contextMenu { menuItems }
+    // The card menu every picture has: the row's actions, then Change Images and (DEBUG)
+    // the picture links to open or copy (Sasha, 2026-12-13: «пкм пусть работает с
+    // нашими приколами копирования обложки»).
+    .modifier(MediaCardContextMenuModifier(isEnabled: true, entriesProvider: { contextEntries }))
     .task(id: entry.id) {
       guard let title = entry.downloadedTitle else { return }
       let url = title.localURL
@@ -625,35 +676,36 @@ private struct DownloadEntryRow: View {
     return meta.localizedTitle
   }
 
-  /// Play with the runtime, then quality and size.
+  /// The quality mark (4K / HD / SD, the drawn badges of the title page and the Info
+  /// sheet — never «816p»), then the size.
   private var footer: some View {
-    HStack(spacing: 8) {
-      Button { play(meta) } label: {
-        Label {
-          Text(verbatim: meta.durationSeconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) }
-               ?? String(localized: "Play"))
-        } icon: {
-          Image(systemName: "play.fill")
-        }
-        .font(.subheadline.weight(.semibold))
+    HStack(spacing: 6) {
+      if let qualityMark {
+        MediaBadgeImages([qualityMark])
       }
-      .buttonStyle(.bordered)
-      .buttonBorderShape(.capsule)
-      .controlSize(.small)
-      .accessibilityIdentifier("piratic.downloads.play.\(DownloadsLibrary.key(meta))")
-
       if let detail {
         Text(verbatim: detail)
-          .font(.caption)
-          .foregroundStyle(.secondary)
           .lineLimit(1)
       }
     }
+    .font(.caption)
+    .foregroundStyle(.secondary)
+  }
+
+  /// The tier of the file that was downloaded, by its picture as the Info sheet counts it:
+  /// a 1920×816 film is HD, anything taller than 1080 lines comes from a 4K master.
+  private var qualityMark: String? {
+    guard let quality = meta.quality, !quality.isEmpty else { return nil }
+    let file = meta.files.first { $0.honestQualityLabel == quality || $0.quality == quality }
+    let width = file?.w ?? 0
+    let height = (file?.h).flatMap { $0 > 0 ? $0 : nil } ?? Int(quality.dropLast()) ?? 0
+    if width >= 3840 || height > 1080 { return "4K" }
+    if width >= 1280 || height >= 720 { return "HD" }
+    return height > 0 ? "SD" : nil
   }
 
   private var detail: String? {
     var parts: [String] = []
-    if let quality = meta.quality, !quality.isEmpty { parts.append(quality) }
     if let size, size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) }
     if meta.showsMissingSkipTimings { parts.append("No skip timings".localized) }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -670,41 +722,30 @@ private struct DownloadEntryRow: View {
     return downloadPosterURL(meta).flatMap(URL.init(string:))
   }
 
-  /// An episode is the still card every episode list draws (`MediaCardView`): Play and
-  /// the runtime under the pointer, the download glyph in its corner. The row's hover
-  /// reaches it as the card's own (focus = hover), so the whole row lights the still.
-  /// A film keeps its poster, with the same Play on it.
-  @ViewBuilder
+  /// One 16:9 card for both (`MediaCardView`): an episode's still, a film's wide cover
+  /// (the worker's cover chain, as the grid's «Широкие»), never a poster in a row (Sasha,
+  /// 2026-12-13: «у фильмов тоже показывать широкую… кавер»). Play and the runtime under
+  /// the pointer; the row's hover reaches it as the card's own (focus = hover), so the
+  /// whole row lights it. The download status trails the row, not on the picture.
   private var thumb: some View {
-    if entry.isEpisode {
-      MediaCardView(card: stillCard, caption: .none)
-        .environment(\.keyboardCardFocused, isLit)
-        .frame(width: thumbHeight * 16 / 9)
-        .accessibilityHidden(true)
-    } else {
-      ArtworkImage(url: thumbURL) { phase in
-        if let image = phase.image {
-          image.resizable().aspectRatio(contentMode: .fill)
-        } else {
-          Color.secondary.opacity(0.15)
-        }
-      }
-      .frame(width: thumbHeight * 2 / 3, height: thumbHeight)
-      .overlay {
-        if isLit, entry.downloadedTitle != nil {
-          LandscapePlayChromeView()
-            .transition(.opacity)
-        }
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-      .overlay(alignment: .bottomTrailing) {
-        if entry.downloadedTitle != nil {
-          MediaCardDownloadGlyph(.downloaded).padding(4)
-        }
-      }
-      .animation(.easeOut(duration: 0.15), value: isLit)
+    MediaCardView(card: entry.isEpisode ? stillCard : coverCard, caption: .none)
+      .environment(\.keyboardCardFocused, isLit)
+      .environment(\.mediaCardHidesDownloadMark, true)
+      .frame(width: thumbWidth)
       .accessibilityHidden(true)
-    }
+  }
+
+  private var coverCard: MediaCard {
+    MediaCard(id: meta.id,
+              posterURL: downloadPosterURL(meta) ?? "",
+              title: title,
+              progress: watch.progress,
+              itemID: meta.id,
+              video: meta.metadata.video,
+              isWatched: watch.isWatched,
+              durationSeconds: meta.durationSeconds,
+              primaryAction: entry.downloadedTitle != nil ? .play : .openDetail)
+      .asWideTitleCard()
   }
 
   private var stillCard: MediaCard {
@@ -712,10 +753,12 @@ private struct DownloadEntryRow: View {
     return MediaCard(id: meta.metadata.video ?? meta.id,
                      posterURL: still,
                      title: title,
+                     progress: watch.progress,
                      landscapeImageURL: still,
                      itemID: meta.id,
                      video: meta.metadata.video,
                      season: meta.metadata.season,
+                     isWatched: watch.isWatched,
                      isSeries: true,
                      durationSeconds: meta.durationSeconds,
                      // Plays only once it is on the device: no Play on one on its way.
@@ -724,21 +767,63 @@ private struct DownloadEntryRow: View {
 
   // Menu
 
-  private var rowMenu: some View {
+  /// A finished download's glyph, where a download's ring is; it opens the row's menu,
+  /// as the TV app's downloaded glyph does.
+  private var downloadedMenu: some View {
     Menu {
       menuItems
     } label: {
-      Image(systemName: "ellipsis")
-        .font(.body.weight(.semibold))
+      Image(systemName: "arrow.down.circle.fill")
+        .font(.system(size: glyphSide))
         .foregroundStyle(.secondary)
-        .frame(width: 28, height: 28)
-        .contentShape(Rectangle())
+        .frame(width: glyphSide, height: glyphSide)
+        .contentShape(Circle())
     }
     .menuStyle(.button)
     .buttonStyle(.borderless)
     .menuIndicator(.hidden)
     .fixedSize()
-    .accessibilityLabel(Text("More"))
+    .accessibilityLabel(Text("Downloaded"))
+  }
+
+  /// The download's own actions first (Play, pause / resume / cancel, Delete), then the
+  /// card menu every picture has — watched marks, bookmarks, the title, Change Images and
+  /// the picture links (Sasha, 2026-12-13: «действия по контексту = загрузке» on top,
+  /// «с большинством» of the card's below).
+  private var contextEntries: [MediaCardContextEntry] {
+    var entries: [MediaCardContextEntry] = []
+    func action(_ id: String, _ title: String, _ image: String, role: ButtonRole? = nil,
+                _ handler: @escaping () -> Void) {
+      entries.append(.action(MediaCardContextAction(id: "download-\(id)", title: title.localized,
+                                                    systemImage: image, role: role, handler: handler)))
+    }
+    if entry.downloadedTitle != nil {
+      action("play", "Play", "play.fill") { play(meta) }
+    }
+    if let activity {
+      if activity.isActive {
+        action("pause", "Pause Download", "pause") { center.pause(activity) }
+      } else if activity.phase == .interrupted {
+        action("retry", "Retry Download", "arrow.clockwise") { center.retry(activity) }
+      } else {
+        action("resume", "Resume Download", "arrow.down") { center.resume(activity) }
+      }
+      action("cancel", "Cancel Download", "xmark", role: .destructive) { center.cancel(activity) }
+    } else if let title = entry.downloadedTitle {
+      action("delete", "Delete Download", "trash", role: .destructive) { center.delete(title) }
+    }
+    let card = entry.isEpisode ? stillCard : coverCard
+    let standard = MediaCardContextMenus.entries(for: card,
+                                                 surface: .shelf,
+                                                 menu: cardMenu,
+                                                 pushRoute: { mediaNavigation?($0) },
+                                                 openURL: { openURL($0) },
+                                                 marksEpisodes: true)
+    if !standard.isEmpty {
+      entries.append(.divider(id: "download-card-divider"))
+      entries.append(contentsOf: standard)
+    }
+    return entries
   }
 
   @ViewBuilder
@@ -986,6 +1071,47 @@ func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> St
     return parts.joined(separator: " · ")
   }
 
+
+/// The grid's page margin on a row of the flat list, so «Загружено» keeps its edges
+/// grouped or not (Sasha, 2026-12-13: «сделай отступы просто такие же как у грида»):
+/// the Mac's scene padding, as `MediaCardsListView` has there; elsewhere the shelf
+/// inset for the list's width. The row's own horizontal insets go, so it is not doubled.
+private struct DownloadsListMargin: ViewModifier {
+  /// The list's frame in the window.
+  let list: CGRect
+  /// Mac: how far in from the list's sides the table lays its cells, which no row inset
+  /// or content margin takes away; the scene padding goes on less that.
+  let cellInset: EdgeInsets
+  /// Where a row that measures writes it. The note and the tips, often empty, only read.
+  var measured: Binding<EdgeInsets>? = nil
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  func body(content: Content) -> some View {
+#if os(macOS)
+    let row = content
+      .scenePadding(.horizontal)
+      .padding(.leading, -cellInset.leading)
+      .padding(.trailing, -cellInset.trailing)
+      .listRowInsets(.horizontal, 0)
+    if let measured {
+      row.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cell in
+        guard list.width > 0 else { return }
+        let inset = EdgeInsets(top: 0, leading: max(0, (cell.minX - list.minX).rounded()),
+                               bottom: 0, trailing: max(0, (list.maxX - cell.maxX).rounded()))
+        if inset != measured.wrappedValue { measured.wrappedValue = inset }
+      }
+    } else {
+      row
+    }
+#elseif os(tvOS)
+    content
+#else
+    content
+      .padding(.horizontal, ShelfMetrics.posters(width: list.width, typeSize: typeSize).inset)
+      .listRowInsets(.horizontal, 0)
+#endif
+  }
+}
 
 /// Mac: the row under the pointer lit as a list cell — the light edge to edge in the row,
 /// the separators on both its sides gone (Sasha, 2026-12-09: a separator crossing the lit

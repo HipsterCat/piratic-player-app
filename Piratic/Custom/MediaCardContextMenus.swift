@@ -472,7 +472,9 @@ enum MediaCardContextMenus {
     includeGoToTitle: Bool = true,
     /// The folder this card was listed from: kino.pub's own word that the title is in it,
     /// for a listing payload that carries no `bookmarks`.
-    listedInFolder: Int? = nil
+    listedInFolder: Int? = nil,
+    /// An episode card's watched marks outside Continue Watching (Downloads rows).
+    marksEpisodes: Bool = false
   ) -> [MediaCardContextEntry] {
     let hint = (card.reportedState.bookmarkFolderIDs ?? [])
       .union(listedInFolder.map { [$0] } ?? [])
@@ -482,7 +484,7 @@ enum MediaCardContextMenus {
     }
 
     let canMarkWatched: Bool = {
-      if isContinueWatchingStyle { return card.canToggleWatched || !card.isSeries }
+      if isContinueWatchingStyle || marksEpisodes { return card.canToggleWatched || !card.isSeries }
       return !card.isSeries
     }()
     let watchedSubmenu: WatchedSubmenu? = {

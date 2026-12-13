@@ -99,20 +99,25 @@ struct AutomaticDownloadsInlineTip: View {
       AutomaticDownloadsTip.isOff = false
       tip.invalidate(reason: .actionPerformed)
     }
-    // The app's accent is the label colour, which paints the action as a blank pill
-    // (white in Dark): the system accent, as Podcasts' own tip draws «Включить…».
-    .tint(.accentColor)
+    // The app's tint is the label colour, which paints the action as a blank pill
+    // (white in Dark; `.accentColor` resolves to it too, simulator 2026-12-13).
+    .tint(DownloadsTipsBar.actionTint)
     // The setting decides, before Downloads has counted anything.
     .onAppear { AutomaticDownloadsTip.isOff = !AutoContinueDownloads.isOn }
   }
 }
 
 /// The tips at the top of Downloads, inline, one under the other. Remove Watched asks
-/// before it deletes, saying how much goes now.
+/// before it deletes, saying how much goes now. Nothing at all while neither shows: the
+/// grid's own top margin then, no empty band (Sasha, 2026-12-13: «отступы такие же как
+/// у грида»).
 struct DownloadsTipsBar: View {
   /// The page margin the grid or list below uses.
   var horizontalInset: CGFloat
   @State private var confirmsCleanup = false
+  /// Whether either tip is drawn now: measured, since TipKit only decides once a
+  /// `TipView` is on screen (gating on `shouldDisplayUpdates` showed none, 2026-12-13).
+  @State private var hasTips = false
   private let cleanup = RemoveWatchedDownloadsTip()
 
   var body: some View {
@@ -123,16 +128,37 @@ struct DownloadsTipsBar: View {
         confirmsCleanup = true
       }
     }
-    // The system accent for both tips' actions (see `AutomaticDownloadsInlineTip`).
-    .tint(.accentColor)
+    .tint(Self.actionTint)
+    .onGeometryChange(for: Bool.self) { $0.size.height > 1 } action: { hasTips = $0 }
     .padding(.horizontal, horizontalInset)
-    .padding(.vertical, 4)
-    .confirmationDialog("Downloads_CleanupConfirmTitle".localized,
-                        isPresented: $confirmsCleanup, titleVisibility: .visible) {
+    // The grid's top margin above, a row's gap under it; nothing while no tip shows.
+    .padding(.top, hasTips ? Metrics.focusPadding : 0)
+    .padding(.bottom, hasTips ? nil : 0)
+    .downloadsCleanupConfirmation(isPresented: $confirmsCleanup) {
+      cleanup.invalidate(reason: .actionPerformed)
+    }
+  }
+
+  /// System blue on iPhone and iPad, as Podcasts' own tip; the Mac's neutral grey, not a
+  /// window-wide blue bar (Sasha, 2026-12-13: «синюю кнопку на нем»).
+  static var actionTint: Color {
+#if os(macOS)
+    .gray
+#else
+    .blue
+#endif
+  }
+}
+
+extension View {
+  /// «Удалить просмотренные загрузки?» with what goes now; on yes, Remove Watched is on.
+  func downloadsCleanupConfirmation(isPresented: Binding<Bool>, onConfirm: @escaping () -> Void) -> some View {
+    confirmationDialog("Downloads_CleanupConfirmTitle".localized,
+                       isPresented: isPresented, titleVisibility: .visible) {
       Button("Downloads_CleanupConfirm".localized, role: .destructive) {
         DownloadsCleanup.isOn = true
         RemoveWatchedDownloadsTip.isOff = false
-        cleanup.invalidate(reason: .actionPerformed)
+        onConfirm()
       }
       Button("Cancel".localized, role: .cancel) {}
     } message: {
