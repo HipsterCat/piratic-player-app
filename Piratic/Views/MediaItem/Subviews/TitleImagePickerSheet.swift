@@ -158,12 +158,6 @@ struct TitleImagePickerSheet: View {
         }
       }
     }
-    .confirmationDialog("Upload For", isPresented: uploadLanguageBinding, titleVisibility: .visible) {
-      ForEach(model.languageOrder(for: kind), id: \.self) { language in
-        Button(language.pickerTitle) { upload(language: language) }
-      }
-      Button("Cancel", role: .cancel) { pendingUpload = nil }
-    }
 #endif
     .alert(linkAlertTitle, isPresented: $showsLinkEntry) {
       TextField("https://image.tmdb.org/t/p/original/…", text: $linkText)
@@ -307,6 +301,13 @@ struct TitleImagePickerSheet: View {
     }
     .fixedSize()
     .disabled(model.isSaving)
+    // On the button: the iPad popover points at «Добавить», not at the sheet's edge.
+    .confirmationDialog("Upload For", isPresented: uploadLanguageBinding, titleVisibility: .visible) {
+      ForEach(model.languageOrder(for: kind), id: \.self) { language in
+        Button(language.pickerTitle) { upload(language: language) }
+      }
+      Button("Cancel", role: .cancel) { pendingUpload = nil }
+    }
   }
 
   private var uploadLanguageBinding: Binding<Bool> {
