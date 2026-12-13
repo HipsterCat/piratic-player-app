@@ -50,6 +50,8 @@ struct DownloadsView: View {
 
   /// Watched downloads, worked out when the list changes (it reads saved payloads).
   @State private var watched: Set<String> = []
+  /// Watched marks and places mid-way, for the rows' stills.
+  @State private var viewing = DownloadWatched.Viewing()
   @State private var confirmsDeleteAll = false
   /// Bumps when watch marks change, so Hide Watched and the cleanup tip follow them.
   @State private var watchRevision = 0
@@ -112,7 +114,8 @@ struct DownloadsView: View {
         DownloadsCleanup.sweep()
       }
       .task(id: [badge.revision, watchRevision]) {
-        watched = DownloadWatched.keys(of: center.downloaded.map(\.meta))
+        viewing = DownloadWatched.viewing(of: center.downloaded.map(\.meta))
+        watched = viewing.watched
         DownloadsTips.update(center: center, watched: watched)
       }
       // An episode finished in the player (the Mac's is another window, nothing
@@ -265,7 +268,7 @@ struct DownloadsView: View {
       ForEach(sorted.indices, id: \.self) { index in
         let entry = sorted[index]
         DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: true,
-                         watch: DownloadWatched.state(of: entry.meta, watched: watched),
+                         watch: DownloadWatched.state(of: entry.meta, in: viewing),
                          isLit: hoveredRow == entry.id, play: play)
           .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset, measured: $cellInset))
 #if os(iOS) || os(visionOS)
@@ -428,12 +431,17 @@ struct DownloadedSeriesPage: View {
   @ObservedObject private var badge: DownloadsBadge
   @AppStorage(DownloadsOptions.hideWatchedKey) private var hidesWatched = false
   @State private var watched: Set<String> = []
+  /// Watched marks and places mid-way, for the rows' stills.
+  @State private var viewing = DownloadWatched.Viewing()
   /// Bumps when watch marks change, so the rows' bars and ticks follow them.
   @State private var watchRevision = 0
   /// The row under the pointer (Mac): lit as a list cell, its still's Play on.
   @State private var hoveredRow: String?
   /// Hosts Change Images from a row's right-click menu.
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
+  /// The list's frame and the Mac table's own cell inset: the rows on the grid's margins.
+  @State private var listFrame: CGRect = .zero
+  @State private var cellInset = EdgeInsets()
   @Environment(\.mediaNavigation) private var mediaNavigation
   @Environment(\.dismiss) private var dismiss
   @Environment(NavigationState.self) private var navigationState
@@ -476,24 +484,41 @@ struct DownloadedSeriesPage: View {
     List {
       ForEach(sections) { section in
         Section {
+#if os(macOS)
+          // The season as a heading in the page, as iOS's list has it: the Mac's pinned
+          // section bar ran edge to edge with a rule under it, off the rows' margin
+          // (Sasha, 2026-12-13: «убери такой заголовок… сделай как на айос»).
+          if section.season > 0 {
+            Text(verbatim: SeasonText(section.season).formatted(.long))
+              .font(.title3.weight(.semibold))
+              .padding(.top, section.id == sections.first?.id ? 0 : 12)
+              .listRowSeparator(.hidden)
+              .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
+          }
+#endif
           let rows = section.entries
           ForEach(rows.indices, id: \.self) { index in
             let entry = rows[index]
             DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: false,
-                             watch: DownloadWatched.state(of: entry.meta, watched: watched),
+                             watch: DownloadWatched.state(of: entry.meta, in: viewing),
                              isLit: hoveredRow == entry.id, play: play)
+              .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset, measured: $cellInset))
               .modifier(DownloadRowHoverChrome(id: entry.id,
                                                previousID: index > 0 ? rows[index - 1].id : nil,
                                                nextID: index + 1 < rows.count ? rows[index + 1].id : nil,
                                                hovered: $hoveredRow))
           }
         } header: {
+#if !os(macOS)
           if section.season > 0 {
             Text(verbatim: SeasonText(section.season).formatted(.long))
           }
+#endif
         }
       }
     }
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { listFrame = $0 }
+    .environment(\.defaultMinListRowHeight, 0)
     .listStyle(.plain)
     .navigationTitle(Text(verbatim: title))
 #if os(iOS) || os(visionOS)
@@ -530,7 +555,8 @@ struct DownloadedSeriesPage: View {
       }
     }
     .task(id: [badge.revision, watchRevision]) {
-      watched = DownloadWatched.keys(of: center.downloaded.filter { $0.meta.id == seriesID }.map(\.meta))
+      viewing = DownloadWatched.viewing(of: center.downloaded.filter { $0.meta.id == seriesID }.map(\.meta))
+      watched = viewing.watched
     }
     // As on the Downloads page: one recount after the player's last resume-point write.
     .onReceive(NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
@@ -609,10 +635,23 @@ private struct DownloadEntryRow: View {
       if let activity {
         DownloadActivityControl(activity: activity, center: center)
       } else {
-        downloadedMenu
+        downloadedGlyph
       }
+      // The right-click menu as a button of its own, for whoever does not right-click
+      // (Sasha, 2026-12-13: «три точки добавь еще как отдельную кнопку»).
+      moreMenu
     }
     .padding(.vertical, 4)
+#if os(macOS)
+    // The lit row's plate: as far past the picture on the left as above and below it
+    // (Sasha, 2026-12-13: «слева от миниатюры меньше чем сверху и снизу»).
+    .background {
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .fill(Color.primary.opacity(isLit ? 0.08 : 0))
+        .padding(.horizontal, -8)
+        .padding(.vertical, -4)
+    }
+#endif
     .contentShape(Rectangle())
     .onTapGesture { primaryAction() }
 #if !os(tvOS)
@@ -621,6 +660,9 @@ private struct DownloadEntryRow: View {
         Button(role: .destructive) { center.cancel(activity) } label: {
           Label("Cancel Download", systemImage: "xmark")
         }
+        // Red said outright: the root tint (the label colour) painted the Mac's swipe
+        // button a blank white pill in Dark, black in Light (Sasha, 2026-12-13).
+        .tint(.red)
         if activity.isActive {
           Button { center.pause(activity) } label: { Label("Pause Download", systemImage: "pause") }
             .tint(.orange)
@@ -629,6 +671,7 @@ private struct DownloadEntryRow: View {
         Button(role: .destructive) { center.delete(title) } label: {
           Label("Delete Download", systemImage: "trash")
         }
+        .tint(.red)
       }
     }
 #endif
@@ -767,23 +810,31 @@ private struct DownloadEntryRow: View {
 
   // Menu
 
-  /// A finished download's glyph, where a download's ring is; it opens the row's menu,
-  /// as the TV app's downloaded glyph does.
-  private var downloadedMenu: some View {
+  /// A finished download's glyph, where a download's ring is: the status, nothing to press.
+  private var downloadedGlyph: some View {
+    Image(systemName: "arrow.down.circle.fill")
+      .font(.system(size: glyphSide * 0.8))
+      .foregroundStyle(.secondary)
+      .frame(width: glyphSide, height: glyphSide)
+      .accessibilityLabel(Text("Downloaded"))
+  }
+
+  /// «⋯»: the same menu as the row's right-click.
+  private var moreMenu: some View {
     Menu {
-      menuItems
+      MediaCardContextMenuItems(entries: contextEntries)
     } label: {
-      Image(systemName: "arrow.down.circle.fill")
-        .font(.system(size: glyphSide))
+      Image(systemName: "ellipsis")
+        .font(.body.weight(.semibold))
         .foregroundStyle(.secondary)
         .frame(width: glyphSide, height: glyphSide)
-        .contentShape(Circle())
+        .contentShape(Rectangle())
     }
     .menuStyle(.button)
     .buttonStyle(.borderless)
     .menuIndicator(.hidden)
     .fixedSize()
-    .accessibilityLabel(Text("Downloaded"))
+    .accessibilityLabel(Text("More"))
   }
 
   /// The download's own actions first (Play, pause / resume / cancel, Delete), then the
@@ -824,28 +875,6 @@ private struct DownloadEntryRow: View {
       entries.append(contentsOf: standard)
     }
     return entries
-  }
-
-  @ViewBuilder
-  private var menuItems: some View {
-    if entry.downloadedTitle != nil {
-      Button { play(meta) } label: { Label("Play", systemImage: "play") }
-    }
-    Button {
-      mediaNavigation?(Route.detailsById(meta.id))
-    } label: {
-      Label(entry.isEpisode ? "Downloads_OpenSeries" : "Downloads_OpenTitle", systemImage: "info.circle")
-    }
-    if let activity {
-      Divider()
-      DownloadActivityMenuItems(activity: activity, center: center)
-    } else if let title = entry.downloadedTitle {
-      Divider()
-      Button(role: .destructive) { center.delete(title) } label: {
-        Label("Delete Download", systemImage: "trash")
-      }
-      .systemDestructiveTint()
-    }
   }
 }
 
@@ -1130,12 +1159,7 @@ private struct DownloadRowHoverChrome: ViewModifier {
         if inside { hovered = id } else if hovered == id { hovered = nil }
       }
       .listRowSeparator(lit || (nextID != nil && hovered == nextID) ? .hidden : .automatic, edges: .bottom)
-      .listRowSeparator(lit || (previousID != nil && hovered == previousID) ? .hidden : .automatic, edges: .top)
-      .listRowBackground(
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-          .fill(Color.primary.opacity(lit ? 0.08 : 0))
-          .padding(.horizontal, 6)
-      )
+      .listRowSeparator(lit || previousID == nil || hovered == previousID ? .hidden : .automatic, edges: .top)
 #else
     content
 #endif

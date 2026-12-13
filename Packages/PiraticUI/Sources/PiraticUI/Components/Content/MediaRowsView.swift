@@ -755,7 +755,21 @@ public struct MediaCardContextMenuModifier: ViewModifier {
 
   @ViewBuilder
   private var menuBody: some View {
-    ForEach(entriesProvider()) { entry in
+    MediaCardContextMenuItems(entries: entriesProvider())
+  }
+}
+
+/// A card menu's items, for a context menu or a «⋯» `Menu` (the Downloads rows' own
+/// button opens the same list as their right-click).
+public struct MediaCardContextMenuItems: View {
+  private let entries: [MediaCardContextEntry]
+
+  public init(entries: [MediaCardContextEntry]) {
+    self.entries = entries
+  }
+
+  public var body: some View {
+    ForEach(entries) { entry in
       entryView(entry)
     }
     // macOS 26+/27 hide SF Symbol menu icons unless we ask for title+icon.
