@@ -1215,6 +1215,23 @@ class MediaItemModel: ObservableObject {
 
   // MARK: Other sources' copies
 
+  /// The file `soap4mePlay` opens for an episode without a pick: the remembered voice and
+  /// quality, else the best. Nil when soap4.me has none for it or this device can't play it.
+  func soap4meDefaultFile(season: Int, episode: Int) -> Soap4mePlayback.File? {
+    guard canPlayFromSoap4me else { return nil }
+    let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
+    let defaults = UserDefaults.standard
+    return Soap4meSource.pick(files, translate: defaults.object(forKey: Self.soap4meTranslateKey) as? Int,
+                              quality: defaults.object(forKey: Self.soap4meQualityKey) as? Int)
+  }
+
+  /// The voice `filmixPlay` opens without a pick: the remembered one, else the first.
+  func filmixDefaultVoice(season: Int? = nil, episode: Int? = nil) -> String? {
+    let files = filmixFiles(season: season, episode: episode)
+    let wanted = UserDefaults.standard.string(forKey: Self.filmixVoiceKey)
+    return (files.first { FilmixFile.voiceKey($0.translation) == wanted } ?? files.first)?.displayName
+  }
+
   /// Another source's copy of this film (no numbers) or of an episode (official numbering)
   /// as the title itself: the player then treats it as it treats kino.pub's stream —
   /// subtitles and the dub decided, skip times, and the resume point and the watched mark

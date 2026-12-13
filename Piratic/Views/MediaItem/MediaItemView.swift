@@ -1140,6 +1140,7 @@ struct MediaItemView: View {
                             isUnreleasedTitle: itemModel.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
+                            versionSources: versionSources,
                             ratingsTotal: heroRatingsTotal,
                             onShowRatings: showRatingsAction,
                             episodeExtras: heroEpisodeExtras,
@@ -2058,6 +2059,105 @@ struct MediaItemView: View {
       navigationState.push(.trailerPlayer(video, token: UUID()))
 #endif
     }
+  }
+
+  // MARK: Other sources as versions
+
+  /// The other sources of what Play opens — the film, or the episode Play would start —
+  /// as rows of «Выберите версию» after kino.pub's (Sasha, 2026-12-13, card: «Выбор версии
+  /// на каждом „Смотреть“», films and series alike). Each is listed only when it has it:
+  /// soap4.me's files for the episode (its film: the «Где смотреть» offer), Filmix's voices,
+  /// the sources the viewer's Lampac server found.
+  private var versionSources: [VersionSource] {
+    guard !itemModel.isExternal else { return [] }
+    var sources: [VersionSource] = []
+    let numbers: (season: Int, episode: Int)?
+    if itemModel.mediaItem.isSeries {
+      guard let schedule = itemModel.primaryEpisodeSchedule else { return [] }
+      numbers = (schedule.seasonNumber, schedule.episodeNumber)
+    } else {
+      numbers = nil
+    }
+    if let numbers {
+      if let file = itemModel.soap4meDefaultFile(season: numbers.season, episode: numbers.episode) {
+        sources.append(VersionSource(
+          id: "soap4me", name: "soap4.me",
+          facts: TitlePlaybackFacts(sourceQuality: Self.soap4meQualityMark(file.quality),
+                                    captions: file.translate == 2 || file.translate == 3),
+          play: { [itemModel] in
+            playSource(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
+              await itemModel.soap4mePlay(season: numbers.season, episode: numbers.episode)
+            }
+          }))
+      }
+    } else if let offer = itemModel.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
+              itemModel.playsSoap4meInApp(offer) {
+      sources.append(VersionSource(id: "soap4me", name: "soap4.me", play: { playSoap4meMovie() }))
+    }
+    if let voice = itemModel.filmixDefaultVoice(season: numbers?.season, episode: numbers?.episode) {
+      let limit = FilmixAccount.shared.qualityLimit
+      sources.append(VersionSource(
+        id: "filmix", name: "Filmix",
+        facts: TitlePlaybackFacts(sourceQuality: limit >= 2160 ? "4K" : limit >= 720 ? "HD" : "SD", captions: false),
+        detail: voice,
+        play: { [itemModel] in
+          playFilmix { await itemModel.filmixPlay(season: numbers?.season, episode: numbers?.episode) }
+        }))
+    }
+    let balancers = numbers == nil ? itemModel.lampacFilmBalancers : itemModel.lampacBalancers
+    if !balancers.isEmpty {
+      let names = balancers.prefix(3).map(\.name).joined(separator: ", ")
+      sources.append(VersionSource(
+        id: "lampac", name: "Lampac",
+        detail: String(format: String(localized: "VersionPicker_LampacTries"), names),
+        play: { [itemModel] in
+          playSource(failure: String(localized: "MediaItem_LampacPlayFailed")) {
+            await itemModel.lampacPlay(season: numbers?.season, episode: numbers?.episode)
+          }
+        }))
+    }
+    return sources
+  }
+
+  /// soap4.me's quality number as the hero's quality mark.
+  private static func soap4meQualityMark(_ quality: Int) -> String? {
+    switch quality {
+    case 4: "4K"
+    case 2, 3: "HD"
+    case 1: "SD"
+    default: nil
+    }
+  }
+
+  /// Another source's stream in our player, or a toast when it gives none.
+  private func playSource(failure: String, _ resolve: @escaping @MainActor () async -> ExternalVideo?) {
+    Task { @MainActor in
+      guard let video = await resolve() else {
+        errorHandler.setMessage(failure)
+        return
+      }
+      showExternalPlayer(video)
+    }
+  }
+
+  private func playFilmix(_ resolve: @escaping @MainActor () async -> MediaItemModel.FilmixPlayOutcome) {
+    Task { @MainActor in
+      let outcome = await resolve()
+      guard let video = outcome.video else {
+        errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
+        return
+      }
+      showExternalPlayer(video)
+    }
+  }
+
+  private func showExternalPlayer(_ video: ExternalVideo) {
+#if os(macOS)
+    PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+    openWindowForSoap4me(id: PlaybackWindowState.windowID)
+#else
+    navigationState.push(.trailerPlayer(video, token: UUID()))
+#endif
   }
 
   private static func openWatchlist(_ navigationState: NavigationState) {

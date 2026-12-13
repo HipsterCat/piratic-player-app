@@ -816,6 +816,9 @@ struct MediaItemHeroView: View {
   var upcomingReleaseText: String? = nil
   /// Such a title's Trailer: TMDB's first video for the title page (it has no kino.pub one).
   var externalTrailer: TrailerRef? = nil
+  /// Other sources of what Play opens (soap4.me, Filmix, Lampac): with any, Play opens
+  /// «Выберите версию» with kino.pub's stream first (Sasha, 2026-12-13).
+  var versionSources: [VersionSource] = []
   /// Every vote and review behind «Оценки и рецензии» (that section's header count): the
   /// badge after the scores, which scrolls down to it (Sasha, 2026-12-01).
   var ratingsTotal: Int = 0
@@ -938,10 +941,13 @@ struct MediaItemHeroView: View {
       // navigation bar (the green truncated «Выберите версию»).
       .fullScreenCover(isPresented: $showsVersionPicker) {
         VersionPickerSheet(
-          variants: mediaItem.playbackVariants,
+          variants: pickerVariants,
           fallbackStillURL: mediaItem.posters.wideURL
             ?? (mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big),
-          linkProvider: linkProvider
+          linkProvider: linkProvider,
+          kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
+          stillURL: pickerStillURL,
+          sources: versionSources
         )
         .presentationBackground(.clear)
         .pageColorScheme()
@@ -949,13 +955,18 @@ struct MediaItemHeroView: View {
 #else
       .sheet(isPresented: $showsVersionPicker) {
         VersionPickerSheet(
-          variants: mediaItem.playbackVariants,
+          variants: pickerVariants,
           fallbackStillURL: mediaItem.posters.wideURL
             ?? (mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big),
           linkProvider: linkProvider,
           facts: { [mediaItem, externalMetadata] version in
             TitlePlaybackFacts(mediaItem: mediaItem, version: version, metadata: externalMetadata)
-          }
+          },
+          kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
+          kinoPubFacts: choosesKinoPubVersion ? nil
+            : TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: []),
+          stillURL: pickerStillURL,
+          sources: versionSources
         )
       }
 #endif
@@ -3377,7 +3388,7 @@ struct MediaItemHeroView: View {
       showsMore: showsMore,
       promoteFollow: promote,
       versions: versionPills,
-      choosesVersion: presentsVersionPicker,
+      choosesVersion: choosesKinoPubVersion,
       loading: whereToWatchWaits ? loadingActions.union([.play]) : loadingActions,
       seasonCount: mediaItem.seasons?.count,
       whereToWatchTitle: isExternalTitle ? "MediaItem_WhereToWatch".localized : nil,
@@ -3405,8 +3416,27 @@ struct MediaItemHeroView: View {
     !mediaItem.isMultiVersion && mediaItem.playChoices.count > 1
   }
 
-  private var presentsVersionPicker: Bool {
+  /// A film in several editions on kino.pub: Play names no episode or resume point.
+  private var choosesKinoPubVersion: Bool {
     mediaItem.isMultiVersion && mediaItem.playbackVariants.count > 1
+  }
+
+  private var presentsVersionPicker: Bool {
+    choosesKinoPubVersion || !versionSources.isEmpty
+  }
+
+  /// The sheet's variants: the editions when Play chooses among them, none otherwise (the
+  /// sheet's «Кинопаб» row then plays `playTarget`).
+  private var pickerVariants: [PlaybackVariant] {
+    choosesKinoPubVersion ? mediaItem.playbackVariants : []
+  }
+
+  /// The still of what Play opens: the episode's frame, else the film's wide art.
+  private var pickerStillURL: URL? {
+    if let (_, episode) = mediaItem.primaryEpisode, !episode.thumbnail.isEmpty {
+      return URL(string: episode.thumbnail)
+    }
+    return nil
   }
 
   /// Whether labelled Follow leads the row. Shared with the page, whose `defaultFocus`
