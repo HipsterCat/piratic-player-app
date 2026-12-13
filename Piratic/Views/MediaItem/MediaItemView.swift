@@ -2121,10 +2121,22 @@ struct MediaItemView: View {
     }
     if let voice = itemModel.filmixDefaultVoice(season: numbers?.season, episode: numbers?.episode) {
       let limit = FilmixAccount.shared.qualityLimit
+      var facts = TitlePlaybackFacts(sourceQuality: limit >= 2160 ? "4K" : limit >= 720 ? "HD" : "SD", captions: false)
+      let voices = itemModel.filmixFiles(season: numbers?.season, episode: numbers?.episode).count
+      if voices > 1 { facts.languages = [String(format: String(localized: "VersionPicker_Voices"), voices)] }
+      var extent: String?
+      if let numbers {
+        let found = itemModel.filmixExtent(season: numbers.season)
+        var counted = LampacSourceFacts(state: .found)
+        counted.seasons = found.seasons
+        counted.episodes = found.episodes
+        extent = Self.lampacExtent(counted)
+      }
       sources.append(VersionSource(
         id: "filmix", name: "Filmix",
-        facts: TitlePlaybackFacts(sourceQuality: limit >= 2160 ? "4K" : limit >= 720 ? "HD" : "SD", captions: false),
+        facts: facts,
         detail: voice,
+        extent: extent,
         play: { [itemModel] in
           playFilmix { await itemModel.filmixPlay(season: numbers?.season, episode: numbers?.episode) }
         }))

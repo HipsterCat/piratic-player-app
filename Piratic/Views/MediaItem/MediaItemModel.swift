@@ -1361,6 +1361,12 @@ class MediaItemModel: ObservableObject {
 
   /// The voices Filmix offers for a film, or an episode (TMDB / TVmaze numbering), Russian
   /// first (Filmix lists Ukrainian ones beside them).
+  /// Filmix's seasons of the series, and how many episodes `season` has there.
+  func filmixExtent(season: Int) -> (seasons: [Int], episodes: Int) {
+    guard let post = filmixPost else { return ([], 0) }
+    return (post.episodes.keys.sorted(), post.episodes[season]?.count ?? 0)
+  }
+
   func filmixFiles(season: Int? = nil, episode: Int? = nil) -> [FilmixFile] {
     guard let post = filmixPost else { return [] }
     let files = if let season, let episode { post.files(season: season, episode: episode) } else { post.movie }
