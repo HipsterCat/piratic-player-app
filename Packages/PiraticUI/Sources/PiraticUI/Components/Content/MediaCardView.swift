@@ -1411,7 +1411,7 @@ public struct MediaCardView: View {
       // On the device or on its way — bottom trailing on both shapes, clear of the
       // watched check, the bookmark and the time chip (bottom leading).
       if let downloadMark {
-        MediaCardDownloadGlyph(downloadMark, entry: downloadEntry)
+        MediaCardDownloadGlyph(downloadMark, entry: downloadEntry, share: downloadShare)
           .padding(6)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
           .allowsHitTesting(false)
@@ -1489,6 +1489,13 @@ public struct MediaCardView: View {
     guard !card.opensCollection, !hidesDownloadMark else { return nil }
     let entry = downloadEntry
     return MediaCardDownloadMarks.shared.mark(itemID: entry.itemID, season: entry.season, video: entry.video)
+  }
+
+  /// A poster of a followed series: how many of the episodes it counts are on the device
+  /// — two of «3 серии» is not the full glyph.
+  private var downloadShare: Double? {
+    guard !card.usesStillChrome else { return nil }
+    return MediaCardDownloadMarks.shared.downloadedShare(itemID: card.itemID, unwatched: unwatchedEpisodeCount)
   }
 
   /// What the card's download glyph speaks for: its episode, or any file of its title.
