@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "ru": [
+    "iPhone и iPad: меню «…» на детальной странице больше не закрывается само, пока догружаются подробности.",
+    "Окно выбора версии и другие окна поверх тёмной детальной страницы открываются сразу в системной теме, без скачка цвета."
+  ],
+  "en": [
+    "iPhone and iPad: the title page's «…» menu no longer closes by itself while details are loading.",
+    "The version picker and other sheets over the dark title page open in the system appearance from the start, without a colour jump."
+  ]
+}

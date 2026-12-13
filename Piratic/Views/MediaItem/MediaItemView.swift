@@ -405,24 +405,37 @@ struct MediaItemView: View {
             externalOverflowMenu
           }
         } else {
-        ToolbarItemGroup(placement: .primaryAction) {
 #if os(macOS)
+        ToolbarItemGroup(placement: .primaryAction) {
           // One glass group, the way Notes pairs Share with its «…»: the bell and More,
           // as the iPhone's bar has them; Bookmarks are in the hero's row on both
           // (Sasha, 2026-11-23: the Mac had them the other way round).
           followToolbarButton
-#endif
-#if os(iOS) || os(visionOS)
-          // iPhone: the bell and Download beside «…», in its glass group the way Podcasts
-          // and the TV app have them (Sasha, 2026-12-06: Download was only inside «…»);
-          // Bookmarks are in the hero's row as on the Home banner.
-          followToolbarButton
-          if barCarriesDownload {
-            downloadToolbarButton
-          }
-#endif
           overflowMenu
         }
+#else
+        // iPhone: the bell and Download beside «…», in one glass group the way Podcasts
+        // and the TV app have them (Sasha, 2026-12-06: Download was only inside «…»);
+        // Bookmarks are in the hero's row as on the Home banner.
+        //
+        // The same items from the first frame to the last: a bar whose set of items
+        // changes hands UIKit new buttons and closes an open «…» — the bell leaving when
+        // TMDB made Follow the hero's lead closed it under the finger (Sasha, 2026-12-13;
+        // `DetailOverflowMenuUITests`). The bell is hidden in place instead, and a
+        // label or glyph changing inside an item leaves the menu open.
+        ToolbarItem(placement: .primaryAction) {
+          bellToolbarButton
+        }
+        .hidden(!showsToolbarBell)
+        if barCarriesDownload {
+          ToolbarItem(placement: .primaryAction) {
+            downloadToolbarButton
+          }
+        }
+        ToolbarItem(placement: .primaryAction) {
+          overflowMenu
+        }
+#endif
         }
       }
 #endif
@@ -712,24 +725,33 @@ struct MediaItemView: View {
   /// hero's row (nothing left to play), where it would be said twice.
   @ViewBuilder
   private var followToolbarButton: some View {
-    let _ = PerfCounters.bump("page.toolbar")
+    if showsToolbarBell {
+      bellToolbarButton
+    }
+  }
+
+  /// From the first frame: the listing names the type, and the library knows whether it
+  /// is followed (Sasha, 2026-12-01: the bell came with the details and pushed «…» over).
+  private var showsToolbarBell: Bool {
     let item = itemModel.mediaItem
-    // From the first frame: the listing names the type, and the library knows whether it
-    // is followed (Sasha, 2026-12-01: the bell came with the details and pushed «…» over).
-    if item.isEpisodic,
-       !MediaItemHeroView.promotesFollow(mediaItem: item,
-                                         awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
-                                         canFollow: true) {
-      Button {
+    return item.isEpisodic
+      && !MediaItemHeroView.promotesFollow(mediaItem: item,
+                                           awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
+                                           canFollow: true)
+  }
+
+  private var bellToolbarButton: some View {
+    let _ = PerfCounters.bump("page.toolbar")
+    return Button {
         itemModel.toggleWatchlist()
       } label: {
         Label(MediaActionCopy.followTitle(isFollowing: itemModel.isInWatchlist),
               systemImage: itemModel.isInWatchlist ? "bell.fill" : "bell")
       }
+      .accessibilityIdentifier("piratic.title.bell")
 #if os(macOS)
       .help(MediaActionCopy.followTitle(isFollowing: itemModel.isInWatchlist))
 #endif
-    }
   }
 
 #endif
@@ -839,6 +861,7 @@ struct MediaItemView: View {
       }
 #else
       Label("More", systemImage: "ellipsis")
+        .accessibilityIdentifier("piratic.title.more")
 #endif
     }
 #if os(macOS)

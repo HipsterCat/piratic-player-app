@@ -521,6 +521,10 @@ def archive_and_export!(spec:, build_number:, profile_name:, extension_profiles:
     "CURRENT_PROJECT_VERSION=#{build_number}",
     "DEVELOPMENT_TEAM=#{TEAM_ID}"
   ]
+  # The build's app key (Info.plist PiraticAppKey): the worker hands «наш» Lampac only to it.
+  # A GitHub secret, never in the repo; without it the build simply has no built-in Lampac.
+  app_key = ENV["PIRATIC_APP_KEY"].to_s.strip
+  archive_cmd << "PIRATIC_APP_KEY=#{app_key}" unless app_key.empty?
   sh(Shellwords.join(archive_cmd))
 
   export_cmd = [

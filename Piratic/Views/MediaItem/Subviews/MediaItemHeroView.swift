@@ -978,6 +978,9 @@ struct MediaItemHeroView: View {
           kinoPubDownloaded: downloadPhase == .downloaded,
           searching: versionSourcesSearching
         )
+        // A system sheet in the window's scheme from its first frame: over the dark title
+        // page it opened light and then turned dark (Sasha, 2026-12-13).
+        .pageColorScheme()
       }
 #endif
       .onChange(of: showsVersionPicker) { _, open in
