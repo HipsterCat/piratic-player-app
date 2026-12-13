@@ -48,7 +48,8 @@ final class LampacClientTests: XCTestCase {
     let json = #"[{"name":"Filmix - 2160p","url":"/lite/filmix","balanser":"filmix","show":true,"index":0},{"name":"Zetflix ~ 1080p","url":"/lite/zetflix","balanser":"zetflix","show":true},{"name":"Lift - 1080p","url":"/lite/lift","balanser":"lift","show":true,"rch":true},{"name":"UaKino (Украинский) ~ 1080p","url":"/lite/uakino","balanser":"uakino","show":true},{"name":"RHS","url":"/lite/redheadsound","balanser":"redheadsound","show":false}]"#
     let rows = LampacClient.parseBalancers(try object(json), server: server)
     XCTAssertEqual(rows.map(\.name), ["Filmix", "Zetflix", "Lift", "UaKino (Украинский)"])
-    XCTAssertEqual(rows.map(\.quality), ["4K", "1080p", "1080p", "1080p"])
+    // « ~ » is only declared by the module: not a quality.
+    XCTAssertEqual(rows.map(\.quality), ["4K", nil, "1080p", nil])
     XCTAssertEqual(rows.map(\.needsDevice), [false, false, true, false])
   }
 

@@ -230,11 +230,15 @@ struct VersionPickerSheet: View {
   /// More sources may still turn up (Lampac's check of its sources runs ~10 s).
   var searching = false
 
-  /// Trial layout (Sasha 2026-12-14): a list of sources — mark, name, its search spinner,
-  /// found ones rising to the top — with kino.pub's editions under Кинопаб. Off by default:
-  /// `defaults write com.soda.kinopub versionPickerSourceList -bool YES`, or the launch
-  /// argument `-versionPickerSourceList YES`.
-  @AppStorage("versionPickerSourceList") private var sourceListLayout = false
+  /// The list of sources (Sasha 2026-12-14, kept after the trial: «да оставь»): mark, name,
+  /// a loader with its status where its facts will be, rows flying in one by one as they are
+  /// found, kino.pub's editions under Кинопаб. The earlier rows of stills stay behind
+  /// `defaults write com.soda.kinopub versionPickerSourceList -bool NO`.
+  @AppStorage("versionPickerSourceList") private var sourceListLayout = true
+  /// Rows shown so far, in the order they flew in; and the ones whose answer is shown.
+  @State private var shownSourceIDs: [String] = []
+  @State private var settledSourceIDs: Set<String> = []
+  @State private var shownAt: [String: Date] = [:]
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.mediaNavigation) private var mediaNavigation
@@ -505,23 +509,63 @@ struct VersionPickerSheet: View {
 #if !os(tvOS)
   // MARK: Trial: a list of sources
 
-  /// Found sources first, then the ones still searching, then the ones without it; the
-  /// list animates as answers come in.
+  /// A row's status as shown: «checking» until it has been on screen a moment, so an answer
+  /// that came at once still reads as found, not as a jump.
+  private func shownStatus(_ source: VersionSource) -> VersionSourceStatus {
+    settledSourceIDs.contains(source.id) ? source.status : .checking
+  }
+
+  /// Rows on screen: found first, then the ones still searching, then the ones without it.
   private var orderedSources: [VersionSource] {
     func rank(_ status: VersionSourceStatus) -> Int {
       switch status { case .ready: 0; case .checking: 1; case .missing: 2 }
     }
-    return sources.enumerated()
-      .sorted { (rank($0.element.status), $0.offset) < (rank($1.element.status), $1.offset) }
+    let byID = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    return shownSourceIDs.compactMap { byID[$0] }.enumerated()
+      .sorted { (rank(shownStatus($0.element)), $0.offset) < (rank(shownStatus($1.element)), $1.offset) }
       .map(\.element)
+  }
+
+  /// New sources fly in one at a time, 0.15 s apart, however fast Lampac answered.
+  private func revealSources() async {
+    for source in sources where !shownSourceIDs.contains(source.id) {
+      guard !Task.isCancelled else { return }
+      withAnimation(.spring(duration: 0.5, bounce: 0.2)) {
+        shownSourceIDs.append(source.id)
+      }
+      shownAt[source.id] = Date()
+      try? await Task.sleep(for: .milliseconds(150))
+    }
+  }
+
+  /// A row's answer shows no sooner than 0.8 s after it flew in; then it moves to its place.
+  private func settleSources() async {
+    while !Task.isCancelled {
+      let now = Date()
+      let due = sources.filter { source in
+        source.status != .checking && !settledSourceIDs.contains(source.id)
+          && shownAt[source.id].map { now.timeIntervalSince($0) >= 0.8 } == true
+      }
+      if let next = due.first {
+        withAnimation(.spring(duration: 0.55, bounce: 0.15)) {
+          _ = settledSourceIDs.insert(next.id)
+        }
+        try? await Task.sleep(for: .milliseconds(180))
+        continue
+      }
+      let waiting = sources.contains { $0.status == .checking || !settledSourceIDs.contains($0.id) }
+      guard waiting else { return }
+      try? await Task.sleep(for: .milliseconds(150))
+    }
   }
 
   private var sourceList: some View {
     let ordered = orderedSources
     return ScrollView(.vertical) {
-      LazyVStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: 2) {
         kinoPubSourceRow
         ForEach(ordered) { source in
+          let status = shownStatus(source)
           Button {
             if let titleID { VersionSourceMemory.record(source.id, for: titleID) }
             dismiss()
@@ -530,13 +574,14 @@ struct VersionPickerSheet: View {
             SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name),
                                                           size: SourceListRow.markSize)),
                           name: source.name, extent: source.extent, facts: source.facts,
-                          detail: source.detail, status: source.status)
+                          detail: source.detail, status: status)
           }
           .buttonStyle(.plain)
-          .disabled(source.status == .missing)
-          .transition(.opacity.combined(with: .move(edge: .bottom)))
+          .disabled(status == .missing)
+          .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)).combined(with: .scale(scale: 0.96)),
+                                  removal: .opacity))
         }
-        if searching {
+        if searching || shownSourceIDs.count < sources.count {
           HStack(spacing: 12) {
             ProgressView().controlSize(.small)
               .frame(width: SourceListRow.markSize)
@@ -550,10 +595,10 @@ struct VersionPickerSheet: View {
       }
       .padding(.horizontal, 12)
       .padding(.bottom, 16)
-      .animation(.spring(duration: 0.45, bounce: 0.15), value: ordered.map(\.id))
-      .animation(.easeOut(duration: 0.2), value: ordered.map(\.status))
-      .animation(.easeOut(duration: 0.2), value: searching)
+      .animation(.easeOut(duration: 0.25), value: searching)
     }
+    .task(id: sources.map(\.id)) { await revealSources() }
+    .task(id: sources.map { "\($0.id)\($0.status)" }) { await settleSources() }
 #if os(macOS)
     .pickerSheetPage(String(localized: "Choose a Version"), close: { dismiss() })
     .frame(width: 560, height: 620)
@@ -646,28 +691,36 @@ private struct SourceListRow: View {
             MediaCardDownloadGlyph(.downloaded)
           }
         }
-        HStack(spacing: 8) {
-          if let extent {
-            Text(extent)
-          }
-          if let facts, !facts.isEmpty, status != .missing {
-            TitlePlaybackItems(facts: facts).lineLimit(1).fixedSize()
-          } else if let detail, status == .ready {
-            Text(detail).lineLimit(1)
+        Group {
+          switch status {
+          case .checking:
+            // The loader where the facts will be, with what is going on.
+            HStack(spacing: 6) {
+              ProgressView().controlSize(.mini)
+              Text("VersionPicker_Checking")
+            }
+            .transition(.opacity)
+          case .missing:
+            Text(detail ?? "").foregroundStyle(.tertiary).lineLimit(1)
+              .transition(.opacity)
+          case .ready:
+            HStack(spacing: 8) {
+              if let extent {
+                Text(extent)
+              }
+              if let facts, !facts.isEmpty {
+                TitlePlaybackItems(facts: facts).lineLimit(1).fixedSize()
+              } else if let detail {
+                Text(detail).lineLimit(1)
+              }
+            }
+            .transition(.opacity.combined(with: .offset(x: 8)))
           }
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
       }
       Spacer(minLength: 8)
-      switch status {
-      case .checking:
-        ProgressView().controlSize(.small)
-      case .missing:
-        Text(detail ?? "").font(.subheadline).foregroundStyle(.tertiary).lineLimit(1)
-      case .ready:
-        EmptyView()
-      }
     }
     .opacity(status == .missing ? 0.55 : 1)
     .padding(.vertical, 8)

@@ -319,13 +319,15 @@ public enum LampacClient {
     }
   }
 
-  /// «Filmix - 2160p» / «Zetflix ~ 1080p» → the name and «4K» / «1080p».
+  /// «Filmix - 2160p» → «Filmix» and «4K»; «Zetflix ~ 1080p» → «Zetflix» and no quality.
   static func splitQuality(_ name: String) -> (name: String, quality: String?) {
     guard let match = name.range(of: #"\s+[-~]\s+(4K HDR|4K|\d{3,4}p)$"#, options: .regularExpression) else {
       return (name, nil)
     }
-    let quality = name[match].drop { $0 == " " || $0 == "-" || $0 == "~" }
     let bare = String(name[..<match.lowerBound])
+    // « ~ » is what the module claims without looking (every Zetflix «~ 1080p»), not kept.
+    guard !name[match].contains("~") else { return (bare, nil) }
+    let quality = name[match].drop { $0 == " " || $0 == "-" }
     return (bare, quality == "2160p" ? "4K" : String(quality))
   }
 

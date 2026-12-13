@@ -2144,17 +2144,20 @@ struct MediaItemView: View {
       }
       // Filmix with its own row already: one «Filmix», the better of the two — Lampac's
       // when its check says more than our account gets (its 4K beside our guest SD).
+      let found = itemModel.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
       if let own = sources.firstIndex(where: { $0.id == service }) {
-        guard Self.qualityRank(balancer.quality.map(Self.qualityMark)) > Self.qualityRank(sources[own].facts?.quality.first)
+        // Only once Lampac's copy really has it: a quality it hasn't shown is no reason
+        // (Sasha 2026-12-14: «не нашелся же а обман получается»).
+        guard found?.state == .found,
+              Self.qualityRank(found?.quality.map(Self.qualityMark)) > Self.qualityRank(sources[own].facts?.quality.first)
         else { continue }
         sources.remove(at: own)
       }
-      let found = itemModel.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
       let row = VersionSource(
         id: service, name: balancer.name,
         facts: Self.lampacRowFacts(balancer, found),
         detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
-        status: found?.state == .checking ? .checking
+        status: found == nil || found?.state == .checking ? .checking
           : (found?.state == .missing || found?.state == .noAnswer) ? .missing : .ready,
         extent: numbers == nil ? nil : found.flatMap(Self.lampacExtent),
         play: { [itemModel] in
@@ -2172,6 +2175,8 @@ struct MediaItemView: View {
   /// Quality (Lampac's check, else the source's files), voices with the sound glyph, CC.
   private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?) -> TitlePlaybackFacts? {
     guard found?.state != .missing, found?.state != .noAnswer else { return nil }
+    // No quality before the source has shown it has the film or episode.
+    guard found?.state == .found else { return nil }
     let quality = (found?.quality ?? balancer.quality).map(Self.qualityMark)
     var facts = TitlePlaybackFacts(sourceQuality: quality, captions: found?.subtitles ?? false)
     if let voices = found?.voices, voices > 0 {

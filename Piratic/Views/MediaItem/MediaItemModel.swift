@@ -1551,7 +1551,8 @@ class MediaItemModel: ObservableObject {
         guard !pool.isEmpty else { return .missing }
         // A film's page lists one row per voice; an episode's page switches voices by `voice`.
         let named = Set(pool.compactMap { episode == nil ? ($0.label ?? $0.voiceName) : $0.voiceName })
-        let quality = balancer.quality ?? pool.lazy.compactMap { $0.maxQuality ?? $0.qualities.first?.label }.first
+        // The files' own quality first; Lampac's check only where they say none.
+        let quality = pool.lazy.compactMap { $0.maxQuality ?? $0.qualities.first?.label }.first ?? balancer.quality
         return LampacSourceFacts(state: .found, voices: max(voices.count, named.count),
                                  subtitles: pool.contains { !$0.subtitles.isEmpty },
                                  quality: quality.map { $0 == "2160p" ? "4K" : $0 },
