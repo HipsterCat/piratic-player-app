@@ -10,6 +10,7 @@ import XCTest
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
+import PiraticUI
 @testable import Piratic
 
 final class PersonFilmographyTests: XCTestCase {
@@ -337,5 +338,60 @@ final class PersonFilmographyTests: XCTestCase {
       seasons: nil,
       videos: nil
     )
+  }
+}
+
+/// Search with kino.pub connected: TMDB's answer with kino.pub's mixed in (`UnifiedSearch`).
+final class UnifiedSearchTests: XCTestCase {
+
+  private func hit(_ id: Int, _ title: String, year: Int, page: Int = 1) -> UnifiedSearch.Hit {
+    UnifiedSearch.Hit(card: MediaCard(id: -id, posterURL: "", title: title, year: year, primaryAction: .openDetail),
+                      key: "movie/\(id)", page: page, names: [title])
+  }
+
+  private func kinopub(_ id: Int, _ title: String, year: Int) -> UnifiedSearch.KinopubEntry {
+    UnifiedSearch.KinopubEntry(card: MediaCard(id: id, posterURL: "", title: title, year: year, primaryAction: .openDetail),
+                               names: [title], year: year)
+  }
+
+  func testTMDBOrderLeadsWithKinopubCardsInPlaceThenKinopubExtras() {
+    let links = ["movie/2": CatalogTitle(query: "tmdb:movie/2", kinopubIDs: [500])]
+    let cards = UnifiedSearch.merge(
+      hits: [hit(1, "Bunker", year: 2026), hit(2, "The Bunker", year: 1981)],
+      links: links,
+      checkedKeys: ["movie/1", "movie/2"],
+      kinopub: [kinopub(500, "Бункер", year: 1981), kinopub(600, "Бункер (сериал)", year: 2015)])
+    XCTAssertEqual(cards.map(\.id), [-1, 500, 600])
+    // TMDB-only and out: «Недоступно», as on a person's page.
+    XCTAssertEqual(cards[0].unavailableNotice, "MediaItem_NotOnKinoPubChip".localized)
+    XCTAssertNil(cards[1].unavailableNotice)
+  }
+
+  func testNoMarkUntilTheWorkerAnswered() {
+    let cards = UnifiedSearch.merge(hits: [hit(1, "Bunker", year: 2026)], links: [:], checkedKeys: [], kinopub: [])
+    XCTAssertNil(cards.first?.unavailableNotice)
+  }
+
+  func testLinkedTitleNotInKinopubHitsGetsKinopubID() {
+    let links = ["movie/1": CatalogTitle(query: "tmdb:movie/1", kinopubIDs: [777])]
+    let cards = UnifiedSearch.merge(hits: [hit(1, "Bunker", year: 2026)], links: links,
+                                    checkedKeys: ["movie/1"], kinopub: [])
+    XCTAssertEqual(cards.map(\.id), [777])
+    XCTAssertEqual(cards.first?.title, "Bunker")
+  }
+
+  func testNameAndYearMatchWhenTheWorkerHasNoLink() {
+    let cards = UnifiedSearch.merge(hits: [hit(1, "Бункер", year: 2023)], links: [:], checkedKeys: ["movie/1"],
+                                    kinopub: [kinopub(42, "Бункер", year: 2024)])
+    XCTAssertEqual(cards.map(\.id), [42])
+  }
+
+  func testKinopubExtrasOfALaterPageComeAfterThatPage() {
+    let page2 = (0..<20).map { kinopub(1000 + $0, "K\($0)", year: 2000) } + [kinopub(2000, "Late", year: 2001)]
+    let cards = UnifiedSearch.merge(hits: [hit(1, "A", year: 2020), hit(2, "B", year: 2021, page: 2)],
+                                    links: [:], checkedKeys: [], kinopub: page2)
+    XCTAssertEqual(cards.first?.id, -1)
+    XCTAssertEqual(cards[21].id, -2)
+    XCTAssertEqual(cards.last?.id, 2000)
   }
 }
