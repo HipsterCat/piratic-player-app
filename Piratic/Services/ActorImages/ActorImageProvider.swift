@@ -15,6 +15,7 @@
 import Foundation
 import CryptoKit
 import PiraticUI
+import PiraticMetadata
 
 enum ActorImageProvider {
   /// Portrait URL for a cast/crew member by their exact name string (as returned by kino.pub).
@@ -27,6 +28,39 @@ enum ActorImageProvider {
     let digest = Insecure.MD5.hash(data: Data(trimmed.utf8))
     let hex = digest.map { String(format: "%02x", $0) }.joined()
     return URL(string: "https://m.pushbr.com/actors/\(hex).jpg")
+  }
+
+  /// The metadata worker, set once at launch (`AppContext`). Without it faces come from
+  /// pushbr directly.
+  nonisolated(unsafe) static var workerBase: URL?
+
+  /// Every face in the app is drawn at about this many pixels wide (a 96–100 pt avatar at
+  /// 3×): one URL per person, so the rail, the cast page and the person page share bytes.
+  static let portraitPixelWidth = 300
+
+  /// The face through the worker's `/img/person` (Sasha, 2026-12-13): the md5 of the
+  /// Russian name first, as kino.pub's own clients do, checked against Kinopoisk's «no
+  /// photo» card and a minimum size; TMDB's profile only when that fails or there is no
+  /// Russian name. WebP at `portraitPixelWidth`. Nil when neither a Cyrillic name nor a
+  /// TMDB id gives the worker anything to look up.
+  static func portraitURL(name: String, tmdbPersonId: Int?) -> URL? {
+    if DebugLaunch.detailFixture != nil, !DebugLaunch.fixtureRealArt { return nil }
+    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let russian = trimmed.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+    guard let workerBase else { return russian ? photoURL(for: trimmed) : nil }
+    guard russian || tmdbPersonId != nil,
+          var components = URLComponents(url: workerBase.appendingPathComponent("img/person"),
+                                         resolvingAgainstBaseURL: false) else { return nil }
+    var items: [URLQueryItem] = []
+    if russian { items.append(URLQueryItem(name: "name", value: trimmed)) }
+    if let tmdbPersonId { items.append(URLQueryItem(name: "tmdb", value: String(tmdbPersonId))) }
+    items.append(URLQueryItem(name: "w", value: String(portraitPixelWidth)))
+    components.queryItems = items
+    return components.url
+  }
+
+  static func portraitURL(for member: CastMember) -> URL? {
+    portraitURL(name: member.name, tmdbPersonId: member.tmdbPersonId)
   }
 
   static func photoURLString(for name: String) -> String? {

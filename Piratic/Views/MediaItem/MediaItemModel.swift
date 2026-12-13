@@ -88,7 +88,9 @@ class MediaItemModel: ObservableObject {
     let others = CastRanking.unlisted(externalMetadata.cast, besides: listed)
     let ranked = CastRanking.ranked(listed: listed, others: others, isEpisodic: mediaItem.isEpisodicType)
     let data = CastSectionData(members: listed + others, crew: externalMetadata.crew, people: ranked.map { member in
-      let photo = member.photo ?? ActorImageProvider.photoURL(for: member.name)
+      // Through the worker (md5 of the Russian name, else TMDB); the card's own face is
+    // the fallback when the worker cannot answer.
+    let photo = ActorImageProvider.portraitURL(for: member) ?? member.photo
       return (MediaPerson.from(member, role: .actor, photoURL: photo, sourceItemID: mediaItem.id), member)
     })
     cachedCast = data
