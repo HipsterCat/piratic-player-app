@@ -910,7 +910,7 @@ struct RatingDistributionCard<Footer: View>: View {
   }
 }
 
-/// The bars as a Swift Chart (rectangles spanning value ranges on both axes): each score over a full-height track, the tallest brightest.
+/// The bars as a Swift Chart: each score over a full-height track, the tallest brightest.
 /// The score axis is Charts' own, so when ten labels don't fit it drops the ones that
 /// collide and keeps the first and the last — 1 · 3 · 5 · 7 · 10 — never wraps «10».
 private struct RatingBarsChart: View {
@@ -924,12 +924,12 @@ private struct RatingBarsChart: View {
   /// Plot height, and the stub a bar with any votes keeps so it never vanishes.
   private static let plotHeight: CGFloat = 72
   private static let stubHeight: CGFloat = 6
+  /// The least gap between two score labels, growing with the text so «1» and «2» never read as «12».
+  @ScaledMetric(relativeTo: .body) private var labelGap: CGFloat = 5
 
   /// One bar, worked out before the chart so its marks stay simple to type-check.
   private struct Bar: Identifiable {
     let id: Int
-    let start: Double
-    let end: Double
     let track: Double
     let value: Double
     let isPeak: Bool
@@ -940,12 +940,10 @@ private struct RatingBarsChart: View {
   private var bars: [Bar] {
     let peak = max(buckets.max() ?? 0, .leastNonzeroMagnitude)
     let total = max(buckets.reduce(0, +), 1)
-    let half = Self.barShare / 2
     let stub = peak * Double(Self.stubHeight / Self.plotHeight)
     return buckets.enumerated().map { index, value in
-      let slot = Double(index + 1)
       let percent = Int((value / total * 100).rounded())
-      return Bar(id: index, start: slot - half, end: slot + half, track: peak,
+      return Bar(id: index, track: peak,
                  value: value > 0 ? max(value, stub) : 0, isPeak: value == peak,
                  label: "\((index + 1) * labelStep)", share: "\(percent)%")
     }
@@ -957,11 +955,10 @@ private struct RatingBarsChart: View {
       trackMark(bar)
       valueMark(bar)
     }
-    .chartXScale(domain: 0.5...(Double(buckets.count) + 0.5))
     .chartYScale(domain: 0...peak)
     .chartYAxis(.hidden)
     .chartXAxis {
-      AxisMarks(values: Array(1...buckets.count)) { value in
+      AxisMarks(values: bars.map(\.label)) { value in
         scoreLabel(value)
       }
     }
@@ -974,28 +971,27 @@ private struct RatingBarsChart: View {
   /// The ends keep their labels first; the rest fill in where they fit.
   private func scoreLabel(_ value: AxisValue) -> some AxisMark {
     let isEnd = value.index == 0 || value.index == value.count - 1
-    let slot = value.as(Int.self) ?? 0
-    // Centred under its bar: a numeric axis otherwise starts the label at the tick, and «10»
-    // then runs past the plot and is dropped.
-    return AxisValueLabel(anchor: .top,
-                          collisionResolution: .greedy(priority: isEnd ? 1 : 0, minimumSpacing: 4)) {
-      Text(verbatim: "\(slot * labelStep)")
+    let label = value.as(String.self) ?? ""
+    // A categorical axis centres each label under its bar; a numeric one set them off to the
+    // right, and «10» ran past the plot and was dropped.
+    return AxisValueLabel(collisionResolution: .greedy(priority: isEnd ? 1 : 0, minimumSpacing: labelGap)) {
+      Text(verbatim: label)
         .font(TypeScale.detailBody)
         .foregroundStyle(.secondary)
     }
   }
 
   private func trackMark(_ bar: Bar) -> some ChartContent {
-    RectangleMark(xStart: .value("Score", bar.start), xEnd: .value("Score", bar.end),
-                  yStart: .value("Share", 0.0), yEnd: .value("Share", bar.track))
+    BarMark(x: .value("Score", bar.label), yStart: .value("Share", 0.0),
+            yEnd: .value("Share", bar.track), width: .ratio(Self.barShare))
       .foregroundStyle(Color.primary.opacity(0.08))
       .cornerRadius(8, style: .continuous)
       .accessibilityHidden(true)
   }
 
   private func valueMark(_ bar: Bar) -> some ChartContent {
-    RectangleMark(xStart: .value("Score", bar.start), xEnd: .value("Score", bar.end),
-                  yStart: .value("Share", 0.0), yEnd: .value("Share", bar.value))
+    BarMark(x: .value("Score", bar.label), yStart: .value("Share", 0.0),
+            yEnd: .value("Share", bar.value), width: .ratio(Self.barShare))
       .foregroundStyle(tint.opacity(bar.isPeak ? 0.9 : 0.55))
       .cornerRadius(8, style: .continuous)
       .accessibilityLabel(Text(verbatim: bar.label))
