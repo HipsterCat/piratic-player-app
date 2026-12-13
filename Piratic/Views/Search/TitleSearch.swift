@@ -258,7 +258,7 @@ enum UnifiedSearch {
                     links: [String: CatalogTitle],
                     checkedKeys: Set<String>,
                     kinopub: [KinopubEntry],
-                    kinopubPageSize: Int = LibraryCatalog.pageSize,
+                    kinopubPageSize: Int = 20,  // `LibraryCatalog.pageSize`
                     images: TitleImageRoute = TitleImageRoute(baseURL: nil),
                     now: Date = Date()) -> [MediaCard] {
     let byID = Dictionary(kinopub.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
