@@ -93,7 +93,12 @@ struct SearchView: View {
           switch item {
           case .card(let card):
             SearchHistory.record(searchFieldText)
-            navigationState.push(.detailsById(card.itemID))
+            // A TMDB result kino.pub does not have: its page from TMDB.
+            if card.itemID <= 0, let external = TitleSearch.shared.item(for: card) {
+              navigationState.push(.details(external))
+            } else {
+              navigationState.push(.detailsById(card.itemID))
+            }
           case .person(let person):
             guard let match = tvPeople.first(where: { $0.id == person.id }) else { return }
             SearchHistory.record(searchFieldText)
@@ -118,13 +123,17 @@ struct SearchView: View {
           guard letterFilter == nil, Self.pagedSectionIDs.contains(section.id) || section.id.hasPrefix("kind."),
                 let last = catalog.items.last else { return }
           catalog.loadMoreContent(after: last)
+          let search = TitleSearch.shared
+          if catalog.isSearching, search.canLoadMore, !search.isLoading { search.loadNextPage() }
         },
         contextMenuProvider: { card in
-          MediaCardContextMenus.entries(for: card,
-                                        surface: .shelf,
-                                        menu: cardMenu,
-                                        pushRoute: { navigationState.push($0) },
-                                        openURL: { openURL($0) })
+          // A TMDB-only result has no kino.pub actions.
+          guard card.itemID > 0 else { return [] }
+          return MediaCardContextMenus.entries(for: card,
+                                               surface: .shelf,
+                                               menu: cardMenu,
+                                               pushRoute: { navigationState.push($0) },
+                                               openURL: { openURL($0) })
         },
         onRetry: { Task { await catalog.refresh() } }
       )
@@ -189,6 +198,10 @@ struct SearchView: View {
         if phase == .background { searchFieldText = "" }
       }
       .task { TitleSearch.shared.loadTrending() }
+      // TMDB's search follows what kino.pub is asked (three letters and up on tvOS).
+      .onChange(of: catalog.searchQuery, initial: true) { _, query in
+        TitleSearch.shared.update(query: query)
+      }
       .task(id: trimmedQuery) {
         // Type-ahead after a short pause in typing; a new keystroke cancels this task.
         let query = trimmedQuery
@@ -261,7 +274,15 @@ struct SearchView: View {
       seen.insert(card.itemID)
       merged.append(fromServer[card.itemID] ?? card)
     }
-    return merged
+    // TMDB's answer leads once it is in, kino.pub's own hits mixed in (`UnifiedSearch`).
+    let search = TitleSearch.shared
+    guard catalog.searchField == nil, search.query == catalog.searchQuery,
+          search.answeredQuery == search.query else { return merged }
+    return UnifiedSearch.merge(hits: search.hits,
+                               links: search.links,
+                               checkedKeys: search.checkedKeys,
+                               kinopub: merged.map { UnifiedSearch.KinopubEntry(card: $0, names: [$0.title], year: $0.year) },
+                               images: appContext.metadataService.images)
   }
 
   /// People whose name holds the query, from title hits *and* cast/director-only hits
@@ -490,7 +511,11 @@ struct SearchView: View {
     @Bindable var errorHandler = errorHandler
     return RouteStack(tab: .search) {
       Group {
-        if catalog.loadFailed && catalog.items.isEmpty {
+        // First: kino.pub's API down (502) still leaves TMDB's answer, its links to kino.pub
+        // pages from the worker's catalogue.
+        if showsUnifiedResults {
+          unifiedResults
+        } else if catalog.loadFailed && catalog.items.isEmpty {
           // First page failed — full-screen retry. A failed page further down keeps
           // the grid and only adds an inline retry at its bottom.
           UnavailableView(title: "Couldn't Load",
@@ -540,6 +565,7 @@ struct SearchView: View {
       }
       .navigationTitle("Search")
 #elseif os(iOS) || os(visionOS)
+      .modifier(SearchFilterPills(catalog: catalog, query: searchFieldText))
       // App Store / Music / TV Search: field always under the large title — not pull-to-reveal
       // (`.automatic`), which on iPhone with `.inlineLarge` often painted a dead, non-tappable
       // drawer (KP-53). `navigationBarDrawer` is iOS-only; tvOS keeps `.automatic` below.
@@ -573,7 +599,8 @@ struct SearchView: View {
       // Notes-style count under the title (Всего / Найдено) — restored on Mac + iPad
       // (Sasha, 2026-11-26). Search scopes stay under the centered field.
 #if !os(visionOS)
-      .navigationSubtitle(LibraryBrowserSubtitle.text(for: catalog))
+      // The merged answer has no one total to give (TMDB's and kino.pub's overlap).
+      .navigationSubtitle(showsUnifiedResults ? "" : LibraryBrowserSubtitle.text(for: catalog))
 #endif
       .toolbar {
         LibraryFiltersToolbar(catalog: catalog,
@@ -627,10 +654,114 @@ struct SearchView: View {
 #else
       .onChange(of: searchFieldText) { _, newValue in
         handleSearchFieldChange(newValue)
+        TitleSearch.shared.update(query: newValue)
       }
+      .task { TitleSearch.shared.update(query: searchFieldText) }
 #endif
     }
   }
+
+#if !os(tvOS)
+  private var titleSearch: TitleSearch { .shared }
+
+  /// A typed query with nothing narrowing it is TMDB's answer with kino.pub's mixed in
+  /// (`UnifiedSearch`). A filter, a sort's field («В актёрах») or a genre jump is kino.pub's
+  /// listing alone: TMDB's results cannot be filtered by kino.pub's genres. TMDB's search
+  /// failing for this query also leaves kino.pub's listing.
+  private var showsUnifiedResults: Bool {
+    guard catalog.isSearching, filterFieldAnchor == nil, catalog.searchField == nil,
+          !catalog.filter.hasActiveFilters,
+          titleSearch.query == catalog.searchQuery else { return false }
+    return !(titleSearch.loadFailed && titleSearch.answeredQuery != titleSearch.query)
+  }
+
+  /// kino.pub's hits join once TMDB has answered the same query: they only add at the end
+  /// then, never push TMDB's down. Until then the last answer stays up, as it does as a guest.
+  private var unifiedCards: [MediaCard] {
+    let answered = titleSearch.answeredQuery == titleSearch.query
+    let images = appContext.metadataService.images
+    let kinopub = answered ? catalog.items.map { UnifiedSearch.entry($0, images: images) } : []
+    return UnifiedSearch.merge(hits: titleSearch.hits,
+                               links: titleSearch.links,
+                               checkedKeys: titleSearch.checkedKeys,
+                               kinopub: kinopub,
+                               images: images)
+  }
+
+  @ViewBuilder
+  private var unifiedResults: some View {
+    let cards = unifiedCards
+    let people = titleSearch.people
+    let tmdbWaiting = titleSearch.answeredQuery != titleSearch.query && !titleSearch.loadFailed
+    if cards.isEmpty && people.isEmpty {
+      if tmdbWaiting || titleSearch.isLoading || catalog.isLoading {
+        LoadingIndicatorView()
+      } else {
+        ContentUnavailableView.search(text: catalog.searchQuery)
+      }
+    } else {
+      MediaCardsListView(
+        cards: cards,
+        onLoadMoreContent: { card in
+          guard card.id == cards.last?.id else { return }
+          if titleSearch.canLoadMore, !titleSearch.isLoading { titleSearch.loadNextPage() }
+          if let last = catalog.items.last { catalog.loadMoreContent(after: last) }
+        },
+        navigationLinkProvider: { card in
+          if card.id > 0 {
+            if let item = catalog.items.first(where: { $0.id == card.id }) {
+              return SearchRoutesLinkProvider().link(for: item)
+            }
+            return Route.detailsById(card.id)
+          }
+          return titleSearch.item(for: card).map { Route.details($0) } ?? Route.detailsById(card.id)
+        },
+        contextMenuProvider: { card in
+          if let item = catalog.items.first(where: { $0.id == card.id }) {
+            return MediaCardContextMenus.entries(for: item, menu: cardMenu,
+                                                 pushRoute: { navigationState.push($0) },
+                                                 openURL: { openURL($0) })
+          }
+          if card.id > 0 {
+            return MediaCardContextMenus.entries(for: card, surface: .shelf, menu: cardMenu,
+                                                 pushRoute: { navigationState.push($0) },
+                                                 openURL: { openURL($0) })
+          }
+          return MediaCardContextMenus.externalEntries(
+            for: card,
+            menu: cardMenu,
+            onGoToTitle: { if let item = titleSearch.item(for: card) { navigationState.push(.details(item)) } },
+            openURL: { openURL($0) })
+        },
+        sections: cards.isEmpty ? [] : [MediaCardSection(id: "titles", title: "Search_Titles".localized, cards: cards)],
+        pagination: unifiedPagination(count: cards.count),
+        onRetryPagination: {
+          if titleSearch.loadFailed { titleSearch.retry() }
+          if catalog.paginationFailed { catalog.retryPagination() }
+        },
+        header: people.isEmpty ? nil : { inset in
+          AnyView(SearchPeopleRail(title: "Search_People", people: people, inset: inset))
+        }
+      )
+    }
+  }
+
+  private func unifiedPagination(count: Int) -> PaginationState {
+    let tmdbMore = titleSearch.isLoading && titleSearch.answeredQuery == titleSearch.query
+    if tmdbMore || catalog.isLoadingMore { return PaginationState(phase: .loading, loadedCount: count) }
+    if (titleSearch.loadFailed && titleSearch.answeredQuery == titleSearch.query) || catalog.paginationFailed {
+      return PaginationState(phase: .failed, loadedCount: count)
+    }
+    if !titleSearch.canLoadMore && !catalog.hasMorePages && !catalog.isLoading {
+      return PaginationState(phase: .complete, loadedCount: count)
+    }
+    return .idle
+  }
+#else
+  /// tvOS merges in `tvResults`.
+  private var showsUnifiedResults: Bool { false }
+  private var unifiedResults: some View { EmptyView() }
+#endif
 
   private func applyPending(_ pending: PendingSearch) {
     filterFieldAnchor = pending.title
@@ -1291,6 +1422,26 @@ struct TVSearchSessionContainer<Content: View>: View {
   var body: some View {
     content(session)
       .onAppear { session.startIfNeeded() }
+  }
+}
+#endif
+
+#if os(iOS) || os(visionOS)
+/// While the field is in use, the filters stand as a row of pills right under it, as in
+/// Maps and App Store: searching, the bar's toolbar with its Filters button is gone with
+/// the large title (Sasha 2026-12-13: «Пилюли под полем ввода когда запрос, сверху тулбар
+/// остается как прежде когда неактивен»). Applied inside `.searchable` to read `isSearching`.
+private struct SearchFilterPills: ViewModifier {
+  @ObservedObject var catalog: LibraryCatalog
+  let query: String
+  @Environment(\.isSearching) private var isSearching
+
+  func body(content: Content) -> some View {
+    content.safeAreaBar(edge: .top) {
+      if isSearching || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        LibraryFiltersBar(catalog: catalog)
+      }
+    }
   }
 }
 #endif
