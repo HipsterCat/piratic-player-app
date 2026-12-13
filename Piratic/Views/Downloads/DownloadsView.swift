@@ -114,9 +114,15 @@ struct DownloadsView: View {
         DownloadsCleanup.sweep()
       }
       .task(id: [badge.revision, watchRevision]) {
-        viewing = DownloadWatched.viewing(of: center.downloaded.map(\.meta))
+        let metas = center.downloaded.map(\.meta)
+        viewing = DownloadWatched.viewing(of: metas)
         watched = viewing.watched
         DownloadsTips.update(center: center, watched: watched)
+        // Then the account's marks and places, as the series' pages have them.
+        let fresh = await DownloadWatched.freshItems(for: metas)
+        guard !Task.isCancelled, !fresh.isEmpty else { return }
+        viewing = DownloadWatched.viewing(of: metas, fresh: fresh)
+        watched = viewing.watched
       }
       // An episode finished in the player (the Mac's is another window, nothing
       // remounts this page). The player writes its resume point every few seconds: the
@@ -555,7 +561,13 @@ struct DownloadedSeriesPage: View {
       }
     }
     .task(id: [badge.revision, watchRevision]) {
-      viewing = DownloadWatched.viewing(of: center.downloaded.filter { $0.meta.id == seriesID }.map(\.meta))
+      let metas = center.downloaded.filter { $0.meta.id == seriesID }.map(\.meta)
+      viewing = DownloadWatched.viewing(of: metas)
+      watched = viewing.watched
+      // Then the account's marks and places, as the series' page has them.
+      let fresh = await DownloadWatched.freshItems(for: metas)
+      guard !Task.isCancelled, !fresh.isEmpty else { return }
+      viewing = DownloadWatched.viewing(of: metas, fresh: fresh)
       watched = viewing.watched
     }
     // As on the Downloads page: one recount after the player's last resume-point write.

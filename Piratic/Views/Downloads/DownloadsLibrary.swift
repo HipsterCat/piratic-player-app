@@ -225,10 +225,12 @@ enum DownloadWatched {
   /// This device's resume point first, else the account's from the title's last known
   /// payload — the bar the title page's episode card shows (Sasha, 2026-12-13: «не видно
   /// что серия просмотрена уже в загрузках как в странице сериала»).
-  static func viewing(of metas: [DownloadMeta], context: AppContext = .shared) -> Viewing {
+  static func viewing(of metas: [DownloadMeta], context: AppContext = .shared,
+                      fresh: [Int: MediaItem] = [:]) -> Viewing {
     var snapshots: [Int: MediaItem?] = [:]
     var result = Viewing()
     func snapshot(_ id: Int) -> MediaItem? {
+      if let item = fresh[id] { return item }
       if snapshots[id] == nil {
         snapshots[id] = .some(context.localProgressStore.snapshot(for: id))
       }
@@ -254,6 +256,23 @@ enum DownloadWatched {
       if episode?.isWatched == true || film?.isWatched == true { result.watched.insert(key) }
     }
     return result
+  }
+
+  /// The titles' payloads as the account has them now, as the title page asks for them
+  /// (shared requests, no links): the device's last snapshot can predate a play on
+  /// another device. Offline, none — the snapshot stands.
+  static func freshItems(for metas: [DownloadMeta], context: AppContext = .shared) async -> [Int: MediaItem] {
+    var items: [Int: MediaItem] = [:]
+    var seen = Set<Int>()
+    // One after another: a handful of titles, each answered from the shared cache once
+    // the title page or Home has asked.
+    for id in metas.map(\.id) where seen.insert(id).inserted && seen.count <= 24 {
+      guard !Task.isCancelled else { break }
+      if let item = try? await context.contentService.fetchDetails(for: String(id), excludeLinks: true).item {
+        items[id] = item
+      }
+    }
+    return items
   }
 }
 
