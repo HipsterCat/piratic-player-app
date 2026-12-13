@@ -268,7 +268,8 @@ private struct CastAndCrewAllPane: View {
               ForEach(section.rows) { entry in
                 Button { onPick(entry.id) } label: {
                   VStack(spacing: 6) {
-                    CastAvatarView(name: entry.person.name, photoURL: entry.person.photoURL, style: .circle)
+                    CastAvatarView(name: entry.person.name, photoURL: entry.person.photoURL,
+                                   fallbackURLs: entry.person.photoFallbackURL.map { [$0] } ?? [], style: .circle)
                     Text(entry.person.name)
                       .font(.callout.weight(.semibold))
                       .foregroundStyle(Color.Piratic.text)
@@ -307,6 +308,7 @@ private struct CastAndCrewSidebarRow: View {
   var body: some View {
     HStack(spacing: 10) {
       CastAvatarView(name: entry.person.name, photoURL: entry.person.photoURL,
+                     fallbackURLs: entry.person.photoFallbackURL.map { [$0] } ?? [],
                      style: .circle, diameter: diameter)
       VStack(alignment: .leading, spacing: 1) {
         Text(entry.person.name)
@@ -329,6 +331,7 @@ private struct CastAndCrewRow: View {
   var body: some View {
     HStack(spacing: 14) {
       CastAvatarView(name: entry.person.name, photoURL: entry.person.photoURL,
+                     fallbackURLs: entry.person.photoFallbackURL.map { [$0] } ?? [],
                      style: .circle, diameter: 56)
 
       VStack(alignment: .leading, spacing: 2) {

@@ -43,6 +43,9 @@ public struct MediaPerson: Hashable, Identifiable, Sendable {
   public let name: String
   public let role: Role
   public let photoURL: URL?
+  /// The face to try when `photoURL` turns out to be a «no photo» card or does not load
+  /// (Kinopoisk's placeholder under a TMDB portrait).
+  public let photoFallbackURL: URL?
   public let tmdbPersonId: Int?
   /// Spellings to try for `/v1/items` `cast=` / `director=`. First is preferred.
   /// Always includes at least `name` after init normalization.
@@ -73,10 +76,12 @@ public struct MediaPerson: Hashable, Identifiable, Sendable {
               photoURL: URL? = nil,
               tmdbPersonId: Int? = nil,
               catalogNames: [String] = [],
-              sourceItemID: Int? = nil) {
+              sourceItemID: Int? = nil,
+              photoFallbackURL: URL? = nil) {
     self.name = name
     self.role = role
     self.photoURL = photoURL
+    self.photoFallbackURL = photoFallbackURL == photoURL ? nil : photoFallbackURL
     self.tmdbPersonId = tmdbPersonId
     self.sourceItemID = sourceItemID
     var seen = Set<String>()
@@ -96,7 +101,8 @@ public struct MediaPerson: Hashable, Identifiable, Sendable {
                 photoURL: photoURL,
                 tmdbPersonId: tmdbPersonId,
                 catalogNames: catalogNames + extras,
-                sourceItemID: sourceItemID)
+                sourceItemID: sourceItemID,
+                photoFallbackURL: photoFallbackURL)
   }
 
   /// Copy that remembers the title this person was opened from.
@@ -106,7 +112,8 @@ public struct MediaPerson: Hashable, Identifiable, Sendable {
                 photoURL: photoURL,
                 tmdbPersonId: tmdbPersonId,
                 catalogNames: catalogNames,
-                sourceItemID: id)
+                sourceItemID: id,
+                photoFallbackURL: photoFallbackURL)
   }
 
   /// Copy with a different display name; catalog spellings stay put (and still
@@ -117,7 +124,8 @@ public struct MediaPerson: Hashable, Identifiable, Sendable {
                 photoURL: photoURL,
                 tmdbPersonId: tmdbPersonId,
                 catalogNames: catalogNames,
-                sourceItemID: sourceItemID)
+                sourceItemID: sourceItemID,
+                photoFallbackURL: photoFallbackURL)
   }
 
   /// 🔴 **One name per request.** `/v1/items` matches `cast` / `director` against the

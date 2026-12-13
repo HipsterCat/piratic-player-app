@@ -29,13 +29,17 @@ extension MediaPerson {
        !localized.containsCyrillic {
       catalog = [localized, member.name]
     }
+    let photo = photoURL ?? member.photo
+    // The member's own face stays a fallback when the caller drew another one first.
+    let fallback = [member.photo, member.photoFallback].compactMap { $0 }.first { $0 != photo }
     return MediaPerson(
       name: member.name,
       role: role,
-      photoURL: photoURL ?? member.photo,
+      photoURL: photo,
       tmdbPersonId: member.tmdbPersonId,
       catalogNames: catalog,
-      sourceItemID: sourceItemID
+      sourceItemID: sourceItemID,
+      photoFallbackURL: fallback
     )
   }
 }

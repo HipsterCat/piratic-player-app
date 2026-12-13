@@ -218,6 +218,25 @@ final class TitleMetadataMergeTests: XCTestCase {
     XCTAssertEqual(PersonPhoto.picking(existing: nil, candidate: tmdb), tmdb)
   }
 
+  /// The loser of the pick stays as the fallback: a strong-looking Kinopoisk face can be
+  /// its «no photo» card once decoded (Ella Stiller, 2026-12-13).
+  func testPersonPhotoRankedKeepsRunnerUp() {
+    let strongKP = URL(string: "https://kinopoiskapiunofficial.tech/images/actor_posters/kp/2309854.jpg")!
+    let tmdb = URL(string: "https://image.tmdb.org/t/p/w185/ella.jpg")!
+    XCTAssertEqual(PersonPhoto.ranked([tmdb, strongKP, nil, tmdb]), [strongKP, tmdb])
+    XCTAssertEqual(PersonPhoto.ranked([nil]), [])
+  }
+
+  func testMergeCastKeepsTMDBFaceAsFallbackUnderKinopoisk() {
+    let strongKP = URL(string: "https://kinopoiskapiunofficial.tech/images/actor_posters/kp/2309854.jpg")!
+    let tmdb = URL(string: "https://image.tmdb.org/t/p/w185/ella.jpg")!
+    let merged = TitleMetadata.mergeCast(
+      base: [CastMember(name: "Элла Стиллер", localizedName: "Ella Stiller", photo: strongKP)],
+      overlay: [CastMember(name: "Ella Stiller", photo: tmdb, tmdbPersonId: 1454400)])
+    XCTAssertEqual(merged.first?.photo, strongKP)
+    XCTAssertEqual(merged.first?.photoFallback, tmdb)
+  }
+
   /// TMDB-first merge: a tiny Kinopoisk headshot on the RU spelling upgrades to TMDB.
   func testMergeCastUpgradesTinyKinopoiskPhotoFromFuzzyTMDBMatch() {
     let tinyKP = URL(string: "https://st.kp.yandex.net/images/actor_iphone/iphone120_99.jpg")!

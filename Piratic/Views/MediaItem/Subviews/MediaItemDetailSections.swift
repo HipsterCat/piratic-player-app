@@ -1616,6 +1616,9 @@ struct CastAvatarView: View {
 
   let name: String
   var photoURL: URL? = nil
+  /// Tried in order when `photoURL` is Kinopoisk's «no photo» card or does not load:
+  /// TMDB's face under a Kinopoisk placeholder (Sasha, 2026-12-13: «ES» for Ella Stiller).
+  var fallbackURLs: [URL] = []
   var style: Style = .poster
   /// Overrides the circle diameter (list rows). Ignored for `.poster`.
   var diameter: CGFloat? = nil
@@ -1665,7 +1668,8 @@ struct CastAvatarView: View {
   /// back as initials and faded its photo in again, and the person page showed «ЛК» under
   /// the zoom from a circle that had the photo (Sasha, 2026-11-30).
   private var cachedImage: Image? {
-    guard let photoURL, let platform = PortraitCache.shared.image(for: photoURL) else { return nil }
+    guard let platform = candidateURLs.lazy.compactMap({ PortraitCache.shared.image(for: $0) }).first
+    else { return nil }
 #if canImport(UIKit)
     return Image(uiImage: platform)
 #else
@@ -1675,14 +1679,27 @@ struct CastAvatarView: View {
 
   private var debugMenuEntries: [MediaCardContextEntry] {
     MediaCardContextMenus.debugImageEntries(
-      urls: [photoURL].compactMap { $0 },
+      urls: candidateURLs,
       openURL: { openURL($0) }
     )
   }
 
   private var loadKey: String {
-    "\(name)|\(photoURL?.absoluteString ?? "")|\(style)|\(diameter ?? -1)"
+    "\(name)|\(candidateURLs.map(\.absoluteString).joined(separator: ","))|\(style)|\(diameter ?? -1)"
   }
+
+  /// The primary face, then the fallbacks, each once.
+  private var candidateURLs: [URL] {
+    var out: [URL] = []
+    for url in [photoURL].compactMap({ $0 }) + fallbackURLs where !out.contains(url) {
+      out.append(url)
+    }
+    return out
+  }
+
+  /// URLs that answered a «no photo» card or failed, so a rail scrolled back, or the
+  /// person page opened from it, goes straight to the next face.
+  @MainActor private static var missingPhotos = Set<URL>()
 
   private var width: CGFloat {
     switch style {
@@ -1706,32 +1723,53 @@ struct CastAvatarView: View {
       loadedName = name
     }
 
-    guard let photoURL else { return }
-    if loadedURL == photoURL, image != nil { return }
-    if PortraitCache.shared.image(for: photoURL) != nil {
-      loadedURL = photoURL
+    let candidates = candidateURLs
+    guard !candidates.isEmpty else { return }
+    if let loadedURL, candidates.contains(loadedURL), image != nil { return }
+    if let cached = candidates.first(where: { PortraitCache.shared.image(for: $0) != nil }) {
+      loadedURL = cached
       return
     }
 
-    do {
-      let (data, response) = try await URLSession.shared.data(from: photoURL)
-      guard !Task.isCancelled else { return }
-      if let http = response as? HTTPURLResponse,
-         !(200..<300).contains(http.statusCode) {
+    for url in candidates where !Self.missingPhotos.contains(url) {
+      switch await fetchPortrait(url) {
+      case .loaded:
         return
+      case .missing:
+        Self.missingPhotos.insert(url)
+      case .cancelled:
+        return
+      case .failed:
+        continue
+      }
+    }
+    // Keep any sticky image; initials stay if nothing loaded.
+  }
+
+  private enum FetchOutcome { case loaded, missing, failed, cancelled }
+
+  @MainActor
+  private func fetchPortrait(_ url: URL) async -> FetchOutcome {
+    do {
+      let (data, response) = try await URLSession.shared.data(from: url)
+      guard !Task.isCancelled else { return .cancelled }
+      if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+        return http.statusCode == 404 ? .missing : .failed
       }
 #if canImport(UIKit)
-      guard let uiImage = UIImage(data: data), !PersonArtwork.isPlaceholder(uiImage) else { return }
-      PortraitCache.shared.store(uiImage, for: photoURL)
-      image = Image(uiImage: uiImage)
+      guard let platform = UIImage(data: data) else { return .missing }
+      guard !PersonArtwork.isPlaceholder(platform) else { return .missing }
+      image = Image(uiImage: platform)
 #elseif canImport(AppKit)
-      guard let nsImage = NSImage(data: data), !PersonArtwork.isPlaceholder(nsImage) else { return }
-      PortraitCache.shared.store(nsImage, for: photoURL)
-      image = Image(nsImage: nsImage)
+      guard let platform = NSImage(data: data) else { return .missing }
+      guard !PersonArtwork.isPlaceholder(platform) else { return .missing }
+      image = Image(nsImage: platform)
 #endif
-      loadedURL = photoURL
+      PortraitCache.shared.store(platform, for: url)
+      loadedURL = url
+      return .loaded
     } catch {
-      // Keep any sticky image; initials stay if nothing loaded yet.
+      return Task.isCancelled ? .cancelled : .failed
     }
   }
 
@@ -1802,7 +1840,8 @@ struct CastPortraitView: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      CastAvatarView(name: person.name, photoURL: person.photoURL, style: .circle)
+      CastAvatarView(name: person.name, photoURL: person.photoURL,
+                     fallbackURLs: person.photoFallbackURL.map { [$0] } ?? [], style: .circle)
 
       VStack(spacing: 2) {
         Text(person.name)

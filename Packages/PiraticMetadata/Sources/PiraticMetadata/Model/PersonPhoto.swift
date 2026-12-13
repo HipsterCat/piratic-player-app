@@ -51,6 +51,19 @@ public enum PersonPhoto: Sendable {
     urls.reduce(nil) { picking(existing: $0, candidate: $1) }
   }
 
+  /// Every distinct usable face in `picking` order: the winner first, then what to try
+  /// when the winner turns out to be Kinopoisk's «no photo» card once decoded.
+  public static func ranked(_ urls: [URL?]) -> [URL] {
+    var pool: [URL] = []
+    for url in urls.compactMap(usable) where !pool.contains(url) { pool.append(url) }
+    var out: [URL] = []
+    while let next = best(in: pool) {
+      out.append(next)
+      pool.removeAll { $0 == next }
+    }
+    return out
+  }
+
   // MARK: - Internals
 
   private static func usable(_ url: URL?) -> URL? {
