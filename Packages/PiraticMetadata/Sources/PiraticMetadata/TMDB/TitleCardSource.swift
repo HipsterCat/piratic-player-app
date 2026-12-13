@@ -335,28 +335,30 @@ public final class TitleCardSource: MetadataSource, Sendable {
     let ru = nonEmpty(person.nameRu)
     let en = nonEmpty(person.nameEn)
     guard let name = ru ?? en else { return nil }
+    let faces = personPhotos(person, images: images, proxyBase: proxyBase)
     return CastMember(
       name: name,
       localizedName: ru == nil ? nil : en,
       character: nonEmpty(person.character) ?? nonEmpty(person.job),
-      photo: personPhoto(person, images: images, proxyBase: proxyBase),
+      photo: faces.first,
       department: department,
       tmdbPersonId: person.personId,
       episodeCount: person.episodeCount,
-      order: order
+      order: order,
+      photoFallback: faces.dropFirst().first
     )
   }
 
-  /// Billing `profile_url` first; when it is missing or a tiny Kinopoisk file, take
-  /// the widest `images[]` face for that `person_id` (TMDB before Kinopoisk).
-  private static func personPhoto(_ person: TitleCardPerson, images: [TitleCardImage],
-                                  proxyBase: URL?) -> URL? {
+  /// Billing `profile_url` first; when it is missing or a tiny Kinopoisk file, the
+  /// widest `images[]` face for that `person_id` (TMDB before Kinopoisk). The other one
+  /// rides along as the fallback: a Kinopoisk billing face can be its «no photo» card,
+  /// which only shows once decoded (Ella Stiller, 2026-12-13).
+  private static func personPhotos(_ person: TitleCardPerson, images: [TitleCardImage],
+                                   proxyBase: URL?) -> [URL] {
     let billed = TMDBImageURL.proxied(person.profileUrl, proxyBase: proxyBase)
-    guard PersonPhoto.needsUpgrade(billed), let personId = person.personId else {
-      return billed
-    }
+    guard let personId = person.personId else { return billed.map { [$0] } ?? [] }
     let faces = images.filter { $0.kind == "photo" && $0.personId == personId }
-    guard !faces.isEmpty else { return billed }
+    guard !faces.isEmpty else { return billed.map { [$0] } ?? [] }
     let rank = ["tmdb": 0, "tvoe": 1, "card": 2, "kinopoisk": 3]
     let best = faces.max { lhs, rhs in
       let left = rank[lhs.source ?? ""] ?? 9
@@ -365,7 +367,13 @@ public final class TitleCardSource: MetadataSource, Sendable {
       return (lhs.width ?? 0) < (rhs.width ?? 0)
     }
     let fromImages = TMDBImageURL.proxied(best?.url, proxyBase: proxyBase)
-    return PersonPhoto.picking(existing: billed, candidate: fromImages)
+    // A good billing face stays first, as before; the images' best is only its fallback.
+    guard PersonPhoto.needsUpgrade(billed) else {
+      return [billed, fromImages].compactMap { $0 }.reduce(into: [URL]()) { out, url in
+        if !out.contains(url) { out.append(url) }
+      }
+    }
+    return PersonPhoto.ranked([billed, fromImages])
   }
 
   /// Same language first. A wider file wins inside that language; `tvoe`, then

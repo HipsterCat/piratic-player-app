@@ -319,7 +319,7 @@ struct SkipSegmentsPreview: Equatable {
     }
     return SkipSegmentsPreview(episodeLabel: label,
                                rows: rows(segments, durationSeconds: duration),
-                               sources: sources(segments))
+                               sources: sources(segments, anime: item.presentation.isAnime))
   }
 
   /// Each part in the order it plays, with how long it lasts. A segment that runs to the
@@ -337,9 +337,12 @@ struct SkipSegmentsPreview: Equatable {
     }
   }
 
-  static func sources(_ segments: SkipSegments?) -> String {
+  /// Who marked it up; before anything answered, everyone who is asked — the anime
+  /// sources only about anime (`MetadataService.animeSkipSources`).
+  static func sources(_ segments: SkipSegments?, anime: Bool) -> String {
     let all = [(MetadataSourceID.skipDB, "SkipDB"), (.introdb, "TheIntroDB"), (.introDBApp, "IntroDB"),
                (.aniSkip, "AniSkip"), (.animeSkip, "Anime Skip"), (.aniLibria, "AniLibria")]
+      .filter { anime || !MetadataService.animeSkipSources.contains($0.0) }
     guard let segments else { return all.map(\.1).joined(separator: " & ") }
     let used = Set(SkipSegments.Kind.allCases.compactMap { segments[$0]?.source })
     return all.filter { used.contains($0.0) }.map(\.1).joined(separator: " & ")

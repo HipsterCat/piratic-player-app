@@ -404,6 +404,19 @@ struct PiraticApp: App {
                                                      year: parts.count > 1 ? Int(parts[1]) : nil,
                                                      posterURL: nil))]
       }
+      // `-PIRATICOpenPerson "1454400|Ella Stiller|<photo URL>"`: a person page as a cast
+      // rail opens it (TMDB id, name, the rail's face). Signed out too: TMDB and the worker
+      // draw it without kino.pub.
+      .task(id: authState.userState) {
+        guard let raw = UserDefaults.standard.string(forKey: "PIRATICOpenPerson") else { return }
+        let parts = raw.split(separator: "|", maxSplits: 2).map(String.init)
+        guard parts.count >= 2, let tmdbID = Int(parts[0]) else { return }
+        navigation.selectBrowseTab(.home)
+        navigation.mainRoutes = [.person(MediaPerson(
+          name: parts[1], role: .actor,
+          photoURL: parts.count > 2 ? URL(string: parts[2]) : nil,
+          tmdbPersonId: tmdbID))]
+      }
       // `-PIRATICPerfWalk auto|<id>,<id>…`: opens title pages one after another and logs
       // how long the main thread stalled on each (`perf walk` lines, category app). Release
       // builds too: that is where the number means something. Each title twice, the first
