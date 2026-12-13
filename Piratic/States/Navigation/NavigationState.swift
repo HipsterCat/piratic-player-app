@@ -540,7 +540,14 @@ private struct MacSearchField: ViewModifier {
         navigationState.beginToolbarSearchIfNeeded()
         TitleSearch.shared.update(query: text)
       }
-      .task { TitleSearch.shared.loadTrending() }
+      .task {
+        TitleSearch.shared.loadTrending()
+        // `-PIRATICSearchQuery <text>`: open on Search with that query (headless checks).
+        if let query = DebugLaunch.searchQuery, navigationState.macSearchFieldText.isEmpty {
+          navigationState.macSearchFieldText = query
+          navigationState.enterSearch()
+        }
+      }
       .onSubmit(of: .search) {
         navigationState.submitToolbarSearch()
       }
