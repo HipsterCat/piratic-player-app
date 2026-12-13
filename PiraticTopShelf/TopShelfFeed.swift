@@ -72,6 +72,9 @@ enum TopShelfLink: Equatable, Sendable {
   case title(Int)
   /// Resume what the Continue Watching card offers; the detail page when it is gone.
   case play(Int)
+  /// One episode, from its start: `piratic://play/<id>/<season>/<episode>` — a play
+  /// button in an expanded new-episode notification.
+  case episode(Int, season: Int, episode: Int)
 
   static let scheme = "piratic"
 
@@ -79,14 +82,18 @@ enum TopShelfLink: Equatable, Sendable {
     switch self {
     case .title(let id): URL(string: "\(Self.scheme)://title/\(id)")!
     case .play(let id): URL(string: "\(Self.scheme)://play/\(id)")!
+    case .episode(let id, let season, let episode):
+      URL(string: "\(Self.scheme)://play/\(id)/\(season)/\(episode)")!
     }
   }
 
   init?(url: URL) {
-    guard url.scheme == Self.scheme,
-          let id = url.pathComponents.dropFirst().first.flatMap(Int.init) else { return nil }
+    let parts = url.pathComponents.dropFirst()
+    let path = parts.compactMap { Int($0) }
+    guard url.scheme == Self.scheme, path.count == parts.count, let id = path.first else { return nil }
     switch url.host {
     case "title": self = .title(id)
+    case "play" where path.count == 3: self = .episode(id, season: path[1], episode: path[2])
     case "play": self = .play(id)
     default: return nil
     }

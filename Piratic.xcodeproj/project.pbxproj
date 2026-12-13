@@ -341,6 +341,11 @@
 		FF29B497746D46FE8050FA70 /* NavigationFocusLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3241808C630AABA4A06C25 /* NavigationFocusLabView.swift */; };
 		FF4CE403C4FAEB4F665EE243 /* PlayerTabsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C96A75C29C8AD6E6775B17AD /* PlayerTabsUITests.swift */; };
 		FF56AFAE572DD341419D8A6A /* DeviceServiceImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = E960A655F89D28BCCC40E5F2 /* DeviceServiceImpl.swift */; };
+		76EE9294A3FF5D16CC925752 /* NotificationViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5088D9BDA016E86CCC6241A6 /* NotificationViewController.swift */; };
+		30F043BC636B888700A2E67A /* NewEpisodeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C00593C7DE71815FD8ED15 /* NewEpisodeCard.swift */; };
+		4EAB5FCC0D8410BB35C5739C /* NewEpisodeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C00593C7DE71815FD8ED15 /* NewEpisodeCard.swift */; };
+		69713E110A84AB0953F0C3B5 /* PiraticNotificationContent.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D15C2F9081B0499BD5B64831 /* PiraticNotificationContent.appex */; platformFilters = (ios, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		6E2891E143093E44C1DC2043 /* PiraticUI in Frameworks */ = {isa = PBXBuildFile; productRef = 06CA4BFAC9FE8C7D64E55409 /* PiraticUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -365,6 +370,13 @@
 			remoteGlobalIDString = D925999E3081192200A0E7D5;
 			remoteInfo = PiraticTopShelf;
 		};
+		617D14EF02B03526E2A3EB3C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CC88E1D92A6586E600E9387F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CC716148B0C8CA81167C89FF;
+			remoteInfo = PiraticNotificationContent;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -375,6 +387,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				C95EE660D9D3C8BF24A23EC0 /* PiraticTopShelf.appex in Embed Foundation Extensions */,
+				69713E110A84AB0953F0C3B5 /* PiraticNotificationContent.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -721,6 +734,10 @@
 		FE70E6C65619A140D74A6CB1 /* AuthState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthState.swift; sourceTree = "<group>"; };
 		FED2210210AFF0894B827EA6 /* DeviceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceService.swift; sourceTree = "<group>"; };
 		FF6FBBF00224C8C77C1B276C /* MediaItemHeroView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaItemHeroView.swift; sourceTree = "<group>"; };
+		5088D9BDA016E86CCC6241A6 /* NotificationViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationViewController.swift; sourceTree = "<group>"; };
+		11C00593C7DE71815FD8ED15 /* NewEpisodeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewEpisodeCard.swift; sourceTree = "<group>"; };
+		1CB400C1BFA6EB8AC3F8E85E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D15C2F9081B0499BD5B64831 /* PiraticNotificationContent.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PiraticNotificationContent.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -757,6 +774,14 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8D3C54C3E382A8DEE1B74D38 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6E2891E143093E44C1DC2043 /* PiraticUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1395,6 +1420,7 @@
 				CC88E1E22A6586E600E9387F /* Products */,
 				CC71E7022A6DD119004AFB3F /* Frameworks */,
 				B91D549B23422335CC0FCA15 /* PiraticTopShelf */,
+				312B91D732F034B736A3F2B3 /* PiraticNotificationContent */,
 			);
 			sourceTree = "<group>";
 		};
@@ -1405,6 +1431,7 @@
 				A1B2C3D422B5A0E000000002 /* PiraticTests.xctest */,
 				A1B2C3D422B5A0E000000012 /* PiraticUITests.xctest */,
 				D925999F3081192200A0E7D5 /* PiraticTopShelf.appex */,
+				D15C2F9081B0499BD5B64831 /* PiraticNotificationContent.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -1660,6 +1687,16 @@
 			path = Search;
 			sourceTree = "<group>";
 		};
+		312B91D732F034B736A3F2B3 /* PiraticNotificationContent */ = {
+			isa = PBXGroup;
+			children = (
+				5088D9BDA016E86CCC6241A6 /* NotificationViewController.swift */,
+				11C00593C7DE71815FD8ED15 /* NewEpisodeCard.swift */,
+				1CB400C1BFA6EB8AC3F8E85E /* Info.plist */,
+			);
+			path = PiraticNotificationContent;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -1712,6 +1749,7 @@
 			);
 			dependencies = (
 				F0D75D16C324C18722FD43E1 /* PBXTargetDependency */,
+				C3826BD94958DD784D332E79 /* PBXTargetDependency */,
 			);
 			name = Piratic;
 			packageProductDependencies = (
@@ -1743,6 +1781,26 @@
 			name = PiraticTopShelf;
 			productName = PiraticTopShelf;
 			productReference = D925999F3081192200A0E7D5 /* PiraticTopShelf.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CC716148B0C8CA81167C89FF /* PiraticNotificationContent */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1E317A3D94CFD690EF4B2D8 /* Build configuration list for PBXNativeTarget "PiraticNotificationContent" */;
+			buildPhases = (
+				46BF0F215052DBE7B213C0C3 /* Sources */,
+				8D3C54C3E382A8DEE1B74D38 /* Frameworks */,
+				E3FAD2D75ED9D96A0A1103AB /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PiraticNotificationContent;
+			packageProductDependencies = (
+				06CA4BFAC9FE8C7D64E55409 /* PiraticUI */,
+			);
+			productName = PiraticNotificationContent;
+			productReference = D15C2F9081B0499BD5B64831 /* PiraticNotificationContent.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -1787,6 +1845,7 @@
 				A1B2C3D422B5A0E000000001 /* PiraticTests */,
 				A1B2C3D422B5A0E000000011 /* PiraticUITests */,
 				D925999E3081192200A0E7D5 /* PiraticTopShelf */,
+				CC716148B0C8CA81167C89FF /* PiraticNotificationContent */,
 			);
 		};
 /* End PBXProject section */
@@ -1823,6 +1882,13 @@
 				BC756C9FA5C365E31DD4F875 /* Localizable.xcstrings in Resources */,
 				CE364EAB3806C3CB40D2E39B /* whats-new.json in Resources */,
 				47A0E657A87BAEB06BEE3CA6 /* WhatsNew in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E3FAD2D75ED9D96A0A1103AB /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1900,6 +1966,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C0F5353107E936C5F498C521 /* PiraticApp.swift in Sources */,
+				4EAB5FCC0D8410BB35C5739C /* NewEpisodeCard.swift in Sources */,
 				A73D59F69E7712FC30EF3287 /* AppDelegate.swift in Sources */,
 				CBE50BE62DEFF6A61F5E8091 /* AppContext.swift in Sources */,
 				C21655CDE2F4133724D34A9E /* DeviceCapabilities.swift in Sources */,
@@ -2176,6 +2243,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		46BF0F215052DBE7B213C0C3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				76EE9294A3FF5D16CC925752 /* NotificationViewController.swift in Sources */,
+				30F043BC636B888700A2E67A /* NewEpisodeCard.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -2196,6 +2272,14 @@
 			);
 			target = D925999E3081192200A0E7D5 /* PiraticTopShelf */;
 			targetProxy = C93242E6ECE74F028F32BD56 /* PBXContainerItemProxy */;
+		};
+		C3826BD94958DD784D332E79 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilters = (
+				ios,
+			);
+			target = CC716148B0C8CA81167C89FF /* PiraticNotificationContent */;
+			targetProxy = 617D14EF02B03526E2A3EB3C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -2599,6 +2683,64 @@
 			};
 			name = Release;
 		};
+		FBC2DDF0010A8319408938B2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PiraticNotificationContent/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = PiraticNotificationContent;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.soda.kinopub.notificationcontent;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D9D6E7E19D0947ED02D5F771 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PiraticNotificationContent/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = PiraticNotificationContent;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.soda.kinopub.notificationcontent;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -2643,6 +2785,15 @@
 			buildConfigurations = (
 				C7277613E6A74EB4FCC9A9C7 /* Debug */,
 				C52B2CFD42B057F3317A7536 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1E317A3D94CFD690EF4B2D8 /* Build configuration list for PBXNativeTarget "PiraticNotificationContent" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FBC2DDF0010A8319408938B2 /* Debug */,
+				D9D6E7E19D0947ED02D5F771 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -2702,6 +2853,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = CCF388332A71C83500242581 /* XCRemoteSwiftPackageReference "KeychainAccess" */;
 			productName = KeychainAccess;
+		};
+		06CA4BFAC9FE8C7D64E55409 /* PiraticUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PiraticUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

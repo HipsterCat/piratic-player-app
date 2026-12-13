@@ -381,15 +381,15 @@ struct PiraticApp: App {
       .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
 #endif
       .onAppear { ShellRemount.shared.navigation = navigation }
-      // A tapped new-episode notification: its title, from Watch Now.
-      .onChange(of: NotificationRoute.shared.pendingTitleID, initial: true) { _, id in
-        guard let id else { return }
-        NotificationRoute.shared.pendingTitleID = nil
+      // A tapped new-episode notification: its title from Watch Now, or its episode
+      // playing over it (Watch).
+      .onChange(of: NotificationRoute.shared.pending, initial: true) { _, link in
+        guard let link else { return }
+        NotificationRoute.shared.pending = nil
         let ticket = PlayerExit.ticket()
         Task {
           guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
-          navigation.selectBrowseTab(.home)
-          navigation.mainRoutes = [.detailsById(id)]
+          TopShelfRouter.open(link, navigation: navigation)
         }
       }
       // `-PIRATICOpenTMDB "movie/1479429:2026:Sandiwara"`: a title kino.pub does not have,
