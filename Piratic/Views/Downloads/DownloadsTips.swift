@@ -100,37 +100,58 @@ struct AutomaticDownloadsInlineTip: View {
       tip.invalidate(reason: .actionPerformed)
     }
     // The app's tint is the label colour, which paints the action as a blank pill
-    // (white in Dark; `.accentColor` resolves to it too, simulator 2026-12-13): system
-    // blue, as Podcasts' own tip draws «Включить…» in its accent.
-    .tint(.blue)
+    // (white in Dark; `.accentColor` resolves to it too, simulator 2026-12-13).
+    .tint(DownloadsTipsBar.actionTint)
     // The setting decides, before Downloads has counted anything.
     .onAppear { AutomaticDownloadsTip.isOff = !AutoContinueDownloads.isOn }
   }
 }
 
 /// The tips at the top of Downloads, inline, one under the other. Remove Watched asks
-/// before it deletes, saying how much goes now.
+/// before it deletes, saying how much goes now. Nothing at all while neither shows: the
+/// grid's own top margin then, no empty band (Sasha, 2026-12-13: «отступы такие же как
+/// у грида»).
 struct DownloadsTipsBar: View {
   /// The page margin the grid or list below uses.
   var horizontalInset: CGFloat
   @State private var confirmsCleanup = false
+  @State private var showsAutomatic = false
+  @State private var showsCleanup = false
+  private let automatic = AutomaticDownloadsTip()
   private let cleanup = RemoveWatchedDownloadsTip()
 
   var body: some View {
-    VStack(spacing: 12) {
-      AutomaticDownloadsInlineTip()
-      TipView(cleanup) { action in
-        guard action.id == "enable" else { return }
-        confirmsCleanup = true
+    Group {
+      if showsAutomatic || showsCleanup {
+        VStack(spacing: 12) {
+          AutomaticDownloadsInlineTip()
+          TipView(cleanup) { action in
+            guard action.id == "enable" else { return }
+            confirmsCleanup = true
+          }
+        }
+        .tint(Self.actionTint)
+        .padding(.horizontal, horizontalInset)
+        // The grid's top margin above, a row's gap under it.
+        .padding(.top, Metrics.focusPadding)
+        .padding(.bottom)
       }
     }
-    // System blue for both tips' actions (see `AutomaticDownloadsInlineTip`).
-    .tint(.blue)
-    .padding(.horizontal, horizontalInset)
-    .padding(.vertical, 4)
+    .task { for await shows in automatic.shouldDisplayUpdates { showsAutomatic = shows } }
+    .task { for await shows in cleanup.shouldDisplayUpdates { showsCleanup = shows } }
     .downloadsCleanupConfirmation(isPresented: $confirmsCleanup) {
       cleanup.invalidate(reason: .actionPerformed)
     }
+  }
+
+  /// System blue on iPhone and iPad, as Podcasts' own tip; the Mac's neutral grey, not a
+  /// window-wide blue bar (Sasha, 2026-12-13: «синюю кнопку на нем»).
+  static var actionTint: Color {
+#if os(macOS)
+    .gray
+#else
+    .blue
+#endif
   }
 }
 
@@ -152,34 +173,3 @@ extension View {
     }
   }
 }
-
-#if os(macOS)
-/// The Mac's tips: a popover from the page's «⋯», one at a time, as Mac apps point at a
-/// toolbar control — not a panel across the whole page above the grid, which macOS 27
-/// draws with a window-wide button (Sasha, 2026-12-13: «гигантский тип»).
-struct DownloadsToolbarTips: ViewModifier {
-  @State private var tips = TipGroup(.ordered) {
-    AutomaticDownloadsTip()
-    RemoveWatchedDownloadsTip()
-  }
-  @State private var confirmsCleanup = false
-
-  func body(content: Content) -> some View {
-    content
-      .popoverTip(tips.currentTip, arrowEdge: .top) { action in
-        guard action.id == "enable" else { return }
-        if tips.currentTip is AutomaticDownloadsTip {
-          AutoContinueDownloads.isOn = true
-          AutomaticDownloadsTip.isOff = false
-          tips.currentTip?.invalidate(reason: .actionPerformed)
-        } else {
-          confirmsCleanup = true
-        }
-      }
-      .downloadsCleanupConfirmation(isPresented: $confirmsCleanup) {
-        RemoveWatchedDownloadsTip().invalidate(reason: .actionPerformed)
-      }
-      .onAppear { AutomaticDownloadsTip.isOff = !AutoContinueDownloads.isOn }
-  }
-}
-#endif
