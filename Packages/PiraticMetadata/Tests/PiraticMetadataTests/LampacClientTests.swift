@@ -151,7 +151,8 @@ final class LampacClientTests: XCTestCase {
     let query = LampacQuery(kinopoiskID: 409424, imdbID: "tt1160419", title: "Дюна", originalTitle: "Dune",
                             year: 2021, isSeries: false)
     let names = query.queryItems.map(\.name)
-    XCTAssertEqual(names, ["kinopoisk_id", "imdb_id", "title", "original_title", "year", "serial"])
+    // `id` (Kinopoisk's as `cub` without TMDB's) turns on Lampac's check of its sources.
+    XCTAssertEqual(names, ["kinopoisk_id", "imdb_id", "id", "source", "title", "original_title", "year", "serial"])
   }
 
   /// Real answers for «Дюна» 2021: VK's four videos are the film, Rutube's three are not.

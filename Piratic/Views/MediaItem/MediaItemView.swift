@@ -2118,8 +2118,13 @@ struct MediaItemView: View {
         sources.append(VersionSource(id: service, name: balancer.name, play: { playLampacOffer(offer) }))
         continue
       }
-      // Filmix with its own row already: Lampac's copy of it would be a second «Filmix».
-      guard !sources.contains(where: { $0.id == service }) else { continue }
+      // Filmix with its own row already: one «Filmix», the better of the two — Lampac's
+      // when its check says more than our account gets (its 4K beside our guest SD).
+      if let own = sources.firstIndex(where: { $0.id == service }) {
+        guard Self.qualityRank(balancer.quality.map(Self.qualityMark)) > Self.qualityRank(sources[own].facts?.quality.first)
+        else { continue }
+        sources.remove(at: own)
+      }
       let found = itemModel.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
       let row = VersionSource(
         id: service, name: balancer.name,
@@ -2140,7 +2145,8 @@ struct MediaItemView: View {
   /// Quality (Lampac's check, else the source's files), voices with the sound glyph, CC.
   private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?) -> TitlePlaybackFacts? {
     guard found?.state != .missing, found?.state != .noAnswer else { return nil }
-    var facts = TitlePlaybackFacts(sourceQuality: found?.quality ?? balancer.quality, captions: found?.subtitles ?? false)
+    let quality = (found?.quality ?? balancer.quality).map(Self.qualityMark)
+    var facts = TitlePlaybackFacts(sourceQuality: quality, captions: found?.subtitles ?? false)
     if let voices = found?.voices, voices > 0 {
       facts.languages = [String(format: String(localized: "VersionPicker_Voices"), voices)]
     }
@@ -2179,6 +2185,18 @@ struct MediaItemView: View {
     } else {
       itemModel.probeLampac(season: nil, episode: nil)
     }
+  }
+
+  /// «2160p» / «1080p» / «480p» as the badges the hero draws: 4K, HD, SD (`badges/`).
+  private static func qualityMark(_ label: String) -> String {
+    let lower = label.lowercased()
+    if lower.hasPrefix("4k") || lower.contains("2160") { return "4K" }
+    let lines = Int(lower.prefix { $0.isNumber }) ?? 0
+    return lines >= 720 ? "HD" : "SD"
+  }
+
+  private static func qualityRank(_ mark: String?) -> Int {
+    switch mark { case "4K": 3; case "HD": 2; case "SD": 1; default: 0 }
   }
 
   /// soap4.me's quality number as the hero's quality mark.
