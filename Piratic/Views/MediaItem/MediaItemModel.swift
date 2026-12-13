@@ -1171,7 +1171,7 @@ class MediaItemModel: ObservableObject {
                                  resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
                                  progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
                                                                         eid: playback.eid),
-                                 pageURL: soap4mePageURL),
+                                 pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)),
                    season: season, episode: episode)
   }
 
@@ -1204,7 +1204,7 @@ class MediaItemModel: ObservableObject {
                                  sourceKey: "soap4me-movie-\(playback.id)",
                                  isHLS: false, resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
                                  progressKey: Soap4meSource.movieProgressKey(id: playback.id),
-                                 pageURL: soap4mePageURL))
+                                 pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)))
   }
 
   /// The show's page on soap4.me, as its score links it: what the player's Share hands out
@@ -1214,6 +1214,12 @@ class MediaItemModel: ObservableObject {
   }
 
   // MARK: Other sources' copies
+
+  /// soap4.me's subtitle files in kino.pub's shape, which the player's subtitle decision
+  /// reads (a file without a language is taken as English: soap4.me subtitles foreign shows).
+  static func subtitles(_ files: [Soap4meSubtitle]) -> [Subtitle] {
+    files.map { Subtitle(lang: $0.language ?? "en", shift: 0, embed: false, url: $0.url.absoluteString) }
+  }
 
   /// The file `soap4mePlay` opens for an episode without a pick: the remembered voice and
   /// quality, else the best. Nil when soap4.me has none for it or this device can't play it.
