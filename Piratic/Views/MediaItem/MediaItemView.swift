@@ -2105,10 +2105,25 @@ struct MediaItemView: View {
     }
     if let numbers {
       if let file = itemModel.soap4meDefaultFile(season: numbers.season, episode: numbers.episode) {
+        // What the episode has on soap4.me (Sasha 2026-12-14: «по соап4ме озвучки не
+        // пишешь»): its best quality, voice-over and/or original, subtitles; and the seasons.
+        let files = itemModel.soap4meFiles[Soap4meSource.episodeKey(season: numbers.season, episode: numbers.episode)] ?? [file]
+        var facts = TitlePlaybackFacts(sourceQuality: Self.soap4meQualityMark(files.map(\.quality).max() ?? file.quality),
+                                       captions: files.contains { $0.translate == 2 || $0.translate == 3 })
+        let kinds = Set(files.map(\.translate))
+        facts.languages = (kinds.contains(3) || kinds.contains(4) ? [String(localized: "VersionPicker_VoiceOver")] : [])
+          + (kinds.contains(1) || kinds.contains(2) ? [String(localized: "VersionPicker_Original")] : [])
+        var counted = LampacSourceFacts(state: .found)
+        let keys = itemModel.soap4meFiles.keys.compactMap { key -> (Int, Int)? in
+          let parts = key.split(separator: "x").compactMap { Int($0) }
+          return parts.count == 2 ? (parts[0], parts[1]) : nil
+        }
+        counted.seasons = Array(Set(keys.map(\.0))).sorted()
+        counted.episodes = keys.filter { $0.0 == numbers.season }.count
         sources.append(VersionSource(
           id: "soap4me", name: "soap4.me",
-          facts: TitlePlaybackFacts(sourceQuality: Self.soap4meQualityMark(file.quality),
-                                    captions: file.translate == 2 || file.translate == 3),
+          facts: facts,
+          extent: Self.lampacExtent(counted),
           play: { [itemModel] in
             playSource(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
               await itemModel.soap4mePlay(season: numbers.season, episode: numbers.episode)
