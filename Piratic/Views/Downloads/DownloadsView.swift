@@ -547,7 +547,9 @@ private struct DownloadEntryRow: View {
   let play: (DownloadMeta) -> Void
 
   @Environment(\.mediaNavigation) private var mediaNavigation
-  @ScaledMetric(relativeTo: .body) private var thumbHeight: CGFloat = 62
+  /// Wider than the 110 pt it was: the picture is what a row is read by (Sasha,
+  /// 2026-12-13: «увеличить по умолчанию широкую карточку»).
+  @ScaledMetric(relativeTo: .body) private var thumbWidth: CGFloat = 150
   /// `DownloadActivityControl`'s ring size, so finished and running rows line up.
   @ScaledMetric(relativeTo: .body) private var glyphSide: CGFloat = 26
   @State private var size: Int64?
@@ -694,37 +696,30 @@ private struct DownloadEntryRow: View {
     return downloadPosterURL(meta).flatMap(URL.init(string:))
   }
 
-  /// An episode is the still card every episode list draws (`MediaCardView`): Play and
-  /// the runtime under the pointer, the download glyph in its corner. The row's hover
-  /// reaches it as the card's own (focus = hover), so the whole row lights the still.
-  /// A film keeps its poster, with the same Play on it.
-  @ViewBuilder
+  /// One 16:9 card for both (`MediaCardView`): an episode's still, a film's wide cover
+  /// (the worker's cover chain, as the grid's «Широкие»), never a poster in a row (Sasha,
+  /// 2026-12-13: «у фильмов тоже показывать широкую… кавер»). Play and the runtime under
+  /// the pointer; the row's hover reaches it as the card's own (focus = hover), so the
+  /// whole row lights it. The download status trails the row, not on the picture.
   private var thumb: some View {
-    if entry.isEpisode {
-      MediaCardView(card: stillCard, caption: .none)
-        .environment(\.keyboardCardFocused, isLit)
-        .environment(\.mediaCardHidesDownloadMark, true)
-        .frame(width: thumbHeight * 16 / 9)
-        .accessibilityHidden(true)
-    } else {
-      ArtworkImage(url: thumbURL) { phase in
-        if let image = phase.image {
-          image.resizable().aspectRatio(contentMode: .fill)
-        } else {
-          Color.secondary.opacity(0.15)
-        }
-      }
-      .frame(width: thumbHeight * 2 / 3, height: thumbHeight)
-      .overlay {
-        if isLit, entry.downloadedTitle != nil {
-          LandscapePlayChromeView()
-            .transition(.opacity)
-        }
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-      .animation(.easeOut(duration: 0.15), value: isLit)
+    MediaCardView(card: entry.isEpisode ? stillCard : coverCard, caption: .none)
+      .environment(\.keyboardCardFocused, isLit)
+      .environment(\.mediaCardHidesDownloadMark, true)
+      .frame(width: thumbWidth)
       .accessibilityHidden(true)
-    }
+  }
+
+  private var coverCard: MediaCard {
+    MediaCard(id: meta.id,
+              posterURL: downloadPosterURL(meta) ?? "",
+              title: title,
+              progress: watch.progress,
+              itemID: meta.id,
+              video: meta.metadata.video,
+              isWatched: watch.isWatched,
+              durationSeconds: meta.durationSeconds,
+              primaryAction: entry.downloadedTitle != nil ? .play : .openDetail)
+      .asWideTitleCard()
   }
 
   private var stillCard: MediaCard {
