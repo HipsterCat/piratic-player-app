@@ -2601,6 +2601,7 @@ class MediaItemModel: ObservableObject {
     // The page's own mark: the rail may hand over a copy from before the last change.
     let current = mediaItem.episode(id: episode.id) ?? episode
     let previous = current.watched
+    let previousWatching = current.watching
     // What the rail shows, flag or play head: an episode watched to the credits with no
     // flag set is «Просмотрено» there, so its menu offers «Убрать просмотр». A watched one
     // played again to mid-way shows its bar, and its menu «Отметить просмотр» (the card's
@@ -2652,6 +2653,16 @@ class MediaItemModel: ObservableObject {
         contentStore.invalidate(family: .watch)
       } catch {
         setWatched([episode.id: previous])
+        if dropsResumePoint {
+          // The place mid-way, as it was: the mark moved it to the end.
+          let restore: (inout MediaItem) -> Void = {
+            $0.updateEpisode(id: episode.id) { $0.watching = previousWatching }
+          }
+          var item = mediaItem
+          restore(&item)
+          mediaItem = item
+          AppContext.shared.localProgressStore.updateSnapshot(for: mediaItemId, restore)
+        }
         libraryState.setWatched(ref, previous > 0)
         errorHandler.setError(error)
       }
@@ -3366,12 +3377,9 @@ class MediaItemModel: ObservableObject {
     let resumePoints = marked.filter { $0.watchProgress.resumeFraction != nil }
     let seasonOf = Dictionary(seasons.flatMap { s in s.episodes.map { ($0.id, s.number) } },
                               uniquingKeysWith: { first, _ in first })
+    // The page's payload only, as a season mark does: the episodes' own library overrides
+    // would write the whole library file once per episode.
     setWatched(previous.mapValues { _ in 1 })
-    for one in marked {
-      if let number = seasonOf[one.id] {
-        libraryState.setWatched(.episode(mediaItemId, season: number, number: one.number), true)
-      }
-    }
     presentWatchedHud(nowWatched: true)
     recordLocalFinished(season: season.number, episode: episode.number, durationSeconds: episode.duration)
     Task {
@@ -3395,7 +3403,15 @@ class MediaItemModel: ObservableObject {
         AppContext.shared.localProgressStore.cacheItem(refreshed)
         isWatched = mediaItem.playbackAction == .playAgain
       } catch {
-        setWatched(previous)
+        // Some toggles may have landed: kino.pub's own flags, not the old ones, or a retry
+        // would flip those back.
+        if var refreshed = try? await itemsService.fetchDetails(for: "\(mediaItemId)").item {
+          refreshed.stampSeasons()
+          mediaItem = refreshed
+          isWatched = mediaItem.playbackAction == .playAgain
+        } else {
+          setWatched(previous)
+        }
         errorHandler.setError(error)
       }
     }
