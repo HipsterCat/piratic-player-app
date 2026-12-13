@@ -10672,13 +10672,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "soap4.me is a subscription service for TV series with Russian dubs and subtitles. The app reads its public data through our worker: the soap4.me score with votes, viewers' reviews and every episode's score. Its catalogue carries IMDb and Kinopoisk ids, so series are matched by id. Series soap4.me carries show it under «Where to Watch». Signing in and playback come later."
+            "value" : "soap4.me is a subscription service for TV series with Russian dubs and subtitles. The app reads its public data through our worker: the soap4.me score with votes, viewers' reviews and every episode's score. Its catalogue carries IMDb and Kinopoisk ids, so series are matched by id. Series soap4.me carries show it under «Where to Watch». Sign in with your own soap4.me account in Settings › Account › Sources to watch its series and films here."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "soap4.me — сервис сериалов по подписке с русской озвучкой и субтитрами. Приложение читает его открытые данные через наш воркер: оценку soap4.me с числом голосов, рецензии зрителей и оценку каждой серии. В его каталоге есть id IMDb и Кинопоиска, поэтому сериалы сопоставляются по id. Сериалы, которые есть на soap4.me, показывают его в «Где смотреть». Вход в аккаунт и просмотр будут позже."
+            "value" : "soap4.me — сервис сериалов по подписке с русской озвучкой и субтитрами. Приложение читает его открытые данные через наш воркер: оценку soap4.me с числом голосов, рецензии зрителей и оценку каждой серии. В его каталоге есть id IMDb и Кинопоиска, поэтому сериалы сопоставляются по id. Сериалы, которые есть на soap4.me, показывают его в «Где смотреть». Войдите в свой аккаунт soap4.me в Настройках › Аккаунт › Источники, чтобы смотреть его сериалы и фильмы здесь."
           }
         }
       }
@@ -33607,6 +33607,23 @@
         }
       }
     },
+    "Source_Filmix_TVFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with a code at filmix.my/consoles. Without an account Filmix plays 480p, with one 720p, with PRO higher."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вход по коду на filmix.my/consoles. Без аккаунта Filmix играет в 480p, с аккаунтом в 720p, с PRO выше."
+          }
+        }
+      }
+    },
     "Source_Lampac_Footer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33620,6 +33637,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ваш собственный сервер Lampac. Адрес и ключ хранятся только на этом устройстве."
+          }
+        }
+      }
+    },
+    "Source_Lampac_BuiltIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Our server"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наш сервер"
+          }
+        }
+      }
+    },
+    "Source_Lampac_BuiltIn_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lampac from Piratic, connected by itself. Add your own server to use it instead."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lampac от Piratic, подключён сам. Можно указать свой сервер, тогда будет работать он."
+          }
+        }
+      }
+    },
+    "Source_Lampac_Other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Another Server…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Указать другой сервер…"
+          }
+        }
+      }
+    },
+    "Source_Lampac_UseBuiltIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Our Server"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить наш сервер"
           }
         }
       }

@@ -1133,10 +1133,30 @@ class MediaItemModel: ObservableObject {
     return await metadataService.soap4meEpisode(sid: sid, season: season, episode: episode)
   }
 
-  /// Whether this series can play from soap4.me: soap4.me carries it and this device holds
-  /// the worker's admin token (the stream is the owner's paid account, Sasha 2026-11-29).
+  /// Whether this series can play from soap4.me: soap4.me carries it, and the viewer signed
+  /// in with their own soap4.me account (Sasha 2026-12-13: friends while Кинопаб is down) or
+  /// this device holds the worker's admin token (the owner's paid account, 2026-11-29).
   var canPlayFromSoap4me: Bool {
-    externalMetadata.soap4meID != nil && WorkerImageAdminTokenStore.isConfigured
+    externalMetadata.soap4meID != nil && Self.hasSoap4meAccess
+  }
+
+  /// The viewer's own soap4.me account, else the worker's on the owner's devices.
+  private static var hasSoap4meAccess: Bool {
+    Soap4meAccount.shared.isSignedIn || WorkerImageAdminTokenStore.isConfigured
+  }
+
+  /// A play with the viewer's own account that soap4.me refused as signed out: the session
+  /// goes, so Settings offers to sign in again.
+  private func soap4meOwnPlay<T>(_ play: (Soap4meAccountClient) async throws -> T) async -> T? {
+    guard let client = Soap4meAccount.client else { return nil }
+    do {
+      return try await play(client)
+    } catch Soap4meAccountClient.Failure.signedOut {
+      Soap4meAccount.shared.expire()
+      return nil
+    } catch {
+      return nil
+    }
   }
 
   private func loadSoap4meFiles() {
@@ -1157,17 +1177,29 @@ class MediaItemModel: ObservableObject {
   /// one, the remembered voice and quality (`Soap4meSource.pick`), else the worker's best.
   /// Numbered as TMDB / TVmaze number it.
   func soap4mePlay(season: Int, episode: Int, eid: Int? = nil) async -> ExternalVideo? {
-    guard let sid = externalMetadata.soap4meID, let token = WorkerImageAdminTokenStore.token else { return nil }
+    guard let sid = externalMetadata.soap4meID else { return nil }
     let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
     let defaults = UserDefaults.standard
     if let eid, let picked = files.first(where: { $0.eid == eid }) {
       defaults.set(picked.translate, forKey: Self.soap4meTranslateKey)
       defaults.set(picked.quality, forKey: Self.soap4meQualityKey)
     }
-    let chosen = eid ?? Soap4meSource.pick(files, translate: defaults.object(forKey: Self.soap4meTranslateKey) as? Int,
-                                           quality: defaults.object(forKey: Self.soap4meQualityKey) as? Int)?.eid
-    guard let playback = await metadataService.soap4mePlayback(sid: sid, season: season, episode: episode,
-                                                               eid: chosen, adminToken: token) else { return nil }
+    let translate = defaults.object(forKey: Self.soap4meTranslateKey) as? Int
+    let quality = defaults.object(forKey: Self.soap4meQualityKey) as? Int
+    let playback: Soap4mePlayback
+    if Soap4meAccount.shared.isSignedIn {
+      // The viewer's own account, straight from the device: its subscription, its progress.
+      guard let own = await soap4meOwnPlay({
+        try await $0.playback(sid: sid, season: season, episode: episode, eid: eid, translate: translate, quality: quality)
+      }) else { return nil }
+      playback = own
+    } else {
+      let chosen = eid ?? Soap4meSource.pick(files, translate: translate, quality: quality)?.eid
+      guard let token = WorkerImageAdminTokenStore.token,
+            let viaWorker = await metadataService.soap4mePlayback(sid: sid, season: season, episode: episode,
+                                                                  eid: chosen, adminToken: token) else { return nil }
+      playback = viaWorker
+    }
     let number = String(format: "S%02dE%02d", season, episode)
     let name = playback.title.map { "\(number) \($0)" } ?? number
     return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
@@ -1195,15 +1227,26 @@ class MediaItemModel: ObservableObject {
   }
 
   func playsSoap4meInApp(_ offer: WatchOffer) -> Bool {
-    offer.provider.id == "soap4me" && !mediaItem.isSeries && WorkerImageAdminTokenStore.isConfigured
+    guard offer.provider.id == "soap4me", !mediaItem.isSeries else { return false }
+    return WorkerImageAdminTokenStore.isConfigured || (Soap4meAccount.shared.isSignedIn && offer.soap4meMovieID != nil)
   }
 
   /// The film from soap4.me as a video our player opens: from where soap4.me says the viewer
   /// stopped, its progress going back there (Sasha, 2026-11-30: «делаем всё … внутри»).
   func soap4mePlayMovie() async -> ExternalVideo? {
-    guard !mediaItem.isSeries, let token = WorkerImageAdminTokenStore.token,
-          let playback = await metadataService.soap4meMoviePlayback(imdb: identity?.imdb, kp: identity?.kinopoisk,
-                                                                   adminToken: token) else { return nil }
+    guard !mediaItem.isSeries else { return nil }
+    let playback: Soap4meMoviePlayback
+    if Soap4meAccount.shared.isSignedIn,
+       let id = watchOffers?.first(where: { $0.provider.id == "soap4me" })?.soap4meMovieID {
+      // The viewer's own account, by soap4.me's id on «Где смотреть»'s card.
+      guard let own = await soap4meOwnPlay({ try await $0.moviePlayback(id: id) }) else { return nil }
+      playback = own
+    } else {
+      guard let token = WorkerImageAdminTokenStore.token,
+            let viaWorker = await metadataService.soap4meMoviePlayback(imdb: identity?.imdb, kp: identity?.kinopoisk,
+                                                                      adminToken: token) else { return nil }
+      playback = viaWorker
+    }
     return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: "soap4.me",
                                  streamURL: playback.streamURL, userAgent: nil,
                                  sourceKey: "soap4me-movie-\(playback.id)",

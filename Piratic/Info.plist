@@ -66,6 +66,8 @@
 	<string>15232174e212dd76907f4870c299c4dd657da7eb7852fca256f921ef7c0b7e1a</string>
 	<key>ShikimoriClientID</key>
 	<string>$(SHIKIMORI_CLIENT_ID)</string>
+	<key>PiraticAppKey</key>
+	<string>$(PIRATIC_APP_KEY)</string>
 	<key>TMDBProxyBaseURL</key>
 	<string>https://api.piratic.app</string>
 	<key>ImageBaseURL</key>
