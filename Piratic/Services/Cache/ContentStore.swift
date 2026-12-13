@@ -580,7 +580,7 @@ final class ContinueWatchingDetailCache: Sendable {
 
   func item(id: Int, version: String, now: Date = Date()) -> MediaItem? {
     restoreIfNeeded()
-    let kept: MediaItem? = state.withLock { state in
+    return state.withLock { state in
       guard let entry = state.entries[id], entry.version == version,
             now.timeIntervalSince(entry.fetchedAt) <= Self.maxAge else { return nil }
       return entry.item
@@ -623,7 +623,7 @@ final class ContinueWatchingDetailCache: Sendable {
   func itemExplainedLocally(id: Int, version: String, plays: [WatchRecordValue],
                             now: Date = Date()) -> MediaItem? {
     restoreIfNeeded()
-    return state.withLock { state in
+    let kept: MediaItem? = state.withLock { state in
       guard let entry = state.entries[id],
             now.timeIntervalSince(entry.fetchedAt) <= Self.maxAge else { return nil }
       let later = plays.filter { $0.updatedAt > entry.fetchedAt }
