@@ -133,7 +133,7 @@ struct FilteredShelfView: View {
       .background(Color.Piratic.background)
       .task {
         cardMenu.bind(errorHandler: errorHandler)
-        await catalog.fetchItems()
+        await catalog.loadIfNeeded()
       }
       .task { await cardMenu.refreshFolders() }
       .mediaCardNewFolderAlert(cardMenu)
@@ -181,6 +181,7 @@ struct FilteredShelfView: View {
   static func make(filter: LibraryFilter,
                    shortcut: MediaShortcut? = nil,
                    title: String,
+                   seed: @autoclosure @escaping () -> ShelfSeed? = nil,
                    context: AppContextProtocol,
                    authState: AuthState,
                    errorHandler: ErrorHandler) -> FilteredShelfView {
@@ -189,8 +190,19 @@ struct FilteredShelfView: View {
       catalog: FilteredShelfCatalog(filter: filter,
                                     shortcut: shortcut,
                                     itemsService: context.contentService,
-                                    errorHandler: errorHandler))
+                                    errorHandler: errorHandler,
+                                    seed: seed()))
   }
+}
+
+/// What a Home shelf already holds, handed to its «›» page: the page opens on these
+/// cards, in the shelf's order, and asks the server only for what comes after them
+/// (Sasha, 2026-12-13: the page reloaded the list from zero behind a spinner).
+struct ShelfSeed {
+  let items: [MediaItem]
+  /// How far into the server's list the shelf has read — its pages × the shelf's page
+  /// size, which can be a card or two more than `items` (repeats are dropped).
+  let offset: Int
 }
 
 @MainActor
@@ -211,6 +223,11 @@ final class FilteredShelfCatalog: ObservableObject {
   private let errorHandler: ErrorHandler
   private let perPage: Int
   private var isFetching = false
+  /// How far into the server's list the grid has read; nil until the first page (or a
+  /// shelf's seed) is in. Paging goes by position, not by page number: a page opened
+  /// from a shelf continues where the shelf's 12-card pages stopped.
+  private var offset: Int?
+  private var reachedEnd = false
 
   /// How many titles the listing holds, once page 1 says.
   var resultCount: Int? {
@@ -220,49 +237,76 @@ final class FilteredShelfCatalog: ObservableObject {
   var paginationState: PaginationState {
     if isLoadingMore { return PaginationState(phase: .loading, loadedCount: items.count) }
     if paginationFailed { return PaginationState(phase: .failed, loadedCount: items.count) }
-    guard let pagination, pagination.current >= pagination.total else { return .idle }
+    guard reachedEnd else { return .idle }
     return PaginationState(phase: .complete, loadedCount: items.count)
   }
 
   init(filter: LibraryFilter, shortcut: MediaShortcut? = nil,
-       itemsService: VideoContentService, errorHandler: ErrorHandler) {
+       itemsService: VideoContentService, errorHandler: ErrorHandler,
+       seed: ShelfSeed? = nil) {
     self.filter = filter
     self.shortcut = shortcut
     self.itemsService = itemsService
     self.errorHandler = errorHandler
     self.perPage = CatalogPageSize.grid
+    if let seed, !seed.items.isEmpty {
+      items = seed.items
+      offset = seed.offset
+    }
+  }
+
+  /// The page's `.task`: page 1 when nothing is on screen yet. A seeded grid (or one
+  /// coming back from a title) already has its cards; it pages on as it scrolls.
+  func loadIfNeeded() async {
+    guard offset == nil else { return }
+    await fetchItems()
+  }
+
+  /// The server page that starts at `offset`: kino.pub pages by number, so the page
+  /// size has to divide the offset. The largest such size up to `maxPerPage` keeps
+  /// requests few — after a 12-card shelf: 12, then 24, then 48 at a time.
+  nonisolated static func page(forOffset offset: Int, maxPerPage: Int) -> (page: Int, perPage: Int) {
+    guard offset > 0 else { return (1, maxPerPage) }
+    let size = stride(from: maxPerPage, through: 1, by: -1).first { offset % $0 == 0 } ?? 1
+    return (offset / size + 1, size)
   }
 
   func fetchItems() async {
-    let isFirstPage = pagination == nil
+    let isFirstPage = offset == nil
     if !isFirstPage {
-      guard !isFetching else { return }
+      guard !isFetching, !reachedEnd else { return }
     }
     isFetching = true
     defer { isFetching = false }
     isLoadingMore = !isFirstPage
     defer { isLoadingMore = false }
-    if isFirstPage { isLoading = true }
+    if isFirstPage && items.isEmpty { isLoading = true }
     defer { isLoading = false }
 
     do {
-      let page = isFirstPage ? nil : pagination!.current + 1
+      let (page, size) = Self.page(forOffset: offset ?? 0, maxPerPage: perPage)
       let data = if let shortcut {
-        try await itemsService.fetch(shortcut: shortcut, filter: filter, page: page, perPage: perPage)
+        try await itemsService.fetch(shortcut: shortcut, filter: filter,
+                                     page: page == 1 ? nil : page, perPage: size)
       } else {
-        try await itemsService.fetchItems(filter: filter, page: page, perPage: perPage)
+        try await itemsService.fetchItems(filter: filter, page: page == 1 ? nil : page, perPage: size)
       }
       if isFirstPage {
         items = data.items
       } else {
-        items.append(contentsOf: data.items)
+        // kino.pub repeats a title across page edges when its list moves under the
+        // cursor; a repeated id in the grid's ForEach is a SwiftUI defect.
+        let known = Set(items.map(\.id))
+        items.append(contentsOf: data.items.filter { !known.contains($0.id) })
       }
+      offset = (page - 1) * size + size
+      reachedEnd = data.pagination.current >= data.pagination.total || data.items.isEmpty
       pagination = data.pagination
       loadFailed = false
       loadError = nil
       paginationFailed = false
     } catch {
-      if isFirstPage {
+      if isFirstPage && items.isEmpty {
         loadFailed = true
         loadError = error
       } else {
@@ -272,9 +316,8 @@ final class FilteredShelfCatalog: ObservableObject {
   }
 
   func loadMoreContent(after item: MediaItem) {
-    guard let pagination,
-          CatalogLoadMore.isThresholdItem(item, in: items),
-          pagination.current <= pagination.total else { return }
+    guard offset != nil, !reachedEnd,
+          CatalogLoadMore.isThresholdItem(item, in: items) else { return }
     Task { await fetchItems() }
   }
 
@@ -285,6 +328,8 @@ final class FilteredShelfCatalog: ObservableObject {
 
   func refresh() {
     items = []
+    offset = nil
+    reachedEnd = false
     pagination = nil
     loadFailed = false
     loadError = nil
@@ -295,7 +340,8 @@ final class FilteredShelfCatalog: ObservableObject {
   /// Pull-to-refresh: page 1 again over the grid on screen — no spinner, no blank page.
   func reload() async {
     guard !isFetching else { return }
-    pagination = nil
+    offset = nil
+    reachedEnd = false
     paginationFailed = false
     await fetchItems()
   }

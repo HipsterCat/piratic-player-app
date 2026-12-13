@@ -585,6 +585,7 @@ struct DetailFixtureMetadataSource: MetadataSource {
 
 /// The fixture titles as a list, on a stack of its own, opened at the launched one.
 struct DetailFixtureRoot: View {
+  @Environment(\.appContext) private var appContext
   /// The app's own navigation state, so what routes through it — the player's *Go to Show*
   /// (`PlayerView.goToTitle`) — moves this stack too.
   @Environment(NavigationState.self) private var navigationState
@@ -641,6 +642,18 @@ struct DetailFixtureRoot: View {
     }
     .task {
       guard path.isEmpty, let start = DetailFixture.launched else { return }
+      // `-PIRATICFixtureOpenByID YES`: as a Continue Watching card opens a title — by id,
+      // with the card in the store's Continue row and no copy of the details. With
+      // `-PIRATICFailDetails 502` that is the page when Кинопаб is down.
+      if UserDefaults.standard.bool(forKey: "PIRATICFixtureOpenByID") {
+        let item = start.makeItem()
+        let watching = WatchingItem(id: item.id, type: item.type, title: item.title, posters: item.posters,
+                                    kinopoisk: item.kinopoisk)
+        appContext.contentStore.setItems([.card(LibrarySectionCatalog.continueCard(for: watching, history: nil))],
+                                         for: .continueWatching)
+        path = [.detailsById(item.id)]
+        return
+      }
       path = [.details(start.makeItem())]
     }
   }
