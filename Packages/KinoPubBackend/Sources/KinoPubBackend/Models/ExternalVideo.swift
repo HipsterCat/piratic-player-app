@@ -69,12 +69,15 @@ public struct ExternalVideo: PlayableItem, Sendable {
   /// Subtitle files the source keeps apart from the stream (soap4.me's SRTs): the player
   /// decides them as it decides kino.pub's and shows them as the stream's own tracks.
   public let subtitleFiles: [Subtitle]
+  /// Headers every request of the stream needs (VK Видео's files answer 400 without its
+  /// Referer).
+  public let httpHeaders: [String: String]
 
   public init(titleID: Int, titleName: String, name: String?, streamURL: URL,
               userAgent: String?, sourceKey: String, isHLS: Bool = true,
               resumeAt: TimeInterval? = nil, progressKey: String? = nil, pageURL: URL? = nil,
               fallback: Fallback? = nil, content: Content = .trailer, kinoPubMark: WatchingMetadata? = nil,
-              title: MediaItem? = nil, subtitleFiles: [Subtitle] = []) {
+              title: MediaItem? = nil, subtitleFiles: [Subtitle] = [], httpHeaders: [String: String] = [:]) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
@@ -90,6 +93,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.kinoPubMark = kinoPubMark.flatMap { $0.isResolved ? $0 : nil }
     self.title = title
     self.subtitleFiles = subtitleFiles
+    self.httpHeaders = httpHeaders
   }
 
   /// The film or an episode itself, not a video about it.
@@ -110,7 +114,8 @@ public struct ExternalVideo: PlayableItem, Sendable {
     ExternalVideo(titleID: titleID, titleName: titleName, name: name, streamURL: streamURL,
                   userAgent: userAgent, sourceKey: sourceKey, isHLS: isHLS, resumeAt: resumeAt,
                   progressKey: progressKey, pageURL: pageURL, fallback: fallback,
-                  content: content, kinoPubMark: kinoPubMark, title: title, subtitleFiles: subtitleFiles)
+                  content: content, kinoPubMark: kinoPubMark, title: title, subtitleFiles: subtitleFiles,
+                  httpHeaders: httpHeaders)
   }
 
   public var id: Int { titleID }

@@ -834,9 +834,13 @@ class PlayerManager: ObservableObject {
   private func externalVideoAsset(_ video: ExternalVideo, source: URL) -> AVURLAsset {
     var options: [String: Any] = [:]
     if let userAgent = video.userAgent { options[AVURLAssetHTTPUserAgentKey] = userAgent }
+    // VK Видео's files want its Referer on every request. The key is not public API, but
+    // AVFoundation has honoured it since iOS 8 and there is no other way to set headers.
+    if !video.httpHeaders.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = video.httpHeaders }
     // Lampac can hand out a media playlist directly. Leave its relative segments
-    // and redirects to AVPlayer, outside the YouTube codec filter.
-    guard video.isHLS, !video.sourceKey.hasPrefix("lampac-"), !bypassesMasterRewrite,
+    // and redirects to AVPlayer, outside the YouTube codec filter; VK and Rutube too.
+    guard video.isHLS, !video.sourceKey.hasPrefix("lampac-"), !video.sourceKey.hasPrefix("online-"),
+          !bypassesMasterRewrite,
           let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
       return AVURLAsset(url: source, options: options)
     }

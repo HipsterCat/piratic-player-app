@@ -34107,6 +34107,23 @@
         }
       }
     },
+    "MediaItem_OnlinePlayFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The service didn’t give this video here. VK Video and Rutube usually play only from Russia."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервис не отдал это видео. VK Видео и Rutube обычно открываются только из России."
+          }
+        }
+      }
+    },
     "MediaItem_LampacPlayFailed" : {
       "extractionState" : "manual",
       "localizations" : {

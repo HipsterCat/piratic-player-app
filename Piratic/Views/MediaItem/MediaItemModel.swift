@@ -275,6 +275,9 @@ class MediaItemModel: ObservableObject {
   @Published private(set) var lampacFacts: [String: LampacSourceFacts] = [:]
   /// Lampac is still checking which of its sources have the title.
   @Published private(set) var lampacSearching = false
+  /// The series' episodes on VK Видео and Rutube, from its playlists (worker
+  /// `/v1/online/episodes`, Sasha 2026-12-14). Nil until asked, for films and without a worker.
+  @Published private(set) var onlineEpisodes: OnlineEpisodes?
   /// «Выберите версию» was opened on this page: sources arriving later are asked too.
   private var lampacPickerOpen = false
   private var lampacProbeEpisode: (season: Int, episode: Int)?
@@ -368,6 +371,7 @@ class MediaItemModel: ObservableObject {
       if identity?.filmixKey != oldValue?.filmixKey {
         loadFilmix()
         loadLampac()
+        loadOnlineEpisodes()
       }
     }
   }
@@ -1442,6 +1446,65 @@ class MediaItemModel: ObservableObject {
     let wait = Swift.Duration.seconds(max(60, retryAfter))
       .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 1, fractionalPart: .hide(rounded: .up)))
     return String(format: String(localized: "MediaItem_FilmixRateLimitedFor"), wait)
+  }
+
+  // MARK: VK Видео and Rutube
+
+  /// The build's app key, which the worker wants for VK's web client keys.
+  nonisolated static var piraticAppKey: String? {
+    guard let key = (Bundle.main.object(forInfoDictionaryKey: "PiraticAppKey") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+          !key.isEmpty, !key.hasPrefix("$(") else { return nil }
+    return key
+  }
+
+  private nonisolated static var workerBase: URL? {
+    BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:))
+  }
+
+  /// Asks the worker which episodes VK Видео and Rutube have, found in the series' playlists.
+  func loadOnlineEpisodes() {
+    onlineEpisodes = nil
+    guard let identity, identity.isSeries, let base = Self.workerBase else { return }
+    let key = identity.filmixKey
+    let title = identity.title
+    let original = identity.originalTitle == identity.title ? nil : identity.originalTitle
+    let year = identity.year > 0 ? identity.year : nil
+    Task { @MainActor [weak self] in
+      let found = await OnlineVideoClient.episodes(base: base, title: title, original: original, year: year)
+      guard let self, self.identity?.filmixKey == key else { return }
+      self.onlineEpisodes = found
+    }
+  }
+
+  /// Whether VK Видео can be asked from this build (its web client's keys come only to a
+  /// build with the app key).
+  var playsVKVideo: Bool { Self.piraticAppKey != nil && Self.workerBase != nil }
+
+  /// An episode from VK Видео (`service` "vkvideo") or Rutube ("rutube"), the stream asked for
+  /// by this device. Nil when the service refuses it here (both answer Russian addresses).
+  func onlinePlay(service: String, season: Int, episode: Int) async -> ExternalVideo? {
+    let stream: OnlineStream?
+    let sourceKey: String
+    let page: URL?
+    if service == "vkvideo", let found = onlineEpisodes?.vk(season: season, episode: episode),
+       let base = Self.workerBase, let appKey = Self.piraticAppKey {
+      stream = await OnlineVideoClient.vkStream(owner: found.owner, id: found.id, base: base, appKey: appKey)
+      sourceKey = "online-vk-\(found.owner)_\(found.id)"
+      page = URL(string: "https://vkvideo.ru/video\(found.owner)_\(found.id)")
+    } else if service == "rutube", let found = onlineEpisodes?.rutube(season: season, episode: episode) {
+      stream = await OnlineVideoClient.rutubeStream(id: found.id)
+      sourceKey = "online-rutube-\(found.id)"
+      page = URL(string: "https://rutube.ru/video/\(found.id)/")
+    } else {
+      return nil
+    }
+    guard let stream else { return nil }
+    return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle,
+                                 name: service == "vkvideo" ? "VK Видео" : "Rutube",
+                                 streamURL: stream.url, userAgent: nil, sourceKey: sourceKey,
+                                 isHLS: stream.isHLS, pageURL: page, httpHeaders: stream.headers),
+                   season: season, episode: episode)
   }
 
   // MARK: Lampac

@@ -2201,6 +2201,31 @@ struct MediaItemView: View {
       // A source without the episode, or silent, goes below the ones that have it.
       if found?.state == .missing || found?.state == .noAnswer { lampacMissing.append(row) } else { sources.append(row) }
     }
+    // VK Видео and Rutube, from the series' playlists (Sasha 2026-12-14). Their streams are
+    // asked for by this device on play; both answer Russian addresses.
+    if let numbers, let online = itemModel.onlineEpisodes {
+      let services: [(id: String, name: String, seasons: [(Int, Int)])?] = [
+        itemModel.playsVKVideo ? ("vkvideo", "VK Видео", online.vk.map { ($0.season, $0.episode) }) : nil,
+        ("rutube", "Rutube", online.rutube.map { ($0.season, $0.episode) }),
+      ]
+      for case let service? in services where !service.seasons.isEmpty && !sources.contains(where: { $0.id == service.id }) {
+        let has = service.seasons.contains { $0.0 == numbers.season && $0.1 == numbers.episode }
+        var counted = LampacSourceFacts(state: has ? .found : .missing)
+        counted.seasons = Array(Set(service.seasons.map(\.0))).sorted()
+        counted.episodes = service.seasons.filter { $0.0 == numbers.season }.count
+        let row = VersionSource(
+          id: service.id, name: service.name,
+          detail: has ? nil : String(localized: "VersionPicker_NoEpisode"),
+          status: has ? .ready : .missing,
+          extent: Self.lampacExtent(counted),
+          play: { [itemModel] in
+            playSource(failure: String(localized: "MediaItem_OnlinePlayFailed")) {
+              await itemModel.onlinePlay(service: service.id, season: numbers.season, episode: numbers.episode)
+            }
+          })
+        if has { sources.append(row) } else { lampacMissing.append(row) }
+      }
+    }
     sources += lampacMissing
     // Then the services «Где смотреть» knows (Иви, Кинопоиск, Okko…): each opens in its own
     // app or site (Sasha 2026-12-14: «наш сервер отвечает за где смотреть… в конец можно их
