@@ -468,33 +468,21 @@ final class TVDetailLayoutUITests: XCTestCase {
     try shoot("paint-03-closing")
   }
 
-  /// A title whose details call fails (`-PIRATICFailDetails 502:9902003`, the Similar poster the remote lands on) still paints from
-  /// the card it was opened from, and says what went wrong where the details would be,
-  /// with Try Again in reach of the remote. It used to be an empty page and a toast.
-  func testATitleWhoseDetailsFailKeepsItsHeroAndOffersRetry() throws {
+  /// A title whose details call fails (`-PIRATICFailDetails 502:9902003`, the Similar poster
+  /// the remote lands on) goes on from the card it was opened from: the hero stays, the
+  /// failure is a toast, and no Try Again block replaces the page (#442, 2026-12-13).
+  func testATitleWhoseDetailsFailKeepsItsHeroWithoutTheErrorBlock() throws {
     launch("film", extra: ["-PIRATICFixtureInTabs", "YES", "-PIRATICFailDetails", "502:9902003"])
     XCTAssertTrue(app.buttons["piratic.hero.play"].waitForExistence(timeout: 20), "the first title never painted")
     Thread.sleep(forTimeInterval: 1.5)
     XCTAssertTrue(seek(.down, until: "piratic.poster.9902", limit: 6), focusedDescription)
     Thread.sleep(forTimeInterval: 1.2)
     XCUIRemote.shared.press(.select)
-    let retry = app.buttons["piratic.unavailable.retry"]
-    XCTAssertTrue(retry.waitForExistence(timeout: 10), "no Try Again after the details failed")
+    Thread.sleep(forTimeInterval: 4.0)
     XCTAssertTrue(app.buttons["piratic.hero.play"].exists, "the card's hero is gone")
-    XCTAssertGreaterThan(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'HTTP 502'")).count, 0,
-                         "the error kind is not shown")
-    Thread.sleep(forTimeInterval: 1.0)
-    XCTAssertTrue(focusedDescription.contains("piratic.unavailable.retry"),
-                  "Try Again does not have focus: \(focusedDescription)")
-    try shoot("fail-00-retry")
-    XCUIRemote.shared.press(.up)
-    Thread.sleep(forTimeInterval: 0.8)
-    // The hero's controls do not all carry an identifier («···» has none): it is enough
-    // that focus left Try Again upward while the hero is still there.
-    XCTAssertFalse(focusedDescription.contains("piratic.unavailable.retry"),
-                   "Up from Try Again went nowhere: \(focusedDescription)")
-    XCTAssertTrue(app.buttons["piratic.hero.play"].exists, "the hero is gone")
-    try shoot("fail-01-hero")
+    XCTAssertFalse(app.buttons["piratic.unavailable.retry"].exists,
+                   "the error block replaced a page the card can draw")
+    try shoot("fail-00-toast")
   }
 
   /// From a tab's root to a title and back: the tab bar leaves upward and comes back down,
