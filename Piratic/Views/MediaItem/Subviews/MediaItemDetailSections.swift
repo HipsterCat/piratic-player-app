@@ -1922,6 +1922,7 @@ struct PortraitButtonStyle: ButtonStyle {
         .animation(.easeOut(duration: 0.18), value: isFocused)
         .animation(.easeOut(duration: 0.15), value: isHovered)
         .animation(.spring(response: 0.15, dampingFraction: 0.9), value: configuration.isPressed)
+        .modifier(ZoomSourcePressReporter(isPressed: configuration.isPressed))
 #if !os(tvOS)
         .onHover { isHovered = $0 }
 #endif

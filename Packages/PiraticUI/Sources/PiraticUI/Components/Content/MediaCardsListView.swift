@@ -191,7 +191,7 @@ public struct MediaCardsListView: View {
           .onAppear { onLoadMoreContent(card) }
           // Same source id as Home shelves (`media-{id}`) so a stack with
           // `RouteStack(…, zoom: true)` can morph into the title page on iPhone/iPad.
-          .mediaZoomSource(id: "media-\(card.id)")
+          .mediaZoomSource(id: "media-\(card.itemID)")
 #if os(tvOS)
           .focused($focusedItemID, equals: card.id)
 #endif

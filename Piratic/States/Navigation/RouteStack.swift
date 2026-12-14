@@ -18,14 +18,14 @@ import PiraticUI
 /// A tab's whole navigation surface: the stack, the path it is bound to, the shared
 /// destination registry, and the "only the selected tab exposes a stack" gate.
 ///
-/// `zoom` is opt-in per stack, not a default, because the zoom source modifier is
-/// `#if os(iOS)`-only (`PiraticUI.MediaZoomSourceModifier`) and publishing a namespace
-/// on a stack whose cards never mark a source gives the destination a transition with
-/// nothing to match. Home and the catalog tabs publish one; the rest deliberately do not.
+/// `zoom` is on for every stack (Sasha, 2026-12-14: «сделай везде» — Search and
+/// Bookmarks opened titles with a side push while Home zoomed). A page whose card is not
+/// on screen still slides in: the destination asks `ZoomSourceRegistry` as it is pushed,
+/// since the system zoom with nothing to match grows a see-through page from the middle.
 struct RouteStack<Content: View>: View {
 
   let tab: NavigationTabs
-  var zoom: Bool = false
+  var zoom: Bool = true
   @ViewBuilder var content: () -> Content
 
   @Environment(NavigationState.self) private var navigationState

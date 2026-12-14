@@ -19,6 +19,11 @@ public extension EnvironmentValues {
 public struct MediaZoomSourceModifier: ViewModifier {
   let id: String
   @Environment(\.zoomTransitionNamespace) private var namespace
+  /// This card's own source id: the same title often stands on two shelves at once (a
+  /// trending row and a genre row, «Похожие» on a page over Home), and with one id for
+  /// both the system picks either — the page grew out of, and shrank into, the other
+  /// shelf's card or one off screen. The pressed card's id wins (`ZoomSourceRegistry`).
+  @State private var scope = UUID()
 
   public init(id: String) {
     self.id = id
@@ -31,9 +36,39 @@ public struct MediaZoomSourceModifier: ViewModifier {
     // stays iPhone/iPad only.
 #if os(iOS) || os(visionOS)
     if let namespace {
-      content.matchedTransitionSource(id: id, in: namespace)
-        .onAppear { ZoomSourceRegistry.appeared(id) }
-        .onDisappear { ZoomSourceRegistry.disappeared(id) }
+      let scoped = ZoomSourceRegistry.scopedID(id, scope)
+      content
+        .environment(\.zoomSourcePressed, { ZoomSourceRegistry.pressed(scoped, base: id) })
+        .matchedTransitionSource(id: scoped, in: namespace)
+        .onAppear { ZoomSourceRegistry.appeared(scoped, base: id) }
+        .onDisappear { ZoomSourceRegistry.disappeared(scoped, base: id) }
+    } else {
+      content
+    }
+#else
+    content
+#endif
+  }
+}
+
+extension EnvironmentValues {
+  /// Set by `mediaZoomSource` for the card's button style: the finger came down on this
+  /// card (`ZoomSourcePressReporter`).
+  @Entry var zoomSourcePressed: (@MainActor () -> Void)? = nil
+}
+
+/// In a card's button style: tells the card's zoom source it was pressed, so the page
+/// grows from this card even when the title is on another shelf too.
+public struct ZoomSourcePressReporter: ViewModifier {
+  let isPressed: Bool
+  @Environment(\.zoomSourcePressed) private var pressed
+
+  public init(isPressed: Bool) { self.isPressed = isPressed }
+
+  public func body(content: Content) -> some View {
+#if os(iOS) || os(visionOS)
+    if let pressed {
+      content.onChange(of: isPressed) { _, down in if down { pressed() } }
     } else {
       content
     }
@@ -58,15 +93,37 @@ public extension View {
 /// recording, 2026-12-14).
 @MainActor
 public enum ZoomSourceRegistry {
-  private static var counts: [String: Int] = [:]
+  /// On-screen sources by title id (`media-…`): each card's own scoped id, newest last.
+  private static var shown: [String: [String]] = [:]
+  private static var lastPressed: (base: String, scoped: String)?
 
-  static func appeared(_ id: String) { counts[id, default: 0] += 1 }
+  static func scopedID(_ id: String, _ scope: UUID) -> String { "\(id)#\(scope.uuidString)" }
 
-  static func disappeared(_ id: String) {
-    guard let count = counts[id] else { return }
-    counts[id] = count > 1 ? count - 1 : nil
+  static func appeared(_ scoped: String, base: String) {
+    var list = shown[base, default: []]
+    list.removeAll { $0 == scoped }
+    list.append(scoped)
+    shown[base] = list
   }
 
+  static func disappeared(_ scoped: String, base: String) {
+    guard var list = shown[base] else { return }
+    list.removeAll { $0 == scoped }
+    shown[base] = list.isEmpty ? nil : list
+  }
+
+  static func pressed(_ scoped: String, base: String) { lastPressed = (base, scoped) }
+
   /// A source with this id is in a view on screen (or in a lazy stack's near cache).
-  public static func isShown(_ id: String) -> Bool { counts[id] != nil }
+  public static func isShown(_ id: String) -> Bool { shown[id] != nil }
+
+  /// The card a page with this id grows from: the one pressed, else the one that came on
+  /// screen last. Nil with none on screen — then a plain push.
+  public static func source(for id: String) -> String? {
+    guard let list = shown[id] else { return nil }
+    if let lastPressed, lastPressed.base == id, list.contains(lastPressed.scoped) {
+      return lastPressed.scoped
+    }
+    return list.last
+  }
 }
