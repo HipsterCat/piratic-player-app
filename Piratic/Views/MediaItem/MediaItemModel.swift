@@ -1997,13 +1997,19 @@ class MediaItemModel: ObservableObject {
     let alignment = KinoEpisodeGrid.alignment(seasons: mediaItem.seasons ?? [], official: officialEpisodes)
     guard let hit = alignment.hit(blockID: season.id, number: episode.number) else { return nil }
     var schedule = KinoEpisodeGrid.schedule(hit.official)
-    // The grid's match carries TMDB's fields only: IMDb's score (laid over the official list)
+    // The grid's match carries TMDB's fields only: IMDb's and TVmaze's scores (laid over the official list)
     // comes from that row, for the hero's episode line.
     if let row = officialEpisodes.first(where: {
       $0.seasonNumber == schedule.seasonNumber && $0.episodeNumber == schedule.episodeNumber && $0.imdbRating != nil
     }) {
       schedule.imdbRating = row.imdbRating
       schedule.imdbVotes = row.imdbVotes
+    }
+    // TVmaze's score sits on the official rows too, often where IMDb has none.
+    if schedule.tvmazeRating == nil, let row = officialEpisodes.first(where: {
+      $0.seasonNumber == schedule.seasonNumber && $0.episodeNumber == schedule.episodeNumber && $0.tvmazeRating != nil
+    }) {
+      schedule.tvmazeRating = row.tvmazeRating
     }
     return schedule
   }
