@@ -84,53 +84,59 @@ struct TitleImagePickerSheet: View {
 
   var body: some View {
     NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
+      ScrollViewReader { scroller in
+        ScrollView {
+          VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
 #if os(tvOS)
-          tvHeader
+            tvHeader
 #endif
-          HStack(spacing: 12) {
-            Picker("Image Kind", selection: $kind) {
-              Text("Logo").tag(WorkerImageAdminKind.logo)
-              Text("Poster").tag(WorkerImageAdminKind.poster)
-              Text("Cover").tag(WorkerImageAdminKind.cover)
-              Text("Backdrop").tag(WorkerImageAdminKind.backdrop)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            HStack(spacing: 12) {
+              Picker("Image Kind", selection: $kind) {
+                Text("Logo").tag(WorkerImageAdminKind.logo)
+                Text("Poster").tag(WorkerImageAdminKind.poster)
+                Text("Cover").tag(WorkerImageAdminKind.cover)
+                Text("Backdrop").tag(WorkerImageAdminKind.backdrop)
+              }
+              .pickerStyle(.segmented)
+              .labelsHidden()
 #if !os(tvOS)
-            .fixedSize()
+              .fixedSize()
 #endif
-            Spacer(minLength: 0)
+              Spacer(minLength: 0)
 #if os(tvOS)
-            Button {
-              linkText = ""
-              showsLinkEntry = true
-            } label: {
-              Label("Image Link", systemImage: "link")
-            }
-            .disabled(model.isSaving)
+              Button {
+                linkText = ""
+                showsLinkEntry = true
+              } label: {
+                Label("Image Link", systemImage: "link")
+              }
+              .disabled(model.isSaving)
 #else
-            addImageMenu
+              addImageMenu
 #endif
-          }
+            }
 #if os(iOS) || os(visionOS)
-          // Four segments and a button: on a phone the button keeps only its symbol.
-          .labelStyle(TitleImagePickerToolbarLabelStyle())
+            // Four segments and a button: on a phone the button keeps only its symbol.
+            .labelStyle(TitleImagePickerToolbarLabelStyle())
 #endif
 
-          sourceChips
+            sourceChips
 
-          content
-            .frame(maxWidth: .infinity)
-        }
-        .padding(.horizontal, TitleImagePickerMetrics.horizontalPadding)
+            content
+              .frame(maxWidth: .infinity)
+          }
+          .padding(.horizontal, TitleImagePickerMetrics.horizontalPadding)
 #if os(macOS)
-        // iOS gets this gap from the navigation bar; the Mac sheet ends flush with it.
-        .padding(.vertical, 16)
+          // iOS gets this gap from the navigation bar; the Mac sheet ends flush with it.
+          .padding(.vertical, 16)
 #endif
-        .frame(maxWidth: TitleImagePickerMetrics.maxContentWidth)
-        .frame(maxWidth: .infinity)
+          .frame(maxWidth: TitleImagePickerMetrics.maxContentWidth)
+          .frame(maxWidth: .infinity)
+        }
+        .onChange(of: model.servedChangedByLanguage) { _, changed in
+          guard changed == kind else { return }
+          withAnimation { scroller.scrollTo(Self.currentSectionID, anchor: .top) }
+        }
       }
       .animation(.default, value: model.phase(for: kind))
       .navigationTitle(target.title)
@@ -438,11 +444,14 @@ struct TitleImagePickerSheet: View {
     }
   }
 
+  private static let currentSectionID = "title-image-picker-current"
+
   /// What the worker has for this title now: a pin, or its own automatic choice.
   private func currentSection(_ images: [TitleImagePickerCurrent]) -> some View {
     VStack(alignment: .leading, spacing: TitleImagePickerMetrics.headerSpacing) {
       Text("On the Title Now")
         .font(.headline)
+        .id(Self.currentSectionID)
       LazyVGrid(
         columns: [GridItem(
           .adaptive(minimum: TitleImagePickerMetrics.minTileWidth(kind),
@@ -479,6 +488,10 @@ struct TitleImagePickerSheet: View {
       }
       if model.cardsBehind {
         Text("Cards still show the earlier picture. Save to show the one checked below.")
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+      } else if model.servedChangedByLanguage == kind {
+        Text("With the new language, cards show this picture.")
           .font(.footnote)
           .foregroundStyle(.secondary)
       }
@@ -1069,6 +1082,10 @@ final class TitleImagePickerModel {
   /// (Sasha 2026-12-14, «Курс на Ирландию»: the sheet showed film.ru's Russian poster as
   /// current while cards kept TMDB's English one). ✓ then refreshes them.
   private(set) var cardsBehind = false
+  /// The kind whose «Сейчас на странице» changed after «Язык картинки ›» (Sasha 2026-12-14,
+  /// «Самый плохой спичрайтер»: the sheet gave no sign what cards would get now). The view
+  /// scrolls up to it and says so.
+  private(set) var servedChangedByLanguage: WorkerImageAdminKind?
 
   init(target: TitleImagePickerTarget,
        client: WorkerImageAdminClient?,
@@ -1223,9 +1240,15 @@ final class TitleImagePickerModel {
     saveError = nil
     defer { isSaving = false }
     do {
+      let before = currentImages(for: kind).map(\.url)
+      servedChangedByLanguage = nil
       _ = try await client.setLanguage(kinopubID: target.kinopubID, url: file.url, correction: correction)
       CoverArtwork.refreshTitle(target.kinopubID)
-      await load(kind, force: true)
+      // Quietly: the grid stays where the admin is and the current section updates in place.
+      await load(kind, force: true, quiet: true)
+      if kind.picksPerLanguage, currentImages(for: kind).map(\.url) != before {
+        servedChangedByLanguage = kind
+      }
       // A wide picture moves between Cover and Backdrop with its language.
       let sibling: WorkerImageAdminKind? = kind == .cover ? .backdrop : kind == .backdrop ? .cover : nil
       if let sibling, catalogs[sibling] != nil { await load(sibling, force: true) }
@@ -1268,13 +1291,13 @@ final class TitleImagePickerModel {
     }
   }
 
-  func load(_ kind: WorkerImageAdminKind, force: Bool = false) async {
+  func load(_ kind: WorkerImageAdminKind, force: Bool = false, quiet: Bool = false) async {
     if !force, catalogs[kind] != nil { return }
     guard let client else {
       phases[kind] = .failed(String(localized: "Add the worker admin token in Settings › Advanced."))
       return
     }
-    phases[kind] = .loading
+    if !(quiet && catalogs[kind] != nil) { phases[kind] = .loading }
     do {
       let imdb = target.imdb.map { TMDBIDFormatter.imdbString(from: $0) }
       let catalog = try await client.catalog(kinopubID: target.kinopubID, kind: kind, imdb: imdb,
