@@ -1418,6 +1418,8 @@ class PlayerManager: ObservableObject {
     legibleGroup = nil
     legibleOptions = []
     selectionGeneration &+= 1
+    alternativeTask?.cancel()
+    alternativeTask = nil
     prepareWatchdog?.cancel()
     prepareWatchdog = nil
 #if os(tvOS)
@@ -1469,6 +1471,9 @@ class PlayerManager: ObservableObject {
     return PlaybackAlternatives.shared.alternatives(for: playItem)
   }
 
+  /// The failure alert's pick being resolved; the player's teardown cancels it.
+  private var alternativeTask: Task<Void, Never>?
+
   /// The viewer picked another source in the failure alert: the same film or episode from
   /// there, in this player, from where this one was (or meant to start). Nothing switches
   /// on its own (Sasha, 2026-12-11).
@@ -1480,7 +1485,8 @@ class PlayerManager: ObservableObject {
     let generation = selectionGeneration
     playbackState = .preparing
     Logger.app.info("failure alert: \(alternative.id, privacy: .public) instead of item \(failedItemID)")
-    Task { @MainActor [weak self] in
+    alternativeTask?.cancel()
+    alternativeTask = Task { @MainActor [weak self] in
       let outcome = await alternative.resolve()
       // The viewer closed the player or started something else meanwhile.
       guard let self, generation == self.selectionGeneration, self.playItem.id == failedItemID,
