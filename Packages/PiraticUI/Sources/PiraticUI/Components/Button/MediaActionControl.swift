@@ -12,11 +12,15 @@ import SwiftUI
 
 // MARK: - Label
 
-/// Glyph + optional progress + title, with loading replacing the content. Spacing
+/// Glyph + optional progress + title, with inline loading for Play. Spacing
 /// and type come from `MediaActionMetrics` — do not pad around this.
 public struct MediaActionLabel: View {
   public var appearance: MediaActionAppearance
-  @Environment(\.playLaunching) private var playLaunching
+  @Environment(\.playLaunching) private var launchPending
+
+  private var playLaunching: Bool {
+    launchPending || (appearance.chrome == .playPill && appearance.isLoading)
+  }
 
   public init(_ appearance: MediaActionAppearance) {
     self.appearance = appearance
@@ -25,7 +29,7 @@ public struct MediaActionLabel: View {
 
   public var body: some View {
     Group {
-      if appearance.isLoading {
+      if appearance.isLoading && appearance.chrome != .playPill {
         if appearance.chrome == .circle {
           MediaActionGlyphSlot {
             ProgressView()
@@ -120,14 +124,30 @@ public struct MediaActionLabel: View {
       // The spinner stays in the label and only fades: adding and removing a view inside
       // a focused tvOS Button's label left focus nowhere back from the player (Replay).
       .overlay {
-        ProgressView()
-          .controlSize(.mini)
-#if os(tvOS)
-          .scaleEffect(0.5)
-#endif
+        launchSpinner
           .opacity(playLaunching ? 1 : 0)
           .accessibilityHidden(true)
       }
+  }
+
+  @ViewBuilder
+  private var launchSpinner: some View {
+#if os(macOS)
+    if appearance.chrome == .playPill {
+      // The Mac prominent button draws ProgressView in the fill colour even with
+      // an explicit tint. This system symbol follows the same ink as the title.
+      Image(systemName: "progress.indicator")
+        .symbolEffect(.variableColor.iterative, options: .repeating, isActive: playLaunching)
+    } else {
+      ProgressView().controlSize(.mini)
+    }
+#else
+    ProgressView()
+      .controlSize(.mini)
+#if os(tvOS)
+      .scaleEffect(0.5)
+#endif
+#endif
   }
 }
 

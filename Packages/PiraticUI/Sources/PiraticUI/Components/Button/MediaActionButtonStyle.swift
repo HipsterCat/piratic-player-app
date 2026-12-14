@@ -260,6 +260,29 @@ private struct MediaActionCatalogPreviewRow: View {
   }
 }
 
+#if os(macOS)
+#Preview("Play · loading contrast") {
+  let play = MediaActionAppearance(id: .play, chrome: .playPill, systemImage: "play.fill",
+                                   title: "Play", accessibilityLabel: "Play")
+  VStack(spacing: 0) {
+    ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
+      HStack {
+        MediaActionButton(play) {}
+        MediaActionButton(play) {}.environment(\.playLaunching, true)
+        MediaActionButton(MediaActionAppearance(id: .play, chrome: .playPill,
+                                                systemImage: "play.fill", title: "Resume",
+                                                progress: 0.35, accessibilityLabel: "Resume",
+                                                isLoading: true)) {}
+      }
+      .padding()
+      .background(.background)
+      .environment(\.colorScheme, scheme)
+    }
+  }
+  .environment(\.appearsActive, true)
+}
+#endif
+
 #Preview("Action chrome") {
   ScrollView(.vertical) {
     VStack(alignment: .leading, spacing: 28) {
