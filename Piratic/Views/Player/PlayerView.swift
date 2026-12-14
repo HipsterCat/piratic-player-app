@@ -1618,6 +1618,13 @@ struct PlayerLink<Label: View>: View {
         PlaybackLauncher.shared.nextSource = source
         navigationState.push(playerRoute)
       } label: { marked }
+    } else if let playerRoute = route as? Route, Self.presentsOverApp(playerRoute) {
+      // A trailer or a channel too goes up over the app (`PresentedPlayerHost`): a
+      // `NavigationLink` would push it onto the stack, a black page of its own with the
+      // tab bar hidden.
+      Button {
+        navigationState.push(playerRoute)
+      } label: { label }
     } else {
       NavigationLink(value: route) {
         label
@@ -1625,6 +1632,17 @@ struct PlayerLink<Label: View>: View {
     }
 #endif
   }
+
+#if !os(macOS)
+  /// iPhone/iPad/Vision: every player route is presented, never pushed.
+  private static func presentsOverApp(_ route: Route) -> Bool {
+#if os(iOS) || os(visionOS)
+    route.isPlayerRoute
+#else
+    false
+#endif
+  }
+#endif
 
   private var marked: some View {
     PlaybackLaunchMark(itemID: item.id, source: source, style: launchIndicator) { label }

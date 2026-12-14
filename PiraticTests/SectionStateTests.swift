@@ -169,3 +169,38 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(model.mediaItem.seasons?[0].episodes.map(\.isWatched), [true, false, false])
   }
 }
+
+#if os(iOS) && DEBUG
+/// iPhone/iPad: a player goes up over the app (`PresentedPlayerHost`), never onto a section's
+/// stack, so the tab bar and the page stay under it (Sasha, 2026-12-14).
+@MainActor
+final class PresentedPlayerTests: XCTestCase {
+  func testTrailerIsPresentedNotPushed() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .home
+    navigation.path(for: .home).wrappedValue = [.detailsById(1)]
+    let route = Route.trailerPlayer(DetailFixture.seasonStrip.makeItem(), token: UUID())
+
+    navigation.push(route)
+
+    XCTAssertEqual(navigation.presentedPlayer, route)
+    XCTAssertEqual(navigation.mainRoutes, [.detailsById(1)], "the page under the player stays as it was")
+  }
+
+  /// A late close of an older player leaves the newer one up.
+  func testCloseOfAnOlderPlayerKeepsTheNewOne() {
+    let navigation = NavigationState()
+    let item = DetailFixture.seasonStrip.makeItem()
+    let first = Route.trailerPlayer(item, token: UUID())
+    let second = Route.trailerPlayer(item, token: UUID())
+
+    navigation.push(first)
+    navigation.push(second)
+    navigation.playerDidClose(first)
+    XCTAssertEqual(navigation.presentedPlayer, second)
+
+    navigation.playerDidClose(second)
+    XCTAssertNil(navigation.presentedPlayer)
+  }
+}
+#endif
