@@ -7767,7 +7767,7 @@ struct WhereToWatchSheet: View {
   /// for that episode, on top (Sasha, 2026-12-11: «наличие каждой серии»); the series'
   /// services under them.
   var episodeFeed: VersionPickerFeed? = nil
-  var closeForEpisodeSource: () -> Void = {}
+  var closeForEpisodeSource: @MainActor () -> Void = {}
   @Environment(\.openURL) private var openURL
 
   /// «Кит во тьме глубин · Россия», under the sheet's title.
