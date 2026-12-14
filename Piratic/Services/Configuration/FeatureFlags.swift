@@ -72,9 +72,10 @@ enum FeatureFlags {
 
   /// iPhone/iPad: the player grows out of the pressed card's still and shrinks back into
   /// it on the way out, as Photos does with a video (`PlayerZoomSource`, Sasha
-  /// 2026-12-14). Off: AVKit's own rise from the bottom. Off by default: under the zoom's
-  /// swipe down the hero block and the tab bar stay hidden until the very end, while
-  /// AVKit's own swipe shows the whole page brightening — the cause is not found yet.
+  /// 2026-12-14). Off: AVKit's own rise from the bottom. The swipe down shows the whole page
+  /// brightening, as AVKit's own does (`clearBackdropsForZoom`). Off by default: AVKit's
+  /// close button does nothing under the zoom — it logs `exitFullscreen:` and stops, the
+  /// presentation not being AVKit's own (iPhone 17 sim, 27.3, 2026-12-15).
   static var playerZoom: Bool { FeatureFlag.playerZoom.isEnabled }
 
   /// tvOS shelves + grids share one `TVPosterView` / `TVCardView` atom (same

@@ -1081,8 +1081,11 @@ final class PlayerPresentationController: UIViewController {
       // as they do under AVKit's own swipe (Sasha, 2026-12-14).
       let options = UIViewController.Transition.ZoomOptions()
       options.dimmingColor = .clear
-      playerController.preferredTransition = .zoom(options: options) { [weak window = view.window] _ in
-        MainActor.assumeIsolated { PlayerZoomSource.view(in: window) }
+      playerController.preferredTransition = .zoom(options: options) { [weak window = view.window, weak self] _ in
+        MainActor.assumeIsolated {
+          self?.clearBackdropsForZoom()
+          return PlayerZoomSource.view(in: window)
+        }
       }
     } else {
       playerController.preferredTransition = nil
@@ -1090,6 +1093,59 @@ final class PlayerPresentationController: UIViewController {
     presenter.present(playerController, animated: true) { [weak self] in
       self?.onPresented?()
       self?.onPresented = nil
+    }
+  }
+
+  /// The player's opaque black backdrops, cleared while the zoom runs.
+  private var clearedBackdrops: [(view: UIView, color: UIColor?)] = []
+
+  /// **The page shows around the zooming player, as under AVKit's own swipe.** The zoom
+  /// scales the player's whole full-screen view between the card and the screen, and AVKit
+  /// fills that view with an opaque black backdrop around the picture: under the finger
+  /// the hero, its buttons and the tab bar stayed black, and only what lay outside the
+  /// shrinking rectangle showed (iPhone 17 sim, 27.3, 2026-12-15). AVKit's own transition
+  /// clears it; the zoom does not. So while the zoom runs, the full-size black backdrops
+  /// in the player's view are clear — the picture keeps its own letterbox. Opening, the
+  /// black fades back in as the player grows; closing, it comes back once the transition
+  /// ends, finished or cancelled, so a swipe that changed its mind or a player kept for
+  /// Picture in Picture is black again. Only `backgroundColor` of the views AVKit lays out
+  /// under `view` is touched: no private class or selector. UIKit asks the zoom for its
+  /// source at the start of each transition, which is the moment used.
+  private func clearBackdropsForZoom() {
+    let presenting = playerController.isBeingPresented
+    guard presenting || playerController.isBeingDismissed, clearedBackdrops.isEmpty,
+          let root = playerController.view else { return }
+    root.layoutIfNeeded()
+    let size = root.bounds.size
+    var found: [UIView] = [root]
+    var index = 0
+    while index < found.count {
+      found.append(contentsOf: found[index].subviews)
+      index += 1
+    }
+    for view in found where view.bounds.size == size {
+      guard let color = view.backgroundColor else { continue }
+      var white: CGFloat = 1, alpha: CGFloat = 0
+      guard color.getWhite(&white, alpha: &alpha), alpha == 1, white == 0 else { continue }
+      clearedBackdrops.append((view, color))
+      view.backgroundColor = .clear
+    }
+    guard !clearedBackdrops.isEmpty else { return }
+    let restore: () -> Void = { [weak self] in
+      guard let self else { return }
+      clearedBackdrops.forEach { $0.view.backgroundColor = $0.color }
+      clearedBackdrops = []
+    }
+    let attach: (UIViewControllerTransitionCoordinator) -> Void = { coordinator in
+      coordinator.animate(alongsideTransition: presenting ? { _ in restore() } : nil) { _ in restore() }
+    }
+    if let coordinator = playerController.transitionCoordinator {
+      attach(coordinator)
+    } else {
+      DispatchQueue.main.async { [weak self] in
+        guard let coordinator = self?.playerController.transitionCoordinator else { return restore() }
+        attach(coordinator)
+      }
     }
   }
 
