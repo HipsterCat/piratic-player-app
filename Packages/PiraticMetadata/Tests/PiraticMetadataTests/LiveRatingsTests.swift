@@ -118,6 +118,10 @@ final class LiveRatingsTests: XCTestCase {
     XCTAssertEqual(CriticsLiveRatingsSource.ratings(quick).map(\.kind), [.metacritic])
     let whole = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"imdb":"tt1"}"#.utf8))
     XCTAssertNil(whole.pending)
+    XCTAssertNil(whole.stale)
+    let old = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"imdb":"tt1","metacritic":{"score":82},"stale":true}"#.utf8))
+    XCTAssertEqual(old.stale, true)
+    XCTAssertEqual(CriticsLiveRatingsSource.ratings(old).map(\.kind), [.metacritic])
   }
 
   func testCriticsLiveMapsCrunchyrollStars() throws {

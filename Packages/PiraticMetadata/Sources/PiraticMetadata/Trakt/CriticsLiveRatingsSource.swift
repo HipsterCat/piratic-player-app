@@ -75,7 +75,9 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
     }
     // The worker answered a title it had not stored within its 4 s and is still reading the
     // late sites: drawn now, not kept, so the next visit gets the whole answer (2026-12-09).
-    if dto.pending == true { await cache.remove(key: key) }
+    // Likewise its stale copy (past 24 h, being read again): kept 6 h here it showed scores
+    // days old after reopening (Sasha 2026-12-14, «День наперекосяк» RT 35 % for 33 %).
+    if dto.pending == true || dto.stale == true { await cache.remove(key: key) }
     meta.debugLog = [SourceDebugEntry(
       source: .criticsLive, endpoint: "critics", url: url.absoluteString, proxied: true, succeeded: true,
       responseBody: String(data: entry.payload, encoding: .utf8) ?? "", elapsedMilliseconds: elapsed)]
@@ -271,6 +273,8 @@ struct CriticsLiveDTO: Decodable, Sendable {
   let metacriticTBD: MetacriticTBD?
   /// The worker's quick answer for a title not stored yet: some sites are still being read.
   let pending: Bool?
+  /// The worker's copy past its 24 h, served while it reads the sites again.
+  let stale: Bool?
 
   struct MetacriticTBD: Decodable, Sendable {
     let url: String?
@@ -286,7 +290,7 @@ struct CriticsLiveDTO: Decodable, Sendable {
     case metacriticUser = "metacritic_user"
     case filmRu = "filmru"
     case metacriticTBD = "metacritic_tbd"
-    case metacritic, letterboxd, crunchyroll, pending
+    case metacritic, letterboxd, crunchyroll, pending, stale
   }
 
   init(from decoder: Decoder) throws {
@@ -300,5 +304,6 @@ struct CriticsLiveDTO: Decodable, Sendable {
     filmRu = try? container.decodeIfPresent(FilmRu.self, forKey: .filmRu)
     metacriticTBD = try? container.decodeIfPresent(MetacriticTBD.self, forKey: .metacriticTBD)
     pending = try? container.decodeIfPresent(Bool.self, forKey: .pending)
+    stale = try? container.decodeIfPresent(Bool.self, forKey: .stale)
   }
 }
