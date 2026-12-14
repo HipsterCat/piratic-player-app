@@ -19,12 +19,13 @@ final class WorkerImageAdminFallbackTests: XCTestCase {
 
     let stats = try await client.imageStats()
     XCTAssertEqual(stats["timeout"], 3)
+    // Shared session, then a fresh one for every name.
     XCTAssertEqual(BlockedHostStub.hosts.withLock { $0 },
-                   ["blocked.fallback.test", "open.fallback.test"])
+                   ["blocked.fallback.test", "blocked.fallback.test", "open.fallback.test"])
 
     _ = try await client.imageStats()
     XCTAssertEqual(BlockedHostStub.hosts.withLock { $0 }.last, "open.fallback.test")
-    XCTAssertEqual(BlockedHostStub.hosts.withLock { $0 }.count, 3, "second call skips the blocked name")
+    XCTAssertEqual(BlockedHostStub.hosts.withLock { $0 }.count, 4, "second call skips the blocked name")
   }
 
   func testOnlyConnectionFailuresCountAsUnreachable() {

@@ -293,25 +293,41 @@ public struct WorkerImageAdminClient: Sendable {
   }
 
   /// Sends the request built for each worker name in turn until one is reachable.
+  ///
+  /// The failed call on Dubai Mall Wi‑Fi never reached the worker, while the same sheet
+  /// loaded a few minutes before and after (worker logs, all over HTTP/3) and Safari got
+  /// through on HTTP/2. So after a failed handshake every name is tried again on a fresh
+  /// session that holds no QUIC connection or learnt HTTP/3 route: it starts on TCP.
   private func send(_ build: (URL) throws -> URLRequest) async throws -> (Data, URLResponse) {
     let sticky = Self.reachableBase.withLock { $0 }
     var bases = [baseURL] + fallbackBaseURLs
     if let sticky, let index = bases.firstIndex(of: sticky) { bases.insert(bases.remove(at: index), at: 0) }
-    var lastError: Error = WorkerImageAdminError.transport
+    var lastError: Error
+    do {
+      return try await attempt(build(bases[0]), on: session, base: bases[0], sticky: sticky)
+    } catch let error where Self.isHostUnreachable(error) {
+      lastError = error
+    }
+    // A new session object: its connections and HTTP/3 knowledge start empty.
+    let fresh = URLSession(configuration: session.configuration)
+    defer { fresh.finishTasksAndInvalidate() }
     for base in bases {
-      let request = try build(base)
-      let activity = NetworkActivity.begin(request)
-      defer { NetworkActivity.end(activity) }
       do {
-        let result = try await session.data(for: request)
-        if base != sticky { Self.reachableBase.withLock { $0 = base == baseURL ? nil : base } }
-        return result
+        return try await attempt(build(base), on: fresh, base: base, sticky: sticky)
       } catch let error where Self.isHostUnreachable(error) {
         lastError = error
-        continue
       }
     }
     throw lastError
+  }
+
+  private func attempt(_ request: URLRequest, on session: URLSession, base: URL, sticky: URL?) async throws
+    -> (Data, URLResponse) {
+    let activity = NetworkActivity.begin(request)
+    defer { NetworkActivity.end(activity) }
+    let result = try await session.data(for: request)
+    if base != sticky { Self.reachableBase.withLock { $0 = base == baseURL ? nil : base } }
+    return result
   }
 
   public var isConfigured: Bool {
