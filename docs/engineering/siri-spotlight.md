@@ -40,6 +40,24 @@ domains › Video*.
   `appEntityIdentifier`, prediction, Handoff; not search-eligible.
 - `piratic://title/<id>` and `piratic://play/<id>` now open on every platform, not only tvOS.
 
+## What the index carries (2026-12-14)
+
+Only what the title's card already holds; nothing is fetched for Spotlight. `contentDescription`
+= synopsis (falls back to the meta line), `genre`, `duration` (films), `rating` (IMDb, else KP,
+as 0…5) + `ratingDescription` «IMDb 7,8 · КП 8,1». A title is rewritten only when
+`TitleEntity.indexSignature` (FNV-1a of every written field) changes, so a card that later
+brings its synopsis or scores updates that one item.
+
+Apple's big card with backdrop, Play and Wikipedia text («Siri Knowledge», TV app providers) is
+system knowledge; no public API gives a third-party result that layout.
+
+Testing in the simulator: an unsigned build (`CODE_SIGNING_ALLOWED=NO`) loses every write
+(`CSIndexErrorDomain -1000`, "process not properly entitled") without the app noticing; build
+with ad-hoc signing (`CODE_SIGN_IDENTITY=-`). On the iOS 27.3 simulator Spotlight found the
+items but its re-ranker dropped them ("re-ranked … not matched query terms", HybridSearch
+PersonaError), so the preview can only be checked on a device. iOS 27's Spotlight is its own
+app (`com.apple.Spotlight`, field id `SpotlightSearchField`), not SpringBoard.
+
 ## Not yet
 
 - `.video` schemas (`@AppEntity(schema: .video.movie / .tvShow)`, `playContent` +

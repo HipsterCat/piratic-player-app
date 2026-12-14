@@ -157,9 +157,8 @@ final class TitleSpotlightIndex {
     }
 
     let previous = lastIndexed
-    let signature = Dictionary(withPosters.map {
-      ($0.id, "\($0.name)|\($0.metaLine ?? "")|\($0.posterFile != nil)")
-    }, uniquingKeysWith: { first, _ in first })
+    let signature = Dictionary(withPosters.map { ($0.id, $0.indexSignature) },
+                               uniquingKeysWith: { first, _ in first })
     guard signature != previous else { return }
     let gone = Array(Set(previous.keys).subtracting(signature.keys))
     let changed = withPosters.filter { previous[$0.id] != signature[$0.id] }
