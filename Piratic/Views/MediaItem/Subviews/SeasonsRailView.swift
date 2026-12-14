@@ -4195,7 +4195,8 @@ struct EpisodeFramesRow: View {
               galleryOpen = true
             } label: { frame(stills[index]) }
               .buttonStyle(.plain)
-              .imageGallerySource(index: index, in: galleryNamespace)
+              .imageGallerySource(index: index, in: galleryNamespace,
+                                  cornerRadius: InfoPopupMetrics.frameCornerRadius)
               .containerRelativeFrame(.horizontal, count: visibleFrames, span: Self.frameSpan,
                                       spacing: Self.spacing)
               .id(index)
@@ -4210,7 +4211,9 @@ struct EpisodeFramesRow: View {
       // The frame the gallery is on stays in view, so it closes back into it.
       .onChange(of: galleryIndex) { _, now in
         guard galleryOpen else { return }
-        proxy.scrollTo(now, anchor: .center)
+        // Only as far as it takes: an anchor scrolled the tapped one to the middle
+        // under the picture as it flew out.
+        proxy.scrollTo(now)
       }
     }
     // Over everything, a frame at a time, out of the tapped frame (Sasha, 2026-11-30).

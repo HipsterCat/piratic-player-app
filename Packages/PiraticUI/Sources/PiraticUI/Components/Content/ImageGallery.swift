@@ -5,9 +5,14 @@
 //  A title's or an episode's pictures one at a time, over everything (Sasha, 2026-11-30):
 //  swiped like Photos with the picture following the finger, pinch and double tap to
 //  zoom, a strip of previews and a page count, title and source on top, a tap hides the
-//  chrome. On iPhone and iPad it zooms out of the tapped thumbnail and back into the one
-//  it ends on, and a swipe down closes it (`navigationTransition(.zoom)`); on the Mac it
-//  is a big sheet paged with the trackpad or the arrow keys.
+//  chrome. On iPhone and iPad only the picture flies out of the tapped thumbnail and back
+//  into the one it ends on, the black fading in and out behind it and the bars coming
+//  after, like Photos (Sasha, 2026-12-14); a swipe down shrinks it under the finger and
+//  lets it fly home. On the Mac it is a big sheet paged with the trackpad or the arrow keys.
+//
+//  Not `navigationTransition(.zoom)`: that zooms the whole cover, bars, close button and
+//  black page included, out of the thumbnail, and its own swipe-down dragged a second copy
+//  of the picture past the page (2026-11-30 … 12-14).
 //
 //  The iPhone and iPad pager is LazyPager by Brian Floersch
 //  (https://github.com/gh123man/SwiftUI-LazyPager, MIT): a `UIScrollView` pager of
@@ -43,7 +48,10 @@ public extension View {
                     title: String?,
                     subtitle: String?,
                     transition namespace: Namespace.ID) -> some View {
-#if os(iOS) || os(visionOS)
+#if os(iOS)
+    modifier(ImageGalleryPresenter(isPresented: isPresented, images: images, index: index,
+                                   title: title, subtitle: subtitle, namespace: namespace))
+#elseif os(visionOS)
     fullScreenCover(isPresented: isPresented) {
       ImageGalleryViewer(images: images, index: index, title: title, subtitle: subtitle)
         .navigationTransition(.zoom(sourceID: index.wrappedValue, in: namespace))
@@ -57,9 +65,14 @@ public extension View {
 #endif
   }
 
-  /// The thumbnail the gallery zooms out of and back into (iPhone and iPad).
-  func imageGallerySource(index: Int, in namespace: Namespace.ID) -> some View {
-#if os(iOS) || os(visionOS)
+  /// The thumbnail the gallery's picture flies out of and back into (iPhone and iPad).
+  /// `cornerRadius` is the thumbnail's own, so the picture leaves and lands in its shape.
+  func imageGallerySource(index: Int, in namespace: Namespace.ID,
+                          cornerRadius: CGFloat = 10) -> some View {
+#if os(iOS)
+    modifier(GallerySourceModifier(key: .init(namespace: namespace, index: index),
+                                   cornerRadius: cornerRadius))
+#elseif os(visionOS)
     matchedTransitionSource(id: index, in: namespace)
 #else
     self
@@ -72,8 +85,27 @@ public struct ImageGalleryViewer: View {
   @Binding var index: Int
   let title: String?
   let subtitle: String?
+  /// The thumbnails' namespace: the picture flies out of and back into them (iPhone, iPad).
+  let sources: Namespace.ID?
 
   @State private var chromeHidden = false
+#if os(iOS)
+  /// The bars and the strip fade in once the picture has landed and out as it leaves
+  /// (Photos), apart from the tap that hides them.
+  @State private var barsUp = false
+  @State private var flight: GalleryFlight = .opening
+  /// The flying picture, in the cover's own coordinates.
+  @State private var flyRect: CGRect = .zero
+  @State private var flyCorner: CGFloat = 0
+  @State private var flyOpacity: Double = 1
+  /// The black behind the picture.
+  @State private var backdrop: Double = 0
+  /// The cover on screen, in global coordinates (the thumbnails report theirs so).
+  @State private var cover: CGRect = .zero
+  /// Where the swipe down started and the picture's rect then.
+  @State private var dragStart: CGPoint = .zero
+  @State private var dragFrom: CGRect = .zero
+#endif
   /// Zoomed into the picture: a drag down pans it instead of closing the gallery.
   @State private var zoomed = false
   /// The preview shown square in the strip: the current picture once paging and
@@ -87,12 +119,17 @@ public struct ImageGalleryViewer: View {
   /// The previews follow the text size, like the bar above them.
   @ScaledMetric(relativeTo: .body) private var thumbnailHeight: CGFloat = 30
 
-  public init(images: [GalleryImage], index: Binding<Int>, title: String?, subtitle: String?) {
+  public init(images: [GalleryImage], index: Binding<Int>, title: String?, subtitle: String?,
+              sources: Namespace.ID? = nil) {
     self.images = images
     self._index = index
     self.title = title
     self.subtitle = subtitle
+    self.sources = sources
   }
+
+  /// The bars and strip show.
+  private var chromeVisible: Bool { !chromeHidden }
 
 #if os(macOS)
   /// Most of the screen: the pictures are bigger than any Mac window shows them.
@@ -103,7 +140,28 @@ public struct ImageGalleryViewer: View {
 #endif
 
   public var body: some View {
-#if os(iOS) || os(visionOS)
+#if os(iOS)
+    GeometryReader { proxy in
+      ZStack {
+        Color.black.opacity(backdrop)
+        gallery
+          // Fades, so the bar does not slide in from above the screen.
+          .opacity(barsUp ? 1 : 0)
+        flyer
+          .opacity(flight == .shown ? 0 : flyOpacity)
+      }
+      .onAppear { open(in: proxy.frame(in: .global)) }
+      .onChange(of: proxy.frame(in: .global)) { _, now in cover = now }
+    }
+    .ignoresSafeArea()
+    .statusBarHidden(chromeHidden)
+    .persistentSystemOverlays(chromeHidden ? .hidden : .automatic)
+    .environment(\.colorScheme, .dark)
+    .onChange(of: index) { _, now in
+      // The thumbnail of the picture on screen is the one away, like Photos' tile.
+      if let key = sourceKey(now) { GalleryZoomRegistry.shared.hidden = key }
+    }
+#elseif os(visionOS)
     NavigationStack {
       pager
         .background(Color.black.ignoresSafeArea())
@@ -124,12 +182,6 @@ public struct ImageGalleryViewer: View {
     .statusBarHidden(chromeHidden)
     .persistentSystemOverlays(chromeHidden ? .hidden : .automatic)
     .environment(\.colorScheme, .dark)
-    // The zoom transition's swipe down won over the zoomed picture's own pan (seen on
-    // the iOS 27.3 simulator, 2026-11-30): off while zoomed in.
-    .interactiveDismissDisabled(zoomed)
-#if os(iOS)
-    .background { DismissPanGate(enabled: !zoomed) }
-#endif
 #else
     VStack(spacing: 0) {
       header
@@ -171,6 +223,10 @@ public struct ImageGalleryViewer: View {
     }
     .pageSpacing(16)
     .background { PagerInsetKeeper() }
+    .background {
+      PagerDismissPan(canBegin: { flight == .shown && !zoomed },
+                      began: dragBegan, changed: dragChanged, ended: dragEnded)
+    }
     .ignoresSafeArea()
   }
 #else
@@ -297,8 +353,8 @@ public struct ImageGalleryViewer: View {
         guard !Task.isCancelled, !scrubbing, settled != index else { return }
         settle()
       }
-      .opacity(chromeHidden ? 0 : 1)
-      .allowsHitTesting(!chromeHidden)
+      .opacity(chromeVisible ? 1 : 0)
+      .allowsHitTesting(chromeVisible)
     }
   }
 
@@ -322,9 +378,9 @@ public struct ImageGalleryViewer: View {
       guard position != index else { return }
       index = position
     } label: {
-      CachedRemoteImage(url: image.previewURL ?? image.url,
-                        size: CGSize(width: thumbnailHeight, height: thumbnailHeight),
-                        contentMode: .fill)
+      // The row's own decode, already in memory: a strip-sized one left the previews
+      // blank while the bar faded in.
+      CachedRemoteImage(url: image.previewURL ?? image.url, contentMode: .fill)
         .frame(width: square ? thumbnailHeight : narrowWidth, height: thumbnailHeight)
         .background(Color(white: 0.15))
         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
@@ -371,7 +427,7 @@ private struct PagerInsetKeeper: UIViewRepresentable {
     }
 
     private func refit() {
-      guard let pager = pager ?? findPager() else { return }
+      guard let pager = pager ?? lazyPagerScrollView(near: self) else { return }
       self.pager = pager
       let safe = pager.safeAreaInsets
       let inset = UIEdgeInsets(top: -safe.top, left: -safe.left,
@@ -383,55 +439,417 @@ private struct PagerInsetKeeper: UIViewRepresentable {
         pager.contentOffset.y = -pager.adjustedContentInset.top
       }
     }
+  }
+}
 
-    /// LazyPager's scroll view: the view of its `ViewDataProvider` controller, found
-    /// near this probe.
-    private func findPager() -> UIScrollView? {
-      var ancestor = superview
-      for _ in 0..<6 {
-        guard let root = ancestor else { return nil }
-        var queue: [UIView] = [root]
-        while !queue.isEmpty {
-          let view = queue.removeFirst()
-          if let scroll = view as? UIScrollView,
-             let owner = scroll.next as? UIViewController,
-             String(describing: type(of: owner)).hasPrefix("ViewDataProvider") {
-            return scroll
+// MARK: - The flight (iPhone, iPad)
+
+/// Where the picture is between the thumbnail and the screen.
+private enum GalleryFlight {
+  /// Flying out of the thumbnail.
+  case opening
+  /// Resting in the pager.
+  case shown
+  /// Following a swipe down.
+  case dragging
+  /// Flying back into the thumbnail (or fading, with none on screen).
+  case closing
+}
+
+extension ImageGalleryViewer {
+  /// Photos' timing: a short spring, no overshoot you could see.
+  private static let flightAnimation = Animation.spring(duration: 0.4, bounce: 0.08)
+  private static let barsAnimation = Animation.easeInOut(duration: 0.2)
+
+  /// The pager under its bar, the strip under it.
+  var gallery: some View {
+    NavigationStack {
+      pager
+        // Only while the picture rests; the flying copy stands in for it the rest of the
+        // time, at the same place, so the swap never shows.
+        .opacity(flight == .shown ? 1 : 0)
+        .containerBackground(.clear, for: .navigation)
+        .navigationTitle(title ?? "")
+        .navigationSubtitle(subtitleLine)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button(role: .close) { close() }
           }
-          queue.append(contentsOf: view.subviews)
         }
-        ancestor = root.superview
+        .toolbarVisibility(chromeVisible ? .visible : .hidden, for: .navigationBar)
+        .safeAreaInset(edge: .bottom) { strip }
+    }
+  }
+
+  /// The picture alone, cut to the rect it flies through: the thumbnail's crop and
+  /// corners at one end, the whole picture at the other.
+  var flyer: some View {
+    let image = images.indices.contains(index) ? images[index] : images.first
+    return ZStack {
+      if let image {
+        // Drawn from memory in the first frame when it can be: the async path came a
+        // frame or three late, so the thumbnail's slot showed empty (iPad, 2026-12-14).
+        if let decoded = Artwork.cachedImage(for: image.url)
+            ?? image.previewURL.flatMap({ Artwork.cachedImage(for: $0) }) {
+          Image(uiImage: decoded).resizable().aspectRatio(contentMode: .fill)
+        } else {
+          CachedRemoteImage(url: image.previewURL ?? image.url, contentMode: .fill)
+        }
+        CachedRemoteImage(url: image.url, contentMode: .fill)
       }
-      return nil
+    }
+    .frame(width: max(flyRect.width, 1), height: max(flyRect.height, 1))
+    .clipShape(RoundedRectangle(cornerRadius: flyCorner, style: .continuous))
+    .position(x: flyRect.midX, y: flyRect.midY)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+
+  private func sourceKey(_ position: Int) -> GalleryZoomRegistry.Key? {
+    sources.map { GalleryZoomRegistry.Key(namespace: $0, index: position) }
+  }
+
+  /// The thumbnail of `position` in the cover's coordinates, when it is on screen.
+  private func source(_ position: Int, in cover: CGRect? = nil) -> (rect: CGRect, cornerRadius: CGFloat)? {
+    let cover = cover ?? self.cover
+    guard let key = sourceKey(position),
+          let source = GalleryZoomRegistry.shared.sources[key] else { return nil }
+    let rect = source.frame.offsetBy(dx: -cover.minX, dy: -cover.minY)
+    guard rect.width > 1, rect.height > 1,
+          rect.intersects(CGRect(origin: .zero, size: cover.size)) else { return nil }
+    return (rect, source.cornerRadius)
+  }
+
+  /// Where the pager shows the picture: fitted to the whole screen, as `page` draws it.
+  private func restingRect(_ position: Int, in cover: CGRect? = nil) -> CGRect {
+    let cover = cover ?? self.cover
+    let bounds = CGRect(origin: .zero, size: cover.size)
+    var size: CGSize?
+    if images.indices.contains(position) {
+      let image = images[position]
+      // Full-size decodes only: any other size of the URL is centre-cropped to some
+      // tile's shape (the strip's squares, a card), not the picture's own.
+      size = (Artwork.cachedImage(for: image.url)
+              ?? image.previewURL.flatMap { Artwork.cachedImage(for: $0) })?.size
+    }
+    let aspect = size.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
+      ?? source(position, in: cover)?.rect.size
+      ?? CGSize(width: 16, height: 9)
+    let scale = min(bounds.width / aspect.width, bounds.height / aspect.height)
+    let fitted = CGSize(width: aspect.width * scale, height: aspect.height * scale)
+    return CGRect(x: bounds.midX - fitted.width / 2, y: bounds.midY - fitted.height / 2,
+                  width: fitted.width, height: fitted.height)
+  }
+
+  // MARK: Opening
+
+  func open(in frame: CGRect) {
+    cover = frame
+    let target = restingRect(index, in: frame)
+    if let from = source(index, in: frame) {
+      flyRect = from.rect
+      flyCorner = from.cornerRadius
+    } else {
+      // No thumbnail to come out of: grow in where it rests.
+      flyRect = target.insetBy(dx: target.width * 0.06, dy: target.height * 0.06)
+      flyOpacity = 0
+    }
+    backdrop = 0
+    // The first frame shows the picture on the thumbnail; the thumbnail goes and the
+    // flight starts after it, so the slot is never empty with nothing over it.
+    DispatchQueue.main.async {
+      if let key = sourceKey(index) { GalleryZoomRegistry.shared.hidden = key }
+      withAnimation(Self.flightAnimation) {
+        flyRect = target
+        flyCorner = 0
+        flyOpacity = 1
+        backdrop = 1
+      } completion: {
+        guard flight == .opening else { return }
+        land()
+      }
+    }
+  }
+
+  /// The bars fade in over the landed copy, then the pager takes its place.
+  private func land() {
+    withAnimation(Self.barsAnimation) { barsUp = true } completion: {
+      guard flight == .opening || flight == .dragging else { return }
+      flight = .shown
+    }
+  }
+
+  // MARK: Closing
+
+  /// The close button, or a swipe down let go: the picture flies back into its thumbnail
+  /// (the row has kept it in view), the black fades, then the cover goes without a slide.
+  func close() {
+    switch flight {
+    case .shown:
+      flyRect = restingRect(index)
+      flyCorner = 0
+      flyOpacity = 1
+      flight = .closing
+      withAnimation(.easeOut(duration: 0.12)) { barsUp = false }
+      // The copy takes the pager's place in this frame, then flies.
+      DispatchQueue.main.async { flyHome() }
+    case .dragging:
+      flight = .closing
+      flyHome()
+    case .opening, .closing:
+      return
+    }
+  }
+
+  private func flyHome() {
+    let home = source(index)
+    withAnimation(Self.flightAnimation) {
+      if let home {
+        flyRect = home.rect
+        flyCorner = home.cornerRadius
+      } else {
+        flyRect = flyRect.insetBy(dx: flyRect.width * 0.08, dy: flyRect.height * 0.08)
+        flyOpacity = 0
+      }
+      backdrop = 0
+    } completion: {
+      GalleryZoomRegistry.shared.hidden = nil
+      withTransaction(\.disablesAnimations, true) { dismiss() }
+    }
+  }
+
+  // MARK: Swipe down
+
+  func dragBegan(_ location: CGPoint) {
+    guard flight == .shown else { return }
+    dragStart = CGPoint(x: location.x - cover.minX, y: location.y - cover.minY)
+    dragFrom = restingRect(index)
+    flyRect = dragFrom
+    flyCorner = 0
+    flyOpacity = 1
+    flight = .dragging
+    withAnimation(Self.barsAnimation) { barsUp = false }
+  }
+
+  /// The picture stays under the finger and shrinks the further down it goes; the black
+  /// thins out faster, so the page shows through well before the picture is home.
+  func dragChanged(_ translation: CGPoint) {
+    guard flight == .dragging, cover.height > 0 else { return }
+    let progress = max(0, translation.y) / cover.height
+    let scale = max(0.5, 1 - progress)
+    let origin = CGPoint(
+      x: dragStart.x + translation.x + (dragFrom.minX - dragStart.x) * scale,
+      y: dragStart.y + translation.y + (dragFrom.minY - dragStart.y) * scale)
+    flyRect = CGRect(origin: origin,
+                     size: CGSize(width: dragFrom.width * scale, height: dragFrom.height * scale))
+    backdrop = max(0, 1 - progress * 3)
+  }
+
+  /// Down and moving down (or far enough): home. Otherwise back to rest.
+  func dragEnded(_ translation: CGPoint, _ velocity: CGPoint, cancelled: Bool) {
+    guard flight == .dragging else { return }
+    let goes = !cancelled && (velocity.y > 300 || (translation.y > 90 && velocity.y > -50))
+    if goes {
+      close()
+      return
+    }
+    withAnimation(Self.flightAnimation) {
+      flyRect = dragFrom
+      backdrop = 1
+    } completion: {
+      guard flight == .dragging else { return }
+      land()
     }
   }
 }
 
-/// Turns the presentation's own pan (the zoom transition's swipe down) off and on: the
-/// pan recognizers on the views above the gallery, not any scroll view's.
-/// `interactiveDismissDisabled` is the public switch; this covers a system that ignores
-/// it for a zoom cover.
-private struct DismissPanGate: UIViewRepresentable {
-  let enabled: Bool
+// MARK: - Thumbnails
 
-  func makeUIView(context: Context) -> UIView {
-    let view = UIView()
-    view.isUserInteractionEnabled = false
-    return view
+/// Where each gallery thumbnail is on screen, and the one whose picture is out.
+@MainActor @Observable
+final class GalleryZoomRegistry {
+  static let shared = GalleryZoomRegistry()
+
+  struct Key: Hashable {
+    let namespace: Namespace.ID
+    let index: Int
   }
 
-  func updateUIView(_ view: UIView, context: Context) {
-    var ancestor = view.superview
-    while let current = ancestor {
-      if !(current is UIScrollView) {
-        for recognizer in current.gestureRecognizers ?? [] where recognizer is UIPanGestureRecognizer {
-          recognizer.isEnabled = enabled
-        }
+  struct Source {
+    var frame: CGRect
+    var cornerRadius: CGFloat
+  }
+
+  /// Global frames, written as the rows scroll: nobody redraws for them.
+  @ObservationIgnored var sources: [Key: Source] = [:]
+  /// Hidden like Photos' tile while its picture is out, so it never shows twice.
+  var hidden: Key?
+}
+
+private struct GallerySourceModifier: ViewModifier {
+  let key: GalleryZoomRegistry.Key
+  let cornerRadius: CGFloat
+
+  func body(content: Content) -> some View {
+    content
+      .opacity(GalleryZoomRegistry.shared.hidden == key ? 0 : 1)
+      .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+        GalleryZoomRegistry.shared.sources[key] = .init(frame: frame, cornerRadius: cornerRadius)
       }
-      ancestor = current.superview
+  }
+}
+
+/// A full-screen cover with nothing of its own: no slide up, no page behind the picture.
+/// The viewer draws the black and flies the picture itself.
+private struct ImageGalleryPresenter: ViewModifier {
+  @Binding var isPresented: Bool
+  let images: [GalleryImage]
+  @Binding var index: Int
+  let title: String?
+  let subtitle: String?
+  let namespace: Namespace.ID
+  @State private var coverShown = false
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: isPresented, initial: true) { _, now in
+        guard now != coverShown else { return }
+        withTransaction(\.disablesAnimations, true) { coverShown = now }
+      }
+      .fullScreenCover(isPresented: Binding(
+        get: { coverShown },
+        set: { now in
+          coverShown = now
+          if !now {
+            GalleryZoomRegistry.shared.hidden = nil
+            isPresented = false
+          }
+        })) {
+        ImageGalleryViewer(images: images, index: $index, title: title, subtitle: subtitle,
+                           sources: namespace)
+          .presentationBackground(.clear)
+      }
+  }
+}
+
+// MARK: - UIKit
+
+/// LazyPager's scroll view: the view of its `ViewDataProvider` controller, near `probe`.
+@MainActor
+private func lazyPagerScrollView(near probe: UIView) -> UIScrollView? {
+  var ancestor = probe.superview
+  for _ in 0..<6 {
+    guard let root = ancestor else { return nil }
+    var queue: [UIView] = [root]
+    while !queue.isEmpty {
+      let view = queue.removeFirst()
+      if let scroll = view as? UIScrollView,
+         let owner = scroll.next as? UIViewController,
+         String(describing: type(of: owner)).hasPrefix("ViewDataProvider") {
+        return scroll
+      }
+      queue.append(contentsOf: view.subviews)
+    }
+    ancestor = root.superview
+  }
+  return nil
+}
+
+/// Photos' swipe down, on LazyPager's own scroll view: a one-finger pan that starts only
+/// downwards and only while the picture is not zoomed in. The pager's pans (paging, the
+/// zoomed picture's) wait for it to fail, which a sideways or zoomed drag does at once.
+private struct PagerDismissPan: UIViewRepresentable {
+  let canBegin: () -> Bool
+  let began: (CGPoint) -> Void
+  let changed: (CGPoint) -> Void
+  let ended: (CGPoint, CGPoint, Bool) -> Void
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+  func makeUIView(context: Context) -> Probe {
+    let probe = Probe()
+    probe.coordinator = context.coordinator
+    return probe
+  }
+
+  func updateUIView(_ view: Probe, context: Context) {
+    context.coordinator.parent = self
+  }
+
+  final class Probe: UIView {
+    weak var coordinator: Coordinator?
+
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      guard window != nil else { return }
+      DispatchQueue.main.async { [weak self] in
+        guard let self, let pager = lazyPagerScrollView(near: self) else { return }
+        self.coordinator?.install(on: pager)
+      }
+    }
+  }
+
+  @MainActor
+  final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+    var parent: PagerDismissPan
+    private var pan: UIPanGestureRecognizer?
+
+    init(_ parent: PagerDismissPan) { self.parent = parent }
+
+    func install(on pager: UIScrollView) {
+      guard pan?.view !== pager else { return }
+      pan?.view?.removeGestureRecognizer(pan!)
+      let pan = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
+      pan.maximumNumberOfTouches = 1
+      pan.delegate = self
+      pager.addGestureRecognizer(pan)
+      self.pan = pan
+    }
+
+    @objc private func handle(_ pan: UIPanGestureRecognizer) {
+      let translation = pan.translation(in: nil)
+      switch pan.state {
+      case .began:
+        // Where the finger went down, not where the pan was recognised.
+        let location = pan.location(in: nil)
+        parent.began(CGPoint(x: location.x - translation.x, y: location.y - translation.y))
+        parent.changed(translation)
+      case .changed:
+        parent.changed(translation)
+      case .ended:
+        parent.ended(translation, pan.velocity(in: nil), false)
+      case .cancelled, .failed:
+        parent.ended(translation, pan.velocity(in: nil), true)
+      default:
+        break
+      }
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+      guard let pan = gestureRecognizer as? UIPanGestureRecognizer, parent.canBegin() else {
+        return false
+      }
+      let velocity = pan.velocity(in: pan.view)
+      return velocity.y > 0 && velocity.y > abs(velocity.x)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+      guard let mine = gestureRecognizer.view, other is UIPanGestureRecognizer,
+            let scroll = other.view as? UIScrollView else { return false }
+      return scroll.isDescendant(of: mine)
     }
   }
 }
+
 #endif
 
 #endif

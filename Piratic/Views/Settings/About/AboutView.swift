@@ -39,6 +39,16 @@ struct AboutView: View {
             .textSelection(.enabled)
 #endif
         }
+        // The version stays 1.0.1 build after build: the day and time it was built tell
+        // which commits it has (Sasha, 2026-12-14: «думаешь у меня версия старая?»).
+        if let builtAt = LogExport.builtAt {
+          LabeledContent("Built") {
+            Text(builtAt, format: .dateTime.day().month(.wide).year().hour().minute())
+#if !os(tvOS)
+              .textSelection(.enabled)
+#endif
+          }
+        }
 #if !os(macOS)
         aboutActions
 #endif
