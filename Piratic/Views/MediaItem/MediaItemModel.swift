@@ -2841,7 +2841,10 @@ class MediaItemModel: ObservableObject {
         guard let items = try? await collectionsService.fetchCollection(id: collection.id).1 else {
           continue
         }
-        let cards = items
+        // The collection page's own opening order (year, newest first), not the
+        // curator's: the shelf is that page's first cards, and the same request's
+        // answer (shared read) is what the page sorts when it opens.
+        let cards = CollectionDetailModel.defaultFilter.sortingLocally(items)
           .filter { $0.filmIdentity != mediaItem.filmIdentity }
           .collapsingFilmVariants(preferring3D: mediaItem.is3D)
         guard !cards.isEmpty else { continue }
