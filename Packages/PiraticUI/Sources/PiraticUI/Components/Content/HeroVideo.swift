@@ -499,7 +499,7 @@ final class TrailerLayerReadiness: NSObject {
       nonisolated(unsafe) let layer = layer
       nonisolated(unsafe) let owner = self
       DispatchQueue.main.async {
-        Self.apply(layer)
+        TrailerLayerReadiness.apply(layer)
         owner?.onChange?()
       }
     }
@@ -508,7 +508,7 @@ final class TrailerLayerReadiness: NSObject {
       nonisolated(unsafe) let layer = layer
       nonisolated(unsafe) let owner = self
       DispatchQueue.main.async {
-        Self.apply(layer)
+        TrailerLayerReadiness.apply(layer)
         owner?.onChange?()
       }
     }
