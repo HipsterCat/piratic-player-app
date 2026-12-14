@@ -30,8 +30,14 @@ public enum RussianPersonName {
 
   /// `name` in `grammaticalCase`, or nil when it cannot be declined safely: Latin letters, a
   /// single word (a band, a stage name), a gender that matters and is unknown.
-  public static func inflect(_ name: String, to grammaticalCase: RussianCase) -> String? {
+  ///
+  /// `gender` is what a source says about the person (TMDB's credit gender) and wins over any
+  /// guess from the name; nil leaves the guessing below.
+  public static func inflect(_ name: String, to grammaticalCase: RussianCase, gender known: Gender? = nil) -> String? {
     let tokens = name.split(whereSeparator: \.isWhitespace).map(String.init)
+    if let korean = koreanName(tokens) {
+      return inflectKorean(surname: korean.surname, given: korean.given, to: grammaticalCase, gender: known)
+    }
     var roles: [Part?] = []
     for token in tokens {
       if isKept(token) {
@@ -54,7 +60,8 @@ public enum RussianPersonName {
       .compactMap { table.genderBySuffix(.middlename, of: tokens[$0].lowercased()) }
       .first
     let firstNameKey = tokens[first].lowercased().split(separator: "-").first.map(String.init) ?? ""
-    let gender = patronymicGender
+    let gender = known
+      ?? patronymicGender
       ?? firstNameGender(firstNameKey)
       ?? table.genderBySuffix(.lastname, of: tokens[last].lowercased())
 
@@ -71,6 +78,50 @@ public enum RussianPersonName {
     if let gender { return build(gender) }
     let male = build(.male)
     return male == build(.female) ? male : nil
+  }
+
+  // MARK: - Korean names
+
+  /// «Хван Джон-мин», «Ны Хон-джин», «Пэ Ду-на»: surname first, then a given name of two
+  /// syllables joined by a hyphen with the second one in lower case — the way kino.pub writes
+  /// Korean names. A Western double name capitalises both halves («Жан-Клод», «Зета-Джонс»),
+  /// so the lower-case half is what tells them apart.
+  static func koreanName(_ tokens: [String]) -> (surname: String, given: String)? {
+    guard tokens.count == 2, isCyrillicWord(tokens[0]), !tokens[0].contains("-"),
+          isCyrillicWord(tokens[1]) else { return nil }
+    let syllables = tokens[1].split(separator: "-", omittingEmptySubsequences: false)
+    guard syllables.count == 2,
+          syllables.allSatisfy({ !$0.isEmpty }),
+          syllables[0].first?.isUppercase == true,
+          syllables[1].allSatisfy({ $0.isLowercase }) else { return nil }
+    return (tokens[0], tokens[1])
+  }
+
+  /// Sasha 2026-12-14: «Ещё с Хваном Джон-мин» — a man's surname ending in a consonant takes
+  /// the case, the given name stays as written. A woman's surname and one ending in a vowel stay
+  /// too («Ны», «Ли», «Пэ», «Ха» — «с Ха Джон-у», never «с Хой»). petrovich is not used here:
+  /// it reads «Юн» as a Russian «-ын» surname («Юным»). Unknown gender declines only when both
+  /// readings agree.
+  private static func inflectKorean(surname: String, given: String, to grammaticalCase: RussianCase,
+                                    gender: Gender?) -> String? {
+    func build(_ gender: Gender) -> String? {
+      "\(koreanSurname(surname, gender: gender, case: grammaticalCase)) \(given)"
+    }
+    if let gender { return build(gender) }
+    let male = build(.male)
+    return male == build(.female) ? male : nil
+  }
+
+  static func koreanSurname(_ surname: String, gender: Gender, case grammaticalCase: RussianCase) -> String {
+    guard gender == .male, let last = surname.lowercased().last, !"аеёиоуыэюяь".contains(last) else {
+      return surname
+    }
+    if last == "й" {
+      let stem = String(surname.dropLast())
+      return stem + ["я", "ю", "я", "ем", "е"][grammaticalCase.rawValue]
+    }
+    let sibilant = "жшчщц".contains(last)
+    return surname + ["а", "у", "а", sibilant ? "ем" : "ом", "е"][grammaticalCase.rawValue]
   }
 
   // MARK: - Gender of a first name
@@ -162,7 +213,7 @@ public enum RussianPersonName {
   // MARK: - petrovich
 
   enum Part: String { case firstname, lastname, middlename }
-  enum Gender: String { case male, female }
+  public enum Gender: String, Sendable { case male, female }
 
   static let table = Table.load()
 

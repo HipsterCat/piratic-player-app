@@ -86,4 +86,32 @@ final class RussianPersonNameTests: XCTestCase {
     XCTAssertNil(gen("Louis C.K."))
     XCTAssertNil(gen(""))
   }
+
+  /// Korean names, surname first (Sasha 2026-12-14: «Ещё с Хваном Джон-мин»): a man's consonant
+  /// surname declines, the hyphenated given name stays as written.
+  func testKoreanNames() {
+    XCTAssertEqual(RussianPersonName.inflect("Хван Джон-мин", to: .instrumental, gender: .male), "Хваном Джон-мин")
+    XCTAssertEqual(RussianPersonName.inflect("Хван Джон-мин", to: .genitive, gender: .male), "Хвана Джон-мин")
+    XCTAssertEqual(RussianPersonName.inflect("Пак Чхан-ук", to: .genitive, gender: .male), "Пака Чхан-ук")
+    XCTAssertEqual(RussianPersonName.inflect("Юн Джон-бин", to: .instrumental, gender: .male), "Юном Джон-бин")
+    // A woman's surname stays.
+    XCTAssertEqual(RussianPersonName.inflect("Ким Тэ-ри", to: .instrumental, gender: .female), "Ким Тэ-ри")
+    XCTAssertEqual(RussianPersonName.inflect("Чон Джи-хён", to: .genitive, gender: .female), "Чон Джи-хён")
+    // A vowel surname stays for anyone, so it needs no gender.
+    XCTAssertEqual(gen("Ны Хон-джин"), "Ны Хон-джин")
+    XCTAssertEqual(ins("Ха Джон-у"), "Ха Джон-у")
+    XCTAssertEqual(ins("Пэ Ду-на"), "Пэ Ду-на")
+    XCTAssertEqual(gen("Ли Бён-хон"), "Ли Бён-хон")
+    // A consonant surname with no gender is a guess: nil.
+    XCTAssertNil(ins("Хван Джон-мин"))
+    // Western double names keep their own rules.
+    XCTAssertEqual(gen("Жан-Клод Ван Дамм"), "Жан-Клода Ван Дамма")
+    XCTAssertEqual(gen("Кэтрин Зета-Джонс"), "Кэтрин Зеты-Джонс")
+  }
+
+  /// A gender the source states settles a name the guess cannot.
+  func testKnownGender() {
+    XCTAssertEqual(RussianPersonName.inflect("Тейлор Свифт", to: .instrumental, gender: .female), "Тейлор Свифт")
+    XCTAssertEqual(RussianPersonName.inflect("Робин Райт", to: .genitive, gender: .female), "Робин Райт")
+  }
 }
