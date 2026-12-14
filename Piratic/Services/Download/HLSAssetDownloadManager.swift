@@ -22,6 +22,7 @@ import KinoPubBackend
 import PiraticLogging
 import OSLog
 import AVFoundation
+import PiraticUI
 
 /// Lightweight, UI-facing description of an in-flight HLS download.
 public struct HLSActiveDownload: Identifiable, Equatable {
@@ -139,10 +140,12 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   @Published public var lastError: String?
 
   private let store: HLSDownloadsStore
-  /// Maximum desired resolution height (px) used to derive a bitrate cap, or nil
-  /// for "best available" (adaptive). Injected from the app's StreamQuality
-  /// setting where one exists.
-  private let maxResolutionProvider: @MainActor () -> Int?
+  /// The frame a download stays within (Settings › Downloads › Quality, or the quality
+  /// it was asked at), or nil for the sharpest rung.
+  private let maxResolutionProvider: @MainActor (DownloadMeta) -> CGSize?
+  /// Downloads (`HLSDownloadKey`) that wait for Wi‑Fi rather than use cellular
+  /// (Settings › Downloads › Cellular), for their retries too.
+  private var wifiOnlyKeys: Set<String> = []
 
   /// Notification hooks (mirrors the mp4 path). Optional so macOS / tests can omit.
   public var onDownloadFinished: (@MainActor (DownloadMeta) -> Void)?
@@ -252,7 +255,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   }
 
   public init(store: HLSDownloadsStore,
-              maxResolutionProvider: @escaping @MainActor () -> Int? = { nil }) {
+              maxResolutionProvider: @escaping @MainActor (DownloadMeta) -> CGSize? = { _ in nil }) {
     self.store = store
     self.maxResolutionProvider = maxResolutionProvider
     super.init()
@@ -293,8 +296,10 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   ///   goes on another way.
   @discardableResult
   public func startDownload(meta: DownloadMeta, hlsURL: URL, startPaused: Bool = false,
-                            reportsFailure: Bool = true) async -> HLSDownloadStartResult {
+                            reportsFailure: Bool = true,
+                            allowsCellular: Bool = true) async -> HLSDownloadStartResult {
     let key = HLSDownloadKey.make(for: meta)
+    if allowsCellular { wifiOnlyKeys.remove(key) } else { wifiOnlyKeys.insert(key) }
 
     // Already downloading?
     if activeDownloads.contains(where: { $0.id == key }) {
@@ -321,7 +326,9 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
                       reportsFailure: Bool = true) async -> Bool {
     let key = HLSDownloadKey.make(for: meta)
     guard !Task.isCancelled else { return false }
-    let asset = AVURLAsset(url: hlsURL)
+    // Waiting for Wi‑Fi is the asset's own option: the task holds until it is there.
+    let assetOptions: [String: Any]? = wifiOnlyKeys.contains(key) ? [AVURLAssetAllowsCellularAccessKey: false] : nil
+    let asset = AVURLAsset(url: hlsURL, options: assetOptions)
     let narrow = retryCount >= maxRetries - 1
 
     let preferred: AVMediaSelection
@@ -344,7 +351,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     guard !Task.isCancelled else { return false }
     var mediaSelections: [AVMediaSelection] = []
     if !narrow, let baseSelection = preferred.mutableCopy() as? AVMutableMediaSelection {
-      let wanted = DownloadTrackFilter(preferences: .current)
+      let wanted = DownloadTrackFilter()
       let groups: [(AVMediaSelectionGroup, [AVMediaSelectionOption])] = [
         audibleGroup.map { ($0, wanted.audio($0.options)) },
         legibleGroup.map { ($0, wanted.subtitles($0.options)) },
@@ -361,10 +368,17 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     mediaSelections.append(preferred)
 
     var options: [String: Any] = [:]
-    if let maxResolution = maxResolutionProvider() {
-      let bitrate = max(800_000, (maxResolution / 360) * 2_000_000)
-      options[AVAssetDownloadTaskMinimumRequiredMediaBitrateKey] = bitrate
+    if let frame = maxResolutionProvider(meta) {
+      // The rung by the master's own ladder; a guess from the height when it can't be read.
+      let ladder = await Self.ladder(hlsURL)
+      if let bitrate = HLSLadderCap.downloadBitRate(for: ladder, maxSize: frame) {
+        options[AVAssetDownloadTaskMinimumRequiredMediaBitrateKey] = Int(bitrate)
+      } else if ladder.isEmpty {
+        let height = Int(frame.height)
+        options[AVAssetDownloadTaskMinimumRequiredMediaBitrateKey] = max(800_000, (height / 360) * 2_000_000)
+      }
     }
+    guard !Task.isCancelled else { return false }
 
     guard let task = session.aggregateAssetDownloadTask(with: asset,
                                                         mediaSelections: mediaSelections,
@@ -409,6 +423,20 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     lastError = nil
     Logger.kit.debug("[HLS] started download for key \(key) (attempt \(retryCount + 1), narrow: \(narrow))")
     return true
+  }
+
+  /// Master playlists read for a rung, by URL, for this launch.
+  private static var ladders: [URL: [HLSLadderCap.Variant]] = [:]
+
+  private static func ladder(_ url: URL) async -> [HLSLadderCap.Variant] {
+    if let known = ladders[url] { return known }
+    var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 10)
+    request.setValue("application/vnd.apple.mpegurl", forHTTPHeaderField: "Accept")
+    guard let (data, _) = try? await URLSession.shared.data(for: request),
+          let text = String(data: data, encoding: .utf8) else { return [] }
+    let variants = HLSLadderCap.variants(inMaster: text)
+    ladders[url] = variants
+    return variants
   }
 
   /// Cancels an in-flight download for the given key and deletes what it fetched.
@@ -769,11 +797,12 @@ public final class HLSAssetDownloadManager: ObservableObject {
   public var onDownloadFailed: (@MainActor (DownloadMeta) -> Void)?
 
   public init(store: HLSDownloadsStore,
-              maxResolutionProvider: @escaping @MainActor () -> Int? = { nil }) {}
+              maxResolutionProvider: @escaping @MainActor (DownloadMeta) -> CGSize? = { _ in nil }) {}
 
   @discardableResult
   public func startDownload(meta: DownloadMeta, hlsURL: URL, startPaused: Bool = false,
-                            reportsFailure: Bool = true) async -> HLSDownloadStartResult {
+                            reportsFailure: Bool = true,
+                            allowsCellular: Bool = true) async -> HLSDownloadStartResult {
     Logger.kit.debug("[HLS] HLS downloads are not supported on this platform; ignoring.")
     return .failed("HLS downloads are not supported on this platform.")
   }
@@ -801,38 +830,40 @@ public final class HLSAssetDownloadManager: ObservableObject {
 #endif
 
 #if os(iOS) || os(visionOS) || os(macOS)
-/// **What a download keeps of a stream's tracks.**
+/// **What a download keeps of a stream's tracks** (Settings › Downloads › Languages).
 ///
-/// - Audio: every dub in an audio language, and in a subtitle language too — whoever
-///   reads English subtitles may well want the English original. Nothing matches → all.
-///   (Narrowing audio still avoids 429s from grabbing every dub — Sasha, 2026-11-16.)
-/// - Subtitles: **all** legible options. Offline playback must keep every language the
-///   master lists (EN/RU included), not only the viewer's preferred list (KP-91).
+/// - Audio: every dub in the download's audio languages — playback's audio and subtitle
+///   languages until changed (whoever reads English subtitles may well want the English
+///   original). Nothing matches → all. (Narrowing audio still avoids 429s from grabbing
+///   every dub — Sasha, 2026-11-16.)
+/// - Subtitles: **all** legible options by default — offline playback keeps every
+///   language the master lists (KP-91); or the chosen languages and the dubs' own.
 /// The stream's default selection is always added on top by the caller.
 struct DownloadTrackFilter {
   let audioLanguages: Set<String>
-  let subtitleLanguages: Set<String>
+  /// Nil: every subtitle.
+  let subtitleLanguages: Set<String>?
 
-  init(preferences: PlaybackLanguagePreferences) {
+  @MainActor
+  init() {
+    self.init(audio: DownloadLanguages.audio, subtitles: DownloadLanguages.subtitles)
+  }
+
+  init(audio: [String], subtitles: [String]?) {
     let system = Locale.preferredLanguages.map(Self.base)
-    let audio = preferences.audioLanguages.isEmpty ? system : preferences.audioLanguages.map(Self.base)
-    let subtitles = preferences.subtitleLanguages.isEmpty ? audio : preferences.subtitleLanguages.map(Self.base)
+    let audio = audio.isEmpty ? system : audio.map(Self.base)
     audioLanguages = Set(audio)
-    subtitleLanguages = Set(subtitles)
+    subtitleLanguages = subtitles.map { Set($0.map(Self.base)) }
   }
 
   func audio(_ options: [AVMediaSelectionOption]) -> [AVMediaSelectionOption] {
-    let kept = options.filter { option in
-      let language = Self.base(option.renditionLanguageCode)
-      return audioLanguages.contains(language) || subtitleLanguages.contains(language)
-    }
+    let kept = options.filter { audioLanguages.contains(Self.base($0.renditionLanguageCode)) }
     return kept.isEmpty ? options : kept
   }
 
-  /// Every subtitle rendition on the master — offline playback must keep EN/RU (and the
-  /// rest) even when the viewer's preferred list is narrower (Sasha, KP-91).
   func subtitles(_ options: [AVMediaSelectionOption]) -> [AVMediaSelectionOption] {
-    options
+    guard let subtitleLanguages else { return options }
+    return options.filter { subtitleLanguages.contains(Self.base($0.renditionLanguageCode)) }
   }
 
   /// "ru-RU", "ru" and "rus" read as one language; Norwegian "nb"/"no" too.

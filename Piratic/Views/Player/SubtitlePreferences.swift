@@ -125,15 +125,21 @@ extension SubtitleMode {
 /// the system's preferred languages for audio, its caption languages (else the audio list)
 /// for subtitles.
 enum PlaybackLanguageList {
-  enum Kind { case audio, subtitles }
+  /// Playback's two lists, and the two Settings › Downloads › Languages keeps: what a
+  /// download takes along (empty in storage: playback's languages).
+  enum Kind { case audio, subtitles, downloadAudio, downloadSubtitles }
 
   /// What can be added. kino.pub's own subtitle language list, as language keys.
   static let catalog = ["ru", "en", "uk", "de", "fr", "es", "it", "pt", "pl", "fi", "sv", "no",
                         "da", "ro", "tr", "he", "hi", "zh", "ja", "ko", "kk", "uz", "fil"]
 
   private static func key(_ kind: Kind) -> String {
-    kind == .audio ? PlaybackLanguagePreferences.audioLanguagesKey
-      : PlaybackLanguagePreferences.subtitleLanguagesKey
+    switch kind {
+    case .audio: PlaybackLanguagePreferences.audioLanguagesKey
+    case .subtitles: PlaybackLanguagePreferences.subtitleLanguagesKey
+    case .downloadAudio: DownloadLanguages.audioKey
+    case .downloadSubtitles: DownloadLanguages.subtitlesKey
+    }
   }
 
   /// The list as it decides, most preferred first.
@@ -142,7 +148,18 @@ enum PlaybackLanguageList {
     switch kind {
     case .audio: return settings.resolvedAudioLanguages(system: Locale.preferredLanguages)
     case .subtitles: return settings.resolvedSubtitleLanguages(system: Locale.preferredLanguages)
+    case .downloadAudio, .downloadSubtitles:
+      let stored = UserDefaults.standard.stringArray(forKey: key(kind)) ?? []
+      guard stored.isEmpty else { return stored }
+      // Until changed: playback's audio, and its subtitle languages too — whoever reads
+      // English subtitles may well want the English original (what downloads took before).
+      return unique(languages(.audio) + languages(.subtitles))
     }
+  }
+
+  private static func unique(_ codes: [String]) -> [String] {
+    var seen = Set<String>()
+    return codes.filter { seen.insert($0).inserted }
   }
 
   /// Whether the viewer has changed it, i.e. it no longer follows the system.

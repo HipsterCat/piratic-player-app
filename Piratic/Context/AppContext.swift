@@ -154,13 +154,15 @@ struct AppContext: AppContextProtocol {
     let hlsDownloadsStore = HLSDownloadsStore()
     let hlsDownloadManager = HLSAssetDownloadManager(
       store: hlsDownloadsStore,
-      maxResolutionProvider: { StreamQuality.current.maxHeight }
+      maxResolutionProvider: { meta in DownloadQuality.hlsFrame(for: meta) }
     )
     hlsDownloadManager.onDownloadFinished = { meta in
       DownloadFailureNotices.clear(meta)
       if !seasonDownloadManager.handleFinished(meta: meta) {
         downloadNotificationManager.notifyFinished(title: meta.notificationTitle, identifier: "\(meta.id)")
       }
+      // A new episode in: older ones past «хранить» go, once the list holds it.
+      DownloadsCleanup.trimNewEpisodes(after: 2)
     }
     hlsDownloadManager.onDownloadFailed = { meta in
       AutoContinueDownloads.failed(meta)
