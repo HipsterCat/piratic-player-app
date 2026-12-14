@@ -18,6 +18,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
     MenuTypeSelectSuppression.install()
     SidebarEditCheckmarkContrast.install()
+#if os(iOS)
+    // visionOS keeps the system tint, so its selected sidebar row is already readable.
+    SidebarSelectionContrast.install()
+#endif
     // Must be registered before launch ends, or the system drops the task.
     NewEpisodesBackgroundRefresh.register()
     MainActor.assumeIsolated {

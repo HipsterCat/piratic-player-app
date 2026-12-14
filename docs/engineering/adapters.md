@@ -79,6 +79,16 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   for it). Re-probe on the next SDK.
   Checked by `TVSearchLayoutUITests` (`-PIRATICSearchFixture -ForceGridKeyboard YES`).
 
+- **`SidebarSelectionContrast`** (iPad sidebar selected row, same file) — the sidebar fills
+  the selected row with the tint and `UICollectionViewListCell`'s update writes a fixed white
+  into its text and icon; under `.tint(.primary)` that is white on white in Dark. SwiftUI owns
+  the sidebar delegate and UIKit asks `tabBarController(_:sidebar:updateItem:)` only for
+  section rows (iOS 27.3). The adapter adds `updateConfiguration(using:)` to the private
+  `_UITabSidebarCell` only, calls UIKit's first, and for a selected row on the tint fill
+  (nil background, so not Edit's grey ticked rows) sets text + icon to the background colour:
+  elevated in Dark, since the Liquid Glass sidebar lightens pure black. Deselected rows get
+  `defaultContentConfiguration()`'s colours back. iOS only (visionOS keeps the system tint).
+
 - **`TVNavigationZoom.swift`** (tvOS push and pop) — tvOS has no public page transition but
   the crossfade: `UIViewController.Transition.zoom` and `.navigationTransition(.zoom)` have no
   effect there (Apple's docs; probed push and present on 27.2). The scale in/out of TVML apps

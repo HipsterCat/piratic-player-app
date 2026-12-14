@@ -98,4 +98,84 @@ enum SidebarEditCheckmarkContrast {
     return false
   }
 }
+
+/// Apple API limitation (iPadOS 26/27): the sidebar fills its selected row with the tint
+/// and UIKit's `UICollectionViewListCell` update writes a fixed white into that row's
+/// text and icon. Our tint is monochrome (`.tint(.primary)`), white in Dark, so the
+/// selected row was an empty white plate. No public hook reaches the tab rows: SwiftUI
+/// owns the sidebar delegate, and UIKit asks `tabBarController(_:sidebar:updateItem:)`
+/// only for section rows (probed on iOS 27.3).
+///
+/// Inverted monochrome instead: after UIKit's own update, a selected row on the tint fill
+/// gets the background colour for its text and icon (black capsule + white text in Light,
+/// white capsule + dark text in Dark). Dark uses the elevated background (#1C1C1E, its
+/// contrast variant under Increase Contrast), because the sidebar is Liquid Glass and
+/// turns pure-black content light. Ticked rows in Edit are selected too but sit on a
+/// grey fill, so only a nil background (the tint) counts. A row that loses the selection
+/// gets the default colours back. Only `_UITabSidebarCell` gets the method; if the class
+/// is missing on a later SDK, nothing is installed.
+/// Re-probe on the next SDK, and delete this if the sidebar contrasts the label itself.
+@MainActor
+enum SidebarSelectionContrast {
+
+  private static var installed = false
+
+  /// One instance, so a row we coloured is recognised by identity.
+  private static let foreground = UIColor { traits in
+    traits.userInterfaceStyle == .dark
+      ? UIColor.systemBackground.resolvedColor(with: traits.modifyingTraits { $0.userInterfaceLevel = .elevated })
+      : .systemBackground
+  }
+
+  /// Installs once, from launch (`AppDelegate`).
+  static func install() {
+    guard !installed else { return }
+    installed = true
+
+    let update = #selector(UICollectionViewListCell.updateConfiguration(using:))
+    guard let cellClass = NSClassFromString("_UITabSidebarCell"),
+          cellClass.isSubclass(of: UICollectionViewListCell.self),
+          let method = class_getInstanceMethod(cellClass, update) else { return }
+
+    let original = method_getImplementation(method)
+    let block: @convention(block) (UICollectionViewListCell, UICellConfigurationState) -> Void = { cell, state in
+      typealias Fn = @convention(c) (AnyObject, Selector, UICellConfigurationState) -> Void
+      unsafeBitCast(original, to: Fn.self)(cell, update, state)
+      // UIKit configures cells on the main thread.
+      MainActor.assumeIsolated {
+        let tintFilled = state.isSelected
+          && cell.backgroundConfiguration.map {
+            $0.backgroundColor == nil && $0.backgroundColorTransformer == nil
+          } == true
+        recolor(cell, selected: tintFilled)
+      }
+    }
+    let replacement = imp_implementationWithBlock(block)
+    // The cell inherits the method today: add it on this class so no other cell changes.
+    if !class_addMethod(cellClass, update, replacement, method_getTypeEncoding(method)) {
+      method_setImplementation(method, replacement)
+    }
+  }
+
+  private static func recolor(_ cell: UICollectionViewListCell, selected: Bool) {
+    guard var content = cell.contentConfiguration as? UIListContentConfiguration else { return }
+    if selected {
+      // Only on a change: setting the configuration asks for another update.
+      guard !(content.textProperties.color === foreground
+              && content.imageProperties.tintColor === foreground) else { return }
+      content.textProperties.color = foreground
+      content.secondaryTextProperties.color = foreground
+      content.imageProperties.tintColor = foreground
+    } else {
+      // UIKit keeps explicit colours, so a row that was selected keeps ours until reset.
+      guard content.textProperties.color === foreground
+              || content.imageProperties.tintColor === foreground else { return }
+      let base = cell.defaultContentConfiguration()
+      content.textProperties.color = base.textProperties.color
+      content.secondaryTextProperties.color = base.secondaryTextProperties.color
+      content.imageProperties.tintColor = base.imageProperties.tintColor
+    }
+    cell.contentConfiguration = content
+  }
+}
 #endif
