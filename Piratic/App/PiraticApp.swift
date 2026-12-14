@@ -484,6 +484,10 @@ struct PiraticApp: App {
 #if DEBUG
       // `-PIRATICImagePickerFixture YES`: Change Images over a stand-in poster list.
       .modifier(TitleImagePickerFixtureHost())
+#if os(macOS)
+      // `-PIRATICSettingsCategory <pane>`: the Settings window opens on that pane.
+      .modifier(SettingsCategoryLaunchHost())
+#endif
       // `-PIRATICOpenItem <id>`: open on a title's page, for screenshots of a live
       // detail page without walking there.
       .task(id: authState.userState) {
@@ -1005,6 +1009,21 @@ enum PerfScroll {
       done?.resume(returning: String(format: "frames %d, dropped %d, worst %.0f ms",
                                      frames, dropped, worst))
       done = nil
+    }
+  }
+}
+#endif
+
+#if DEBUG && os(macOS)
+/// `-PIRATICSettingsCategory <pane>` (e.g. `downloads`): opens the Settings window at
+/// launch; `SettingsRootView` starts on that pane.
+private struct SettingsCategoryLaunchHost: ViewModifier {
+  @Environment(\.openWindow) private var openWindow
+
+  func body(content: Content) -> some View {
+    content.task {
+      guard UserDefaults.standard.string(forKey: "PIRATICSettingsCategory") != nil else { return }
+      openWindow(id: SettingsWindow.id)
     }
   }
 }

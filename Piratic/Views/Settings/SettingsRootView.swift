@@ -27,7 +27,7 @@ struct SettingsRootView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   /// Profile by default on the split (Sasha, Settings UX).
-  @State private var selectedCategory: SettingsCategory? = .account
+  @State private var selectedCategory: SettingsCategory? = Self.initialCategory
   @State private var detailPath: [SettingsDetailRoute] = []
   @State private var compactPath = NavigationPath()
   @State private var searchText = ""
@@ -36,11 +36,21 @@ struct SettingsRootView: View {
 #if os(macOS)
   /// Back / Forward across panes and pushed pages (`SettingsMacChrome.swift`).
   /// Default pane: Profile / account (was General).
-  @State private var history = SettingsHistory(SettingsLocation(category: .account))
+  @State private var history = SettingsHistory(SettingsLocation(category: Self.initialCategory))
   @Environment(\.appearsActive) var appearsActive
   @FocusState private var isFocused: Bool
   @State private var searchText = ""
 #endif
+
+  /// The account; DEBUG `-PIRATICSettingsCategory downloads` opens on that pane, for
+  /// screenshots of a pane without walking there.
+  private static var initialCategory: SettingsCategory {
+#if DEBUG
+    if let raw = UserDefaults.standard.string(forKey: "PIRATICSettingsCategory"),
+       let category = SettingsCategory(rawValue: raw) { return category }
+#endif
+    return .account
+  }
 
   var body: some View {
 #if os(macOS)
