@@ -146,6 +146,18 @@ struct KionMetadataAccess: KionAccessProviding {
   var isKionEnabled: Bool { Self.isEnabled }
 }
 
+/// Wink's viewers' score (`WinkSource`), while the viewer keeps it on in Settings › Integrations ›
+/// Wink. On by default; through our worker, nothing to connect.
+struct WinkMetadataAccess: WinkAccessProviding {
+  static let enabledDefaultsKey = "winkMetadataEnabled"
+
+  static var isEnabled: Bool {
+    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
+  }
+
+  var isWinkEnabled: Bool { Self.isEnabled }
+}
+
 /// Иви's viewers' score (`IviSource`), while the viewer keeps it on in Settings › Integrations ›
 /// Иви. On by default; through our worker, nothing to connect.
 struct IviMetadataAccess: IviAccessProviding {

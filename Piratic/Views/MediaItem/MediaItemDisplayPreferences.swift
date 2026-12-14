@@ -90,7 +90,7 @@ enum MediaItemDisplayPreferences {
 /// one service: Rotten Tomatoes' verdict marks are one, its Popcornmeter another.
 enum TitleScoreFamily: String, CaseIterable, Identifiable {
   case imdb, kinopoisk, tmdb, letterboxd, trakt, rottenTomatoes, popcornmeter, metacritic
-  case kinopoiskCritics, rogerEbert, yandex, douban, myShows, must, ivi, okko, kion, soap4me
+  case kinopoiskCritics, rogerEbert, yandex, douban, myShows, must, ivi, okko, kion, wink, soap4me
   case myAnimeList, aniList, shikimori, aniDB, crunchyroll
   case metacriticUser, filmRu, aniLibria, simkl
 
@@ -116,6 +116,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
     case .ivi: return [.ivi]
     case .okko: return [.okko]
     case .kion: return [.kion]
+    case .wink: return [.wink]
     case .soap4me: return [.soap4me]
     case .myAnimeList: return [.myAnimeList]
     case .aniList: return [.aniList]
@@ -152,6 +153,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
     case .ivi: return "ScoreFamily.ivi".localized
     case .okko: return "Okko"
     case .kion: return "KION"
+    case .wink: return "Wink"
     case .soap4me: return "soap4.me"
     case .myAnimeList: return "MyAnimeList"
     case .aniList: return "AniList"

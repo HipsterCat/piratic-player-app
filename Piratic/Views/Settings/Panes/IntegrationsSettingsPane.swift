@@ -44,6 +44,7 @@ struct IntegrationsSettingsPane: View {
   @AppStorage(IviMetadataAccess.enabledDefaultsKey) private var iviData = true
   @AppStorage(OkkoMetadataAccess.enabledDefaultsKey) private var okkoData = true
   @AppStorage(KionMetadataAccess.enabledDefaultsKey) private var kionData = true
+  @AppStorage(WinkMetadataAccess.enabledDefaultsKey) private var winkData = true
   @AppStorage(TVmazeMetadataAccess.enabledDefaultsKey) private var tvmazeData = true
   @AppStorage(MyAnimeListMetadataAccess.enabledDefaultsKey) private var myAnimeListData = true
   @AppStorage(SkipTimesMetadataAccess.skipDBDefaultsKey) private var skipDBData = true
@@ -56,7 +57,7 @@ struct IntegrationsSettingsPane: View {
   var body: some View {
     let _ = (kinopoiskValidated, kinopoiskEnabled, tmdbValidated, tmdbEnabled, omdbValidated, omdbEnabled,
              openSubtitlesValidated, openSubtitlesEnabled, subDLValidated, subDLEnabled, subSourceValidated, subSourceEnabled,
-             traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, tvmazeData, myAnimeListData,
+             traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, tvmazeData, myAnimeListData,
          skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     Form {
       Section {
@@ -143,6 +144,7 @@ struct IntegrationDetailView: View {
   @AppStorage(IviMetadataAccess.enabledDefaultsKey) private var iviData = true
   @AppStorage(OkkoMetadataAccess.enabledDefaultsKey) private var okkoData = true
   @AppStorage(KionMetadataAccess.enabledDefaultsKey) private var kionData = true
+  @AppStorage(WinkMetadataAccess.enabledDefaultsKey) private var winkData = true
   @AppStorage(TVmazeMetadataAccess.enabledDefaultsKey) private var tvmazeData = true
   @AppStorage(MyAnimeListMetadataAccess.enabledDefaultsKey) private var myAnimeListData = true
   @AppStorage(SkipTimesMetadataAccess.skipDBDefaultsKey) private var skipDBData = true
@@ -175,7 +177,7 @@ struct IntegrationDetailView: View {
   }
 
   private var status: Integration.Status {
-    _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData,
+    _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData,
          tvmazeData, myAnimeListData, skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     return integration.status
   }
@@ -305,6 +307,7 @@ struct IntegrationDetailView: View {
     case .ivi: $iviData
     case .okko: $okkoData
     case .kion: $kionData
+    case .wink: $winkData
     case .tvmaze: $tvmazeData
     case .myAnimeList: $myAnimeListData
     case .skipDB: $skipDBData
