@@ -482,6 +482,8 @@ struct PiraticApp: App {
         }
       }
 #if DEBUG
+      // `-PIRATICImagePickerFixture YES`: Change Images over a stand-in poster list.
+      .modifier(TitleImagePickerFixtureHost())
       // `-PIRATICOpenItem <id>`: open on a title's page, for screenshots of a live
       // detail page without walking there.
       .task(id: authState.userState) {
