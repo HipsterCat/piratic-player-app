@@ -104,6 +104,10 @@ struct PiraticApp: App {
     // Before anything reads a flag: the launch-time ones are pinned here for the session.
     MainActor.assumeIsolated {
       FeatureFlag.applyAtLaunch()
+#if os(iOS) || os(visionOS)
+      // Title pages of the cards on screen, warmed when the scroll stops.
+      TitlePagePrefetch.install()
+#endif
       // Hangs, crashes and launch times as the system measured them (MetricKit), kept on
       // the device for Settings › Advanced › Diagnostics. Launch counts to Home's content.
       DiagnosticReports.start()

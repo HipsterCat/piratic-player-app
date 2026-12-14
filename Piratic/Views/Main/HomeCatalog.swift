@@ -2803,10 +2803,22 @@ class HomeCatalog: ObservableObject {
       ExternalTitle.releasedHints[external.itemID] = title.isReleased()
       ExternalTitle.releaseDayHints[external.itemID] = title.releaseDate
     }
+    // The card's scores go to the page too: it showed IMDb 6.2 and the page opened on
+    // «IMDb — оценок нет» until the worker answered (Sasha, 2026-12-14).
+    let row = title.row
     let item = external.item(
       title: title.title, originalTitle: title.originalTitle, year: title.year,
       posterURL: card.posterURL.isEmpty ? nil : card.posterURL,
-      plot: title.overview ?? "")
+      plot: title.overview ?? "",
+      imdb: row?.ids["imdb"],
+      scores: ExternalTitle.CardScores(
+        imdbRating: row?.ratings["imdb"]?.value, imdbVotes: row?.ratings["imdb"]?.votes,
+        kinopoisk: row?.ids["kinopoisk"].flatMap { Int($0) },
+        kinopoiskRating: row?.ratings["kinopoisk"]?.value,
+        kinopoiskVotes: row?.ratings["kinopoisk"]?.votes))
+    if let rating = title.voteAverage {
+      ExternalTitle.tmdbScoreHints[external.itemID] = (rating, title.voteCount)
+    }
     return (card, item)
   }
 

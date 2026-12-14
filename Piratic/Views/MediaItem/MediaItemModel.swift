@@ -389,17 +389,9 @@ class MediaItemModel: ObservableObject {
     let images = metadataService.images
     // A title kino.pub does not have: the route by its TMDB id, asked at once, as a kino.pub
     // title's route is (Sasha, 2026-11-30: «картинки запрашиваемые по тмдб»).
-    if let external {
-      guard images.isConfigured else { return externalMetadata.titleLogoURL }
-      return latchedHeroURL("logo") {
-        CoverArtwork.editedURL(images.url(.logo, tmdb: external.tmdbKey, width: ArtworkPixelWidth.logo),
-                               titleID: external.itemID)
-      }
-    }
     guard images.isConfigured else { return externalMetadata.titleLogoURL }
     return latchedHeroURL("logo") {
-      images.logo(kinopubID: mediaItemId, imdb: heroImageIMDb, width: ArtworkPixelWidth.logo,
-                  artist: heroImageArtist)
+      Self.heroArtworkURL(.logo, itemID: mediaItemId, item: hasPaintedItem ? mediaItem : nil, images: images)
     }
   }
 
@@ -408,16 +400,25 @@ class MediaItemModel: ObservableObject {
     if usesTitleCard { return externalMetadata.backdropURL }
     let images = metadataService.images
     guard images.isConfigured else { return externalMetadata.backdropURL }
-    if let external {
-      return latchedHeroURL("backdrop") {
-        CoverArtwork.editedURL(images.url(.backdrop, tmdb: external.tmdbKey, width: ArtworkPixelWidth.backdrop),
-                               titleID: external.itemID)
-      }
-    }
     return latchedHeroURL("backdrop") {
-      images.backdrop(kinopubID: mediaItemId, imdb: heroImageIMDb, width: ArtworkPixelWidth.backdrop,
-                      artist: heroImageArtist)
+      Self.heroArtworkURL(.backdrop, itemID: mediaItemId, item: hasPaintedItem ? mediaItem : nil, images: images)
     }
+  }
+
+  /// The hero's backdrop or logo for a title, from what its card already holds: the page
+  /// asks for exactly this URL, and so does `TitlePagePrefetch` for a card on screen — one
+  /// cache entry for both, so the page opens on a picture that is already there.
+  /// A title kino.pub does not have: the route by its TMDB id (Sasha, 2026-11-30); else the
+  /// route by kino.pub id, with the IMDb id and a concert's artist when the item names them.
+  static func heroArtworkURL(_ kind: TitleImageRoute.Kind, itemID: Int, item: MediaItem?,
+                             images: TitleImageRoute) -> URL? {
+    let width = kind == .logo ? ArtworkPixelWidth.logo : ArtworkPixelWidth.backdrop
+    if let external = ExternalTitle(itemID: itemID) {
+      return CoverArtwork.editedURL(images.url(kind, tmdb: external.tmdbKey, width: width),
+                                    titleID: external.itemID)
+    }
+    return images.url(kind, kinopubID: itemID, imdb: item?.imdb, width: width,
+                      artist: item.flatMap(concertArtist(of:)))
   }
 
   /// The logo lookup is over: the route answers by itself (its 404 is the miss), or
@@ -491,14 +492,7 @@ class MediaItemModel: ObservableObject {
   /// swap the URL — and the picture — under a hero that already shows it.
   private var heroURLs: [String: URL] = [:]
 
-  private var heroImageIMDb: Int? { hasPaintedItem ? mediaItem.imdb : nil }
-
   /// A concert's artist, so the worker can find a concert with no IMDb id on fanart.tv.
-  private var heroImageArtist: String? {
-    guard hasPaintedItem else { return nil }
-    return Self.concertArtist(of: mediaItem)
-  }
-
   private static func concertArtist(of item: MediaItem) -> String? {
     guard item.type.trimmingCharacters(in: .whitespaces).lowercased() == "concert" else { return nil }
     return TitleImageRoute.concertArtist(fromTitle: item.title)
@@ -778,7 +772,15 @@ class MediaItemModel: ObservableObject {
     }
     // Out or not before the first frame: set later in `load()`, the hero drew «Где смотреть»
     // for a beat and its glyph lagged into «Открыть на TMDB» (Sasha, 2026-12-05).
-    if let external { seedRelease(external) }
+    if let external {
+      seedRelease(external)
+      // The card's TMDB score, until TMDB's own answer replaces the whole metadata.
+      if let hint = ExternalTitle.tmdbScoreHints[external.itemID] {
+        externalMetadata.tmdbId = external.tmdbID
+        externalMetadata.tmdbRating = hint.rating
+        externalMetadata.tmdbVotes = hint.votes
+      }
+    }
 #if DEBUG
     // `-PIRATICDetailFixture`: TMDB stand-in on the first frame, so Follow can
     // be `defaultFocus` when it leads. The async metadata Task used to land
@@ -2586,7 +2588,8 @@ class MediaItemModel: ObservableObject {
                                ? meta.artwork.poster?.absoluteString : mediaItem.posters.big,
                              plot: plot, imdb: imdb, runtimeMinutes: meta.runtime,
                              countryCodes: meta.productionCountries,
-                             genres: ExternalTitle.genres(meta))
+                             genres: ExternalTitle.genres(meta),
+                             scores: ExternalTitle.CardScores(mediaItem))
     if item != mediaItem { mediaItem = item }
     if external.isSeries {
       let seasons = ExternalTitle.seasons(meta.seasonSummaries)
@@ -4001,6 +4004,10 @@ struct ExternalTitle: Hashable, Sendable {
   /// writes it in place of the year from the first frame («18 декабря 2027»).
   @MainActor static var releaseDayHints: [Int: Date] = [:]
 
+  /// TMDB's score and votes as the opener's card showed them, by stand-in item id: the
+  /// page's TMDB score from the first frame, not after its TMDB call (Sasha, 2026-12-14).
+  @MainActor static var tmdbScoreHints: [Int: (rating: Double, votes: Int?)] = [:]
+
   /// Opened from a list that knew no day and no year for it (a person's credit of a film
   /// only announced: Fortune, Counting Miracles): not out, «Скоро», from the first frame —
   /// TMDB's details may still say otherwise, unlike a dated hint (Sasha, 2026-12-05).
@@ -4125,9 +4132,13 @@ struct ExternalTitle: Hashable, Sendable {
   }
 
   /// The stand-in the page draws until TMDB answers, and with TMDB's text after.
+  /// - Parameter scores: the card's IMDb and Kinopoisk numbers (our rows carry them), so the
+  ///   page shows what the card it opened from showed instead of «Оценок нет» until the
+  ///   other sources answer (Sasha, 2026-12-14).
   func item(title: String, originalTitle: String?, year: Int?, posterURL: String?,
             plot: String = "", imdb: String? = nil, runtimeMinutes: Int? = nil,
-            countryCodes: [String] = [], genres: [TypeClass] = []) -> MediaItem {
+            countryCodes: [String] = [], genres: [TypeClass] = [],
+            scores: CardScores = CardScores()) -> MediaItem {
     let original = originalTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let full = original.isEmpty || original == title ? title : "\(title) / \(original)"
     let poster = posterURL ?? ""
@@ -4143,13 +4154,44 @@ struct ExternalTitle: Hashable, Sendable {
       id: itemID, type: isSeries ? "serial" : "movie", subtype: "", title: full, year: year ?? 0,
       cast: "", director: "", genres: genres, countries: countries, voice: nil,
       duration: Duration(average: seconds, total: seconds), langs: 0, quality: 0, plot: plot,
-      imdb: imdb.flatMap { Int($0.dropFirst(2)) }, imdbRating: nil, imdbVotes: nil,
-      kinopoisk: nil, kinopoiskRating: nil, kinopoiskVotes: nil,
+      imdb: imdb.flatMap { Int($0.dropFirst(2)) } ?? scores.imdb,
+      imdbRating: scores.imdbRating, imdbVotes: scores.imdbVotes,
+      kinopoisk: scores.kinopoisk, kinopoiskRating: scores.kinopoiskRating,
+      kinopoiskVotes: scores.kinopoiskVotes,
       rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
       posters: Posters(small: poster, medium: poster, big: poster),
       trailer: nil, finished: false, advert: false, poorQuality: false,
       createdAt: 0, updatedAt: 0, inWatchlist: nil, subscribed: nil, ac3: nil,
       bookmarks: nil, seasons: nil, videos: nil)
+  }
+
+  /// What a card already says of a title kino.pub does not have: the ids and scores its
+  /// row brought, carried into the item its page opens with and kept through every
+  /// TMDB step (`showExternalTitle`).
+  struct CardScores: Equatable {
+    var imdb: Int?
+    var imdbRating: Double?
+    var imdbVotes: Int?
+    var kinopoisk: Int?
+    var kinopoiskRating: Double?
+    var kinopoiskVotes: Int?
+
+    init(imdb: Int? = nil, imdbRating: Double? = nil, imdbVotes: Int? = nil,
+         kinopoisk: Int? = nil, kinopoiskRating: Double? = nil, kinopoiskVotes: Int? = nil) {
+      self.imdb = imdb
+      self.imdbRating = imdbRating
+      self.imdbVotes = imdbVotes
+      self.kinopoisk = kinopoisk
+      self.kinopoiskRating = kinopoiskRating
+      self.kinopoiskVotes = kinopoiskVotes
+    }
+
+    /// The ones `item` holds now — what the next step's item keeps.
+    init(_ item: MediaItem) {
+      self.init(imdb: item.imdb, imdbRating: item.imdbRating, imdbVotes: item.imdbVotes,
+                kinopoisk: item.kinopoisk, kinopoiskRating: item.kinopoiskRating,
+                kinopoiskVotes: item.kinopoiskVotes)
+    }
   }
 }
 
@@ -4158,3 +4200,122 @@ struct LampacOffer {
   let balancer: LampacBalancer
   let file: LampacFile
 }
+
+#if os(iOS) || os(visionOS)
+/// Title pages ready before they are opened (Sasha, 2026-12-14: «Подгружать для видимых
+/// карточек» — the page should arrive whole, as the Apple TV app's does). When the cards on
+/// screen stop changing — the scroll stopped — the newest ~6 titles among them get, through
+/// our worker only:
+/// - the hero's backdrop, decoded at the size the hero last decoded one
+///   (`TitleHeroDecode`) — the same memory-cache entry the page asks for, so it opens on
+///   its picture; before any title page this session, the bytes only;
+/// - the hero's logo, at its own decode;
+/// - TMDB's step of the page's metadata (`MetadataService`, cached and de-duplicated by
+///   TMDB id), which is what the page draws first.
+///
+/// Never kino.pub: no `/v1/items/{id}` for a card that may never be opened. Nothing runs
+/// per frame: lazy stacks report a card only as it enters and leaves (`ZoomSourceRegistry`),
+/// and any change cancels the pending pass, so a scroll in progress asks for nothing.
+@MainActor
+enum TitlePagePrefetch {
+  static let batch = 6
+  static let settle: Swift.Duration = .milliseconds(350)
+
+  /// Titles with a card on screen, newest last.
+  private static var shown: [Int] = []
+  /// The cards on screen, each with its title: a title stays shown while any of its
+  /// cards is (Home's copy leaves as a grid over it brings its own).
+  private static var cards: [String: Int] = [:]
+  /// Titles already warmed this session (bounded).
+  private static var warmed: Set<Int> = []
+  private static var pending: Task<Void, Never>?
+
+  static func install() {
+    ZoomSourceRegistry.onVisibleChange = { id, card, isVisible in note(id, card: card, isVisible: isVisible) }
+  }
+
+  private static func note(_ id: String, card: String, isVisible: Bool) {
+    guard id.hasPrefix("media-"), let itemID = Int(id.dropFirst("media-".count)) else { return }
+    if isVisible {
+      guard cards.updateValue(itemID, forKey: card) == nil else { return }
+      shown.removeAll { $0 == itemID }
+      shown.append(itemID)
+    } else {
+      guard cards.removeValue(forKey: card) != nil else { return }
+      if !cards.values.contains(itemID) { shown.removeAll { $0 == itemID } }
+    }
+    pending?.cancel()
+    pending = Task {
+      try? await Task.sleep(for: settle)
+      guard !Task.isCancelled else { return }
+      await run()
+    }
+  }
+
+  private static func run() async {
+    let ids = Array(shown.reversed().filter { !warmed.contains($0) }.prefix(batch))
+    guard !ids.isEmpty else { return }
+    Logger.metadata.debug("title prefetch \(ids.map(String.init).joined(separator: ","), privacy: .public)")
+    // Side by side; a new scroll cancels the pass and every warm in it.
+    let tasks = ids.map { id in Task { await warm(id) } }
+    await withTaskCancellationHandler {
+      for (id, task) in zip(ids, tasks) where await task.value && !Task.isCancelled {
+        if warmed.count > 400 { warmed.removeAll() }
+        warmed.insert(id)
+      }
+    } onCancel: {
+      tasks.forEach { $0.cancel() }
+    }
+  }
+
+  /// The page's own sources of truth, in its own order (`RouteDestination.detailsView`).
+  private static func item(_ id: Int) -> MediaItem? {
+    AppContext.shared.localProgressStore.snapshot(for: id) ?? ListedItemCache.shared.item(id: id)
+  }
+
+  private static func warm(_ id: Int) async -> Bool {
+    let item = item(id)
+    async let picture: Void = warmPictures(id, item: item)
+    async let metadata: Void = warmMetadata(id, item: item)
+    let started = ContinuousClock.now
+    _ = await (picture, metadata)
+    Logger.metadata.debug("title prefetch \(id) ms=\(MetadataTiming.milliseconds(since: started)) decode=\(TitleHeroDecode.size.map { "\(Int($0.width))x\(Int($0.height))" } ?? "bytes", privacy: .public)")
+    return !Task.isCancelled
+  }
+
+  private static func warmPictures(_ id: Int, item: MediaItem?) async {
+    let images = AppContext.shared.metadataService.images
+    guard images.isConfigured else { return }
+    if let url = MediaItemModel.heroArtworkURL(.backdrop, itemID: id, item: item, images: images) {
+      if let size = TitleHeroDecode.size {
+        if Artwork.cachedImage(for: url, size: size, mode: .fillTop) == nil {
+          _ = try? await Artwork.image(for: url, size: size, mode: .fillTop)
+        }
+      } else {
+        Artwork.prefetch([url])
+      }
+    }
+    if let url = MediaItemModel.heroArtworkURL(.logo, itemID: id, item: item, images: images),
+       Artwork.cachedLogo(for: url) == nil {
+      _ = try? await Artwork.logoImage(for: url)
+    }
+  }
+
+  /// TMDB's step only: the rest (Kinopoisk, critics, douban…) waits for the page to open.
+  private static func warmMetadata(_ id: Int, item: MediaItem?) async {
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
+    let identity: MediaIdentity
+    if let external = ExternalTitle(itemID: id) {
+      identity = MediaIdentity(kinopubId: id, imdb: nil, kinopoisk: nil,
+                               title: item?.localizedTitle ?? "", originalTitle: item?.originalTitle ?? "",
+                               year: item?.year ?? 0, isSeries: external.isSeries,
+                               linkedTMDB: external.tmdbKey)
+    } else if let item, (item.imdb ?? 0) > 0 {
+      identity = MediaIdentity(mediaItem: item)
+    } else {
+      return
+    }
+    _ = await AppContext.shared.metadataService.metadata(for: identity, only: [.tmdb], excluding: [], base: nil)
+  }
+}
+#endif
