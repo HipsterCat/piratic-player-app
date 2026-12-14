@@ -624,12 +624,29 @@ struct DetailFixtureRoot: View {
       stack
         .pageBackdropStage(front: Route.backdropFront(of: path), live: Route.backdropKeys(in: path))
     }
+#elseif os(iOS)
+    if DebugLaunch.fixtureInTabs {
+      // Under a real tab bar: the player goes up over it and a swipe down shows it again
+      // (`PresentedPlayerHost`).
+      TabView(selection: $tab) {
+        Tab("Watch Now", systemImage: "play.tv", value: 0) { measuredStack }
+        Tab("Library", systemImage: "square.stack", value: 1) { Color.clear }
+      }
+    } else {
+      measuredStack
+    }
 #else
+    measuredStack
+#endif
+  }
+
+#if !os(tvOS)
+  private var measuredStack: some View {
     stack.overlay(alignment: .bottomTrailing) {
       if ProcessInfo.processInfo.arguments.contains("-PIRATICMeasureDetailScroll") { DetailScrollMeter() }
     }
-#endif
   }
+#endif
 
   private var stack: some View {
     NavigationStack(path: pathBinding) {
@@ -651,6 +668,13 @@ struct DetailFixtureRoot: View {
     .environment(\.usesTVUIKitPosters, FeatureFlags.tvUIKitPosters)
     .environment(\.mediaNavigation) { value in
       if let route = value as? Route {
+#if os(iOS) || os(visionOS)
+        // Presented over the app, as in the real tabs (`PresentedPlayerHost`).
+        if route.isPlayerRoute {
+          navigationState.presentPlayer(route)
+          return
+        }
+#endif
         path.append(route)
       }
     }
@@ -675,7 +699,8 @@ struct DetailFixtureRoot: View {
       // Its own task: the stack's `.task` is cancelled once the player covers it.
       guard UserDefaults.standard.bool(forKey: "PIRATICPiPRestoreProbe"), !PiPRestoreProbe.started else { return }
       PiPRestoreProbe.started = true
-      Task { await PiPRestoreProbe.run(play: { path.append($0) }, sheet: { probeSheet = $0 }) }
+      Task { await PiPRestoreProbe.run(play: { navigationState.presentPlayer($0) },
+                                       sheet: { probeSheet = $0 }) }
     }
     .sheet(isPresented: $probeSheet) {
       NavigationStack { Text(verbatim: "Probe sheet").navigationTitle(Text(verbatim: "Аккаунт")) }

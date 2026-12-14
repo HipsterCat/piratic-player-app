@@ -198,6 +198,13 @@ struct RouteDestination: View {
       downloadedFilesDatabase: appContext.downloadedFilesDatabase,
       actionsService: appContext.actionsService
     ))
+#if os(iOS) || os(visionOS)
+    // Only a route appended to a stack by hand lands here; every Play goes through
+    // `NavigationState.push`, which presents the player over the app instead
+    // (`PresentedPlayerHost`).
+    .navigationBarHidden(true)
+    .toolbar(.hidden, for: .tabBar)
+#endif
   }
 #endif
 
