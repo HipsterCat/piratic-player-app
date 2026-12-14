@@ -7763,6 +7763,11 @@ struct WhereToWatchSheet: View {
   /// The services of the country just picked in the switch are still being asked: a spinner
   /// under the rows there are (the search ones), rather than «nothing» too early.
   var loading = false
+  /// An episode's sheet (its magnifying glass): the sources this app plays, each asked live
+  /// for that episode, on top (Sasha, 2026-12-11: «наличие каждой серии»); the series'
+  /// services under them.
+  var episodeFeed: VersionPickerFeed? = nil
+  var closeForEpisodeSource: () -> Void = {}
   @Environment(\.openURL) private var openURL
 
   /// «Кит во тьме глубин · Россия», under the sheet's title.
@@ -7771,6 +7776,33 @@ struct WhereToWatchSheet: View {
   }
 
   var body: some View {
+    if let episodeFeed {
+      VStack(alignment: .leading, spacing: 0) {
+        VersionSourceList(feed: episodeFeed, variants: [], inPanel: Self.sourcesInPanel,
+                          close: closeForEpisodeSource, playItem: { _ in })
+        // The episode's sources above, the whole series' services below.
+        Text("MediaItem_EpisodeSourcesSeries")
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.top, 16)
+          .padding(.bottom, 4)
+        offersBody
+      }
+    } else {
+      offersBody
+    }
+  }
+
+  /// The Mac popup is a page panel that pads its body itself.
+#if os(macOS)
+  private static let sourcesInPanel = true
+#else
+  private static let sourcesInPanel = false
+#endif
+
+  @ViewBuilder
+  private var offersBody: some View {
     if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil) {
       if offers.isEmpty && kinoPubCatalogID == nil && loading {
         ProgressView()
@@ -8024,6 +8056,8 @@ struct WhereToWatchPopup: ViewModifier {
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
+  /// An episode's popup (its magnifying glass): its sources, asked as it opens.
+  var episodeFeed: VersionPickerFeed? = nil
   /// Right before it appears, with the IP address's country (nil: unknown).
   let willOpen: (String?) -> Void
   let selectCountry: (String) -> Void
@@ -8075,7 +8109,9 @@ struct WhereToWatchPopup: ViewModifier {
                             afterDismiss = { openKinoPub(id) }
                             isPresented = false
                           },
-                          loading: loading || offersCountry != country)
+                          loading: loading || offersCountry != country,
+                          episodeFeed: episodeFeed,
+                          closeForEpisodeSource: { isPresented = false })
           // Left / right switch the country from the keyboard: Tab stays in the rows (it
           // left the sheet otherwise), so the switch is reached this way too.
           .onKeyPress(.leftArrow) { stepCountry(-1) }

@@ -1,0 +1,61 @@
+//
+//  PlaybackAlternatives.swift
+//  Piratic
+//
+
+import Foundation
+import KinoPubBackend
+
+/// Other sources for a film or an episode that failed to play, offered as buttons in the
+/// player's «Не удалось загрузить» alert. Nothing switches by itself (Sasha, 2026-12-11:
+/// «переключение … ужасно будет работать … надо предлагать человеку при ошибке другие
+/// источники»): the viewer picks one, and it plays in the same player.
+///
+/// The detail page knows what each source has (the rows of «Выберите версию»), the player
+/// only the item that failed: the page registers its title here and the player asks by the
+/// failed item's title id. A page that is gone offers nothing.
+@MainActor
+final class PlaybackAlternatives {
+  static let shared = PlaybackAlternatives()
+
+  /// What picking a source ends in: the video and the mode it plays in, or why not.
+  enum Outcome {
+    case play(any PlayableItem, WatchMode)
+    case failed(String)
+  }
+
+  struct Alternative: Identifiable {
+    /// The source: «filmix», «soap4me», «hdrezka», «kinopub»…
+    let id: String
+    /// The button: «Смотреть на Filmix».
+    let title: String
+    let resolve: @MainActor () async -> Outcome
+  }
+
+  /// At most this many sources in the alert, the best first: the rest are in «Выберите версию».
+  static let limit = 4
+
+  private var providers: [Int: @MainActor (any PlayableItem) -> [Alternative]] = [:]
+
+  /// The page of `titleID` offers these; a later page of the same title replaces them.
+  func register(titleID: Int, provider: @escaping @MainActor (any PlayableItem) -> [Alternative]) {
+    guard titleID != 0 else { return }
+    providers[titleID] = provider
+  }
+
+  func alternatives(for item: any PlayableItem) -> [Alternative] {
+    let titleID = (item as? ExternalVideo)?.titleID ?? item.metadata.id
+    return Array((providers[titleID]?(item) ?? []).prefix(Self.limit))
+  }
+
+  /// The season and episode of what failed, official numbering for another source's video,
+  /// kino.pub's own for its stream; nil for a film. `isTitle` false: a trailer, a clip, a
+  /// channel — nothing to offer instead.
+  static func numbers(of item: any PlayableItem) -> (isTitle: Bool, season: Int?, episode: Int?) {
+    if let video = item as? ExternalVideo {
+      guard case let .title(season, episode) = video.content else { return (false, nil, nil) }
+      return (true, season, episode)
+    }
+    return (true, item.metadata.season, item.metadata.video)
+  }
+}
