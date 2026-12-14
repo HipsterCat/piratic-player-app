@@ -511,8 +511,10 @@ class MediaItemModel: ObservableObject {
 
   /// Bumped when the admin changed this title's pictures (Change Images, Title IDs):
   /// the hero asks for `edit=<n>`, a URL no cache has, and the worker redirects it to
-  /// the file it serves now (Sasha 2026-11-29: the backdrop stayed the old one).
-  private var artworkEdit = 0
+  /// the file it serves now (Sasha 2026-11-29: the backdrop stayed the old one). The time
+  /// of the change, not a counter: `edit=1` from an earlier launch may still sit in the
+  /// edge cache with the picture before.
+  private var artworkEdit: Int64 = 0
 
   private func withArtworkEdit(_ url: URL) -> URL {
     guard artworkEdit > 0,
@@ -541,7 +543,7 @@ class MediaItemModel: ObservableObject {
   /// names there is no single one to print, so the header names the role instead.
   public var authorShelfTitle: String {
     let authors = shelfAuthors
-    if let names = Self.russianNames(of: authors, in: .genitive) {
+    if let names = Self.russianNames(of: authors, in: .genitive, gender: creditGender(department: "Directing")) {
       return String(format: "More from %@".localized, names)
     }
     return mediaItem.presentation.authorShelfTitleKey(count: authors.count).localized
@@ -550,14 +552,34 @@ class MediaItemModel: ObservableObject {
   /// The shelf's people by name in a Russian case — «Кевина Брайта и Гари Хэлворсона» — or nil
   /// when the interface is not Russian or any one name cannot be declined safely, and the header
   /// keeps a wording that needs no case (docs/product/media-text.md, «Person shelves»).
-  static func russianNames(of people: [MediaPerson], in grammaticalCase: RussianCase) -> String? {
+  ///
+  /// `gender` is asked only for a name the guess alone cannot decline («Хван Джон-мин»: a man's
+  /// surname takes the case, a woman's does not) — TMDB's credit gender settles it.
+  static func russianNames(of people: [MediaPerson], in grammaticalCase: RussianCase,
+                           gender: (MediaPerson) -> RussianPersonName.Gender? = { _ in nil }) -> String? {
     guard !people.isEmpty, MediaLanguage.current == .ru else { return nil }
     var names: [String] = []
     for person in people {
-      guard let name = RussianPersonName.inflect(person.name, to: grammaticalCase) else { return nil }
+      guard let name = RussianPersonName.inflect(person.name, to: grammaticalCase)
+              ?? gender(person).flatMap({ RussianPersonName.inflect(person.name, to: grammaticalCase, gender: $0) })
+      else { return nil }
       names.append(name)
     }
     return names.formatted(.list(type: .and).locale(Locale(identifier: "ru_RU")))
+  }
+
+  /// The person's gender from the title's TMDB credits, matched by name the way the cast rail
+  /// matches them (`TitleMetadata.enrich`). Nil before the metadata lands or when TMDB does
+  /// not say.
+  private func creditGender(department: String) -> (MediaPerson) -> RussianPersonName.Gender? {
+    let metadata = externalMetadata
+    return { person in
+      switch TitleMetadata.enrich(names: [person.name], roleDepartment: department, from: metadata).first?.gender {
+      case .male: return .male
+      case .female: return .female
+      default: return nil
+      }
+    }
   }
 
   /// Who the cast shelf asks for — again one request per name. A film asks about its
@@ -584,13 +606,14 @@ class MediaItemModel: ObservableObject {
     guard let first = cast.first else { return "" }
     let profile = mediaItem.presentation
     if let key = profile.castShelfTitleKey(count: cast.count) {
-      if profile.kind == .standup, let names = Self.russianNames(of: cast, in: .genitive) {
+      if profile.kind == .standup,
+         let names = Self.russianNames(of: cast, in: .genitive, gender: creditGender(department: "Acting")) {
         return String(format: "Featuring %@".localized, names)
       }
       return key.localized
     }
     if MediaLanguage.current == .ru {
-      if let name = Self.russianNames(of: [first], in: .instrumental) {
+      if let name = Self.russianNames(of: [first], in: .instrumental, gender: creditGender(department: "Acting")) {
         return String(format: "More with %@".localized, name)
       }
       return String(format: "MediaItem_OtherRolesOf %@".localized, first.name)
@@ -2011,12 +2034,20 @@ class MediaItemModel: ObservableObject {
   /// Pictures and metadata cached for this title only. The catalog row stays.
   /// The hero reads ``localCacheEpoch`` and loads the pictures again.
   @MainActor
+  /// The title's pictures changed (a pick elsewhere, or Change Images refreshing cards): the
+  /// hero drops the URLs it latched when the page opened, which may carry an older `edit=`.
+  func refreshArtwork() {
+    heroURLs = [:]
+    artworkEdit = Int64(Date().timeIntervalSince1970 * 1000)
+    localCacheEpoch += 1
+  }
+
   func resetLocalCache() async {
     // The hero's own URLs too: they were latched when the page opened and can differ
     // from the ones built from the loaded item (no IMDb id before it painted).
     Artwork.remove(urls: localImageURLs() + Array(heroURLs.values))
     heroURLs = [:]
-    artworkEdit += 1
+    artworkEdit = Int64(Date().timeIntervalSince1970 * 1000)
     await MetadataCache.removeTitle(
       imdb: identity?.imdb,
       kinopoisk: mediaItem.kinopoisk,
