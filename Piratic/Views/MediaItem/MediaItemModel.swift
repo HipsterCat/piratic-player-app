@@ -1072,7 +1072,8 @@ class MediaItemModel: ObservableObject {
     let known = MediaIdentity(mediaItem: mediaItem)
     if identity == nil { identity = known }
     let task = Task { @MainActor [weak self] in
-      await self?.loadExternalMetadata(aheadOfKinopub: true)
+      guard let self else { return }
+      await self.loadExternalMetadata(aheadOfKinopub: true)
     }
     metadataAheadOfKinopub = (Self.metadataAskKey(known), task)
   }
