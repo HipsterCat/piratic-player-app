@@ -4252,12 +4252,32 @@ enum TitlePagePrefetch {
     }
   }
 
+  /// Whether the device can spare it now (Sasha, 2026-12-14: «выключишь там когда
+  /// нагрузка… или на слабых… короче умнее»). Nothing in Low Power Mode, when the device
+  /// is hot (thermal `.serious` or worse), on Low Data Mode or under 4 GB of memory —
+  /// the page then loads when opened, as it always did. On cellular / a hotspot only the
+  /// small TMDB answer, no pictures.
+  private enum Budget { case none, metadataOnly, full }
+
+  private static var budget: Budget {
+    let process = ProcessInfo.processInfo
+    if process.isLowPowerModeEnabled
+        || process.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        || process.physicalMemory < 4 << 30
+        || AmbientVideoPolicy.shared.isConstrainedNetwork {
+      return .none
+    }
+    return AmbientVideoPolicy.shared.isCheapNetwork ? .full : .metadataOnly
+  }
+
   private static func run() async {
+    let budget = budget
+    guard budget != .none else { return }
     let ids = Array(shown.reversed().filter { !warmed.contains($0) }.prefix(batch))
     guard !ids.isEmpty else { return }
     Logger.metadata.debug("title prefetch \(ids.map(String.init).joined(separator: ","), privacy: .public)")
     // Side by side; a new scroll cancels the pass and every warm in it.
-    let tasks = ids.map { id in Task { await warm(id) } }
+    let tasks = ids.map { id in Task(priority: .utility) { await warm(id, pictures: budget == .full) } }
     await withTaskCancellationHandler {
       for (id, task) in zip(ids, tasks) where await task.value && !Task.isCancelled {
         if warmed.count > 400 { warmed.removeAll() }
@@ -4273,9 +4293,9 @@ enum TitlePagePrefetch {
     AppContext.shared.localProgressStore.snapshot(for: id) ?? ListedItemCache.shared.item(id: id)
   }
 
-  private static func warm(_ id: Int) async -> Bool {
+  private static func warm(_ id: Int, pictures: Bool) async -> Bool {
     let item = item(id)
-    async let picture: Void = warmPictures(id, item: item)
+    async let picture: Void = warmPictures(id, item: item, enabled: pictures)
     async let metadata: Void = warmMetadata(id, item: item)
     let started = ContinuousClock.now
     _ = await (picture, metadata)
@@ -4283,7 +4303,8 @@ enum TitlePagePrefetch {
     return !Task.isCancelled
   }
 
-  private static func warmPictures(_ id: Int, item: MediaItem?) async {
+  private static func warmPictures(_ id: Int, item: MediaItem?, enabled: Bool) async {
+    guard enabled else { return }
     let images = AppContext.shared.metadataService.images
     guard images.isConfigured else { return }
     if let url = MediaItemModel.heroArtworkURL(.backdrop, itemID: id, item: item, images: images) {

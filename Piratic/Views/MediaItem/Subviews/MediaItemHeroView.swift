@@ -497,7 +497,11 @@ final class AmbientVideoPolicy: ObservableObject {
 
   @Published private(set) var allowsAutoplay = true
 
-  private var isCheapNetwork = true
+  /// Neither Low Data Mode nor a cellular / hotspot path; also read by the title page
+  /// prefetch (`TitlePagePrefetch`).
+  private(set) var isCheapNetwork = true
+  /// Low Data Mode alone (`NWPath.isConstrained`).
+  private(set) var isConstrainedNetwork = false
   private let monitor = NWPathMonitor()
   private var observations: Set<AnyCancellable> = []
 
@@ -518,8 +522,11 @@ final class AmbientVideoPolicy: ObservableObject {
     }
     monitor.pathUpdateHandler = { [weak self] path in
       let cheap = path.status == .satisfied && !path.isConstrained && !path.isExpensive
+      let constrained = path.isConstrained
       Task { @MainActor in
-        guard let self, self.isCheapNetwork != cheap else { return }
+        guard let self else { return }
+        self.isConstrainedNetwork = constrained
+        guard self.isCheapNetwork != cheap else { return }
         self.isCheapNetwork = cheap
         self.refresh()
       }
