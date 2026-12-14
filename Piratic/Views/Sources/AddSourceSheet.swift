@@ -637,7 +637,7 @@ struct SourceSignInTVLayout<Fields: View>: View {
   let confirmTitle: String
   let canConfirm: Bool
   let isBusy: Bool
-  let confirm: () -> Void
+  let confirm: @MainActor () -> Void
   @ViewBuilder let fields: Fields
 
   var body: some View {
@@ -658,18 +658,7 @@ struct SourceSignInTVLayout<Fields: View>: View {
       .font(.caption)
       .multilineTextAlignment(.center)
       .fixedSize(horizontal: false, vertical: true)
-      Button(action: confirm) {
-        ZStack {
-          Text(verbatim: confirmTitle).opacity(isBusy ? 0 : 1)
-          if isBusy { ProgressView() }
-        }
-        .frame(maxWidth: .infinity)
-      }
-      .buttonStyle(.glassProminent)
-      .buttonBorderShape(.capsule)
-      .controlSize(.large)
-      .frame(maxWidth: 600)
-      .disabled(!canConfirm || isBusy)
+      TVSourcePrimaryButton(title: confirmTitle, isEnabled: canConfirm, isBusy: isBusy, action: confirm)
     }
     .frame(maxWidth: 900)
     .frame(maxWidth: .infinity, maxHeight: .infinity)

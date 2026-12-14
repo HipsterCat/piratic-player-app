@@ -1646,14 +1646,9 @@ private struct TVKinopoiskKeyView: View {
 
   var body: some View {
     SettingsSplitLayout(title: "Kinopoisk", pageSymbol: "photo.stack", tipKey: "Settings_Tip_Kinopoisk") {
+      // The system field alone: it is its own plate on Apple TV (no capsule of ours
+      // around it, «поле в поле», Sasha 2026-12-14).
       TextField("API key", text: $model.keyText)
-        .textFieldStyle(.plain)
-        .padding(.horizontal, Metrics.pillHorizontalPadding)
-        .padding(.vertical, Metrics.pillVerticalPadding)
-        .background(
-          Capsule(style: .continuous)
-            .fill(isFieldFocused ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(.fill.tertiary))
-        )
         .focused($isFieldFocused)
 
       Button {
