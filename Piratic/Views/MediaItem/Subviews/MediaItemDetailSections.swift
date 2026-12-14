@@ -1061,17 +1061,19 @@ private struct RatingTile: View {
     RatingSources.serviceName(score.logo, fallback: score.id)
   }
 
+  @ScaledMetric(relativeTo: .largeTitle) private var scoreSize = MediaItemRatingsSection.iconSize
+
   private var scoreHeader: some View {
     HStack(alignment: .center, spacing: 10) {
-      MediaScoreLogo(score.logo, height: MediaItemRatingsSection.iconSize, style: .card)
+      MediaScoreLogo(score.logo, height: scoreSize, style: .card)
       if !score.isPlaceholder {
         ScoreValueText(score.value == nil ? "?" : score.display,
-                       font: MediaItemRatingsSection.valueUIFont)
+                       font: ScoreValueTypography.rounded(size: scoreSize, weight: .regular))
           .foregroundStyle(score.drawsFaint || score.value == nil
                            ? Color.Piratic.subtitle : Color.Piratic.text)
       }
     }
-    .frame(height: MediaItemRatingsSection.lineHeight)
+    .frame(height: MediaItemRatingsSection.lineHeight * scoreSize / MediaItemRatingsSection.iconSize)
     .contentShape(Rectangle())
   }
 
@@ -1834,6 +1836,8 @@ struct CastAvatarView: View {
 
 /// Round avatar + name / character / episode count under it for the cast rail.
 struct CastPortraitView: View {
+  @ScaledMetric(relativeTo: .caption) private var scaledDiameter = CastAvatarView.circleDiameter
+  private var portraitSize: CGFloat { min(scaledDiameter, BlockMetrics.textCardWidth) }
   let person: MediaPerson
   let member: CastMember
 
@@ -1849,7 +1853,8 @@ struct CastPortraitView: View {
   var body: some View {
     VStack(spacing: 8) {
       CastAvatarView(name: person.name, photoURL: person.photoURL,
-                     fallbackURLs: person.photoFallbackURL.map { [$0] } ?? [], style: .circle)
+                     fallbackURLs: person.photoFallbackURL.map { [$0] } ?? [], style: .circle,
+                     diameter: portraitSize)
 
       VStack(spacing: 2) {
         Text(person.name)
@@ -1879,7 +1884,7 @@ struct CastPortraitView: View {
       }
       .frame(maxWidth: .infinity, alignment: .center)
     }
-    .frame(width: CastAvatarView.circleDiameter, alignment: .center)
+    .frame(width: portraitSize, alignment: .center)
   }
 
   /// The round portrait inside a people rail padded by `MediaItemCastSection.focusPadding`:
@@ -1893,8 +1898,8 @@ struct CastPortraitView: View {
   static let nameFont: Font = .system(size: 24, weight: .semibold)
   static let roleFont: Font = .system(size: 20, weight: .regular)
 #else
-  static let nameFont: Font = .system(size: 12, weight: .semibold)
-  static let roleFont: Font = .system(size: 12, weight: .regular)
+  static let nameFont: Font = .caption.weight(.semibold)
+  static let roleFont: Font = .caption
 #endif
 }
 
@@ -2920,6 +2925,7 @@ struct SummaryStyleCard<Mark: View, Content: View>: View {
   var subtitle: String? = nil
   /// The gauge's place. `nil` leaves the header to the title and subtitle.
   var mark: Mark?
+  @Environment(\.dynamicTypeSize) private var typeSize
   @ViewBuilder var content: () -> Content
 
   @State private var hovered = false
@@ -2962,7 +2968,10 @@ struct SummaryStyleCard<Mark: View, Content: View>: View {
   }
 
   private var header: some View {
-    HStack(alignment: .center, spacing: M.columnSpacing * 1.4) {
+    let layout = typeSize > .large
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: M.columnSpacing))
+      : AnyLayout(HStackLayout(alignment: .center, spacing: M.columnSpacing * 1.4))
+    return layout {
       if let mark {
         mark
           .frame(width: M.gauge, height: M.gauge)
@@ -2971,21 +2980,21 @@ struct SummaryStyleCard<Mark: View, Content: View>: View {
         title
           .font(M.titleFont)
           .foregroundStyle(Color.primary)
-          .lineLimit(2)
+          .lineLimit(typeSize > .large ? nil : 2)
         if let subtitle {
           // One line when it fits, else each « · » part on a line of its own — the viewers'
           // card's subtitle rule (Sasha, 2026-11-29).
           ViewThatFits(in: .horizontal) {
             Text(verbatim: subtitle)
             Text(verbatim: subtitle.replacingOccurrences(of: " · ", with: "\n"))
-              .lineLimit(2)
+              .lineLimit(typeSize > .large ? nil : 2)
           }
           .foregroundStyle(Color.secondary)
         }
       }
       Spacer(minLength: 0)
     }
-    .frame(height: mark == nil ? nil : M.gauge)
+    .frame(height: mark == nil || typeSize > .large ? nil : M.gauge)
     .accessibilityElement(children: .combine)
   }
 
@@ -3353,6 +3362,7 @@ struct MediaItemFactsSection: View {
 /// review cards use — and becomes a plain `.flat` card once tapped, in place.
 private struct FactCard: View {
   let fact: Fact
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var isRevealed = false
 
   private var isHidden: Bool { fact.isSpoiler && !isRevealed }
@@ -3375,6 +3385,10 @@ private struct FactCard: View {
             .font(TypeScale.detailBody)
             .foregroundStyle(.secondary)
           Spacer(minLength: 0)
+        } else if typeSize > .large {
+          Text(verbatim: fact.text)
+            .font(TypeScale.detailBody)
+            .lineLimit(6)
         } else {
           FillingText(fact.text, font: TypeScale.detailBody)
             .foregroundStyle(Color.Piratic.text)
@@ -3620,6 +3634,16 @@ struct BoxOfficeCard: View {
     ViewThatFits(in: .horizontal) {
       grid(compact: false)
       grid(compact: true)
+      VStack(alignment: .leading, spacing: ScoreSummaryMetrics.rowSpacing) {
+        ForEach(rows) { row in
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: [row.label, row.share].compactMap { $0 }.joined(separator: " "))
+              .foregroundStyle(.secondary)
+            Text(verbatim: MediaItemBoxOffice.compact(row.value))
+              .monospacedDigit()
+          }
+        }
+      }
     }
   }
 
@@ -4091,9 +4115,10 @@ struct ReviewsSummaryCard: View {
   /// Narrower than a review card in the rail; `nil` lets it run full width on the
   /// page, where it is a header rather than the first item of a row.
   var width: CGFloat? = BlockMetrics.textCardWidth * 0.62
+  @ScaledMetric(relativeTo: .body) private var summaryWidth = BlockMetrics.textCardWidth * 0.62
 
   var body: some View {
-    BlockCard(width: width, fillsHeight: width != nil) {
+    BlockCard(width: width.map { max($0, min(summaryWidth, BlockMetrics.textCardWidth)) }, fillsHeight: width != nil) {
       VStack(alignment: .leading, spacing: 6) {
         Text(summary.total.formatted(.number.grouping(.automatic)))
           .font(.system(.largeTitle, design: .rounded, weight: .semibold))
@@ -4127,15 +4152,15 @@ struct ReviewsSummaryCard: View {
   @ViewBuilder
   private func breakdownRow(_ title: String, count: Int) -> some View {
     if count > 0 {
-      HStack(spacing: 8) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(LocalizedStringKey(title))
           .foregroundStyle(.secondary)
         Spacer(minLength: 8)
         Text(count.formatted(.number.grouping(.automatic)))
           .foregroundStyle(Color.Piratic.text)
       }
-      .font(TypeScale.detailBody)
-      .lineLimit(1)
+      .font(TypeScale.cardMeta)
+      .fixedSize(horizontal: false, vertical: true)
     }
   }
 }
@@ -4859,6 +4884,8 @@ enum SensitiveContentOrder {
 /// "● a dog dies (14)". A topic the viewer asked to be warned about is drawn red, its name
 /// in bold, with a warning mark.
 private struct ContentWarningChip: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @ScaledMetric(relativeTo: .callout) private var dotSize: CGFloat = 9
   let topic: ContentWarnings.Topic
   var showsCount = true
   var isWatched = false
@@ -4867,7 +4894,7 @@ private struct ContentWarningChip: View {
     HStack(spacing: 5) {
       Circle()
         .fill(isWatched ? Color.red : Self.color(topic.group ?? topic.category))
-        .frame(width: 9, height: 9)
+        .frame(width: dotSize, height: dotSize)
       Text(verbatim: topic.displayName(language: Bundle.main.preferredLocalizations.first))
         .fontWeight(isWatched ? .semibold : nil)
         .foregroundStyle(Color.Piratic.text)
@@ -4883,7 +4910,7 @@ private struct ContentWarningChip: View {
           .monospacedDigit()
       }
     }
-    .lineLimit(1)
+    .lineLimit(typeSize > .large ? nil : 1)
   }
 
   /// One system colour per DTDD group, so the same kind of thing reads the same on every title.
@@ -5023,6 +5050,7 @@ struct CommonSenseDetails: View {
 /// "English" does not. The asset set (`flag_<iso 639-1 code>`) lives in `Media.xcassets`
 /// and is added separately from this file; a code with no matching asset draws nothing.
 private struct LanguagesCard: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let audioGroups: [MediaLanguageGroup]
   let subtitleGroups: [MediaLanguageGroup]
   let preferredLanguages: [String]
@@ -5098,7 +5126,10 @@ private struct LanguagesCard: View {
   /// The flag and the language in the text colour, its best voice-over secondary after it,
   /// the CC mark last — one line, the summary card's row.
   private func row(_ group: MediaLanguageGroup, showsSubtitleBadge: Bool) -> some View {
-    HStack(spacing: 8) {
+    let layout = typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(spacing: 8))
+    return layout {
       FlagGlyph(code: group.key, diameter: ScoreSummaryMetrics.markHeight)
       Text(group.name)
         .foregroundStyle(Color.primary)
@@ -5113,7 +5144,7 @@ private struct LanguagesCard: View {
           .foregroundStyle(Color.secondary)
       }
     }
-    .lineLimit(1)
+    .lineLimit(typeSize > .large ? nil : 1)
     .accessibilityElement(children: .combine)
   }
 
@@ -5730,7 +5761,7 @@ struct MediaItemInfoColumns: View {
     var body: some View {
       // Wraps rather than scrolls: the whole set should be readable at a glance, and
       // a horizontally-scrolling strip would put tags off-screen with no hint.
-      FlowLayout(spacing: MediaItemInfoColumns.tagSpacing) {
+      AboutFlowLayout(spacing: MediaItemInfoColumns.tagSpacing) {
         ForEach(values) { value in
           if let filter = value.filter {
             Button {
@@ -5751,64 +5782,14 @@ struct MediaItemInfoColumns: View {
     }
   }
 
-  /// Left-aligned wrapping row. SwiftUI has no built-in flow container — `HStack`
-  /// would run off the edge and `LazyVGrid` would force a fixed column width that a
-  /// mix of "USA" and "Science Fiction" cannot share.
-  private struct FlowLayout: Layout {
-    var spacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-      let maxWidth = proposal.width ?? .infinity
-      var rowWidth: CGFloat = 0
-      var rowHeight: CGFloat = 0
-      var totalHeight: CGFloat = 0
-      var widest: CGFloat = 0
-
-      for subview in subviews {
-        let size = subview.sizeThatFits(.unspecified)
-        if rowWidth > 0, rowWidth + spacing + size.width > maxWidth {
-          widest = max(widest, rowWidth)
-          totalHeight += rowHeight + spacing
-          rowWidth = size.width
-          rowHeight = size.height
-        } else {
-          rowWidth += rowWidth > 0 ? spacing + size.width : size.width
-          rowHeight = max(rowHeight, size.height)
-        }
-      }
-      widest = max(widest, rowWidth)
-      totalHeight += rowHeight
-      return CGSize(width: min(widest, maxWidth), height: totalHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect,
-                       proposal: ProposedViewSize,
-                       subviews: Subviews,
-                       cache: inout ()) {
-      var x = bounds.minX
-      var y = bounds.minY
-      var rowHeight: CGFloat = 0
-
-      for subview in subviews {
-        let size = subview.sizeThatFits(.unspecified)
-        if x > bounds.minX, x + size.width > bounds.maxX {
-          x = bounds.minX
-          y += rowHeight + spacing
-          rowHeight = 0
-        }
-        subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-        x += size.width + spacing
-        rowHeight = max(rowHeight, size.height)
-      }
-    }
-  }
-
   private struct TagCapsule: View {
     let title: String
 
     var body: some View {
       Text(title)
         .font(MediaItemInfoColumns.valueFont)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(Color.Piratic.text)
         .padding(.horizontal, MediaItemInfoColumns.tagHorizontalPadding)
         .padding(.vertical, MediaItemInfoColumns.tagVerticalPadding)
@@ -8204,8 +8185,9 @@ private struct WhereToWatchHeader: View {
     .menuStyle(.button)
     .buttonStyle(.plain)
     .menuIndicator(.hidden)
-    .fixedSize()
+    .fixedSize(horizontal: false, vertical: true)
     .padding(.leading, pageMargins?.leading ?? MediaItemLayout.horizontalInset)
+    .padding(.trailing, pageMargins?.trailing ?? MediaItemLayout.horizontalInset)
     .accessibilityLabel(Text(verbatim: WhereToWatchPreferences.headerTitle(country)))
     .onChange(of: stored) { _, _ in countryChanged() }
     // Not from inside the menu: a state change there held the Mac's menu shut until the
@@ -8258,6 +8240,32 @@ private struct WhereToWatchHeader: View {
   }
 }
 
+private struct WatchOfferLabel<Logo: View>: View {
+  let title: Text
+  let caption: Text
+  @ViewBuilder var logo: (CGFloat) -> Logo
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @ScaledMetric(relativeTo: .body) private var iconSize = WatchOfferCard.logoSize
+
+  var body: some View {
+    let layout = typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+      : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+    layout {
+      logo(min(iconSize, 88))
+      VStack(alignment: .leading, spacing: 2) {
+        title.font(TypeScale.detailBody.weight(.semibold))
+          .foregroundStyle(Color.Piratic.text)
+        caption.font(TypeScale.cardMeta)
+          .foregroundStyle(.secondary)
+      }
+      .lineLimit(typeSize > .large ? nil : 1)
+      Spacer(minLength: 0)
+    }
+    .frame(maxHeight: .infinity)
+  }
+}
+
 private struct WatchOfferCard: View {
   let offer: WatchOffer
   let country: String
@@ -8304,24 +8312,10 @@ private struct WatchOfferCard: View {
 
   var body: some View {
     BlockCard(kind, width: Self.width, fillsHeight: true) {
-      HStack(alignment: .center, spacing: 12) {
-        WatchProviderLogo(provider: offer.provider, size: Self.logoSize)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: offer.provider.name)
-            .font(TypeScale.detailBody.weight(.semibold))
-            .foregroundStyle(Color.Piratic.text)
-            .lineLimit(1)
-          // The trailers' and episodes' caption line (Sasha, 2026-11-30).
-          // In Piratic: the bolt first, on the same line, so the card keeps every other card's
-          // two lines (Sasha, 2026-11-30: a third line grew it; «болт символом»).
-          WatchOfferText.caption(offer, country: country, inApp: inApp)
-            .font(TypeScale.cardMeta)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-        Spacer(minLength: 0)
+      WatchOfferLabel(title: Text(verbatim: offer.provider.name),
+                      caption: WatchOfferText.caption(offer, country: country, inApp: inApp)) { size in
+        WatchProviderLogo(provider: offer.provider, size: size)
       }
-      .frame(maxHeight: .infinity)
       // Over the corner, not beside the text: the words get the card's whole width (Sasha,
       // 2026-12-01: «место под иконку выделяет хотя она … влезает»).
       .overlay(alignment: .topTrailing) {
@@ -8415,21 +8409,10 @@ private struct KinoPubWatchLabel: View {
 
   var body: some View {
     BlockCard(.flat, width: WatchOfferCard.width, fillsHeight: true) {
-      HStack(alignment: .center, spacing: 12) {
-        KinoPubAppIcon(size: WatchOfferCard.logoSize)
-        VStack(alignment: .leading, spacing: 2) {
-          Text("KinoPub")
-            .font(TypeScale.detailBody.weight(.semibold))
-            .foregroundStyle(Color.Piratic.text)
-            .lineLimit(1)
-          Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")
-            .font(TypeScale.cardMeta)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-        Spacer(minLength: 0)
+      WatchOfferLabel(title: Text("KinoPub"),
+                      caption: Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")) { size in
+        KinoPubAppIcon(size: size)
       }
-      .frame(maxHeight: .infinity)
       .overlay(alignment: .topTrailing) {
         Image(systemName: glyph)
           .font(TypeScale.rowChevron)

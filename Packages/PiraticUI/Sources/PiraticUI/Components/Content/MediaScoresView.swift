@@ -196,7 +196,11 @@ public struct MediaScoreLogo: View {
   private let style: Style
   @Environment(\.colorScheme) private var colorScheme
 
-  nonisolated public init(_ source: Source, height: CGFloat, style: Style = .color) {
+  @ScaledMetric(relativeTo: .caption) private var captionScale: CGFloat = 1
+  private let scalesWithCaption: Bool
+
+  nonisolated public init(_ source: Source, height: CGFloat, style: Style = .color, scalesWithCaption: Bool = false) {
+    self.scalesWithCaption = scalesWithCaption
     self.source = source
     self.height = height
     self.style = style
@@ -237,7 +241,7 @@ public struct MediaScoreLogo: View {
       image
         .resizable()
         .aspectRatio(contentMode: .fit)
-        .frame(height: opticalHeight)
+        .frame(height: opticalHeight * (scalesWithCaption ? captionScale : 1))
         .fixedSize(horizontal: true, vertical: false)
     }
   }
@@ -482,6 +486,9 @@ public struct MediaScoresView: View {
           }
         }
         scoresRow(slice, votes: .none).fixedSize(horizontal: true, vertical: false)
+        if slice.count > 1 {
+          scoresRow(Array(slice.prefix(1)), votes: .none)
+        }
       }
       .frame(maxWidth: .infinity, alignment: fitAlignment)
     } else {
@@ -582,7 +589,8 @@ public struct MediaScoresView: View {
     MediaScoreLogo(
       item.source,
       height: usesLineMarks ? Self.lineIconHeight : Self.iconHeight,
-      style: logoStyle
+      style: logoStyle,
+      scalesWithCaption: !usesLineMarks
     )
     .foregroundStyle(fadedIcons ? Color.Piratic.subtitle : Color.Piratic.text)
     if !item.displayScore.isEmpty {

@@ -868,6 +868,9 @@ struct MediaItemHeroView: View {
   /// Pressed, waiting for the IP address's country before the popup opens.
   @State private var whereToWatchRequest = false
 #if !os(tvOS)
+#if os(iOS)
+  @Environment(\.dynamicTypeSize) private var pageTypeSize
+#endif
   /// The band's size, for the corner poster and the column the title leaves it.
   @State private var heroBandSize: CGSize = Self.initialBandSize
   /// Trailer pressed before the details call brought its stream (iOS).
@@ -1201,6 +1204,9 @@ struct MediaItemHeroView: View {
       let slop = Self.onScreenSlop
       let topChromeInset = phase.topChromeInset
       heroCanvas
+#if os(iOS)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+#endif
         .frame(maxWidth: .infinity)
         // Geometry observers, not `GeometryReader` + `onChange`: those re-ran their body on
         // every scroll frame and wrote the phase from inside the view update, so the bar
@@ -1453,8 +1459,7 @@ struct MediaItemHeroView: View {
 
   private var phoneContent: some View {
     VStack(spacing: Self.contentSpacing) {
-      // Above Play, bottom-aligned in a box of fixed height: a long title or a second
-      // facts line grows up over the picture and never moves Play.
+      // Reserve the picture above Play, but let a tall title push the controls down.
       VStack(spacing: Self.contentSpacing) {
         // Over the logo, never between it and the facts (Sasha, 2026-11-16).
         Group {
@@ -1471,7 +1476,7 @@ struct MediaItemHeroView: View {
       }
       .fixedSize(horizontal: false, vertical: true)
       .frame(maxWidth: .infinity)
-      .frame(height: phoneAbovePlayHeight, alignment: .bottom)
+      .frame(minHeight: phoneAbovePlayHeight, alignment: .bottom)
 
       actions
         .padding(.top, Self.actionsGap)
@@ -3084,6 +3089,11 @@ struct MediaItemHeroView: View {
   /// synopsis: the synopsis and the column both narrow instead (Sasha, 2026-11-09). Beside
   /// a corner poster it sits left of the poster's column.
   private var showsCreditsColumn: Bool {
+#if os(iOS)
+    // Use the full measure for the synopsis at accessibility sizes. The cast
+    // and crew are still available in their own section below the hero.
+    guard !pageTypeSize.isAccessibilitySize else { return false }
+#endif
     // A title kino.pub does not have keeps the column from the first frame: its people
     // come with TMDB's answer, and a column arriving then moved the synopsis and scores.
     guard !creditLines.isEmpty || reservesCreditsColumn else { return false }

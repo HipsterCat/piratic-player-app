@@ -807,7 +807,7 @@ public struct HomeHeroCarousel: View {
   /// app's phone and Mac heroes, a click on the picture opens the title and the edge
   /// arrows (or a swipe) turn the page (Sasha, 2026-10-31).
   private func buttons(_ feature: HomeHeroFeature) -> some View {
-    HStack(spacing: MediaActionMetrics.rowSpacing) {
+    MediaActionRow(alignment: isCompact ? .center : .leading) {
       playButton(feature)
       if let connect {
         connectButton(connect)
@@ -815,7 +815,6 @@ public struct HomeHeroCarousel: View {
         bookmarkMenu(feature)
       }
     }
-    .fixedSize()
   }
 
   /// What the detail page's Play says for this title (`MediaActionCatalog.play`, laid
@@ -995,9 +994,12 @@ struct HeroWordsLayout<Mark: View, Meta: View, Buttons: View>: View {
       .allowsHitTesting(false)
 
       buttons
-        .fixedSize()
+        .fixedSize(horizontal: !isCompact, vertical: true)
         .padding(.top, HomeHeroCarousel.Metrics.buttonsGap)
     }
+#if os(iOS)
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+#endif
     .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
     // Clear of the iPad's sidebar and the iPhone's notch where the page measured
     // them (`PageMargins`); the picture still runs under both.

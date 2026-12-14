@@ -1220,6 +1220,10 @@ struct MediaItemView: View {
           }
 #endif
         }
+#if os(iOS)
+        // A wide rail must not widen the vertical scroll content and shift every section.
+        .containerRelativeFrame(.horizontal, alignment: .leading)
+#endif
 #if !os(tvOS)
         .task {
           guard !showsBelowHero else { return }

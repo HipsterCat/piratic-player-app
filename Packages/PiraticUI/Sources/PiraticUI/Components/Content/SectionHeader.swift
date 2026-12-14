@@ -57,6 +57,12 @@ public struct SectionHeader: View {
 
   public var body: some View {
     content
+#if os(iOS)
+      .lineLimit(nil)
+      .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.trailing, typeSize > .large ? leadingInset ?? 0 : 0)
+#endif
     // Hugs its own words. This used to be `maxWidth: .infinity` with the tap shape
     // over all of it, so the "see all" link — and anything hovering it — covered the
     // full width of the grid: a click level with the title but four columns to the
@@ -71,14 +77,25 @@ public struct SectionHeader: View {
   /// документалки с 2020») got the chevron centred between its two lines at the far
   /// edge; Music and TV put it after the last word, on the last line (Sasha,
   /// 2026-12-05). A no-break space keeps it from wrapping onto a line of its own.
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   @ViewBuilder
   private var content: some View {
-    if let count, !count.isEmpty {
+    if typeSize.isAccessibilitySize, let count, !count.isEmpty {
+      let number = Text(verbatim: count).font(TypeScale.rowCount).foregroundStyle(.secondary)
+      let label = Text("\(styledTitle) \(number)")
+      if showsChevron {
+        Text("\(label)\u{00A0}\(chevronText)")
+      } else {
+        label
+      }
+    } else if let count, !count.isEmpty {
       // The count capsule can't live inside a `Text`, so a counted header stays a row:
       // title, capsule, chevron. These are short titles («Продолжить просмотр 8 ›»).
       HStack(alignment: .center, spacing: 4) {
         styledTitle
         countCapsule(count)
+          .fixedSize()
         if showsChevron { chevronText }
       }
     } else if showsChevron {

@@ -229,6 +229,7 @@ public struct ReviewCard: View {
   let height: CGFloat?
   let action: () -> Void
 
+  @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.locale) private var locale
 
   public init(review: Review, width: CGFloat? = BlockMetrics.textCardWidth, height: CGFloat? = nil,
@@ -248,10 +249,19 @@ public struct ReviewCard: View {
         ReviewHeading(review: presentation)
           .lineLimit(2)
           .fixedSize(horizontal: false, vertical: true)
-        ViewThatFits(in: .vertical) {
-          grown(excerpt, font: .title2)
-          grown(excerpt, font: .title3)
-          FillingText(excerpt, font: TypeScale.detailBody)
+        Group {
+          if typeSize > .large {
+            Text(excerpt)
+              .font(TypeScale.detailBody)
+              .lineLimit(4)
+              .fixedSize(horizontal: false, vertical: true)
+          } else {
+            ViewThatFits(in: .vertical) {
+              grown(excerpt, font: .title2)
+              grown(excerpt, font: .title3)
+              FillingText(excerpt, font: TypeScale.detailBody)
+            }
+          }
         }
         .foregroundStyle(Color.Piratic.text)
         .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -388,8 +398,8 @@ public struct ReviewReadingContent: View {
   }
 }
 
-/// The author's stars and «9/10» on one line: ten stars sit close together so the score
-/// never wraps under them (Sasha, 2026-11-30).
+/// Keep the numeric score on one line. When the full star strip cannot fit,
+/// use one star beside the value and its original denominator.
 struct ReviewStars: View {
   let score: Double
   let text: String
@@ -398,9 +408,13 @@ struct ReviewStars: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      StarRatingRow(value: score, tint: Color.Piratic.text, font: font, count: scale,
-                    spacing: scale > 5 ? 0 : 2)
-        .accessibilityHidden(true)
+      ViewThatFits(in: .horizontal) {
+        StarRatingRow(value: score, tint: Color.Piratic.text, font: font, count: scale,
+                      spacing: scale > 5 ? 0 : 2)
+          .fixedSize()
+        Image(systemName: "star.fill")
+      }
+      .accessibilityHidden(true)
       Text(verbatim: "\(text)/\(scale)")
         .monospacedDigit()
         .lineLimit(1)
@@ -581,8 +595,13 @@ public struct ReviewCounters: View {
     self.review = review
   }
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   public var body: some View {
-    HStack(spacing: 10) {
+    let layout = typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 6))
+      : AnyLayout(HStackLayout(spacing: 10))
+    return layout {
       ForEach(review.counters) { counter in
         HStack(spacing: counter.kind == .votes ? 6 : 4) {
           if let leading = counter.leadingSymbol {

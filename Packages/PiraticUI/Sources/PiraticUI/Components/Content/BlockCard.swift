@@ -266,6 +266,7 @@ public struct BlockRail<Content: View>: View {
   private let inset: CGFloat
   private let spacing: CGFloat
   private let content: Content
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   public init(
     height: CGFloat? = nil,
@@ -281,10 +282,17 @@ public struct BlockRail<Content: View>: View {
 
   public var body: some View {
     ScrollView(.horizontal, showsIndicators: false) {
-      LazyHStack(alignment: .top, spacing: spacing) {
-        content
+      Group {
+        if typeSize > .large, height != nil {
+          // The first card may be shorter than the next one. Measure the whole
+          // bounded preview row so the scroll view reserves its tallest card.
+          HStack(alignment: .top, spacing: spacing) { content }
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+          LazyHStack(alignment: .top, spacing: spacing) { content }
+            .frame(height: height)
+        }
       }
-      .frame(height: height)
       .scrollTargetLayout()
       // The page's margins where it bleeds (`PageMargins`), `inset` elsewhere.
       .pageMarginPadding(fallback: inset)

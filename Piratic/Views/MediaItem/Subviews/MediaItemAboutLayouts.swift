@@ -586,6 +586,7 @@ struct AboutSpecTile: View {
   }
 
   let tile: Model
+  @ScaledMetric(relativeTo: .body) private var tileWidth = AboutMetrics.tileWidth
 
   var body: some View {
     Button {
@@ -598,6 +599,8 @@ struct AboutSpecTile: View {
           .foregroundStyle(Color.Piratic.subtitle)
         Text(tile.value)
           .font(AboutMetrics.tileValueFont)
+          .minimumScaleFactor(0.85)
+          .lineLimit(4)
           .foregroundStyle(Color.Piratic.text)
         if let detail = tile.detail {
           Text(detail)
@@ -605,7 +608,7 @@ struct AboutSpecTile: View {
             .foregroundStyle(Color.Piratic.subtitle)
         }
       }
-      .frame(width: AboutMetrics.tileWidth, alignment: .leading)
+      .frame(width: min(tileWidth, BlockMetrics.textCardWidth), alignment: .leading)
       .padding(AboutMetrics.cardPadding)
     }
     .buttonStyle(DetailTileStyle.buttonStyle)

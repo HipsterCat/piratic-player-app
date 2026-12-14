@@ -105,7 +105,13 @@ public struct MediaActionLabel: View {
         }
         if let title = appearance.title {
           Text(title)
+#if os(iOS)
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+#else
             .fixedSize(horizontal: true, vertical: false)
+#endif
             .contentTransition(.opacity)
             .opacity(playLaunching ? 0.6 : 1)
             .animation(.easeOut(duration: 0.2), value: playLaunching)
@@ -281,6 +287,12 @@ private struct ActionWrapLayout: Layout {
   var spacing: CGFloat
   var centersRows = false
 
+  private func measured(_ subview: LayoutSubview, limit: CGFloat) -> CGSize {
+    let ideal = subview.sizeThatFits(.unspecified)
+    guard ideal.width > limit else { return ideal }
+    return subview.sizeThatFits(ProposedViewSize(width: limit, height: nil))
+  }
+
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let limit = proposal.width ?? .greatestFiniteMagnitude
     var x: CGFloat = 0
@@ -288,7 +300,7 @@ private struct ActionWrapLayout: Layout {
     var rowHeight: CGFloat = 0
     var used: CGFloat = 0
     for subview in subviews {
-      let size = subview.sizeThatFits(.unspecified)
+      let size = measured(subview, limit: limit)
       if x > 0, x + size.width > limit {
         used = max(used, x - spacing)
         x = 0
@@ -307,7 +319,7 @@ private struct ActionWrapLayout: Layout {
     var lines: [[(Subviews.Element, CGSize)]] = [[]]
     var x: CGFloat = 0
     for subview in subviews {
-      let size = subview.sizeThatFits(.unspecified)
+      let size = measured(subview, limit: bounds.width)
       if x > 0, x + size.width > bounds.width {
         lines.append([])
         x = 0

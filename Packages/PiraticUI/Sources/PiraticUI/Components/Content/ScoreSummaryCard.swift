@@ -193,7 +193,7 @@ public enum ScoreSummaryMetrics {
 
   public static var rowSpacing: CGFloat { (line * 0.6).rounded() }
   /// The arc's box: about four and a half lines, the size of the title and the subtitle twice.
-  public static var gauge: CGFloat { (line * 4.6).rounded() }
+  public static var gauge: CGFloat { min((line * 4.6).rounded(), cardWidth * 0.5) }
   /// Between the arc and the first row.
   public static var headerGap: CGFloat { (line * 1.1).rounded() }
   /// Above and below the rule between the sources and the tones.
@@ -450,8 +450,76 @@ public struct ScoreSummaryCardContent: View {
 
   private typealias M = ScoreSummaryMetrics
   private var bodyFont: Font { Font(M.bodyFont) }
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   public var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if typeSize > .large {
+        expandedSummary
+      } else {
+        compactSummary
+      }
+      Spacer(minLength: 0)
+    }
+    .font(bodyFont)
+    .onAppear {
+      guard !barsShown else { return }
+      if reduceMotion { barsShown = true } else {
+        withAnimation(.easeOut(duration: 0.7).delay(0.25)) { barsShown = true }
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(verbatim: summary.accessibilityLabel))
+  }
+
+  private var expandedSummary: some View {
+    VStack(alignment: .leading, spacing: M.rowSpacing / 2) {
+      ScoreGauge(score: summary.score, diameter: M.gauge, animatesIn: animatesIn)
+        .frame(maxWidth: .infinity)
+      Text(verbatim: summary.title).font(.headline)
+      if let subtitle = summary.subtitle {
+        Text(verbatim: subtitle).foregroundStyle(.secondary)
+      }
+      ForEach(summary.rows) { row in
+        VStack(alignment: .leading, spacing: 4) {
+          let value = Text(verbatim: [row.value, row.scale].compactMap { $0 }.joined(separator: " "))
+          ViewThatFits(in: .horizontal) {
+            HStack {
+              expandedSource(row)
+              Spacer(minLength: M.columnSpacing)
+              value
+            }
+            VStack(alignment: .leading, spacing: 4) {
+              expandedSource(row)
+              value
+            }
+          }
+          if let share = row.share { bar(share).frame(height: M.line * 0.2) }
+        }
+      }
+      if !summary.tones.isEmpty {
+        Divider()
+        ForEach(summary.tones) { tone in
+          VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: tone.title).foregroundStyle(.secondary)
+            Text(verbatim: "\(tone.count) · \(tone.percent)")
+            bar(tone.share).frame(height: M.line * 0.2)
+          }
+        }
+      }
+    }
+    .font(.caption)
+    .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private func expandedSource(_ row: ScoreSummary.Row) -> some View {
+    HStack {
+      marks(row.marks)
+      if let name = row.name { Text(verbatim: name).foregroundStyle(.secondary) }
+    }
+  }
+
+  private var compactSummary: some View {
     VStack(alignment: .leading, spacing: 0) {
       header
         .padding(.bottom, M.headerGap)
@@ -467,18 +535,8 @@ public struct ScoreSummaryCardContent: View {
           }
         }
       }
-      Spacer(minLength: 0)
     }
-    .font(bodyFont)
     .lineLimit(1)
-    .onAppear {
-      guard !barsShown else { return }
-      if reduceMotion { barsShown = true } else {
-        withAnimation(.easeOut(duration: 0.7).delay(0.25)) { barsShown = true }
-      }
-    }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: summary.accessibilityLabel))
   }
 
   // MARK: Header
@@ -623,12 +681,13 @@ public struct ScoreSummaryCardContent: View {
   /// source looks the same in both places.
   @ViewBuilder
   private func marks(_ marks: [MediaScoreLogo.Source]) -> some View {
-    let shown = marks.prefix(IconOverflow.shownCount(total: marks.count, limit: 4))
-    HStack(spacing: M.markHeight * 0.2) {
+    let height = typeSize > .large ? min(M.markHeight, 32) : M.markHeight
+    let shown = marks.prefix(IconOverflow.shownCount(total: marks.count, limit: typeSize.isAccessibilitySize ? 2 : 4))
+    HStack(spacing: height * 0.2) {
       ForEach(Array(shown.enumerated()), id: \.offset) { _, mark in
-        MediaScoreLogo(mark, height: M.markHeight, style: .line)
+        MediaScoreLogo(mark, height: height, style: .line)
 #if !os(tvOS)
-          .frame(height: M.markHeight)
+          .frame(height: height)
 #endif
       }
       if marks.count > shown.count {
@@ -695,11 +754,17 @@ public struct ScoreSummaryCardContent: View {
       .init(mood: .neutral, title: "Нейтральные", count: "156", percent: "25%", share: 0.4),
       .init(mood: .negative, title: "Отрицательные", count: "45", percent: "14%", share: 0.2)
     ])
-  return HStack(alignment: .top, spacing: 16) {
-    ForEach([viewers, critics], id: \.kind) { summary in
-      ScoreSummaryCard(summary: summary)
-        .frame(height: ScoreSummaryMetrics.cardHeight(for: critics))
+  return ScrollView {
+    VStack(alignment: .leading) {
+      SectionHeader(title: "Оценки и рецензии", count: "2 224", showsChevron: true, leadingInset: 20)
+      BlockRail(height: ScoreSummaryMetrics.cardHeight(for: critics), inset: 20) {
+        ForEach([viewers, critics], id: \.kind) { summary in
+          ScoreSummaryCard(summary: summary)
+        }
+      }
     }
   }
-  .padding()
+#if os(iOS)
+  .dynamicTypeSize(.accessibility5)
+#endif
 }

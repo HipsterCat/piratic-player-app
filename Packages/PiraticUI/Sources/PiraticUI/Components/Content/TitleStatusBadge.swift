@@ -23,7 +23,12 @@ public struct TitleStatusBadge: View {
     Text(verbatim: text)
       .fontWeight(.semibold)
       .foregroundStyle(Color.Piratic.text)
+#if os(iOS)
+      .lineLimit(2)
+      .multilineTextAlignment(.center)
+#else
       .lineLimit(1)
+#endif
       .padding(.horizontal, Self.horizontalPadding)
       .padding(.vertical, Self.verticalPadding)
       .background {
@@ -34,7 +39,11 @@ public struct TitleStatusBadge: View {
         Self.shape.strokeBorder(Color.Piratic.text.opacity(contrast == .increased ? 0.9 : 0.45),
                                 lineWidth: Self.strokeWidth)
       }
+#if os(iOS)
+      .fixedSize(horizontal: false, vertical: true)
+#else
       .fixedSize()
+#endif
   }
 
   /// Fully rounded (Sasha, 2026-11-08).
