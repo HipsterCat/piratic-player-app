@@ -527,7 +527,7 @@ extension RatingSources {
   /// What the number is out of, when it is not a percentage.
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
-    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .shikimori, .aniDB,
+    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .kinopoiskCritics, .shikimori, .aniDB,
          .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl: return "/ 10"
     case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
