@@ -449,7 +449,12 @@ struct SettingsRootView: View {
     case .languageList(let kind):
       PlaybackLanguageListEditor(kind: kind)
 #if os(iOS) || os(visionOS)
-        .navigationTitle(kind == .audio ? "Prefer audio in" : "Prefer subtitles in")
+        .navigationTitle(kind.titleKey)
+#endif
+    case .downloadLanguages:
+      DownloadLanguagesView()
+#if os(iOS) || os(visionOS)
+        .navigationTitle("DownloadsSettings_Languages")
 #endif
 #if DEBUG
     case .streamSurvey:
@@ -494,8 +499,8 @@ struct SettingsRootView: View {
     case .integration(let integration): return LocalizedStringKey(integration.name)
     case .detailsItem(let item): return LocalizedStringKey(item.titleKey)
     case .titleInfoStrip: return "Age rating badge"
-    case .languageList(let kind):
-      return kind == .audio ? "Prefer audio in" : "Prefer subtitles in"
+    case .languageList(let kind): return kind.titleKey
+    case .downloadLanguages: return "DownloadsSettings_Languages"
 #if DEBUG
     case .streamSurvey: return "Stream survey"
     case .uiLab(let chrome): return LocalizedStringKey(chrome.windowTitle)

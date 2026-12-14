@@ -22,6 +22,8 @@ import PiraticMedia
 import PiraticLogging
 import PiraticUI
 import OSLog
+import Network
+import CoreGraphics
 
 /// An explicit cancellation or a terminal error ends automation for this episode.
 /// Starting it by hand opts it back in. Only playable keys are persisted.
@@ -140,6 +142,7 @@ enum AutoContinueDownloads {
       MainActor.assumeIsolated {
         run()
         DownloadsCleanup.scheduleWatchedCancel()
+        DownloadsCleanup.sweep()
       }
     }
     // The player writes progress every few seconds and marks the end; a mark from the
@@ -249,25 +252,45 @@ extension AutoContinueDownloads {
 enum DownloadsCleanup {
   static let enabledKey = "downloads.deleteWatched"
 
+  /// Remove Watched is on (at once, after a day or a week: `WatchedRemoval`). Turning it
+  /// on from the Downloads page's tip means at once, as the tip promises the space now.
   static var isOn: Bool {
-    get { UserDefaults.standard.bool(forKey: enabledKey) }
+    get { WatchedRemoval.current != .never }
     set {
+      if newValue, isOn { return }
+      UserDefaults.standard.set((newValue ? WatchedRemoval.immediately : .never).rawValue, forKey: WatchedRemoval.key)
       UserDefaults.standard.set(newValue, forKey: enabledKey)
       if newValue { sweep() }
     }
   }
 
-  /// Finished downloads that may go now: every watched one with Remove Watched on, the
-  /// watched ones Automatic Downloads fetched otherwise. Never the title playing.
+  /// When each download was first seen watched (`DownloadsLibrary.key` → time), so
+  /// «через 24 часа» counts from the end of watching, not from the download.
+  private static let watchedSinceKey = "downloads.watchedSince"
+
+  private static func watchedSince(_ keys: Set<String>, now: Date) -> [String: Date] {
+    let stored = UserDefaults.standard.dictionary(forKey: watchedSinceKey) as? [String: Double] ?? [:]
+    var next: [String: Double] = [:]
+    for key in keys { next[key] = stored[key] ?? now.timeIntervalSince1970 }
+    if next != stored { UserDefaults.standard.set(next, forKey: watchedSinceKey) }
+    return next.mapValues { Date(timeIntervalSince1970: $0) }
+  }
+
+  /// Finished downloads that may go now: watched ones once Remove Watched's delay has
+  /// passed; the watched ones Automatic Downloads fetched, at once when Remove Watched
+  /// is off (the TV app deletes them once you finish). Never the title playing.
   static func removable(center: DownloadsCenter = AppContext.shared.downloadsCenter,
-                        watched: Set<String>? = nil) -> [DownloadedTitle] {
+                        watched: Set<String>? = nil, now: Date = Date()) -> [DownloadedTitle] {
     let watched = watched ?? DownloadWatched.keys(of: center.downloaded.map(\.meta))
+    let since = watchedSince(watched.intersection(center.downloaded.map { DownloadsLibrary.key($0.meta) }), now: now)
     let automatic = AutoContinueDownloads.downloadedKeys
+    let delay = WatchedRemoval.current.delay
     let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
     return center.downloaded.filter { title in
       let key = DownloadsLibrary.key(title.meta)
       guard watched.contains(key), title.meta.id != playing else { return false }
-      return isOn || automatic.contains(key)
+      guard let delay else { return automatic.contains(key) }
+      return now.timeIntervalSince(since[key] ?? now) >= delay
     }
   }
 
@@ -305,10 +328,27 @@ enum DownloadsCleanup {
     for activity in stale { center.cancel(activity, byUser: false) }
   }
 
-  /// Deletes what `removable` lists.
+  /// New-episode downloads past «Загружать новые серии и хранить», a little later
+  /// (the finished one must be in the list first).
+  static func trimNewEpisodes(after seconds: Double = 0) {
+    guard NewEpisodesKeep.current != .all else { return }
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(seconds))
+      let center = AppContext.shared.downloadsCenter
+      let titles = NewEpisodesKeep.surplus(center: center)
+      guard !titles.isEmpty else { return }
+      Logger.app.info("[DL CLEANUP] keeping new episodes: removing \(titles.count)")
+      center.delete(titles, byUser: false)
+    }
+  }
+
+  /// Deletes what `removable` lists, and new episodes past «Загружать новые серии и
+  /// хранить» (`NewEpisodesKeep`).
   static func sweep() {
     let center = AppContext.shared.downloadsCenter
-    let titles = removable(center: center)
+    let removable = removable(center: center)
+    let ids = Set(removable.map(\.id))
+    let titles = removable + NewEpisodesKeep.surplus(center: center).filter { !ids.contains($0.id) }
     guard !titles.isEmpty else { return }
     Logger.app.info("[DL CLEANUP] removing \(titles.count) watched downloads")
     center.delete(titles, byUser: false)
@@ -321,4 +361,541 @@ enum DownloadsCleanup {
 extension Notification.Name {
   /// Continue Watching came from the network (`ContentStore`): Automatic Downloads looks.
   static let continueWatchingFetched = Notification.Name("Piratic.continueWatchingFetched")
+}
+
+// MARK: - Settings › Downloads (Sasha 2026-12-14: «мы делаем хорошо и функционала у нас
+// больше чем у эппла») — the Apple TV app's Download Options and Podcasts' download
+// settings, each a real rule the downloads follow.
+
+/// **What quality a download asks for.** The Apple TV app's «High Quality / Fast
+/// Downloads», plus the rungs in between and «as when watching» (Playback › Quality,
+/// which downloads followed before this setting). One for Wi‑Fi, one for cellular.
+enum DownloadQuality: String, CaseIterable, Identifiable, Sendable {
+  /// The sharpest rung: slower, takes the most space.
+  case best
+  case fhd1080
+  /// 720p: Apple's «Fast Downloads».
+  case fast
+  case sd480
+  /// Whatever Playback › Quality caps streaming at.
+  case playback
+
+  var id: String { rawValue }
+
+  static let wifiKey = "downloads.quality"
+  static let cellularKey = "downloads.quality.cellular"
+
+  /// The height the download stays within; nil for no cap.
+  var maxHeight: Int? {
+    switch self {
+    case .best: nil
+    case .fhd1080: 1080
+    case .fast: 720
+    case .sd480: 480
+    case .playback: StreamQuality.current.maxHeight
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .best: "DownloadQuality_Best".localized
+    case .fhd1080: "1080p"
+    case .fast: "DownloadQuality_Fast".localized
+    case .sd480: "480p"
+    case .playback: "DownloadQuality_Playback".localized
+    }
+  }
+
+  /// The second line under the title, as Apple's picker has it.
+  var detail: String {
+    switch self {
+    case .best: "DownloadQuality_BestDetail".localized
+    case .fhd1080: "DownloadQuality_1080Detail".localized
+    case .fast: "DownloadQuality_FastDetail".localized
+    case .sd480: "DownloadQuality_480Detail".localized
+    case .playback: String(format: "DownloadQuality_PlaybackDetail".localized, StreamQuality.current.title)
+    }
+  }
+
+  static func stored(cellular: Bool) -> DownloadQuality {
+    let raw = UserDefaults.standard.string(forKey: cellular ? cellularKey : wifiKey)
+    return raw.flatMap(DownloadQuality.init(rawValue:)) ?? (cellular ? .fast : .best)
+  }
+
+  /// The setting for the network the device is on now.
+  static func current() async -> DownloadQuality {
+#if os(iOS) || os(visionOS)
+    stored(cellular: await DownloadNetwork.isCellular())
+#else
+    stored(cellular: false)
+#endif
+  }
+
+  /// The nominal frame a cap of `height` allows: kino.pub's anamorphic 1920×800 is a
+  /// 1080p file, so the width is the real gate (as `StreamQuality.maxResolution`).
+  static func frame(height: Int) -> (width: Int, height: Int) {
+    (height * 16 / 9, height)
+  }
+
+  /// The file to download within `maxHeight`: the sharpest one that fits, else the
+  /// smallest there is. Nil `maxHeight`: the sharpest.
+  static func pick(from files: [FileInfo], maxHeight: Int?) -> FileInfo? {
+    guard let maxHeight else { return files.max { $0.downloadRank < $1.downloadRank } }
+    let frame = frame(height: maxHeight)
+    let fitting = files.filter { file in
+      let height = file.downloadRank
+      let width = file.w > 0 ? file.w : height * 16 / 9
+      return height <= frame.height && width <= frame.width
+    }
+    return fitting.max { $0.downloadRank < $1.downloadRank }
+      ?? files.min { $0.downloadRank < $1.downloadRank }
+  }
+
+  /// The frame an HLS download of `meta` stays within: the size of the file it was asked
+  /// at (`meta.quality` is that file's label). Nil when that is the sharpest file, or
+  /// when it cannot be told: the master's top rung then.
+  static func hlsFrame(for meta: DownloadMeta) -> CGSize? {
+    let files = meta.files.filter { $0.downloadRank > 0 }
+    guard let top = files.max(by: { $0.downloadRank < $1.downloadRank }),
+          let asked = files.first(where: { $0.honestQualityLabel == meta.quality }),
+          asked.downloadRank < top.downloadRank else { return nil }
+    let width = asked.w > 0 ? asked.w : asked.downloadRank * 16 / 9
+    return CGSize(width: max(width, frame(height: asked.downloadRank).width), height: asked.downloadRank)
+  }
+}
+
+/// The network a download would go over now.
+enum DownloadNetwork {
+  static func path() async -> NWPath {
+    await withCheckedContinuation { (done: CheckedContinuation<NWPath, Never>) in
+      let monitor = NWPathMonitor()
+      monitor.pathUpdateHandler = { path in
+        monitor.cancel()
+        done.resume(returning: path)
+      }
+      monitor.start(queue: DispatchQueue(label: "piratic.downloads.path"))
+    }
+  }
+
+  /// On cellular (or a personal hotspot): what Apple's cellular settings are about.
+  static func isCellular() async -> Bool {
+    let path = await path()
+    return path.status == .satisfied && path.isExpensive
+  }
+}
+
+/// **Podcasts' «Cellular Downloads»**, plus the TV app's switch: Always Allow, Ask if
+/// over 200 MB, Always Ask, or Wi‑Fi only (the download waits for Wi‑Fi). iPhone and iPad.
+enum CellularDownloadPolicy: String, CaseIterable, Identifiable, Sendable {
+  case always
+  case askOverLimit
+  case alwaysAsk
+  case wifiOnly
+
+  var id: String { rawValue }
+
+  static let key = "downloads.cellular"
+  private static let confirmedKey = "downloads.cellular.confirmed"
+  /// Podcasts' figure.
+  static let askLimit: Int64 = 200_000_000
+
+  var title: String {
+    switch self {
+    case .always: "CellularDownloads_Always".localized
+    case .askOverLimit: String(format: "CellularDownloads_AskOver".localized,
+                               ByteCountFormatter.string(fromByteCount: Self.askLimit, countStyle: .file))
+    case .alwaysAsk: "CellularDownloads_AlwaysAsk".localized
+    case .wifiOnly: "CellularDownloads_WifiOnly".localized
+    }
+  }
+
+  static var current: CellularDownloadPolicy {
+    UserDefaults.standard.string(forKey: key).flatMap(CellularDownloadPolicy.init(rawValue:)) ?? .always
+  }
+
+  enum Decision: Equatable {
+    /// Start; `cellular` false makes the transfer wait for Wi‑Fi.
+    case start(cellular: Bool)
+    /// Ask first: on cellular, the policy wants a yes for this many bytes.
+    case ask
+  }
+
+  /// What a download the viewer asked for of `bytes` does now.
+  @MainActor
+  static func decision(bytes: Int64) async -> Decision {
+#if os(iOS) || os(visionOS)
+    let policy = current
+    switch policy {
+    case .always: return .start(cellular: true)
+    case .wifiOnly: return .start(cellular: false)
+    case .askOverLimit, .alwaysAsk:
+      guard await DownloadNetwork.isCellular() else { return .start(cellular: false) }
+      if policy == .askOverLimit, bytes <= askLimit { return .start(cellular: true) }
+      return .ask
+    }
+#else
+    return .start(cellular: true)
+#endif
+  }
+
+  /// Downloads (`HLSDownloadKey`) the viewer said yes to over cellular.
+  @MainActor
+  static func confirm(_ keys: [String]) {
+    var stored = Set(UserDefaults.standard.stringArray(forKey: confirmedKey) ?? [])
+    stored.formUnion(keys)
+    // Only what is still on its way matters; a few hundred at most.
+    UserDefaults.standard.set(Array(stored.suffix(400)), forKey: confirmedKey)
+  }
+
+  /// Whether this download may use cellular: always under Always Allow; under the asking
+  /// ones only once said yes to; never under Wi‑Fi only. Automatic downloads follow
+  /// «Только по Wi‑Fi» instead (`AutoDownloads.wifiOnly`).
+  @MainActor
+  static func allowsCellular(_ meta: DownloadMeta, origin: DownloadOrigin) -> Bool {
+#if os(iOS) || os(visionOS)
+    if origin != .manual { return !AutoDownloads.wifiOnly }
+    switch current {
+    case .always: return true
+    case .wifiOnly: return false
+    case .askOverLimit, .alwaysAsk:
+      let confirmed = Set(UserDefaults.standard.stringArray(forKey: confirmedKey) ?? [])
+      return confirmed.contains(HLSDownloadKey.make(for: meta))
+    }
+#else
+    return true
+#endif
+  }
+}
+
+/// **Podcasts' «Remove Played Downloads»**, with a choice of when.
+enum WatchedRemoval: Int, CaseIterable, Identifiable, Sendable {
+  case never = -1
+  case immediately = 0
+  case afterDay = 24
+  case afterWeek = 168
+
+  var id: Int { rawValue }
+
+  static let key = "downloads.deleteWatchedAfter"
+
+  var title: String {
+    switch self {
+    case .never: "WatchedRemoval_Never".localized
+    case .immediately: "WatchedRemoval_Now".localized
+    case .afterDay: "WatchedRemoval_Day".localized
+    case .afterWeek: "WatchedRemoval_Week".localized
+    }
+  }
+
+  var delay: TimeInterval? { self == .never ? nil : TimeInterval(rawValue) * 3_600 }
+
+  /// The old on/off switch (`downloads.deleteWatched`) reads as «at once».
+  static var current: WatchedRemoval {
+    let defaults = UserDefaults.standard
+    if let raw = defaults.object(forKey: key) as? Int, let value = WatchedRemoval(rawValue: raw) { return value }
+    return defaults.bool(forKey: DownloadsCleanup.enabledKey) ? .immediately : .never
+  }
+}
+
+/// **Podcasts' «Download and Keep»** for series with «Скачивать новые серии»: how many
+/// of the episodes that came by themselves stay. Older ones go; what was downloaded by
+/// hand never does.
+enum NewEpisodesKeep: String, CaseIterable, Identifiable, Sendable {
+  case all
+  case latest1, latest2, latest3, latest5, latest10
+  case day, week, twoWeeks, month
+
+  var id: String { rawValue }
+
+  static let key = "downloads.newEpisodes.keep"
+  /// `DownloadsLibrary.key`s of what arrived as a new episode.
+  static let keysKey = "downloads.newEpisodes.keys"
+
+  static var current: NewEpisodesKeep {
+    UserDefaults.standard.string(forKey: key).flatMap(NewEpisodesKeep.init(rawValue:)) ?? .all
+  }
+
+  var count: Int? {
+    switch self {
+    case .latest1: 1
+    case .latest2: 2
+    case .latest3: 3
+    case .latest5: 5
+    case .latest10: 10
+    default: nil
+    }
+  }
+
+  var age: TimeInterval? {
+    switch self {
+    case .day: 86_400
+    case .week: 7 * 86_400
+    case .twoWeeks: 14 * 86_400
+    case .month: 30 * 86_400
+    default: nil
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .all: "NewEpisodesKeep_All".localized
+    case .latest1: "NewEpisodesKeep_Latest1".localized
+    case .latest2: "NewEpisodesKeep_Latest2".localized
+    case .latest3: "NewEpisodesKeep_Latest3".localized
+    case .latest5: "NewEpisodesKeep_Latest5".localized
+    case .latest10: "NewEpisodesKeep_Latest10".localized
+    case .day: "NewEpisodesKeep_Day".localized
+    case .week: String(format: "NewEpisodesKeep_Days".localized, 7)
+    case .twoWeeks: String(format: "NewEpisodesKeep_Days".localized, 14)
+    case .month: String(format: "NewEpisodesKeep_Days".localized, 30)
+    }
+  }
+
+  @MainActor
+  static var downloadedKeys: Set<String> {
+    get { Set(UserDefaults.standard.stringArray(forKey: keysKey) ?? []) }
+    set { UserDefaults.standard.set(Array(newValue), forKey: keysKey) }
+  }
+
+  /// Finished new-episode downloads the rule no longer keeps: per series, beyond the
+  /// latest N episodes, or downloaded longer ago than the window. Never the title playing.
+  @MainActor
+  static func surplus(center: DownloadsCenter = AppContext.shared.downloadsCenter,
+                      now: Date = Date()) -> [DownloadedTitle] {
+    let rule = current
+    guard rule != .all else { return [] }
+    let automatic = downloadedKeys
+    let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let mine = center.downloaded.filter {
+      automatic.contains(DownloadsLibrary.key($0.meta)) && $0.meta.id != playing
+    }
+    return surplus(of: mine, rule: rule, now: now)
+  }
+
+  /// `surplus` without the app around it.
+  static func surplus(of titles: [DownloadedTitle], rule: NewEpisodesKeep, now: Date) -> [DownloadedTitle] {
+    if let age = rule.age {
+      return titles.filter { now.timeIntervalSince($0.date) > age }
+    }
+    guard let count = rule.count else { return [] }
+    return Dictionary(grouping: titles, by: \.meta.id).values.flatMap { series in
+      series.sorted {
+        ($0.meta.metadata.season ?? 0, $0.meta.metadata.video ?? 0)
+          > ($1.meta.metadata.season ?? 0, $1.meta.metadata.video ?? 0)
+      }.dropFirst(count)
+    }
+  }
+}
+
+/// **Podcasts' «Download When Saving»**: a title put into a bookmark folder by hand
+/// downloads — a film whole, a series its next episode.
+@MainActor
+enum DownloadWhenSaving {
+  static let key = "downloads.whenSaving"
+
+  static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+
+  /// Called once kino.pub holds the title in the folder.
+  static func saved(itemID: Int) {
+#if !os(tvOS)
+    guard isOn, FeatureFlags.downloadsEnabled else { return }
+    Task { @MainActor in
+      let service = AppContext.shared.contentService
+      guard var item = try? await service.fetchDetails(for: "\(itemID)", excludeLinks: true).item else { return }
+      item.stampSeasons()
+      if let (season, episode) = item.primaryEpisode {
+        var picked = Season(id: season.id, title: season.title, number: season.number,
+                            watching: season.watching, episodes: [episode])
+        picked.mediaId = season.mediaId
+        let outcome = await AppContext.shared.seasonDownloadManager.downloadSeasons(
+          mediaId: item.id, seriesTitle: item.localizedTitle, seasons: [picked],
+          quality: nil, using: service, title: item)
+        if case .notEnoughSpace(let shortage) = outcome {
+          NewEpisodesNotifier.postShortage(shortage, title: item.localizedTitle)
+        }
+      } else {
+        // A film's links come with its own payload, not `nolinks`.
+        guard let full = try? await service.fetchDetails(for: "\(itemID)", excludeLinks: false).item,
+              let video = full.primaryVideo else { return }
+        let outcome = await DownloadStarter.start(
+          item: DownloadableMediaItem(name: full.localizedTitle, files: video.files, mediaItem: full,
+                                      watchingMetadata: WatchingMetadata(id: full.id, video: video.number, season: nil)),
+          quality: nil, confirm: nil)
+        if case .notEnoughSpace(let shortage) = outcome {
+          NewEpisodesNotifier.postShortage(shortage, title: full.localizedTitle)
+        }
+      }
+    }
+#endif
+  }
+}
+
+/// **The limit Settings › Downloads sets on what downloads may take**, as Music's
+/// «Optimize Storage» keeps a floor: past it, the oldest watched downloads go to make
+/// room for a new one, and only then is a download refused.
+enum DownloadStorageLimit {
+  static let key = "downloads.limitGB"
+  static let choices = [0, 8, 16, 32, 64, 128, 256]
+
+  /// Bytes, or nil for no limit.
+  static var bytes: Int64? {
+    let gigabytes = UserDefaults.standard.integer(forKey: key)
+    return gigabytes > 0 ? Int64(gigabytes) * 1_000_000_000 : nil
+  }
+
+  /// Makes room for `needed` bytes when a limit is set: deletes watched downloads,
+  /// oldest first (never the title playing), until it fits. Returns what is free for new
+  /// downloads after.
+  @MainActor
+  static func makeRoom(for needed: Int64, center: DownloadsCenter = AppContext.shared.downloadsCenter) async -> Int64 {
+    var free = center.freeBytesForNewDownloads
+    guard bytes != nil, needed > free else { return free }
+    let watched = DownloadWatched.keys(of: center.downloaded.map(\.meta))
+    let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let candidates = center.downloaded
+      .filter { watched.contains(DownloadsLibrary.key($0.meta)) && $0.meta.id != playing }
+      .sorted { $0.date < $1.date }
+    guard !candidates.isEmpty else { return free }
+    let sizes = await DownloadedTitle.diskSizes(of: candidates.map(\.localURL))
+    var victims: [DownloadedTitle] = []
+    for (title, size) in zip(candidates, sizes) where needed > free {
+      victims.append(title)
+      free += size
+    }
+    Logger.app.info("[DOWNLOADS] limit: removing \(victims.count) watched downloads for \(needed) bytes")
+    center.delete(victims, byUser: false)
+    return center.freeBytesForNewDownloads
+  }
+}
+
+/// Starts one film or episode download the way the title page's button does: the
+/// quality setting (or `quality`), skip timings while online, the space check (making
+/// room under a limit) and the cellular rule. `confirm` asks about cellular; nil
+/// starts without asking (nobody pressed anything, e.g. Download When Saving).
+@MainActor
+enum DownloadStarter {
+  enum Outcome {
+    case started
+    /// Already downloaded or on its way, or nothing to download.
+    case skipped
+    case declined
+    case notEnoughSpace(DownloadSpaceShortage)
+  }
+
+  static func start(item: DownloadableMediaItem, quality: String?,
+                    confirm: (@MainActor (Int64) async -> Bool)?) async -> Outcome {
+#if os(tvOS)
+    return .skipped
+#else
+    guard FeatureFlags.downloadsEnabled else { return .skipped }
+    let cap = await DownloadQuality.current().maxHeight
+    let file = quality.flatMap { label in item.files.first { $0.honestQualityLabel == label } }
+      ?? DownloadQuality.pick(from: item.files, maxHeight: cap)
+    guard let file else { return .skipped }
+    // «Загрузка завершена» is a notification — ask as the download starts.
+    NotificationPermission.shared.requestInContext()
+    let center = AppContext.shared.downloadsCenter
+    var meta = DownloadMeta.make(from: item, quality: file.honestQualityLabel.isEmpty ? file.quality : file.honestQualityLabel)
+    guard !center.isDownloadedOrActive(meta) else { return .skipped }
+    let duration = MediaItemModel.durationSeconds(of: item)
+    // The size check runs beside the skip-timings fetch (`DownloadableMediaItem` is not
+    // Sendable, so the fetch stays on the main actor and the estimate goes off it).
+    async let estimate = DownloadSpace.estimatedBytes(of: file, durationSeconds: duration)
+    let (segments, resolved) = await MediaItemModel.fetchSkipSegmentsForDownload(
+      item: item, service: AppContext.shared.metadataService)
+    let bytes = await estimate
+    meta.skipSegments = segments
+    meta.skipSegmentsResolved = resolved
+    guard !center.isDownloadedOrActive(meta) else { return .skipped }
+    let free = await DownloadStorageLimit.makeRoom(for: bytes, center: center)
+    guard bytes <= free else {
+      return .notEnoughSpace(DownloadSpaceShortage(
+        neededBytes: bytes, freeBytes: free, total: 1, fitting: 0, startFitting: {}))
+    }
+    switch await CellularDownloadPolicy.decision(bytes: bytes) {
+    case .start: break
+    case .ask:
+      guard let confirm else { break }
+      guard await confirm(bytes) else { return .declined }
+      CellularDownloadPolicy.confirm([HLSDownloadKey.make(for: meta)])
+    }
+    await center.start(meta: meta, file: file, estimatedBytes: bytes).value
+    return .started
+#endif
+  }
+}
+
+/// **The Apple TV app's download «Languages»**: the dubs a download takes along (each
+/// one adds to its size) and its subtitles — every language by default, as downloads
+/// always had (KP-91), or only the chosen ones and the dubs' own.
+enum DownloadLanguages {
+  static let audioKey = "downloads.audioLanguages"
+  static let subtitlesKey = "downloads.subtitleLanguages"
+  static let allSubtitlesKey = "downloads.allSubtitles"
+
+  static var allSubtitles: Bool {
+    UserDefaults.standard.object(forKey: allSubtitlesKey) as? Bool ?? true
+  }
+
+  static var audio: [String] { PlaybackLanguageList.languages(.downloadAudio) }
+
+  /// Nil: every subtitle language there is.
+  static var subtitles: [String]? {
+    guard !allSubtitles else { return nil }
+    var seen = Set<String>()
+    return (PlaybackLanguageList.languages(.downloadSubtitles) + audio).filter { seen.insert($0).inserted }
+  }
+}
+
+/// **«Спрашивать качество»** (Settings › Downloads): Download first asks which quality,
+/// with each one's size, instead of taking the setting's.
+enum DownloadAsk {
+  static let qualityKey = "downloads.askQuality"
+  static var quality: Bool { UserDefaults.standard.bool(forKey: qualityKey) }
+}
+
+/// One answer to «Качество загрузки»: a rung and, for one film or episode, its size.
+struct DownloadQualityOption: Hashable, Identifiable, Sendable {
+  let label: String
+  let bytes: Int64?
+
+  var id: String { label }
+
+  var title: String {
+    guard let bytes, bytes > 0 else { return label }
+    return "\(label) · \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"
+  }
+
+  /// Every rung of `files`, sharpest first, with its size.
+  static func options(for files: [FileInfo], durationSeconds: Int) async -> [DownloadQualityOption] {
+    var seen = Set<String>()
+    let rungs = files.sorted { $0.downloadRank > $1.downloadRank }
+      .filter { !$0.honestQualityLabel.isEmpty && seen.insert($0.honestQualityLabel).inserted }
+    let sizes = await DownloadSpace.estimatedBytes(of: rungs.map { ($0, durationSeconds) })
+    return zip(rungs, sizes).map { DownloadQualityOption(label: $0.honestQualityLabel, bytes: $1) }
+  }
+}
+
+/// A question the title page puts before a download (`MediaItemModel.ask`).
+struct DownloadPrompt: Identifiable {
+  enum Kind {
+    case quality([DownloadQualityOption])
+    /// On cellular under an asking rule; about this many bytes.
+    case cellular(bytes: Int64)
+  }
+
+  let id = UUID()
+  let kind: Kind
+  /// The label picked, «yes», or nil for Cancel.
+  let answer: @MainActor (String?) -> Void
+
+  /// The answer is taken once: a button and the dialog's dismissal both report.
+  @MainActor
+  final class Once {
+    private var taken = false
+    func take() -> Bool {
+      defer { taken = true }
+      return !taken
+    }
+  }
 }

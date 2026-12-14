@@ -200,6 +200,8 @@ class MediaItemModel: ObservableObject {
   @Published var showsVoteConfirm = false
   /// A download asked for that the device has no room for; the page shows it as an alert.
   @Published var downloadShortage: DownloadSpaceShortage?
+  /// A question before a download starts: which quality, or whether cellular may carry it.
+  @Published var downloadPrompt: DownloadPrompt?
   /// The hero's download was pressed and is being got ready (links, skip timings, size):
   /// the circle spins from the press, not from when the network answers.
   @Published private(set) var isPreparingDownload = false
@@ -3392,8 +3394,10 @@ class MediaItemModel: ObservableObject {
         let folderId = try await actionsService.createBookmarkFolder(title: title)
         try await itemsService.toggleBookmark(itemId: mediaItemId, folderId: folderId)
         NotificationPermission.shared.requestInContext()
+        let wasSaved = !folderIDsContainingItem.isEmpty
         folderIDsContainingItem = BookmarkMembershipStore.shared.toggle(
           itemID: mediaItemId, folderID: folderId, serverHint: folderIDsContainingItem)
+        if !wasSaved { DownloadWhenSaving.saved(itemID: mediaItemId) }
         // The folder list itself changed — the one case where this page fetches it.
         // `folders` follows the store, so the new folder lands in the menu here.
         await BookmarkFoldersStore.shared.reload(using: itemsService)
@@ -3500,42 +3504,48 @@ class MediaItemModel: ObservableObject {
     }
   }
   
-  /// Hands one playable to `DownloadsCenter` (HLS where the platform has it, else mp4).
-  /// Quality is labelled from pixel height (and Stream Quality cap for HLS), not a
-  /// possibly-inflated `FileInfo.quality` string. Skip timings are fetched while online.
-  /// Skip timings and the size check run side by side (they were one after the other,
-  /// each a network round trip, and the press seemed to do nothing for seconds — Sasha,
-  /// 2026-12-02). Returns whether the download was handed to the center.
-  private func prepareAndStartDownload(item: DownloadableMediaItem, file: FileInfo) async -> Bool {
+  /// Hands one playable to `DownloadsCenter` (HLS where the platform has it, else mp4)
+  /// through `DownloadStarter`: the quality from Settings › Downloads (or the one picked
+  /// when it asks), skip timings while online, the space check and the cellular rule.
+  /// Returns whether the download was handed to the center.
+  private func prepareAndStartDownload(item: DownloadableMediaItem) async -> Bool {
     guard FeatureFlags.downloadsEnabled else { return false }
-    // «Загрузка завершена» is a notification — ask as the download starts.
-    NotificationPermission.shared.requestInContext()
-    let quality = file.honestQualityLabel(cappedTo: StreamQuality.current.maxHeight)
-    let center = AppContext.shared.downloadsCenter
-    let service = AppContext.shared.metadataService
-    var meta = DownloadMeta.make(from: item, quality: quality.isEmpty ? file.quality : quality)
-    guard !center.isDownloadedOrActive(meta) else { return false }
-    let duration = Self.durationSeconds(of: item)
-    // The size check runs beside the skip-timings fetch (`DownloadableMediaItem` is not
-    // Sendable, so the fetch stays on the main actor and the estimate goes off it).
-    async let estimate = DownloadSpace.estimatedBytes(of: file, durationSeconds: duration)
-    let (segments, resolved) = await Self.fetchSkipSegmentsForDownload(item: item, service: service)
-    let bytes = await estimate
-    meta.skipSegments = segments
-    meta.skipSegmentsResolved = resolved
-    guard !center.isDownloadedOrActive(meta) else { return false }
-    let free = center.freeBytesForNewDownloads
-    guard bytes <= free else {
-      self.downloadShortage = DownloadSpaceShortage(
-        neededBytes: bytes, freeBytes: free, total: 1, fitting: 0, startFitting: {})
+    var quality: String?
+    if DownloadAsk.quality {
+      let duration = Self.durationSeconds(of: item)
+      let options = await DownloadQualityOption.options(for: item.files, durationSeconds: duration)
+      if options.count > 1 {
+        guard let picked = await ask(.quality(options)) else { return false }
+        quality = picked
+      }
+    }
+    switch await DownloadStarter.start(item: item, quality: quality, confirm: { [weak self] bytes in
+      await self?.ask(.cellular(bytes: bytes)) != nil
+    }) {
+    case .started: return true
+    case .skipped, .declined: return false
+    case .notEnoughSpace(let shortage):
+      downloadShortage = shortage
       return false
     }
-    await center.start(meta: meta, file: file, estimatedBytes: bytes).value
-    return true
+  }
+
+  /// Puts a question about a download in front of the viewer (`DownloadPrompts`) and
+  /// waits for the answer: the picked quality's label, «yes» for cellular, nil for Cancel.
+  func ask(_ kind: DownloadPrompt.Kind) async -> String? {
+    downloadPrompt?.answer(nil)
+    let once = DownloadPrompt.Once()
+    return await withCheckedContinuation { (done: CheckedContinuation<String?, Never>) in
+      downloadPrompt = DownloadPrompt(kind: kind) { [weak self] answer in
+        guard once.take() else { return }
+        self?.downloadPrompt = nil
+        done.resume(returning: answer)
+      }
+    }
   }
 
   /// Runtime of what `item` downloads: the episode's, else the film's.
-  private static func durationSeconds(of item: DownloadableMediaItem) -> Int {
+  static func durationSeconds(of item: DownloadableMediaItem) -> Int {
     let title = item.mediaItem
     if let season = item.watchingMetadata.season, let video = item.watchingMetadata.video,
        let episode = title.seasons?.first(where: { $0.number == season })?
@@ -3550,7 +3560,7 @@ class MediaItemModel: ObservableObject {
   }
 
   /// SkipDB / TheIntroDB while the download is enqueued — stored on the meta for offline play.
-  private static func fetchSkipSegmentsForDownload(
+  static func fetchSkipSegmentsForDownload(
     item: DownloadableMediaItem,
     service: MetadataService
   ) async -> (SkipSegments?, Bool) {
@@ -3604,13 +3614,23 @@ class MediaItemModel: ObservableObject {
         self.preparingSeasonDownloads.subtract(numbers)
         self.preparingEpisodeDownloads.subtract(keys)
       }
+      var quality = quality
+      if quality == nil, DownloadAsk.quality {
+        let labels = SeasonDownloadManager.availableQualities(in: seasons.flatMap(\.episodes))
+        if labels.count > 1 {
+          guard let picked = await self.ask(.quality(labels.map { DownloadQualityOption(label: $0, bytes: nil) }))
+          else { return }
+          quality = picked
+        }
+      }
       let outcome = await AppContext.shared.seasonDownloadManager.downloadSeasons(
         mediaId: mediaId,
         seriesTitle: seriesTitle,
         seasons: seasons,
         quality: quality,
         using: service,
-        title: title
+        title: title,
+        confirmCellular: { [weak self] bytes in await self?.ask(.cellular(bytes: bytes)) != nil }
       )
       if case .notEnoughSpace(let shortage) = outcome {
         self.downloadShortage = shortage
@@ -3712,22 +3732,19 @@ class MediaItemModel: ObservableObject {
     Task { @MainActor in
       defer { self.isPreparingDownload = false }
       let item: DownloadableMediaItem
-      let file: FileInfo
       if let (season, episode) = primaryEpisode {
         guard let prepared = await self.downloadableEpisode(episode, in: season, using: service) else { return }
         item = prepared.0
-        file = prepared.1
       } else {
-        guard let video = primaryVideo, let best = Self.preferredDownloadFile(in: video.files) else { return }
+        guard let video = primaryVideo, Self.preferredDownloadFile(in: video.files) != nil else { return }
         item = DownloadableMediaItem(
           name: self.mediaItem.localizedTitle,
           files: video.files,
           mediaItem: self.mediaItem,
           watchingMetadata: WatchingMetadata(id: self.mediaItemId, video: video.number, season: nil)
         )
-        file = best
       }
-      if await self.prepareAndStartDownload(item: item, file: file) {
+      if await self.prepareAndStartDownload(item: item) {
         self.presentHud(systemImage: "arrow.down.circle", title: "Downloading")
       }
     }
@@ -3764,7 +3781,7 @@ class MediaItemModel: ObservableObject {
     Task { @MainActor in
       defer { self.preparingEpisodeDownloads.remove(key) }
       guard let prepared = await self.downloadableEpisode(episode, in: season, using: service) else { return }
-      _ = await self.prepareAndStartDownload(item: prepared.0, file: prepared.1)
+      _ = await self.prepareAndStartDownload(item: prepared.0)
     }
 #endif
   }
