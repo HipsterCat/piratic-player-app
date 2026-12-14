@@ -1076,7 +1076,12 @@ final class PlayerPresentationController: UIViewController {
     // Out of the pressed card's still and back into it (`PlayerZoomSource`); back from
     // Picture in Picture the picture comes from the floating window instead.
     if zoomsFromCard, PlayerZoomSource.view(in: view.window) != nil {
-      playerController.preferredTransition = .zoom { [weak window = view.window] _ in
+      // No dimming of the zoom's own: it held the page almost black under the finger to
+      // the very end of a swipe down. The page and its tab bar show as the player shrinks,
+      // as they do under AVKit's own swipe (Sasha, 2026-12-14).
+      let options = UIViewController.Transition.ZoomOptions()
+      options.dimmingColor = .clear
+      playerController.preferredTransition = .zoom(options: options) { [weak window = view.window] _ in
         MainActor.assumeIsolated { PlayerZoomSource.view(in: window) }
       }
     } else {
