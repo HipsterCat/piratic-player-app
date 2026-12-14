@@ -6,6 +6,18 @@ import XCTest
 /// A network that cuts the TLS handshake to the main worker name (Dubai Mall Wi‑Fi,
 /// 2026-12-14): admin calls go to the next name and stay there.
 final class WorkerImageAdminFallbackTests: XCTestCase {
+  override func setUp() {
+    super.setUp()
+    WorkerImageAdminClient.resetReachableBase()
+    BlockedHostStub.hosts.withLock { $0 = [] }
+  }
+
+  override func tearDown() {
+    WorkerImageAdminClient.resetReachableBase()
+    BlockedHostStub.hosts.withLock { $0 = [] }
+    super.tearDown()
+  }
+
   func testBlockedHostFallsBackAndSticks() async throws {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [BlockedHostStub.self]

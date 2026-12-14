@@ -1,0 +1,5 @@
+{
+  "date": "2026-12-14",
+  "ru": ["«Сменить картинки» открывается и в сетях, которые обрывают соединение с сервером Piratic: приложение повторяет запрос и переходит на запасной адрес, а если не помогает, прямо говорит, что сеть не пускает."],
+  "en": ["Change Images now opens on networks that cut the connection to the Piratic server: the app retries and switches to a backup address, and if that fails too it says plainly that the network is blocking it."]
+}

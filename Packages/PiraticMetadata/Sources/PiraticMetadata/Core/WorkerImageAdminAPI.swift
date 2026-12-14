@@ -275,6 +275,9 @@ public struct WorkerImageAdminClient: Sendable {
   /// so every later call goes straight there instead of waiting on the blocked one again.
   private static let reachableBase = Mutex<URL?>(nil)
 
+  /// Forgets the remembered host (tests start from the main name).
+  static func resetReachableBase() { reachableBase.withLock { $0 = nil } }
+
   /// True when the error says the host could not be reached at all (blocked name, cut
   /// TLS handshake, no route), not that the worker answered something wrong. Only then
   /// is another name of the same worker worth a try.
