@@ -1,25 +1,39 @@
 import Foundation
 import KinoPubBackend
+import os
+import PiraticMetadata
 import PiraticUI
 
 final class VideoContentServiceImpl: VideoContentService, Sendable {
 
   private let apiClient: APIClient
+  /// Our worker's titles: the fresh IMDb / Kinopoisk numbers every listed card carries
+  /// (`WorkerScores`). Nil without a worker: kino.pub's own numbers stay.
+  private let catalogTitles: CatalogTitlesClient?
 
-  init(apiClient: APIClient) {
+  init(apiClient: APIClient, catalogTitles: CatalogTitlesClient? = nil) {
     self.apiClient = apiClient
+    self.catalogTitles = catalogTitles
+  }
+
+  /// A listing's cards with our worker's numbers on them, before anything draws or keeps
+  /// them: the shelf, the banner and the page opened from the card read the same.
+  private func fresh(_ items: [MediaItem]) async -> [MediaItem] {
+    await WorkerScores.overlay(items, client: catalogTitles)
   }
 
   func fetch(shortcut: MediaShortcut, contentType: MediaType, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
     let request = ShortcutItemsRequest(shortcut: shortcut, contentType: contentType, page: page, perPage: perPage)
-    let response = try await apiClient.sharedRead(request, as: PaginatedData<MediaItem>.self)
+    var response = try await apiClient.sharedRead(request, as: PaginatedData<MediaItem>.self)
+    response.items = await fresh(response.items)
     ListedItemCache.shared.remember(response.items)
     return response
   }
 
   func fetch(shortcut: MediaShortcut, filter: LibraryFilter, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
     let request = ShortcutItemsRequest(shortcut: shortcut, filter: filter, page: page, perPage: perPage)
-    let response = try await apiClient.sharedRead(request, as: PaginatedData<MediaItem>.self)
+    var response = try await apiClient.sharedRead(request, as: PaginatedData<MediaItem>.self)
+    response.items = await fresh(response.items)
     ListedItemCache.shared.remember(response.items)
     return response
   }
@@ -33,6 +47,7 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
     if let filter, filter.hasClientSideFacets {
       response.items = response.items.filter { filter.clientSideMatches($0) }
     }
+    response.items = await fresh(response.items)
     ListedItemCache.shared.remember(response.items)
     return response
   }
@@ -46,7 +61,10 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
       throw APIClientError.httpStatus(status, data: nil)
     }
     let request = ItemDetailsRequest(id: id, excludeLinks: excludeLinks)
-    return try await apiClient.sharedRead(request, as: SingleItemData<MediaItem>.self, titleID: id)
+    var response = try await apiClient.sharedRead(request, as: SingleItemData<MediaItem>.self, titleID: id)
+    // The numbers the card showed, not kino.pub's older ones: no swap as details land.
+    response.item = WorkerScores.known(response.item)
+    return response
   }
 
   func fetchMediaLinks(mediaId: Int) async throws -> MediaLinks {
@@ -56,7 +74,8 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
 
   func fetchSimilar(for id: String) async throws -> ArrayData<MediaItem> {
     let request = SimilarItemsRequest(id: id)
-    let response = try await apiClient.sharedRead(request, as: ArrayData<MediaItem>.self)
+    var response = try await apiClient.sharedRead(request, as: ArrayData<MediaItem>.self)
+    response.items = await fresh(response.items)
     ListedItemCache.shared.remember(response.items)
     return response
   }
@@ -69,7 +88,8 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
   
   func fetchBookmarkItems(id: String, page: Int?, perPage: Int?) async throws -> BookmarkFolderItemsData {
     let request = BookmarkItemsRequest(id: id, page: page, perPage: perPage)
-    let response = try await apiClient.sharedRead(request, as: BookmarkFolderItemsData.self)
+    var response = try await apiClient.sharedRead(request, as: BookmarkFolderItemsData.self)
+    response.items = await fresh(response.items)
     ListedItemCache.shared.remember(response.items)
     return response
   }
@@ -100,6 +120,7 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
     if filter.hasClientSideFacets {
       response.items = response.items.filter { filter.clientSideMatches($0) }
     }
+    response.items = await fresh(response.items)
     ListedItemCache.shared.remember(response.items)
     return response
   }
@@ -255,5 +276,81 @@ final class SharedContentRequests {
     session += 1
     for request in requests.values { request.cancel() }
     invalidate()
+  }
+}
+
+/// Fresh IMDb and Kinopoisk numbers for kino.pub cards, from our worker (Asana «Карточки и
+/// баннер: свежие IMDb и Кинопоиск из воркера пачкой»). kino.pub stamps a card with the
+/// numbers it once copied; the worker holds IMDb's own daily ones (`src/imdb.js`) and
+/// Kinopoisk's, and answers a whole page of a shelf in one request (`/v1/title?kinopub=`).
+/// Every listing passes through `overlay` before it is drawn or kept, so a shelf, the
+/// banner and the page opened from a card show the same numbers; details reuse what is
+/// known (`known`) without asking again.
+enum WorkerScores {
+  struct Scores: Sendable {
+    var imdb: Double?
+    var imdbVotes: Int?
+    var kinopoisk: Double?
+    var kinopoiskVotes: Int?
+  }
+
+  /// How long a listing waits for the worker before it is drawn with kino.pub's numbers.
+  /// The worker's answer is kept six hours on the device, so this is paid once.
+  static let budget: Swift.Duration = .milliseconds(700)
+
+  private static let store = OSAllocatedUnfairLock(initialState: [Int: Scores]())
+
+  static func overlay(_ items: [MediaItem], client: CatalogTitlesClient?) async -> [MediaItem] {
+    guard let client, !items.isEmpty else { return items }
+    let held = store.withLock { known in Set(items.map(\.id).filter { known[$0] != nil }) }
+    let asked = items.map(\.id).filter { $0 > 0 && !held.contains($0) }
+    if !asked.isEmpty {
+      // Whichever comes first; a late answer is still kept for the next draw.
+      await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+        let resumed = OSAllocatedUnfairLock(initialState: false)
+        let finish: @Sendable () -> Void = {
+          if resumed.withLock({ was in defer { was = true }; return !was }) { done.resume() }
+        }
+        Task(priority: .userInitiated) {
+          await learn(asked, client: client)
+          finish()
+        }
+        Task {
+          try? await Task.sleep(for: budget)
+          finish()
+        }
+      }
+    }
+    return items.map(known)
+  }
+
+  /// The item with the numbers already known for it; itself otherwise.
+  static func known(_ item: MediaItem) -> MediaItem {
+    guard let scores = store.withLock({ $0[item.id] }),
+          scores.imdb != nil || scores.kinopoisk != nil else { return item }
+    return item.withScores(imdbRating: scores.imdb, imdbVotes: scores.imdbVotes,
+                           kinopoiskRating: scores.kinopoisk, kinopoiskVotes: scores.kinopoiskVotes)
+  }
+
+  private static func learn(_ ids: [Int], client: CatalogTitlesClient) async {
+    guard let titles = await client.byKinopub(ids) else { return }
+    var found: [Int: Scores] = [:]
+    for id in ids {
+      // Held nothing is remembered too: not asked again this session.
+      let ratings = titles[id]?.ratings ?? [:]
+      found[id] = Scores(imdb: valid(ratings["imdb"]?.value), imdbVotes: ratings["imdb"]?.votes,
+                         kinopoisk: valid(ratings["kinopoisk"]?.value),
+                         kinopoiskVotes: ratings["kinopoisk"]?.votes)
+    }
+    let learned = found
+    store.withLock { known in
+      if known.count > 5000 { known.removeAll() }
+      known.merge(learned) { _, new in new }
+    }
+  }
+
+  private static func valid(_ value: Double?) -> Double? {
+    guard let value, value > 0, value <= 10 else { return nil }
+    return value
   }
 }

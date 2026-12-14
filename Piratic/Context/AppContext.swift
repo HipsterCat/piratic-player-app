@@ -348,7 +348,8 @@ struct AppContext: AppContextProtocol {
     let context = AppContext(
       configuration: configuration,
       authService: authService,
-      contentService: VideoContentServiceImpl(apiClient: apiClient),
+      contentService: VideoContentServiceImpl(apiClient: apiClient,
+                                              catalogTitles: metadataService.catalogTitles),
       accessTokenService: accessTokenService,
       userService: UserServiceImpl(apiClient: apiClient),
       keychainStorage: keychainStorage,
