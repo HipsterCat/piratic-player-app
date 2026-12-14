@@ -297,7 +297,7 @@ public actor MetadataService {
     }
   }
 
-  /// KION's viewers' score with votes, through the worker, by Kinopoisk's KION link or the Russian name.
+  /// KION's viewers' score, through the worker, by Kinopoisk's KION link or the Russian name.
   private func fetchKion(identity: MediaIdentity) async -> TitleMetadata? {
     guard let kion = sources.compactMap({ $0 as? KionSource }).first, kion.isConfigured else { return nil }
     do {

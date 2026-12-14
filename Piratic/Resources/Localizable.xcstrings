@@ -9197,13 +9197,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "KION (kion.ru) is MTS's Russian streaming service. The app reads its public title pages through our worker: the KION viewers' score with the vote count, its Russian posters, key art and title logos for the artwork picker, and its title page with what it costs there (free with ads, subscription, rent or buy) under «Where to Watch». Titles are matched through Kinopoisk's own link to KION, else by the Russian name and year."
+            "value" : "KION (kion.ru) is MTS's Russian streaming service. The app reads its public title pages through our worker: the KION viewers' score, its Russian posters, key art and title logos for the artwork picker, and its title page with what it costs there (free with ads, subscription, rent or buy) under «Where to Watch». Titles are matched through Kinopoisk's own link to KION, else by the Russian name and year."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "KION (kion.ru) — онлайн-кинотеатр МТС. Приложение читает его открытые страницы через наш воркер: оценку зрителей KION с числом голосов, русские постеры, фоны и логотипы для выбора картинок, а в «Где смотреть» — его страницу и как там смотреть (бесплатно с рекламой, по подписке, аренда или покупка). Фильмы находятся по ссылке Кинопоиска на KION, иначе по русскому названию и году."
+            "value" : "KION (kion.ru) — онлайн-кинотеатр МТС. Приложение читает его открытые страницы через наш воркер: оценку зрителей KION, русские постеры, фоны и логотипы для выбора картинок, а в «Где смотреть» — его страницу и как там смотреть (бесплатно с рекламой, по подписке, аренда или покупка). Фильмы находятся по ссылке Кинопоиска на KION, иначе по русскому названию и году."
           }
         }
       }

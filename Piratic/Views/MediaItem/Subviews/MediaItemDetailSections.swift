@@ -236,7 +236,7 @@ enum RatingSources {
     var drawsFaint: Bool {
       if value == nil { return true }
       switch logo {
-      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .kion, .aniList, .shikimori, .aniDB,
+      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB,
            .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:

@@ -38,7 +38,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   case ivi
   /// Okko through our worker's Russian proxy: its viewers' average and reviews (Sasha, 2026-11-29).
   case okko
-  /// KION (kion.ru) through our worker: its viewers' score with votes, pictures, «Где смотреть» (Sasha, 2026-12-14).
+  /// KION (kion.ru) through our worker: its viewers' score, pictures, «Где смотреть» (Sasha, 2026-12-14).
   case kion
   case tvmaze
   case tvdb

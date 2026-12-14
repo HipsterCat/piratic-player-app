@@ -6,7 +6,8 @@ public protocol KionAccessProviding: Sendable {
 }
 
 /// KION (kion.ru, MTS) through our worker's `GET /v1/kion` (Sasha, 2026-12-14: «кион изучить …
-/// там есть оценки»): its viewers' score out of 10 with votes (Dexter 9.1 by 10 920). KION
+/// там есть оценки»): its viewers' score out of 10 (Dexter 9.1), without a vote count: the
+/// «10 920 votes» kion.ru and Google show is always the score × 1200, not voters. KION
 /// carries no external ids, so the worker finds its page by Kinopoisk's own KION link, else by
 /// KION's slug guessed from the Russian name (kept only on the same name and year). «Где
 /// смотреть» gets KION's page and sale models from the worker's `/v1/watch`, its pictures come
@@ -74,8 +75,7 @@ public final class KionSource: MetadataSource, Sendable {
 
   static func apply(_ dto: KionTitleDTO, to meta: inout TitleMetadata) {
     guard let value = dto.score, value > 0 else { return }
-    meta.externalRatings = [ExternalRating(kind: .kion, value: value, votes: dto.votes,
-                                           url: dto.url.flatMap(URL.init(string:)))]
+    meta.externalRatings = [ExternalRating(kind: .kion, value: value, url: dto.url.flatMap(URL.init(string:)))]
   }
 }
 
@@ -84,6 +84,5 @@ struct KionTitleDTO: Decodable {
   let slug: String?
   let url: String?
   let score: Double?
-  let votes: Int?
   let paid: [String]?
 }

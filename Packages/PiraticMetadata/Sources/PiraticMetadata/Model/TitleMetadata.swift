@@ -607,7 +607,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case ivi
     /// Okko's viewers' average, 0…10, no vote count, through our worker.
     case okko
-    /// KION's viewers, 0…10, with votes, through our worker.
+    /// KION's viewers, 0…10, through our worker; no vote count (its «votes» are the score × 1200).
     case kion
     /// Kinopoisk's world critics: their average, 0…10, with the review count as votes.
     case kinopoiskCritics
