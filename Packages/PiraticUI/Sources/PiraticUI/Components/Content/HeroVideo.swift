@@ -56,10 +56,32 @@ public extension EnvironmentValues {
 public struct TrailerVideoLayer {
   let player: AVPlayer
   var gravity: AVLayerVideoGravity
+  var onShowing: (@MainActor (Bool) -> Void)?
 
-  public init(player: AVPlayer, gravity: AVLayerVideoGravity = .resizeAspectFill) {
+  /// `onShowing`: whether a frame of the video is actually on screen — drawn
+  /// (`isReadyForDisplay`) and past the letterbox wait — reported on the main queue each
+  /// time it changes, and once on the first update. What the video replaces (a still, a
+  /// poster) goes only then: hidden on the model's readiness alone, it left an empty
+  /// background for a moment before the first frame (2026-12-14).
+  public init(player: AVPlayer, gravity: AVLayerVideoGravity = .resizeAspectFill,
+              onShowing: (@MainActor (Bool) -> Void)? = nil) {
     self.player = player
     self.gravity = gravity
+    self.onShowing = onShowing
+  }
+}
+
+/// Reports a host's «a frame is on screen» only when it changes, a turn later so a
+/// SwiftUI state set from it never lands inside a view update.
+@MainActor
+final class TrailerShowingReporter {
+  var onShowing: (@MainActor (Bool) -> Void)?
+  private var last: Bool?
+
+  func report(_ showing: Bool) {
+    guard let onShowing, showing != last else { return }
+    last = showing
+    DispatchQueue.main.async { onShowing(showing) }
   }
 }
 
@@ -74,6 +96,8 @@ extension TrailerVideoLayer: NSViewRepresentable {
     if view.video.player !== player { view.video.player = player }
     if view.video.videoGravity != gravity { view.video.videoGravity = gravity }
     view.update(player: player, gravity: gravity)
+    view.showing.onShowing = onShowing
+    view.reportShowing()
   }
 }
 
@@ -83,6 +107,7 @@ extension TrailerVideoLayer: NSViewRepresentable {
 public final class TrailerCropHostView: NSView {
   private(set) var video: TrailerLayerHostView
   private let crop = TrailerCropState()
+  let showing = TrailerShowingReporter()
   /// The view AVKit gave back after its full screen, kept on top until its fresh
   /// replacement draws a frame.
   private var returned: TrailerLayerHostView?
@@ -96,6 +121,7 @@ public final class TrailerCropHostView: NSView {
     layer?.masksToBounds = true
     addSubview(video)
     watchFullScreen(of: video)
+    video.onReadyForDisplay = { [weak self] in self?.reportShowing() }
     crop.onChange = { [weak self] animated in self?.apply(animated: animated) }
     crop.update(player: player, gravity: gravity)
   }
@@ -125,6 +151,7 @@ public final class TrailerCropHostView: NSView {
     video = fresh
     addSubview(fresh, positioned: .below, relativeTo: old.superview === self ? old : nil)
     watchFullScreen(of: fresh)
+    fresh.onReadyForDisplay = { [weak self] in self?.reportShowing() }
     needsLayout = true
     swapTimer?.invalidate()
     let started = Date()
@@ -165,8 +192,16 @@ public final class TrailerCropHostView: NSView {
   /// Only the fade is animated. The video's frame never is: grown from the empty frame
   /// it starts with (or moved to the crop) under an animation, it flew in from a corner,
   /// cut, over the still (Sasha, 2026-12-09).
+  /// A frame on screen: the video (or AVKit's view still on top after full screen) has
+  /// drawn one, and the crop shows it.
+  func reportShowing() {
+    let drawn = video.isReadyForDisplay || returned?.isReadyForDisplay == true
+    showing.report(crop.isShown && drawn)
+  }
+
   private func apply(animated: Bool) {
     layoutVideo()
+    reportShowing()
     NSAnimationContext.runAnimationGroup { context in
       context.duration = animated ? 0.25 : 0
       animator().alphaValue = crop.isShown ? 1 : 0
@@ -231,6 +266,8 @@ public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerV
   var onFullScreen: ((Bool) -> Void)?
   /// The hero's box, once AVKit has put this view back after its full screen.
   var onReturnFromFullScreen: (() -> Void)?
+  /// `isReadyForDisplay` as the timer reads it (each read; the box keeps only changes).
+  var onReadyForDisplay: (() -> Void)?
   /// Reads `isReadyForDisplay` while the view is in a window: quickly until the first
   /// frame, then slowly to notice it going back (another trailer on the player).
   /// Invalidated in `deinit`, which is nonisolated.
@@ -284,6 +321,7 @@ public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerV
   }
 
   private func showWhenReady() {
+    onReadyForDisplay?()
     let target: CGFloat = isReadyForDisplay ? 1 : 0
     guard alphaValue != target else { return }
     NSAnimationContext.runAnimationGroup { context in
@@ -354,6 +392,8 @@ extension TrailerVideoLayer: UIViewRepresentable {
     if video.playerLayer.player !== player { video.playerLayer.player = player }
     if video.playerLayer.videoGravity != gravity { video.playerLayer.videoGravity = gravity }
     view.update(player: player, gravity: gravity)
+    view.showing.onShowing = onShowing
+    view.reportShowing()
   }
 }
 
@@ -363,6 +403,7 @@ extension TrailerVideoLayer: UIViewRepresentable {
 public final class TrailerCropHostView: UIView {
   let video: TrailerLayerHostView
   private let crop = TrailerCropState()
+  let showing = TrailerShowingReporter()
 
   init(video: TrailerLayerHostView, player: AVPlayer, gravity: AVLayerVideoGravity) {
     self.video = video
@@ -370,6 +411,7 @@ public final class TrailerCropHostView: UIView {
     clipsToBounds = true
     isUserInteractionEnabled = false
     addSubview(video)
+    video.readiness.onChange = { [weak self] in self?.reportShowing() }
     crop.onChange = { [weak self] animated in self?.apply(animated: animated) }
     crop.update(player: player, gravity: gravity)
   }
@@ -382,8 +424,14 @@ public final class TrailerCropHostView: UIView {
     crop.update(player: player, gravity: gravity)
   }
 
+  /// A frame on screen: the layer has drawn one, and the crop shows it.
+  func reportShowing() {
+    showing.report(crop.isShown && video.playerLayer.isReadyForDisplay)
+  }
+
   private func apply(animated: Bool) {
     layoutVideo()
+    reportShowing()
     let change = { self.alpha = self.crop.isShown ? 1 : 0 }
     if animated {
       UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState], animations: change)
@@ -425,7 +473,7 @@ public final class TrailerLayerHostView: UIView {
     readiness.attach(to: playerLayer)
   }
 
-  private let readiness = TrailerLayerReadiness()
+  let readiness = TrailerLayerReadiness()
 
   required init?(coder: NSCoder) {
     fatalError("init(coder:) has not been implemented")
@@ -439,20 +487,30 @@ public final class TrailerLayerHostView: UIView {
 /// that on the Mac, which showed as black over the picture. Seen again after a new
 /// player is attached (a trailer taken back), it waits again.
 final class TrailerLayerReadiness: NSObject {
+  /// After each change is applied, on the main queue.
+  var onChange: (@MainActor () -> Void)?
   private var observation: NSKeyValueObservation?
   private var playerObservation: NSKeyValueObservation?
 
   func attach(to layer: AVPlayerLayer) {
     layer.opacity = layer.isReadyForDisplay ? 1 : 0
-    observation = layer.observe(\.isReadyForDisplay, options: [.new]) { layer, _ in
+    observation = layer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] layer, _ in
       // KVO may call back off the main thread; the layer is only touched on main.
       nonisolated(unsafe) let layer = layer
-      DispatchQueue.main.async { Self.apply(layer) }
+      nonisolated(unsafe) let owner = self
+      DispatchQueue.main.async {
+        TrailerLayerReadiness.apply(layer)
+        owner?.onChange?()
+      }
     }
-    playerObservation = layer.observe(\.player, options: [.new]) { layer, _ in
+    playerObservation = layer.observe(\.player, options: [.new]) { [weak self] layer, _ in
       // KVO may call back off the main thread; the layer is only touched on main.
       nonisolated(unsafe) let layer = layer
-      DispatchQueue.main.async { Self.apply(layer) }
+      nonisolated(unsafe) let owner = self
+      DispatchQueue.main.async {
+        TrailerLayerReadiness.apply(layer)
+        owner?.onChange?()
+      }
     }
   }
 
