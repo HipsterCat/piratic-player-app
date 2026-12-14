@@ -10564,6 +10564,91 @@
         }
       }
     },
+    "Integration_Amediateka_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amediateka (amediateka.ru) is a Russian streaming service. The app reads its public catalogue through our worker and its Russian exit: the Amediateka viewers' score with its vote count, its Russian posters, logos and backdrops in Change Images, its row in «Where to Watch», and for Russian and CIS series its episode stills, synopses and running times where TMDB and TheTVDB have none. Titles are matched through Kinopoisk's own link to Amediateka, else by the Russian name, year and kind. Its trailers are DRM-protected and are not played."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Амедиатека (amediateka.ru) — российский онлайн-кинотеатр. Приложение читает его открытый каталог через наш воркер и его российский выход: оценку зрителей Амедиатеки с числом голосов, русские постеры, логотипы и фоны в «Изменить картинки», строку в «Где смотреть», а у российских сериалов и сериалов СНГ — кадры, описания и длительность серий, когда их нет у TMDB и TheTVDB. Фильмы находятся по ссылке Кинопоиска на Амедиатеку, иначе по русскому названию, году и типу. Трейлеры Амедиатеки защищены DRM и не воспроизводятся."
+          }
+        }
+      }
+    },
+    "Integration_Amediateka_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the Amediateka score on title pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает оценку Амедиатеки на страницах фильмов и сериалов."
+          }
+        }
+      }
+    },
+    "Integration_Amediateka_DataToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки"
+          }
+        }
+      }
+    },
+    "Integration_Amediateka_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amediateka answers without an account, only from Russia; answers are kept for a day. A title Amediateka does not carry is asked again after a week."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Амедиатека отвечает без аккаунта, только из России; ответы хранятся сутки. Фильм или сериал, которого у Амедиатеки нет, спрашивается снова через неделю."
+          }
+        }
+      }
+    },
+    "Integration_Provides_Amediateka" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amediateka score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка Амедиатеки"
+          }
+        }
+      }
+    },
     "Integration_Provides_Wink" : {
       "extractionState" : "manual",
       "localizations" : {

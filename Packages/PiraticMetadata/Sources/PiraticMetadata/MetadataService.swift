@@ -78,6 +78,7 @@ public actor MetadataService {
     async let okkoPart = fetchOkko(identity: identity)
     async let kionPart = fetchKion(identity: identity)
     async let winkPart = fetchWink(identity: identity)
+    async let amediatekaPart = fetchAmediateka(identity: identity)
     async let simklPart = fetchSimkl(identity: identity)
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 {
       async let advisoryPart = fetchAdvisory(identity: identity)
@@ -96,11 +97,12 @@ public actor MetadataService {
       let okkoMeta = await okkoPart
       let kionMeta = await kionPart
       let winkMeta = await winkPart
+      let amediatekaMeta = await amediatekaPart
       let simklMeta = await simklPart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                   kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
-                                  soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, wink: winkMeta, simkl: simklMeta)
+                                  soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, wink: winkMeta, amediateka: amediatekaMeta, simkl: simklMeta)
       var advisory = await advisoryPart
       // The card can link the IMDb id kino.pub lacks: Parents Guide and DTDD go by it.
       if identity.imdb == nil, let imdb = card?.linkedIMDb {
@@ -117,9 +119,10 @@ public actor MetadataService {
     }
     async let livePart = fetchKinopoiskLive(identity: asking)
     async let criticsPart = fetchCriticsLive(identity: asking)
-    // The card can supply the Kinopoisk id the item lacked: Wink finds far more by it.
-    let winkNeedsID = asking.kinopoisk != identity.kinopoisk
-    async let winkAskPart: TitleMetadata? = winkNeedsID ? fetchWink(identity: asking) : nil
+    // The card can supply the Kinopoisk id the item lacked: Wink and Amediateka find far more by it.
+    let cardAddsKinopoisk = asking.kinopoisk != identity.kinopoisk
+    async let winkAskPart: TitleMetadata? = cardAddsKinopoisk ? fetchWink(identity: asking) : nil
+    async let amediatekaAskPart: TitleMetadata? = cardAddsKinopoisk ? fetchAmediateka(identity: asking) : nil
     async let advisoryPart = fetchAdvisory(
       identity: asking.imdb == nil ? asking.withLinked(imdb: cardPart?.linkedIMDb, tmdb: nil) : asking)
     let proxyPart = await fetchProxy(proxy, identity: asking)
@@ -136,11 +139,14 @@ public actor MetadataService {
     let winkByID = await winkAskPart
     let winkFound = winkByID?.externalRatings.contains(where: { $0.kind == .wink }) ?? false
     let winkMeta = winkFound ? winkByID : await winkPart
+    let amediatekaByID = await amediatekaAskPart
+    let amediatekaFound = amediatekaByID?.externalRatings.contains(where: { $0.kind == .amediateka }) ?? false
+    let amediatekaMeta = amediatekaFound ? amediatekaByID : await amediatekaPart
     let simklMeta = await simklPart
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                 kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
-                                soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, wink: winkMeta, simkl: simklMeta)
+                                soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, wink: winkMeta, amediateka: amediatekaMeta, simkl: simklMeta)
     return withTVmaze(withAdvisory(merged, await advisoryPart), await tvmazePart)
   }
 
@@ -306,6 +312,17 @@ public actor MetadataService {
     }
   }
 
+  /// Амедиатека's viewers' score and votes, through the worker, by Kinopoisk's link or the Russian name.
+  private func fetchAmediateka(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let source = sources.compactMap({ $0 as? AmediatekaSource }).first, source.isConfigured else { return nil }
+    do {
+      return try await source.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("Amediateka failed: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
   /// Wink's viewers' score, through the worker, by Kinopoisk's Wink link or the Russian name.
   private func fetchWink(identity: MediaIdentity) async -> TitleMetadata? {
     guard let wink = sources.compactMap({ $0 as? WinkSource }).first, wink.isConfigured else { return nil }
@@ -447,6 +464,7 @@ public actor MetadataService {
                               okko: TitleMetadata? = nil,
                               kion: TitleMetadata? = nil,
                               wink: TitleMetadata? = nil,
+                              amediateka: TitleMetadata? = nil,
                               simkl: TitleMetadata? = nil) -> TitleMetadata {
     var result = TitleMetadata()
     if let card {
@@ -519,6 +537,10 @@ public actor MetadataService {
     if let wink {
       result.merge(wink)
       result.parts[.wink] = wink
+    }
+    if let amediateka {
+      result.merge(amediateka)
+      result.parts[.amediateka] = amediateka
     }
     if let simkl {
       result.merge(simkl)

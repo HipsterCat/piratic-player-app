@@ -101,6 +101,7 @@ enum SyncedSettings {
     IviMetadataAccess.enabledDefaultsKey,
     KionMetadataAccess.enabledDefaultsKey,
     WinkMetadataAccess.enabledDefaultsKey,
+    AmediatekaMetadataAccess.enabledDefaultsKey,
     TVmazeMetadataAccess.enabledDefaultsKey,
     SkipTimesMetadataAccess.skipDBDefaultsKey,
     SkipTimesMetadataAccess.theIntroDBDefaultsKey,

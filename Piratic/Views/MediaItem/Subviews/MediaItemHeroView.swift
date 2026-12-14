@@ -2656,6 +2656,9 @@ struct MediaItemHeroView: View {
     if !extras.contains(where: { $0.source == .soap4me }), let soap = score(schedule?.soapRating) {
       extras.append(.init(source: .soap4me, score: soap, votes: schedule?.soapVotes))
     }
+    if let tvmaze = score(schedule?.tvmazeRating) {
+      extras.append(.init(source: .tvmaze, score: tvmaze))
+    }
     return MediaScores(imdb: imdb, imdbVotes: imdb == nil ? nil : schedule?.imdbVotes,
                        tmdb: tmdb, tmdbVotes: tmdb == nil ? nil : schedule?.voteCount,
                        extras: extras)

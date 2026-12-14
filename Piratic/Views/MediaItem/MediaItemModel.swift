@@ -2020,13 +2020,19 @@ class MediaItemModel: ObservableObject {
     let alignment = KinoEpisodeGrid.alignment(seasons: mediaItem.seasons ?? [], official: officialEpisodes)
     guard let hit = alignment.hit(blockID: season.id, number: episode.number) else { return nil }
     var schedule = KinoEpisodeGrid.schedule(hit.official)
-    // The grid's match carries TMDB's fields only: IMDb's score (laid over the official list)
+    // The grid's match carries TMDB's fields only: IMDb's and TVmaze's scores (laid over the official list)
     // comes from that row, for the hero's episode line.
     if let row = officialEpisodes.first(where: {
       $0.seasonNumber == schedule.seasonNumber && $0.episodeNumber == schedule.episodeNumber && $0.imdbRating != nil
     }) {
       schedule.imdbRating = row.imdbRating
       schedule.imdbVotes = row.imdbVotes
+    }
+    // TVmaze's score sits on the official rows too, often where IMDb has none.
+    if schedule.tvmazeRating == nil, let row = officialEpisodes.first(where: {
+      $0.seasonNumber == schedule.seasonNumber && $0.episodeNumber == schedule.episodeNumber && $0.tvmazeRating != nil
+    }) {
+      schedule.tvmazeRating = row.tvmazeRating
     }
     return schedule
   }
@@ -4000,7 +4006,7 @@ struct ExternalTitle: Hashable, Sendable {
   /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
   /// it, and those that find a title by its name matched the wrong film.
   static let unreleasedUnaskedSources: Set<MetadataSourceID> = [
-    .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .simkl, .myAnimeList,
+    .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .myAnimeList,
     .kinopoiskLive, .criticsLive, .advisory,
   ]
 
