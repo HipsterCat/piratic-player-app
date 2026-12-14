@@ -207,17 +207,45 @@ public final class HLSDownloadsStore: Sendable {
     guard let containers = try? fm.contentsOfDirectory(at: libraryURL, includingPropertiesForKeys: nil) else {
       return 0
     }
+    var folders = containers.filter { $0.lastPathComponent.hasPrefix("com.apple.UserManagedAssets") }
+    let referencedPaths = Set(referenced.map { Self.homeURL($0).standardizedFileURL.path })
+    #if os(macOS)
+    // macOS keeps AVAssetDownloadURLSession bundles in nsurlsessiond's per-app folder, and a
+    // retry abandons its bundle there too (2.9 GB of one episode's attempts, 2026-12-07).
+    if let bundleID = Bundle.main.bundleIdentifier {
+      folders.append(libraryURL.appendingPathComponent("Caches/com.apple.nsurlsessiond/Downloads/\(bundleID)"))
+    }
+    // An unsandboxed (Debug) build's home is the real one while nsurlsessiond still writes
+    // into the container the sandboxed release app shares: that build finds nothing here and
+    // never sweeps the release app's bundles.
+    #endif
+    // A bundle this young may belong to a download started after the lists above were read.
+    let youngest = Date().addingTimeInterval(-15 * 60)
+    var seen = Set<String>()
+    folders = folders.filter { seen.insert($0.standardizedFileURL.path).inserted && fm.fileExists(atPath: $0.path) }
     var freed: Int64 = 0
-    for container in containers where container.lastPathComponent.hasPrefix("com.apple.UserManagedAssets") {
+    for container in folders {
       guard let bundles = try? fm.contentsOfDirectory(at: container, includingPropertiesForKeys: nil) else { continue }
       for bundle in bundles where bundle.pathExtension == "movpkg" {
         let relative = bundle.path.hasPrefix(home + "/") ? String(bundle.path.dropFirst(home.count + 1)) : bundle.path
         if referenced.contains(relative) { continue }
+        if referencedPaths.contains(bundle.standardizedFileURL.path) { continue }
         if referencedNames.contains(bundle.lastPathComponent) { continue }
+        // Young by its creation or its last change, or of unknown age: kept for a later sweep.
+        let values = try? bundle.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
+        let dates = [values?.creationDate, values?.contentModificationDate].compactMap { $0 }
+        if dates.isEmpty || dates.contains(where: { $0 > youngest }) { continue }
+        // Saved since the sweep began (a download that finished meanwhile): kept.
+        if readData().contains(where: { ($0.relativePath as NSString).lastPathComponent == bundle.lastPathComponent }) {
+          continue
+        }
         let size = Self.directorySize(at: bundle)
-        if (try? fm.removeItem(at: bundle)) != nil {
+        do {
+          try fm.removeItem(at: bundle)
           freed += size
-          Logger.kit.info("[HLS] swept orphan \(bundle.lastPathComponent) (freed \(size) bytes)")
+          Logger.kit.info("[HLS] swept orphan \(bundle.lastPathComponent, privacy: .public) (freed \(size) bytes)")
+        } catch {
+          Logger.kit.info("[HLS] sweep: can't remove \(bundle.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
       }
     }
