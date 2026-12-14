@@ -286,6 +286,9 @@ struct LibraryView: View {
               .onAppear { bookmarks.loadMoreContent(after: card) }
           }
           .buttonStyle(MediaCardButtonStyle())
+          // The poster the title page grows from and shrinks back into, as on every
+          // other card surface (`media-{id}`, `ZoomSourceRegistry`).
+          .mediaZoomSource(id: "media-\(card.itemID)")
           .modifier(MediaCardContextMenuModifier(
             isEnabled: true,
             entriesProvider: { contextEntries(card) },
