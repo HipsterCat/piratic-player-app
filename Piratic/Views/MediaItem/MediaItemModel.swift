@@ -896,6 +896,7 @@ class MediaItemModel: ObservableObject {
     // read `mediaItem.bookmarks` before it had arrived.
     applyBookmarkState()
     followBookmarkFolders()
+    startMetadataAheadOfKinopub()
     Task {
       do {
         let requestedAt = Date()
@@ -948,7 +949,7 @@ class MediaItemModel: ObservableObject {
           loadError = nil
           isRetrying = false
           repaintFromLocalProgress()
-          identity = MediaIdentity(mediaItem: mediaItem)
+          identity = identityAfterDetails(MediaIdentity(mediaItem: mediaItem))
         }
         // People shelves need credit names from the details payload — kick them
         // off as soon as we have them, in parallel with TMDB enrichment. The
@@ -960,7 +961,7 @@ class MediaItemModel: ObservableObject {
         }
         Task { await loadPeopleShelves() }
         Task { await loadOtherCopies() }
-        await loadExternalMetadata()
+        await loadExternalMetadataAfterKinopub()
         // Settled once the external metadata has answered too, and only after the update
         // that drew it: the original title, «в эфире» and the logo come from it, and it
         // landing under the hero's morphs was the doubled caption / facts line / button
@@ -1036,7 +1037,7 @@ class MediaItemModel: ObservableObject {
     collectionsLoaded = true
     if identity == nil { identity = MediaIdentity(mediaItem: mediaItem) }
     scheduleQuietDetailsRetry()
-    await loadExternalMetadata()
+    await loadExternalMetadataAfterKinopub()
     if !heroPhase.detailsSettled {
       Task { @MainActor [heroPhase] in heroPhase.detailsSettled = true }
     }
@@ -1045,6 +1046,66 @@ class MediaItemModel: ObservableObject {
     }
     episodeGridSettled = true
     return true
+  }
+
+  /// The metadata pass started from the card before Кинопаб answered, and the ids it asked
+  /// with (`metadataAskKey`).
+  private var metadataAheadOfKinopub: (key: String, task: Task<Void, Never>)?
+
+  /// What decides the answer of the metadata pass: the ids it looks the title up by.
+  private static func metadataAskKey(_ identity: MediaIdentity) -> String {
+    "\(identity.imdb ?? "-")|\(identity.kinopoisk.map(String.init) ?? "-")|\(identity.isSeries)"
+  }
+
+  /// **Our sources never wait for Кинопаб** (Sasha, 2026-12-14: «сначала ждём их, а потом
+  /// запрашиваем своё»). The card the page opened from already names the title by its
+  /// Кинопаб, IMDb and Kinopoisk ids, and our worker knows the rest by the Кинопаб id
+  /// (`linkedIdentity`), so TMDB, the worker's ratings, cast, trailers and pictures are
+  /// asked at once, side by side with `/v1/items`. Before this the pass started only after
+  /// the details answered — or, on a 502, after every Кинопаб host had failed in turn
+  /// (10 s each), so the page stood on IMDb alone, with initials for the cast.
+  /// Only what needs Кинопаб's own payload (the episode grid of the season Play opens, the
+  /// skip times, a concert's music) waits for it (`loadExternalMetadataAfterKinopub`).
+  private func startMetadataAheadOfKinopub() {
+    metadataAheadOfKinopub = nil
+    guard hasPaintedItem, !itemLoaded else { return }
+    let known = MediaIdentity(mediaItem: mediaItem)
+    if identity == nil { identity = known }
+    let task = Task { @MainActor [weak self] in
+      await self?.loadExternalMetadata(aheadOfKinopub: true)
+    }
+    metadataAheadOfKinopub = (Self.metadataAskKey(known), task)
+  }
+
+  /// The identity the details carry, keeping the TMDB id the early pass linked when both
+  /// name the title by the same ids.
+  private func identityAfterDetails(_ fresh: MediaIdentity) -> MediaIdentity {
+    guard let ahead = metadataAheadOfKinopub, ahead.key == Self.metadataAskKey(fresh),
+          let current = identity, current.kinopubId == fresh.kinopubId else { return fresh }
+    return fresh.withLinked(imdb: current.imdb, tmdb: current.linkedTMDB)
+  }
+
+  /// The metadata once Кинопаб has answered (or failed): the pass already out from the card
+  /// when it asked with the same ids, then only the steps that need the details; a new
+  /// pass when the details named the title differently.
+  private func loadExternalMetadataAfterKinopub() async {
+    guard let ahead = metadataAheadOfKinopub,
+          ahead.key == Self.metadataAskKey(MediaIdentity(mediaItem: mediaItem)) else {
+      metadataAheadOfKinopub = nil
+      await loadExternalMetadata()
+      return
+    }
+    await ahead.task.value
+    metadataAheadOfKinopub = nil
+    let generation = metadataLoadGeneration
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
+    Task { [weak self] in await self?.loadConcertMusic(generation: generation) }
+    let prefer = mediaItem.primaryEpisode?.season.number ?? mediaItem.seasons?.first?.number
+    if let prefer {
+      await ensureSeasonSchedule(prefer)
+    }
+    guard external == nil, generation == metadataLoadGeneration else { return }
+    await loadSkipPreview(generation: generation)
   }
 
   /// The title as a card some row already shows it (`ContentStore`): Continue Watching,
@@ -2200,7 +2261,7 @@ class MediaItemModel: ObservableObject {
   }
 #endif
 
-  private func loadExternalMetadata() async {
+  private func loadExternalMetadata(aheadOfKinopub: Bool = false) async {
     metadataLoadGeneration += 1
     let generation = metadataLoadGeneration
     sourceTrailers = []
@@ -2235,8 +2296,10 @@ class MediaItemModel: ObservableObject {
     // A film's skip times need nothing from the other sources (only an episode needs the
     // official numbering below), so the card no longer waits for the slowest of them
     // (Sasha, 2026-12-13: «Главы и сегменты» span on a film for the whole page load).
+    // From the card alone (`aheadOfKinopub`) a series is not told from a film by its
+    // episodes yet: the skip times wait for the details.
     let skipPreviewWaitsForGrid = mediaItem.primaryEpisode != nil
-    if !skipPreviewWaitsForGrid {
+    if !skipPreviewWaitsForGrid, !aheadOfKinopub {
       Task { [weak self] in await self?.loadSkipPreview(generation: generation) }
     }
     let meta: TitleMetadata
@@ -2265,7 +2328,9 @@ class MediaItemModel: ObservableObject {
           found = await stagedMetadata(for: linked, generation: generation)
         }
         guard generation == metadataLoadGeneration else { return }
-        self.identity = asking
+        // Asked from the card, answered after the details: the details' own fields
+        // (runtime, titles) stay, with what the worker linked.
+        self.identity = MediaIdentity(mediaItem: mediaItem).withLinked(imdb: asking.imdb, tmdb: asking.linkedTMDB)
         if (mediaItem.imdb ?? 0) <= 0 { found.linkedIMDb = asking.imdb }
         meta = found
       }
@@ -2297,6 +2362,9 @@ class MediaItemModel: ObservableObject {
     } else {
       Logger.metadata.info("\(resultLine, privacy: .public)")
     }
+    // The season Play opens and the skip times are Кинопаб's: done once its details are in
+    // (`loadExternalMetadataAfterKinopub`).
+    guard !aheadOfKinopub else { return }
     // Visible / continue-target season only — not every TMDB season on first open
     // (eager 168KB did not help lag; Sasha, 2026-11-14). Prefer what Play opens.
     let prefer = mediaItem.primaryEpisode?.season.number
