@@ -186,7 +186,8 @@ enum MediaItemTVSections {
         title: offer.provider.name,
         subtitle: lines.isEmpty ? nil : lines.joined(separator: " · "),
         artwork: offer.provider.logo,
-        artworkInitial: String(offer.provider.name.prefix(1)).uppercased())))
+        artworkInitial: String(offer.provider.name.prefix(1)).uppercased(),
+        artworkMark: WatchServiceMark.assetName(id: offer.provider.id, name: offer.provider.name))))
     }
     return [.strip(id: "where-to-watch",
                    title: WhereToWatchPreferences.headerTitle(input.watchCountry),

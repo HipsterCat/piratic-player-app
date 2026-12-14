@@ -8464,9 +8464,10 @@ struct WatchProviderLogo: View {
       .accessibilityHidden(true)
   }
 
-  /// The worker's logo; a service without one (Filmix) draws its bundled mark.
+  /// Sasha's own mark where the catalogue has one (Netflix and its variants, Deep, Flex…),
+  /// else the worker's logo, else the initial.
   @ViewBuilder private var mark: some View {
-    if provider.logo == nil, let bundled = WatchServiceMark.image(id: provider.id) {
+    if let bundled = WatchServiceMark.image(id: provider.id, name: provider.name) {
       bundled.resizable().aspectRatio(contentMode: .fit)
     } else {
       CachedRemoteImage(url: provider.logo, size: CGSize(width: size, height: size), contentMode: .fit,

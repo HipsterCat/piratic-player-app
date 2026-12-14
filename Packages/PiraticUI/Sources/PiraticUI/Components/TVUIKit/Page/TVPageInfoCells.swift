@@ -1003,7 +1003,16 @@ final class TVPageTrackContent: TVPageCardContent {
     numberLabel.isHidden = hasArtwork
     artTile.isHidden = !hasArtwork
     artInitial.text = track.artworkInitial
-    loadArtwork(track.artwork)
+    if let name = track.artworkMark, let mark = UIImage(named: name, in: .module, compatibleWith: nil) {
+      artTask?.cancel()
+      artTask = nil
+      artURL = nil
+      showArtwork(mark)
+    } else {
+      // A reused cell that showed a mark must not keep it for a track with no logo URL.
+      if artURL == nil { artView.image = nil }
+      loadArtwork(track.artwork)
+    }
     setNeedsLayout()
   }
 
