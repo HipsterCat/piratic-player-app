@@ -624,12 +624,29 @@ struct DetailFixtureRoot: View {
       stack
         .pageBackdropStage(front: Route.backdropFront(of: path), live: Route.backdropKeys(in: path))
     }
+#elseif os(iOS)
+    if DebugLaunch.fixtureInTabs {
+      // Under a real tab bar: the player goes up over it and a swipe down shows it again
+      // (`PresentedPlayerHost`).
+      TabView(selection: $tab) {
+        Tab("Watch Now", systemImage: "play.tv", value: 0) { measuredStack }
+        Tab("Library", systemImage: "square.stack", value: 1) { Color.clear }
+      }
+    } else {
+      measuredStack
+    }
 #else
+    measuredStack
+#endif
+  }
+
+#if !os(tvOS)
+  private var measuredStack: some View {
     stack.overlay(alignment: .bottomTrailing) {
       if ProcessInfo.processInfo.arguments.contains("-PIRATICMeasureDetailScroll") { DetailScrollMeter() }
     }
-#endif
   }
+#endif
 
   private var stack: some View {
     NavigationStack(path: pathBinding) {
