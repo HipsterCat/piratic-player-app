@@ -250,7 +250,7 @@ extension AutoContinueDownloads {
 
 @MainActor
 enum DownloadsCleanup {
-  static let enabledKey = "downloads.deleteWatched"
+  nonisolated static let enabledKey = "downloads.deleteWatched"
 
   /// Remove Watched is on (at once, after a day or a week: `WatchedRemoval`). Turning it
   /// on from the Downloads page's tip means at once, as the tip promises the space now.
