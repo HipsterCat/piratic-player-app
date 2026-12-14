@@ -593,6 +593,7 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
     host.onPresented = held == nil ? nil : {
       PictureInPictureKeeper.shared.restoredControllerIsOnScreen()
     }
+    host.zoomsFromCard = held == nil
     context.coordinator.host = host
     context.coordinator.controller = host.playerController
     host.playerController.player = manager.player
@@ -894,6 +895,8 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
 final class PlayerPresentationController: UIViewController {
 
   let playerController: AVPlayerViewController
+  /// A fresh player from a press, not the one back from Picture in Picture.
+  var zoomsFromCard = true
   /// Called when the player has been dismissed and this stage is on screen again.
   var onPlayerDismissed: (() -> Void)?
   /// Called once the player's presentation has finished.
@@ -1070,6 +1073,20 @@ final class PlayerPresentationController: UIViewController {
     PlayerWindowPresenceView.install(in: playerController) { [weak self] in
       self?.playerMayHaveLeft()
     }
+    // Out of the pressed card's still and back into it (`PlayerZoomSource`); back from
+    // Picture in Picture the picture comes from the floating window instead.
+    if zoomsFromCard, PlayerZoomSource.view(in: view.window) != nil {
+      // No dimming of the zoom's own: it held the page almost black under the finger to
+      // the very end of a swipe down. The page and its tab bar show as the player shrinks,
+      // as they do under AVKit's own swipe (Sasha, 2026-12-14).
+      let options = UIViewController.Transition.ZoomOptions()
+      options.dimmingColor = .clear
+      playerController.preferredTransition = .zoom(options: options) { [weak window = view.window] _ in
+        MainActor.assumeIsolated { PlayerZoomSource.view(in: window) }
+      }
+    } else {
+      playerController.preferredTransition = nil
+    }
     presenter.present(playerController, animated: true) { [weak self] in
       self?.onPresented?()
       self?.onPresented = nil
@@ -1085,11 +1102,82 @@ final class PlayerPresentationController: UIViewController {
     guard didPresent, playerController.presentingViewController == nil else { return }
     onPlayerDismissed?()
     resumeCloseWaiter()
+    // Shrunk back into its card: the card lets its anchor go.
+    PlaybackLauncher.shared.armZoom(nil)
   }
 
   func dismissPlayerIfNeeded() {
     guard playerController.presentingViewController != nil else { return }
     playerController.dismiss(animated: false)
+  }
+}
+
+/// **Where the player grows from** (Sasha, 2026-12-14: «зум транзишн для плеера из
+/// карточки 16:9», as Photos opens a video). UIKit's own zoom (`preferredTransition`,
+/// iOS 18) needs a view to grow out of; the pressed card's still gets one — an empty,
+/// clear view behind the picture, only on that one card and only from the press on
+/// (`PlaybackLauncher.zoomKey`), so no card pays for it in advance: no prefetch, no extra
+/// layer, nothing on the cards nobody pressed.
+@MainActor
+enum PlayerZoomSource {
+  /// The armed card's view while it is in a window.
+  fileprivate static weak var current: UIView?
+
+  /// The view to grow out of now: on screen in this window, else none (AVKit's rise).
+  static func view(in window: UIWindow?) -> UIView? {
+    guard FeatureFlags.playerZoom, let view = current, let window, view.window === window,
+          !view.bounds.isEmpty else { return nil }
+    return view
+  }
+}
+
+private struct PlayerZoomAnchor: UIViewRepresentable {
+  final class Anchor: UIView {
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      if window != nil {
+        PlayerZoomSource.current = self
+      } else if PlayerZoomSource.current === self {
+        PlayerZoomSource.current = nil
+      }
+    }
+  }
+
+  func makeUIView(context: Context) -> Anchor {
+    let view = Anchor()
+    view.backgroundColor = .clear
+    view.isUserInteractionEnabled = false
+    view.isAccessibilityElement = false
+    return view
+  }
+
+  func updateUIView(_ view: Anchor, context: Context) {}
+}
+
+/// Watches the launcher for a picture with no launcher view of its own (a «Загружено» row).
+private struct PlayerZoomSourceWatcher: View {
+  @ObservedObject private var launcher = PlaybackLauncher.shared
+  let key: AnyHashable
+
+  var body: some View {
+    Color.clear.playerZoomSource(armed: launcher.zoomKey == key)
+  }
+}
+
+extension View {
+  /// This picture is where the player grows from once `armed` (`PlayerZoomSource`).
+  /// The content keeps its identity: only the empty anchor behind it comes and goes.
+  func playerZoomSource(armed: Bool) -> some View {
+    background {
+      if armed {
+        PlayerZoomAnchor().allowsHitTesting(false).accessibilityHidden(true)
+      }
+    }
+  }
+
+  /// A picture whose press sets `PlaybackLauncher.nextSource = key` before playing.
+  func playerZoomSource(key: AnyHashable) -> some View {
+    background { PlayerZoomSourceWatcher(key: key).allowsHitTesting(false) }
   }
 }
 
@@ -1577,6 +1665,9 @@ struct PlayerLink<Label: View>: View {
   /// Which control spins for a press: this link's own, or its card's (`PlayerSplitCard`,
   /// whose keyboard Return plays without going through the link).
   private let launchSource: UUID?
+  /// The player grows out of this label (`PlayerZoomSource`): a picture's yes, a hero's
+  /// Play no — the system player rises over the page as AVKit's.
+  private let zoomsFromLabel: Bool
   @State private var ownSource = UUID()
   private var source: UUID { launchSource ?? ownSource }
 
@@ -1591,7 +1682,9 @@ struct PlayerLink<Label: View>: View {
        keyboardID: AnyHashable? = nil,
        launchIndicator: PlaybackLaunchIndicator = .glyph,
        launchSource: UUID? = nil,
+       zoomsFromLabel: Bool = true,
        @ViewBuilder label: () -> Label) {
+    self.zoomsFromLabel = zoomsFromLabel
     self.route = route
     self.item = item
     self.mode = mode
@@ -1645,7 +1738,8 @@ struct PlayerLink<Label: View>: View {
 #endif
 
   private var marked: some View {
-    PlaybackLaunchMark(itemID: item.id, source: source, style: launchIndicator) { label }
+    PlaybackLaunchMark(itemID: item.id, source: source, style: launchIndicator,
+                       zoomSource: zoomsFromLabel) { label }
   }
 }
 
@@ -1676,9 +1770,12 @@ struct PlaybackLaunchMark<Content: View>: View {
   private let itemID: Int
   private let source: UUID
   private let style: PlaybackLaunchIndicator
+  private let zoomSource: Bool
   private let content: Content
 
-  init(itemID: Int, source: UUID, style: PlaybackLaunchIndicator, @ViewBuilder content: () -> Content) {
+  init(itemID: Int, source: UUID, style: PlaybackLaunchIndicator, zoomSource: Bool = true,
+       @ViewBuilder content: () -> Content) {
+    self.zoomSource = zoomSource
     self.itemID = itemID
     self.source = source
     self.style = style
@@ -1691,6 +1788,9 @@ struct PlaybackLaunchMark<Content: View>: View {
       switch style {
       case .glyph:
         content.environment(\.playLaunching, loading)
+#if os(iOS) || os(visionOS)
+          .playerZoomSource(armed: zoomSource && launcher.zoomKey == AnyHashable(source))
+#endif
       case .button:
         content
           .opacity(loading ? 0 : 1)
