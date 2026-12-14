@@ -4195,7 +4195,8 @@ struct EpisodeFramesRow: View {
               galleryOpen = true
             } label: { frame(stills[index]) }
               .buttonStyle(.plain)
-              .imageGallerySource(index: index, in: galleryNamespace)
+              .imageGallerySource(index: index, in: galleryNamespace,
+                                  cornerRadius: InfoPopupMetrics.frameCornerRadius)
               .containerRelativeFrame(.horizontal, count: visibleFrames, span: Self.frameSpan,
                                       spacing: Self.spacing)
               .id(index)
