@@ -115,21 +115,23 @@ final class SpotlightProbeUITests: XCTestCase {
     XCUIDevice.shared.press(.home)
     sleep(2)
 
-    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    // Spotlight draws its field, results and previews in its own process.
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.Spotlight")
     let names = ["Pirotest Entity", "Pirotest Bigposter", "Pirotest Plain", "Pirotest Rich", "Pirotest Wide"]
     // A fresh simulator takes minutes before Spotlight shows an app's content.
     var found = false
     for attempt in 0..<40 {
       openSearch(springboard)
-      let field = springboard.searchFields.firstMatch
-      guard field.waitForExistence(timeout: 10) else {
+      // iOS 27 Spotlight's bottom field isn't always a searchField: type into whatever has the keyboard.
+      guard springboard.keyboards.firstMatch.waitForExistence(timeout: 10) else {
         shot("no-field-\(attempt)")
         XCUIDevice.shared.press(.home)
         continue
       }
-      field.typeText("Pirotest")
+      springboard.typeText("Pirotest")
       sleep(4)
-      if springboard.staticTexts["Pirotest Entity"].exists || springboard.staticTexts["Pirotest Plain"].exists {
+      if attempt == 0 { print("probe-tree-begin\n\(springboard.debugDescription)\nprobe-tree-end") }
+      if hasResult(springboard, "Pirotest Entity") || hasResult(springboard, "Pirotest Plain") {
         found = true
         break
       }
@@ -142,7 +144,7 @@ final class SpotlightProbeUITests: XCTestCase {
     guard found else { return }
 
     for name in names {
-      let label = springboard.staticTexts[name].firstMatch
+      let label = result(springboard, name)
       guard label.exists else { print("probe: \(name) not in results"); continue }
       if !label.isHittable { springboard.swipeUp() }
       label.press(forDuration: 1.2)
@@ -156,16 +158,50 @@ final class SpotlightProbeUITests: XCTestCase {
       // Dismiss the preview: tap above it.
       springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
       sleep(2)
-      if !springboard.searchFields.firstMatch.exists {
+      if !result(springboard, "Pirotest Plain").exists && !result(springboard, "Pirotest Entity").exists {
+        XCUIDevice.shared.press(.home)
+        sleep(1)
         openSearch(springboard)
-        springboard.searchFields.firstMatch.typeText("Pirotest")
+        if springboard.keyboards.firstMatch.waitForExistence(timeout: 10) { springboard.typeText("Pirotest") }
         sleep(3)
       }
     }
     shot("end")
   }
 
-  @MainActor private func openSearch(_ springboard: XCUIApplication) {
+  /// Which queries surface the indexed stand-ins at all («Kate Bell» is a built-in contact: a control).
+  @MainActor func testSpotlightQueries() throws {
+    try XCTSkipUnless(ProcessInfo.processInfo.environment["PIRATIC_SPOTLIGHT_PROBE"] == "1")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let spotlight = XCUIApplication(bundleIdentifier: "com.apple.Spotlight")
+    XCUIDevice.shared.press(.home)
+    sleep(1)
+    for (i, query) in ["Kate Bell", "Pirotest Plain", "pirotest", "Pirotest Entity", "Капитан", "Pirot"].enumerated() {
+      openSearch(spotlight)
+      guard spotlight.keyboards.firstMatch.waitForExistence(timeout: 10) else { shot("q\(i)-nofield"); continue }
+      spotlight.typeText(query)
+      sleep(6)
+      shot("q\(i)-\(query.replacingOccurrences(of: " ", with: "-"))")
+      let cells = spotlight.cells.allElementsBoundByIndex.map { "\($0.identifier) | \($0.label)" }
+      print("probe-query \(query): \(cells)")
+      XCUIDevice.shared.press(.home)
+      sleep(2)
+    }
+  }
+
+  /// A Spotlight result row: its title may be a static text or part of a cell/button label.
+  @MainActor private func result(_ springboard: XCUIApplication, _ name: String) -> XCUIElement {
+    let text = springboard.staticTexts[name].firstMatch
+    if text.exists { return text }
+    return springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+  }
+
+  @MainActor private func hasResult(_ springboard: XCUIApplication, _ name: String) -> Bool {
+    result(springboard, name).exists
+  }
+
+  @MainActor private func openSearch(_ spotlight: XCUIApplication) {
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     let from = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
     from.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
     sleep(2)
