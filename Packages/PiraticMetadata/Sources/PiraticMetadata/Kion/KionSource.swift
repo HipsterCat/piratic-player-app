@@ -53,7 +53,11 @@ public final class KionSource: MetadataSource, Sendable {
     let start = ContinuousClock().now
     let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [client] in
       do {
-        return MetadataCache.Entry(payload: try await client.getData(url: url))
+        let payload = try await client.getData(url: url)
+        // A malformed answer is not kept; `{ "slug": null }` is a confirmed miss, so a refresh
+        // that misses never replaces a stale score (the cache keeps the positive copy).
+        guard let dto = try? client.decode(KionTitleDTO.self, from: payload) else { return nil }
+        return MetadataCache.Entry(payload: payload, isNegative: dto.slug == nil)
       } catch {
         return nil
       }
