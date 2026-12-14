@@ -10548,6 +10548,23 @@
         }
       }
     },
+    "Integration_Provides_Wink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wink score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка Wink"
+          }
+        }
+      }
+    },
     "Integration_Provides_Yandex" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11273,6 +11290,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Фильм находится по IMDb id. Ответы хранятся на устройстве неделю."
+          }
+        }
+      }
+    },
+    "Integration_Wink_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wink (wink.ru) is Rostelecom's Russian streaming service. The app reads its public title pages through our worker and its Russian exit: the Wink viewers' score, and for Russian and CIS series its episode stills and running times where TMDB and TheTVDB have none. Titles are matched through Kinopoisk's own link to Wink, else by the Russian name, year and kind."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wink (wink.ru) — онлайн-кинотеатр Ростелекома. Приложение читает его открытые страницы через наш воркер и его российский выход: оценку зрителей Wink, а у российских сериалов и сериалов СНГ — кадры и длительность серий, когда их нет у TMDB и TheTVDB. Фильмы находятся по ссылке Кинопоиска на Wink, иначе по русскому названию, году и типу."
+          }
+        }
+      }
+    },
+    "Integration_Wink_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the Wink score on title pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает оценку Wink на страницах фильмов и сериалов."
+          }
+        }
+      }
+    },
+    "Integration_Wink_DataToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки"
+          }
+        }
+      }
+    },
+    "Integration_Wink_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wink answers without an account, only from Russia; answers are kept for a day. A title Wink does not carry is asked again after a week."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wink отвечает без аккаунта, только из России; ответы хранятся сутки. Если у Wink фильма нет, он спрашивается снова через неделю."
           }
         }
       }

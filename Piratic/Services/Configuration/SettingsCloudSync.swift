@@ -100,6 +100,7 @@ enum SyncedSettings {
     OkkoMetadataAccess.enabledDefaultsKey,
     IviMetadataAccess.enabledDefaultsKey,
     KionMetadataAccess.enabledDefaultsKey,
+    WinkMetadataAccess.enabledDefaultsKey,
     TVmazeMetadataAccess.enabledDefaultsKey,
     SkipTimesMetadataAccess.skipDBDefaultsKey,
     SkipTimesMetadataAccess.theIntroDBDefaultsKey,

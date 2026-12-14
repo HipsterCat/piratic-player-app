@@ -1507,6 +1507,7 @@ enum TitleImageSource {
     case "deep": "Deep"
     case "kinoflex": "Flex"
     case "kion": "KION"
+    case "wink": "Wink"
     case "anilibria": "AniLibria"
     case "shikimori": "Shikimori"
     case "mal": "MyAnimeList"

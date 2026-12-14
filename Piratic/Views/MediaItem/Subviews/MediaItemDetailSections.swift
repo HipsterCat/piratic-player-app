@@ -320,7 +320,7 @@ enum RatingSources {
     let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
     let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .simkl, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .simkl, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -391,6 +391,8 @@ enum RatingSources {
         logo = .okko; name = "Okko"
       case .kion:
         logo = .kion; name = "KION"
+      case .wink:
+        logo = .wink; name = "Wink"
       case .kinopoiskCritics:
         logo = .kinopoiskCritics; name = "MediaItem_RatingKinopoiskCritics".localized
         label = name
@@ -523,7 +525,7 @@ extension RatingSources {
   /// What the number is out of, when it is not a percentage.
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
-    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .kinopoiskCritics, .shikimori, .aniDB,
+    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .kinopoiskCritics, .shikimori, .aniDB,
          .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl: return "/ 10"
     case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
