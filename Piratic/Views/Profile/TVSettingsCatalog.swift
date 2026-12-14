@@ -2616,6 +2616,12 @@ final class TVSettingsCatalog {
                      UserDefaults.standard.set(isOn, forKey: KionMetadataAccess.enabledDefaultsKey)
                      self.host.reloadPages()
                    })
+    store.bindBool("amediatekaData",
+                   get: { AmediatekaMetadataAccess.isEnabled },
+                   set: { [unowned self] isOn in
+                     UserDefaults.standard.set(isOn, forKey: AmediatekaMetadataAccess.enabledDefaultsKey)
+                     self.host.reloadPages()
+                   })
     store.bindBool("winkData",
                    get: { WinkMetadataAccess.isEnabled },
                    set: { [unowned self] isOn in

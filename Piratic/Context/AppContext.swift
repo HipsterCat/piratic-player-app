@@ -255,6 +255,8 @@ struct AppContext: AppContextProtocol {
       KionSource(configuration: metadataConfig, access: KionMetadataAccess()),
       // Wink's viewers' score (worker, wink.ru through the Russian exit, by Kinopoisk's link or the name).
       WinkSource(configuration: metadataConfig, access: WinkMetadataAccess()),
+      // Амедиатека's viewers' score and votes (worker, its API through the Russian exit, by Kinopoisk's link or the name).
+      AmediatekaSource(configuration: metadataConfig, access: AmediatekaMetadataAccess()),
       SimklSource(configuration: metadataConfig),
       // Episode air times to the minute (worker, keyless). After TMDB and Kinopoisk: in the
       // schedule it only answers a season nobody else has; otherwise it is laid over them.

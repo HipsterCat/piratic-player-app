@@ -158,6 +158,18 @@ struct WinkMetadataAccess: WinkAccessProviding {
   var isWinkEnabled: Bool { Self.isEnabled }
 }
 
+/// Амедиатека's viewers' score (`AmediatekaSource`), while the viewer keeps it on in Settings ›
+/// Integrations › Амедиатека. On by default; through our worker, nothing to connect.
+struct AmediatekaMetadataAccess: AmediatekaAccessProviding {
+  static let enabledDefaultsKey = "amediatekaMetadataEnabled"
+
+  static var isEnabled: Bool {
+    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
+  }
+
+  var isAmediatekaEnabled: Bool { Self.isEnabled }
+}
+
 /// Иви's viewers' score (`IviSource`), while the viewer keeps it on in Settings › Integrations ›
 /// Иви. On by default; through our worker, nothing to connect.
 struct IviMetadataAccess: IviAccessProviding {
