@@ -29,6 +29,9 @@ struct TitleImagePickerTarget: Identifiable, Hashable {
   let title: String
   /// The segment the sheet opens on: a poster card's menu opens Poster (Sasha, 2026-11-26).
   var initialKind: WorkerImageAdminKind = .logo
+  /// The card's Kinopoisk id: its picture address carries it, and «На карточках» must ask
+  /// the card's own address to show the picture cards hold.
+  var kinopoisk: Int? = nil
 
   var id: Int { kinopubID }
 }
@@ -1109,8 +1112,10 @@ final class TitleImagePickerModel {
   /// sheet shows their own (cached) picture rather than what the worker would send now.
   func cardImageURL(for kind: WorkerImageAdminKind) -> URL? {
     let raw: String? = switch kind {
-    case .poster: CoverArtwork.workerPosterURL(kinopubID: target.kinopubID, imdb: target.imdb)
-    case .cover: CoverArtwork.workerWideURL(kinopubID: target.kinopubID, imdb: target.imdb)
+    case .poster: CoverArtwork.workerPosterURL(kinopubID: target.kinopubID, imdb: target.imdb,
+                                               kinopoisk: target.kinopoisk)
+    case .cover: CoverArtwork.workerWideURL(kinopubID: target.kinopubID, imdb: target.imdb,
+                                            kinopoisk: target.kinopoisk)
     case .logo, .backdrop: nil
     }
     return raw.flatMap(URL.init(string:))
