@@ -1244,7 +1244,10 @@ final class TitleImagePickerModel {
   var hasChanges: Bool {
     catalogs.keys.contains { kind in
       let selected = selection[kind] ?? [:]
-      guard kind.picksPerLanguage else { return !selected.isEmpty && selected != (pinned[kind] ?? [:]) }
+      // A backdrop opens on the worker's automatic file: only a tap makes it a pick.
+      guard kind.picksPerLanguage else {
+        return !(touched[kind] ?? []).isEmpty && !selected.isEmpty && selected != (pinned[kind] ?? [:])
+      }
       return (touched[kind] ?? []).contains { selected[$0] != nil && selected[$0] != pinned[kind]?[$0] }
     }
   }
@@ -1261,6 +1264,7 @@ final class TitleImagePickerModel {
     } else {
       // One backdrop per title in the worker: a pick anywhere replaces the last one.
       selection[kind] = [language: file.url]
+      touched[kind] = [language]
     }
   }
 
@@ -1312,6 +1316,9 @@ final class TitleImagePickerModel {
       for kind in [WorkerImageAdminKind.logo, .poster, .cover, .backdrop] {
         let selected = selectionAtStart[kind] ?? [:]
         guard !selected.isEmpty, selected != (pinnedAtStart[kind] ?? [:]) else { continue }
+        // Untouched backdrop: the automatic file it opened on is not a pick (a cards-only ✓
+        // would otherwise pin it).
+        if !kind.picksPerLanguage, (touchedAtStart[kind] ?? []).isEmpty { continue }
         for language in languageOrder(for: kind) {
           guard let url = selected[language], url != pinnedAtStart[kind]?[language] else { continue }
           if kind.picksPerLanguage, !(touchedAtStart[kind] ?? []).contains(language) { continue }
