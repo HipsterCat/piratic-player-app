@@ -810,7 +810,7 @@ struct DetailScrollMeter: View {
 }
 #endif
 
-#if os(tvOS)
+#if os(tvOS) || os(iOS)
 // MARK: - Library
 
 /// `-PIRATICLibraryFixture YES`: the Library as a signed-in account has it — sidebar, the
@@ -828,6 +828,12 @@ enum LibraryFixture {
     }, watchingMovies: { films }, bookmarks: { folders }, bookmarkItems: { folderItems(id: $0, page: $1) },
        history: { history(page: $0) })
     context.actionsService = UserActionsServiceMock()
+#if os(iOS)
+    // iPhone / iPad have no fixture root: the real app runs, signed in on a stand-in token
+    // that never expires, so «Моё» is the shipped one and a poster opens the real title page.
+    context.accessTokenService = FixtureAccessTokenService()
+    context.authService = AuthorizationServiceMock()
+#endif
     return context
   }
 
@@ -945,6 +951,25 @@ final class FixtureIDs: Sendable {
   func insert(_ id: Int) { ids.withLock { _ = $0.insert(id) } }
   func contains(_ id: Int) -> Bool { ids.withLock { $0.contains(id) } }
 }
+
+#if os(iOS)
+/// A signed-in session that is never refreshed and never reaches the keychain.
+struct FixtureAccessTokenService: AccessTokenService {
+  var accessTokenExpiresAt: Date? { .distantFuture }
+
+  func set<T>(token: T) where T: Token {}
+  func token<T>() -> T? where T: Token {
+    AccessToken(accessToken: "fixture", refreshToken: "fixture", expiresIn: 86_400) as? T
+  }
+  func reloadFromKeychain() -> (token: AccessToken?, didChangeExternally: Bool) { (token(), false) }
+  func clear() {}
+  func clear(userInitiated: Bool) {}
+  func isAccessTokenExpiring(within interval: TimeInterval) -> Bool { false }
+}
+#endif
+#endif
+
+#if os(tvOS)
 
 /// The real Library, signed in, on the stand-in API, with a store of its own that is never
 /// written to the app's disk cache.
