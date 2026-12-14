@@ -2017,8 +2017,11 @@ public struct MediaCardView: View {
       }
 
       if showsCaptionScores {
+        // Two scores at most under a card: IMDb and Kinopoisk, TMDB only when one of
+        // them is missing — a third crowded the caption (Sasha, 2026-12-14).
         MediaScoresView(
           captionScores,
+          limit: 2,
           showsVotes: showVoteCount,
           collapsesVotesToFit: true,
           sortByVotes: sortRatingsByVotes,

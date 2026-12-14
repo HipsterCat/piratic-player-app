@@ -106,25 +106,33 @@ struct MainView: View {
       && (!catalog.bannerCards.isEmpty || !catalog.hasFetched)
   }
 
-  /// The guest hero's second button: the connect offer, in the banner itself (Sasha,
-  /// 2026-12-03). The card above the rows stays only for a page with no hero.
-  private var heroConnect: (label: String, action: () -> Void)? {
-    guard catalog.isGuest else { return nil }
-    return (label: "Source_Connect".localized, action: { SourceConnection.shared.connect() })
-  }
+  /// No connect offer on the banner any more: a guest's banner is «Смотреть» with the
+  /// magnifying glass and Bookmarks, as a signed-in one is Play and Bookmarks; sources
+  /// are connected from the «Смотреть» sheet (Sasha, 2026-12-14). The card above the
+  /// rows stays only for a page with no hero.
+  private var heroConnect: (label: String, action: () -> Void)? { nil }
 
-  /// The hero's Bookmarks menu; none for a TMDB title, which has no kino.pub folders.
+  /// The hero's Bookmarks: kino.pub's folders, or for a TMDB title the device's own
+  /// «Закладки» (`LocalBookmarkStore`), the circle the title page has.
   private var heroBookmarks: ((MediaCard) -> [MediaCardContextEntry])? {
-    guard !catalog.isGuest else { return nil }
     return { card in
+      if ExternalTitle(itemID: card.id) != nil {
+        return MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
+                                                     onGoToTitle: { _ = openGuestTitle(card) },
+                                                     openURL: { openURL($0) })
+          .filter { $0.id == MediaCardContextEntry.quickBookmarkID }
+      }
       menuEntries(for: card, surface: .banner, isContinueWatching: false)
         .filter { $0.id == MediaCardContextMenus.bookmarksMenuID || $0.id == MediaCardContextEntry.quickBookmarkID }
     }
   }
 
-  /// The guest hero's «Инфо» and Details: the TMDB title's page, nothing to play.
-  private func openGuestTitle(_ card: MediaCard) -> Bool {
+  /// A guest hero's click and Details: the TMDB title's page. Its «Смотреть» opens the
+  /// same page with the page's «Смотреть» sheet up (`WhereToWatchAutoOpen`): the
+  /// services and the sources that play here, where Кинопаб and soap4.me connect.
+  private func openGuestTitle(_ card: MediaCard, showingSources: Bool = false) -> Bool {
     guard let item = catalog.guestItem(for: card.id) else { return false }
+    if showingSources { WhereToWatchAutoOpen.request(itemID: item.id) }
     navigationState.push(Route.details(item))
     return true
   }
@@ -336,11 +344,8 @@ struct MainView: View {
         // No zoom: the banner has no matched source; a shelf poster behind it would
         // be the zoom origin and crashed on iPhone Duo (CVPixelBuffer -6680).
         if section.id == Self.heroSectionID {
-          // The guest hero's second button is the connect offer (`heroLabels.details`).
-          if catalog.isGuest, ExternalTitle(itemID: card.id) != nil {
-            SourceConnection.shared.connect()
-            return
-          }
+          // A guest's TMDB title: its page (tvOS's Details button lands here too).
+          if ExternalTitle(itemID: card.id) != nil, openGuestTitle(card) { return }
           navigationState.push(Route.detailsFromBanner(card.itemID))
           return
         }
@@ -372,7 +377,7 @@ struct MainView: View {
         return menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape)
       },
       onPlay: { card in
-        if openGuestTitle(card) { return }
+        if openGuestTitle(card, showingSources: true) { return }
         cardMenu.play(card, navigation: navigationState)
       },
       heroBookmarkEntries: heroBookmarks,
@@ -720,7 +725,7 @@ struct MainView: View {
       bannerCards: (catalog.supportsHeroBanner && homeBannerEnabled) ? catalog.bannerCards : [],
       hero: hero,
       onHeroPlay: { card in
-        if openGuestTitle(card) { return }
+        if openGuestTitle(card, showingSources: true) { return }
         heldHero = hero
         cardMenu.play(card, inHero: true, navigation: navigationState)
       },
@@ -848,19 +853,26 @@ struct MainView: View {
                     logo: catalog.bannerLogos[$0.id] ?? .pending,
                     backdrop: catalog.bannerBackdrops[$0.id],
                     play: catalog.bannerPlay[$0.id],
-                    isBookmarked: !cardMenu.containingFolders(for: $0).isEmpty)
+                    isBookmarked: heroIsBookmarked($0))
     }
   }
 
-  /// The guest page's «Инфо» for every title, the skeleton's included; plain Play otherwise.
+  /// The banner's filled Bookmarks glyph: kino.pub's folders, or the device's own list
+  /// for a TMDB title.
+  private func heroIsBookmarked(_ card: MediaCard) -> Bool {
+    if ExternalTitle(itemID: card.id) != nil { return LocalBookmarkStore.shared.contains(card.itemID) }
+    return !cardMenu.containingFolders(for: card).isEmpty
+  }
+
+  /// The guest page's «Смотреть» with the magnifying glass for every title, the
+  /// skeleton's included; plain Play otherwise.
   private var heroPlay: MediaActionAppearance? {
     catalog.isGuest ? HomeCatalog.guestHeroPlay : nil
   }
 
   private var heroLabels: TVPageHero.Labels {
     .init(play: "Play".localized,
-          // tvOS's second button: the connect offer while no source is.
-          details: catalog.isGuest ? "Source_Connect".localized : "Hero.Details".localized,
+          details: "Hero.Details".localized,
           bookmark: "Bookmarks".localized,
           next: "Hero.Next".localized,
           previous: "Hero.Previous".localized,

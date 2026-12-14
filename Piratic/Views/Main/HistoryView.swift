@@ -188,6 +188,7 @@ struct HistoryView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(\.appContext) var appContext
   @Environment(\.openURL) private var openURL
+  @EnvironmentObject private var authState: AuthState
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
 
   @AppStorage(HistoryCardLayout.storageKey) private var layoutRaw: String = HistoryCardLayout.landscape.rawValue
@@ -345,6 +346,15 @@ struct HistoryView: View {
   }
 
   private func fetchPage(reset: Bool) async {
+    // No Кинопаб: this device's own plays (Lampac, soap4.me, Filmix…), which the player
+    // keeps locally and Home's «Продолжить» already shows (Sasha, 2026-12-14).
+    guard authState.userState == .authorized else {
+      cards = Self.localCards(from: appContext.localProgressStore.allEntries())
+      pagination = nil
+      isLoaded = true
+      loadFailed = false
+      return
+    }
     let isFirstPage = reset || pagination == nil
     if !isFirstPage {
       guard !isFetching else { return }
@@ -440,6 +450,35 @@ struct HistoryView: View {
     // Kept positive: negative ids are the rails' convention for synthetic *placeholder*
     // cards, and these are real, openable entries.
     return abs(hasher.finalize())
+  }
+
+  /// This device's plays as History cards, newest first: one per title, its latest
+  /// episode, dated by the play.
+  nonisolated static func localCards(from entries: [LocalWatchEntry]) -> [MediaCard] {
+    entries.map { entry in
+      let item = entry.item
+      let watchedAt = Date(timeIntervalSince1970: entry.updatedAt)
+      let isSeries = item.isEpisodicType || entry.season != nil
+      var title = item.displayTitle
+      if isSeries, let season = entry.season, let episode = entry.episode {
+        title += " · " + EpisodeText(season: season, number: episode).text(for: .historyRow)
+      }
+      return MediaCard(
+        id: item.id,
+        posterURL: item.posters.medium.isEmpty ? item.posters.big : item.posters.medium,
+        title: title,
+        subtitle: HistoryEventText(watchedAt)?.formatted(),
+        watchedAt: watchedAt,
+        progress: entry.progress,
+        landscapeImageURL: MediaCard.titleWideArtwork(posters: item.posters),
+        itemID: item.id,
+        video: entry.episode,
+        season: entry.season,
+        isSeries: isSeries,
+        isInHistory: true,
+        primaryAction: .play
+      )
+    }
   }
 
   nonisolated static func card(for entry: HistoryEntry, id: Int) -> MediaCard {

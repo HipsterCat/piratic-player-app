@@ -1555,7 +1555,7 @@ class HomeCatalog: ObservableObject {
     let entries = localProgressStore.allEntries()
     var play: [Int: MediaActionAppearance] = [:]
     for card in bannerCards {
-      // Nothing to play without a source: the guest hero's button opens the title page.
+      // Nothing to play without a source: the guest hero's «Смотреть» opens the sources.
       if ExternalTitle(itemID: card.id) != nil {
         play[card.id] = Self.guestHeroPlay
         continue
@@ -2625,12 +2625,13 @@ class HomeCatalog: ObservableObject {
     if bannerCards != picked { bannerCards = picked }
   }
 
-  /// The guest hero's first button: «Инфо», the title's page — nothing plays without a
-  /// source. Known before any title is, so the skeleton draws it too.
+  /// Known before any title is, so the skeleton draws it too.
+  /// A guest's banner Play: «Смотреть» with the magnifying glass, the title page's own
+  /// button for a title Кинопаб lacks; it opens that page's sources sheet (Sasha, 2026-12-14).
   static var guestHeroPlay: MediaActionAppearance {
-    let title = "Info".localized
+    let title = "Play".localized
     return MediaActionAppearance(id: .play, chrome: .playPill,
-                                 systemImage: MediaActionCatalog.infoGlyph,
+                                 systemImage: MediaActionCatalog.whereToWatchGlyph,
                                  title: title, accessibilityLabel: title)
   }
 

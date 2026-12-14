@@ -370,13 +370,9 @@ struct TabsNavigationView: View {
       // No source: the bars keep what works without one (Home, Movies, Series, TV), as the
       // sidebars do (`SidebarPlace.worksWithoutSource`).
       .filter { hasSource || [.home, .movies, .series, .tv, .library].contains($0.tab) }
-      .map { spec in
-        // Without kino.pub the Library tab is the device's own «Закладки» (2026-12-06).
-        if !hasSource, spec.tab == .library {
-          return TabSpec(tab: .library, title: "Bookmarks", systemImage: "bookmark")
-        }
-        return TabSpec(tab: spec.tab, title: spec.titleKey, systemImage: spec.systemImage)
-      }
+      // «Моё» with or without kino.pub: without it the page lists the device's own
+      // Закладки, История and Загружено (`GuestLibraryView`, Sasha 2026-12-14).
+      .map { TabSpec(tab: $0.tab, title: $0.titleKey, systemImage: $0.systemImage) }
   }
 
   @ViewBuilder
@@ -421,7 +417,7 @@ struct TabsNavigationView: View {
     case .library where hasSource: libraryContent
     case .library:
       RouteStack(tab: .library) {
-        LocalBookmarksView()
+        GuestLibraryView()
       }
 #if os(iOS) || os(visionOS)
     case .watchlist: WatchlistView().requiresKinoPub()
@@ -969,10 +965,10 @@ struct TabsNavigationView: View {
       }
       .requiresKinoPub()
     case .recentlyWatched:
+      // Without Кинопаб: this device's own plays (`HistoryView.localCards`).
       RouteStack(tab: .recentlyWatched) {
         HistoryView()
       }
-      .requiresKinoPub()
     case .genres:
       genresContent
     // kino.pub's own page signed in; a subcategory row (and the page without kino.pub)
@@ -1377,7 +1373,8 @@ struct TabsNavigationView: View {
       }
       .requiresKinoPub()
     case .history:
-      RouteStack(tab: .recentlyWatched) { HistoryView() }.requiresKinoPub()
+      // Without Кинопаб it lists this device's own plays (`HistoryView.localCards`).
+      RouteStack(tab: .recentlyWatched) { HistoryView() }
     case .downloads:
       DownloadsView()
     default:
@@ -3543,3 +3540,27 @@ extension TabsNavigationView {
   }
 }
 #endif
+
+/// «Моё» without Кинопаб (iPhone, Apple TV, Vision Pro): this device's own places as
+/// rows, as the signed-in Library lists its places — the iCloud bookmarks, the plays
+/// the player kept (Lampac, soap4.me, Filmix), the downloads (Sasha, 2026-12-14).
+private struct GuestLibraryView: View {
+  var body: some View {
+    List {
+      NavigationLink {
+        LocalBookmarksView()
+      } label: {
+        Label("Bookmarks".localized, systemImage: "bookmark")
+      }
+      NavigationLink(value: Route.history) {
+        Label("History".localized, systemImage: SidebarPlace.history.systemImage)
+      }
+#if !os(tvOS)
+      NavigationLink(value: Route.downloads) {
+        Label("Downloaded".localized, systemImage: SidebarPlace.downloads.systemImage)
+      }
+#endif
+    }
+    .platformNavigationTitle("TabLibrary")
+  }
+}

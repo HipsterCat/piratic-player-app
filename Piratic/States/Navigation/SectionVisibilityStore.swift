@@ -136,6 +136,8 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
 #if !os(tvOS)
     // TMDB's genres, and franchises / Trakt / kino.pub's collections through the worker.
     case .genres, .collections: true
+    // This device's own plays (Lampac, soap4.me, Filmix) without Кинопаб (Sasha, 2026-12-14).
+    case .history: true
 #endif
     default: false
     }

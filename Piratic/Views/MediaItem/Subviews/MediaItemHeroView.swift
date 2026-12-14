@@ -3595,7 +3595,9 @@ struct MediaItemHeroView: View {
       choosesVersion: choosesKinoPubVersion,
       loading: whereToWatchWaits ? loadingActions.union([.play]) : loadingActions,
       seasonCount: mediaItem.seasons?.count,
-      whereToWatchTitle: isExternalTitle ? "MediaItem_WhereToWatch".localized : nil,
+      // «Смотреть» with the magnifying glass, not «Где смотреть»: the sheet it opens
+      // lists the services and the sources that play here (Sasha, 2026-12-14).
+      whereToWatchTitle: isExternalTitle ? "Play".localized : nil,
       showsBookmark: isExternalTitle && onBookmarkTap != nil,
       // Not out yet: nothing to watch, so Bookmarks is the big button (Sasha, 2026-12-06).
       // TMDB's page is in «…» › «Перейти в» on every page, not in the row.
@@ -3955,6 +3957,18 @@ struct MediaItemHeroView: View {
     .mediaActionStyle(appearance)
     .focused($focus, equals: .play)
     .accessibilityLabel(Text(appearance.accessibilityLabel))
+    // A guest banner's «Смотреть» opened this page: its sheet comes up once the page has
+    // settled, as if this button was pressed (Sasha, 2026-12-14).
+    .task(id: mediaItem.id) {
+      guard WhereToWatchAutoOpen.take(itemID: mediaItem.id) else { return }
+      try? await Task.sleep(for: .milliseconds(400))
+      guard !Task.isCancelled, !isUnreleasedTitle else { return }
+#if os(tvOS)
+      showsWhereToWatch = true
+#else
+      whereToWatchRequest = true
+#endif
+    }
 #if DEBUG && !os(tvOS)
     // `-PIRATICOpenTMDB movie/<id>:<year>:<name> -PIRATICOpenWhereToWatch YES`: the popup
     // opens by itself once the page settles, for screenshots without a tap.
@@ -5125,4 +5139,21 @@ private struct HeroOpensInfo: ViewModifier {
 @MainActor
 enum TitleHeroDecode {
   static var size: CGSize?
+}
+
+/// A one-shot ask from Home's guest banner: its «Смотреть» opens the title page with the
+/// page's own «Смотреть» sheet up (the services, and the sources that play here, where
+/// Кинопаб and soap4.me connect). Set just before the push, taken by the page's button.
+@MainActor
+enum WhereToWatchAutoOpen {
+  private static var pendingItemID: Int?
+
+  static func request(itemID: Int) { pendingItemID = itemID }
+
+  /// True once, for the title that was asked for.
+  static func take(itemID: Int) -> Bool {
+    guard pendingItemID == itemID else { return false }
+    pendingItemID = nil
+    return true
+  }
 }
