@@ -42,6 +42,14 @@ enum WorkerImageAdminTokenStore {
 
   static func client(proxyBaseURL: URL?) -> WorkerImageAdminClient? {
     guard let baseURL = proxyBaseURL, let token else { return nil }
-    return WorkerImageAdminClient(baseURL: baseURL, token: token)
+    return WorkerImageAdminClient(baseURL: baseURL, token: token, fallbackBaseURLs: fallbackBaseURLs)
   }
+
+  /// Other names of the same worker (Info.plist `WorkerFallbackBaseURLs`), for networks
+  /// that cut the connection to the main one (public Wi‑Fi filters).
+  private static let fallbackBaseURLs: [URL] = {
+    let raw = Bundle.main.object(forInfoDictionaryKey: "WorkerFallbackBaseURLs") as? [String] ?? []
+    return raw.compactMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+      .filter { $0.host != nil }
+  }()
 }

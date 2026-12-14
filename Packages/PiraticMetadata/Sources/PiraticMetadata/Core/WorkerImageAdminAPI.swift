@@ -1,5 +1,6 @@
 import Foundation
 import PiraticLogging
+import Synchronization
 
 public enum WorkerImageAdminKind: String, Sendable, CaseIterable {
   case logo
@@ -255,13 +256,81 @@ public struct WorkerImageAdminActionResponse: Sendable, Codable {
 /// token the worker answers 404 as if the route did not exist.
 public struct WorkerImageAdminClient: Sendable {
   public let baseURL: URL
+  /// Other names of the same worker (`WorkerFallbackBaseURLs` in Info.plist), tried in order
+  /// when a network won't let us reach `baseURL` at all. Dubai Mall's public Wi‑Fi cut the
+  /// TLS handshake to api.piratic.app (Sasha 2026-12-14) while the rest of the app lived
+  /// on caches and img.piratic.app, so only this sheet showed it.
+  public let fallbackBaseURLs: [URL]
   private let token: String
   private let session: URLSession
 
-  public init(baseURL: URL, token: String, session: URLSession = .shared) {
+  public init(baseURL: URL, token: String, fallbackBaseURLs: [URL] = [], session: URLSession = .shared) {
     self.baseURL = baseURL
     self.token = token
+    self.fallbackBaseURLs = fallbackBaseURLs.filter { $0.host != baseURL.host }
     self.session = session
+  }
+
+  /// The host that answered last on a network where `baseURL` didn't, kept for the launch
+  /// so every later call goes straight there instead of waiting on the blocked one again.
+  private static let reachableBase = Mutex<URL?>(nil)
+
+  /// Forgets the remembered host (tests start from the main name).
+  static func resetReachableBase() { reachableBase.withLock { $0 = nil } }
+
+  /// True when the error says the host could not be reached at all (blocked name, cut
+  /// TLS handshake, no route), not that the worker answered something wrong. Only then
+  /// is another name of the same worker worth a try.
+  public static func isHostUnreachable(_ error: Error) -> Bool {
+    guard let error = error as? URLError else { return false }
+    switch error.code {
+    case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+         .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected,
+         .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+      // Each of these fails before the request is sent, so a write is never sent twice.
+      // A timeout or a dropped connection may come after the worker got it: no retry.
+      return true
+    default:
+      return false
+    }
+  }
+
+  /// Sends the request built for each worker name in turn until one is reachable.
+  ///
+  /// The failed call on Dubai Mall Wi‑Fi never reached the worker, while the same sheet
+  /// loaded a few minutes before and after (worker logs, all over HTTP/3) and Safari got
+  /// through on HTTP/2. So after a failed handshake every name is tried again on a fresh
+  /// session that holds no QUIC connection or learnt HTTP/3 route: it starts on TCP.
+  private func send(_ build: (URL) throws -> URLRequest) async throws -> (Data, URLResponse) {
+    let sticky = Self.reachableBase.withLock { $0 }
+    var bases = [baseURL] + fallbackBaseURLs
+    if let sticky, let index = bases.firstIndex(of: sticky) { bases.insert(bases.remove(at: index), at: 0) }
+    var lastError: Error
+    do {
+      return try await attempt(build(bases[0]), on: session, base: bases[0], sticky: sticky)
+    } catch let error where Self.isHostUnreachable(error) {
+      lastError = error
+    }
+    // A new session object: its connections and HTTP/3 knowledge start empty.
+    let fresh = URLSession(configuration: session.configuration)
+    defer { fresh.finishTasksAndInvalidate() }
+    for base in bases {
+      do {
+        return try await attempt(build(base), on: fresh, base: base, sticky: sticky)
+      } catch let error where Self.isHostUnreachable(error) {
+        lastError = error
+      }
+    }
+    throw lastError
+  }
+
+  private func attempt(_ request: URLRequest, on session: URLSession, base: URL, sticky: URL?) async throws
+    -> (Data, URLResponse) {
+    let activity = NetworkActivity.begin(request)
+    defer { NetworkActivity.end(activity) }
+    let result = try await session.data(for: request)
+    if base != sticky { Self.reachableBase.withLock { $0 = base == baseURL ? nil : base } }
+    return result
   }
 
   public var isConfigured: Bool {
@@ -393,12 +462,12 @@ public struct WorkerImageAdminClient: Sendable {
 
   /// What the worker stores for the title now. A public read, no token needed.
   public func titleIDs(kinopubID: Int) async throws -> WorkerTitleIDs {
-    var request = URLRequest(url: baseURL.appendingPathComponent("v1/title/by/kinopub/\(kinopubID)"))
-    request.cachePolicy = .reloadIgnoringLocalCacheData
-    request.setValue("application/json", forHTTPHeaderField: "Accept")
-    let activity = NetworkActivity.begin(request)
-    defer { NetworkActivity.end(activity) }
-    let (data, response) = try await session.data(for: request)
+    let (data, response) = try await send { base in
+      var request = URLRequest(url: base.appendingPathComponent("v1/title/by/kinopub/\(kinopubID)"))
+      request.cachePolicy = .reloadIgnoringLocalCacheData
+      request.setValue("application/json", forHTTPHeaderField: "Accept")
+      return request
+    }
     guard let http = response as? HTTPURLResponse else { throw WorkerImageAdminError.transport }
     guard (200...299).contains(http.statusCode) else { throw WorkerImageAdminError.http(http.statusCode) }
     let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
@@ -424,15 +493,16 @@ public struct WorkerImageAdminClient: Sendable {
   /// `GET /v1/title?kinopub=`: every id the worker's title table holds for the title, by
   /// source (kino.pub's own left out). Empty on any failure.
   public func catalogTitleIDs(kinopubID: Int) async -> [String: String] {
-    var components = URLComponents(url: baseURL.appendingPathComponent("v1/title"), resolvingAgainstBaseURL: false)
-    components?.queryItems = [URLQueryItem(name: "kinopub", value: String(kinopubID))]
-    guard let url = components?.url else { return [:] }
-    var request = URLRequest(url: url)
-    request.cachePolicy = .reloadIgnoringLocalCacheData
-    request.setValue("application/json", forHTTPHeaderField: "Accept")
-    let activity = NetworkActivity.begin(request)
-    defer { NetworkActivity.end(activity) }
-    guard let (data, response) = try? await session.data(for: request),
+    let sent = try? await send { base in
+      var components = URLComponents(url: base.appendingPathComponent("v1/title"), resolvingAgainstBaseURL: false)
+      components?.queryItems = [URLQueryItem(name: "kinopub", value: String(kinopubID))]
+      guard let url = components?.url else { throw WorkerImageAdminError.badURL }
+      var request = URLRequest(url: url)
+      request.cachePolicy = .reloadIgnoringLocalCacheData
+      request.setValue("application/json", forHTTPHeaderField: "Accept")
+      return request
+    }
+    guard let (data, response) = sent,
           (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true,
           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let first = (object["results"] as? [[String: Any]])?.first,
@@ -484,27 +554,26 @@ public struct WorkerImageAdminClient: Sendable {
     contentType: String = "application/json"
   ) async throws -> Data {
     let trimmed = path.hasPrefix("/") ? String(path.dropFirst()) : path
-    guard var components = URLComponents(
-      url: baseURL.appendingPathComponent(trimmed),
-      resolvingAgainstBaseURL: false
-    ) else {
-      throw WorkerImageAdminError.badURL
-    }
-    if !query.isEmpty { components.queryItems = query }
-    guard let url = components.url else { throw WorkerImageAdminError.badURL }
+    let (data, response) = try await send { base in
+      guard var components = URLComponents(
+        url: base.appendingPathComponent(trimmed),
+        resolvingAgainstBaseURL: false
+      ) else {
+        throw WorkerImageAdminError.badURL
+      }
+      if !query.isEmpty { components.queryItems = query }
+      guard let url = components.url else { throw WorkerImageAdminError.badURL }
 
-    var request = URLRequest(url: url)
-    request.httpMethod = "POST"
-    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-    request.setValue("application/json", forHTTPHeaderField: "Accept")
-    if let body {
-      request.httpBody = body
-      request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+      var request = URLRequest(url: url)
+      request.httpMethod = "POST"
+      request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+      request.setValue("application/json", forHTTPHeaderField: "Accept")
+      if let body {
+        request.httpBody = body
+        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+      }
+      return request
     }
-
-    let activity = NetworkActivity.begin(request)
-    defer { NetworkActivity.end(activity) }
-    let (data, response) = try await session.data(for: request)
     guard let http = response as? HTTPURLResponse else { throw WorkerImageAdminError.transport }
     if http.statusCode == 404 {
       throw WorkerImageAdminError.unauthorizedOrMissing

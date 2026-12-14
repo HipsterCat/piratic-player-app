@@ -329,7 +329,7 @@ struct TitleImagePickerSheet: View {
       // A backdrop has no language: no question, straight up.
       if !kind.picksPerLanguage { upload(language: .und) }
     } catch {
-      model.reportUploadError(error.localizedDescription)
+      model.reportUploadError(WorkerAdminErrorText.text(error))
     }
   }
 
@@ -1199,7 +1199,7 @@ final class TitleImagePickerModel {
       await load(kind, force: true)
       return true
     } catch {
-      saveError = error.localizedDescription
+      saveError = WorkerAdminErrorText.text(error)
       return false
     }
   }
@@ -1230,7 +1230,7 @@ final class TitleImagePickerModel {
       let sibling: WorkerImageAdminKind? = kind == .cover ? .backdrop : kind == .backdrop ? .cover : nil
       if let sibling, catalogs[sibling] != nil { await load(sibling, force: true) }
     } catch {
-      saveError = error.localizedDescription
+      saveError = WorkerAdminErrorText.text(error)
     }
   }
 
@@ -1283,7 +1283,7 @@ final class TitleImagePickerModel {
     } catch is CancellationError {
       return
     } catch {
-      phases[kind] = .failed(error.localizedDescription)
+      phases[kind] = .failed(WorkerAdminErrorText.text(error))
     }
   }
 
@@ -1341,7 +1341,7 @@ final class TitleImagePickerModel {
       }
       return true
     } catch {
-      saveError = error.localizedDescription
+      saveError = WorkerAdminErrorText.text(error)
       return false
     }
   }
@@ -1369,7 +1369,7 @@ final class TitleImagePickerModel {
       await load(kind, force: true)
       return true
     } catch {
-      saveError = error.localizedDescription
+      saveError = WorkerAdminErrorText.text(error)
       return false
     }
   }
@@ -1705,7 +1705,7 @@ struct TitleImageAdminActions {
         let line = stats.keys.sorted().map { "\($0) \(stats[$0] ?? 0)" }.joined(separator: " · ")
         report(HudToast(systemImage: "chart.bar", title: line.isEmpty ? "—" : line))
       } catch {
-        report(HudToast(systemImage: "exclamationmark.triangle", title: error.localizedDescription))
+        report(HudToast(systemImage: "exclamationmark.triangle", title: WorkerAdminErrorText.text(error)))
       }
     }
   }
@@ -1720,7 +1720,7 @@ struct TitleImageAdminActions {
         await onArtworkChanged()
         report(HudToast(systemImage: "checkmark", title: String(localized: done)))
       } catch {
-        report(HudToast(systemImage: "exclamationmark.triangle", title: error.localizedDescription))
+        report(HudToast(systemImage: "exclamationmark.triangle", title: WorkerAdminErrorText.text(error)))
       }
     }
   }
@@ -1889,3 +1889,15 @@ struct TitleImagePickerFixtureHost: ViewModifier {
     }
 }
 #endif
+
+/// What the picker says when a worker call fails. A network that won't let us reach any
+/// name of the worker (public Wi‑Fi filters cut the TLS handshake, Sasha 2026-12-14) gets
+/// a plain sentence instead of the system's «ошибка TLS».
+enum WorkerAdminErrorText {
+  static func text(_ error: Error) -> String {
+    if WorkerImageAdminClient.isHostUnreachable(error) {
+      return String(localized: "This network won’t let the app reach the Piratic server. Try another network or a VPN.")
+    }
+    return error.localizedDescription
+  }
+}
