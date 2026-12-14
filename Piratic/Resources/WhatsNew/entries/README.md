@@ -26,6 +26,12 @@ collide. Example: `2026-11-26-actor-search.json`.
 - `ru` / `en` — arrays; one bullet is fine. Several related bullets may share one file.
 - Optional `id` — defaults to the filename stem when omitted.
 
+## Rewording a shipped bullet
+
+A changed bullet counts as new and pops up again. To fix wording without that, add
+`["<sha256(new)[:16]>", "<sha256(old)[:16]>"]` (hex of the UTF-8 text) to
+`../reworded.json`; the popup treats the new text as seen where the old one was.
+
 ## Bumping MARKETING_VERSION
 
 Nothing to do by hand. When the bump reaches `main`,

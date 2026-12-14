@@ -320,7 +320,7 @@ import SwiftUI
 }
 
 #Preview("4. Typography Title (No Logo)") {
-  bannerPreviewCanvas(title: "Typography Title (No Logo)", note: "Тайтл без логотипа — отображение шрифтового заголовка в колонке контента.") {
+  bannerPreviewCanvas(title: "Typography Title (No Logo)", note: "Фильм без логотипа — отображение шрифтового заголовка в колонке контента.") {
     var chrome = TVPageBannerChrome.current
     chrome.logoPlacement = .aboveCopy
     return chrome
@@ -356,7 +356,7 @@ import SwiftUI
 }
 
 #Preview("8. No Backdrop (Poster Fallback)") {
-  bannerPreviewCanvas(title: "No Backdrop (Poster Fallback)", note: "Тайтл без бэкдропа — проверка поведения плашки при отсутствии широкого арта.") {
+  bannerPreviewCanvas(title: "No Backdrop (Poster Fallback)", note: "Фильм без бэкдропа — проверка поведения плашки при отсутствии широкого арта.") {
     TVPageBannerChrome.current
   } feature: {
     TVPageBannerSamples.makeFeature(hasBackdrop: false)

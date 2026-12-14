@@ -52,6 +52,9 @@ struct AppChangelog: Equatable, Sendable {
   }
 
   var entries: [Entry]
+  /// A reworded bullet's digest → its old wording's digest (`WhatsNew/reworded.json`), so a
+  /// wording fix does not bring an old note back as new.
+  var reworded: [UInt64: UInt64] = [:]
 
   static let lastSeenVersionKey = "whatsNew.lastSeenVersion"
   /// 8-byte digests of the bullets shown (`bulletDigest`), packed into one `Data`: about
@@ -68,6 +71,13 @@ struct AppChangelog: Equatable, Sendable {
   /// `WhatsNew/versions.json`: the first day of each marketing version.
   static let versionsSubdirectory = "WhatsNew"
   static let versionsResourceName = "versions"
+  static let rewordedResourceName = "reworded"
+  /// `bundleStamp` of the catalog whose bullets were all shown: an unchanged bundle needs no
+  /// decoding at launch (125+ files and a 70 KB archive, Sasha 2026-12-14).
+  static let seenStampKey = "whatsNew.seenCatalogStamp"
+
+  /// Decoded once per process, for the history pages and the popup.
+  static let cached = load()
 
   /// The day a marketing version began: entries dated on or after it belong to it.
   struct VersionStart: Equatable, Sendable, Decodable {
@@ -120,7 +130,11 @@ struct AppChangelog: Equatable, Sendable {
     var listed = Set<String>()
     let bullets = newestFirst
       .flatMap { $0.bullets(languageCode: languageCode) }
-      .filter { !seen.contains(Self.bulletDigest($0)) && listed.insert($0).inserted }
+      .filter { bullet in
+        let digest = Self.bulletDigest(bullet)
+        let shown = seen.contains(digest) || reworded[digest].map(seen.contains) == true
+        return !shown && listed.insert(bullet).inserted
+      }
     guard !bullets.isEmpty else { return nil }
     return WhatsNew(version: version, bullets: bullets)
   }
@@ -168,7 +182,58 @@ struct AppChangelog: Equatable, Sendable {
   static func load(from bundle: Bundle = .main) -> AppChangelog {
     let legacy = loadLegacy(from: bundle)
     let fragments = loadFragments(from: bundle)
-    return merge(legacy: legacy, fragments: fragments)
+    var catalog = merge(legacy: legacy, fragments: fragments)
+    catalog.reworded = loadReworded(from: bundle)
+    return catalog
+  }
+
+  /// `WhatsNew/reworded.json`: `[[new digest, old digest], …]` in hex.
+  static func loadReworded(from bundle: Bundle = .main) -> [UInt64: UInt64] {
+    guard let url = bundle.url(forResource: rewordedResourceName, withExtension: "json",
+                               subdirectory: versionsSubdirectory),
+          let data = try? Data(contentsOf: url) else { return [:] }
+    return (try? decodeReworded(data)) ?? [:]
+  }
+
+  static func decodeReworded(_ data: Data) throws -> [UInt64: UInt64] {
+    struct Payload: Decodable { var reworded: [[String]] }
+    var map: [UInt64: UInt64] = [:]
+    for pair in try JSONDecoder().decode(Payload.self, from: data).reworded where pair.count == 2 {
+      if let new = UInt64(pair[0], radix: 16), let old = UInt64(pair[1], radix: 16) {
+        map[new] = old
+      }
+    }
+    return map
+  }
+
+  /// Names and sizes of the bundled changelog files, hashed: read from the file system
+  /// without decoding any JSON. Any added, removed or edited entry changes it.
+  static func bundleStamp(_ bundle: Bundle = .main) -> String? {
+    guard let root = bundle.resourceURL else { return nil }
+    let entries = root.appendingPathComponent(entriesSubdirectory, isDirectory: true)
+    var files = (try? FileManager.default.contentsOfDirectory(
+      at: entries, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+    guard !files.isEmpty else { return nil }
+    files += [
+      root.appendingPathComponent("\(legacyResourceName).json"),
+      root.appendingPathComponent("\(versionsSubdirectory)/\(versionsResourceName).json"),
+      root.appendingPathComponent("\(versionsSubdirectory)/\(rewordedResourceName).json"),
+    ]
+    let lines = files.map { url in
+      "\(url.lastPathComponent):\((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1)"
+    }
+    return String(bulletDigest(lines.sorted().joined(separator: "\n")), radix: 16)
+  }
+
+  /// True when every bullet of this bundle was already shown here: skip decoding at launch.
+  static func bundleAlreadyShown(_ bundle: Bundle = .main, defaults: UserDefaults = .standard) -> Bool {
+    guard let stamp = bundleStamp(bundle) else { return false }
+    return defaults.string(forKey: seenStampKey) == stamp
+  }
+
+  static func recordBundleShown(_ bundle: Bundle = .main, defaults: UserDefaults = .standard) {
+    guard let stamp = bundleStamp(bundle) else { return }
+    defaults.set(stamp, forKey: seenStampKey)
   }
 
   static func loadLegacy(from bundle: Bundle = .main) -> AppChangelog {

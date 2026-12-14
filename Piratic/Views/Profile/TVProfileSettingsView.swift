@@ -924,7 +924,7 @@ private struct SettingsAppInfoPanel: View {
 
   private var currentVersionNotes: String? {
     let language = Locale.current.language.languageCode?.identifier ?? "ru"
-    let bullets = AppChangelog.load().entry(for: Bundle.main.appVersionLong)?
+    let bullets = AppChangelog.cached.entry(for: Bundle.main.appVersionLong)?
       .bullets(languageCode: language) ?? []
     guard !bullets.isEmpty else { return nil }
     return bullets.map { "• \($0)" }.joined(separator: "\n")
@@ -1095,7 +1095,7 @@ private struct TVReleaseNotesPage: View {
     Locale.current.language.languageCode?.identifier ?? "ru"
   )
 
-  private let catalog = AppChangelog.load()
+  private let catalog = AppChangelog.cached
 
   var body: some View {
     let entries = catalog.newestFirst

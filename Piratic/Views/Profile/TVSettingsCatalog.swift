@@ -1382,7 +1382,7 @@ final class TVSettingsCatalog {
   private var currentBannerFeature: TVPageFeature {
     TVPageBannerSamples.makeFeature(
       id: bannerSampleID,
-      title: bannerSampleID == TVPageBannerSamples.primaryID ? "Паук-Нуар" : "Тайтл #\(bannerSampleID)",
+      title: bannerSampleID == TVPageBannerSamples.primaryID ? "Паук-Нуар" : "Фильм #\(bannerSampleID)",
       overview: bannerSampleID == TVPageBannerSamples.primaryID
         ? TVPageBannerSamples.primaryOverview
         : "Арт и постер загружаются напрямую из каталога staticpop по ID \(bannerSampleID).",

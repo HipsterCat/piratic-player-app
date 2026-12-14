@@ -4,8 +4,9 @@
 //
 //  What's New, in the shared `InfoPopup`: once at launch for the bullets this device
 //  has not shown yet (Continue / Done / Menu / tap outside / the cross marks them
-//  seen), and the whole history from Settings › About. Previous marketing versions
-//  ride under the new bullets in the same scroll (Brink-style, from whats-new.json).
+//  seen), and the whole history from Settings › About. The launch popup lists only the
+//  new bullets: older versions live in the history (Sasha 2026-12-14: no wall of old notes
+//  every time). An unchanged bundle is not decoded at launch (`AppChangelog.bundleStamp`).
 //
 
 import SwiftUI
@@ -33,7 +34,7 @@ struct ChangelogBullets: View {
 
 /// Every version's notes, newest first.
 struct ChangelogHistory: View {
-  var catalog: AppChangelog = .load()
+  var catalog: AppChangelog = .cached
   var languageCode: String
 
   var body: some View {
@@ -61,44 +62,12 @@ struct ChangelogHistory: View {
   }
 }
 
-/// New bullets, then older marketing versions from the same JSON (no separate store).
+/// The bullets this device has not shown yet. Older versions are in Settings › About.
 struct WhatsNewUpdateBody: View {
   let pendingBullets: [String]
-  var catalog: AppChangelog = .load()
-  var languageCode: String
-  /// When the launch popup shows every bullet (DEBUG), skip the previous section.
-  var showPreviousReleases: Bool = true
 
   var body: some View {
-    let previous = previousEntries
-    VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 1.5) {
-      ChangelogBullets(bullets: pendingBullets)
-      if showPreviousReleases, !previous.isEmpty {
-        VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-          Text("WhatsNew_PreviousReleases")
-            .font(InfoPopupMetrics.sectionFont)
-            .foregroundStyle(Color.Piratic.text)
-          ForEach(previous) { entry in
-            VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
-              Text(verbatim: String(format: "Version %@".localized, entry.version))
-                .font(InfoPopupMetrics.subtitleFont)
-                .foregroundStyle(Color.Piratic.subtitle)
-              ChangelogBullets(bullets: entry.bullets(languageCode: languageCode))
-            }
-          }
-        }
-        .padding(.top, InfoPopupMetrics.contentSpacing * 0.5)
-      }
-    }
-  }
-
-  /// Older marketing versions than the running one, with notes — from whats-new.json.
-  private var previousEntries: [AppChangelog.Entry] {
-    let current = Bundle.main.appVersionLong
-    return catalog.newestFirst.filter { entry in
-      guard !entry.bullets(languageCode: languageCode).isEmpty else { return false }
-      return AppChangelog.compareVersions(entry.version, current) == .orderedAscending
-    }
+    ChangelogBullets(bullets: pendingBullets)
   }
 }
 
@@ -127,7 +96,6 @@ struct WhatsNewPresentation: ViewModifier {
     Locale.current.language.languageCode?.identifier ?? "en"
   )
   @State private var pending: WhatsNew?
-  @State private var showingAllForDebug = false
   /// Closed because the session ended, not by the person: its bullets stay unseen.
   @State private var closingUnseen = false
 
@@ -138,11 +106,7 @@ struct WhatsNewPresentation: ViewModifier {
                  confirmTitle: WhatsNewText.confirmTitle,
                  isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                  onDismiss: markSeen) {
-        WhatsNewUpdateBody(
-          pendingBullets: pending?.bullets ?? [],
-          languageCode: selectedLanguage,
-          showPreviousReleases: !showingAllForDebug
-        )
+        WhatsNewUpdateBody(pendingBullets: pending?.bullets ?? [])
       }
       .onAppear(perform: considerPresenting)
       .onChange(of: isSignedIn) { _, signedIn in
@@ -173,18 +137,21 @@ struct WhatsNewPresentation: ViewModifier {
     guard !UserDefaults.standard.bool(forKey: "PIRATICNoWhatsNew") else { return }
 #endif
     guard pending == nil, isSignedIn || forced else { return }
-    let catalog = AppChangelog.load()
+    // Everything in this bundle was shown already: no JSON to decode on this launch.
+    guard forced || !AppChangelog.bundleAlreadyShown() else { return }
+    let catalog = AppChangelog.cached
 #if DEBUG
     if forced {
-      showingAllForDebug = true
       pending = WhatsNew(version: Bundle.main.appVersionLong,
                          bullets: catalog.newestFirst.flatMap { $0.bullets(languageCode: selectedLanguage) })
       return
     }
 #endif
-    showingAllForDebug = false
     pending = catalog.pendingWhatsNew(currentVersion: Bundle.main.appVersionLong,
                                       languageCode: selectedLanguage)
+    if pending == nil {
+      AppChangelog.recordBundleShown()
+    }
   }
 
   private func markSeen() {
@@ -192,7 +159,8 @@ struct WhatsNewPresentation: ViewModifier {
       closingUnseen = false
       return
     }
-    AppChangelog.load().markSeen(currentVersion: Bundle.main.appVersionLong)
+    AppChangelog.cached.markSeen(currentVersion: Bundle.main.appVersionLong)
+    AppChangelog.recordBundleShown()
   }
 }
 
@@ -210,9 +178,7 @@ extension View {
       pendingBullets: [
         "В Медиатеке слева — таблетки: Слежу, Продолжить, История и папки закладок.",
         "Баннер на главной снова по центру, соседние карточки выглядывают.",
-      ],
-      languageCode: "ru",
-      showPreviousReleases: false
+      ]
     )
   }
 }
@@ -225,9 +191,7 @@ extension View {
     WhatsNewUpdateBody(
       pendingBullets: [
         "iPhone and iPad: Download on a title page no longer quits the app.",
-      ],
-      languageCode: "en",
-      showPreviousReleases: false
+      ]
     )
   }
 }
