@@ -361,7 +361,7 @@ struct TitleImagePickerSheet: View {
     } label: {
       SheetConfirmLabel("Save Images")
     }
-    .disabled(!model.hasChanges || model.isSaving)
+    .disabled(!model.canSave || model.isSaving)
   }
 
 #if os(tvOS)
@@ -446,7 +446,15 @@ struct TitleImagePickerSheet: View {
         alignment: .leading,
         spacing: TitleImagePickerMetrics.gridSpacing
       ) {
-        ForEach(images) { image in
+        // Cards fetched before the last change: their own picture, as they draw it, in
+        // place of the file the worker would send now (checked in the grid below).
+        let cardURL = model.cardsBehind ? model.cardImageURL(for: kind) : nil
+        if let cardURL {
+          TitleImageTile(kind: kind, previewURL: cardURL, isSelected: false) {
+            Text("On Cards")
+          }
+        }
+        ForEach(cardURL != nil && model.leadsWithServed(kind) ? Array(images.dropFirst()) : images) { image in
           TitleImageTile(kind: image.kind, previewURL: image.previewURL, isSelected: false,
                          badge: image.source.map(TitleImageSource.badge),
                          originalURL: URL(string: image.url)) {
@@ -462,6 +470,11 @@ struct TitleImagePickerSheet: View {
             }
           }
         }
+      }
+      if model.cardsBehind {
+        Text("Cards still show the earlier picture. Save to show the one checked below.")
+          .font(.footnote)
+          .foregroundStyle(.secondary)
       }
     }
   }
@@ -1046,6 +1059,10 @@ final class TitleImagePickerModel {
 
   private(set) var isSaving = false
   private(set) var saveError: String?
+  /// This device's cards were fetched before the worker last changed the title's pictures
+  /// (Sasha 2026-12-14, «Курс на Ирландию»: the sheet showed film.ru's Russian poster as
+  /// current while cards kept TMDB's English one). ✓ then refreshes them.
+  private(set) var cardsBehind = false
 
   init(target: TitleImagePickerTarget,
        client: WorkerImageAdminClient?,
@@ -1081,6 +1098,22 @@ final class TitleImagePickerModel {
 
   func currentImages(for kind: WorkerImageAdminKind) -> [TitleImagePickerCurrent] {
     current[kind] ?? []
+  }
+
+  /// «Сейчас на странице» starts with the worker's `served` file.
+  func leadsWithServed(_ kind: WorkerImageAdminKind) -> Bool {
+    kind.picksPerLanguage && catalogs[kind]?.served != nil
+  }
+
+  /// The address this device's cards draw the title's poster / wide cover from, so the
+  /// sheet shows their own (cached) picture rather than what the worker would send now.
+  func cardImageURL(for kind: WorkerImageAdminKind) -> URL? {
+    let raw: String? = switch kind {
+    case .poster: CoverArtwork.workerPosterURL(kinopubID: target.kinopubID, imdb: target.imdb)
+    case .cover: CoverArtwork.workerWideURL(kinopubID: target.kinopubID, imdb: target.imdb)
+    case .logo, .backdrop: nil
+    }
+    return raw.flatMap(URL.init(string:))
   }
 
   func sections(for kind: WorkerImageAdminKind) -> [TitleImagePickerSection] {
@@ -1197,6 +1230,9 @@ final class TitleImagePickerModel {
     selection[kind]?[language]
   }
 
+  /// ✓: a pick to pin, or cards to bring up to what the worker serves.
+  var canSave: Bool { hasChanges || cardsBehind }
+
   var hasChanges: Bool {
     catalogs.keys.contains { kind in
       let selected = selection[kind] ?? [:]
@@ -1242,7 +1278,13 @@ final class TitleImagePickerModel {
   /// Pins the selection. Each pick replaces every file of its language in the worker
   /// (a backdrop pick all backdrops), so nothing automatic stays beside a pin.
   func save() async -> Bool {
-    guard let client else { return false }
+    guard let client else {
+      // Bringing cards up to date needs no admin token.
+      guard cardsBehind, !hasChanges else { return false }
+      CoverArtwork.refreshTitle(target.kinopubID)
+      cardsBehind = false
+      return true
+    }
     isSaving = true
     saveError = nil
     var changed = false
@@ -1250,9 +1292,13 @@ final class TitleImagePickerModel {
     let touchedAtStart = touched
     let selectionAtStart = selection
     let pinnedAtStart = pinned
+    let refreshesCards = cardsBehind
     defer {
       isSaving = false
-      if changed { CoverArtwork.refreshTitle(target.kinopubID) }
+      if changed || refreshesCards {
+        CoverArtwork.refreshTitle(target.kinopubID)
+        cardsBehind = false
+      }
     }
     do {
       for kind in [WorkerImageAdminKind.logo, .poster, .cover, .backdrop] {
@@ -1331,6 +1377,9 @@ final class TitleImagePickerModel {
 
   private func apply(_ catalog: WorkerImageAdminCatalog, kind: WorkerImageAdminKind) {
     catalogs[kind] = catalog
+    if let editedAt = catalog.editedAt {
+      cardsBehind = CoverArtwork.cardsPredate(edit: editedAt, titleID: target.kinopubID)
+    }
     let order = languageOrder(for: kind)
     // TMDB files by file name: the worker may hold a file as .png that TMDB lists as .svg.
     var fileFor: [String: (language: WorkerArtworkLanguageTag, url: String, source: String)] = [:]
@@ -1708,7 +1757,7 @@ struct TitleImageAdminMenuItems: View {
 
 #if DEBUG
 @MainActor
-private enum TitleImagePickerPreviewData {
+enum TitleImagePickerPreviewData {
   static let target = TitleImagePickerTarget(kinopubID: 1, imdb: nil, title: "Дюна")
 
   static func candidate(_ path: String, lang: String, w: Int, h: Int, vote: Double) -> WorkerImageAdminCandidate {
@@ -1746,6 +1795,55 @@ private enum TitleImagePickerPreviewData {
     )
     return TitleImagePickerModel(target: target, userLanguage: .ru,
                                  catalogs: [.logo: logos, .cover: covers, .backdrop: backdrops])
+  }
+
+  static let irelandTarget = TitleImagePickerTarget(kinopubID: 130027, imdb: 46269844,
+                                                    title: "Курс на Ирландию", initialKind: .poster)
+
+  static func file(_ url: String, lang: String, source: String, w: Int, h: Int) -> WorkerImageAdminCandidate {
+    let json = """
+    {"url":"\(url)","lang":"\(lang)","source":"\(source)","width":\(w),"height":\(h)}
+    """
+    // swiftlint:disable:next force_try
+    return try! JSONDecoder().decode(WorkerImageAdminCandidate.self, from: Data(json.utf8))
+  }
+
+  static var irelandModel: TitleImagePickerModel {
+    let filmRu = "https://www.film.ru/sites/default/files/movies/posters/51456552-12051657.jpg"
+    let tmdbEn = "https://image.tmdb.org/t/p/original/fqry4uxJuyFcSR3locllFwxES3K.jpg"
+    let posters = WorkerImageAdminCatalog(
+      ok: true, id: "130027", kind: "poster", tmdb: nil,
+      ru: [file(filmRu, lang: "ru", source: "filmru", w: 1000, h: 1500),
+           file("https://www.film.ru/sites/default/files/movies/posters/51456552-12051561.jpg",
+                lang: "ru", source: "filmru", w: 1000, h: 1500)],
+      en: [file(tmdbEn, lang: "en", source: "tmdb", w: 2000, h: 3000)],
+      und: [],
+      // swiftlint:disable:next force_try
+      stored: [try! JSONDecoder().decode(WorkerImageAdminStoredAsset.self, from: Data(
+        #"{"url":"\#(tmdbEn)","lang":"en","pinned":false,"width":2000,"height":3000}"#.utf8))],
+      served: WorkerImageAdminServedAsset(url: filmRu, source: "filmru", lang: "ru", pinned: false),
+      editedAt: Int64(Date().timeIntervalSince1970 * 1000)
+    )
+    return TitleImagePickerModel(target: irelandTarget, userLanguage: .ru, catalogs: [.poster: posters])
+  }
+}
+
+/// `-PIRATICImagePickerFixture YES`: the sheet over a stand-in poster list of «Курс на
+/// Ирландию» (kino.pub 130027) whose pictures changed after this device's cards were
+/// fetched: film.ru's Russian poster served, cards still on TMDB's English one (2026-12-14).
+/// The «На карточках» tile is the card's own address, so it shows what cards draw.
+struct TitleImagePickerFixtureHost: ViewModifier {
+  @State private var target: TitleImagePickerTarget? =
+    UserDefaults.standard.bool(forKey: "PIRATICImagePickerFixture") ? TitleImagePickerPreviewData.irelandTarget : nil
+
+  func body(content: Content) -> some View {
+    content.sheet(item: $target) { target in
+      TitleImagePickerSheet(target: target,
+                            images: AppContext.shared.metadataService.images,
+                            onSaved: {},
+                            initialKind: .poster,
+                            model: TitleImagePickerPreviewData.irelandModel)
+    }
   }
 }
 

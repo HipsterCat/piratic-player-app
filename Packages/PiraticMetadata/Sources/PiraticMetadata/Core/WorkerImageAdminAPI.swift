@@ -114,6 +114,9 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
   /// The title's original language (`pl`), so a picture can be filed under it and leave the
   /// ru / en ladder; nil from an older worker or a title TMDB does not know.
   public let originalLanguage: String?
+  /// When the title's pictures last changed in the worker (ms; the `w{ms}` edit token every
+  /// device puts on its addresses); nil when never, or from an older worker.
+  public let editedAt: Int64?
 
   public init(
     ok: Bool,
@@ -128,7 +131,8 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
     sources: [WorkerImageSourceStatus] = [],
     overridden: Set<String> = [],
     served: WorkerImageAdminServedAsset? = nil,
-    originalLanguage: String? = nil
+    originalLanguage: String? = nil,
+    editedAt: Int64? = nil
   ) {
     self.ok = ok
     self.id = id
@@ -143,6 +147,7 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
     self.overridden = overridden
     self.served = served
     self.originalLanguage = originalLanguage
+    self.editedAt = editedAt
   }
 
   public init(from decoder: Decoder) throws {
@@ -167,8 +172,9 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
                                             forKey: WorkerImageAdminJSONKey("served"))
     originalLanguage = (try? container.decodeIfPresent(String.self, forKey: WorkerImageAdminJSONKey("original_language")))
       .flatMap { $0.range(of: #"^[a-z]{2,3}$"#, options: .regularExpression) == nil ? nil : $0 }
+    editedAt = try? container.decodeIfPresent(Int64.self, forKey: WorkerImageAdminJSONKey("edited_at"))
     let known = Set(["ok", "id", "kind", "tmdb", "ru", "en", "und", "stored", "sources", "overridden", "served",
-                     "original_language"])
+                     "original_language", "edited_at"])
     var extras: [String: [WorkerImageAdminCandidate]] = [:]
     for key in container.allKeys where !known.contains(key.stringValue) {
       if let files = try? container.decodeIfPresent([WorkerImageAdminCandidate].self, forKey: key) {

@@ -80,8 +80,9 @@ public enum CoverArtwork {
     // UserDefaults is written after the lock is let go: a write posts
     // `UserDefaults.didChangeNotification` synchronously, and nothing that runs observers
     // may happen while a lock the main thread reads cards through is held.
+    // `l{ms}`: a new key no cache has, that also says when it was made (``cardsPredate``).
     let table = revisions.withLock {
-      $0[String(id)] = UUID().uuidString
+      $0[String(id)] = "l\(Int64(Date().timeIntervalSince1970 * 1000))"
       return $0
     }
     UserDefaults.standard.set(table, forKey: revisionsKey)
@@ -91,6 +92,25 @@ public enum CoverArtwork {
   /// The title's current edit token, or nil when its pictures were never changed.
   static func revision(forTitle id: Int) -> String? {
     revisions.withLock { $0[String(id)] }
+  }
+
+  /// Whether this device's cards of title `id` were fetched before the worker last changed
+  /// its pictures (`editedAt`, ms, the admin images answer's `edited_at`), so they may still
+  /// draw the file before it. The worker adds files after a card's first answer too (film.ru's
+  /// Russian poster a second after TMDB's English one, «Курс на Ирландию» 2026-12-14), and that
+  /// answer stays cached under the same address for the rest of the day.
+  public static func cardsPredate(edit editedAt: Int64, titleID id: Int, now: Date = Date()) -> Bool {
+    // A day's addresses carry that day (``WorkerArtwork/daily(_:now:)``): an edit from before
+    // today was asked for again today.
+    let dayStart = Int64(now.timeIntervalSince1970 / WorkerArtwork.refreshInterval)
+      * Int64(WorkerArtwork.refreshInterval) * 1000
+    guard editedAt >= dayStart else { return false }
+    guard let token = revision(forTitle: id) else { return true }
+    // `w{ms}` from the edits list, `l{ms}` from a save on this device. An older token with no
+    // time (a UUID) is taken as current.
+    guard let first = token.first, first == "w" || first == "l",
+          let at = Int64(token.dropFirst()) else { return false }
+    return at < editedAt
   }
 
   // MARK: - Picks made anywhere
@@ -240,7 +260,7 @@ public enum CoverArtwork {
   /// The same wide chain by the title id alone, for a card whose poster is no kino.pub
   /// file to derive `/item/wide/` from (the worker's poster route, a stored Kinopoisk
   /// one-sheet — downloads). Nil with no worker or no title id.
-  static func workerWideURL(kinopubID id: Int, imdb: Int? = nil, kinopoisk: Int? = nil) -> String? {
+  public static func workerWideURL(kinopubID id: Int, imdb: Int? = nil, kinopoisk: Int? = nil) -> String? {
     guard let worker = worker.withLock({ $0 }), id > 0 else { return nil }
     let route = TitleImageRoute(baseURL: worker.route.baseURL, language: coverLanguageCode)
     let url = route.wideCard(kinopubID: id, imdb: imdb, kinopoisk: kinopoisk, width: worker.widePixelWidth)
