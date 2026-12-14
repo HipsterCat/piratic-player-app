@@ -1464,7 +1464,8 @@ class PlayerManager: ObservableObject {
   /// The failure alert's other sources for what failed (`PlaybackAlternatives`): «Смотреть
   /// на Filmix», «Смотреть на Кинопабе»… A download, a channel or a trailer offers none.
   var failureAlternatives: [PlaybackAlternatives.Alternative] {
-    guard failedDownloadURL == nil, watchMode != .live else { return [] }
+    // The film or an episode itself only: a trailer's failure offers no other films.
+    guard failedDownloadURL == nil, playsTitle else { return [] }
     return PlaybackAlternatives.shared.alternatives(for: playItem)
   }
 
@@ -1476,12 +1477,14 @@ class PlayerManager: ObservableObject {
     let current = player.currentTime().seconds
     let position = current.isFinite && current > 5 ? current : (preSeekedResumeTime ?? 0)
     let failedItemID = playItem.id
+    let generation = selectionGeneration
     playbackState = .preparing
     Logger.app.info("failure alert: \(alternative.id, privacy: .public) instead of item \(failedItemID)")
     Task { @MainActor [weak self] in
       let outcome = await alternative.resolve()
       // The viewer closed the player or started something else meanwhile.
-      guard let self, self.playItem.id == failedItemID, self.playbackState == .preparing else { return }
+      guard let self, generation == self.selectionGeneration, self.playItem.id == failedItemID,
+            self.playbackState == .preparing else { return }
       switch outcome {
       case let .play(item, mode):
         self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan)

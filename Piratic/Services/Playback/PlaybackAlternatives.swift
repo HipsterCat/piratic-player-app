@@ -35,17 +35,24 @@ final class PlaybackAlternatives {
   /// At most this many sources in the alert, the best first: the rest are in «Выберите версию».
   static let limit = 4
 
-  private var providers: [Int: @MainActor (any PlayableItem) -> [Alternative]] = [:]
+  /// The pages opened last, newest last. A page stays registered while its player is up
+  /// (on iPhone the player is pushed over it, so the page is off screen then), and only the
+  /// last few are kept: each holds its page's model.
+  private var providers: [(titleID: Int, provider: @MainActor (any PlayableItem) -> [Alternative])] = []
+  private static let kept = 3
 
   /// The page of `titleID` offers these; a later page of the same title replaces them.
   func register(titleID: Int, provider: @escaping @MainActor (any PlayableItem) -> [Alternative]) {
     guard titleID != 0 else { return }
-    providers[titleID] = provider
+    providers.removeAll { $0.titleID == titleID }
+    providers.append((titleID, provider))
+    if providers.count > Self.kept { providers.removeFirst(providers.count - Self.kept) }
   }
 
   func alternatives(for item: any PlayableItem) -> [Alternative] {
     let titleID = (item as? ExternalVideo)?.titleID ?? item.metadata.id
-    return Array((providers[titleID]?(item) ?? []).prefix(Self.limit))
+    let provider = providers.last { $0.titleID == titleID }?.provider
+    return Array((provider?(item) ?? []).prefix(Self.limit))
   }
 
   /// The season and episode of what failed, official numbering for another source's video,

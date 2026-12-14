@@ -1365,6 +1365,29 @@ class MediaItemModel: ObservableObject {
     return found.stamped(season: block.number, mediaId: block.mediaId ?? mediaItem.id, seriesTitle: mediaItem.displayTitle).metadata
   }
 
+  /// kino.pub's own episode for an episode in the official numbering, ready to play (the
+  /// player's failure alert offers it when another source failed). Nil when it didn't line up.
+  func kinoPubEpisode(season: Int, episode: Int) -> Episode? {
+    guard !isExternal else { return nil }
+    let seasons = mediaItem.seasons ?? []
+    let alignment = KinoEpisodeGrid.alignment(seasons: seasons, official: officialEpisodes)
+    guard let hit = alignment.hits.first(where: { $0.official.season == season && $0.official.number == episode }),
+          let block = seasons.first(where: { $0.id == hit.kino.blockID }),
+          let found = block.episodes.first(where: { $0.number == hit.kino.number }) else { return nil }
+    return found.stamped(season: block.number, mediaId: block.mediaId ?? mediaItem.id, seriesTitle: mediaItem.displayTitle)
+  }
+
+  /// The official season and episode of kino.pub's own episode (its season block's number and
+  /// the episode's number there), lined up the way the rail lines them up.
+  func officialNumbers(kinoSeason: Int, episode: Int) -> (season: Int, episode: Int)? {
+    let seasons = mediaItem.seasons ?? []
+    guard let block = seasons.first(where: { $0.number == kinoSeason }) else { return nil }
+    let alignment = KinoEpisodeGrid.alignment(seasons: seasons, official: officialEpisodes)
+    guard let hit = alignment.hits.first(where: { $0.kino.blockID == block.id && $0.kino.number == episode })
+    else { return nil }
+    return (hit.official.season, hit.official.number)
+  }
+
   // MARK: Filmix
 
   /// Finds the title on Filmix (worker, strict match) and reads its voices as a guest.

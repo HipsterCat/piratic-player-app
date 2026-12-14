@@ -2421,22 +2421,53 @@ struct MediaItemView: View {
   private func playbackAlternatives(for failed: any PlayableItem) -> [PlaybackAlternatives.Alternative] {
     let found = PlaybackAlternatives.numbers(of: failed)
     guard found.isTitle else { return [] }
-    let numbers = found.season.flatMap { season in found.episode.map { (season: season, episode: $0) } }
     let external = failed as? ExternalVideo
+    var numbers = found.season.flatMap { season in found.episode.map { (season: season, episode: $0) } }
+    // kino.pub's own episode carries its season block's numbers; the other sources want the
+    // official ones (a block «1» can be season 14).
+    if external == nil, let kino = numbers {
+      guard let official = itemModel.officialNumbers(kinoSeason: kino.season, episode: kino.episode) else { return [] }
+      numbers = official
+    }
+    let failedSource = external.flatMap(sourceID(of:))
+    // Found ones first, best quality first, as «Выберите версию» orders them; then the ones
+    // still being asked.
+    let candidates = versionSources(for: numbers).enumerated()
+      .filter { !$0.element.opensOutside && $0.element.status != .missing && $0.element.id != failedSource }
+      .sorted { lhs, rhs in
+        let left = (lhs.element.status == .ready ? 0 : 1, -Self.qualityRank(lhs.element.facts?.quality.first), lhs.offset)
+        let right = (rhs.element.status == .ready ? 0 : 1, -Self.qualityRank(rhs.element.facts?.quality.first), rhs.offset)
+        return left < right
+      }
+      .map(\.element)
     var list: [PlaybackAlternatives.Alternative] = []
-    for source in versionSources(for: numbers)
-    where !source.opensOutside && source.status != .missing && source.name != external?.name {
+    if external != nil, let kinoPub = kinoPubPlayable(numbers) {
+      list.append(PlaybackAlternatives.Alternative(id: VersionSourceMemory.kinoPub,
+                                                   title: String(localized: "Player_FailurePlayOnKinoPub")) {
+        .play(kinoPub, .media)
+      })
+    }
+    for source in candidates {
       guard let resolve = source.resolve else { continue }
       list.append(PlaybackAlternatives.Alternative(
         id: source.id, title: String(format: String(localized: "Player_FailurePlayOn"), source.name), resolve: resolve))
     }
-    if external != nil, let kinoPub = kinoPubPlayable(numbers) {
-      list.insert(PlaybackAlternatives.Alternative(id: VersionSourceMemory.kinoPub,
-                                                   title: String(localized: "Player_FailurePlayOnKinoPub")) {
-        .play(kinoPub, .media)
-      }, at: 0)
-    }
     return list
+  }
+
+  /// The «Выберите версию» row id of the source another source's video came from, by its
+  /// `sourceKey` (`filmix-…`, `soap4me…`, `lampac-{module}-…`, `online-vk-…`, `online-rutube-…`).
+  private func sourceID(of video: ExternalVideo) -> String? {
+    let key = video.sourceKey
+    if key.hasPrefix("filmix") { return "filmix" }
+    if key.hasPrefix("soap4me") { return "soap4me" }
+    if key.hasPrefix("online-vk") { return "vkvideo" }
+    if key.hasPrefix("online-rutube") { return "rutube" }
+    if key.hasPrefix("lampac-") {
+      let module = itemModel.lampacBalancers.map(\.id).filter { key.hasPrefix("lampac-\($0)-") }.max { $0.count < $1.count }
+      return module.map(Self.lampacServiceID)
+    }
+    return nil
   }
 
   /// kino.pub's own film or episode (official numbering), when this page has it to play.
@@ -2446,9 +2477,7 @@ struct MediaItemView: View {
     guard let numbers else {
       return item.isSeries || (item.videos ?? []).isEmpty ? nil : item
     }
-    guard let season = item.seasons?.first(where: { KinoPubMediaMapping.seasonNumber($0) == numbers.season }),
-          let episode = season.episodes.first(where: { $0.number == numbers.episode }) else { return nil }
-    return episode.stamped(season: season.number, mediaId: season.mediaId, seriesTitle: item.displayTitle)
+    return itemModel.kinoPubEpisode(season: numbers.season, episode: numbers.episode)
   }
 
   /// «2160p» / «1080p» / «480p» as the badges the hero draws: 4K, HD, SD (`badges/`).
