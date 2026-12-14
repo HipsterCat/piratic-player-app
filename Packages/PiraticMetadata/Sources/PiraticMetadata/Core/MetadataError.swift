@@ -21,6 +21,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case ivi
   /// Okko through our worker (Russian proxy): its viewers' average and reviews, by Kinopoisk id.
   case okko
+  /// KION (kion.ru) through our worker: its viewers' score, by Kinopoisk's KION link or the Russian name.
+  case kion
   /// Simkl's viewers' score through our worker, by the title's Simkl id or its IMDb / TMDB / MAL match.
   case simkl
   /// TVmaze through our worker: episode air times to the minute, episode names.

@@ -134,6 +134,18 @@ struct OkkoMetadataAccess: OkkoAccessProviding {
   var isOkkoEnabled: Bool { Self.isEnabled }
 }
 
+/// KION's viewers' score (`KionSource`), while the viewer keeps it on in Settings › Integrations ›
+/// KION. On by default; through our worker, nothing to connect.
+struct KionMetadataAccess: KionAccessProviding {
+  static let enabledDefaultsKey = "kionMetadataEnabled"
+
+  static var isEnabled: Bool {
+    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
+  }
+
+  var isKionEnabled: Bool { Self.isEnabled }
+}
+
 /// Иви's viewers' score (`IviSource`), while the viewer keeps it on in Settings › Integrations ›
 /// Иви. On by default; through our worker, nothing to connect.
 struct IviMetadataAccess: IviAccessProviding {

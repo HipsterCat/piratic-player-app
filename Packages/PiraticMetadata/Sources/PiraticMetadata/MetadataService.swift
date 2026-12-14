@@ -76,6 +76,7 @@ public actor MetadataService {
     async let soap4mePart = fetchSoap4me(identity: identity)
     async let iviPart = fetchIvi(identity: identity)
     async let okkoPart = fetchOkko(identity: identity)
+    async let kionPart = fetchKion(identity: identity)
     async let simklPart = fetchSimkl(identity: identity)
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 {
       async let advisoryPart = fetchAdvisory(identity: identity)
@@ -92,11 +93,12 @@ public actor MetadataService {
       let soap4meMeta = await soap4mePart
       let iviMeta = await iviPart
       let okkoMeta = await okkoPart
+      let kionMeta = await kionPart
       let simklMeta = await simklPart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                   kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
-                                  soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, simkl: simklMeta)
+                                  soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, simkl: simklMeta)
       var advisory = await advisoryPart
       // The card can link the IMDb id kino.pub lacks: Parents Guide and DTDD go by it.
       if identity.imdb == nil, let imdb = card?.linkedIMDb {
@@ -124,11 +126,12 @@ public actor MetadataService {
     let soap4meMeta = await soap4mePart
     let iviMeta = await iviPart
     let okkoMeta = await okkoPart
+    let kionMeta = await kionPart
     let simklMeta = await simklPart
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                 kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
-                                soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, simkl: simklMeta)
+                                soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, simkl: simklMeta)
     return withTVmaze(withAdvisory(merged, await advisoryPart), await tvmazePart)
   }
 
@@ -294,6 +297,17 @@ public actor MetadataService {
     }
   }
 
+  /// KION's viewers' score, through the worker, by Kinopoisk's KION link or the Russian name.
+  private func fetchKion(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let kion = sources.compactMap({ $0 as? KionSource }).first, kion.isConfigured else { return nil }
+    do {
+      return try await kion.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("KION failed: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
   /// Okko's viewers' average and reviews, through the worker's Russian proxy, by Kinopoisk id.
   private func fetchOkko(identity: MediaIdentity) async -> TitleMetadata? {
     guard let okko = sources.compactMap({ $0 as? OkkoSource }).first, okko.isConfigured else { return nil }
@@ -411,6 +425,7 @@ public actor MetadataService {
                               soap4me: TitleMetadata? = nil,
                               ivi: TitleMetadata? = nil,
                               okko: TitleMetadata? = nil,
+                              kion: TitleMetadata? = nil,
                               simkl: TitleMetadata? = nil) -> TitleMetadata {
     var result = TitleMetadata()
     if let card {
@@ -475,6 +490,10 @@ public actor MetadataService {
     if let okko {
       result.merge(okko)
       result.parts[.okko] = okko
+    }
+    if let kion {
+      result.merge(kion)
+      result.parts[.kion] = kion
     }
     if let simkl {
       result.merge(simkl)
