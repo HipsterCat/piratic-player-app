@@ -28,7 +28,7 @@ opt_out_usage
 # Store Connect API key — entitlements can change without re-exporting a
 # profile secret.
 #
-# Sign by patching the app / Top Shelf target keys in `project.pbxproj`; archive
+# Sign by patching the app / extension target keys in `project.pbxproj`; archive
 # with `xcodebuild archive` / `exportArchive`. Do not pass CODE_SIGN_* as xcargs
 # — those leak onto SPM package targets.
 #
@@ -45,6 +45,10 @@ BUNDLE_ID = "com.soda.kinopub"
 # App Store profile. Both App IDs carry the App Group group.com.soda.kinopub.
 TOPSHELF_TARGET = "PiraticTopShelf"
 TOPSHELF_BUNDLE_ID = "com.soda.kinopub.topshelf"
+# The iOS notification content extension (new-episode card): embedded in the iOS build
+# only, signed with its own App Store profile. No App Group, no capabilities.
+NOTIFICATION_TARGET = "PiraticNotificationContent"
+NOTIFICATION_BUNDLE_ID = "com.soda.kinopub.notificationcontent"
 TEAM_ID = "Z2PQ733PSP"
 APP_NAME = "Piratic"
 
@@ -337,6 +341,17 @@ def fetch_profile!(sigh_platform:, app_identifier: BUNDLE_ID, label: "KinoPub")
   lane_context[SharedValues::SIGH_NAME]
 end
 
+# sigh cannot make a profile for an App ID the Developer Portal does not have yet.
+# Register a capability-free extension App ID once, from the API key; an existing
+# one is left as it is.
+def ensure_bundle_id!(identifier:, name:, platform: Spaceship::ConnectAPI::BundleIdPlatform::IOS)
+  connect_api_key
+  return if Spaceship::ConnectAPI::BundleId.find(identifier)
+
+  UI.important("Registering App ID #{identifier} (#{name}) in the Developer Portal")
+  Spaceship::ConnectAPI::BundleId.create(name: name, platform: platform, identifier: identifier)
+end
+
 def require_pbxproj!
   UI.user_error!("Missing #{PBXPROJ}. This repo is an Xcode 14-compatible project.pbxproj.") unless File.exist?(PBXPROJ)
   leftover = File.join(PROJECT, "project.xcproj")
@@ -424,6 +439,12 @@ end
 def apply_topshelf_signing_to!(path, profile_name:)
   text = File.read(path)
   text = patch_configs_for_bundle!(text, TOPSHELF_BUNDLE_ID, profile_name, macos_identity: false)
+  File.write(path, text)
+end
+
+def apply_notification_signing_to!(path, profile_name:)
+  text = File.read(path)
+  text = patch_configs_for_bundle!(text, NOTIFICATION_BUNDLE_ID, profile_name, macos_identity: false)
   File.write(path, text)
 end
 
@@ -549,6 +570,9 @@ def build_platform!(spec:, build_number:, profile_name:, extension_profiles: {})
   if (topshelf = extension_profiles[TOPSHELF_BUNDLE_ID])
     apply_topshelf_signing_to!(PBXPROJ, profile_name: topshelf)
   end
+  if (notification = extension_profiles[NOTIFICATION_BUNDLE_ID])
+    apply_notification_signing_to!(PBXPROJ, profile_name: notification)
+  end
   write_release_notes!
   archive_and_export!(spec: spec, build_number: build_number, profile_name: profile_name,
                       extension_profiles: extension_profiles)
@@ -658,6 +682,15 @@ platform :ios do
         UI.user_error!("Top Shelf signing patch missed profile specifier") unless body.include?('PROVISIONING_PROFILE_SPECIFIER = "KinoPub TopShelf tvos AppStore";')
       end
 
+      apply_notification_signing_to!(copy, profile_name: "KinoPub NotificationContent ios AppStore")
+      cards = configs_for_bundle(File.read(copy), NOTIFICATION_BUNDLE_ID)
+      UI.user_error!("Expected Debug+Release notification extension configs, found #{cards.size}") unless cards.size == 2
+      cards.each do |body|
+        UI.user_error!("Notification extension signing patch missed Manual") unless body.include?("CODE_SIGN_STYLE = Manual;")
+        UI.user_error!("Notification extension signing patch missed Apple Distribution") unless body.include?('CODE_SIGN_IDENTITY = "Apple Distribution";')
+        UI.user_error!("Notification extension signing patch missed profile specifier") unless body.include?('PROVISIONING_PROFILE_SPECIFIER = "KinoPub NotificationContent ios AppStore";')
+      end
+
       tests = configs_for_bundle(File.read(copy), "com.soda.kinopub.tests")
       UI.user_error!("Could not find the unit-test target after the signing patch") if tests.empty?
       UI.user_error!("signing patch leaked Manual onto the test target") if tests.any? { |body| body.include?("CODE_SIGN_STYLE = Manual;") }
@@ -679,6 +712,11 @@ platform :ios do
     require "rexml/document"
     keys = REXML::Document.new(tv_body).get_elements("//dict/dict/key").map(&:text)
     UI.user_error!("tvOS export options profile map is #{keys.inspect}") unless keys == [BUNDLE_ID, TOPSHELF_BUNDLE_ID]
+
+    export_ios = write_export_options!(profile_name: "KinoPub ios AppStore", mac: false,
+                                       extension_profiles: { NOTIFICATION_BUNDLE_ID => "KinoPub NotificationContent ios AppStore" })
+    ios_keys = REXML::Document.new(File.read(export_ios)).get_elements("//dict/dict/key").map(&:text)
+    UI.user_error!("iOS export options profile map is #{ios_keys.inspect}") unless ios_keys == [BUNDLE_ID, NOTIFICATION_BUNDLE_ID]
 
     export_mac = write_export_options!(profile_name: "KinoPub macos AppStore", mac: true)
     mac_body = File.read(export_mac)
@@ -715,12 +753,19 @@ platform :ios do
     UI.message("TestFlight #{spec[:name]} build #{build_number} (internal)")
     install_signing!(macos: spec[:mac])
     profile_name = fetch_profile!(sigh_platform: spec[:sigh])
-    # Only the tvOS build embeds the Top Shelf extension.
+    # Only the tvOS build embeds the Top Shelf extension; only the iOS build embeds
+    # the notification content extension.
     extension_profiles = {}
     if spec[:sigh] == "tvos"
       extension_profiles[TOPSHELF_BUNDLE_ID] = fetch_profile!(sigh_platform: spec[:sigh],
                                                               app_identifier: TOPSHELF_BUNDLE_ID,
                                                               label: "KinoPub TopShelf")
+    end
+    if spec[:sigh] == "ios"
+      ensure_bundle_id!(identifier: NOTIFICATION_BUNDLE_ID, name: "Piratic Notification Content")
+      extension_profiles[NOTIFICATION_BUNDLE_ID] = fetch_profile!(sigh_platform: spec[:sigh],
+                                                                  app_identifier: NOTIFICATION_BUNDLE_ID,
+                                                                  label: "KinoPub NotificationContent")
     end
     artifact = build_platform!(spec: spec, build_number: build_number, profile_name: profile_name,
                                extension_profiles: extension_profiles)

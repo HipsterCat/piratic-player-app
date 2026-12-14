@@ -7,7 +7,7 @@ on Apple TV from TestFlight.
 The workflow is `.github/workflows/testflight.yml`. Fastlane lives in `fastlane/`.
 Upload jobs run on GitHub's `macos-26` image with Xcode 26.x GM
 (`.github/scripts/select-xcode-26.sh`). App Store Connect rejects beta Xcodes;
-do not move these jobs onto `xcode-27`. Signing patches the app / Top Shelf
+do not move these jobs onto `xcode-27`. Signing patches the app / extension
 target keys in `project.pbxproj`; archives are `xcodebuild archive` /
 `exportArchive`. Do not pass `CODE_SIGN_*` as xcargs — those leak onto SPM
 package targets. Fastlane 2.240+ is required: altool can log
@@ -109,7 +109,12 @@ Testers who are App Store Connect Users on this app get the build without a name
    a second App ID `com.soda.kinopub.topshelf`. A local Xcode run of the tvOS app on a
    device with Automatic signing creates both. Until they exist the tvOS lane fails at
    `get_provisioning_profile` for the Top Shelf; iOS and macOS are unaffected.
-4. Add testers under Users and Access (they land in Internal Testing as App Store
+4. Notification content extension (iOS): App ID `com.soda.kinopub.notificationcontent`, no
+   capabilities. The iOS lane registers it from the API key when it is missing
+   (`ensure_bundle_id!`); if the key's role may not register App IDs, a local Xcode run of
+   the iOS app on a device with Automatic signing creates it. Until it exists the iOS lane
+   fails at `get_provisioning_profile` for the extension; tvOS and macOS are unaffected.
+5. Add testers under Users and Access (they land in Internal Testing as App Store
    Connect Users) or create an Internal group on the app.
 
 ## First upload
