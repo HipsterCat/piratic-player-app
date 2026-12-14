@@ -356,8 +356,11 @@ struct TitleImagePickerSheet: View {
   private var saveButton: some View {
     Button {
       Task {
+        // Only refreshing cards: the edit token reloads them; the page's full reset
+        // (metadata, ids) is for pins.
+        let pins = model.hasChanges
         if await model.save() {
-          await onSaved()
+          if pins { await onSaved() }
           dismiss()
         }
       }
