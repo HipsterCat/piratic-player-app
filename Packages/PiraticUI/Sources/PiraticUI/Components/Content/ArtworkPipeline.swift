@@ -27,6 +27,7 @@ import Synchronization
 import Nuke
 import PiraticLogging
 import PiraticMetadata
+import OSLog
 #if os(macOS)
 import AppKit
 #else
@@ -179,14 +180,23 @@ public enum Artwork {
   /// The colours for a worker poster, backdrop or cover, asking the worker when they are
   /// not known. A picture served from the disk cache never meets the network, so a file
   /// cached before the worker sent colours (or before this build) would never get them:
-  /// one request for the same URL, read up to its headers and cancelled before the body.
-  /// Tried once per URL per launch, plus one retry a few seconds later, because the worker
-  /// measures a new picture in the background and only the next answer carries it.
-  public static func fetchColors(for url: URL) async -> ArtworkColors? {
+  /// one `HEAD` for the same URL, which carries the header and no picture. Tried once per
+  /// URL per launch, plus one retry a few seconds later, because the worker measures a new
+  /// picture in the background and only the next answer carries it.
+  ///
+  /// A picture the worker still has no colours for after that is not asked about again
+  /// until the next day (``colorProbeMisses``): some posters never get measured, and every
+  /// Mac launch used to download the same dozen of them in full to learn that again (perf
+  /// run, 2026-12-14). Its edit token is part of the key, so a picked picture is asked at
+  /// once. Nothing is asked in Low Power Mode or while the device is hot: the plate keeps
+  /// the card's colours, and the next launch asks.
+  public static func fetchColors(for url: URL, now: Date = Date()) async -> ArtworkColors? {
     if let known = colors(for: url) { return known }
-    guard measuresColors(url), colorProbes.withLock({ $0.insert(url).inserted }) else { return nil }
-    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
+    guard measuresColors(url), !colorProbeMisses.missed(url, now: now), colorProbesAllowed,
+          colorProbes.withLock({ $0.insert(url).inserted }) else { return nil }
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
                              timeoutInterval: requestTimeout)
+    request.httpMethod = "HEAD"
     for attempt in 0..<2 {
       if attempt > 0 {
         try? await Task.sleep(for: colorRetryDelay)
@@ -197,19 +207,26 @@ public enum Artwork {
         if attempt == 0 { colorProbes.withLock { _ = $0.remove(url) } }
         return nil
       }
-      guard let (bytes, response) = try? await colorProbeSession.bytes(for: request) else {
+      networkLog.debug("colors \(url.absoluteString, privacy: .public)")
+      guard let (_, response) = try? await colorProbeSession.data(for: request) else {
         if Task.isCancelled, attempt == 0 { colorProbes.withLock { _ = $0.remove(url) } }
         return nil
       }
-      bytes.task.cancel()
       guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
       if let header = http.value(forHTTPHeaderField: ArtworkColors.header),
          let colors = ArtworkColors(rawValue: header) {
         colorsByRequestURL.set(colors, for: url)
         return colors
       }
+      if attempt == 1 { colorProbeMisses.note(url, now: now) }
     }
     return nil
+  }
+
+  /// Colour probes are a nicety: the plate already has the card's colours or grey.
+  private static var colorProbesAllowed: Bool {
+    let info = ProcessInfo.processInfo
+    return !info.isLowPowerModeEnabled && info.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
   }
 
   /// Colours a list sent with a card (row `colors`), for its picture at `url`: the plate
@@ -226,6 +243,23 @@ public enum Artwork {
     let parts = url.pathComponents
     return parts.count > 2 && parts[1] == "img" && ["poster", "backdrop", "cover"].contains(parts[2])
   }
+
+  /// Every artwork request that goes to the network — picture bytes, colour probes, language
+  /// look-ups — at debug level, so a cold/warm launch can be counted with
+  /// `log stream --level debug --predicate 'subsystem == "com.soda.piratic.perf" AND category == "artwork.net"'`.
+  static let networkLog = Logger(subsystem: PerfSignpost.subsystem, category: "artwork.net")
+
+  /// Pictures the worker answered without colours, by picture (``colorsKey(for:)``), with
+  /// the day it said so. Kept beside the colours, so a relaunch does not ask again that day.
+  static let colorProbeMisses = ArtworkColorMisses(
+    memo: ArtworkStampMemo<ArtworkColorMisses.Day>(
+      file: colorsFile?.deletingLastPathComponent()
+        .appendingPathComponent("com.soda.piratic.artwork-color-misses.json"),
+      queueLabel: "com.soda.piratic.artwork-color-misses",
+      limit: 2_000,
+      key: { Artwork.colorsKey(for: $0) }
+    )
+  )
 
   private static let colorProbes = Mutex<Set<URL>>([])
   private static let colorRetryDelay: Duration = .seconds(3)
@@ -494,6 +528,7 @@ public enum Artwork {
     request.setValue(workerHTTPAcceptLanguage, forHTTPHeaderField: "Accept-Language")
     let activity = NetworkActivity.begin(request)
     defer { NetworkActivity.end(activity) }
+    networkLog.debug("language \(requestURL.absoluteString, privacy: .public)")
     guard let (_, response) = try? await URLSession.shared.data(for: request),
           let http = response as? HTTPURLResponse,
           let final = http.url else { return nil }
@@ -582,6 +617,7 @@ public enum Artwork {
     seen.withLock { $0.removeAll() }
     workerLanguageByRequestURL.removeAll()
     colorsByRequestURL.removeAll()
+    colorProbeMisses.removeAll()
 #if os(tvOS)
     TVUIKitCollectionFan.clearCache()
 #endif
@@ -615,6 +651,7 @@ public enum Artwork {
     }
     workerLanguageByRequestURL.remove(unique)
     colorsByRequestURL.remove(unique)
+    colorProbeMisses.remove(unique)
   }
 
   private struct SeenVariant: Hashable, Sendable {
@@ -928,6 +965,7 @@ final class ArtworkDataLoader: DataLoading, Sendable {
     didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
     completion: @escaping @Sendable (Error?) -> Void
   ) -> any Cancellable {
+    Artwork.networkLog.debug("image \(request.url?.absoluteString ?? "", privacy: .public)")
     if let url = request.url, let candidates = KinoPubArtworkCDN.origins(for: url) {
       return MirrorLoad(task: Task {
         var attempt = request
@@ -1212,6 +1250,39 @@ enum WideArtwork {
     2
 #endif
   }
+}
+
+// MARK: - Colour probe misses
+
+/// The day the worker last answered a picture without colours; the probe waits for the
+/// next day (``WorkerArtwork/refreshInterval``, the same day the picture URL carries).
+struct ArtworkColorMisses: Sendable {
+  struct Day: RawRepresentable, Sendable, Equatable {
+    var value: Int
+    init(_ value: Int) { self.value = value }
+    init?(rawValue: String) {
+      guard let value = Int(rawValue) else { return nil }
+      self.value = value
+    }
+    var rawValue: String { String(value) }
+  }
+
+  let memo: ArtworkStampMemo<Day>
+
+  static func day(_ now: Date) -> Int {
+    Int(now.timeIntervalSince1970 / WorkerArtwork.refreshInterval)
+  }
+
+  func missed(_ url: URL, now: Date) -> Bool {
+    memo.value(for: url)?.value == Self.day(now)
+  }
+
+  func note(_ url: URL, now: Date) {
+    memo.set(Day(Self.day(now)), for: url)
+  }
+
+  func remove(_ urls: some Sequence<URL>) { memo.remove(urls) }
+  func removeAll() { memo.removeAll() }
 }
 
 // MARK: - Worker stamp memo

@@ -255,6 +255,22 @@ building them in the same pass was worse every run (warm sum +0.8–1.3 s). Resu
 ≈1840 → ≈1160 ms, warm ≈2170 → ≈1640 ms, worst single stall 450–550 → ~400 ms. Total
 stalled time is about the same: it is split into shorter stalls, not removed.
 
+## 5a′. Artwork network requests per launch
+
+Every artwork request that leaves the device (picture bytes, colour `HEAD`s, language
+look-ups) is logged at debug level:
+
+```bash
+/usr/bin/log stream --level debug --style compact \
+  --predicate 'subsystem == "com.soda.piratic.perf" AND category == "artwork.net"'
+```
+
+Measured 2026-12-15 (Mac, Release, `-PIRATICPerfScroll home`, two launches): every poster
+came from disk; the dozen requests each launch were colour probes — six posters the worker
+never measured, each fetched in full twice. Probes are now `HEAD`s, and a picture still
+without colours is not asked again that day (edit tokens are part of the key). After: first
+launch 12 `HEAD`s, second launch none.
+
 ## 5b. Scroll and hover drops without Instruments (`-PIRATICPerfScroll`)
 
 Mac only. Launch a **Release** build with
