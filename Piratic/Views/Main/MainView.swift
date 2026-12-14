@@ -115,14 +115,14 @@ struct MainView: View {
   /// The hero's Bookmarks: kino.pub's folders, or for a TMDB title the device's own
   /// «Закладки» (`LocalBookmarkStore`), the circle the title page has.
   private var heroBookmarks: ((MediaCard) -> [MediaCardContextEntry])? {
-    return { card in
+    { card in
       if ExternalTitle(itemID: card.id) != nil {
         return MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
                                                      onGoToTitle: { _ = openGuestTitle(card) },
                                                      openURL: { openURL($0) })
           .filter { $0.id == MediaCardContextEntry.quickBookmarkID }
       }
-      menuEntries(for: card, surface: .banner, isContinueWatching: false)
+      return menuEntries(for: card, surface: .banner, isContinueWatching: false)
         .filter { $0.id == MediaCardContextMenus.bookmarksMenuID || $0.id == MediaCardContextEntry.quickBookmarkID }
     }
   }
