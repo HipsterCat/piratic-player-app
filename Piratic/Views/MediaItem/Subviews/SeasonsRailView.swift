@@ -1803,6 +1803,7 @@ struct SeasonsRailView: View {
       merged.soapVotes = full.soapVotes
     }
     if merged.soapComments == nil { merged.soapComments = full.soapComments }
+    if merged.tvmazeRating == nil { merged.tvmazeRating = full.tvmazeRating }
     if merged.runtime == nil { merged.runtime = full.runtime }
     if full.isSeasonFinale { merged.isSeasonFinale = true }
     merged.name = EpisodeTitle.meaningful(schedule?.name)
@@ -3702,6 +3703,8 @@ struct EpisodeInfoContent: Equatable {
   /// soap4.me's score as the worker stored it, there when the sheet opens.
   var storedSoapScore: Double? = nil
   var storedSoapVotes: Int? = nil
+  /// TVmaze's viewers' average, with the episode list (no vote count).
+  var tvmazeScore: Double? = nil
   /// soap4.me's score and comments for the episode, once they arrive.
   var soap4me: Soap4meEpisodeInfo? = nil
   /// Rotten Tomatoes' critics and Metacritic's users for the episode, once they arrive.
@@ -3713,6 +3716,7 @@ struct EpisodeInfoContent: Equatable {
     imdbVotes = imdbScore == nil ? nil : schedule?.imdbVotes
     storedSoapScore = schedule?.soapRating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
     storedSoapVotes = storedSoapScore == nil ? nil : schedule?.soapVotes
+    tvmazeScore = schedule?.tvmazeRating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
   }
 
   /// Settings › Spoilers: the episode is not started, so its frames arrive blurred.
@@ -3740,6 +3744,9 @@ struct EpisodeInfoContent: Equatable {
       extras.append(.init(source: .soap4me, score: rating, votes: soap4me?.votes))
     } else if let rating = storedSoapScore {
       extras.append(.init(source: .soap4me, score: rating, votes: storedSoapVotes))
+    }
+    if let rating = tvmazeScore {
+      extras.append(.init(source: .tvmaze, score: rating))
     }
     // The marks' colours as on the title page (MediaItemDetailSections.externalScoreItems).
     if let rt = siteRatings?.rottenTomatoes {

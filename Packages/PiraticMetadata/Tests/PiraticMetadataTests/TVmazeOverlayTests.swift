@@ -75,6 +75,22 @@ final class TVmazeOverlayTests: XCTestCase {
     XCTAssertEqual(merged[0].overview, "Plot.", "a gap is filled")
   }
 
+  /// TVmaze's viewers' average reaches the episode (Sasha 2026-12-14: «и оценки где-то еще есть»);
+  /// 0 is «nobody rated it».
+  func testEpisodeRatingIsLaidOver() throws {
+    let rated = episode(1, 1, day: "2026-12-06", stamp: "2026-12-07T02:00:00+00:00")
+      .replacingOccurrences(of: "\"summary\": \"Plot.\"}", with: "\"summary\": \"Plot.\", \"rating\": 7.9}")
+    let unrated = episode(1, 2, day: "2026-12-13", stamp: "2026-12-14T02:00:00+00:00")
+      .replacingOccurrences(of: "\"summary\": \"Plot.\"}", with: "\"summary\": \"Plot.\", \"rating\": 0}")
+    let tvmaze = try show(rated + "," + unrated)
+    let tmdb = [EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, name: "A", airDate: midnight("2026-12-06")),
+                EpisodeSchedule(episodeNumber: 2, seasonNumber: 1, name: "B", airDate: midnight("2026-12-13"))]
+    let merged = TVmazeOverlay.overlay(tmdb, with: tvmaze)
+    XCTAssertEqual(merged[0].tvmazeRating, 7.9)
+    XCTAssertNil(merged[1].tvmazeRating)
+    XCTAssertEqual(TVmazeOverlay.schedule(tvmaze.episodes[0]).tvmazeRating, 7.9)
+  }
+
   /// Cupertino 1x08 (Sasha 2026-12-09): TMDB had no runtime yet, TVmaze says 60 — CBS's
   /// slot for a 43-minute episode. Taken as the runtime, it kept the episode from pairing
   /// with kino.pub's and the rail showed it twice, once as «Недоступно».

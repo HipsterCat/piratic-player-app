@@ -50,6 +50,10 @@ public struct MediaScoreLogo: View {
     case kion
     /// Wink (wink.ru), through our worker: its viewers' score out of 10.
     case wink
+    /// Амедиатека (amediateka.ru), through our worker: its viewers' score out of 10.
+    case amediateka
+    /// TVmaze, through our worker: an episode's viewers' average out of 10 (no vote count).
+    case tvmaze
     /// Kinopoisk's world critics (average out of 10) and Russian critics (percent).
     case kinopoiskCritics
     case kinopoiskCriticsRussia
@@ -99,6 +103,8 @@ public struct MediaScoreLogo: View {
       case .okko: return "okko"
       case .kion: return "kion"
       case .wink: return "wink"
+      case .amediateka: return "amediateka"
+      case .tvmaze: return "tvmaze"
       case .rogerEbert: return "rogerebert"
       case .aniList: return "anilist"
       case .shikimori: return "shikimori"

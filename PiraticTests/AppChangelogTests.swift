@@ -107,6 +107,38 @@ final class AppChangelogTests: XCTestCase {
     XCTAssertNil(after.pendingWhatsNew(currentVersion: "1.1", languageCode: "ru", defaults: defaults))
   }
 
+  /// A wording fix (`WhatsNew/reworded.json`) does not bring a shown note back as new.
+  func testRewordedBulletStaysSeen() throws {
+    let defaults = try makeDefaults()
+    let before = try AppChangelog.decode(Self.sampleJSON)
+    before.markSeen(currentVersion: "1.1", defaults: defaults)
+
+    var after = try AppChangelog.decode(Data("""
+    {
+      "entries": [
+        {"version": "1.0", "ru": ["Старое"], "en": ["Old"]},
+        {"version": "1.1", "ru": ["Новое в 1.1 (поправлено)", "Свежее"], "en": ["New in 1.1", "Fresh"]}
+      ]
+    }
+    """.utf8))
+    let hex = { (text: String) in String(AppChangelog.bulletDigest(text), radix: 16) }
+    after.reworded = try AppChangelog.decodeReworded(Data("""
+    {"reworded": [["\(hex("Новое в 1.1 (поправлено)"))", "\(hex("Новое в 1.1"))"]]}
+    """.utf8))
+    XCTAssertEqual(after.pendingWhatsNew(currentVersion: "1.1", languageCode: "ru", defaults: defaults)?.bullets,
+                   ["Свежее"])
+  }
+
+  /// Every pair in the bundled `reworded.json` parses, and the bundle has a launch stamp.
+  func testBundledRewordedAndStamp() throws {
+    XCTAssertFalse(AppChangelog.loadReworded().isEmpty, "WhatsNew/reworded.json must ship")
+    let defaults = try makeDefaults()
+    XCTAssertNotNil(AppChangelog.bundleStamp())
+    XCTAssertFalse(AppChangelog.bundleAlreadyShown(defaults: defaults))
+    AppChangelog.recordBundleShown(defaults: defaults)
+    XCTAssertTrue(AppChangelog.bundleAlreadyShown(defaults: defaults))
+  }
+
   /// The old seen list held whole bullet texts. It is read once, kept as digests, and
   /// dropped, so nothing already shown comes back and the text stops taking space.
   func testLegacyTextSeenListMigratesToDigests() throws {

@@ -25,6 +25,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case kion
   /// Wink (wink.ru) through our worker: its viewers' score, by Kinopoisk's Wink link or the Russian name.
   case wink
+  /// Амедиатека (amediateka.ru) through our worker: its viewers' score and votes, by Kinopoisk's link or the Russian name.
+  case amediateka
   /// Simkl's viewers' score through our worker, by the title's Simkl id or its IMDb / TMDB / MAL match.
   case simkl
   /// TVmaze through our worker: episode air times to the minute, episode names.

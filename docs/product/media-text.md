@@ -95,7 +95,11 @@ Headers of the title page's author and cast shelves name the people **in Russian
 are joined by the system list format («и»). Declension is `RussianPersonName` (PiraticMedia,
 petrovich rules); a name is declined only when its gender is **known** (curated first-name lists,
 petrovich exceptions, a patronymic, a Russian ending) or when both genders read the same
-(«Дженнифер Энистон», «Хаяо Миядзаки»). Otherwise — and for every name in English — the header
+(«Дженнифер Энистон», «Хаяо Миядзаки»). A name the guess cannot settle takes TMDB's credit
+gender when the title's metadata has the person. **Korean names** as kino.pub writes them —
+surname first, a hyphenated given name with a lower-case second half («Хван Джон-мин») — decline
+the surname only, and only a man's consonant one: «Ещё с Хваном Джон-мин», «Ещё от Ны Хон-джин»,
+«Ещё с Ким Тэ-ри» (Sasha, 2026-12-14). Otherwise — and for every name in English — the header
 needs no case:
 
 | Shelf | Declined | Not declinable | English |

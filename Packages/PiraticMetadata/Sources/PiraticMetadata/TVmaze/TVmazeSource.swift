@@ -111,6 +111,8 @@ public struct TVmazeShow: Decodable, Sendable, Hashable {
     public let runtime: Int?
     public let image: String?
     public let summary: String?
+    /// TVmaze's viewers' average, 0…10 (the worker's `rating`); nil when nobody rated it.
+    public let rating: Double?
   }
 
   public let id: Int
@@ -198,6 +200,7 @@ public enum TVmazeOverlay {
     // Named as TVmaze's, so the episode Info never calls it TMDB's.
     if let air { row.airDates = [airDateEntry(air, network: network)] }
     if row.overview != nil { row.overviewSource = "TVmaze" }
+    row.tvmazeRating = score(episode.rating)
     return row
   }
 
@@ -235,6 +238,8 @@ public enum TVmazeOverlay {
         if merged.overview != nil { merged.overviewSource = "TVmaze" }
       }
       if merged.still == nil { merged.still = episode.image.flatMap(URL.init(string:)) }
+      // TVmaze's viewers' score for the episode Info and the episode hero (Sasha 2026-12-14).
+      if merged.tvmazeRating == nil { merged.tvmazeRating = score(episode.rating) }
       // Never TVmaze's runtime: for a broadcast show it is the slot with ads (CBS's 60 for
       // a 43-minute episode). Filling TMDB's gap with it made the episode's runtime
       // disagree with kino.pub's file, so the grid match left the episode kino.pub has as
@@ -244,6 +249,11 @@ public enum TVmazeOverlay {
   }
 
   private static func startOfDay(_ date: Date) -> Date { Calendar.current.startOfDay(for: date) }
+
+  /// A TVmaze average on its 0…10 scale; 0 is «nobody rated it».
+  static func score(_ value: Double?) -> Double? {
+    value.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
+  }
 
   /// Whether a TMDB row and TVmaze agree on when an episode airs. A row with no date
   /// cannot disagree.

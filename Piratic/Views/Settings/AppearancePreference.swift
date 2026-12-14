@@ -77,7 +77,7 @@ enum TVNavigationStyle: String, CaseIterable, Identifiable, Sendable {
   }
 }
 
-/// Settings › Appearance › «Размытый фон страницы тайтла» (iOS, iPadOS, macOS; Sasha,
+/// Settings › Appearance › «Размытый фон детальной страницы» (iOS, iPadOS, macOS; Sasha,
 /// 2026-11-30, from another app's title page): the hero's picture fades out into a
 /// blurred, darkened copy of itself that stays behind the whole page, and the page is
 /// dark over it. On by default since 2026-12-03 (Sasha): the page opens on a blurred copy

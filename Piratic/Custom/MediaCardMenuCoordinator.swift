@@ -149,7 +149,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
     // card on Cover (Sasha, 2026-11-26).
     imagePickerTarget = TitleImagePickerTarget(kinopubID: card.itemID, imdb: card.imdbID,
                                                title: card.title,
-                                               initialKind: card.isLandscape ? .cover : .poster)
+                                               initialKind: card.isLandscape ? .cover : .poster,
+                                               kinopoisk: card.kinopoiskID)
   }
 
   func play(_ card: MediaCard, inHero: Bool = false, navigation: NavigationState) {

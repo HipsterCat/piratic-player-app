@@ -361,7 +361,7 @@ struct MediaItemView: View {
       // with the title's new edit token (`CoverArtwork.syncWorkerEdits`).
       .onReceive(NotificationCenter.default.publisher(for: CoverArtwork.didRefreshTitle)) { notice in
         guard notice.object as? Int == itemModel.mediaItemId else { return }
-        itemModel.localCacheEpoch += 1
+        itemModel.refreshArtwork()
       }
       .handleError(state: $errorHandler.state)
       .hudToast($itemModel.hudToast)
@@ -678,7 +678,7 @@ struct MediaItemView: View {
     guard paintsPage else { return nil }
     let item = itemModel.mediaItem
     let target = TitleImagePickerTarget(kinopubID: item.id, imdb: item.imdb,
-                                        title: item.displayTitle)
+                                        title: item.displayTitle, kinopoisk: item.kinopoisk)
     return TitleImageAdminActions.make(
       target: target,
       kinopoisk: item.kinopoisk,

@@ -29,8 +29,12 @@ class CollectionDetailModel: ObservableObject {
   @Published public private(set) var loadFailed: Bool = false
   @Published public private(set) var loadError: Error?
 
+  /// The order the page opens in: year, newest first. A title page's shelf for this
+  /// collection shows the same order, so its first cards are the page's first cards.
+  nonisolated static let defaultFilter = LibraryFilter(sort: .year)
+
   /// Sort only. Default year desc; other fields stay at their defaults.
-  @Published public private(set) var filter = LibraryFilter(sort: .year)
+  @Published public private(set) var filter = CollectionDetailModel.defaultFilter
 
   private let collectionID: Int
   private let collectionsService: CollectionsService
@@ -80,9 +84,10 @@ class CollectionDetailModel: ObservableObject {
   }
 
   func clearFilters() {
-    guard filter.sort != .year || !filter.sortDescending else { return }
-    filter.sort = .year
-    filter.sortDescending = true
+    let initial = Self.defaultFilter
+    guard filter.sort != initial.sort || filter.sortDescending != initial.sortDescending else { return }
+    filter.sort = initial.sort
+    filter.sortDescending = initial.sortDescending
     applySort()
   }
 

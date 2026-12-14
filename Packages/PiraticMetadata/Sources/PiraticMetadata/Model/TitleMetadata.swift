@@ -101,6 +101,9 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   public var soapRating: Double? = nil
   public var soapVotes: Int? = nil
   public var soapComments: Int? = nil
+  /// TVmaze's viewers' average for this episode, 0…10 (TVmaze shows no vote count), from
+  /// TVmaze's own list or laid over another source's by `TVmazeOverlay`.
+  public var tvmazeRating: Double? = nil
   /// The day each source gives, when more than one was asked: TMDB's and TVmaze's, laid
   /// side by side by `TVmazeOverlay`. The episode Info lists them when they disagree
   /// (Sasha 2026-12-02: Dexter: Resurrection 2x06 — TVmaze and MyShows say Friday, the
@@ -611,6 +614,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case kion
     /// Wink's viewers, 0…10, through our worker; Wink shows no vote count.
     case wink
+    /// Амедиатека's viewers, 0…10, with their vote count, through our worker.
+    case amediateka
     /// Kinopoisk's world critics: their average, 0…10, with the review count as votes.
     case kinopoiskCritics
     /// Kinopoisk's Russian critics: the favourable share, 0…100 %, with the review count.
@@ -686,7 +691,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia, .aniList: value / 10
     case .letterboxd, .myShows, .yandex, .crunchyroll: value * 2
     case .rogerEbert: value * 2.5
-    case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .kinopoiskCritics, .shikimori, .aniDB,
+    case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .shikimori, .aniDB,
          .metacriticUser, .filmRu, .aniLibria, .simkl: value
     }
   }

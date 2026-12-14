@@ -123,7 +123,7 @@ public struct TVPageBannerLabView: View {
   private var feature: TVPageFeature {
     TVPageBannerSamples.makeFeature(
       id: sampleID,
-      title: sampleID == TVPageBannerSamples.primaryID ? "Паук-Нуар" : "Тайтл #\(sampleID)",
+      title: sampleID == TVPageBannerSamples.primaryID ? "Паук-Нуар" : "Фильм #\(sampleID)",
       overview: sampleID == TVPageBannerSamples.primaryID
         ? TVPageBannerSamples.primaryOverview
         : "Арт и постер загружаются напрямую из каталога staticpop по ID \(sampleID).",
@@ -163,7 +163,7 @@ public struct TVPageBannerLabView: View {
   }
 
   private var presetsSection: some View {
-    controlSection("ПРЕСЕТЫ ТАЙТЛА") {
+    controlSection("ПРЕСЕТЫ ДЕТАЛЬНОЙ СТРАНИЦЫ") {
       VStack(alignment: .leading, spacing: 10) {
         ForEach(BannerLabPreset.allCases) { preset in
           Button {
