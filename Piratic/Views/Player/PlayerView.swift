@@ -882,6 +882,24 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
     ) -> Bool {
       true
     }
+
+    /// **The close button under the zoom** (`PlayerZoomSource`). AVKit's ✕ asks to leave
+    /// full screen (`exitFullscreen:`), and for a presentation that is not its own
+    /// transition it stops there: the button did nothing with the zoom on (iPhone 17 sim,
+    /// 27.3, 2026-12-15). The request still reaches this delegate, so the presentation is
+    /// taken down here — by the zoom, back into the card. AVKit's own presentation leaves
+    /// by itself and is never touched.
+    func playerViewController(
+      _ playerViewController: AVPlayerViewController,
+      willEndFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator
+    ) {
+      guard playerViewController.preferredTransition != nil else { return }
+      DispatchQueue.main.async { [weak playerViewController] in
+        guard let playerViewController, let presenter = playerViewController.presentingViewController,
+              !playerViewController.isBeingDismissed, !playerViewController.isBeingPresented else { return }
+        presenter.dismiss(animated: true)
+      }
+    }
   }
 }
 
