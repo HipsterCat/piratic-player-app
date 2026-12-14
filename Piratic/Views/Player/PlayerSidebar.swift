@@ -169,7 +169,13 @@ final class PlayerSidebarModel {
         store.cacheItem(fetched)
         title = fetched
         guard !Task.isCancelled, manager.playItem.id == item.id else { return }
+        // Opened with no episodes yet, the list fell back to another tab; once they come,
+        // show them, unless the viewer picked a tab meanwhile.
+        let fallbackTab = seasons.isEmpty ? tab : nil
         rebuild(playing: item, title: title, manager: manager)
+        if let fallbackTab, tab == fallbackTab, !seasons.isEmpty, tabs.contains(.episodes) {
+          tab = .episodes
+        }
       } catch {
         // Failed or cancelled: the next load of this title asks again.
         askedSeriesID = nil
@@ -247,6 +253,12 @@ final class PlayerSidebarModel {
   /// Every pick from the list, and every new item on screen, takes a new number; an
   /// async pick plays only while its number is still the latest.
   private var pickCounter = 0
+  /// What plays: its id, plus season and episode (a download's id is its series').
+  private var playingIdentity: String?
+
+  private static func identity(of item: any PlayableItem) -> String {
+    "\(item.id)/\(item.metadata.season.map(String.init) ?? "-")/\(item.metadata.video.map(String.init) ?? "-")"
+  }
   func nextPick() -> Int {
     pickCounter += 1
     return pickCounter
@@ -376,6 +388,7 @@ final class PlayerSidebarModel {
   private func clear() {
     // A channel or trailer took over: a Continue Watching resolve still out must not play.
     pickCounter += 1
+    playingIdentity = nil
     seasons = []
     versions = []
     upNext = []
@@ -388,9 +401,12 @@ final class PlayerSidebarModel {
   }
 
   private func rebuild(playing item: any PlayableItem, title: MediaItem?, manager: PlayerManager) {
-    let shownID = Self.episode(for: item, in: title).id
-    if playingID != shownID { pickCounter += 1 }
-    playingID = shownID
+    // A pick still resolving is dropped only when what plays changes, not when the title's
+    // details turn a download's series id into its episode's row id.
+    let identity = Self.identity(of: item)
+    if playingIdentity != identity { pickCounter += 1 }
+    playingIdentity = identity
+    playingID = Self.episode(for: item, in: title).id
     builtItem = item
     builtTitle = title
     buildSeasons(playing: item, title: title)

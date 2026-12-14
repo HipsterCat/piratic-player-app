@@ -216,10 +216,11 @@ public final class HLSDownloadsStore: Sendable {
       folders.append(libraryURL.appendingPathComponent("Caches/com.apple.nsurlsessiond/Downloads/\(bundleID)"))
     }
     // An unsandboxed (Debug) build's home is the real one while nsurlsessiond still writes
-    // into the container the sandboxed release app shares: that folder is swept only when
-    // this build's own saved bundles live there, never blindly.
-    folders.append(contentsOf: referencedPaths.map { URL(fileURLWithPath: $0).deletingLastPathComponent() })
+    // into the container the sandboxed release app shares: that build finds nothing here and
+    // never sweeps the release app's bundles.
     #endif
+    // A bundle this young may belong to a download started after the lists above were read.
+    let youngest = Date().addingTimeInterval(-15 * 60)
     var seen = Set<String>()
     folders = folders.filter { seen.insert($0.standardizedFileURL.path).inserted && fm.fileExists(atPath: $0.path) }
     var freed: Int64 = 0
@@ -230,6 +231,8 @@ public final class HLSDownloadsStore: Sendable {
         if referenced.contains(relative) { continue }
         if referencedPaths.contains(bundle.standardizedFileURL.path) { continue }
         if referencedNames.contains(bundle.lastPathComponent) { continue }
+        let modified = (try? bundle.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        if let modified, modified > youngest { continue }
         let size = Self.directorySize(at: bundle)
         do {
           try fm.removeItem(at: bundle)
