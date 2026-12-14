@@ -34325,6 +34325,22 @@
         }
       }
     },
+    "With the new language, cards show this picture." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the new language, cards show this picture."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С новым языком на карточках будет эта картинка."
+          }
+        }
+      }
+    },
     "Within disk space" : {
       "localizations" : {
         "ru" : {
