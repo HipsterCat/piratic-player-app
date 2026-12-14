@@ -130,7 +130,7 @@ public final class KinopoiskSource: MetadataSource, Sendable {
       entity.artwork = ArtworkSet(poster: ArtworkSet.url(details.posterUrl),
                                   backdrop: ArtworkSet.url(details.coverUrl),
                                   logo: ArtworkSet.url(details.logoUrl))
-      entity.countries = (details.countries ?? []).compactMap(\.country)
+      entity.countries = (details.countries ?? []).compactMap(\.country).map(CountryName.display)
     }
   }
 

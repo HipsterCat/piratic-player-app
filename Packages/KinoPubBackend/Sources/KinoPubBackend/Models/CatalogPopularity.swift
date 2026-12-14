@@ -126,7 +126,7 @@ public enum CountryPopularity {
       case let (x?, y?): return x < y
       case (_?, nil): return true
       case (nil, _?): return false
-      default: return a.title.localizedStandardCompare(b.title) == .orderedAscending
+      default: return a.sortTitle.localizedStandardCompare(b.sortTitle) == .orderedAscending
       }
     }
   }
