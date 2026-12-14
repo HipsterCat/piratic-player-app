@@ -119,9 +119,10 @@ public actor MetadataService {
     }
     async let livePart = fetchKinopoiskLive(identity: asking)
     async let criticsPart = fetchCriticsLive(identity: asking)
-    // The card can supply the Kinopoisk id the item lacked: Wink finds far more by it.
-    let winkNeedsID = asking.kinopoisk != identity.kinopoisk
-    async let winkAskPart: TitleMetadata? = winkNeedsID ? fetchWink(identity: asking) : nil
+    // The card can supply the Kinopoisk id the item lacked: Wink and Amediateka find far more by it.
+    let cardAddsKinopoisk = asking.kinopoisk != identity.kinopoisk
+    async let winkAskPart: TitleMetadata? = cardAddsKinopoisk ? fetchWink(identity: asking) : nil
+    async let amediatekaAskPart: TitleMetadata? = cardAddsKinopoisk ? fetchAmediateka(identity: asking) : nil
     async let advisoryPart = fetchAdvisory(
       identity: asking.imdb == nil ? asking.withLinked(imdb: cardPart?.linkedIMDb, tmdb: nil) : asking)
     let proxyPart = await fetchProxy(proxy, identity: asking)
@@ -138,7 +139,9 @@ public actor MetadataService {
     let winkByID = await winkAskPart
     let winkFound = winkByID?.externalRatings.contains(where: { $0.kind == .wink }) ?? false
     let winkMeta = winkFound ? winkByID : await winkPart
-    let amediatekaMeta = await amediatekaPart
+    let amediatekaByID = await amediatekaAskPart
+    let amediatekaFound = amediatekaByID?.externalRatings.contains(where: { $0.kind == .amediateka }) ?? false
+    let amediatekaMeta = amediatekaFound ? amediatekaByID : await amediatekaPart
     let simklMeta = await simklPart
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
