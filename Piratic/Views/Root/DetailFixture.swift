@@ -596,6 +596,13 @@ struct DetailFixtureRoot: View {
   /// (`PlayerView.goToTitle`) — moves this stack too.
   @Environment(NavigationState.self) private var navigationState
   @State private var tab = 0
+#if os(iOS) || os(visionOS)
+  /// The zoom the real stacks have (`RouteStack`): a Similar cover grows into its page.
+  @Namespace private var zoomNamespace
+  private var zoom: Namespace.ID? { zoomNamespace }
+#else
+  private var zoom: Namespace.ID? { nil }
+#endif
 
   private var pathBinding: Binding<[Route]> { navigationState.path(for: navigationState.selectedTab) }
   private var path: [Route] {
@@ -636,8 +643,9 @@ struct DetailFixtureRoot: View {
       }
       .padding(80)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .appRouteDestinations()
+      .appRouteDestinations(zoom: zoom)
     }
+    .environment(\.zoomTransitionNamespace, zoom)
     // What the real tabs hand down (`TabsNavigationView`): the same rails, and the hook
     // the TVUIKit ones push through rather than a `NavigationLink`.
     .environment(\.usesTVUIKitPosters, FeatureFlags.tvUIKitPosters)
