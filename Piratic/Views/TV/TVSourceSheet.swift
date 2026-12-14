@@ -65,17 +65,19 @@ struct SourceFormSheet<Content: View>: View {
     // Apple TV: the title in the bar, no close button (Menu closes), the confirm step a
     // wide prominent capsule under the form as the system's sign-ins have it, not a word
     // in the bar's corner.
+    // Under the form, not over it: a bottom safe-area inset on a tvOS Form drew the
+    // button over the last footer.
     NavigationStack {
-      form
-        .navigationTitle(title)
-        .safeAreaInset(edge: .bottom) {
-          if let confirm {
-            TVSourcePrimaryButton(title: confirm.title, isEnabled: confirm.isEnabled,
-                                  isBusy: confirm.isBusy, action: confirm.action)
-              .padding(.vertical, 30)
-          }
+      VStack(spacing: 0) {
+        form
+        if let confirm {
+          TVSourcePrimaryButton(title: confirm.title, isEnabled: confirm.isEnabled,
+                                isBusy: confirm.isBusy, action: confirm.action)
+            .padding(.vertical, 30)
         }
-        .onPreferenceChange(TVSourceConfirmKey.self) { confirm = $0 }
+      }
+      .navigationTitle(title)
+      .onPreferenceChange(TVSourceConfirmKey.self) { confirm = $0 }
     }
 #else
     NavigationStack {
