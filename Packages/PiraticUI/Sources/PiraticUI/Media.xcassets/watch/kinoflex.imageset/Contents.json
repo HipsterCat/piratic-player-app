@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "kinoflex.svg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

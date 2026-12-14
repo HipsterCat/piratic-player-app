@@ -123,4 +123,38 @@ public enum WatchServiceMark {
   public static func image(id: String) -> Image? {
     platformImage(named: id, in: .module)
   }
+
+  /// The mark Sasha drew for this service, ahead of the logo TMDB/JustWatch send: by our id
+  /// («deep», «kinoflex»), or by the name for every variant of a family TMDB lists under its
+  /// own numeric id (Netflix Kids, Netflix Standard with Ads, Fandango at Home Free, MUBI
+  /// Amazon Channel…, Sasha 2026-12-14: «для нетфликса и фанданго вариаций и гугл плея свои»).
+  public static func image(id: String, name: String) -> Image? {
+    assetName(id: id, name: name).flatMap { platformImage(named: $0, in: .module) }
+  }
+
+  /// The asset's name, when the catalogue has one for this service.
+  public static func assetName(id: String, name: String) -> String? {
+    if hasAsset(id) { return id }
+    let lowered = name.lowercased()
+    guard let family = families.first(where: { family in family.words.contains { lowered.contains($0) } })
+    else { return nil }
+    return hasAsset(family.asset) ? family.asset : nil
+  }
+
+  /// Families matched by name: a word any of its variants' names carries.
+  private static let families: [(asset: String, words: [String])] = [
+    ("netflix", ["netflix"]),
+    ("fandango", ["fandango", "vudu"]),
+    ("googleplay", ["google play"]),
+    ("mubi", ["mubi"]),
+  ]
+
+  private static func hasAsset(_ name: String) -> Bool {
+    guard !name.isEmpty else { return false }
+#if canImport(UIKit)
+    return UIImage(named: name, in: .module, compatibleWith: nil) != nil
+#elseif canImport(AppKit)
+    return Bundle.module.image(forResource: name) != nil
+#endif
+  }
 }

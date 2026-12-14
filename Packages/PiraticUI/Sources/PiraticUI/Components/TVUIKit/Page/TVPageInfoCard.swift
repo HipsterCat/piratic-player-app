@@ -251,17 +251,20 @@ public enum TVPageInfoCard: Hashable {
     /// `artworkInitial` is drawn on a plain tile where there is no picture, or until it loads.
     public let artwork: URL?
     public let artworkInitial: String?
+    /// A bundled `Media.xcassets/watch` mark, drawn instead of `artwork` (`WatchServiceMark`).
+    public let artworkMark: String?
 
-    public var hasArtwork: Bool { artwork != nil || artworkInitial != nil }
+    public var hasArtwork: Bool { artwork != nil || artworkInitial != nil || artworkMark != nil }
 
     public init(id: String, number: String, title: String, subtitle: String? = nil,
-                artwork: URL? = nil, artworkInitial: String? = nil) {
+                artwork: URL? = nil, artworkInitial: String? = nil, artworkMark: String? = nil) {
       self.id = id
       self.number = number
       self.title = title
       self.subtitle = subtitle
       self.artwork = artwork
       self.artworkInitial = artworkInitial
+      self.artworkMark = artworkMark
     }
   }
 
