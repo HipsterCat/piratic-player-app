@@ -511,8 +511,10 @@ class MediaItemModel: ObservableObject {
 
   /// Bumped when the admin changed this title's pictures (Change Images, Title IDs):
   /// the hero asks for `edit=<n>`, a URL no cache has, and the worker redirects it to
-  /// the file it serves now (Sasha 2026-11-29: the backdrop stayed the old one).
-  private var artworkEdit = 0
+  /// the file it serves now (Sasha 2026-11-29: the backdrop stayed the old one). The time
+  /// of the change, not a counter: `edit=1` from an earlier launch may still sit in the
+  /// edge cache with the picture before.
+  private var artworkEdit: Int64 = 0
 
   private func withArtworkEdit(_ url: URL) -> URL {
     guard artworkEdit > 0,
@@ -2011,12 +2013,20 @@ class MediaItemModel: ObservableObject {
   /// Pictures and metadata cached for this title only. The catalog row stays.
   /// The hero reads ``localCacheEpoch`` and loads the pictures again.
   @MainActor
+  /// The title's pictures changed (a pick elsewhere, or Change Images refreshing cards): the
+  /// hero drops the URLs it latched when the page opened, which may carry an older `edit=`.
+  func refreshArtwork() {
+    heroURLs = [:]
+    artworkEdit = Int64(Date().timeIntervalSince1970 * 1000)
+    localCacheEpoch += 1
+  }
+
   func resetLocalCache() async {
     // The hero's own URLs too: they were latched when the page opened and can differ
     // from the ones built from the loaded item (no IMDb id before it painted).
     Artwork.remove(urls: localImageURLs() + Array(heroURLs.values))
     heroURLs = [:]
-    artworkEdit += 1
+    artworkEdit = Int64(Date().timeIntervalSince1970 * 1000)
     await MetadataCache.removeTitle(
       imdb: identity?.imdb,
       kinopoisk: mediaItem.kinopoisk,

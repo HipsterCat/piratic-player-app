@@ -361,7 +361,7 @@ struct MediaItemView: View {
       // with the title's new edit token (`CoverArtwork.syncWorkerEdits`).
       .onReceive(NotificationCenter.default.publisher(for: CoverArtwork.didRefreshTitle)) { notice in
         guard notice.object as? Int == itemModel.mediaItemId else { return }
-        itemModel.localCacheEpoch += 1
+        itemModel.refreshArtwork()
       }
       .handleError(state: $errorHandler.state)
       .hudToast($itemModel.hudToast)
