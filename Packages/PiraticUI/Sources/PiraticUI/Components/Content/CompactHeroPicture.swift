@@ -70,9 +70,11 @@ public struct CompactHeroPicture: View {
     let below = max(height - picture, 0)
     return ZStack(alignment: .top) {
       if blursBelow {
+        // From memory on the first frame when it is there (a prefetched title page, the
+        // banner's own still): a fetched one still fades in.
         FallbackRemoteImage(urls: urls, contentMode: .fill,
                             size: CGSize(width: pictureWidth, height: picture),
-                            resizeMode: .fillTop)
+                            resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true)
           .frame(width: pictureWidth, height: picture, alignment: .top)
           .clipped()
           .backgroundExtensionEffect()
@@ -81,7 +83,7 @@ public struct CompactHeroPicture: View {
       }
       FallbackRemoteImage(urls: urls, contentMode: .fill,
                           size: CGSize(width: pictureWidth, height: picture),
-                          resizeMode: .fillTop,
+                          resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,
                           onLoaded: onLoaded, onFailed: onFailed)
         .frame(width: pictureWidth, height: picture, alignment: .top)
         .clipped()

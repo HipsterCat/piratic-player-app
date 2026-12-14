@@ -495,7 +495,7 @@ public struct MediaRowsView: View {
           NavigationLink(value: navigationLinkProvider(card)) {
             HomeBannerCardView(card: card)
           }
-          .mediaZoomSource(id: "media-\(card.id)")
+          .mediaZoomSource(id: "media-\(card.itemID)")
           .containerRelativeFrame(.horizontal,
                                   count: metrics.columns,
                                   span: 1,
@@ -670,6 +670,7 @@ public struct MediaCardButtonStyle: ButtonStyle {
     configuration.label
       .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
       .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+      .modifier(ZoomSourcePressReporter(isPressed: configuration.isPressed))
   }
 }
 

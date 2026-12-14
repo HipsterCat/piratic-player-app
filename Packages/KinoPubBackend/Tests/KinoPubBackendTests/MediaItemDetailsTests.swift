@@ -112,4 +112,54 @@ final class MediaItemDetailsTests: XCTestCase {
   func testEmptyCodeProducesEmptyName() {
     XCTAssertEqual(LanguageNames.name(for: "  "), "")
   }
+
+  // MARK: - Sound before details (listing `voice`)
+
+  private func listing() throws -> [MediaItem] {
+    let url = try XCTUnwrap(Bundle.module.url(forResource: "similar_100", withExtension: "json",
+                                              subdirectory: "Fixtures"))
+    return try JSONDecoder().decode(ArrayData<MediaItem>.self, from: Data(contentsOf: url)).items
+  }
+
+  /// A live listing row («Дубляж, Профессиональный многоголосый, Авторский одноголосый,
+  /// Оригинал») reads as the sound line's tracks before `/v1/items` answers: Russian for
+  /// each voicing, the original unnamed so TMDB can name it.
+  func testListingVoiceSeedsSoundTracks() throws {
+    let first = try XCTUnwrap(listing().first)
+    XCTAssertNil(first.videos)
+    let tracks = first.playbackLineAudioTracks
+    XCTAssertEqual(tracks.map(\.typeId), [VoiceType.dub, .multiVoice, .author, .original].map(\.rawValue))
+    XCTAssertEqual(tracks.map(\.lang), ["rus", "rus", "rus", ""])
+    XCTAssertTrue(AudioTracks.unnamedIsOriginal(tracks))
+    let named = first.playbackLineAudioTracks(languages: TitleLanguages(original: "en"))
+    XCTAssertEqual(named.last.map { SubtitleTracks.languageKey($0.lang) }, "en")
+  }
+
+  /// Once details are in, their tracks win, and a title whose details carry none stays
+  /// without a line rather than falling back to the listing.
+  func testDetailsReplaceListingSound() throws {
+    var first = try XCTUnwrap(listing().first)
+    first.videos = []
+    XCTAssertTrue(first.playbackLineAudioTracks.isEmpty)
+  }
+
+  func testVoiceTypeFromListingTitles() {
+    XCTAssertEqual(VoiceType(listingTitle: " Профессиональный двухголосый"), .twoVoice)
+    XCTAssertEqual(VoiceType(listingTitle: "Любительский одноголосый"), .singleVoice)
+    XCTAssertEqual(VoiceType(listingTitle: "Авторский одноголосый"), .author)
+    XCTAssertEqual(VoiceType(listingTitle: "Оригинал"), .original)
+    XCTAssertNil(VoiceType(listingTitle: "  "))
+  }
+
+  /// The worker's numbers replace kino.pub's where it has them; the rest of the item stays.
+  func testWithScoresReplacesOnlyWhatIsGiven() throws {
+    let first = try XCTUnwrap(listing().first)
+    let fresh = first.withScores(imdbRating: 6.4, imdbVotes: 137_414, kinopoiskRating: nil, kinopoiskVotes: 1)
+    XCTAssertEqual(fresh.imdbRating, 6.4)
+    XCTAssertEqual(fresh.imdbVotes, 137_414)
+    XCTAssertEqual(fresh.kinopoiskRating, first.kinopoiskRating)
+    XCTAssertEqual(fresh.kinopoiskVotes, first.kinopoiskVotes)
+    XCTAssertEqual(fresh.voice, first.voice)
+    XCTAssertEqual(fresh.id, first.id)
+  }
 }

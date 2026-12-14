@@ -1570,6 +1570,10 @@ struct MediaItemHeroView: View {
                            onLoaded: { noteBackdrop(loaded: true) },
                            onFailed: { noteBackdrop(loaded: false) })
           .id(localCacheEpoch)
+          .onChange(of: CGSize(width: size.width,
+                               height: CompactHeroPicture.fromTopPictureHeight(
+                                 width: size.width, topBleed: phase.topChromeInset, stillHeight: still)),
+                    initial: true) { _, decode in TitleHeroDecode.size = decode }
       }
       // Over the sharp part of the picture only, fading into the same blurred still
       // below: nothing blurs live video (the material-over-video cost), and the glass
@@ -1973,6 +1977,9 @@ struct MediaItemHeroView: View {
                         onFailed: { noteBackdrop(loaded: false) })
           .id(localCacheEpoch)
           .opacity(showsPicture ? 1 : 0)
+          .onChange(of: WideHeroPicture.decodeSize(width: size.width), initial: true) { _, decode in
+            TitleHeroDecode.size = decode
+          }
       }
       if let player = trailer.player, trailer.isReady, !trailer.isExpanded {
         TrailerVideoLayer(player: player)
@@ -2016,6 +2023,7 @@ struct MediaItemHeroView: View {
                             })
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
           .id(localCacheEpoch)
+          .onChange(of: decode, initial: true) { _, decode in TitleHeroDecode.size = decode }
           .onAppear {
 #if DEBUG
             let list = backdropCandidates.map(\.absoluteString).joined(separator: " | ")
@@ -5073,4 +5081,13 @@ private struct HeroOpensInfo: ViewModifier {
       .accessibilityHint(Text("Information"))
 #endif
   }
+}
+
+/// The size the title page's hero last decoded its backdrop at (`.fillTop`), so a card's
+/// prefetch (`TitlePagePrefetch`) decodes the next title's at the same size — the very
+/// memory-cache entry the hero asks for, and the page opens on its picture. Nil before the
+/// first title page of the session: the prefetch then warms the bytes only.
+@MainActor
+enum TitleHeroDecode {
+  static var size: CGSize?
 }

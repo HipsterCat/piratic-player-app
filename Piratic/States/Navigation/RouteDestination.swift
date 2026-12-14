@@ -229,12 +229,23 @@ struct RouteDestination: View {
 private struct ZoomDestinationModifier: ViewModifier {
   let route: Route
   let namespace: Namespace.ID?
+#if os(iOS) || os(visionOS)
+  /// Decided once, as the page is pushed: the card it grows from — the pressed one when
+  /// the title is on two shelves. With none on screen, a plain push (`ZoomSourceRegistry`).
+  @State private var sourceID: String?
+
+  init(route: Route, namespace: Namespace.ID?) {
+    self.route = route
+    self.namespace = namespace
+    _sourceID = State(initialValue: route.zoomSourceID.flatMap(ZoomSourceRegistry.source(for:)))
+  }
+#endif
 
   func body(content: Content) -> some View {
     // Not tvOS: the zoom has no effect there (Apple's docs), and a preferred transition
     // on the pushed page would stand in front of `TVNavigationZoom`.
 #if os(iOS) || os(visionOS)
-    if let namespace, let sourceID = route.zoomSourceID {
+    if let namespace, let sourceID {
       content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
     } else {
       content

@@ -25,6 +25,24 @@ final class TrendingKeysTests: XCTestCase {
     XCTAssertEqual(CatalogTitlesClient.trendingKeys(Data(json.utf8), kind: .tv), ["tv/603", "tv/604"])
   }
 
+  /// `/v1/title?kinopub=100,124447,99999999` as the worker answered it (2026-12-14): the
+  /// cards' fresh IMDb / Kinopoisk numbers come back by `kinopub:` query, unknown cards in
+  /// `missing`.
+  func testKinopubBatchAnswerCarriesRatings() throws {
+    let json = #"""
+    {"results":[
+      {"query":"kinopub:100","ratings":{"imdb":{"value":7.5,"votes":719508},"kinopoisk":{"value":7.9,"votes":566866},"tvoe":{"value":9.6,"votes":null}},"watch":[{"provider":"kinopub","id":100}]},
+      {"query":"kinopub:124447","ratings":{"imdb":{"value":6.4,"votes":137414},"kinopoisk":{"value":6.2,"votes":25429}}}
+    ],"missing":["kinopub:99999999"]}
+    """#
+    let titles = try XCTUnwrap(CatalogTitlesClient.results(Data(json.utf8)))
+    XCTAssertEqual(titles.map(\.query), ["kinopub:100", "kinopub:124447"])
+    XCTAssertEqual(titles[0].ratings["imdb"]?.value, 7.5)
+    XCTAssertEqual(titles[0].ratings["imdb"]?.votes, 719508)
+    XCTAssertEqual(titles[1].ratings["kinopoisk"]?.value, 6.2)
+    XCTAssertEqual(titles[0].kinopubIDs, [100])
+  }
+
   func testNotTrendingIsNil() {
     XCTAssertNil(CatalogTitlesClient.trendingKeys(Data(#"{"error":"x"}"#.utf8), kind: .all))
   }

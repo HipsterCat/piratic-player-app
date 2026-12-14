@@ -43,7 +43,7 @@ struct SourceFormSheet<Content: View>: View {
   let title: String
   @ViewBuilder let content: Content
   @Environment(\.dismiss) private var dismiss
-#if os(macOS)
+#if os(macOS) || os(tvOS)
   @State private var confirm: TVSourceConfirm?
 #endif
 
@@ -61,6 +61,24 @@ struct SourceFormSheet<Content: View>: View {
       .onPreferenceChange(TVSourceConfirmKey.self) { confirm = $0 }
       .frame(width: 480)
       .frame(minHeight: 360)
+#elseif os(tvOS)
+    // Apple TV: the title in the bar, no close button (Menu closes), the confirm step a
+    // wide prominent capsule under the form as the system's sign-ins have it, not a word
+    // in the bar's corner.
+    // Under the form, not over it: a bottom safe-area inset on a tvOS Form drew the
+    // button over the last footer.
+    NavigationStack {
+      VStack(spacing: 0) {
+        form
+        if let confirm {
+          TVSourcePrimaryButton(title: confirm.title, isEnabled: confirm.isEnabled,
+                                isBusy: confirm.isBusy, action: confirm.action)
+            .padding(.vertical, 30)
+        }
+      }
+      .navigationTitle(title)
+      .onPreferenceChange(TVSourceConfirmKey.self) { confirm = $0 }
+    }
 #else
     NavigationStack {
       form
@@ -162,7 +180,7 @@ extension View {
   @ViewBuilder
   func tvSourceConfirm(_ title: String, isEnabled: Bool, isBusy: Bool,
                        action: @escaping @MainActor () -> Void) -> some View {
-#if os(macOS)
+#if os(macOS) || os(tvOS)
     preference(key: TVSourceConfirmKey.self,
                value: TVSourceConfirm(title: title, isEnabled: isEnabled, isBusy: isBusy, action: action))
 #else
@@ -175,6 +193,46 @@ extension View {
         }
       }
     }
+#endif
+  }
+}
+
+#if os(tvOS)
+/// A sign-in's or form's confirm on Apple TV: the wide prominent capsule of the system's
+/// sign-ins (`DeviceCodeSignInView`'s button), a spinner in its place while the step runs.
+struct TVSourcePrimaryButton: View {
+  let title: String
+  let isEnabled: Bool
+  let isBusy: Bool
+  let action: @MainActor () -> Void
+
+  var body: some View {
+    Button { action() } label: {
+      ZStack {
+        Text(verbatim: title).opacity(isBusy ? 0 : 1)
+        if isBusy { ProgressView() }
+      }
+      .frame(maxWidth: .infinity)
+    }
+    .buttonStyle(.glassProminent)
+    .buttonBorderShape(.capsule)
+    .controlSize(.large)
+    .frame(maxWidth: 600)
+    .disabled(!isEnabled || isBusy)
+  }
+}
+#endif
+
+extension View {
+  /// A text field's row in a Form: on Apple TV the field is its own plate, so the row
+  /// draws none around it (a field inside the row's plate, «поле в поле», Sasha 2026-12-14).
+  @ViewBuilder
+  func tvFieldRow() -> some View {
+#if os(tvOS)
+    listRowBackground(Color.clear)
+      .listRowInsets(EdgeInsets())
+#else
+    self
 #endif
   }
 }
@@ -218,9 +276,12 @@ private struct PlaylistSourceForm: View {
       Section {
         TextField("TVSource_PlaylistURL".localized, text: $playlist, prompt: Text(verbatim: "https://…/playlist.m3u8"))
           .urlField()
+          .tvFieldRow()
         TextField("TVSource_GuideURL".localized, text: $guide, prompt: Text("TVSource_GuideURL_Prompt"))
           .urlField()
+          .tvFieldRow()
         TextField("TVSource_Name".localized, text: $name, prompt: Text("TVSource_Name_Prompt"))
+          .tvFieldRow()
       } footer: {
         VStack(alignment: .leading, spacing: 6) {
           ForEach(issues) { issue in
@@ -371,6 +432,7 @@ private struct JellyfinSourceForm: View {
         TextField("TVSource_ServerURL".localized, text: $address, prompt: Text(verbatim: "http://jellyfin.local:8096"))
           .urlField()
           .disabled(server != nil)
+          .tvFieldRow()
       } footer: {
         if server == nil {
           if let error { Text(error).foregroundStyle(.red) } else { Text("TVSource_Jellyfin_Footer") }
@@ -386,8 +448,10 @@ private struct JellyfinSourceForm: View {
             .textInputAutocapitalization(.never)
 #endif
             .autocorrectionDisabled()
+            .tvFieldRow()
           SecureField("TVSource_Password".localized, text: $password)
             .textContentType(.password)
+            .tvFieldRow()
         } footer: {
           // The warning stays under an error too: Sign In can still be retried over the
           // same plain connection.

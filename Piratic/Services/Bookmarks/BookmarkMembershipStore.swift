@@ -175,6 +175,7 @@ enum BookmarkFolderToggle {
       do {
         try await service.toggleBookmark(itemId: itemID, folderId: folderID)
         membership.confirmToggle(itemID: itemID, folderID: folderID, addedAt: addedAt)
+        if added, current.isEmpty { DownloadWhenSaving.saved(itemID: itemID) }
         BookmarkFoldersStore.shared.invalidate()
         contentStore.invalidateBookmarkMembership()
         onSuccess?()

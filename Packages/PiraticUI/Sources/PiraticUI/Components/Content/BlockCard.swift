@@ -245,6 +245,7 @@ public struct CardPressStyle: ButtonStyle {
   public func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .environment(\.cardIsPressed, configuration.isPressed)
+      .modifier(ZoomSourcePressReporter(isPressed: configuration.isPressed))
       .scaleEffect(configuration.isPressed ? 0.95 : 1)
       .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
 #if os(iOS) || os(visionOS)

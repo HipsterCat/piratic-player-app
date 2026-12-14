@@ -356,7 +356,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
         ForEach(cards) { card in
           cardLink(card)
             .keyboardFocusCard(card.id) { open(card) }
-            .mediaZoomSource(id: "media-\(card.id)")
+            .mediaZoomSource(id: "media-\(card.itemID)")
             .frame(width: metrics.cardWidth(in: layoutWidth))
             .modifier(MediaPosterShelfFocusModifier(
               focusedCard: allowsFocus ? focusedCard : nil,

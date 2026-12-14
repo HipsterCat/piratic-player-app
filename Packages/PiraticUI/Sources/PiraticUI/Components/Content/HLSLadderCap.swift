@@ -63,6 +63,22 @@ public enum HLSLadderCap {
     return softerDearer ? sharpest.bandwidth + 1 : nil
   }
 
+  /// The `AVAssetDownloadTaskMinimumRequiredMediaBitrateKey` that makes a download take
+  /// the sharpest rung within `maxSize`: that rung's own bandwidth (the task takes the
+  /// cheapest rung at or above it) — the softest rung when none fits. Nil when no cap is
+  /// needed (that rung is the top one) or there is no ladder. A bitrate guessed from the
+  /// height alone took the 1080p rung for a 720p ask: kino.pub's 720p declares
+  /// ~2.5 Mbit/s, the guess asked for 4.
+  public static func downloadBitRate(for variants: [Variant], maxSize: CGSize) -> Double? {
+    func area(_ variant: Variant) -> Int { variant.width * variant.height }
+    let eligible = variants.filter { CGFloat($0.width) <= maxSize.width && CGFloat($0.height) <= maxSize.height }
+    guard let chosen = eligible.max(by: { (area($0), -$0.bandwidth) < (area($1), -$1.bandwidth) })
+            ?? variants.min(by: { area($0) < area($1) }),
+          let top = variants.max(by: { $0.bandwidth < $1.bandwidth }),
+          top.bandwidth > chosen.bandwidth else { return nil }
+    return chosen.bandwidth
+  }
+
   /// Reads `item`'s master playlist and lowers its `preferredPeakBitRate` when the ladder
   /// is out of order. The item plays meanwhile; AVPlayer switches when the cap comes.
   @MainActor

@@ -157,22 +157,8 @@ private struct SeasonEpisodesDownloadPage: View {
     .pickerSheetPage(String(format: "%@, %@", item.localizedTitle,
                             SeasonText(season.number).formatted(.long)),
                      close: close)
-    // A shortage asked about from here: the page's own alert sits under the sheet.
-    .alert("Downloads_NoSpaceTitle".localized,
-           isPresented: Binding(get: { model.downloadShortage != nil },
-                                set: { if !$0 { model.downloadShortage = nil } }),
-           presenting: model.downloadShortage) { shortage in
-      if shortage.fitting > 0 {
-        Button(String(format: "Downloads_NoSpaceStartFitting".localized, shortage.fitting)) {
-          shortage.startFitting()
-        }
-        Button("Cancel".localized, role: .cancel) {}
-      } else {
-        Button("OK".localized, role: .cancel) {}
-      }
-    } message: { shortage in
-      Text(shortage.message)
-    }
+    // Asked from here: the page's own alerts sit under the sheet.
+    .downloadPrompts(model)
   }
 }
 
@@ -420,5 +406,67 @@ func episodeStillURL(item: MediaItem, season: Int, episode: Episode) -> URL? {
     pixelWidth: Int(PickerSheetThumb.still.size.width * 3), kinopubThumb: episode.thumbnail)
 }
 
+
+/// What a title's downloads may ask before they start, on the page and on its download
+/// sheet: no room (`DownloadSpaceShortage`), which quality (Settings › Downloads ›
+/// «Спрашивать качество»), and whether cellular may carry it (› Сотовая сеть).
+private struct DownloadPrompts: ViewModifier {
+  @ObservedObject var model: MediaItemModel
+
+  private var qualityOptions: [DownloadQualityOption]? {
+    if case .quality(let options) = model.downloadPrompt?.kind { return options }
+    return nil
+  }
+
+  private var cellularBytes: Int64? {
+    if case .cellular(let bytes) = model.downloadPrompt?.kind { return bytes }
+    return nil
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .alert("Downloads_NoSpaceTitle".localized,
+             isPresented: Binding(get: { model.downloadShortage != nil },
+                                  set: { if !$0 { model.downloadShortage = nil } }),
+             presenting: model.downloadShortage) { shortage in
+        if shortage.fitting > 0 {
+          Button(String(format: "Downloads_NoSpaceStartFitting".localized, shortage.fitting)) {
+            shortage.startFitting()
+          }
+          Button("Cancel".localized, role: .cancel) {}
+        } else {
+          Button("OK".localized, role: .cancel) {}
+        }
+      } message: { shortage in
+        Text(shortage.message)
+      }
+      .confirmationDialog("DownloadPrompt_QualityTitle".localized,
+                          isPresented: Binding(get: { qualityOptions != nil },
+                                               set: { if !$0 { model.downloadPrompt?.answer(nil) } }),
+                          titleVisibility: .visible,
+                          presenting: qualityOptions) { options in
+        ForEach(options) { option in
+          Button(option.title) { model.downloadPrompt?.answer(option.label) }
+        }
+        Button("Cancel".localized, role: .cancel) { model.downloadPrompt?.answer(nil) }
+      }
+      .alert("DownloadPrompt_CellularTitle".localized,
+             isPresented: Binding(get: { cellularBytes != nil },
+                                  set: { if !$0 { model.downloadPrompt?.answer(nil) } }),
+             presenting: cellularBytes) { _ in
+        Button("DownloadPrompt_Download".localized) { model.downloadPrompt?.answer("yes") }
+        Button("Cancel".localized, role: .cancel) { model.downloadPrompt?.answer(nil) }
+      } message: { bytes in
+        Text(String(format: "DownloadPrompt_CellularMessage".localized,
+                    ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)))
+      }
+  }
+}
+
+extension View {
+  func downloadPrompts(_ model: MediaItemModel) -> some View {
+    modifier(DownloadPrompts(model: model))
+  }
+}
 
 #endif

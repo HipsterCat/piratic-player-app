@@ -46,4 +46,35 @@ final class HLSLadderCapTests: XCTestCase {
     XCTAssertNil(HLSLadderCap.peakBitRate(for: ladder, maxSize: CGSize(width: 1920, height: 1080),
                                           ceiling: 8_000_000))
   }
+
+  // MARK: Downloads (Settings › Downloads › Quality)
+
+  private let kinopub: [HLSLadderCap.Variant] = [
+    .init(bandwidth: 1_100_000, width: 854, height: 356),
+    .init(bandwidth: 2_500_000, width: 1280, height: 534),
+    .init(bandwidth: 5_200_000, width: 1920, height: 800),
+    .init(bandwidth: 14_000_000, width: 3840, height: 1600),
+  ]
+
+  /// 720p asks for the 720p rung's own bandwidth, not a guess from the height (4 Mbit/s
+  /// took the 1080p rung).
+  func testDownloadAt720TakesThe720Rung() {
+    XCTAssertEqual(HLSLadderCap.downloadBitRate(for: kinopub, maxSize: CGSize(width: 1280, height: 720)),
+                   2_500_000)
+  }
+
+  /// Anamorphic 1920×800 is the 1080p rung: the nominal frame's width lets it in.
+  func testDownloadAt1080TakesTheAnamorphicRung() {
+    XCTAssertEqual(HLSLadderCap.downloadBitRate(for: kinopub, maxSize: CGSize(width: 1920, height: 1080)),
+                   5_200_000)
+  }
+
+  func testDownloadWithinTopRungNeedsNoCap() {
+    XCTAssertNil(HLSLadderCap.downloadBitRate(for: kinopub, maxSize: CGSize(width: 3840, height: 2160)))
+  }
+
+  func testDownloadSmallerThanEveryRungTakesTheSoftest() {
+    XCTAssertEqual(HLSLadderCap.downloadBitRate(for: kinopub, maxSize: CGSize(width: 320, height: 180)),
+                   1_100_000)
+  }
 }

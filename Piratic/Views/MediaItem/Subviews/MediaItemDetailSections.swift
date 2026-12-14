@@ -1570,10 +1570,12 @@ struct MediaItemCharactersSection: View {
     let line = CastMember(name: name, character: character.voice?.displayName)
     let card = CastPortraitView(person: shown, member: line)
     if let voice = character.voice {
-      let route = linkProvider.person(for: voice.person(sourceItemID: mediaItemID))
+      let person = voice.person(sourceItemID: mediaItemID)
+      let route = linkProvider.person(for: person)
       NavigationLink(value: route) { card }
         .railCardInnerControl()
         .keyboardFocusCard(character.id) { mediaNavigation?(route) }
+        .mediaZoomSource(id: "person-\(person.id)")
         .buttonStyle(PortraitButtonStyle())
     } else {
       card
@@ -1920,6 +1922,7 @@ struct PortraitButtonStyle: ButtonStyle {
         .animation(.easeOut(duration: 0.18), value: isFocused)
         .animation(.easeOut(duration: 0.15), value: isHovered)
         .animation(.spring(response: 0.15, dampingFraction: 0.9), value: configuration.isPressed)
+        .modifier(ZoomSourcePressReporter(isPressed: configuration.isPressed))
 #if !os(tvOS)
         .onHover { isHovered = $0 }
 #endif
@@ -2477,6 +2480,7 @@ struct MediaItemPerformersSection: View {
               }
               .railCardInnerControl()
               .keyboardFocusCard(performer.id) { mediaNavigation?(route) }
+              .mediaZoomSource(id: "person-\(person.id)")
               .buttonStyle(PortraitButtonStyle())
             }
           }

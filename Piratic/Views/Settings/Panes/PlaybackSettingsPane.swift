@@ -169,10 +169,16 @@ struct PlaybackLanguageListEditor: View {
     }
   }
 
-  private var footerNote: some View {
-    Text(isCustom ? "The first language on the list that a title offers wins."
-                  : "Following the system's languages until you change the list.")
+  @ViewBuilder private var footerNote: some View {
+    switch kind {
+    case .audio, .subtitles:
+      Text(isCustom ? "The first language on the list that a title offers wins."
+                    : "Following the system's languages until you change the list.")
+    case .downloadAudio, .downloadSubtitles:
+      Text(LocalizedStringKey(isCustom ? "DownloadLanguages_FooterCustom" : "DownloadLanguages_FooterPlayback"))
+    }
   }
+
 
   var body: some View {
     Form {
@@ -216,13 +222,23 @@ struct PlaybackLanguageListEditor: View {
 #if os(iOS) || os(visionOS)
     .toolbar { EditButton() }
 #endif
-    .navigationTitle(kind == .audio ? "Prefer audio in" : "Prefer subtitles in")
+    .navigationTitle(kind.titleKey)
     .onAppear(perform: reload)
   }
 
   private func reload() {
     codes = PlaybackLanguageList.languages(kind)
     isCustom = PlaybackLanguageList.isCustom(kind)
+  }
+}
+extension PlaybackLanguageList.Kind {
+  var titleKey: LocalizedStringKey {
+    switch self {
+    case .audio: "Prefer audio in"
+    case .subtitles: "Prefer subtitles in"
+    case .downloadAudio: "DownloadLanguages_Audio"
+    case .downloadSubtitles: "DownloadLanguages_Subtitles"
+    }
   }
 }
 #endif

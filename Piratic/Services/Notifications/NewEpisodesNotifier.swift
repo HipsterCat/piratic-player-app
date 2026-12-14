@@ -366,6 +366,11 @@ final class NewEpisodesNotifier {
       return
     }
     item.stampSeasons()
+    // «Хранить N последних»: more than N new at once — only the latest N come.
+    var episodes = episodes
+    if let keep = NewEpisodesKeep.current.count, episodes.count > keep {
+      episodes = Array(episodes.sorted { ($0.season, $0.episode.number) > ($1.season, $1.episode.number) }.prefix(keep))
+    }
     let seasons: [Season] = (item.seasons ?? []).compactMap { season in
       let wanted = Set(episodes.filter { $0.season == season.number }.map(\.episode.number))
       guard !wanted.isEmpty else { return nil }

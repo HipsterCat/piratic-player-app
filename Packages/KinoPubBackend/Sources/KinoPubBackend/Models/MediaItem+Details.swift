@@ -242,6 +242,56 @@ public extension MediaItem {
     return AudioTracks.catalog(episodeAudios)
   }
 
+  /// The same item with other IMDb / Kinopoisk numbers (our worker's, fresher than the ones
+  /// kino.pub stamped on it). A nil keeps the item's own.
+  func withScores(imdbRating: Double?, imdbVotes: Int?,
+                  kinopoiskRating: Double?, kinopoiskVotes: Int?) -> MediaItem {
+    var copy = MediaItem(
+      id: id, type: type, subtype: subtype, title: title, year: year, cast: cast,
+      director: director, genres: genres, countries: countries, voice: voice,
+      duration: duration, langs: langs, quality: quality, plot: plot, imdb: imdb,
+      imdbRating: imdbRating ?? self.imdbRating,
+      imdbVotes: imdbRating == nil ? self.imdbVotes : imdbVotes ?? self.imdbVotes,
+      kinopoisk: kinopoisk,
+      kinopoiskRating: kinopoiskRating ?? self.kinopoiskRating,
+      kinopoiskVotes: kinopoiskRating == nil ? self.kinopoiskVotes : kinopoiskVotes ?? self.kinopoiskVotes,
+      rating: rating, ratingVotes: ratingVotes, ratingPercentage: ratingPercentage,
+      views: views, comments: comments, posters: posters, trailer: trailer,
+      finished: finished, advert: advert, poorQuality: poorQuality, createdAt: createdAt,
+      updatedAt: updatedAt, inWatchlist: inWatchlist, subscribed: subscribed, ac3: ac3,
+      bookmarks: bookmarks, seasons: seasons, videos: videos, tracklist: tracklist)
+    copy.otherCopies = otherCopies
+    return copy
+  }
+
+  /// The sound as the listing tells it, before details arrive: kino.pub's `voice` lists the
+  /// voicings a title has («Дубляж, Профессиональный многоголосый, Оригинал»), and a
+  /// card already holds it (Sasha, 2026-12-14: «Аудио с кинопаба же тянешь хотя оно есть и
+  /// в карточке»). One track per voicing: the original without a language, so TMDB names
+  /// it as it does for the real tracks; every other voicing kino.pub lists is Russian.
+  /// Empty once details are in (`videos` / `seasons`): their tracks are the truth.
+  var listingAudioTracks: [AudioTrackInfo] {
+    guard videos == nil, seasons == nil, let voice, !voice.isEmpty else { return [] }
+    var seen = Set<VoiceType>()
+    return voice.split(separator: ",").enumerated().compactMap { index, part in
+      guard let type = VoiceType(listingTitle: String(part)), seen.insert(type).inserted else { return nil }
+      return AudioTrackInfo(lang: type == .original ? "" : "rus", typeId: type.rawValue,
+                            typeTitle: part.trimmingCharacters(in: .whitespaces),
+                            typeShortTitle: type.shortTitle, index: index + 1)
+    }
+  }
+
+  /// The tracks the hero's sound line reads: details', else the listing's.
+  var playbackLineAudioTracks: [AudioTrackInfo] {
+    let tracks = detailAudioTracks
+    return tracks.isEmpty ? listingAudioTracks : tracks
+  }
+
+  /// `playbackLineAudioTracks`, with the unnamed original named as `detailAudioTracks(languages:)` does.
+  func playbackLineAudioTracks(languages: TitleLanguages) -> [AudioTrackInfo] {
+    AudioTracks.resolvingUnnamedLanguage(playbackLineAudioTracks, languages: languages)
+  }
+
   /// The same, with a track kino.pub left without a language named after the title's
   /// original one when it is the original sound (`AudioTracks.resolvingUnnamedLanguage`).
   func detailAudioTracks(languages: TitleLanguages) -> [AudioTrackInfo] {

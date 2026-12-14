@@ -125,7 +125,9 @@ final class MediaCardMenuCoordinator: ObservableObject {
       do {
         let folderId = try await actionsService.createBookmarkFolder(title: title)
         try await contentService.toggleBookmark(itemId: itemID, folderId: folderId)
+        let wasSaved = membership.isBookmarked(itemID)
         _ = membership.toggle(itemID: itemID, folderID: folderId)
+        if !wasSaved { DownloadWhenSaving.saved(itemID: itemID) }
         objectWillChange.send()
         // The folder list itself changed, so this is the one place a card menu is
         // allowed to go and fetch it again.

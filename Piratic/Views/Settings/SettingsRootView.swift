@@ -27,7 +27,7 @@ struct SettingsRootView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   /// Profile by default on the split (Sasha, Settings UX).
-  @State private var selectedCategory: SettingsCategory? = .account
+  @State private var selectedCategory: SettingsCategory? = Self.initialCategory
   @State private var detailPath: [SettingsDetailRoute] = []
   @State private var compactPath = NavigationPath()
   @State private var searchText = ""
@@ -36,11 +36,21 @@ struct SettingsRootView: View {
 #if os(macOS)
   /// Back / Forward across panes and pushed pages (`SettingsMacChrome.swift`).
   /// Default pane: Profile / account (was General).
-  @State private var history = SettingsHistory(SettingsLocation(category: .account))
+  @State private var history = SettingsHistory(SettingsLocation(category: Self.initialCategory))
   @Environment(\.appearsActive) var appearsActive
   @FocusState private var isFocused: Bool
   @State private var searchText = ""
 #endif
+
+  /// The account; DEBUG `-PIRATICSettingsCategory downloads` opens on that pane, for
+  /// screenshots of a pane without walking there.
+  private static var initialCategory: SettingsCategory {
+#if DEBUG
+    if let raw = UserDefaults.standard.string(forKey: "PIRATICSettingsCategory"),
+       let category = SettingsCategory(rawValue: raw) { return category }
+#endif
+    return .account
+  }
 
   var body: some View {
 #if os(macOS)
@@ -449,7 +459,12 @@ struct SettingsRootView: View {
     case .languageList(let kind):
       PlaybackLanguageListEditor(kind: kind)
 #if os(iOS) || os(visionOS)
-        .navigationTitle(kind == .audio ? "Prefer audio in" : "Prefer subtitles in")
+        .navigationTitle(kind.titleKey)
+#endif
+    case .downloadLanguages:
+      DownloadLanguagesView()
+#if os(iOS) || os(visionOS)
+        .navigationTitle("DownloadsSettings_Languages")
 #endif
 #if DEBUG
     case .streamSurvey:
@@ -494,8 +509,8 @@ struct SettingsRootView: View {
     case .integration(let integration): return LocalizedStringKey(integration.name)
     case .detailsItem(let item): return LocalizedStringKey(item.titleKey)
     case .titleInfoStrip: return "Age rating badge"
-    case .languageList(let kind):
-      return kind == .audio ? "Prefer audio in" : "Prefer subtitles in"
+    case .languageList(let kind): return kind.titleKey
+    case .downloadLanguages: return "DownloadsSettings_Languages"
 #if DEBUG
     case .streamSurvey: return "Stream survey"
     case .uiLab(let chrome): return LocalizedStringKey(chrome.windowTitle)

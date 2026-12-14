@@ -222,6 +222,7 @@ enum BookmarkQuickAdd {
       next.insert(folderID)
       BookmarkMembershipStore.shared.replace(itemID: itemID, folderIDs: next)
       BookmarkMembershipStore.shared.confirmToggle(itemID: itemID, folderID: folderID, addedAt: Date())
+      if oldFolderID == nil, current.isEmpty { DownloadWhenSaving.saved(itemID: itemID) }
       update(next)
       postChange(itemID: itemID, folderIDs: next)
       let shown = BookmarkAddedBanner(itemID: itemID, folderID: folderID, folderTitle: title,

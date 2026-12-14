@@ -208,6 +208,7 @@ struct MediaItemCastAndCrewPage: View {
             NavigationLink(value: linkProvider.person(for: entry.person)) {
               CastAndCrewRow(entry: entry)
             }
+            .mediaZoomSource(id: "person-\(entry.person.id)")
             .listRowInsets(rowInsets)
           }
         } header: {
