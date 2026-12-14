@@ -1571,7 +1571,7 @@ struct MediaItemHeroView: View {
                            // Under a playing trailer the sharp still goes: both fading
                            // out over the same run were a double exposure — the still's
                            // people showing through the video (Sasha, 2026-11-30).
-                           showsSharp: !(trailer.isReady && trailer.player != nil && !trailer.isExpanded),
+                           showsSharp: !isTrailerShowing,
                            onLoaded: { noteBackdrop(loaded: true) },
                            onFailed: { noteBackdrop(loaded: false) })
           .id(localCacheEpoch)
@@ -1598,6 +1598,10 @@ struct MediaItemHeroView: View {
           .frame(width: (posterHeight * CardAspect.poster.ratio).rounded(), height: posterHeight)
           .clipShape(RoundedRectangle(cornerRadius: Self.trailingPosterCornerRadius, style: .continuous))
           .padding(.top, phase.topChromeInset)
+          // A poster-only title's poster stood over the playing trailer, covering it
+          // (Sasha, 2026-12-14): it fades out with the trailer's arrival and back in when
+          // the trailer ends — opacity, not removal, so it stays the page's zoom target.
+          .opacity(isTrailerShowing ? 0 : 1)
           .transition(.opacity)
           .accessibilityHidden(true)
       }
@@ -1621,6 +1625,12 @@ struct MediaItemHeroView: View {
   static let phoneBadgeGapCut: CGFloat = (contentSpacing + bottomInset / 1.5) / 2
   /// Play's top, as a share of the picture under the bars.
   static let phonePlayAt: CGFloat = 0.88
+  /// The hero trailer is on screen in the picture (not expanded away): the still and the
+  /// poster-only title's poster give way to it.
+  private var isTrailerShowing: Bool {
+    trailer.isReady && trailer.player != nil && !trailer.isExpanded
+  }
+
   /// A poster-only title's poster, as a share of the picture's height.
   static let phonePosterShare: CGFloat = 0.5
   /// A title kino.pub does not have that is not out yet: nobody has rated it.
