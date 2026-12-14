@@ -483,13 +483,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The next 2 episodes of series you watch in Continue Watching download by themselves, then go once you finish. Series with Download New Episodes on (the Download menu on a series' page) get each new episode as it comes to Kinopub; older ones go as «Keep» says, and nothing you downloaded by hand is removed. Adding to bookmarks downloads a film, or a series' next episode."
+            "value" : "The next 2 episodes from Continue Watching download by themselves and go once you finish. New episodes download for series with Download New Episodes on; nothing you downloaded by hand is removed."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Следующие 2 серии сериалов из «Продолжить просмотр» загружаются сами и удаляются после просмотра. Сериалы с включённым «Скачивать новые серии» (меню «Скачать» на странице сериала) получают каждую новую серию, как только она появится на Кинопабе; старые удаляются по правилу «Хранить», а загруженное вручную не удаляется. Добавление в закладки загружает фильм или следующую серию сериала."
+            "value" : "Следующие 2 серии из «Продолжить просмотр» загружаются сами и удаляются после просмотра. Новые серии загружаются для сериалов с включённым «Скачивать новые серии»; загруженное вручную не удаляется."
           }
         }
       }
