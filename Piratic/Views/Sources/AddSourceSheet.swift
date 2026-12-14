@@ -474,24 +474,12 @@ struct SourceAccountsSection: View {
         sourceLabel(row)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
-      Menu {
+      SourceRowMenu {
         Button(row.tvSourceID == nil ? "Logout…" : "TVSource_RemoveEllipsis", role: .destructive) {
           removing = row
         }
         .systemDestructiveTint()
-      } label: {
-        // The control is as big as its label: a bare glyph left a hit area the size of
-        // the three dots (Sasha 2026-12-14, «феноменальная область тапа»). A row-high
-        // square, as Downloads' «⋯» and System Settings' Wi‑Fi rows.
-        Image(systemName: "ellipsis")
-          .frame(width: Self.menuSide, height: Self.menuSide)
-          .contentShape(.rect)
-          .accessibilityLabel(Text("SectionMenuMore"))
       }
-      .menuStyle(.button)
-      .menuIndicator(.hidden)
-      .buttonStyle(.borderless)
-      .fixedSize()
       if opensSettings {
         Image(systemName: "chevron.right")
           .font(.footnote.weight(.semibold))
@@ -502,9 +490,6 @@ struct SourceAccountsSection: View {
       }
     }
   }
-
-  /// The «…» menu's side: the source mark's height plus a little, the row's own height.
-  private static let menuSide: CGFloat = 32
 
   private func hasSettings(_ row: ConnectedSource) -> Bool {
     guard row.tvSourceID == nil else { return false }
@@ -833,3 +818,36 @@ struct Soap4meSignInForm: View {
     }
   }
 }
+
+#if os(macOS)
+/// A source row's «…»: dots at rest, a small grey circle under the pointer, as the
+/// bordered circle drew it — but a 28-pt square takes the click. The AppKit-backed
+/// `.bordered`/`.borderless` menu buttons size to the glyph and ignore the label's frame
+/// (AX 12×12 and 20×14), so the click landed only on the dots (Sasha 2026-12-14,
+/// «феноменальная область тапа»); a `.plain` menu button is as big as its label.
+private struct SourceRowMenu<Items: View>: View {
+  @ViewBuilder let items: () -> Items
+  @State private var hovering = false
+
+  var body: some View {
+    Menu(content: items) {
+      Image(systemName: "ellipsis")
+        .foregroundStyle(.secondary)
+        .frame(width: 28, height: 28)
+        .background {
+          Circle()
+            .fill(.fill.tertiary)
+            .frame(width: 18, height: 18)
+            .opacity(hovering ? 1 : 0)
+        }
+        .contentShape(.rect)
+        .accessibilityLabel(Text("SectionMenuMore"))
+    }
+    .menuStyle(.button)
+    .menuIndicator(.hidden)
+    .buttonStyle(.plain)
+    .fixedSize()
+    .onHover { hovering = $0 }
+  }
+}
+#endif
