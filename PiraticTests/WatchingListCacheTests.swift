@@ -546,3 +546,182 @@ final class TitleDetailRequestTests: XCTestCase {
     XCTAssertEqual(paths, ["42", "42", "42"])
   }
 }
+
+/// Fewer kino.pub requests without staler screens (2026-12-13): which reads are kept for
+/// ten minutes, the Continue Watching payloads kept across launches, and the glance at
+/// another app that no longer re-asks the watching lists.
+@MainActor
+final class KinopubRequestBudgetTests: XCTestCase {
+
+  func testCatalogueReadsLastLongerThanPersonalOnes() throws {
+    func lifetime(_ string: String) -> TimeInterval {
+      SharedContentRequests.lifetime(for: URL(string: string)!)
+    }
+    let short = SharedContentRequests.lifetime
+    let long = SharedContentRequests.catalogueLifetime
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/items/129352?nolinks=1"), short)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/api/v1/items/129352"), short)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/bookmarks/2915659"), short)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/history?perpage=50"), short)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/watching/serials?subscribed=1"), short)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/items/similar?id=129352"), long)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/items?director=X&perpage=16&sort=-year"), long)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/items?genre=30&perpage=50&sort=-created"), long)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/api2/v1.1/items/collections/129352"), long)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/collections/view?id=919"), long)
+    XCTAssertEqual(lifetime("https://api.srvkp.com/v1/items/search?q=drop&perpage=20"), long)
+  }
+
+  func testDetailCacheKeepsAPayloadAcrossLaunchesWhileItsVersionHolds() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let now = Date()
+    let first = ContinueWatchingDetailCache(directory: dir, usesDisk: true)
+    first.store(item(id: 7), id: 7, version: "1/10/9/-", now: now)
+    // The write waits a moment for the rest of the batch.
+    let file = dir.appendingPathComponent("continue-watching-details-v1.json")
+    let deadline = Date().addingTimeInterval(5)
+    while !FileManager.default.fileExists(atPath: file.path), Date() < deadline {
+      RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+    }
+    let relaunched = ContinueWatchingDetailCache(directory: dir, usesDisk: true)
+    XCTAssertEqual(relaunched.item(id: 7, version: "1/10/9/-", now: now)?.id, 7)
+    XCTAssertNil(relaunched.item(id: 7, version: "2/10/8/-", now: now), "the title moved")
+    XCTAssertNil(relaunched.item(id: 7, version: "1/10/9/-",
+                                 now: now.addingTimeInterval(ContinueWatchingDetailCache.maxAge + 1)))
+    relaunched.forget(7)
+    XCTAssertNil(relaunched.item(id: 7, version: "1/10/9/-", now: now))
+  }
+
+  func testDetailCacheInMemoryForTests() {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let cache = ContinueWatchingDetailCache(directory: dir, usesDisk: false)
+    cache.store(item(id: 3), id: 3, version: "v")
+    XCTAssertEqual(cache.item(id: 3, version: "v")?.id, 3)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+  }
+
+  func testGlanceAtAnotherAppDoesNotRecheck() {
+    let start = Date()
+    _ = AppAbsence.returnedAfterLongAbsence(now: start.addingTimeInterval(-100))
+    AppAbsence.left(at: start)
+    XCTAssertFalse(AppAbsence.returnedAfterLongAbsence(now: start.addingTimeInterval(20)))
+    AppAbsence.left(at: start.addingTimeInterval(30))
+    XCTAssertTrue(AppAbsence.returnedAfterLongAbsence(now: start.addingTimeInterval(30 + AppAbsence.recheckAfter + 1)))
+    // No mark (first activation, or the iPhone's Control Center): as before.
+    XCTAssertTrue(AppAbsence.returnedAfterLongAbsence(now: start.addingTimeInterval(400)))
+  }
+
+  func testQuickReturnRightAfterAnAnswerStillCounts() {
+    let start = Date().addingTimeInterval(1_000)
+    AppAbsence.left(at: start)
+    XCTAssertTrue(AppAbsence.returnedAfterLongAbsence(now: start.addingTimeInterval(AppAbsence.recheckAfter + 1)))
+    // Away again a second later and back at once: a new departure, not the last answer.
+    let second = start.addingTimeInterval(AppAbsence.recheckAfter + 1.5)
+    AppAbsence.left(at: second)
+    XCTAssertFalse(AppAbsence.returnedAfterLongAbsence(now: second.addingTimeInterval(0.2)))
+  }
+
+  func testClearBeforeAPendingSaveLeavesNoOldAccountOnDisk() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let cache = ContinueWatchingDetailCache(directory: dir, usesDisk: true)
+    cache.store(item(id: 9), id: 9, version: "v")
+    cache.clear()
+    RunLoop.current.run(until: Date().addingTimeInterval(3))
+    let relaunched = ContinueWatchingDetailCache(directory: dir, usesDisk: true)
+    XCTAssertNil(relaunched.item(id: 9, version: "v"))
+  }
+
+  func testReplyFromBeforeAnAccountSwitchIsNotKept() {
+    let cache = ContinueWatchingDetailCache(directory: nil, usesDisk: false)
+    let before = cache.generation
+    cache.clear()
+    cache.store(item(id: 4), id: 4, version: "v", generation: before)
+    XCTAssertNil(cache.item(id: 4, version: "v"))
+    cache.store(item(id: 4), id: 4, version: "v", generation: cache.generation)
+    XCTAssertEqual(cache.item(id: 4, version: "v")?.id, 4)
+  }
+
+  func testCountsMovedOnlyByThisDevicesFinishedEpisodes() {
+    let moved = ContinueWatchingDetailCache.countsMovedOnlyBy
+    XCTAssertTrue(moved(1, "3/10/2", "4/10/1"), "one episode finished here")
+    XCTAssertTrue(moved(1, "3/10/2", "3/10/2"))
+    XCTAssertFalse(moved(1, "3/10/2", "5/10/0"), "a second mark came from elsewhere")
+    XCTAssertFalse(moved(0, "3/10/2", "4/10/1"), "nothing finished here")
+    XCTAssertFalse(moved(1, "3/10/2", "4/11/2"), "a new episode came out")
+  }
+
+  func testLocalFinishKeepsThePayloadUnderTheNewCounts() {
+    let cache = ContinueWatchingDetailCache(directory: nil, usesDisk: false)
+    let fetched = Date()
+    cache.store(item(id: 5), id: 5, version: "3/10/2", now: fetched)
+    let finished = WatchRecordValue(itemID: 5, season: 1, episode: 4, position: 2_400, duration: 2_400,
+                                    updatedAt: fetched.addingTimeInterval(60))
+    XCTAssertNil(cache.itemExplainedLocally(id: 5, version: "4/10/1", plays: [], now: fetched))
+    XCTAssertEqual(cache.itemExplainedLocally(id: 5, version: "4/10/1", plays: [finished],
+                                              now: fetched.addingTimeInterval(120))?.id, 5)
+    XCTAssertEqual(cache.item(id: 5, version: "4/10/1", now: fetched.addingTimeInterval(120))?.id, 5)
+    XCTAssertEqual(cache.fetchedAt(id: 5), fetched, "later local plays still lay over it")
+  }
+
+  func testOneLocalFinishExplainsOneChangeOnly() {
+    let cache = ContinueWatchingDetailCache(directory: nil, usesDisk: false)
+    let fetched = Date()
+    cache.store(item(id: 6), id: 6, version: "3/10/7", now: fetched)
+    let e4 = WatchRecordValue(itemID: 6, season: 1, episode: 4, position: 2_400, duration: 2_400,
+                              updatedAt: fetched.addingTimeInterval(60))
+    let later = fetched.addingTimeInterval(120)
+    XCTAssertNotNil(cache.itemExplainedLocally(id: 6, version: "4/10/6", plays: [e4], now: later))
+    XCTAssertNil(cache.itemExplainedLocally(id: 6, version: "5/10/5", plays: [e4], now: later),
+                 "the second mark came from another device")
+  }
+
+  func testMarksOnlyRefreshKeepsThePayloadAge() {
+    let cache = ContinueWatchingDetailCache(directory: nil, usesDisk: false)
+    let start = Date()
+    cache.store(item(id: 7), id: 7, version: "3/10/7", now: start)
+    let fiveHours = start.addingTimeInterval(5 * 60 * 60)
+    cache.store(item(id: 7), id: 7, version: "4/10/6", payloadAt: start, now: fiveHours)
+    XCTAssertNotNil(cache.item(id: 7, version: "4/10/6", now: fiveHours))
+    XCTAssertNil(cache.item(id: 7, version: "4/10/6",
+                            now: start.addingTimeInterval(ContinueWatchingDetailCache.maxAge + 1)))
+  }
+
+  func testMarksOnlyWhileTheEpisodesStand() {
+    XCTAssertTrue(ContinueWatchingDetailCache.sameEpisodes(from: "3/10/2", to: "5/10/0"))
+    XCTAssertFalse(ContinueWatchingDetailCache.sameEpisodes(from: "3/10/2", to: "3/11/3"), "new episode")
+    XCTAssertFalse(ContinueWatchingDetailCache.sameEpisodes(from: "-/-/-", to: "-/-/-"), "a film")
+  }
+
+  func testWatchingMarksLayOverTheKeptPayload() throws {
+    let watching = try JSONDecoder().decode(SeasonWatching.self, from: Data(#"{"status":0}"#.utf8))
+    func episode(_ number: Int) -> Episode {
+      Episode(id: 100 + number, title: "E\(number)", thumbnail: "", duration: 2_000, tracks: 1, number: number,
+              ac3: 0, audios: [], watched: -1, watching: EpisodeWatching(status: -1, time: 0),
+              subtitles: [], files: [])
+    }
+    var base = item(id: 8)
+    base.seasons = [Season(id: 1, title: "", number: 1, watching: watching, episodes: [episode(1), episode(2)])]
+    let reply = #"{"item":{"seasons":[{"id":1,"number":1,"status":0,"episodes":[{"id":101,"number":1,"title":"E1","time":2000,"status":1},{"id":102,"number":2,"title":"E2","time":610,"status":0}]}]}}"#
+    let marks = try JSONDecoder().decode(WatchData.self, from: Data(reply.utf8))
+    let updated = try XCTUnwrap(ContinueWatchingDetailCache.overlaying(marks, on: base))
+    XCTAssertEqual(updated.seasons?[0].episodes[0].watched, 1)
+    XCTAssertEqual(updated.seasons?[0].episodes[1].watching.time, 610)
+
+    let unknown = #"{"item":{"seasons":[{"id":1,"number":1,"status":0,"episodes":[{"id":103,"number":3,"title":"E3","time":0,"status":-1}]}]}}"#
+    XCTAssertNil(ContinueWatchingDetailCache.overlaying(
+      try JSONDecoder().decode(WatchData.self, from: Data(unknown.utf8)), on: base), "the title changed: whole payload")
+  }
+
+  private func item(id: Int) -> MediaItem {
+    MediaItem(id: id, type: "serial", subtype: "", title: "T", year: 2026, cast: "", director: "",
+              genres: [], countries: [], voice: nil, duration: KinoPubBackend.Duration(average: 0, total: 0),
+              langs: 0, quality: 0, plot: "", imdb: nil, imdbRating: nil, imdbVotes: nil,
+              kinopoisk: nil, kinopoiskRating: nil, kinopoiskVotes: nil, rating: 0, ratingVotes: 0,
+              ratingPercentage: 0, views: 0, comments: 0,
+              posters: Posters(small: "", medium: "", big: "", wide: ""), trailer: nil,
+              finished: false, advert: false, poorQuality: false, createdAt: 0, updatedAt: 0,
+              inWatchlist: false, subscribed: false, ac3: nil, bookmarks: nil, seasons: nil, videos: nil)
+  }
+}

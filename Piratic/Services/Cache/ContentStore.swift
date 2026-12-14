@@ -63,7 +63,10 @@ final class ContentStore {
     self.rows = disk.loadAll()
     migrateKinopubWideArtworkIfNeeded()
     // Last session's listings, read and decoded before a card or a title page asks.
-    Task.detached(priority: .utility) { ListedItemCache.shared.warm() }
+    Task.detached(priority: .utility) {
+      ListedItemCache.shared.warm()
+      ContinueWatchingDetailCache.shared.warm()
+    }
   }
 
   /// Records cached before `kinopubWideSpecified` / `backdropFromSpecifiedWide` existed
@@ -392,6 +395,7 @@ final class ContentStore {
   /// switch. Catalogue shelves stay — they are not personal.
   func clearPersonalAccountData() {
     WatchingListCache.shared.clear()
+    ContinueWatchingDetailCache.shared.clear()
     NewEpisodesNotifier.shared.reset()
     let personal = rows.keys.filter { $0.family == .watch || $0.family == .bookmarks }
     guard !personal.isEmpty else { return }
@@ -522,5 +526,258 @@ final class ListedItemCache: Sendable {
       $0.order = []
     }
     try? FileManager.default.removeItem(at: fileURL)
+  }
+}
+
+/// Continue Watching's title payloads (`HomeCatalog.titleDetails`), each with the version
+/// of its title it was fetched at (the watching list's counts and this device's last play)
+/// and when. Kept on disk too: every launch used to ask kino.pub again for every card's
+/// payload — 13–15 `/v1/items/{id}` per launch, half of everything the Mac app sent
+/// (Pulse log, 2026-11-30…12-13) — though nothing about those titles had moved.
+///
+/// A payload is reused only while its version holds and for `maxAge`: the version does not
+/// see a play head moved on another device inside the same episode, so the age bounds
+/// that, across launches and within one.
+final class ContinueWatchingDetailCache: Sendable {
+  static let shared = ContinueWatchingDetailCache()
+
+  /// How long a payload stands while its title's version holds.
+  static let maxAge: TimeInterval = 6 * 60 * 60
+
+  private struct Entry: Codable {
+    /// The counts the entry answers for now — moved on by a locally explained change.
+    let version: String
+    /// When the marks in `item` were last read from kino.pub (local plays after it are laid over).
+    let fetchedAt: Date
+    let item: MediaItem
+    /// The counts kino.pub last confirmed (nil: `version`). A local finish is credited
+    /// against these, so one finished episode explains one change, not every later one.
+    var confirmed: String? = nil
+    /// When the whole payload was read (nil: `fetchedAt`). A marks-only refresh keeps it,
+    /// so episode names and runtimes still go after `maxAge`.
+    var payloadAt: Date? = nil
+
+    var age: Date { payloadAt ?? fetchedAt }
+  }
+
+  private struct State {
+    var entries: [Int: Entry] = [:]
+    var restored = false
+    var saveScheduled = false
+    /// Moves on `clear()`: a read or write begun before it must not bring the old account back.
+    var generation = 0
+  }
+
+  private let state = Mutex(State())
+  /// The row, its spares and the «Недосмотрено» lists, with room to spare.
+  private let capacity = 120
+  /// Unit tests and fixture runs keep to memory: stand-in titles must not reach the disk.
+  private let usesDisk: Bool
+  private let fileURL: URL
+
+  init(directory: URL? = nil, usesDisk: Bool = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil) {
+    let dir = directory ?? RowSnapshotStore.defaultDirectory
+    fileURL = dir.appendingPathComponent("continue-watching-details-v1.json")
+    self.usesDisk = usesDisk
+    if usesDisk {
+      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+  }
+
+  /// Fixture runs turn the disk off before Home asks (`AppContext`).
+  private static let fixtureRun = Mutex(false)
+  static func keepToMemoryForFixture() { fixtureRun.withLock { $0 = true } }
+
+  func item(id: Int, version: String, now: Date = Date()) -> MediaItem? {
+    restoreIfNeeded()
+    return state.withLock { state in
+      guard let entry = state.entries[id], entry.version == version,
+            now.timeIntervalSince(entry.age) <= Self.maxAge else { return nil }
+      return entry.item
+    }
+  }
+
+  /// Taken before a fetch; `store` drops a reply that comes back after `clear()`.
+  var generation: Int { state.withLock { $0.generation } }
+
+  /// `payloadAt`: for a marks-only refresh, when the payload under the marks was read.
+  func store(_ item: MediaItem, id: Int, version: String, generation: Int? = nil,
+             payloadAt: Date? = nil, now: Date = Date()) {
+    restoreIfNeeded()
+    let kept = state.withLock { state -> Bool in
+      if let generation, generation != state.generation { return false }
+      state.entries[id] = Entry(version: version, fetchedAt: now, item: item, payloadAt: payloadAt)
+      if state.entries.count > capacity {
+        let oldest = state.entries.sorted { $0.value.age < $1.value.age }
+          .prefix(state.entries.count - capacity).map(\.key)
+        oldest.forEach { state.entries[$0] = nil }
+      }
+      return true
+    }
+    if kept { scheduleSave() }
+  }
+
+  /// The server's counts for a title in its watching list: the payload stands while they hold.
+  /// This device's plays are not part of it: they are laid over the kept payload instead.
+  static func version(of item: WatchingItem) -> String {
+    [item.watched, item.total, item.new].map { $0.map(String.init) ?? "-" }.joined(separator: "/")
+  }
+
+  /// When the kept payload was fetched, to lay later local plays over it.
+  func fetchedAt(id: Int) -> Date? {
+    state.withLock { $0.entries[id]?.fetchedAt }
+  }
+
+  /// A payload whose counts moved only because of this device: an episode finished here
+  /// raised `watched` (and lowered `new`) by one. Nothing else may differ — no new episode
+  /// (`total`), and no more marks than this device's finished plays since the fetch. The
+  /// entry takes the new version so the next launch hits it directly.
+  func itemExplainedLocally(id: Int, version: String, plays: [WatchRecordValue],
+                            now: Date = Date()) -> MediaItem? {
+    restoreIfNeeded()
+    let kept: MediaItem? = state.withLock { state in
+      guard let entry = state.entries[id],
+            now.timeIntervalSince(entry.age) <= Self.maxAge else { return nil }
+      let later = plays.filter { $0.updatedAt > entry.fetchedAt }
+      let confirmed = entry.confirmed ?? entry.version
+      guard !later.isEmpty,
+            Self.countsMovedOnlyBy(finished: later.filter { $0.watch.isFinished }.count,
+                                   from: confirmed, to: version) else { return nil }
+      state.entries[id] = Entry(version: version, fetchedAt: entry.fetchedAt, item: entry.item,
+                                confirmed: confirmed, payloadAt: entry.payloadAt)
+      return entry.item
+    }
+    if kept != nil { scheduleSave() }
+    return kept
+  }
+
+  /// The kept payload whatever its version, while it is young enough to stand on.
+  func kept(id: Int, now: Date = Date()) -> (version: String, item: MediaItem, payloadAt: Date)? {
+    restoreIfNeeded()
+    return state.withLock { state in
+      guard let entry = state.entries[id],
+            now.timeIntervalSince(entry.age) <= Self.maxAge else { return nil }
+      return (entry.version, entry.item, entry.age)
+    }
+  }
+
+  /// Same episodes on kino.pub: `total` known and unchanged (a new episode raises it).
+  static func sameEpisodes(from old: String, to new: String) -> Bool {
+    let before = old.split(separator: "/", omittingEmptySubsequences: false)
+    let after = new.split(separator: "/", omittingEmptySubsequences: false)
+    guard before.count == 3, after.count == 3, Int(before[1]) != nil else { return false }
+    return before[1] == after[1]
+  }
+
+  /// `/v1/watching?id=` laid over a kept payload: each episode's mark and place. Nil when
+  /// the reply names an episode the payload lacks — the title changed, fetch it whole.
+  static func overlaying(_ marks: WatchData, on item: MediaItem) -> MediaItem? {
+    guard let markSeasons = marks.item.seasons, !markSeasons.isEmpty, let seasons = item.seasons else { return nil }
+    var updated = item
+    for markSeason in markSeasons {
+      guard let season = seasons.first(where: { $0.number == markSeason.number }) else { return nil }
+      for mark in markSeason.episodes {
+        guard let episode = season.episodes.first(where: { $0.number == mark.number }) else { return nil }
+        updated.updateEpisode(id: episode.id) {
+          $0.watched = mark.status
+          $0.watching = EpisodeWatching(status: mark.status, time: Int(mark.time))
+        }
+      }
+    }
+    return updated
+  }
+
+  static func countsMovedOnlyBy(finished: Int, from old: String, to new: String) -> Bool {
+    let before = old.split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
+    let after = new.split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
+    guard before.count == 3, after.count == 3,
+          let watchedBefore = before[0], let watchedAfter = after[0],
+          before[1] == after[1] else { return false }
+    let marked = watchedAfter - watchedBefore
+    guard (0...finished).contains(marked) else { return false }
+    if let newBefore = before[2], let newAfter = after[2] {
+      return (0...finished).contains(newBefore - newAfter)
+    }
+    return before[2] == after[2]
+  }
+
+  /// A watch mark on this title: its kept payload says what was watched before it.
+  func forget(_ id: Int) {
+    restoreIfNeeded()
+    let removed = state.withLock { $0.entries.removeValue(forKey: id) != nil }
+    if removed { scheduleSave() }
+  }
+
+  /// Account switch: the next account's marks are its own.
+  func clear() {
+    // Under both locks: a restore reading the old file, or a save that already took its
+    // snapshot, finishes before memory and the file go.
+    restoreLock.lock()
+    defer { restoreLock.unlock() }
+    saveLock.lock()
+    defer { saveLock.unlock() }
+    state.withLock {
+      $0.entries = [:]
+      $0.restored = true
+      $0.generation += 1
+    }
+    if usesDisk { try? FileManager.default.removeItem(at: fileURL) }
+  }
+
+  private var writesDisk: Bool { usesDisk && !Self.fixtureRun.withLock { $0 } }
+
+  private func restoreIfNeeded() {
+    guard !state.withLock({ $0.restored }) else { return }
+    restoreLock.lock()
+    defer { restoreLock.unlock() }
+    guard !state.withLock({ $0.restored }) else { return }
+    let now = Date()
+    let generation = state.withLock { $0.generation }
+    let saved: [Int: Entry] = writesDisk
+      ? (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode([Int: Entry].self, from: $0) } ?? [:]
+      : [:]
+    state.withLock { state in
+      guard state.generation == generation else { return }
+      state.restored = true
+      for (id, entry) in saved where state.entries[id] == nil
+        && now.timeIntervalSince(entry.age) <= Self.maxAge {
+        state.entries[id] = entry
+      }
+    }
+  }
+
+  private let restoreLock = NSLock()
+  private let saveLock = NSLock()
+
+  /// Reads last launch's payloads now, off the main thread (`ContentStore.init`).
+  func warm() {
+    restoreIfNeeded()
+  }
+
+  /// One write a moment after a batch of payloads lands, off the main thread.
+  private func scheduleSave() {
+    guard writesDisk else { return }
+    let scheduled = state.withLock { state -> Bool in
+      if state.saveScheduled { return false }
+      state.saveScheduled = true
+      return true
+    }
+    guard scheduled else { return }
+    let url = fileURL
+    Task.detached(priority: .utility) { [self] in
+      try? await Task.sleep(for: .seconds(2))
+      self.write(to: url)
+    }
+  }
+
+  private func write(to url: URL) {
+    saveLock.lock()
+    defer { saveLock.unlock() }
+    let entries = state.withLock { state -> [Int: Entry] in
+      state.saveScheduled = false
+      return state.entries
+    }
+    guard let data = try? JSONEncoder().encode(entries) else { return }
+    try? data.write(to: url, options: [.atomic])
   }
 }
