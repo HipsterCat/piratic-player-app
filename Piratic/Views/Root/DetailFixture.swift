@@ -651,6 +651,13 @@ struct DetailFixtureRoot: View {
     .environment(\.usesTVUIKitPosters, FeatureFlags.tvUIKitPosters)
     .environment(\.mediaNavigation) { value in
       if let route = value as? Route {
+#if os(iOS) || os(visionOS)
+        // Presented over the app, as in the real tabs (`PresentedPlayerHost`).
+        if route.isPlayerRoute {
+          navigationState.presentPlayer(route)
+          return
+        }
+#endif
         path.append(route)
       }
     }
@@ -675,7 +682,8 @@ struct DetailFixtureRoot: View {
       // Its own task: the stack's `.task` is cancelled once the player covers it.
       guard UserDefaults.standard.bool(forKey: "PIRATICPiPRestoreProbe"), !PiPRestoreProbe.started else { return }
       PiPRestoreProbe.started = true
-      Task { await PiPRestoreProbe.run(play: { path.append($0) }, sheet: { probeSheet = $0 }) }
+      Task { await PiPRestoreProbe.run(play: { navigationState.presentPlayer($0) },
+                                       sheet: { probeSheet = $0 }) }
     }
     .sheet(isPresented: $probeSheet) {
       NavigationStack { Text(verbatim: "Probe sheet").navigationTitle(Text(verbatim: "Аккаунт")) }
