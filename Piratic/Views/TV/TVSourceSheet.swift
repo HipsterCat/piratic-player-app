@@ -68,12 +68,15 @@ struct SourceFormSheet<Content: View>: View {
 #if os(iOS) || os(visionOS)
         .navigationBarTitleDisplayMode(.inline)
 #endif
+#if !os(tvOS)
         .toolbar {
           // The system's glass X, not a Cancel word (Sasha 2026-12-05: «кенсел не нравится»).
+          // Not on Apple TV: Menu closes, and the role-only button drew an empty white pill.
           ToolbarItem(placement: .cancellationAction) {
             Button(role: .close) { dismiss() }
           }
         }
+#endif
     }
 #endif
   }

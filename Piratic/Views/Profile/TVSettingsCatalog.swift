@@ -1937,6 +1937,12 @@ final class TVSettingsCatalog {
     present(lab.page)
   }
 
+  /// `-PIRATICSettingsSourceForm soap4me|lampac`: a source's sign-in screen over Settings.
+  func openSourceFormForDebugging(_ raw: String) {
+    guard let provider = SourceProvider(rawValue: raw) else { return }
+    presentSourceForm(provider)
+  }
+
   /// `-PIRATICSettingsLanguages audio|subtitles` pushes that list; with
   /// `-PIRATICSettingsEditing YES` it opens in editing.
   func openLanguageListForDebugging(_ raw: String, editing: Bool) {
@@ -3017,6 +3023,9 @@ struct TVSettingKitSettingsView: View {
         catalog?.open(.about)
         try? await Task.sleep(for: .seconds(1))
         catalog?.presentPopup(popup)
+      }
+      if let raw = defaults.string(forKey: "PIRATICSettingsSourceForm") {
+        catalog?.openSourceFormForDebugging(raw)
       }
       if let raw = defaults.string(forKey: "PIRATICSettingsLanguages") {
         // `-PIRATICSettingsLanguagesSeed en,ru,uk` starts the list from a known state.

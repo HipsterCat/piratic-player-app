@@ -606,14 +606,76 @@ struct SourceSignInSheet: View {
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    SourceFormSheet(title: provider.name) {
-      switch provider {
-      case .lampac: LampacConnectForm(server: LampacAccount.shared.ownServer, done: { dismiss() })
-      default: Soap4meSignInForm(done: { dismiss() })
-      }
+#if os(tvOS)
+    // Apple TV signs in on a full screen of its own (Settings › Accounts, the TV app):
+    // no bar, no close button (Menu closes), the logo is the only title.
+    form
+#else
+    SourceFormSheet(title: provider.name) { form }
+#endif
+  }
+
+  @ViewBuilder
+  private var form: some View {
+    switch provider {
+    case .lampac: LampacConnectForm(server: LampacAccount.shared.ownServer, done: { dismiss() })
+    default: Soap4meSignInForm(done: { dismiss() })
     }
   }
 }
+
+#if os(tvOS)
+/// A source's sign-in on Apple TV, as the system's own (Settings › Accounts, the TV app):
+/// the logo, the plain system fields one under another — each field is its own plate, never
+/// inside a Form row's plate (a friend's Apple TV showed «поле в поле», Sasha 2026-12-14) —
+/// the footer or the error under them, and the wide prominent capsule under everything,
+/// the sign-in screens' `DeviceCodeSignInView` button. Menu closes the screen.
+struct SourceSignInTVLayout<Fields: View>: View {
+  let provider: SourceProvider
+  let footer: Text
+  let error: String?
+  let confirmTitle: String
+  let canConfirm: Bool
+  let isBusy: Bool
+  let confirm: () -> Void
+  @ViewBuilder let fields: Fields
+
+  var body: some View {
+    VStack(spacing: 44) {
+      SourceLogo(provider: provider)
+      VStack(spacing: 20) {
+        fields
+      }
+      .disabled(isBusy)
+      // The footer's place is held by the error, so the button never moves.
+      Group {
+        if let error {
+          Text(verbatim: error).foregroundStyle(.red)
+        } else {
+          footer.foregroundStyle(.secondary)
+        }
+      }
+      .font(.caption)
+      .multilineTextAlignment(.center)
+      .fixedSize(horizontal: false, vertical: true)
+      Button(action: confirm) {
+        ZStack {
+          Text(verbatim: confirmTitle).opacity(isBusy ? 0 : 1)
+          if isBusy { ProgressView() }
+        }
+        .frame(maxWidth: .infinity)
+      }
+      .buttonStyle(.glassProminent)
+      .buttonBorderShape(.capsule)
+      .controlSize(.large)
+      .frame(maxWidth: 600)
+      .disabled(!canConfirm || isBusy)
+    }
+    .frame(maxWidth: 900)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+#endif
 
 /// Filmix's device code alone over Settings (Apple TV). The code screen closes itself once
 /// Filmix confirms the code and cancels it if the viewer leaves (`AccountSignInView`).
@@ -701,7 +763,20 @@ struct LampacConnectForm: View {
 
   private var canConnect: Bool { LampacAccount.serverURL(from: address) != nil }
 
+  private var confirmTitle: String { (isEditing ? "Done" : "Source_Lampac_Connect").localized }
+
   var body: some View {
+#if os(tvOS)
+    SourceSignInTVLayout(provider: .lampac, footer: Text("Source_Lampac_Footer"), error: error,
+                         confirmTitle: confirmTitle, canConfirm: canConnect, isBusy: isWorking,
+                         confirm: connect) {
+      addressField
+      keyField
+    }
+    .onChange(of: address) { error = nil }
+    .onChange(of: key) { error = nil }
+    .onDisappear { task?.cancel() }
+#else
     Form {
       Section {
         SourceLogo(provider: .lampac)
@@ -709,15 +784,8 @@ struct LampacConnectForm: View {
           .listRowBackground(Color.clear)
       }
       Section {
-        TextField("Source_Lampac_Address".localized, text: $address, prompt: Text(verbatim: "89.110.70.54:9118"))
-          .textContentType(.URL)
-#if !os(macOS)
-          .textInputAutocapitalization(.never)
-          .keyboardType(.URL)
-#endif
-          .autocorrectionDisabled()
-        SecureField("Source_Lampac_Key".localized, text: $key)
-          .onSubmit { connect() }
+        addressField
+        keyField
       } footer: {
         if let error {
           Text(error).foregroundStyle(.red)
@@ -730,9 +798,25 @@ struct LampacConnectForm: View {
     .onChange(of: address) { error = nil }
     .onChange(of: key) { error = nil }
     .onDisappear { task?.cancel() }
-    .tvSourceConfirm((isEditing ? "Done" : "Source_Lampac_Connect").localized, isEnabled: canConnect, isBusy: isWorking) {
+    .tvSourceConfirm(confirmTitle, isEnabled: canConnect, isBusy: isWorking) {
       connect()
     }
+#endif
+  }
+
+  private var addressField: some View {
+    TextField("Source_Lampac_Address".localized, text: $address, prompt: Text(verbatim: "89.110.70.54:9118"))
+      .textContentType(.URL)
+#if !os(macOS)
+      .textInputAutocapitalization(.never)
+      .keyboardType(.URL)
+#endif
+      .autocorrectionDisabled()
+  }
+
+  private var keyField: some View {
+    SecureField("Source_Lampac_Key".localized, text: $key)
+      .onSubmit { connect() }
   }
 
   private func connect() {
@@ -771,6 +855,17 @@ struct Soap4meSignInForm: View {
   }
 
   var body: some View {
+#if os(tvOS)
+    SourceSignInTVLayout(provider: .soap4me, footer: Text("Source_Soap4me_Footer"), error: error,
+                         confirmTitle: "TVSource_SignIn".localized, canConfirm: canSignIn,
+                         isBusy: isWorking, confirm: startSignIn) {
+      loginField
+      passwordField
+    }
+    .onChange(of: login) { error = nil }
+    .onChange(of: password) { error = nil }
+    .onDisappear { task?.cancel() }
+#else
     Form {
       Section {
         SourceLogo(provider: .soap4me)
@@ -778,16 +873,8 @@ struct Soap4meSignInForm: View {
           .listRowBackground(Color.clear)
       }
       Section {
-        TextField("Source_Login".localized, text: $login)
-          .textContentType(.username)
-#if !os(macOS)
-          .textInputAutocapitalization(.never)
-          .keyboardType(.emailAddress)
-#endif
-          .autocorrectionDisabled()
-        SecureField("TVSource_Password".localized, text: $password)
-          .textContentType(.password)
-          .onSubmit { startSignIn() }
+        loginField
+        passwordField
       } footer: {
         if let error {
           Text(error).foregroundStyle(.red)
@@ -805,6 +892,23 @@ struct Soap4meSignInForm: View {
     .tvSourceConfirm("TVSource_SignIn".localized, isEnabled: canSignIn, isBusy: isWorking) {
       startSignIn()
     }
+#endif
+  }
+
+  private var loginField: some View {
+    TextField("Source_Login".localized, text: $login)
+      .textContentType(.username)
+#if !os(macOS)
+      .textInputAutocapitalization(.never)
+      .keyboardType(.emailAddress)
+#endif
+      .autocorrectionDisabled()
+  }
+
+  private var passwordField: some View {
+    SecureField("TVSource_Password".localized, text: $password)
+      .textContentType(.password)
+      .onSubmit { startSignIn() }
   }
 
   private func startSignIn() {
