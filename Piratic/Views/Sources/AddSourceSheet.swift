@@ -480,13 +480,17 @@ struct SourceAccountsSection: View {
         }
         .systemDestructiveTint()
       } label: {
+        // The control is as big as its label: a bare glyph left a hit area the size of
+        // the three dots (Sasha 2026-12-14, «феноменальная область тапа»). A row-high
+        // square, as Downloads' «⋯» and System Settings' Wi‑Fi rows.
         Image(systemName: "ellipsis")
+          .frame(width: Self.menuSide, height: Self.menuSide)
+          .contentShape(.rect)
           .accessibilityLabel(Text("SectionMenuMore"))
       }
       .menuStyle(.button)
       .menuIndicator(.hidden)
-      .buttonStyle(.bordered)
-      .buttonBorderShape(.circle)
+      .buttonStyle(.borderless)
       .fixedSize()
       if opensSettings {
         Image(systemName: "chevron.right")
@@ -498,6 +502,9 @@ struct SourceAccountsSection: View {
       }
     }
   }
+
+  /// The «…» menu's side: the source mark's height plus a little, the row's own height.
+  private static let menuSide: CGFloat = 32
 
   private func hasSettings(_ row: ConnectedSource) -> Bool {
     guard row.tvSourceID == nil else { return false }
