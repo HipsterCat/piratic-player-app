@@ -779,10 +779,12 @@ public struct HomeHeroCarousel: View {
                   height: (width * CompactHeroLogo.heightShare).rounded())
   }
 
-  /// Scores, then two genres · years · country · seasons — the tvOS banner's line
-  /// (`HomeHeroText.metaParts`). One line: when it does not fit, the last parts go first.
+  /// Scores, then years · two genres · seasons — the tvOS banner's line
+  /// (`HomeHeroText.metaParts`); the country is in the caption under the title, as on
+  /// the title page. One line: when it does not fit, the last parts go first.
   private func metaLine(_ card: MediaCard) -> some View {
-    let parts = HomeHeroText.metaParts(for: card, genres: HomeHeroText.Rules.genres)
+    let parts = HomeHeroText.metaParts(for: card, genres: HomeHeroText.Rules.genres,
+                                       includesCountry: false)
     return ViewThatFits(in: .horizontal) {
       ForEach((0...parts.count).reversed(), id: \.self) { count in
         HStack(spacing: MediaScoresView.groupSpacing) {
@@ -1651,14 +1653,20 @@ private struct HeroTitleMark: View {
     TitleLogoCaption.resolvedMark(reportedMark, logoURL: feature.logoURL)
   }
   private var caption: String? {
-    TitleLogoCaption.line(mark: mark, deliveredLanguage: deliveredLanguage,
-                          logoURL: feature.logoURL, localized: card.title,
-                          original: card.subtitle ?? card.title)
+    TitleLogoCaption.withCountry(
+      TitleLogoCaption.line(mark: mark, deliveredLanguage: deliveredLanguage,
+                            logoURL: feature.logoURL, localized: card.title,
+                            original: card.subtitle ?? card.title),
+      // Arrives with the mark, as the other name does: alone it changed under the logo.
+      country: mark == .empty ? nil : card.country)
   }
 
   var body: some View {
     let alignment: HorizontalAlignment = isCompact ? .center : .leading
-    SecondLineCappedToFirst(capsWidth: mark == .logo, alignment: alignment) {
+    // Carrying the country, the caption keeps its own width, as the title page's does:
+    // capped to the logo it wrapped at « · США».
+    SecondLineCappedToFirst(capsWidth: mark == .logo && card.country?.isEmpty != false,
+                            alignment: alignment) {
       TitleLogoSlot(resolution: feature.logo, maxWidth: maxWidth, maxHeight: maxHeight,
                     textMaxWidth: textMaxWidth, alignment: alignment,
                     onMarkChange: { reportedMark = $0 },

@@ -221,6 +221,14 @@ public enum TitleLogoCaption {
       return partner
     }
   }
+
+  /// The line with where the title was made after it, «Bad Day · США» — the country
+  /// alone when there is no other name. The title page's hero and the Home banner both
+  /// write it so (Sasha, 2026-12-14: «США на баннере не там»).
+  public static func withCountry(_ line: String?, country: String?) -> String? {
+    let parts = [line, country].compactMap { $0?.isEmpty == false ? $0 : nil }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
 }
 
 /// A column of two: the first line at its own size, the second under it proposed no more

@@ -691,6 +691,8 @@ class HomeCatalog: ObservableObject {
     var seen = Set<Int>()
     let ids = titles.compactMap(\.kinopubIDs.first).filter { seen.insert($0).inserted }
     let wanted = Array(ids.prefix(Self.trendingDetails))
+    // The list already carries each title's worker numbers: the details below wear them.
+    WorkerScores.remember(titles)
     logBanner("trending \(trendingKind.rawValue): \(titles.count) on kino.pub, looking up \(wanted.count)")
     let items = await withTaskGroup(of: (Int, MediaItem?).self) { group in
       for (index, id) in wanted.enumerated() {

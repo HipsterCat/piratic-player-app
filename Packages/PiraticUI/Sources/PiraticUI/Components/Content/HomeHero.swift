@@ -140,7 +140,10 @@ public enum HomeHeroText {
   /// Order: 1. Genre (useful, skipping generic anime/cartoons), 2. Year/span (2026, 2024–26), 3. Country, 4. Duration/Volume (2+ seasons / episodes / runtime).
   /// `genres`: how many genres lead the line — the tvOS banner names one, the iOS / macOS
   /// hero two (Sasha, 2026-10-30).
-  public static func metaParts(for card: MediaCard, genres: Int = 1) -> [String] {
+  /// `includesCountry`: off where the caption under the title carries it, as the title
+  /// page's hero does («Bad Day · США», `TitleLogoCaption.withCountry`).
+  public static func metaParts(for card: MediaCard, genres: Int = 1,
+                               includesCountry: Bool = true) -> [String] {
     // As the title page writes it (Sasha, 2026-11-16): what and when first — «Сериал
     // 2025–», «2026» — then the genres as one phrase, «Драма, криминал», the country,
     // and how long. The line drops its last parts when it does not fit.
@@ -166,7 +169,7 @@ public enum HomeHeroText {
     }
 
     // 3. Страна
-    if let country = card.country, !country.isEmpty {
+    if includesCountry, let country = card.country, !country.isEmpty {
       parts.append(country)
     }
 

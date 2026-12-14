@@ -2510,8 +2510,7 @@ struct MediaItemHeroView: View {
   /// The phone's caption: the other name, then where it was made — the name alone does
   /// not always say in what language it is (Sasha, 2026-11-16): «Dexter: Resurrection · США».
   private var phoneCaption: String? {
-    let parts = [supplementaryUnderTitle, phoneCountry].compactMap { $0 }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    TitleLogoCaption.withCountry(supplementaryUnderTitle, country: phoneCountry)
   }
 
   private var supplementaryUnderTitle: String? {

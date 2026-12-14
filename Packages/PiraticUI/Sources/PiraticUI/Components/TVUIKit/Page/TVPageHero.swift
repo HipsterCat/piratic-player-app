@@ -741,7 +741,8 @@ final class TVPageHeroCell: UICollectionViewCell {
     }
     logoSession.setResolution(feature.logo)
     TVPageBannerCell.fillMeta(meta, card: card,
-                              parts: HomeHeroText.metaParts(for: card, genres: HomeHeroText.Rules.genres),
+                              parts: HomeHeroText.metaParts(for: card, genres: HomeHeroText.Rules.genres,
+                                                            includesCountry: false),
                               chrome: Self.metaChrome)
     meta.setHiddenOnce(meta.arrangedSubviews.isEmpty)
     let synopsis = HomeHeroText.Rules.showsSynopsis
@@ -821,9 +822,12 @@ final class TVPageHeroCell: UICollectionViewCell {
       return
     }
     let card = feature.card
-    let line = TitleLogoCaption.line(mark: shown, deliveredLanguage: logoSession.deliveredLanguage,
-                                     logoURL: feature.logoURL, localized: card.title,
-                                     original: card.subtitle ?? card.title)
+    let line = TitleLogoCaption.withCountry(
+      TitleLogoCaption.line(mark: shown, deliveredLanguage: logoSession.deliveredLanguage,
+                            logoURL: feature.logoURL, localized: card.title,
+                            original: card.subtitle ?? card.title),
+      // Arrives with the mark, as the other name does: alone it changed under the logo.
+      country: shown == .empty ? nil : card.country)
     caption.text = line
     caption.setHiddenOnce(line?.isEmpty ?? true)
 #if DEBUG
@@ -831,7 +835,10 @@ final class TVPageHeroCell: UICollectionViewCell {
 #endif
     // Under a logo it wraps at the logo's edge (230 pt at least, as on the title page);
     // under the name, at the words' column.
-    captionWidth.constant = shown == .logo ? max(logoWidth.constant, 230) : wordsWidth.constant
+    // Carrying the country it keeps the words' width, as the title page's does.
+    let carriesCountry = card.country?.isEmpty == false
+    captionWidth.constant = shown == .logo && !carriesCountry
+      ? max(logoWidth.constant, 230) : wordsWidth.constant
   }
 
   // MARK: Buttons

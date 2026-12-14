@@ -337,12 +337,34 @@ enum WorkerScores {
     var found: [Int: Scores] = [:]
     for id in ids {
       // Held nothing is remembered too: not asked again this session.
-      let ratings = titles[id]?.ratings ?? [:]
-      found[id] = Scores(imdb: valid(ratings["imdb"]?.value), imdbVotes: ratings["imdb"]?.votes,
-                         kinopoisk: valid(ratings["kinopoisk"]?.value),
-                         kinopoiskVotes: ratings["kinopoisk"]?.votes)
+      found[id] = scores(titles[id])
     }
-    let learned = found
+    keep(found)
+  }
+
+  /// Titles the worker already answered for another reason — the banner's trending list
+  /// comes with each title's numbers. Kept for every kino.pub card of the title, so the
+  /// details fetched for it next (`known`) wear them instead of kino.pub's copy: the banner
+  /// showed «IMDb 5.8 (4.1K)» from kino.pub under a page that said 6.7K (Sasha, 2026-12-14).
+  static func remember(_ titles: [CatalogTitle]) {
+    var found: [Int: Scores] = [:]
+    for title in titles {
+      let scores = scores(title)
+      guard scores.imdb != nil || scores.kinopoisk != nil else { continue }
+      for id in title.kinopubIDs { found[id] = scores }
+    }
+    keep(found)
+  }
+
+  private static func scores(_ title: CatalogTitle?) -> Scores {
+    let ratings = title?.ratings ?? [:]
+    return Scores(imdb: valid(ratings["imdb"]?.value), imdbVotes: ratings["imdb"]?.votes,
+                  kinopoisk: valid(ratings["kinopoisk"]?.value),
+                  kinopoiskVotes: ratings["kinopoisk"]?.votes)
+  }
+
+  private static func keep(_ learned: [Int: Scores]) {
+    guard !learned.isEmpty else { return }
     store.withLock { known in
       if known.count > 5000 { known.removeAll() }
       known.merge(learned) { _, new in new }
