@@ -597,6 +597,16 @@ final class ContinueWatchingDetailCache: Sendable {
     }
   }
 
+  /// The kept payload whatever its version, within `maxAge`: what a title page paints
+  /// while Кинопаб's answer is out (marks may be behind; the answer replaces them).
+  func anyItem(id: Int, now: Date = Date()) -> MediaItem? {
+    restoreIfNeeded()
+    return state.withLock { state in
+      guard let entry = state.entries[id], now.timeIntervalSince(entry.age) <= Self.maxAge else { return nil }
+      return entry.item
+    }
+  }
+
   /// Taken before a fetch; `store` drops a reply that comes back after `clear()`.
   var generation: Int { state.withLock { $0.generation } }
 

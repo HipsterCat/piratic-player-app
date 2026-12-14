@@ -896,6 +896,7 @@ class MediaItemModel: ObservableObject {
     // read `mediaItem.bookmarks` before it had arrived.
     applyBookmarkState()
     followBookmarkFolders()
+    seedFromKeptCopy()
     startMetadataAheadOfKinopub()
     Task {
       do {
@@ -1064,8 +1065,10 @@ class MediaItemModel: ObservableObject {
   /// asked at once, side by side with `/v1/items`. Before this the pass started only after
   /// the details answered — or, on a 502, after every Кинопаб host had failed in turn
   /// (10 s each), so the page stood on IMDb alone, with initials for the cast.
-  /// Only what needs Кинопаб's own payload (the episode grid of the season Play opens, the
-  /// skip times, a concert's music) waits for it (`loadExternalMetadataAfterKinopub`).
+  /// A film's skip times go from the card; a series' episode grid and skip times from the
+  /// title's kept full copy (`seedFromKeptCopy`), or without one TMDB's latest season. Only
+  /// which episode Play opens on a never-kept series, and a concert's music, wait for
+  /// Кинопаб (`loadExternalMetadataAfterKinopub`).
   private func startMetadataAheadOfKinopub() {
     metadataAheadOfKinopub = nil
     guard hasPaintedItem, !itemLoaded else { return }
@@ -1074,8 +1077,38 @@ class MediaItemModel: ObservableObject {
     let task = Task { @MainActor [weak self] in
       guard let self else { return }
       await self.loadExternalMetadata(aheadOfKinopub: true)
+      // Ours is in and Кинопаб is not: give it a moment, then draw the page on ours.
+      guard !self.itemLoaded, !self.kinopubDetailsMissing else { return }
+      try? await Task.sleep(for: .seconds(1.5))
+      if !self.itemLoaded, !self.kinopubDetailsMissing { self.kinopubLate = true }
     }
     metadataAheadOfKinopub = (Self.metadataAskKey(known), task)
+  }
+
+  /// This title's last full copy, when the page opened on a thinner card: this session's
+  /// (`LocalWatchProgressStore`) or the Continue Watching payload kept on disk (≤ 6 h). It
+  /// carries seasons, episodes and runtimes, so the episode grid and the skip times are
+  /// asked from it at once; Кинопаб's answer replaces it in one update (Sasha, 2026-12-14:
+  /// «тем более учитывая что мы кешировали это всё»).
+  private func seedFromKeptCopy() {
+    guard !itemLoaded, !kinopubDetailsMissing else { return }
+    let kept = AppContext.shared.localProgressStore.snapshot(for: mediaItemId)
+      ?? ContinueWatchingDetailCache.shared.anyItem(id: mediaItemId)
+    guard let kept, kept.id == mediaItemId else { return }
+    if hasPaintedItem, mediaItem.isEpisodic,
+       (kept.seasons?.count ?? 0) <= (mediaItem.seasons?.count ?? 0) { return }
+    var copy = kept
+    copy.otherCopies = mediaItem.id == kept.id ? mediaItem.otherCopies : []
+    withTransaction(\.disablesAnimations, true) {
+      mediaItem = copy
+      seededFromKeptCopy = true
+    }
+  }
+
+  /// Before Кинопаб answers, what of its shape we already know: a film is whole from its
+  /// card (runtime, ids); a series needs its seasons from a kept copy.
+  private var knowsKinopubShape: Bool {
+    !mediaItem.isEpisodic || !(mediaItem.seasons?.isEmpty ?? true)
   }
 
   /// The identity the details carry, keeping the TMDB id the early pass linked when both
@@ -1134,9 +1167,21 @@ class MediaItemModel: ObservableObject {
   /// other sources until a quiet retry answers.
   @Published private(set) var kinopubDetailsMissing = false
 
-  /// The page below the hero may draw: Кинопаб's details are in, or the page went on
-  /// without them (`continueWithoutKinopub`).
-  var pageContentReady: Bool { itemLoaded || kinopubDetailsMissing }
+  /// The page below the hero may draw: Кинопаб's details are in, the page went on without
+  /// them (`continueWithoutKinopub`), or our own data is: the title's kept full copy, or the
+  /// metadata pass that answered while Кинопаб is still out (`kinopubLate`).
+  var pageContentReady: Bool { itemLoaded || kinopubDetailsMissing || seededFromKeptCopy || kinopubLate }
+
+  /// Кинопаб's episodes are still to come: the rail keeps its placeholder, not a jump.
+  var kinopubEpisodesPending: Bool {
+    !itemLoaded && !kinopubDetailsMissing && (mediaItem.seasons?.isEmpty ?? true)
+  }
+
+  /// Painted from this title's kept full copy (this session's, or Continue Watching's on
+  /// disk) before Кинопаб answered.
+  @Published private(set) var seededFromKeptCopy = false
+  /// Our metadata answered and Кинопаб had not, a moment later: the page draws on ours.
+  @Published private(set) var kinopubLate = false
   private var quietRetryAttempt = 0
 
   /// Asks Кинопаб again at 20 s, 1 min, then every 3 min while the page is open, without
@@ -2297,10 +2342,10 @@ class MediaItemModel: ObservableObject {
     // A film's skip times need nothing from the other sources (only an episode needs the
     // official numbering below), so the card no longer waits for the slowest of them
     // (Sasha, 2026-12-13: «Главы и сегменты» span on a film for the whole page load).
-    // From the card alone (`aheadOfKinopub`) a series is not told from a film by its
-    // episodes yet: the skip times wait for the details.
+    // Ahead of Кинопаб a film asks from its card; a series only from a kept copy that has
+    // its seasons (`knowsKinopubShape`), else the Play episode is not known yet.
     let skipPreviewWaitsForGrid = mediaItem.primaryEpisode != nil
-    if !skipPreviewWaitsForGrid, !aheadOfKinopub {
+    if !skipPreviewWaitsForGrid, !aheadOfKinopub || knowsKinopubShape {
       Task { [weak self] in await self?.loadSkipPreview(generation: generation) }
     }
     let meta: TitleMetadata
@@ -2363,9 +2408,16 @@ class MediaItemModel: ObservableObject {
     } else {
       Logger.metadata.info("\(resultLine, privacy: .public)")
     }
-    // The season Play opens and the skip times are Кинопаб's: done once its details are in
+    // A series ahead of Кинопаб with no kept copy: which season Play opens is Кинопаб's
+    // word, but TMDB's latest season is ours to ask now; the rest once the details are in
     // (`loadExternalMetadataAfterKinopub`).
-    guard !aheadOfKinopub else { return }
+    if aheadOfKinopub, !knowsKinopubShape {
+      if mediaItem.isEpisodic,
+         let latest = meta.seasonSummaries.map(\.seasonNumber).filter({ $0 > 0 }).max() {
+        await ensureOfficialSeasonSchedule(latest)
+      }
+      return
+    }
     // Visible / continue-target season only — not every TMDB season on first open
     // (eager 168KB did not help lag; Sasha, 2026-11-14). Prefer what Play opens.
     let prefer = mediaItem.primaryEpisode?.season.number

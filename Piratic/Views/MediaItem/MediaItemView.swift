@@ -1691,7 +1691,7 @@ struct MediaItemView: View {
 #endif
       }
 #if !os(tvOS)
-      if seasonsForDisplay?.isEmpty ?? true, !itemModel.pageContentReady, !itemModel.loadFailed,
+      if seasonsForDisplay?.isEmpty ?? true, itemModel.kinopubEpisodesPending, !itemModel.loadFailed,
          itemModel.mediaItem.isEpisodic {
         SeasonsRailView.Placeholder()
       }
