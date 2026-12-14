@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-14",
+  "ru": [
+    "Детальная страница больше не ждёт Кинопаб: оценки, актёры, трейлеры и картинки запрашиваются сразу по данным карточки, даже когда Кинопаб отвечает медленно или с ошибкой.",
+    "Настройки › О приложении: дата сборки и «Поделиться журналом» — файл с запросами и сообщениями приложения, без токенов и паролей."
+  ],
+  "en": [
+    "The title page no longer waits for Kinopub: scores, cast, trailers and pictures are asked for at once from the card, even when Kinopub is slow or failing.",
+    "Settings › About: the build date and Share Log — a file with the app's requests and messages, without tokens or passwords."
+  ]
+}

@@ -86,11 +86,6 @@ struct PiraticApp: App {
                                          accessTokenService: AppContext.shared.accessTokenService,
                                          handlesAppWideAuthEvents: true)
   
-#if os(macOS)
-  /// Finder / Photos style: icon + title in the unified toolbar; user can change
-  /// it from View ›. Bound so the choice sticks across launches (KP-105).
-  @AppStorage("ToolbarLabelStyle") private var toolbarLabelStyle: ToolbarLabelStyle = .titleAndIcon
-#endif
   
 #if os(iOS) || os(visionOS) || os(tvOS)
   @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
@@ -175,18 +170,12 @@ struct PiraticApp: App {
     // Unified toolbar with the page's title in it, as the TV app's: large beside Back,
     // inline once the page scrolls (`toolbarTitleDisplayMode(.inlineLarge)` per page).
     .windowToolbarStyle(.unified(showsTitle: true))
-    // Icon + title by default (Filters, Sort, …), as Finder; View › can switch to
-    // icon-only. Listing Labels always carry a title so this style has something to show.
-    // Written only on a real change. SwiftUI writes the toolbar's label style back into
-    // this binding each time a page restyles the window toolbar (the title page does as
-    // its hero goes under it). Through `@AppStorage` even the same value posts
-    // `UserDefaults.didChangeNotification`, and every `@AppStorage` view in the window —
-    // RootView, the whole title page — ran its body again in that frame: a ~95 ms stall
-    // on every crossing, measured with Instruments (Sasha, 2026-11-29).
-    .windowToolbarLabelStyle(Binding(
-      get: { toolbarLabelStyle },
-      set: { if $0 != toolbarLabelStyle { toolbarLabelStyle = $0 } }
-    ))
+    // Glyphs only, always, as Music / TV / Mail; the names stay in tooltips and VoiceOver.
+    // `fixed:` also drops the toolbar's right-click «Icon and Text / Icon Only» menu: with
+    // the old user-changeable binding (default `.titleAndIcon`, KP-105) a fresh install
+    // came up with names under every glyph (Sasha, 2026-12-14). The fixed style also writes
+    // nothing back, so no `UserDefaults` round trip as the title page restyles the toolbar.
+    .windowToolbarLabelStyle(fixed: .iconOnly)
     // New Window / new tab are system-owned again (each window has its own
     // NavigationState). Open Recent stays under File, as IINA lists its files.
     .commands {
@@ -231,10 +220,7 @@ struct PiraticApp: App {
     .windowResizability(.contentSize)
     .defaultSize(width: WindowSize.macosDefault.width, height: WindowSize.macosDefault.height)
     .windowToolbarStyle(.unified(showsTitle: true))
-    .windowToolbarLabelStyle(Binding(
-      get: { toolbarLabelStyle },
-      set: { if $0 != toolbarLabelStyle { toolbarLabelStyle = $0 } }
-    ))
+    .windowToolbarLabelStyle(fixed: .iconOnly)
 
     // The player is its own window rather than a page inside the library window, the way
     // the stock TV app lifts a film out of the page it was on. That window's title bar is

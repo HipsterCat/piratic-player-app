@@ -624,12 +624,29 @@ struct DetailFixtureRoot: View {
       stack
         .pageBackdropStage(front: Route.backdropFront(of: path), live: Route.backdropKeys(in: path))
     }
+#elseif os(iOS)
+    if DebugLaunch.fixtureInTabs {
+      // Under a real tab bar: the player goes up over it and a swipe down shows it again
+      // (`PresentedPlayerHost`).
+      TabView(selection: $tab) {
+        Tab("Watch Now", systemImage: "play.tv", value: 0) { measuredStack }
+        Tab("Library", systemImage: "square.stack", value: 1) { Color.clear }
+      }
+    } else {
+      measuredStack
+    }
 #else
+    measuredStack
+#endif
+  }
+
+#if !os(tvOS)
+  private var measuredStack: some View {
     stack.overlay(alignment: .bottomTrailing) {
       if ProcessInfo.processInfo.arguments.contains("-PIRATICMeasureDetailScroll") { DetailScrollMeter() }
     }
-#endif
   }
+#endif
 
   private var stack: some View {
     NavigationStack(path: pathBinding) {
@@ -651,6 +668,13 @@ struct DetailFixtureRoot: View {
     .environment(\.usesTVUIKitPosters, FeatureFlags.tvUIKitPosters)
     .environment(\.mediaNavigation) { value in
       if let route = value as? Route {
+#if os(iOS) || os(visionOS)
+        // Presented over the app, as in the real tabs (`PresentedPlayerHost`).
+        if route.isPlayerRoute {
+          navigationState.presentPlayer(route)
+          return
+        }
+#endif
         path.append(route)
       }
     }
@@ -675,7 +699,8 @@ struct DetailFixtureRoot: View {
       // Its own task: the stack's `.task` is cancelled once the player covers it.
       guard UserDefaults.standard.bool(forKey: "PIRATICPiPRestoreProbe"), !PiPRestoreProbe.started else { return }
       PiPRestoreProbe.started = true
-      Task { await PiPRestoreProbe.run(play: { path.append($0) }, sheet: { probeSheet = $0 }) }
+      Task { await PiPRestoreProbe.run(play: { navigationState.presentPlayer($0) },
+                                       sheet: { probeSheet = $0 }) }
     }
     .sheet(isPresented: $probeSheet) {
       NavigationStack { Text(verbatim: "Probe sheet").navigationTitle(Text(verbatim: "Аккаунт")) }
@@ -810,7 +835,7 @@ struct DetailScrollMeter: View {
 }
 #endif
 
-#if os(tvOS)
+#if os(tvOS) || os(iOS)
 // MARK: - Library
 
 /// `-PIRATICLibraryFixture YES`: the Library as a signed-in account has it — sidebar, the
@@ -828,6 +853,12 @@ enum LibraryFixture {
     }, watchingMovies: { films }, bookmarks: { folders }, bookmarkItems: { folderItems(id: $0, page: $1) },
        history: { history(page: $0) })
     context.actionsService = UserActionsServiceMock()
+#if os(iOS)
+    // iPhone / iPad have no fixture root: the real app runs, signed in on a stand-in token
+    // that never expires, so «Моё» is the shipped one and a poster opens the real title page.
+    context.accessTokenService = FixtureAccessTokenService()
+    context.authService = AuthorizationServiceMock()
+#endif
     return context
   }
 
@@ -945,6 +976,25 @@ final class FixtureIDs: Sendable {
   func insert(_ id: Int) { ids.withLock { _ = $0.insert(id) } }
   func contains(_ id: Int) -> Bool { ids.withLock { $0.contains(id) } }
 }
+
+#if os(iOS)
+/// A signed-in session that is never refreshed and never reaches the keychain.
+struct FixtureAccessTokenService: AccessTokenService {
+  var accessTokenExpiresAt: Date? { .distantFuture }
+
+  func set<T>(token: T) where T: Token {}
+  func token<T>() -> T? where T: Token {
+    AccessToken(accessToken: "fixture", refreshToken: "fixture", expiresIn: 86_400) as? T
+  }
+  func reloadFromKeychain() -> (token: AccessToken?, didChangeExternally: Bool) { (token(), false) }
+  func clear() {}
+  func clear(userInitiated: Bool) {}
+  func isAccessTokenExpiring(within interval: TimeInterval) -> Bool { false }
+}
+#endif
+#endif
+
+#if os(tvOS)
 
 /// The real Library, signed in, on the stand-in API, with a store of its own that is never
 /// written to the app's disk cache.

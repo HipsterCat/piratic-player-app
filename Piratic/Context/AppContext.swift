@@ -300,7 +300,9 @@ struct AppContext: AppContextProtocol {
       DetailFixture.allCases.forEach { localProgressStore.clear(id: $0.itemID) }
     }
 #else
-#if DEBUG
+#if DEBUG && os(iOS)
+    let isFixtureRun = DetailFixture.isActive || LibraryFixture.isActive
+#elseif DEBUG
     let isFixtureRun = DetailFixture.isActive
 #else
     let isFixtureRun = false
@@ -391,11 +393,14 @@ struct AppContext: AppContextProtocol {
       return DetailFixture.context(replacingServicesOf: context)
     }
 #endif
-#if DEBUG && os(tvOS)
-    // `-PIRATICLibraryFixture`: the Library against a stand-in API.
+#if DEBUG && (os(tvOS) || os(iOS))
+    // `-PIRATICLibraryFixture`: the Library against a stand-in API (on iPhone / iPad also
+    // signed in on a stand-in token).
     if LibraryFixture.isActive {
       return LibraryFixture.context(replacingServicesOf: context)
     }
+#endif
+#if DEBUG && os(tvOS)
     // `-PIRATICTVChannelsFixture`: the TV tab against a stand-in API.
     if TVChannelsFixture.isActive {
       return TVChannelsFixture.context(replacingServicesOf: context)

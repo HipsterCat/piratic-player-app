@@ -45,6 +45,14 @@ final class NavigationState {
   var genresRoutes: [Route] = []
   /// One stack per catalogue kind: «Аниме» and «Мультфильмы» never share a path.
   var shelfRoutes: [SidebarShelf: [Route]] = [:]
+#if os(iOS) || os(visionOS)
+  /// The player that is up, presented over the whole app rather than pushed onto a stack
+  /// (`PresentedPlayerHost`). Pushed, it was a black page of its own under AVKit's
+  /// presentation: the tab bar hid with it, a swipe down showed black instead of the page
+  /// fading in under the film, and closing slid that page off afterwards (Sasha,
+  /// 2026-12-14, against the TV app, where the page and its tabs lie under the player).
+  private(set) var presentedPlayer: Route?
+#endif
 
   /// A shelf's stack, empty until first pushed. `routes(for:)` needs a key path, and a
   /// key path can't use `[key, default:]` (its autoclosure index isn't Hashable).
@@ -372,7 +380,24 @@ final class NavigationState {
       guard let first = self[keyPath: keyPath].firstIndex(where: \.isPlayerRoute) else { continue }
       self[keyPath: keyPath] = Array(self[keyPath: keyPath][..<first])
     }
+#if os(iOS) || os(visionOS)
+    presentedPlayer = nil
+#endif
   }
+
+#if os(iOS) || os(visionOS)
+  /// Puts a player up over the app, in place of whatever player was up.
+  func presentPlayer(_ route: Route) {
+    presentedPlayer = route
+  }
+
+  /// The player for `route` is gone (Done, a swipe down, the end of the film, Picture in
+  /// Picture). A newer player that already took its place stays.
+  func playerDidClose(_ route: Route) {
+    guard presentedPlayer == route else { return }
+    presentedPlayer = nil
+  }
+#endif
 
   /// Clears the selected tab's stack so a second click on the same tab
   /// returns to that tab's root (Apple Music / Apple TV behaviour).
@@ -445,6 +470,12 @@ final class NavigationState {
 
   @MainActor
   private func append(_ route: Route) {
+#if os(iOS) || os(visionOS)
+    if route.isPlayerRoute {
+      presentPlayer(route)
+      return
+    }
+#endif
     guard let keyPath = Self.routes(for: selectedTab) else { return }
     self[keyPath: keyPath].append(route)
     if PerfSignpost.page.isEnabled, let id = route.detailsItemID {

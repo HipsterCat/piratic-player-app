@@ -30,6 +30,10 @@ struct RootView: View {
     // Keychain token → signed in immediately; `authState.check()` refreshes underneath.
     // No full-screen auth spinner — that gate was the hostile cold-launch wait.
     rootContent
+#if os(iOS) || os(visionOS)
+      // The player goes up over all of it, tabs and pages left in place underneath.
+      .hostsPresentedPlayer()
+#endif
       .onAppear { Artwork.rememberDisplayScale() }
       .onChange(of: displayScale) { _, _ in
         Artwork.rememberDisplayScale()

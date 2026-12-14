@@ -30,8 +30,13 @@ struct PlayerView: View {
   @StateObject private var liveChrome = MacLiveChrome()
 #endif
 
-  init(manager: PlayerManager) {
+  /// How this screen leaves when it is not a route (`PresentedPlayerHost`): the player
+  /// is presented over the app and nothing is there to pop.
+  private let onClose: (() -> Void)?
+
+  init(manager: PlayerManager, onClose: (() -> Void)? = nil) {
     _playerManager = ObservedObject(wrappedValue: manager)
+    self.onClose = onClose
   }
 
   /// The manager this screen shows. On tvOS an accepted Up Next swaps the session's
@@ -170,8 +175,8 @@ struct PlayerView: View {
     }
 #endif
 #if os(iOS) || os(visionOS)
-    .navigationBarHidden(true)
-    .toolbar(.hidden, for: .tabBar)
+    // No tab bar or navigation bar to hide: the player is presented over the app, not
+    // pushed (`PresentedPlayerHost`), and the tabs stay under it as in the TV app.
     // No orientation forcing: the video opens as held — portrait included — and the
     // system player follows the device when the viewer rotates it. Forcing landscape
     // here fought AVKit's own fullscreen orientation transaction ("a new orientation
@@ -234,6 +239,11 @@ struct PlayerView: View {
   /// waited for a player that never came, and only the sound was left, with no way to
   /// stop it (Sasha, 2026-10-25).
   private func restoreFromPictureInPicture(_ route: Route, origin: NavigationTabs) {
+#if os(iOS) || os(visionOS)
+    // Presented over whatever is on screen now: no stack needed (`PresentedPlayerHost`).
+    navigationState.presentPlayer(route)
+    return
+#else
     var tab = navigationState.selectedTab
     if !navigationState.hasStack(tab) {
       tab = navigationState.hasStack(origin) ? origin : .home
@@ -241,6 +251,7 @@ struct PlayerView: View {
       navigationState.selectedTab = tab
     }
     navigationState.path(for: tab).wrappedValue.append(route)
+#endif
   }
 #endif
 
@@ -251,8 +262,17 @@ struct PlayerView: View {
 #if os(macOS)
     dismissWindow(id: PlaybackWindowState.windowID)
 #else
-    dismiss()
+    leave()
 #endif
+  }
+
+  /// Off the screen: the presenter's own close, or a route pop.
+  private func leave() {
+    if let onClose {
+      onClose()
+    } else {
+      dismiss()
+    }
   }
 
   /// macOS: with nothing playing, the window must not sit on a request that would start a
@@ -285,7 +305,7 @@ struct PlayerView: View {
     // close button comes from. Done ends the film and leaves the route with it.
     SystemVideoPlayer(manager: playerManager, onFinish: {
       endPlayback()
-      dismiss()
+      leave()
     }, onRestoreFromPictureInPicture: { [origin = navigationState.selectedTab] route in
       restoreFromPictureInPicture(route, origin: origin)
     })
@@ -768,11 +788,11 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
     /// anything still over it — the way Done does, then leaves the route. `dismiss` sent to
     /// the player itself would only take the alert off it.
     private func closeUnderAlert() {
-      guard let host, host.presentedViewController != nil else {
+      guard let presenter = controller?.presentingViewController else {
         finish()
         return
       }
-      host.dismiss(animated: true) { [weak self] in
+      presenter.dismiss(animated: true) { [weak self] in
         self?.finish()
       }
     }
@@ -866,6 +886,11 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
 
 /// Nothing but a stage for the presentation above: it holds the player controller and
 /// puts it on screen once it has a window to present from.
+///
+/// The stage is invisible and sits under the app's own pages (`PresentedPlayerHost`), not
+/// on a stack: what AVKit uncovers as the player is swiped down is the page and its tab
+/// bar, brightening under the finger as in the TV app — no black page of ours, no slide
+/// back from it after the close (Sasha, 2026-12-14).
 final class PlayerPresentationController: UIViewController {
 
   let playerController: AVPlayerViewController
@@ -1003,17 +1028,16 @@ final class PlayerPresentationController: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    view.backgroundColor = .black
+    view.backgroundColor = .clear
+    view.isUserInteractionEnabled = false
     playerController.modalPresentationStyle = .fullScreen
     playerController.modalPresentationCapturesStatusBarAppearance = true
   }
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    guard presentedViewController == nil else { return }
     guard !didPresent else {
-      onPlayerDismissed?()
-      resumeCloseWaiter()
+      playerMayHaveLeft()
       return
     }
     // A churned SwiftUI rebuild can resurrect this stage while its hierarchy is
@@ -1021,17 +1045,133 @@ final class PlayerPresentationController: UIViewController {
     // No window → don't present, and don't mark `didPresent` either: a later real
     // appearance must still get its player.
     guard view.window != nil else { return }
+    presentPlayer(attempt: 0)
+  }
+
+  /// Over whatever is up already (a sheet the Play came from), else from this stage. A
+  /// presentation still on its way out is waited for: UIKit refuses to present from it.
+  private func presentPlayer(attempt: Int) {
+    guard !didPresent, view.window != nil else { return }
+    var presenter: UIViewController = self
+    var top = view.window?.rootViewController
+    while let next = top?.presentedViewController {
+      if next.isBeingDismissed {
+        guard attempt < 10 else { break }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+          self?.presentPlayer(attempt: attempt + 1)
+        }
+        return
+      }
+      top = next
+    }
+    if let top, top !== view.window?.rootViewController { presenter = top }
     didPresent = true
     Self.onScreen = self
-    present(playerController, animated: true) { [weak self] in
+    PlayerWindowPresenceView.install(in: playerController) { [weak self] in
+      self?.playerMayHaveLeft()
+    }
+    presenter.present(playerController, animated: true) { [weak self] in
       self?.onPresented?()
       self?.onPresented = nil
     }
   }
 
+  /// **This is the exit signal**: the player's own view left the window, or this stage
+  /// got the screen back. Either way the player is gone once nothing presents it any more
+  /// — Done, a swipe down, the end of the film, Picture in Picture taking it away. The
+  /// stage alone was not enough: it does not always get `viewDidAppear` back (a dismissal
+  /// started in code, iOS 27.3), and never does when the player went up over a sheet.
+  private func playerMayHaveLeft() {
+    guard didPresent, playerController.presentingViewController == nil else { return }
+    onPlayerDismissed?()
+    resumeCloseWaiter()
+  }
+
   func dismissPlayerIfNeeded() {
     guard playerController.presentingViewController != nil else { return }
     playerController.dismiss(animated: false)
+  }
+}
+
+/// The player that is up (`NavigationState.presentedPlayer`), hosted under the whole app
+/// instead of pushed onto a section's stack. Its stage is invisible and presents AVKit's
+/// player full screen over everything; what lies under the player is the app itself —
+/// the page it was opened from and its tab bar, which never hide.
+struct PresentedPlayerHost: ViewModifier {
+  @Environment(NavigationState.self) private var navigationState
+  @Environment(\.appContext) private var appContext
+
+  func body(content: Content) -> some View {
+    content.background {
+      if let route = navigationState.presentedPlayer, let player = player(for: route) {
+        player
+          .id(route)
+          .frame(width: 0, height: 0)
+          .accessibilityHidden(true)
+      }
+    }
+  }
+
+  private func player(for route: Route) -> PlayerView? {
+    let item: any PlayableItem
+    let mode: WatchMode
+    let token: UUID
+    switch route {
+    case .player(let playable, let id): (item, mode, token) = (playable, .media, id)
+    case .trailerPlayer(let playable, let id): (item, mode, token) = (playable, .trailer, id)
+    case .livePlayer(let channel, let id): (item, mode, token) = (channel, .live, id)
+    default: return nil
+    }
+    let navigationState = navigationState
+    return PlayerView(manager: PlaybackSession.shared.play(
+      item: item,
+      mode: mode,
+      token: token,
+      downloadedFilesDatabase: appContext.downloadedFilesDatabase,
+      actionsService: appContext.actionsService
+    ), onClose: {
+      navigationState.playerDidClose(route)
+    })
+  }
+}
+
+extension View {
+  /// Where the app's player goes up from (`PresentedPlayerHost`): once, at the root.
+  func hostsPresentedPlayer() -> some View { modifier(PresentedPlayerHost()) }
+}
+
+/// An empty view in the player's content overlay that reports the player leaving the
+/// window — the one dismissal signal that holds wherever the player was presented from.
+/// Apple API limitation: `playerViewControllerDidEndDismissalTransition` is unavailable in
+/// the iOS 26/27 SDK; re-probe the delegate on the next SDK.
+private final class PlayerWindowPresenceView: UIView {
+  private var onLeftWindow: (() -> Void)?
+
+  /// One per controller: back from Picture in Picture the controller is the held one, and
+  /// the stage presenting it now is the one to tell.
+  static func install(in controller: AVPlayerViewController, onLeftWindow: @escaping () -> Void) {
+    guard let overlay = controller.contentOverlayView else { return }
+    overlay.subviews.lazy.compactMap { $0 as? PlayerWindowPresenceView }.forEach { $0.removeFromSuperview() }
+    let probe = PlayerWindowPresenceView(frame: .zero)
+    probe.isUserInteractionEnabled = false
+    probe.isAccessibilityElement = false
+    probe.onLeftWindow = onLeftWindow
+    overlay.addSubview(probe)
+  }
+
+  /// Only a view that was on screen can leave it: added before the presentation, it has
+  /// no window yet either.
+  private var wasInWindow = false
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil {
+      wasInWindow = true
+      return
+    }
+    guard wasInWindow, superview != nil else { return }
+    // After UIKit has finished taking the presentation down.
+    DispatchQueue.main.async { [weak self] in self?.onLeftWindow?() }
   }
 }
 
@@ -1478,6 +1618,13 @@ struct PlayerLink<Label: View>: View {
         PlaybackLauncher.shared.nextSource = source
         navigationState.push(playerRoute)
       } label: { marked }
+    } else if let playerRoute = route as? Route, Self.presentsOverApp(playerRoute) {
+      // A trailer or a channel too goes up over the app (`PresentedPlayerHost`): a
+      // `NavigationLink` would push it onto the stack, a black page of its own with the
+      // tab bar hidden.
+      Button {
+        navigationState.push(playerRoute)
+      } label: { label }
     } else {
       NavigationLink(value: route) {
         label
@@ -1485,6 +1632,17 @@ struct PlayerLink<Label: View>: View {
     }
 #endif
   }
+
+#if !os(macOS)
+  /// iPhone/iPad/Vision: every player route is presented, never pushed.
+  private static func presentsOverApp(_ route: Route) -> Bool {
+#if os(iOS) || os(visionOS)
+    route.isPlayerRoute
+#else
+    false
+#endif
+  }
+#endif
 
   private var marked: some View {
     PlaybackLaunchMark(itemID: item.id, source: source, style: launchIndicator) { label }

@@ -16,6 +16,9 @@ struct AboutView: View {
   )
   @State private var showsHistory = false
   @State private var showsLicenses = false
+  /// The log files once written, for the share sheet (iPhone/iPad).
+  @State private var sharedLog: SharedLogFiles?
+  @State private var isPreparingLog = false
 
   var body: some View {
     List {
@@ -38,6 +41,16 @@ struct AboutView: View {
 #if !os(tvOS)
             .textSelection(.enabled)
 #endif
+        }
+        // The version stays 1.0.1 build after build: the day and time it was built tell
+        // which commits it has (Sasha, 2026-12-14: «думаешь у меня версия старая?»).
+        if let builtAt = LogExport.builtAt {
+          LabeledContent("Built") {
+            Text(builtAt, format: .dateTime.day().month(.wide).year().hour().minute())
+#if !os(tvOS)
+              .textSelection(.enabled)
+#endif
+          }
         }
 #if !os(macOS)
         aboutActions
@@ -69,8 +82,66 @@ struct AboutView: View {
       .infoPopup(Text("Licenses"), isPresented: $showsLicenses) {
         OpenSourceLicensesView()
       }
+    Button {
+      shareLog()
+    } label: {
+      HStack {
+        Text("Share log")
+        if isPreparingLog {
+          Spacer()
+          ProgressView()
+        }
+      }
+    }
+    .disabled(isPreparingLog)
+#if os(iOS)
+    .sheet(item: $sharedLog) { log in
+      ActivityShareSheet(items: log.urls)
+        .presentationDetents([.medium, .large])
+    }
+#endif
+  }
+
+  /// «Поделиться журналом»: the build, this launch's app messages and the last hours'
+  /// requests as text, plus the Pulse store (`LogExport`). The share sheet on iPhone/iPad,
+  /// Finder on the Mac.
+  private func shareLog() {
+    isPreparingLog = true
+    Task { @MainActor in
+      defer { isPreparingLog = false }
+      let os = ProcessInfo.processInfo.operatingSystemVersionString
+      let header = LogExport.Header(
+        appName: Bundle.main.appDisplayName, version: Bundle.main.appVersionLong,
+        build: Bundle.main.appBuild, builtAt: LogExport.builtAt, system: os)
+      guard let urls = try? await LogExport.makeFiles(header: header), !urls.isEmpty else { return }
+#if os(macOS)
+      NSWorkspace.shared.activateFileViewerSelecting(urls)
+#else
+      sharedLog = SharedLogFiles(urls: urls)
+#endif
+    }
   }
 }
+
+private struct SharedLogFiles: Identifiable {
+  let id = UUID()
+  let urls: [URL]
+}
+
+#if os(iOS)
+import UIKit
+
+/// The system share sheet for files made on demand (`ShareLink` needs them up front).
+private struct ActivityShareSheet: UIViewControllerRepresentable {
+  let items: [Any]
+
+  func makeUIViewController(context: Context) -> UIActivityViewController {
+    UIActivityViewController(activityItems: items, applicationActivities: nil)
+  }
+
+  func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+#endif
 
 #if os(macOS)
 import AppKit
