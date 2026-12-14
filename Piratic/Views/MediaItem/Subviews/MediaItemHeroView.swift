@@ -835,6 +835,8 @@ struct MediaItemHeroView: View {
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
   @State private var isTrailerFullScreen = false
+  /// The compact hero's trailer layer has a frame on screen (`TrailerVideoLayer.onShowing`).
+  @State private var trailerFrameShown = false
   /// The people column's other scores fit with their counts (`stackedScores`).
   @State private var othersShowCounts = false
   /// Where the caption under the logo sits in the hero's band.
@@ -1584,7 +1586,7 @@ struct MediaItemHeroView: View {
       // below: nothing blurs live video (the material-over-video cost), and the glass
       // under the words keeps sampling a still.
       if let player = trailer.player, trailer.isReady, !trailer.isExpanded, size.width > 0 {
-        TrailerVideoLayer(player: player)
+        TrailerVideoLayer(player: player, onShowing: { trailerFrameShown = $0 })
           .frame(width: size.width,
                  height: CompactHeroPicture.fromTopPictureHeight(width: size.width,
                                                                  topBleed: phase.topChromeInset,
@@ -1618,6 +1620,10 @@ struct MediaItemHeroView: View {
     .modifier(HeroPictureDissolve(isOn: blursIntoPage))
     .allowsHitTesting(false)
     .animation(.easeInOut(duration: 0.6), value: trailer.isReady)
+    .animation(.easeInOut(duration: 0.6), value: trailerFrameShown)
+    // A layer that comes back (after full screen, another trailer) reports afresh.
+    .onChange(of: trailer.isReady) { _, ready in if !ready { trailerFrameShown = false } }
+    .onChange(of: trailer.isExpanded) { _, expanded in if expanded { trailerFrameShown = false } }
   }
 
   /// Half of what stands between the status capsule and the logo: the stack's
@@ -1625,10 +1631,11 @@ struct MediaItemHeroView: View {
   static let phoneBadgeGapCut: CGFloat = (contentSpacing + bottomInset / 1.5) / 2
   /// Play's top, as a share of the picture under the bars.
   static let phonePlayAt: CGFloat = 0.88
-  /// The hero trailer is on screen in the picture (not expanded away): the still and the
-  /// poster-only title's poster give way to it.
+  /// The hero trailer is on screen in the picture (not expanded away) and has drawn its
+  /// first frame: the still and the poster-only title's poster give way to it. Gone on
+  /// readiness alone, they left the empty background for a moment (2026-12-14).
   private var isTrailerShowing: Bool {
-    trailer.isReady && trailer.player != nil && !trailer.isExpanded
+    trailer.isReady && trailer.player != nil && !trailer.isExpanded && trailerFrameShown
   }
 
   /// A poster-only title's poster, as a share of the picture's height.
