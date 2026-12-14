@@ -162,6 +162,9 @@ final class PlayerSidebarModel {
     let needsTitle = item is PlaybackVariant && title == nil
     if needsSeasons || needsTitle, askedSeriesID != ownerID {
       askedSeriesID = ownerID
+      // Opened with no episodes yet, the list fell back to another tab; once they come,
+      // show them, unless the viewer picked a tab while the details were on their way.
+      let fallbackTab = seasons.isEmpty ? tab : nil
       do {
         var fetched = try await manager.contentService.fetchDetails(
           for: String(ownerID), excludeLinks: FeatureFlags.seriesDetailsWithoutLinks).item
@@ -169,9 +172,6 @@ final class PlayerSidebarModel {
         store.cacheItem(fetched)
         title = fetched
         guard !Task.isCancelled, manager.playItem.id == item.id else { return }
-        // Opened with no episodes yet, the list fell back to another tab; once they come,
-        // show them, unless the viewer picked a tab meanwhile.
-        let fallbackTab = seasons.isEmpty ? tab : nil
         rebuild(playing: item, title: title, manager: manager)
         if let fallbackTab, tab == fallbackTab, !seasons.isEmpty, tabs.contains(.episodes) {
           tab = .episodes
