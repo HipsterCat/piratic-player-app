@@ -1443,8 +1443,18 @@ final class TitleImagePickerModel {
       let lead = TitleImagePickerCurrent(kind: kind, language: language, url: served.url,
                                          isPinned: served.pinned == true, source: served.source,
                                          otherLanguage: tag(served.lang) == nil ? served.lang : nil)
-      let otherPins = now.filter { $0.isPinned && Self.fileKey($0.url) != Self.fileKey(served.url) }
-      now = [lead] + otherPins
+      // What cards in the other of ru / en get (Sasha 2026-12-14: «а чего нет английского
+      // постера, что там запомнено»), when it is another file.
+      let others: [TitleImagePickerCurrent] = order.dropFirst().compactMap { other in
+        guard other != .und, let file = catalog.servedByLanguage[other.rawValue],
+              Self.fileKey(file.url) != Self.fileKey(served.url) else { return nil }
+        return TitleImagePickerCurrent(kind: kind, language: file.lang.map { tag($0) ?? other } ?? .und,
+                                       url: file.url, isPinned: file.pinned == true, source: file.source,
+                                       otherLanguage: tag(file.lang) == nil ? file.lang : nil)
+      }
+      let shown = Set(([lead] + others).map { Self.fileKey($0.url) })
+      let otherPins = now.filter { $0.isPinned && !shown.contains(Self.fileKey($0.url)) }
+      now = [lead] + others + otherPins
     }
     now = now.map { item in
       var item = item
@@ -1830,7 +1840,11 @@ enum TitleImagePickerPreviewData {
       stored: [try! JSONDecoder().decode(WorkerImageAdminStoredAsset.self, from: Data(
         #"{"url":"\#(tmdbEn)","lang":"en","pinned":false,"width":2000,"height":3000}"#.utf8))],
       served: WorkerImageAdminServedAsset(url: filmRu, source: "filmru", lang: "ru", pinned: false),
-      editedAt: Int64(Date().timeIntervalSince1970 * 1000)
+      editedAt: Int64(Date().timeIntervalSince1970 * 1000),
+      servedByLanguage: [
+        "ru": WorkerImageAdminServedAsset(url: filmRu, source: "filmru", lang: "ru", pinned: false),
+        "en": WorkerImageAdminServedAsset(url: tmdbEn, source: "tmdb", lang: "en", pinned: false),
+      ]
     )
     return TitleImagePickerModel(target: irelandTarget, userLanguage: .ru, catalogs: [.poster: posters])
   }
