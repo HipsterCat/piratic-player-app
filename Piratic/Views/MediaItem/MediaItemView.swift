@@ -244,6 +244,12 @@ struct MediaItemView: View {
   /// An aired episode's magnifying glass pressed: «Где смотреть» opens once the IP address's
   /// country is known (`WhereToWatchPopup`).
   @State private var episodeWhereToWatchRequest = false
+  /// The episode whose magnifying glass opened «Где смотреть» (TMDB / TVmaze numbering).
+  @State private var whereToWatchEpisode: EpisodeNumbers?
+#if !os(tvOS)
+  /// Its sources, asked live as the popup opens (the rows of «Выберите версию»).
+  @StateObject private var episodeSourcesFeed = VersionPickerFeed()
+#endif
   /// `loadHeroEpisodeExtras`.
   @State private var heroEpisodeExtras: [MediaScores.Extra] = []
   /// The page's visible height (non-tvOS).
@@ -644,6 +650,12 @@ struct MediaItemView: View {
       .task {
         relatedRowsMenu.bind(errorHandler: errorHandler)
         await relatedRowsMenu.refreshFolders()
+      }
+      // The player's failure alert offers this page's other sources (`PlaybackAlternatives`).
+      .task(id: itemModel.mediaItem.id) {
+        PlaybackAlternatives.shared.register(titleID: itemModel.mediaItem.id) { failed in
+          playbackAlternatives(for: failed)
+        }
       }
       .mediaCardNewFolderAlert(relatedRowsMenu)
   }
@@ -1514,14 +1526,33 @@ struct MediaItemView: View {
 
   /// The magnifying glass on an aired episode kino.pub does not have opens the hero's
   /// «Где смотреть» popup with its countries' switch (Sasha, 2026-12-07: it scrolled down to
-  /// the section) — only while there is something to list. On tvOS the card keeps its toast.
-  private var findElsewhereAction: (() -> Void)? {
+  /// the section). On top, the sources this app plays, asked live for that episode, each
+  /// row's status coming in as its source answers (Sasha, 2026-12-11: «наличие каждой
+  /// серии»). On tvOS the card keeps its toast.
+  private var findElsewhereAction: ((Int, Int) -> Void)? {
 #if os(tvOS)
     nil
 #else
-    guard itemModel.watchOffers?.isEmpty == false else { return nil }
-    return { episodeWhereToWatchRequest = true }
+    return { [itemModel] season, episode in
+      whereToWatchEpisode = EpisodeNumbers(season: season, episode: episode)
+      itemModel.probeLampac(season: season, episode: episode)
+      episodeWhereToWatchRequest = true
+    }
 #endif
+  }
+
+  /// «Кит во тьме глубин · 2 сезон, 5 серия» under an episode's «Где смотреть».
+  private var whereToWatchSubtitle: String {
+    let title = itemModel.mediaItem.displayTitle
+    guard let episode = whereToWatchEpisode else { return title }
+    let numbers = String(format: "MediaItem_EpisodeLeadSeasonNumber".localized, episode.season, episode.episode)
+    return "\(title) · \(numbers)"
+  }
+
+  /// The sources of the magnifying glass's episode that play here.
+  private var whereToWatchEpisodeSources: [VersionSource] {
+    guard let episode = whereToWatchEpisode else { return [] }
+    return versionSources(for: (episode.season, episode.episode)).filter { !$0.opensOutside }
   }
 
   /// The press waits for the IP lookup: the glyph is a spinner meanwhile.
@@ -1642,15 +1673,29 @@ struct MediaItemView: View {
                         onPageOffset: { pageScrollMinY = -$0 })
 #if !os(tvOS)
         .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
-                                    title: itemModel.mediaItem.displayTitle,
+                                    title: whereToWatchSubtitle,
                                     offers: itemModel.watchOffers, offersCountry: itemModel.watchCountry,
                                     country: itemModel.requestedWatchCountry,
                                     loading: itemModel.watchOffersLoading,
                                     kinoPubCatalogID: itemModel.kinoPubCatalogID,
                                     kinoPubConnected: authState.userState == .authorized,
                                     openKinoPub: openKinoPub,
+                                    episodeFeed: whereToWatchEpisode == nil || itemModel.isExternal
+                                      ? nil : episodeSourcesFeed,
                                     willOpen: { [itemModel] ip in itemModel.openWhereToWatch(ipCountry: ip) },
                                     selectCountry: { [itemModel] code in itemModel.selectWatchCountry(code) }))
+        // The popup's list follows the page, as «Выберите версию»'s does.
+        .onChange(of: VersionSource.key(whereToWatchEpisodeSources), initial: true) { _, _ in
+          episodeSourcesFeed.sources = whereToWatchEpisodeSources
+        }
+        .onChange(of: itemModel.lampacSearching, initial: true) { _, searching in
+          episodeSourcesFeed.searching = searching
+        }
+        .onChange(of: episodeWhereToWatchRequest) { _, open in
+          guard !open else { return }
+          whereToWatchEpisode = nil
+          episodeSourcesFeed.reset()
+        }
 #endif
       }
 #if !os(tvOS)
@@ -2118,14 +2163,19 @@ struct MediaItemView: View {
   /// the sources the viewer's Lampac server found.
   private var versionSources: [VersionSource] {
     guard !itemModel.isExternal else { return [] }
-    var sources: [VersionSource] = []
-    let numbers: (season: Int, episode: Int)?
     if itemModel.mediaItem.isSeries {
       guard let schedule = itemModel.primaryEpisodeSchedule else { return [] }
-      numbers = (schedule.seasonNumber, schedule.episodeNumber)
-    } else {
-      numbers = nil
+      return versionSources(for: (schedule.seasonNumber, schedule.episodeNumber))
     }
+    return versionSources(for: nil)
+  }
+
+  /// The other sources of a film (nil) or of one episode (TMDB / TVmaze numbering): what
+  /// «Выберите версию» lists for what Play opens, an episode's magnifying glass for that
+  /// episode, and the player's failure alert for what failed.
+  private func versionSources(for numbers: (season: Int, episode: Int)?) -> [VersionSource] {
+    guard !itemModel.isExternal else { return [] }
+    var sources: [VersionSource] = []
     if let numbers {
       if let file = itemModel.soap4meDefaultFile(season: numbers.season, episode: numbers.episode) {
         // What the episode has on soap4.me (Sasha 2026-12-14: «по соап4ме озвучки не
@@ -2157,11 +2207,18 @@ struct MediaItemView: View {
             playSource(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
               await itemModel.soap4mePlay(season: numbers.season, episode: numbers.episode)
             }
+          },
+          resolve: Self.resolver(failure: String(localized: "MediaItem_Soap4mePlayFailed")) { [itemModel] in
+            await itemModel.soap4mePlay(season: numbers.season, episode: numbers.episode)
           }))
       }
     } else if let offer = itemModel.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
               itemModel.playsSoap4meInApp(offer) {
-      sources.append(VersionSource(id: "soap4me", name: "soap4.me", play: { playSoap4meMovie() }))
+      sources.append(VersionSource(
+        id: "soap4me", name: "soap4.me", play: { playSoap4meMovie() },
+        resolve: Self.resolver(failure: String(localized: "MediaItem_Soap4mePlayFailed")) { [itemModel] in
+          await itemModel.soap4mePlayMovie()
+        }))
     }
     if let voice = itemModel.filmixDefaultVoice(season: numbers?.season, episode: numbers?.episode) {
       let limit = FilmixAccount.shared.qualityLimit
@@ -2183,6 +2240,11 @@ struct MediaItemView: View {
         extent: extent,
         play: { [itemModel] in
           playFilmix { await itemModel.filmixPlay(season: numbers?.season, episode: numbers?.episode) }
+        },
+        resolve: { [itemModel] in
+          let outcome = await itemModel.filmixPlay(season: numbers?.season, episode: numbers?.episode)
+          if let video = outcome.video { return .play(video, .trailer) }
+          return .failed(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
         }))
     }
     // Lampac is a server, not a source: each source it found is its own row, under that
@@ -2195,7 +2257,11 @@ struct MediaItemView: View {
       // Rutube and VK search by name: a row only when a video named as the film turned up.
       if let offerID = Self.lampacSearchServices[balancer.id] {
         guard numbers == nil, let offer = itemModel.lampacOffers[offerID] else { continue }
-        sources.append(VersionSource(id: service, name: balancer.name, play: { playLampacOffer(offer) }))
+        sources.append(VersionSource(
+          id: service, name: balancer.name, play: { playLampacOffer(offer) },
+          resolve: Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) { [itemModel] in
+            await itemModel.lampacPlay(offer: offer)
+          }))
         continue
       }
       // Filmix with its own row already: one «Filmix», the better of the two — Lampac's
@@ -2220,6 +2286,9 @@ struct MediaItemView: View {
           playSource(failure: String(localized: "MediaItem_LampacPlayFailed")) {
             await itemModel.lampacPlay(balancer: balancer, season: numbers?.season, episode: numbers?.episode)
           }
+        },
+        resolve: Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) { [itemModel] in
+          await itemModel.lampacPlay(balancer: balancer, season: numbers?.season, episode: numbers?.episode)
         })
       // A source without the episode, or silent, goes below the ones that have it.
       if found?.state == .missing || found?.state == .noAnswer { lampacMissing.append(row) } else { sources.append(row) }
@@ -2245,6 +2314,9 @@ struct MediaItemView: View {
             playSource(failure: String(localized: "MediaItem_OnlinePlayFailed")) {
               await itemModel.onlinePlay(service: service.id, season: numbers.season, episode: numbers.episode)
             }
+          },
+          resolve: Self.resolver(failure: String(localized: "MediaItem_OnlinePlayFailed")) { [itemModel] in
+            await itemModel.onlinePlay(service: service.id, season: numbers.season, episode: numbers.episode)
           })
         if has { sources.append(row) } else { lampacMissing.append(row) }
       }
@@ -2332,6 +2404,80 @@ struct MediaItemView: View {
     } else {
       itemModel.probeLampac(season: nil, episode: nil)
     }
+  }
+
+  /// Another source's video for the player's failure alert, or the source's «не отдал».
+  private static func resolver(failure: String, _ resolve: @escaping @MainActor () async -> ExternalVideo?)
+    -> @MainActor () async -> PlaybackAlternatives.Outcome {
+    {
+      guard let video = await resolve() else { return .failed(failure) }
+      return .play(video, .trailer)
+    }
+  }
+
+  /// The player's failure alert for this page's title: the other sources that have the film
+  /// or episode that failed (the rows of «Выберите версию» that play here and haven't said
+  /// they lack it), best first, and kino.pub's own when another source failed.
+  private func playbackAlternatives(for failed: any PlayableItem) -> [PlaybackAlternatives.Alternative] {
+    let found = PlaybackAlternatives.numbers(of: failed)
+    guard found.isTitle else { return [] }
+    let external = failed as? ExternalVideo
+    var numbers = found.season.flatMap { season in found.episode.map { (season: season, episode: $0) } }
+    // kino.pub's own episode carries its season block's numbers; the other sources want the
+    // official ones (a block «1» can be season 14).
+    if external == nil, let kino = numbers {
+      guard let official = itemModel.officialNumbers(kinoSeason: kino.season, episode: kino.episode) else { return [] }
+      numbers = official
+    }
+    let failedSource = external.flatMap(sourceID(of:))
+    // Found ones first, best quality first, as «Выберите версию» orders them; then the ones
+    // still being asked.
+    let candidates = versionSources(for: numbers).enumerated()
+      .filter { !$0.element.opensOutside && $0.element.status != .missing && $0.element.id != failedSource }
+      .sorted { lhs, rhs in
+        let left = (lhs.element.status == .ready ? 0 : 1, -Self.qualityRank(lhs.element.facts?.quality.first), lhs.offset)
+        let right = (rhs.element.status == .ready ? 0 : 1, -Self.qualityRank(rhs.element.facts?.quality.first), rhs.offset)
+        return left < right
+      }
+      .map(\.element)
+    var list: [PlaybackAlternatives.Alternative] = []
+    if external != nil, let kinoPub = kinoPubPlayable(numbers) {
+      list.append(PlaybackAlternatives.Alternative(id: VersionSourceMemory.kinoPub,
+                                                   title: String(localized: "Player_FailurePlayOnKinoPub")) {
+        .play(kinoPub, .media)
+      })
+    }
+    for source in candidates {
+      guard let resolve = source.resolve else { continue }
+      list.append(PlaybackAlternatives.Alternative(
+        id: source.id, title: String(format: String(localized: "Player_FailurePlayOn"), source.name), resolve: resolve))
+    }
+    return list
+  }
+
+  /// The «Выберите версию» row id of the source another source's video came from, by its
+  /// `sourceKey` (`filmix-…`, `soap4me…`, `lampac-{module}-…`, `online-vk-…`, `online-rutube-…`).
+  private func sourceID(of video: ExternalVideo) -> String? {
+    let key = video.sourceKey
+    if key.hasPrefix("filmix") { return "filmix" }
+    if key.hasPrefix("soap4me") { return "soap4me" }
+    if key.hasPrefix("online-vk") { return "vkvideo" }
+    if key.hasPrefix("online-rutube") { return "rutube" }
+    if key.hasPrefix("lampac-") {
+      let module = itemModel.lampacBalancers.map(\.id).filter { key.hasPrefix("lampac-\($0)-") }.max { $0.count < $1.count }
+      return module.map(Self.lampacServiceID)
+    }
+    return nil
+  }
+
+  /// kino.pub's own film or episode (official numbering), when this page has it to play.
+  private func kinoPubPlayable(_ numbers: (season: Int, episode: Int)?) -> (any PlayableItem)? {
+    guard !itemModel.isExternal else { return nil }
+    let item = itemModel.mediaItem
+    guard let numbers else {
+      return item.isSeries || (item.videos ?? []).isEmpty ? nil : item
+    }
+    return itemModel.kinoPubEpisode(season: numbers.season, episode: numbers.episode)
   }
 
   /// «2160p» / «1080p» / «480p» as the badges the hero draws: 4K, HD, SD (`badges/`).
@@ -2976,3 +3122,9 @@ private struct VersionsScrollAnchor: ViewModifier {
   }
 }
 #endif
+
+/// A season and an episode, TMDB / TVmaze numbering.
+private struct EpisodeNumbers: Equatable {
+  let season: Int
+  let episode: Int
+}

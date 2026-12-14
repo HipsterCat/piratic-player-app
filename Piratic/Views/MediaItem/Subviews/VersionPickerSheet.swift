@@ -156,6 +156,9 @@ struct VersionSource: Identifiable {
   /// The service's logo from «Где смотреть» (else the bundled mark by `id`, else a letter).
   var logo: URL? = nil
   let play: @MainActor () -> Void
+  /// The same video for the player itself, in place (its failure alert's other sources).
+  /// Nil for a service that opens elsewhere.
+  var resolve: (@MainActor () async -> PlaybackAlternatives.Outcome)? = nil
 }
 
 enum VersionSourceStatus: Equatable {
