@@ -72,7 +72,9 @@ enum FeatureFlags {
 
   /// iPhone/iPad: the player grows out of the pressed card's still and shrinks back into
   /// it on the way out, as Photos does with a video (`PlayerZoomSource`, Sasha
-  /// 2026-12-14). Off: AVKit's own rise from the bottom.
+  /// 2026-12-14). Off: AVKit's own rise from the bottom. Off by default: under the zoom's
+  /// swipe down the hero block and the tab bar stay hidden until the very end, while
+  /// AVKit's own swipe shows the whole page brightening — the cause is not found yet.
   static var playerZoom: Bool { FeatureFlag.playerZoom.isEnabled }
 
   /// tvOS shelves + grids share one `TVPosterView` / `TVCardView` atom (same
@@ -339,7 +341,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .macLiveControls: true
     case .playerSidebar: true
     case .phoneSectionMenu: true
-    case .playerZoom: true
+    case .playerZoom: false
     case .youTubeInAppPlayer: false
 #if DEBUG
     case .fakeSeasonsOnMovies: false
