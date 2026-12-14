@@ -50,7 +50,8 @@ final class DetailOverflowMenuUITests: XCTestCase {
                                     bellLeaves: Bool = false) {
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICDetailFixture", fixture,
-                            "-PIRATICSlowDetails", "6",
+                            // 15, not 6: on CI's iOS simulator «…» came up after 6 s had passed.
+                            "-PIRATICSlowDetails", "15",
                             "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + extra
     app.launch()
 
@@ -88,7 +89,7 @@ final class DetailOverflowMenuUITests: XCTestCase {
     XCTAssertTrue(item.waitForNonExistence(timeout: 5))
     more.tap()
     if let reopenedItem {
-      XCTAssertTrue(app.buttons[reopenedItem].firstMatch.waitForExistence(timeout: 5),
+      XCTAssertTrue(app.buttons[reopenedItem].firstMatch.waitForExistence(timeout: 15),
                     app.debugDescription)
     }
   }
