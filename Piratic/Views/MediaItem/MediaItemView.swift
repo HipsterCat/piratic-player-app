@@ -297,9 +297,115 @@ struct MediaItemView: View {
     _itemModel = StateObject(wrappedValue: model())
   }
 
+  // The page's modifiers in three parts: one chain this long ran past the Swift 6.3
+  // type checker's time limit (Xcode 26.6, CI and TestFlight).
   var body: some View {
     let _ = PerfCounters.bump("page.body")
     @Bindable var errorHandler = errorHandler
+    pageWithSheets
+      // Ambient muted trailer behind the hero, behind `FeatureFlags.heroAmbientTrailerEnabled`
+      // (the guard below is what keeps an off flag from building the player at all):
+      // - iPhone / iPad: on by default (Sasha, 2026-11-29); `AmbientVideoPolicy` holds it
+      //   for Low Power Mode, Auto-Play Video Previews off, Reduce Motion and Low Data /
+      //   cellular.
+      // - macOS: off by default — it hitched there.
+      // - tvOS: off for now (1C) — video without scrims looked broken; Trailer button
+      //   still opens the real player. Revisit when the hero pass lands.
+#if !os(tvOS)
+      // TVOE's HLS first (Sasha, 2026-12-02), kino.pub's own trailer when TVOE has none
+      // (`HeroTrailerSource`).
+      .task(id: itemModel.pageContentReady ? itemModel.mediaItemId : nil) {
+        guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.pageContentReady else { return }
+        let item = itemModel.mediaItem
+        let start = ContinuousClock.now
+#if os(iOS) || os(visionOS)
+        // Autoplay held (Low Power, previews off, Low Data): no TVOE lookup for a preview
+        // that may not play — wait for the hold to end, then resolve.
+        if !AmbientVideoPolicy.shared.allowsAutoplay {
+          for await allowed in AmbientVideoPolicy.shared.$allowsAutoplay.values where allowed { break }
+          guard !Task.isCancelled else { return }
+        }
+#endif
+        // A guest's TMDB-only page (stand-in id < 0) asks by its TMDB id.
+        let resolved: HeroTrailerStream?
+        if let external = ExternalTitle(itemID: item.id) {
+          resolved = await HeroTrailerSource.stream(tmdbKey: external.tmdbKey, metadata: appContext.metadataService)
+        } else {
+          resolved = await HeroTrailerSource.stream(kinopubID: item.id, kinopubTrailer: item.trailerURL,
+                                                    metadata: appContext.metadataService)
+        }
+        try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
+        guard let resolved, !Task.isCancelled else { return }
+        trailer.displayTitle = item.title
+        trailer.start(url: resolved.url, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
+      }
+#endif
+      // `trailer.setActive` lives on `MediaItemHeroView`'s own `onChange` — see
+      // `MediaItemHeroPhase` — so this page never reads `heroPhase.isHeroOnScreen`.
+      .onAppear {
+        trailer.setSuspended(false)
+      }
+      .onDisappear {
+        trailer.setSuspended(true)
+      }
+#if os(iOS) || os(visionOS)
+      // SwiftUI's onDisappear comes only once a swipe Back has finished: the trailer
+      // kept playing under the finger (Sasha, 2026-11-30). UIKit's appearance calls
+      // come as the swipe starts, and again if it is called off.
+      .background {
+        AppearanceTransitionProbe(onWillAppear: { trailer.setSuspended(false) },
+                                  onWillDisappear: { trailer.setSuspended(true) })
+      }
+#endif
+      // A pick made on another device (or before the cached file): the hero asks again
+      // with the title's new edit token (`CoverArtwork.syncWorkerEdits`).
+      .onReceive(NotificationCenter.default.publisher(for: CoverArtwork.didRefreshTitle)) { notice in
+        guard notice.object as? Int == itemModel.mediaItemId else { return }
+        itemModel.localCacheEpoch += 1
+      }
+      .handleError(state: $errorHandler.state)
+      .hudToast($itemModel.hudToast)
+      .overlay(alignment: .bottom) {
+        if let message = itemModel.lampacStatus {
+          StatusToastView(systemImage: "play.tv", message: message)
+            .padding().allowsHitTesting(false)
+        }
+      }
+      .bookmarkAddedBanner($itemModel.bookmarkBanner) { errorHandler.setError($0) }
+      .modifier(VoteChoicePresentation(isPresented: $itemModel.showsVoteChoice,
+                                       onVote: { itemModel.vote(up: $0) }))
+      .alert("MediaItem_VoteChoice".localized, isPresented: $itemModel.showsVoteConfirm) {
+        Button(itemModel.pendingVoteUp ? "Like".localized : "Dislike".localized) {
+          itemModel.confirmPendingVote()
+        }
+        Button("Cancel".localized, role: .cancel) {}
+      } message: {
+        Text("MediaItem_VoteLocked".localized)
+      }
+      .alert("MediaItem_VoteCastTitle".localized, isPresented: $itemModel.showsVoteLockedNotice) {
+        Button("OK".localized, role: .cancel) {}
+      } message: {
+        Text("MediaItem_VoteCastBody".localized)
+      }
+      .alert("Downloads_NoSpaceTitle".localized,
+             isPresented: Binding(get: { itemModel.downloadShortage != nil },
+                                  set: { if !$0 { itemModel.downloadShortage = nil } }),
+             presenting: itemModel.downloadShortage) { shortage in
+        if shortage.fitting > 0 {
+          Button(String(format: "Downloads_NoSpaceStartFitting".localized, shortage.fitting)) {
+            shortage.startFitting()
+          }
+          Button("Cancel".localized, role: .cancel) {}
+        } else {
+          Button("OK".localized, role: .cancel) {}
+        }
+      } message: { shortage in
+        Text(shortage.message)
+      }
+  }
+
+  /// `body`'s first part: the page, its background, safe area and bars.
+  private var pageScaffold: some View {
     details
 #if !os(tvOS)
       // Over the blurred picture the page is dark, as everything drawn over a title's
@@ -451,6 +557,11 @@ struct MediaItemView: View {
 #elseif os(macOS)
       .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase, showsSound: true))
 #endif
+  }
+
+  /// `body`'s second part: sheets, loading and the page's appear/disappear work.
+  private var pageWithSheets: some View {
+    pageScaffold
       .sheet(item: $imagePickerTarget) { target in
         TitleImagePickerSheet(target: target,
                               images: appContext.metadataService.images,
@@ -524,105 +635,6 @@ struct MediaItemView: View {
         await relatedRowsMenu.refreshFolders()
       }
       .mediaCardNewFolderAlert(relatedRowsMenu)
-      // Ambient muted trailer behind the hero, behind `FeatureFlags.heroAmbientTrailerEnabled`
-      // (the guard below is what keeps an off flag from building the player at all):
-      // - iPhone / iPad: on by default (Sasha, 2026-11-29); `AmbientVideoPolicy` holds it
-      //   for Low Power Mode, Auto-Play Video Previews off, Reduce Motion and Low Data /
-      //   cellular.
-      // - macOS: off by default — it hitched there.
-      // - tvOS: off for now (1C) — video without scrims looked broken; Trailer button
-      //   still opens the real player. Revisit when the hero pass lands.
-#if !os(tvOS)
-      // TVOE's HLS first (Sasha, 2026-12-02), kino.pub's own trailer when TVOE has none
-      // (`HeroTrailerSource`).
-      .task(id: itemModel.pageContentReady ? itemModel.mediaItemId : nil) {
-        guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.pageContentReady else { return }
-        let item = itemModel.mediaItem
-        let start = ContinuousClock.now
-#if os(iOS) || os(visionOS)
-        // Autoplay held (Low Power, previews off, Low Data): no TVOE lookup for a preview
-        // that may not play — wait for the hold to end, then resolve.
-        if !AmbientVideoPolicy.shared.allowsAutoplay {
-          for await allowed in AmbientVideoPolicy.shared.$allowsAutoplay.values where allowed { break }
-          guard !Task.isCancelled else { return }
-        }
-#endif
-        // A guest's TMDB-only page (stand-in id < 0) asks by its TMDB id.
-        let resolved: HeroTrailerStream?
-        if let external = ExternalTitle(itemID: item.id) {
-          resolved = await HeroTrailerSource.stream(tmdbKey: external.tmdbKey, metadata: appContext.metadataService)
-        } else {
-          resolved = await HeroTrailerSource.stream(kinopubID: item.id, kinopubTrailer: item.trailerURL,
-                                                    metadata: appContext.metadataService)
-        }
-        try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
-        guard let resolved, !Task.isCancelled else { return }
-        trailer.displayTitle = item.title
-        trailer.start(url: resolved.url, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
-      }
-#endif
-      // `trailer.setActive` lives on `MediaItemHeroView`'s own `onChange` — see
-      // `MediaItemHeroPhase` — so this page never reads `heroPhase.isHeroOnScreen`.
-      .onAppear {
-        trailer.setSuspended(false)
-      }
-      .onDisappear {
-        trailer.setSuspended(true)
-      }
-#if os(iOS) || os(visionOS)
-      // SwiftUI's onDisappear comes only once a swipe Back has finished: the trailer
-      // kept playing under the finger (Sasha, 2026-11-30). UIKit's appearance calls
-      // come as the swipe starts, and again if it is called off.
-      .background {
-        AppearanceTransitionProbe(onWillAppear: { trailer.setSuspended(false) },
-                                  onWillDisappear: { trailer.setSuspended(true) })
-      }
-#endif
-      // A pick made on another device (or before the cached file): the hero asks again
-      // with the title's new edit token (`CoverArtwork.syncWorkerEdits`).
-      .onReceive(NotificationCenter.default.publisher(for: CoverArtwork.didRefreshTitle)) { notice in
-        guard notice.object as? Int == itemModel.mediaItemId else { return }
-        itemModel.localCacheEpoch += 1
-      }
-      .handleError(state: $errorHandler.state)
-      .hudToast($itemModel.hudToast)
-      .overlay(alignment: .bottom) {
-        if let message = itemModel.lampacStatus {
-          StatusToastView(systemImage: "play.tv", message: message)
-            .padding().allowsHitTesting(false)
-        }
-      }
-      .bookmarkAddedBanner($itemModel.bookmarkBanner) { errorHandler.setError($0) }
-      .modifier(VoteChoicePresentation(isPresented: $itemModel.showsVoteChoice,
-                                       onVote: { itemModel.vote(up: $0) }))
-      .alert("MediaItem_VoteChoice".localized, isPresented: $itemModel.showsVoteConfirm) {
-        Button(itemModel.pendingVoteUp ? "Like".localized : "Dislike".localized) {
-          itemModel.confirmPendingVote()
-        }
-        Button("Cancel".localized, role: .cancel) {}
-      } message: {
-        Text("MediaItem_VoteLocked".localized)
-      }
-      .alert("MediaItem_VoteCastTitle".localized, isPresented: $itemModel.showsVoteLockedNotice) {
-        Button("OK".localized, role: .cancel) {}
-      } message: {
-        Text("MediaItem_VoteCastBody".localized)
-      }
-      .alert("Downloads_NoSpaceTitle".localized,
-             isPresented: Binding(get: { itemModel.downloadShortage != nil },
-                                  set: { if !$0 { itemModel.downloadShortage = nil } }),
-             presenting: itemModel.downloadShortage) { shortage in
-        if shortage.fitting > 0 {
-          Button(String(format: "Downloads_NoSpaceStartFitting".localized, shortage.fitting)) {
-            shortage.startFitting()
-          }
-          Button("Cancel".localized, role: .cancel) {}
-        } else {
-          Button("OK".localized, role: .cancel) {}
-        }
-      } message: { shortage in
-        Text(shortage.message)
-      }
   }
 
   /// The ids this page already has, for the Title IDs form: kino.pub's IMDb and
