@@ -9,6 +9,11 @@ import PiraticMetadata
 import KinoPubBackend
 import PiraticMedia
 import PiraticLogging
+#if os(macOS)
+import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 
 #if !os(tvOS)
 struct AdvancedSettingsPane: View {
@@ -28,6 +33,9 @@ struct AdvancedSettingsPane: View {
 
       Section {
         NavigationLink("Network log", value: SettingsDetailRoute.networkLog)
+#if !os(macOS)
+        ShareLogButton()
+#endif
         NavigationLink(value: SettingsDetailRoute.diagnosticReports) {
           LabeledContent("Hang & crash reports", value: reportCount, format: .number)
         }
@@ -41,7 +49,15 @@ struct AdvancedSettingsPane: View {
       } header: {
         Text("Diagnostics")
       } footer: {
-        Text("The log keeps every request with its headers, body and timing for 14 days on this device. Nothing leaves the device unless you switch on streaming; tokens are redacted before they are written either way. Streaming finds the Pulse app on the same network and connects to it — the first time, the system will ask for local network access.")
+#if os(macOS)
+        SettingsGroupFooter {
+          diagnosticsNote
+        } buttons: {
+          ShareLogButton()
+        }
+#else
+        diagnosticsNote
+#endif
       }
       .onChange(of: streamsToPulse) { _, isOn in
         NetworkDiagnostics.setRemoteLoggingEnabled(isOn)
@@ -91,7 +107,75 @@ struct AdvancedSettingsPane: View {
     .formStyle(.grouped)
     .onAppear { reportCount = DiagnosticReports.reportFiles().count }
   }
+
+  private var diagnosticsNote: some View {
+    Text("The log keeps every request with its headers, body and timing for 14 days on this device. Nothing leaves the device unless you switch on streaming; tokens are redacted before they are written either way. Streaming finds the Pulse app on the same network and connects to it — the first time, the system will ask for local network access.")
+  }
 }
+
+/// «Поделиться журналом» (Sasha, 2026-12-14; in Diagnostics beside «Журнал сети», not in
+/// About): the build, this launch's app messages and the last hours' requests as text,
+/// plus the Pulse store (`LogExport`). The share sheet on iPhone/iPad, Finder on the Mac.
+struct ShareLogButton: View {
+  @State private var sharedLog: SharedLogFiles?
+  @State private var isPreparing = false
+
+  var body: some View {
+    Button {
+      share()
+    } label: {
+      HStack {
+        Text("Share log")
+        if isPreparing {
+          Spacer()
+          ProgressView()
+        }
+      }
+    }
+    .disabled(isPreparing)
+#if os(iOS)
+    .sheet(item: $sharedLog) { log in
+      ActivityShareSheet(items: log.urls)
+        .presentationDetents([.medium, .large])
+    }
+#endif
+  }
+
+  private func share() {
+    isPreparing = true
+    Task { @MainActor in
+      defer { isPreparing = false }
+      let header = LogExport.Header(
+        appName: Bundle.main.appDisplayName, version: Bundle.main.appVersionLong,
+        build: Bundle.main.appBuild, builtAt: LogExport.builtAt,
+        system: ProcessInfo.processInfo.operatingSystemVersionString)
+      guard let urls = try? await LogExport.makeFiles(header: header), !urls.isEmpty else { return }
+#if os(macOS)
+      NSWorkspace.shared.activateFileViewerSelecting(urls)
+#else
+      sharedLog = SharedLogFiles(urls: urls)
+#endif
+    }
+  }
+}
+
+private struct SharedLogFiles: Identifiable {
+  let id = UUID()
+  let urls: [URL]
+}
+
+#if os(iOS)
+/// The system share sheet for files made on demand (`ShareLink` needs them up front).
+private struct ActivityShareSheet: UIViewControllerRepresentable {
+  let items: [Any]
+
+  func makeUIViewController(context: Context) -> UIActivityViewController {
+    UIActivityViewController(activityItems: items, applicationActivities: nil)
+  }
+
+  func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+#endif
 
 struct DiagnosticReportsPane: View {
   @State private var files: [URL]?
