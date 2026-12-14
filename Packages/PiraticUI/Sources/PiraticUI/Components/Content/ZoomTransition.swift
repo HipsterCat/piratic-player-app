@@ -32,6 +32,8 @@ public struct MediaZoomSourceModifier: ViewModifier {
 #if os(iOS) || os(visionOS)
     if let namespace {
       content.matchedTransitionSource(id: id, in: namespace)
+        .onAppear { ZoomSourceRegistry.appeared(id) }
+        .onDisappear { ZoomSourceRegistry.disappeared(id) }
     } else {
       content
     }
@@ -47,4 +49,24 @@ public extension View {
   func mediaZoomSource(id: String) -> some View {
     modifier(MediaZoomSourceModifier(id: id))
   }
+}
+
+/// Which zoom sources are on screen now (`mediaZoomSource`), so a page pushed with no card
+/// of its own in sight — from the player, Spotlight, a notification, a «Перейти в…» —
+/// slides in as a plain push instead. The system zoom with nothing to match grows a
+/// see-through page out of the middle of the screen and shrinks it back there (Sasha's
+/// recording, 2026-12-14).
+@MainActor
+public enum ZoomSourceRegistry {
+  private static var counts: [String: Int] = [:]
+
+  static func appeared(_ id: String) { counts[id, default: 0] += 1 }
+
+  static func disappeared(_ id: String) {
+    guard let count = counts[id] else { return }
+    counts[id] = count > 1 ? count - 1 : nil
+  }
+
+  /// A source with this id is in a view on screen (or in a lazy stack's near cache).
+  public static func isShown(_ id: String) -> Bool { counts[id] != nil }
 }
