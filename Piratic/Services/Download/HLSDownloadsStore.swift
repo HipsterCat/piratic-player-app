@@ -231,8 +231,14 @@ public final class HLSDownloadsStore: Sendable {
         if referenced.contains(relative) { continue }
         if referencedPaths.contains(bundle.standardizedFileURL.path) { continue }
         if referencedNames.contains(bundle.lastPathComponent) { continue }
-        let modified = (try? bundle.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        if let modified, modified > youngest { continue }
+        // Young by its creation or its last change, or of unknown age: kept for a later sweep.
+        let values = try? bundle.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
+        let dates = [values?.creationDate, values?.contentModificationDate].compactMap { $0 }
+        if dates.isEmpty || dates.contains(where: { $0 > youngest }) { continue }
+        // Saved since the sweep began (a download that finished meanwhile): kept.
+        if readData().contains(where: { ($0.relativePath as NSString).lastPathComponent == bundle.lastPathComponent }) {
+          continue
+        }
         let size = Self.directorySize(at: bundle)
         do {
           try fm.removeItem(at: bundle)
