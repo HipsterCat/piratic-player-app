@@ -529,10 +529,21 @@ struct MediaItemView: View {
         // TMDB made Follow the hero's lead closed it under the finger (Sasha, 2026-12-13;
         // `DetailOverflowMenuUITests`). The bell is hidden in place instead, and a
         // label or glyph changing inside an item leaves the menu open.
+        //
+        // `ToolbarContent.hidden(_:)` is in the iOS 27 SDK only (Xcode 27, Swift 6.4); the
+        // Xcode 26.6 builds (CI, TestFlight) add and drop the bell as before #449.
+#if compiler(>=6.4)
         ToolbarItem(placement: .primaryAction) {
           bellToolbarButton
         }
         .hidden(!showsToolbarBell)
+#else
+        if showsToolbarBell {
+          ToolbarItem(placement: .primaryAction) {
+            bellToolbarButton
+          }
+        }
+#endif
         if barCarriesDownload {
           ToolbarItem(placement: .primaryAction) {
             downloadToolbarButton
