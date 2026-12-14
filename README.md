@@ -1,89 +1,87 @@
-# Piratic
+# kino.pub Apple client
 
-The ultimate media player for **Apple TV, iPhone, iPad, Mac and Apple Vision Pro**. Piratic brings
-every video source into one library: Kinopub, soap4.me, Filmix, Lampac and live TV. Pick a film or
-a series once, and Piratic shows where it can be watched, plays it in the system player and
-remembers where you stopped, whichever source the episode came from.
+A native client for [kino.pub](https://kino.pub), built as a **real multiplatform Apple app**
+(tvOS, iOS, iPadOS, macOS) with a high bar for focus, materials, and system controls. SwiftUI on
+iPhone, iPad and Mac; UIKit + TVUIKit where tvOS media surfaces need the focus engine. One target,
+shared models and services, native composition per platform.
 
-Piratic aims for Apple-level **performance and feel**: a real multiplatform Apple app with a high
-bar for focus, materials and system controls. Stock Apple TV, TV and Music patterns, native focus
-lockups, the system player, Liquid Glass and scroll-edge chrome where they belong. Smooth scrolling
-and fast page opens come first on every device. Not a website port: no site chrome, no hand-rolled
-transport bars, no fake focus.
+Fork of [leoru/kinopub-apple-client](https://github.com/leoru/kinopub-apple-client). A sibling fork,
+[dungeon-master-xx/kinopub-apple-client](https://github.com/dungeon-master-xx/kinopub-apple-client),
+is tracked as read-only remote `community` for **technical steals only** — we do not rebase our UI
+onto theirs. See [docs/community-fork.md](docs/community-fork.md).
 
-<!-- screenshots: Mac Home, Mac title page, iPad, iPhone, Apple TV, Vision Pro -->
+## What this is
 
-## Features
+- **Look:** stock Apple TV / TV / Music patterns — rows, native focus lockups, system player, Liquid
+  Glass and scroll-edge chrome where they belong.
+- **Features:** parity with what people use on Apple TV today (microiptv-class catalog/library), then
+  wider: collections, metadata, playback memory, skips, and later language-learning subtitles.
+- **Not a website port.** No site-green chrome, no hand-rolled transport bars, no fake focus.
 
-- **One library, many sources.** Kinopub, soap4.me, Filmix and Lampac (Rezka, Kodik, Collaps)
-  connect in Settings like accounts. «Смотреть» offers every version that is available, with
-  audio tracks, subtitles, skip intro and resume working the same way for each.
-- **Works without an account.** Home, films, series, search and title pages come from Piratic's
-  own catalogue (TMDB, IMDb, Kinopoisk and more), so the app is useful before any source is
-  connected.
-- **Title pages with everything in one place.** Trailers in the banner and hero, logos and covers
-  in your language, seasons and episodes with air dates, cast and crew, collections, similar
-  titles, and «Где смотреть» across Russian and global streaming services.
-- **Ratings and reviews.** IMDb, Kinopoisk, Rotten Tomatoes, Metacritic, Trakt, MyShows,
-  Shikimori, MyAnimeList, Simkl, KION and others, split into critics and viewers, with user
-  reviews from several sites.
-- **Continue Watching, bookmarks and history** shared across your devices, new-episode
-  notifications, and Top Shelf on Apple TV.
-- **Downloads** on iPhone, iPad and Mac for watching offline.
-- **Live TV** with channel guides.
-- **Change Images.** Pick a different poster, cover or logo for any title from TMDB, fanart.tv,
-  TVDB, Kinopoisk and other sources.
+## Current stage
 
-## Platforms
+tvOS daily driver in place; iOS, iPadOS and macOS next ([CURRENT.md](CURRENT.md)).
+What is planned and open is tracked in Asana — [Kinopub Engineering project plan](https://app.asana.com/1/1220948626756087/project/1221004574783280), one task
+per feature ([ROADMAP.md](ROADMAP.md) maps them).
 
-| Platform | Minimum |
-| --- | --- |
-| tvOS | 26.5 |
-| iOS / iPadOS | 26.5 |
-| macOS | 26.5 |
-| visionOS | 26.4 |
+## Broadly working
 
-One multiplatform target. Each platform keeps its own conventions: focus and shelves on Apple TV,
-tab bar on iPhone, sidebar on iPad and Mac, menus, toolbars and keyboard shortcuts on Mac.
+- Device-code authorization, catalog browse, search, bookmarks, detail, seasons/episodes
+- Native `AVPlayerViewController` playback with resume; app-scoped `PlaybackSession`
+- Home banner shelf, row-based Home, system `TabView` + `.sidebarAdaptable`
+- List-row caching for Home/Library summaries; TMDB / Kinopoisk enrichment plumbing
+- Downloads on non-TV platforms only
 
-## Building
+Verification gaps and unfinished edges are Asana subtasks ([Kinopub Engineering project plan](https://app.asana.com/1/1220948626756087/project/1221004574783280)) — not a list here.
 
-Requires Xcode 26.6 or later.
+## Requirements
+
+- Xcode 26.x with tvOS / iOS / macOS **26** SDKs. Deployment target **26.5** on
+  every platform (Xcode 26.6 GM's SDKs are 26.5; tvOS 26.5 is also the oldest
+  tvOS 26 simulator runtime).
+- Swift 5 language mode in packages (`swift-tools-version: 6.2`)
+- Single multiplatform target `Piratic` (product name `KinoPub`)
+- tvOS follows the system light/dark setting; iOS and macOS are forced dark until their pass
+- **Internal TestFlight:** daily / version bump / Actions → TestFlight (iOS, tvOS,
+  macOS). Secrets and first upload: [docs/testflight.md](docs/testflight.md)
 
 ```
-git clone https://github.com/HipsterCat/piratic-player-app.git
-cd piratic-player-app
 open Piratic.xcodeproj
+# pick an Apple TV / iPhone / Mac destination
 ```
 
-Choose the `Piratic` scheme and an Apple TV, iPhone, iPad, Mac or Apple Vision Pro destination.
+## Documentation
 
-## Stack
+| Doc | Role |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | The whole agent context — defaults, banned patterns, traps |
+| [ROADMAP.md](ROADMAP.md) | Retired — maps each feature to its Asana task |
+| [CURRENT.md](CURRENT.md) | What is active now |
+| [docs/product/whats-new.md](docs/product/whats-new.md) | In-app What's New (entries/ + frozen legacy archive) |
+| [docs/testflight.md](docs/testflight.md) | Internal TestFlight secrets, triggers, first upload |
+| [docs/providers/](docs/providers/) | External source capability sheets |
+| [docs/community-fork.md](docs/community-fork.md) | Community remote strategy |
+| [docs/archive/](docs/archive/) | Frozen plans / research (evidence only) |
 
-- **UI:** SwiftUI on every platform, UIKit where SwiftUI falls short (player, shelves, the Apple TV
-  focus engine), TVUIKit for native Apple TV lockups, AppKit for Mac windows, menus and toolbars.
-- **Playback:** AVKit and AVFoundation (system player, Picture in Picture, HLS with injected
-  subtitles and chapters).
-- **System:** Swift Charts, TipKit, App Intents and Siri, Core Spotlight, Top Shelf (TVServices),
-  user notifications with a content extension, SwiftData, Observation, Swift Concurrency.
+API reference: [kinoapi.com](https://kinoapi.com) (verify load-bearing shapes against live JSON).
 
-Local packages: `PiraticUI`, `PiraticKit`, `PiraticMedia`, `PiraticMetadata`, `PiraticLogging`
-and `KinoPubBackend`. Third-party: [Nuke](https://github.com/kean/Nuke),
-[Pulse](https://github.com/kean/Pulse), [LazyPager](https://github.com/gh123man/SwiftUI-LazyPager),
-[KeychainAccess](https://github.com/kishikawakatsumi/KeychainAccess) and
-[Reachability](https://github.com/ashleymills/Reachability.swift).
+## App structure
 
-## Feedback
+- `Piratic` — app target
+- `PiraticUI` / `KinoPubBackend` / `PiraticKit` / `PiraticLogging` / `PiraticMetadata` — local packages
 
-- [Report a bug](https://github.com/HipsterCat/piratic-player-app/issues/new?template=bug_report.md)
-- [Suggest a feature](https://github.com/HipsterCat/piratic-player-app/issues/new?template=feature_request.md)
+Third-party today: KeychainAccess, Reachability. No analytics or crash-reporting SDK —
+crashes come from TestFlight / Xcode Organizer; product analytics is a late-stage item.
 
-Contributors and coding agents: start with [AGENTS.md](AGENTS.md).
+## Contributing
+
+Read [AGENTS.md](AGENTS.md) before changing code. Prefer small slices; put detail work in feature
+docs; change this README only when positioning, the current macro stage, or a broad capability changes.
+
+- [Feature request](https://github.com/HipsterCat/piratic-player-app/issues/new?template=feature_request.md)
+- [Bug report](https://github.com/HipsterCat/piratic-player-app/issues/new?template=bug_report.md)
 
 ## Credits
 
-Started as a fork of [leoru/kinopub-apple-client](https://github.com/leoru/kinopub-apple-client)
-by Kirill Kunst and contributors.
-
-Piratic does not host any video. It plays streams from services you connect with your own
-accounts.
+Built on [leoru/kinopub-apple-client](https://github.com/leoru/kinopub-apple-client) by Kirill Kunst
+and contributors.
