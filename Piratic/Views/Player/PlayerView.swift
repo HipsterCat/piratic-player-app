@@ -1665,6 +1665,9 @@ struct PlayerLink<Label: View>: View {
   /// Which control spins for a press: this link's own, or its card's (`PlayerSplitCard`,
   /// whose keyboard Return plays without going through the link).
   private let launchSource: UUID?
+  /// The player grows out of this label (`PlayerZoomSource`): a picture's yes, a hero's
+  /// Play no — the system player rises over the page as AVKit's.
+  private let zoomsFromLabel: Bool
   @State private var ownSource = UUID()
   private var source: UUID { launchSource ?? ownSource }
 
@@ -1679,7 +1682,9 @@ struct PlayerLink<Label: View>: View {
        keyboardID: AnyHashable? = nil,
        launchIndicator: PlaybackLaunchIndicator = .glyph,
        launchSource: UUID? = nil,
+       zoomsFromLabel: Bool = true,
        @ViewBuilder label: () -> Label) {
+    self.zoomsFromLabel = zoomsFromLabel
     self.route = route
     self.item = item
     self.mode = mode
@@ -1733,7 +1738,8 @@ struct PlayerLink<Label: View>: View {
 #endif
 
   private var marked: some View {
-    PlaybackLaunchMark(itemID: item.id, source: source, style: launchIndicator) { label }
+    PlaybackLaunchMark(itemID: item.id, source: source, style: launchIndicator,
+                       zoomSource: zoomsFromLabel) { label }
   }
 }
 
@@ -1764,9 +1770,12 @@ struct PlaybackLaunchMark<Content: View>: View {
   private let itemID: Int
   private let source: UUID
   private let style: PlaybackLaunchIndicator
+  private let zoomSource: Bool
   private let content: Content
 
-  init(itemID: Int, source: UUID, style: PlaybackLaunchIndicator, @ViewBuilder content: () -> Content) {
+  init(itemID: Int, source: UUID, style: PlaybackLaunchIndicator, zoomSource: Bool = true,
+       @ViewBuilder content: () -> Content) {
+    self.zoomSource = zoomSource
     self.itemID = itemID
     self.source = source
     self.style = style
@@ -1780,7 +1789,7 @@ struct PlaybackLaunchMark<Content: View>: View {
       case .glyph:
         content.environment(\.playLaunching, loading)
 #if os(iOS) || os(visionOS)
-          .playerZoomSource(armed: launcher.zoomKey == AnyHashable(source))
+          .playerZoomSource(armed: zoomSource && launcher.zoomKey == AnyHashable(source))
 #endif
       case .button:
         content
