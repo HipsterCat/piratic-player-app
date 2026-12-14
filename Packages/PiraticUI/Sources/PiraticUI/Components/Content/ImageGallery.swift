@@ -488,7 +488,14 @@ extension ImageGalleryViewer {
     let image = images.indices.contains(index) ? images[index] : images.first
     return ZStack {
       if let image {
-        CachedRemoteImage(url: image.previewURL ?? image.url, contentMode: .fill)
+        // Drawn from memory in the first frame when it can be: the async path came a
+        // frame or three late, so the thumbnail's slot showed empty (iPad, 2026-12-14).
+        if let decoded = Artwork.cachedImage(for: image.url)
+            ?? image.previewURL.flatMap({ Artwork.cachedImage(for: $0) }) {
+          Image(uiImage: decoded).resizable().aspectRatio(contentMode: .fill)
+        } else {
+          CachedRemoteImage(url: image.previewURL ?? image.url, contentMode: .fill)
+        }
         CachedRemoteImage(url: image.url, contentMode: .fill)
       }
     }
@@ -543,15 +550,16 @@ extension ImageGalleryViewer {
     if let from = source(index, in: frame) {
       flyRect = from.rect
       flyCorner = from.cornerRadius
-      if let key = sourceKey(index) { GalleryZoomRegistry.shared.hidden = key }
     } else {
       // No thumbnail to come out of: grow in where it rests.
       flyRect = target.insetBy(dx: target.width * 0.06, dy: target.height * 0.06)
       flyOpacity = 0
     }
     backdrop = 0
-    // The first frame shows the picture on the thumbnail; the flight starts after it.
+    // The first frame shows the picture on the thumbnail; the thumbnail goes and the
+    // flight starts after it, so the slot is never empty with nothing over it.
     DispatchQueue.main.async {
+      if let key = sourceKey(index) { GalleryZoomRegistry.shared.hidden = key }
       withAnimation(Self.flightAnimation) {
         flyRect = target
         flyCorner = 0
@@ -583,7 +591,7 @@ extension ImageGalleryViewer {
       flyCorner = 0
       flyOpacity = 1
       flight = .closing
-      withAnimation(Self.barsAnimation) { barsUp = false }
+      withAnimation(.easeOut(duration: 0.12)) { barsUp = false }
       // The copy takes the pager's place in this frame, then flies.
       DispatchQueue.main.async { flyHome() }
     case .dragging:
