@@ -129,6 +129,9 @@ struct PiraticApp: App {
       MainActor.assumeIsolated { NetworkDiagnostics.setRemoteLoggingEnabled(true) }
     }
     HLSAudioLabeler.removeLegacyTemporaryFiles()
+#if DEBUG && os(iOS)
+    MainActor.assumeIsolated { SpotlightProbe.runIfAsked() }
+#endif
 #if os(macOS)
     MainActor.assumeIsolated { SidebarCollapseLock.install() }
     WindowAutosaveHygiene.removeTypeNamedKeys()

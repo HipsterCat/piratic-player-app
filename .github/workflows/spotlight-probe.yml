@@ -1,0 +1,98 @@
+name: Spotlight probe
+
+# Temporary (thread «Сделать богаче превью в Spotlight»): builds the iOS app, indexes
+# stand-in results and screenshots Spotlight's results and long-press previews.
+# Screenshots go to the hidden ref refs/spotlight-shots/<run>-<attempt>.
+
+on:
+  push:
+    branches: [claude/project-thread-q16bk1]
+    paths: ['.github/workflows/spotlight-probe.yml', 'Piratic/Services/SystemIntegration/**', 'PiraticUITests/**']
+
+concurrency:
+  group: spotlight-probe
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      SPM_DIR: ${{ github.workspace }}/../spm-clones
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26
+        run: .github/scripts/select-xcode-26.sh
+      - name: Ensure Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain || echo "bundled with this Xcode"
+      - name: Package clones cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../spm-clones
+          key: spm-${{ runner.os }}-${{ hashFiles('Piratic.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+      - name: Pick and boot an iPhone simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          for runtime in sorted(devices, reverse=True):
+              if 'SimRuntime.iOS' in runtime:
+                  phones = [d for d in devices[runtime] if 'iPhone' in d['name'] and 'Pro' in d['name']] or [d for d in devices[runtime] if 'iPhone' in d['name']]
+                  if phones:
+                      print(phones[0]['udid']); break
+          ")
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl list devices | grep "$udid"
+          # Booted now: Spotlight needs minutes on a fresh device before app content shows.
+          xcrun simctl boot "$udid" || true
+      - name: Build for testing
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -o pipefail
+          xcodebuild -project Piratic.xcodeproj -scheme Piratic -destination "id=$UDID" \
+            -clonedSourcePackagesDirPath "$SPM_DIR" -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            build-for-testing 2>&1 | tee /tmp/build.log | grep -E "error:|warning: .*TitleEntity|BUILD" || true
+          grep -q "TEST BUILD SUCCEEDED" /tmp/build.log
+      - name: Probe
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          TEST_RUNNER_PIRATIC_SPOTLIGHT_PROBE: "1"
+        run: |
+          set -o pipefail
+          xcodebuild -project Piratic.xcodeproj -scheme Piratic -destination "id=$UDID" \
+            -clonedSourcePackagesDirPath "$SPM_DIR" -skipMacroValidation \
+            -only-testing:PiraticUITests/SpotlightProbeUITests \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            test-without-building 2>&1 | tee /tmp/test.log | grep -E "probe:|Test Case|error" || true
+      - name: App log
+        if: always()
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          xcrun simctl spawn "$UDID" log show --last 1h --style compact --predicate 'eventMessage CONTAINS[c] "Spotlight"' | tail -60 || true
+      - name: Screenshots
+        if: always()
+        env:
+          REF: refs/spotlight-shots/${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          shopt -s nullglob
+          shots=(/tmp/piratic-spotlight-shots/*.png)
+          echo "${#shots[@]} screenshot(s)"
+          [ ${#shots[@]} -gt 0 ] || exit 0
+          dir="$RUNNER_TEMP/shots"; mkdir -p "$dir"
+          for shot in "${shots[@]}"; do
+            sips -s format jpeg -s formatOptions 75 -Z 1400 "$shot" --out "$dir/$(basename "$shot" .png).jpg" >/dev/null
+          done
+          export GIT_INDEX_FILE="$RUNNER_TEMP/shots.index"
+          git -C "$dir" --git-dir="$GITHUB_WORKSPACE/.git" --work-tree="$dir" add -A .
+          tree=$(git --git-dir="$GITHUB_WORKSPACE/.git" write-tree)
+          commit=$(git --git-dir="$GITHUB_WORKSPACE/.git" -c user.name="CI" -c user.email="ci@users.noreply.github.com" \
+            commit-tree "$tree" -m "Spotlight probe screenshots, run ${{ github.run_id }}")
+          git push origin "$commit:$REF"
+          echo "::notice::git fetch origin $REF"

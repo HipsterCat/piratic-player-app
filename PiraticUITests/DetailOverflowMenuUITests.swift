@@ -95,3 +95,89 @@ final class DetailOverflowMenuUITests: XCTestCase {
   }
 }
 #endif
+
+#if os(iOS)
+/// Probe (runs only with `TEST_RUNNER_PIRATIC_SPOTLIGHT_PROBE=1`): what the system's Spotlight
+/// draws for the app's results and their long-press preview. The app indexes «Pirotest…»
+/// stand-ins (`-PIRATICSpotlightProbe`); the test searches from the Home Screen and saves
+/// screenshots to /tmp/piratic-spotlight-shots.
+final class SpotlightProbeUITests: XCTestCase {
+  private let dir = URL(fileURLWithPath: "/tmp/piratic-spotlight-shots", isDirectory: true)
+
+  @MainActor func testSpotlightPreview() throws {
+    try XCTSkipUnless(ProcessInfo.processInfo.environment["PIRATIC_SPOTLIGHT_PROBE"] == "1")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let app = XCUIApplication()
+    app.launchArguments += ["-PIRATICSpotlightProbe", "YES",
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    sleep(10)
+    XCUIDevice.shared.press(.home)
+    sleep(2)
+
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let names = ["Pirotest Entity", "Pirotest Bigposter", "Pirotest Plain", "Pirotest Rich", "Pirotest Wide"]
+    // A fresh simulator takes minutes before Spotlight shows an app's content.
+    var found = false
+    for attempt in 0..<40 {
+      openSearch(springboard)
+      let field = springboard.searchFields.firstMatch
+      guard field.waitForExistence(timeout: 10) else {
+        shot("no-field-\(attempt)")
+        XCUIDevice.shared.press(.home)
+        continue
+      }
+      field.typeText("Pirotest")
+      sleep(4)
+      if springboard.staticTexts["Pirotest Entity"].exists || springboard.staticTexts["Pirotest Plain"].exists {
+        found = true
+        break
+      }
+      if attempt % 5 == 0 { shot("waiting-\(attempt)") }
+      XCUIDevice.shared.press(.home)
+      sleep(15)
+    }
+    shot("results")
+    XCTAssertTrue(found, "no Pirotest results in Spotlight")
+    guard found else { return }
+
+    for name in names {
+      let label = springboard.staticTexts[name].firstMatch
+      guard label.exists else { print("probe: \(name) not in results"); continue }
+      if !label.isHittable { springboard.swipeUp() }
+      label.press(forDuration: 1.2)
+      sleep(3)
+      shot("preview-\(name.replacingOccurrences(of: " ", with: "-"))")
+      // Scroll the preview, in case it holds more below the fold.
+      let start = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+      start.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+      sleep(1)
+      shot("preview-\(name.replacingOccurrences(of: " ", with: "-"))-scrolled")
+      // Dismiss the preview: tap above it.
+      springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+      sleep(2)
+      if !springboard.searchFields.firstMatch.exists {
+        openSearch(springboard)
+        springboard.searchFields.firstMatch.typeText("Pirotest")
+        sleep(3)
+      }
+    }
+    shot("end")
+  }
+
+  @MainActor private func openSearch(_ springboard: XCUIApplication) {
+    let from = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+    from.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
+    sleep(2)
+  }
+
+  @MainActor private func shot(_ name: String) {
+    let data = XCUIScreen.main.screenshot().pngRepresentation
+    try? data.write(to: dir.appending(path: "\(name).png"))
+    let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+}
+#endif

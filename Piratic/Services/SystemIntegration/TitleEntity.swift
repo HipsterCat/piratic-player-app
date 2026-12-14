@@ -37,6 +37,13 @@ struct TitleEntity: AppEntity, Sendable {
   let synopsis: String?
   let isSeries: Bool
   let year: Int?
+  /// The card's genres as its caption words them («Мультсериал», not «Анимация»).
+  let genres: [String]
+  /// A film's runtime from the card; nil for a series and for a listed card without one.
+  let runtimeSeconds: Int?
+  /// The scores the card already holds; nothing is fetched for Spotlight.
+  let imdb: Double?
+  let kinopoisk: Double?
   /// The cover the catalogue paints (`MediaCard.coverURL`), copied to `posterFile`.
   let coverURL: URL?
   /// Where the poster was copied for the system; nil until it has been fetched once.
@@ -67,6 +74,10 @@ struct TitleEntity: AppEntity, Sendable {
     synopsis = nil
     isSeries = card.isSeries
     year = card.year
+    genres = []
+    runtimeSeconds = nil
+    imdb = nil
+    kinopoisk = nil
     coverURL = URL(string: card.coverURL)
     posterFile = TitlePosterFiles.existingFile(for: card.itemID)
   }
@@ -76,27 +87,69 @@ struct TitleEntity: AppEntity, Sendable {
     name = card.title
     alternateNames = card.searchNames.filter { $0 != card.title }
     metaLine = card.listMetaLine
-    synopsis = card.overview
+    synopsis = card.overview?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
     isSeries = card.isSeries
     year = card.year
+    genres = card.genres.map { card.genreWord($0) }
+    runtimeSeconds = card.isSeries ? nil : card.durationSeconds
+    imdb = card.imdbRating
+    kinopoisk = card.kinopoiskRating
     coverURL = URL(string: card.coverURL)
     self.posterFile = posterFile ?? TitlePosterFiles.existingFile(for: card.itemID)
   }
+
+  /// «IMDb 7,8 · КП 7,5» — the scores the card holds, in the viewer's number format.
+  var scoresLine: String? {
+    let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1))
+    let parts = [imdb.map { "IMDb \($0.formatted(format))" },
+                 kinopoisk.map { "\(String(localized: "Filter_KP_Short")) \($0.formatted(format))" }]
+      .compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  /// Everything the index is written with, as one stable value: a title whose card
+  /// brought nothing new is not written again (`TitleSpotlightIndex`). FNV-1a, so it is
+  /// the same on every launch, and short, so the persisted map stays small.
+  var indexSignature: String {
+    let fields: [String] = [
+      name, alternateNames.joined(separator: "\u{1F}"), metaLine ?? "", synopsis ?? "",
+      genres.joined(separator: "\u{1F}"), runtimeSeconds.map(String.init) ?? "",
+      imdb.map { String($0) } ?? "", kinopoisk.map { String($0) } ?? "",
+      posterFile == nil ? "0" : "1",
+    ]
+    var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+    for byte in fields.joined(separator: "\u{1E}").utf8 {
+      hash ^= UInt64(byte)
+      hash &*= 0x0000_0100_0000_01b3
+    }
+    return String(hash, radix: 36)
+  }
+}
+
+private extension String {
+  var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 #if canImport(CoreSpotlight) && !os(tvOS)
 extension TitleEntity: IndexedEntity {
   /// What Spotlight matches and draws. Title, subtitle and picture come from
   /// `displayRepresentation` (Spotlight prefers it); the set adds what it cannot carry:
-  /// the other names to match on, the synopsis, the year and the kind.
+  /// the other names to match on, the synopsis for the result's preview, genres,
+  /// runtime, scores and the year. Only what the card already holds.
   var attributeSet: CSSearchableItemAttributeSet {
     let set = CSSearchableItemAttributeSet(contentType: .movie)
     set.title = name
     set.displayName = name
     set.alternateNames = alternateNames
-    set.contentDescription = metaLine
+    set.contentDescription = synopsis ?? metaLine
     set.keywords = alternateNames + [name]
-    if let synopsis { set.comment = synopsis }
+    if !genres.isEmpty { set.genre = genres.joined(separator: ", ") }
+    if let runtimeSeconds { set.duration = NSNumber(value: runtimeSeconds) }
+    if let score = imdb ?? kinopoisk {
+      // Core Spotlight's rating is 0…5 stars; the line says the scores themselves.
+      set.rating = NSNumber(value: (score / 2 * 10).rounded() / 10)
+      set.ratingDescription = scoresLine
+    }
     set.thumbnailData = posterData
     if let year, let date = Calendar(identifier: .gregorian).date(from: DateComponents(year: year)) {
       set.contentCreationDate = date
@@ -208,3 +261,25 @@ enum TitleEntityCatalog {
     return context.localProgressStore.snapshot(for: itemID).map { MediaCard($0) }
   }
 }
+
+#if DEBUG
+extension TitleEntity {
+  /// Stand-in titles for `SpotlightProbe` (DEBUG).
+  init(probeID: Int, name: String, metaLine: String, synopsis: String?, genres: [String],
+       runtimeSeconds: Int?, imdb: Double?, kinopoisk: Double?, posterFile: URL?) {
+    id = String(probeID)
+    self.name = name
+    alternateNames = []
+    self.metaLine = metaLine
+    self.synopsis = synopsis
+    isSeries = runtimeSeconds == nil
+    year = 2026
+    self.genres = genres
+    self.runtimeSeconds = runtimeSeconds
+    self.imdb = imdb
+    self.kinopoisk = kinopoisk
+    coverURL = nil
+    self.posterFile = posterFile
+  }
+}
+#endif

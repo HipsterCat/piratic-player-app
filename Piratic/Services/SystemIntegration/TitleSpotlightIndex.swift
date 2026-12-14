@@ -18,6 +18,9 @@ import PiraticUI
 import AppIntents
 import CoreSpotlight
 #endif
+#if DEBUG && os(iOS)
+import UIKit
+#endif
 
 /// Posters copied to disk for the system. Spotlight shows a result's picture from its
 /// index (`thumbnailData`), not the network; one small JPEG per indexed title, kept so a
@@ -157,9 +160,8 @@ final class TitleSpotlightIndex {
     }
 
     let previous = lastIndexed
-    let signature = Dictionary(withPosters.map {
-      ($0.id, "\($0.name)|\($0.metaLine ?? "")|\($0.posterFile != nil)")
-    }, uniquingKeysWith: { first, _ in first })
+    let signature = Dictionary(withPosters.map { ($0.id, $0.indexSignature) },
+                               uniquingKeysWith: { first, _ in first })
     guard signature != previous else { return }
     let gone = Array(Set(previous.keys).subtracting(signature.keys))
     let changed = withPosters.filter { previous[$0.id] != signature[$0.id] }
@@ -181,3 +183,97 @@ final class TitleSpotlightIndex {
   }
 #endif
 }
+
+#if DEBUG && os(iOS) && canImport(CoreSpotlight)
+
+/// `-PIRATICSpotlightProbe YES` (DEBUG, iOS): writes stand-in results whose names start
+/// with «Pirotest», so a UI test can search Spotlight and long-press each one to see what
+/// the system's preview draws from which attribute. Entities go through the app's own
+/// path; plain `CSSearchableItem`s show what a bare attribute set gets.
+@MainActor
+enum SpotlightProbe {
+  static var isActive: Bool { UserDefaults.standard.bool(forKey: "PIRATICSpotlightProbe") }
+
+  static let synopsis = """
+    Капитан Джек Воробей ищет сокровища в далёких морях, а его команда пытается вернуть \
+    корабль, угнанный проклятыми пиратами. Сюжет переплетает погони, шторма и старые \
+    обиды. Второе предложение, чтобы было видно, сколько строк вмещает превью.
+    """
+
+  static func runIfAsked() {
+    guard isActive else { return }
+    Task { await run() }
+  }
+
+  private static func run() async {
+    let poster = image(width: 240, height: 360, text: "POSTER", hue: 0.02)
+    let bigPoster = image(width: 1000, height: 1500, text: "BIG", hue: 0.6)
+    let wide = image(width: 1280, height: 720, text: "WIDE", hue: 0.33)
+    let entityPoster = write(poster, id: 990_001)
+    let entityBig = write(bigPoster, id: 990_002)
+
+    let entities = [
+      TitleEntity(probeID: 990_001, name: "Pirotest Entity", metaLine: "Фильм · 2026 · Боевик",
+                  synopsis: synopsis, genres: ["Боевик", "Приключения"], runtimeSeconds: 8_580,
+                  imdb: 7.8, kinopoisk: 8.1, posterFile: entityPoster),
+      TitleEntity(probeID: 990_002, name: "Pirotest Bigposter", metaLine: "Сериал · 2026 · Драма",
+                  synopsis: synopsis, genres: ["Драма"], runtimeSeconds: nil,
+                  imdb: 6.4, kinopoisk: nil, posterFile: entityBig),
+    ]
+
+    func plain(_ id: String, _ name: String, thumbnail: Data, rich: Bool) -> CSSearchableItem {
+      let set = CSSearchableItemAttributeSet(contentType: .movie)
+      set.title = name
+      set.displayName = name
+      set.contentDescription = synopsis
+      set.thumbnailData = thumbnail
+      if rich {
+        set.genre = "Боевик, Приключения"
+        set.duration = NSNumber(value: 8_580)
+        set.rating = 3.9
+        set.ratingDescription = "IMDb 7,8 · КП 8,1"
+        set.director = "Гор Вербински"
+        set.performers = ["Джонни Депп", "Орландо Блум"]
+        set.contentCreationDate = Calendar.current.date(from: DateComponents(year: 2026))
+        set.contentURL = URL(string: "https://piratic.app/title/1")
+        set.namedLocation = "США"
+      }
+      return CSSearchableItem(uniqueIdentifier: id, domainIdentifier: "probe", attributeSet: set)
+    }
+    let items = [
+      plain("probe-plain", "Pirotest Plain", thumbnail: poster, rich: false),
+      plain("probe-rich", "Pirotest Rich", thumbnail: poster, rich: true),
+      plain("probe-wide", "Pirotest Wide", thumbnail: wide, rich: true),
+    ]
+    do {
+      try await CSSearchableIndex(name: "titles").indexAppEntities(entities)
+      try await CSSearchableIndex(name: "probe").indexSearchableItems(items)
+      UserDefaults.standard.set(true, forKey: "PIRATICSpotlightProbe.done")
+      Logger.app.info("Spotlight probe: indexed \(entities.count) entities, \(items.count) items")
+    } catch {
+      Logger.app.error("Spotlight probe failed: \(error)")
+    }
+  }
+
+  private static func write(_ data: Data, id: Int) -> URL? {
+    try? FileManager.default.createDirectory(at: TitlePosterFiles.directory, withIntermediateDirectories: true)
+    let url = TitlePosterFiles.file(for: id)
+    return (try? data.write(to: url)) != nil ? url : nil
+  }
+
+  private static func image(width: CGFloat, height: CGFloat, text: String, hue: CGFloat) -> Data {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
+    return renderer.jpegData(withCompressionQuality: 0.9) { context in
+      UIColor(hue: hue, saturation: 0.7, brightness: 0.8, alpha: 1).setFill()
+      context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+      UIColor(hue: hue + 0.3, saturation: 0.8, brightness: 0.5, alpha: 1).setFill()
+      context.fill(CGRect(x: 0, y: height * 0.75, width: width, height: height * 0.25))
+      let font = UIFont.boldSystemFont(ofSize: width / 6)
+      (text as NSString).draw(at: CGPoint(x: width * 0.08, y: height * 0.3),
+                              withAttributes: [.font: font, .foregroundColor: UIColor.white])
+    }
+  }
+}
+#endif
