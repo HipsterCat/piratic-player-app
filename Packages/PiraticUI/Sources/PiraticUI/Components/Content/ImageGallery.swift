@@ -89,9 +89,9 @@ public struct ImageGalleryViewer: View {
   let sources: Namespace.ID?
 
   @State private var chromeHidden = false
-  /// The bars and the strip, apart from the tap that hides them: down while the picture
-  /// flies or is dragged, up once it has landed.
 #if os(iOS)
+  /// The bars and the strip fade in once the picture has landed and out as it leaves
+  /// (Photos), apart from the tap that hides them.
   @State private var barsUp = false
   @State private var flight: GalleryFlight = .opening
   /// The flying picture, in the cover's own coordinates.
@@ -105,8 +105,6 @@ public struct ImageGalleryViewer: View {
   /// Where the swipe down started and the picture's rect then.
   @State private var dragStart: CGPoint = .zero
   @State private var dragFrom: CGRect = .zero
-#else
-  @State private var barsUp = true
 #endif
   /// Zoomed into the picture: a drag down pans it instead of closing the gallery.
   @State private var zoomed = false
@@ -131,7 +129,7 @@ public struct ImageGalleryViewer: View {
   }
 
   /// The bars and strip show.
-  private var chromeVisible: Bool { barsUp && !chromeHidden }
+  private var chromeVisible: Bool { !chromeHidden }
 
 #if os(macOS)
   /// Most of the screen: the pictures are bigger than any Mac window shows them.
@@ -147,9 +145,8 @@ public struct ImageGalleryViewer: View {
       ZStack {
         Color.black.opacity(backdrop)
         gallery
-          // The pager shows only while the picture rests; the flying copy stands in for
-          // it the rest of the time, at the same place, so the swap never shows.
-          .opacity(flight == .shown ? 1 : 0)
+          // Fades, so the bar does not slide in from above the screen.
+          .opacity(barsUp ? 1 : 0)
         flyer
           .opacity(flight == .shown ? 0 : flyOpacity)
       }
@@ -381,9 +378,9 @@ public struct ImageGalleryViewer: View {
       guard position != index else { return }
       index = position
     } label: {
-      CachedRemoteImage(url: image.previewURL ?? image.url,
-                        size: CGSize(width: thumbnailHeight, height: thumbnailHeight),
-                        contentMode: .fill)
+      // The row's own decode, already in memory: a strip-sized one left the previews
+      // blank while the bar faded in.
+      CachedRemoteImage(url: image.previewURL ?? image.url, contentMode: .fill)
         .frame(width: square ? thumbnailHeight : narrowWidth, height: thumbnailHeight)
         .background(Color(white: 0.15))
         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
@@ -468,6 +465,9 @@ extension ImageGalleryViewer {
   var gallery: some View {
     NavigationStack {
       pager
+        // Only while the picture rests; the flying copy stands in for it the rest of the
+        // time, at the same place, so the swap never shows.
+        .opacity(flight == .shown ? 1 : 0)
         .containerBackground(.clear, for: .navigation)
         .navigationTitle(title ?? "")
         .navigationSubtitle(subtitleLine)
@@ -521,8 +521,10 @@ extension ImageGalleryViewer {
     var size: CGSize?
     if images.indices.contains(position) {
       let image = images[position]
-      size = (Artwork.anyCachedImage(for: image.url)
-              ?? image.previewURL.flatMap(Artwork.anyCachedImage(for:)))?.size
+      // Full-size decodes only: any other size of the URL is centre-cropped to some
+      // tile's shape (the strip's squares, a card), not the picture's own.
+      size = (Artwork.cachedImage(for: image.url)
+              ?? image.previewURL.flatMap { Artwork.cachedImage(for: $0) })?.size
     }
     let aspect = size.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
       ?? source(position, in: cover)?.rect.size
@@ -562,10 +564,12 @@ extension ImageGalleryViewer {
     }
   }
 
-  /// The pager takes over from the flying copy and the bars come in.
+  /// The bars fade in over the landed copy, then the pager takes its place.
   private func land() {
-    flight = .shown
-    withAnimation(Self.barsAnimation) { barsUp = true }
+    withAnimation(Self.barsAnimation) { barsUp = true } completion: {
+      guard flight == .opening || flight == .dragging else { return }
+      flight = .shown
+    }
   }
 
   // MARK: Closing
