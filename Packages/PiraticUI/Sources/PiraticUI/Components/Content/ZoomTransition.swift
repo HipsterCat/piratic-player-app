@@ -41,7 +41,15 @@ public struct MediaZoomSourceModifier: ViewModifier {
         .environment(\.zoomSourcePressed, { ZoomSourceRegistry.pressed(scoped, base: id) })
         .matchedTransitionSource(id: scoped, in: namespace)
         .onAppear { ZoomSourceRegistry.appeared(scoped, base: id) }
-        .onDisappear { ZoomSourceRegistry.disappeared(scoped, base: id) }
+        .onDisappear {
+          ZoomSourceRegistry.disappeared(scoped, base: id)
+          ZoomSourceRegistry.onVisibleChange?(id, scoped, false)
+        }
+        // On screen, not in a lazy stack's near cache: the title page prefetch
+        // (`TitlePagePrefetch`). The system tells only as a card crosses the threshold.
+        .onScrollVisibilityChange(threshold: 0.6) { visible in
+          ZoomSourceRegistry.onVisibleChange?(id, scoped, visible)
+        }
     } else {
       content
     }
@@ -98,6 +106,12 @@ public enum ZoomSourceRegistry {
   private static var lastPressed: (base: String, scoped: String)?
 
   static func scopedID(_ id: String, _ scope: UUID) -> String { "\(id)#\(scope.uuidString)" }
+
+  /// Told as a card comes into a scroll view's view and leaves it, by title and by the
+  /// card's own id (a title on Home and in a grid over it is two cards, one hidden). For
+  /// the title page prefetch: `TitlePagePrefetch`. No per-frame work: the system reports
+  /// a card only as it crosses the threshold.
+  public static var onVisibleChange: (@MainActor (_ id: String, _ card: String, _ isVisible: Bool) -> Void)?
 
   static func appeared(_ scoped: String, base: String) {
     var list = shown[base, default: []]
