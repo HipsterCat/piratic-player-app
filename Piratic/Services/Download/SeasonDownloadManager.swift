@@ -53,9 +53,14 @@ final class SeasonDownloadManager: ObservableObject {
   /// Distinct quality labels available across a season's episodes, best (highest height) first.
   /// A `nolinks=1` payload still lists the ladder, so this reads without resolving links.
   static func availableQualities(in season: Season) -> [String] {
+    availableQualities(in: season.episodes)
+  }
+
+  /// The same across several seasons' episodes.
+  static func availableQualities(in episodes: [Episode]) -> [String] {
     var seen = Set<String>()
     var result: [(label: String, resolution: Int)] = []
-    for episode in season.episodes {
+    for episode in episodes {
       for file in episode.files {
         let label = file.honestQualityLabel
         guard !label.isEmpty, seen.insert(label).inserted else { continue }
@@ -106,8 +111,11 @@ final class SeasonDownloadManager: ObservableObject {
                        quality: String?,
                        using service: VideoContentService,
                        title: MediaItem? = nil,
-                       origin: DownloadOrigin = .manual) async -> Outcome {
+                       origin: DownloadOrigin = .manual,
+                       confirmCellular: (@MainActor (Int64) async -> Bool)? = nil) async -> Outcome {
     guard let center else { return .queued(0) }
+    // Settings › Downloads › Quality for the network the device is on, unless asked.
+    let cap = quality == nil ? await DownloadQuality.current().maxHeight : nil
     var ready: [(season: Season, episode: Episode, file: FileInfo, meta: DownloadMeta)] = []
     // Every episode's links at once, not one request after another (the resolver joins
     // a request already in flight for the same episode).
@@ -137,11 +145,11 @@ final class SeasonDownloadManager: ObservableObject {
     for (index, entry) in listed.enumerated() {
       let season = entry.season
       let episode = filled[index]
-      guard let file = pickFile(from: episode.files, quality: quality), file.hasPlayableURL else {
+      guard let file = pickFile(from: episode.files, quality: quality, cap: cap), file.hasPlayableURL else {
         Logger.app.error("[SEASON DL] no links for S\(season.number)E\(episode.number) of \(mediaId)")
         continue
       }
-      let label = file.honestQualityLabel(cappedTo: StreamQuality.current.maxHeight)
+      let label = file.honestQualityLabel
       let meta = downloadMeta(mediaId: mediaId, seriesTitle: seriesTitle, season: season,
                               episode: episode, quality: label,
                               posterUrl: title?.posters.small,
@@ -154,7 +162,7 @@ final class SeasonDownloadManager: ObservableObject {
     let prepared = zip(ready, sizes).map {
       Prepared(season: $0.season, episode: $0.episode, file: $0.file, meta: $0.meta, bytes: $1)
     }
-    let free = center.freeBytesForNewDownloads
+    let free = await DownloadStorageLimit.makeRoom(for: sizes.reduce(0, +), center: center)
     let fitting = DownloadSpace.fittingCount(of: sizes, in: free)
     Logger.app.info("[SEASON DL] \(prepared.count) episodes need \(sizes.reduce(0, +)) bytes, \(free) free: \(fitting) fit")
     guard fitting == prepared.count else {
@@ -166,6 +174,16 @@ final class SeasonDownloadManager: ObservableObject {
           Task { @MainActor in await self?.start(first, title: title, origin: origin, wholeSeasons: []) }
         })
       return .notEnoughSpace(shortage)
+    }
+    if origin == .manual {
+      switch await CellularDownloadPolicy.decision(bytes: sizes.reduce(0, +)) {
+      case .start: break
+      case .ask:
+        if let confirmCellular {
+          guard await confirmCellular(sizes.reduce(0, +)) else { return .queued(0) }
+          CellularDownloadPolicy.confirm(prepared.map { HLSDownloadKey.make(for: $0.meta) })
+        }
+      }
     }
     // A whole season: asked by hand, and every episode of it is now downloaded or on its
     // way — not a few of its episodes (unwatched ones, a notification's new ones).
@@ -285,14 +303,15 @@ final class SeasonDownloadManager: ObservableObject {
     SeasonText(number).formatted(.long)
   }
 
-  /// Picks the file matching `quality` (honest label or API string); otherwise the tallest file.
-  private func pickFile(from files: [FileInfo], quality: String?) -> FileInfo? {
+  /// Picks the file matching `quality` (honest label or API string); otherwise the
+  /// sharpest within `cap` (Settings › Downloads › Quality).
+  private func pickFile(from files: [FileInfo], quality: String?, cap: Int?) -> FileInfo? {
     if let quality {
       if let exact = files.first(where: { $0.honestQualityLabel == quality || $0.quality == quality }) {
         return exact
       }
     }
-    return files.max(by: { $0.downloadRank < $1.downloadRank })
+    return DownloadQuality.pick(from: files, maxHeight: cap)
   }
 
   /// The same shape the title page's own Download gives an episode (`DownloadMeta.make`):

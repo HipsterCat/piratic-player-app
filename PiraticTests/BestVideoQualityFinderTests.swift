@@ -105,3 +105,34 @@ final class BestVideoQualityFinderTests: XCTestCase {
              url: URLInfo(http: http, hls: hls, hls4: hls4, hls2: hls2))
   }
 }
+
+/// Settings › Downloads › Quality: which file a download takes.
+final class DownloadQualityPickTests: XCTestCase {
+
+  private func rung(_ quality: String, w: Int, h: Int) -> FileInfo {
+    FileInfo(codec: "h264", w: w, h: h, quality: quality, qualityID: 0,
+             url: URLInfo(http: "", hls: "", hls4: "https://cdn.example/\(quality).m3u8", hls2: ""))
+  }
+
+  /// kino.pub's anamorphic ladder: 1920×800 is the 1080p file.
+  private var ladder: [FileInfo] {
+    [rung("480p", w: 854, h: 356), rung("720p", w: 1280, h: 534),
+     rung("1080p", w: 1920, h: 800), rung("2160p", w: 3840, h: 1600)]
+  }
+
+  func testNoCapTakesTheSharpest() {
+    XCTAssertEqual(DownloadQuality.pick(from: ladder, maxHeight: nil)?.quality, "2160p")
+  }
+
+  func testFastDownloadsTake720() {
+    XCTAssertEqual(DownloadQuality.pick(from: ladder, maxHeight: DownloadQuality.fast.maxHeight)?.quality, "720p")
+  }
+
+  func testAnamorphic1080FitsTheFullHDCap() {
+    XCTAssertEqual(DownloadQuality.pick(from: ladder, maxHeight: 1080)?.quality, "1080p")
+  }
+
+  func testCapBelowEveryFileTakesTheSmallest() {
+    XCTAssertEqual(DownloadQuality.pick(from: Array(ladder.dropFirst()), maxHeight: 480)?.quality, "720p")
+  }
+}

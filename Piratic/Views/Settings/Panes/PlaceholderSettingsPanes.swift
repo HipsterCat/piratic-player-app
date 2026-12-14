@@ -14,27 +14,319 @@ import KinoPubBackend
 
 #if !os(tvOS)
 
-/// Downloads settings that do something: the switches here were a demo that saved nothing
-/// (Wi‑Fi only, quality, delete after watching). Quality follows Playback › Quality —
-/// the HLS download asks for that rung (`HLSAssetDownloadManager`).
+/// **Settings › Downloads** — the Apple TV app's Download Options and Podcasts' download
+/// settings, and more (Sasha 2026-12-14: «функционала у нас больше чем у эппла»): the
+/// quality for Wi‑Fi and cellular or a question each time, the languages a download
+/// takes, cellular, automatic downloads, when watched ones go, a limit on the space, and
+/// what is downloaded now.
 struct DownloadsSettingsPane: View {
   @ObservedObject private var center = AppContext.shared.downloadsCenter
+  @AppStorage(DownloadQuality.wifiKey) private var wifiQuality = DownloadQuality.best.rawValue
+  @AppStorage(DownloadQuality.cellularKey) private var cellularQuality = DownloadQuality.fast.rawValue
+  @AppStorage(DownloadAsk.qualityKey) private var asksQuality = false
+  @AppStorage(CellularDownloadPolicy.key) private var cellularPolicy = CellularDownloadPolicy.always.rawValue
+  @AppStorage(AutoContinueDownloads.enabledKey) private var autoContinue = false
+  @AppStorage(NewEpisodesKeep.key) private var keepNew = NewEpisodesKeep.all.rawValue
   @AppStorage(AutoDownloads.wifiOnlyKey) private var autoWifiOnly = true
+  @AppStorage(DownloadWhenSaving.key) private var downloadsWhenSaving = false
+  @AppStorage(WatchedRemoval.key) private var removal = WatchedRemoval.current.rawValue
+  @AppStorage(DownloadStorageLimit.key) private var limitGB = 0
+  @State private var confirmsDeleteAll = false
+  @State private var freeBytes: Int64 = 0
 
   var body: some View {
     Form {
+      qualitySection
+#if os(iOS) || os(visionOS)
+      cellularSection
+#endif
       Section {
         Toggle("Simultaneous Downloads", isOn: $center.simultaneous)
       } footer: {
         Text("Off: one download at a time, the rest wait their turn.")
       }
+      automaticSection
+      storageSection
+#if !os(macOS)
       Section {
-        Toggle("New Episodes over Wi‑Fi Only", isOn: $autoWifiOnly)
+        Button("DownloadsSettings_DeleteAll", role: .destructive) { confirmsDeleteAll = true }
+          .disabled(center.downloaded.isEmpty && center.activities.isEmpty)
+      }
+#endif
+    }
+    .formStyle(.grouped)
+    .task { freeBytes = DownloadSpace.availableBytes() }
+    .confirmationDialog("DownloadsSettings_DeleteAllTitle", isPresented: $confirmsDeleteAll,
+                        titleVisibility: .visible) {
+      Button("DownloadsSettings_DeleteConfirm", role: .destructive) {
+        center.deleteAll()
+        freeBytes = DownloadSpace.availableBytes()
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text(deleteAllMessage)
+    }
+  }
+
+  // MARK: Quality
+
+  private var qualitySection: some View {
+    Section {
+#if os(iOS) || os(visionOS)
+      qualityPicker("Wi‑Fi", selection: $wifiQuality)
+      qualityPicker("DownloadsSettings_CellularQuality", selection: $cellularQuality)
+#else
+      qualityPicker("DownloadsSettings_Quality", selection: $wifiQuality)
+#endif
+      Toggle("DownloadsSettings_AskQuality", isOn: $asksQuality)
+      NavigationLink(value: SettingsDetailRoute.downloadLanguages) {
+        LabeledContent("DownloadsSettings_Languages", value: languagesSummary)
+      }
+    } header: {
+      Text("DownloadsSettings_QualityHeader")
+    } footer: {
+      Text("DownloadsSettings_QualityFooter")
+    }
+  }
+
+  private func qualityPicker(_ title: LocalizedStringKey, selection: Binding<String>) -> some View {
+    Picker(title, selection: selection) {
+      ForEach(DownloadQuality.allCases) { quality in
+#if os(macOS)
+        Text(quality.title).tag(quality.rawValue)
+#else
+        VStack(alignment: .leading, spacing: 2) {
+          Text(quality.title)
+          Text(quality.detail).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .tag(quality.rawValue)
+#endif
+      }
+    }
+#if os(macOS)
+    .pickerStyle(.menu)
+#else
+    .pickerStyle(.navigationLink)
+#endif
+  }
+
+  /// «Русский, English» — the dubs a download takes; «+ все субтитры» is the default.
+  private var languagesSummary: String {
+    let names = DownloadLanguages.audio.prefix(3).map { LanguageNames.name(for: $0) }
+    return names.isEmpty ? "—" : names.joined(separator: ", ")
+  }
+
+  // MARK: Cellular
+
+#if os(iOS) || os(visionOS)
+  private var cellularSection: some View {
+    Section {
+      Picker("DownloadsSettings_CellularDownloads", selection: $cellularPolicy) {
+        ForEach(CellularDownloadPolicy.allCases) { policy in
+          Text(policy.title).tag(policy.rawValue)
+        }
+      }
+      .pickerStyle(.navigationLink)
+    } footer: {
+      Text("DownloadsSettings_CellularFooter")
+    }
+  }
+#endif
+
+  // MARK: Automatic
+
+  private var automaticSection: some View {
+    Section {
+      Toggle("DownloadsSettings_AutoContinue", isOn: $autoContinue)
+        .onChange(of: autoContinue) { _, on in
+          AutomaticDownloadsTip.isOff = !on
+          if on { AutoContinueDownloads.run(force: true) }
+        }
+      Picker("DownloadsSettings_KeepNew", selection: $keepNew) {
+        ForEach(NewEpisodesKeep.allCases) { rule in
+          Text(rule.title).tag(rule.rawValue)
+        }
+      }
+#if os(macOS)
+      .pickerStyle(.menu)
+#else
+      .pickerStyle(.navigationLink)
+#endif
+      .onChange(of: keepNew) { _, _ in DownloadsCleanup.trimNewEpisodes() }
+      Toggle("DownloadsSettings_WhenSaving", isOn: $downloadsWhenSaving)
+      Toggle("DownloadsSettings_AutoWifiOnly", isOn: $autoWifiOnly)
+    } header: {
+      Text("Downloads_AutoTipTitle")
+    } footer: {
+      Text("DownloadsSettings_AutoFooter")
+    }
+  }
+
+  // MARK: Storage
+
+  private var storageSection: some View {
+    Section {
+      Picker("DownloadsSettings_RemoveWatched", selection: $removal) {
+        ForEach(WatchedRemoval.allCases) { option in
+          Text(option.title).tag(option.rawValue)
+        }
+      }
+      .pickerStyle(.menu)
+      .onChange(of: removal) { _, raw in
+        // The old switch follows, for anything still reading it.
+        UserDefaults.standard.set(raw != WatchedRemoval.never.rawValue, forKey: DownloadsCleanup.enabledKey)
+        RemoveWatchedDownloadsTip.isOff = raw == WatchedRemoval.never.rawValue
+        DownloadsCleanup.sweep()
+      }
+      Picker("DownloadsSettings_Limit", selection: $limitGB) {
+        ForEach(DownloadStorageLimit.choices, id: \.self) { gigabytes in
+          if gigabytes == 0 {
+            Text("DownloadsSettings_NoLimit").tag(0)
+          } else {
+            Text(ByteCountFormatter.string(fromByteCount: Int64(gigabytes) * 1_000_000_000, countStyle: .file))
+              .tag(gigabytes)
+          }
+        }
+      }
+      .pickerStyle(.menu)
+      LabeledContent("DownloadsSettings_Used", value: usedSummary)
+      LabeledContent("DownloadsSettings_Free", value: StorageByteFormat.string(max(0, freeBytes)))
+    } header: {
+      Text("DownloadsSettings_StorageHeader")
+    } footer: {
+#if os(macOS)
+      SettingsGroupFooter {
+        Text("DownloadsSettings_StorageFooter")
+      } buttons: {
+        Button("DownloadsSettings_DeleteAll", role: .destructive) { confirmsDeleteAll = true }
+          .disabled(center.downloaded.isEmpty && center.activities.isEmpty)
+      }
+#else
+      Text("DownloadsSettings_StorageFooter")
+#endif
+    }
+  }
+
+  /// «12 · 8,4 ГБ».
+  private var usedSummary: String {
+    "\(center.downloaded.count) · \(StorageByteFormat.string(center.downloadedBytes))"
+  }
+
+  private var deleteAllMessage: String {
+    String(format: "DownloadsSettings_DeleteAllMessage".localized,
+           center.downloaded.count, StorageByteFormat.string(center.downloadedBytes))
+  }
+}
+
+/// **Settings › Downloads › Languages** — the Apple TV app's: the dubs a download takes
+/// (each one adds to its size; playback's languages until changed), and subtitles —
+/// every language, or the chosen ones beside the dubs' own.
+struct DownloadLanguagesView: View {
+  @AppStorage(DownloadLanguages.allSubtitlesKey) private var allSubtitles = true
+  @State private var audio: [String] = []
+  @State private var subtitles: [String] = []
+  @State private var audioIsCustom = false
+  @State private var subtitlesAreCustom = false
+
+  var body: some View {
+    Form {
+      Section {
+        rows(audio, kind: .downloadAudio)
+#if !os(macOS)
+        addMenu(.downloadAudio)
+        if audioIsCustom { resetButton(.downloadAudio) }
+#endif
+      } header: {
+        Text("DownloadLanguages_Audio")
       } footer: {
-        Text("AutoDownloads_SettingsFooter")
+#if os(macOS)
+        SettingsGroupFooter {
+          Text(LocalizedStringKey(audioIsCustom ? "DownloadLanguages_AudioFooterCustom" : "DownloadLanguages_AudioFooter"))
+        } buttons: {
+          if audioIsCustom { resetButton(.downloadAudio) }
+          addMenu(.downloadAudio)
+        }
+#else
+        Text(LocalizedStringKey(audioIsCustom ? "DownloadLanguages_AudioFooterCustom" : "DownloadLanguages_AudioFooter"))
+#endif
+      }
+      Section {
+        Toggle("DownloadLanguages_AllSubtitles", isOn: $allSubtitles)
+      } header: {
+        Text("DownloadLanguages_Subtitles")
+      } footer: {
+        Text(LocalizedStringKey(allSubtitles ? "DownloadLanguages_AllSubtitlesFooter" : "DownloadLanguages_SomeSubtitlesFooter"))
+      }
+      if !allSubtitles {
+        Section {
+          rows(subtitles, kind: .downloadSubtitles)
+#if !os(macOS)
+          addMenu(.downloadSubtitles)
+#endif
+        } footer: {
+#if os(macOS)
+          SettingsGroupFooter {
+            EmptyView()
+          } buttons: {
+            if subtitlesAreCustom { resetButton(.downloadSubtitles) }
+            addMenu(.downloadSubtitles)
+          }
+#else
+          if subtitlesAreCustom { resetButton(.downloadSubtitles) }
+#endif
+        }
       }
     }
     .formStyle(.grouped)
+#if os(iOS) || os(visionOS)
+    .toolbar { EditButton() }
+#endif
+    .onAppear(perform: reload)
+  }
+
+  private func rows(_ codes: [String], kind: PlaybackLanguageList.Kind) -> some View {
+    ForEach(codes, id: \.self) { code in
+      Text(LanguageNames.name(for: code))
+        .contextMenu {
+          Button("Move Up") { PlaybackLanguageList.move(code, in: kind, by: -1); reload() }
+            .disabled(code == codes.first)
+          Button("Move Down") { PlaybackLanguageList.move(code, in: kind, by: 1); reload() }
+            .disabled(code == codes.last)
+          Button("Remove", role: .destructive) { PlaybackLanguageList.remove(code, from: kind); reload() }
+            .disabled(codes.count == 1)
+        }
+    }
+    .onMove { from, to in
+      var list = codes
+      list.move(fromOffsets: from, toOffset: to)
+      PlaybackLanguageList.set(kind, list)
+      reload()
+    }
+    .onDelete { offsets in
+      let kept = codes.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+      guard !kept.isEmpty else { return }
+      PlaybackLanguageList.set(kind, kept)
+      reload()
+    }
+  }
+
+  private func addMenu(_ kind: PlaybackLanguageList.Kind) -> some View {
+    Menu("Add Language…") {
+      ForEach(PlaybackLanguageList.addable(to: kind), id: \.self) { code in
+        Button(LanguageNames.name(for: code)) { PlaybackLanguageList.add(code, to: kind); reload() }
+      }
+    }
+  }
+
+  private func resetButton(_ kind: PlaybackLanguageList.Kind) -> some View {
+    Button("DownloadLanguages_Reset") { PlaybackLanguageList.reset(kind); reload() }
+  }
+
+  private func reload() {
+    audio = PlaybackLanguageList.languages(.downloadAudio)
+    subtitles = PlaybackLanguageList.languages(.downloadSubtitles)
+    audioIsCustom = PlaybackLanguageList.isCustom(.downloadAudio)
+    subtitlesAreCustom = PlaybackLanguageList.isCustom(.downloadSubtitles)
   }
 }
 

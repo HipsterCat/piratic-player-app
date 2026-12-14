@@ -138,6 +138,12 @@ struct DownloadedTitle: Identifiable {
     let size = try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize
     return Int64(size ?? 0)
   }
+
+  /// `diskSize` of each, in order, read off the main thread (a `.movpkg` is hundreds of
+  /// segment files).
+  static func diskSizes(of urls: [URL]) async -> [Int64] {
+    await Task.detached(priority: .utility) { urls.map(diskSize(at:)) }.value
+  }
 }
 
 /// How many downloads there are, finished and in flight — the sidebar's «Загружено»
@@ -372,9 +378,28 @@ final class DownloadsCenter: ObservableObject {
   }
 
   /// What new downloads may take: free space, less what running ones will still write
-  /// and the headroom the system keeps.
+  /// and the headroom the system keeps — and, under Settings › Downloads › Limit, no more
+  /// than what the limit leaves.
   var freeBytesForNewDownloads: Int64 {
-    DownloadSpace.availableBytes() - DownloadSpace.headroom - committedBytes
+    let disk = DownloadSpace.availableBytes() - DownloadSpace.headroom - committedBytes
+    guard let limit = DownloadStorageLimit.bytes else { return disk }
+    return min(disk, limit - downloadedBytes - committedBytes)
+  }
+
+  /// Bytes the finished downloads take on disk; counted again off the main thread
+  /// whenever the list is read.
+  @Published private(set) var downloadedBytes: Int64 = 0
+  private var sizing: Task<Void, Never>?
+
+  private func measureDownloaded() {
+    sizing?.cancel()
+    let urls = downloaded.map(\.localURL)
+    sizing = Task { @MainActor [weak self] in
+      let sizes = await DownloadedTitle.diskSizes(of: urls)
+      guard !Task.isCancelled, let self else { return }
+      let total = sizes.reduce(0, +)
+      if total != self.downloadedBytes { self.downloadedBytes = total }
+    }
   }
 
   /// True when `meta` is downloaded or already on its way, so it needs no new space.
@@ -436,6 +461,7 @@ final class DownloadsCenter: ObservableObject {
       DownloadFailureNotices.clear(meta)
       AutomaticDownloadExclusions.shared.set(libraryKey, excluded: false)
       AutoContinueDownloads.forget(meta)
+      NewEpisodesKeep.downloadedKeys.remove(libraryKey)
       if watched { startedWatched.insert(libraryKey) }
     } else {
       // Link and skip lookups may have taken seconds. Check again before handing off.
@@ -444,7 +470,9 @@ final class DownloadsCenter: ObservableObject {
       else { return Task {} }
       startedWatched.remove(libraryKey)
       if origin == .continueWatching { AutoContinueDownloads.downloadedKeys.insert(libraryKey) }
+      if origin == .newEpisodes { NewEpisodesKeep.downloadedKeys.insert(libraryKey) }
     }
+    let cellular = CellularDownloadPolicy.allowsCellular(meta, origin: origin)
     starting.insert(key)
     if estimatedBytes > 0 {
       reservations[HLSDownloadKey.make(for: meta)] = Reservation(bytes: estimatedBytes, since: Date())
@@ -460,7 +488,8 @@ final class DownloadsCenter: ObservableObject {
       if let hls = URL(string: file.url.hls4), !file.url.hls4.isEmpty {
         // By hand the mp4 takes over if HLS refuses: no failure to report then.
         let result = await hlsManager.startDownload(meta: ready, hlsURL: hls, startPaused: waits,
-                                                    reportsFailure: origin != .manual)
+                                                    reportsFailure: origin != .manual,
+                                                    allowsCellular: cellular)
         switch result {
         case .started:
           if waits { enqueue(HLSDownloadKey.make(for: ready)) }
@@ -669,6 +698,7 @@ final class DownloadsCenter: ObservableObject {
                                     date: info.downloadDate, source: .file(info)))
     }
     downloaded = titles.sorted { $0.date > $1.date }
+    measureDownloaded()
   }
 
   func delete(_ title: DownloadedTitle) {
@@ -681,6 +711,7 @@ final class DownloadsCenter: ObservableObject {
     // Gone, so no longer Automatic Downloads': the same episode downloaded again by
     // hand is the viewer's, not swept once watched.
     AutoContinueDownloads.forget(title.meta)
+    NewEpisodesKeep.downloadedKeys.remove(DownloadsLibrary.key(title.meta))
     switch title.source {
     case .stream(let asset): hlsStore.remove(asset)
     case .file(let info): filesDatabase.remove(fileInfo: info)
