@@ -118,6 +118,33 @@ public final class CatalogTitlesClient: Sendable {
     return answered ? out : nil
   }
 
+  /// kino.pub cards → the titles the worker holds for them, with their `ratings` (IMDb's
+  /// own daily numbers, Kinopoisk's): one request for a page of a shelf, 100 cards each.
+  /// Cards it holds nothing for are absent. Nil when the worker could not be asked at all.
+  public func byKinopub(_ ids: [Int]) async -> [Int: CatalogTitle]? {
+    let unique = Array(Set(ids.filter { $0 > 0 })).sorted()
+    guard !unique.isEmpty else { return [:] }
+    guard configuration.proxyBaseURL != nil else { return nil }
+    let slices = stride(from: 0, to: unique.count, by: Self.batch).map {
+      Array(unique[$0..<min($0 + Self.batch, unique.count)])
+    }
+    var out: [Int: CatalogTitle] = [:]
+    var answered = false
+    await withTaskGroup(of: [CatalogTitle]?.self) { group in
+      for slice in slices {
+        group.addTask { [self] in await fetch(slice.map(String.init), parameter: "kinopub") }
+      }
+      for await titles in group {
+        guard let titles else { continue }
+        answered = true
+        for title in titles where title.query.hasPrefix("kinopub:") {
+          if let id = Int(title.query.dropFirst("kinopub:".count)) { out[id] = title }
+        }
+      }
+    }
+    return answered ? out : nil
+  }
+
   /// The title one kino.pub card belongs to — with every kino.pub card of it in
   /// `kinopubIDs` (a film's 3D copy is a second card). Nil when the worker holds nothing
   /// for it or could not be asked.

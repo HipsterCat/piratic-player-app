@@ -241,8 +241,10 @@ struct TitlePlaybackFacts: Equatable {
   private static func audioLanguageCodes(mediaItem: MediaItem, metadata: TitleMetadata,
                                          viewer: [String]) -> [String] {
     let languages = metadata.titleLanguages
-    let unnamedWasOriginal = AudioTracks.unnamedIsOriginal(mediaItem.detailAudioTracks)
-    let tracks = mediaItem.detailAudioTracks(languages: languages).filter { !$0.isAudioDescription }
+    // Before details, the card's listing (`playbackLineAudioTracks`): the line is there
+    // from the first frame instead of popping in with `/v1/items`.
+    let unnamedWasOriginal = AudioTracks.unnamedIsOriginal(mediaItem.playbackLineAudioTracks)
+    let tracks = mediaItem.playbackLineAudioTracks(languages: languages).filter { !$0.isAudioDescription }
     let unnamedIsOriginal = AudioTracks.unnamedIsOriginal(tracks)
     // The viewer's languages, then the original sound's — «Рус, Eng» — and for a title
     // with neither (a concert's one track), whatever language its first track is in.
@@ -276,7 +278,7 @@ struct TitlePlaybackFacts: Equatable {
   /// kino.pub's short word for the best voicing in the viewer's first language that is
   /// voiced at all: «DUB», «MVO», «VO». Nil for the original sound.
   private static func preferredVoicingTag(mediaItem: MediaItem, viewer: [String]) -> String? {
-    let tracks = mediaItem.detailAudioTracks.filter { !$0.isAudioDescription }
+    let tracks = mediaItem.playbackLineAudioTracks.filter { !$0.isAudioDescription }
     for key in viewer {
       let inLanguage = tracks.filter { SubtitleTracks.languageKey($0.lang) == key }
       guard let best = inLanguage.min(by: { rank($0) < rank($1) }),

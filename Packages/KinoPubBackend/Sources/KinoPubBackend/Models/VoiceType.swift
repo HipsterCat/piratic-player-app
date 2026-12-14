@@ -69,4 +69,19 @@ public enum VoiceType: Int, CaseIterable, Codable, Hashable, Sendable, Identifia
     case .neural, .undetermined: AudioTracks.kindRankUnknown
     }
   }
+
+  /// One voicing as a listing's `voice` names it, in kino.pub's Russian titles
+  /// («Профессиональный многоголосый», «Авторский одноголосый», «Оригинал»).
+  public init?(listingTitle: String) {
+    let title = listingTitle.trimmingCharacters(in: .whitespaces).lowercased()
+    if title.isEmpty { return nil }
+    if title.contains("оригинал") { self = .original }
+    else if title.contains("дубляж") || title.contains("дублир") { self = .dub }
+    else if title.contains("авторск") { self = .author }
+    else if title.contains("многоголос") { self = .multiVoice }
+    else if title.contains("двухголос") { self = .twoVoice }
+    else if title.contains("одноголос") { self = .singleVoice }
+    else if title.contains("нейросет") { self = .neural }
+    else { self = .undetermined }
+  }
 }
