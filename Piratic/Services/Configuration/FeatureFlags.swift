@@ -492,7 +492,9 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
 
   /// What the switch says now — for a launch-time flag, what the *next* launch will use.
   var storedValue: Bool {
-    UserDefaults.standard.object(forKey: defaultsKey) as? Bool ?? defaultValue
+    // `bool(forKey:)`, not `as? Bool`: a launch argument (`-featureFlag.<name> NO`) lands
+    // in the defaults as the string "NO", which `as? Bool` read as no override at all.
+    isOverridden ? UserDefaults.standard.bool(forKey: defaultsKey) : defaultValue
   }
 
   var isOverridden: Bool {
