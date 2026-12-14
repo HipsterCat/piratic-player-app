@@ -95,7 +95,6 @@ public actor MetadataService {
       let iviMeta = await iviPart
       let okkoMeta = await okkoPart
       let kionMeta = await kionPart
-    let winkMeta = await winkPart
       let winkMeta = await winkPart
       let simklMeta = await simklPart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
@@ -130,7 +129,9 @@ public actor MetadataService {
     let iviMeta = await iviPart
     let okkoMeta = await okkoPart
     let kionMeta = await kionPart
-    let winkMeta = await winkPart
+    // The card can supply the Kinopoisk id the item lacked: Wink finds far more by it.
+    let winkMeta = asking.kinopoisk != identity.kinopoisk
+      ? await fetchWink(identity: asking) : await winkPart
     let simklMeta = await simklPart
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,

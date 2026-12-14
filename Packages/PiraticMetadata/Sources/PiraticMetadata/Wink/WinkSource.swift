@@ -48,7 +48,7 @@ public final class WinkSource: MetadataSource, Sendable {
     var components = URLComponents(url: base.appending(path: "v1/wink"), resolvingAgainstBaseURL: false)
     components?.queryItems = items
     guard let url = components?.url else { return meta }
-    let key = kp.map { "wink/\($0)" } ?? "wink/\(identity.title)/\(identity.year)"
+    let key = kp.map { "wink/\($0)" } ?? "wink/\(identity.isSeries ? "series" : "film")/\(identity.title)/\(identity.year)"
     let start = ContinuousClock().now
     let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [client] in
       do {
