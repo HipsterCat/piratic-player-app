@@ -614,6 +614,8 @@ private struct DownloadEntryRow: View {
   /// `DownloadActivityControl`'s ring size, so finished and running rows line up.
   @ScaledMetric(relativeTo: .body) private var glyphSide: CGFloat = 26
   @State private var size: Int64?
+  /// This row's press, for the player's zoom out of its still.
+  @State private var zoomKey = UUID()
 
   private var meta: DownloadMeta { entry.meta }
 
@@ -710,6 +712,9 @@ private struct DownloadEntryRow: View {
 
   private func primaryAction() {
     if entry.downloadedTitle != nil {
+#if os(iOS) || os(visionOS)
+      PlaybackLauncher.shared.nextSource = zoomKey
+#endif
       play(meta)
     } else {
       mediaNavigation?(Route.detailsById(meta.id))
@@ -798,6 +803,10 @@ private struct DownloadEntryRow: View {
       .environment(\.keyboardCardFocused, isLit)
       .environment(\.mediaCardHidesDownloadMark, true)
       .frame(width: thumbWidth)
+#if os(iOS) || os(visionOS)
+      // The player grows out of this still (`PlayerZoomSource`).
+      .playerZoomSource(key: zoomKey)
+#endif
       .accessibilityHidden(true)
   }
 

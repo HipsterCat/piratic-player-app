@@ -362,6 +362,14 @@ final class PlaybackLauncher: ObservableObject {
   /// the page (the hero's Play and the episode's card both showed it, Sasha 2026-12-10).
   var nextSource: UUID?
   @Published private(set) var pendingSource: UUID?
+  /// The card the player grows out of and shrinks back into (`PlayerZoomSource`): the
+  /// pressed one, kept past the wait, until another press or a dropped wait.
+  @Published private(set) var zoomKey: AnyHashable?
+
+  /// The press on this card is the player's zoom source (iPhone/iPad).
+  func armZoom(_ key: AnyHashable?) {
+    if zoomKey != key { zoomKey = key }
+  }
 
   /// «Продолжить с 44:44 / Смотреть сначала» for a watched video that still has a place
   /// saved (Sasha, 2026-12-10): opening one at a leftover 2:00 looked wrong, and quietly
@@ -404,6 +412,13 @@ final class PlaybackLauncher: ObservableObject {
               navigation: NavigationState?, present: @escaping @MainActor () -> Void) {
     let source = nextSource
     nextSource = nil
+    // Grows out of the pressed picture: a link's, or the card whose lookup this is. A
+    // player from anywhere else (a notification, Siri, a link) has none and rises as AVKit's.
+    if let source {
+      armZoom(source)
+    } else if !(cardTicket != nil && resolvingTicket == cardTicket), !(item is DeferredCardPlayback) {
+      armZoom(nil)
+    }
     if item is DeferredCardPlayback {
       cancel()
       present()
@@ -584,10 +599,15 @@ final class PlaybackLauncher: ObservableObject {
     resolvingDeadline = deadline
     cancelCardLookup = cancelLookup
     if inHero { pendingHeroID = cardID } else { pendingCardID = cardID }
+    // The hero's Play is a button, not a picture to grow out of.
+    armZoom(inHero ? nil : Self.cardZoomKey(cardID))
     return (ticket, deadline)
   }
 
   func isCurrent(_ ticket: UUID) -> Bool { resolvingTicket == ticket }
+
+  /// A catalogue card's zoom key, by the card's own id (`MediaCardLaunchSpinner`).
+  static func cardZoomKey(_ cardID: Int) -> AnyHashable { "card-\(cardID)" }
 
   /// The card's lookup failed: its spinner goes.
   func endResolving(_ ticket: UUID, keepsLookup: Bool = false) {
@@ -648,6 +668,11 @@ struct MediaCardLaunchSpinner: View {
   var body: some View {
     chrome(launcher.pendingCardID == cardID)
       .animation(.easeInOut(duration: 0.2), value: launcher.pendingCardID == cardID)
+#if os(iOS) || os(visionOS)
+      // Over the whole still: the chrome sits in the artwork's own stack.
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .playerZoomSource(armed: launcher.zoomKey == PlaybackLauncher.cardZoomKey(cardID))
+#endif
   }
 
   @MainActor static func install() {

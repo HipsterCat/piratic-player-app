@@ -3852,7 +3852,8 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private func shuffleControl(_ appearance: MediaActionAppearance) -> some View {
     if let target = randomUnwatchedEpisode {
-      PlayerLink(route: linkProvider.player(for: target), item: target, mode: .media) {
+      PlayerLink(route: linkProvider.player(for: target), item: target, mode: .media,
+                 zoomsFromLabel: false) {
         MediaActionLabel(appearance)
           .frame(minWidth: playMinWidth(appearance))
       }
@@ -3910,7 +3911,8 @@ struct MediaItemHeroView: View {
       }
     } else {
       let target = playTarget(for: appearance.id)
-      PlayerLink(route: linkProvider.player(for: target), item: target, mode: .media) {
+      PlayerLink(route: linkProvider.player(for: target), item: target, mode: .media,
+                 zoomsFromLabel: false) {
         MediaActionLabel(appearance)
           .frame(minWidth: playMinWidth(appearance))
       }
