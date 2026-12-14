@@ -181,7 +181,14 @@ struct LibraryView: View {
         Label(title, systemImage: systemImage)
       }
     }
+#if os(tvOS)
     .listRowBackground(Color.clear)
+#endif
+    // No `listRowBackground` on iPhone/iPad: a custom row background replaces the
+    // cell's own, and with it goes the system's grey press highlight (Sasha,
+    // 2026-12-14: «без тап эффекта»). The plain cell's own fill is `systemBackground`,
+    // the page's colour, so nothing shows until the row is pressed — edge to edge,
+    // as in Music's Library.
     .listRowInsets(.horizontal, metrics.inset)
   }
 
