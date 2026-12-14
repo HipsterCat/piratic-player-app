@@ -436,16 +436,19 @@ struct UnfinishedListView: View {
     let hasAny = !(serials.isEmpty && movies.isEmpty)
     if !hasAny && isLoading {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if !hasAny && loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
                       message: loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await load() } })
+        .pageStateScrollRoot()
     } else if cards.isEmpty {
       UnavailableView(title: "Library_EmptyContinue",
                       systemImage: "play.circle",
                       message: "Library_EmptyContinueMessage".localized)
+        .pageStateScrollRoot()
     } else {
       MediaCardsListView(
         cards: cards,

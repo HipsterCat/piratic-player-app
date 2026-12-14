@@ -249,3 +249,30 @@ struct PhoneBarTitleMode: ViewModifier {
   }
 }
 #endif
+
+extension View {
+  /// A page's spinner or «Couldn't Load» / empty message, standing in for its scrolling
+  /// content: on iPhone and iPad inside a scroll view (centred in it), so the page's root is
+  /// a scroll view from the push's first frame.
+  ///
+  /// UIKit hands a pushed page's inline-large title to the push only when the page has
+  /// its scroll view. With a bare spinner or message at the root, the title was drawn in
+  /// place from the first frame and hung over the page underneath while its own page slid
+  /// in, and on Back stayed put under the returning title — «Недосмотрено» and «Недавно
+  /// смотрели» over Library (Sasha, 2026-12-14; iOS 27.3 simulator probe: spinner or
+  /// ContentUnavailableView root → title fixed at x 6 on every push, ScrollView root →
+  /// title moves with the page). Pull to refresh works on the message too.
+  @ViewBuilder
+  func pageStateScrollRoot() -> some View {
+#if os(iOS) || os(visionOS)
+    // Centred by the scroll view's alignment anchor, not by a frame the page's height:
+    // content exactly as tall as the scroll view collapsed the large title on the push.
+    ScrollView {
+      frame(maxWidth: .infinity)
+    }
+    .defaultScrollAnchor(.center, for: .alignment)
+#else
+    self
+#endif
+  }
+}

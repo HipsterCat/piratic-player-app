@@ -244,6 +244,7 @@ struct HistoryView: View {
     Group {
       if cards.isEmpty && !isLoaded {
         LoadingIndicatorView()
+          .pageStateScrollRoot()
       } else if cards.isEmpty && loadFailed {
         UnavailableView(title: "Couldn't Load",
                         systemImage: "wifi.exclamationmark",
@@ -252,8 +253,10 @@ struct HistoryView: View {
                         onRetry: {
           Task { await refresh() }
         })
+        .pageStateScrollRoot()
       } else if cards.isEmpty {
         UnavailableView(title: "No History", systemImage: "clock")
+          .pageStateScrollRoot()
       } else {
         MediaCardsListView(
           cards: displayCards,
