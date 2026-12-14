@@ -251,6 +251,8 @@ struct AppContext: AppContextProtocol {
       IviSource(configuration: metadataConfig, access: IviMetadataAccess()),
       // Okko's viewers' average and reviews (worker through its Russian proxy, by Kinopoisk id).
       OkkoSource(configuration: metadataConfig, access: OkkoMetadataAccess()),
+      // KION's viewers' score with votes (worker, kion.ru's own page by Kinopoisk's link or the name).
+      KionSource(configuration: metadataConfig, access: KionMetadataAccess()),
       SimklSource(configuration: metadataConfig),
       // Episode air times to the minute (worker, keyless). After TMDB and Kinopoisk: in the
       // schedule it only answers a season nobody else has; otherwise it is laid over them.

@@ -9191,6 +9191,23 @@
         }
       }
     },
+    "Integration_Kion_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KION (kion.ru) is MTS's Russian streaming service. The app reads its public title pages through our worker: the KION viewers' score with the vote count, its Russian posters, key art and title logos for the artwork picker, and its title page with what it costs there (free with ads, subscription, rent or buy) under «Where to Watch». Titles are matched through Kinopoisk's own link to KION, else by the Russian name and year."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KION (kion.ru) — онлайн-кинотеатр МТС. Приложение читает его открытые страницы через наш воркер: оценку зрителей KION с числом голосов, русские постеры, фоны и логотипы для выбора картинок, а в «Где смотреть» — его страницу и как там смотреть (бесплатно с рекламой, по подписке, аренда или покупка). Фильмы находятся по ссылке Кинопоиска на KION, иначе по русскому названию и году."
+          }
+        }
+      }
+    },
     "Integration_Ivi_DataFooter" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9208,7 +9225,41 @@
         }
       }
     },
+    "Integration_Kion_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the KION score on title pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает оценку KION на страницах фильмов и сериалов."
+          }
+        }
+      }
+    },
     "Integration_Ivi_DataToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки"
+          }
+        }
+      }
+    },
+    "Integration_Kion_DataToggle" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -9238,6 +9289,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Иви отвечает без аккаунта. Фильм ищется по русскому названию и принимается, только если совпадает id Кинопоиска; ответы хранятся сутки."
+          }
+        }
+      }
+    },
+    "Integration_Kion_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KION answers without an account; answers are kept for a day. A title KION does not carry is asked again after a week."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KION отвечает без аккаунта; ответы хранятся сутки. Если у KION фильма нет, он спрашивается снова через неделю."
           }
         }
       }
@@ -10119,6 +10187,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Оценка Иви"
+          }
+        }
+      }
+    },
+    "Integration_Provides_Kion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KION score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка KION"
           }
         }
       }

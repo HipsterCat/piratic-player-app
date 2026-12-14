@@ -607,6 +607,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case ivi
     /// Okko's viewers' average, 0…10, no vote count, through our worker.
     case okko
+    /// KION's viewers, 0…10, with votes, through our worker.
+    case kion
     /// Kinopoisk's world critics: their average, 0…10, with the review count as votes.
     case kinopoiskCritics
     /// Kinopoisk's Russian critics: the favourable share, 0…100 %, with the review count.
@@ -682,7 +684,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia, .aniList: value / 10
     case .letterboxd, .myShows, .yandex, .crunchyroll: value * 2
     case .rogerEbert: value * 2.5
-    case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
+    case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .kinopoiskCritics, .shikimori, .aniDB,
          .metacriticUser, .filmRu, .aniLibria, .simkl: value
     }
   }
