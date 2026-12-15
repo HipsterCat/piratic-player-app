@@ -1830,15 +1830,32 @@ struct MediaItemView: View {
                                    playsInApp: { itemModel.playsSoap4meInApp($0) || itemModel.lampacOffers[$0.provider.id] != nil },
                                    playInApp: { offer in
                                      if let found = itemModel.lampacOffers[offer.provider.id] {
-                                       playLampacOffer(found)
+                                       await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
+                                         await itemModel.lampacPlay(offer: found)
+                                       }
+                                     } else if itemModel.mediaItem.isSeries {
+                                       await playSoap4meSeries()
                                      } else {
-                                       playSoap4meMovie()
+                                       await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
+                                         await itemModel.soap4mePlayMovie()
+                                       }
                                      }
                                    },
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.kinoPubCatalogID,
-                                   filmix: itemModel.filmixFiles().isEmpty ? nil : { playFromFilmix(translation: nil) },
-                                   lampac: itemModel.lampacFilmBalancers.isEmpty ? nil : { playFromLampac(nil) })
+                                   filmix: itemModel.filmixFiles().isEmpty ? nil : {
+                                     let outcome = await itemModel.filmixPlay(translation: nil)
+                                     guard let video = outcome.video else {
+                                       errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
+                                       return
+                                     }
+                                     showExternalPlayer(video)
+                                   },
+                                   lampac: itemModel.lampacFilmBalancers.isEmpty ? nil : {
+                                     await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
+                                       await itemModel.lampacPlay(balancer: nil)
+                                     }
+                                   })
         .id(Self.whereToWatchAnchor)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
@@ -2649,6 +2666,35 @@ struct MediaItemView: View {
         return
       }
       showExternalPlayer(video)
+    }
+  }
+
+  /// What a «Где смотреть» card plays, awaited so the card spins meanwhile; a toast when
+  /// the source gives nothing.
+  private func playResolved(failure: String, _ resolve: @MainActor () async -> ExternalVideo?) async {
+    guard let video = await resolve() else {
+      errorHandler.setMessage(failure)
+      return
+    }
+    showExternalPlayer(video)
+  }
+
+  /// «Где смотреть»'s soap4.me card on a series: the episode Play opens, from soap4.me —
+  /// only when soap4.me has that episode; else a toast naming it, never another episode
+  /// (Sasha 2026-12-15: «посмотреть не могу»; soap4.me lists Stick 2x01–2x06 only).
+  private func playSoap4meSeries() async {
+    guard let schedule = itemModel.primaryEpisodeSchedule else {
+      errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
+      return
+    }
+    let season = schedule.seasonNumber
+    let episode = schedule.episodeNumber
+    guard itemModel.soap4meDefaultFile(season: season, episode: episode) != nil else {
+      errorHandler.setMessage(String(format: String(localized: "MediaItem_Soap4meNoEpisode"), season, episode))
+      return
+    }
+    await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
+      await itemModel.soap4mePlay(season: season, episode: episode)
     }
   }
 

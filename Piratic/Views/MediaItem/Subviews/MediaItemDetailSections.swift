@@ -7742,7 +7742,7 @@ struct MediaItemWhereToWatchSection: View {
   /// Whether a service's card plays the title in our player here (soap4.me's film, on a device
   /// allowed to), and doing it.
   var playsInApp: (WatchOffer) -> Bool = { _ in false }
-  var playInApp: (WatchOffer) -> Void = { _ in }
+  var playInApp: (WatchOffer) async -> Void = { _ in }
   /// kino.pub itself, first, where the title plays here (Sasha, 2026-12-01).
   var kinoPub: KinoPubWatchEntry? = nil
   /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title: first
@@ -7750,9 +7750,9 @@ struct MediaItemWhereToWatchSection: View {
   var kinoPubCatalogID: Int? = nil
   /// Filmix, right after kino.pub, where it has this film surely: plays it here (Sasha,
   /// 2026-12-09: «че тут нет филмикса»).
-  var filmix: (() -> Void)? = nil
+  var filmix: (() async -> Void)? = nil
   /// The viewer's Lampac server, after Filmix, where it lists sources for this film.
-  var lampac: (() -> Void)? = nil
+  var lampac: (() async -> Void)? = nil
 
   private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil || filmix != nil || lampac != nil }
 
@@ -7780,7 +7780,7 @@ struct MediaItemWhereToWatchSection: View {
             }
             ForEach(offers) { offer in
               WatchOfferCard(offer: offer, country: country,
-                             play: playsInApp(offer) ? { playInApp(offer) } : nil)
+                             play: playsInApp(offer) ? { await playInApp(offer) } : nil)
             }
           }
         }
@@ -7854,9 +7854,17 @@ struct WhereToWatchSheet: View {
   private static let sourcesInPanel = false
 #endif
 
+  /// An episode's sheet leaves out the series' row of a service played here (soap4.me): the
+  /// episode's own list above says whether it has that episode, and the series' row read as
+  /// «this one has it» for an episode it has not got yet (Sasha 2026-12-15, Stick 2x07).
+  private var shownOffers: [WatchOffer]? {
+    guard episodeFeed != nil else { return offers }
+    return offers?.filter { !WatchOfferCard.playsInApp($0) }
+  }
+
   @ViewBuilder
   private var offersBody: some View {
-    if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil) {
+    if let offers = shownOffers ?? (kinoPubCatalogID != nil ? [] : nil) {
       if offers.isEmpty && kinoPubCatalogID == nil && loading {
         ProgressView()
           .frame(maxWidth: .infinity, minHeight: Self.logoSize * 2)
@@ -8337,10 +8345,12 @@ private struct WatchOfferLabel<Logo: View>: View {
 private struct WatchOfferCard: View {
   let offer: WatchOffer
   let country: String
-  /// Plays the title in our player (soap4.me's film); nil: the card leads to the integration.
-  var play: (() -> Void)? = nil
+  /// Plays the title in our player (soap4.me, Filmix, Lampac); nil: the card leads to the
+  /// integration. Awaited: the card spins in its corner meanwhile, as kino.pub's does.
+  var play: (() async -> Void)? = nil
   @Environment(\.openURL) private var openURL
   @State private var isHovered = false
+  @State private var loading = false
 #if os(macOS)
   @Environment(\.openWindow) private var openWindow
 #else
@@ -8362,7 +8372,16 @@ private struct WatchOfferCard: View {
   private var inApp: Bool { Self.playsInApp(offer) }
 
   private var kind: BlockCardKind {
-    if let play { return .interactive(action: play) }
+    if let play {
+      return .interactive(action: {
+        guard !loading else { return }
+        loading = true
+        Task { @MainActor in
+          await play()
+          loading = false
+        }
+      })
+    }
     if inApp { return .interactive(action: openIntegration) }
     guard let url = offer.url else { return .flat }
     return .interactive(action: { openURL(url) })
@@ -8393,10 +8412,8 @@ private struct WatchOfferCard: View {
           // Held down on a touch screen it shows too (`CardPressStyle`, Sasha 2026-11-30).
           CardPressReader { pressed in
             CardFocusReader { focused in
-              Image(systemName: play != nil ? "play.fill" : inApp ? "chevron.forward" : "arrow.up.right")
-                .font(TypeScale.rowChevron)
-                .foregroundStyle(.secondary)
-                .opacity(isHovered || focused || pressed ? 0.7 : 0)
+              WatchCardCornerMark(glyph: play != nil ? "play.fill" : inApp ? "chevron.forward" : "arrow.up.right",
+                                  visible: isHovered || focused || pressed, loading: loading)
             }
           }
         }
@@ -8422,16 +8439,41 @@ private struct WatchOfferCard: View {
   }
 }
 
+/// A «Где смотреть» card's corner: its glyph under the pointer, a spinner in its place while
+/// what the card plays loads — inside the card, which stays (Sasha 2026-12-15).
+private struct WatchCardCornerMark: View {
+  let glyph: String
+  let visible: Bool
+  let loading: Bool
+
+  var body: some View {
+    ZStack {
+      Image(systemName: glyph)
+        .font(TypeScale.rowChevron)
+        .foregroundStyle(.secondary)
+        .opacity(loading ? 0 : visible ? 0.7 : 0)
+      if loading {
+        ProgressView()
+          .controlSize(.small)
+          .transition(.opacity)
+      }
+    }
+    .animation(.easeInOut(duration: 0.2), value: loading)
+  }
+}
+
 /// kino.pub on «Где смотреть», first: it plays here, like Play in the hero.
 private struct KinoPubWatchCard: View {
   let entry: KinoPubWatchEntry
   @State private var isHovered = false
 
   var body: some View {
-    PlayerLink(route: entry.route, item: entry.item, mode: .media, launchIndicator: .button) {
+    // The card stays while the stream loads, the spinner inside it where the play glyph
+    // shows (Sasha 2026-12-15: «пропадает и на его месте лоадер а не в карточке»).
+    PlayerLink(route: entry.route, item: entry.item, mode: .media, zoomsFromLabel: false) {
       KinoPubWatchLabel(line: WatchOfferText.kind(.flatrate), glyph: "play.fill", isHovered: isHovered)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(CardPressStyle())
     .onHover { inside in
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
@@ -8461,7 +8503,7 @@ private struct KinoPubConnectCard: View {
       KinoPubWatchLabel(line: connected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized,
                         glyph: "chevron.forward", isHovered: isHovered)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(CardPressStyle())
     .onHover { inside in
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
@@ -8474,6 +8516,8 @@ private struct KinoPubWatchLabel: View {
   let line: String
   let glyph: String
   let isHovered: Bool
+  /// The stream behind a press is loading (`PlayerLink` → `PlaybackLauncher`).
+  @Environment(\.playLaunching) private var launching
 
   var body: some View {
     BlockCard(.flat, width: WatchOfferCard.width, fillsHeight: true) {
@@ -8482,10 +8526,7 @@ private struct KinoPubWatchLabel: View {
         KinoPubAppIcon(size: size)
       }
       .overlay(alignment: .topTrailing) {
-        Image(systemName: glyph)
-          .font(TypeScale.rowChevron)
-          .foregroundStyle(.secondary)
-          .opacity(isHovered ? 0.7 : 0)
+        WatchCardCornerMark(glyph: glyph, visible: isHovered, loading: launching)
       }
     }
     .contentShape(Rectangle())

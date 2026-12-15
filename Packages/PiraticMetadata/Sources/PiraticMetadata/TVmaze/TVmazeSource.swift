@@ -225,10 +225,13 @@ public enum TVmazeOverlay {
       if air.exact {
         merged.airDate = air.date
         merged.hasAirTime = true
-      } else if merged.airDate.map({ startOfDay(air.date) < startOfDay($0) }) ?? true {
-        // The earlier day wins: TMDB often keeps a show's broadcast day while TVmaze has
-        // the streaming drop days before it, and kino.pub follows the drop (Dexter:
-        // Resurrection — Paramount+ on Friday, Showtime on Sunday).
+      } else {
+        // An untimed TVmaze day is a streaming drop: the service's own day, and it wins
+        // over TMDB's either way. TMDB keeps a show's broadcast day days after the drop,
+        // and kino.pub follows the drop (Dexter: Resurrection — Paramount+ on Friday,
+        // Showtime on Sunday); and for Apple TV it gives the US Tuesday evening of a
+        // Wednesday release — «Новая серия сегодня» a day early (Stick 2x08, Sasha
+        // 2026-12-15: «выходит по средам»; TVmaze and MyShows both say Wednesday).
         merged.airDate = air.date
         merged.hasAirTime = false
       }

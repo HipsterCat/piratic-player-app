@@ -1391,7 +1391,10 @@ class MediaItemModel: ObservableObject {
   }
 
   func playsSoap4meInApp(_ offer: WatchOffer) -> Bool {
-    guard offer.provider.id == "soap4me", !mediaItem.isSeries else { return false }
+    guard offer.provider.id == "soap4me" else { return false }
+    // A series plays its episode from soap4.me where this device may (Sasha 2026-12-15: the
+    // card opened soap4.me's description and «Войдите…» on the owner's own iPhone).
+    if mediaItem.isSeries { return canPlayFromSoap4me }
     return WorkerImageAdminTokenStore.isConfigured || (Soap4meAccount.shared.isSignedIn && offer.soap4meMovieID != nil)
   }
 
