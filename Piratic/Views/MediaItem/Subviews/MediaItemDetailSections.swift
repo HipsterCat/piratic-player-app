@@ -4054,13 +4054,6 @@ struct MediaItemRatingSourceRows: View {
           Spacer(minLength: M.columnSpacing)
           turnout(score, peak: peak).fixedSize()
         }
-        // Letterboxd's «342,713 · 144,491 reviews» on a phone: the counts short, still
-        // one line, before the turnout drops under the name.
-        HStack(spacing: M.columnSpacing) {
-          source(score, lit: lit).fixedSize()
-          Spacer(minLength: M.columnSpacing)
-          turnout(score, peak: peak, compact: true).fixedSize()
-        }
         VStack(alignment: .leading, spacing: 2) {
           source(score, lit: lit)
           turnout(score, peak: peak)
