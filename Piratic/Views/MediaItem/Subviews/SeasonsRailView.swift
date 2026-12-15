@@ -3097,7 +3097,7 @@ struct SeasonsRailView: View {
       onOpenImageURL: { openURL($0) }
     )
     // The episode's place in TMDB's list as the grid matched it; none yet → the series' pages.
-    let row = entries.lazy.compactMap { entry -> EpisodeSchedule? in
+    let row = self.entries.lazy.compactMap { entry -> EpisodeSchedule? in
       guard case .playable(_, let shown, let schedule) = entry, shown.id == episode.id else { return nil }
       return schedule
     }.first
