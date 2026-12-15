@@ -560,7 +560,8 @@ struct VersionPickerSheet: View {
 
   private func play(_ item: any PlayableItem) {
 #if os(macOS)
-    PlaybackWindowState.shared.show(item: item, mode: .media, from: navigationState)
+    // `open`: `show` alone leaves a closed player window closed.
+    PlaybackWindowState.shared.open(item: item, mode: .media, from: navigationState)
 #else
     mediaNavigation?(linkProvider.player(for: item))
 #endif

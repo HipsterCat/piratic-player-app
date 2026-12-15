@@ -1034,7 +1034,9 @@ struct MediaItemHeroView: View {
           inPanel: true,
           close: { showsVersionPicker = false },
           playItem: { [macNavigationState] item in
-            PlaybackWindowState.shared.show(item: item, mode: .media, from: macNavigationState)
+            // `open`, not `show`: `show` only fills the player window, it does not bring it
+            // up, so «Кинопаб» did nothing unless a film was already playing (Sasha 2026-12-15).
+            PlaybackWindowState.shared.open(item: item, mode: .media, from: macNavigationState)
           })
         // 12 pt into the panel's margin: the rows' own inset, so their text lines up with
         // the title (Sasha 2026-12-14: «дополнительные отступы»).
@@ -1474,8 +1476,9 @@ struct MediaItemHeroView: View {
         Group {
           if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
             TitleStatusBadge(status.text)
-              // Half the gap to the logo it would have (Sasha, 2026-11-16).
-              .padding(.bottom, -Self.phoneBadgeGapCut)
+              // Half the gap to the logo it would have (Sasha, 2026-11-16), and 4 pt
+              // closer still (Sasha, 2026-12-15).
+              .padding(.bottom, -Self.phoneBadgeGapCut - 4)
           }
         }
         .heroTextCrossfade(value: titleStatus?.text)
@@ -2212,8 +2215,9 @@ struct MediaItemHeroView: View {
         if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
           TitleStatusBadge(status.text)
 #if !os(tvOS)
-            // Further from the caption above it (Sasha, 2026-12-02: «ниже на 6»).
-            .padding(.top, 6)
+            // Further from the caption above it (Sasha, 2026-12-02: «ниже на 6»),
+            // then 4 pt back towards the logo (Sasha, 2026-12-15).
+            .padding(.top, 2)
 #endif
             .padding(.bottom, Self.contentSpacing / 2)
         }

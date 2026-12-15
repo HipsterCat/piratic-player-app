@@ -63,18 +63,26 @@ public struct TitleStatusBadge: View {
   nonisolated static let verticalSpaceInCaps: CGFloat = 0.57
   nonisolated static let horizontalSpaceInCaps: CGFloat = 0.85
 
-  /// Noticeably smaller than the line it sits over (Sasha, 2026-12-15).
+  /// One text style below the line it sits over (Sasha, 2026-12-15: «на порядок», one
+  /// step down the list, not two): iPhone callout → subheadline, iPad subheadline →
+  /// footnote, Mac body → callout. tvOS stays caption2, its smallest style.
 #if os(tvOS)
-  static let textStyle: Font.TextStyle = .caption2
   static let strokeWidth: CGFloat = 1
-#elseif os(macOS)
-  static let textStyle: Font.TextStyle = .subheadline
-  static let strokeWidth: CGFloat = 0.5
 #else
-  static let textStyle: Font.TextStyle = .caption
   static let strokeWidth: CGFloat = 0.5
 #endif
-  static let font: Font = .system(textStyle).weight(.semibold)
+
+  static var font: Font { .system(textStyle).weight(.semibold) }
+
+  static var textStyle: Font.TextStyle {
+#if os(tvOS)
+    .caption2
+#elseif os(macOS)
+    .callout
+#else
+    UIDevice.current.userInterfaceIdiom == .pad ? .footnote : .subheadline
+#endif
+  }
 
   nonisolated struct Metrics: Sendable {
     var capHeight: CGFloat
@@ -83,14 +91,15 @@ public struct TitleStatusBadge: View {
 
   static func metrics(_ size: DynamicTypeSize) -> Metrics {
 #if os(macOS)
-    let font = NSFont.preferredFont(forTextStyle: .subheadline)
+    let font = NSFont.preferredFont(forTextStyle: .callout)
 #else
     let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
 #if os(tvOS)
-    let font = UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: traits)
+    let style: UIFont.TextStyle = .caption2
 #else
-    let font = UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: traits)
+    let style: UIFont.TextStyle = UIDevice.current.userInterfaceIdiom == .pad ? .footnote : .subheadline
 #endif
+    let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
 #endif
     return Metrics(capHeight: font.capHeight, xHeight: font.xHeight)
   }
