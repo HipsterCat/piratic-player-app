@@ -2357,7 +2357,7 @@ struct MediaItemView: View {
     var facts = TitlePlaybackFacts(sourceQuality: quality, captions: found.subtitles)
     if studio != nil {
       facts.languages = [String(format: String(localized: "VersionPicker_ViaSource"), lampacRowName(balancer))]
-    } else if let line = lampacStudiosLine(found) {
+    } else if let line = lampacStudiosLine(found, balancer: balancer) {
       facts.languages = [line]
     }
     return facts.isEmpty ? nil : facts
@@ -2367,11 +2367,19 @@ struct MediaItemView: View {
   /// Lampa shows them the same way, in its «Перевод» list inside each source. Kept short:
   /// the line never wraps («Дублированный (Русский) Bravo Records Georgia, …» pushed the
   /// whole list off the panel's edge).
-  static func lampacStudiosLine(_ found: LampacSourceFacts) -> String? {
-    let names = found.voiceNames.map(shortVoiceName)
-    guard let first = names.first else {
+  static func lampacStudiosLine(_ found: LampacSourceFacts, balancer: LampacBalancer) -> String? {
+    guard !found.voiceNames.isEmpty else {
       return found.voices > 0 ? String(format: String(localized: "VersionPicker_Voices"), found.voices) : nil
     }
+    // Shortened first, then told apart: «Дубляж (неофициальный)» and «Дубляж» are one.
+    // The source's own name and a file label in another script (a Georgian film title)
+    // are no dub to list.
+    let own = [balancer.name, lampacRowName(balancer)].map(letters)
+    var seen = Set<String>()
+    let names = found.voiceNames.map(shortVoiceName).filter { name in
+      isReadableVoiceName(name) && !own.contains(letters(name)) && seen.insert(name.lowercased()).inserted
+    }
+    guard let first = names.first else { return nil }
     let shownCount = names.count > 1 && first.count + names[1].count <= 30 ? 2 : 1
     let shown = names.prefix(shownCount).joined(separator: ", ")
     guard names.count > shownCount else { return shown }
@@ -2380,7 +2388,7 @@ struct MediaItemView: View {
 
   /// «Дублированный (Русский) Red Head Sound» → «Red Head Sound»; anything still long ends in «…».
   static func shortVoiceName(_ name: String) -> String {
-    var short = name.replacingOccurrences(of: #"\s*\([^)]*\)\s*"#, with: " ", options: .regularExpression)
+    var short = name.replacingOccurrences(of: #"\s*(\([^)]*\)|\[[^\]]*\])\s*"#, with: " ", options: .regularExpression)
       .trimmingCharacters(in: .whitespaces)
     let words = short.split(separator: " ")
     if let lead = words.first, genericVoiceWords.contains(lead.lowercased()), words.count > 1 {
@@ -2397,14 +2405,19 @@ struct MediaItemView: View {
     guard let found, found.state == .found, found.voiceNames.count == 1, found.voices <= 1,
           let raw = found.voiceNames.first else { return nil }
     let name = shortVoiceName(raw)
-    let letters = { (text: String) in text.lowercased().filter(\.isLetter) }
     let words = raw.lowercased().split { !$0.isLetter }.map(String.init)
-    guard name.count > 1,
-          name.range(of: #"^[\p{Latin}\p{Cyrillic}0-9 .,'&!+\-–…]+$"#, options: .regularExpression) != nil,
+    guard name.count > 1, isReadableVoiceName(name),
           !words.allSatisfy({ genericVoiceWords.contains($0) }),
           letters(name) != letters(balancer.name), letters(name) != letters(lampacRowName(balancer))
     else { return nil }
     return name
+  }
+
+  private static func letters(_ text: String) -> String { text.lowercased().filter(\.isLetter) }
+
+  /// Latin or Cyrillic letters only: a file label in Georgian or another script is no studio.
+  private static func isReadableVoiceName(_ name: String) -> Bool {
+    name.range(of: #"^[\p{Latin}\p{Cyrillic}0-9 .,:'&!+\-–…]+$"#, options: .regularExpression) != nil
   }
 
   /// Words that say what kind of dub it is, not whose.
