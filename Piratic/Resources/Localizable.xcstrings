@@ -19404,6 +19404,24 @@
         }
       }
     },
+    "MediaItem_Soap4meNoEpisode" : {
+      "comment" : "Toast: «Где смотреть»'s soap4.me card on a series whose episode Play opens soap4.me does not have. %1$d season, %2$d episode.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "soap4.me doesn't have season %1$d, episode %2$d yet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На soap4.me ещё нет %2$d серии %1$d сезона."
+          }
+        }
+      }
+    },
     "MediaItem_Soap4mePlayFailed" : {
       "extractionState" : "manual",
       "localizations" : {

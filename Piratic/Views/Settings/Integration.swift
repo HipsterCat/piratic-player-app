@@ -459,8 +459,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// Nil draws the brand colour with the short name on it.
   var markName: String? {
     switch self {
-    case .kinopoisk: "kinopoisk_big_colorful"
-    case .tmdb: "tmdb_big_color"
+    case .kinopoisk: "kinopoisk_small"
+    case .tmdb: "tmdb_small"
     case .trakt: "trakt"
     case .plex: "plex"
     case .douban: "douban"
@@ -480,7 +480,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .rottenTomatoes: "rotten_tomatoes_critics_big_color"
     case .metacritic: "metascore"
     case .letterboxd: "letterboxd"
-    case .imdb: "imdb_big_color"
+    case .imdb: "imdb_small"
     case .tvdb: "tvdb"
     case .omdb, .tvmaze, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .shikimori,
          .tvoe, .fanart, .posterDB, .musicBrainz, .youTube, .openSubtitles, .subDL, .subSource: nil
@@ -536,7 +536,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   }
 
   var provides: [Provided] {
-    let imdb = Provided(titleKey: "Integration_Provides_IMDb", mark: "imdb_big_color")
+    let imdb = Provided(titleKey: "Integration_Provides_IMDb", mark: "imdb_small")
     let tomatoes = Provided(titleKey: "Integration_Provides_RottenTomatoes", mark: "rotten_tomatoes_critics_big_color")
     let metacritic = Provided(titleKey: "Integration_Provides_Metacritic", mark: "metascore_green")
     let reviews = Provided(titleKey: "Integration_Provides_Reviews", symbol: "text.bubble.fill", color: .blue)
@@ -545,9 +545,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     let audience = Provided(titleKey: "Integration_Provides_Audience", symbol: "person.2.fill", color: .teal)
     switch self {
     case .kinopoisk:
-      return [Provided(titleKey: "Integration_Provides_Kinopoisk", mark: "kinopoisk_big_colorful"), imdb, reviews]
+      return [Provided(titleKey: "Integration_Provides_Kinopoisk", mark: "kinopoisk_small"), imdb, reviews]
     case .tmdb:
-      return [Provided(titleKey: "Integration_Provides_TMDB", mark: "tmdb_big_color"),
+      return [Provided(titleKey: "Integration_Provides_TMDB", mark: "tmdb_small"),
               Provided(titleKey: "Integration_Provides_Images", symbol: "photo.fill", color: .indigo),
               Provided(titleKey: "Integration_Provides_Episodes", symbol: "list.bullet", color: .purple)]
     case .omdb:
