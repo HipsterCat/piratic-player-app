@@ -257,6 +257,12 @@ struct VersionPickerSheet: View {
 #if os(tvOS)
   @FocusState private var focusedID: String?
 #endif
+#if os(iOS) || os(visionOS)
+  /// The version picked, played once the sheet is gone: a player put up while the sheet
+  /// is still on screen is presented over it and leaves with it (iPhone 17 sim, 27.3,
+  /// 2026-12-15: the row closed the sheet and nothing played).
+  @State private var pickedItem: (any PlayableItem)?
+#endif
 
   private var entries: [VersionPickerEntry] {
     let kino: [VersionPickerEntry] = variants.count > 1
@@ -266,6 +272,20 @@ struct VersionPickerSheet: View {
   }
 
   var body: some View {
+#if os(iOS) || os(visionOS)
+    content
+      .onDisappear {
+        guard let pickedItem else { return }
+        self.pickedItem = nil
+        mediaNavigation?(linkProvider.player(for: pickedItem))
+      }
+#else
+    content
+#endif
+  }
+
+  @ViewBuilder
+  private var content: some View {
 #if !os(tvOS)
     if sourceListLayout && !sources.isEmpty {
       sourceList
@@ -562,6 +582,9 @@ struct VersionPickerSheet: View {
 #if os(macOS)
     // `open`: `show` alone leaves a closed player window closed.
     PlaybackWindowState.shared.open(item: item, mode: .media, from: navigationState)
+#elseif os(iOS) || os(visionOS)
+    // Played from `onDisappear`, once the sheet `play(_ entry:)` dismissed is gone.
+    pickedItem = item
 #else
     mediaNavigation?(linkProvider.player(for: item))
 #endif
