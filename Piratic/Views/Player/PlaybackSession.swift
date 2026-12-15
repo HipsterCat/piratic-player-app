@@ -139,17 +139,12 @@ final class PlaybackSession: ObservableObject {
       if let outgoing = activeManager {
         Task { @MainActor in outgoing.tearDownForReplacement() }
       }
-      if mode == .media, token != nil {
-        TitleIntentDonation.donatePlay(of: item)
-      }
       setActive(manager: warm.manager, request: next)
       warm.manager.releaseHold()
       return warm.manager
     }
-    // A play the viewer started: Siri Suggestions learn to offer «Продолжить …» from it.
-    if mode == .media, token != nil {
-      TitleIntentDonation.donatePlay(of: item)
-    }
+    // Siri Suggestions hear of the play once its picture moves
+    // (`PlayerManager.donatePlayIfNew`), whatever started it.
 
     if let activeRequest, !switchesInPlace {
       rememberTombstone(activeRequest)

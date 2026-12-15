@@ -87,6 +87,8 @@ class PlayerManager: ObservableObject {
   private var watchMeterToken: Any?
   private(set) var playItem: any PlayableItem
   private(set) var watchMode: WatchMode
+  /// The film or episode last handed to Siri (`donatePlayIfNew`).
+  private var lastDonatedPlay: String?
 
   /// The film or an episode itself from another source (soap4.me, Filmix, Lampac). It comes
   /// through the trailer route — no kino.pub links to build — but it is the title, not a
@@ -854,6 +856,21 @@ class PlayerManager: ObservableObject {
     return asset
   }
 
+  /// Siri Suggestions learn «Продолжить …» from here, the one place every film or episode
+  /// passes once its picture moves — a card, the title page, «Загружено», another source,
+  /// the next episode in the same window. Once per film or episode: a reload or a fresh
+  /// link for the same one says nothing new.
+  private func donatePlayIfNew() {
+    guard playsTitle else { return }
+    let mark = playItem.metadata
+    let key = "\(mark.id)/\(mark.season ?? -1)/\(mark.video ?? -1)/\(playItem.id)"
+    guard key != lastDonatedPlay else { return }
+    lastDonatedPlay = key
+    let title = (playItem as? MediaItem) ?? (playItem as? ExternalVideo)?.title
+      ?? AppContext.shared.localProgressStore.snapshot(for: mark.id)
+    TitleIntentDonation.donatePlay(of: playItem, title: title)
+  }
+
   /// Keeps `playbackState` honest: ready when the item is, failed — with the reason —
   /// when it dies, either before the first frame or mid-stream.
   private func observePlaybackState(of item: AVPlayerItem) {
@@ -867,6 +884,7 @@ class PlayerManager: ObservableObject {
           LampacPlaybackHistory.shared.record(.played, key: video.sourceKey)
         }
         self.firstPlayObservation = nil
+        self.donatePlayIfNew()
         Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s")
       }
     }

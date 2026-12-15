@@ -15,6 +15,7 @@ import KinoPubBackend
 import OSLog
 import PiraticLogging
 import PiraticMedia
+import PiraticUI
 import SwiftUI
 
 /// Opens a title's page. Spotlight runs it when a `TitleEntity` result is tapped — the
@@ -116,11 +117,21 @@ final class SystemRoute {
 /// suggestion reads «Продолжить Декстер», not «Продолжить просмотр».
 @MainActor
 enum TitleIntentDonation {
-  static func donatePlay(of item: any PlayableItem, context: AppContext = .shared) {
+  /// Called once for each film or episode the player actually starts
+  /// (`PlayerManager.donatePlayIfNew`), whatever started it: a card, the title page, the
+  /// Downloads page, another source, the next episode in the same window. Plays used to be
+  /// donated from the route alone, so the Mac window, «Загружено» and the next episode
+  /// never reached Siri (Sasha 2026-12-15).
+  ///
+  /// The title comes from what is already known: the catalog's card, the player's title
+  /// payload, or the played item's own name — never a fetch.
+  static func donatePlay(of item: any PlayableItem, title: MediaItem? = nil,
+                         context: AppContext = .shared) {
     guard item.metadata.isResolved else { return }
     let itemID = item.metadata.id
     let entity = TitleEntityCatalog.entity(itemID: itemID, context: context)
-      ?? (item as? MediaItem).map { TitleEntity(card: .init($0)) }
+      ?? (title ?? (item as? MediaItem)).map { TitleEntity(card: .init($0)) }
+      ?? ownCard(of: item, itemID: itemID).map { TitleEntity(episodeCard: $0) }
     guard let entity else { return }
     Task.detached(priority: .utility) {
       _ = try? await IntentDonationManager.shared.donate(intent: ResumeTitleIntent(title: entity))
@@ -128,6 +139,25 @@ enum TitleIntentDonation {
 #if os(iOS) || os(visionOS)
     PlayMediaDonation.donate(item, title: entity)
 #endif
+  }
+
+  /// The title's card from the played item alone, when nothing else holds it.
+  private static func ownCard(of item: any PlayableItem, itemID: Int) -> MediaCard? {
+    switch item {
+    case let download as DownloadMeta:
+      return MediaCard(id: itemID, posterURL: download.posterUrl ?? download.imageUrl,
+                       title: download.localizedTitle, itemID: itemID,
+                       isSeries: download.episode != nil, year: download.year)
+    case let episode as Episode:
+      guard let name = episode.seriesTitle, !name.isEmpty else { return nil }
+      return MediaCard(id: itemID, posterURL: "", title: name, itemID: itemID, isSeries: true)
+    case let video as ExternalVideo:
+      guard !video.titleName.isEmpty else { return nil }
+      return MediaCard(id: itemID, posterURL: "", title: video.titleName, itemID: itemID,
+                       isSeries: video.officialEpisode != nil)
+    default:
+      return nil
+    }
   }
 
   /// Signed out: the next account must not be offered this one's titles.
@@ -159,14 +189,10 @@ enum PlayMediaDonation {
     let artwork = title.posterData.map { INImage(imageData: $0) }
     let container: INMediaItem?
     let played: INMediaItem
-    if let episode = item as? Episode {
+    if let episode = episodePlayed(item, titleID: title.id) {
       container = INMediaItem(identifier: title.id, title: title.name, type: .tvShow, artwork: artwork)
-      let line = EpisodeText(season: episode.seasonNumber,
-                             number: episode.number,
-                             name: EpisodeTitle.meaningful(episode.title))
-        .formatted(.medium)
-      played = INMediaItem(identifier: "\(title.id)/\(episode.id)",
-                           title: line.isEmpty ? title.name : line,
+      played = INMediaItem(identifier: episode.id,
+                           title: episode.line.isEmpty ? title.name : episode.line,
                            type: .tvShowEpisode, artwork: artwork)
     } else {
       container = nil
@@ -182,6 +208,28 @@ enum PlayMediaDonation {
     interaction.groupIdentifier = title.id
     interaction.donate { error in
       if let error { Logger.app.error("Siri: play donation failed: \(error.localizedDescription)") }
+    }
+  }
+
+  /// The episode played, in the player's words (`EpisodeText`), whoever streams it: an
+  /// online episode, a downloaded one, another source's.
+  private static func episodePlayed(_ item: any PlayableItem,
+                                    titleID: String) -> (id: String, line: String)? {
+    switch item {
+    case let episode as Episode:
+      let line = EpisodeText(season: episode.seasonNumber, number: episode.number,
+                             name: episode.title).formatted(.medium)
+      return ("\(titleID)/\(episode.id)", line)
+    case let download as DownloadMeta:
+      guard let line = download.episodeLabel,
+            let season = download.metadata.season, let number = download.metadata.video else { return nil }
+      return ("\(titleID)/s\(season)e\(number)", line)
+    case let video as ExternalVideo:
+      guard let numbers = video.officialEpisode else { return nil }
+      let line = EpisodeText(season: numbers.season, number: numbers.episode).formatted(.medium)
+      return ("\(titleID)/s\(numbers.season)e\(numbers.episode)", line)
+    default:
+      return nil
     }
   }
 
