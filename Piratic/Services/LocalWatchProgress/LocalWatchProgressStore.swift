@@ -569,7 +569,8 @@ final class WatchProgressCloudSync {
   static let shared = WatchProgressCloudSync()
 
   static let cloudKeyPrefix = "watchProgress.v1."
-  /// ~70 bytes a point: 1 500 points ≈ 105 KB, under the per-device budget below.
+  /// ~90 bytes a point: 1 500 points ≈ 135 KB, under the per-device budget below (fewer
+  /// are sent if not).
   static let recordLimit = 1500
   static let byteBudget = 160 * 1024
   /// The player writes every ~10 s; iCloud gets the newest state at most this often,
@@ -586,8 +587,8 @@ final class WatchProgressCloudSync {
     init(records: [WatchRecordValue], cleared: [Int: Date]) {
       points = records.map {
         [Double($0.itemID), Double($0.season ?? -1), Double($0.episode ?? -1),
-         ($0.position * 10).rounded(.down) / 10, ($0.duration * 10).rounded(.up) / 10,
-         $0.updatedAt.timeIntervalSince1970]
+         // Exact: any rounding can move a point across the 85 % watched line.
+         $0.position, $0.duration, $0.updatedAt.timeIntervalSince1970]
       }
       self.cleared = cleared.reduce(into: [:]) { $0[String($1.key)] = $1.value.timeIntervalSince1970 }
     }

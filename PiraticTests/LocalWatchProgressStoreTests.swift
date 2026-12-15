@@ -268,15 +268,15 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertTrue(store.mergeFromCloud(records: [point(2, position: 60, at: now + 10)], cleared: [:]))
   }
 
-  /// A point just short of watched stays resumable on the receiving device.
-  func testCloudPayloadKeepsAResumablePointResumable() throws {
-    let local = WatchRecordValue(itemID: filmID, season: nil, episode: nil,
-                                 position: 5_099.97, duration: 6_000.04, updatedAt: Date(timeIntervalSince1970: 1))
-    let payload = WatchProgressCloudSync.Payload(records: [local], cleared: [:])
-    let received = try XCTUnwrap(payload.records.first)
-    XCTAssertEqual(received.watch.isResumable, local.watch.isResumable)
-    XCTAssertLessThanOrEqual(received.position, local.position)
-    XCTAssertGreaterThanOrEqual(received.duration, local.duration)
+  /// A point on either side of the watched line reads the same on the receiving device.
+  func testCloudPayloadKeepsTheWatchedLine() {
+    let points = [(5_099.97, 6_000.04), (85.01, 100.01), (84.99, 100.0)].map {
+      WatchRecordValue(itemID: filmID, season: nil, episode: nil,
+                       position: $0.0, duration: $0.1, updatedAt: Date(timeIntervalSince1970: 1))
+    }
+    let received = WatchProgressCloudSync.Payload(records: points, cleared: [:]).records
+    XCTAssertEqual(received.map(\.watch.isResumable), points.map(\.watch.isResumable))
+    XCTAssertEqual(received.map(\.watch.isFinished), points.map(\.watch.isFinished))
   }
 
   /// Removals survive a relaunch when the store keeps them.
