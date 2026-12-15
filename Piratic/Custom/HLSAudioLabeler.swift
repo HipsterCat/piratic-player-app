@@ -144,6 +144,38 @@ enum HLSAudioLabeler {
     return absolutize(out, baseURL: baseURL).joined(separator: "\n")
   }
 
+  /// The light rewrite (`FeatureFlags.namesStreamAudioTracks`): every audio `NAME=` becomes
+  /// the API row's menu label — «Русский ∙ Многоголосый, LostFilm ∙ 5.1» instead of «02.
+  /// Многоголосый. LostFilm (RUS) AC3» — and `DEFAULT=YES` goes, because AVKit names a
+  /// default rendition by its language alone (docs/providers/kinopub/hls.md); which dub
+  /// plays is `TrackResolver`'s pick at readyToPlay anyway. Nothing else changes: groups,
+  /// URIs, order, subtitles stay the CDN's — AVFoundation merges the per-quality copies by
+  /// itself as long as each copy keeps one name, and every copy of a row gets the same one.
+  ///
+  /// All or nothing: unless every rendition pairs with an API row (`AudioRenditions.pairing`,
+  /// the CDN's leading number), the master is passed through untouched, so the player never
+  /// sees a menu that is half ours and half the CDN's. Measured on Sasha's Mac (2026-12-15,
+  /// 15 KB master, 5 dubs × 4 groups): ~1 ms.
+  static func renamingAudio(_ playlist: String, tracks: [AudioTrackInfo]) -> String? {
+    guard !tracks.isEmpty else { return nil }
+    var lines = playlist.components(separatedBy: "\n")
+    let audio = lines.indices.filter { isMedia(lines[$0], type: "AUDIO") }
+    guard !audio.isEmpty else { return nil }
+    let renditions = audio.map { ManifestAudioRendition(attributes(in: lines[$0])) }
+    let paired = AudioRenditions.pairing(renditions, apiTracks: tracks, naming: .asDelivered)
+    let menu = AudioTracks.menuLabels(tracks)
+    var names: [String] = []
+    names.reserveCapacity(audio.count)
+    for track in paired {
+      guard let track, let position = tracks.firstIndex(of: track) else { return nil }
+      names.append(menu[position])
+    }
+    for (index, line) in zip(audio, names) {
+      lines[index] = setDefault(replaceName(in: lines[index], with: line), isDefault: false)
+    }
+    return lines.joined(separator: "\n")
+  }
+
   /// Keep the first occurrence of each distinct NAME *across* groups — a repeat under
   /// another GROUP-ID is the per-quality copy of the same track. A repeated name
   /// within one group is NOT a copy: the CDN left two dubs unnamed, and the API match
@@ -188,8 +220,9 @@ enum HLSAudioLabeler {
     let matched = AudioRenditions.pairing(attrs.map(ManifestAudioRendition.init),
                                           apiTracks: tracks,
                                           naming: .asDelivered)
+    let menu = AudioTracks.menuLabels(tracks)
     let labels: [String] = attrs.enumerated().map { index, attr in
-      if let track = matched[index] { return AudioTracks.baseLabel(track) }
+      if let track = matched[index], let position = tracks.firstIndex(of: track) { return menu[position] }
       if let name = attr["NAME"], !name.isEmpty { return name }
       if let language = attr["LANGUAGE"], !language.isEmpty { return LanguageNames.name(for: language) }
       return "Audio"
@@ -352,9 +385,27 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
   private let userAgent: String?
   /// Replaces the audio relabel for a master that is not kino.pub's (YouTube's codec filter).
   private let transform: (@Sendable (String, URL) -> String)?
-  /// `FeatureFlags.rewritesStreamTrackMenus`: rename and collapse the tracks. Off, the
-  /// master is only made absolute — it comes through here for the external subtitles.
-  private let relabels: Bool
+  /// What this loader does to the master's tracks (`Relabel`).
+  private let relabel: Relabel
+
+  /// How much of the master's track list this loader rewrites.
+  enum Relabel: Sendable {
+    /// Nothing: the master is only made absolute — it comes through here for the external
+    /// subtitles or a concert's chapters.
+    case none
+    /// Audio names only (`FeatureFlags.namesStreamAudioTracks`, `HLSAudioLabeler.renamingAudio`).
+    case audioNames
+    /// The whole old rewrite — rename, collapse, re-default audio and subtitles
+    /// (`FeatureFlags.rewritesStreamTrackMenus`, `HLSAudioLabeler.rewrite`).
+    case full
+  }
+
+  /// The audio menu carries our labels: the light rename went through (it is all or
+  /// nothing), or the full rewrite ran. How the player reads the menu back
+  /// (`AudioRenditions.Naming`) depends on it.
+  var audioRelabeled: Bool { renamed.withLock { $0 } }
+
+  private let renamed = Mutex(false)
   /// Subtitles from OpenSubtitles / SubDL / SubSource for languages the master lacks; their
   /// playlists and segments are answered by this loader too.
   private let subtitles: ExternalSubtitleInjection?
@@ -366,14 +417,14 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
   var carriesChapters: Bool { chapters != nil }
 
   init(remote: URL, tracks: [AudioTrackInfo], userAgent: String? = nil,
-       relabels: Bool = true, subtitles: ExternalSubtitleInjection? = nil,
+       relabel: Relabel = .none, subtitles: ExternalSubtitleInjection? = nil,
        chapters: HLSChapters? = nil,
        transform: (@Sendable (String, URL) -> String)? = nil) {
     self.remote = remote
     self.chapters = chapters
     self.tracks = tracks
     self.userAgent = userAgent
-    self.relabels = relabels
+    self.relabel = relabel
     self.subtitles = subtitles
     self.transform = transform
     let configuration = URLSessionConfiguration.ephemeral
@@ -458,8 +509,20 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     guard let text = String(data: data, encoding: .utf8),
           text.contains("#EXTM3U") else { return data }
     if let transform { return Data(transform(text, remote).utf8) }
-    guard relabels else { return Data(HLSAudioLabeler.absolutized(text, baseURL: remote).utf8) }
-    return Data(HLSAudioLabeler.rewrite(text, baseURL: remote, tracks: tracks).utf8)
+    switch relabel {
+    case .none:
+      return Data(HLSAudioLabeler.absolutized(text, baseURL: remote).utf8)
+    case .audioNames:
+      let renamed = HLSAudioLabeler.renamingAudio(text, tracks: tracks)
+      self.renamed.withLock { $0 = renamed != nil }
+      if renamed == nil {
+        Logger.app.info("tracks · audio names left as delivered: not every rendition pairs with an API row")
+      }
+      return Data(HLSAudioLabeler.absolutized(renamed ?? text, baseURL: remote).utf8)
+    case .full:
+      self.renamed.withLock { $0 = true }
+      return Data(HLSAudioLabeler.rewrite(text, baseURL: remote, tracks: tracks).utf8)
+    }
   }
 
   /// A whole small file, or the byte range AVFoundation asked for.

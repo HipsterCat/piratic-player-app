@@ -33,7 +33,8 @@ public enum AudioRenditions {
   public enum Naming {
     /// The CDN's master, untouched: `NN. Kind. Studio (LANG)`, `NN` the API row's `index`.
     case asDelivered
-    /// Rewritten by `HLSAudioLabeler`: every `NAME=` is the API row's `baseLabel`.
+    /// Rewritten by `HLSAudioLabeler`: every `NAME=` is the API row's menu label
+    /// (`AudioTracks.menuLabels`).
     case apiLabels
   }
 
@@ -79,8 +80,12 @@ public enum AudioRenditions {
                                                 naming: Naming) -> [AudioTrackInfo?] {
     switch naming {
     case .apiLabels:
+      // The menu labels the rewrite stamped (whole-list rules: «5.1», «Dolby Digital»,
+      // «∙ 2»), then a bare `baseLabel` for a master relabelled from one row at a time.
+      let labels = AudioTracks.menuLabels(apiTracks)
       return renditions.map { rendition in
         let name = rendition.renditionName
+        if let position = labels.firstIndex(of: name) { return apiTracks[position] }
         return apiTracks.first(where: { AudioTracks.baseLabel($0) == name })
           ?? apiTracks.first(where: { name.hasPrefix(AudioTracks.baseLabel($0) + duplicateSuffix) })
       }

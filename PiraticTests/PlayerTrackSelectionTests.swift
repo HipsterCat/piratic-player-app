@@ -450,6 +450,31 @@ final class HLSAudioLabelerTests: XCTestCase {
     return String(line[range]).split(separator: "\"").dropFirst().first.map(String.init)
   }
 
+  // MARK: - Audio names only (`FeatureFlags.namesStreamAudioTracks`)
+
+  /// Every copy of a dub gets the same label (so AVFoundation still merges the per-quality
+  /// copies), nothing else moves, and no rendition stays DEFAULT — AVKit would name that
+  /// one by its language alone.
+  func testRenamingAudioChangesOnlyNamesAndDefault() throws {
+    let original = master()
+    let renamed = try XCTUnwrap(HLSAudioLabeler.renamingAudio(original, tracks: apiTracks))
+    let labels = AudioTracks.menuLabels(apiTracks)
+    let audio = audioLines(in: renamed)
+    XCTAssertEqual(audio.count, 12, "groups are not collapsed")
+    XCTAssertEqual(audio.map { attribute("NAME", in: $0) }, Array((labels + labels + labels).map(Optional.some)))
+    XCTAssertFalse(renamed.contains("DEFAULT=YES"))
+    let untouched = { (text: String) in
+      text.split(separator: "\n").filter { !$0.contains("TYPE=AUDIO") }
+    }
+    XCTAssertEqual(untouched(renamed), untouched(original))
+  }
+
+  /// A rendition no API row pairs with: the master stays the CDN's, not half-renamed.
+  func testRenamingAudioIsAllOrNothing() {
+    XCTAssertNil(HLSAudioLabeler.renamingAudio(master(), tracks: Array(apiTracks.prefix(3))))
+    XCTAssertNil(HLSAudioLabeler.renamingAudio(master(), tracks: []))
+  }
+
   // MARK: - The per-quality collapse
 
   /// The bug behind "восемь русских озвучек": every track listed once per video
