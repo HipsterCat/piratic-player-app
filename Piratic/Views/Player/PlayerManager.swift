@@ -183,6 +183,11 @@ class PlayerManager: ObservableObject {
   /// Set once a stream failed through the master rewrite; this session plays the plain
   /// URL from then on (`fallBackWithoutMasterRewrite`).
   private var bypassesMasterRewrite = false
+#if os(iOS) || os(visionOS)
+  /// Route changes while a master plays through our loader: AirPlay video needs the plain
+  /// URL (`airPlayNeedsPlainMaster`).
+  private var airPlayRouteObserver: NSObjectProtocol?
+#endif
   /// When a stream that was already playing last died and was reloaded without asking
   /// (`recoverAfterMidStreamFailure`). One reload per window, so a stream that keeps dying
   /// ends in the alert instead of a reload loop.
@@ -746,9 +751,10 @@ class PlayerManager: ObservableObject {
     configureSubtitles()
   }
 
-  /// With `FeatureFlags.rewritesStreamTrackMenus` on, media masters route through
-  /// `HLSMasterResourceLoader` so the Audio picker gets our dub names. Off — and always
-  /// for trailers and downloaded files — the player gets the URL as it is.
+  /// kino.pub masters route through `HLSMasterResourceLoader` so the Audio picker gets our
+  /// dub names (`FeatureFlags.namesStreamAudioTracks`, or the full
+  /// `rewritesStreamTrackMenus`). Trailers, downloaded files, MP4 and AirPlay get the URL
+  /// as it is.
   private func playbackAsset(for source: URL) -> AVURLAsset {
     if let video = playItem as? ExternalVideo {
       return externalVideoAsset(video, source: source)
@@ -768,8 +774,10 @@ class PlayerManager: ObservableObject {
     }
     let chapters = bypassesMasterRewrite ? nil : setlist
 #endif
-    guard FeatureFlags.rewritesStreamTrackMenus || wantsSubtitles || chapters != nil,
+    let relabel = trackRelabel
+    guard relabel != .none || wantsSubtitles || chapters != nil,
           !bypassesMasterRewrite,
+          !airPlayNeedsPlainMaster,
           watchMode == .media,
           let scheme = source.scheme?.lowercased(),
           scheme == "http" || scheme == "https",
@@ -779,18 +787,56 @@ class PlayerManager: ObservableObject {
       return AVURLAsset(url: source)
     }
     let subtitles = wantsSubtitles ? makeExternalSubtitleInjection() : nil
-    guard FeatureFlags.rewritesStreamTrackMenus || subtitles != nil || chapters != nil else {
+    guard relabel != .none || subtitles != nil || chapters != nil else {
       return AVURLAsset(url: source)
     }
     let loader = HLSMasterResourceLoader(remote: source, tracks: playItem.audioTracks,
-                                         relabels: FeatureFlags.rewritesStreamTrackMenus,
+                                         relabel: relabel,
                                          subtitles: subtitles,
                                          chapters: chapters)
     masterLoader = loader
+#if os(iOS) || os(visionOS)
+    watchForAirPlay()
+#endif
     let asset = AVURLAsset(url: masked)
     asset.resourceLoader.setDelegate(loader, queue: Self.loaderQueue)
     return asset
   }
+
+  /// AirPlay video is the route: the receiver fetches the stream itself and can't reach a
+  /// custom-scheme master — Apple: «Video AirPlay is not supported when using a custom
+  /// resource loader» (developer.apple.com/forums/thread/28101). So the player opens the
+  /// CDN's URL as it is then, CDN track names and all. The Mac has no route to read here
+  /// (no `AVAudioSession`); its AirPlay stays as it was with the loader.
+  private var airPlayNeedsPlainMaster: Bool {
+#if os(iOS) || os(visionOS)
+    AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
+#else
+    false
+#endif
+  }
+
+#if os(iOS) || os(visionOS)
+  private func watchForAirPlay() {
+    guard airPlayRouteObserver == nil else { return }
+    airPlayRouteObserver = NotificationCenter.default.addObserver(
+      forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.reopenPlainForAirPlay() }
+    }
+  }
+
+  /// AirPlay picked mid-play: the same spot again on the plain URL (`airPlayNeedsPlainMaster`).
+  private func reopenPlainForAirPlay() {
+    guard masterLoader != nil, !bypassesMasterRewrite, airPlayNeedsPlainMaster,
+          player.currentItem != nil else { return }
+    let position = player.currentTime().seconds
+    if position.isFinite, position > 0 { recoveryResumeTime = position }
+    Logger.app.info("tracks · AirPlay route: reopening on the plain master")
+    bypassesMasterRewrite = true
+    reload()
+  }
+#endif
 
 #if !os(tvOS)
   /// A concert's timecoded setlist as the stream's own chapters on iPhone, iPad and the Mac
@@ -1291,6 +1337,11 @@ class PlayerManager: ObservableObject {
     if let playbackFailureObserver {
       NotificationCenter.default.removeObserver(playbackFailureObserver)
     }
+#if os(iOS) || os(visionOS)
+    if let airPlayRouteObserver {
+      NotificationCenter.default.removeObserver(airPlayRouteObserver)
+    }
+#endif
     if let endOfPlaybackObserver {
       NotificationCenter.default.removeObserver(endOfPlaybackObserver)
     }
@@ -2629,7 +2680,16 @@ extension PlayerManager {
   /// The relabel ran only with the flag on: a master that goes through the loader just for
   /// external subtitles keeps the names it was delivered with.
   private var isMasterRelabeled: Bool {
-    masterLoader != nil && FeatureFlags.rewritesStreamTrackMenus
+    masterLoader?.audioRelabeled ?? false
+  }
+
+  /// What the master loader does to the track names for the next item: the full rewrite,
+  /// the audio names alone (`FeatureFlags.namesStreamAudioTracks`, on), or nothing — also
+  /// nothing while AirPlay video is the route (`airPlayNeedsPlainMaster`).
+  private var trackRelabel: HLSMasterResourceLoader.Relabel {
+    if FeatureFlags.rewritesStreamTrackMenus { return .full }
+    if FeatureFlags.namesStreamAudioTracks, !playItem.audioTracks.isEmpty { return .audioNames }
+    return .none
   }
 
   private var renditionNaming: AudioRenditions.Naming {

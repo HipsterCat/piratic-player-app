@@ -97,3 +97,23 @@ One track in several codecs is **several rows**. 127393 S1E1 has one Russian tra
 
 *Apple API limitation* (macOS 27.2 SDK, probed): nothing in `NAME` reaches a viewer whose UI
 language differs from the rendition's. Re-probe on tvOS and on the next SDK.
+
+## Our audio names (2026-12-15)
+
+`FeatureFlags.namesStreamAudioTracks` (on): the master goes through `HLSMasterResourceLoader`
+and only the audio `NAME=`s change, to `AudioTracks.menuLabels` — «Русский ∙ Многоголосый,
+LostFilm ∙ 5.1», «Dolby Digital 5.1» only beside an AAC twin — and every `DEFAULT=YES` becomes
+`NO`, so by the table above every Russian dub shows its full name to a Russian UI. Groups, URIs
+and subtitles stay as delivered; all copies of a row get one name, so the merge still happens.
+All or nothing: a rendition that pairs with no API row leaves the master untouched.
+
+Probed on Sasha's Mac (macOS 27, item 973090, 15 KB master, 5 dubs × 4 groups), five
+alternating runs each: audio group loaded in ~540 ms both ways (the loader's own fetch ~490 ms
+of it), rename ~1 ms, readyToPlay 4.2–8.4 s direct vs 4.6–9.6 s through the loader — the
+spread is the CDN, not the rewrite. Removing `LANGUAGE` to beat the UI-language rule makes
+every option «Unknown». Not done in the worker: the signed links carry the viewer's IP
+(`id=…;<ip as int>;…`), and every master would take an extra hop.
+
+AirPlay video can't play a custom-scheme master (Apple, forums thread 28101); on iPhone/iPad
+the player opens the plain URL when AirPlay is the route, and reopens there if it becomes one.
+
