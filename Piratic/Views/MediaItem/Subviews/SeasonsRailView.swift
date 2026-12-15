@@ -3871,7 +3871,7 @@ struct EpisodePlaybackBadges: Equatable {
 
 /// Full name, synopsis, scores and badges, frames, MyShows' comments, then sound,
 /// subtitles and picture (Sasha, 2026-11-29).
-private struct EpisodeInfoPopupContent: View {
+struct EpisodeInfoPopupContent: View {
   let content: EpisodeInfoContent
 
   var body: some View {
@@ -3951,7 +3951,7 @@ private struct EpisodeInfoPopupContent: View {
     if scores.hasDisplayableScore || !badges.isEmpty || runtime != nil || date != nil || !sourceDates.isEmpty {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.4) {
         if scores.hasDisplayableScore {
-          MediaScoresView(scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
+          MediaScoresView(scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true, wraps: true)
         }
         // Wraps rather than drop a language or the date on a narrow sheet.
         AboutFlowLayout(spacing: MediaItemHeroView.metaSpacing, lineSpacing: 6) {

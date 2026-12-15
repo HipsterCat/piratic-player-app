@@ -522,21 +522,46 @@ public struct MediaScoresView: View {
   /// The phone's line. IMDb and Kinopoisk with their own counts, as the Home banner has
   /// them; or, when those do not fit, one count for everyone who voted, after the
   /// audiences' scores (Sasha, 2026-11-16: «сумму хотя бы»).
+  @ViewBuilder
   nonisolated private func phoneRow(_ slice: [MediaScoreItem], votes: Bool) -> some View {
+    // An episode's sheet can carry eight scores with their counts: in one HStack they asked
+    // for more than the sheet's width and pushed the whole sheet wider (Sasha, 2026-12-15:
+    // «не переносятся а расхуяривают ширину»). With `wraps` whole scores go onto the next line.
+    if wraps {
+      ScoresWrapLayout(spacing: rowSpacing, lineSpacing: Self.wrapLineSpacing) {
+        phoneRowItems(slice, votes: votes)
+      }
+    } else {
+      HStack(spacing: rowSpacing) {
+        phoneRowItems(slice, votes: votes)
+      }
+    }
+  }
+
+  /// One subview per score (its total count kept with it), so a wrap never splits them.
+  nonisolated private func phoneRowItems(_ slice: [MediaScoreItem], votes: Bool) -> some View {
     let audiences = slice.filter { ($0.votes ?? 0) > 0 }
     let total = audiences.compactMap(\.votes).reduce(0, +)
     let lastAudience = audiences.last?.id
-    return HStack(spacing: rowSpacing) {
-      ForEach(slice) { item in
-        let ownCount = votes && !phoneLineTotalVotes
-          && (phoneLineAllCounts || item.source == .imdb || item.source == .kinopoisk)
-        score(item: item, showsVotes: ownCount)
-        if votes, phoneLineTotalVotes, total > 0, item.id == lastAudience {
+    return ForEach(slice) { item in
+      let ownCount = votes && !phoneLineTotalVotes
+        && (phoneLineAllCounts || item.source == .imdb || item.source == .kinopoisk)
+      if votes, phoneLineTotalVotes, total > 0, item.id == lastAudience {
+        HStack(spacing: rowSpacing / 2) {
+          score(item: item, showsVotes: ownCount)
           Text(verbatim: "(\(CompactCountFormat.string(total)))")
             .foregroundStyle(Color.Piratic.subtitle)
             .monospacedDigit()
-            .padding(.leading, -rowSpacing / 2)
         }
+      } else if wraps, ownCount {
+        // A score with its count wider than the whole line (the narrowest sheet at the
+        // largest text) drops its count rather than be cut at the edge: «(123K» was.
+        ViewThatFits(in: .horizontal) {
+          score(item: item, showsVotes: true)
+          score(item: item, showsVotes: false)
+        }
+      } else {
+        score(item: item, showsVotes: ownCount)
       }
     }
   }
@@ -681,8 +706,11 @@ private struct ScoresWrapLayout: Layout {
   private func rows(_ subviews: Subviews, width: CGFloat) -> [[(Int, CGSize)]] {
     var rows: [[(Int, CGSize)]] = [[]]
     var x: CGFloat = 0
+    // Measured against the line's width, so a score that offers a narrower form
+    // (ViewThatFits) takes it when it would not fit even a line of its own.
+    let proposal = width.isFinite ? ProposedViewSize(width: width, height: nil) : .unspecified
     for (index, subview) in subviews.enumerated() {
-      let size = subview.sizeThatFits(.unspecified)
+      let size = subview.sizeThatFits(proposal)
       if !rows[rows.count - 1].isEmpty, x + spacing + size.width > width {
         rows.append([])
         x = 0
