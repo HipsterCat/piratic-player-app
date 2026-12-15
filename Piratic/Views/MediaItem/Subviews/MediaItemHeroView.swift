@@ -1474,8 +1474,9 @@ struct MediaItemHeroView: View {
         Group {
           if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
             TitleStatusBadge(status.text)
-              // Half the gap to the logo it would have (Sasha, 2026-11-16).
-              .padding(.bottom, -Self.phoneBadgeGapCut)
+              // Half the gap to the logo it would have (Sasha, 2026-11-16), and 4 pt
+              // closer still (Sasha, 2026-12-15).
+              .padding(.bottom, -Self.phoneBadgeGapCut - 4)
           }
         }
         .heroTextCrossfade(value: titleStatus?.text)
