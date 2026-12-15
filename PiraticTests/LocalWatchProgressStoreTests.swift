@@ -194,4 +194,97 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertEqual(item.seasons?[0].episodes.map(\.watched), [-1, -1, -1])
     store.updateSnapshot(for: 1) { _ in XCTFail("no such title") }
   }
+
+  // MARK: - iCloud
+
+  private func point(_ episode: Int?, position: Double, at seconds: TimeInterval) -> WatchRecordValue {
+    WatchRecordValue(itemID: seriesID, season: episode == nil ? nil : 1, episode: episode,
+                     position: position, duration: 2_400,
+                     updatedAt: Date(timeIntervalSince1970: seconds))
+  }
+
+  /// Another device's newer point wins, an older one is ignored, and the merge reaches disk.
+  @MainActor
+  func testCloudMergeKeepsTheNewestPointPerEpisode() async {
+    let store = LocalWatchProgressStore(container: container)
+    let now = Date().timeIntervalSince1970
+    store.recordProgress(mediaId: seriesID, position: 300, duration: 2_400, season: 1, episode: 1)
+
+    XCTAssertTrue(store.mergeFromCloud(records: [point(1, position: 100, at: now - 3_600),
+                                                 point(2, position: 900, at: now - 60)],
+                                       cleared: [:]))
+    XCTAssertEqual(store.record(itemID: seriesID, season: 1, episode: 1)?.position, 300, "this device's is newer")
+    XCTAssertEqual(store.record(itemID: seriesID, season: 1, episode: 2)?.position, 900)
+    XCTAssertFalse(store.mergeFromCloud(records: [point(2, position: 900, at: now - 60)], cleared: [:]),
+                   "the same point again changes nothing")
+    await store.flush()
+    let relaunched = LocalWatchProgressStore(container: container)
+    XCTAssertEqual(relaunched.record(itemID: seriesID, season: 1, episode: 2)?.position, 900)
+  }
+
+  /// «Убрать из Продолжить» on one device: an older copy from another device does not
+  /// bring the title back, and a removal made elsewhere removes it here.
+  @MainActor
+  func testRemovalBeatsOlderPointsBothWays() {
+    let store = LocalWatchProgressStore(container: container)
+    let now = Date().timeIntervalSince1970
+    store.recordProgress(mediaId: seriesID, position: 300, duration: 2_400, season: 1, episode: 1)
+    store.clear(id: seriesID)
+    XCTAssertFalse(store.mergeFromCloud(records: [point(1, position: 300, at: now - 10)], cleared: [:]))
+    XCTAssertTrue(store.records(forItem: seriesID).isEmpty)
+    XCTAssertNotNil(store.cloudExport(limit: 10).cleared[seriesID], "the removal is published")
+
+    let other = LocalWatchProgressStore(container: WatchLibrary.makeInMemoryContainer())
+    XCTAssertTrue(other.mergeFromCloud(records: [point(1, position: 300, at: now - 10),
+                                                 point(2, position: 50, at: now + 10)],
+                                       cleared: [:]))
+    XCTAssertTrue(other.mergeFromCloud(records: [], cleared: [seriesID: Date(timeIntervalSince1970: now)]))
+    XCTAssertNil(other.record(itemID: seriesID, season: 1, episode: 1), "older than the removal")
+    XCTAssertNotNil(other.record(itemID: seriesID, season: 1, episode: 2), "played after it")
+  }
+
+  /// Removals survive a relaunch when the store keeps them.
+  @MainActor
+  func testRemovalsAreKeptAcrossRelaunch() throws {
+    let suite = "LocalWatchProgressStoreTests.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = LocalWatchProgressStore(container: container, tombstones: defaults)
+    store.recordProgress(mediaId: filmID, position: 600, duration: 6_000, season: nil, episode: nil)
+    store.clear(id: filmID)
+
+    let relaunched = LocalWatchProgressStore(container: container, tombstones: defaults)
+    XCTAssertNotNil(relaunched.cloudExport(limit: 10).cleared[filmID])
+  }
+
+  /// What goes to iCloud reads back as the same points.
+  func testCloudPayloadRoundTrips() throws {
+    let points = [point(nil, position: 600, at: 1_000), point(3, position: 1_200, at: 2_000)]
+    let payload = WatchProgressCloudSync.Payload(records: points, cleared: [filmID: Date(timeIntervalSince1970: 5)])
+    let decoded = try JSONDecoder().decode(WatchProgressCloudSync.Payload.self,
+                                           from: JSONEncoder().encode(payload))
+    XCTAssertEqual(decoded.records, points)
+    XCTAssertEqual(decoded.clearedDates, [filmID: Date(timeIntervalSince1970: 5)])
+  }
+
+  /// An older build's store in Caches moves to the kept folder once, and never over a
+  /// store already there.
+  func testStoreMovesOutOfCachesOnce() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let old = root.appendingPathComponent("Caches")
+    let new = root.appendingPathComponent("Support")
+    try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+    try Data("store".utf8).write(to: old.appendingPathComponent("watch.store"))
+    try Data("wal".utf8).write(to: old.appendingPathComponent("watch.store-wal"))
+
+    WatchLibrary.moveStore(from: old, to: new)
+    XCTAssertEqual(try Data(contentsOf: new.appendingPathComponent("watch.store")), Data("store".utf8))
+    XCTAssertEqual(try Data(contentsOf: new.appendingPathComponent("watch.store-wal")), Data("wal".utf8))
+    XCTAssertFalse(FileManager.default.fileExists(atPath: old.appendingPathComponent("watch.store").path))
+
+    try Data("stale".utf8).write(to: old.appendingPathComponent("watch.store"))
+    WatchLibrary.moveStore(from: old, to: new)
+    XCTAssertEqual(try Data(contentsOf: new.appendingPathComponent("watch.store")), Data("store".utf8))
+  }
 }

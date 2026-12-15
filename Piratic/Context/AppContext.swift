@@ -293,7 +293,7 @@ struct AppContext: AppContextProtocol {
     let isFixtureRun = DetailFixture.isActive || LibraryFixture.isActive || TVChannelsFixture.isActive
     let localProgressStore = isFixtureRun
       ? LocalWatchProgressStore(container: WatchLibrary.makeInMemoryContainer())
-      : LocalWatchProgressStore()
+      : LocalWatchProgressStore(tombstones: .standard)
     // What fixture runs wrote before they kept to memory: on a simulator that ran the UI
     // tests, the stand-in series still sits in the store.
     if !isFixtureRun {
@@ -307,10 +307,14 @@ struct AppContext: AppContextProtocol {
 #else
     let isFixtureRun = false
 #endif
-    let localProgressStore = isFixtureRun ? LocalWatchProgressStore(container: WatchLibrary.makeInMemoryContainer()) : LocalWatchProgressStore()
+    let localProgressStore = isFixtureRun
+      ? LocalWatchProgressStore(container: WatchLibrary.makeInMemoryContainer())
+      : LocalWatchProgressStore(tombstones: .standard)
 #endif
     // Stand-in titles' payloads stay in memory too.
     if isFixtureRun { ContinueWatchingDetailCache.keepToMemoryForFixture() }
+    // Resume points follow the viewer to their other devices (and a new one) through iCloud.
+    if !isFixtureRun { WatchProgressCloudSync.shared.start(store: localProgressStore) }
     let libraryState = MediaLibraryStore(
       downloadManager: downloadManager,
       hlsDownloadManager: hlsDownloadManager,

@@ -413,7 +413,10 @@ private extension Key where Value == LampacServer {
 /// The viewer's own Lampac server (lampac-nextgen/lampac): its address and the key its
 /// `accsdb` knows them by (Sasha 2026-12-11: Rezka, Kodik, Collaps through his Lampac).
 /// Lampac does each site's work; the app asks it which sources carry a title and plays what
-/// they give (`LampacClient`). Kept on this device only, like the other sources.
+/// they give (`LampacClient`). Unlike the other sources it follows the viewer through iCloud
+/// Keychain: an address and a fixed key are not a session that rotates or counts devices,
+/// and a new Mac came up without it (2026-12-15). A copy kept on this device only by an
+/// older build moves to iCloud on its first read (`KeychainStorageImpl.object`).
 @Observable
 @MainActor
 final class LampacAccount {
@@ -444,8 +447,7 @@ final class LampacAccount {
   /// Whether the server in use is the built-in one.
   var usesBuiltIn: Bool { ownServer == nil && builtInServer != nil }
 
-  nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.lampac",
-                                                               syncsAcrossDevices: false)
+  nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.lampac")
   nonisolated static var storedServer: LampacServer? { storage.object(for: .lampacServer) ?? builtInIfOn }
   nonisolated private static let builtInOffKey = "lampacBuiltInOff"
   nonisolated private static var builtInIfOn: LampacServer? {

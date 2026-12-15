@@ -60,6 +60,14 @@ The long form of [AGENTS.md › Data and continuity](../../AGENTS.md#data-and-co
   every series page with `keyNotFound 'urls'`). Films always come with links.
 - tvOS purges `Caches/` when the app is not running — lean on longer in-memory TTLs, don't fight it,
   and don't pretend offline parity exists.
+- **What the viewer did is never in `Caches/` on iPhone, iPad or Mac.** Migration Assistant
+  leaves `Caches/` behind and the system empties it on low disk; a new Mac (2026-12-15) came up
+  with every local resume point gone. Local resume points (`WatchLibrary`) live in
+  `Application Support/<bundle id>/PiraticLibrary/` (moved from `Caches/` once) and reach the
+  other devices through the iCloud key-value store (`WatchProgressCloudSync`, positions and
+  removals, no payloads). Settings sync, track memory, watch stats and local bookmarks use the
+  same store. Keychain items saved device-only (the kino.pub session, soap4.me, Filmix,
+  sakh.tv) never move to a new device by design: that device activates on its own.
 - **New API calls go through `KinoPubBackend`** — Endpoint + model + service protocol + mock.
 - **Document an external source before integrating or extending it** — every method, field and
   model, including ones we do not want, into a sheet in `docs/providers/` *first*. Store every
