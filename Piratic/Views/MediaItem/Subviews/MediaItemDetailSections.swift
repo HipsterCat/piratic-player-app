@@ -1964,7 +1964,6 @@ struct MediaItemRelatedRowsSection: View {
   /// section instead of belonging to whichever standalone section it used to sit in.
   var pendingShelves: [String] = []
 
-  @Environment(ErrorHandler.self) private var errorHandler
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.openURL) private var openURL
 
@@ -2008,11 +2007,10 @@ struct MediaItemRelatedRowsSection: View {
           MediaItemPosterShelfSkeleton(title: title)
         }
       }
-      .task {
-        cardMenu.bind(errorHandler: errorHandler)
-        await cardMenu.refreshFolders()
-      }
-      .mediaCardNewFolderAlert(cardMenu)
+      // The page that owns `cardMenu` (MediaItemView's `relatedRowsMenu`) binds it and
+      // hosts its alert, HUD and Change Images sheet. A second host here put two
+      // `.sheet(item:)` on one target: one presented, the other logged «Currently, only
+      // presenting a single sheet is supported» on every update while it was up.
     }
   }
 }
