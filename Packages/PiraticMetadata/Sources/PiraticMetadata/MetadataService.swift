@@ -909,18 +909,19 @@ public actor MetadataService {
        TVmazeOverlay.numberingAgrees([season: episodes], with: show) {
       episodes = TVmazeOverlay.overlay(episodes, with: show)
     }
-    let scores = await imdbScores
-    if !episodes.isEmpty, !scores.isEmpty {
-      episodes = IMDbEpisodeScores.overlay(episodes, with: scores)
+    let imdb = await imdbScores
+    if !episodes.isEmpty, !imdb.scores.isEmpty || !imdb.plots.isEmpty {
+      episodes = IMDbEpisodeScores.overlay(episodes, with: imdb.scores, plots: imdb.plots)
     }
     return episodes
   }
 
   private static func imdbEpisodeScores(_ live: KinopoiskLiveRatingsSource?,
-                                        series imdb: String?) async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
-    guard let live, let imdb else { return [:] }
+                                        series imdb: String?) async -> (scores: [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score],
+                                                                        plots: [IMDbEpisodeScores.Key: String]) {
+    guard let live, let imdb else { return ([:], [:]) }
     // An optional extra: a slow worker must not hold the episode list it rides on.
-    return await withDeadline(seconds: 4) { await live.imdbEpisodeScores(series: imdb) } ?? [:]
+    return await withDeadline(seconds: 4) { await live.imdbEpisodeData(series: imdb) } ?? ([:], [:])
   }
 
   /// Every season's episodes in the configured language and in English, a few at a

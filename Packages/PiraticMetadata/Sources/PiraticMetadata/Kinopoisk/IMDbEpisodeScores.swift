@@ -28,8 +28,23 @@ public enum IMDbEpisodeScores {
       let episode: Int?
       let rating: Double?
       let votes: Int?
+      /// IMDb's plot of the episode (English), on rows the worker read live (2026-12-15).
+      let plot: String?
     }
     let episodes: [Row]
+  }
+
+  /// IMDb's plots by episode, for the very last synopsis rung (Sasha 2026-12-15, «Dexter:
+  /// Resurrection» 2x09: imdb.com had one, every other source none). The still rides the
+  /// worker's thumbnail route, which tries IMDb last too.
+  static func plots(from dto: DTO) -> [Key: String] {
+    var out: [Key: String] = [:]
+    for row in dto.episodes {
+      guard let season = row.season, let episode = row.episode,
+            let plot = row.plot?.trimmingCharacters(in: .whitespacesAndNewlines), !plot.isEmpty else { continue }
+      out[Key(season: season, episode: episode)] = plot
+    }
+    return out
   }
 
   static func scores(from dto: DTO) -> [Key: Score] {
@@ -47,10 +62,11 @@ public enum IMDbEpisodeScores {
   /// The scores on the episodes whose numbers IMDb shares. A season IMDb numbers another
   /// way (merged seasons, specials counted in) is left alone: IMDb's rated episodes may not
   /// outnumber the list's by more than two (or a fifth), or 1x03 would read another's score.
-  public static func overlay(_ episodes: [EpisodeSchedule], with scores: [Key: Score]) -> [EpisodeSchedule] {
-    guard !scores.isEmpty, !episodes.isEmpty else { return episodes }
+  public static func overlay(_ episodes: [EpisodeSchedule], with scores: [Key: Score],
+                             plots: [Key: String] = [:]) -> [EpisodeSchedule] {
+    guard !scores.isEmpty || !plots.isEmpty, !episodes.isEmpty else { return episodes }
     var imdbCounts: [Int: Int] = [:]
-    for key in scores.keys { imdbCounts[key.season, default: 0] += 1 }
+    for key in Set(scores.keys).union(plots.keys) { imdbCounts[key.season, default: 0] += 1 }
     // The list may hold a row per language for one episode: count distinct numbers.
     let listCounts = Dictionary(grouping: episodes, by: \.seasonNumber)
       .mapValues { Set($0.map(\.episodeNumber)).count }
@@ -61,14 +77,19 @@ public enum IMDbEpisodeScores {
       return imdb - list <= max(2, list / 5)
     }
     return episodes.map { episode in
-      guard agrees(episode.seasonNumber),
-            let score = scores[Key(season: episode.seasonNumber, episode: episode.episodeNumber)]
-      else { return episode }
+      guard agrees(episode.seasonNumber) else { return episode }
+      let key = Key(season: episode.seasonNumber, episode: episode.episodeNumber)
       var out = episode
-      if out.imdbID == nil { out.imdbID = score.id }
-      guard episode.imdbRating == nil else { return out }
-      out.imdbRating = score.rating
-      out.imdbVotes = score.votes
+      if out.imdbID == nil { out.imdbID = scores[key]?.id }
+      if out.imdbRating == nil, let score = scores[key] {
+        out.imdbRating = score.rating
+        out.imdbVotes = score.votes
+      }
+      // Only where no source had a synopsis: IMDb's is the last rung.
+      if out.overview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false, let plot = plots[key] {
+        out.overview = plot
+        out.overviewSource = "IMDb"
+      }
       return out
     }
   }
@@ -84,7 +105,13 @@ extension KinopoiskLiveRatingsSource {
   /// IMDb's episode scores of a series, by its IMDb id. Empty when the worker has none
   /// (a series the catalogue does not know yet) or cannot be reached.
   public func imdbEpisodeScores(series imdb: String) async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
-    guard imdb.hasPrefix("tt"), imdb.count > 2, let base = workerBaseURL else { return [:] }
+    await imdbEpisodeData(series: imdb).scores
+  }
+
+  /// IMDb's episode scores and plots of a series from one worker answer.
+  public func imdbEpisodeData(series imdb: String) async -> (scores: [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score],
+                                                            plots: [IMDbEpisodeScores.Key: String]) {
+    guard imdb.hasPrefix("tt"), imdb.count > 2, let base = workerBaseURL else { return ([:], [:]) }
     let url = base.appending(path: "v1/imdb/\(imdb)/episodes")
     let key = "imdbEpisodes/\(imdb)"
     if let held = await workerCache.entry(for: key, ttl: .infinity), held.isNegative,
@@ -102,8 +129,8 @@ extension KinopoiskLiveRatingsSource {
       }
     }
     guard let entry, !entry.isNegative,
-          let dto = try? workerClient.decode(IMDbEpisodeScores.DTO.self, from: entry.payload) else { return [:] }
-    return IMDbEpisodeScores.scores(from: dto)
+          let dto = try? workerClient.decode(IMDbEpisodeScores.DTO.self, from: entry.payload) else { return ([:], [:]) }
+    return (IMDbEpisodeScores.scores(from: dto), IMDbEpisodeScores.plots(from: dto))
   }
 }
 

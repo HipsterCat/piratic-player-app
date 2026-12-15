@@ -47,6 +47,22 @@ final class IMDbEpisodeScoresTests: XCTestCase {
     XCTAssertNil(out[9].imdbRating)
   }
 
+  /// IMDb's plot fills only an episode no source wrote a synopsis for (Dexter: Resurrection 2x09).
+  func testPlotIsTheLastSynopsisRung() throws {
+    let json = #"{"id":"tt14471446","episodes":[{"id":"tt1","season":2,"episode":8,"rating":8.9,"votes":900,"plot":"IMDb eight."},{"id":"tt2","season":2,"episode":9,"rating":null,"votes":null,"plot":"Dexter races to stay ahead of both the NYPD."}]}"#
+    let dto = try JSONDecoder().decode(IMDbEpisodeScores.DTO.self, from: Data(json.utf8))
+    var eight = EpisodeSchedule(episodeNumber: 8, seasonNumber: 2, isSeasonFinale: false)
+    eight.overview = "Есть описание."
+    let nine = EpisodeSchedule(episodeNumber: 9, seasonNumber: 2, isSeasonFinale: false)
+    let out = IMDbEpisodeScores.overlay([eight, nine], with: IMDbEpisodeScores.scores(from: dto),
+                                        plots: IMDbEpisodeScores.plots(from: dto))
+    XCTAssertEqual(out[0].overview, "Есть описание.")
+    XCTAssertNil(out[0].overviewSource)
+    XCTAssertEqual(out[0].imdbRating, 8.9)
+    XCTAssertEqual(out[1].overview, "Dexter races to stay ahead of both the NYPD.")
+    XCTAssertEqual(out[1].overviewSource, "IMDb")
+  }
+
   /// `/v1/ratings/episode` for The Last of Us 1x03 shape, Metacritic like Breaking Bad 1x03.
   func testEpisodeSiteRatingsDecode() throws {
     let json = #"{"imdb":"tt0903747","season":1,"episode":3,"rotten_tomatoes":{"url":"u","critics":{"score":98,"votes":50,"average":9.9}},"metacritic_user":{"url":"m","score":9,"votes":37}}"#
