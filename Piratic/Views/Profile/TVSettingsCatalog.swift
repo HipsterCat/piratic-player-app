@@ -200,6 +200,7 @@ final class TVSettingsCatalog {
   private func sourcesSection() -> TSKSection {
     let soap4me = Soap4meAccount.shared
     let lampac = LampacAccount.shared
+    lampac.reload()  // another device may have changed the iCloud Keychain server
     var rows: [TSKRow] = []
     if let login = soap4me.session?.login {
       rows.append(TSKRow(title: "soap4.me",
