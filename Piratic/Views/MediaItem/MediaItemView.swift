@@ -184,6 +184,9 @@ final class MediaItemHeroPhase {
 }
 
 struct MediaItemView: View {
+#if DEBUG && !os(tvOS)
+  @MainActor private static var debugOpenedRatings = false
+#endif
 
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(NavigationState.self) var navigationState
@@ -635,6 +638,22 @@ struct MediaItemView: View {
       .onDisappear {
         PerfSignpost.cancelTitleOpen(id: "\(itemModel.mediaItemId)")
       }
+#if DEBUG && !os(tvOS)
+      // `-PIRATICOpenRatings viewers|critics|all` (with `-PIRATICOpenTMDB …` or
+      // `-PIRATICOpenItem …`): the ratings page opens by itself once the scores are in,
+      // for screenshots without a tap.
+      .task {
+        guard !Self.debugOpenedRatings,
+              let raw = UserDefaults.standard.string(forKey: "PIRATICOpenRatings"),
+              let tab = RatingsTab(rawValue: raw) else { return }
+        Self.debugOpenedRatings = true
+        try? await Task.sleep(for: .seconds(6))
+        navigationState.push(.ratingsAndReviews(
+          RatingsAndReviews(item: itemModel.mediaItem, metadata: itemModel.externalMetadata,
+                            likeCount: itemModel.likeCount, dislikeCount: itemModel.dislikeCount,
+                            tab: tab)))
+      }
+#endif
       .task {
         relatedRowsMenu.bind(errorHandler: errorHandler)
         await relatedRowsMenu.refreshFolders()

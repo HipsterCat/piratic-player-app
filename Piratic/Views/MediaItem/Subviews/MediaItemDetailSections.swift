@@ -4001,111 +4001,176 @@ struct MediaItemRatingsCard: View {
   static let logoHeight: CGFloat = 16
 }
 
-/// The sources as full rows, for the page — where there is width for the name spelled
-/// out, the turnout ungrouped, and the link the chips in the card deliberately do not
-/// carry. A chip says "8.5"; a row says which 8.5, from how many people, and where to
-/// go and read about it.
+/// The sources as full rows, for the page — where there is width for the turnout spelled
+/// out and the link the card's rows do not carry. Laid out as the card's rows (Sasha,
+/// 2026-12-15): the number with its scale, the mark with the name right after it, then the
+/// count and a short bar of the turnout. No arrow: the row itself is the link, lit on press
+/// like a system list cell.
 struct MediaItemRatingSourceRows: View {
   let scores: [RatingSources.Score]
 
   @Environment(\.openURL) private var openURL
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @State private var hovered: String?
+  /// The card's number column, scaled with the text it holds.
+  @ScaledMetric(relativeTo: .callout) private var valueColumn = ScoreSummaryMetrics.valueColumn
+  @ScaledMetric(relativeTo: .callout) private var barColumn: CGFloat = 44
+
+  private typealias M = ScoreSummaryMetrics
 
   var body: some View {
+    let peak = scores.compactMap(\.votes).max() ?? 0
     BlockCard {
       VStack(alignment: .leading, spacing: 0) {
         ForEach(Array(scores.enumerated()), id: \.element.id) { index, score in
           if index > 0 {
-            Divider().opacity(0.4)
+            // A list's separator: from the row's text, not the card's edge.
+            Divider().padding(.leading, BlockMetrics.padding)
           }
-          row(score)
+          row(score, peak: peak)
         }
       }
+      // The rows run edge to edge, so a pressed row lights the whole width as a list
+      // cell does; each row puts the card's padding back inside itself.
+      .padding(-BlockMetrics.padding)
+      .clipShape(BlockMetrics.shape)
     }
   }
 
   @ViewBuilder
-  private func row(_ score: RatingSources.Score) -> some View {
-    let content = HStack(spacing: 12) {
-      ScoreValueText(score.display, font: ScoreValueTypography.runningText)
-        .foregroundStyle(score.drawsFaint ? Color.Piratic.subtitle : Color.Piratic.text)
-        .frame(width: Self.valueColumn, alignment: .leading)
+  private func row(_ score: RatingSources.Score, peak: Int) -> some View {
+    let lit = hovered == score.id
+    let content = HStack(spacing: M.columnSpacing) {
+      value(score, lit: lit)
+        .frame(width: valueColumn, alignment: .leading)
 
-      MediaScoreLogo(score.logo, height: Self.logoHeight, style: .compact)
-        .frame(width: Self.markColumn, alignment: .leading)
-
-      // The name and the status on one line when they fit; otherwise the status goes under
-      // the name, whole — never «Tomato… Пока недост…» (Sasha, 2026-11-28).
+      // The name and the turnout on one line when they fit; otherwise the turnout goes
+      // under the name, whole — never «Tomato… Пока недост…» (Sasha, 2026-11-28).
       ViewThatFits(in: .horizontal) {
-        HStack(spacing: 12) {
-          name(score).fixedSize()
-          Spacer(minLength: 12)
-          status(score)?.fixedSize()
+        HStack(spacing: M.columnSpacing) {
+          source(score, lit: lit).fixedSize()
+          Spacer(minLength: M.columnSpacing)
+          turnout(score, peak: peak).fixedSize()
         }
         VStack(alignment: .leading, spacing: 2) {
-          name(score)
-          status(score)
+          source(score, lit: lit)
+          turnout(score, peak: peak)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
-      .font(TypeScale.detailBody)
-      .foregroundStyle(Color.Piratic.text)
-      // Cells keep their own width; the row is what flexes.
+      .font(Font(M.bodyFont))
       .lineLimit(1)
       .fixedSize(horizontal: false, vertical: true)
-      .padding(.vertical, 8)
+      .padding(.vertical, 11)
+      .padding(.horizontal, BlockMetrics.padding)
+      .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
+      .accessibilityElement(children: .combine)
 
     if let url = score.url {
       Button { openURL(url) } label: { content }
-        .buttonStyle(.plain)
+        .buttonStyle(SourceRowButtonStyle(hovered: lit))
 #if !os(tvOS)
-//        .pointingHandCursorOnHover()
+        .onHover { inside in
+          if inside { hovered = score.id } else if hovered == score.id { hovered = nil }
+        }
 #endif
     } else {
       content
     }
   }
 
-  private func name(_ score: RatingSources.Score) -> some View {
-    HStack(spacing: 6) {
-      Text(score.id)
-        .foregroundStyle(.secondary)
-      if score.url != nil {
-        Image(systemName: "arrow.up.right")
+  /// The card's number: the score, then its scale in the faint colour («7.3 / 10»).
+  private func value(_ score: RatingSources.Score, lit: Bool) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 0) {
+      ScoreValueText(score.display, font: M.bodyFont)
+        .foregroundStyle(lit || !score.drawsFaint ? Color.primary : Color.secondary)
+      if score.value != nil, let scale = RatingSources.scale(of: score.logo) {
+        Text(verbatim: " \(scale)")
           .foregroundStyle(.tertiary)
       }
     }
+    .fixedSize()
   }
 
-  /// The turnout; «Нет оценок» / «Пока недостаточно оценок» only when there is no score.
-  /// A score that came without its count (Metacritic, Rotten Tomatoes) says nothing here:
-  /// «74 — not enough ratings» read as a contradiction (Sasha, 2026-11-28).
+  /// The card's mark (`.line`, the hero's) with the name right after it.
+  private func source(_ score: RatingSources.Score, lit: Bool) -> some View {
+    let height = typeSize > .large ? min(M.markHeight, 32) : M.markHeight
+    return HStack(spacing: M.columnSpacing * 0.6) {
+      MediaScoreLogo(score.logo, height: height, style: .line)
+#if !os(tvOS)
+        .frame(height: height)
+#endif
+      Text(score.id)
+        .foregroundStyle(lit ? Color.primary : Color.secondary)
+    }
+  }
+
+  /// The count and a short bar of it against the biggest turnout; «Нет оценок» / «Пока
+  /// недостаточно оценок» only when there is no score. A score that came without its count
+  /// (Metacritic, Rotten Tomatoes) says nothing here: «74 — not enough ratings» read as a
+  /// contradiction (Sasha, 2026-11-28).
+  @ViewBuilder
+  private func turnout(_ score: RatingSources.Score, peak: Int) -> some View {
+    HStack(spacing: M.columnSpacing) {
+      if let status = status(score) {
+        status.foregroundStyle(.secondary)
+      }
+      if let votes = score.votes, votes > 0, peak > 0 {
+        bar(min(Double(votes) / Double(peak), 1))
+      }
+    }
+  }
+
   private func status(_ score: RatingSources.Score) -> Text? {
-    let text: Text?
-    if score.isPlaceholder {
-      text = Text("MediaItem_NoRatings")
-    } else if let votes = score.votesGrouped {
+    if score.isPlaceholder { return Text("MediaItem_NoRatings") }
+    if let votes = score.votesGrouped {
       // Letterboxd counts its written reviews apart from its ratings (Sasha, 2026-12-06).
       if let reviews = score.reviews, reviews > 0 {
-        text = Text(verbatim: "\(votes) · \(reviews.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(reviews))")
-      } else {
-        text = Text(votes)
+        return Text(verbatim: "\(votes) · \(reviews.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(reviews))")
       }
-    } else if score.value == nil {
-      text = Text("MediaItem_NotEnoughRatings")
-    } else {
-      text = nil
+      return Text(votes)
     }
-    return text?.foregroundStyle(.secondary)
+    if score.value == nil { return Text("MediaItem_NotEnoughRatings") }
+    return nil
   }
 
-  /// Same columns as the card's table, one step wider — the page has the room, and
-  /// two tables of the same thing must not line up differently.
-  static let valueColumn: CGFloat = 60
-  static let logoHeight: CGFloat = 20
-  /// A fixed column for marks of wildly different widths, so the names line up.
-  static let markColumn: CGFloat = 52
+  /// The card's bar, short: one column wide, so the bars start in one place.
+  private func bar(_ share: Double) -> some View {
+    Capsule()
+      .fill(Color.primary.opacity(0.35))
+      .frame(width: max(barColumn * share, 6), height: max((M.line * 0.18).rounded(), 3))
+      .frame(width: barColumn, alignment: .leading)
+  }
+}
+
+/// A source row's press and hover: the whole row lit, as a list cell — no dimming of the
+/// label (`.plain`'s), no rounded pill.
+private struct SourceRowButtonStyle: ButtonStyle {
+  var hovered: Bool
+
+  // `Configuration` alone resolves to the app's `Configuration` protocol.
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+    configuration.label
+      .background {
+        if configuration.isPressed {
+          Self.pressedFill
+        } else if hovered {
+          Rectangle().fill(.fill.tertiary)
+        }
+      }
+  }
+
+  /// UIKit's own cell highlight on iOS; the pointer platforms' pressed fill elsewhere.
+  @ViewBuilder
+  private static var pressedFill: some View {
+#if os(iOS) || os(visionOS)
+    Color(uiColor: .systemGray4)
+#else
+    Rectangle().fill(.fill.secondary)
+#endif
+  }
 }
 
 /// The rail's leading card: how many opinions there are and how they split. The

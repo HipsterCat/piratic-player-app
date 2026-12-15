@@ -77,7 +77,7 @@ order as the cards, biggest audience first. A published score stays, including a
 one beside a large one. A "?" is left off only when two published scores already outvote
 it by about a hundred to one. Kinopoisk with voters but no score is a secondary "?".
 kino.pub is not on that line. The marks there are the 32 pt colour drawings
-(`imdb_small_color`, `kp_small_colorful`, `tmdb_small_color`), each at the
+(`providers`: `imdb_small`, `kinopoisk_small`, `tmdb_small`), each at the
 width of its file. The home hero uses the same drawings (Sasha, 2026-10-26). No source's name is written beside its mark. The card is as tall as
 those two lines (168 pt at the default text size), not as tall as a review's card (276), and sits
 at the top of the row beside it. kino.pub's score is thumbs, so under its percentage it shows how
