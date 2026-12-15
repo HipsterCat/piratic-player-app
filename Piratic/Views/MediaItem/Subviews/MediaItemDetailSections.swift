@@ -4114,9 +4114,9 @@ struct MediaItemRatingSourceRows: View {
   /// (Metacritic, Rotten Tomatoes) says nothing here: «74 — not enough ratings» read as a
   /// contradiction (Sasha, 2026-11-28).
   @ViewBuilder
-  private func turnout(_ score: RatingSources.Score, peak: Int, compact: Bool = false) -> some View {
+  private func turnout(_ score: RatingSources.Score, peak: Int) -> some View {
     HStack(spacing: M.columnSpacing) {
-      if let status = status(score, compact: compact) {
+      if let status = status(score) {
         status.foregroundStyle(.secondary)
       }
       if let votes = score.votes, votes > 0, peak > 0 {
@@ -4125,16 +4125,11 @@ struct MediaItemRatingSourceRows: View {
     }
   }
 
-  private func status(_ score: RatingSources.Score, compact: Bool = false) -> Text? {
+  private func status(_ score: RatingSources.Score) -> Text? {
     if score.isPlaceholder { return Text("MediaItem_NoRatings") }
-    if let votes = compact ? score.votesCompact : score.votesGrouped {
-      // Letterboxd counts its written reviews apart from its ratings (Sasha, 2026-12-06).
-      if let reviews = score.reviews, reviews > 0 {
-        let count = compact ? CompactCountFormat.string(reviews) : reviews.formatted(.number.grouping(.automatic))
-        return Text(verbatim: "\(votes) · \(count) \(localizedReviewsUnit(reviews))")
-      }
-      return Text(votes)
-    }
+    // The votes alone: Letterboxd's written reviews beside them wrapped its row on a phone
+    // (Sasha, 2026-12-15: «рецензии не надо писать»).
+    if let votes = score.votesGrouped { return Text(votes) }
     if score.value == nil { return Text("MediaItem_NotEnoughRatings") }
     return nil
   }
