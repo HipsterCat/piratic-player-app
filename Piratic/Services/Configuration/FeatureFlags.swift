@@ -206,8 +206,9 @@ enum FeatureFlags {
   /// The light half of that rewrite, on its own: the system Audio menu reads «Русский ∙
   /// Многоголосый, LostFilm ∙ 5.1» instead of «02. Многоголосый. LostFilm (RUS) AC3 —
   /// русский» (Sasha, 2026-12-15). Only the audio `NAME=`s change, and `DEFAULT` so the
-  /// first dub shows its studio too (`HLSAudioLabeler.renamingAudio`); groups, subtitles
-  /// and the CDN's order stay as delivered. Costs one master fetch through
+  /// first dub shows its studio too (`HLSAudioLabeler.renamingAudio`), and the subtitles'
+  /// «Русский ∙ второй вариант» / «Русский ∙ Машинный перевод» for «RUS #03» / «AI #05»
+  /// (`renamingSubtitles`); groups and the CDN's order stay as delivered. Costs one master fetch through
   /// `HLSMasterResourceLoader` (the same bytes AVFoundation would fetch) and ~1 ms.
   ///
   /// **Apple API limitation:** AVKit shows `NAME` only when the rendition is in the UI's
@@ -384,7 +385,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .detailAmbientBackdrop: "Artwork behind the detail page"
     case .tvOSSidecarSubtitles: "Sidecar SRT subtitles (dual)"
     case .rewritesStreamTrackMenus: "Rewrite the player's track menus"
-    case .namesStreamAudioTracks: "Clear audio track names"
+    case .namesStreamAudioTracks: "Clear audio and subtitle names"
     case .combinedRating: "Combined IMDb + Kinopoisk rating"
     case .ratingsSummaryCards: "Viewers and Critics cards"
     case .playerTabsPlatter: "Player tabs on a platter"
@@ -425,7 +426,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .detailAmbientBackdrop: "Blurred poster wash (iOS, macOS) or the hero still (tvOS)."
     case .tvOSSidecarSubtitles: "Our transport-bar Subtitles menu and cue overlay instead of the system's."
     case .rewritesStreamTrackMenus: "Relabel, collapse and re-default the HLS master's audio and subtitles. Off: AVKit names them."
-    case .namesStreamAudioTracks: "Audio menu reads «Русский ∙ Многоголосый, LostFilm ∙ 5.1» (kino.pub HLS only). Off: the CDN's «02. … (RUS) AC3»."
+    case .namesStreamAudioTracks: "Audio menu reads «Русский ∙ Многоголосый, LostFilm ∙ 5.1», subtitles «Русский ∙ второй вариант» (kino.pub HLS only). Off: the CDN's «02. … (RUS) AC3», «RUS #03»."
     case .combinedRating: "One weighted score on posters, the hero and the Rating tile."
     case .ratingsSummaryCards: "Ratings and Reviews opens with a Viewers and a Critics card, each a score out of 100 on an arc. Off: the combined score over a source table (iOS, Mac), the score tiles (TV)."
     case .playerTabsPlatter: "Episodes and Up Next on Info's glass platter; off is the page's open still row."

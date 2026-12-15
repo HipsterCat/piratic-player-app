@@ -127,6 +127,54 @@
         }
       }
     },
+    "Machine translation": {
+      "comment": "Subtitle menu: kino.pub's AI-translated Russian track, after the language.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Machine translation" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Машинный перевод" } }
+      }
+    },
+    "Signs only": {
+      "comment": "Subtitle menu: a forced track (signs and foreign lines only), after the language.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Signs only" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "Только надписи" } }
+      }
+    },
+    "second version": {
+      "comment": "Subtitle menu: the 2nd track of the same language.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "second version" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "второй вариант" } }
+      }
+    },
+    "third version": {
+      "comment": "Subtitle menu: the 3rd track of the same language.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "third version" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "третий вариант" } }
+      }
+    },
+    "fourth version": {
+      "comment": "Subtitle menu: the 4th track of the same language.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "fourth version" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "четвёртый вариант" } }
+      }
+    },
+    "fifth version": {
+      "comment": "Subtitle menu: the 5th track of the same language.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "fifth version" } },
+        "ru": { "stringUnit": { "state": "translated", "value": "пятый вариант" } }
+      }
+    },
     "Mono": {
       "comment": "Audio menu: a mono track beside a 5.1 copy of the same dub.",
       "extractionState": "manual",

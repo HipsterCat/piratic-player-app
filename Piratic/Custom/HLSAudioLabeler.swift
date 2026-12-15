@@ -146,7 +146,7 @@ enum HLSAudioLabeler {
 
   /// The light rewrite (`FeatureFlags.namesStreamAudioTracks`): every audio `NAME=` becomes
   /// the API row's menu label — «Русский ∙ Многоголосый, LostFilm ∙ 5.1» instead of «02.
-  /// Многоголосый. LostFilm (RUS) AC3» — and `DEFAULT=YES` goes, because AVKit names a
+  /// Многоголосый. LostFilm (RUS) AC3» — and `DEFAULT=YES` (and `AUTOSELECT=YES`) goes, because AVKit names a
   /// default rendition by its language alone (docs/providers/kinopub/hls.md); which dub
   /// plays is `TrackResolver`'s pick at readyToPlay anyway. Nothing else changes: groups,
   /// URIs, order, subtitles stay the CDN's — AVFoundation merges the per-quality copies by
@@ -171,7 +171,42 @@ enum HLSAudioLabeler {
       names.append(menu[position])
     }
     for (index, line) in zip(audio, names) {
-      lines[index] = setDefault(replaceName(in: lines[index], with: line), isDefault: false)
+      var renamed = setDefault(replaceName(in: lines[index], with: line), isDefault: false)
+      // AUTOSELECT=YES hides the name the same way (main-program content: language only).
+      // kino.pub writes none today; the resolver picks the dub either way.
+      renamed = renamed.replacingOccurrences(of: "AUTOSELECT=YES", with: "AUTOSELECT=NO")
+      lines[index] = renamed
+    }
+    return lines.joined(separator: "\n")
+  }
+
+  /// The subtitle half of the light rewrite: each subtitle rendition named and tagged by
+  /// `SubtitleTracks.menuNames`, group by group. Nothing else changes. `nil` when the master
+  /// has no subtitle renditions.
+  static func renamingSubtitles(_ playlist: String) -> String? {
+    var lines = playlist.components(separatedBy: "\n")
+    let subtitles = lines.indices.filter { isMedia(lines[$0], type: "SUBTITLES") }
+    guard !subtitles.isEmpty else { return nil }
+    var groups: [String: [Int]] = [:]
+    var order: [String] = []
+    for index in subtitles {
+      let group = attributes(in: lines[index])["GROUP-ID"] ?? ""
+      if groups[group] == nil { order.append(group) }
+      groups[group, default: []].append(index)
+    }
+    for group in order {
+      let indices = groups[group] ?? []
+      let renditions = indices.map { index in
+        let attrs = attributes(in: lines[index])
+        return (name: attrs["NAME"] ?? "", language: attrs["LANGUAGE"] ?? "", forced: attrs["FORCED"] == "YES")
+      }
+      for (index, named) in zip(indices, SubtitleTracks.menuNames(renditions)) {
+        var line = replaceName(in: lines[index], with: named.name)
+        if !named.language.isEmpty {
+          line = replaceAttribute("LANGUAGE", with: named.language, in: line)
+        }
+        lines[index] = line
+      }
     }
     return lines.joined(separator: "\n")
   }
@@ -393,8 +428,9 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     /// Nothing: the master is only made absolute — it comes through here for the external
     /// subtitles or a concert's chapters.
     case none
-    /// Audio names only (`FeatureFlags.namesStreamAudioTracks`, `HLSAudioLabeler.renamingAudio`).
-    case audioNames
+    /// Names only (`FeatureFlags.namesStreamAudioTracks`): audio
+    /// (`HLSAudioLabeler.renamingAudio`) and subtitles (`renamingSubtitles`).
+    case names
     /// The whole old rewrite — rename, collapse, re-default audio and subtitles
     /// (`FeatureFlags.rewritesStreamTrackMenus`, `HLSAudioLabeler.rewrite`).
     case full
@@ -512,13 +548,15 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     switch relabel {
     case .none:
       return Data(HLSAudioLabeler.absolutized(text, baseURL: remote).utf8)
-    case .audioNames:
+    case .names:
       let renamed = HLSAudioLabeler.renamingAudio(text, tracks: tracks)
       self.renamed.withLock { $0 = renamed != nil }
       if renamed == nil {
         Logger.app.info("tracks · audio names left as delivered: not every rendition pairs with an API row")
       }
-      return Data(HLSAudioLabeler.absolutized(renamed ?? text, baseURL: remote).utf8)
+      let named = renamed ?? text
+      let subtitled = HLSAudioLabeler.renamingSubtitles(named) ?? named
+      return Data(HLSAudioLabeler.absolutized(subtitled, baseURL: remote).utf8)
     case .full:
       self.renamed.withLock { $0 = true }
       return Data(HLSAudioLabeler.rewrite(text, baseURL: remote, tracks: tracks).utf8)
