@@ -486,7 +486,10 @@ public final class TrailerLayerHostView: UIView {
 /// where it was left is done; the layer itself can still be a couple of frames behind
 /// that on the Mac, which showed as black over the picture. Seen again after a new
 /// player is attached (a trailer taken back), it waits again.
-final class TrailerLayerReadiness: NSObject {
+///
+/// `@unchecked Sendable`: KVO hands back only a weak reference to it off the main thread;
+/// `onChange` and the layer are read and written on the main queue only.
+final class TrailerLayerReadiness: NSObject, @unchecked Sendable {
   /// After each change is applied, on the main queue.
   var onChange: (@MainActor () -> Void)?
   private var observation: NSKeyValueObservation?
@@ -497,19 +500,17 @@ final class TrailerLayerReadiness: NSObject {
     observation = layer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] layer, _ in
       // KVO may call back off the main thread; the layer is only touched on main.
       nonisolated(unsafe) let layer = layer
-      nonisolated(unsafe) let owner = self
       DispatchQueue.main.async {
         TrailerLayerReadiness.apply(layer)
-        owner?.onChange?()
+        self?.onChange?()
       }
     }
     playerObservation = layer.observe(\.player, options: [.new]) { [weak self] layer, _ in
       // KVO may call back off the main thread; the layer is only touched on main.
       nonisolated(unsafe) let layer = layer
-      nonisolated(unsafe) let owner = self
       DispatchQueue.main.async {
         TrailerLayerReadiness.apply(layer)
-        owner?.onChange?()
+        self?.onChange?()
       }
     }
   }

@@ -3761,7 +3761,7 @@ class MediaItemModel: ObservableObject {
         quality: quality,
         using: service,
         title: title,
-        confirmCellular: { [weak self] bytes in await self?.ask(.cellular(bytes: bytes)) != nil }
+        confirmCellular: { bytes in await self.ask(.cellular(bytes: bytes)) != nil }
       )
       if case .notEnoughSpace(let shortage) = outcome {
         self.downloadShortage = shortage

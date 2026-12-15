@@ -38,7 +38,7 @@ public struct MediaZoomSourceModifier: ViewModifier {
     if let namespace {
       let scoped = ZoomSourceRegistry.scopedID(id, scope)
       content
-        .environment(\.zoomSourcePressed, { ZoomSourceRegistry.pressed(scoped, base: id) })
+        .environment(\.zoomSourcePressed, ZoomSourcePress(scoped: scoped, base: id))
         .matchedTransitionSource(id: scoped, in: namespace)
         .onAppear { ZoomSourceRegistry.appeared(scoped, base: id) }
         .onDisappear {
@@ -59,10 +59,18 @@ public struct MediaZoomSourceModifier: ViewModifier {
   }
 }
 
+/// Set by `mediaZoomSource` for the card's button style: the finger came down on this
+/// card (`ZoomSourcePressReporter`). A value, not a closure: the environment compares it,
+/// so a card's body re-run with the same ids doesn't invalidate every reader below it.
+struct ZoomSourcePress: Equatable, Sendable {
+  let scoped: String
+  let base: String
+
+  @MainActor func callAsFunction() { ZoomSourceRegistry.pressed(scoped, base: base) }
+}
+
 extension EnvironmentValues {
-  /// Set by `mediaZoomSource` for the card's button style: the finger came down on this
-  /// card (`ZoomSourcePressReporter`).
-  @Entry var zoomSourcePressed: (@MainActor () -> Void)? = nil
+  @Entry var zoomSourcePressed: ZoomSourcePress? = nil
 }
 
 /// In a card's button style: tells the card's zoom source it was pressed, so the page
