@@ -605,7 +605,7 @@ extension VersionSource {
   static func key(_ sources: [VersionSource]) -> String {
     sources.map { source in
       let facts = source.facts.map { "\($0.quality)\($0.languages)\($0.captions)" } ?? ""
-      return "\(source.id)|\(source.status)|\(source.detail ?? "")|\(source.extent ?? "")|\(facts)"
+      return "\(source.id)|\(source.name)|\(source.status)|\(source.detail ?? "")|\(source.extent ?? "")|\(facts)"
     }.joined(separator: ";")
   }
 }

@@ -2241,8 +2241,12 @@ struct MediaItemView: View {
     }
     // Lampac is a server, not a source: each source it found is its own row, under that
     // service's name and mark (Sasha, 2026-12-13: «это независимые кнопки должны быть»).
-    let balancers = numbers == nil ? itemModel.lampacFilmBalancers : itemModel.lampacBalancers
     let itemID = itemModel.mediaItem.id
+    let factsOf = { (balancer: LampacBalancer) in
+      itemModel.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
+    }
+    let balancers = Self.oneAllohaRow(numbers == nil ? itemModel.lampacFilmBalancers : itemModel.lampacBalancers,
+                                      facts: factsOf)
     var lampacMissing: [VersionSource] = []
     for balancer in balancers {
       let service = Self.lampacServiceID(balancer.id)
@@ -2267,9 +2271,11 @@ struct MediaItemView: View {
         else { continue }
         sources.remove(at: own)
       }
+      // One dub: the studio is the row's name, the source under it (Sasha 2026-12-15).
+      let studio = Self.lampacSoleStudio(found)
       let row = VersionSource(
-        id: service, name: balancer.name,
-        facts: Self.lampacRowFacts(balancer, found),
+        id: service, name: studio ?? Self.lampacRowName(balancer),
+        facts: Self.lampacRowFacts(balancer, found, studio: studio),
         detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
         status: found == nil || found?.state == .checking ? .checking
           : (found?.state == .missing || found?.state == .noAnswer) ? .missing : .ready,
@@ -2342,16 +2348,78 @@ struct MediaItemView: View {
   }
 
   /// Quality (Lampac's check, else the source's files), voices with the sound glyph, CC.
-  private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?) -> TitlePlaybackFacts? {
+  private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?,
+                                     studio: String?) -> TitlePlaybackFacts? {
     guard found?.state != .missing, found?.state != .noAnswer else { return nil }
     // No quality before the source has shown it has the film or episode.
-    guard found?.state == .found else { return nil }
-    let quality = found?.quality.map(Self.qualityMark)
-    var facts = TitlePlaybackFacts(sourceQuality: quality, captions: found?.subtitles ?? false)
-    if let voices = found?.voices, voices > 0 {
-      facts.languages = [String(format: String(localized: "VersionPicker_Voices"), voices)]
+    guard let found, found.state == .found else { return nil }
+    let quality = found.quality.map(Self.qualityMark)
+    var facts = TitlePlaybackFacts(sourceQuality: quality, captions: found.subtitles)
+    if studio != nil {
+      facts.languages = [String(format: String(localized: "VersionPicker_ViaSource"), lampacRowName(balancer))]
+    } else if let line = lampacStudiosLine(found) {
+      facts.languages = [line]
     }
     return facts.isEmpty ? nil : facts
+  }
+
+  /// The dubs by name, not counted (Sasha 2026-12-15): «LostFilm, ColdFilm и ещё 3».
+  /// Lampa shows them the same way, in its «Перевод» list inside each source.
+  static func lampacStudiosLine(_ found: LampacSourceFacts) -> String? {
+    let names = found.voiceNames
+    guard !names.isEmpty else {
+      return found.voices > 0 ? String(format: String(localized: "VersionPicker_Voices"), found.voices) : nil
+    }
+    let shown = names.prefix(2).joined(separator: ", ")
+    guard names.count > 2 else { return shown }
+    return String(format: String(localized: "VersionPicker_StudiosAndMore"), shown, names.count - 2)
+  }
+
+  /// The one dub a source has, to name its row by: Vibix with only ColdFilm is «ColdFilm».
+  static func lampacSoleStudio(_ found: LampacSourceFacts?) -> String? {
+    guard let found, found.state == .found, found.voiceNames.count == 1, found.voices <= 1,
+          let name = found.voiceNames.first, name.count > 1,
+          // A bare language or quality is no studio («Оригинал», «Русский», «1080p»).
+          !genericVoiceNames.contains(name.lowercased()), name.range(of: #"^\d{3,4}p$"#, options: .regularExpression) == nil
+    else { return nil }
+    return name
+  }
+
+  private static let genericVoiceNames: Set<String> = [
+    "оригинал", "original", "русский", "russian", "по умолчанию", "default", "озвучка", "дубляж",
+    "многоголосый", "одноголосый", "двухголосый", "профессиональный", "любительский",
+  ]
+
+  /// Phantom, Aladin, Spectre and Mirage are four ways into one catalogue, Alloha's
+  /// (api.apbugall.org in Lampac's modules): one row «Alloha» with the best of them.
+  private static let allohaModules: Set<String> = ["alloha", "phantom", "aladin", "spectre", "mirage"]
+
+  static func lampacRowName(_ balancer: LampacBalancer) -> String {
+    allohaModules.contains(balancer.id) ? "Alloha" : balancer.name
+  }
+
+  /// Keeps one Alloha module, at the first one's place: the one that found the most (found,
+  /// then its quality), else one still checking, else the first.
+  static func oneAllohaRow(_ balancers: [LampacBalancer], facts: (LampacBalancer) -> LampacSourceFacts?) -> [LampacBalancer] {
+    let family = balancers.filter { allohaModules.contains($0.id) }
+    guard family.count > 1 else { return balancers }
+    func score(_ balancer: LampacBalancer) -> Int {
+      let found = facts(balancer)
+      switch found?.state {
+      case .found: return 100 + qualityRank(found?.quality.map(qualityMark))
+      case .checking, nil: return 50
+      case .missing, .noAnswer: return 0
+      }
+    }
+    var best = family[0]
+    for candidate in family.dropFirst() where score(candidate) > score(best) { best = candidate }
+    var placed = false
+    return balancers.compactMap { balancer in
+      guard allohaModules.contains(balancer.id) else { return balancer }
+      guard !placed else { return nil }
+      placed = true
+      return best
+    }
   }
 
   /// «Сезоны 1–2» where the source has several seasons, «7 серий» for one.
@@ -2384,6 +2452,7 @@ struct MediaItemView: View {
     case "aniliberty", "anilibria": "anilibria"
     case "rutubemovie": "rutube"
     case "vkmovie": "vkvideo"
+    case _ where allohaModules.contains(module): "alloha"
     default: module
     }
   }

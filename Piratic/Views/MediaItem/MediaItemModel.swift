@@ -65,6 +65,8 @@ struct LampacSourceFacts: Equatable {
   enum State: Equatable { case checking, found, missing, noAnswer }
   var state: State
   var voices = 0
+  /// The dubs' own names («LostFilm», «ColdFilm»), in the source's order.
+  var voiceNames: [String] = []
   var subtitles = false
   var quality: String?
   /// The source's seasons (numbers), and how many episodes the asked season has.
@@ -1780,7 +1782,12 @@ class MediaItemModel: ObservableObject {
         // Only the episode's own files: Lampac's check measures the source's best file,
         // not this episode (Filmix «- 2160p», this episode 480p).
         let quality = pool.lazy.compactMap { $0.maxQuality ?? $0.qualities.first?.label }.first
-        return LampacSourceFacts(state: .found, voices: max(voices.count, named.count),
+        // The voice switch's names, else the files' own (a film lists one row per voice).
+        var seen = Set<String>()
+        let names = (voices.isEmpty ? pool.compactMap { episode == nil ? ($0.label ?? $0.voiceName) : $0.voiceName } : voices.map(\.name))
+          .map { $0.trimmingCharacters(in: .whitespaces) }
+          .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        return LampacSourceFacts(state: .found, voices: max(voices.count, named.count), voiceNames: names,
                                  subtitles: pool.contains { !$0.subtitles.isEmpty },
                                  quality: quality.map { $0 == "2160p" ? "4K" : $0 },
                                  seasons: seasonNumbers, episodes: episodeCount)

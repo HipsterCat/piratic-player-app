@@ -147,6 +147,8 @@ public enum WatchServiceMark {
     ("fandango", ["fandango", "vudu"]),
     ("googleplay", ["google play"]),
     ("mubi", ["mubi"]),
+    // The red play badge the app already draws on YouTube trailers (Sasha 2026-12-15).
+    ("youtube-play", ["youtube"]),
   ]
 
   private static func hasAsset(_ name: String) -> Bool {
