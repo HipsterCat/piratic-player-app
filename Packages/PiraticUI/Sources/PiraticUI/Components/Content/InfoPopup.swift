@@ -534,7 +534,7 @@ public struct InfoPopupView<Content: View>: View {
     .menuStyle(.button)
     .buttonStyle(.plain)
     .menuIndicator(.hidden)
-    .glassEffect(.regular.interactive(), in: Circle())
+    .piraticGlass(in: Circle(), interactive: true)
     .help("More")
     .accessibilityIdentifier("piratic.infoPopup.more")
   }

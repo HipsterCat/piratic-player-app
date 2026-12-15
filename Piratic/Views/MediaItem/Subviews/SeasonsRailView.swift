@@ -1459,11 +1459,20 @@ struct SeasonsRailView: View {
     var season: SeasonCardInfo?
     var tab: InfoTab
     var seasonExtras: SeasonInfoExtras?
+#if !os(tvOS)
+    /// The «…»'s pages: metadata that lands after the popup opened (Trakt, TVmaze, IMDb's
+    /// episode ids) adds them, and the Mac's hosted copy must show them.
+    var links: [SeasonLinks.Link] = []
+#endif
   }
 
   private var infoPopupKey: InfoPopupKey {
-    InfoPopupKey(content: episodeInfoContent, season: infoSeason, tab: shownInfoTab,
-                 seasonExtras: infoSeason.flatMap { seasonExtras[$0.number] })
+    var key = InfoPopupKey(content: episodeInfoContent, season: infoSeason, tab: shownInfoTab,
+                           seasonExtras: infoSeason.flatMap { seasonExtras[$0.number] })
+#if !os(tvOS)
+    key.links = infoLinks
+#endif
+    return key
   }
 
   /// What the «Сезон» tab fetched for one season.
