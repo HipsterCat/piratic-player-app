@@ -287,8 +287,9 @@ public enum SubtitleTracks {
 
   /// The `NAME=` and `LANGUAGE=` the player's master rewrite gives each subtitle
   /// rendition of one group, in order — «Русский», «Русский ∙ второй вариант», «Русский ∙
-  /// Только надписи», «Русский ∙ Машинный перевод» instead of the CDN's «RUS #01», «RUS #03
-  /// Forced», «AI #05» (Sasha, 2026-12-15: «цифры господи кошмар»).
+  /// Машинный перевод» instead of the CDN's «RUS #01», «RUS #03», «AI #05» (Sasha,
+  /// 2026-12-15: «цифры господи кошмар»); a forced «RUS #02 Forced» becomes «Русский», which
+  /// the system shows as «Русский — обязательные субтитры».
   ///
   /// Why the shape (probed on the Mac, macOS 27.3): AVKit shows `NAME=` only for a
   /// rendition in the UI's own language, and appends « - русский» unless the name starts
@@ -309,13 +310,21 @@ public enum SubtitleTracks {
         return (rendition.name, code)
       }
       if isAI { label += " ∙ " + String(localized: "Machine translation", bundle: .module) }
-      if rendition.forced { label += " ∙ " + String(localized: "Signs only", bundle: .module) }
-      let count = (seen[label] ?? 0) + 1
-      seen[label] = count
-      guard count > 1 else { return (label, language) }
-      return ("\(label) ∙ \(versionWord(count))", language)
+      // Forced tracks are counted on their own: the system adds « — обязательные субтитры»
+      // to them itself (probed, macOS 27.3 and tvOS 26.5), so a word of ours would say it
+      // twice.
+      let key = rendition.forced ? "forced:" + label : label
+      let count = (seen[key] ?? 0) + 1
+      seen[key] = count
+      if count > 1 { label += " ∙ \(versionWord(count))" }
+      // HLS wants distinct names in a group; an invisible word joiner keeps «Русский»
+      // (forced) apart from «Русский» without showing anything.
+      return (rendition.forced ? label + forcedNameMark : label, language)
     }
   }
+
+  /// U+2060 WORD JOINER: what makes a forced track's name differ from the plain one.
+  static let forcedNameMark = "\u{2060}"
 
   private static func versionWord(_ n: Int) -> String {
     switch n {

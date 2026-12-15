@@ -224,7 +224,8 @@ final class SubtitleRenditionsTests: XCTestCase {
   // MARK: - System menu names (`SubtitleTracks.menuNames`)
 
   /// «RUS #01», «RUS #03», «RUS #02 Forced», «AI #05», «ENG #04» → language first, a word for
-  /// the second Russian, the forced kind spelled out, the AI track as Russian in `ru-x-ai`.
+  /// the second Russian, the forced one bare (the system names the kind), the AI track as
+  /// Russian in `ru-x-ai`.
   func testMenuNamesLeadWithTheLanguageAndUseNoNumbers() {
     let named = SubtitleTracks.menuNames([
       (name: "RUS #01", language: "rus", forced: false),
@@ -235,7 +236,8 @@ final class SubtitleRenditionsTests: XCTestCase {
     ])
     let russian = LanguageNames.name(for: "rus")
     XCTAssertEqual(named[0].name, russian)
-    XCTAssertTrue(named[1].name.hasPrefix(russian + " ∙ "))
+    XCTAssertEqual(named[1].name, russian + SubtitleTracks.forcedNameMark,
+                   "forced: the system adds its own word, ours would repeat it")
     XCTAssertTrue(named[2].name.hasPrefix(russian + " ∙ "))
     XCTAssertTrue(named[3].name.hasPrefix(russian + " ∙ "))
     XCTAssertEqual(named[3].language, LanguageNames.machineTranslatedTag)

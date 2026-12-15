@@ -512,11 +512,18 @@ final class HLSAudioLabelerTests: XCTestCase {
     let ui = Locale.current.language.languageCode?.identifier ?? "en"
     var checked = 0
     for characteristic in [AVMediaCharacteristic.audible, .legible] {
-      let group = try await XCTUnwrap(asset.loadMediaSelectionGroup(for: characteristic))
+      let loaded = try await asset.loadMediaSelectionGroup(for: characteristic)
+      let group = try XCTUnwrap(loaded)
       for option in group.options where option.locale?.language.languageCode?.identifier == ui {
         let item = option.commonMetadata.first { $0.commonKey == .commonKeyTitle }
         guard let name = try await item?.load(.stringValue) else { continue }
-        XCTAssertEqual(option.displayName(with: .current), name, "\(characteristic.rawValue)")
+        let shown = option.displayName(with: .current)
+        if option.hasMediaCharacteristic(.containsOnlyForcedSubtitles) {
+          // The system's own « — обязательные субтитры» follows our name.
+          XCTAssertTrue(shown.hasPrefix(name), "\(shown) vs \(name)")
+        } else {
+          XCTAssertEqual(shown, name, "\(characteristic.rawValue)")
+        }
         checked += 1
       }
     }

@@ -118,7 +118,8 @@ AirPlay video can't play a custom-scheme master (Apple, forums thread 28101); on
 the player opens the plain URL when AirPlay is the route, and reopens there if it becomes one.
 
 **Subtitles (same flag, 2026-12-15).** `SubtitleTracks.menuNames`: «Русский», «Русский ∙
-второй вариант», «Русский ∙ Только надписи» (forced), English stays «Английский» (a foreign
+второй вариант», forced as bare «Русский» + U+2060 (the system adds « — обязательные субтитры»
+itself; checked macOS 27.3 + tvOS 26.5), English stays «Английский» (a foreign
 rendition shows only its language anyway). kino.pub's `ai` subtitles are their machine
 translation into Russian («РусскийAI» in their reference list); AVKit shows a bare `LANGUAGE="ai"`
 as «ai», so the rewrite tags it `ru-x-ai` (BCP 47 private use): AVKit then treats it as Russian

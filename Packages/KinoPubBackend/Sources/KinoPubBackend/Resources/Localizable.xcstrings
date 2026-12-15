@@ -135,14 +135,6 @@
         "ru": { "stringUnit": { "state": "translated", "value": "Машинный перевод" } }
       }
     },
-    "Signs only": {
-      "comment": "Subtitle menu: a forced track (signs and foreign lines only), after the language.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Signs only" } },
-        "ru": { "stringUnit": { "state": "translated", "value": "Только надписи" } }
-      }
-    },
     "second version": {
       "comment": "Subtitle menu: the 2nd track of the same language.",
       "extractionState": "manual",
