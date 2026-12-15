@@ -553,6 +553,13 @@ public struct MediaScoresView: View {
             .foregroundStyle(Color.Piratic.subtitle)
             .monospacedDigit()
         }
+      } else if wraps, ownCount {
+        // A score with its count wider than the whole line (the narrowest sheet at the
+        // largest text) drops its count rather than be cut at the edge: «(123K» was.
+        ViewThatFits(in: .horizontal) {
+          score(item: item, showsVotes: true)
+          score(item: item, showsVotes: false)
+        }
       } else {
         score(item: item, showsVotes: ownCount)
       }
@@ -699,8 +706,11 @@ private struct ScoresWrapLayout: Layout {
   private func rows(_ subviews: Subviews, width: CGFloat) -> [[(Int, CGSize)]] {
     var rows: [[(Int, CGSize)]] = [[]]
     var x: CGFloat = 0
+    // Measured against the line's width, so a score that offers a narrower form
+    // (ViewThatFits) takes it when it would not fit even a line of its own.
+    let proposal = width.isFinite ? ProposedViewSize(width: width, height: nil) : .unspecified
     for (index, subview) in subviews.enumerated() {
-      let size = subview.sizeThatFits(.unspecified)
+      let size = subview.sizeThatFits(proposal)
       if !rows[rows.count - 1].isEmpty, x + spacing + size.width > width {
         rows.append([])
         x = 0
