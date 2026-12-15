@@ -528,12 +528,14 @@ public struct InfoPopupView<Content: View>: View {
         .font(.title3.weight(.medium))
         .foregroundStyle(.primary)
         .padding(9)
-        .frame(maxWidth: fillsHeight ? .infinity : nil, maxHeight: fillsHeight ? .infinity : nil)
-        .contentShape(Circle())
     }
     .menuStyle(.button)
     .buttonStyle(.plain)
     .menuIndicator(.hidden)
+    // The frame on the menu itself: AppKit's menu button kept the label's own size, and
+    // the circle came out ~29 pt beside the xmark's 34 (Mac, 2026-12-15).
+    .frame(maxWidth: fillsHeight ? .infinity : nil, maxHeight: fillsHeight ? .infinity : nil)
+    .contentShape(Circle())
     .piraticGlass(in: Circle(), interactive: true)
     .help("More")
     .accessibilityIdentifier("piratic.infoPopup.more")
