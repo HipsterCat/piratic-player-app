@@ -70,13 +70,22 @@ public enum IMDbEpisodeScores {
 
 extension KinopoiskLiveRatingsSource {
   private static let episodeScoresTTL: TimeInterval = 6 * 60 * 60
+  /// The worker's «none» is asked again sooner: a series kino.pub added today gets its scores
+  /// within minutes now (the worker reads IMDb live), so a 404 must not hide them for 6 h
+  /// (Sasha 2026-12-15, «Blue Murder Motel» 1x04).
+  private static let episodeScoresMissTTL: TimeInterval = 30 * 60
 
   /// IMDb's episode scores of a series, by its IMDb id. Empty when the worker has none
   /// (a series the catalogue does not know yet) or cannot be reached.
   public func imdbEpisodeScores(series imdb: String) async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
     guard imdb.hasPrefix("tt"), imdb.count > 2, let base = workerBaseURL else { return [:] }
     let url = base.appending(path: "v1/imdb/\(imdb)/episodes")
-    let entry = await workerCache.deduped(key: "imdbEpisodes/\(imdb)", ttl: Self.episodeScoresTTL,
+    let key = "imdbEpisodes/\(imdb)"
+    if let held = await workerCache.entry(for: key, ttl: .infinity), held.isNegative,
+       Date().timeIntervalSince(held.storedAt) >= Self.episodeScoresMissTTL {
+      await workerCache.remove(key: key)
+    }
+    let entry = await workerCache.deduped(key: key, ttl: Self.episodeScoresTTL,
                                           serveStale: true) { [workerClient] in
       do {
         return MetadataCache.Entry(payload: try await workerClient.getData(url: url))
