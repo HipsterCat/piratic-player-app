@@ -1474,7 +1474,6 @@ struct MediaItemHeroView: View {
         Group {
           if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
             TitleStatusBadge(status.text)
-              .font(heroMetadataFont)
               // Half the gap to the logo it would have (Sasha, 2026-11-16).
               .padding(.bottom, -Self.phoneBadgeGapCut)
           }
@@ -2212,7 +2211,6 @@ struct MediaItemHeroView: View {
       Group {
         if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
           TitleStatusBadge(status.text)
-            .font(heroMetadataFont)
 #if !os(tvOS)
             // Further from the caption above it (Sasha, 2026-12-02: «ниже на 6»).
             .padding(.top, 6)
