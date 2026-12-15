@@ -60,8 +60,8 @@ public struct TitleStatusBadge: View {
 
   // Apple's pill, measured on the TV app (2026-12-15): ~0.57 cap height free above the
   // capitals and below the baseline, ~0.85 cap height on each side of the words.
-  static let verticalSpaceInCaps: CGFloat = 0.57
-  static let horizontalSpaceInCaps: CGFloat = 0.85
+  nonisolated static let verticalSpaceInCaps: CGFloat = 0.57
+  nonisolated static let horizontalSpaceInCaps: CGFloat = 0.85
 
   /// Noticeably smaller than the line it sits over (Sasha, 2026-12-15).
 #if os(tvOS)
@@ -76,7 +76,7 @@ public struct TitleStatusBadge: View {
 #endif
   static let font: Font = .system(textStyle).weight(.semibold)
 
-  struct Metrics {
+  nonisolated struct Metrics: Sendable {
     var capHeight: CGFloat
     var xHeight: CGFloat
   }
