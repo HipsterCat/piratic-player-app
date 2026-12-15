@@ -100,7 +100,7 @@ final class LocalWatchProgressStore: Sendable {
   private let state: Mutex<State>
   private let writes: AsyncStream<Write>.Continuation
   /// Where `State.cleared` is kept; nil keeps it in memory (tests, fixture runs).
-  private let tombstoneDefaults: UserDefaults?
+  nonisolated(unsafe) private let tombstoneDefaults: UserDefaults?
   static let clearedKey = "watchLibrary.cleared.v1"
   /// A removal older than this can no longer be undone by a stale device.
   static let tombstoneLifetime: TimeInterval = 180 * 24 * 3600
@@ -539,7 +539,7 @@ final class WatchProgressCloudSync {
   static let byteBudget = 160 * 1024
   /// The player writes every ~10 s; iCloud gets the newest state at most this often,
   /// and when the app leaves the foreground.
-  static let pushDelay: Duration = .seconds(60)
+  static let pushDelay: Swift.Duration = .seconds(60)
 
   /// What one device sends. Arrays, not objects, keep each point small.
   struct Payload: Codable, Equatable {
