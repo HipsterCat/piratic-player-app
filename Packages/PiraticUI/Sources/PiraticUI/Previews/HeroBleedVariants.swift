@@ -195,9 +195,7 @@ private struct HeroBleedArtExtension: View {
   private let bleedHeight: CGFloat = HeroBleedSample.topInset
 
   var body: some View {
-    GeometryReader { geo in
-      let w = geo.size.width
-      let h = geo.size.height
+    GeometryReader { _ in
 
       ZStack(alignment: .top) {
         sampleArt

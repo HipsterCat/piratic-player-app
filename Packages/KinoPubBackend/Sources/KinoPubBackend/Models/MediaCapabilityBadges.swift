@@ -103,17 +103,19 @@ public struct MediaCapabilityBadges: Hashable, Sendable {
     let qualityHint = max(item.quality, maxHeight)
     let is4K = qualityHint >= 2160
     let isHD = !is4K && qualityHint >= 720
-    let range = videoRange?.uppercased() ?? ""
-    let isHDR = range == "PQ" || range == "HLG" || range.contains("HDR")
+    // HDR, CC and the AC-3 hint are off for now (their arguments below are commented out
+    // with them); uncomment together.
+//    let range = videoRange?.uppercased() ?? ""
+//    let isHDR = range == "PQ" || range == "HLG" || range.contains("HDR")
     let is3D = item.is3D
     let isSD = !is4K && !isHD && qualityHint > 0
     let hasAD = item.detailAudioTracks.contains(where: \.isAudioDescription)
-    let hasCC = closedCaptions ?? item.subtitles.contains { subtitle in
-      let lang = subtitle.lang.lowercased()
-      return lang.contains("cc") || lang.contains("sdh")
-    }
+//    let hasCC = closedCaptions ?? item.subtitles.contains { subtitle in
+//      let lang = subtitle.lang.lowercased()
+//      return lang.contains("cc") || lang.contains("sdh")
+//    }
     // Prefer a short surround cue from the AC-3 flag when channels aren't known yet.
-    let audioHint: String? = (item.ac3 ?? 0) > 0 ? "DD" : nil
+//    let audioHint: String? = (item.ac3 ?? 0) > 0 ? "DD" : nil
     return MediaCapabilityBadges(
       is4K: is4K,
       isHD: isHD,

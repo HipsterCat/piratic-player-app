@@ -797,7 +797,7 @@ final class SkipChipHost {
       attachedManager = manager
       hosting?.rootView = overlay
     }
-    if let hosting {
+    if hosting != nil {
       return
     }
     let host = UIHostingController(rootView: overlay)
