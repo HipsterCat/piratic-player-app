@@ -17,14 +17,23 @@ public enum EmojiText {
   /// keycaps and flags; the gaps they leave are closed («Награды🏆:» → «Награды:») and
   /// lines are kept. Digits, ©, ® and ™ stay. Text without emoji comes back unchanged.
   public static func stripped(_ text: String) -> String {
-    guard text.unicodeScalars.contains(where: isEmojiScalar) else { return text }
+    let source = Array(text.unicodeScalars)
+    // A zero-width joiner goes only inside an emoji sequence; scripts such as Devanagari
+    // («क्‍ष») use it as text.
+    func drops(_ index: Int) -> Bool {
+      let scalar = source[index]
+      guard scalar.value == 0x200D else { return isEmojiScalar(scalar) }
+      return (index > 0 && isEmojiScalar(source[index - 1]))
+        || (index + 1 < source.count && isEmojiScalar(source[index + 1]))
+    }
+    guard source.indices.contains(where: drops) else { return text }
     var scalars = String.UnicodeScalarView()
-    for scalar in text.unicodeScalars {
-      scalars.append(isEmojiScalar(scalar) ? " " : scalar)
+    for index in source.indices {
+      scalars.append(drops(index) ? " " : source[index])
     }
     let lines = String(scalars).components(separatedBy: "\n").map { line in
       line
-        .replacingOccurrences(of: #"[ \t ]{2,}"#, with: " ", options: .regularExpression)
+        .replacingOccurrences(of: #"[ \t\u00A0]{2,}"#, with: " ", options: .regularExpression)
         .replacingOccurrences(of: #" +([:;,.!?)\]»])"#, with: "$1", options: .regularExpression)
         .replacingOccurrences(of: #"^[ \t]*:?[ \t]*"#, with: "", options: .regularExpression)
         .replacingOccurrences(of: #"[ \t]+$"#, with: "", options: .regularExpression)
@@ -36,7 +45,7 @@ public enum EmojiText {
 
   static func isEmojiScalar(_ scalar: Unicode.Scalar) -> Bool {
     switch scalar.value {
-    case 0xFE0E, 0xFE0F, 0x200D, 0x20E3, 0xE0020...0xE007F: return true
+    case 0xFE0E, 0xFE0F, 0x20E3, 0xE0020...0xE007F: return true
     case 0x2122: return false
     default:
       let props = scalar.properties

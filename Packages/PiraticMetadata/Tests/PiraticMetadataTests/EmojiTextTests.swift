@@ -20,6 +20,7 @@ final class EmojiTextTests: XCTestCase {
     XCTAssertEqual(EmojiText.stripped("🏆: награды"), "награды")
     XCTAssertEqual(EmojiText.stripped("1️⃣ первый"), "1 первый")
     XCTAssertEqual(EmojiText.stripped("Marvel™ © 2020 ★ — тире"), "Marvel™ © 2020 ★ — тире")
+    XCTAssertEqual(EmojiText.stripped("क्\u{200D}ष"), "क्\u{200D}ष")
     let plain = "  Обычный текст\n\n\n\nбез эмодзи "
     XCTAssertEqual(EmojiText.stripped(plain), plain)
   }
