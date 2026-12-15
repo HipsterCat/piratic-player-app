@@ -2272,7 +2272,7 @@ struct MediaItemView: View {
         sources.remove(at: own)
       }
       // One dub: the studio is the row's name, the source under it (Sasha 2026-12-15).
-      let studio = Self.lampacSoleStudio(found)
+      let studio = Self.lampacSoleStudio(found, balancer: balancer)
       let row = VersionSource(
         id: service, name: studio ?? Self.lampacRowName(balancer),
         facts: Self.lampacRowFacts(balancer, found, studio: studio),
@@ -2364,30 +2364,54 @@ struct MediaItemView: View {
   }
 
   /// The dubs by name, not counted (Sasha 2026-12-15): «LostFilm, ColdFilm и ещё 3».
-  /// Lampa shows them the same way, in its «Перевод» list inside each source.
+  /// Lampa shows them the same way, in its «Перевод» list inside each source. Kept short:
+  /// the line never wraps («Дублированный (Русский) Bravo Records Georgia, …» pushed the
+  /// whole list off the panel's edge).
   static func lampacStudiosLine(_ found: LampacSourceFacts) -> String? {
-    let names = found.voiceNames
-    guard !names.isEmpty else {
+    let names = found.voiceNames.map(shortVoiceName)
+    guard let first = names.first else {
       return found.voices > 0 ? String(format: String(localized: "VersionPicker_Voices"), found.voices) : nil
     }
-    let shown = names.prefix(2).joined(separator: ", ")
-    guard names.count > 2 else { return shown }
-    return String(format: String(localized: "VersionPicker_StudiosAndMore"), shown, names.count - 2)
+    let shownCount = names.count > 1 && first.count + names[1].count <= 30 ? 2 : 1
+    let shown = names.prefix(shownCount).joined(separator: ", ")
+    guard names.count > shownCount else { return shown }
+    return String(format: String(localized: "VersionPicker_StudiosAndMore"), shown, names.count - shownCount)
+  }
+
+  /// «Дублированный (Русский) Red Head Sound» → «Red Head Sound»; anything still long ends in «…».
+  static func shortVoiceName(_ name: String) -> String {
+    var short = name.replacingOccurrences(of: #"\s*\([^)]*\)\s*"#, with: " ", options: .regularExpression)
+      .trimmingCharacters(in: .whitespaces)
+    let words = short.split(separator: " ")
+    if let lead = words.first, genericVoiceWords.contains(lead.lowercased()), words.count > 1 {
+      short = words.dropFirst().joined(separator: " ")
+    }
+    if short.isEmpty { short = name }
+    return short.count > 22 ? String(short.prefix(21)).trimmingCharacters(in: .whitespaces) + "…" : short
   }
 
   /// The one dub a source has, to name its row by: Vibix with only ColdFilm is «ColdFilm».
-  static func lampacSoleStudio(_ found: LampacSourceFacts?) -> String? {
+  /// Not when the «dub» is only a kind of dub, the source's own name, or a file label in
+  /// another script (Geosaitebi named its file after a film, in Georgian).
+  static func lampacSoleStudio(_ found: LampacSourceFacts?, balancer: LampacBalancer) -> String? {
     guard let found, found.state == .found, found.voiceNames.count == 1, found.voices <= 1,
-          let name = found.voiceNames.first, name.count > 1,
-          // A bare language or quality is no studio («Оригинал», «Русский», «1080p»).
-          !genericVoiceNames.contains(name.lowercased()), name.range(of: #"^\d{3,4}p$"#, options: .regularExpression) == nil
+          let raw = found.voiceNames.first else { return nil }
+    let name = shortVoiceName(raw)
+    let letters = { (text: String) in text.lowercased().filter(\.isLetter) }
+    let words = raw.lowercased().split { !$0.isLetter }.map(String.init)
+    guard name.count > 1,
+          name.range(of: #"^[\p{Latin}\p{Cyrillic}0-9 .,'&!+\-–…]+$"#, options: .regularExpression) != nil,
+          !words.allSatisfy({ genericVoiceWords.contains($0) }),
+          letters(name) != letters(balancer.name), letters(name) != letters(lampacRowName(balancer))
     else { return nil }
     return name
   }
 
-  private static let genericVoiceNames: Set<String> = [
-    "оригинал", "original", "русский", "russian", "по умолчанию", "default", "озвучка", "дубляж",
-    "многоголосый", "одноголосый", "двухголосый", "профессиональный", "любительский",
+  /// Words that say what kind of dub it is, not whose.
+  private static let genericVoiceWords: Set<String> = [
+    "оригинал", "оригинальный", "original", "русский", "russian", "english", "английский", "по", "умолчанию",
+    "default", "озвучка", "дубляж", "дублированный", "дублирование", "многоголосый", "одноголосый",
+    "двухголосый", "закадровый", "профессиональный", "любительский", "авторский", "субтитры", "украинский",
   ]
 
   /// Phantom, Aladin, Spectre and Mirage are four ways into one catalogue, Alloha's
