@@ -2056,10 +2056,10 @@ struct MediaItemHeroView: View {
           .id(localCacheEpoch)
           .onChange(of: decode, initial: true) { _, decode in TitleHeroDecode.size = decode }
           .onAppear {
-#if DEBUG
-            let list = backdropCandidates.map(\.absoluteString).joined(separator: " | ")
-            print("[Artwork] hero id=\(mediaItem.id) candidates=\(list)")
-#endif
+            if DebugTrace.artwork {
+              let list = backdropCandidates.map(\.absoluteString).joined(separator: " | ")
+              print("[Artwork] hero id=\(mediaItem.id) candidates=\(list)")
+            }
           }
       }
       // Poster hero: the wash, dimmed under the dark chrome; no poster at all: the plate.

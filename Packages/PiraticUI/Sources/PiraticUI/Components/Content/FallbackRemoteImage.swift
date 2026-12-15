@@ -19,6 +19,7 @@
 import SwiftUI
 import OSLog
 import Nuke
+import PiraticLogging
 
 private let artLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Piratic", category: "Artwork")
 
@@ -202,10 +203,7 @@ public struct FallbackRemoteImage: View {
         Self.winners.setObject(url as NSURL, forKey: key)
         report(loaded)
         onLoaded?()
-        artLog.debug("art OK \(url.absoluteString, privacy: .public)")
-        #if DEBUG
-        print("[Artwork] OK \(url.absoluteString)")
-        #endif
+        if DebugTrace.artwork { artLog.debug("art OK \(url.absoluteString, privacy: .public)") }
         if rung > 0 { await upgrade(below: rung, key: key, box: box, retryNow: false) }
         return
       } catch {
@@ -213,19 +211,15 @@ public struct FallbackRemoteImage: View {
         if Artwork.isDefinitiveMiss(error) { Self.noteMiss(url) }
         // A 404 on a `/wide/` derivation is the normal case this view exists for, not
         // an incident — the next candidate usually paints.
-        artLog.debug("art error \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        #if DEBUG
-        print("[Artwork] fail \(url.absoluteString) — \(error.localizedDescription)")
-        #endif
+        if DebugTrace.artwork {
+          artLog.debug("art error \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
       }
     }
 
     if Task.isCancelled { return }
     onFailed?()
-    artLog.debug("FallbackRemoteImage: all candidates failed (\(urls.count))")
-    #if DEBUG
-    print("[Artwork] exhausted \(urls.count) candidates")
-    #endif
+    if DebugTrace.artwork { artLog.debug("FallbackRemoteImage: all candidates failed (\(urls.count))") }
     await upgrade(below: urls.count, key: key, box: box, retryNow: false)
   }
 
@@ -258,10 +252,7 @@ public struct FallbackRemoteImage: View {
           Self.winners.setObject(url as NSURL, forKey: key)
           report(loaded)
           onLoaded?()
-          artLog.debug("art upgraded \(url.absoluteString, privacy: .public)")
-          #if DEBUG
-          print("[Artwork] upgraded \(url.absoluteString)")
-          #endif
+          if DebugTrace.artwork { artLog.debug("art upgraded \(url.absoluteString, privacy: .public)") }
           return
         } catch {
           if Task.isCancelled { return }

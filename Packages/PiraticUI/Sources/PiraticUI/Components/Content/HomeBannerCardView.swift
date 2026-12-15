@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import PiraticLogging
 
 /// One contained featured banner for the Home shelf.
 public struct HomeBannerCardView: View {
@@ -114,11 +115,11 @@ public struct HomeBannerCardView: View {
       .frame(width: size.width, height: size.height)
       .clipped()
       .onAppear {
-        // Visible in Console: filter category Artwork
-        #if DEBUG
-        let list = candidates.map(\.absoluteString).joined(separator: " | ")
-        print("[Artwork] banner id=\(card.id) candidates=\(list)")
-        #endif
+        // `-PIRATICTraceArtwork YES` prints the ladder.
+        if DebugTrace.artwork {
+          let list = candidates.map(\.absoluteString).joined(separator: " | ")
+          print("[Artwork] banner id=\(card.id) candidates=\(list)")
+        }
       }
   }
 

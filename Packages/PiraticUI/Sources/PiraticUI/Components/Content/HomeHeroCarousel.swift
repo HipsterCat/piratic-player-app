@@ -2110,10 +2110,12 @@ private struct WindowSheetProbe: NSViewRepresentable {
 }
 #endif
 
-/// Debug trace of the hero's clock and turns (`[HomeHero]` in the console).
+/// Trace of the hero's clock and turns (`[HomeHero]` in the console), with
+/// `-PIRATICTraceHero YES` only.
 @inline(__always)
 func heroLog(_ message: @autoclosure () -> String) {
 #if DEBUG
+  guard DebugTrace.hero else { return }
   print("[HomeHero] \(String(format: "%.2f", Foundation.Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1000))) \(message())")
 #endif
 }

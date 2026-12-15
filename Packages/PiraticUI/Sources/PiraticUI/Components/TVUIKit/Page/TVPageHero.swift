@@ -831,7 +831,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     caption.text = line
     caption.setHiddenOnce(line?.isEmpty ?? true)
 #if DEBUG
-    print("[HomeHero] caption id=\(card.id) mark=\(shown) line=\(line ?? "nil") hidden=\(caption.isHidden)")
+    if DebugTrace.hero { print("[HomeHero] caption id=\(card.id) mark=\(shown) line=\(line ?? "nil") hidden=\(caption.isHidden)") }
 #endif
     // Under a logo it wraps at the logo's edge (230 pt at least, as on the title page);
     // under the name, at the words' column.

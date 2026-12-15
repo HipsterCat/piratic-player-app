@@ -207,7 +207,7 @@ public enum Artwork {
         if attempt == 0 { colorProbes.withLock { _ = $0.remove(url) } }
         return nil
       }
-      networkLog.debug("colors \(url.absoluteString, privacy: .public)")
+      if DebugTrace.artwork { networkLog.debug("colors \(url.absoluteString, privacy: .public)") }
       guard let (_, response) = try? await colorProbeSession.data(for: request) else {
         if Task.isCancelled, attempt == 0 { colorProbes.withLock { _ = $0.remove(url) } }
         return nil
@@ -528,7 +528,7 @@ public enum Artwork {
     request.setValue(workerHTTPAcceptLanguage, forHTTPHeaderField: "Accept-Language")
     let activity = NetworkActivity.begin(request)
     defer { NetworkActivity.end(activity) }
-    networkLog.debug("language \(requestURL.absoluteString, privacy: .public)")
+    if DebugTrace.artwork { networkLog.debug("language \(requestURL.absoluteString, privacy: .public)") }
     guard let (_, response) = try? await URLSession.shared.data(for: request),
           let http = response as? HTTPURLResponse,
           let final = http.url else { return nil }
@@ -965,7 +965,7 @@ final class ArtworkDataLoader: DataLoading, Sendable {
     didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
     completion: @escaping @Sendable (Error?) -> Void
   ) -> any Cancellable {
-    Artwork.networkLog.debug("image \(request.url?.absoluteString ?? "", privacy: .public)")
+    if DebugTrace.artwork { Artwork.networkLog.debug("image \(request.url?.absoluteString ?? "", privacy: .public)") }
     if let url = request.url, let candidates = KinoPubArtworkCDN.origins(for: url) {
       return MirrorLoad(task: Task {
         var attempt = request
