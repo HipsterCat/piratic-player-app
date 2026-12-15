@@ -19,6 +19,7 @@ final class IMDbEpisodeScoresTests: XCTestCase {
     XCTAssertEqual(out[2].imdbRating, 8.7)
     XCTAssertEqual(out[2].imdbVotes, 63299)
     XCTAssertEqual(out[2].voteAverage, 8.4, "TMDB's own score stays")
+    XCTAssertEqual(out[2].imdbID, "tt1054725", "the episode's own IMDb page, for the Info's «…»")
   }
 
   func testCardScoreIsKept() throws {
@@ -28,6 +29,7 @@ final class IMDbEpisodeScoresTests: XCTestCase {
     let rows = (1...7).map { $0 == 3 ? row : EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, isSeasonFinale: false) }
     let out = IMDbEpisodeScores.overlay(rows, with: try breakingBad())
     XCTAssertEqual(out[2].imdbRating, 8.8)
+    XCTAssertEqual(out[2].imdbID, "tt1054725", "the id joins a card score too")
   }
 
   /// A season IMDb counts far more episodes in than the list (merged seasons) is left alone.

@@ -11,6 +11,8 @@ public enum IMDbEpisodeScores {
   public struct Score: Sendable, Hashable {
     public let rating: Double
     public let votes: Int
+    /// The episode's own «tt…».
+    public var id: String? = nil
   }
 
   /// `season × episode` in IMDb's numbering.
@@ -21,6 +23,7 @@ public enum IMDbEpisodeScores {
 
   struct DTO: Decodable, Sendable {
     struct Row: Decodable, Sendable {
+      let id: String?
       let season: Int?
       let episode: Int?
       let rating: Double?
@@ -35,7 +38,8 @@ public enum IMDbEpisodeScores {
       guard let season = row.season, let episode = row.episode,
             let rating = row.rating, rating > 0, rating <= 10,
             let votes = row.votes, votes > 0 else { continue }
-      out[Key(season: season, episode: episode)] = Score(rating: rating, votes: votes)
+      out[Key(season: season, episode: episode)] = Score(rating: rating, votes: votes,
+                                                         id: row.id.flatMap { $0.hasPrefix("tt") ? $0 : nil })
     }
     return out
   }
@@ -57,10 +61,12 @@ public enum IMDbEpisodeScores {
       return imdb - list <= max(2, list / 5)
     }
     return episodes.map { episode in
-      guard episode.imdbRating == nil, agrees(episode.seasonNumber),
+      guard agrees(episode.seasonNumber),
             let score = scores[Key(season: episode.seasonNumber, episode: episode.episodeNumber)]
       else { return episode }
       var out = episode
+      if out.imdbID == nil { out.imdbID = score.id }
+      guard episode.imdbRating == nil else { return out }
       out.imdbRating = score.rating
       out.imdbVotes = score.votes
       return out

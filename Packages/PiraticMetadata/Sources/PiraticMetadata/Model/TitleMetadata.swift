@@ -96,6 +96,9 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   /// datasets (the title card's `imdb_value` / `imdb_votes`).
   public var imdbRating: Double? = nil
   public var imdbVotes: Int? = nil
+  /// The episode's own IMDb id («tt…»), from the same datasets: its IMDb page in the
+  /// episode Info's «…» (Sasha 2026-12-15).
+  public var imdbID: String? = nil
   /// soap4.me's score, voters and comment count, from the worker's stored episode list
   /// (the card's `soap_*`), so the episode Info shows them without asking soap4.me.
   public var soapRating: Double? = nil
