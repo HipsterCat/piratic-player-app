@@ -661,8 +661,10 @@ public final class TMDBSource: MetadataSource, Sendable {
     let credits = mapPersonCredits(details.combinedCredits, english: english?.combinedCredits)
     let nameCandidates = [details.name, english?.name].compactMap { $0 } + aliases
     var meta = PersonMetadata(
-      biography: details.biography.flatMap { $0.isEmpty ? nil : $0 }
-        ?? english?.biography.flatMap { $0.isEmpty ? nil : $0 },
+      // Emoji-decorated template bios («🏆Главные награды🏆:») read as plain prose.
+      biography: [details.biography, english?.biography]
+        .compactMap { $0.map(EmojiText.stripped) }
+        .first { !$0.isEmpty },
       birthday: Self.parseDate(details.birthday) ?? Self.parseDate(english?.birthday),
       deathday: Self.parseDate(details.deathday) ?? Self.parseDate(english?.deathday),
       placeOfBirth: details.placeOfBirth.flatMap { $0.isEmpty ? nil : $0 }
