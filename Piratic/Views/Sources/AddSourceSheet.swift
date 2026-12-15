@@ -100,6 +100,8 @@ struct AddSourceSheet: View {
 
   var body: some View {
     content
+      // The Lampac server may have changed on another device (iCloud Keychain).
+      .onAppear { lampac.reload() }
       .sheet(item: $flow) { provider in
         flowView(provider)
       }
@@ -436,6 +438,8 @@ struct SourceAccountsSection: View {
       if rows.isEmpty { Text("Source_ConnectMessage") }
 #endif
     }
+    // The Lampac server may have changed on another device (iCloud Keychain).
+    .onAppear { LampacAccount.shared.reload() }
     .confirmationDialog(
       removing.map { String(format: "Source_SignOut_Title".localized, $0.title) } ?? "",
       isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
