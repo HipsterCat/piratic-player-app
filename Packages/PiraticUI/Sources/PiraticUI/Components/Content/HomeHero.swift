@@ -212,7 +212,8 @@ public enum HomeHeroWarmup {
   }
 
   private static func load(_ url: URL, size: CGSize, mode: Artwork.ResizeMode) {
-    guard Artwork.cachedImage(for: url, size: size, mode: mode) == nil else { return }
+    guard Artwork.cachedImage(for: url, size: size, mode: mode) == nil,
+          !Artwork.missedRecently(url) else { return }
     Task(priority: .utility) {
       _ = try? await Artwork.imageWithSource(for: url, size: size, mode: mode)
     }

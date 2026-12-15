@@ -10,7 +10,6 @@
 import Combine
 import Foundation
 import PiraticMetadata
-import Synchronization
 #if os(macOS)
 import AppKit
 #else
@@ -45,17 +44,9 @@ struct ArtworkTitleLogoImages: TitleLogoImageLoading {
     Artwork.workerLanguage(on: url)
   }
 
-  /// Logo URLs that answered 404 / 410 a moment ago. A title without a logo was asked
-  /// again on every Home hero turn (every ~8 s, for as long as the carousel ran); now
-  /// the miss stands as long as `FallbackRemoteImage`'s does.
-  private static let misses = Mutex<[URL: Date]>([:])
-  private static let missMemory: TimeInterval = 2 * 60
-
   func load(for url: URL) async throws -> TitleLogoImageLoad {
-    let missedRecently = Self.misses.withLock { misses in
-      misses[url].map { Date().timeIntervalSince($0) < Self.missMemory } ?? false
-    }
-    if missedRecently { throw URLError(.fileDoesNotExist) }
+    // A logo that answered 404 a moment ago (`Artwork.missedRecently`) is not asked again.
+    if Artwork.missedRecently(url) { throw URLError(.fileDoesNotExist) }
     do {
       let loaded = try await Artwork.logoWithSource(for: url)
 #if os(tvOS)
@@ -63,12 +54,6 @@ struct ArtworkTitleLogoImages: TitleLogoImageLoading {
 #endif
       return TitleLogoImageLoad(image: loaded.image, deliveredLanguage: loaded.language)
     } catch {
-      if Artwork.isDefinitiveMiss(error) {
-        Self.misses.withLock { misses in
-          if misses.count > 500 { misses.removeAll(keepingCapacity: true) }
-          misses[url] = Date()
-        }
-      }
 #if os(tvOS)
       ArtworkLog.exhausted("logo", id: nil, tried: [url])
 #endif

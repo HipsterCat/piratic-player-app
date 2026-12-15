@@ -928,7 +928,28 @@ public enum Artwork {
       return response
     } catch {
       interval.endArtwork(tier: "error", bytes: 0, pixelSize: pixels)
+      if isDefinitiveMiss(error) { noteMiss(url) }
       throw error
+    }
+  }
+
+  /// URLs that answered 404 / 410 a moment ago. Nothing is cached for a miss, so a
+  /// cache probe alone let the Home hero warm-up ask a title's absent logo again on
+  /// every turn (every ~8 s, as long as the carousel ran).
+  private static let misses = Mutex<[URL: Date]>([:])
+  static let missMemory: TimeInterval = 2 * 60
+
+  private static func noteMiss(_ url: URL) {
+    misses.withLock { misses in
+      if misses.count > 2_000 { misses.removeAll(keepingCapacity: true) }
+      misses[url] = Date()
+    }
+  }
+
+  /// True when `url` answered 404 / 410 within ``missMemory``.
+  public static func missedRecently(_ url: URL) -> Bool {
+    misses.withLock { misses in
+      misses[url].map { Date().timeIntervalSince($0) < missMemory } ?? false
     }
   }
 }
