@@ -120,11 +120,26 @@ final class TVmazeOverlayTests: XCTestCase {
     XCTAssertEqual(days.first?.entries.map(\.source), ["TVmaze"])
   }
 
+  /// Stick 2x08 (Apple TV, Sasha 2026-12-15): TMDB says Tuesday, the drop is Wednesday
+  /// (TVmaze, MyShows, Apple's own «New Episode Every Wednesday»). The later drop day wins
+  /// too: TMDB's earlier day had the page call the episode out a day early.
+  func testUntimedDropWinsOverEarlierTMDBDay() throws {
+    let tvmaze = try show(episode(2, 8, day: "2026-12-16", stamp: "2026-12-16T12:00:00+00:00", time: ""))
+    let tuesday = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 15))!
+    let wednesday = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 16))!
+    let merged = TVmazeOverlay.overlay([EpisodeSchedule(episodeNumber: 8, seasonNumber: 2, airDate: tuesday)],
+                                       with: tvmaze)
+    XCTAssertEqual(merged[0].airDate, wednesday)
+    XCTAssertFalse(merged[0].hasAirTime)
+    XCTAssertEqual(merged[0].airDates.disagreeingDays().map(\.day), [tuesday, wednesday],
+                   "the episode Info still lists both days")
+  }
+
   func testSameDayFromBothSourcesIsNoDisagreement() throws {
     let tvmaze = try show(episode(1, 1, day: "2026-12-06", stamp: "2026-12-06T12:00:00+00:00", time: ""))
     let day = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 6))!
     let merged = TVmazeOverlay.overlay([EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, airDate: day)], with: tvmaze)
-    XCTAssertEqual(merged[0].airDate, day, "TMDB's day stays when TVmaze's is not earlier")
+    XCTAssertEqual(merged[0].airDate, day, "one day from both")
     XCTAssertTrue(merged[0].airDates.disagreeingDays().isEmpty)
   }
 
