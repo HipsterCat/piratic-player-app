@@ -699,6 +699,23 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(keychain.object(for: tokenKey), fallbackToken)
   }
 
+  func testFailedSyncedWriteDoesNotLeaveTheOlderSyncedValueWinning() {
+    let syncedStore = InMemoryKeychainStore()
+    let localStore = InMemoryKeychainStore()
+    let keychain = KeychainStorageImpl(synchronizableStore: syncedStore, localStore: localStore)
+    let key = Key<AccessToken>(rawValue: "com.soda.kinopub.fallback-shadow")
+    let old = AccessToken(accessToken: "old", refreshToken: "old", expiresIn: 3600)
+    let new = AccessToken(accessToken: "new", refreshToken: "new", expiresIn: 3600)
+    keychain.setObject(old, for: key)
+
+    // iCloud Keychain refuses the update; the fallback copy must be what reads see, and it
+    // must survive the read (not be removed as a device-only leftover).
+    syncedStore.shouldThrowOnWrite = true
+    keychain.setObject(new, for: key)
+    XCTAssertEqual(keychain.object(for: key), new)
+    XCTAssertEqual(keychain.object(for: key), new)
+  }
+
   func testDeviceOnlyKeychainTakesOverLegacySyncedTokenOnceAndNeverWritesToICloud() {
     let syncedStore = InMemoryKeychainStore()
     let localStore = InMemoryKeychainStore()

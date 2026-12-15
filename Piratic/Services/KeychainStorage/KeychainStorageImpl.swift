@@ -246,8 +246,10 @@ final class KeychainStorageImpl: KeychainStorage {
         try? localStore.remove(key.rawValue)
       } catch {
         // Unsigned simulator/test environments without keychain-sync entitlements fall
-        // back to the local store transparently.
+        // back to the local store transparently. An older synchronizable copy would win the
+        // next read (and get this fallback removed as a leftover), so drop it.
         try localStore.set(data, key: key.rawValue)
+        try? synchronizableStore.remove(key.rawValue)
       }
     } catch {
       Logger.app.debug("Keychain write failed for \(key.rawValue): \(String(describing: error))")
