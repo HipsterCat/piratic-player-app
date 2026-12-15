@@ -318,6 +318,7 @@ public final class TitleCardSource: MetadataSource, Sendable {
       )
       row.imdbRating = positive(episode.imdbValue?.value)
       row.imdbVotes = row.imdbRating == nil ? nil : positiveCount(episode.imdbVotes?.int)
+      row.imdbID = episode.imdbID.flatMap { $0.hasPrefix("tt") ? $0 : nil }
       row.soapRating = positive(episode.soapValue?.value)
       row.soapVotes = row.soapRating == nil ? nil : positiveCount(episode.soapVotes?.int)
       row.soapComments = positiveCount(episode.soapComments?.int)
@@ -623,6 +624,8 @@ struct TitleCardEpisode: Decodable, Sendable {
   /// (`soap4me_episode`). Lenient: a score of the wrong type is dropped, not the card.
   var imdbValue: LenientNumber?
   var imdbVotes: LenientNumber?
+  /// The episode's own IMDb id, sent with its IMDb score.
+  var imdbID: String?
   var soapValue: LenientNumber?
   var soapVotes: LenientNumber?
   var soapComments: LenientNumber?
@@ -639,6 +642,7 @@ struct TitleCardEpisode: Decodable, Sendable {
     case tmdbVotes = "tmdb_votes"
     case imdbValue = "imdb_value"
     case imdbVotes = "imdb_votes"
+    case imdbID = "imdb_id"
     case soapValue = "soap_value"
     case soapVotes = "soap_votes"
     case soapComments = "soap_comments"

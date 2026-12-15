@@ -1045,6 +1045,7 @@ struct SeasonsRailView: View {
       .infoPopup(Text(episodeInfoTitle),
                  isPresented: $showsEpisodeInfo,
                  header: infoHeader,
+                 menu: AnyView(infoLinksMenu),
                  refreshKey: infoPopupKey) {
         infoPopupBody
       }
@@ -1411,17 +1412,71 @@ struct SeasonsRailView: View {
     )
   }
 
+#if !os(tvOS)
+  /// The bar's «…»: the shown tab's pages elsewhere — the episode on TMDB, IMDb, TVmaze,
+  /// Trakt, MyShows, else its season's or the series' (Sasha 2026-12-15). Only what the page
+  /// already holds: nothing is fetched for it. The «…» stays in the bar on every tab, its
+  /// items follow the tab.
+  @ViewBuilder
+  private var infoLinksMenu: some View {
+    let links = infoLinks
+    Section("Go To") {
+      ForEach(links) { link in
+        Button(link.name) { openURL(link.url) }
+      }
+    }
+  }
+
+  private var infoLinks: [SeasonLinks.Link] {
+    switch shownInfoTab {
+    case .series:
+      return TitleLinks.links(metadata: externalMetadata, isSeries: true, imdbID: imdbID)
+    case .season:
+      guard let number = infoSeason?.number else { return [] }
+      return SeasonLinks.links(season: number, metadata: externalMetadata, imdbID: imdbID)
+    case .episode:
+      guard let content = episodeInfoContent else { return [] }
+      // Not matched to TMDB's list yet (the grid comes later): the series' pages, not a
+      // guess from kino.pub's numbers.
+      guard let season = content.tmdbSeason, let episode = content.tmdbEpisode else {
+        return TitleLinks.links(metadata: externalMetadata, isSeries: true, imdbID: imdbID)
+      }
+      return EpisodeLinks.links(season: season, episode: episode, metadata: externalMetadata,
+                                imdbID: imdbID,
+                                imdbEpisode: imdbEpisodeID(season: season, episode: episode),
+                                myShows: content.myShows?.page)
+    }
+  }
+#endif
+
+  /// The episode's own IMDb id from the official list (the card's and IMDb's datasets lay
+  /// it on the rows), TMDB numbering.
+  private func imdbEpisodeID(season: Int, episode: Int) -> String? {
+    officialEpisodes.first {
+      $0.seasonNumber == season && $0.episodeNumber == episode && $0.imdbID != nil
+    }?.imdbID
+  }
+
   /// What the popup is drawn from: the Mac's page-hosted copy is redrawn when it changes.
   private struct InfoPopupKey: Equatable {
     var content: EpisodeInfoContent?
     var season: SeasonCardInfo?
     var tab: InfoTab
     var seasonExtras: SeasonInfoExtras?
+#if !os(tvOS)
+    /// The «…»'s pages: metadata that lands after the popup opened (Trakt, TVmaze, IMDb's
+    /// episode ids) adds them, and the Mac's hosted copy must show them.
+    var links: [SeasonLinks.Link] = []
+#endif
   }
 
   private var infoPopupKey: InfoPopupKey {
-    InfoPopupKey(content: episodeInfoContent, season: infoSeason, tab: shownInfoTab,
-                 seasonExtras: infoSeason.flatMap { seasonExtras[$0.number] })
+    var key = InfoPopupKey(content: episodeInfoContent, season: infoSeason, tab: shownInfoTab,
+                           seasonExtras: infoSeason.flatMap { seasonExtras[$0.number] })
+#if !os(tvOS)
+    key.links = infoLinks
+#endif
+    return key
   }
 
   /// What the «Сезон» tab fetched for one season.
@@ -1615,6 +1670,8 @@ struct SeasonsRailView: View {
       qualityLines: []
     )
     episodeInfoContent?.applyStoredScores(schedule)
+    episodeInfoContent?.tmdbSeason = schedule.seasonNumber
+    episodeInfoContent?.tmdbEpisode = schedule.episodeNumber
     infoSeason = infoSeason(for: season, number: seasonNumber)
     infoTab = .episode
     showsEpisodeInfo = true
@@ -1626,6 +1683,7 @@ struct SeasonsRailView: View {
   /// badges, the frames, MyShows' comments, sound and picture (Sasha, 2026-11-29: the
   /// name did not fit the bar).
   private func presentEpisodeInfo(episode: Episode, season: Season, schedule: EpisodeSchedule?) {
+    let matchedToGrid = schedule != nil
     let schedule = Self.enrichedSchedule(schedule, from: officialEpisodes,
                                          fallbackSeason: KinoPubMediaMapping.seasonNumber(season),
                                          fallbackEpisode: episode.number)
@@ -1686,12 +1744,16 @@ struct SeasonsRailView: View {
     )
     episodeInfoContent?.applyStoredScores(schedule)
     episodeInfoContent?.blursStills = blursStill
+    let tmdbSeason = schedule?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season)
+    let tmdbEpisode = schedule?.episodeNumber ?? episode.number
+    if matchedToGrid {
+      episodeInfoContent?.tmdbSeason = tmdbSeason
+      episodeInfoContent?.tmdbEpisode = tmdbEpisode
+    }
     infoSeason = infoSeason(for: season, number: seasonNumber)
     infoTab = .episode
     showsEpisodeInfo = true
-    loadEpisodeInfoExtras(season: schedule?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
-                          episode: schedule?.episodeNumber ?? episode.number,
-                          shownID: episode.id)
+    loadEpisodeInfoExtras(season: tmdbSeason, episode: tmdbEpisode, shownID: episode.id)
   }
 
   /// MyShows and TMDB's frames answer after the sheet is up; each joins it when it does.
@@ -2546,12 +2608,18 @@ struct SeasonsRailView: View {
   /// «Перейти в»: the episode's own page where the site has one (TMDB, TVmaze, Trakt),
   /// else the season's or the series' (Sasha, 2026-11-29; «Открыть в» is for players).
   /// TMDB numbering.
-  private func episodeGoToEntry(season: Int, episode: Int) -> MediaCardContextEntry? {
+  private func episodeGoToEntry(season: Int?, episode: Int?) -> MediaCardContextEntry? {
 #if os(tvOS)
     return nil
 #else
-    let links = EpisodeLinks.links(season: season, episode: episode,
-                                   metadata: externalMetadata, imdbID: imdbID)
+    let links: [SeasonLinks.Link]
+    if let season, let episode {
+      links = EpisodeLinks.links(season: season, episode: episode,
+                                 metadata: externalMetadata, imdbID: imdbID,
+                                 imdbEpisode: imdbEpisodeID(season: season, episode: episode))
+    } else {
+      links = TitleLinks.links(metadata: externalMetadata, isSeries: true, imdbID: imdbID)
+    }
     guard !links.isEmpty else { return nil }
     return .submenu(id: "go-to", title: "Go To".localized, systemImage: "arrow.up.forward.app",
                     children: links.map { link in
@@ -2631,16 +2699,17 @@ struct SeasonsRailView: View {
         onFindElsewhere(schedule.seasonNumber, schedule.episodeNumber)
       })))
     }
-    let numbers: (season: Int, episode: Int)? = {
+    // TMDB's numbers only once the grid matched the episode; before that, the series' pages.
+    let goTo: MediaCardContextEntry? = {
       switch entry {
-      case .unavailable(_, let schedule): return (schedule.seasonNumber, schedule.episodeNumber)
-      case .playable(let season, let episode, let schedule):
-        let row = railSchedule(schedule, for: episode, in: season)
-        return (row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season), row?.episodeNumber ?? episode.number)
+      case .unavailable(_, let schedule):
+        return episodeGoToEntry(season: schedule.seasonNumber, episode: schedule.episodeNumber)
+      case .playable(_, _, let schedule):
+        return episodeGoToEntry(season: schedule?.seasonNumber, episode: schedule?.episodeNumber)
       default: return nil
       }
     }()
-    if let numbers, let goTo = episodeGoToEntry(season: numbers.season, episode: numbers.episode) {
+    if let goTo {
       items.append(goTo)
     }
     if let onToggleFollow {
@@ -3030,9 +3099,12 @@ struct SeasonsRailView: View {
       onToggleWatched: { onToggleWatched?(episode, season) },
       onOpenImageURL: { openURL($0) }
     )
-    let row = railSchedule(nil, for: episode, in: season)
-    if let goTo = episodeGoToEntry(season: row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
-                                   episode: row?.episodeNumber ?? episode.number) {
+    // The episode's place in TMDB's list as the grid matched it; none yet → the series' pages.
+    let row = self.entries.lazy.compactMap { entry -> EpisodeSchedule? in
+      guard case .playable(_, let shown, let schedule) = entry, shown.id == episode.id else { return nil }
+      return schedule
+    }.first
+    if let goTo = episodeGoToEntry(season: row?.seasonNumber, episode: row?.episodeNumber) {
       // After Info, before the DEBUG picture rows.
       let at = entries.firstIndex { $0.id.hasPrefix("debug-") } ?? entries.endIndex
       entries.insert(goTo, at: at)
@@ -3668,6 +3740,9 @@ struct EpisodeInfoContent: Equatable {
   var name: String?
   /// «1 сезон, 6 серия», under the name.
   var numberLine: String = ""
+  /// The episode in TMDB's numbering, for its pages elsewhere in the bar's «…».
+  var tmdbSeason: Int? = nil
+  var tmdbEpisode: Int? = nil
   /// The name in the original, after the numbers: «1 сезон, 6 серия · Pilot».
   var originalName: String? = nil
   /// The rail card's own caption: «4 окт.», «вчера», «4 окт. · Финал сезона».
@@ -4780,7 +4855,16 @@ enum TitleLinks {
 /// An episode's pages elsewhere, for «Перейти в»: the episode itself where the site has a
 /// page for one (TMDB, TVmaze, Trakt), else the season's, else the series'. TMDB numbering.
 enum EpisodeLinks {
-  static func links(season: Int, episode: Int, metadata: TitleMetadata, imdbID: Int?) -> [SeasonLinks.Link] {
+  /// - Parameters:
+  ///   - imdbEpisode: the episode's own «tt…» (`EpisodeSchedule.imdbID`), its IMDb page.
+  ///   - myShows: MyShows' page of the episode, once its Info has the episode's MyShows id.
+  static func links(season: Int, episode: Int, metadata: TitleMetadata, imdbID: Int?,
+                    imdbEpisode: String? = nil, myShows: URL? = nil) -> [SeasonLinks.Link] {
+    // Seasons regrouped from TMDB's production groups: the numbers are the group's, not
+    // TMDB's own (its S1E54 shows as S1E2), so no page is built from them — the series'.
+    if metadata.usesEpisodeGroupSeasons {
+      return TitleLinks.links(metadata: metadata, isSeries: true, imdbID: imdbID)
+    }
     var links: [SeasonLinks.Link] = []
     func add(_ name: String, _ url: URL?) {
       guard let url, !links.contains(where: { $0.name == name }) else { return }
@@ -4788,6 +4872,9 @@ enum EpisodeLinks {
     }
     if let tmdb = metadata.tmdbId {
       add("TMDB", URL(string: "https://www.themoviedb.org/tv/\(tmdb)/season/\(season)/episode/\(episode)"))
+    }
+    if let imdbEpisode, imdbEpisode.hasPrefix("tt") {
+      add("IMDb", URL(string: "https://www.imdb.com/title/\(imdbEpisode)/"))
     }
     if let show = metadata.tvmaze {
       let own = show.episodes.first { $0.season == season && $0.number == episode }
@@ -4797,6 +4884,7 @@ enum EpisodeLinks {
     if let trakt = metadata.traktURL {
       add(ExternalLink.Site.trakt.name, trakt.appendingPathComponent("seasons/\(season)/episodes/\(episode)"))
     }
+    add(ExternalLink.Site.myShows.name, myShows)
     // Everything else has no page per episode: the season's or the series'.
     for link in SeasonLinks.links(season: season, metadata: metadata, imdbID: imdbID) {
       add(link.name, link.url)

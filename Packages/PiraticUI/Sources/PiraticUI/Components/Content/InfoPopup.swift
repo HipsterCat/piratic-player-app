@@ -165,6 +165,9 @@ public struct InfoPopupView<Content: View>: View {
   /// (an episode's Info: «Сериал | Сезон | Серия», Sasha 2026-11-29). `title` still names
   /// the popup for VoiceOver.
   let header: AnyView?
+  /// The items of a «…» menu at the bar's trailing end, across from the close button: an
+  /// episode's pages elsewhere (TMDB, IMDb, TVmaze…, Sasha 2026-12-15). Nil: no «…».
+  let menu: AnyView?
   let content: () -> Content
 #if os(iOS) || os(visionOS)
   private let showsToolbarTitle: Bool
@@ -194,8 +197,10 @@ public struct InfoPopupView<Content: View>: View {
     showsToolbarTitle: Bool = false,
     plainTitle: Text? = nil,
     header: AnyView? = nil,
+    menu: AnyView? = nil,
     @ViewBuilder content: @escaping () -> Content
   ) {
+    self.menu = menu
     self.title = title
     self.subtitle = subtitle
     self.confirmTitle = confirmTitle
@@ -310,6 +315,16 @@ public struct InfoPopupView<Content: View>: View {
         }
         ToolbarItem(placement: .cancellationAction) {
           Button(role: .close, action: close)
+        }
+        if let menu {
+          ToolbarItem(placement: .primaryAction) {
+            Menu {
+              menu
+            } label: {
+              Label("More", systemImage: "ellipsis")
+            }
+            .accessibilityIdentifier("piratic.infoPopup.more")
+          }
         }
       }
       .safeAreaBar(edge: .bottom) {
@@ -463,6 +478,13 @@ public struct InfoPopupView<Content: View>: View {
             closeButton(fillsHeight: true)
               .aspectRatio(1, contentMode: .fit)
           }
+          // The «…» mirrors it on the right, at the same height, as a toolbar's items share one.
+          .overlay(alignment: .trailing) {
+            if menu != nil {
+              moreMenu(fillsHeight: true)
+                .aspectRatio(1, contentMode: .fit)
+            }
+          }
       } else {
         // A title and subtitle hang from the close button's line.
         ZStack(alignment: .topLeading) {
@@ -480,6 +502,10 @@ public struct InfoPopupView<Content: View>: View {
           .padding(.horizontal, 48)
           .padding(.top, 4)
           closeButton(fillsHeight: false)
+          if menu != nil {
+            moreMenu(fillsHeight: false)
+              .frame(maxWidth: .infinity, alignment: .trailing)
+          }
         }
       }
     }
@@ -490,6 +516,37 @@ public struct InfoPopupView<Content: View>: View {
   /// The shared glass xmark (`SheetCloseButton`), also on the code sign-in sheet.
   private func closeButton(fillsHeight: Bool) -> some View {
     SheetCloseButton(fillsHeight: fillsHeight, action: close)
+  }
+
+  /// The «…» drawn as the xmark is, at the xmark's own size: a hidden padded xmark glyph
+  /// sizes the circle and the menu lies over it. The ellipsis glyph is only a few points
+  /// tall, so on its own it shrank to the tabs' 28 pt beside the xmark's 33 (Mac, 2026-12-15).
+  private func moreMenu(fillsHeight: Bool) -> some View {
+    Label("Close", systemImage: "xmark")
+      .labelStyle(.iconOnly)
+      .font(.title3.weight(.medium))
+      .padding(9)
+      .frame(maxWidth: fillsHeight ? .infinity : nil, maxHeight: fillsHeight ? .infinity : nil)
+      .hidden()
+      .overlay {
+        Menu {
+          menu
+        } label: {
+          Label("More", systemImage: "ellipsis")
+            .labelStyle(.iconOnly)
+            .font(.title3.weight(.medium))
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Circle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+      }
+      .contentShape(Circle())
+      .piraticGlass(in: Circle(), interactive: true)
+      .help("More")
+      .accessibilityIdentifier("piratic.infoPopup.more")
   }
 #endif
 
@@ -739,12 +796,13 @@ public extension View {
     isPresented: Binding<Bool>,
     onDismiss: (() -> Void)? = nil,
     header: AnyView? = nil,
+    menu: AnyView? = nil,
     refreshKey: Key,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     modifier(InfoPopupModifier(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                                isPresented: isPresented, onDismiss: onDismiss,
-                               header: header, refreshKey: refreshKey,
+                               header: header, menu: menu, refreshKey: refreshKey,
                                popupContent: content))
   }
 
@@ -778,6 +836,8 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
   let onDismiss: (() -> Void)?
   /// Drawn in the title's place (`InfoPopupView.header`).
   let header: AnyView?
+  /// The bar's «…» items (`InfoPopupView.menu`).
+  var menu: AnyView? = nil
   /// What the content is drawn from, when it changes while the popup is up (an episode's
   /// MyShows score and frames arrive late). The Mac's page-hosted panel holds a copy of
   /// the view; a new key hands it a fresh one. Sheets and covers read the content live.
@@ -842,6 +902,7 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
     InfoPopupView(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                   onDismiss: { isPresented = false },
                   header: header,
+                  menu: menu,
                   content: popupContent)
       .pageColorScheme()
   }
@@ -851,6 +912,7 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
   private var panel: some View {
     InfoPopupView(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                   header: header,
+                  menu: menu,
                   content: popupContent)
       .pageColorScheme()
   }
