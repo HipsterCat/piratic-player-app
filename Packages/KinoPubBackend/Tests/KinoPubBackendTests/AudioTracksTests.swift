@@ -137,6 +137,46 @@ final class AudioTracksTests: XCTestCase {
     XCTAssertNil(AudioTracks.authorFromDisplayName("English ∙ Original"))
   }
 
+  // MARK: - Audio menu labels (system player)
+
+  /// No «02.», no «(RUS)», no AAC / AC3: the dub's label, then the sound as a cinema
+  /// writes it. Stereo says nothing on its own; AC-3 is named only beside an AAC twin.
+  func testMenuLabelsNameLayoutLikeACinema() {
+    let tracks = spiderNoir
+    let labels = AudioTracks.menuLabels(tracks)
+    let base = tracks.map(AudioTracks.baseLabel)
+    XCTAssertEqual(labels[1], base[1], "stereo dub with no 5.1 twin: just the dub")
+    XCTAssertEqual(labels[6], "\(base[6]) ∙ 5.1")
+    XCTAssertEqual(labels[0], "\(base[0]) ∙ 5.1", "the AAC copy keeps the plain layout")
+    XCTAssertEqual(labels[14], "\(base[14]) ∙ Dolby Digital 5.1", "AC-3 beside its AAC twin")
+    XCTAssertEqual(Set(labels).count, labels.count, "HLS needs distinct names")
+    XCTAssertFalse(labels.contains { $0.contains("AC3") || $0.contains("AAC") || $0.contains("(RUS)") })
+  }
+
+  func testStereoIsSaidOnlyBesideAMultichannelTwin() {
+    let tracks = [track(lang: "rus", typeId: 1, typeTitle: "Дубляж", author: "Пифагор", channels: 6, index: 1),
+                  track(lang: "rus", typeId: 1, typeTitle: "Дубляж", author: "Пифагор", channels: 2, index: 2),
+                  track(lang: "eng", typeId: 6, typeTitle: "Оригинал", channels: 8, index: 3)]
+    let labels = AudioTracks.menuLabels(tracks)
+    let base = tracks.map(AudioTracks.baseLabel)
+    XCTAssertEqual(labels[0], "\(base[0]) ∙ 5.1")
+    XCTAssertTrue(labels[1].hasPrefix("\(base[1]) ∙ "))
+    XCTAssertNotEqual(labels[1], labels[0])
+    XCTAssertEqual(labels[2], "\(base[2]) ∙ 7.1")
+  }
+
+  /// The relabelled menu reads back to its API rows — what selection and the pick ledger need.
+  func testMenuLabelsPairBack() {
+    struct Rendition: AudioRendition {
+      let renditionName: String
+      var renditionLanguageCode = "rus"
+      var describesVideoForAccessibility = false
+    }
+    let tracks = spiderNoir
+    let renditions = AudioTracks.menuLabels(tracks).map { Rendition(renditionName: $0) }
+    XCTAssertEqual(AudioRenditions.pairing(renditions, apiTracks: tracks, naming: .apiLabels), tracks)
+  }
+
   private func expectedLabel(lang: String, typeId: Int, studio: String?) -> String {
     AudioTracks.baseLabel(track(lang: lang, typeId: typeId, typeTitle: "", author: studio, index: 0))
   }

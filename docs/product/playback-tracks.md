@@ -144,8 +144,8 @@ marked Original, is the only one, or sits beside dubs of a single language, it *
 (Sasha, 2026-11-28). TMDB's `original_language` names it when no track is in that language yet
 (Midnight Girls: Tagalog), and `spoken_languages` lists the rest under it, «Также звучат: японский
 и английский». Without TMDB it reads «На языке оригинала» with a grey «Язык не указан», and «Ориг»
-in the hero's three-letter list. Display only: the resolver and the player menu (AVKit's own while
-`rewritesStreamTrackMenus` is off) see the track as it came. Code: `AudioTracks.resolvingUnnamedLanguage`.
+in the hero's three-letter list. Display only: the resolver and the player menu see the track as it came (the menu's
+`namesStreamAudioTracks` label is the API row's, language as kino.pub wrote it). Code: `AudioTracks.resolvingUnnamedLanguage`.
 
 ## Anime
 

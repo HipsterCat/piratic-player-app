@@ -411,6 +411,64 @@ public enum AudioTracks {
     }
   }
 
+  /// The names the system player's Audio menu shows for a whole list of tracks — the
+  /// `NAME=` the master rewrite stamps in (`HLSAudioLabeler.renamingAudio`), in `tracks`
+  /// order. `baseLabel` plus the sound the way a cinema writes it (Sasha, 2026-12-15:
+  /// «как кинотеатры пишут 5.1», not AAC / AC3):
+  /// - «5.1» / «7.1» on every multichannel track;
+  /// - «Стерео» / «Моно» only beside a multichannel twin of the same dub — on a menu of
+  ///   stereo dubs the word would be on every row and tell nothing;
+  /// - «Dolby Digital» / «Dolby Digital Plus» only where an AC-3 / E-AC-3 copy sits beside
+  ///   another codec's copy of the same dub and layout (kino.pub ships one sound as AAC and
+  ///   AC-3 rows: two «Русский ∙ 5.1» otherwise).
+  /// Whatever still reads the same is numbered «∙ 2», as HLS needs distinct names.
+  public static func menuLabels(_ tracks: [AudioTrackInfo]) -> [String] {
+    let bases = tracks.map(baseLabel)
+    let withLayout: [String] = tracks.indices.map { index in
+      let track = tracks[index]
+      let base = bases[index]
+      if let layout = multichannelLayout(track.channels) { return "\(base) ∙ \(layout)" }
+      let hasMultichannelTwin = tracks.indices.contains { other in
+        bases[other] == base && multichannelLayout(tracks[other].channels) != nil
+      }
+      guard hasMultichannelTwin else { return base }
+      let word: String.LocalizationValue = track.channels == 1 ? "Mono" : "Stereo"
+      return "\(base) ∙ \(String(localized: word, bundle: .module))"
+    }
+    let labels: [String] = tracks.indices.map { index in
+      let label = withLayout[index]
+      guard let dolby = dolbyName(tracks[index].codec) else { return label }
+      let hasOtherCodecTwin = tracks.indices.contains { other in
+        other != index && withLayout[other] == label
+          && tracks[other].codec.lowercased() != tracks[index].codec.lowercased()
+      }
+      guard hasOtherCodecTwin else { return label }
+      if let layout = multichannelLayout(tracks[index].channels), label.hasSuffix(" ∙ \(layout)") {
+        return String(label.dropLast(layout.count)) + "\(dolby) \(layout)"
+      }
+      return "\(label) ∙ \(dolby)"
+    }
+    return uniquedHLSLabels(labels)
+  }
+
+  /// «5.1» for six channels, «7.1» for eight — what a cinema prints; `nil` for stereo and mono.
+  static func multichannelLayout(_ channels: Int) -> String? {
+    switch channels {
+    case 6: return "5.1"
+    case 8: return "7.1"
+    case 3...: return "\(channels - 1).1"
+    default: return nil
+    }
+  }
+
+  private static func dolbyName(_ codec: String) -> String? {
+    switch codec.lowercased() {
+    case "ac3", "ac-3": return "Dolby Digital"
+    case "eac3", "e-ac-3", "ec-3": return "Dolby Digital Plus"
+    default: return nil
+    }
+  }
+
   /// "Russian ∙ Multi-voice, LostFilm" — language sentence-cased, kind localized,
   /// studio after a comma.
   public static func baseLabel(_ track: AudioTrackInfo) -> String {
