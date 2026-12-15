@@ -221,13 +221,8 @@ struct RouteDestination: View {
       ?? ListedItemCache.shared.item(id: id)
     if id > 0, known == nil, authState.userState != .authorized {
       SignedOutTitleRedirect(kinopubID: id) { resolved in
-        if let resolved {
-          kinopubOrExternalDetails(for: resolved.itemID, knownItem: resolved.item,
-                                   openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
-        } else {
-          kinopubOrExternalDetails(for: id, knownItem: nil,
-                                   openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
-        }
+        kinopubOrExternalDetails(for: resolved?.itemID ?? id, knownItem: resolved?.item,
+                                 openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
       }
     } else {
       kinopubOrExternalDetails(for: id, knownItem: known,
@@ -390,7 +385,12 @@ struct SignedOutTitleRedirect<Content: View>: View {
   }
 
   let kinopubID: Int
-  @ViewBuilder let content: (Resolved?) -> Content
+  let content: (Resolved?) -> Content
+
+  init(kinopubID: Int, @ViewBuilder content: @escaping (Resolved?) -> Content) {
+    self.kinopubID = kinopubID
+    self.content = content
+  }
 
   @State private var resolved: Resolved?
   @State private var answered = false
