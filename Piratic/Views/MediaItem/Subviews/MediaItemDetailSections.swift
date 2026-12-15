@@ -4031,9 +4031,11 @@ struct MediaItemRatingSourceRows: View {
         }
       }
       // The rows run edge to edge, so a pressed row lights the whole width as a list
-      // cell does; each row puts the card's padding back inside itself.
-      .padding(-BlockMetrics.padding)
+      // cell does; each row puts the card's padding back inside itself. Clipped to the
+      // card's corners first, then pulled out over the card's padding: clipped after, the
+      // clip was the padded box and cut the end rows' digits.
       .clipShape(BlockMetrics.shape)
+      .padding(-BlockMetrics.padding)
     }
   }
 
@@ -4051,6 +4053,13 @@ struct MediaItemRatingSourceRows: View {
           source(score, lit: lit).fixedSize()
           Spacer(minLength: M.columnSpacing)
           turnout(score, peak: peak).fixedSize()
+        }
+        // Letterboxd's «342,713 · 144,491 reviews» on a phone: the counts short, still
+        // one line, before the turnout drops under the name.
+        HStack(spacing: M.columnSpacing) {
+          source(score, lit: lit).fixedSize()
+          Spacer(minLength: M.columnSpacing)
+          turnout(score, peak: peak, compact: true).fixedSize()
         }
         VStack(alignment: .leading, spacing: 2) {
           source(score, lit: lit)
@@ -4112,9 +4121,9 @@ struct MediaItemRatingSourceRows: View {
   /// (Metacritic, Rotten Tomatoes) says nothing here: «74 — not enough ratings» read as a
   /// contradiction (Sasha, 2026-11-28).
   @ViewBuilder
-  private func turnout(_ score: RatingSources.Score, peak: Int) -> some View {
+  private func turnout(_ score: RatingSources.Score, peak: Int, compact: Bool = false) -> some View {
     HStack(spacing: M.columnSpacing) {
-      if let status = status(score) {
+      if let status = status(score, compact: compact) {
         status.foregroundStyle(.secondary)
       }
       if let votes = score.votes, votes > 0, peak > 0 {
@@ -4123,12 +4132,13 @@ struct MediaItemRatingSourceRows: View {
     }
   }
 
-  private func status(_ score: RatingSources.Score) -> Text? {
+  private func status(_ score: RatingSources.Score, compact: Bool = false) -> Text? {
     if score.isPlaceholder { return Text("MediaItem_NoRatings") }
-    if let votes = score.votesGrouped {
+    if let votes = compact ? score.votesCompact : score.votesGrouped {
       // Letterboxd counts its written reviews apart from its ratings (Sasha, 2026-12-06).
       if let reviews = score.reviews, reviews > 0 {
-        return Text(verbatim: "\(votes) · \(reviews.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(reviews))")
+        let count = compact ? CompactCountFormat.string(reviews) : reviews.formatted(.number.grouping(.automatic))
+        return Text(verbatim: "\(votes) · \(count) \(localizedReviewsUnit(reviews))")
       }
       return Text(votes)
     }
