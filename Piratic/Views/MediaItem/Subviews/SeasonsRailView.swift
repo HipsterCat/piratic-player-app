@@ -1775,12 +1775,15 @@ struct SeasonsRailView: View {
     }
     guard let full = matching.first else { return seed }
     var merged = seed
-    if merged.overview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+    if merged.overview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false
+        || merged.overviewSource == "IMDb" {
       // The viewer's language first; TMDB often has only the English synopsis of a new
       // episode for days (Sasha 2026-12-02), and English beats an empty sheet.
-      if let row = matching.first(where: {
+      // IMDb's plot is the last rung: any other source's synopsis (TMDB's English row) first.
+      let written = matching.filter {
         $0.overview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-      }) {
+      }
+      if let row = written.first(where: { $0.overviewSource != "IMDb" }) ?? written.first {
         merged.overview = row.overview
         merged.overviewSource = row.overviewSource
       }
