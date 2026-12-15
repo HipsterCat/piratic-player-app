@@ -2395,6 +2395,10 @@ struct MediaItemView: View {
       short = words.dropFirst().joined(separator: " ")
     }
     if short.isEmpty { short = name }
+    // «лостфильм» as Rezka spells it: a capital letter, as every other name in the line.
+    if short == short.lowercased(), let first = short.first, first.isLetter {
+      short = first.uppercased() + short.dropFirst()
+    }
     return short.count > 22 ? String(short.prefix(21)).trimmingCharacters(in: .whitespaces) + "…" : short
   }
 
