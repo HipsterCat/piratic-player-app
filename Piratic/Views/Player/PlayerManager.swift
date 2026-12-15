@@ -2702,11 +2702,11 @@ extension PlayerManager {
   }
 
   /// What the master loader does to the track names for the next item: the full rewrite,
-  /// the audio names alone (`FeatureFlags.namesStreamAudioTracks`, on), or nothing — also
+  /// the audio and subtitle names alone (`FeatureFlags.namesStreamAudioTracks`, on), or nothing — also
   /// nothing while AirPlay video is the route (`airPlayNeedsPlainMaster`).
   private var trackRelabel: HLSMasterResourceLoader.Relabel {
     if FeatureFlags.rewritesStreamTrackMenus { return .full }
-    if FeatureFlags.namesStreamAudioTracks, !playItem.audioTracks.isEmpty { return .audioNames }
+    if FeatureFlags.namesStreamAudioTracks { return .names }
     return .none
   }
 
@@ -3884,6 +3884,12 @@ extension AVMediaSelectionOption: @retroactive SubtitleRendition {
   ///
   /// Shared with `AudioRendition` above: one language reading for both halves.
   public var renditionLanguageCode: String {
+    // kino.pub's AI Russian as our master rewrite tags it (`ru-x-ai`): the locale alone
+    // reads «ru» and would merge it with the human Russian track.
+    if let tag = extendedLanguageTag,
+       LanguageNames.canonicalCode(tag) == LanguageNames.machineTranslatedRussian {
+      return LanguageNames.machineTranslatedRussian
+    }
     if let code = locale?.language.languageCode?.identifier, !code.isEmpty { return code }
     let tag = extendedLanguageTag ?? ""
     if !tag.isEmpty { return tag }

@@ -363,10 +363,20 @@ public enum LanguageNames {
   /// identified by language in the first place.
   public static let machineTranslatedRussian = "ai"
 
+  /// The same track's `LANGUAGE=` once the player's master rewrite has it (BCP 47
+  /// private use, «Russian, AI»): AVKit sees a bare `ai` as no language and shows «ai»,
+  /// while `ru-x-ai` reads as Russian — our `NAME=` shows in a Russian UI — and the tag
+  /// still tells it from the human `rus` (probed on the Mac 2026-12-15:
+  /// `extendedLanguageTag` = `ru-x-ai`, locale `ru-x-AI`).
+  public static let machineTranslatedTag = "ru-x-ai"
+
   /// The canonical form of a language code — `eng`, `en-US` and `EN` all land on `en`.
   /// Unknown codes are returned as they came so they can still match themselves.
   public static func canonicalCode(_ code: String) -> String {
     let trimmed = code.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+    // How the player's master hands the AI track to AVKit (`machineTranslatedTag`): still
+    // the AI track, not Russian.
+    if trimmed == machineTranslatedTag.lowercased() { return machineTranslatedRussian }
     let base = trimmed.split(separator: "-").first.map(String.init) ?? trimmed
     return aliases[base] ?? base
   }

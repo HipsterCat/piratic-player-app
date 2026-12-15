@@ -220,4 +220,42 @@ final class SubtitleRenditionsTests: XCTestCase {
       XCTAssertEqual(SubtitleRenditions.track(forRenditionAt: index, among: renditions, in: catalog), catalog[index])
     }
   }
+
+  // MARK: - System menu names (`SubtitleTracks.menuNames`)
+
+  /// «RUS #01», «RUS #03», «RUS #02 Forced», «AI #05», «ENG #04» → language first, a word for
+  /// the second Russian, the forced one bare (the system names the kind), the AI track as
+  /// Russian in `ru-x-ai`.
+  func testMenuNamesLeadWithTheLanguageAndUseNoNumbers() {
+    let named = SubtitleTracks.menuNames([
+      (name: "RUS #01", language: "rus", forced: false),
+      (name: "RUS #02 Forced", language: "rus", forced: true),
+      (name: "RUS #03", language: "rus", forced: false),
+      (name: "AI #05", language: "ai", forced: false),
+      (name: "ENG #04", language: "eng", forced: false)
+    ])
+    let russian = LanguageNames.name(for: "rus")
+    XCTAssertEqual(named[0].name, russian)
+    XCTAssertEqual(named[1].name, russian + SubtitleTracks.forcedNameMark,
+                   "forced: the system adds its own word, ours would repeat it")
+    XCTAssertTrue(named[2].name.hasPrefix(russian + " ∙ "))
+    XCTAssertTrue(named[3].name.hasPrefix(russian + " ∙ "))
+    XCTAssertEqual(named[3].language, LanguageNames.machineTranslatedTag)
+    XCTAssertEqual(named[4].name, LanguageNames.name(for: "eng"))
+    XCTAssertEqual(Set(named.map(\.name)).count, named.count, "HLS wants distinct names")
+    XCTAssertFalse(named.contains { $0.name.contains("#") || $0.name.contains(where: \.isNumber) })
+  }
+
+  /// The AI track stays its own language through the tag AVKit is handed.
+  func testTheAITagReadsBackAsTheAITrack() {
+    XCTAssertEqual(SubtitleTracks.languageKey(LanguageNames.machineTranslatedTag),
+                   SubtitleTracks.languageKey("ai"))
+    XCTAssertNotEqual(SubtitleTracks.languageKey(LanguageNames.machineTranslatedTag),
+                      SubtitleTracks.languageKey("rus"))
+  }
+
+  func testARenditionWithNoLanguageKeepsItsName() {
+    let named = SubtitleTracks.menuNames([(name: "Signs", language: "", forced: false)])
+    XCTAssertEqual(named[0].name, "Signs")
+  }
 }

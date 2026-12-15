@@ -488,6 +488,49 @@ final class HLSAudioLabelerTests: XCTestCase {
     XCTAssertEqual(untouched(renamed), untouched(original))
   }
 
+  /// Subtitles: language-first names, nothing else on the lines or around them moves.
+  func testRenamingSubtitlesNamesEveryRenditionByLanguage() throws {
+    let original = master()
+    let renamed = try XCTUnwrap(HLSAudioLabeler.renamingSubtitles(original))
+    let subs = renamed.split(separator: "\n").map(String.init).filter { $0.contains("TYPE=SUBTITLES") }
+    XCTAssertEqual(subs.count, 4)
+    XCTAssertFalse(subs.contains { (attribute("NAME", in: $0) ?? "").contains("#") })
+    let untouched = { (text: String) in text.split(separator: "\n").filter { !$0.contains("TYPE=SUBTITLES") } }
+    XCTAssertEqual(untouched(renamed), untouched(original))
+  }
+
+  /// What the system menu really shows, on whatever OS runs the tests (run on tvOS 26.5,
+  /// macOS 27): the rewritten master served through a resource loader, and every option in
+  /// the runner's own language named exactly as we wrote it — AVKit's rule
+  /// (docs/providers/kinopub/hls.md). `-testLanguage ru` checks the Russian rows.
+  func testTheSystemMenuShowsOurNamesInTheUILanguage() async throws {
+    let names = try XCTUnwrap(HLSAudioLabeler.renamingAudio(master(), tracks: apiTracks))
+    let rewritten = HLSAudioLabeler.absolutized(HLSAudioLabeler.renamingSubtitles(names) ?? names, baseURL: base)
+    let loader = StaticMasterLoader(master: rewritten)
+    let asset = AVURLAsset(url: URL(string: "piratic-test://cdn.example.com/master.m3u8")!)
+    asset.resourceLoader.setDelegate(loader, queue: DispatchQueue(label: "test.master"))
+    let ui = Locale.current.language.languageCode?.identifier ?? "en"
+    var checked = 0
+    for characteristic in [AVMediaCharacteristic.audible, .legible] {
+      let loaded = try await asset.loadMediaSelectionGroup(for: characteristic)
+      let group = try XCTUnwrap(loaded)
+      for option in group.options where option.locale?.language.languageCode?.identifier == ui {
+        let item = option.commonMetadata.first { $0.commonKey == .commonKeyTitle }
+        guard let name = try await item?.load(.stringValue) else { continue }
+        let shown = option.displayName(with: .current)
+        if option.hasMediaCharacteristic(.containsOnlyForcedSubtitles) {
+          // The system's own « — обязательные субтитры» follows our name.
+          XCTAssertTrue(shown.hasPrefix(name), "\(shown) vs \(name)")
+        } else {
+          XCTAssertEqual(shown, name, "\(characteristic.rawValue)")
+        }
+        checked += 1
+      }
+    }
+    print("menu names checked in \(ui): \(checked)")
+    _ = loader
+  }
+
   /// A rendition no API row pairs with: the master stays the CDN's, not half-renamed.
   func testRenamingAudioIsAllOrNothing() {
     XCTAssertNil(HLSAudioLabeler.renamingAudio(master(), tracks: Array(apiTracks.prefix(3))))
@@ -842,5 +885,19 @@ final class ExternalVideoFallbackTests: XCTestCase {
     defer { manager.tearDownForReplacement() }
     XCTAssertFalse(manager.playsTitle)
     XCTAssertNil(manager.externalTitle)
+  }
+}
+
+/// Serves one master from memory for `testTheSystemMenuShowsOurNamesInTheUILanguage`.
+private final class StaticMasterLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
+  let master: Data
+  init(master: String) { self.master = Data(master.utf8) }
+  func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
+                      shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
+    loadingRequest.contentInformationRequest?.contentType = "public.m3u8-playlist"
+    loadingRequest.contentInformationRequest?.contentLength = Int64(master.count)
+    loadingRequest.dataRequest?.respond(with: master)
+    loadingRequest.finishLoading()
+    return true
   }
 }

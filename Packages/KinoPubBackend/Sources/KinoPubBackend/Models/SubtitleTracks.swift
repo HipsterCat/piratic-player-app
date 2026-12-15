@@ -282,4 +282,57 @@ public enum SubtitleTracks {
       .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
       .map(String.init))
   }
+
+  // MARK: - System menu names
+
+  /// The `NAME=` and `LANGUAGE=` the player's master rewrite gives each subtitle
+  /// rendition of one group, in order — «Русский», «Русский ∙ второй вариант», «Русский ∙
+  /// Машинный перевод» instead of the CDN's «RUS #01», «RUS #03», «AI #05» (Sasha,
+  /// 2026-12-15: «цифры господи кошмар»); a forced «RUS #02 Forced» becomes «Русский», which
+  /// the system shows as «Русский — обязательные субтитры».
+  ///
+  /// Why the shape (probed on the Mac, macOS 27.3): AVKit shows `NAME=` only for a
+  /// rendition in the UI's own language, and appends « - русский» unless the name starts
+  /// with the language's own name — so every label leads with the language. HLS wants the
+  /// names in a group distinct, so a second same-language track gets a word, not a digit.
+  /// kino.pub's machine-translated Russian (`ai`, which AVKit shows as a bare «ai») goes out
+  /// as `ru-x-ai` (`LanguageNames.machineTranslatedTag`). A rendition with no language keeps
+  /// its CDN name.
+  public static func menuNames(_ renditions: [(name: String, language: String, forced: Bool)])
+    -> [(name: String, language: String)] {
+    var seen: [String: Int] = [:]
+    return renditions.map { rendition in
+      let code = rendition.language
+      let isAI = LanguageNames.canonicalCode(code) == LanguageNames.machineTranslatedRussian
+      let language = isAI ? LanguageNames.machineTranslatedTag : code
+      var label = isAI ? LanguageNames.name(for: "rus") : LanguageNames.name(for: code)
+      guard !label.isEmpty, label.lowercased() != code.lowercased() else {
+        return (rendition.name, code)
+      }
+      if isAI { label += " ∙ " + String(localized: "Machine translation", bundle: .module) }
+      // Forced tracks are counted on their own: the system adds « — обязательные субтитры»
+      // to them itself (probed, macOS 27.3 and tvOS 26.5), so a word of ours would say it
+      // twice.
+      let key = rendition.forced ? "forced:" + label : label
+      let count = (seen[key] ?? 0) + 1
+      seen[key] = count
+      if count > 1 { label += " ∙ \(versionWord(count))" }
+      // HLS wants distinct names in a group; an invisible word joiner keeps «Русский»
+      // (forced) apart from «Русский» without showing anything.
+      return (rendition.forced ? label + forcedNameMark : label, language)
+    }
+  }
+
+  /// U+2060 WORD JOINER: what makes a forced track's name differ from the plain one.
+  static let forcedNameMark = "\u{2060}"
+
+  private static func versionWord(_ n: Int) -> String {
+    switch n {
+    case 2: String(localized: "second version", bundle: .module)
+    case 3: String(localized: "third version", bundle: .module)
+    case 4: String(localized: "fourth version", bundle: .module)
+    case 5: String(localized: "fifth version", bundle: .module)
+    default: "\(n)"
+    }
+  }
 }
