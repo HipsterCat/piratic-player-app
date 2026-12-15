@@ -140,30 +140,38 @@ enum WatchLibrary {
     let directory = support
       .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.soda.kinopub", isDirectory: true)
       .appendingPathComponent(folderName, isDirectory: true)
-    moveStore(from: cachesFolder, to: directory, fileManager: fileManager)
-    return directory
+    // A move that failed keeps the old store in use; the next launch tries again.
+    return moveStore(from: cachesFolder, to: directory, fileManager: fileManager) ? directory : cachesFolder
     #endif
   }
 
-  /// Moves an older build's store out of `Caches/` once. A store already at the new place
-  /// wins; the old copy is then left for the system to purge.
-  static func moveStore(from old: URL, to new: URL, fileManager: FileManager = .default) {
-    let oldStore = old.appendingPathComponent(storeName)
-    guard fileManager.fileExists(atPath: oldStore.path),
-          !fileManager.fileExists(atPath: new.appendingPathComponent(storeName).path) else { return }
+  /// Moves an older build's store out of `Caches/` once. All its files are copied into a
+  /// staging folder that then becomes the new one in a single rename, so an interrupted
+  /// move never leaves half a store at the new place. A store already there wins; the old
+  /// copy is then left for the system to purge. Returns whether the new place is the one
+  /// to open.
+  @discardableResult
+  static func moveStore(from old: URL, to new: URL, fileManager: FileManager = .default) -> Bool {
+    if fileManager.fileExists(atPath: new.appendingPathComponent(storeName).path) { return true }
+    let present = storeFiles.filter { fileManager.fileExists(atPath: old.appendingPathComponent($0).path) }
+    guard present.contains(storeName) else { return true }
+    let staging = new.deletingLastPathComponent()
+      .appendingPathComponent(".\(folderName)-\(UUID().uuidString)", isDirectory: true)
     do {
-      try fileManager.createDirectory(at: new, withIntermediateDirectories: true)
-      let present = storeFiles.filter { fileManager.fileExists(atPath: old.appendingPathComponent($0).path) }
-      // Copied first, the old files removed only once all three are across: a failure
-      // half way leaves the old store whole for the next launch.
+      try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
       for name in present {
-        try fileManager.copyItem(at: old.appendingPathComponent(name), to: new.appendingPathComponent(name))
+        try fileManager.copyItem(at: old.appendingPathComponent(name), to: staging.appendingPathComponent(name))
       }
+      // An empty folder (no store in it) left by an earlier launch.
+      if fileManager.fileExists(atPath: new.path) { try fileManager.removeItem(at: new) }
+      try fileManager.moveItem(at: staging, to: new)
       for name in present { try? fileManager.removeItem(at: old.appendingPathComponent(name)) }
       Logger.app.info("WatchLibrary: moved the store from Caches to \(new.path, privacy: .public)")
+      return true
     } catch {
-      for name in storeFiles { try? fileManager.removeItem(at: new.appendingPathComponent(name)) }
+      try? fileManager.removeItem(at: staging)
       Logger.app.error("WatchLibrary: moving the store out of Caches failed: \(error.localizedDescription)")
+      return false
     }
   }
 
@@ -213,6 +221,14 @@ actor WatchLibraryWriter {
       existing.updatedAt = Date()
     } else {
       modelContext.insert(TitleSnapshot(itemID: itemID, payload: payload, updatedAt: Date()))
+    }
+    save()
+  }
+
+  /// Some of a title's resume points; its payload stays for the ones left.
+  func delete(keys: [String]) {
+    for key in keys {
+      try? modelContext.delete(model: WatchRecord.self, where: #Predicate { $0.key == key })
     }
     save()
   }

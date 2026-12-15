@@ -243,6 +243,42 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertNotNil(other.record(itemID: seriesID, season: 1, episode: 2), "played after it")
   }
 
+  /// A removal made before this device had the point still keeps it from arriving.
+  @MainActor
+  func testRemovalWithoutALocalPointIsPublished() {
+    let store = LocalWatchProgressStore(container: container)
+    let now = Date().timeIntervalSince1970
+    store.clear(id: seriesID)
+    XCTAssertNotNil(store.cloudExport(limit: 10).cleared[seriesID])
+    XCTAssertFalse(store.mergeFromCloud(records: [point(1, position: 300, at: now - 10)], cleared: [:]))
+    store.clear(id: filmID, publish: false)
+    XCTAssertNil(store.cloudExport(limit: 10).cleared[filmID], "fixture clean-up stays local")
+  }
+
+  /// Signing out wipes this device only: nothing is published as removed, and nothing
+  /// played before it comes back from iCloud.
+  @MainActor
+  func testSignOutIsNotARemovalElsewhere() {
+    let store = LocalWatchProgressStore(container: container)
+    let now = Date().timeIntervalSince1970
+    store.recordProgress(mediaId: seriesID, position: 300, duration: 2_400, season: 1, episode: 1)
+    store.clearAll()
+    XCTAssertTrue(store.cloudExport(limit: 10).cleared.isEmpty)
+    XCTAssertFalse(store.mergeFromCloud(records: [point(1, position: 300, at: now - 10)], cleared: [:]))
+    XCTAssertTrue(store.mergeFromCloud(records: [point(2, position: 60, at: now + 10)], cleared: [:]))
+  }
+
+  /// A point just short of watched stays resumable on the receiving device.
+  func testCloudPayloadKeepsAResumablePointResumable() throws {
+    let local = WatchRecordValue(itemID: filmID, season: nil, episode: nil,
+                                 position: 5_099.97, duration: 6_000.04, updatedAt: Date(timeIntervalSince1970: 1))
+    let payload = WatchProgressCloudSync.Payload(records: [local], cleared: [:])
+    let received = try XCTUnwrap(payload.records.first)
+    XCTAssertEqual(received.watch.isResumable, local.watch.isResumable)
+    XCTAssertLessThanOrEqual(received.position, local.position)
+    XCTAssertGreaterThanOrEqual(received.duration, local.duration)
+  }
+
   /// Removals survive a relaunch when the store keeps them.
   @MainActor
   func testRemovalsAreKeptAcrossRelaunch() throws {
@@ -278,13 +314,13 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     try Data("store".utf8).write(to: old.appendingPathComponent("watch.store"))
     try Data("wal".utf8).write(to: old.appendingPathComponent("watch.store-wal"))
 
-    WatchLibrary.moveStore(from: old, to: new)
+    XCTAssertTrue(WatchLibrary.moveStore(from: old, to: new))
     XCTAssertEqual(try Data(contentsOf: new.appendingPathComponent("watch.store")), Data("store".utf8))
     XCTAssertEqual(try Data(contentsOf: new.appendingPathComponent("watch.store-wal")), Data("wal".utf8))
     XCTAssertFalse(FileManager.default.fileExists(atPath: old.appendingPathComponent("watch.store").path))
 
     try Data("stale".utf8).write(to: old.appendingPathComponent("watch.store"))
-    WatchLibrary.moveStore(from: old, to: new)
+    XCTAssertTrue(WatchLibrary.moveStore(from: old, to: new))
     XCTAssertEqual(try Data(contentsOf: new.appendingPathComponent("watch.store")), Data("store".utf8))
   }
 }

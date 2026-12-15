@@ -297,7 +297,7 @@ struct AppContext: AppContextProtocol {
     // What fixture runs wrote before they kept to memory: on a simulator that ran the UI
     // tests, the stand-in series still sits in the store.
     if !isFixtureRun {
-      DetailFixture.allCases.forEach { localProgressStore.clear(id: $0.itemID) }
+      DetailFixture.allCases.forEach { localProgressStore.clear(id: $0.itemID, publish: false) }
     }
 #else
 #if DEBUG && os(iOS)

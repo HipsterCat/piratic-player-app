@@ -160,6 +160,8 @@ final class KeychainStorageImpl: KeychainStorage {
   /// kino.pub "device" seen at many addresses at once (Sasha's account was banned 2026-12-03).
   /// Each device now activates on its own.
   private let syncsAcrossDevices: Bool
+  /// Keys whose device-only leftover was already removed this launch.
+  private let legacyChecked = Mutex<Set<String>>([])
 
   init(service: String = "com.soda.kinopub", syncsAcrossDevices: Bool = true) {
     self.syncsAcrossDevices = syncsAcrossDevices
@@ -198,6 +200,12 @@ final class KeychainStorageImpl: KeychainStorage {
     //    any Apple device propagates across iPhone, iPad, Mac, Apple TV, and Vision Pro.
     if let syncedData = try? synchronizableStore.getData(key.rawValue),
        let decoded = try? decoder.decode(Value.self, from: syncedData) {
+      // A device-only copy left from an older build would otherwise be promoted back to
+      // iCloud after the item is removed elsewhere (a disconnected Lampac server
+      // returning). Once per key per launch.
+      if legacyChecked.withLock({ $0.insert(key.rawValue).inserted }) {
+        try? localStore.remove(key.rawValue)
+      }
       return decoded
     }
 
