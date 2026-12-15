@@ -518,27 +518,35 @@ public struct InfoPopupView<Content: View>: View {
     SheetCloseButton(fillsHeight: fillsHeight, action: close)
   }
 
-  /// The «…» drawn as the xmark is: the same glyph size, padding and glass circle.
+  /// The «…» drawn as the xmark is, at the xmark's own size: a hidden padded xmark glyph
+  /// sizes the circle and the menu lies over it. The ellipsis glyph is only a few points
+  /// tall, so on its own it shrank to the tabs' 28 pt beside the xmark's 33 (Mac, 2026-12-15).
   private func moreMenu(fillsHeight: Bool) -> some View {
-    Menu {
-      menu
-    } label: {
-      Label("More", systemImage: "ellipsis")
-        .labelStyle(.iconOnly)
-        .font(.title3.weight(.medium))
-        .foregroundStyle(.primary)
-        .padding(9)
-    }
-    .menuStyle(.button)
-    .buttonStyle(.plain)
-    .menuIndicator(.hidden)
-    // The frame on the menu itself: AppKit's menu button kept the label's own size, and
-    // the circle came out ~29 pt beside the xmark's 34 (Mac, 2026-12-15).
-    .frame(maxWidth: fillsHeight ? .infinity : nil, maxHeight: fillsHeight ? .infinity : nil)
-    .contentShape(Circle())
-    .piraticGlass(in: Circle(), interactive: true)
-    .help("More")
-    .accessibilityIdentifier("piratic.infoPopup.more")
+    Label("Close", systemImage: "xmark")
+      .labelStyle(.iconOnly)
+      .font(.title3.weight(.medium))
+      .padding(9)
+      .frame(maxWidth: fillsHeight ? .infinity : nil, maxHeight: fillsHeight ? .infinity : nil)
+      .hidden()
+      .overlay {
+        Menu {
+          menu
+        } label: {
+          Label("More", systemImage: "ellipsis")
+            .labelStyle(.iconOnly)
+            .font(.title3.weight(.medium))
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Circle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+      }
+      .contentShape(Circle())
+      .piraticGlass(in: Circle(), interactive: true)
+      .help("More")
+      .accessibilityIdentifier("piratic.infoPopup.more")
   }
 #endif
 
