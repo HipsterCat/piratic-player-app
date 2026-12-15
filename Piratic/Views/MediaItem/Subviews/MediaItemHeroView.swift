@@ -1034,7 +1034,9 @@ struct MediaItemHeroView: View {
           inPanel: true,
           close: { showsVersionPicker = false },
           playItem: { [macNavigationState] item in
-            PlaybackWindowState.shared.show(item: item, mode: .media, from: macNavigationState)
+            // `open`, not `show`: `show` only fills the player window, it does not bring it
+            // up, so «Кинопаб» did nothing unless a film was already playing (Sasha 2026-12-15).
+            PlaybackWindowState.shared.open(item: item, mode: .media, from: macNavigationState)
           })
         // 12 pt into the panel's margin: the rows' own inset, so their text lines up with
         // the title (Sasha 2026-12-14: «дополнительные отступы»).
