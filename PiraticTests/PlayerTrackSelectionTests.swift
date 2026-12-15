@@ -358,6 +358,25 @@ final class PlayerTrackSelectionTests: XCTestCase {
     XCTAssertNil(type, "genres went here once, and never showed")
   }
 
+  /// A downloaded episode names itself in the player as the same episode does online —
+  /// «2 сезон, 6 серия: Name», not the bare reference (Sasha 2026-12-15, «Загружено»).
+  func testADownloadedEpisodeCarriesItsNameIntoThePlayer() async throws {
+    let meta = DownloadMeta(id: 7, files: [], originalTitle: "Young and Bold", localizedTitle: "Король гольфа",
+                            imageUrl: "", metadata: WatchingMetadata(id: 7, video: 6, season: 2),
+                            episode: "S2E6")
+      .described(posterUrl: nil, stillUrl: nil, episodeTitle: "Юнг и дерзкие",
+                 durationSeconds: 2_400, year: nil)
+    let draft = PlaybackMediaContext.draft(playing: meta, title: nil, isTrailer: false)
+    let context = try XCTUnwrap(MediaAggregator.merge(draft))
+    let items = PlayerInfo(context: context, language: .ru).metadataItems()
+    let title = try? await items.first { $0.identifier == .commonIdentifierTitle }?.load(.stringValue)
+    let subtitle = try? await items.first { $0.identifier == .iTunesMetadataTrackSubTitle }?.load(.stringValue)
+    XCTAssertEqual(title, "Король гольфа")
+    XCTAssertEqual(subtitle, EpisodeText(season: 2, number: 6, name: "Юнг и дерзкие")
+      .text(for: .playerSubtitle, language: .ru))
+    XCTAssertTrue(subtitle?.hasSuffix("Юнг и дерзкие") == true)
+  }
+
   /// A download's "S4E4" marker is the only numbering it keeps.
   func testADownloadMarkerReadsAsSeasonAndEpisode() {
     let numbers = PlaybackMediaContext.episodeNumbers("S4E12")

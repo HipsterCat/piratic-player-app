@@ -138,9 +138,20 @@ public enum KinoPubMediaMapping {
     case let video as ExternalVideo:
       // Another source's episode: the episode of this show, numbered the official way.
       guard let numbers = video.officialEpisode else { return MediaContextDraft(item: parent) }
+      // kino.pub's own copy of the episode, when it carries one: its name and still are
+      // already on the page, so the player names the episode at once, not after TMDB.
+      let kinoEpisode = video.kinoPubMark.flatMap { mark -> Episode? in
+        guard let season = mark.season, let number = mark.video else { return nil }
+        return (title ?? video.title)?.seasons?
+          .first { $0.number == season }?.episodes.first { $0.number == number }
+      }
       let episode = MediaFragment(.kinopub, .episode, language: KinoPubMediaMapping.language) { entity in
         entity.seasonNumber = numbers.season
         entity.episodeNumber = numbers.episode
+        if let kinoEpisode {
+          entity.title = kinoEpisode.title
+          entity.artwork = ArtworkSet(still: ArtworkSet.url(kinoEpisode.thumbnail))
+        }
       }
       return MediaContextDraft(item: [episode], parent: parent)
     default:

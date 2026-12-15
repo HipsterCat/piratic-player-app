@@ -76,6 +76,17 @@ enum PlaybackMediaContext {
       }
       return Enrichment(title: title, titleIsParent: episode != nil, episode: episode)
     }
+    // A downloaded episode is matched like the same episode online, so an entry saved
+    // without its name still gets TMDB's.
+    if !isTrailer, let download = item as? DownloadMeta,
+       let marker = download.episode, let numbers = episodeNumbers(marker) {
+      let season = title.seasons?.first { $0.number == numbers.season }
+      key = Enrichment.EpisodeKey(kinoSeason: numbers.season,
+                                  titleSeason: season?.titleSeasonNumber,
+                                  number: numbers.episode,
+                                  title: download.episodeTitle ?? "",
+                                  runtimeMinutes: download.durationSeconds.flatMap { $0 >= 60 ? $0 / 60 : nil })
+    }
     let isEpisodeDownload = (item as? DownloadMeta)?.episode != nil
     return Enrichment(title: title,
                       titleIsParent: isTrailer || item is Episode || isEpisodeDownload || item is ExternalVideo,
@@ -167,8 +178,8 @@ enum PlaybackMediaContext {
 
   // MARK: - Downloads
 
-  /// A download carries a name, a poster and an "S4E4" marker — the rest comes from the
-  /// title when it is still cached.
+  /// A download carries a name, a poster, an "S4E4" marker and (for an episode) its own
+  /// name, still and runtime — the rest comes from the title when it is still cached.
   private static func draft(download: DownloadMeta, title: MediaItem?) -> MediaContextDraft {
     let poster = ArtworkSet.url(download.imageUrl)
     let titleFragments = title.map { [$0.mediaFragment] } ?? []
@@ -182,6 +193,11 @@ enum PlaybackMediaContext {
     let episode = MediaFragment(.kinopub, .episode, language: KinoPubMediaMapping.language) { entity in
       entity.seasonNumber = numbers.season
       entity.episodeNumber = numbers.episode
+      // The name, still and runtime saved with the download: the player says
+      // «2 сезон, 6 серия: Name» as it does online (Sasha 2026-12-15).
+      entity.title = download.episodeTitle
+      entity.runtime = download.durationSeconds.flatMap { $0 > 0 ? TimeInterval($0) : nil }
+      entity.artwork = ArtworkSet(still: ArtworkSet.url(download.stillUrl))
     }
     let show = MediaFragment(.kinopub, .show, language: KinoPubMediaMapping.language) { entity in
       entity.title = download.localizedTitle
