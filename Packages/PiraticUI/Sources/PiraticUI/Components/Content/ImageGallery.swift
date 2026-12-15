@@ -94,12 +94,8 @@ public struct ImageGalleryViewer: View {
   /// (Photos), apart from the tap that hides them.
   @State private var barsUp = false
   @State private var flight: GalleryFlight = .opening
-  /// The flying picture, in the cover's own coordinates.
-  @State private var flyRect: CGRect = .zero
-  @State private var flyCorner: CGFloat = 0
-  @State private var flyOpacity: Double = 1
-  /// The black behind the picture.
-  @State private var backdrop: Double = 0
+  /// The black and the flying picture, in the cover's own coordinates.
+  @State private var flyer = GalleryFlightView()
   /// The cover on screen, in global coordinates (the thumbnails report theirs so).
   @State private var cover: CGRect = .zero
   /// Where the swipe down started and the picture's rect then.
@@ -143,12 +139,12 @@ public struct ImageGalleryViewer: View {
 #if os(iOS)
     GeometryReader { proxy in
       ZStack {
-        Color.black.opacity(backdrop)
+        GalleryFlightLayer(flyer: flyer)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
         gallery
           // Fades, so the bar does not slide in from above the screen.
           .opacity(barsUp ? 1 : 0)
-        flyer
-          .opacity(flight == .shown ? 0 : flyOpacity)
       }
       .onAppear { open(in: proxy.frame(in: .global)) }
       .onChange(of: proxy.frame(in: .global)) { _, now in cover = now }
@@ -283,9 +279,9 @@ public struct ImageGalleryViewer: View {
 
   private func page(_ image: GalleryImage) -> some View {
     CachedRemoteImage(url: image.url, contentMode: .fit) {
-      // The row's thumbnail, sharp enough to look at while the big one loads.
+      // The row's thumbnail, sharp enough to look at while the big one loads; the big
+      // one fades in over it, no spinner on a picture already there (Sasha, 2026-12-15).
       CachedRemoteImage(url: image.previewURL, contentMode: .fit)
-        .overlay { ProgressView() }
     } failure: {
       Image(systemName: "photo.badge.exclamationmark")
         .font(.largeTitle)
@@ -482,30 +478,6 @@ extension ImageGalleryViewer {
     }
   }
 
-  /// The picture alone, cut to the rect it flies through: the thumbnail's crop and
-  /// corners at one end, the whole picture at the other.
-  var flyer: some View {
-    let image = images.indices.contains(index) ? images[index] : images.first
-    return ZStack {
-      if let image {
-        // Drawn from memory in the first frame when it can be: the async path came a
-        // frame or three late, so the thumbnail's slot showed empty (iPad, 2026-12-14).
-        if let decoded = Artwork.cachedImage(for: image.url)
-            ?? image.previewURL.flatMap({ Artwork.cachedImage(for: $0) }) {
-          Image(uiImage: decoded).resizable().aspectRatio(contentMode: .fill)
-        } else {
-          CachedRemoteImage(url: image.previewURL ?? image.url, contentMode: .fill)
-        }
-        CachedRemoteImage(url: image.url, contentMode: .fill)
-      }
-    }
-    .frame(width: max(flyRect.width, 1), height: max(flyRect.height, 1))
-    .clipShape(RoundedRectangle(cornerRadius: flyCorner, style: .continuous))
-    .position(x: flyRect.midX, y: flyRect.midY)
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
-  }
-
   private func sourceKey(_ position: Int) -> GalleryZoomRegistry.Key? {
     sources.map { GalleryZoomRegistry.Key(namespace: $0, index: position) }
   }
@@ -527,11 +499,9 @@ extension ImageGalleryViewer {
     let bounds = CGRect(origin: .zero, size: cover.size)
     var size: CGSize?
     if images.indices.contains(position) {
-      let image = images[position]
       // Full-size decodes only: any other size of the URL is centre-cropped to some
       // tile's shape (the strip's squares, a card), not the picture's own.
-      size = (Artwork.cachedImage(for: image.url)
-              ?? image.previewURL.flatMap { Artwork.cachedImage(for: $0) })?.size
+      size = Self.decoded(images[position])?.size
     }
     let aspect = size.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
       ?? source(position, in: cover)?.rect.size
@@ -542,30 +512,40 @@ extension ImageGalleryViewer {
                   width: fitted.width, height: fitted.height)
   }
 
+  /// The best decode of the picture already in memory: the full one, else the row's.
+  private static func decoded(_ image: GalleryImage) -> UIImage? {
+    Artwork.cachedImage(for: image.url)
+      ?? image.previewURL.flatMap { Artwork.cachedImage(for: $0) }
+  }
+
+  /// Hands the flying copy the picture on screen now: whatever is decoded at once, the
+  /// full one crossfaded in when it arrives.
+  private func dress(_ position: Int) {
+    guard images.indices.contains(position) else { return }
+    let image = images[position]
+    flyer.show(Self.decoded(image), for: image.url)
+  }
+
   // MARK: Opening
 
   func open(in frame: CGRect) {
     cover = frame
     let target = restingRect(index, in: frame)
+    dress(index)
+    let start: GalleryFlightView.Pose
     if let from = source(index, in: frame) {
-      flyRect = from.rect
-      flyCorner = from.cornerRadius
+      start = .init(rect: from.rect, cornerRadius: from.cornerRadius, backdrop: 0)
     } else {
       // No thumbnail to come out of: grow in where it rests.
-      flyRect = target.insetBy(dx: target.width * 0.06, dy: target.height * 0.06)
-      flyOpacity = 0
+      start = .init(rect: target.insetBy(dx: target.width * 0.06, dy: target.height * 0.06),
+                    cornerRadius: 0, backdrop: 0, picture: 0)
     }
-    backdrop = 0
+    flyer.set(start)
     // The first frame shows the picture on the thumbnail; the thumbnail goes and the
     // flight starts after it, so the slot is never empty with nothing over it.
     DispatchQueue.main.async {
       if let key = sourceKey(index) { GalleryZoomRegistry.shared.hidden = key }
-      withAnimation(Self.flightAnimation) {
-        flyRect = target
-        flyCorner = 0
-        flyOpacity = 1
-        backdrop = 1
-      } completion: {
+      flyer.animate(to: .init(rect: target, cornerRadius: 0, backdrop: 1)) {
         guard flight == .opening else { return }
         land()
       }
@@ -577,6 +557,10 @@ extension ImageGalleryViewer {
     withAnimation(Self.barsAnimation) { barsUp = true } completion: {
       guard flight == .opening || flight == .dragging else { return }
       flight = .shown
+      // The pager is drawn over the copy from this frame; the copy goes in the next.
+      DispatchQueue.main.async {
+        if flight == .shown { flyer.pictureHidden = true }
+      }
     }
   }
 
@@ -587,9 +571,9 @@ extension ImageGalleryViewer {
   func close() {
     switch flight {
     case .shown:
-      flyRect = restingRect(index)
-      flyCorner = 0
-      flyOpacity = 1
+      dress(index)
+      flyer.set(.init(rect: restingRect(index), cornerRadius: 0, backdrop: 1))
+      flyer.pictureHidden = false
       flight = .closing
       withAnimation(.easeOut(duration: 0.12)) { barsUp = false }
       // The copy takes the pager's place in this frame, then flies.
@@ -603,17 +587,15 @@ extension ImageGalleryViewer {
   }
 
   private func flyHome() {
-    let home = source(index)
-    withAnimation(Self.flightAnimation) {
-      if let home {
-        flyRect = home.rect
-        flyCorner = home.cornerRadius
-      } else {
-        flyRect = flyRect.insetBy(dx: flyRect.width * 0.08, dy: flyRect.height * 0.08)
-        flyOpacity = 0
-      }
-      backdrop = 0
-    } completion: {
+    let end: GalleryFlightView.Pose
+    if let home = source(index) {
+      end = .init(rect: home.rect, cornerRadius: home.cornerRadius, backdrop: 0)
+    } else {
+      let rect = flyer.pose.rect
+      end = .init(rect: rect.insetBy(dx: rect.width * 0.08, dy: rect.height * 0.08),
+                  cornerRadius: 0, backdrop: 0, picture: 0)
+    }
+    flyer.animate(to: end) {
       GalleryZoomRegistry.shared.hidden = nil
       withTransaction(\.disablesAnimations, true) { dismiss() }
     }
@@ -625,9 +607,9 @@ extension ImageGalleryViewer {
     guard flight == .shown else { return }
     dragStart = CGPoint(x: location.x - cover.minX, y: location.y - cover.minY)
     dragFrom = restingRect(index)
-    flyRect = dragFrom
-    flyCorner = 0
-    flyOpacity = 1
+    dress(index)
+    flyer.set(.init(rect: dragFrom, cornerRadius: 0, backdrop: 1))
+    flyer.pictureHidden = false
     flight = .dragging
     withAnimation(Self.barsAnimation) { barsUp = false }
   }
@@ -641,9 +623,9 @@ extension ImageGalleryViewer {
     let origin = CGPoint(
       x: dragStart.x + translation.x + (dragFrom.minX - dragStart.x) * scale,
       y: dragStart.y + translation.y + (dragFrom.minY - dragStart.y) * scale)
-    flyRect = CGRect(origin: origin,
-                     size: CGSize(width: dragFrom.width * scale, height: dragFrom.height * scale))
-    backdrop = max(0, 1 - progress * 3)
+    flyer.set(.init(rect: CGRect(origin: origin, size: CGSize(width: dragFrom.width * scale,
+                                                              height: dragFrom.height * scale)),
+                    cornerRadius: 0, backdrop: max(0, 1 - progress * 3)))
   }
 
   /// Down and moving down (or far enough): home. Otherwise back to rest.
@@ -654,14 +636,111 @@ extension ImageGalleryViewer {
       close()
       return
     }
-    withAnimation(Self.flightAnimation) {
-      flyRect = dragFrom
-      backdrop = 1
-    } completion: {
+    flyer.animate(to: .init(rect: dragFrom, cornerRadius: 0, backdrop: 1)) {
       guard flight == .dragging else { return }
       land()
     }
   }
+}
+
+// MARK: - The flying copy
+
+/// The black and the flying picture as plain UIKit views, moved by Core Animation: a
+/// SwiftUI frame animation re-laid the picture out on the main thread every frame, and on
+/// a previous-generation iPhone the flight and the fade stuttered while the pager and the
+/// full-size picture were being built in the same moment (Sasha, 2026-12-15). The render
+/// server runs these on its own, whatever the main thread is busy with.
+@MainActor
+final class GalleryFlightView {
+  struct Pose {
+    var rect: CGRect
+    var cornerRadius: CGFloat
+    /// The black's opacity.
+    var backdrop: CGFloat
+    /// The picture's opacity.
+    var picture: CGFloat = 1
+  }
+
+  /// Made on first use: the viewer struct, and this with it, is re-created on updates.
+  lazy var host = Host()
+  private(set) var pose = Pose(rect: .zero, cornerRadius: 0, backdrop: 0)
+  private var url: URL?
+  private var loading: Task<Void, Never>?
+
+  /// Off while the pager shows the picture, so paging never reveals a copy underneath.
+  var pictureHidden: Bool {
+    get { host.picture.isHidden }
+    set { host.picture.isHidden = newValue }
+  }
+
+  func set(_ pose: Pose) {
+    self.pose = pose
+    UIView.performWithoutAnimation { apply(pose) }
+  }
+
+  func animate(to pose: Pose, completion: @escaping @MainActor () -> Void) {
+    self.pose = pose
+    UIView.animate(springDuration: 0.4, bounce: 0.08, initialSpringVelocity: 0, delay: 0,
+                   options: [.allowUserInteraction, .beginFromCurrentState]) {
+      self.apply(pose)
+    } completion: { _ in
+      completion()
+    }
+  }
+
+  private func apply(_ pose: Pose) {
+    host.picture.frame = pose.rect
+    host.picture.layer.cornerRadius = pose.cornerRadius
+    host.picture.alpha = pose.picture
+    host.backdrop.alpha = pose.backdrop
+  }
+
+  /// `decoded` at once (the row's picture or the full one), then the full one from
+  /// `url`, crossfaded, once it has loaded.
+  func show(_ decoded: UIImage?, for url: URL) {
+    guard url != self.url || host.picture.image == nil else { return }
+    self.url = url
+    host.picture.image = decoded
+    loading?.cancel()
+    loading = Task { @MainActor [weak self] in
+      guard let full = try? await Artwork.image(for: url), !Task.isCancelled,
+            let self, self.url == url, self.host.picture.image !== full else { return }
+      UIView.transition(with: self.host.picture, duration: 0.2, options: .transitionCrossDissolve) {
+        self.host.picture.image = full
+      }
+    }
+  }
+
+  final class Host: UIView {
+    let backdrop = UIView()
+    let picture = UIImageView()
+
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      isUserInteractionEnabled = false
+      backdrop.backgroundColor = .black
+      backdrop.alpha = 0
+      backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      addSubview(backdrop)
+      picture.contentMode = .scaleAspectFill
+      picture.clipsToBounds = true
+      picture.layer.cornerCurve = .continuous
+      addSubview(picture)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      backdrop.frame = bounds
+    }
+  }
+}
+
+private struct GalleryFlightLayer: UIViewRepresentable {
+  let flyer: GalleryFlightView
+  func makeUIView(context: Context) -> GalleryFlightView.Host { flyer.host }
+  func updateUIView(_ view: GalleryFlightView.Host, context: Context) {}
 }
 
 // MARK: - Thumbnails
