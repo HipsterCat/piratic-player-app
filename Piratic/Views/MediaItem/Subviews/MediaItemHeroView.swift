@@ -2213,8 +2213,9 @@ struct MediaItemHeroView: View {
         if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
           TitleStatusBadge(status.text)
 #if !os(tvOS)
-            // Further from the caption above it (Sasha, 2026-12-02: «ниже на 6»).
-            .padding(.top, 6)
+            // Further from the caption above it (Sasha, 2026-12-02: «ниже на 6»),
+            // then 4 pt back towards the logo (Sasha, 2026-12-15).
+            .padding(.top, 2)
 #endif
             .padding(.bottom, Self.contentSpacing / 2)
         }
