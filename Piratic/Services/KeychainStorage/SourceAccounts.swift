@@ -458,6 +458,10 @@ final class LampacAccount {
   /// offline and when the worker is slow. A build without the app key asks nothing; a 404
   /// (the key retired, the server gone) drops it.
   func refreshBuiltIn() async {
+    // The server may have changed on another device since this object read it (iCloud
+    // Keychain): settings show what playback will use.
+    let stored = Self.storage.object(for: .lampacServer)
+    if stored != ownServer { ownServer = stored }
     guard let key = (Bundle.main.object(forInfoDictionaryKey: "PiraticAppKey") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
           !key.isEmpty, !key.hasPrefix("$("),
