@@ -208,9 +208,36 @@ struct RouteDestination: View {
   }
 #endif
 
+  /// A Кинопаб card opened with nobody signed in to Кинопаб and nothing of the title on
+  /// hand: its page from TMDB, found by the worker (`SignedOutTitleRedirect`), as every
+  /// title is for a guest — not a page that asks Кинопаб and draws «Сессия истекла · HTTP
+  /// 401» over everything (Sasha, 2026-12-16).
+  @ViewBuilder
   private func detailsView(for id: Int, knownItem: MediaItem? = nil,
                            openingBackdropURLs: [URL] = [],
                            fromBanner: Bool = false) -> some View {
+    let known = knownItem
+      ?? appContext.localProgressStore.snapshot(for: id)
+      ?? ListedItemCache.shared.item(id: id)
+    if id > 0, known == nil, authState.userState != .authorized {
+      SignedOutTitleRedirect(kinopubID: id) { resolved in
+        if let resolved {
+          kinopubOrExternalDetails(for: resolved.itemID, knownItem: resolved.item,
+                                   openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
+        } else {
+          kinopubOrExternalDetails(for: id, knownItem: nil,
+                                   openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
+        }
+      }
+    } else {
+      kinopubOrExternalDetails(for: id, knownItem: known,
+                               openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
+    }
+  }
+
+  private func kinopubOrExternalDetails(for id: Int, knownItem: MediaItem?,
+                                        openingBackdropURLs: [URL],
+                                        fromBanner: Bool) -> some View {
     // One model per title on a section's stack, kept while it is on the stack: a section
     // left and come back to rebuilds the page around the same model, loaded and
     // scrolled where it was (Sasha, 2026-10-31).
@@ -219,15 +246,14 @@ struct RouteDestination: View {
       // Opened by id (Home, search, bookmarks, Go to Title): the fullest copy of the
       // title this session already has paints the page while the details load — the
       // last details payload, else the listing the card was drawn from.
-      MediaItemModel(mediaItemId: id,
-                     knownItem: (knownItem
-                       ?? appContext.localProgressStore.snapshot(for: id)
-                       ?? ListedItemCache.shared.item(id: id))
-                       .map(WatchingListCache.shared.reconciled),
-                     itemsService: appContext.contentService,
-                     downloadManager: appContext.downloadManager,
-                     linkProvider: linkProvider,
-                     errorHandler: errorHandler)
+      let model = MediaItemModel(mediaItemId: id,
+                                 knownItem: knownItem.map(WatchingListCache.shared.reconciled),
+                                 itemsService: appContext.contentService,
+                                 downloadManager: appContext.downloadManager,
+                                 linkProvider: linkProvider,
+                                 errorHandler: errorHandler)
+      model.isKinopubSignedIn = { [weak authState] in authState?.userState == .authorized }
+      return model
     })
   }
 }
@@ -351,4 +377,59 @@ final class MediaItemModelCache {
   var count: Int { models.count }
 
   private static func key(_ tab: NavigationTabs, _ id: Int) -> String { "\(tab.stackTab)#\(id)" }
+}
+
+/// A Кинопаб card's page while nobody is signed in to Кинопаб: the worker names its TMDB
+/// title (`/v1/title?any=kinopub:`), and the page opens as any guest title page does,
+/// from TMDB, with «Где смотреть» and the offer to connect a source. With no answer (the
+/// worker does not know the card) the Кинопаб page opens as before.
+struct SignedOutTitleRedirect<Content: View>: View {
+  struct Resolved {
+    let itemID: Int
+    let item: MediaItem
+  }
+
+  let kinopubID: Int
+  @ViewBuilder let content: (Resolved?) -> Content
+
+  @State private var resolved: Resolved?
+  @State private var answered = false
+
+  var body: some View {
+    Group {
+      if answered {
+        content(resolved)
+      } else {
+        LoadingIndicatorView(delay: .milliseconds(700))
+      }
+    }
+    .task(id: kinopubID) {
+      guard !answered else { return }
+      resolved = await Self.resolve(kinopubID)
+      answered = true
+    }
+  }
+
+  @MainActor
+  static func resolve(_ kinopubID: Int) async -> Resolved? {
+    let metadata = AppContext.shared.metadataService
+    guard let lookup = metadata.catalogTitles,
+          let title = await lookup.byKinopub(kinopubID),
+          let key = title.ids["tmdb"] else { return nil }
+    let parts = key.split(separator: "/")
+    guard parts.count == 2, let tmdbID = Int(parts[1]), tmdbID > 0 else { return nil }
+    let external = ExternalTitle(tmdbID: tmdbID, isSeries: parts[0] == "tv")
+    let names = [title.title?.ru, title.title?.original].compactMap { $0 }
+      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    let name = names.first ?? ""
+    let poster = metadata.images.url(.poster, kinopubID: kinopubID, imdb: nil, width: 500)?.absoluteString
+    let scores = ExternalTitle.CardScores(
+      imdb: title.ids["imdb"].flatMap { Int($0.dropFirst(2)) },
+      imdbRating: title.ratings["imdb"]?.value, imdbVotes: title.ratings["imdb"]?.votes,
+      kinopoisk: title.ids["kinopoisk"].flatMap(Int.init),
+      kinopoiskRating: title.ratings["kinopoisk"]?.value, kinopoiskVotes: title.ratings["kinopoisk"]?.votes)
+    let item = external.item(title: name, originalTitle: title.title?.original, year: title.year,
+                             posterURL: poster, imdb: title.ids["imdb"], scores: scores)
+    return Resolved(itemID: external.itemID, item: item)
+  }
 }

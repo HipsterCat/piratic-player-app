@@ -903,6 +903,7 @@ class MediaItemModel: ObservableObject {
     Task {
       do {
         let requestedAt = Date()
+        guard isKinopubSignedIn() else { throw KinopubSignedOut() }
         var details = try await itemsService.fetchDetails(for: "\(mediaItemId)",
                                                           excludeLinks: excludeLinksOnFetch).item
         details.stampSeasons()
@@ -1010,8 +1011,13 @@ class MediaItemModel: ObservableObject {
   /// and so does a page with nothing to draw.
   ///
   /// True when the page went on without Кинопаб.
+  ///
+  /// Signed out of Кинопаб (`KinopubSignedOut`, or its 401 after a sign-out mid-visit) it is
+  /// the same page without the toast and without asking again: there is no session to fix.
   private func continueWithoutKinopub(after error: Error) async -> Bool {
-    if let apiError = error as? APIClientError, apiError.isFatalAuthError || apiError.isCancellation {
+    let signedOut = error is KinopubSignedOut || !isKinopubSignedIn()
+    if let apiError = error as? APIClientError,
+       (apiError.isFatalAuthError && !signedOut) || apiError.isCancellation {
       return false
     }
     // This session's last full copy of the title beats the thin card: seasons, credits,
@@ -1028,7 +1034,7 @@ class MediaItemModel: ObservableObject {
       withTransaction(\.disablesAnimations, true) { mediaItem = standIn }
     }
     guard hasPaintedItem else { return false }
-    errorHandler.setError(error)
+    if !signedOut { errorHandler.setError(error) }
     loadError = nil
     loadFailed = false
     isRetrying = false
@@ -1039,7 +1045,7 @@ class MediaItemModel: ObservableObject {
     moreWithActorLoaded = true
     collectionsLoaded = true
     if identity == nil { identity = MediaIdentity(mediaItem: mediaItem) }
-    scheduleQuietDetailsRetry()
+    if !signedOut { scheduleQuietDetailsRetry() }
     await loadExternalMetadataAfterKinopub()
     if !heroPhase.detailsSettled {
       Task { @MainActor [heroPhase] in heroPhase.detailsSettled = true }
@@ -1168,6 +1174,15 @@ class MediaItemModel: ObservableObject {
   /// The details were not had from Кинопаб this visit; the page runs on the card and the
   /// other sources until a quiet retry answers.
   @Published private(set) var kinopubDetailsMissing = false
+
+  /// Someone is signed in to Кинопаб (set by the route from `AuthState`). Without that its
+  /// details are not asked at all: the answer is a 401 that drew «Сессия истекла» over a
+  /// page our own sources fill, for a person who never signed in (Sasha, 2026-12-16:
+  /// «кринж перекрывать такой ошибкой то что мы и так можем показать»).
+  var isKinopubSignedIn: @MainActor () -> Bool = { true }
+
+  /// Thrown in place of the details call while nobody is signed in to Кинопаб.
+  private struct KinopubSignedOut: Error {}
 
   /// The page below the hero may draw: Кинопаб's details are in, the page went on without
   /// them (`continueWithoutKinopub`), or our own data is: the title's kept full copy, or the
