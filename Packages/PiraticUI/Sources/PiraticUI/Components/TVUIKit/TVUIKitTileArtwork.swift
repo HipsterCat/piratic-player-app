@@ -269,6 +269,63 @@ public enum TVUIKitTileArtwork {
     return drawn
   }
 
+  /// A poster nobody has (or that has not come yet): the kind's glyph and the name on the
+  /// quiet plate, as `MediaCardView` draws it on the Mac and iOS and the TV app does — not
+  /// a blank grey tile (Sasha, 2026-12-16, Apple TV person page). Same size as the art,
+  /// so the lockup's focus envelope does not change when a real poster lands.
+  public static func posterPlate(title: String,
+                                 isSeries: Bool,
+                                 size: CGSize,
+                                 cornerRadius: CGFloat = 0,
+                                 traits: UITraitCollection? = nil) -> UIImage {
+    let traits = traits ?? .current
+    let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return placeholder(size: size, cornerRadius: cornerRadius, traits: traits) }
+    let fill = quietFill(traits: traits)
+    let glyphInk = quietGlyph(traits: traits)
+    let textInk = (traits.userInterfaceStyle == .dark
+      ? UIColor(white: 1, alpha: 0.6) : UIColor(white: 0, alpha: 0.6)).resolvedColor(with: traits)
+    let key = "plate-\(isSeries)-\(trimmed)-\(Int(size.width))x\(Int(size.height))-r\(Int(cornerRadius))-\(traits.userInterfaceStyle.rawValue)" as NSString
+    if let cached = cachedImage(for: key) { return cached }
+    let bounds = CGRect(origin: .zero, size: size)
+    let drawn = render(size: size) { context in
+      if cornerRadius > 0 {
+        UIBezierPath(roundedRect: bounds, cornerRadius: cornerRadius).addClip()
+      }
+      context.setFillColor(fill.cgColor)
+      context.fill(bounds)
+      let config = UIImage.SymbolConfiguration(pointSize: size.width * 0.16, weight: .regular)
+      let glyph = UIImage(systemName: isSeries ? "tv" : "film", withConfiguration: config)?
+        .withTintColor(glyphInk, renderingMode: .alwaysOriginal)
+      let paragraph = NSMutableParagraphStyle()
+      paragraph.alignment = .center
+      paragraph.lineBreakMode = .byTruncatingTail
+      let font = UIFont.systemFont(ofSize: max(size.width * 0.085, 14), weight: .medium)
+      let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textInk,
+                                                       .paragraphStyle: paragraph]
+      let inset = size.width * 0.1
+      let textWidth = size.width - inset * 2
+      let maxTextHeight = ceil(font.lineHeight * 3)
+      let measured = (trimmed as NSString).boundingRect(
+        with: CGSize(width: textWidth, height: maxTextHeight),
+        options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+        attributes: attributes, context: nil)
+      let textHeight = min(ceil(measured.height), maxTextHeight)
+      let gap = size.width * 0.05
+      let glyphHeight = glyph?.size.height ?? 0
+      let top = (size.height - glyphHeight - gap - textHeight) / 2
+      if let glyph {
+        glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2, y: top))
+      }
+      (trimmed as NSString).draw(
+        with: CGRect(x: inset, y: top + glyphHeight + gap, width: textWidth, height: textHeight),
+        options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+        attributes: attributes, context: nil)
+    }
+    remember(drawn, for: key)
+    return drawn
+  }
+
   public static func placeholder(size: CGSize = wideSize,
                                  cornerRadius: CGFloat = 0,
                                  traits: UITraitCollection? = nil) -> UIImage {

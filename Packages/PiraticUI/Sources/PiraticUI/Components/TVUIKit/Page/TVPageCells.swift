@@ -130,12 +130,17 @@ final class TVPageLockupPosterCell: UICollectionViewCell {
     ratingChip.isHidden = rating == nil
 
     drawnTile = nil
+    plateCard = card.title.isEmpty ? nil : (card.title, card.isSeries)
     loadImage(URL(string: card.coverURL))
   }
+
+  /// The title on the plate a missing cover shows (`TVUIKitTileArtwork.posterPlate`).
+  private var plateCard: (title: String, isSeries: Bool)?
 
   /// A drawn tile in the lockup: the tint and glyph are the artwork, the name is the
   /// caption like any poster's, with no detail line.
   func configure(tile: TVPageTile, recipe: TVPageCellRecipe, caption: TVPageCaption) {
+    plateCard = nil
     place(recipe: recipe)
     applyCaption(caption, title: tile.title, detail: nil)
     accessibilityIdentifier = "piratic.tile.\(tile.id)"
@@ -163,6 +168,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell {
   }
 
   func configurePlaceholder(recipe: TVPageCellRecipe) {
+    plateCard = nil
     place(recipe: recipe)
     applyCaption(.never, title: nil, detail: nil)
     watchedGlyph.isHidden = true
@@ -208,6 +214,15 @@ final class TVPageLockupPosterCell: UICollectionViewCell {
                                    traits: traitCollection)
   }
 
+  /// A titled card's cover while it loads, and for good when there is none: glyph + name.
+  private var coverPlaceholder: UIImage {
+    guard let plateCard else { return placeholder }
+    return TVUIKitTileArtwork.posterPlate(title: plateCard.title, isSeries: plateCard.isSeries,
+                                          size: recipe?.posterContentSize ?? CGSize(width: 260, height: 390),
+                                          cornerRadius: Self.placeholderCornerRadius,
+                                          traits: traitCollection)
+  }
+
   private static let placeholderCornerRadius: CGFloat = 14
 
   /// The layout gave this cell another size after it was configured: the page's width moved
@@ -226,7 +241,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell {
     } else if let drawnTile {
       drawTile(drawnTile)
     } else {
-      setImage(placeholder)
+      setImage(coverPlaceholder)
     }
   }
 
@@ -276,7 +291,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell {
     let decodeSize = recipe?.posterContentSize ?? CGSize(width: 260, height: 390)
     // Nuke's `TVPosterView` path — lockup owns aspect / focus scale. No extra
     // UIImageView crop/fill stack.
-    _ = TVUIKitRemoteImage.load(into: posterView, url: url, size: decodeSize, placeholder: placeholder)
+    _ = TVUIKitRemoteImage.load(into: posterView, url: url, size: decodeSize, placeholder: coverPlaceholder)
   }
 
   /// The caption's response to focus is ours: it follows the cover down by the focus room,
@@ -331,6 +346,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell {
     super.prepareForReuse()
     TVUIKitRemoteImage.cancel(into: posterView)
     currentURL = nil
+    plateCard = nil
     posterView.image = nil
     caption = .never
     captionView.configure(title: nil, detail: nil, category: TVPageCellMetrics.contentSizeCategory)
