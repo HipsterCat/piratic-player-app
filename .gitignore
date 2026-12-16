@@ -6,6 +6,7 @@
 !.cursor/rules/
 !.cursor/rules/**
 .vscode/
+.claude/
 
 ## Xcode
 pics/
