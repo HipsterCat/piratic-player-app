@@ -220,7 +220,7 @@ struct RouteDestination: View {
       ?? appContext.localProgressStore.snapshot(for: id)
       ?? ListedItemCache.shared.item(id: id)
     if id > 0, known == nil, authState.userState != .authorized {
-      SignedOutTitleRedirect(kinopubID: id) { resolved in
+      SignedOutTitleRedirect(kinopubID: id) { (resolved: SignedOutResolvedTitle?) in
         kinopubOrExternalDetails(for: resolved?.itemID ?? id, knownItem: resolved?.item,
                                  openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
       }
@@ -374,20 +374,25 @@ final class MediaItemModelCache {
   private static func key(_ tab: NavigationTabs, _ id: Int) -> String { "\(tab.stackTab)#\(id)" }
 }
 
+/// The TMDB title a Кинопаб card stands for, for its page while signed out. Outside the
+/// generic view: nested in it, the closure's parameter type hung on `Content` and nothing
+/// could be inferred.
+struct SignedOutResolvedTitle {
+  let itemID: Int
+  let item: MediaItem
+}
+
 /// A Кинопаб card's page while nobody is signed in to Кинопаб: the worker names its TMDB
 /// title (`/v1/title?any=kinopub:`), and the page opens as any guest title page does,
 /// from TMDB, with «Где смотреть» and the offer to connect a source. With no answer (the
 /// worker does not know the card) the Кинопаб page opens as before.
 struct SignedOutTitleRedirect<Content: View>: View {
-  struct Resolved {
-    let itemID: Int
-    let item: MediaItem
-  }
+  typealias Resolved = SignedOutResolvedTitle
 
   let kinopubID: Int
   let content: (Resolved?) -> Content
 
-  init(kinopubID: Int, @ViewBuilder content: @escaping (Resolved?) -> Content) {
+  init(kinopubID: Int, @ViewBuilder content: @escaping (SignedOutResolvedTitle?) -> Content) {
     self.kinopubID = kinopubID
     self.content = content
   }
