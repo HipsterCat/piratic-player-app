@@ -302,9 +302,9 @@ final class NewEpisodesNotifier {
     // Only Sendable values cross into the completion handler, which runs off the main
     // actor; the category itself is built there.
     let identifier = category
-    let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Piratic"
     let watch = (id: watchAction, title: "NewEpisodes_Watch".localized)
-    let open = (id: openAction, title: String(format: "NewEpisodes_Open".localized, appName))
+    // Worded as a poster's menu words it (Sasha 2026-12-16), not «Открыть в Piratic».
+    let open = (id: openAction, title: "Go to Show".localized)
     let download = FeatureFlags.downloadsEnabled
       ? (id: downloadAction, title: "NewEpisodes_Download".localized) : nil
     UNUserNotificationCenter.current().getNotificationCategories { existing in
@@ -312,7 +312,7 @@ final class NewEpisodesNotifier {
         UNNotificationAction(identifier: watch.id, title: watch.title, options: [.foreground],
                              icon: UNNotificationActionIcon(systemImageName: "play")),
         UNNotificationAction(identifier: open.id, title: open.title, options: [.foreground],
-                             icon: UNNotificationActionIcon(systemImageName: "arrow.up.forward.app")),
+                             icon: UNNotificationActionIcon(systemImageName: "info")),
       ]
       if let download {
         actions.append(UNNotificationAction(identifier: download.id, title: download.title, options: [],
