@@ -261,21 +261,25 @@ public struct MediaActionRow<Content: View>: View {
   private let content: Content
   /// Where each line of controls sits: leading, or centred (the phone hero).
   private let alignment: HorizontalAlignment
+  private let spacing: CGFloat
 
-  public init(alignment: HorizontalAlignment = .leading, @ViewBuilder content: () -> Content) {
+  public init(alignment: HorizontalAlignment = .leading,
+              spacing: CGFloat = MediaActionMetrics.rowSpacing,
+              @ViewBuilder content: () -> Content) {
     self.alignment = alignment
+    self.spacing = spacing
     self.content = content()
   }
 
   public var body: some View {
 #if os(tvOS)
-    HStack(alignment: .center, spacing: MediaActionMetrics.rowSpacing) {
+    HStack(alignment: .center, spacing: spacing) {
       content
     }
 #else
     // One line while the labels fit. When they do not, the next ones drop to
     // another line — a label is never cut down to "Play…".
-    ActionWrapLayout(spacing: MediaActionMetrics.rowSpacing, centersRows: alignment == .center) {
+    ActionWrapLayout(spacing: spacing, centersRows: alignment == .center) {
       content
     }
 #endif

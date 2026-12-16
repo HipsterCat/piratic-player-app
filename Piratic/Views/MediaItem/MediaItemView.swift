@@ -1210,6 +1210,7 @@ struct MediaItemView: View {
                             versionSourcesSearching: itemModel.lampacSearching,
                             ratingsTotal: heroRatingsTotal,
                             onShowRatings: showRatingsAction,
+                            onOpenRatingsPage: openRatingsPageAction,
                             episodeExtras: heroEpisodeExtras,
                             pageHeight: pageHeight)
             .id(Self.heroAnchor)
@@ -1393,6 +1394,19 @@ struct MediaItemView: View {
   }
 
   /// The hero's «323K» scrolls down to «Оценки и рецензии» (Sasha, 2026-12-01).
+  /// The phone hero's scores line opens the whole ratings page.
+  private var openRatingsPageAction: (() -> Void)? {
+#if os(tvOS)
+    nil
+#else
+    itemModel.isUnreleased ? nil : { [navigationState, itemModel] in
+      navigationState.push(.ratingsAndReviews(
+        RatingsAndReviews(item: itemModel.mediaItem, metadata: itemModel.externalMetadata,
+                          likeCount: itemModel.likeCount, dislikeCount: itemModel.dislikeCount)))
+    }
+#endif
+  }
+
   private var showRatingsAction: (() -> Void)? {
 #if os(tvOS)
     nil
