@@ -312,6 +312,8 @@ public enum TVPageInfoCard: Hashable {
         case detail
         /// What there is more of, in secondary words and no glyph: "+ ещё 7", "Показать все".
         case more
+        /// A note under the whole card, apart from the rows: where the data came from.
+        case footnote
       }
 
       public enum Leading: Hashable {
@@ -322,16 +324,19 @@ public enum TVPageInfoCard: Hashable {
       public let text: String
       /// Beside the text, quieter: "Original", "Forced".
       public let secondary: String?
+      /// After `secondary`, smaller and lighter still: «0:02:10–0:03:28». Read in the popup.
+      public let tertiary: String?
       /// Boxed marks after the text: `CC`, `4K`.
       public let badges: [String]
       public let leading: Leading?
       public let style: Style
 
-      public init(id: String, text: String, secondary: String? = nil, badges: [String] = [],
-                  leading: Leading? = nil, style: Style = .value) {
+      public init(id: String, text: String, secondary: String? = nil, tertiary: String? = nil,
+                  badges: [String] = [], leading: Leading? = nil, style: Style = .value) {
         self.id = id
         self.text = text
         self.secondary = secondary
+        self.tertiary = tertiary
         self.badges = badges
         self.leading = leading
         self.style = style

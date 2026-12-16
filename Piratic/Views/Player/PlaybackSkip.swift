@@ -287,6 +287,29 @@ struct SkipSegmentsPreview: Equatable {
     let length: String
     /// Who marked this part, «SkipDB» (the tvOS card's popup says it).
     var source: String? = nil
+    /// Where it plays, in seconds from the start; the end measured to the runtime.
+    var start: Double = 0
+    var end: Double = 0
+
+    /// «1 мин 18 сек», in the system's language (the tvOS popup).
+    var spokenLength: String {
+      Self.spoken.string(from: max(end - start, 0)) ?? length
+    }
+
+    /// «0:02:10–0:03:28»: where it is in the film or episode.
+    var range: String {
+      func clock(_ seconds: Double) -> String {
+        Swift.Duration.seconds(Int(seconds.rounded())).formatted(.time(pattern: .hourMinuteSecond))
+      }
+      return "\(clock(start))–\(clock(end))"
+    }
+
+    private static let spoken: DateComponentsFormatter = {
+      let formatter = DateComponentsFormatter()
+      formatter.unitsStyle = .short
+      formatter.allowedUnits = [.hour, .minute, .second]
+      return formatter
+    }()
   }
 
   /// «С1 Э3» for a series, nil for a film.
@@ -354,7 +377,8 @@ struct SkipSegmentsPreview: Equatable {
       let seconds = Int((end - Double(segment.startMs) / 1000).rounded())
       guard seconds > 0 else { return nil }
       return Row(kind: kind, length: Swift.Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)),
-                 source: names.first { $0.0 == segment.source }?.1)
+                 source: names.first { $0.0 == segment.source }?.1,
+                 start: Double(segment.startMs) / 1000, end: end)
     }
   }
 

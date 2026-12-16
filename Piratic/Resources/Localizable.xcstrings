@@ -19115,6 +19115,23 @@
         }
       }
     },
+    "MediaItem_SkipSegmentsFootnote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segments are marked by viewers on %@. The player offers to skip them by these marks."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отрезки разметили зрители на %@. По этой разметке плеер предлагает их пропустить."
+          }
+        }
+      }
+    },
     "MediaItem_SkipSegmentsNone" : {
       "extractionState" : "manual",
       "localizations" : {

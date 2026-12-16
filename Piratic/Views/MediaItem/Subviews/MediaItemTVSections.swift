@@ -998,7 +998,7 @@ enum MediaItemTVSections {
       var rows: [TVPageInfoCard.Spec.Row] = input.showsEveryLanguage ? [] : [
         .init(id: "skip.caption", text: "MediaItem_SkipSegments".localized, style: .caption),
       ]
-      // The popup names each part's source under it; above them only the episode.
+      // The popup names the sources once, in its footnote; above the parts only the episode.
       let marked = input.showsEveryLanguage && preview?.rows.isEmpty == false
       if let line = marked ? preview?.episodeLabel
                            : preview?.subtitle ?? SkipSegmentsPreview.sources(nil, anime: item.presentation.isAnime) {
@@ -1009,14 +1009,19 @@ enum MediaItemTVSections {
           rows.append(.init(id: "skip.none", text: "MediaItem_SkipSegmentsNone".localized, style: .value))
         } else {
           for row in preview.rows {
-            rows.append(.init(id: "skip.\(row.kind.rawValue)", text: SkipSegmentsPreview.title(for: row.kind),
-                              secondary: row.length, style: .value))
-            // The popup says who marked each part (Sasha, 2026-12-16).
-            if input.showsEveryLanguage, let source = row.source {
-              rows.append(.init(id: "skip.\(row.kind.rawValue).source",
-                                text: String(format: "MediaItem_DescriptionSource".localized, source),
-                                style: .detail))
-            }
+            // The popup: «Заставка  1 мин 18 сек  0:02:10–0:03:28», where each part is
+            // (Sasha, 2026-12-16).
+            rows.append(input.showsEveryLanguage
+              ? .init(id: "skip.\(row.kind.rawValue)", text: SkipSegmentsPreview.title(for: row.kind),
+                      secondary: row.spokenLength, tertiary: row.range, style: .value)
+              : .init(id: "skip.\(row.kind.rawValue)", text: SkipSegmentsPreview.title(for: row.kind),
+                      secondary: row.length, style: .value))
+          }
+          // Who marked them, once, under the list.
+          if input.showsEveryLanguage, !preview.sources.isEmpty {
+            rows.append(.init(id: "skip.footnote",
+                              text: String(format: "MediaItem_SkipSegmentsFootnote".localized, preview.sources),
+                              style: .footnote))
           }
         }
       } else {

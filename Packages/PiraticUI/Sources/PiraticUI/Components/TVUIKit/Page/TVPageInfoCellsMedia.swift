@@ -368,7 +368,7 @@ final class TVPageSpecRowView: UIView {
   /// Words — a value, a dub's studios — wrap onto as many lines as they need, and are never cut.
   /// A row with marks after it (`4K`) or a note beside it keeps to one line, which they share.
   static func wraps(_ row: TVPageInfoCard.Spec.Row) -> Bool {
-    (row.style == .value || row.style == .detail) && row.badges.isEmpty && row.secondary == nil
+    (row.style == .value || row.style == .detail || row.style == .footnote) && row.badges.isEmpty && row.secondary == nil
   }
 
   /// What lays words out the way a row's own label does, so the height reserved for them is the
@@ -405,6 +405,7 @@ final class TVPageSpecRowView: UIView {
     case .more: return 14
     case .value: return previous == .caption ? 0 : 8
     case .detail: return 2
+    case .footnote: return 24
     }
   }
 
@@ -457,7 +458,7 @@ final class TVPageSpecRowView: UIView {
     self.primary = primary
     self.secondary = secondary
     switch row?.style {
-    case .caption, .detail, .more:
+    case .caption, .detail, .more, .footnote:
       textLabel.textColor = secondary
     default:
       textLabel.textColor = primary

@@ -285,11 +285,15 @@ private struct SpecPopupBody: View {
           }
           Text(row.text)
             .font(font(for: row.style))
-            .foregroundStyle(row.style == .caption || row.style == .detail ? Color.secondary : Color.Piratic.text)
+            .foregroundStyle(row.style == .caption || row.style == .detail || row.style == .footnote
+                             ? Color.secondary : Color.Piratic.text)
             // Words wrap in full; nothing is cut.
             .fixedSize(horizontal: false, vertical: true)
           if let secondary = row.secondary {
             Text(secondary).font(.caption).foregroundStyle(.secondary)
+          }
+          if let tertiary = row.tertiary {
+            Text(tertiary).font(.caption2).monospacedDigit().foregroundStyle(.tertiary)
           }
           ForEach(row.badges, id: \.self) { badge in
             Text(badge)
@@ -298,14 +302,14 @@ private struct SpecPopupBody: View {
               .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.Piratic.text, lineWidth: 1.5))
           }
         }
-        .padding(.top, row.style == .language || row.style == .caption ? 8 : 0)
+        .padding(.top, row.style == .footnote ? 24 : row.style == .language || row.style == .caption ? 8 : 0)
       }
     }
   }
 
   private func font(for style: TVPageInfoCard.Spec.Row.Style) -> Font {
     switch style {
-    case .caption, .detail: return .caption
+    case .caption, .detail, .footnote: return .caption
     case .language: return .body.weight(.medium)
     default: return .body
     }
