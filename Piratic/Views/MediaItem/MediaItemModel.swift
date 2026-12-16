@@ -2689,6 +2689,14 @@ class MediaItemModel: ObservableObject {
       watchOffers = nil
     }
     Task { [weak self] in await self?.checkTitlePageVideos(tmdb, generation: generation) }
+    // «Главы и сегменты» are asked by the IMDb id, so they need no Кинопаб: soap4.me, Filmix
+    // and Lampac play the title with the same skips. Without this they said «Загрузка…»
+    // for good (Sasha, 2026-12-16). A title not out yet has no markup: settled at once.
+    if unreleased {
+      skipPreview = .none(anime: mediaItem.presentation.isAnime)
+    } else {
+      Task { [weak self] in await self?.loadSkipPreview(generation: generation) }
+    }
     externalMetadataLoaded = true
     let tmdbMilliseconds = MetadataTiming.milliseconds(since: started)
 

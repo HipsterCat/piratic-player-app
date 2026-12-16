@@ -312,14 +312,29 @@ struct SkipSegmentsPreview: Equatable {
       label = EpisodeText(season: season.number, number: episode.number).text(for: .continueWatchingCard)
       duration = Double(episode.duration)
     }
+    var enrichment = PlaybackMediaContext.enrichment(playing: playing, title: item, isTrailer: false)
+    if item.isEpisodic, item.primaryEpisode == nil, enrichment != nil {
+      // A series with no episodes of its own (a TMDB-only page, Кинопаб not signed in):
+      // the first one, numbered the official way like another source's episode — never
+      // the series asked as a film.
+      enrichment = .init(title: item, titleIsParent: true,
+                         episode: .init(kinoSeason: 1, titleSeason: 1, number: 1, title: "",
+                                        runtimeMinutes: nil, isOfficial: true))
+      label = EpisodeText(season: 1, number: 1).text(for: .continueWatchingCard)
+    }
     var segments: SkipSegments?
-    if let enrichment = PlaybackMediaContext.enrichment(playing: playing, title: item, isTrailer: false) {
+    if let enrichment {
       segments = await PlaybackMediaContext.skipSegments(for: enrichment, durationSeconds: duration,
                                                          service: service)
     }
     return SkipSegmentsPreview(episodeLabel: label,
                                rows: rows(segments, durationSeconds: duration),
                                sources: sources(segments, anime: item.presentation.isAnime))
+  }
+
+  /// Settled with nothing to show: a title not out yet has nobody's markup to ask for.
+  static func none(anime: Bool) -> SkipSegmentsPreview {
+    SkipSegmentsPreview(episodeLabel: nil, rows: [], sources: sources(nil, anime: anime))
   }
 
   /// Each part in the order it plays, with how long it lasts. A segment that runs to the
