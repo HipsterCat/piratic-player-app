@@ -4823,7 +4823,7 @@ private struct WhereToWatchDialog: ViewModifier {
   }
 }
 
-private struct WhereToWatchTVSheet: View {
+struct WhereToWatchTVSheet: View {
   let offers: [WatchOffer]?
   let kinoPubCatalogID: Int?
   let kinoPubConnected: Bool

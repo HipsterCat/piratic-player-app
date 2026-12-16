@@ -1,6 +1,7 @@
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import PiraticMetadata
 
 /// A Home-style section's stack: Home, Movies, Series and the kind pages — `MainView` as
 /// the root of the tab's `RouteStack`.
@@ -84,6 +85,8 @@ struct MainView: View {
   private let tab: NavigationTabs
   @StateObject private var catalog: HomeCatalog
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
+  /// The guest banner's «Смотреть»: «Где смотреть» over Home (`openGuestTitle`).
+  @StateObject private var guestWhereToWatch = GuestWhereToWatch()
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
   @AppStorage(FeatureFlag.homeBanner.defaultsKey) private var homeBannerEnabled = true
   /// Settings › Diagnostics: off stops a banner trailer that is playing, at once.
@@ -128,13 +131,25 @@ struct MainView: View {
   }
 
   /// A guest hero's click and Details: the TMDB title's page. Its «Смотреть» opens the
-  /// same page with the page's «Смотреть» sheet up (`WhereToWatchAutoOpen`): the
-  /// services and the sources that play here, where Кинопаб and soap4.me connect.
+  /// «Где смотреть» sheet right over Home, no page pushed under it (Sasha, 2026-12-16:
+  /// «надо сразу шит открывать … с кнопки плей на баннере»).
   private func openGuestTitle(_ card: MediaCard, showingSources: Bool = false) -> Bool {
     guard let item = catalog.guestItem(for: card.id) else { return false }
-    if showingSources { WhereToWatchAutoOpen.request(itemID: item.id) }
+    if showingSources, let external = ExternalTitle(itemID: item.id) {
+      guestWhereToWatch.open(item: item, external: external, metadata: appContext.metadataService)
+      return true
+    }
     navigationState.push(Route.details(item))
     return true
+  }
+
+  /// kino.pub's row in the banner's «Где смотреть»: its page signed in, the sign-in otherwise.
+  private func openKinoPubFromHome(_ id: Int) {
+    if authState.userState == .authorized {
+      navigationState.push(Route.detailsById(id))
+    } else {
+      SourceConnection.shared.connectKinoPub()
+    }
   }
   /// The hero's title on screen, kept here so back from a pushed page it is the same one.
   @State private var heroIndex = 0
@@ -219,6 +234,10 @@ struct MainView: View {
       .macToolbarSearch()
 #endif
       .handleError(state: $errorHandler.state)
+      .modifier(GuestWhereToWatchPresenter(model: guestWhereToWatch,
+                                           kinoPubConnected: authState.userState == .authorized,
+                                           openKinoPub: openKinoPubFromHome,
+                                           metadata: appContext.metadataService))
       .task {
         cardMenu.bind(errorHandler: errorHandler)
         await catalog.fetch()
@@ -1090,6 +1109,124 @@ private struct PageTitle: ViewModifier {
       .navigationTitle(Text(title))
       .toolbar(removing: isBlank || titleReplaced ? .title : nil)
 #endif
+#endif
+  }
+}
+
+/// «Где смотреть» for a TMDB title straight from Home (the guest banner's and the rows'
+/// «Смотреть»): the services in the country Settings name, and whether Кинопаб has it. The
+/// card's own ids ask; nothing waits for the title page, which is not opened.
+@MainActor
+final class GuestWhereToWatch: ObservableObject {
+  struct Shown: Equatable {
+    let itemID: Int
+    let title: String
+    let external: ExternalTitle
+    let item: MediaItem
+
+    static func == (lhs: Shown, rhs: Shown) -> Bool { lhs.itemID == rhs.itemID }
+  }
+
+  @Published var shown: Shown?
+  @Published private(set) var offers: [WatchOffer]?
+  @Published private(set) var offersCountry = WhereToWatchPreferences.country
+  @Published private(set) var country = WhereToWatchPreferences.country
+  @Published private(set) var loading = false
+  @Published private(set) var kinoPubCatalogID: Int?
+  private var task: Task<Void, Never>?
+
+  func open(item: MediaItem, external: ExternalTitle, metadata: MetadataService) {
+    if shown?.itemID != item.id {
+      offers = nil
+      kinoPubCatalogID = nil
+    }
+    country = WhereToWatchPreferences.country
+    shown = Shown(itemID: item.id, title: item.displayTitle, external: external, item: item)
+    load(metadata: metadata)
+  }
+
+  func select(_ code: String, metadata: MetadataService) {
+    guard code != country else { return }
+    country = code
+    load(metadata: metadata)
+  }
+
+  private func load(metadata: MetadataService) {
+    guard let shown else { return }
+    task?.cancel()
+    let country = country
+    let item = shown.item
+    let external = shown.external
+    loading = true
+    task = Task { [weak self] in
+      async let kinoPub = Self.kinoPubID(external, metadata: metadata)
+      var found: [WatchOffer] = []
+      if let client = metadata.whereToWatch {
+        let original = item.originalTitle.isEmpty ? item.title : item.originalTitle
+        let query = WatchQuery(tmdb: external.tmdbKey, imdb: nil, kinopoisk: nil,
+                               kinopub: nil, title: original,
+                               ru: item.localizedTitle.isEmpty ? nil : item.localizedTitle,
+                               year: item.year > 0 ? item.year : nil,
+                               country: country, near: WhereToWatchPreferences.near(for: country))
+        found = await client.offers(query) ?? []
+#if !os(tvOS)
+        // Rutube and VK Видео: a search for the title, as on the page (no browser on the TV).
+        let known = Set(found.map(\.provider.id))
+        found += client.searchOffers(title: item.localizedTitle.isEmpty ? item.title : item.localizedTitle,
+                                     year: item.year > 0 ? item.year : nil)
+          .filter { !known.contains($0.provider.id) }
+#endif
+      }
+      let kinoPubID = await kinoPub
+      guard let self, !Task.isCancelled, self.shown?.itemID == item.id else { return }
+      self.kinoPubCatalogID = kinoPubID
+      self.offers = WhereToWatchPreferences.ordered(found.excluding(WhereToWatchPreferences.hiddenProviders))
+      self.offersCountry = country
+      self.loading = false
+    }
+  }
+}
+
+extension GuestWhereToWatch {
+  /// Кинопаб's own id for the title, when it has it (as the title page asks).
+  static func kinoPubID(_ external: ExternalTitle, metadata: MetadataService) async -> Int? {
+    guard let lookup = metadata.catalogTitles else { return nil }
+    return await lookup.byTMDB([external.tmdbKey])?[external.tmdbKey]?.kinopubIDs.first
+  }
+}
+
+/// Puts `GuestWhereToWatch` up: the TV's card list, the shared popup elsewhere.
+private struct GuestWhereToWatchPresenter: ViewModifier {
+  @ObservedObject var model: GuestWhereToWatch
+  let kinoPubConnected: Bool
+  let openKinoPub: (Int) -> Void
+  let metadata: MetadataService
+
+  private var isShown: Binding<Bool> {
+    Binding(get: { model.shown != nil }, set: { if !$0 { model.shown = nil } })
+  }
+
+  func body(content: Content) -> some View {
+#if os(tvOS)
+    content
+      .fullScreenCover(isPresented: isShown) {
+        WhereToWatchTVSheet(offers: model.loading && model.offers == nil ? nil : model.offers,
+                            kinoPubCatalogID: model.kinoPubCatalogID,
+                            kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub)
+          .presentationBackground(.clear)
+          .pageColorScheme()
+      }
+#else
+    content
+      .modifier(WhereToWatchPopup(request: isShown,
+                                  title: model.shown?.title ?? "",
+                                  offers: model.offers, offersCountry: model.offersCountry,
+                                  country: model.country, loading: model.loading,
+                                  kinoPubCatalogID: model.kinoPubCatalogID,
+                                  kinoPubConnected: kinoPubConnected,
+                                  openKinoPub: openKinoPub,
+                                  willOpen: { _ in },
+                                  selectCountry: { model.select($0, metadata: metadata) }))
 #endif
   }
 }
