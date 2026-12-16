@@ -264,6 +264,9 @@ struct MediaItemView: View {
   @State private var heroEpisodeExtras: [MediaScores.Extra] = []
   /// The page's visible height (non-tvOS).
   @State private var pageHeight: CGFloat = 0
+#if os(iOS)
+  @State private var pageBottomInset: CGFloat = 0
+#endif
 #if !os(tvOS)
   /// The rows under the hero join one frame after it. Built in the same pass as the
   /// hero they made one stall of 0.5–1 s on the Mac (the season rail ~190 ms, the ratings
@@ -1222,7 +1225,8 @@ struct MediaItemView: View {
                             onShowRatings: showRatingsAction,
                             onOpenRatingsPage: openRatingsPageAction,
                             episodeExtras: heroEpisodeExtras,
-                            pageHeight: pageHeight)
+                            pageHeight: pageHeight,
+                            pageBottomInset: heroPageBottomInset)
             .id(Self.heroAnchor)
             .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
 #if os(tvOS)
@@ -1321,6 +1325,11 @@ struct MediaItemView: View {
 #if !os(tvOS)
       // The window's height, for the hero's synopsis lines (`pageHeight`).
       .onGeometryChange(for: CGFloat.self, of: { $0.size.height.rounded() }) { pageHeight = $0 }
+#if os(iOS)
+      // What the tab bar and the home indicator cover under it: a phone on its side
+      // fills the screen with its hero and keeps the words above them.
+      .onGeometryChange(for: CGFloat.self, of: { $0.safeAreaInsets.bottom.rounded() }) { pageBottomInset = $0 }
+#endif
 #endif
 #if os(tvOS)
       .onPreferenceChange(PageScrollOffsetKey.self) { pageScrollMinY = $0 }
@@ -1372,6 +1381,15 @@ struct MediaItemView: View {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
       value = nextValue()
     }
+  }
+
+  /// The page's bottom safe area for the hero (`MediaItemHeroView.pageBottomInset`).
+  private var heroPageBottomInset: CGFloat {
+#if os(iOS)
+    pageBottomInset
+#else
+    0
+#endif
   }
 
 #if os(iOS)

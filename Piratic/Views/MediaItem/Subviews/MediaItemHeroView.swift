@@ -852,6 +852,8 @@ struct MediaItemHeroView: View {
   var episodeExtras: [MediaScores.Extra] = []
   /// The page's visible height: a short window gets two synopsis lines.
   var pageHeight: CGFloat = 0
+  /// What covers the bottom of the page — the tab bar and the home indicator (iOS).
+  var pageBottomInset: CGFloat = 0
 
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
@@ -1270,6 +1272,9 @@ struct MediaItemHeroView: View {
 
 #if !os(tvOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+#if os(iOS)
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
+#endif
 #if os(iOS) || os(visionOS)
   @Environment(\.scenePhase) private var scenePhase
 #endif
@@ -1293,7 +1298,11 @@ struct MediaItemHeroView: View {
 
   /// The picture's height from the top of the band, under the bars: 16:9 of the width.
   private var padPortraitPictureHeight: CGFloat {
-    (heroBandSize.width * 9 / 16).rounded()
+    Self.padPortraitPictureHeight(width: heroBandSize.width)
+  }
+
+  static func padPortraitPictureHeight(width: CGFloat) -> CGFloat {
+    (width * 9 / 16).rounded()
   }
 
   /// Where the title starts in portrait, from the top of the band; nil elsewhere.
@@ -1315,12 +1324,50 @@ struct MediaItemHeroView: View {
   /// `.regular` — iPhone Duo folded, Split View, Stage Manager (Sasha, 2026-11-26).
   private var phoneHeroGrows: Bool {
 #if os(iOS) || os(visionOS)
+    if isPhoneOnItsSide { return false }
     if horizontalSizeClass == .compact { return true }
     if let width = pageMargins?.contentWidth, width > 0, width < 520 { return true }
     return false
 #else
     false
 #endif
+  }
+
+  /// An iPhone turned on its side: the wide hero, as tall as the screen
+  /// (`bandHeightOnItsSide`), on every iPhone — the Home banner fills the short edge
+  /// there too. The phone's centred hero grows with its width: at 874 pt wide its picture alone was twice the screen's
+  /// height, Play sat 816 pt down a 402 pt screen and the trailer filled the screen
+  /// zoomed in (iPhone 18 Pro sim, 2026-12-17). Read from the size class, which turns
+  /// with the screen, not from the page's measured margins: those arrive a frame later,
+  /// and a Pro Max turned to landscape still took the phone hero from its portrait
+  /// margins for that frame.
+  private var isPhoneOnItsSide: Bool {
+#if os(iOS)
+    UIDevice.current.userInterfaceIdiom == .phone && verticalSizeClass == .compact
+#else
+    false
+#endif
+  }
+
+  /// The wide band's height on a phone on its side: the screen's, the tab bar over the
+  /// foot of its picture as on Home, the words above the bar (`bottomContentInset`).
+  /// 16:9 of a 956 pt Pro Max is 538, the band grew to 610 with its words, and Play,
+  /// the synopsis and the people sat under the tab bar or below the screen's 440
+  /// (2026-12-17). Elsewhere nil: the band's aspect of its width.
+  private var bandHeightOnItsSide: CGFloat? {
+    isPhoneOnItsSide && pageHeight > 0 ? pageHeight + pageBottomInset : nil
+  }
+
+  /// Under the band's words. A phone on its side: the tab bar's and the home
+  /// indicator's inset, which already holds the bar's own clearance, and a line's gap.
+  private var bottomContentInset: CGFloat {
+    isPhoneOnItsSide ? pageBottomInset + Self.contentSpacing : Self.bottomInset
+  }
+
+  /// Above the title, under the bars: a line's gap on a phone on its side, whose
+  /// screen is the band's whole height.
+  private var titleTopInset: CGFloat {
+    isPhoneOnItsSide ? Self.contentSpacing : Self.bottomInset / 1.5
   }
 
   /// The band at its aspect, whatever the words grew it to — the poster's size and
@@ -1372,7 +1419,7 @@ struct MediaItemHeroView: View {
       } else {
         // At least the band's aspect, taller when the words need it — the poster hero
         // shows its whole synopsis, and nothing may run off the top (Sasha, 2026-11-08).
-        HeroBandLayout(aspect: resolvedBandAspect) {
+        HeroBandLayout(aspect: resolvedBandAspect, minHeight: bandHeightOnItsSide) {
           // The picture runs under the toolbar; the title starts below it — in portrait,
           // low on the picture, with the rest of the words right under it.
           content
@@ -1417,8 +1464,9 @@ struct MediaItemHeroView: View {
               // The picture keeps its 16:9 at the top and the glass carries it on under
               // the words, as the Apple TV app's portrait iPad page does (Sasha,
               // 2026-12-13: the words covered nearly all of the trailer).
-              compactBackdrop(still: padPortraitPictureHeight - phase.topChromeInset,
-                              drawsPoster: false)
+              compactBackdrop(still: { [topChromeInset = phase.topChromeInset] width in
+                                Self.padPortraitPictureHeight(width: width) - topChromeInset
+                              }, drawsPoster: false)
             } else {
               GeometryReader { proxy in
                 wideScrollingBackdrop(size: proxy.size)
@@ -1568,7 +1616,11 @@ struct MediaItemHeroView: View {
   /// The picture's height under the bars: taller than the banner's 16:10 (Sasha,
   /// 2026-11-16: «растянуть повыше бекдропы»).
   private var phoneStillHeight: CGFloat {
-    (heroBandSize.width * CompactHeroStill.tallness).rounded()
+    Self.phoneStillHeight(width: heroBandSize.width)
+  }
+
+  static func phoneStillHeight(width: CGFloat) -> CGFloat {
+    (width * CompactHeroStill.tallness).rounded()
   }
 
   /// The box above Play, under the bars: Play's top lands at the same share of the
@@ -1578,16 +1630,27 @@ struct MediaItemHeroView: View {
   }
 
   private var phoneBackdrop: some View {
-    compactBackdrop(still: phoneStillHeight, drawsPoster: true)
+    compactBackdrop(still: Self.phoneStillHeight(width:), drawsPoster: true)
   }
 
-  /// The phone's picture: sharp from the top edge for `still` under the bars, then the
-  /// same picture carried on below as blurred glass (`backgroundExtensionEffect`) — or,
-  /// with the page's blurred backdrop, fading into that. The iPad's portrait hero takes
-  /// it too (`padPortraitHero`), with the 16:9 picture as `still`.
+  /// The phone's picture: sharp from the top edge for `still` (of the width it is laid
+  /// out at) under the bars, then the same picture carried on below as blurred glass
+  /// (`backgroundExtensionEffect`) — or, with the page's blurred backdrop, fading into
+  /// that. The iPad's portrait hero takes it too (`padPortraitHero`), with the 16:9
+  /// picture as `still`.
   @ViewBuilder
-  private func compactBackdrop(still: CGFloat, drawsPoster: Bool) -> some View {
-    let size = heroBandSize
+  private func compactBackdrop(still: @escaping (CGFloat) -> CGFloat, drawsPoster: Bool) -> some View {
+    // The size it is laid out at, not `heroBandSize`: that is stored a frame after the
+    // band is measured, and a backdrop sized by it was the old width for that frame —
+    // or for good, if the measure never came — a narrow column of picture on a
+    // landscape page, an overzoomed trailer on a portrait one (Sasha, 2026-12-16).
+    GeometryReader { proxy in
+      compactBackdrop(size: proxy.size, still: still(proxy.size.width), drawsPoster: drawsPoster)
+    }
+  }
+
+  @ViewBuilder
+  private func compactBackdrop(size: CGSize, still: CGFloat, drawsPoster: Bool) -> some View {
     let blurs = blursIntoPage
     ZStack(alignment: .top) {
       // With the page's blurred backdrop the hero draws no blurred layer of its own: the
@@ -1706,6 +1769,7 @@ struct MediaItemHeroView: View {
   private var tabletHeroLineLimit: Int? {
 #if os(iOS) || os(visionOS)
     if UIDevice.current.userInterfaceIdiom == .pad { return shortBandLineLimit ?? 3 }
+    if isPhoneOnItsSide { return phoneOnItsSideLineLimit }
     return phoneHeroGrows ? nil : 3
 #elseif os(macOS)
     // Three on the Mac too, the poster hero included (Sasha, 2026-11-29); two in a short
@@ -2175,7 +2239,7 @@ struct MediaItemHeroView: View {
     // logo and buttons stood left of «Трейлеры и видео» (Sasha, 2026-12-04). The gap
     // under Play stays the short one (Sasha, 2026-12-01: it was too tall).
     .pageMarginPadding(fallback: Self.horizontalInset)
-    .padding(.bottom, Self.bottomInset)
+    .padding(.bottom, bottomContentInset)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centersColumn ? .top : .topLeading)
   }
 
@@ -2348,7 +2412,7 @@ struct MediaItemHeroView: View {
         .padding(.top, titleSupplementaryTopInset)
     }
     .id(mediaItem.id)
-    .padding(.top, Self.bottomInset / 1.5)
+    .padding(.top, titleTopInset)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(titleAccessibilityLabel)
     .modifier(TitleBlockHorizontalBounds(reservePosterColumn: showsCornerPoster && !centersColumn,
@@ -2362,6 +2426,11 @@ struct MediaItemHeroView: View {
     guard captionCarriesCountry, let country = phoneCountry else { return mediaItem.displayTitle }
     return "\(mediaItem.displayTitle), \(country)"
   }
+
+#if os(tvOS)
+  private var bottomContentInset: CGFloat { Self.bottomInset }
+  private var titleTopInset: CGFloat { Self.bottomInset / 1.5 }
+#endif
 
   /// The band's width for the title's cap; tvOS measures by its container instead.
   private var titleBandWidth: CGFloat {
@@ -2385,6 +2454,7 @@ struct MediaItemHeroView: View {
     // The banner's box, so the logo keeps its size from the banner to the page.
     if heroBandSize.width > 0 { return HomeHeroCarousel.wideLogoBox(width: heroBandSize.width).width }
 #endif
+    if let box = logoBoxOnItsSide { return box.width }
     if heroBandSize.width > 0 { return min(Self.logoMaxWidth, (heroBandSize.width * Self.logoWidthShare).rounded()) }
 #endif
     return Self.logoMaxWidth
@@ -2398,10 +2468,34 @@ struct MediaItemHeroView: View {
 #if os(macOS)
     if heroBandSize.width > 0 { return HomeHeroCarousel.wideLogoBox(width: heroBandSize.width).height }
 #endif
+    if let box = logoBoxOnItsSide { return box.height }
     if heroBandSize.width > 0 { return min(Self.logoMaxHeight, (heroBandSize.width * Self.logoHeightShare).rounded()) }
 #endif
     return Self.logoMaxHeight
   }
+
+#if !os(tvOS)
+  /// A phone on its side: a box from the screen's short side, as the iPad banner's
+  /// (`HomeHeroCarousel.padLogoBox`), not a share of the width — 9 % of a 956 pt Pro Max
+  /// was an 86 pt tall logo on a 440 pt screen, and the words under it ran under the
+  /// tab bar (2026-12-17).
+  private var logoBoxOnItsSide: CGSize? {
+    guard isPhoneOnItsSide, pageHeight > 0 else { return nil }
+    let short = pageHeight + pageBottomInset
+    return CGSize(width: (short * Self.logoOnItsSideWidthShare).rounded(),
+                  height: (short * Self.logoOnItsSideHeightShare).rounded())
+  }
+  static let logoOnItsSideWidthShare: CGFloat = 0.6
+  static let logoOnItsSideHeightShare: CGFloat = 0.12
+
+  /// The synopsis on a phone on its side: two lines on a Pro Max, Plus or Air, one on a
+  /// shorter screen, where two put Play under the tab bar (a 13 mini is 375 pt tall,
+  /// 311 of it above the bar).
+  private var phoneOnItsSideLineLimit: Int {
+    pageHeight + pageBottomInset >= Self.twoLinesOnItsSideHeight ? 2 : 1
+  }
+  static let twoLinesOnItsSideHeight: CGFloat = 420
+#endif
 
 #if !os(tvOS)
   /// The band's width before the page measures it. On the Mac, the width a hero was
@@ -4736,11 +4830,13 @@ struct HeroOverscrollClip: Shape {
 
 private struct HeroBandLayout: Layout {
   var aspect: CGFloat
+  /// Instead of the aspect's height (a phone on its side: the screen's).
+  var minHeight: CGFloat? = nil
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let width = proposal.width ?? subviews.first?.sizeThatFits(.unspecified).width ?? 0
     let natural = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
-    return CGSize(width: width, height: max(natural, width / aspect))
+    return CGSize(width: width, height: max(natural, minHeight ?? width / aspect))
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
