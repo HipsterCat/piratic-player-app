@@ -90,9 +90,17 @@ public enum MediaActionMetrics {
 /// The hero controls' size. iPhone had a size down for a week; Sasha asked for the
 /// regular size back (2026-11-16).
 private struct MediaActionControlSize: ViewModifier {
+  @Environment(\.mediaActionControlSize) private var override
+
   func body(content: Content) -> some View {
-    content.controlSize(MediaActionMetrics.controlSize)
+    content.controlSize(override ?? MediaActionMetrics.controlSize)
   }
+}
+
+public extension EnvironmentValues {
+  /// A row that wants the hero's controls at another size than `MediaActionMetrics`'s —
+  /// the toolbar's size on a landscape iPhone's trial hero (Sasha, 2026-12-17).
+  @Entry var mediaActionControlSize: ControlSize? = nil
 }
 #endif
 
