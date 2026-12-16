@@ -771,6 +771,12 @@ class MediaItemModel: ObservableObject {
       }
       isInWatchlist = viewerState(of: knownItem).isFollowing ?? false
       isWatched = viewerState(of: knownItem).isWatched
+    } else if let external {
+      // Opened by its id alone (Top Shelf, a link, Spotlight): no names, no year until TMDB
+      // answers. `MediaItem.mock()` stood here — «Стражи Галактики. Часть 3», 2023 — and the
+      // page showed it and asked every source by it: «Дюна: Часть третья» got Guardians' year
+      // and Must score (2026-12-16).
+      self.mediaItem = external.item(title: "", originalTitle: nil, year: nil, posterURL: nil)
     }
     // Out or not before the first frame: set later in `load()`, the hero drew «Где смотреть»
     // for a beat and its glyph lagged into «Открыть на TMDB» (Sasha, 2026-12-05).
@@ -1016,8 +1022,11 @@ class MediaItemModel: ObservableObject {
   /// the same page without the toast and without asking again: there is no session to fix.
   private func continueWithoutKinopub(after error: Error) async -> Bool {
     let signedOut = error is KinopubSignedOut || !isKinopubSignedIn()
-    if let apiError = error as? APIClientError,
-       (apiError.isFatalAuthError && !signedOut) || apiError.isCancellation {
+    // A dead session (401) is not a reason to cover the page either: what our sources have
+    // is drawn, the session's state is a toast (Sasha, 2026-12-16, Apple TV «Session
+    // Expired» over «Человек-паук» opened again from the actor's filmography).
+    let deadSession = (error as? APIClientError)?.isFatalAuthError == true
+    if let apiError = error as? APIClientError, apiError.isCancellation {
       return false
     }
     // This session's last full copy of the title beats the thin card: seasons, credits,
@@ -1033,6 +1042,10 @@ class MediaItemModel: ObservableObject {
     if !hasPaintedItem, let standIn = cardStandIn() {
       withTransaction(\.disablesAnimations, true) { mediaItem = standIn }
     }
+    // No card either: the worker names the title by its Кинопаб id (name, year, ids, scores).
+    if !hasPaintedItem, let standIn = await workerStandIn() {
+      withTransaction(\.disablesAnimations, true) { mediaItem = standIn }
+    }
     guard hasPaintedItem else { return false }
     if !signedOut { errorHandler.setError(error) }
     loadError = nil
@@ -1045,7 +1058,7 @@ class MediaItemModel: ObservableObject {
     moreWithActorLoaded = true
     collectionsLoaded = true
     if identity == nil { identity = MediaIdentity(mediaItem: mediaItem) }
-    if !signedOut { scheduleQuietDetailsRetry() }
+    if !signedOut, !deadSession { scheduleQuietDetailsRetry() }
     await loadExternalMetadataAfterKinopub()
     if !heroPhase.detailsSettled {
       Task { @MainActor [heroPhase] in heroPhase.detailsSettled = true }
@@ -1148,6 +1161,34 @@ class MediaItemModel: ObservableObject {
     }
     guard external == nil, generation == metadataLoadGeneration else { return }
     await loadSkipPreview(generation: generation)
+  }
+
+  /// The worker's copy of a Кинопаб card (`/v1/title?any=kinopub:`): enough for the hero and
+  /// for our sources to find the rest by its ids, when Кинопаб can't be asked.
+  private func workerStandIn() async -> MediaItem? {
+    guard mediaItemId > 0, let lookup = metadataService.catalogTitles,
+          let title = await lookup.byKinopub(mediaItemId) else { return nil }
+    let names = [title.title?.ru, title.title?.original].compactMap { $0 }
+      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    guard let name = names.first else { return nil }
+    let original = title.title?.original?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let full = original.isEmpty || original == name ? name : "\(name) / \(original)"
+    let poster = metadataService.images.url(.poster, kinopubID: mediaItemId, imdb: nil, width: 500)?
+      .absoluteString ?? ""
+    let isSeries = title.kind == "show"
+    return MediaItem(
+      id: mediaItemId, type: title.type ?? (isSeries ? "serial" : "movie"), subtype: "", title: full,
+      year: title.year ?? 0, cast: "", director: "", genres: [], countries: [], voice: nil,
+      duration: Duration(average: 0, total: 0), langs: 0, quality: 0, plot: "",
+      imdb: title.ids["imdb"].flatMap { Int($0.dropFirst(2)) },
+      imdbRating: title.ratings["imdb"]?.value, imdbVotes: title.ratings["imdb"]?.votes,
+      kinopoisk: title.ids["kinopoisk"].flatMap(Int.init),
+      kinopoiskRating: title.ratings["kinopoisk"]?.value, kinopoiskVotes: title.ratings["kinopoisk"]?.votes,
+      rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
+      posters: Posters(small: poster, medium: poster, big: poster),
+      trailer: nil, finished: false, advert: false, poorQuality: false,
+      createdAt: 0, updatedAt: 0, inWatchlist: nil, subscribed: nil, ac3: nil,
+      bookmarks: nil, seasons: nil, videos: nil)
   }
 
   /// The title as a card some row already shows it (`ContentStore`): Continue Watching,
@@ -2677,6 +2718,13 @@ class MediaItemModel: ObservableObject {
       ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
     if releaseDay != day { releaseDay = day }
     showExternalTitle(interim(tmdb), external: external, imdb: asking.imdb)
+    // A page opened by its id alone knew no names or year: the sources after TMDB (and
+    // «Где смотреть») are asked by TMDB's.
+    if asking.title.isEmpty || asking.year <= 0 {
+      asking = asking.withNames(title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
+                                year: mediaItem.year)
+      self.identity = asking
+    }
     // Only «Где смотреть» shows it, and a title not out yet has none.
     if !unreleased {
       Task { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
@@ -2737,7 +2785,7 @@ class MediaItemModel: ObservableObject {
     let names = ExternalTitle.names(seeded: (mediaItem.localizedTitle, mediaItem.originalTitle),
                                     localized: meta.localizedName, original: meta.originalName)
     let item = external.item(title: names.localized, originalTitle: names.original,
-                             year: mediaItem.year > 0 ? mediaItem.year : nil,
+                             year: mediaItem.year > 0 ? mediaItem.year : ExternalTitle.year(meta, isSeries: external.isSeries),
                              posterURL: mediaItem.posters.big.isEmpty
                                ? meta.artwork.poster?.absoluteString : mediaItem.posters.big,
                              plot: plot, imdb: imdb, runtimeMinutes: meta.runtime,
@@ -4240,6 +4288,18 @@ struct ExternalTitle: Hashable, Sendable {
     if let day { return ReleaseDayText(day).formatted() }
     if year > 0 { return String(year) }
     return "Coming soon".localized
+  }
+
+  /// The year TMDB dates the title by: a series' first air day, a film's release day.
+  static func year(_ meta: TitleMetadata, isSeries: Bool) -> Int? {
+    guard let day = isSeries ? (meta.firstAirDate ?? meta.releaseDate) : (meta.releaseDate ?? meta.firstAirDate) else {
+      return nil
+    }
+    // TMDB's dates are days, parsed at UTC midnight: read the year there, not in the device's
+    // zone (1 January would be the year before west of UTC).
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+    return utc.component(.year, from: day)
   }
 
   /// TMDB's genres, written as kino.pub would file them, so the stand-in is presented by its

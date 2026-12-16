@@ -823,6 +823,10 @@ struct MediaItemHeroView: View {
   var upcomingReleaseText: String? = nil
   /// Such a title's Trailer: TMDB's first video for the title page (it has no kino.pub one).
   var externalTrailer: TrailerRef? = nil
+  /// Such a title's Trailer pressed: the page plays the best trailer it can find in our
+  /// own player (the worker's streams, then YouTube resolved on the device), the YouTube
+  /// app only when nothing plays here (Sasha, 2026-12-16: the ▶ must not leave the app).
+  var playExternalTrailer: (() async -> Void)? = nil
   /// Other sources of what Play opens (soap4.me, Filmix, Lampac): with any, Play opens
   /// «Выберите версию» with kino.pub's stream first (Sasha, 2026-12-13).
   var versionSources: [VersionSource] = []
@@ -877,6 +881,8 @@ struct MediaItemHeroView: View {
   @State private var infoOpenRequest = 0
   /// «Где смотреть» on a title kino.pub does not have.
   @State private var showsWhereToWatch = false
+  /// The external Trailer is being looked up: the button spins until the player opens.
+  @State private var externalTrailerLoading = false
   /// Pressed, waiting for the IP address's country before the popup opens.
   @State private var whereToWatchRequest = false
 #if !os(tvOS)
@@ -1140,6 +1146,15 @@ struct MediaItemHeroView: View {
         isCovered = true
       }
       .pageBackdropDetails(inDetails, key: Route.backdropKey(itemID: mediaItem.id))
+      // The trailer plays behind the hero on the app's backdrop, over the picture; with
+      // focus in the sections it pauses there (the picture's blur is what shows).
+      .onChange(of: trailer.isReady ? trailer.player.map(ObjectIdentifier.init) : nil, initial: true) { _, _ in
+        backdropStage?.setVideo(trailer.isReady ? trailer.player : nil,
+                                for: Route.backdropKey(itemID: mediaItem.id))
+      }
+      .onChange(of: inDetails, initial: true) { _, inDetails in
+        trailer.setActive(!inDetails)
+      }
 #endif
   }
 
@@ -4026,18 +4041,6 @@ struct MediaItemHeroView: View {
 #endif
   }
 
-  static func whereToWatchMessage(offers: [WatchOffer]?, openable: [WatchOffer], country: String,
-                                  hasKinoPub: Bool = false) -> String {
-    let place = WhereToWatchPreferences.countryName(country)
-    guard let offers else { return "MediaItem_WhereToWatchLooking".localized }
-    guard !offers.isEmpty || hasKinoPub else { return String(format: "MediaItem_WhereToWatchNone".localized, place) }
-    let ids = Set(openable.map(\.id))
-    let appless = offers.filter { !ids.contains($0.id) }.map(\.provider.name)
-    guard !appless.isEmpty else { return place }
-    return place + "\n" + String(format: "MediaItem_WhereToWatchNoApp".localized,
-                                  appless.joined(separator: ", "))
-  }
-
   /// The phone's Play is never the smaller button beside Trailer: «Play» alone read
   /// as a stub (Sasha, 2026-11-16, his 110 pt).
   private func playMinWidth(_ appearance: MediaActionAppearance) -> CGFloat? {
@@ -4049,14 +4052,21 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private func trailerControl(_ appearance: MediaActionAppearance) -> some View {
     if isExternalTitle, let externalTrailer {
-      // TMDB's trailer, where the rail's card opens it: YouTube's app on Apple TV, the web
-      // link elsewhere (the YouTube app takes it when installed).
+      // Played here (`playExternalTrailer`); without the page's player, TMDB's trailer
+      // where the rail's card opens it: YouTube's app on Apple TV, the web link elsewhere.
+      let waiting = Self.loading(appearance, externalTrailerLoading)
       Button {
-        Self.open(externalTrailer, with: openURL)
+        guard let playExternalTrailer else { return Self.open(externalTrailer, with: openURL) }
+        guard !externalTrailerLoading else { return }
+        externalTrailerLoading = true
+        Task { @MainActor in
+          await playExternalTrailer()
+          externalTrailerLoading = false
+        }
       } label: {
-        MediaActionLabel(appearance)
+        MediaActionLabel(waiting)
       }
-      .mediaActionStyle(appearance)
+      .mediaActionStyle(waiting)
       .focused($focus, equals: .trailer)
     } else {
       kinopubTrailerControl(appearance)
@@ -4788,39 +4798,165 @@ struct HeroVibrantLabel: ViewModifier {
 }
 
 #if os(tvOS)
-/// «Где смотреть» on Apple TV: the system's action list, each service opening its app;
-/// Cancel stays where it was. Apple TV has no browser for the rest.
+/// «Где смотреть» on Apple TV: the services as the page's own strip shows them — logo,
+/// name, how it has the title — in the version picker's card over the hero, not the
+/// system's action list (Sasha, 2026-12-16: that list sat on «Looking for services…» with
+/// only Cancel, then named the services it could not open in a sentence). It reads the
+/// page's offers as they are and fills in as they come; nothing is asked again here.
+/// A service with an Apple TV app opens it; one without stays in the list, dimmed, with
+/// why. Кинопаб first: its sign-in, or its page once signed in.
 private struct WhereToWatchDialog: ViewModifier {
   @Binding var isPresented: Bool
   let offers: [WatchOffer]?
-  /// kino.pub first, when it has the title: its sign-in, or its page once signed in.
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
-  @Environment(\.openURL) private var openURL
 
   func body(content: Content) -> some View {
-    let country = WhereToWatchPreferences.country
-    let openable = (offers ?? []).compactMap { offer in MediaItemHeroView.link(for: offer).map { (offer, $0) } }
     content
-      .confirmationDialog(Text("MediaItem_WhereToWatch"), isPresented: $isPresented,
-                          titleVisibility: .visible) {
-        if let kinoPubCatalogID {
-          Button(kinoPubConnected
-                 ? "KinoPub".localized
-                 : "KinoPub".localized + " · " + "WatchOffer_SignInNeeded".localized.lowercased(with: .current)) {
-            openKinoPub(kinoPubCatalogID)
-          }
-        }
-        ForEach(openable, id: \.0.id) { offer, url in
-          Button(offer.provider.name) { openURL(url) }
-        }
-        Button("Cancel", role: .cancel) {}
-      } message: {
-        Text(verbatim: MediaItemHeroView.whereToWatchMessage(
-          offers: offers ?? (kinoPubCatalogID != nil ? [] : nil), openable: openable.map(\.0),
-          country: country, hasKinoPub: kinoPubCatalogID != nil))
+      .fullScreenCover(isPresented: $isPresented) {
+        WhereToWatchTVSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
+                            kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub)
+          .presentationBackground(.clear)
+          .pageColorScheme()
       }
+  }
+}
+
+struct WhereToWatchTVSheet: View {
+  let offers: [WatchOffer]?
+  let kinoPubCatalogID: Int?
+  let kinoPubConnected: Bool
+  let openKinoPub: (Int) -> Void
+
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.openURL) private var openURL
+  @FocusState private var focusedID: String?
+
+  private static let kinoPubID = "kinopub"
+  private static let logoSide: CGFloat = 76
+
+  private var country: String { WhereToWatchPreferences.country }
+  private var rows: [WatchOffer] { offers ?? [] }
+
+  private static let closeID = "close"
+
+  /// Nothing to press yet (still asked) or at all (nobody has it): a Close button, so
+  /// focus is in the sheet — with focus left on Home its banner kept turning under it
+  /// (2026-12-16) — and the remote has something to press.
+  private var needsClose: Bool { kinoPubCatalogID == nil && rows.isEmpty }
+
+  /// The first row that does something: focus starts there.
+  private var firstID: String? {
+    if kinoPubCatalogID != nil { return Self.kinoPubID }
+    if needsClose { return Self.closeID }
+    return rows.first { MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 18) {
+      Text(verbatim: WhereToWatchPreferences.headerTitle(country))
+        .font(.title3)
+        .foregroundStyle(Color.Piratic.text)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+      VStack(spacing: 12) {
+        if let kinoPubCatalogID {
+          Button {
+            dismiss()
+            openKinoPub(kinoPubCatalogID)
+          } label: {
+            row(title: "KinoPub".localized,
+                caption: Text(verbatim: "WatchOffer_InApp".localized + " · "
+                              + (kinoPubConnected ? WatchOfferText.kind(.flatrate)
+                                 : "WatchOffer_SignInNeeded".localized).lowercased(with: .current))) {
+              KinoPubAppIcon(size: Self.logoSide)
+            }
+          }
+          .buttonStyle(.card)
+          .fixedSize(horizontal: false, vertical: true)
+          .focused($focusedID, equals: Self.kinoPubID)
+        }
+        ForEach(rows) { offer in
+          let link = MediaItemHeroView.link(for: offer)
+          Button {
+            guard let link else { return }
+            dismiss()
+            openURL(link)
+          } label: {
+            row(title: offer.provider.name,
+                caption: link == nil
+                  ? Text(verbatim: WatchOfferText.line(offer, country: country) + " · "
+                         + "WhereToWatch_NoTVApp".localized.lowercased(with: .current))
+                  : WatchOfferText.caption(offer, country: country, inApp: false)) {
+              WatchProviderLogo(provider: offer.provider, size: Self.logoSide)
+            }
+            .opacity(link == nil ? 0.55 : 1)
+          }
+          .buttonStyle(.card)
+          .fixedSize(horizontal: false, vertical: true)
+          .focused($focusedID, equals: offer.id)
+        }
+        if offers == nil {
+          // Still asked: the page's own request, already under way.
+          HStack(spacing: 16) {
+            ProgressView()
+            Text("MediaItem_WhereToWatchLooking")
+              .font(.callout)
+              .foregroundStyle(.secondary)
+          }
+          .frame(maxWidth: .infinity, minHeight: Self.logoSide)
+        } else if rows.isEmpty, kinoPubCatalogID == nil {
+          Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
+                                WhereToWatchPreferences.countryName(country)))
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: Self.logoSide)
+        }
+        if needsClose {
+          Button {
+            dismiss()
+          } label: {
+            Text("Close")
+              .frame(maxWidth: .infinity)
+              .padding(.vertical, 6)
+          }
+          .buttonStyle(.card)
+          .fixedSize(horizontal: false, vertical: true)
+          .focused($focusedID, equals: Self.closeID)
+        }
+      }
+      .animation(.easeOut(duration: 0.25), value: rows.map(\.id))
+    }
+    .padding(40)
+    .tvHeroSheet()
+    .defaultFocus($focusedID, firstID, priority: .userInitiated)
+    .onAppear { focusedID = firstID }
+    .onChange(of: firstID) { old, new in
+      // The list came in while the sheet was up: focus onto its first row.
+      if focusedID == nil || focusedID == old { focusedID = new }
+    }
+    .onExitCommand { dismiss() }
+  }
+
+  private func row<Logo: View>(title: String, caption: Text, @ViewBuilder logo: () -> Logo) -> some View {
+    HStack(alignment: .center, spacing: 20) {
+      logo()
+      VStack(alignment: .leading, spacing: 4) {
+        Text(verbatim: title)
+          .font(.body)
+          .lineLimit(1)
+        caption
+          .font(.caption)
+          .lineLimit(1)
+          .opacity(0.7)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.vertical, 10)
+    .padding(.horizontal, 14)
+    .contentShape(Rectangle())
   }
 }
 #endif

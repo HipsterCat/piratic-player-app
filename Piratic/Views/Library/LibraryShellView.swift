@@ -321,6 +321,11 @@ struct LibraryShellView: View {
       accessibilityID: "piratic.page.library",
       onSelect: { section, item in
         guard case .card(let card) = item else { return }
+        // A TMDB title from the device's own Закладки: its TMDB page, as from the guest rows.
+        if let route = externalRoute(for: card) {
+          navigationState.push(route)
+          return
+        }
         // Only a horizontal tile plays — the shape the section draws (Sasha, 2026-12-06).
         if card.primaryAction == .play, section.kind == .still {
           cardMenu.play(card, navigation: navigationState)
@@ -359,7 +364,13 @@ struct LibraryShellView: View {
         catalog.loadMoreContent(after: last)
       },
       contextMenuProvider: { card in
-        MediaCardContextMenus.entries(for: card,
+        if let route = externalRoute(for: card) {
+          return MediaCardContextMenus.externalEntries(for: card,
+                                                       menu: cardMenu,
+                                                       onGoToTitle: { navigationState.push(route) },
+                                                       openURL: { openURL($0) })
+        }
+        return MediaCardContextMenus.entries(for: card,
                                       surface: .shelf,
                                       menu: cardMenu,
                                       pushRoute: { navigationState.push($0) },
@@ -373,6 +384,14 @@ struct LibraryShellView: View {
       contentID: model.selection.persistenceID
     )
     .ignoresSafeArea(.container, edges: [.vertical, .trailing])
+  }
+
+  /// The page of a TMDB title (no Кинопаб card): the device's own bookmark's stand-in item.
+  private func externalRoute(for card: MediaCard) -> Route? {
+    guard ExternalTitle(itemID: card.itemID) != nil else { return nil }
+    guard let bookmark = LocalBookmarkStore.shared.bookmarks.first(where: { $0.itemID == card.itemID }),
+          let item = LocalBookmarksView.item(for: bookmark) else { return .detailsById(card.itemID) }
+    return .details(item)
   }
 
   private var libraryHeaderActions: [TVPageChip] {
@@ -608,6 +627,32 @@ private final class LibrarySidebarController: UITableViewController {
     tableView.selectRow(at: indexPath, animated: false, scrollPosition: .none)
   }
 
+  /// Width the rows on screen still lacked: what their title (as the cell really draws
+  /// it, font and insets included) plus the count needs, past the cell's width. The
+  /// off-screen sizing cell measures a smaller font and a tighter accessory than the table
+  /// draws (226 against 266 + 67 pt on the TV, 2026-12-16), which cut «Закладки» to
+  /// «Заклад…» beside its «2». Only grows; a title past the width cap still marquees.
+  private var onScreenShortfall: CGFloat = 0
+
+  /// The width last handed to SwiftUI. Cells are only measured once the table has it, so
+  /// a layout pass still at the old width does not add the same shortfall twice.
+  private var publishedWidth: CGFloat = 0
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    guard publishedWidth > 0, abs(view.bounds.width - publishedWidth) < 0.5 else { return }
+    var shortfall: CGFloat = 0
+    for cell in tableView.visibleCells {
+      guard let label = Self.firstLabel(in: cell.contentView) else { continue }
+      let start = label.convert(label.bounds, to: cell.contentView).minX
+      let titleNeeds = start + ceil(label.intrinsicContentSize.width) + cell.contentView.directionalLayoutMargins.trailing
+      shortfall = max(shortfall, titleNeeds - cell.contentView.frame.width)
+    }
+    guard shortfall > 0.5 else { return }
+    onScreenShortfall = min(onScreenShortfall + ceil(shortfall), 1920)
+    publishWidth()
+  }
+
   override func viewSafeAreaInsetsDidChange() {
     super.viewSafeAreaInsetsDidChange()
     publishWidth()
@@ -627,20 +672,42 @@ private final class LibrarySidebarController: UITableViewController {
     // The 25% cap limits the title. The count is a column after it, so a number never
     // steals letters from a title that already fit — «All Bookmarks» stays whole, and
     // a long folder name still marquees inside the cap.
-    let countColumn = rows.map { Self.countColumnWidth(for: $0, font: font) }.max() ?? 0
+    let countColumn = rows.map { Self.countColumnWidth(for: $0, font: font, in: sizing) }.max() ?? 0
     let screen = view.window?.screen.bounds.width ?? 1920
-    let capped = min(max(ceil(leading + widest + room), Self.minWidth), (screen * Self.maxScreenShare).rounded())
-    onLayoutChange(LibrarySidebarLayout(width: capped + countColumn, focusRoom: room))
+    let cap = (screen * Self.maxScreenShare).rounded()
+    let base = min(max(ceil(leading + widest + room), Self.minWidth), cap)
+    let capped = min(base + onScreenShortfall, max(base, cap))
+    publishedWidth = capped + countColumn
+    onLayoutChange(LibrarySidebarLayout(width: publishedWidth, focusRoom: room))
   }
 
   /// The title and symbol. The count is the cell's accessory, laid out beside this.
   private func titleWidth(of row: LibrarySidebarRow, in sizing: LibrarySidebarCell) -> CGFloat {
     sizing.contentConfiguration = Self.content(for: row, in: sizing)
-    return sizing.contentView.systemLayoutSizeFitting(
+    let fitted = sizing.contentView.systemLayoutSizeFitting(
       CGSize(width: UIView.layoutFittingCompressedSize.width, height: UIView.layoutFittingCompressedSize.height),
       withHorizontalFittingPriority: .fittingSizeLevel,
       verticalFittingPriority: .fittingSizeLevel
     ).width
+    // The fitting pass can hand back a label already squeezed (a short title beside a
+    // count came out «Заклад…» on the TV, 2026-12-16). Lay the cell out wide and read
+    // where its text starts, plus the text's own width and the trailing margin.
+    sizing.accessoryView = nil
+    sizing.frame = CGRect(x: 0, y: 0, width: 1000, height: 100)
+    sizing.setNeedsLayout()
+    sizing.layoutIfNeeded()
+    guard let label = Self.firstLabel(in: sizing.contentView) else { return fitted }
+    let start = label.convert(label.bounds, to: sizing.contentView).minX
+    let text = ceil((row.title as NSString).size(withAttributes: [.font: label.font as Any]).width)
+    return max(fitted, ceil(start + text + sizing.contentView.directionalLayoutMargins.trailing))
+  }
+
+  private static func firstLabel(in view: UIView) -> UILabel? {
+    for sub in view.subviews {
+      if let label = sub as? UILabel { return label }
+      if let found = firstLabel(in: sub) { return found }
+    }
+    return nil
   }
 
   private static func titleFont(in cell: UITableViewCell) -> UIFont {
@@ -650,9 +717,23 @@ private final class LibrarySidebarController: UITableViewController {
 
   /// Width the trailing number takes, including the gap before it. Zero when the row
   /// has no count.
-  private static func countColumnWidth(for row: LibrarySidebarRow, font: UIFont) -> CGFloat {
-    guard let count = row.count, !count.isEmpty else { return 0 }
-    return ceil((count as NSString).size(withAttributes: [.font: font]).width) + 12
+  ///
+  /// Measured as the cell lays its accessory out — the label, the system's gap before it
+  /// and the cell's trailing margin — so a short title beside a number («Закладки 2» on
+  /// the TV without Кинопаб) is not cut to «Заклад…» by a guessed gap.
+  private static func countColumnWidth(for row: LibrarySidebarRow, font: UIFont,
+                                       in sizing: LibrarySidebarCell) -> CGFloat {
+    guard let label = countAccessory(for: row, font: font) else { return 0 }
+    let text = ceil(label.bounds.width) + 12
+    let probeWidth: CGFloat = 1000
+    sizing.accessoryView = label
+    sizing.frame = CGRect(x: 0, y: 0, width: probeWidth, height: 100)
+    sizing.setNeedsLayout()
+    sizing.layoutIfNeeded()
+    let laidOut = probeWidth - sizing.contentView.frame.width
+    sizing.accessoryView = nil
+    // A cell that never laid the accessory out reports nothing taken: keep the old sum.
+    return laidOut > text && laidOut < probeWidth / 2 ? ceil(laidOut) : text
   }
 
   private static func content(for row: LibrarySidebarRow, in cell: UITableViewCell) -> UIListContentConfiguration {

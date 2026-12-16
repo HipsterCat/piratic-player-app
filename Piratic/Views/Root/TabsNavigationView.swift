@@ -416,9 +416,25 @@ struct TabsNavigationView: View {
       shelfContent(shelf).requiresKinoPub(!(shelf.kind.map(HomeCatalog.guestKinds.contains) ?? false))
     case .library where hasSource: libraryContent
     case .library:
+#if os(tvOS)
+      // «Моё» without Кинопаб is the same page as with it: the sidebar of rows beside the
+      // grid, here the device's own Закладки and История (Sasha, 2026-12-16).
+      LibraryShellView(
+        model: LibraryModel(contentService: appContext.contentService,
+                            actionsService: appContext.actionsService,
+                            authState: authState,
+                            errorHandler: errorHandler,
+                            isGuest: true),
+        catalog: LibrarySectionCatalog(contentService: appContext.contentService,
+                                       authState: authState,
+                                       errorHandler: errorHandler,
+                                       isGuest: true)
+      )
+#else
       RouteStack(tab: .library) {
         GuestLibraryView()
       }
+#endif
 #if os(iOS) || os(visionOS)
     case .watchlist: WatchlistView().requiresKinoPub()
 #endif
@@ -3541,7 +3557,7 @@ extension TabsNavigationView {
 }
 #endif
 
-/// «Моё» without Кинопаб (iPhone, Apple TV, Vision Pro): this device's own places as
+/// «Моё» without Кинопаб (iPhone, Vision Pro; Apple TV uses `LibraryShellView`): this device's own places as
 /// rows, as the signed-in Library lists its places — the iCloud bookmarks, the plays
 /// the player kept (Lampac, soap4.me, Filmix), the downloads (Sasha, 2026-12-14).
 private struct GuestLibraryView: View {

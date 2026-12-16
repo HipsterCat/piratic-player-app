@@ -325,9 +325,10 @@ struct MediaItemView: View {
       //   for Low Power Mode, Auto-Play Video Previews off, Reduce Motion and Low Data /
       //   cellular.
       // - macOS: off by default — it hitched there.
-      // - tvOS: off for now (1C) — video without scrims looked broken; Trailer button
-      //   still opens the real player. Revisit when the hero pass lands.
-#if !os(tvOS)
+      // - tvOS: on since 2026-12-16 (Sasha: «че где трейлеры автопроигрываемые на тв?»),
+      //   drawn by the app's one backdrop over the picture, under its legibility shading
+      //   (`PageBackdropStage.setVideo`, from the hero), paused while focus is below the
+      //   hero. Muted: Apple TV has no speaker button on the hero.
       // TVOE's HLS first (Sasha, 2026-12-02), kino.pub's own trailer when TVOE has none
       // (`HeroTrailerSource`).
       .task(id: itemModel.pageContentReady ? itemModel.mediaItemId : nil) {
@@ -355,7 +356,6 @@ struct MediaItemView: View {
         trailer.displayTitle = item.title
         trailer.start(url: resolved.url, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
       }
-#endif
       // `trailer.setActive` lives on `MediaItemHeroView`'s own `onChange` — see
       // `MediaItemHeroPhase` — so this page never reads `heroPhase.isHeroOnScreen`.
       .onAppear {
@@ -1212,6 +1212,7 @@ struct MediaItemView: View {
                             isUnreleasedTitle: itemModel.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
+                            playExternalTrailer: itemModel.isExternal ? { await playExternalTrailer() } : nil,
                             versionSources: versionSources,
                             onVersionPickerOpen: probeVersionSources,
                             versionSourcesSearching: itemModel.lampacSearching,
@@ -2749,6 +2750,42 @@ struct MediaItemView: View {
     await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
       await itemModel.soap4mePlay(season: season, episode: episode)
     }
+  }
+
+  /// The hero's Trailer on a title kino.pub does not have, played in our own player
+  /// (Sasha, 2026-12-16: «че тут плей на кнопке трейлера а открывается ютуб»): the worker's
+  /// best trailer with sound (TVOE, ivi, START, Kinopoisk, Apple — Russian first), else
+  /// TMDB's video when it has a stream of its own, else that YouTube video resolved on the
+  /// device. The YouTube app (the web elsewhere) only when none of them plays.
+  private func playExternalTrailer() async {
+    let item = itemModel.mediaItem
+    if let external = ExternalTitle(itemID: item.id),
+       let client = appContext.metadataService.tvoeTrailers,
+       let best = await client.heroTrailers(tmdb: external.tmdbKey).first(where: \.hasSound) {
+      return showExternalPlayer(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
+                                              name: nil, streamURL: best.url, userAgent: nil,
+                                              sourceKey: best.url.absoluteString,
+                                              // ivi's is a plain MP4, the rest HLS.
+                                              isHLS: best.url.pathExtension.lowercased() != "mp4"))
+    }
+    guard let video = externalTrailer else { return }
+    if let stream = video.streamURL {
+      return showExternalPlayer(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
+                                              name: video.name, streamURL: stream, userAgent: nil,
+                                              sourceKey: video.key, pageURL: video.webURL))
+    }
+    if FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube,
+       let stream = await TrailersRailView.resolve(video.key, within: TrailersRailView.resolveDeadline) {
+      return showExternalPlayer(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
+                                              name: video.name, streamURL: stream.masterURL,
+                                              userAgent: stream.userAgent, sourceKey: video.key,
+                                              pageURL: video.webURL))
+    }
+#if os(tvOS)
+    if let url = video.appURL { openURL(url) }
+#else
+    if let url = video.webURL { openURL(url) }
+#endif
   }
 
   private func showExternalPlayer(_ video: ExternalVideo) {

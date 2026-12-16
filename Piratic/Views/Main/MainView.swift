@@ -1,6 +1,7 @@
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import PiraticMetadata
 
 /// A Home-style section's stack: Home, Movies, Series and the kind pages — `MainView` as
 /// the root of the tab's `RouteStack`.
@@ -84,6 +85,8 @@ struct MainView: View {
   private let tab: NavigationTabs
   @StateObject private var catalog: HomeCatalog
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
+  /// The guest banner's «Смотреть»: «Где смотреть» over Home (`openGuestTitle`).
+  @StateObject private var guestWhereToWatch = GuestWhereToWatch()
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
   @AppStorage(FeatureFlag.homeBanner.defaultsKey) private var homeBannerEnabled = true
   /// Settings › Diagnostics: off stops a banner trailer that is playing, at once.
@@ -128,13 +131,25 @@ struct MainView: View {
   }
 
   /// A guest hero's click and Details: the TMDB title's page. Its «Смотреть» opens the
-  /// same page with the page's «Смотреть» sheet up (`WhereToWatchAutoOpen`): the
-  /// services and the sources that play here, where Кинопаб and soap4.me connect.
+  /// «Где смотреть» sheet right over Home, no page pushed under it (Sasha, 2026-12-16:
+  /// «надо сразу шит открывать … с кнопки плей на баннере»).
   private func openGuestTitle(_ card: MediaCard, showingSources: Bool = false) -> Bool {
     guard let item = catalog.guestItem(for: card.id) else { return false }
-    if showingSources { WhereToWatchAutoOpen.request(itemID: item.id) }
+    if showingSources, let external = ExternalTitle(itemID: item.id) {
+      guestWhereToWatch.open(item: item, external: external, metadata: appContext.metadataService)
+      return true
+    }
     navigationState.push(Route.details(item))
     return true
+  }
+
+  /// kino.pub's row in the banner's «Где смотреть»: its page signed in, the sign-in otherwise.
+  private func openKinoPubFromHome(_ id: Int) {
+    if authState.userState == .authorized {
+      navigationState.push(Route.detailsById(id))
+    } else {
+      SourceConnection.shared.connectKinoPub()
+    }
   }
   /// The hero's title on screen, kept here so back from a pushed page it is the same one.
   @State private var heroIndex = 0
@@ -219,6 +234,10 @@ struct MainView: View {
       .macToolbarSearch()
 #endif
       .handleError(state: $errorHandler.state)
+      .modifier(GuestWhereToWatchPresenter(model: guestWhereToWatch,
+                                           kinoPubConnected: authState.userState == .authorized,
+                                           openKinoPub: openKinoPubFromHome,
+                                           metadata: appContext.metadataService))
       .task {
         cardMenu.bind(errorHandler: errorHandler)
         await catalog.fetch()
@@ -437,11 +456,8 @@ struct MainView: View {
       result.append(sourceConnectSection)
     }
 
-    // Movies / Series keep genre shortcut chips under Continue Watching.
-    // Home no longer shows Catalog / Подборки / … pills — they jumped to Catalog and
-    // wiped active filters (Sasha, 2026-11-14).
-    let showsQuickPresets = (tab == .movies || tab == .series)
-    var insertedQuickPresets = false
+    // No genre shortcut chips on any tab: Home lost them 2026-11-14 (they jumped to
+    // Catalog and wiped active filters), Movies / Series 2026-12-16 (Sasha).
     for row in homeRows {
       if row.cards.first?.isLandscape == true {
         let columns = row.id == HomeCatalog.continueWatchingRowID ? Self.continueWatchingColumns : Self.stillColumns
@@ -458,16 +474,6 @@ struct MainView: View {
         // a rail. Catalog / collection / profile grids name every cover.
         result.append(.posters(id: row.id, title: row.title, count: row.count, cards: row.cards))
       }
-
-      if showsQuickPresets, row.id == HomeCatalog.continueWatchingRowID {
-        result.append(quickPresetsSection)
-        insertedQuickPresets = true
-      }
-    }
-
-    if showsQuickPresets, !insertedQuickPresets, !homeRows.isEmpty {
-      let insertIndex = min(result.count, (catalog.supportsHeroBanner && homeBannerEnabled) ? 1 : 0)
-      result.insert(quickPresetsSection, at: insertIndex)
     }
 
     if tab == .home,
@@ -514,43 +520,6 @@ struct MainView: View {
     ])
   }
 
-  private var quickPresetsSection: TVPageSection {
-    let chips: [TVPageChip]
-    switch tab {
-    case .movies:
-      chips = [
-        TVPageChip(id: "preset-movies-catalog", title: "Все фильмы в Каталоге", systemImage: "square.grid.2x2"),
-        TVPageChip(id: "preset-4k", title: "4K UHD", systemImage: "4k.tv"),
-        TVPageChip(id: "preset-movies-scifi", title: "Фантастика и Фэнтези", systemImage: "sparkles"),
-        TVPageChip(id: "preset-movies-thriller", title: "Триллеры и Детективы", systemImage: "eye"),
-        TVPageChip(id: "preset-movies-action", title: "Боевики", systemImage: "flame"),
-        TVPageChip(id: "preset-movies-comedy", title: "Комедии", systemImage: "face.smiling"),
-        TVPageChip(id: "preset-movies-drama", title: "Драмы", systemImage: "theatermasks"),
-        TVPageChip(id: "preset-movies-horror", title: "Ужасы", systemImage: "moon.stars"),
-        TVPageChip(id: "preset-cartoons", title: "Мультфильмы", systemImage: "paintbrush"),
-        TVPageChip(id: "preset-movies-docu", title: "Документальные", systemImage: "globe"),
-        TVPageChip(id: "preset-movies-standup", title: "Стендап", systemImage: "music.mic"),
-      ]
-    case .series:
-      chips = [
-        TVPageChip(id: "preset-series-catalog", title: "Все сериалы в Каталоге", systemImage: "square.grid.2x2"),
-        TVPageChip(id: "preset-series-watchers", title: "По подписчикам", systemImage: "person.2"),
-        TVPageChip(id: "preset-series-finished", title: "Завершённые целиком", systemImage: "checkmark.seal"),
-        TVPageChip(id: "preset-series-crime", title: "Детективы и Криминал", systemImage: "magnifyingglass"),
-        TVPageChip(id: "preset-series-scifi", title: "Фантастика и Фэнтези", systemImage: "sparkles"),
-        TVPageChip(id: "preset-series-drama", title: "Драмы", systemImage: "theatermasks"),
-        TVPageChip(id: "preset-series-comedy", title: "Комедии и Ситкомы", systemImage: "face.smiling"),
-        TVPageChip(id: "preset-anime", title: "Аниме", systemImage: "wand.and.stars"),
-        TVPageChip(id: "preset-series-dorama", title: "Дорамы", systemImage: "heart.text.square"),
-        TVPageChip(id: "preset-series-docu", title: "Док. сериалы", systemImage: "globe"),
-        TVPageChip(id: "preset-series-tvshows", title: "ТВ-шоу и Передачи", systemImage: "tv"),
-      ]
-    default:
-      chips = []
-    }
-    return .chips(id: "home-quick-presets", title: nil, chips: chips)
-  }
-
   private var footerActionsSection: TVPageSection {
     var chips: [TVPageChip] = []
     if catalog.hasMoreSections {
@@ -587,60 +556,6 @@ struct MainView: View {
       SourceConnection.shared.connectKinoPub()
     case Self.sourceLaterChipID:
       sourceConnectDismissed = true
-    case "preset-movies-catalog":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .movie, sort: .recentlyAdded), title: "Фильмы")
-    case "preset-series-catalog":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .serial, sort: .recentlyUpdated), title: "Сериалы")
-    case "preset-anime":
-      var filter = LibraryFilter(sort: .watchers)
-      filter.kinds = [.anime]
-      navigationState.openCatalog(filter: filter, title: "Аниме")
-    case "preset-cartoons":
-      var filter = LibraryFilter(sort: .views, period: .month)
-      filter.kinds = [.cartoons]
-      navigationState.openCatalog(filter: filter, title: "Мультфильмы")
-    case "preset-4k":
-      var filter = LibraryFilter(contentType: tab == .movies ? .movie : (tab == .series ? .serial : nil), sort: .recentlyAdded)
-      filter.minimumQuality = .uhd4K
-      navigationState.openCatalog(filter: filter, title: "4K UHD")
-    case "preset-movies-scifi":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .movie, sort: .views, genreIDs: [4, 5], period: .year), title: "Фантастика и Фэнтези")
-    case "preset-movies-thriller":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .movie, sort: .views, genreIDs: [7, 13, 17], period: .year), title: "Триллеры и Детективы")
-    case "preset-movies-action":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .movie, sort: .views, genreIDs: [2, 8], period: .year), title: "Боевики и Приключения")
-    case "preset-movies-comedy":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .movie, sort: .views, genreIDs: [1], period: .year), title: "Комедии")
-    case "preset-movies-drama":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .movie, sort: .imdbRating, genreIDs: [9, 3]), title: "Драмы и Биографии")
-    case "preset-movies-horror":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .movie, sort: .views, genreIDs: [12, 11], period: .year), title: "Хорроры и Мистика")
-    case "preset-movies-docu":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .documovie, sort: .views, period: .year), title: "Документальные фильмы")
-    case "preset-movies-standup":
-      var filter = LibraryFilter(sort: .recentlyAdded)
-      filter.kinds = [.standup]
-      navigationState.openCatalog(filter: filter, title: "Стендап")
-    case "preset-series-watchers":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .serial, sort: .watchers), title: "Сериалы по подписчикам")
-    case "preset-series-finished":
-      var filter = LibraryFilter(contentType: .serial, sort: .watchers)
-      filter.finishedOnly = true
-      navigationState.openCatalog(filter: filter, title: "Завершённые сериалы")
-    case "preset-series-crime":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .serial, sort: .watchers, genreIDs: [13, 7, 17]), title: "Детективы и Криминал")
-    case "preset-series-scifi":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .serial, sort: .watchers, genreIDs: [4, 5]), title: "Фантастика и Фэнтези")
-    case "preset-series-drama":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .serial, sort: .watchers, genreIDs: [9]), title: "Престижные драмы")
-    case "preset-series-comedy":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .serial, sort: .watchers, genreIDs: [1]), title: "Комедийные сериалы")
-    case "preset-series-dorama":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .serial, sort: .watchers, genreIDs: [107]), title: "Дорамы")
-    case "preset-series-docu":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .docuserial, sort: .views, period: .year), title: "Документальные сериалы")
-    case "preset-series-tvshows":
-      navigationState.openCatalog(filter: LibraryFilter(contentType: .tvshow, sort: .recentlyUpdated), title: "Телешоу и Передачи")
     case "footer-exclude-concerts":
       sectionStore.excludeConcertsOnHome.toggle()
     case "footer-load-more":
@@ -1090,6 +1005,124 @@ private struct PageTitle: ViewModifier {
       .navigationTitle(Text(title))
       .toolbar(removing: isBlank || titleReplaced ? .title : nil)
 #endif
+#endif
+  }
+}
+
+/// «Где смотреть» for a TMDB title straight from Home (the guest banner's and the rows'
+/// «Смотреть»): the services in the country Settings name, and whether Кинопаб has it. The
+/// card's own ids ask; nothing waits for the title page, which is not opened.
+@MainActor
+final class GuestWhereToWatch: ObservableObject {
+  struct Shown: Equatable {
+    let itemID: Int
+    let title: String
+    let external: ExternalTitle
+    let item: MediaItem
+
+    static func == (lhs: Shown, rhs: Shown) -> Bool { lhs.itemID == rhs.itemID }
+  }
+
+  @Published var shown: Shown?
+  @Published private(set) var offers: [WatchOffer]?
+  @Published private(set) var offersCountry = WhereToWatchPreferences.country
+  @Published private(set) var country = WhereToWatchPreferences.country
+  @Published private(set) var loading = false
+  @Published private(set) var kinoPubCatalogID: Int?
+  private var task: Task<Void, Never>?
+
+  func open(item: MediaItem, external: ExternalTitle, metadata: MetadataService) {
+    if shown?.itemID != item.id {
+      offers = nil
+      kinoPubCatalogID = nil
+    }
+    country = WhereToWatchPreferences.country
+    shown = Shown(itemID: item.id, title: item.displayTitle, external: external, item: item)
+    load(metadata: metadata)
+  }
+
+  func select(_ code: String, metadata: MetadataService) {
+    guard code != country else { return }
+    country = code
+    load(metadata: metadata)
+  }
+
+  private func load(metadata: MetadataService) {
+    guard let shown else { return }
+    task?.cancel()
+    let country = country
+    let item = shown.item
+    let external = shown.external
+    loading = true
+    task = Task { [weak self] in
+      async let kinoPub = Self.kinoPubID(external, metadata: metadata)
+      var found: [WatchOffer] = []
+      if let client = metadata.whereToWatch {
+        let original = item.originalTitle.isEmpty ? item.title : item.originalTitle
+        let query = WatchQuery(tmdb: external.tmdbKey, imdb: nil, kinopoisk: nil,
+                               kinopub: nil, title: original,
+                               ru: item.localizedTitle.isEmpty ? nil : item.localizedTitle,
+                               year: item.year > 0 ? item.year : nil,
+                               country: country, near: WhereToWatchPreferences.near(for: country))
+        found = await client.offers(query) ?? []
+#if !os(tvOS)
+        // Rutube and VK Видео: a search for the title, as on the page (no browser on the TV).
+        let known = Set(found.map(\.provider.id))
+        found += client.searchOffers(title: item.localizedTitle.isEmpty ? item.title : item.localizedTitle,
+                                     year: item.year > 0 ? item.year : nil)
+          .filter { !known.contains($0.provider.id) }
+#endif
+      }
+      let kinoPubID = await kinoPub
+      guard let self, !Task.isCancelled, self.shown?.itemID == item.id else { return }
+      self.kinoPubCatalogID = kinoPubID
+      self.offers = WhereToWatchPreferences.ordered(found.excluding(WhereToWatchPreferences.hiddenProviders))
+      self.offersCountry = country
+      self.loading = false
+    }
+  }
+}
+
+extension GuestWhereToWatch {
+  /// Кинопаб's own id for the title, when it has it (as the title page asks).
+  static func kinoPubID(_ external: ExternalTitle, metadata: MetadataService) async -> Int? {
+    guard let lookup = metadata.catalogTitles else { return nil }
+    return await lookup.byTMDB([external.tmdbKey])?[external.tmdbKey]?.kinopubIDs.first
+  }
+}
+
+/// Puts `GuestWhereToWatch` up: the TV's card list, the shared popup elsewhere.
+private struct GuestWhereToWatchPresenter: ViewModifier {
+  @ObservedObject var model: GuestWhereToWatch
+  let kinoPubConnected: Bool
+  let openKinoPub: (Int) -> Void
+  let metadata: MetadataService
+
+  private var isShown: Binding<Bool> {
+    Binding(get: { model.shown != nil }, set: { if !$0 { model.shown = nil } })
+  }
+
+  func body(content: Content) -> some View {
+#if os(tvOS)
+    content
+      .fullScreenCover(isPresented: isShown) {
+        WhereToWatchTVSheet(offers: model.loading && model.offers == nil ? nil : model.offers,
+                            kinoPubCatalogID: model.kinoPubCatalogID,
+                            kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub)
+          .presentationBackground(.clear)
+          .pageColorScheme()
+      }
+#else
+    content
+      .modifier(WhereToWatchPopup(request: isShown,
+                                  title: model.shown?.title ?? "",
+                                  offers: model.offers, offersCountry: model.offersCountry,
+                                  country: model.country, loading: model.loading,
+                                  kinoPubCatalogID: model.kinoPubCatalogID,
+                                  kinoPubConnected: kinoPubConnected,
+                                  openKinoPub: openKinoPub,
+                                  willOpen: { _ in },
+                                  selectCountry: { model.select($0, metadata: metadata) }))
 #endif
   }
 }

@@ -46,6 +46,12 @@ final class LibraryModel: ObservableObject {
   /// itself (Подписки, Недосмотрено, История, a folder): no list of sections beside it,
   /// and nothing remembered — the row is the selection.
   let pinned: LibrarySection?
+  /// «Моё» without Кинопаб (Apple TV): the same shell, its rows this device's own
+  /// Закладки and История (Sasha, 2026-12-16: «Моё» stays the page he knows).
+  let isGuest: Bool
+
+  /// The rows of «Моё» without Кинопаб.
+  static let guestSections: [LibrarySection] = [.allBookmarks, .history]
 
   init(contentService: VideoContentService,
        actionsService: UserActionsService,
@@ -53,8 +59,10 @@ final class LibraryModel: ObservableObject {
        errorHandler: ErrorHandler,
        store: ContentStore = AppContext.shared.contentStore,
        defaults: UserDefaults = .standard,
-       pinned: LibrarySection? = nil) {
+       pinned: LibrarySection? = nil,
+       isGuest: Bool = false) {
     self.pinned = pinned
+    self.isGuest = isGuest
     self.contentService = contentService
     self.actionsService = actionsService
     self.authState = authState
@@ -69,6 +77,9 @@ final class LibraryModel: ObservableObject {
        section != .downloads || FeatureFlags.downloadsEnabled {
       selection = section
     }
+    if isGuest, pinned == nil, !Self.guestSections.contains(selection) {
+      selection = .allBookmarks
+    }
   }
 
   // MARK: - Sidebar contents
@@ -76,10 +87,13 @@ final class LibraryModel: ObservableObject {
   /// Every row the sidebar draws: Подписки, Продолжить, Все закладки, folders,
   /// История at the bottom.
   var sections: [LibrarySection] {
-    LibrarySection.leadingFixed + folders.map { .folder($0.id) } + LibrarySection.trailingFixed
+    if isGuest { return Self.guestSections }
+    return LibrarySection.leadingFixed + folders.map { .folder($0.id) } + LibrarySection.trailingFixed
   }
 
   func title(for section: LibrarySection) -> String {
+    // Without Кинопаб there are no folders: the one list is «Закладки».
+    if isGuest, section == .allBookmarks { return "Bookmarks".localized }
     if let fixed = section.fixedTitle { return fixed }
     guard case .folder(let id) = section else { return "" }
     return folders.first { $0.id == id }?.title ?? "Bookmarks".localized
@@ -94,6 +108,9 @@ final class LibraryModel: ObservableObject {
     case .folder(let id):
       guard let value = folders.first(where: { $0.id == id })?.count, !value.isEmpty else { return nil }
       return value
+    case .allBookmarks where isGuest:
+      let total = LocalBookmarkStore.shared.bookmarks.count
+      return total > 0 ? "\(total)" : nil
     case .allBookmarks:
       guard !folders.isEmpty else { return nil }
       return "\(folders.compactMap { Int($0.count) }.reduce(0, +))"
@@ -145,6 +162,7 @@ final class LibraryModel: ObservableObject {
   // MARK: - Loading
 
   func load() async {
+    guard !isGuest else { return }
     guard authState.userState == .authorized else {
       subscribeForAuth()
       return

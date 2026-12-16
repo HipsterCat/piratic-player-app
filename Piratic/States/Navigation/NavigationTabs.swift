@@ -57,7 +57,7 @@ enum SidebarShelf: String, CaseIterable, Hashable, Identifiable {
 
   var systemImage: String {
     switch self {
-    // The Home page's preset chips' glyphs (`MainView.quickPresetsSection`).
+    // The same glyphs the old Movies / Series preset chips had.
     case .anime: "wand.and.stars"
     case .cartoons: "paintbrush"
     case .documentaries: "globe"
