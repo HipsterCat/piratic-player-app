@@ -994,24 +994,38 @@ enum MediaItemTVSections {
     // What the player will offer to skip, while skip times are tried out (Sasha, 2026-11-09).
     if SkipSegmentsPreview.isAvailable(for: item) {
       let preview = input.skipPreview
-      var rows: [TVPageInfoCard.Spec.Row] = [
+      // In the popup its title says it already.
+      var rows: [TVPageInfoCard.Spec.Row] = input.showsEveryLanguage ? [] : [
         .init(id: "skip.caption", text: "MediaItem_SkipSegments".localized, style: .caption),
-        .init(id: "skip.sources", text: preview?.subtitle ?? SkipSegmentsPreview.sources(nil, anime: item.presentation.isAnime), style: .detail),
       ]
+      // The popup names each part's source under it; above them only the episode.
+      let marked = input.showsEveryLanguage && preview?.rows.isEmpty == false
+      if let line = marked ? preview?.episodeLabel
+                           : preview?.subtitle ?? SkipSegmentsPreview.sources(nil, anime: item.presentation.isAnime) {
+        rows.append(.init(id: "skip.sources", text: line, style: .detail))
+      }
       if let preview {
         if preview.rows.isEmpty {
           rows.append(.init(id: "skip.none", text: "MediaItem_SkipSegmentsNone".localized, style: .value))
         } else {
-          rows += preview.rows.map { row -> TVPageInfoCard.Spec.Row in
-            TVPageInfoCard.Spec.Row(id: "skip.\(row.kind.rawValue)", text: SkipSegmentsPreview.title(for: row.kind),
-                  secondary: row.length, style: .value)
+          for row in preview.rows {
+            rows.append(.init(id: "skip.\(row.kind.rawValue)", text: SkipSegmentsPreview.title(for: row.kind),
+                              secondary: row.length, style: .value))
+            // The popup says who marked each part (Sasha, 2026-12-16).
+            if input.showsEveryLanguage, let source = row.source {
+              rows.append(.init(id: "skip.\(row.kind.rawValue).source",
+                                text: String(format: "MediaItem_DescriptionSource".localized, source),
+                                style: .detail))
+            }
           }
         }
       } else {
         rows.append(.init(id: "skip.loading", text: "Loading…".localized, style: .value))
       }
+      // A focus stop like Audio: the card is the last one focus reaches in its column, and
+      // Select tells who marked each part (Sasha, 2026-12-16).
       specs.append(TVPageInfoCard.Spec(id: "skip", title: "MediaItem_SkipSegments".localized, showsHeader: false,
-                                       rows: rows))
+                                       opensInPopup: preview?.rows.isEmpty == false, rows: rows))
     }
     return specs
   }
@@ -1076,21 +1090,28 @@ enum MediaItemTVSections {
     // Wikidata filling the gaps (`resolvedBoxOffice`). The pointer platforms draw them as the
     // «Кассовые сборы» card; here they stay spec cards.
     if let money = input.metadata.resolvedBoxOffice {
-      if let worldwide = money.worldwide {
-        card("box-office-world", "MediaItem_BoxOfficeWorldwide".localized, MediaItemBoxOffice.text(worldwide))
+      // One card for all the money, a focus stop: a card to a figure had Down from the
+      // chapters land on the budget past the rest. Select says where the figures came
+      // from — the whole table's sources, the worker does not split them by figure
+      // (Sasha, 2026-12-16).
+      var rows: [TVPageInfoCard.Spec.Row] = []
+      func figure(_ id: String, _ caption: String, _ value: BoxOffice.Money?) {
+        guard let value else { return }
+        rows += pair(id, caption, MediaItemBoxOffice.text(value))
       }
-      if let domestic = money.domestic {
-        card("box-office", "MediaItem_BoxOffice".localized, MediaItemBoxOffice.text(domestic))
+      figure("box-office-world", "MediaItem_BoxOfficeWorldwide".localized, money.worldwide)
+      figure("box-office", "MediaItem_BoxOffice".localized, money.domestic)
+      figure("box-office-opening", "MediaItem_BoxOfficeOpeningUS".localized, money.opening)
+      figure("box-office-russia", "MediaItem_BoxOfficeRussiaSpec".localized, money.russia)
+      figure("budget", "MediaItem_Budget".localized, money.budget)
+      let names = money.sources.map(MediaItemBoxOffice.sourceName)
+      if input.showsEveryLanguage, !names.isEmpty {
+        rows.append(.init(id: "box-office.source", text: String(
+          format: (names.count == 1 ? "MediaItem_DescriptionSource" : "MediaItem_BoxOfficeSources").localized,
+          names.joined(separator: " · ")), style: .detail))
       }
-      if let opening = money.opening {
-        card("box-office-opening", "MediaItem_BoxOfficeOpeningUS".localized, MediaItemBoxOffice.text(opening))
-      }
-      if let russia = money.russia {
-        card("box-office-russia", "MediaItem_BoxOfficeRussiaSpec".localized, MediaItemBoxOffice.text(russia))
-      }
-      if let budget = money.budget {
-        card("budget", "MediaItem_Budget".localized, MediaItemBoxOffice.text(budget))
-      }
+      specs.append(TVPageInfoCard.Spec(id: "box-office", title: "MediaItem_BoxOfficeCard".localized,
+                                       showsHeader: false, opensInPopup: !names.isEmpty, rows: rows))
     } else if let budget = input.metadata.budget {
       card("budget", "MediaItem_Budget".localized, MediaItemBoxOffice.text(budget))
     }
