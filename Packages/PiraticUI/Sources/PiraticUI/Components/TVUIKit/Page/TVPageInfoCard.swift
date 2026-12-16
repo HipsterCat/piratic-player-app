@@ -253,11 +253,15 @@ public enum TVPageInfoCard: Hashable {
     public let artworkInitial: String?
     /// A bundled `Media.xcassets/watch` mark, drawn instead of `artwork` (`WatchServiceMark`).
     public let artworkMark: String?
+    /// `artworkMark` is a white mark set small on a black app-icon square (Кинопаб's,
+    /// as `KinoPubAppIcon` draws it on the other platforms), not a full icon of its own.
+    public let artworkMarkOnBlack: Bool
 
     public var hasArtwork: Bool { artwork != nil || artworkInitial != nil || artworkMark != nil }
 
     public init(id: String, number: String, title: String, subtitle: String? = nil,
-                artwork: URL? = nil, artworkInitial: String? = nil, artworkMark: String? = nil) {
+                artwork: URL? = nil, artworkInitial: String? = nil, artworkMark: String? = nil,
+                artworkMarkOnBlack: Bool = false) {
       self.id = id
       self.number = number
       self.title = title
@@ -265,6 +269,7 @@ public enum TVPageInfoCard: Hashable {
       self.artwork = artwork
       self.artworkInitial = artworkInitial
       self.artworkMark = artworkMark
+      self.artworkMarkOnBlack = artworkMarkOnBlack
     }
   }
 

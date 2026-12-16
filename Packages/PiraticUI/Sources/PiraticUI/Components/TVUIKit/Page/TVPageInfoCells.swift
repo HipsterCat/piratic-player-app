@@ -950,6 +950,8 @@ final class TVPageTrackContent: TVPageCardContent {
   private var artURL: URL?
   private var artTask: Task<Void, Never>?
   private var hasArtwork = false
+  /// The mark sits small on a black square (`Track.artworkMarkOnBlack`).
+  private var markOnBlack = false
 
   static let titleFont = TVPageFonts.font(.body, weight: .regular)
   static let subtitleFont = TVPageFonts.font(.caption1, weight: .regular)
@@ -1003,10 +1005,12 @@ final class TVPageTrackContent: TVPageCardContent {
     numberLabel.isHidden = hasArtwork
     artTile.isHidden = !hasArtwork
     artInitial.text = track.artworkInitial
+    markOnBlack = false
     if let name = track.artworkMark, let mark = UIImage(named: name, in: .module, compatibleWith: nil) {
       artTask?.cancel()
       artTask = nil
       artURL = nil
+      markOnBlack = track.artworkMarkOnBlack
       showArtwork(mark)
     } else {
       // A reused cell that showed a mark must not keep it for a track with no logo URL.
@@ -1038,12 +1042,19 @@ final class TVPageTrackContent: TVPageCardContent {
   }
 
   /// A logo with a transparent ground must not show the initial through it (Wink's «W»).
-  /// A white logo on a transparent ground (Wink) vanishes on the light focused card, so it
-  /// gets a dark tile; every other logo keeps the plate that follows the appearance.
+  /// No plate behind a logo: every service has its own app-icon mark, and a plate showed
+  /// round its edges (Sasha, 2026-12-16, as on the other platforms 2026-11-29: «фон убери
+  /// под иконками»). Only a white logo on a transparent ground (Wink) keeps a dark tile, or
+  /// it vanishes on the light focused card; Кинопаб's white mark sits on black.
   private func showArtwork(_ image: UIImage) {
     artView.image = image
     artInitial.isHidden = true
-    artTile.backgroundColor = Self.isLightOnClear(image) ? Self.darkPlate : Self.artPlate
+    if markOnBlack {
+      artTile.backgroundColor = .black
+    } else {
+      artTile.backgroundColor = Self.isLightOnClear(image) ? Self.darkPlate : .clear
+    }
+    setNeedsLayout()
   }
 
   /// `secondarySystemFill` is iOS-only; tvOS has no semantic fill token, so a light
@@ -1104,10 +1115,12 @@ final class TVPageTrackContent: TVPageCardContent {
     let textX: CGFloat
     if hasArtwork {
       let side = Self.artSide
-      artTile.frame = CGRect(x: pad, y: pad, width: side, height: side)
+      artTile.frame = CGRect(x: pad, y: (bounds.height - side) / 2, width: side, height: side)
       artTile.layer.cornerRadius = side * 0.22
       artInitial.frame = artTile.bounds
-      artView.frame = artTile.bounds
+      artView.frame = markOnBlack
+        ? artTile.bounds.insetBy(dx: side * Self.markInset, dy: side * Self.markInset)
+        : artTile.bounds
       textX = pad + side + Self.numberGap * 2
     } else {
       let numberWidth = ceil(numberLabel.sizeThatFits(CGSize(width: bounds.width, height: pitch)).width)
@@ -1117,10 +1130,19 @@ final class TVPageTrackContent: TVPageCardContent {
     let textWidth = max(bounds.width - pad - textX, 1)
     let titleHeight = min(ceil(titleLabel.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height),
                           pitch * CGFloat(Self.titleLines))
-    titleLabel.frame = CGRect(x: textX, y: pad, width: textWidth, height: max(titleHeight, pitch))
+    // Beside a logo the words are centred on it, however many lines the name takes; a
+    // setlist's numbered rows keep the top so the grid lines up (Sasha, 2026-12-16).
+    let titleBox = max(titleHeight, pitch)
+    let subtitleHeight = ceil(Self.subtitleFont.lineHeight)
+    let block = titleBox + (subtitleLabel.isHidden ? 0 : Self.lineGap + subtitleHeight)
+    let top = hasArtwork ? max((bounds.height - block) / 2, 0) : pad
+    titleLabel.frame = CGRect(x: textX, y: top, width: textWidth, height: titleBox)
     subtitleLabel.frame = CGRect(x: textX, y: titleLabel.frame.maxY + Self.lineGap,
-                                 width: textWidth, height: ceil(Self.subtitleFont.lineHeight))
+                                 width: textWidth, height: subtitleHeight)
   }
+
+  /// Кинопаб's mark fills 62 % of its black square, as `KinoPubAppIcon` draws it.
+  static let markInset: CGFloat = 0.19
 }
 
 // MARK: - Fact
