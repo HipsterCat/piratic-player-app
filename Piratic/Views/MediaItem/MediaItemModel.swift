@@ -1157,8 +1157,6 @@ class MediaItemModel: ObservableObject {
     await loadSkipPreview(generation: generation)
   }
 
-  /// The title as a card some row already shows it (`ContentStore`): Continue Watching,
-  /// history, a shelf. Nil when no row has it.
   /// The worker's copy of a Кинопаб card (`/v1/title?any=kinopub:`): enough for the hero and
   /// for our sources to find the rest by its ids, when Кинопаб can't be asked.
   private func workerStandIn() async -> MediaItem? {
@@ -1187,6 +1185,8 @@ class MediaItemModel: ObservableObject {
       bookmarks: nil, seasons: nil, videos: nil)
   }
 
+  /// The title as a card some row already shows it (`ContentStore`): Continue Watching,
+  /// history, a shelf. Nil when no row has it.
   private func cardStandIn() -> MediaItem? {
     guard let card = contentStore.allCards.first(where: { $0.itemID == mediaItemId && !$0.opensCollection })
     else { return nil }
