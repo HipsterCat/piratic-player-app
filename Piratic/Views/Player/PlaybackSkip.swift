@@ -293,7 +293,7 @@ struct SkipSegmentsPreview: Equatable {
 
     /// «1 мин 18 сек», in the system's language (the tvOS popup).
     var spokenLength: String {
-      Self.spoken.string(from: max(end - start, 0)) ?? length
+      Self.spoken.string(from: max(end - start, 0).rounded()) ?? length
     }
 
     /// «0:02:10–0:03:28»: where it is in the film or episode.
