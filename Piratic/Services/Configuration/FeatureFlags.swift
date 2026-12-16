@@ -162,7 +162,7 @@ enum FeatureFlags {
 
   /// A YouTube card on the title page plays in our own player: the stream is resolved on
   /// the device (`YouTubeStreamResolver`, InnerTube visionOS client → HLS) while the card
-  /// shows a spinner in a glass Play. Off — or when the resolve fails (YouTube blocked,
+  /// shows a spinner in a glass Play. On by default. Off — or when the resolve fails (YouTube blocked,
   /// client retired) — the card opens YouTube as before. No network to YouTube while off.
   /// docs/engineering/youtube-playback.md.
   static var youTubeInAppPlayerEnabled: Bool { FeatureFlag.youTubeInAppPlayer.isEnabled }
@@ -359,7 +359,9 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .playerSidebar: true
     case .phoneSectionMenu: true
     case .playerZoom: false
-    case .youTubeInAppPlayer: false
+    // On since 2026-12-16 (Sasha: «че ютуб по умолчанию не включается»): a trailer that
+    // exists only on YouTube plays here; the YouTube app is the fallback, not the default.
+    case .youTubeInAppPlayer: true
 #if DEBUG
     case .fakeSeasonsOnMovies: false
 #endif

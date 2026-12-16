@@ -958,6 +958,17 @@ class HomeCatalog: ObservableObject {
         Task { await self.fetch() }
       }
       .store(in: &bag)
+#if os(tvOS)
+    // A title added to or taken out of the local «Закладки» (here, or on another device
+    // through iCloud) reaches the guest Top Shelf without waiting for the next Home fetch.
+    if includesWatchNowExtras {
+      LocalBookmarkStore.shared.$records
+        .dropFirst()
+        .debounce(for: .seconds(1), scheduler: RunLoop.main)
+        .sink { [weak self] _ in self?.publishGuestTopShelf() }
+        .store(in: &bag)
+    }
+#endif
   }
 
   /// Paints whatever's cached immediately (instant on a warm cache, still empty on a
@@ -1260,6 +1271,7 @@ class HomeCatalog: ObservableObject {
     // rows come back on sign-in.
     if let guestRows {
       rows = Self.guestRowsUnderHero(guestRows, hero: bannerCards)
+      publishGuestTopShelf()
       return
     }
     var assembled: [MediaRow] = []
@@ -1318,6 +1330,17 @@ class HomeCatalog: ObservableObject {
     if includesWatchNowExtras, authState.userState == .authorized {
       TopShelfPublisher.publish(rows: assembled, store: store)
     }
+#endif
+  }
+
+  /// Without kino.pub the Top Shelf still shows something: this device's plays, the
+  /// local «Закладки», then the guest Home's TMDB shelves (`TopShelfPublisher.publishGuest`).
+  private func publishGuestTopShelf() {
+#if os(tvOS)
+    guard includesWatchNowExtras, authState.userState != .authorized, let guestRows else { return }
+    TopShelfPublisher.publishGuest(continueWatching: paintedContinueWatchingCards(),
+                                   bookmarks: LocalBookmarkStore.shared.bookmarks,
+                                   rows: guestRows, store: store)
 #endif
   }
 
@@ -2740,6 +2763,7 @@ class HomeCatalog: ObservableObject {
     }
     applyGuestBanner(from: built)
     if let guestRows { rows = Self.guestRowsUnderHero(guestRows, hero: bannerCards) }
+    publishGuestTopShelf()
     // Finished either way: an empty answer is an empty page, a failure shows Retry.
     isLoaded = true
     hasFetched = true

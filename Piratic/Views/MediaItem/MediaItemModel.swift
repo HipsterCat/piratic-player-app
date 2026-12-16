@@ -1016,8 +1016,11 @@ class MediaItemModel: ObservableObject {
   /// the same page without the toast and without asking again: there is no session to fix.
   private func continueWithoutKinopub(after error: Error) async -> Bool {
     let signedOut = error is KinopubSignedOut || !isKinopubSignedIn()
-    if let apiError = error as? APIClientError,
-       (apiError.isFatalAuthError && !signedOut) || apiError.isCancellation {
+    // A dead session (401) is not a reason to cover the page either: what our sources have
+    // is drawn, the session's state is a toast (Sasha, 2026-12-16, Apple TV «Session
+    // Expired» over «Человек-паук» opened again from the actor's filmography).
+    let deadSession = (error as? APIClientError)?.isFatalAuthError == true
+    if let apiError = error as? APIClientError, apiError.isCancellation {
       return false
     }
     // This session's last full copy of the title beats the thin card: seasons, credits,
@@ -1033,6 +1036,10 @@ class MediaItemModel: ObservableObject {
     if !hasPaintedItem, let standIn = cardStandIn() {
       withTransaction(\.disablesAnimations, true) { mediaItem = standIn }
     }
+    // No card either: the worker names the title by its Кинопаб id (name, year, ids, scores).
+    if !hasPaintedItem, let standIn = await workerStandIn() {
+      withTransaction(\.disablesAnimations, true) { mediaItem = standIn }
+    }
     guard hasPaintedItem else { return false }
     if !signedOut { errorHandler.setError(error) }
     loadError = nil
@@ -1045,7 +1052,7 @@ class MediaItemModel: ObservableObject {
     moreWithActorLoaded = true
     collectionsLoaded = true
     if identity == nil { identity = MediaIdentity(mediaItem: mediaItem) }
-    if !signedOut { scheduleQuietDetailsRetry() }
+    if !signedOut, !deadSession { scheduleQuietDetailsRetry() }
     await loadExternalMetadataAfterKinopub()
     if !heroPhase.detailsSettled {
       Task { @MainActor [heroPhase] in heroPhase.detailsSettled = true }
@@ -1148,6 +1155,34 @@ class MediaItemModel: ObservableObject {
     }
     guard external == nil, generation == metadataLoadGeneration else { return }
     await loadSkipPreview(generation: generation)
+  }
+
+  /// The worker's copy of a Кинопаб card (`/v1/title?any=kinopub:`): enough for the hero and
+  /// for our sources to find the rest by its ids, when Кинопаб can't be asked.
+  private func workerStandIn() async -> MediaItem? {
+    guard mediaItemId > 0, let lookup = metadataService.catalogTitles,
+          let title = await lookup.byKinopub(mediaItemId) else { return nil }
+    let names = [title.title?.ru, title.title?.original].compactMap { $0 }
+      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    guard let name = names.first else { return nil }
+    let original = title.title?.original?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let full = original.isEmpty || original == name ? name : "\(name) / \(original)"
+    let poster = metadataService.images.url(.poster, kinopubID: mediaItemId, imdb: nil, width: 500)?
+      .absoluteString ?? ""
+    let isSeries = title.kind == "show"
+    return MediaItem(
+      id: mediaItemId, type: title.type ?? (isSeries ? "serial" : "movie"), subtype: "", title: full,
+      year: title.year ?? 0, cast: "", director: "", genres: [], countries: [], voice: nil,
+      duration: Duration(average: 0, total: 0), langs: 0, quality: 0, plot: "",
+      imdb: title.ids["imdb"].flatMap { Int($0.dropFirst(2)) },
+      imdbRating: title.ratings["imdb"]?.value, imdbVotes: title.ratings["imdb"]?.votes,
+      kinopoisk: title.ids["kinopoisk"].flatMap(Int.init),
+      kinopoiskRating: title.ratings["kinopoisk"]?.value, kinopoiskVotes: title.ratings["kinopoisk"]?.votes,
+      rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
+      posters: Posters(small: poster, medium: poster, big: poster),
+      trailer: nil, finished: false, advert: false, poorQuality: false,
+      createdAt: 0, updatedAt: 0, inWatchlist: nil, subscribed: nil, ac3: nil,
+      bookmarks: nil, seasons: nil, videos: nil)
   }
 
   /// The title as a card some row already shows it (`ContentStore`): Continue Watching,

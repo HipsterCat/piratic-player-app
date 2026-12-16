@@ -35152,7 +35152,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With Subscription"
+            "value" : "Subscription"
           }
         },
         "ru" : {
@@ -35431,6 +35431,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Определяю по IP…"
+          }
+        }
+      }
+    },
+    "WhereToWatch_NoTVApp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Apple TV app"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет приложения для Apple TV"
           }
         }
       }

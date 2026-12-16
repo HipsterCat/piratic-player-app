@@ -12,6 +12,7 @@
 
 #if os(tvOS)
 import SwiftUI
+import AVFoundation
 import CoreImage
 import UIKit
 import OSLog
@@ -79,8 +80,23 @@ public final class PageBackdropStage {
   /// Whether each published backdrop's picture actually loaded. Missing while it is
   /// still being fetched.
   private var pictureLoaded: [String: Bool] = [:]
+  /// A page's muted trailer, playing over its picture (`setVideo`).
+  private var videos: [String: AVPlayer] = [:]
 
   public init() {}
+
+  /// The trailer playing behind the page under `key`, nil when none is ready.
+  public func video(for key: String) -> AVPlayer? {
+    videos[key]
+  }
+
+  /// The page under `key` has a trailer ready (or no longer has one): drawn over its
+  /// picture, under the legibility shading, while the page is in front and in its hero
+  /// (Sasha, 2026-12-16: «че где трейлеры автопроигрываемые на тв?»).
+  public func setVideo(_ player: AVPlayer?, for key: String) {
+    guard videos[key] !== player else { return }
+    videos[key] = player
+  }
 
   /// Whether the page under `key` has a picture behind it: true once one has loaded,
   /// false when every candidate failed or there were none, nil while still loading.
@@ -126,6 +142,7 @@ public final class PageBackdropStage {
   func keepOnly(_ keys: Set<String>) {
     published = published.filter { keys.contains($0.key) }
     pictureLoaded = pictureLoaded.filter { keys.contains($0.key) }
+    videos = videos.filter { keys.contains($0.key) }
     inDetails.formIntersection(keys)
   }
 
@@ -277,6 +294,7 @@ struct PageBackdropHost: View {
                           meshColors: shown.backdrop.meshColors,
                           image: shown.image,
                           wash: shown.wash,
+                          video: stage.video(for: shown.backdrop.id),
                           inDetails: stage.foldBlur == nil && stage.showsDetails,
                           colorScheme: colorScheme)
           .id(shown.backdrop.id)
@@ -444,13 +462,17 @@ private struct PageBackdropLayer: View {
   var meshColors: ArtworkColors? = nil
   let image: Image?
   let wash: Image?
+  /// The page's trailer over the picture; shown once its first frame is drawn, so the
+  /// picture never gives way to black.
+  var video: AVPlayer? = nil
   /// Focus is in the sections: the picture gives way to its blurred copy, tinted to the
   /// appearance, instead of fading out to an empty page (Sasha, 2026-11-21).
   var inDetails: Bool = false
   var colorScheme: ColorScheme = .dark
+  @State private var videoShowing = false
 
   var body: some View {
-    if image == nil, wash == nil, palette.isEmpty, meshColors == nil {
+    if image == nil, wash == nil, palette.isEmpty, meshColors == nil, video == nil {
       Color.clear
     } else {
       layers
@@ -483,6 +505,13 @@ private struct PageBackdropLayer: View {
           .overlay { image.resizable().aspectRatio(contentMode: .fill) }
           .clipped()
           .opacity(inDetails && wash != nil ? 0 : 1)
+      }
+
+      if let video {
+        TrailerVideoLayer(player: video, onShowing: { videoShowing = $0 })
+          .opacity(videoShowing && !inDetails ? 1 : 0)
+          .animation(.easeInOut(duration: 0.6), value: videoShowing)
+          .transition(.opacity)
       }
 
       // The Home hero's tuned shading, as on the Mac title page (Sasha, 2026-10-30): the

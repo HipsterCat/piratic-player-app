@@ -78,11 +78,11 @@ struct PersonItemsView: View {
   /// Filmography filters: where it can be watched, and which part they had (Sasha, 2026-11-30).
   @State private var sourceFilter: PersonFilmography.Source = .all
   @State private var departmentFilter: PersonCreditRole?
+  /// The person's Info: biography whole, facts, portraits (on the TV: Select on the header).
+  @State private var showingInfo = false
 #if !os(tvOS)
   /// The synopsis view's focus binding (unused off tvOS, required by it).
   @FocusState private var bioFocus: MediaItemFocusTarget?
-  /// The person's Info: biography whole, facts, portraits.
-  @State private var showingInfo = false
   /// The header (photo and name) is out of view: the bar shows the name.
   @State private var headerScrolledAway = false
   @AppStorage(MediaGridLayout.storageKey) private var layoutRaw = MediaGridLayout.posters.rawValue
@@ -426,7 +426,13 @@ struct PersonItemsView: View {
       sections: tvSections,
       status: tvStatus,
       accessibilityID: "piratic.page.person",
-      onSelect: { _, item in
+      onSelect: { section, item in
+        if section.id == "person-header" {
+          // The header shows the biography's first lines; Select opens it whole, as the
+          // title page's synopsis does — the header never grows under focus (Sasha, 2026-12-16).
+          if biography?.isEmpty == false || !lifeLines.isEmpty { showingInfo = true }
+          return
+        }
         guard let card = item.card else { return }
         if let media = catalog.items.first(where: { $0.id == card.itemID }),
            let route = linkProvider.link(for: media) as? Route {
@@ -463,6 +469,13 @@ struct PersonItemsView: View {
       onRetry: { Task { await catalog.refresh() } },
       prefersFirstPosterFocus: true
     )
+    .infoPopup(Text("Information"), isPresented: $showingInfo) {
+      PersonInfoPopupContent(name: resolvedPerson.name,
+                             roles: roleTitle,
+                             lifeLines: lifeLines,
+                             biography: biography,
+                             photos: [])
+    }
   }
 
   /// Header, then sort and the type pull-down, then **one** chronological credits grid

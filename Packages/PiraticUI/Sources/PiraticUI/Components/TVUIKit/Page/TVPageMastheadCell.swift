@@ -4,15 +4,14 @@
 //  PiraticUI
 //
 //  The header of a catalog page, as a cell in the same collection as the grid so the
-//  two scroll together. The whole band is one focus stop: Up from the grid lands here
-//  and shows the expanded detail (a person's biography, a collection's stats already
-//  in the band). Entry focus still prefers the first poster — see
+//  two scroll together. The whole band is one focus stop: Up from the grid lands here,
+//  Select opens the page's Info (a person's whole biography). Entry focus still prefers the first poster — see
 //  `prefersFirstPosterFocus`. The photo is an image, not a monogram lockup.
 //
 //  No fake focus chrome: the Focus Engine lights the cell; we do not scale or move
-//  siblings to "show" focus. Biography opens under focus by growing the cell's
-//  measured height — top-aligned so the bio is readable, never cropped into the
-//  avatar band.
+//  siblings to "show" focus. The biography's first lines are always there, and focus
+//  never changes the band's height: it used to open the bio under focus by growing
+//  the cell, and the whole page jumped (Sasha, 2026-12-16).
 //
 
 import TVUIKit
@@ -46,9 +45,11 @@ final class TVPageMastheadCell: UICollectionViewCell {
   private var isPerson = true
 
   private static let avatarSide: CGFloat = 180
+  /// The biography's lines in the band; the rest is in the Info Select opens.
+  private static let bioLines = 3
 
   /// The whole header is one focus stop so Up from the grid can reach person /
-  /// collection detail. Select does nothing — there is no action.
+  /// collection detail. Select is the page's (`onSelect` with the masthead).
   override var canBecomeFocused: Bool { true }
 
   override func updateConfiguration(using state: UICellConfigurationState) {
@@ -105,7 +106,8 @@ final class TVPageMastheadCell: UICollectionViewCell {
     bioLabel.font = UIFont.preferredFont(forTextStyle: .body)
     bioLabel.adjustsFontForContentSizeCategory = true
     bioLabel.textColor = .secondaryLabel
-    bioLabel.numberOfLines = 8
+    bioLabel.numberOfLines = Self.bioLines
+    bioLabel.lineBreakMode = .byTruncatingTail
     bioLabel.isHidden = true
 
     personText.axis = .vertical
@@ -193,7 +195,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
       set(detailLabel, header.detail)
       biography = header.biography?.trimmingCharacters(in: .whitespacesAndNewlines)
       if biography?.isEmpty == true { biography = nil }
-      applyExpanded(isFocused, invalidate: false)
+      applyBiography()
       loadAvatar(name: header.title, url: header.photoURL)
     } else {
       collectionTitle.text = header.title
@@ -206,45 +208,21 @@ final class TVPageMastheadCell: UICollectionViewCell {
       // Stats live in the focus band itself — always part of the header, not a
       // second row that appears later and jumps the grid.
       rebuildStats(header.stats)
-      applyExpanded(isFocused, invalidate: false)
       cancelImage()
     }
     accessibilityLabel = header.title
     setNeedsLayout()
   }
 
-  override func didUpdateFocus(in context: UIFocusUpdateContext,
-                               with coordinator: UIFocusAnimationCoordinator) {
-    super.didUpdateFocus(in: context, with: coordinator)
-    let focused = context.nextFocusedView === self
-      || context.nextFocusedView?.isDescendant(of: self) == true
-    coordinator.addCoordinatedAnimations { [weak self] in
-      self?.applyExpanded(focused, invalidate: true)
-    }
-  }
-
-  /// Person: biography opens with focus by growing the cell — no scale / transform
-  /// fake focus. Collection: stats stay visible either way; the focused
+  /// Person: the biography's first lines, focused or not — the band's height is the
+  /// same either way. Collection: stats are in the band; the focused
   /// `UIBackgroundConfiguration` is the affordance.
-  private func applyExpanded(_ expanded: Bool, invalidate: Bool) {
+  private func applyBiography() {
     guard isPerson else { return }
-    let text = expanded ? biography : nil
-    let wasHidden = bioLabel.isHidden
-    set(bioLabel, text)
-    if let text, !text.isEmpty {
+    set(bioLabel, biography)
+    if !bioLabel.isHidden {
       bioLabel.preferredMaxLayoutWidth = max(contentView.bounds.width - Self.avatarSide - 28, 200)
     }
-    if invalidate, wasHidden != bioLabel.isHidden {
-      invalidateIntrinsicSize()
-    }
-  }
-
-  private func invalidateIntrinsicSize() {
-    guard let view = superview as? UICollectionView,
-          let path = view.indexPath(for: self) else { return }
-    let context = UICollectionViewLayoutInvalidationContext()
-    context.invalidateItems(at: [path])
-    view.collectionViewLayout.invalidateLayout(with: context)
   }
 
   override func layoutSubviews() {
@@ -265,9 +243,8 @@ final class TVPageMastheadCell: UICollectionViewCell {
     setNeedsLayout()
   }
 
-  /// Measure rest and focused height from Auto Layout so Dynamic Type and long
-  /// titles fit. Biography is hidden until focus, so it does not grow the
-  /// unfocused band.
+  /// Measure the height from Auto Layout so Dynamic Type and long titles fit. Focus
+  /// does not change it.
   override func preferredLayoutAttributesFitting(_ layoutAttributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
     let attributes = layoutAttributes.copy() as! UICollectionViewLayoutAttributes
     let width = layoutAttributes.size.width
