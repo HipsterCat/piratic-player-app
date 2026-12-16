@@ -85,6 +85,13 @@ struct PersonItemsView: View {
   @FocusState private var bioFocus: MediaItemFocusTarget?
   /// The header (photo and name) is out of view: the bar shows the name.
   @State private var headerScrolledAway = false
+  /// The header portrait opens the person's photos in the gallery: the face on the page
+  /// first, then TMDB's portraits, swiped through (Sasha, 2026-12-16: «фотка не кликается…
+  /// листание аватарок»). Taken at the tap, so the pages do not shift under the finger.
+  @State private var portraitGallery: [GalleryImage] = []
+  @State private var portraitGalleryOpen = false
+  @State private var portraitGalleryIndex = 0
+  @Namespace private var portraitNamespace
   @AppStorage(MediaGridLayout.storageKey) private var layoutRaw = MediaGridLayout.posters.rawValue
   /// Read here, not from the environment: `catalogGridChrome` sets that on this page's
   /// body, below the view that reads it, so the segment switched nothing.
@@ -550,8 +557,16 @@ struct PersonItemsView: View {
         // swaps the cache key and blinks the avatar for a sharper copy. The others are
         // its fallbacks: a Kinopoisk face can be its «no photo» card (Ella Stiller).
         let faces = photoCandidates
-        CastAvatarView(name: resolvedPerson.name, photoURL: faces.first,
-                       fallbackURLs: Array(faces.dropFirst()))
+        Button(action: openPortraitGallery) {
+          CastAvatarView(name: resolvedPerson.name, photoURL: faces.first,
+                         fallbackURLs: Array(faces.dropFirst()))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Person_Photos"))
+        // Every picture flies back into the portrait, whichever one is on screen.
+        .imageGallerySource(indices: 0..<(1 + personMetadata.photos.count),
+                            in: portraitNamespace,
+                            cornerRadius: CastAvatarView.posterCornerRadius)
 
         VStack(alignment: .leading, spacing: 6) {
           // Beside the photo; the bar names them only once this is scrolled away
@@ -604,6 +619,49 @@ struct PersonItemsView: View {
                              biography: biography,
                              photos: personMetadata.photos)
     }
+    .imageGallery(isPresented: $portraitGalleryOpen,
+                  images: portraitGallery,
+                  index: $portraitGalleryIndex,
+                  title: resolvedPerson.name,
+                  subtitle: nil,
+                  transition: portraitNamespace)
+  }
+
+  /// The face the header shows (the one decoded), big, then TMDB's portraits; TMDB's copy
+  /// of that same face is left out when the worker took it from TMDB.
+  private func openPortraitGallery() {
+    var images: [GalleryImage] = []
+    var shownTMDBFile: String?
+    if let face = photoCandidates.first(where: { PortraitCache.shared.image(for: $0) != nil }),
+       let decoded = PortraitCache.shared.image(for: face) {
+      // The flying copy and the first page draw the decoded face at once.
+      Artwork.remember(decoded, for: face)
+      images.append(GalleryImage(url: Self.largePortraitURL(face), previewURL: face))
+      if PortraitCache.shared.source(for: face) == "tmdb" || face.host == "image.tmdb.org" {
+        shownTMDBFile = personMetadata.photo?.lastPathComponent
+      }
+    }
+    for photo in personMetadata.photos where photo.url.lastPathComponent != shownTMDBFile {
+      images.append(GalleryImage(url: photo.url, previewURL: photo.previewURL))
+    }
+    guard !images.isEmpty else { return }
+    portraitGallery = images
+    portraitGalleryIndex = 0
+    portraitGalleryOpen = true
+  }
+
+  /// The header's face at a size worth looking at full screen: the worker's portrait at
+  /// its widest, TMDB's at w780 (as the person's other photos).
+  static func largePortraitURL(_ url: URL) -> URL {
+    if url.path.hasSuffix("/img/person"),
+       var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+      components.queryItems = (components.queryItems ?? []).map {
+        $0.name == "w" ? URLQueryItem(name: "w", value: "1280") : $0
+      }
+      return components.url ?? url
+    }
+    return URL(string: url.absoluteString.replacingOccurrences(
+      of: #"/t/p/(w\d+|h\d+)/"#, with: "/t/p/w780/", options: .regularExpression)) ?? url
   }
 
   /// The biography as the title page's synopsis: a few lines, the last fading into «ЕЩЁ»,
