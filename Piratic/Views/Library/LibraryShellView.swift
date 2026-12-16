@@ -627,21 +627,24 @@ private final class LibrarySidebarController: UITableViewController {
     tableView.selectRow(at: indexPath, animated: false, scrollPosition: .none)
   }
 
-  /// What a row with a count really gives its accessory (the number, the gap before it,
-  /// the trailing inset), read off the cells on screen. The off-screen sizing cell lays its
-  /// accessory out tighter than the table does (35 pt against 69 on the TV, 2026-12-16),
-  /// which cut «Закладки» to «Заклад…» beside its «2».
-  private var onScreenCountColumn: CGFloat = 0
+  /// Width the rows on screen still lacked: what their title (as the cell really draws
+  /// it, font and insets included) plus the count needs, past the cell's width. The
+  /// off-screen sizing cell measures a smaller font and a tighter accessory than the table
+  /// draws (226 against 266 + 67 pt on the TV, 2026-12-16), which cut «Закладки» to
+  /// «Заклад…» beside its «2». Only grows; a title past the width cap still marquees.
+  private var onScreenShortfall: CGFloat = 0
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    var cost: CGFloat = 0
-    for cell in tableView.visibleCells where cell.accessoryView != nil {
-      cost = max(cost, cell.bounds.width - cell.contentView.frame.width)
+    var shortfall: CGFloat = 0
+    for cell in tableView.visibleCells {
+      guard let label = Self.firstLabel(in: cell.contentView) else { continue }
+      let start = label.convert(label.bounds, to: cell.contentView).minX
+      let titleNeeds = start + ceil(label.intrinsicContentSize.width) + cell.contentView.directionalLayoutMargins.trailing
+      shortfall = max(shortfall, titleNeeds - cell.contentView.frame.width)
     }
-    // Only ever grows, and the cost does not depend on the width: no layout loop.
-    guard cost > onScreenCountColumn + 0.5 else { return }
-    onScreenCountColumn = ceil(cost)
+    guard shortfall > 0.5 else { return }
+    onScreenShortfall = min(onScreenShortfall + ceil(shortfall), 1920)
     publishWidth()
   }
 
@@ -664,10 +667,11 @@ private final class LibrarySidebarController: UITableViewController {
     // The 25% cap limits the title. The count is a column after it, so a number never
     // steals letters from a title that already fit — «All Bookmarks» stays whole, and
     // a long folder name still marquees inside the cap.
-    let measuredCount = rows.map { Self.countColumnWidth(for: $0, font: font, in: sizing) }.max() ?? 0
-    let countColumn = measuredCount > 0 ? max(measuredCount, onScreenCountColumn) : 0
+    let countColumn = rows.map { Self.countColumnWidth(for: $0, font: font, in: sizing) }.max() ?? 0
     let screen = view.window?.screen.bounds.width ?? 1920
-    let capped = min(max(ceil(leading + widest + room), Self.minWidth), (screen * Self.maxScreenShare).rounded())
+    let cap = (screen * Self.maxScreenShare).rounded()
+    let base = min(max(ceil(leading + widest + room), Self.minWidth), cap)
+    let capped = min(base + onScreenShortfall, max(base, cap))
     onLayoutChange(LibrarySidebarLayout(width: capped + countColumn, focusRoom: room))
   }
 
