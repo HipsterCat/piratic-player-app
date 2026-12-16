@@ -36,6 +36,31 @@ enum TopShelfPublisher {
     update(TopShelfFeed(sections: sections.filter { !$0.items.isEmpty }))
   }
 
+  /// Without kino.pub: what this device keeps on its own — titles played here (local
+  /// resume points, as guest Continue Watching paints them), the local «Закладки» (iCloud),
+  /// then the guest Home's first TMDB shelves (trending…). The shelf is never the bare
+  /// logo while Home has something to show.
+  static func publishGuest(continueWatching: [MediaCard], bookmarks: [LocalBookmark],
+                           rows: [MediaRow], store: ContentStore) {
+    var sections: [TopShelfFeed.Section] = []
+    if !continueWatching.isEmpty {
+      let row = MediaRow(id: HomeCatalog.continueWatchingRowID,
+                         title: "Continue Watching".localized, cards: continueWatching)
+      sections.append(section(row, shape: .wide, store: store))
+    }
+    let marked = bookmarks.compactMap { bookmark -> TopShelfFeed.Item? in
+      guard let poster = bookmark.posterURL, let url = URL(string: poster) else { return nil }
+      return TopShelfFeed.Item(itemID: bookmark.itemID, title: bookmark.title, imageURL: url,
+                               progress: nil, plays: false)
+    }
+    if !marked.isEmpty {
+      sections.append(TopShelfFeed.Section(title: "Bookmarks".localized, shape: .poster,
+                                           items: Array(marked.prefix(itemsPerSection))))
+    }
+    sections += rows.prefix(catalogSections).map { section($0, shape: .poster, store: store) }
+    update(TopShelfFeed(sections: sections.filter { !$0.items.isEmpty }))
+  }
+
   /// Signed out: the shelf goes back to the static image instead of the last account's titles.
   static func clear() {
     update(.empty)
