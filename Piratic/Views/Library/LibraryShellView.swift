@@ -634,8 +634,13 @@ private final class LibrarySidebarController: UITableViewController {
   /// «Заклад…» beside its «2». Only grows; a title past the width cap still marquees.
   private var onScreenShortfall: CGFloat = 0
 
+  /// The width last handed to SwiftUI. Cells are only measured once the table has it, so
+  /// a layout pass still at the old width does not add the same shortfall twice.
+  private var publishedWidth: CGFloat = 0
+
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    guard publishedWidth > 0, abs(view.bounds.width - publishedWidth) < 0.5 else { return }
     var shortfall: CGFloat = 0
     for cell in tableView.visibleCells {
       guard let label = Self.firstLabel(in: cell.contentView) else { continue }
@@ -672,7 +677,8 @@ private final class LibrarySidebarController: UITableViewController {
     let cap = (screen * Self.maxScreenShare).rounded()
     let base = min(max(ceil(leading + widest + room), Self.minWidth), cap)
     let capped = min(base + onScreenShortfall, max(base, cap))
-    onLayoutChange(LibrarySidebarLayout(width: capped + countColumn, focusRoom: room))
+    publishedWidth = capped + countColumn
+    onLayoutChange(LibrarySidebarLayout(width: publishedWidth, focusRoom: room))
   }
 
   /// The title and symbol. The count is the cell's accessory, laid out beside this.
