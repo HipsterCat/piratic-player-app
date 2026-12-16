@@ -1393,7 +1393,6 @@ struct MediaItemView: View {
 #endif
   }
 
-  /// The hero's «323K» scrolls down to «Оценки и рецензии» (Sasha, 2026-12-01).
   /// The phone hero's scores line opens the whole ratings page.
   private var openRatingsPageAction: (() -> Void)? {
 #if os(tvOS)
@@ -1407,6 +1406,7 @@ struct MediaItemView: View {
 #endif
   }
 
+  /// The hero's «323K» scrolls down to «Оценки и рецензии» (Sasha, 2026-12-01).
   private var showRatingsAction: (() -> Void)? {
 #if os(tvOS)
     nil

@@ -5128,11 +5128,6 @@ private struct HeroDownloadLabel: View {
   }
 }
 
-/// The logo and the lines under it (the other name, country, the facts) open the title's
-/// Info, as the synopsis' «ЕЩЁ» does (Sasha, 2026-12-06). A plain button over the words:
-/// nothing changes at rest, they dim while pressed, VoiceOver reads them as one button.
-/// Not on tvOS: there the synopsis is the focus stop that opens it, and a logo that took
-/// focus would sit between it and Play.
 /// The phone's scores line as one button to the ratings page; the line as it was when
 /// there is no page to open (a title not out yet).
 private struct HeroOpensRatings: ViewModifier {
@@ -5153,6 +5148,11 @@ private struct HeroOpensRatings: ViewModifier {
   }
 }
 
+/// The logo and the lines under it (the other name, country, the facts) open the title's
+/// Info, as the synopsis' «ЕЩЁ» does (Sasha, 2026-12-06). A plain button over the words:
+/// nothing changes at rest, they dim while pressed, VoiceOver reads them as one button.
+/// Not on tvOS: there the synopsis is the focus stop that opens it, and a logo that took
+/// focus would sit between it and Play.
 private struct HeroOpensInfo: ViewModifier {
   let action: () -> Void
 
