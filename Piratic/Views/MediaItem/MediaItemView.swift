@@ -247,6 +247,9 @@ struct MediaItemView: View {
 #if os(tvOS)
   /// Bumped when focus reaches the last card it can on the sections (`MediaItemTVPage`).
   @State private var pageEndRequest = 0
+  /// A page-end request that came while the page was still moving (`scrollToPageEnd`).
+  @State private var pageEndPending = false
+  @State private var pageScrollPhase: ScrollPhase = .idle
 #endif
   /// An aired episode's magnifying glass pressed: «Где смотреть» opens once the IP address's
   /// country is known (`WhereToWatchPopup`).
@@ -1264,10 +1267,14 @@ struct MediaItemView: View {
         }
 #if os(tvOS)
         // Box office and the footer are words under the last focusable card: only this
-        // brings them on screen (Sasha, 2026-12-16).
+        // brings them on screen (Sasha, 2026-12-16). The request comes as focus lands,
+        // while the engine is still scrolling the page to the card: a scroll asked for
+        // then is lost under the engine's, so it waits for the page to come to rest.
         .onChange(of: pageEndRequest) {
-          withAnimation(.easeInOut(duration: 0.4)) {
-            proxy.scrollTo(MediaItemTVPage.endAnchor, anchor: .bottom)
+          if pageScrollPhase == .idle {
+            scrollToPageEnd(proxy)
+          } else {
+            pageEndPending = true
           }
         }
 #endif
@@ -1291,6 +1298,14 @@ struct MediaItemView: View {
 #endif
 //        .padding(.bottom, MediaItemLayout.bottomPadding)
       }
+#if os(tvOS)
+      .onScrollPhaseChange { _, phase in
+        pageScrollPhase = phase
+        guard phase == .idle, pageEndPending else { return }
+        pageEndPending = false
+        scrollToPageEnd(proxy)
+      }
+#endif
       // Clear over the blurred picture, which then stays put behind the scrolling page.
       .background(usesBlurredBackdrop ? Color.clear : Color.Piratic.background)
       .coordinateSpace(name: MediaItemLayout.scrollSpace)
@@ -1355,6 +1370,16 @@ struct MediaItemView: View {
   private static let versionsAnchor = "media-item-versions"
   private static let ratingsAnchor = "media-item-ratings"
   private static let ratingsAnchorMargin: CGFloat = 96
+
+#if os(tvOS)
+  /// The page's last line on screen, with the focused card (the last one focus can reach)
+  /// still above it: box office and the footer have no other way up.
+  private func scrollToPageEnd(_ proxy: ScrollViewProxy) {
+    withAnimation(.easeInOut(duration: 0.4)) {
+      proxy.scrollTo(MediaItemTVPage.endAnchor, anchor: .bottom)
+    }
+  }
+#endif
 
   /// The hero's episode and whether the title's ids are in: its MyShows' and soap4.me's
   /// scores are asked for again when either changes.
