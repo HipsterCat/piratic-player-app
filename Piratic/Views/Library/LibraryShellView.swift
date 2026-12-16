@@ -655,11 +655,30 @@ private final class LibrarySidebarController: UITableViewController {
   /// The title and symbol. The count is the cell's accessory, laid out beside this.
   private func titleWidth(of row: LibrarySidebarRow, in sizing: LibrarySidebarCell) -> CGFloat {
     sizing.contentConfiguration = Self.content(for: row, in: sizing)
-    return sizing.contentView.systemLayoutSizeFitting(
+    let fitted = sizing.contentView.systemLayoutSizeFitting(
       CGSize(width: UIView.layoutFittingCompressedSize.width, height: UIView.layoutFittingCompressedSize.height),
       withHorizontalFittingPriority: .fittingSizeLevel,
       verticalFittingPriority: .fittingSizeLevel
     ).width
+    // The fitting pass can hand back a label already squeezed (a short title beside a
+    // count came out «Заклад…» on the TV, 2026-12-16). Lay the cell out wide and read
+    // where its text starts, plus the text's own width and the trailing margin.
+    sizing.accessoryView = nil
+    sizing.frame = CGRect(x: 0, y: 0, width: 1000, height: 100)
+    sizing.setNeedsLayout()
+    sizing.layoutIfNeeded()
+    guard let label = Self.firstLabel(in: sizing.contentView) else { return fitted }
+    let start = label.convert(label.bounds, to: sizing.contentView).minX
+    let text = ceil((row.title as NSString).size(withAttributes: [.font: label.font as Any]).width)
+    return max(fitted, ceil(start + text + sizing.contentView.directionalLayoutMargins.trailing))
+  }
+
+  private static func firstLabel(in view: UIView) -> UILabel? {
+    for sub in view.subviews {
+      if let label = sub as? UILabel { return label }
+      if let found = firstLabel(in: sub) { return found }
+    }
+    return nil
   }
 
   private static func titleFont(in cell: UITableViewCell) -> UIFont {
