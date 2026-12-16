@@ -22,12 +22,20 @@ import PiraticLogging
 import OSLog
 import SwiftData
 import Synchronization
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 extension Notification.Name {
   /// Posted after a local resume point is written or cleared. Home and the detail page
   /// repaint from this without invalidating `ContentStore` — the row's TTL is the server
   /// snapshot, not the playhead.
   static let localWatchProgressDidChange = Notification.Name("Piratic.localWatchProgressDidChange")
+  /// Posted after any resume point or removal changes, with a card payload or not: what
+  /// `WatchProgressCloudSync` publishes.
+  static let localWatchRecordsDidChange = Notification.Name("Piratic.localWatchRecordsDidChange")
 }
 
 /// A locally persisted resume point for a media item (or a specific episode of a series).
@@ -62,6 +70,7 @@ final class LocalWatchProgressStore: Sendable {
     case record(WatchRecordValue)
     indirect case snapshot(MediaItem)
     case deleteAll(itemID: Int)
+    case delete(keys: [String])
     case flush(CheckedContinuation<Void, Never>)
   }
 
@@ -77,6 +86,12 @@ final class LocalWatchProgressStore: Sendable {
     /// Titles already logged as played without a payload, so the player's ~10s ticks
     /// log it once, not on every write.
     var loggedWithoutSnapshot: Set<Int> = []
+    /// When a title's resume points were removed here («Убрать из Продолжить», «Отметить
+    /// как новое»): iCloud must not bring an older copy back from another device.
+    var cleared: [Int: Date] = [:]
+    /// Signing out wipes this device's history without telling the others (`clearAll`);
+    /// iCloud must not bring back anything played before it.
+    var importFloor: Date = .distantPast
 
     func entry(for record: WatchRecordValue) -> LocalWatchEntry? {
       guard let item = snapshots[record.itemID] else { return nil }
@@ -91,12 +106,28 @@ final class LocalWatchProgressStore: Sendable {
 
   private let state: Mutex<State>
   private let writes: AsyncStream<Write>.Continuation
+  /// Where `State.cleared` is kept; nil keeps it in memory (tests, fixture runs).
+  nonisolated(unsafe) private let tombstoneDefaults: UserDefaults?
+  static let clearedKey = "watchLibrary.cleared.v1"
+  static let importFloorKey = "watchLibrary.importFloor.v1"
+  /// Removals published at most: the newest ones, ~25 bytes each.
+  static let publishedRemovalLimit = 2000
+  /// A removal older than this can no longer be undone by a stale device.
+  static let tombstoneLifetime: TimeInterval = 180 * 24 * 3600
 
-  init(container: ModelContainer = WatchLibrary.makeContainer()) {
+  init(container: ModelContainer = WatchLibrary.makeContainer(), tombstones: UserDefaults? = nil) {
     let (stream, continuation) = AsyncStream<Write>.makeStream()
     writes = continuation
+    tombstoneDefaults = tombstones
     var loaded = Self.load(from: container)
     Self.importLegacyJSON(into: &loaded, writes: continuation)
+    loaded.cleared = Self.loadTombstones(from: tombstones)
+    loaded.importFloor = tombstones?.object(forKey: Self.importFloorKey) as? Date ?? .distantPast
+    // A removal saved just before the app quit, its disk delete still queued: the rows
+    // come back from disk, the removal wins over them here.
+    let stale = loaded.records.values.filter { $0.updatedAt <= (loaded.cleared[$0.itemID] ?? .distantPast) }
+    stale.forEach { loaded.records[$0.key] = nil }
+    if !stale.isEmpty { continuation.yield(.delete(keys: stale.map(\.key))) }
     state = Mutex(loaded)
 
     // One consumer, so writes land in the order they were made.
@@ -112,6 +143,8 @@ final class LocalWatchProgressStore: Sendable {
           }
         case .deleteAll(let itemID):
           await writer.deleteAll(itemID: itemID)
+        case .delete(let keys):
+          await writer.delete(keys: keys)
         case .flush(let continuation):
           continuation.resume()
         }
@@ -285,30 +318,124 @@ final class LocalWatchProgressStore: Sendable {
     state.withLock { $0.records.values.filter { $0.itemID == itemID } }
   }
 
-  func clear(id: Int) {
-    let hadRecords = state.withLock { state in
+  /// `publish: false` removes the rows here only (fixture leftovers): no removal goes to
+  /// the other devices. Otherwise the removal is published even with no row here — a
+  /// card removed before iCloud delivered its point must not come back with it.
+  func clear(id: Int, publish: Bool = true) {
+    let (hadRecords, tombstones) = state.withLock { state -> (Bool, [Int: Date]?) in
       let keys = state.records.values.filter { $0.itemID == id }.map(\.key)
       keys.forEach { state.records[$0] = nil }
       state.persistedSnapshotIDs.remove(id)
       if !keys.isEmpty { writes.yield(.deleteAll(itemID: id)) }
-      return !keys.isEmpty
+      guard publish else { return (!keys.isEmpty, nil) }
+      state.cleared[id] = Date()
+      return (!keys.isEmpty, state.cleared)
     }
-    guard hadRecords else { return }
-    notify()
+    if let tombstones {
+      saveTombstones(tombstones)
+      notifyRecords()
+    }
+    if hadRecords { notify() }
   }
 
   /// Every resume point and cached title payload — previous account's watch history.
+  /// Signing out: this device only. Nothing is published as removed (the viewer's other
+  /// devices keep their history), and nothing played before now is taken back from iCloud.
   func clearAll() {
+    let floor = Date()
     state.withLock { state in
       let itemIDs = Set(state.records.values.map(\.itemID)).union(state.snapshots.keys)
+      let cleared = state.cleared
       state = State()
+      state.cleared = cleared
+      state.importFloor = floor
       // Inside the lock, as every other write (the rule above): queued after it, a record
       // made in between was deleted on disk and kept in memory.
       for id in itemIDs {
         writes.yield(.deleteAll(itemID: id))
       }
     }
+    tombstoneDefaults?.set(floor, forKey: Self.importFloorKey)
     notify()
+    notifyRecords()
+  }
+
+  // MARK: - iCloud
+
+  /// What this device publishes to iCloud: its newest `limit` resume points and its
+  /// removals (`WatchProgressCloudSync`).
+  func cloudExport(limit: Int) -> (records: [WatchRecordValue], cleared: [Int: Date]) {
+    state.withLock { state in
+      let records = state.records.values.sorted { $0.updatedAt > $1.updatedAt }.prefix(limit)
+      var cleared = state.cleared
+      if cleared.count > Self.publishedRemovalLimit {
+        cleared = Dictionary(uniqueKeysWithValues: cleared.sorted { $0.value > $1.value }
+          .prefix(Self.publishedRemovalLimit).map { ($0.key, $0.value) })
+      }
+      return (Array(records), cleared)
+    }
+  }
+
+  /// Takes what other devices published: a resume point newer than this device's copy
+  /// (and than any removal of its title) replaces it; a removal newer than a title's
+  /// points removes them. Payloads are not synced, so a title first played elsewhere
+  /// marks cards and the detail page here but draws no Continue Watching card until it is
+  /// opened once. Returns whether anything changed.
+  @discardableResult
+  func mergeFromCloud(records remote: [WatchRecordValue], cleared remoteCleared: [Int: Date]) -> Bool {
+    let tombstones = state.withLock { state -> [Int: Date]? in
+      var changed = false
+      var tombstonesChanged = false
+      for (id, date) in remoteCleared where date > (state.cleared[id] ?? .distantPast) {
+        state.cleared[id] = date
+        tombstonesChanged = true
+        let records = state.records.values.filter { $0.itemID == id }
+        let removed = records.filter { $0.updatedAt <= date }
+        guard !removed.isEmpty else { continue }
+        removed.forEach { state.records[$0.key] = nil }
+        if removed.count == records.count {
+          // Nothing of the title left: its payload goes too.
+          writes.yield(.deleteAll(itemID: id))
+          state.persistedSnapshotIDs.remove(id)
+        } else {
+          writes.yield(.delete(keys: removed.map(\.key)))
+        }
+        changed = true
+      }
+      for value in remote {
+        guard value.updatedAt > state.importFloor,
+              value.updatedAt > (state.cleared[value.itemID] ?? .distantPast),
+              value.updatedAt > (state.records[value.key]?.updatedAt ?? .distantPast) else { continue }
+        state.records[value.key] = value
+        writes.yield(.record(value))
+        changed = true
+      }
+      guard changed || tombstonesChanged else { return nil }
+      return tombstonesChanged ? state.cleared : [:]
+    }
+    guard let tombstones else { return false }
+    if !tombstones.isEmpty { saveTombstones(tombstones) }
+    notify()
+    notifyRecords()
+    return true
+  }
+
+  private static func loadTombstones(from defaults: UserDefaults?) -> [Int: Date] {
+    guard let stored = defaults?.dictionary(forKey: clearedKey) as? [String: Double] else { return [:] }
+    let oldest = Date().addingTimeInterval(-tombstoneLifetime)
+    return stored.reduce(into: [:]) { result, pair in
+      let date = Date(timeIntervalSince1970: pair.value)
+      if let id = Int(pair.key), date > oldest { result[id] = date }
+    }
+  }
+
+  private func saveTombstones(_ tombstones: [Int: Date]) {
+    guard let tombstoneDefaults else { return }
+    let oldest = Date().addingTimeInterval(-Self.tombstoneLifetime)
+    let stored = tombstones.reduce(into: [String: Double]()) { result, pair in
+      if pair.value > oldest { result[String(pair.key)] = pair.value.timeIntervalSince1970 }
+    }
+    tombstoneDefaults.set(stored, forKey: Self.clearedKey)
   }
 
   /// Returns once every write queued before it is on disk. Tests only.
@@ -339,6 +466,7 @@ final class LocalWatchProgressStore: Sendable {
       }
       return (true, false)
     }
+    notifyRecords()
     if firstWithoutSnapshot {
       Logger.app.info(
         "LocalWatchProgressStore: played \(mediaId, privacy: .public) without a cached payload; kept the date, no card"
@@ -415,5 +543,176 @@ final class LocalWatchProgressStore: Sendable {
 
   private func notify() {
     NotificationCenter.default.post(name: .localWatchProgressDidChange, object: nil)
+  }
+
+  private func notifyRecords() {
+    NotificationCenter.default.post(name: .localWatchRecordsDidChange, object: nil)
+  }
+}
+
+// MARK: - iCloud
+
+/// **Local resume points on every device signed in to the same Apple Account.**
+///
+/// What kino.pub does not keep for us — plays from Lampac, soap4.me, Filmix, downloads
+/// watched offline, a guest without an account — lived on one device only, and a new Mac
+/// (Migration Assistant, 2026-12-15) came up with none of it. Each device now publishes its
+/// newest resume points and its removals under its own key of the iCloud key-value store
+/// (`watchProgress.v1.<device id>`, the pattern of `WatchStatsStore` and
+/// `TrackPreferenceStore`) and merges everyone else's: newest wins per episode, a removal
+/// beats anything older than it.
+///
+/// Positions only, no title payloads: those are tens of KB a series and the store is 1 MB
+/// for everything. Settings › Синхронизация switches it with the rest (`iCloudSync.enabled`).
+@MainActor
+final class WatchProgressCloudSync {
+  static let shared = WatchProgressCloudSync()
+
+  static let cloudKeyPrefix = "watchProgress.v1."
+  /// ~90 bytes a point: 1 500 points ≈ 135 KB, under the per-device budget below (fewer
+  /// are sent if not).
+  static let recordLimit = 1500
+  static let byteBudget = 160 * 1024
+  /// The player writes every ~10 s; iCloud gets the newest state at most this often,
+  /// and when the app leaves the foreground.
+  static let pushDelay: Swift.Duration = .seconds(60)
+
+  /// What one device sends. Arrays, not objects, keep each point small.
+  struct Payload: Codable, Equatable {
+    /// `[itemID, season or -1, episode or -1, position, duration, updatedAt]`
+    var points: [[Double]]
+    /// Item id → when its points were removed.
+    var cleared: [String: Double]
+
+    init(records: [WatchRecordValue], cleared: [Int: Date]) {
+      points = records.map {
+        [Double($0.itemID), Double($0.season ?? -1), Double($0.episode ?? -1),
+         // Exact: any rounding can move a point across the 85 % watched line.
+         $0.position, $0.duration, $0.updatedAt.timeIntervalSince1970]
+      }
+      self.cleared = cleared.reduce(into: [:]) { $0[String($1.key)] = $1.value.timeIntervalSince1970 }
+    }
+
+    var records: [WatchRecordValue] {
+      points.compactMap { point in
+        guard point.count >= 6, point.allSatisfy(\.isFinite) else { return nil }
+        return WatchRecordValue(itemID: Int(point[0]),
+                                season: point[1] < 0 ? nil : Int(point[1]),
+                                episode: point[2] < 0 ? nil : Int(point[2]),
+                                position: point[3],
+                                duration: point[4],
+                                updatedAt: Date(timeIntervalSince1970: point[5]))
+      }
+    }
+
+    var clearedDates: [Int: Date] {
+      cleared.reduce(into: [:]) { result, pair in
+        if let id = Int(pair.key) { result[id] = Date(timeIntervalSince1970: pair.value) }
+      }
+    }
+  }
+
+  private var store: LocalWatchProgressStore?
+  private let cloud: NSUbiquitousKeyValueStore
+  private let defaults: UserDefaults
+  private var pushTask: Task<Void, Never>?
+  private var lastPushed: Payload?
+  private var observers: [NSObjectProtocol] = []
+
+  init(cloud: NSUbiquitousKeyValueStore = .default, defaults: UserDefaults = .standard) {
+    self.cloud = cloud
+    self.defaults = defaults
+  }
+
+  private var isEnabled: Bool { CloudDevice.isSyncEnabled(in: defaults) }
+  private var deviceID: String { CloudDevice.id(in: defaults) }
+
+  /// Once, at launch, with the app's store.
+  func start(store: LocalWatchProgressStore) {
+    // Unit tests own the shared store; nothing of theirs goes to the viewer's iCloud.
+    guard self.store == nil,
+          ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+    self.store = store
+    let center = NotificationCenter.default
+    // No `queue:`: a post from the player's writer must never wait for the main thread.
+    observers.append(center.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+                                        object: cloud, queue: nil) { [weak self] _ in
+      Task { @MainActor in self?.pull() }
+    })
+    observers.append(center.addObserver(forName: .localWatchRecordsDidChange, object: nil,
+                                        queue: nil) { [weak self] _ in
+      Task { @MainActor in self?.schedulePush() }
+    })
+#if canImport(UIKit)
+    let leaving = UIApplication.didEnterBackgroundNotification
+#elseif canImport(AppKit)
+    let leaving = NSApplication.willResignActiveNotification
+#endif
+    observers.append(center.addObserver(forName: leaving, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.pushNow() }
+    })
+    guard isEnabled else { return }
+    // Asks iCloud for what changed while the app was closed; the notification brings it.
+    cloud.synchronize()
+    pull()
+    schedulePush()
+  }
+
+  /// The switch in Settings › Синхронизация.
+  func setEnabled(_ enabled: Bool) {
+    guard enabled, store != nil else {
+      pushTask?.cancel()
+      return
+    }
+    pull()
+    pushNow()
+  }
+
+  /// Every device's payload, merged into this device's store. This device's own too: an
+  /// Apple TV whose `Caches/` the system emptied gets its points back from it.
+  func pull() {
+    guard isEnabled, let store else { return }
+    var records: [WatchRecordValue] = []
+    var cleared: [Int: Date] = [:]
+    for (key, value) in cloud.dictionaryRepresentation where key.hasPrefix(Self.cloudKeyPrefix) {
+      guard let data = value as? Data, let payload = try? JSONDecoder().decode(Payload.self, from: data) else { continue }
+      records += payload.records
+      cleared.merge(payload.clearedDates) { max($0, $1) }
+    }
+    guard !records.isEmpty || !cleared.isEmpty else { return }
+    if store.mergeFromCloud(records: records, cleared: cleared) {
+      Logger.app.info("WatchProgressCloudSync: merged \(records.count, privacy: .public) points from other devices")
+    }
+  }
+
+  private func schedulePush() {
+    guard isEnabled, pushTask == nil else { return }
+    pushTask = Task { [weak self] in
+      try? await Task.sleep(for: Self.pushDelay)
+      guard !Task.isCancelled else { return }
+      self?.pushNow()
+    }
+  }
+
+  func pushNow() {
+    pushTask?.cancel()
+    pushTask = nil
+    guard isEnabled, let store else { return }
+    var limit = Self.recordLimit
+    while limit > 0 {
+      let export = store.cloudExport(limit: limit)
+      let payload = Payload(records: export.records, cleared: export.cleared)
+      guard payload != lastPushed else { return }
+      guard let data = try? JSONEncoder().encode(payload) else { return }
+      if data.count <= Self.byteBudget {
+        let key = Self.cloudKeyPrefix + deviceID
+        cloud.set(data, forKey: key)
+        // Over the shared quota the store refuses the value: not remembered, so the
+        // next change tries again.
+        lastPushed = cloud.data(forKey: key) == data ? payload : nil
+        return
+      }
+      limit /= 2
+    }
   }
 }

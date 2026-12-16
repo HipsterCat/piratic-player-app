@@ -413,7 +413,10 @@ private extension Key where Value == LampacServer {
 /// The viewer's own Lampac server (lampac-nextgen/lampac): its address and the key its
 /// `accsdb` knows them by (Sasha 2026-12-11: Rezka, Kodik, Collaps through his Lampac).
 /// Lampac does each site's work; the app asks it which sources carry a title and plays what
-/// they give (`LampacClient`). Kept on this device only, like the other sources.
+/// they give (`LampacClient`). Unlike the other sources it follows the viewer through iCloud
+/// Keychain: an address and a fixed key are not a session that rotates or counts devices,
+/// and a new Mac came up without it (2026-12-15). A copy kept on this device only by an
+/// older build moves to iCloud on its first read (`KeychainStorageImpl.object`).
 @Observable
 @MainActor
 final class LampacAccount {
@@ -444,8 +447,7 @@ final class LampacAccount {
   /// Whether the server in use is the built-in one.
   var usesBuiltIn: Bool { ownServer == nil && builtInServer != nil }
 
-  nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.lampac",
-                                                               syncsAcrossDevices: false)
+  nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.lampac")
   nonisolated static var storedServer: LampacServer? { storage.object(for: .lampacServer) ?? builtInIfOn }
   nonisolated private static let builtInOffKey = "lampacBuiltInOff"
   nonisolated private static var builtInIfOn: LampacServer? {
@@ -456,6 +458,9 @@ final class LampacAccount {
   /// offline and when the worker is slow. A build without the app key asks nothing; a 404
   /// (the key retired, the server gone) drops it.
   func refreshBuiltIn() async {
+    // The server may have changed on another device since this object read it (iCloud
+    // Keychain): settings show what playback will use.
+    reload()
     guard let key = (Bundle.main.object(forInfoDictionaryKey: "PiraticAppKey") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
           !key.isEmpty, !key.hasPrefix("$("),
@@ -479,6 +484,14 @@ final class LampacAccount {
     if usesBuiltIn { LampacPlaybackHistory.shared.clear() }
     Self.storage.setObject(server, for: .lampacBuiltInServer)
     builtInServer = Self.builtInIfOn
+  }
+
+  /// Re-reads the viewer's server: another device may have changed it through iCloud
+  /// Keychain since this object read it. At launch, when Settings shows it, and before a
+  /// disconnect, so the server removed is the one playback uses.
+  func reload() {
+    let stored = Self.storage.object(for: .lampacServer)
+    if stored != ownServer { ownServer = stored }
   }
 
   /// Turns the built-in server back on after a disconnect.
@@ -535,6 +548,7 @@ final class LampacAccount {
   /// else the built-in one, which stays off until `useBuiltIn`.
   func signOut() {
     LampacPlaybackHistory.shared.clear()
+    reload()
     if ownServer != nil {
       Self.storage.setObject(nil as LampacServer?, for: .lampacServer)
       ownServer = nil

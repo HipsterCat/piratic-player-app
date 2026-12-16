@@ -6,11 +6,15 @@
 //  (per episode for a series, per title for a film) and one payload snapshot per
 //  title, so a relaunch can still draw the card and resolve the series.
 //
-//  Where it lives: `Caches/`. tvOS gives an app 500 KB of `UserDefaults` and nothing
-//  else that survives — "all other data must be purgeable by the operating system"
-//  (App Programming Guide for tvOS) — and `Documents/`, where the old JSON file sat,
-//  is not writable on an Apple TV at all. Losing this store costs the local overlay
-//  until the next `marktime` round trip, never a user action.
+//  Where it lives: `Application Support/<bundle id>/PiraticLibrary/` on iPhone, iPad, Mac
+//  and Vision Pro — kept, backed up and carried to a new device. `Caches/` is not:
+//  Migration Assistant leaves it behind and the system empties it when the disk runs low,
+//  and a Lampac/soap4.me play has no `marktime` round trip to bring it back (Sasha's new
+//  Mac, 2026-12-15, came up with every local view gone). A store found in `Caches/` from
+//  an older build is moved over once.
+//  tvOS keeps `Caches/`: it gives an app 500 KB of `UserDefaults` and nothing else that
+//  survives — "all other data must be purgeable by the operating system" (App
+//  Programming Guide for tvOS). iCloud (`WatchProgressCloudSync`) refills it there.
 //
 //  CloudKit-ready on purpose: every attribute has a default and nothing is
 //  `@Attribute(.unique)` — both are CloudKit requirements for a SwiftData schema.
@@ -90,29 +94,85 @@ struct WatchRecordValue: Sendable, Equatable {
 enum WatchLibrary {
   static let schema = Schema([WatchRecord.self, TitleSnapshot.self])
 
-  /// On disk under `Caches/PiraticLibrary/`. Falls back to memory only if the store
-  /// cannot be opened at all (a corrupt file is removed and retried once first), so a
-  /// broken cache can never keep the app from launching.
+  /// On disk under `directory` (see the top of the file). Falls back to memory only if
+  /// the store cannot be opened at all (a corrupt file is removed and retried once
+  /// first), so a broken store can never keep the app from launching.
   static func makeContainer() -> ModelContainer {
-    let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-      ?? URL(fileURLWithPath: NSTemporaryDirectory())
-    let directory = caches.appendingPathComponent("PiraticLibrary", isDirectory: true)
+    let directory = storeDirectory()
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let url = directory.appendingPathComponent("watch.store")
+    let url = directory.appendingPathComponent(storeName)
     let configuration = ModelConfiguration("Watch", schema: schema, url: url, cloudKitDatabase: .none)
 
     if let container = try? ModelContainer(for: schema, configurations: configuration) {
       return container
     }
     Logger.app.error("WatchLibrary: store at \(url.path) failed to open, recreating it")
-    for suffix in ["", "-shm", "-wal"] {
-      try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + suffix))
+    for name in storeFiles {
+      try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
     }
     if let container = try? ModelContainer(for: schema, configurations: configuration) {
       return container
     }
     Logger.app.error("WatchLibrary: falling back to an in-memory store")
     return makeInMemoryContainer()
+  }
+
+  static let storeName = "watch.store"
+  private static let folderName = "PiraticLibrary"
+
+  /// The SQLite file and its two companions.
+  static let storeFiles = ["", "-shm", "-wal"].map { storeName + $0 }
+
+  private static var cachesFolder: URL {
+    let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+      ?? URL(fileURLWithPath: NSTemporaryDirectory())
+    return caches.appendingPathComponent(folderName, isDirectory: true)
+  }
+
+  static func storeDirectory(fileManager: FileManager = .default) -> URL {
+    #if os(tvOS)
+    return cachesFolder
+    #else
+    guard let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+      return cachesFolder
+    }
+    // The bundle id keeps an unsandboxed Mac build (Debug) out of other apps' folders.
+    let directory = support
+      .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.soda.kinopub", isDirectory: true)
+      .appendingPathComponent(folderName, isDirectory: true)
+    // A move that failed keeps the old store in use; the next launch tries again.
+    return moveStore(from: cachesFolder, to: directory, fileManager: fileManager) ? directory : cachesFolder
+    #endif
+  }
+
+  /// Moves an older build's store out of `Caches/` once. All its files are copied into a
+  /// staging folder that then becomes the new one in a single rename, so an interrupted
+  /// move never leaves half a store at the new place. A store already there wins; the old
+  /// copy is then left for the system to purge. Returns whether the new place is the one
+  /// to open.
+  @discardableResult
+  static func moveStore(from old: URL, to new: URL, fileManager: FileManager = .default) -> Bool {
+    if fileManager.fileExists(atPath: new.appendingPathComponent(storeName).path) { return true }
+    let present = storeFiles.filter { fileManager.fileExists(atPath: old.appendingPathComponent($0).path) }
+    guard present.contains(storeName) else { return true }
+    let staging = new.deletingLastPathComponent()
+      .appendingPathComponent(".\(folderName)-\(UUID().uuidString)", isDirectory: true)
+    do {
+      try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
+      for name in present {
+        try fileManager.copyItem(at: old.appendingPathComponent(name), to: staging.appendingPathComponent(name))
+      }
+      // An empty folder (no store in it) left by an earlier launch.
+      if fileManager.fileExists(atPath: new.path) { try fileManager.removeItem(at: new) }
+      try fileManager.moveItem(at: staging, to: new)
+      for name in present { try? fileManager.removeItem(at: old.appendingPathComponent(name)) }
+      Logger.app.info("WatchLibrary: moved the store from Caches to \(new.path, privacy: .public)")
+      return true
+    } catch {
+      try? fileManager.removeItem(at: staging)
+      Logger.app.error("WatchLibrary: moving the store out of Caches failed: \(error.localizedDescription)")
+      return false
+    }
   }
 
   /// Gone when the app quits: the fallback above, and the store of a fixture run, whose
@@ -161,6 +221,14 @@ actor WatchLibraryWriter {
       existing.updatedAt = Date()
     } else {
       modelContext.insert(TitleSnapshot(itemID: itemID, payload: payload, updatedAt: Date()))
+    }
+    save()
+  }
+
+  /// Some of a title's resume points; its payload stays for the ones left.
+  func delete(keys: [String]) {
+    for key in keys {
+      try? modelContext.delete(model: WatchRecord.self, where: #Predicate { $0.key == key })
     }
     save()
   }
