@@ -22,10 +22,14 @@ public struct LandscapeTimeBadge: View {
   public let kind: Kind
   /// What VoiceOver reads: always the long, spelled-out time.
   private let spoken: String?
+  /// False on a card whose press does not play (an episode not out yet, or not on
+  /// kino.pub): the chip is the bare duration, no ▶ promising playback (Sasha, 2026-12-16).
+  private let playable: Bool
 
-  public init(kind: Kind) {
+  public init(kind: Kind, playable: Bool = true) {
     self.kind = kind
     self.spoken = nil
+    self.playable = playable
   }
 
   /// Builds a badge from a card that already classified through `WatchProgress`.
@@ -37,7 +41,8 @@ public struct LandscapeTimeBadge: View {
   /// - Parameter includeDuration: on macOS pointer platforms the duration text is
   ///   hover/focus-only; watched still shows the checkmark at rest.
   public init?(durationSeconds: Int?, progress: Double?, isWatched: Bool,
-               includeDuration: Bool = true) {
+               includeDuration: Bool = true, playable: Bool = true) {
+    self.playable = playable
     guard let durationSeconds, durationSeconds >= 60 else { return nil }
     let runtime = RuntimeText(seconds: durationSeconds)
     guard let total = runtime.text(for: .timeBadge) else { return nil }
@@ -62,7 +67,10 @@ public struct LandscapeTimeBadge: View {
     HStack(spacing: 2) {
       if let iconName {
         Image(systemName: iconName)
-              .font(.system(.caption2, weight: .bold))
+          .font(.system(.caption2, weight: .bold))
+          // The ▶ a touch smaller than the digits beside it: the symbol's own scale,
+          // not a smaller font or frame (Sasha, 2026-12-16).
+          .imageScale(isWatchedStyle ? .medium : .small)
       }
       if !label.isEmpty {
         Text(label)
@@ -96,7 +104,7 @@ public struct LandscapeTimeBadge: View {
 #if os(tvOS) || os(macOS)
       return nil
 #else
-      return "play.fill"
+      return playable ? "play.fill" : nil
 #endif
     }
   }
