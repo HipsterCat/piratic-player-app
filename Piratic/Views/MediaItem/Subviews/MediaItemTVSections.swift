@@ -1002,16 +1002,24 @@ enum MediaItemTVSections {
         if preview.rows.isEmpty {
           rows.append(.init(id: "skip.none", text: "MediaItem_SkipSegmentsNone".localized, style: .value))
         } else {
-          rows += preview.rows.map { row -> TVPageInfoCard.Spec.Row in
-            TVPageInfoCard.Spec.Row(id: "skip.\(row.kind.rawValue)", text: SkipSegmentsPreview.title(for: row.kind),
-                  secondary: row.length, style: .value)
+          for row in preview.rows {
+            rows.append(.init(id: "skip.\(row.kind.rawValue)", text: SkipSegmentsPreview.title(for: row.kind),
+                              secondary: row.length, style: .value))
+            // The popup says who marked each part (Sasha, 2026-12-16).
+            if input.showsEveryLanguage, let source = row.source {
+              rows.append(.init(id: "skip.\(row.kind.rawValue).source",
+                                text: String(format: "MediaItem_DescriptionSource".localized, source),
+                                style: .detail))
+            }
           }
         }
       } else {
         rows.append(.init(id: "skip.loading", text: "Loading…".localized, style: .value))
       }
+      // A focus stop like Audio: the card is the last one focus reaches in its column, and
+      // Select tells who marked each part (Sasha, 2026-12-16).
       specs.append(TVPageInfoCard.Spec(id: "skip", title: "MediaItem_SkipSegments".localized, showsHeader: false,
-                                       rows: rows))
+                                       opensInPopup: preview?.rows.isEmpty == false, rows: rows))
     }
     return specs
   }
@@ -1076,6 +1084,20 @@ enum MediaItemTVSections {
     // Wikidata filling the gaps (`resolvedBoxOffice`). The pointer platforms draw them as the
     // «Кассовые сборы» card; here they stay spec cards.
     if let money = input.metadata.resolvedBoxOffice {
+      // Focus stops on the money, and Select says where the figures came from (Sasha,
+      // 2026-12-16): the sources are the whole table's, the worker does not split them by figure.
+      let names = money.sources.map(MediaItemBoxOffice.sourceName)
+      let sourceLine = names.isEmpty ? nil : String(
+        format: (names.count == 1 ? "MediaItem_DescriptionSource" : "MediaItem_BoxOfficeSources").localized,
+        names.joined(separator: " · "))
+      func card(_ id: String, _ caption: String, _ value: String) {
+        var rows = pair(id, caption, value)
+        if input.showsEveryLanguage, let sourceLine {
+          rows.append(.init(id: "\(id).source", text: sourceLine, style: .detail))
+        }
+        specs.append(TVPageInfoCard.Spec(id: id, title: caption, showsHeader: false,
+                                         opensInPopup: sourceLine != nil, rows: rows))
+      }
       if let worldwide = money.worldwide {
         card("box-office-world", "MediaItem_BoxOfficeWorldwide".localized, MediaItemBoxOffice.text(worldwide))
       }
