@@ -22,6 +22,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
   func didReceive(_ notification: UNNotification) {
     guard let card = NewEpisodeCard(userInfo: notification.request.content.userInfo) else { return }
+    // The app's language for PiraticUI's formatters (`MediaLanguage.current` reads
+    // `StoredLanguageCode.key` from standard defaults — the extension's own): «34 мин»,
+    // not «34m» (2026-12-16).
+    if let language = card.language {
+      UserDefaults.standard.set(language, forKey: "selectedLanguage")
+    }
     let view = NewEpisodeCardView(card: card) { [weak self] episode in
       self?.play(episode)
     }

@@ -225,7 +225,8 @@ final class NewEpisodesNotifier {
       more: hidden > 0 ? String(format: "NewEpisodes_More".localized, hidden) : nil,
       today: HistoryDayText(now).formatted(language: language),
       yesterday: HistoryDayText(now.addingTimeInterval(-86_400)).formatted(language: language),
-      play: "NewEpisodes_Watch".localized)
+      play: "NewEpisodes_Watch".localized,
+      language: language.rawValue)
     info[NewEpisodeCard.userInfoKey] = card.data
     content.userInfo = info
     // The series' poster, as Podcasts shows a show's artwork: the thumbnail on the right

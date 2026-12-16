@@ -41,6 +41,9 @@ struct NewEpisodeCard: Codable, Hashable, Sendable {
   var today: String
   var yesterday: String
   var play: String
+  /// The app's language («ru» / «en»), which may not be the system's: the extension's
+  /// own formatters (the still's time chip) speak it too. Nil from an older app.
+  var language: String?
 
   static let userInfoKey = "card"
   /// The most episodes the list shows; the rest are counted in `more`.
@@ -49,7 +52,7 @@ struct NewEpisodeCard: Codable, Hashable, Sendable {
   var data: Data? { try? JSONEncoder().encode(self) }
 
   init(mediaId: Int, header: String, series: String, poster: URL?, episodes: [Episode],
-       more: String?, today: String, yesterday: String, play: String) {
+       more: String?, today: String, yesterday: String, play: String, language: String?) {
     self.mediaId = mediaId
     self.header = header
     self.series = series
@@ -59,6 +62,7 @@ struct NewEpisodeCard: Codable, Hashable, Sendable {
     self.today = today
     self.yesterday = yesterday
     self.play = play
+    self.language = language
   }
 
   init?(userInfo: [AnyHashable: Any]) {
