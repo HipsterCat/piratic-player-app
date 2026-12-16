@@ -2914,7 +2914,9 @@ struct MediaItemHeroView: View {
     HeroCaptionInk(onLightArt: captionOnLightArt,
                    lightInk: heroMetaForeground,
                    shadowOpacity: titleShadowOpacity,
-                   vibrant: centersColumn && isChromeOverArt) { place in
+                   // The iPhone's vibrant ink wherever the hero takes its text styles
+                   // (`usesPhoneText`): a phone on its side, the iPad on trial.
+                   vibrant: (centersColumn || usesPhoneText) && isChromeOverArt) { place in
       captionPlace = place
       measureCaptionArt()
     }
@@ -3649,7 +3651,7 @@ struct MediaItemHeroView: View {
           .lineSpacing(Self.creditLeading)
           .fixedSize(horizontal: false, vertical: true)
       }
-      stackedScores(seriesScores.keeping(scoresPreference.isShown), views: mediaItem.views)
+      stackedScores(seriesScores.keeping(scoresPreference.isShown).keepingNumbered(), views: mediaItem.views)
         .padding(.top, Self.contentSpacing / 2)
     }
     .font(heroMetadataFont)
