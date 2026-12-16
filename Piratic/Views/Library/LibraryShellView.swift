@@ -646,7 +646,7 @@ private final class LibrarySidebarController: UITableViewController {
     // The 25% cap limits the title. The count is a column after it, so a number never
     // steals letters from a title that already fit — «All Bookmarks» stays whole, and
     // a long folder name still marquees inside the cap.
-    let countColumn = rows.map { Self.countColumnWidth(for: $0, font: font) }.max() ?? 0
+    let countColumn = rows.map { Self.countColumnWidth(for: $0, font: font, in: sizing) }.max() ?? 0
     let screen = view.window?.screen.bounds.width ?? 1920
     let capped = min(max(ceil(leading + widest + room), Self.minWidth), (screen * Self.maxScreenShare).rounded())
     onLayoutChange(LibrarySidebarLayout(width: capped + countColumn, focusRoom: room))
@@ -669,9 +669,23 @@ private final class LibrarySidebarController: UITableViewController {
 
   /// Width the trailing number takes, including the gap before it. Zero when the row
   /// has no count.
-  private static func countColumnWidth(for row: LibrarySidebarRow, font: UIFont) -> CGFloat {
-    guard let count = row.count, !count.isEmpty else { return 0 }
-    return ceil((count as NSString).size(withAttributes: [.font: font]).width) + 12
+  ///
+  /// Measured as the cell lays its accessory out — the label, the system's gap before it
+  /// and the cell's trailing margin — so a short title beside a number («Закладки 2» on
+  /// the TV without Кинопаб) is not cut to «Заклад…» by a guessed gap.
+  private static func countColumnWidth(for row: LibrarySidebarRow, font: UIFont,
+                                       in sizing: LibrarySidebarCell) -> CGFloat {
+    guard let label = countAccessory(for: row, font: font) else { return 0 }
+    let text = ceil(label.bounds.width) + 12
+    let probeWidth: CGFloat = 1000
+    sizing.accessoryView = label
+    sizing.frame = CGRect(x: 0, y: 0, width: probeWidth, height: 100)
+    sizing.setNeedsLayout()
+    sizing.layoutIfNeeded()
+    let laidOut = probeWidth - sizing.contentView.frame.width
+    sizing.accessoryView = nil
+    // A cell that never laid the accessory out reports nothing taken: keep the old sum.
+    return laidOut > text && laidOut < probeWidth / 2 ? ceil(laidOut) : text
   }
 
   private static func content(for row: LibrarySidebarRow, in cell: UITableViewCell) -> UIListContentConfiguration {
