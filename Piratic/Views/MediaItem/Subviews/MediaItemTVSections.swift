@@ -175,7 +175,9 @@ enum MediaItemTVSections {
         title: "KinoPub".localized,
         subtitle: "WatchOffer_InApp".localized + " · " + line.lowercased(with: .current),
         artwork: nil,
-        artworkInitial: "K"))))
+        artworkInitial: "K",
+        artworkMark: "kinopub_big_white",
+        artworkMarkOnBlack: true))))
     }
     items += offers.map { offer in
       let lines = [WatchOfferText.line(offer, country: input.watchCountry)]
