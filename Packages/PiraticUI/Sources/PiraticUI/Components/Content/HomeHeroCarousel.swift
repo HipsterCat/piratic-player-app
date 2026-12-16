@@ -810,7 +810,9 @@ public struct HomeHeroCarousel: View {
   /// app's phone and Mac heroes, a click on the picture opens the title and the edge
   /// arrows (or a swipe) turn the page (Sasha, 2026-10-31).
   private func buttons(_ feature: HomeHeroFeature) -> some View {
-    MediaActionRow(alignment: isCompact ? .center : .leading) {
+    // The phone's gap is half the row's, as on the title hero (Sasha, 2026-12-16).
+    MediaActionRow(alignment: isCompact ? .center : .leading,
+                   spacing: isCompact ? MediaActionMetrics.rowSpacing / 2 : MediaActionMetrics.rowSpacing) {
       playButton(feature)
       if let connect {
         connectButton(connect)
