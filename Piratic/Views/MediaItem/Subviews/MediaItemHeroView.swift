@@ -1241,6 +1241,9 @@ struct MediaItemHeroView: View {
       // page colour; only the overlay chrome is forced dark.
       let slop = Self.onScreenSlop
       let topChromeInset = phase.topChromeInset
+#if os(iOS)
+      let bottomChromeEdge = phase.bottomChromeEdge
+#endif
       heroCanvas
 #if os(iOS)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -1267,6 +1270,14 @@ struct MediaItemHeroView: View {
         } action: { past in
           if phase.isHeroPastToolbar != past { phase.isHeroPastToolbar = past }
         }
+#if os(iOS)
+        .onGeometryChange(for: Bool.self) { proxy in
+          Self.reachesUnderTabBar(heroFrame: proxy.frame(in: .global),
+                                  bottomChromeEdge: bottomChromeEdge)
+        } action: { under in
+          if phase.isHeroUnderTabBar != under { phase.isHeroUnderTabBar = under }
+        }
+#endif
 #endif
     }
   }
@@ -1892,6 +1903,17 @@ struct MediaItemHeroView: View {
   ) -> Bool {
     frame.maxY <= topChromeInset
   }
+
+#if os(iOS)
+  /// The hero's picture is under the floating tab bar: more of it than the bar's own
+  /// rounding runs on past the page's bottom safe edge.
+  nonisolated private static func reachesUnderTabBar(
+    heroFrame frame: CGRect,
+    bottomChromeEdge: CGFloat
+  ) -> Bool {
+    frame.maxY > bottomChromeEdge + 8
+  }
+#endif
 
 #endif
 
