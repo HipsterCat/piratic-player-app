@@ -8141,13 +8141,11 @@ struct WhereToWatchPopup: ViewModifier {
     content
       // Asked once a run as the page opens, so a press rarely waits.
       .task { ipStore.ensure() }
-      .onChange(of: request) { _, wants in
-        if wants {
-          ipStore.ensure()
-          presentIfReady()
-        }
-      }
-      .onChange(of: ipStore.isResolved) { _, _ in presentIfReady() }
+      .onChange(of: request) { _, wants in if wants { ipStore.ensure() } }
+      // A task, not onChange: `willOpen` sets the page's country on the model, and an
+      // onChange action still runs inside SwiftUI's update («Publishing changes from within
+      // view updates», Xcode, 2026-12-16).
+      .task(id: PresentTrigger(request: request, ipResolved: ipStore.isResolved)) { presentIfReady() }
       .onChange(of: isPresented) { _, shown in if !shown { request = false } }
       .infoPopup(Text("MediaItem_WhereToWatch"),
                  subtitle: Text(verbatim: title),
@@ -8187,6 +8185,11 @@ struct WhereToWatchPopup: ViewModifier {
     return .handled
   }
 
+  private struct PresentTrigger: Equatable {
+    let request: Bool
+    let ipResolved: Bool
+  }
+
   private func presentIfReady() {
     guard request, ipStore.isResolved, !isPresented else { return }
     willOpen(ipStore.lookup.country)
@@ -8217,6 +8220,8 @@ private struct WhereToWatchHeader: View {
   let countryChanged: () -> Void
 
   @AppStorage(WhereToWatchPreferences.countryKey) private var stored = WhereToWatchPreferences.defaultCountry
+  /// `stored` as last seen, so the header tells the model only of a change.
+  @State private var seenStored: String?
   /// The IP address's country, asked as the menu opens (Sasha, 2026-11-29: «при открытии как
   /// загрузка … сразу определяй»), once an app run; the last answer kept between runs.
   @State private var ipStore = IPCountryStore.shared
@@ -8263,7 +8268,14 @@ private struct WhereToWatchHeader: View {
     .padding(.leading, pageMargins?.leading ?? MediaItemLayout.horizontalInset)
     .padding(.trailing, pageMargins?.trailing ?? MediaItemLayout.horizontalInset)
     .accessibilityLabel(Text(verbatim: WhereToWatchPreferences.headerTitle(country)))
-    .onChange(of: stored) { _, _ in countryChanged() }
+    // A task, not onChange: the model publishes the new country, which an onChange action
+    // would do inside SwiftUI's update («Publishing changes from within view updates»).
+    // The first run only notes the country the page opened with.
+    .task(id: stored) {
+      defer { seenStored = stored }
+      guard let seenStored, seenStored != stored else { return }
+      countryChanged()
+    }
     // Not from inside the menu: a state change there held the Mac's menu shut until the
     // lookup came back (Sasha, 2026-11-29). The pointer on the header (Mac) or the header on
     // screen (iOS) starts it instead, once an app run, so the country is there when it opens.
