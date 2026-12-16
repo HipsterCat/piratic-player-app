@@ -122,14 +122,11 @@ public struct MediaScoreLogo: View {
     fileprivate var colorAssetName: String {
       if let extraAssetName { return extraAssetName }
       switch self {
-      // Sasha's vector marks in `providers`, one drawing per source for every style but the
-      // template, so a source looks the same on the hero, the card and the ratings page
-      // (Sasha, 2026-12-15: the old PNG/SVG duplicates are gone).
-      case .imdb: return "imdb_small"
-      case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: return "kinopoisk_small"
-      // The compact «TM DB» mark, a size with IMDb's pill and Kinopoisk's mark under a
+      case .imdb: return "imdb_big_color"
+      case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: return "kinopoisk_big_colorful"
+      // The compact «TM DB» mark, a size with IMDb's pill and Kinopoisk's circle under a
       // poster; the stacked «THE MOVIE DB» read as a block twice their size (Sasha, 2026-11-30).
-      case .tmdb: return "tmdb_small"
+      case .tmdb: return "tmdb_line"
       default: return "kinopub_big_color"
       }
     }
@@ -139,6 +136,9 @@ public struct MediaScoreLogo: View {
     /// is the whole reason `.compact` refuses to clamp width.
     fileprivate var compactAssetName: String {
       switch self {
+      case .imdb: return "imdb_line"
+      case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: return "kp_small_colorful"
+      case .tmdb: return "tmdb_line"
       case .kinopub: return "kinopub_small"
       default: return colorAssetName
       }
@@ -151,6 +151,9 @@ public struct MediaScoreLogo: View {
     /// 2026-11-09). The states stay on the big cards.
     fileprivate var lineAssetName: String {
       switch self {
+      case .imdb: return "imdb_line"
+      case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: return "kp_small_colorful"
+      case .tmdb: return "tmdb_line"
       case .kinopub: return "kinopub_small"
       case .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten:
         return "rotten_tomatoes_critics_big_color"
@@ -164,6 +167,9 @@ public struct MediaScoreLogo: View {
     /// 2026-10-11) — vector, so they take the card's mark height.
     fileprivate var cardAssetName: String {
       switch self {
+      case .imdb: return "imdb_big_color"
+      case .kinopoisk: return "kinopoisk_big_colorful"
+      case .tmdb: return "tmdb_big_color"
       case .kinopub: return "kinopub_big_color"
       default: return colorAssetName
       }
@@ -179,8 +185,9 @@ public struct MediaScoreLogo: View {
     case compact
     /// The large full-colour mark of a score card.
     case card
-    /// The line under the synopsis, and the score card's rows: `providers`' vector marks
-    /// (`imdb_small`, `kinopoisk_small`, `tmdb_small`, `kinopub_small`).
+    /// The line under the synopsis and the score card's rows. Colour PNGs exported at 32 pt
+    /// (`imdb_line`, `kp_small_colorful`, `tmdb_line`): Sasha's round Kinopoisk and flat
+    /// IMDb, not `providers`' PDFs (orange «K», gradient IMDb; back by Sasha, 2026-12-16).
     case line
   }
 
@@ -205,16 +212,27 @@ public struct MediaScoreLogo: View {
   public var body: some View {
     let image = Image(assetName, bundle: .module)
       .renderingMode(drawsAsTemplate ? .template : .original)
-    if style == .line {
-      // Every line mark is vector now (`providers`' PDFs, the relayed sources' SVGs): on
-      // tvOS at the line's height, on iOS / macOS sized by the row (`MediaScoresView` lays
-      // it at its score's line height, `MarkFillsLineHeight`).
+    if style == .line, source.extraAssetName != nil {
+      // The relayed sources have no 32 pt line PNGs: their vector card marks, at the
+      // line's height (on iOS / macOS the row sizes them to the score's line height).
 #if os(tvOS)
       image
         .resizable()
         .aspectRatio(contentMode: .fit)
         .frame(height: Self.lineMarkHeight)
 #else
+      image
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+#endif
+    } else if style == .line {
+#if os(tvOS)
+      // Already 32 pt tall. `fixedSize` keeps each file's width; the row must not
+      // stretch them into one box.
+      image.fixedSize()
+#else
+      // Sized by the row: `MediaScoresView` lays it at its score's line height
+      // (`MarkFillsLineHeight`). The 32 pt files were drawn for the TV's type.
       image
         .resizable()
         .aspectRatio(contentMode: .fit)
@@ -228,8 +246,8 @@ public struct MediaScoreLogo: View {
     }
   }
 
-  /// A line mark on tvOS: a bare vector mark at the old 32 pt PNGs' height looked a size
-  /// larger, those carried air around the drawing.
+  /// The 32 pt line PNGs carry some air around the drawing; a bare vector mark at that
+  /// height looks a size larger.
   nonisolated private static let lineMarkHeight: CGFloat = 26
 
   /// TMDB's colour / template SVGs fill their canvas; IMDb and Kinopoisk sit in padded
