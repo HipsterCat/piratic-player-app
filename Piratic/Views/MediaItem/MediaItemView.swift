@@ -170,6 +170,15 @@ final class MediaItemHeroPhase {
   /// How far the window's bars (toolbar, status bar) reach down over the hero. The page
   /// ignores the top safe area so the picture runs under them; the hero's title must not.
   var topChromeInset: CGFloat = 0
+  /// iOS: where the page's safe area ends at the bottom, in the window — the
+  /// top of the floating tab bar. The hero compares its own bottom edge with it.
+  var bottomChromeEdge: CGFloat = .infinity
+  /// iOS: the hero's picture runs on under the floating tab bar (a phone on its
+  /// side, before the page has scrolled). The tab bar goes dark over it, so its selected
+  /// tab is white rather than the monochrome tint's black (Sasha, 2026-12-17,
+  /// `TabBarTintOverPicture`). Written by
+  /// the hero once per crossing.
+  var isHeroUnderTabBar = false
   /// The hero has a picture behind its chrome (it loaded), so the toolbar over it goes
   /// dark. Written by the hero once per change.
   var showsPicture = false
@@ -476,6 +485,12 @@ struct MediaItemView: View {
       // Written into `heroPhase`, so only the hero re-reads it.
       .onGeometryChange(for: CGFloat.self, of: { $0.safeAreaInsets.top }) { inset in
         itemModel.heroPhase.topChromeInset = inset
+      }
+#endif
+#if os(iOS)
+      // The bottom safe area is not ignored, so this frame ends where the tab bar begins.
+      .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).maxY }) { edge in
+        itemModel.heroPhase.bottomChromeEdge = edge
       }
 #endif
       // Tabs stay visible over the detail page for now (2026-08-09): the hide-on-enter
@@ -3261,10 +3276,22 @@ private struct PhoneTitlePageBar: ViewModifier {
   /// The page is dark over its blurred picture (`TitlePageBackdropPreference`): so is the bar.
   var forcesDark = false
   @Environment(\.colorScheme) private var colorScheme
+  /// On screen, not under a pushed page or in a tab not chosen: only then does it speak
+  /// for the tab bar.
+  @State private var isShown = false
 
   func body(content: Content) -> some View {
     let past = phase.isHeroPastToolbar
+    let underTabBar = phase.isHeroUnderTabBar && phase.showsPicture
     content
+#if os(iOS)
+      // The bar's tint goes white over the picture, and over the page's own blurred one
+      // (the bar is dark there too); this page keeps the monochrome one.
+      .keepsMonochromeTint()
+      .preference(key: TabBarOverPictureKey.self, value: isShown && (underTabBar || forcesDark))
+      .onAppear { isShown = true }
+      .onDisappear { isShown = false }
+#endif
       // The page's name is always the title, so the Back button's long-press history lists
       // it (Sasha, 2026-11-30: empty rows there); the bar draws it only once the hero is
       // under it, as the principal item, which stands in for the title in the bar alone.
@@ -3286,7 +3313,9 @@ private struct PhoneTitlePageBar: ViewModifier {
       .toolbarColorScheme(forcesDark || (!past && phase.showsPicture) ? .dark : colorScheme, for: .navigationBar)
       // The tab bar too: light glass with dark labels under a dark page read as a hole
       // in it. Only while the page asks for it; otherwise the bar is left alone.
-      .toolbarColorScheme(forcesDark ? .dark : nil, for: .tabBar)
+      // Dark too while the hero's picture is under it, with the white selected tab
+      // (`TabBarTintOverPicture`).
+      .toolbarColorScheme(forcesDark || underTabBar ? .dark : nil, for: .tabBar)
       // Soft, said outright: left to `.automatic` the page got the hard edge, an opaque
       // band with a hairline under the bar (2026-12-01, iOS 27.3 simulator).
 #if !os(visionOS)
