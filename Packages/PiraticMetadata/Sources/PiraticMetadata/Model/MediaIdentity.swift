@@ -68,6 +68,24 @@ public struct MediaIdentity: Hashable, Sendable {
     )
   }
 
+  /// The same title with names and year a later answer supplied (a page opened by its id
+  /// alone knew none); what was already known stands.
+  public func withNames(title: String, originalTitle: String, year: Int) -> MediaIdentity {
+    MediaIdentity(
+      kinopubId: kinopubId,
+      imdb: imdb,
+      kinopoisk: kinopoisk,
+      title: self.title.isEmpty ? title : self.title,
+      originalTitle: self.originalTitle.isEmpty ? originalTitle : self.originalTitle,
+      year: self.year > 0 ? self.year : year,
+      isSeries: isSeries,
+      runtimeMinutes: runtimeMinutes,
+      linkedTMDB: linkedTMDB,
+      mal: mal,
+      isAnime: isAnime
+    )
+  }
+
   /// The same title with a Kinopoisk id the title card supplied.
   public func withKinopoisk(_ id: Int) -> MediaIdentity {
     MediaIdentity(
