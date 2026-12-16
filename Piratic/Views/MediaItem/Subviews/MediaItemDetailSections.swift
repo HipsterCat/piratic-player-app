@@ -7761,7 +7761,10 @@ struct MediaItemWhereToWatchSection: View {
             .foregroundStyle(.secondary)
             .padding(.leading, MediaItemLayout.horizontalInset)
         } else {
-          BlockRail(height: WatchOfferCard.height, inset: MediaItemLayout.horizontalInset) {
+          // A light magnet: a flick runs past several cards, the landing aligns (Sasha
+          // 2026-12-16: one card a swipe felt heavy).
+          BlockRail(height: WatchOfferCard.height, inset: MediaItemLayout.horizontalInset,
+                    snapLimit: .never) {
             if let kinoPub {
               KinoPubWatchCard(entry: kinoPub)
             } else if let kinoPubCatalogID {
@@ -8311,12 +8314,18 @@ private struct WhereToWatchHeader: View {
   }
 }
 
+/// A «Где смотреть» card's face, as wide as its words (Sasha 2026-12-16: the fixed 280 pt
+/// cards were mostly empty and heavy to scroll), up to `WatchOfferCard.maxWidth`, where a
+/// long line truncates.
 private struct WatchOfferLabel<Logo: View>: View {
   let title: Text
   let caption: Text
   @ViewBuilder var logo: (CGFloat) -> Logo
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .body) private var iconSize = WatchOfferCard.logoSize
+  /// Room after the name for the corner glyph, so it never sits on the words of a card
+  /// that ends where they end.
+  @ScaledMetric(relativeTo: .body) private var markRoom: CGFloat = 18
 
   var body: some View {
     let layout = typeSize.isAccessibilitySize
@@ -8327,13 +8336,14 @@ private struct WatchOfferLabel<Logo: View>: View {
       VStack(alignment: .leading, spacing: 2) {
         title.font(TypeScale.detailBody.weight(.semibold))
           .foregroundStyle(Color.Piratic.text)
+          .padding(.trailing, markRoom)
         caption.font(TypeScale.cardMeta)
           .foregroundStyle(.secondary)
       }
       .lineLimit(typeSize > .large ? nil : 1)
-      Spacer(minLength: 0)
     }
-    .frame(maxHeight: .infinity)
+    .frame(maxWidth: typeSize > .large ? nil : WatchOfferCard.maxWidth,
+           maxHeight: .infinity, alignment: .leading)
   }
 }
 
@@ -8344,6 +8354,7 @@ private struct WatchOfferCard: View {
   /// integration. Awaited: the card spins in its corner meanwhile, as kino.pub's does.
   var play: (() async -> Void)? = nil
   @Environment(\.openURL) private var openURL
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var isHovered = false
   @State private var loading = false
 #if os(macOS)
@@ -8352,7 +8363,16 @@ private struct WatchOfferCard: View {
   @State private var showsIntegration = false
 #endif
 
-  static let width: CGFloat = 280
+  /// The widest a card's words grow (the old fixed 280 pt card less its padding); shorter
+  /// ones hug theirs.
+  static let maxWidth: CGFloat = 280 - BlockMetrics.padding * 2
+
+  /// Nil (hug the words) at the usual type sizes. Past Large the words wrap, and a card that
+  /// hugs one long line and then wraps measures the wrong height (they grew threefold and
+  /// ran under the next header, 2026-12-16): there the card keeps its fixed width.
+  static func width(_ typeSize: DynamicTypeSize) -> CGFloat? {
+    typeSize > .large ? 280 : nil
+  }
   static let logoSize: CGFloat = 48
 
   /// The logo, or the name and the line under it, whichever is taller.
@@ -8393,7 +8413,7 @@ private struct WatchOfferCard: View {
   }
 
   var body: some View {
-    BlockCard(kind, width: Self.width, fillsHeight: true) {
+    BlockCard(kind, width: Self.width(typeSize), fillsHeight: true) {
       WatchOfferLabel(title: Text(verbatim: offer.provider.name),
                       caption: WatchOfferText.caption(offer, country: country, inApp: inApp)) { size in
         WatchProviderLogo(provider: offer.provider, size: size)
@@ -8513,9 +8533,10 @@ private struct KinoPubWatchLabel: View {
   let isHovered: Bool
   /// The stream behind a press is loading (`PlayerLink` → `PlaybackLauncher`).
   @Environment(\.playLaunching) private var launching
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    BlockCard(.flat, width: WatchOfferCard.width, fillsHeight: true) {
+    BlockCard(.flat, width: WatchOfferCard.width(typeSize), fillsHeight: true) {
       WatchOfferLabel(title: Text("KinoPub"),
                       caption: Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")) { size in
         KinoPubAppIcon(size: size)

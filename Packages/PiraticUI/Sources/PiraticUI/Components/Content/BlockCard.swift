@@ -265,18 +265,24 @@ public struct BlockRail<Content: View>: View {
   private let height: CGFloat?
   private let inset: CGFloat
   private let spacing: CGFloat
+  private let snapLimit: ViewAlignedScrollTargetBehavior.LimitBehavior
   private let content: Content
   @Environment(\.dynamicTypeSize) private var typeSize
 
+  /// `snapLimit`: `.automatic` holds a swipe on iPhone to one card (the system's limit in a
+  /// compact width); `.never` is the light magnet a rail of narrow cards wants — a flick runs
+  /// past several and only the landing aligns (the episode rail's, Sasha 2026-12-16).
   public init(
     height: CGFloat? = nil,
     inset: CGFloat,
     spacing: CGFloat = BlockMetrics.spacing,
+    snapLimit: ViewAlignedScrollTargetBehavior.LimitBehavior = .automatic,
     @ViewBuilder content: () -> Content
   ) {
     self.height = height
     self.inset = inset
     self.spacing = spacing
+    self.snapLimit = snapLimit
     self.content = content()
   }
 
@@ -302,9 +308,9 @@ public struct BlockRail<Content: View>: View {
     }
     .horizontalPagingArrows()
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-    // Cards are all one width, so aligning to them lands a card edge at the inset
-    // instead of stopping mid-card. The system owns the deceleration.
-    .scrollTargetBehavior(.viewAligned)
+    // Aligning to the cards lands a card edge at the inset instead of stopping mid-card.
+    // The system owns the deceleration.
+    .scrollTargetBehavior(.viewAligned(limitBehavior: snapLimit))
     // Left / Right card by card when a card in it holds the keyboard (Mac).
     .keyboardFocusRail()
     // A long-pressed card (a collection's peek) grows past the rail's top edge.
