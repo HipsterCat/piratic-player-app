@@ -141,11 +141,17 @@ public struct SectionHeader: View {
 
 /// A section's count in a capsule after its title («1 сезон 8», «Трейлеры и видео 4»).
 /// Over the title page's blurred picture the number takes the page's secondary labels'
-/// light ink (`secondaryLabelStyle`) on the lighter tertiary fill: the plain secondary
-/// grey on the secondary fill read as a dull grey pill there (Sasha, 2026-12-16).
+/// light ink (`secondaryLabelStyle`), and the capsule is the picture itself, lit: a
+/// white overlay blend scales the colour under it, so it stays brown over brown and
+/// teal over teal. Any neutral fill (`.fill.secondary`, then `.fill.tertiary`) mixed
+/// the picture towards grey and still read as a grey pill (Sasha, 2026-12-16, twice;
+/// measured on his shot: backdrop rgb 93·108·105, tertiary pill 98·108·107). Plus-lighter
+/// adds the same amount to every channel and greys it too. Increase Contrast keeps the
+/// plain system fill.
 public struct SectionCountCapsule: View {
   private let count: String
   @Environment(\.secondaryLabelsOverArt) private var overArt
+  @Environment(\.colorSchemeContrast) private var contrast
 
   public init(_ count: String) {
     self.count = count
@@ -161,9 +167,21 @@ public struct SectionCountCapsule: View {
       .padding(.horizontal, 7)
       .padding(.vertical, 1)
       .background {
-        Capsule().fill(.fill.tertiary)
+        // One chain whatever the state (no `if`), so the capsule keeps its identity
+        // when the picture arrives.
+        let tinted = overArt && contrast != .increased
+        Capsule()
+          .fill(tinted ? AnyShapeStyle(Color.white.opacity(SectionCountMetrics.artLift))
+                       : AnyShapeStyle(.fill.tertiary))
+          .blendMode(tinted ? .overlay : .normal)
       }
   }
+}
+
+public enum SectionCountMetrics {
+  /// How much the overlay-blended white lifts the picture under the count: ×1.3 on
+  /// dark colours (rgb 93·108·105 → 121·140·136), its hue kept.
+  public static let artLift: Double = 0.3
 }
 
 #Preview("Section header") {
