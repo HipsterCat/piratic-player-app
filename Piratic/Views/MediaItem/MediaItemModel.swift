@@ -771,6 +771,12 @@ class MediaItemModel: ObservableObject {
       }
       isInWatchlist = viewerState(of: knownItem).isFollowing ?? false
       isWatched = viewerState(of: knownItem).isWatched
+    } else if let external {
+      // Opened by its id alone (Top Shelf, a link, Spotlight): no names, no year until TMDB
+      // answers. `MediaItem.mock()` stood here — «Стражи Галактики. Часть 3», 2023 — and the
+      // page showed it and asked every source by it: «Дюна: Часть третья» got Guardians' year
+      // and Must score (2026-12-16).
+      self.mediaItem = external.item(title: "", originalTitle: nil, year: nil, posterURL: nil)
     }
     // Out or not before the first frame: set later in `load()`, the hero drew «Где смотреть»
     // for a beat and its glyph lagged into «Открыть на TMDB» (Sasha, 2026-12-05).
@@ -2712,6 +2718,13 @@ class MediaItemModel: ObservableObject {
       ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
     if releaseDay != day { releaseDay = day }
     showExternalTitle(interim(tmdb), external: external, imdb: asking.imdb)
+    // A page opened by its id alone knew no names or year: the sources after TMDB (and
+    // «Где смотреть») are asked by TMDB's.
+    if asking.title.isEmpty || asking.year <= 0 {
+      asking = asking.withNames(title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
+                                year: mediaItem.year)
+      self.identity = asking
+    }
     // Only «Где смотреть» shows it, and a title not out yet has none.
     if !unreleased {
       Task { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
@@ -2764,7 +2777,7 @@ class MediaItemModel: ObservableObject {
     let names = ExternalTitle.names(seeded: (mediaItem.localizedTitle, mediaItem.originalTitle),
                                     localized: meta.localizedName, original: meta.originalName)
     let item = external.item(title: names.localized, originalTitle: names.original,
-                             year: mediaItem.year > 0 ? mediaItem.year : nil,
+                             year: mediaItem.year > 0 ? mediaItem.year : ExternalTitle.year(meta, isSeries: external.isSeries),
                              posterURL: mediaItem.posters.big.isEmpty
                                ? meta.artwork.poster?.absoluteString : mediaItem.posters.big,
                              plot: plot, imdb: imdb, runtimeMinutes: meta.runtime,
@@ -4267,6 +4280,18 @@ struct ExternalTitle: Hashable, Sendable {
     if let day { return ReleaseDayText(day).formatted() }
     if year > 0 { return String(year) }
     return "Coming soon".localized
+  }
+
+  /// The year TMDB dates the title by: a series' first air day, a film's release day.
+  static func year(_ meta: TitleMetadata, isSeries: Bool) -> Int? {
+    guard let day = isSeries ? (meta.firstAirDate ?? meta.releaseDate) : (meta.releaseDate ?? meta.firstAirDate) else {
+      return nil
+    }
+    // TMDB's dates are days, parsed at UTC midnight: read the year there, not in the device's
+    // zone (1 January would be the year before west of UTC).
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+    return utc.component(.year, from: day)
   }
 
   /// TMDB's genres, written as kino.pub would file them, so the stand-in is presented by its
