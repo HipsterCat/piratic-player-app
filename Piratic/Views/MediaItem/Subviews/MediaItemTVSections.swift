@@ -1100,10 +1100,15 @@ enum MediaItemTVSections {
         rows += pair(id, caption, MediaItemBoxOffice.text(value))
       }
       figure("box-office-world", "MediaItem_BoxOfficeWorldwide".localized, money.worldwide)
-      figure("box-office", "MediaItem_BoxOffice".localized, money.domestic)
-      figure("box-office-opening", "MediaItem_BoxOfficeOpeningUS".localized, money.opening)
+      // The US and its opening weekend only in the popup: the card stays short (Sasha, 2026-12-16).
+      if input.showsEveryLanguage {
+        figure("box-office", "MediaItem_BoxOffice".localized, money.domestic)
+        figure("box-office-opening", "MediaItem_BoxOfficeOpeningUS".localized, money.opening)
+      }
       figure("box-office-russia", "MediaItem_BoxOfficeRussiaSpec".localized, money.russia)
       figure("budget", "MediaItem_Budget".localized, money.budget)
+      // A film known only by its US gross still shows that.
+      if rows.isEmpty { figure("box-office", "MediaItem_BoxOffice".localized, money.domestic) }
       let names = money.sources.map(MediaItemBoxOffice.sourceName)
       if input.showsEveryLanguage, !names.isEmpty {
         rows.append(.init(id: "box-office.source", text: String(
@@ -1111,7 +1116,8 @@ enum MediaItemTVSections {
           names.joined(separator: " · ")), style: .detail))
       }
       specs.append(TVPageInfoCard.Spec(id: "box-office", title: "MediaItem_BoxOfficeCard".localized,
-                                       showsHeader: false, opensInPopup: !names.isEmpty, rows: rows))
+                                       showsHeader: false, opensInPopup: !names.isEmpty || money.domestic != nil || money.opening != nil,
+                                       rows: rows))
     } else if let budget = input.metadata.budget {
       card("budget", "MediaItem_Budget".localized, MediaItemBoxOffice.text(budget))
     }
