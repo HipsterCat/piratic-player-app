@@ -321,6 +321,11 @@ struct LibraryShellView: View {
       accessibilityID: "piratic.page.library",
       onSelect: { section, item in
         guard case .card(let card) = item else { return }
+        // A TMDB title from the device's own Закладки: its TMDB page, as from the guest rows.
+        if let route = externalRoute(for: card) {
+          navigationState.push(route)
+          return
+        }
         // Only a horizontal tile plays — the shape the section draws (Sasha, 2026-12-06).
         if card.primaryAction == .play, section.kind == .still {
           cardMenu.play(card, navigation: navigationState)
@@ -359,7 +364,13 @@ struct LibraryShellView: View {
         catalog.loadMoreContent(after: last)
       },
       contextMenuProvider: { card in
-        MediaCardContextMenus.entries(for: card,
+        if let route = externalRoute(for: card) {
+          return MediaCardContextMenus.externalEntries(for: card,
+                                                       menu: cardMenu,
+                                                       onGoToTitle: { navigationState.push(route) },
+                                                       openURL: { openURL($0) })
+        }
+        return MediaCardContextMenus.entries(for: card,
                                       surface: .shelf,
                                       menu: cardMenu,
                                       pushRoute: { navigationState.push($0) },
@@ -373,6 +384,14 @@ struct LibraryShellView: View {
       contentID: model.selection.persistenceID
     )
     .ignoresSafeArea(.container, edges: [.vertical, .trailing])
+  }
+
+  /// The page of a TMDB title (no Кинопаб card): the device's own bookmark's stand-in item.
+  private func externalRoute(for card: MediaCard) -> Route? {
+    guard ExternalTitle(itemID: card.itemID) != nil else { return nil }
+    guard let bookmark = LocalBookmarkStore.shared.bookmarks.first(where: { $0.itemID == card.itemID }),
+          let item = LocalBookmarksView.item(for: bookmark) else { return .detailsById(card.itemID) }
+    return .details(item)
   }
 
   private var libraryHeaderActions: [TVPageChip] {

@@ -49,6 +49,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// the store carries no pagination, so a paginated section counts as "maybe more"
   /// until page 2 answers.
   var hasMorePages: Bool {
+    guard !isGuest else { return false }
     guard section.isPaginated, !paginationFailed, !cards.isEmpty else { return false }
     guard let pagination else { return true }
     return pagination.current < pagination.total
@@ -69,6 +70,10 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   private var userSorted = false
 
   private var pagedCards: [MediaCard] = []
+  /// «Моё» without Кинопаб: the section's cards come from this device (`localCards`),
+  /// not from the store.
+  private let isGuest: Bool
+  private var localBase: [MediaCard] = []
   private var pagination: Pagination?
   private var isFetchingPage = false
 
@@ -85,7 +90,9 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   init(contentService: VideoContentService,
        authState: AuthState,
        errorHandler: ErrorHandler,
-       store: ContentStore = AppContext.shared.contentStore) {
+       store: ContentStore = AppContext.shared.contentStore,
+       isGuest: Bool = false) {
+    self.isGuest = isGuest
     self.contentService = contentService
     self.authState = authState
     self.errorHandler = errorHandler
@@ -118,6 +125,22 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         self?.flushPendingWatchInvalidate()
       }
       .store(in: &bag)
+    if isGuest {
+      // A title bookmarked or played elsewhere on this device (or synced from another)
+      // shows up here at once.
+      LocalBookmarkStore.shared.$records
+        .dropFirst()
+        .receive(on: RunLoop.main)
+        .sink { [weak self] _ in self?.loadLocal() }
+        .store(in: &bag)
+      NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
+        .debounce(for: .seconds(1), scheduler: RunLoop.main)
+        .sink { [weak self] _ in
+          guard self?.section == .history else { return }
+          self?.loadLocal()
+        }
+        .store(in: &bag)
+    }
   }
 
   /// The Library rows that playback changes on the server.
@@ -173,6 +196,10 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       isLoaded = true
       return
     }
+    guard !isGuest else {
+      loadLocal()
+      return
+    }
     guard authState.userState == .authorized else {
       subscribeForAuth()
       return
@@ -209,7 +236,31 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     }
   }
 
+  /// «Моё» without Кинопаб: the device's own Закладки (iCloud-synced `LocalBookmarkStore`)
+  /// and История (the plays the player kept: Lampac, soap4.me, Filmix…).
+  private func loadLocal() {
+    switch section {
+    case .allBookmarks:
+      localBase = LocalBookmarkStore.shared.bookmarks.compactMap { bookmark in
+        LocalBookmarksView.item(for: bookmark).map(MediaCard.init)
+      }
+    case .history:
+      localBase = HistoryView.localCards(from: AppContext.shared.localProgressStore.allEntries())
+    default:
+      localBase = []
+    }
+    publishCards()
+    isLoading = false
+    isLoaded = true
+    loadFailed = false
+    loadError = nil
+  }
+
   private func publishCards() {
+    if isGuest {
+      cards = Self.apply(filter, to: localBase, sorted: userSorted)
+      return
+    }
     let cached = section.rowKey.map { store.cards($0) } ?? []
     // Page 2 can return while the store is still refreshing page 1, and the two
     // lists then share an id. The grid's identity is that id, so the first copy wins.
@@ -265,6 +316,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   }
 
   private func loadPickerDataIfNeeded() async {
+    guard !isGuest else { return }
     guard genres.isEmpty || countries.isEmpty else { return }
     async let genresTask = try? contentService.fetchGenres(for: nil).items
     async let countriesTask = try? contentService.fetchCountries().items
@@ -316,6 +368,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   // MARK: - Pagination
 
   func loadMoreContent(after card: MediaCard) {
+    guard !isGuest else { return }
     guard section.isPaginated,
           CatalogLoadMore.isThresholdID(card.id, lastID: cards.last?.id),
           !isFetchingPage else { return }
