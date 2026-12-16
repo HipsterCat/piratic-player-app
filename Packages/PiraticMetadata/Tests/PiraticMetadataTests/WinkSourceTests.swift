@@ -28,4 +28,10 @@ final class WinkSourceTests: XCTestCase {
     WinkSource.apply(dto, to: &meta)
     XCTAssertTrue(meta.externalRatings.isEmpty)
   }
+
+  func testPendingDecodes() throws {
+    let dto = try JSONDecoder().decode(WinkTitleDTO.self, from: Data(#"{"id":null,"pending":true}"#.utf8))
+    XCTAssertEqual(dto.pending, true)
+    XCTAssertNil(try JSONDecoder().decode(WinkTitleDTO.self, from: Data(#"{"id":null}"#.utf8)).pending)
+  }
 }

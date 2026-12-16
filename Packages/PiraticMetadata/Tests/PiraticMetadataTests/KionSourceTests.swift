@@ -28,4 +28,9 @@ final class KionSourceTests: XCTestCase {
     KionSource.apply(dto, to: &meta)
     XCTAssertTrue(meta.externalRatings.isEmpty)
   }
+
+  func testPendingDecodes() throws {
+    let dto = try JSONDecoder().decode(KionTitleDTO.self, from: Data(#"{"slug":null,"pending":true}"#.utf8))
+    XCTAssertEqual(dto.pending, true)
+  }
 }

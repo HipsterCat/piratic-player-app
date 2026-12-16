@@ -56,6 +56,9 @@ public final class WinkSource: MetadataSource, Sendable {
         // A malformed answer is not kept; `{ "id": null }` is a confirmed miss, so a refresh
         // that misses never replaces a stale score (the cache keeps the positive copy).
         guard let dto = try? client.decode(WinkTitleDTO.self, from: payload) else { return nil }
+        // `pending`: the worker is still reading Wink for a title nobody asked for yet (it
+        // waits 4 s at most). Not kept, so the next visit gets the whole answer.
+        if dto.pending == true { return nil }
         return MetadataCache.Entry(payload: payload, isNegative: dto.id == nil)
       } catch {
         return nil
@@ -65,7 +68,7 @@ public final class WinkSource: MetadataSource, Sendable {
     guard let entry, let dto = try? client.decode(WinkTitleDTO.self, from: entry.payload), dto.id != nil else {
       meta.debugLog = [SourceDebugEntry(
         source: .wink, endpoint: "wink", url: url.absoluteString, proxied: true, succeeded: false,
-        responseBody: entry == nil ? "No response — network error." : "Wink does not carry this title.",
+        responseBody: entry == nil ? "No answer yet — still looking (pending) or network error." : "Wink does not carry this title.",
         elapsedMilliseconds: elapsed)]
       return meta
     }
@@ -91,4 +94,6 @@ struct WinkTitleDTO: Decodable {
   let id: Int?
   let url: String?
   let score: Score?
+  /// The worker answered within its 4 s budget without the title; not kept.
+  let pending: Bool?
 }
