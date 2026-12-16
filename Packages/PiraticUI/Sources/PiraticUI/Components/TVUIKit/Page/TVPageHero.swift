@@ -908,6 +908,10 @@ final class TVPageHeroCell: UICollectionViewCell {
     // A menu button may grow a pull-down indicator beside its glyph; the circle has
     // none (a wide Bookmark capsule was seen once after the player, round 15).
     bookmark.indicator = .none
+    // Outline ↔ filled as the title page's circle swaps it (SwiftUI
+    // `.contentTransition(.symbolEffect(.replace))`): the configuration's own symbol
+    // transition, run by UIKit when `image` changes (Sasha, 2026-12-16).
+    bookmark.symbolContentTransition = UISymbolContentTransition(.replace)
     bookmarkButton.configuration = Self.sized(bookmark, circle: true)
     bookmarkButton.accessibilityIdentifier = "piratic.hero.bookmark"
     bookmarkButton.showsMenuAsPrimaryAction = true
