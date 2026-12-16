@@ -441,7 +441,12 @@ final class MediaActionCatalogTests: XCTestCase {
       showsMore: true,
       whereToWatchTitle: "Где смотреть"
     ))
+#if os(tvOS)
+    // Apple TV: the device's checkmark and «…» after Trailer (Sasha, 2026-12-16).
+    XCTAssertEqual(row.map(\.id), [.play, .trailer, .markWatched, .more])
+#else
     XCTAssertEqual(row.map(\.id), [.play, .trailer])
+#endif
     XCTAssertEqual(row[0].chrome, .playPill)
     XCTAssertEqual(row[0].title, "Где смотреть")
     XCTAssertEqual(MediaActionCatalog.compactPlay(row[0]).title, "Где смотреть")
@@ -458,9 +463,15 @@ final class MediaActionCatalogTests: XCTestCase {
       whereToWatchTitle: "Где смотреть",
       showsBookmark: true
     ))
+#if os(tvOS)
+    // Apple TV: Play, Trailer, Bookmarks, as on a title Кинопаб has (Sasha, 2026-12-16).
+    XCTAssertEqual(row.map(\.id), [.play, .trailer, .bookmark])
+    XCTAssertEqual(row[2].chrome, .circle)
+#else
     XCTAssertEqual(row.map(\.id), [.play, .bookmark, .trailer])
-    XCTAssertEqual(row[0].systemImage, MediaActionCatalog.whereToWatchGlyph)
     XCTAssertEqual(row[1].chrome, .circle)
+#endif
+    XCTAssertEqual(row[0].systemImage, MediaActionCatalog.whereToWatchGlyph)
   }
 
   /// Not out yet: Bookmarks is the lead capsule, in Play's place and with Play's id (focus

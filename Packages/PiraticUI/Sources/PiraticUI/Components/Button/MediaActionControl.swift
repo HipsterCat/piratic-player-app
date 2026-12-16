@@ -182,16 +182,15 @@ private struct PlayPillLabelColor: ViewModifier {
 #endif
 
   func body(content: Content) -> some View {
+#if os(tvOS)
+    // tvOS Play is plain glass like every button of the row (2026-12-16): the system gives
+    // its label white at rest and dark under focus, the resume bar follows `.primary`.
+    content
+#else
     if isPlayPill {
       if appearsActive {
         // Black on the white Play (hero is forced dark); white on the black Play in light.
-        // tvOS always black: a focused button hands its label the inverted appearance,
-        // and the scheme rule painted white on white under focus.
-#if os(tvOS)
-        let label = Color.black
-#else
         let label = colorScheme == .dark ? Color.black : Color.white
-#endif
         content
           .foregroundStyle(label)
           .tint(label)
@@ -204,6 +203,7 @@ private struct PlayPillLabelColor: ViewModifier {
     } else {
       content
     }
+#endif
   }
 }
 

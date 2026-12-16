@@ -683,10 +683,15 @@ struct MediaItemOverflowMenu: View {
   var onWatchedToggle: () -> Void
   var onClearFromContinueWatching: () -> Void
   var onBrowseWatchlist: (() -> Void)?
+  /// Only a title with something watched has anything to remove from history (Sasha,
+  /// 2026-12-16: it was there on titles never watched).
+  var showsRemoveFromHistory: Bool
 
   var body: some View {
-    Button(action: onClearFromContinueWatching) {
-      Label("Remove from Recently Watched", systemImage: "trash")
+    if showsRemoveFromHistory {
+      Button(action: onClearFromContinueWatching) {
+        Label("Remove from Recently Watched", systemImage: "trash")
+      }
     }
 
     if isWatched {
@@ -736,6 +741,8 @@ struct MediaItemHeroView: View {
   var onClearFromContinueWatching: () -> Void = {}
   /// Opens the Saved / watchlist tab — same destination as the CW long-press action.
   var onBrowseWatchlist: (() -> Void)? = nil
+  /// Something of the title was played or marked (`MediaItemModel.isInWatchHistory`).
+  var isInWatchHistory: Bool = false
   /// Series watchlist toggle for the shared context menu (not the hero checkmark).
   var isInWatchlist: Bool = false
   var onToggleWatchlist: (() -> Void)? = nil
@@ -3586,7 +3593,8 @@ struct MediaItemHeroView: View {
 
   private var actionContext: MediaActionContext {
 #if os(tvOS)
-    let showsMore = true
+    // «…» only when it holds something to do (Sasha, 2026-12-16).
+    let showsMore = moreMenuHasItems
 #else
     let showsMore = false
 #endif
@@ -4328,6 +4336,15 @@ struct MediaItemHeroView: View {
     loadingActions.insert(.markWatched)
   }
 
+  /// What `moreControl` would list, without building it: an empty «…» is not drawn.
+  private var moreMenuHasItems: Bool {
+    if isInWatchHistory || isWatched { return true }
+    if isSeries, isBookmarked, onBrowseWatchlist != nil { return true }
+    if onBookmarkTap != nil, !isExternalTitle { return true }
+    if downloadPhase == .downloaded, onDeleteDownload != nil { return true }
+    return imageAdmin != nil
+  }
+
   @ViewBuilder
   private func moreControl(_ appearance: MediaActionAppearance) -> some View {
     Menu { DeferredMenuContent {
@@ -4336,7 +4353,8 @@ struct MediaItemHeroView: View {
                             isBookmarked: isBookmarked,
                             onWatchedToggle: onWatchedToggle,
                             onClearFromContinueWatching: onClearFromContinueWatching,
-                            onBrowseWatchlist: onBrowseWatchlist)
+                            onBrowseWatchlist: onBrowseWatchlist,
+                            showsRemoveFromHistory: isInWatchHistory)
       if onBookmarkTap != nil, !isExternalTitle {
         // The folders the Bookmarks circle no longer opens on a press (Safari's «Add
         // Bookmark to…»).

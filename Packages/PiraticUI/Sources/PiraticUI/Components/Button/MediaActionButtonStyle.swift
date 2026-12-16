@@ -137,10 +137,7 @@ public extension View {
   /// dark label, not see-through glass.
   func mediaActionPlayPillStyle() -> some View {
 #if os(tvOS)
-    buttonStyle(.borderedProminent)
-      .buttonBorderShape(.capsule)
-      .controlSize(MediaActionMetrics.controlSize)
-      .tint(.white)
+    mediaActionGlassStyle(.capsule)
 #else
     modifier(MonochromePlayTint())
 #endif
@@ -153,11 +150,21 @@ public extension View {
   /// the lead ~0.5 s after the page opens — swapped Replay's button style, SwiftUI built a
   /// new control, and the focus it held dropped onto the synopsis or nowhere (#138 CI).
   /// Same style, different tint: the control survives and keeps focus.
+  ///
+  /// Since 2026-12-16 both chromes are the same plain glass as the Home banner's Play
+  /// (`TVPageHero`): only focus turns a button white (Sasha: «внутри они не стеклянные…
+  /// снаружи стеклянные»). `primary` is kept for the call sites; the style no longer
+  /// differs, so it cannot rebuild the control either.
   func mediaActionPlayControlStyle(primary: Bool) -> some View {
-    buttonStyle(.borderedProminent)
-      .buttonBorderShape(.capsule)
+    mediaActionGlassStyle(.capsule)
+  }
+
+  /// The one tvOS hero chrome: the system glass button, the Home banner's
+  /// `UIButton.Configuration.glass()` in SwiftUI, at the hero's control size.
+  func mediaActionGlassStyle(_ shape: ButtonBorderShape) -> some View {
+    buttonStyle(.glass)
+      .buttonBorderShape(shape)
       .controlSize(MediaActionMetrics.controlSize)
-      .tint(primary ? Color.white : Color.white.opacity(0.16))
   }
 #endif
 
@@ -167,9 +174,7 @@ public extension View {
   /// Plozaa and of this row before glass. iOS: glass.
   func mediaActionPillStyle() -> some View {
 #if os(tvOS)
-    buttonStyle(.bordered)
-      .buttonBorderShape(.capsule)
-      .controlSize(MediaActionMetrics.controlSize)
+    mediaActionGlassStyle(.capsule)
 #elseif os(macOS)
     buttonStyle(.bordered)
       .buttonBorderShape(.capsule)
@@ -190,9 +195,7 @@ public extension View {
   /// Mac, Bookmarks is a toolbar item instead (`MediaItemView`).
   func mediaActionCircleStyle() -> some View {
 #if os(tvOS)
-    buttonStyle(.bordered)
-      .buttonBorderShape(.circle)
-      .controlSize(MediaActionMetrics.controlSize)
+    mediaActionGlassStyle(.circle)
 #else
     modifier(MediaActionCircleChrome())
 #endif

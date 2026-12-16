@@ -896,7 +896,8 @@ struct MediaItemView: View {
                             isBookmarked: itemModel.isBookmarked,
                             onWatchedToggle: { itemModel.toggleWatched() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
-                            onBrowseWatchlist: { Self.openWatchlist(navigationState) })
+                            onBrowseWatchlist: { Self.openWatchlist(navigationState) },
+                            showsRemoveFromHistory: itemModel.isInWatchHistory)
       if !itemModel.isExternal, fillsOverflowMenu {
         addBookmarkToMenu
       }
@@ -1156,6 +1157,7 @@ struct MediaItemView: View {
                             onBookmarkTap: { itemModel.toggleBookmark() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
                             onBrowseWatchlist: { Self.openWatchlist(navigationState) },
+                            isInWatchHistory: itemModel.isInWatchHistory,
                             isInWatchlist: itemModel.isInWatchlist,
                             onToggleWatchlist: { itemModel.toggleWatchlist() },
                             awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,

@@ -778,6 +778,10 @@ class MediaItemModel: ObservableObject {
       // and Must score (2026-12-16).
       self.mediaItem = external.item(title: "", originalTitle: nil, year: nil, posterURL: nil)
     }
+    if let external {
+      isWatched = AppContext.shared.localProgressStore
+        .savedWatch(forId: external.itemID, season: nil, episode: nil)?.isFinished == true
+    }
     // Out or not before the first frame: set later in `load()`, the hero drew «Где смотреть»
     // for a beat and its glyph lagged into «Открыть на TMDB» (Sasha, 2026-12-05).
     if let external {
@@ -3229,8 +3233,35 @@ class MediaItemModel: ObservableObject {
   private static var shelfFetchSize: Int { peopleShelfLimit + 4 }
   private static let collectionShelfLimit = 3
 
+  /// Something of this title was played or marked here or on kino.pub: only then does
+  /// «…» offer «Убрать из Недавно просмотренных». It used to be there on every page, even
+  /// for titles never watched (Sasha, 2026-12-16).
+  var isInWatchHistory: Bool {
+    if external != nil { return false }  // nothing of kino.pub's to remove
+    if isWatched { return true }
+    if !AppContext.shared.localProgressStore.records(forItem: mediaItemId).isEmpty { return true }
+    let videos = mediaItem.videos ?? []
+    if videos.contains(where: { $0.watched > 0 || $0.watching.time > 0 }) { return true }
+    return (mediaItem.seasons ?? []).contains { season in
+      season.episodes.contains { $0.watched > 0 || $0.watching.time > 0 }
+    }
+  }
+
   func toggleWatched() {
-    guard external == nil else { return }  // nothing of kino.pub's on that page
+    if let external {
+      // A title kino.pub does not have is marked on the device, as its Bookmarks are, and
+      // goes to the other devices with the rest of the watch history (iCloud). Asked for on
+      // the Apple TV without an account (Sasha, 2026-12-16: «где галочка о просмотре?»).
+      isWatched.toggle()
+      let store = AppContext.shared.localProgressStore
+      if isWatched {
+        store.recordFinished(mediaId: external.itemID, duration: 1, season: nil, episode: nil)
+      } else {
+        store.clear(id: external.itemID)
+      }
+      presentWatchedHud(nowWatched: isWatched)
+      return
+    }
     if let (season, episode) = mediaItem.primaryEpisode {
       toggleWatched(episode: episode, season: season)
       return

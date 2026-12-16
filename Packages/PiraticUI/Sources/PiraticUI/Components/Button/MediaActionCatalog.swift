@@ -224,10 +224,21 @@ public enum MediaActionCatalog {
         ? leadBookmark(for: context)
         : MediaActionAppearance(id: .play, chrome: .playPill, systemImage: whereToWatchGlyph,
                                 title: title, accessibilityLabel: title)]
+#if os(tvOS)
+      // Apple TV: Play, Trailer, Bookmarks, as on a title Кинопаб has; then the device's
+      // own watched checkmark and «…» when it holds something (Sasha, 2026-12-16).
+      if context.showsTrailer { row.append(trailer(for: context)) }
+      if context.showsBookmark && !context.bookmarkLeads { row.append(bookmark(for: context)) }
+      if context.showsMarkWatched && !context.bookmarkLeads {
+        row.append(markWatched(for: context))
+      }
+      if context.showsMore { row.append(more(for: context)) }
+#else
       // Bookmarks is known at once, Trailer comes with the details: Trailer is added at
       // the end, so nothing already shown moves.
       if context.showsBookmark && !context.bookmarkLeads { row.append(bookmark(for: context)) }
       if context.showsTrailer { row.append(trailer(for: context)) }
+#endif
       return row
     }
     if context.promoteFollow {

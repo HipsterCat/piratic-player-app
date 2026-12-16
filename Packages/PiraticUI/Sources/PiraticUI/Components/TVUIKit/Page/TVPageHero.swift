@@ -520,7 +520,9 @@ final class TVPageHeroCell: UICollectionViewCell {
     configureButtons()
     buttons.axis = .horizontal
     buttons.alignment = .center
-    buttons.spacing = 24
+    // The detail page's row gap (`MediaActionMetrics.rowSpacing`): one row of buttons,
+    // one look, Home or title page (Sasha, 2026-12-16: «отступ между ними отличается»).
+    buttons.spacing = MediaActionMetrics.rowSpacing
     buttons.translatesAutoresizingMaskIntoConstraints = false
     // Play, Details, Bookmarks, Next (Sasha, 2026-10-31).
     [playButton, detailsButton, bookmarkButton, nextButton].forEach(buttons.addArrangedSubview)
@@ -843,9 +845,28 @@ final class TVPageHeroCell: UICollectionViewCell {
 
   // MARK: Buttons
 
+  /// The detail page's label type (`MediaActionMetrics.labelFont`, body semibold) and its
+  /// glyph scale (`.imageScale(.medium)`): UIKit's default glass type and its large-scale
+  /// symbols made the banner's icons bigger than the title page's (Sasha, 2026-12-16:
+  /// «у снаружи иконки больше и ужаснее чем внутри»).
+  static let labelFont = weightedFont(.body, .semibold)
+
+  private static func sized(_ configuration: UIButton.Configuration) -> UIButton.Configuration {
+    var configuration = configuration
+    let font = labelFont
+    configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+      var outgoing = incoming
+      outgoing.font = font
+      return outgoing
+    }
+    configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(font: font, scale: .medium)
+    return configuration
+  }
+
   private func configureButtons() {
     // Plain glass like its neighbours: only focus turns a button white. Prominent glass
-    // kept Play white at rest, which read as focus sitting on two buttons.
+    // kept Play white at rest, which read as focus sitting on two buttons. The title
+    // page's row is the same glass since 2026-12-16 (`mediaActionGlassStyle`).
     var play = UIButton.Configuration.glass()
     play.imagePadding = MediaActionMetrics.contentSpacing
     play.cornerStyle = .capsule
@@ -853,7 +874,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     // its own bounds: back from the player, with «Продолжить …» and the bar, the row kept
     // 43 pt it no longer needed and stretched Bookmark into a capsule (round 15).
     play.titleLineBreakMode = .byTruncatingTail
-    playButton.configuration = play
+    playButton.configuration = Self.sized(play)
     playButton.accessibilityIdentifier = "piratic.hero.play"
     playButton.addAction(UIAction { [weak self] _ in
       guard let self, let feature = self.shownFeature else { return }
@@ -874,7 +895,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     // A menu button may grow a pull-down indicator beside its glyph; the circle has
     // none (a wide Bookmark capsule was seen once after the player, round 15).
     bookmark.indicator = .none
-    bookmarkButton.configuration = bookmark
+    bookmarkButton.configuration = Self.sized(bookmark)
     bookmarkButton.accessibilityIdentifier = "piratic.hero.bookmark"
     bookmarkButton.showsMenuAsPrimaryAction = true
     bookmarkButton.addAction(UIAction { [weak self] _ in
@@ -892,7 +913,7 @@ final class TVPageHeroCell: UICollectionViewCell {
 
     var details = UIButton.Configuration.glass()
     details.cornerStyle = .capsule
-    detailsButton.configuration = details
+    detailsButton.configuration = Self.sized(details)
     detailsButton.accessibilityIdentifier = "piratic.hero.details"
     detailsButton.addAction(UIAction { [weak self] _ in
       guard let self, let feature = self.shownFeature else { return }
@@ -902,7 +923,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     var next = UIButton.Configuration.glass()
     next.image = UIImage(systemName: "chevron.right")
     next.cornerStyle = .capsule
-    nextButton.configuration = next
+    nextButton.configuration = Self.sized(next)
     nextButton.accessibilityIdentifier = "piratic.hero.next"
     nextButton.addAction(UIAction { [weak self] _ in
       self?.carousel?.step(1)
@@ -989,9 +1010,10 @@ final class TVPageHeroCell: UICollectionViewCell {
   }
 
   private func paintPlayImage() {
-    let font = playButton.titleLabel?.font ?? UIFont.preferredFont(forTextStyle: .headline)
+    let font = Self.labelFont
     paintedPlayFont = playButton.titleLabel?.font
-    let symbol = UIImage(systemName: playGlyph, withConfiguration: UIImage.SymbolConfiguration(font: font))
+    let symbol = UIImage(systemName: playGlyph,
+                         withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .medium))
     playButton.configuration?.image = playProgress.map { Self.image(symbol, withBar: $0) } ?? symbol
   }
 
