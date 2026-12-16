@@ -44,18 +44,13 @@ public struct PageMargins: Equatable, Sendable {
     self.base = base
   }
 
-  /// Margins for a page whose safe area — the part nothing covers — is `width` wide, and
-  /// whose sides past it are covered by `safeLeading` and `safeTrailing`.
-  ///
-  /// Measured outside the page's `ignoresSafeArea`, the frame *is* that safe area and the
-  /// insets lie beyond it: 1096 pt with 280 pt leading beside the open sidebar of a
-  /// 1376 pt iPad. Taking the insets off the width once more gave an 816 pt column (and
-  /// 650 of 930 on a 1210 pt iPad, which the Home banner had to step around, #408).
+  /// Margins for a page `width` wide whose sides are covered by `safeLeading` and
+  /// `safeTrailing`.
   public static func resolve(width: CGFloat,
                              safeLeading: CGFloat,
                              safeTrailing: CGFloat,
                              typeSize: DynamicTypeSize) -> PageMargins {
-    let contentWidth = max(1, width)
+    let contentWidth = max(1, width - safeLeading - safeTrailing)
     let base = ShelfMetrics.posters(width: contentWidth, typeSize: typeSize).inset
     return PageMargins(leading: safeLeading + base,
                        trailing: safeTrailing + base,
@@ -102,10 +97,13 @@ private struct PageMarginsProvider: ViewModifier {
                             safeTrailing: $0.trailing, typeSize: typeSize)
       })
       // Read outside the page's `ignoresSafeArea`: the frame is the part of the screen
-      // nothing covers, its safe area insets what covers each side beyond it. Inside the
-      // page they are zero. That holds only while the page takes the width it is offered:
-      // one that kept a wider width overflowed the column, was centred on it and read
-      // half the sidebar (`MediaItemView.ProposedWidth`).
+      // nothing covers, its safe area insets what covers each side beyond it (1096 pt with
+      // 280 leading beside a 13" iPad's sidebar). Inside the page they are zero. Known
+      // trap: `resolve` still takes the insets off that width again, so `contentWidth` is
+      // short by them (816 pt there); Home's banner steps around it (#408). It holds only
+      // while the page takes the width it is offered: one that kept a wider width
+      // overflowed its column, was centred on it and read half the sidebar
+      // (`MediaItemView.ProposedWidth`, 2026-12-16).
       .onGeometryChange(for: PageGeometry.self) { proxy in
         PageGeometry(width: proxy.size.width,
                      leading: proxy.safeAreaInsets.leading,

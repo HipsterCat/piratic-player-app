@@ -460,8 +460,10 @@ public struct MediaRowsView: View {
     let screen = containerHeight + barInsets.top + barInsets.bottom
     // Beside the Mac's sidebar, not under it (Sasha, 2026-11-04): the page's own width.
     let width = containerWidth
-    // The column the banner is seen in: the page less what covers its sides (the same
-    // width as `pageMargins.contentWidth`).
+    // The column the banner is seen in: the page less what covers its sides. Not
+    // `pageMargins.contentWidth` — measured outside the page's `ignoresSafeArea`, that is
+    // the safe width less the insets a second time (650 pt beside a 280 pt sidebar on a
+    // 1210 pt iPad, not 930), and the banner came out 366 pt tall instead of 523.
     let column = pageMargins.map { width - $0.coveredLeading - $0.coveredTrailing }
     return CGSize(width: width,
                   height: HomeHeroCarousel.height(width: width, topBleed: barInsets.top,
