@@ -316,7 +316,7 @@ final class NewEpisodesNotifier {
       ]
       if let download {
         actions.append(UNNotificationAction(identifier: download.id, title: download.title, options: [],
-                                            icon: UNNotificationActionIcon(systemImageName: "arrow.down.circle")))
+                                            icon: UNNotificationActionIcon(systemImageName: "arrow.down")))
       }
       var all = existing.filter { $0.identifier != identifier }
       all.insert(UNNotificationCategory(identifier: identifier, actions: actions,
