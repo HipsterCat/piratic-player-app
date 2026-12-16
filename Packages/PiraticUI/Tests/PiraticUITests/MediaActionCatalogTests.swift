@@ -496,4 +496,14 @@ final class MediaActionCatalogTests: XCTestCase {
     saved.isBookmarked = true
     XCTAssertEqual(MediaActionCatalog.row(for: saved)[0].systemImage, "bookmark.fill")
   }
+
+  /// A watched title keeps its checkmark, filled, and the press takes the mark off
+  /// (tvOS, Sasha 2026-12-16).
+  func testWatchedCheckmarkIsFilled() {
+    var context = MediaActionContext(playback: .play(season: nil, episode: nil), isSeries: false,
+                                     showsMarkWatched: true)
+    XCTAssertEqual(MediaActionCatalog.markWatched(for: context).systemImage, "checkmark")
+    context.isWatched = true
+    XCTAssertEqual(MediaActionCatalog.markWatched(for: context).systemImage, "checkmark.circle.fill")
+  }
 }

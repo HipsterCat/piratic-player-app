@@ -100,6 +100,10 @@ public struct MediaActionContext: Equatable, Sendable {
   public var isBookmarked: Bool
   public var isFollowing: Bool
   public var showsMarkWatched: Bool
+  /// tvOS: the checkmark stays in the row once the title is watched, filled, and a press
+  /// takes the mark off — it no longer leaves the row, which dropped focus onto Play
+  /// (Sasha, 2026-12-16).
+  public var isWatched: Bool = false
   public var showsTrailer: Bool
   public var showsFollow: Bool
   /// `nil` = downloads off for this surface/platform. Otherwise the live phase.
@@ -455,13 +459,13 @@ public enum MediaActionCatalog {
   public static let replayGlyph = "arrow.clockwise"
 
   public static func markWatched(for context: MediaActionContext) -> MediaActionAppearance {
-    let title = MediaActionCopy.localized("Mark as Watched")
+    let title = MediaActionCopy.localized(context.isWatched ? "Mark as Unwatched" : "Mark as Watched")
     // Two version pills already make the row long; the checkmark stays a circle there.
     let midTitle = context.isMidTitle && !context.showsVersionButtons
     return MediaActionAppearance(
       id: .markWatched,
       chrome: midTitle ? .pill : .circle,
-      systemImage: "checkmark",
+      systemImage: context.isWatched ? "checkmark.circle.fill" : "checkmark",
       title: midTitle ? title : nil,
       accessibilityLabel: title,
       isLoading: context.loading.contains(.markWatched)

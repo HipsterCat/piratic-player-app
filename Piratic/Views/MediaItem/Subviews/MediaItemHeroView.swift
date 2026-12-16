@@ -3611,7 +3611,7 @@ struct MediaItemHeroView: View {
                            isMain: mediaItem.isMainVersion($0))
       }
       : []
-    return MediaActionContext(
+    let context = MediaActionContext(
       playback: playback,
       kind: mediaItem.presentation.kind,
       isSeries: isSeries,
@@ -3638,6 +3638,16 @@ struct MediaItemHeroView: View {
       // TMDB's page is in «…» › «Перейти в» on every page, not in the row.
       bookmarkLeads: isExternalTitle && isUnreleasedTitle && onBookmarkTap != nil
     )
+#if os(tvOS)
+    // The checkmark stays, filled once watched, and a press takes the mark off: leaving
+    // the row dropped focus onto Play (Sasha, 2026-12-16).
+    var tv = context
+    tv.showsMarkWatched = !promote
+    tv.isWatched = isWatched
+    return tv
+#else
+    return context
+#endif
   }
 
   /// iPhone: as soon as the listing names a trailer (its stream comes with the details;
@@ -4338,7 +4348,8 @@ struct MediaItemHeroView: View {
 
   /// What `moreControl` would list, without building it: an empty «…» is not drawn.
   private var moreMenuHasItems: Bool {
-    if isInWatchHistory || isWatched { return true }
+    // Mark as Unwatched alone is no reason: the row's filled checkmark takes the mark off.
+    if isInWatchHistory { return true }
     if isSeries, isBookmarked, onBrowseWatchlist != nil { return true }
     if onBookmarkTap != nil, !isExternalTitle { return true }
     if downloadPhase == .downloaded, onDeleteDownload != nil { return true }

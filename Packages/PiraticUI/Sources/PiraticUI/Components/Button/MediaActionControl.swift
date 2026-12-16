@@ -123,9 +123,12 @@ public struct MediaActionLabel: View {
   }
 
   private var actionGlyph: some View {
+    // Outline → filled (Bookmarks, the checkmark) as the system swaps a symbol: the replace
+    // transition, run by its own animation — a circle's glyph had none, so it jumped, and a
+    // bounce on top read as a glitch (Sasha, 2026-12-16).
     Image(systemName: appearance.systemImage)
       .contentTransition(.symbolEffect(.replace))
-      .symbolEffect(.bounce, value: appearance.systemImage)
+      .animation(.default, value: appearance.systemImage)
       .opacity(playLaunching ? 0 : 1)
       // The spinner stays in the label and only fades: adding and removing a view inside
       // a focused tvOS Button's label left focus nowhere back from the player (Replay).
