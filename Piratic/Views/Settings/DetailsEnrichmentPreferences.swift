@@ -470,19 +470,22 @@ struct IPLookup: Equatable {
 }
 
 /// The country of the viewer's IP address, shared by the section's menu and the «Где смотреть»
-/// popup, which opens on it. The last answer is kept between runs, so only the very first
-/// popup ever waits for the lookup (Sasha, 2026-12-07: a spinner in place of the magnifying
-/// glass while it is not in the cache); each run asks once more in the background, since a
-/// VPN moves it.
+/// popup, which opens on it. Asked once a run, at the first press (a spinner in place of the
+/// glyph meanwhile), and remembered after that (Sasha, 2026-12-16: «до открытия просто страну
+/// узнавать в момент нажатия … а дальше помнить ее»). The last run's answer stands in only if
+/// the lookup fails.
 @MainActor @Observable
 final class IPCountryStore {
   static let shared = IPCountryStore()
   private static let cacheKey = "settings.whereToWatch.ipCountry"
 
   private(set) var lookup: IPLookup
-  private var asked = false
+  /// This run's lookup, asked once; its answer is kept for the rest of the run.
+  private var asking: Task<Void, Never>?
+  /// This run's lookup has answered (or failed): the popup opens without waiting.
+  private(set) var answeredThisRun = false
 
-  /// Known (this run's answer or the last run's), or the lookup failed: the popup can open.
+  /// Known (this run's answer or the last run's), or the lookup failed.
   var isResolved: Bool { lookup.phase == .done || lookup.phase == .failed }
 
   private init() {
@@ -495,17 +498,25 @@ final class IPCountryStore {
 
   /// Once an app run.
   func ensure() {
-    guard !asked else { return }
-    asked = true
+    guard asking == nil else { return }
     if !isResolved { lookup.phase = .loading }
-    Task {
+    asking = Task {
       let code = await WhereToWatchPreferences.ipCountry()
       if let code {
         UserDefaults.standard.set(code, forKey: Self.cacheKey)
         lookup = IPLookup(phase: .done, country: code)
-      } else if lookup.country == nil {
-        lookup = IPLookup(phase: .failed, country: nil)
+      } else {
+        // The last run's answer, if any, stands.
+        lookup.phase = lookup.country == nil ? .failed : .done
       }
+      answeredThisRun = true
     }
+  }
+
+  /// This run's answer: asked now if it was not yet, nil if unknown.
+  func country() async -> String? {
+    ensure()
+    await asking?.value
+    return lookup.country
   }
 }

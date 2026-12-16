@@ -8140,7 +8140,7 @@ struct WhereToWatchPopup: ViewModifier {
 
   /// A press waiting for the IP lookup: the glyph turns into a spinner.
   @MainActor static func waits(_ request: Bool) -> Bool {
-    request && !IPCountryStore.shared.isResolved
+    request && !IPCountryStore.shared.answeredThisRun
   }
 
   private var tabs: [String] {
@@ -8149,13 +8149,17 @@ struct WhereToWatchPopup: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      // Asked once a run as the page opens, so a press rarely waits.
-      .task { ipStore.ensure() }
-      .onChange(of: request) { _, wants in if wants { ipStore.ensure() } }
-      // A task, not onChange: `willOpen` sets the page's country on the model, and an
-      // onChange action still runs inside SwiftUI's update («Publishing changes from within
-      // view updates», Xcode, 2026-12-16).
-      .task(id: PresentTrigger(request: request, ipResolved: ipStore.isResolved)) { presentIfReady() }
+      // The press asks the IP address's country (once a run, the glyph a spinner meanwhile),
+      // then the popup opens on it. A task, not onChange: `willOpen` sets the page's country
+      // on the model, which an onChange action would do inside SwiftUI's update («Publishing
+      // changes from within view updates», Xcode, 2026-12-16).
+      .task(id: request) {
+        guard request else { return }
+        let ip = await ipStore.country()
+        guard !Task.isCancelled, request, !isPresented else { return }
+        willOpen(ip)
+        isPresented = true
+      }
       .onChange(of: isPresented) { _, shown in if !shown { request = false } }
       .infoPopup(Text("MediaItem_WhereToWatch"),
                  subtitle: Text(verbatim: title),
@@ -8193,17 +8197,6 @@ struct WhereToWatchPopup: ViewModifier {
     guard tabs.indices.contains(next) else { return .handled }
     selectCountry(tabs[next])
     return .handled
-  }
-
-  private struct PresentTrigger: Equatable {
-    let request: Bool
-    let ipResolved: Bool
-  }
-
-  private func presentIfReady() {
-    guard request, ipStore.isResolved, !isPresented else { return }
-    willOpen(ipStore.lookup.country)
-    isPresented = true
   }
 
   /// The episode Info's switch: a system segmented control, the popup's standard look.
