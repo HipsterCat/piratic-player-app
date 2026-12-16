@@ -17,8 +17,12 @@ import CoreSpotlight
 import UniformTypeIdentifiers
 #endif
 
-/// One title — a film or a series — by its kino.pub id. Worded the way the catalogue's
-/// list rows word it (`MediaCard.listMetaLine`), with the poster the rows paint.
+/// One title — a film or a series — by its kino.pub id, with the poster the rows paint.
+///
+/// Spotlight's row and its preview show one line under the name (Sasha 2026-12-16, after
+/// Apple TV's «Drama · 2022 · 4 Seasons» and Konsensus' «Dec 18 • 2 hr 32 min •
+/// Watchlist»): what it is, the genre, the year, how long or how many seasons, then where
+/// the viewer stands with it — never the synopsis, which said nothing a search needs.
 ///
 /// The poster is a **local file** (`TitlePosterFiles`): Spotlight draws a result's picture
 /// from its index, not from the network, so a remote URL shows a blank plate.
@@ -32,9 +36,10 @@ struct TitleEntity: AppEntity, Sendable {
   let name: String
   /// Original and alternative names, so an English query finds a Russian card.
   let alternateNames: [String]
-  /// «Сериал · 2025 · Триллер» — `MediaCard.listMetaLine`.
-  let metaLine: String?
-  let synopsis: String?
+  /// «Сериал · Комедия · 2025 · 2 сезона» — `spotlightFacts(of:)`.
+  let facts: [String]
+  /// «2 сезон, 8 серия · Отслеживаю» — `spotlightStatus(...)`.
+  let status: [String]
   let isSeries: Bool
   let year: Int?
   /// The card's genres as its caption words them («Мультсериал», not «Анимация»).
@@ -55,6 +60,12 @@ struct TitleEntity: AppEntity, Sendable {
   /// file in its container, so the picture travels inside the item.
   var posterData: Data? { posterFile.flatMap { try? Data(contentsOf: $0) } }
 
+  /// The line under the name: facts, then the viewer's status.
+  var metaLine: String? {
+    let parts = facts + status
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
   var displayRepresentation: DisplayRepresentation {
     DisplayRepresentation(
       title: "\(name)",
@@ -68,10 +79,9 @@ struct TitleEntity: AppEntity, Sendable {
     id = String(card.itemID)
     name = card.title
     alternateNames = card.searchNames.filter { $0 != card.title }
-    let parts = [card.isSeries ? String(localized: "Kind_series_One") : nil, card.year.map(String.init)]
+    facts = [card.isSeries ? String(localized: "Kind_series_One") : nil, card.year.map(String.init)]
       .compactMap { $0 }
-    metaLine = parts.isEmpty ? nil : parts.joined(separator: " · ")
-    synopsis = nil
+    status = []
     isSeries = card.isSeries
     year = card.year
     genres = []
@@ -82,12 +92,12 @@ struct TitleEntity: AppEntity, Sendable {
     posterFile = TitlePosterFiles.existingFile(for: card.itemID)
   }
 
-  init(card: MediaCard, posterFile: URL? = nil) {
+  init(card: MediaCard, status: [String] = [], posterFile: URL? = nil) {
     id = String(card.itemID)
     name = card.title
     alternateNames = card.searchNames.filter { $0 != card.title }
-    metaLine = card.listMetaLine
-    synopsis = card.overview?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    facts = Self.spotlightFacts(of: card)
+    self.status = status
     isSeries = card.isSeries
     year = card.year
     genres = card.genres.map { card.genreWord($0) }
@@ -112,7 +122,7 @@ struct TitleEntity: AppEntity, Sendable {
   /// the same on every launch, and short, so the persisted map stays small.
   var indexSignature: String {
     let fields: [String] = [
-      name, alternateNames.joined(separator: "\u{1F}"), metaLine ?? "", synopsis ?? "",
+      name, alternateNames.joined(separator: "\u{1F}"), metaLine ?? "",
       genres.joined(separator: "\u{1F}"), runtimeSeconds.map(String.init) ?? "",
       imdb.map { String($0) } ?? "", kinopoisk.map { String($0) } ?? "",
       posterFile == nil ? "0" : "1",
@@ -126,22 +136,71 @@ struct TitleEntity: AppEntity, Sendable {
   }
 }
 
+// MARK: - The line under the name
+
+extension TitleEntity {
+  /// What it is, the genre, the year, then a series' seasons (one season: its episodes)
+  /// or a film's runtime: «Сериал · Комедия · 2025 · 2 сезона», «Фильм · Боевик · 2012 ·
+  /// 2ч 23м». The card's own words (`genreWord`, `yearLabel`, `bannerDurationText`), so
+  /// it reads as the app does; «Мультсериал» is both kind and genre and is said once.
+  static func spotlightFacts(of card: MediaCard) -> [String] {
+    var parts: [String] = []
+    let genre = card.catalogDetail()
+    let genreSaysKind = card.genres.first.map { card.kindKey(forGenreID: $0.id) != nil } ?? false
+    if !genreSaysKind {
+      parts.append(String(localized: String.LocalizationValue(card.isSeries ? "Kind_series_One" : "Kind_movies_One")))
+    }
+    if let genre { parts.append(genre) }
+    if let year = card.yearLabel { parts.append(year) }
+    if let length = card.bannerDurationText() { parts.append(length) }
+    return parts
+  }
+
+  /// Where the viewer stands, as the app's rows say it: the episode Continue Watching
+  /// resumes («2 сезон, 8 серия») or the time a film has left («Ещё 32м»), a followed
+  /// series' new episodes («3 новые серии»), «Просмотрено»; then «Отслеживаю» or
+  /// «В закладках».
+  static func spotlightStatus(title card: MediaCard, resuming: MediaCard?, unwatched: Int?,
+                              following: Bool, bookmarked: Bool) -> [String] {
+    var parts: [String] = []
+    let state = card.viewerState
+    if let resuming, card.isSeries, let episode = resuming.video {
+      parts.append(EpisodeText(season: resuming.season, number: episode,
+                               seasonCount: card.seasonCount ?? resuming.seasonCount).formatted(.short))
+    } else if !card.isSeries, !state.isWatched,
+              let progress = resuming?.progress ?? state.resumeFraction, progress > 0,
+              let duration = card.durationSeconds ?? resuming?.durationSeconds, duration > 0 {
+      parts.append(RemainingText(progress: progress, durationSeconds: duration).formatted(.short))
+    } else if following, let count = NewEpisodesCountText(unwatched) {
+      parts.append(count.formatted().capitalizedFirst)
+    } else if state.isWatched || state.watchedEpisodes?.isComplete == true {
+      parts.append(String(localized: "Watched"))
+    }
+    if following {
+      parts.append(String(localized: "Tracking"))
+    } else if bookmarked {
+      parts.append(String(localized: "Bookmarked"))
+    }
+    return parts
+  }
+}
+
 private extension String {
-  var nilIfEmpty: String? { isEmpty ? nil : self }
+  var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
 #if canImport(CoreSpotlight) && !os(tvOS)
 extension TitleEntity: IndexedEntity {
-  /// What Spotlight matches and draws. Title, subtitle and picture come from
-  /// `displayRepresentation` (Spotlight prefers it); the set adds what it cannot carry:
-  /// the other names to match on, the synopsis for the result's preview, genres,
-  /// runtime, scores and the year. Only what the card already holds.
+  /// What Spotlight matches and draws. The row and its preview print `contentDescription`
+  /// under the name (the display representation's subtitle is not shown there, 2026-12-16),
+  /// so that is the one line of facts and status; the stars are `rating`, the scores
+  /// beside them `ratingDescription`. Only what the card already holds.
   var attributeSet: CSSearchableItemAttributeSet {
     let set = CSSearchableItemAttributeSet(contentType: .movie)
     set.title = name
     set.displayName = name
     set.alternateNames = alternateNames
-    set.contentDescription = synopsis ?? metaLine
+    set.contentDescription = metaLine
     set.keywords = alternateNames + [name]
     if !genres.isEmpty { set.genre = genres.joined(separator: ", ") }
     if let runtimeSeconds { set.duration = NSNumber(value: runtimeSeconds) }
@@ -209,13 +268,29 @@ enum TitleEntityCatalog {
   static func personal(context: AppContext = .shared) -> [TitleEntity] {
     let store = context.contentStore
     let folderKeys = store.rows.keys.filter { if case .folder = $0 { true } else { false } }
+    // Where each title sits, for its status: the row itself is the newest word on it.
+    var resuming: [Int: MediaCard] = [:]
+    for card in store.cards(.continueWatching) where resuming[card.itemID] == nil {
+      resuming[card.itemID] = card
+    }
+    var followed: [Int: MediaCard] = [:]
+    for card in store.cards(.watchlist) where followed[card.itemID] == nil {
+      followed[card.itemID] = card
+    }
+    let bookmarked = Set(([RowKey.allBookmarks] + folderKeys).flatMap { store.cards($0).map(\.itemID) })
     var seen = Set<Int>()
     var entities: [TitleEntity] = []
     for key in personalRows + folderKeys {
       for card in store.cards(key) where !card.opensCollection && card.itemID > 0 {
         guard seen.insert(card.itemID).inserted else { continue }
         if let titleCard = titleCard(for: card, context: context) {
-          entities.append(TitleEntity(card: titleCard))
+          let follow = followed[card.itemID]
+          let status = TitleEntity.spotlightStatus(
+            title: titleCard, resuming: resuming[card.itemID],
+            unwatched: follow?.unwatchedEpisodes ?? titleCard.unwatchedEpisodes,
+            following: follow != nil || titleCard.viewerState.isFollowing == true,
+            bookmarked: bookmarked.contains(card.itemID) || titleCard.viewerState.isBookmarked)
+          entities.append(TitleEntity(card: titleCard, status: status))
         } else {
           // An episode card whose series nothing else holds (Continue Watching from
           // another device): its name and kind, without the episode's wording.

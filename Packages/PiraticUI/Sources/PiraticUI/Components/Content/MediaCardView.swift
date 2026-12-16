@@ -296,7 +296,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   }
 
   /// The words after the year: a concert's tour, otherwise one genre.
-  func catalogDetail(language: MediaLanguage = .current,
+  public func catalogDetail(language: MediaLanguage = .current,
                      omittingGenreIDs: Set<String> = []) -> String? {
     if let tour = concertContinuation { return tour }
     let genre = omittingGenreIDs.isEmpty
@@ -317,7 +317,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   }
 
   /// The title page's kind key for a genre that names the kind; nil for any other genre.
-  func kindKey(forGenreID id: String) -> String? {
+  public func kindKey(forGenreID id: String) -> String? {
     switch id {
     case "animation": return isSeries ? "Kind_animatedSeries_One" : "Kind_cartoons_One"
     case "anime": return isSeries ? "Kind_animeSeries_One" : "Kind_anime_One"

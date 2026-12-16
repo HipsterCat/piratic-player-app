@@ -22,8 +22,8 @@ domains › Video*.
 
 ## What is built
 
-- **`TitleEntity`** — a title by kino.pub id; name, original names, `MediaCard.listMetaLine`
-  (the catalogue list row's meta line, never a new format), synopsis, poster file.
+- **`TitleEntity`** — a title by kino.pub id; name, original names, one line of facts and
+  status (`spotlightFacts` + `spotlightStatus`, the cards' own formatters), poster file.
   `IndexedEntity` on iOS and macOS (Core Spotlight has no system search on tvOS).
 - **`TitleSpotlightIndex`** — after each `ContentStore` save (coalesced 3 s), indexes the
   personal rows: Continue Watching, watchlist, unfinished series, bookmarks (all folders),
@@ -43,7 +43,14 @@ domains › Video*.
 ## What the index carries (2026-12-14)
 
 Only what the title's card already holds; nothing is fetched for Spotlight. `contentDescription`
-= synopsis (falls back to the meta line), `genre`, `duration` (films), `rating` (IMDb, else KP,
+= the line under the name in both the row and its preview (2026-12-16, Sasha: the synopsis is
+secondary, a search wants kind, genre, length, rating and status; compare Apple TV's
+«Drama · 2022 · 4 Seasons», Konsensus' «Dec 18 • 2 hr 32 min • Watchlist»): «Сериал · Комедия ·
+2025 · 2 сезона · 2 сезон, 8 серия · Отслеживаю» — kind (said once with «Мультсериал»), genre,
+`yearLabel`, `bannerDurationText` (seasons, one season's episodes, a film's runtime), then
+Continue Watching's episode or «Ещё 32м», a followed series' new episodes, «Просмотрено»,
+and «Отслеживаю» / «В закладках». The display representation's subtitle is the same line
+(Spotlight does not print it; Shortcuts does). No synopsis. `genre`, `duration` (films), `rating` (IMDb, else KP,
 as 0…5) + `ratingDescription` «IMDb 7,8 · КП 8,1». A title is rewritten only when
 `TitleEntity.indexSignature` (FNV-1a of every written field) changes, so a card that later
 brings its synopsis or scores updates that one item.
