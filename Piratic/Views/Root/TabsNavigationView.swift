@@ -1426,6 +1426,7 @@ struct TabsNavigationView: View {
     // Always visible for now (2026-08-09) — see `padTabBar`.
 #if os(iOS)
     .tabBarMinimizeBehavior(.never)
+    .tabBarTintOverPicture()
 #endif
     .modifier(PhoneSectionSync(section: phoneSection,
                                barTabs: Set(activeBrowseTabs.map(\.tab))))
@@ -3580,3 +3581,39 @@ private struct GuestLibraryView: View {
     .platformNavigationTitle("TabLibrary")
   }
 }
+
+#if os(iOS)
+/// The page on screen has a picture running on under the floating tab bar (the title
+/// page's hero, a phone on its side). Set by that page, read by the tab bar.
+struct TabBarOverPictureKey: PreferenceKey {
+  static let defaultValue = false
+  static func reduce(value: inout Bool, nextValue: () -> Bool) {
+    value = value || nextValue()
+  }
+}
+
+/// The selected tab white while a picture is under the bar, the app's monochrome tint
+/// (`.tint(.primary)`, black in Light) everywhere else: black on the picture read as a
+/// hole in it (Sasha, 2026-12-17, «Белая над картинкой»). The bar alone: the tabs' own
+/// pages keep the monochrome tint, set again under the bar's.
+struct TabBarTintOverPicture: ViewModifier {
+  @State private var overPicture = false
+
+  func body(content: Content) -> some View {
+    content
+      .tint(overPicture ? .white : .primary)
+      .onPreferenceChange(TabBarOverPictureKey.self) { over in
+        guard overPicture != over else { return }
+        withAnimation(.easeInOut(duration: 0.25)) { overPicture = over }
+      }
+  }
+}
+
+extension View {
+  /// On a `TabView`: white selected tab over a picture (`TabBarOverPictureKey`).
+  func tabBarTintOverPicture() -> some View { modifier(TabBarTintOverPicture()) }
+
+  /// On a tab's page: the app's monochrome tint, whatever the bar above it has.
+  func keepsMonochromeTint() -> some View { tint(.primary) }
+}
+#endif

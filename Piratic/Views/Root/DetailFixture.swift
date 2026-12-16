@@ -632,6 +632,7 @@ struct DetailFixtureRoot: View {
         Tab("Watch Now", systemImage: "play.tv", value: 0) { measuredStack }
         Tab("Library", systemImage: "square.stack", value: 1) { Color.clear }
       }
+      .tabBarTintOverPicture()
     } else {
       measuredStack
     }
