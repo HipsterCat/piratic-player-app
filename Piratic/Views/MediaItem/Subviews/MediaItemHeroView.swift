@@ -2544,13 +2544,18 @@ struct MediaItemHeroView: View {
       }
     }
     if landscapeVariant == .actionsInBar {
-      ToolbarItemGroup(placement: .topBarTrailing) {
-        ForEach(actionAppearances) { appearance in
+      // One item each. A circle is glass already: the bar's own capsule around it drew a
+      // button in a button (Sasha, 2026-12-17), so it goes without. Play keeps the bar's:
+      // the bar draws its prominent fill.
+      ForEach(actionAppearances) { appearance in
+        ToolbarItem(placement: .topBarTrailing) {
           actionControl(for: appearance)
             .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
+            // The bar's own height, as «…» beside them.
+            .environment(\.mediaActionControlSize, .large)
+            .environment(\.colorScheme, heroChromeColorScheme)
         }
-        .environment(\.mediaActionControlSize, .regular)
-        .environment(\.colorScheme, heroChromeColorScheme)
+        .sharedBackgroundVisibility(appearance.chrome == .circle ? .hidden : .automatic)
       }
       ToolbarSpacer(.fixed, placement: .topBarTrailing)
     }
