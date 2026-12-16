@@ -96,8 +96,14 @@ private struct PageMarginsProvider: ViewModifier {
         PageMargins.resolve(width: $0.width, safeLeading: $0.leading,
                             safeTrailing: $0.trailing, typeSize: typeSize)
       })
-      // Read on the page's own frame, which spans the screen: its safe area insets are
-      // exactly the parts of it that something covers. Inside the page they are zero.
+      // Read outside the page's `ignoresSafeArea`: the frame is the part of the screen
+      // nothing covers, its safe area insets what covers each side beyond it (1096 pt with
+      // 280 leading beside a 13" iPad's sidebar). Inside the page they are zero. Known
+      // trap: `resolve` still takes the insets off that width again, so `contentWidth` is
+      // short by them (816 pt there); Home's banner steps around it (#408). It holds only
+      // while the page takes the width it is offered: one that kept a wider width
+      // overflowed its column, was centred on it and read half the sidebar
+      // (`MediaItemView.ProposedWidth`, 2026-12-16).
       .onGeometryChange(for: PageGeometry.self) { proxy in
         PageGeometry(width: proxy.size.width,
                      leading: proxy.safeAreaInsets.leading,

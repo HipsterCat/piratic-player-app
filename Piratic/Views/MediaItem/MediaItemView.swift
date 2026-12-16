@@ -1250,7 +1250,13 @@ struct MediaItemView: View {
         }
 #if os(iOS)
         // A wide rail must not widen the vertical scroll content and shift every section.
-        .containerRelativeFrame(.horizontal, alignment: .leading)
+        // The width the scroll view is offered, not its last size: `containerRelativeFrame`
+        // read the scroll view as it was, so a page laid out once before the iPad's
+        // sidebar inset was known (1376 pt) kept that width when offered 1096 beside the
+        // sidebar. The page then overflowed the column by 280 pt, was centred on it, and
+        // measured only half the sidebar as its margin (140 pt): the hero's words sat under
+        // the sidebar and its scores ran off the right edge (Sasha, 2026-12-16).
+        .modifier(ProposedWidth())
 #endif
 #if !os(tvOS)
         .task {
@@ -1365,6 +1371,37 @@ struct MediaItemView: View {
       value = nextValue()
     }
   }
+
+#if os(iOS)
+  /// Lays its content out at exactly the width it is offered and reports that width,
+  /// whatever the content asks for: a vertical scroll's content that never widens it.
+  private struct ProposedWidth: ViewModifier {
+    func body(content: Content) -> some View {
+      ProposedWidthLayout { content }
+    }
+  }
+
+  private struct ProposedWidthLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+      let natural = subviews.first?.sizeThatFits(proposal) ?? .zero
+      return CGSize(width: proposal.width ?? natural.width, height: natural.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                       cache: inout ()) {
+      subviews.first?.place(at: bounds.origin,
+                            proposal: ProposedViewSize(width: bounds.width, height: proposal.height))
+    }
+
+    // Lines up with nothing by its contents (as `HeroBandLayout`): the default merges the
+    // page's guides, laying the whole page out again for each one asked about.
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                           subviews: Subviews, cache: inout ()) -> CGFloat? { nil }
+
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                           subviews: Subviews, cache: inout ()) -> CGFloat? { nil }
+  }
+#endif
 
   private static let heroAnchor = "media-item-hero"
   private static let whereToWatchAnchor = "media-item-where-to-watch"
