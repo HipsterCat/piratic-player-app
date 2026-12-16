@@ -189,6 +189,17 @@ public struct MediaScores: Hashable, Codable, Sendable {
                 extras: extras.filter { isShown($0.source) })
   }
 
+  /// Only the sources with a number: a source with voters and no score yet (Kinopoisk's
+  /// «?») drops its votes too, so no line draws it (Sasha, 2026-12-17: a score without a
+  /// number on the hero's line says nothing).
+  public func keepingNumbered() -> MediaScores {
+    MediaScores(imdb: imdb, imdbVotes: imdbScore == nil ? nil : imdbVotes,
+                kinopoisk: kinopoisk, kinopoiskVotes: kinopoiskScore == nil ? nil : kinopoiskVotes,
+                tmdb: tmdb, tmdbVotes: tmdbScore == nil ? nil : tmdbVotes,
+                kinopubLikes: kinopubLikes, kinopubDislikes: kinopubDislikes,
+                extras: extras)
+  }
+
   /// The API sends 0 for "not rated".
   public var imdbScore: Double? { Self.rated(imdb) }
   public var kinopoiskScore: Double? { Self.rated(kinopoisk) }

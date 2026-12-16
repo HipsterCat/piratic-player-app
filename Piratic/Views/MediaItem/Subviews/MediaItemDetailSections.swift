@@ -6675,7 +6675,10 @@ struct MediaItemPlotView: View {
 
   static var font: Font {
 #if os(iOS) || os(visionOS)
-    if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.tabletHeroSynopsis }
+    // The iPad on trial with the iPhone's sizes keeps the iPhone's synopsis too.
+    if UIDevice.current.userInterfaceIdiom == .pad, !FeatureFlags.padHeroPhoneText {
+      return TypeScale.tabletHeroSynopsis
+    }
 #endif
     return TypeScale.detailBody
   }

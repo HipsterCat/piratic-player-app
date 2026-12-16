@@ -83,10 +83,19 @@ enum FeatureFlags {
   /// compare on the device, the first switch on wins; all off is the shipping hero.
   static var phoneLandscapeHero: PhoneLandscapeHeroVariant {
     if FeatureFlag.phoneLandscapeHeroLikePortrait.isEnabled { return .likePortrait }
+    if FeatureFlag.phoneLandscapeHeroLikePortraitCaption.isEnabled { return .likePortraitCaption }
     if FeatureFlag.phoneLandscapeHeroActionsInBar.isEnabled { return .actionsInBar }
     if FeatureFlag.phoneLandscapeHeroSmallActions.isEnabled { return .smallActions }
+    if FeatureFlag.phoneLandscapeHeroTwoColumns.isEnabled { return .twoColumns }
+    if FeatureFlag.phoneLandscapeHeroPictureFirst.isEnabled { return .pictureFirst }
+    if FeatureFlag.phoneLandscapeHeroSideColumn.isEnabled { return .sideColumn }
     return .standard
   }
+
+  /// iPad title page: the iPhone hero's text styles — the footnote facts, caption and
+  /// playback lines, the phone's synopsis size — and its button size, the layout as it
+  /// is (Sasha, 2026-12-17). A trial.
+  static var padHeroPhoneText: Bool { FeatureFlag.padHeroPhoneText.isEnabled }
 
   /// tvOS shelves + grids share one `TVPosterView` / `TVCardView` atom (same
   /// `ShelfMetrics` sizing), drawn by a recycling `UICollectionView` rather than a
@@ -293,15 +302,56 @@ enum FeatureFlags {
 }
 
 /// The landscape iPhone title-page heroes on trial (`FeatureFlags.phoneLandscapeHero`).
-enum PhoneLandscapeHeroVariant: Sendable {
+enum PhoneLandscapeHeroVariant: Sendable, Equatable {
   /// The wide hero: logo, facts, synopsis, buttons, a right column of people and scores.
   case standard
-  /// A: the portrait phone's centred column — small logo at the top, buttons at the foot.
+  /// A: the logo in the bar's middle; caption, facts and scores over small centred
+  /// buttons at the picture's foot; the synopsis right under the picture.
   case likePortrait
-  /// B: Play and Bookmarks in the bar, a small logo on the picture.
+  /// A′: A with the caption right under the bar's logo instead of over the buttons.
+  case likePortraitCaption
+  /// B: the logo in the bar's middle, Bookmarks and Play at its right; nothing on the
+  /// picture, the words right under it.
   case actionsInBar
-  /// C: the words at the foot on the left, small round buttons on the right.
+  /// C: logo, caption and facts at the foot on the left, Bookmarks and Play small on the
+  /// right under the thumb.
   case smallActions
+  /// D: two columns at the picture's foot — logo, facts and the buttons on the left; the
+  /// synopsis, playback line and scores on the right.
+  case twoColumns
+  /// E: the picture alone with a small logo at its foot, shorter than the screen; the
+  /// facts, scores and buttons on one row under it, then the synopsis.
+  case pictureFirst
+  /// F: one narrow column on the left over a dark edge — logo, facts, synopsis, scores,
+  /// buttons — the trailer clear on the right two thirds.
+  case sideColumn
+
+  /// How much of the screen under the picture the page keeps for the words that go on
+  /// below it, so they show without a scroll; nil: the picture fills the screen.
+  var belowFoldPeek: CGFloat? {
+    switch self {
+    case .likePortrait, .likePortraitCaption: 64
+    case .actionsInBar: 120
+    case .pictureFirst: 112
+    default: nil
+    }
+  }
+
+  /// One centred column, as the portrait iPhone's.
+  var centersColumn: Bool {
+    switch self {
+    case .likePortrait, .likePortraitCaption, .actionsInBar: true
+    default: false
+    }
+  }
+
+  /// The title's logo sits in the navigation bar's middle.
+  var logoInBar: Bool {
+    switch self {
+    case .likePortrait, .likePortraitCaption, .actionsInBar: true
+    default: false
+    }
+  }
 }
 
 /// One switch, what it ships as, and when a change to it takes hold. The in-app list
@@ -340,8 +390,13 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case phoneSectionMenu
   case youTubeInAppPlayer
   case phoneLandscapeHeroLikePortrait
+  case phoneLandscapeHeroLikePortraitCaption
   case phoneLandscapeHeroActionsInBar
   case phoneLandscapeHeroSmallActions
+  case phoneLandscapeHeroTwoColumns
+  case phoneLandscapeHeroPictureFirst
+  case phoneLandscapeHeroSideColumn
+  case padHeroPhoneText
 #if DEBUG
   case fakeSeasonsOnMovies
 #endif
@@ -387,8 +442,10 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     // On since 2026-12-16 (Sasha: «че ютуб по умолчанию не включается»): a trailer that
     // exists only on YouTube plays here; the YouTube app is the fallback, not the default.
     case .youTubeInAppPlayer: true
-    case .phoneLandscapeHeroLikePortrait, .phoneLandscapeHeroActionsInBar,
-         .phoneLandscapeHeroSmallActions: false
+    case .phoneLandscapeHeroLikePortrait, .phoneLandscapeHeroLikePortraitCaption,
+         .phoneLandscapeHeroActionsInBar, .phoneLandscapeHeroSmallActions,
+         .phoneLandscapeHeroTwoColumns, .phoneLandscapeHeroPictureFirst,
+         .phoneLandscapeHeroSideColumn, .padHeroPhoneText: false
 #if DEBUG
     case .fakeSeasonsOnMovies: false
 #endif
@@ -430,9 +487,14 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneSectionMenu: "Section menu on Home (iPhone)"
     case .playerZoom: "Player zooms from the card (iPhone/iPad)"
     case .youTubeInAppPlayer: "YouTube trailers in our player"
-    case .phoneLandscapeHeroLikePortrait: "Landscape iPhone hero: like portrait (A)"
+    case .phoneLandscapeHeroLikePortrait: "Landscape iPhone hero: logo in the bar (A)"
+    case .phoneLandscapeHeroLikePortraitCaption: "Landscape iPhone hero: logo and caption at the top (A′)"
     case .phoneLandscapeHeroActionsInBar: "Landscape iPhone hero: buttons in the bar (B)"
     case .phoneLandscapeHeroSmallActions: "Landscape iPhone hero: small buttons (C)"
+    case .phoneLandscapeHeroTwoColumns: "Landscape iPhone hero: two columns (D)"
+    case .phoneLandscapeHeroPictureFirst: "Landscape iPhone hero: picture first (E)"
+    case .phoneLandscapeHeroSideColumn: "Landscape iPhone hero: side column (F)"
+    case .padHeroPhoneText: "iPad hero: iPhone text sizes"
 #if DEBUG
     case .fakeSeasonsOnMovies: "Fake seasons on movies"
 #endif
@@ -473,9 +535,14 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .playerSidebar: "A list slides out on the right of the player: the series' episodes by season with their stills, a film's versions, Continue Watching, recent plays; over a channel, its programme and the other channels. View › Show Playlist (⌃⌘S) or the title bar button."
     case .playerZoom: "The player grows out of the pressed card's still and shrinks back into it when closed, as a video in Photos. Off: the system player rises from the bottom."
     case .phoneSectionMenu: "A glass «Главная ⌄» button at the top of the first tab switches it to another section of the catalogue (Series, Movies, Catalog, Genres, TV, Anime, 4K…). Off: Home's own title."
-    case .phoneLandscapeHeroLikePortrait: "An iPhone on its side: a small logo and its caption centred at the top of the picture, Play, Bookmarks and Trailer centred at its foot; the facts, synopsis, playback line and scores under the picture. Wins over B and C."
-    case .phoneLandscapeHeroActionsInBar: "An iPhone on its side: Play and Bookmarks in the top bar beside the trailer's buttons, no Trailer button; only a small logo and its caption on the picture, the rest under it. Wins over C."
-    case .phoneLandscapeHeroSmallActions: "An iPhone on its side: logo, caption and one line of facts with the runtime and badges at the picture's foot, Play and Bookmarks as small glass circles bottom right, no Trailer button; synopsis and scores under the picture."
+    case .phoneLandscapeHeroLikePortrait: "An iPhone on its side: the logo in the middle of the top bar; the caption, facts and scores over small centred buttons at the picture's foot; the synopsis right under the picture. The first switch on of A–F wins."
+    case .phoneLandscapeHeroLikePortraitCaption: "As A, with the caption right under the bar's logo; the facts and scores over the buttons."
+    case .phoneLandscapeHeroActionsInBar: "An iPhone on its side: the logo in the middle of the top bar, Bookmarks and Play at its right; nothing on the picture; the facts, scores and synopsis right under it."
+    case .phoneLandscapeHeroSmallActions: "An iPhone on its side: logo, caption and one line of facts at the picture's foot on the left; Bookmarks and a small Play on the right; synopsis and scores under the picture."
+    case .phoneLandscapeHeroTwoColumns: "An iPhone on its side: at the picture's foot, the logo, facts and small buttons on the left; the synopsis, playback line and scores on the right."
+    case .phoneLandscapeHeroPictureFirst: "An iPhone on its side: the picture shorter than the screen with only a small logo on it; under it the facts and scores beside the buttons, then the synopsis."
+    case .phoneLandscapeHeroSideColumn: "An iPhone on its side: one narrow column on the left over a dark edge (logo, facts, synopsis, scores, buttons); the trailer clear on the right."
+    case .padHeroPhoneText: "iPad title page: the iPhone hero's text styles and button size, the iPad's layout."
     case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."
 #if DEBUG
     case .fakeSeasonsOnMovies: "A fake, unplayable season rail on movies. Layout probe."
@@ -514,7 +581,9 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
       true
 #endif
     case .phoneSectionMenu, .playerZoom, .phoneLandscapeHeroLikePortrait, .phoneLandscapeHeroActionsInBar,
-         .phoneLandscapeHeroSmallActions:
+         .phoneLandscapeHeroSmallActions, .phoneLandscapeHeroLikePortraitCaption,
+         .phoneLandscapeHeroTwoColumns, .phoneLandscapeHeroPictureFirst,
+         .phoneLandscapeHeroSideColumn, .padHeroPhoneText:
 #if os(iOS) || os(visionOS)
       true
 #else
