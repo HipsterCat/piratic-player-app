@@ -852,9 +852,9 @@ final class TVPageHeroCell: UICollectionViewCell {
   static let labelFont = weightedFont(.body, .semibold)
 
   /// UIKit's glass at its default size is ~6 pt lower than SwiftUI's `.glass` at the title
-  /// page's `controlSize(.regular)` with the same type (pill 59 vs 65 pt, circle 58.5 vs
+  /// page's `controlSize(.regular)` with the same type (pill 59 vs 66 pt, circle 58.5 vs
   /// 66 pt, measured on tvOS 27.3, 2026-12-16): the padding is grown to the title page's.
-  private static let pillExtraInset: CGFloat = 3
+  private static let pillExtraInset: CGFloat = 3.5
   private static let circleExtraInset: CGFloat = 3.75
 
   private static func sized(_ configuration: UIButton.Configuration, circle: Bool = false) -> UIButton.Configuration {
