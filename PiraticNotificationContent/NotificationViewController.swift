@@ -4,8 +4,7 @@
 //
 //  A new-episode notification pressed and held, as Podcasts shows one (Sasha
 //  2026-12-13): «Новая серия» over the series' name and its poster, then the episode —
-//  or each of several — as a row that plays, with the synopsis when there is one
-//  episode. Watch / Open / Download stay the system's buttons under it.
+//  or each of several — as a row that plays. Watch / Open / Download stay the system's buttons under it.
 //
 //  The target links UserNotificationsUI explicitly (OTHER_LDFLAGS): nothing here calls
 //  into it, so the linker dropped it, the system could not find the extension's context
@@ -79,7 +78,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 /// как в загрузках»): Download's season header row — the series' poster, «НОВАЯ СЕРИЯ»
 /// over the series' name — then a row per episode as in Download's episode list, its
 /// still lit as a horizontal card under the pointer is (play circle, time chip), since
-/// a tap on it plays. One episode keeps its synopsis under its row.
+/// a tap on it plays. No synopsis.
 struct NewEpisodeCardView: View {
   let card: NewEpisodeCard
   let play: (NewEpisodeCard.Episode) -> Void
@@ -88,9 +87,9 @@ struct NewEpisodeCardView: View {
     VStack(alignment: .leading, spacing: 0) {
       PickerSheetRow(thumbURL: card.poster, thumb: .poster, eyebrow: card.header, title: card.series)
         .padding(.vertical, 8)
+      // No dividers and no synopsis (Sasha 2026-12-16: «описание тут не надо,
+      // разделитель лишний»): the poster row, then the episodes.
       ForEach(card.episodes, id: \.self) { episode in
-        Divider()
-          .padding(.leading, PickerSheetThumb.playableStill.size.width + PickerSheetRow<EmptyView>.thumbSpacing)
         Button {
           play(episode)
         } label: {
@@ -103,16 +102,13 @@ struct NewEpisodeCardView: View {
                          playback: PickerSheetPlayback(durationSeconds: episode.durationSeconds,
                                                        progress: nil, isWatched: false))
             .environment(\.pickerSheetRowHighlighted, episode.link != nil)
+            // The name wraps to its two lines instead of ending in «…» on the first.
+            .fixedSize(horizontal: false, vertical: true)
         }
         .buttonStyle(.plain)
         .disabled(episode.link == nil)
         .accessibilityHint(Text(card.play))
         .padding(.vertical, 8)
-        if card.episodes.count == 1, let overview = episode.overview {
-          Text(overview)
-            .font(.body)
-            .padding(.bottom, 8)
-        }
       }
       if let more = card.more {
         Text(more)
