@@ -4839,9 +4839,17 @@ struct WhereToWatchTVSheet: View {
   private var country: String { WhereToWatchPreferences.country }
   private var rows: [WatchOffer] { offers ?? [] }
 
+  private static let closeID = "close"
+
+  /// Nothing to press yet (still asked) or at all (nobody has it): a Close button, so
+  /// focus is in the sheet — with focus left on Home its banner kept turning under it
+  /// (2026-12-16) — and the remote has something to press.
+  private var needsClose: Bool { kinoPubCatalogID == nil && rows.isEmpty }
+
   /// The first row that does something: focus starts there.
   private var firstID: String? {
     if kinoPubCatalogID != nil { return Self.kinoPubID }
+    if needsClose { return Self.closeID }
     return rows.first { MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
   }
 
@@ -4905,6 +4913,18 @@ struct WhereToWatchTVSheet: View {
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: Self.logoSide)
+        }
+        if needsClose {
+          Button {
+            dismiss()
+          } label: {
+            Text("Close")
+              .frame(maxWidth: .infinity)
+              .padding(.vertical, 6)
+          }
+          .buttonStyle(.card)
+          .fixedSize(horizontal: false, vertical: true)
+          .focused($focusedID, equals: Self.closeID)
         }
       }
       .animation(.easeOut(duration: 0.25), value: rows.map(\.id))
