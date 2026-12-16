@@ -998,7 +998,12 @@ enum MediaItemTVSections {
       var rows: [TVPageInfoCard.Spec.Row] = input.showsEveryLanguage ? [] : [
         .init(id: "skip.caption", text: "MediaItem_SkipSegments".localized, style: .caption),
       ]
-      rows.append(.init(id: "skip.sources", text: preview?.subtitle ?? SkipSegmentsPreview.sources(nil, anime: item.presentation.isAnime), style: .detail))
+      // The popup names each part's source under it; above them only the episode.
+      let marked = input.showsEveryLanguage && preview?.rows.isEmpty == false
+      if let line = marked ? preview?.episodeLabel
+                           : preview?.subtitle ?? SkipSegmentsPreview.sources(nil, anime: item.presentation.isAnime) {
+        rows.append(.init(id: "skip.sources", text: line, style: .detail))
+      }
       if let preview {
         if preview.rows.isEmpty {
           rows.append(.init(id: "skip.none", text: "MediaItem_SkipSegmentsNone".localized, style: .value))
