@@ -851,8 +851,21 @@ final class TVPageHeroCell: UICollectionViewCell {
   /// «у снаружи иконки больше и ужаснее чем внутри»).
   static let labelFont = weightedFont(.body, .semibold)
 
-  private static func sized(_ configuration: UIButton.Configuration) -> UIButton.Configuration {
+  /// UIKit's glass at its default size is ~6 pt lower than SwiftUI's `.glass` at the title
+  /// page's `controlSize(.regular)` with the same type (pill 59 vs 65 pt, circle 58.5 vs
+  /// 66 pt, measured on tvOS 27.3, 2026-12-16): the padding is grown to the title page's.
+  private static let pillExtraInset: CGFloat = 3
+  private static let circleExtraInset: CGFloat = 3.75
+
+  private static func sized(_ configuration: UIButton.Configuration, circle: Bool = false) -> UIButton.Configuration {
     var configuration = configuration
+    let extra = circle ? circleExtraInset : pillExtraInset
+    configuration.contentInsets.top += extra
+    configuration.contentInsets.bottom += extra
+    if circle {
+      configuration.contentInsets.leading += extra
+      configuration.contentInsets.trailing += extra
+    }
     let font = labelFont
     configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
       var outgoing = incoming
@@ -895,7 +908,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     // A menu button may grow a pull-down indicator beside its glyph; the circle has
     // none (a wide Bookmark capsule was seen once after the player, round 15).
     bookmark.indicator = .none
-    bookmarkButton.configuration = Self.sized(bookmark)
+    bookmarkButton.configuration = Self.sized(bookmark, circle: true)
     bookmarkButton.accessibilityIdentifier = "piratic.hero.bookmark"
     bookmarkButton.showsMenuAsPrimaryAction = true
     bookmarkButton.addAction(UIAction { [weak self] _ in
@@ -923,7 +936,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     var next = UIButton.Configuration.glass()
     next.image = UIImage(systemName: "chevron.right")
     next.cornerStyle = .capsule
-    nextButton.configuration = Self.sized(next)
+    nextButton.configuration = Self.sized(next, circle: true)
     nextButton.accessibilityIdentifier = "piratic.hero.next"
     nextButton.addAction(UIAction { [weak self] _ in
       self?.carousel?.step(1)
