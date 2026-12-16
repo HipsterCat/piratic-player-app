@@ -70,24 +70,10 @@ public extension View {
   func imageGallerySource(index: Int, in namespace: Namespace.ID,
                           cornerRadius: CGFloat = 10) -> some View {
 #if os(iOS)
-    modifier(GallerySourceModifier(keys: [.init(namespace: namespace, index: index)],
+    modifier(GallerySourceModifier(key: .init(namespace: namespace, index: index),
                                    cornerRadius: cornerRadius))
 #elseif os(visionOS)
     matchedTransitionSource(id: index, in: namespace)
-#else
-    self
-#endif
-  }
-
-  /// One thumbnail standing for every picture in `indices`: a portrait the person's whole
-  /// gallery opens from, so whichever picture is on screen flies back into it.
-  func imageGallerySource(indices: Range<Int>, in namespace: Namespace.ID,
-                          cornerRadius: CGFloat = 10) -> some View {
-#if os(iOS)
-    modifier(GallerySourceModifier(keys: indices.map { .init(namespace: namespace, index: $0) },
-                                   cornerRadius: cornerRadius))
-#elseif os(visionOS)
-    matchedTransitionSource(id: indices.lowerBound, in: namespace)
 #else
     self
 #endif
@@ -702,26 +688,15 @@ final class GalleryZoomRegistry {
 }
 
 private struct GallerySourceModifier: ViewModifier {
-  let keys: [GalleryZoomRegistry.Key]
+  let key: GalleryZoomRegistry.Key
   let cornerRadius: CGFloat
-  /// Kept for keys that come later (a portrait's gallery grows as TMDB answers) while the
-  /// thumbnail itself does not move.
-  @State private var frame: CGRect = .zero
 
   func body(content: Content) -> some View {
     content
-      .opacity(GalleryZoomRegistry.shared.hidden.map(keys.contains) == true ? 0 : 1)
-      .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { now in
-        frame = now
-        register()
+      .opacity(GalleryZoomRegistry.shared.hidden == key ? 0 : 1)
+      .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+        GalleryZoomRegistry.shared.sources[key] = .init(frame: frame, cornerRadius: cornerRadius)
       }
-      .onChange(of: keys) { register() }
-  }
-
-  private func register() {
-    for key in keys {
-      GalleryZoomRegistry.shared.sources[key] = .init(frame: frame, cornerRadius: cornerRadius)
-    }
   }
 }
 

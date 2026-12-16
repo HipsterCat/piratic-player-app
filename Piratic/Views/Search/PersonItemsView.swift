@@ -563,9 +563,9 @@ struct PersonItemsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Person_Photos"))
-        // Every picture flies back into the portrait, whichever one is on screen.
-        .imageGallerySource(indices: 0..<(1 + personMetadata.photos.count),
-                            in: portraitNamespace,
+        // The face flies out of the portrait and back into it. Another photo closes in
+        // place: landing it in the portrait swapped to the face a moment later (a blink).
+        .imageGallerySource(index: 0, in: portraitNamespace,
                             cornerRadius: CastAvatarView.posterCornerRadius)
 
         VStack(alignment: .leading, spacing: 6) {
