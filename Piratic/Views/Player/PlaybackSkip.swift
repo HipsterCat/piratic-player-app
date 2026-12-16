@@ -328,7 +328,7 @@ struct SkipSegmentsPreview: Equatable {
                                                          service: service)
     }
     return SkipSegmentsPreview(episodeLabel: label,
-                               rows: rows(segments, durationSeconds: duration),
+                               rows: rows(segments, durationSeconds: duration, isEpisode: label != nil),
                                sources: sources(segments, anime: item.presentation.isAnime))
   }
 
@@ -340,9 +340,12 @@ struct SkipSegmentsPreview: Equatable {
   /// Each part in the order it plays, with how long it lasts. A segment that runs to the
   /// end is measured to the runtime. A film's credits are listed too — the player only
   /// offers them when they close the title.
-  static func rows(_ segments: SkipSegments?, durationSeconds: Double) -> [Row] {
+  ///
+  /// A film has no next episode: a «preview» some source marked on one (SkipDB on «Человек-паук:
+  /// Новый день», 2026-12-16) is never offered, so it is not listed either.
+  static func rows(_ segments: SkipSegments?, durationSeconds: Double, isEpisode: Bool = true) -> [Row] {
     guard let segments else { return [] }
-    let order: [SkipSegments.Kind] = [.recap, .intro, .credits, .preview]
+    let order: [SkipSegments.Kind] = isEpisode ? [.recap, .intro, .credits, .preview] : [.recap, .intro, .credits]
     return order.compactMap { kind -> Row? in
       guard let segment = segments[kind] else { return nil }
       let end = segment.endMs.map { Double($0) / 1000 } ?? durationSeconds

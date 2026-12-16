@@ -244,6 +244,10 @@ struct MediaItemView: View {
   /// A section the page is asked to scroll to: «Где смотреть», from the magnifying glass
   /// on an episode kino.pub does not have. Cleared once the scroll has run.
   @State private var scrollRequest: String?
+#if os(tvOS)
+  /// Bumped when focus reaches the last card it can on the sections (`MediaItemTVPage`).
+  @State private var pageEndRequest = 0
+#endif
   /// An aired episode's magnifying glass pressed: «Где смотреть» opens once the IP address's
   /// country is known (`WhereToWatchPopup`).
   @State private var episodeWhereToWatchRequest = false
@@ -1259,6 +1263,15 @@ struct MediaItemView: View {
           scrollRequest = nil
         }
 #if os(tvOS)
+        // Box office and the footer are words under the last focusable card: only this
+        // brings them on screen (Sasha, 2026-12-16).
+        .onChange(of: pageEndRequest) {
+          withAnimation(.easeInOut(duration: 0.4)) {
+            proxy.scrollTo(MediaItemTVPage.endAnchor, anchor: .bottom)
+          }
+        }
+#endif
+#if os(tvOS)
         .background {
           // Inside the scroll, so the anchor's enclosing scroll view is this page's: in
           // the ScrollView's own background it was a sibling of it, never found the
@@ -1947,7 +1960,8 @@ struct MediaItemView: View {
   /// Everything under the hero as one collection, in columns — see `MediaItemTVSections`
   /// for what is on it and in what order, and `MediaItemTVPage` for what Select does.
   private var tvDetailSections: some View {
-    MediaItemTVPage(model: itemModel, cardMenu: relatedRowsMenu)
+    MediaItemTVPage(model: itemModel, cardMenu: relatedRowsMenu,
+                    onReachesEnd: { pageEndRequest += 1 })
   }
 #endif
 

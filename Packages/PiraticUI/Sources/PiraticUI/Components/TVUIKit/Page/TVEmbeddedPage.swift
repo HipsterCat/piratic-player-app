@@ -22,18 +22,22 @@ public struct TVEmbeddedPage: UIViewControllerRepresentable {
   public let accessibilityID: String?
   public let onSelect: (TVPageSection, TVPageItem) -> Void
   public let contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
+  /// Focus is on the last card it can reach and words follow it: show the page's end.
+  public let onReachesLastFocusTarget: (() -> Void)?
   @Environment(\.titleImageRoute) private var titleImageRoute
 
   public init(sections: [TVPageSection],
               sideInset: CGFloat = TVHIGGrid.sideInset,
               accessibilityID: String? = nil,
               onSelect: @escaping (TVPageSection, TVPageItem) -> Void,
-              contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])? = nil) {
+              contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])? = nil,
+              onReachesLastFocusTarget: (() -> Void)? = nil) {
     self.sections = sections
     self.sideInset = sideInset
     self.accessibilityID = accessibilityID
     self.onSelect = onSelect
     self.contextMenuProvider = contextMenuProvider
+    self.onReachesLastFocusTarget = onReachesLastFocusTarget
   }
 
   public func makeUIViewController(context: Context) -> TVPageCollectionViewController {
@@ -73,6 +77,7 @@ public struct TVEmbeddedPage: UIViewControllerRepresentable {
     controller.accessibilityID = accessibilityID
     controller.onSelect = onSelect
     controller.contextMenuProvider = contextMenuProvider
+    controller.onReachesLastFocusTarget = onReachesLastFocusTarget
     controller.titleImageRoute = titleImageRoute
     controller.returnsToTopOnMenu = false
   }

@@ -67,6 +67,9 @@ public final class TVPageCollectionViewController: UIViewController {
   /// the tab bar's scroll-edge observation and never claims first focus. Set before the
   /// view loads. See `TVEmbeddedPage`.
   public var isEmbedded = false
+  /// Focus landed on the last card it can reach, and the page goes on under it in words
+  /// only. An embedded page does not scroll itself, so its host brings its end on screen.
+  public var onReachesLastFocusTarget: (() -> Void)?
   /// SwiftUI `.onExitCommand` is attached only while this is true, so at the top
   /// row the modifier is `nil` and the tab bar keeps the system default.
   public var onBelowTopRowChange: ((Bool) -> Void)?
@@ -976,8 +979,6 @@ public final class TVPageCollectionViewController: UIViewController {
   private var engineScrolledForFocus = false
   /// The focus move under way lands on a hero button.
   private var focusHeadsIntoHero = false
-  /// The focus move under way lands on the last item focus can reach, with words under it.
-  private var focusHeadsToPageEnd = false
 
   /// Whether nothing below `path` can take focus: no card lower on the page than its bottom
   /// edge that is a control. Words-only cards (a spec without a popup), group titles and
@@ -1002,17 +1003,6 @@ public final class TVPageCollectionViewController: UIViewController {
     case .info(.spec(let spec)): return spec.opensInPopup
     default: return true
     }
-  }
-
-  /// The page's end, as far as it goes while the card at `path` stays whole under the top
-  /// edge; nil when that is no further down than `current`.
-  private func pageEndOffset(keeping path: IndexPath, from current: CGFloat) -> CGFloat? {
-    guard let frame = collectionView.layoutAttributesForItem(at: path)?.frame else { return nil }
-    let insets = collectionView.adjustedContentInset
-    let end = collectionView.contentSize.height + insets.bottom - collectionView.bounds.height
-    let keep = frame.minY - insets.top - TVHIGGrid.gutter
-    let target = min(end, keep)
-    return target > current + 1 ? target : nil
   }
 
   /// The hero's recede follows the page, not which row has focus: the engine alone
@@ -1687,12 +1677,6 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       targetContentOffset.pointee.y = -scrollView.adjustedContentInset.top
       logHeroScroll("target set to the top")
     }
-    if focusHeadsToPageEnd, let path = focusedPath {
-      focusHeadsToPageEnd = false
-      if let target = pageEndOffset(keeping: path, from: targetContentOffset.pointee.y) {
-        targetContentOffset.pointee.y = target
-      }
-    }
   }
 
   public func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
@@ -1883,24 +1867,18 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
         self.collectionView.setContentOffset(CGPoint(x: self.collectionView.contentOffset.x, y: top), animated: true)
       }
     }
-    // The last thing focus can reach: what lies under it (the Information column's box
-    // office, words only) can never be scrolled to by moving focus, so the page goes to
-    // its end here (Sasha, 2026-12-16: «не проскроллить к боксофису»). The engine's own
-    // scroll ends there when it moves (`scrollViewWillEndDragging`); when it does not,
-    // the page scrolls once the focus animation is done.
-    focusHeadsToPageEnd = false
-    if let resolved, !(sections.first?.kind == .hero && resolved.section == 0),
+    // The last thing focus can reach, with words under it (the Information column's box
+    // office) that no focus move can ever bring on screen: the host scrolls to its end
+    // (Sasha, 2026-12-16: «не проскроллить к боксофису»).
+    if let onReachesLastFocusTarget, let resolved,
+       !(sections.first?.kind == .hero && resolved.section == 0),
        let next = context.nextFocusedView, next.isDescendant(of: collectionView),
        context.previouslyFocusedView?.isDescendant(of: collectionView) == true,
        !context.focusHeading.contains(.up), isLastFocusTarget(resolved) {
-      focusHeadsToPageEnd = true
+      // After the engine's own scroll to the card, never on top of it.
       coordinator.addCoordinatedAnimations(nil) { [weak self] in
-        guard let self, self.focusHeadsToPageEnd, self.focusedPath == resolved,
-              let target = self.pageEndOffset(keeping: resolved, from: self.collectionView.contentOffset.y)
-        else { return }
-        self.focusHeadsToPageEnd = false
-        self.collectionView.setContentOffset(CGPoint(x: self.collectionView.contentOffset.x, y: target),
-                                             animated: true)
+        guard self?.focusedPath == resolved else { return }
+        onReachesLastFocusTarget()
       }
     }
     if prefersFirstPosterFocus, !didPlacePosterFocus,

@@ -20,6 +20,12 @@ struct MediaItemTVPage: View {
   @ObservedObject var model: MediaItemModel
   /// One coordinator for every poster row on the page, shared with the page above it.
   @ObservedObject var cardMenu: MediaCardMenuCoordinator
+  /// Focus is on the last card it can reach, with words under it (box office, the footer):
+  /// the page scrolls to `endAnchor`, which no focus move would ever bring on screen.
+  var onReachesEnd: () -> Void = {}
+
+  /// The page's last line, for the host's `ScrollViewReader`.
+  static let endAnchor = "media-item-tv-page-end"
 
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.mediaNavigation) private var mediaNavigation
@@ -76,7 +82,8 @@ struct MediaItemTVPage: View {
                                         menu: cardMenu,
                                         pushRoute: { navigationState.push($0) },
                                         openURL: { _ in })
-        }
+        },
+        onReachesLastFocusTarget: onReachesEnd
       )
       // Without a full-width focus section Up from the right side of a row can miss the
       // hero and jump to the tab bar — the engine searches straight up.
@@ -91,6 +98,7 @@ struct MediaItemTVPage: View {
         .padding(.horizontal, MediaItemLayout.horizontalInset)
         // HIG: 60 pt from the bottom of the screen, which is where the page ends.
         .padding(.bottom, 60)
+        .id(Self.endAnchor)
     }
     .infoPopup(popupTitle, isPresented: popupBinding) { popupContent }
     .mediaReviewSheet($selectedReview, item: model.mediaItem)
