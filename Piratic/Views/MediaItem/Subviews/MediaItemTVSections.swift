@@ -173,7 +173,11 @@ enum MediaItemTVSections {
         id: ID.kinoPubWatch,
         number: "",
         title: "KinoPub".localized,
-        subtitle: "WatchOffer_InApp".localized + " · " + line.lowercased(with: .current),
+        // Signed out, just «Нужен вход»: «В Пиратике · нужен вход» ran past the card
+        // (Sasha's TV, 2026-12-16).
+        subtitle: input.kinoPubConnected
+          ? "WatchOffer_InApp".localized + " · " + line.lowercased(with: .current)
+          : line,
         artwork: nil,
         artworkInitial: "K",
         artworkMark: "kinopub_big_white",
