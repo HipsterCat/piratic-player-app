@@ -763,6 +763,11 @@ final class TVPageHeroCell: UICollectionViewCell {
     if bookmarkGlyph != paintedBookmarkGlyph {
       paintedBookmarkGlyph = bookmarkGlyph
       bookmarkButton.configuration?.image = UIImage(systemName: bookmarkGlyph)
+      // Apply it now, while animations are on: left to the cell's next layout pass, the
+      // new configuration landed with animations off and the glyph swapped in one frame,
+      // `symbolContentTransition` or not (60 fps recording, tvOS 27.3 simulator,
+      // 2026-12-16). `updateConfiguration()` alone did not help; the layout pass does.
+      bookmarkButton.layoutIfNeeded()
     }
     accessibilityLabel = card.title
     entryGuide.preferredFocusEnvironments = [entryButton]
