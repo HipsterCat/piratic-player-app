@@ -160,6 +160,16 @@ enum MediaItemBoxOffice {
     money.amount.formatted(.currency(code: money.currency).precision(.fractionLength(0)))
   }
 
+  /// «$2 535 307 073»: the sign before the number with no space whatever the locale puts
+  /// after it, the digits grouped as the viewer's settings group them. For a table column.
+  static func signed(_ money: BoxOffice.Money) -> String {
+    let formatter = NumberFormatter()
+    formatter.numberStyle = .currency
+    formatter.currencyCode = money.currency
+    let symbol = money.currency == "USD" ? "$" : formatter.currencySymbol ?? money.currency
+    return symbol + money.amount.formatted(.number.precision(.fractionLength(0)))
+  }
+
   /// «2,9 млрд $»: the card's fallback when the whole number does not fit its row.
   static func compact(_ money: BoxOffice.Money) -> String {
     money.amount.formatted(.currency(code: money.currency).notation(.compactName)

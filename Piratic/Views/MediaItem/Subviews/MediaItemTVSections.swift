@@ -777,6 +777,9 @@ enum MediaItemTVSections {
   }
 
   /// A caption over the value that follows it: the rows of one item of the table.
+  /// The «Кассовые сборы» card; its popup can be a table (`MediaItemTVPage`).
+  static let boxOfficeSpecID = "box-office"
+
   private static func pair(_ id: String, _ caption: String, _ value: String) -> [TVPageInfoCard.Spec.Row] {
     [.init(id: "\(id).caption", text: caption, style: .caption), .init(id: id, text: value, style: .value)]
   }
@@ -1120,7 +1123,7 @@ enum MediaItemTVSections {
           format: (names.count == 1 ? "MediaItem_DescriptionSource" : "MediaItem_BoxOfficeSources").localized,
           names.joined(separator: " · ")), style: .detail))
       }
-      specs.append(TVPageInfoCard.Spec(id: "box-office", title: "MediaItem_BoxOfficeCard".localized,
+      specs.append(TVPageInfoCard.Spec(id: boxOfficeSpecID, title: "MediaItem_BoxOfficeCard".localized,
                                        showsHeader: false, opensInPopup: !names.isEmpty || money.domestic != nil || money.opening != nil,
                                        rows: rows))
     } else if let budget = input.metadata.budget {
