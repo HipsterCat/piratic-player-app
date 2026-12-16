@@ -834,6 +834,9 @@ struct MediaItemHeroView: View {
   /// badge after the scores, which scrolls down to it (Sasha, 2026-12-01).
   var ratingsTotal: Int = 0
   var onShowRatings: (() -> Void)? = nil
+  /// The phone's scores line opens the whole «Оценки и отзывы» page (Sasha, 2026-12-16:
+  /// «по клику на строку с оценками редирект на все оценки и отзывы»).
+  var onOpenRatingsPage: (() -> Void)? = nil
   /// MyShows' and soap4.me's scores of the episode the hero shows, as its Info has them.
   var episodeExtras: [MediaScores.Extra] = []
   /// The page's visible height: a short window gets two synopsis lines.
@@ -2447,9 +2450,12 @@ struct MediaItemHeroView: View {
   /// the worker's four quadrant colours for the picture (`ArtworkColors`), the quarter the
   /// caption is in; no colours, no change.
   private var captionInk: HeroCaptionInk {
+    // On the phone the light ink is the facts line's own vibrant one under it (Sasha,
+    // 2026-12-16: «у строки с страной и названием сделай цвета как у строки ниже»).
     HeroCaptionInk(onLightArt: captionOnLightArt,
                    lightInk: heroMetaForeground,
-                   shadowOpacity: titleShadowOpacity) { place in
+                   shadowOpacity: titleShadowOpacity,
+                   vibrant: centersColumn && isChromeOverArt) { place in
       captionPlace = place
       measureCaptionArt()
     }
@@ -2831,6 +2837,7 @@ struct MediaItemHeroView: View {
       .font(Self.phoneMetaFont)
       .foregroundStyle(heroMetaForeground)
       .frame(maxWidth: maxWidth, alignment: .center)
+      .modifier(HeroOpensRatings(action: onOpenRatingsPage))
     } else if lineScores.hasDisplayableScore {
       ViewThatFits(in: .horizontal) {
         scoresRow(votes: true, views: true)
@@ -3487,7 +3494,10 @@ struct MediaItemHeroView: View {
   /// light and dark. tvOS keeps them dark everywhere; iPhone / Mac follow the appearance
   /// with no picture behind.
   private var actions: some View {
-    MediaActionRow(alignment: columnAlignment) {
+    // Half the row's gap between the phone's buttons (Sasha, 2026-12-16: «уменьши в два
+    // раза отступ между кнопками горизонтально»).
+    MediaActionRow(alignment: columnAlignment,
+                   spacing: centersColumn ? MediaActionMetrics.rowSpacing / 2 : MediaActionMetrics.rowSpacing) {
       ForEach(actionAppearances) { appearance in
         actionControl(for: appearance)
           .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
@@ -4854,12 +4864,18 @@ struct HeroCaptionInk: ViewModifier {
   let onLightArt: Bool
   let lightInk: Color
   let shadowOpacity: Double
+  /// Light ink as the facts line draws it (`HeroVibrantLabel`): no shadow, blended with
+  /// the picture. Dark ink over light art stays plain — plus-lighter would wash it out.
+  var vibrant = false
   let onPlace: (HeroArtPlace) -> Void
+  @Environment(\.colorSchemeContrast) private var contrast
 
   func body(content: Content) -> some View {
+    let blends = vibrant && !onLightArt && contrast != .increased
     content
       .foregroundStyle(onLightArt ? Color.black.opacity(SecondaryLabelMetrics.metaOpacity) : lightInk)
-      .shadow(color: .black.opacity(onLightArt ? 0 : shadowOpacity), radius: 8, x: 0, y: 2)
+      .shadow(color: .black.opacity(onLightArt || blends ? 0 : shadowOpacity), radius: 8, x: 0, y: 2)
+      .modifier(HeroVibrantLabel(isOverArt: vibrant && !onLightArt))
       .animation(.easeOut(duration: 0.25), value: onLightArt)
       .onGeometryChange(for: HeroArtPlace.self) { proxy in
         guard let canvas = proxy.bounds(of: .named(HeroArtPlace.space)) else { return HeroArtPlace() }
@@ -5109,6 +5125,26 @@ private struct HeroDownloadLabel: View {
     return center.activities.first {
       $0.meta.id == mediaItem.id && $0.meta.metadata.video == video && $0.meta.metadata.season == season
     }
+  }
+}
+
+/// The phone's scores line as one button to the ratings page; the line as it was when
+/// there is no page to open (a title not out yet).
+private struct HeroOpensRatings: ViewModifier {
+  let action: (() -> Void)?
+
+  func body(content: Content) -> some View {
+#if os(tvOS)
+    content
+#else
+    if let action {
+      Button(action: action) { content.contentShape(Rectangle()) }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text("MediaItem_RatingsAndReviews"))
+    } else {
+      content
+    }
+#endif
   }
 }
 

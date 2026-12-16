@@ -127,14 +127,7 @@ public struct SectionHeader: View {
   }
 
   private func countCapsule(_ count: String) -> some View {
-    Text(count)
-      .font(TypeScale.rowCount)
-      .foregroundStyle(.secondary)
-      .padding(.horizontal, 7)
-      .padding(.vertical, 1)
-      .background {
-        Capsule().fill(.fill.secondary)
-      }
+    SectionCountCapsule(count)
   }
 
   private var chevronOpacity: Double {
@@ -143,6 +136,33 @@ public struct SectionHeader: View {
 #else
     1
 #endif
+  }
+}
+
+/// A section's count in a capsule after its title («1 сезон 8», «Трейлеры и видео 4»).
+/// Over the title page's blurred picture the number takes the page's secondary labels'
+/// light ink (`secondaryLabelStyle`) on the lighter tertiary fill: the plain secondary
+/// grey on the secondary fill read as a dull grey pill there (Sasha, 2026-12-16).
+public struct SectionCountCapsule: View {
+  private let count: String
+  @Environment(\.secondaryLabelsOverArt) private var overArt
+
+  public init(_ count: String) {
+    self.count = count
+  }
+
+  public var body: some View {
+    Text(count)
+      .font(TypeScale.rowCount)
+      // The hierarchical style on plain pages, so a header over a material keeps its
+      // vibrancy; over the picture, the light ink of `secondaryLabelStyle`.
+      .foregroundStyle(overArt ? AnyShapeStyle(Color.Piratic.text.opacity(SecondaryLabelMetrics.metaOpacity))
+                               : AnyShapeStyle(.secondary))
+      .padding(.horizontal, 7)
+      .padding(.vertical, 1)
+      .background {
+        Capsule().fill(.fill.tertiary)
+      }
   }
 }
 

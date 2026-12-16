@@ -1260,7 +1260,8 @@ public struct MediaCardView: View {
     return LandscapeTimeBadge(
       durationSeconds: card.durationSeconds,
       progress: card.isWatched ? nil : card.progress,
-      isWatched: false
+      isWatched: false,
+      playable: playsOnSelect
     )
 #else
     return LandscapeTimeBadge(

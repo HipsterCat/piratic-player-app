@@ -1210,6 +1210,7 @@ struct MediaItemView: View {
                             versionSourcesSearching: itemModel.lampacSearching,
                             ratingsTotal: heroRatingsTotal,
                             onShowRatings: showRatingsAction,
+                            onOpenRatingsPage: openRatingsPageAction,
                             episodeExtras: heroEpisodeExtras,
                             pageHeight: pageHeight)
             .id(Self.heroAnchor)
@@ -1389,6 +1390,19 @@ struct MediaItemView: View {
                                    metadata: itemModel.externalMetadata,
                                    likeCount: itemModel.likeCount,
                                    dislikeCount: itemModel.dislikeCount).total
+#endif
+  }
+
+  /// The phone hero's scores line opens the whole ratings page.
+  private var openRatingsPageAction: (() -> Void)? {
+#if os(tvOS)
+    nil
+#else
+    itemModel.isUnreleased ? nil : { [navigationState, itemModel] in
+      navigationState.push(.ratingsAndReviews(
+        RatingsAndReviews(item: itemModel.mediaItem, metadata: itemModel.externalMetadata,
+                          likeCount: itemModel.likeCount, dislikeCount: itemModel.dislikeCount)))
+    }
 #endif
   }
 

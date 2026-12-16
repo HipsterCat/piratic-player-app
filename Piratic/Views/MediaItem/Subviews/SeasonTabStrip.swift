@@ -262,12 +262,7 @@ struct SeasonTabStrip<TabMenu: View>: View {
 
           if let count, tabs.count <= 1 {
             // `SectionHeader`'s count.
-            Text(count)
-              .font(TypeScale.rowCount)
-              .foregroundStyle(.secondary)
-              .padding(.horizontal, 7)
-              .padding(.vertical, 1)
-              .background { Capsule().fill(.fill.secondary) }
+            SectionCountCapsule(count)
           }
 
           if tabs.count > 1 {
