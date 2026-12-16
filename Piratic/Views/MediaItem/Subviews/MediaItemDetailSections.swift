@@ -8342,7 +8342,8 @@ private struct WatchOfferLabel<Logo: View>: View {
       }
       .lineLimit(typeSize > .large ? nil : 1)
     }
-    .frame(maxWidth: WatchOfferCard.maxWidth, maxHeight: .infinity, alignment: .leading)
+    .frame(maxWidth: typeSize > .large ? nil : WatchOfferCard.maxWidth,
+           maxHeight: .infinity, alignment: .leading)
   }
 }
 
@@ -8353,6 +8354,7 @@ private struct WatchOfferCard: View {
   /// integration. Awaited: the card spins in its corner meanwhile, as kino.pub's does.
   var play: (() async -> Void)? = nil
   @Environment(\.openURL) private var openURL
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var isHovered = false
   @State private var loading = false
 #if os(macOS)
@@ -8364,6 +8366,13 @@ private struct WatchOfferCard: View {
   /// The widest a card's words grow (the old fixed 280 pt card less its padding); shorter
   /// ones hug theirs.
   static let maxWidth: CGFloat = 280 - BlockMetrics.padding * 2
+
+  /// Nil (hug the words) at the usual type sizes. Past Large the words wrap, and a card that
+  /// hugs one long line and then wraps measures the wrong height (they grew threefold and
+  /// ran under the next header, 2026-12-16): there the card keeps its fixed width.
+  static func width(_ typeSize: DynamicTypeSize) -> CGFloat? {
+    typeSize > .large ? 280 : nil
+  }
   static let logoSize: CGFloat = 48
 
   /// The logo, or the name and the line under it, whichever is taller.
@@ -8404,7 +8413,7 @@ private struct WatchOfferCard: View {
   }
 
   var body: some View {
-    BlockCard(kind, fillsHeight: true) {
+    BlockCard(kind, width: Self.width(typeSize), fillsHeight: true) {
       WatchOfferLabel(title: Text(verbatim: offer.provider.name),
                       caption: WatchOfferText.caption(offer, country: country, inApp: inApp)) { size in
         WatchProviderLogo(provider: offer.provider, size: size)
@@ -8524,9 +8533,10 @@ private struct KinoPubWatchLabel: View {
   let isHovered: Bool
   /// The stream behind a press is loading (`PlayerLink` → `PlaybackLauncher`).
   @Environment(\.playLaunching) private var launching
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    BlockCard(.flat, fillsHeight: true) {
+    BlockCard(.flat, width: WatchOfferCard.width(typeSize), fillsHeight: true) {
       WatchOfferLabel(title: Text("KinoPub"),
                       caption: Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")) { size in
         KinoPubAppIcon(size: size)
