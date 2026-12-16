@@ -1614,8 +1614,14 @@ final class PortraitCache: @unchecked Sendable {
     return cache
   }()
 
+  /// Where the worker's `/img/person` took the face from (`pushbr` | `tmdb`), by URL: the
+  /// person's gallery leaves out TMDB's copy of a face the page already shows.
+  private let sources = NSCache<NSURL, NSString>()
+
   func image(for url: URL) -> PlatformImage? { cache.object(forKey: url as NSURL) }
   func store(_ image: PlatformImage, for url: URL) { cache.setObject(image, forKey: url as NSURL) }
+  func source(for url: URL) -> String? { sources.object(forKey: url as NSURL) as String? }
+  func storeSource(_ source: String, for url: URL) { sources.setObject(source as NSString, forKey: url as NSURL) }
 }
 
 struct CastAvatarView: View {
@@ -1776,6 +1782,9 @@ struct CastAvatarView: View {
       image = Image(nsImage: platform)
 #endif
       PortraitCache.shared.store(platform, for: url)
+      if let source = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Piratic-Photo-Source") {
+        PortraitCache.shared.storeSource(source, for: url)
+      }
       loadedURL = url
       return .loaded
     } catch {
@@ -1824,7 +1833,8 @@ struct CastAvatarView: View {
     }
   }
 
-  static let posterShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+  static let posterCornerRadius: CGFloat = 12
+  static let posterShape = RoundedRectangle(cornerRadius: posterCornerRadius, style: .continuous)
   static let posterWidth: CGFloat = 100
   static let posterHeight: CGFloat = 152
   static let circleDiameter: CGFloat = 96

@@ -428,6 +428,15 @@ public enum Artwork {
     pipeline.cache[request(url, size: size, mode: mode)]?.image
   }
 
+  /// A picture decoded outside the pipeline (the person page's portrait), kept under this
+  /// URL's full-size key: the gallery's flying copy draws it from the first frame instead
+  /// of an empty slot while the same file is fetched again.
+  public static func remember(_ image: PlatformImage, for url: URL) {
+    let key = request(url)
+    guard pipeline.cache[key] == nil else { return }
+    pipeline.cache[key] = ImageContainer(image: image)
+  }
+
   /// Any size of this URL already decoded in memory — the largest this session asked
   /// for — or nil. For a stand-in that only has to be there at once (the title page's
   /// blurred backdrop placeholder is the card's poster, decoded at the card's size).

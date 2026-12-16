@@ -285,6 +285,8 @@ struct SkipSegmentsPreview: Equatable {
   struct Row: Equatable {
     let kind: SkipSegments.Kind
     let length: String
+    /// Who marked this part, «SkipDB» (the tvOS card's popup says it).
+    var source: String? = nil
   }
 
   /// «С1 Э3» for a series, nil for a film.
@@ -351,20 +353,26 @@ struct SkipSegmentsPreview: Equatable {
       let end = segment.endMs.map { Double($0) / 1000 } ?? durationSeconds
       let seconds = Int((end - Double(segment.startMs) / 1000).rounded())
       guard seconds > 0 else { return nil }
-      return Row(kind: kind, length: Swift.Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)))
+      return Row(kind: kind, length: Swift.Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)),
+                 source: names.first { $0.0 == segment.source }?.1)
     }
   }
 
   /// Who marked it up; before anything answered, everyone who is asked — the anime
   /// sources only about anime (`MetadataService.animeSkipSources`).
   static func sources(_ segments: SkipSegments?, anime: Bool) -> String {
-    let all = [(MetadataSourceID.skipDB, "SkipDB"), (.introdb, "TheIntroDB"), (.introDBApp, "IntroDB"),
-               (.aniSkip, "AniSkip"), (.animeSkip, "Anime Skip"), (.aniLibria, "AniLibria")]
+    let all = names
       .filter { anime || !MetadataService.animeSkipSources.contains($0.0) }
     guard let segments else { return all.map(\.1).joined(separator: " & ") }
     let used = Set(SkipSegments.Kind.allCases.compactMap { segments[$0]?.source })
     return all.filter { used.contains($0.0) }.map(\.1).joined(separator: " & ")
   }
+
+  /// Every skip-times source with the name it goes by, in the service's order.
+  private static let names: [(MetadataSourceID, String)] = [
+    (.skipDB, "SkipDB"), (.introdb, "TheIntroDB"), (.introDBApp, "IntroDB"),
+    (.aniSkip, "AniSkip"), (.animeSkip, "Anime Skip"), (.aniLibria, "AniLibria"),
+  ]
 
   static func title(for kind: SkipSegments.Kind) -> String {
     switch kind {
