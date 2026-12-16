@@ -4252,7 +4252,11 @@ struct ExternalTitle: Hashable, Sendable {
     guard let day = isSeries ? (meta.firstAirDate ?? meta.releaseDate) : (meta.releaseDate ?? meta.firstAirDate) else {
       return nil
     }
-    return Calendar.current.component(.year, from: day)
+    // TMDB's dates are days, parsed at UTC midnight: read the year there, not in the device's
+    // zone (1 January would be the year before west of UTC).
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+    return utc.component(.year, from: day)
   }
 
   /// TMDB's genres, written as kino.pub would file them, so the stand-in is presented by its
