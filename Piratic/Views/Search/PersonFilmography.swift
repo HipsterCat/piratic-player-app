@@ -64,12 +64,19 @@ enum PersonFilmography {
   /// kino.pub is never «Недоступно». Already in the loaded listing → dropped; not loaded
   /// (a later page, or a spelling `cast=` missed) → a real card that opens its page, shown
   /// at once, outside the window, since it is known to be there.
+  ///
+  /// `kinopubConnected` false (nobody signed in to kino.pub): every title is as unavailable
+  /// as the next, so none says «Недоступно», and a title the worker places on kino.pub still
+  /// opens its page from TMDB — a kino.pub page without a session was a full-screen
+  /// «Сессия истекла · HTTP 401» (Sasha, 2026-12-16). Its card keeps kino.pub's name,
+  /// poster and IMDb / Kinopoisk numbers.
   static func externalCards(credits: [PersonCredit],
                             kinopubItems: [MediaItem],
                             role: MediaPerson.Role,
                             window: MatchWindow,
                             catalog: [String: CatalogTitle] = [:],
                             catalogChecked: Bool = false,
+                            kinopubConnected: Bool = true,
                             images: TitleImageRoute = TitleImageRoute(baseURL: nil)) -> [MediaCard] {
     var listed = Set(kinopubItems.map(\.id))
     var drawnExternal = Set<Int>()
@@ -83,6 +90,13 @@ enum PersonFilmography {
     _ = role
     var out: [MediaCard] = []
     for credit in credits {
+      if !kinopubConnected, let hit = catalog[tmdbKey(credit)], let first = hit.kinopubIDs.first {
+        let externalID = external(credit).itemID
+        guard drawnExternal.insert(externalID).inserted else { continue }
+        let card = linkedCard(credit, hit: hit, kinopubID: first, images: images, cardID: externalID)
+        out.append(annotated(card, credit))
+        continue
+      }
       if let hit = catalog[tmdbKey(credit)], let first = hit.kinopubIDs.first {
         // Any of its kino.pub versions already listed (or added by an earlier credit).
         if hit.kinopubIDs.contains(where: listed.contains) { continue }
@@ -117,7 +131,7 @@ enum PersonFilmography {
       )
       // Future / unreleased (Avatar 5 · 2031): art often doesn't exist anywhere — a
       // «Not on Kinopub» chip would imply Kinopub alone is missing it (Sasha, 2026-11-26).
-      if !isUnreleased(credit) {
+      if kinopubConnected, !isUnreleased(credit) {
         // Same chip copy as the episode rail (`MediaItem_NotOnKinoPubChip` → «Недоступно»).
         card.unavailableNotice = "MediaItem_NotOnKinoPubChip".localized
       }
@@ -155,14 +169,15 @@ enum PersonFilmography {
 
   /// A credit the worker places on kino.pub, drawn like a listed card: kino.pub's name,
   /// the poster route by kino.pub id, IMDb / Kinopoisk from the worker, TMDB from the credit.
+  /// `cardID`: the id the card opens by, when not the kino.pub card (`externalCards`).
   static func linkedCard(_ credit: PersonCredit, hit: CatalogTitle, kinopubID: Int,
-                         images: TitleImageRoute) -> MediaCard {
+                         images: TitleImageRoute, cardID: Int? = nil) -> MediaCard {
     let poster = images.url(.poster, kinopubID: kinopubID, imdb: nil, width: posterPixelWidth)?
       .absoluteString
       ?? credit.posterURL?.absoluteString ?? ""
     let name = hit.title?.ru?.nilIfBlank ?? credit.title
     return MediaCard(
-      id: kinopubID,
+      id: cardID ?? kinopubID,
       posterURL: poster,
       title: name,
       scores: MediaScores(

@@ -194,6 +194,43 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(ExternalTitle(itemID: item.id)?.tmdbKey, "movie/603")
   }
 
+  /// Nobody signed in to kino.pub: no «Недоступно» anywhere, and a title the worker places
+  /// on kino.pub opens its TMDB page (a kino.pub page without a session was a 401), still
+  /// drawn with kino.pub's name and the worker's numbers.
+  @MainActor
+  func testSignedOutCardsHaveNoBadgeAndOpenTMDB() throws {
+    let credits = [
+      PersonCredit(tmdbId: 299536, mediaType: "movie", title: "Avengers: Infinity War",
+                   character: "Tony Stark", releaseDate: date(2018)),
+      PersonCredit(tmdbId: 3, mediaType: "movie", title: "Not There",
+                   character: "Lead", releaseDate: date(2001))
+    ]
+    let body = Data("""
+    {"results":[
+      {"query":"tmdb:movie/299536","kind":"movie","title":{"ru":"Мстители: Война бесконечности"},
+       "year":2018,"ratings":{"imdb":{"value":8.4,"votes":1000}},
+       "watch":[{"provider":"kinopub","id":31000}]}
+    ],"missing":["tmdb:movie/3"]}
+    """.utf8)
+    let decoded = try XCTUnwrap(CatalogTitlesClient.results(body))
+    let catalog = Dictionary(uniqueKeysWithValues: decoded.map { (String($0.query.dropFirst(5)), $0) })
+    let cards = PersonFilmography.externalCards(credits: credits, kinopubItems: [], role: .actor,
+                                                window: .completeOnly(true), catalog: catalog,
+                                                catalogChecked: true, kinopubConnected: false)
+    XCTAssertEqual(cards.count, 2)
+    XCTAssertTrue(cards.allSatisfy { $0.unavailableNotice == nil })
+    XCTAssertTrue(cards.allSatisfy { $0.id < 0 })
+    let linked = try XCTUnwrap(cards.first { ExternalTitle(itemID: $0.id)?.tmdbID == 299536 })
+    XCTAssertEqual(linked.scores.imdb, 8.4)
+    XCTAssertNotNil(PersonFilmography.externalItem(forCardID: linked.id, credits: credits))
+
+    let signedIn = PersonFilmography.externalCards(credits: credits, kinopubItems: [], role: .actor,
+                                                   window: .completeOnly(true), catalog: catalog,
+                                                   catalogChecked: true)
+    XCTAssertEqual(signedIn.map(\.id).sorted().last, 31000)
+    XCTAssertNotNil(signedIn.first { $0.id < 0 }?.unavailableNotice)
+  }
+
   /// A credit with no day opens as not out yet («Скоро»); a dated one carries its day.
   @MainActor
   func testCreditOpensKnowingItsRelease() throws {

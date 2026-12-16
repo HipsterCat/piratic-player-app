@@ -35,6 +35,7 @@ struct PersonItemsView: View {
   private let metadataService: MetadataService
 
   @Environment(ErrorHandler.self) var errorHandler
+  @EnvironmentObject private var authState: AuthState
   @Environment(NavigationState.self) var navigationState
 #if !os(tvOS)
   @Environment(\.dismiss) private var dismiss
@@ -134,8 +135,17 @@ struct PersonItemsView: View {
     .onChange(of: catalog.hasMorePages) { _, _ in rebuildExternalCards() }
     .onChange(of: catalog.isLoading) { _, _ in rebuildExternalCards() }
     .onChange(of: catalog.isLoadingMore) { _, _ in rebuildExternalCards() }
+    .onChange(of: kinopubConnected) { _, connected in
+      if !connected { sourceFilter = .all }
+      rebuildExternalCards()
+    }
     .mediaCardNewFolderAlert(cardMenu)
   }
+
+  /// Someone is signed in to kino.pub. Without that, «на Кинопабе» and «Недоступно» say
+  /// nothing: every title is as far from playing as the next (Sasha, 2026-12-16: «все по
+  /// идее одинаково мне недоступны … а значит доступны все»).
+  private var kinopubConnected: Bool { authState.userState == .authorized }
 
   private func loadListing() async {
     await catalog.load()
@@ -330,7 +340,7 @@ struct PersonItemsView: View {
         timelineCell(card)
       }
     }
-    .safeAreaPadding(.horizontal, shelfMetrics.gridInset(in: containerWidth))
+    .cardGridMargins(pageInset)
     .padding(.vertical, 8)
   }
 
@@ -341,7 +351,7 @@ struct PersonItemsView: View {
         Divider().opacity(0.35)
       }
     }
-    .safeAreaPadding(.horizontal, shelfMetrics.gridInset(in: containerWidth))
+    .cardGridMargins(pageInset)
     .padding(.vertical, 8)
   }
 
@@ -508,7 +518,9 @@ struct PersonItemsView: View {
 
   /// The page's side margin: the grid's first column, as on the title page. The hero read
   /// the environment's inset from outside the scroll view, a larger one, and sat in off
-  /// the posters under it (Sasha, 2026-11-30).
+  /// the posters under it (Sasha, 2026-11-30). Applied with `cardGridMargins`, so on the Mac
+  /// the header and the grid sit on the window's scene padding like every other grid
+  /// there (Фильмы, lists), not 40 pt in (Sasha, 2026-12-16: «стандартные для гридов»).
   private var pageInset: CGFloat { shelfMetrics.gridInset(in: containerWidth) }
 
   /// The name beside the photo, on a page and in the cast's pane alike: a heading over
@@ -567,7 +579,7 @@ struct PersonItemsView: View {
 
       bioSlot
     }
-    .padding(.horizontal, pageInset)
+    .cardGridMargins(pageInset)
     .padding(.top, Self.verticalPadding)
     .padding(.bottom, 8)
     // The bar says what the sheet is; the name and roles are its heading, not twice.
@@ -627,29 +639,42 @@ struct PersonItemsView: View {
         .fixedSize()
       }
     }
-    .padding(.horizontal, pageInset)
+    .cardGridMargins(pageInset)
     .padding(.vertical, Self.verticalPadding)
   }
 
   /// «13 из 46»: how many of the credits shown can be watched on kino.pub, of all of them
   /// (in the chosen department). The bar's «N на Кинопабе» said the same less clearly and
   /// drifted with kino.pub's paging (Sasha, 2026-11-30).
+  /// Without kino.pub the plain total: «19 из 185» counted titles of a source nobody
+  /// connected.
   private var creditsCountLabel: String {
     let cards = departmentCards
+    guard kinopubConnected else { return "\(cards.count)" }
     let available = cards.filter { $0.id > 0 }.count
     return String(format: "Person_AvailableOfTotal".localized, available, cards.count)
   }
 
   /// Where to watch (all / on kino.pub / elsewhere) and which part (all / acting /
   /// production…), one pull-down like TMDB's «Все» and «Департамент».
+  /// Without kino.pub only the parts: «На Кинопабе» / «В других местах» split nothing then.
+  @ViewBuilder
   private var filterMenu: some View {
+    if kinopubConnected || departments.count > 1 {
+      sourceAndDepartmentMenu
+    }
+  }
+
+  private var sourceAndDepartmentMenu: some View {
     Menu {
-      Picker("Person_Source", selection: $sourceFilter) {
-        ForEach(PersonFilmography.Source.allCases) { source in
-          Text(LocalizedStringKey(source.titleKey)).tag(source)
+      if kinopubConnected {
+        Picker("Person_Source", selection: $sourceFilter) {
+          ForEach(PersonFilmography.Source.allCases) { source in
+            Text(LocalizedStringKey(source.titleKey)).tag(source)
+          }
         }
+        .pickerStyle(.inline)
       }
-      .pickerStyle(.inline)
       if departments.count > 1 {
         Picker("Person_Department", selection: $departmentFilter) {
           Text("Person_Dept_All").tag(PersonCreditRole?.none)
@@ -923,6 +948,7 @@ struct PersonItemsView: View {
       window: window,
       catalog: catalogTitles,
       catalogChecked: catalogChecked,
+      kinopubConnected: kinopubConnected,
       images: metadataService.images
     )
     rebuildTimeline()
