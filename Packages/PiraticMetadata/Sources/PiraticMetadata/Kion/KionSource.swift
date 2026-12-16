@@ -57,6 +57,9 @@ public final class KionSource: MetadataSource, Sendable {
         // A malformed answer is not kept; `{ "slug": null }` is a confirmed miss, so a refresh
         // that misses never replaces a stale score (the cache keeps the positive copy).
         guard let dto = try? client.decode(KionTitleDTO.self, from: payload) else { return nil }
+        // `pending`: the worker is still reading KION for a title nobody asked for yet (it
+        // waits 4 s at most). Not kept, so the next visit gets the whole answer.
+        if dto.pending == true { return nil }
         return MetadataCache.Entry(payload: payload, isNegative: dto.slug == nil)
       } catch {
         return nil
@@ -66,7 +69,7 @@ public final class KionSource: MetadataSource, Sendable {
     guard let entry, let dto = try? client.decode(KionTitleDTO.self, from: entry.payload), dto.slug != nil else {
       meta.debugLog = [SourceDebugEntry(
         source: .kion, endpoint: "kion", url: url.absoluteString, proxied: true, succeeded: false,
-        responseBody: entry == nil ? "No response — network error." : "KION does not carry this title.",
+        responseBody: entry == nil ? "No answer yet — still looking (pending) or network error." : "KION does not carry this title.",
         elapsedMilliseconds: elapsed)]
       return meta
     }
@@ -89,4 +92,6 @@ struct KionTitleDTO: Decodable {
   let url: String?
   let score: Double?
   let paid: [String]?
+  /// The worker answered within its 4 s budget without the title; not kept.
+  let pending: Bool?
 }
