@@ -462,7 +462,6 @@ enum PersonRoleLine {
   }
 }
 
-#if !os(tvOS)
 /// The person's Info, as an episode's: name large and what they do, life dates, the whole
 /// biography, then their portraits, each opening the gallery (Sasha, 2026-11-30).
 struct PersonInfoPopupContent: View {
@@ -490,6 +489,7 @@ struct PersonInfoPopupContent: View {
         InfoPopupDescription(text: biography, source: "TMDB")
       }
 
+#if !os(tvOS)
       if !photos.isEmpty {
         InfoPopupSection(Text("Person_Photos")) {
           EpisodeFramesRow(stills: photos.map { $0.previewURL ?? $0.url },
@@ -498,10 +498,10 @@ struct PersonInfoPopupContent: View {
                            aspect: .poster)
         }
       }
+#endif
     }
   }
 }
-#endif
 
 /// TMDB's character credits in the app's words, one wording for the person page's
 /// filmography and the title page's cast (Sasha, 2026-12-05: «Creator», «(voice)»,
