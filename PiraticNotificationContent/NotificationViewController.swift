@@ -7,6 +7,10 @@
 //  or each of several — as a row that plays, with the synopsis when there is one
 //  episode. Watch / Open / Download stay the system's buttons under it.
 //
+//  The target links UserNotificationsUI explicitly (OTHER_LDFLAGS): nothing here calls
+//  into it, so the linker dropped it, the system could not find the extension's context
+//  class and killed the process before `didReceive` — the empty black card (2026-12-16).
+//
 
 import PiraticUI
 import SwiftUI
