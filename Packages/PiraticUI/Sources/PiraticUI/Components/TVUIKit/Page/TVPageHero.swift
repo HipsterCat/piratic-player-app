@@ -71,8 +71,12 @@ final class TVPageHeroCarousel {
     didSet {
       guard video !== oldValue else { return }
       if hero != nil { oldValue?.want(nil) }
-      videoChanged()
-      updateVideo()
+      // A turn later: set from SwiftUI's update, the reads in `videoChanged` would be
+      // tracked by the representable too, and every trailer tick would rebuild the page.
+      DispatchQueue.main.async { [weak self] in
+        self?.videoChanged()
+        self?.updateVideo()
+      }
     }
   }
   /// The title whose trailer showed a frame: when its hold ends, the banner turns on.
@@ -163,7 +167,9 @@ final class TVPageHeroCarousel {
       index = 0
     }
     TVUIKitRemoteImage.prefetch(features.map { $0.backdropCandidates.first })
-    backdrop?.show(current, next: next) { [weak self] in self?.updateVideo() }
+    // No turn callback here: one makes the backdrop «wait for a turn», and the cell's
+    // render holds off meanwhile — the words never came (tvOS 27.3 sim, 2026-12-17).
+    backdrop?.show(current, next: next)
     warmNeighbours()
     cell?.render(direction: 0)
     updateVideo()
@@ -646,6 +652,9 @@ final class TVPageHeroCell: UICollectionViewCell {
     contentView.addSubview(words)
 
     configureButtons()
+    registerForTraitChanges([UITraitAccessibilityContrast.self]) { (cell: TVPageHeroCell, _: UITraitCollection) in
+      cell.styleMeta()
+    }
     buttons.axis = .horizontal
     buttons.alignment = .center
     // The detail page's row gap (`MediaActionMetrics.rowSpacing`): one row of buttons,
@@ -1012,12 +1021,6 @@ final class TVPageHeroCell: UICollectionViewCell {
     view.layer.shadowOffset = CGSize(width: 0, height: 2)
   }
 
-  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-    super.traitCollectionDidChange(previousTraitCollection)
-    if previousTraitCollection?.accessibilityContrast != traitCollection.accessibilityContrast {
-      styleMeta()
-    }
-  }
 
   // MARK: Buttons
 
