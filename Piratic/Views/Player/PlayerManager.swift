@@ -85,7 +85,9 @@ class PlayerManager: ObservableObject {
   /// `PlaybackSkip.swift`, which tells it about skips.
   var watchMeter = WatchTimeMeter()
   private var watchMeterToken: Any?
-  private(set) var playItem: any PlayableItem
+  private(set) var playItem: any PlayableItem {
+    didSet { downloadAudioRows = nil }
+  }
   private(set) var watchMode: WatchMode
   /// The film or episode last handed to Siri (`donatePlayIfNew`).
   private var lastDonatedPlay: String?
@@ -380,6 +382,8 @@ class PlayerManager: ObservableObject {
   /// channel asks again for that source's set.
   private var liveTabsGuideAsked = Set<Int>()
 #endif
+  /// A download's audio rows from the series' payload (`apiAudioTracks`), once read.
+  private var downloadAudioRows: [AudioTrackInfo]?
   /// After the stream reaches the end: dismiss, or play the next episode in place.
   var onPlaybackEnded: ((PlaybackEndAction) -> Void)?
 
@@ -1722,10 +1726,40 @@ class PlayerManager: ObservableObject {
     guard watchMode == .media else { return }
     if !reportedFinished { watchMeter.addFinished() }
     markFinished()
+    onPlaybackEnded?(endAction())
+  }
+
+  /// What the end of this stream leads to (`PlaybackEnd`). A download plays as its
+  /// episode of the series' last known payload, so the next episode follows it as it
+  /// follows a stream — the 8th, downloaded too, did not come after the 7th (Sasha,
+  /// 2026-12-17). The next one plays from the device when it is downloaded
+  /// (`downloadedSource`); with no network and no copy of it, the player leaves.
+  func endAction() -> PlaybackEndAction {
     let series = AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id)
-    let action = PlaybackEnd.action(playing: playItem, series: series,
+    let action = PlaybackEnd.action(playing: endEpisode(in: series) ?? playItem, series: series,
                                     policy: PlaybackPreferences.policy)
-    onPlaybackEnded?(action)
+    if playItem is DownloadMeta, case .playNext(let next) = action, DownloadNetwork.isOffline,
+       AppContext.shared.downloadsCenter.downloadedTitle(itemID: playItem.metadata.id,
+                                                         season: next.seasonNumber,
+                                                         video: next.number) == nil {
+      return .dismiss
+    }
+    return action
+  }
+
+  /// A downloaded episode as the series' own `Episode`, for what follows it.
+  private func endEpisode(in series: MediaItem?) -> Episode? {
+    guard let download = playItem as? DownloadMeta,
+          let seasonNumber = download.metadata.season, let number = download.metadata.video,
+          let series,
+          let season = series.seasons?.first(where: { $0.number == seasonNumber }),
+          let episode = season.episodes.first(where: { $0.number == number }) else { return nil }
+    return episode.stamped(season: seasonNumber, mediaId: series.id, seriesTitle: series.localizedTitle)
+  }
+
+  /// An episode, streamed or downloaded: its credits are skipped, not the title finished.
+  var playsEpisode: Bool {
+    playItem is Episode || (playItem is DownloadMeta && playItem.metadata.season != nil)
   }
 
   /// Last-piece Skip: report watched at the full duration and leave, without seeking
@@ -1768,9 +1802,40 @@ class PlayerManager: ObservableObject {
   /// so a downloaded file or an unlabelled master still gets a considered pick instead of
   /// AVFoundation's "first rendition in the system language".
   private func audioMenu(from group: AVMediaSelectionGroup?) -> [AudioTrackInfo] {
-    if !playItem.audioTracks.isEmpty { return playItem.audioTracks }
+    let api = apiAudioTracks
+    if playItem is DownloadMeta, !api.isEmpty, let group {
+      // A download holds only the dubs in the viewer's languages (`DownloadTrackFilter`):
+      // the rows its renditions carry, so nothing absent is picked.
+      let present = AudioRenditions.pairing(group.options, apiTracks: api, naming: renditionNaming)
+        .compactMap { $0 }
+      if !present.isEmpty { return present }
+    }
+    if !api.isEmpty, !(playItem is DownloadMeta) { return api }
     guard let group else { return [] }
     return AudioRenditions.menu(from: group.options)
+  }
+
+  /// kino.pub's audio rows for what is playing. A download made before it kept its own
+  /// (`DownloadMeta.episodeAudios`) borrows them from the series' last known payload, so
+  /// its renditions are named as a stream's are and a remembered studio is found: read
+  /// back from the bare rendition names it was not, and an English entry lower in the
+  /// title's memory matched instead (Sasha, 2026-12-17, Dexter offline in English).
+  private var apiAudioTracks: [AudioTrackInfo] {
+    let own = playItem.audioTracks
+    guard own.isEmpty, let download = playItem as? DownloadMeta else { return own }
+    if let cached = downloadAudioRows { return cached }
+    let series = AppContext.shared.localProgressStore.snapshot(for: download.metadata.id)
+    let rows: [AudioTrackInfo]
+    if let seasonNumber = download.metadata.season {
+      let episode = series?.seasons?.first(where: { $0.number == seasonNumber })?
+        .episodes.first(where: { $0.number == download.metadata.video })
+      rows = episode?.audioTracks ?? []
+    } else {
+      let film = series?.videos?.first(where: { $0.number == download.metadata.video }) ?? series?.primaryVideo
+      rows = AudioTracks.catalog(film?.audios ?? [])
+    }
+    downloadAudioRows = rows
+    return rows
   }
 
   /// The tracks to open with.
@@ -2718,7 +2783,7 @@ extension PlayerManager {
   /// tests that need no asset.
   private func option(for track: AudioTrackInfo,
                       in group: AVMediaSelectionGroup) -> AVMediaSelectionOption? {
-    AudioRenditions.rendition(for: track, in: group.options, apiTracks: playItem.audioTracks,
+    AudioRenditions.rendition(for: track, in: group.options, apiTracks: apiAudioTracks,
                               naming: renditionNaming)
   }
 
@@ -2726,7 +2791,7 @@ extension PlayerManager {
                               in group: AVMediaSelectionGroup) -> AudioTrackSignature? {
     guard let index = group.options.firstIndex(where: { $0 == option }) else { return nil }
     return AudioRenditions.signature(forRenditionAt: index, in: group.options,
-                                     apiTracks: playItem.audioTracks, naming: renditionNaming)
+                                     apiTracks: apiAudioTracks, naming: renditionNaming)
   }
 
   /// The audio track showing right now, whether we auto-picked it or the user chose it in
@@ -2832,13 +2897,13 @@ extension PlayerManager {
                             chosen: AVMediaSelectionOption?,
                             decision: TrackDecision) {
     let options = group.options
-    let paired = playItem.audioTracks.isEmpty
+    let paired = apiAudioTracks.isEmpty
       ? [AudioTrackInfo?](repeating: nil, count: options.count)
-      : AudioRenditions.pairing(options, apiTracks: playItem.audioTracks, naming: renditionNaming)
+      : AudioRenditions.pairing(options, apiTracks: apiAudioTracks, naming: renditionNaming)
     let naming = isMasterRelabeled ? "relabelled" : "as delivered"
     let picked = chosen.flatMap { option in options.firstIndex { $0 === option } }.map { "#\($0)" } ?? "none"
     Logger.app.info(
-      "tracks · audio item=\(self.playItem.id) master=\(naming, privacy: .public) api=\(self.playItem.audioTracks.count) options=\(options.count) picked=\(picked, privacy: .public) reason=\(decision.audioReason.rawValue, privacy: .public)"
+      "tracks · audio item=\(self.playItem.id) master=\(naming, privacy: .public) api=\(self.apiAudioTracks.count) options=\(options.count) picked=\(picked, privacy: .public) reason=\(decision.audioReason.rawValue, privacy: .public)"
     )
     for (index, option) in options.enumerated() {
       let row = paired[index].map(AudioTracks.baseLabel) ?? "—"
@@ -3077,10 +3142,7 @@ extension PlayerManager {
   /// proposal — the stream ending dismisses instead.
   func installNextEpisodeProposal(on item: AVPlayerItem) {
     guard watchMode == .media else { return }
-    let series = AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id)
-    guard case .playNext(let next) = PlaybackEnd.action(playing: playItem, series: series,
-                                                        policy: PlaybackPreferences.policy)
-    else { return }
+    guard case .playNext(let next) = endAction() else { return }
     pendingNextEpisode = next
     rebuildContentTabs()
 

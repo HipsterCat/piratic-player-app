@@ -128,6 +128,11 @@ public final class TVPageCollectionViewController: UIViewController {
   /// The hero's state and its picture, which live behind the collection — see `TVPageHero`.
   private let heroCarousel = TVPageHeroCarousel()
   private let heroBackdrop = TVPageHeroBackdropView()
+  /// The hero's trailer (`HeroVideoSource`), from the page's environment; nil = pictures only.
+  public var heroVideo: (any HeroVideoSource)? {
+    get { heroCarousel.video }
+    set { if newValue !== heroCarousel.video { heroCarousel.video = newValue } }
+  }
 
   public init(sideInset: CGFloat = TVHIGGrid.sideInset, prefersFirstPosterFocus: Bool = false) {
     self.sideInset = sideInset

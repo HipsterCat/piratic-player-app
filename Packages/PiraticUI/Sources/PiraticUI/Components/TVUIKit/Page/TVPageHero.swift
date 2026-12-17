@@ -31,6 +31,7 @@
 //  row under the hero with nowhere to go (round 10, 2026-10-24).
 //
 
+import Observation
 import TVUIKit
 import UIKit
 import PiraticLogging
@@ -59,8 +60,27 @@ final class TVPageHeroCarousel {
       // Back on screen, the title on it gets its whole dwell again.
       if isPageVisible { cell?.restartDwell() }
       cell?.updateTimer()
+      updateVideo()
     }
   }
+
+  /// The banner's trailer, as on the Mac and the iPad (Sasha, 2026-12-17): the settled
+  /// title's, muted, over its picture after a short beat, holding the title until it
+  /// ends. The app owns the one player (`HomeHeroTrailer`); nil = pictures only.
+  var video: (any HeroVideoSource)? {
+    didSet {
+      guard video !== oldValue else { return }
+      if hero != nil { oldValue?.want(nil) }
+      // A turn later: set from SwiftUI's update, the reads in `videoChanged` would be
+      // tracked by the representable too, and every trailer tick would rebuild the page.
+      DispatchQueue.main.async { [weak self] in
+        self?.videoChanged()
+        self?.updateVideo()
+      }
+    }
+  }
+  /// The title whose trailer showed a frame: when its hold ends, the banner turns on.
+  private var playedID: Int?
 
   weak var backdrop: TVPageHeroBackdropView?
   weak var cell: TVPageHeroCell? {
@@ -81,9 +101,57 @@ final class TVPageHeroCarousel {
     return features[(index + 1) % features.count]
   }
 
-  /// Auto-advance runs only while someone is looking at the hero.
+  /// Auto-advance runs only while someone is looking at the hero, and not while the
+  /// title's trailer is coming or playing.
   var advances: Bool {
     isPageVisible && stage == .hero && features.count > 1 && backdrop?.isWaitingForTurn != true
+      && !holdsTitle
+  }
+
+  /// The trailer source holds the title on screen (on its way or playing).
+  private var holdsTitle: Bool {
+    guard let held = video?.holdingID else { return false }
+    return held == current?.card.id
+  }
+
+  /// Tells the source which title may play: the settled one, picture presented, the
+  /// page at its top and in front. Anything else pauses it where it is.
+  func updateVideo() {
+    // A page with no hero never speaks for the source: a person or collection page under
+    // the same environment would pause Home's trailer.
+    guard let video, hero != nil else { return }
+    let settled = isPageVisible && stage == .hero && backdrop?.isWaitingForTurn != true
+    video.want(settled ? current?.card.id : nil)
+  }
+
+  /// The source's `playing` / `holdingID` moved: the picture shows the video or not,
+  /// the dots run or wait, and a trailer that has ended turns the page.
+  private func videoChanged() {
+    guard let video else {
+      backdrop?.showVideo(nil)
+      playedID = nil
+      cell?.updateTimer()
+      return
+    }
+    let playing = video.playing
+    let held = video.holdingID
+    withObservationTracking {
+      _ = video.playing
+      _ = video.holdingID
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.videoChanged() }
+    }
+    backdrop?.showVideo(playing)
+    if let playing { playedID = playing.cardID }
+    // The trailer ran out: on to the next title, as the Mac's banner turns with its end.
+    if held == nil, playing == nil, let played = playedID {
+      playedID = nil
+      if played == current?.card.id, advances {
+        step(1)
+        return
+      }
+    }
+    cell?.updateTimer()
   }
 
   /// New titles, or new facts about them (details, a logo, a backdrop). The title on
@@ -91,6 +159,7 @@ final class TVPageHeroCarousel {
   func update(_ hero: TVPageHero?) {
     let shownID = current?.card.id
     guard hero != self.hero else { return }
+    if hero == nil, self.hero != nil { video?.want(nil) }
     self.hero = hero
     if let shownID, let kept = features.firstIndex(where: { $0.card.id == shownID }) {
       index = kept
@@ -98,9 +167,12 @@ final class TVPageHeroCarousel {
       index = 0
     }
     TVUIKitRemoteImage.prefetch(features.map { $0.backdropCandidates.first })
+    // No turn callback here: one makes the backdrop «wait for a turn», and the cell's
+    // render holds off meanwhile — the words never came (tvOS 27.3 sim, 2026-12-17).
     backdrop?.show(current, next: next)
     warmNeighbours()
     cell?.render(direction: 0)
+    updateVideo()
   }
 
   /// The title before and the two after, logo and picture, decoded at the backdrop's
@@ -126,13 +198,17 @@ final class TVPageHeroCarousel {
     // page turn starts (at once when the picture is cached).
     guard let backdrop else {
       cell?.render(direction: direction)
+      updateVideo()
       return
     }
     let turned = index
+    // The leaving title's trailer stops with the turn, not after it.
+    video?.want(nil)
     backdrop.show(current, next: next) { [weak self] in
       guard let self, self.index == turned else { return }
       self.cell?.render(direction: direction)
       self.cell?.updateTimer()
+      self.updateVideo()
     }
     cell?.updateTimer()
   }
@@ -188,6 +264,7 @@ final class TVPageHeroCarousel {
     guard newStage != stage else { return }
     stage = newStage
     cell?.updateTimer()
+    updateVideo()
   }
 }
 
@@ -212,6 +289,10 @@ final class TVPageHeroBackdropView: UIView {
   /// Everything that moves and fades together as the hero recedes.
   private let stageView = UIView()
   private let front = UIImageView()
+  /// The trailer over the picture, under the shading (`showVideo`).
+  private var videoBox: UIView?
+  private var videoHost: TrailerCropHostView?
+  private var videoCardID: Int?
   private let texture = UIImageView()
   private let dim = UIView()
   private let fade = CAGradientLayer()
@@ -297,6 +378,8 @@ final class TVPageHeroBackdropView: UIView {
       pending = (feature, next, turned ?? waiting)
       return
     }
+    // Another title: its predecessor's trailer goes with the turn.
+    if feature?.card.id != videoCardID { showVideo(nil) }
     if let feature, feature.card.id == shownID, loadTask != nil {
       if let turned { self.turned = turned }
       return
@@ -375,6 +458,55 @@ final class TVPageHeroBackdropView: UIView {
       }
     }
     fireTurned()
+  }
+
+  /// The title's trailer over its picture, or none. The video fades in on its first drawn
+  /// frame (past the letterbox wait, `TrailerCropHostView`) and out when it ends; the
+  /// picture stays under it throughout, so nothing blinks to black.
+  func showVideo(_ playback: HeroVideoPlayback?) {
+    guard let playback, playback.cardID == shownID else {
+      removeVideo()
+      return
+    }
+    if videoCardID == playback.cardID, videoHost?.video.playerLayer.player === playback.player { return }
+    removeVideo()
+    let box = UIView(frame: stageView.bounds)
+    box.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    box.isUserInteractionEnabled = false
+    box.alpha = 0
+    let host = TrailerCropHostView(video: TrailerLayerHostView(player: playback.player, gravity: .resizeAspectFill),
+                                   player: playback.player, gravity: .resizeAspectFill)
+    host.frame = box.bounds
+    host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    box.addSubview(host)
+    stageView.insertSubview(box, aboveSubview: front)
+    host.showing.onShowing = { [weak box] shown in
+      guard let box else { return }
+      UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.5, delay: 0,
+                     options: [.beginFromCurrentState, .allowUserInteraction]) {
+        box.alpha = shown ? 1 : 0
+      }
+    }
+    host.reportShowing()
+    videoBox = box
+    videoHost = host
+    videoCardID = playback.cardID
+  }
+
+  private func removeVideo() {
+    guard let box = videoBox else { return }
+    let host = videoHost
+    videoBox = nil
+    videoHost = nil
+    videoCardID = nil
+    host?.showing.onShowing = nil
+    UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.35, delay: 0,
+                   options: [.beginFromCurrentState, .allowUserInteraction]) {
+      box.alpha = 0
+    } completion: { _ in
+      box.removeFromSuperview()
+      host?.video.playerLayer.player = nil
+    }
   }
 
   /// Follows the page's scroll frame by frame, never animated on its own.
@@ -494,7 +626,9 @@ final class TVPageHeroCell: UICollectionViewCell {
     overview.numberOfLines = 2
     overview.lineBreakMode = .byTruncatingTail
 
-    for label in [titleLabel, caption, overview, meta] as [UIView] {
+    // The meta line takes its shadow per part (`styleMeta`): a shadow on the whole line
+    // would draw its blended words into a group of their own, away from the picture.
+    for label in [titleLabel, caption, overview] as [UIView] {
       label.layer.shadowColor = UIColor.black.cgColor
       label.layer.shadowOpacity = 0.32
       label.layer.shadowRadius = 7
@@ -510,7 +644,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     words.spacing = 14
     words.translatesAutoresizingMaskIntoConstraints = false
     words.addArrangedSubview(mark)
-    words.setCustomSpacing(12, after: mark)
+    words.setCustomSpacing(Self.markGap, after: mark)
     words.addArrangedSubview(caption)
     words.setCustomSpacing(24, after: caption)
     words.addArrangedSubview(meta)
@@ -518,6 +652,9 @@ final class TVPageHeroCell: UICollectionViewCell {
     contentView.addSubview(words)
 
     configureButtons()
+    registerForTraitChanges([UITraitAccessibilityContrast.self]) { (cell: TVPageHeroCell, _: UITraitCollection) in
+      cell.styleMeta()
+    }
     buttons.axis = .horizontal
     buttons.alignment = .center
     // The detail page's row gap (`MediaActionMetrics.rowSpacing`): one row of buttons,
@@ -746,6 +883,7 @@ final class TVPageHeroCell: UICollectionViewCell {
                               parts: HomeHeroText.metaParts(for: card, genres: HomeHeroText.Rules.genres,
                                                             includesCountry: false),
                               chrome: Self.metaChrome)
+    styleMeta()
     meta.setHiddenOnce(meta.arrangedSubviews.isEmpty)
     let synopsis = HomeHeroText.Rules.showsSynopsis
       ? card.overview.flatMap { TVPageBannerCell.smartSynopsis(of: $0) } : nil
@@ -837,6 +975,9 @@ final class TVPageHeroCell: UICollectionViewCell {
       country: shown == .empty ? nil : card.country)
     caption.text = line
     caption.setHiddenOnce(line?.isEmpty ?? true)
+    // With no line under the logo the facts stand twice as far from it (Sasha,
+    // 2026-12-17: «увеличь отступ … вдвое»); a caption keeps hugging the logo.
+    words.setCustomSpacing(caption.isHidden ? Self.markGap * 2 : Self.markGap, after: mark)
 #if DEBUG
     if DebugTrace.hero { print("[HomeHero] caption id=\(card.id) mark=\(shown) line=\(line ?? "nil") hidden=\(caption.isHidden)") }
 #endif
@@ -847,6 +988,39 @@ final class TVPageHeroCell: UICollectionViewCell {
     captionWidth.constant = shown == .logo && !carriesCountry
       ? max(logoWidth.constant, 230) : wordsWidth.constant
   }
+
+  /// Logo (or name) to the line under it.
+  private static let markGap: CGFloat = 12
+
+  /// The facts («Сериал 2026», «16 декабря 2026», genres) in the title page's ink: the
+  /// text colour at `SecondaryLabelMetrics.metaOpacity`, blended plus-lighter with the
+  /// picture as `HeroVibrantLabel` does there (Sasha, 2026-12-17: the banner's were
+  /// plain white). No shadow under blended words, as on the title page. Scores keep
+  /// their white digits and the shadow. Increase Contrast: plain, with the shadow.
+  private func styleMeta() {
+    let vibrant = traitCollection.accessibilityContrast != .high
+    for view in meta.arrangedSubviews {
+      if let label = view as? UILabel {
+        label.textColor = UIColor(white: 1, alpha: SecondaryLabelMetrics.metaOpacity)
+        label.alpha = vibrant ? Self.vibrantOpacity : 1
+        label.layer.compositingFilter = vibrant ? "plusL" : nil
+        applyMetaShadow(to: label, on: !vibrant)
+      } else {
+        applyMetaShadow(to: view, on: true)
+      }
+    }
+  }
+
+  /// `HeroVibrantLabel.opacity` (the app target's), the title page's facts.
+  private static let vibrantOpacity: CGFloat = 0.78
+
+  private func applyMetaShadow(to view: UIView, on: Bool) {
+    view.layer.shadowColor = UIColor.black.cgColor
+    view.layer.shadowOpacity = on ? 0.32 : 0
+    view.layer.shadowRadius = 7
+    view.layer.shadowOffset = CGSize(width: 0, height: 2)
+  }
+
 
   // MARK: Buttons
 

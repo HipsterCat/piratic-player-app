@@ -20,6 +20,8 @@ public struct MediaActionLabel: View {
 #if !os(tvOS)
   @Environment(\.mediaActionLabelFont) private var labelFontOverride
   @Environment(\.mediaActionLabelHeight) private var labelHeight
+  /// Added to each side of a pill at `labelHeight`: the regular glass's own margin again.
+  static let compactPillExtraInset: CGFloat = 12
 #endif
 
   private var playLaunching: Bool {
@@ -58,6 +60,9 @@ public struct MediaActionLabel: View {
     .frame(width: appearance.chrome == .circle ? labelHeight : nil,
            height: appearance.chrome == .circle ? labelHeight : nil)
     .frame(minHeight: appearance.chrome == .circle ? nil : labelHeight)
+    // The regular glass's own side margin was half what the large pill had: twice it
+    // (Sasha, 2026-12-17: «горизонтальный отступ у смотреть… в два раза больше»).
+    .padding(.horizontal, appearance.chrome != .circle && labelHeight != nil ? Self.compactPillExtraInset : 0)
 #endif
     // The white Play's dark label (`mediaActionPlayPillStyle`), set on the label.
     .modifier(PlayPillLabelColor(isPlayPill: appearance.chrome == .playPill))

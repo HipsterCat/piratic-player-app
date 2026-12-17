@@ -140,6 +140,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   @Binding var belowTop: Bool
   let bridge: TVPageMenuBackBridge
   @Environment(\.titleImageRoute) private var titleImageRoute
+  @Environment(\.heroVideo) private var heroVideo
 
   func makeUIViewController(context: Context) -> TVPageCollectionViewController {
     let controller = TVPageCollectionViewController(sideInset: sideInset,
@@ -164,6 +165,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
     controller.onNearEnd = onNearEnd
     controller.contextMenuProvider = contextMenuProvider
     controller.titleImageRoute = titleImageRoute
+    controller.heroVideo = heroVideo
     controller.onPlay = onPlay
     controller.heroBookmarkEntries = heroBookmarkEntries
     controller.onRetry = onRetry
