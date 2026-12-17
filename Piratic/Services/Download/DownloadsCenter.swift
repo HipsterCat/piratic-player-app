@@ -701,7 +701,10 @@ final class DownloadsCenter: ObservableObject {
     }
     downloaded = titles.sorted { $0.date > $1.date }
     measureDownloaded()
-    DownloadArtworkKeeper.sync(downloaded.map(\.meta) + activities.map(\.meta))
+    // On the next turn: the first reload runs inside `AppContext.shared`'s own
+    // initializer, and the keeper reads the context (a dispatch_once re-entered).
+    let metas = downloaded.map(\.meta) + activities.map(\.meta)
+    Task { @MainActor in DownloadArtworkKeeper.sync(metas) }
     // The path monitor starts here, so it has an answer by the time a download ends.
     _ = DownloadNetwork.isOffline
   }
