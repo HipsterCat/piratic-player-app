@@ -56,6 +56,9 @@ struct WatchlistView: View {
         // Every poster here is a subscription — a bookmark ribbon would sit on all of
         // them and mean nothing (Sasha, 2026-11-20).
         .environment(\.hidesMediaCardBookmarkSymbol, true)
+        // Rows as tall as their own captions: no blank year/score line reserved under
+        // posters that have only «N серий» or nothing (Sasha, 2026-12-17).
+        .environment(\.mediaCardPadsCaption, false)
         .task {
           cardMenu.bind(errorHandler: errorHandler)
           await load()
