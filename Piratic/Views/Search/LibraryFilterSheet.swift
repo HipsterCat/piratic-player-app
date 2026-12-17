@@ -884,7 +884,7 @@ private struct FilterCountryListPage: View {
         }
       }
 #if os(macOS)
-      .padding(.vertical, 5)
+      .padding(.vertical, 8)
 #endif
       .contentShape(Rectangle())
     }
