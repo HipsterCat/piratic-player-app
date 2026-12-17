@@ -74,20 +74,9 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// on the sheet's own background, never inside a box.
   private var rootContent: some View {
     Form {
-#if os(macOS)
-      // A Mac grouped Form boxes every row, a clear background included: the tags go in
-      // the Sort group's header, on the sheet's own background.
-      Section {
-        sortLink
-      } header: {
-        presetTags
-          .padding(.bottom, 8)
-      }
-#else
       Section {
         sortLink
       }
-#endif
       Section {
         // The words the filter chips and menus use, plural where several can be picked;
         // quality last (Sasha, 2026-12-17).
@@ -120,6 +109,17 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     .listSectionSpacing(20)
+#else
+    // Above the Form, not in a section header: the header indents the tags past the
+    // cards' edge, and they sat small (Sasha, 2026-12-17: «маленькие… отступы слева»).
+    // Same edge as the cards, regular Mac button size.
+    .safeAreaInset(edge: .top, spacing: 0) {
+      presetTags
+        .controlSize(.large)
+        .padding(.horizontal, FilterSheetMacMetrics.cardInset)
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 #endif
   }
 
@@ -430,6 +430,11 @@ private struct CompactListTop: ViewModifier {
 #endif
 
 #if os(macOS)
+enum FilterSheetMacMetrics {
+  /// Where a grouped Form's cards start on the Mac (its scroll content margin).
+  static let cardInset: CGFloat = 20
+}
+
 /// The Info sheet's header on every page of the Mac sheet (Sasha, 2026-12-17: «сверху
 /// делать как инфо шит везде и на маке тоже галочка сверху»): glass ✕ (‹ on a pushed
 /// page) leading, the title centred, a glass ✓ trailing; no system title bar with its
@@ -588,7 +593,11 @@ private struct FilterTagChip: View {
   private var button: some View {
     Button(action: action) {
       Text(LocalizedStringKey(title))
+#if os(macOS)
+        .font(.body.weight(.medium))
+#else
         .font(.subheadline.weight(.medium))
+#endif
         .lineLimit(1)
     }
     .buttonBorderShape(.capsule)
