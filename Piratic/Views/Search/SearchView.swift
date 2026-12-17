@@ -82,7 +82,7 @@ struct SearchView: View {
     @Bindable var errorHandler = errorHandler
     return RouteStack(tab: .search) {
       TVSearchPage(
-        sections: chromeReady ? tvSections : [TVSearchFilters.row(catalog: catalog, searching: catalog.isSearching)],
+        sections: chromeReady ? tvSections : tvFilterRow.map { [$0] } ?? [],
         status: chromeReady ? tvStatus : .content,
         text: searchFieldText,
         placeholder: "Search".localized,
@@ -100,7 +100,7 @@ struct SearchView: View {
               navigationState.push(.detailsById(card.itemID))
             }
           case .person(let person):
-            guard let match = tvPeople.first(where: { $0.id == person.id }) else { return }
+            guard let match = (tvPeople + tvGuestTrendingPeople).first(where: { $0.id == person.id }) else { return }
             SearchHistory.record(searchFieldText)
             navigationState.push(.person(match))
           case .chip(let chip) where chip.id == TVSearchFilters.clear:
@@ -136,7 +136,14 @@ struct SearchView: View {
                                                pushRoute: { navigationState.push($0) },
                                                openURL: { openURL($0) })
         },
-        onRetry: { Task { await catalog.refresh() } }
+        onRetry: {
+          if isGuest {
+            TitleSearch.shared.retry()
+            TitleSearch.shared.loadTrending()
+          } else {
+            Task { await catalog.refresh() }
+          }
+        }
       )
       .onAppear { chromeReady = true }
       .focusSection()
@@ -206,7 +213,8 @@ struct SearchView: View {
       .task(id: trimmedQuery) {
         // Type-ahead after a short pause in typing; a new keystroke cancels this task.
         let query = trimmedQuery
-        guard !query.isEmpty else { tvAutocomplete = []; return }
+        // Without Кинопаб its type-ahead is not there to ask: recents and starters stay.
+        guard !query.isEmpty, !isGuest else { tvAutocomplete = []; return }
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return }
         let entries = (try? await appContext.contentService.autocomplete(query: query)) ?? []
@@ -218,6 +226,70 @@ struct SearchView: View {
 
   private var trimmedQuery: String {
     searchFieldText.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// Without Кинопаб the page is the same page (Sasha, 2026-12-17: «поиск недоступен без
+  /// кинопаба а схуяли»): TMDB's films, series and people for what is typed, through the
+  /// worker (`TitleSearch`), and what is current while the field is empty. kino.pub's
+  /// filter chips, listing and type-ahead stay out — there is nothing behind them.
+  private var isGuest: Bool { authState.phase != .signedIn }
+
+  /// kino.pub's genre / country / sort chips: signed in only.
+  private var tvFilterRow: TVPageSection? {
+    isGuest ? nil : TVSearchFilters.row(catalog: catalog, searching: catalog.isSearching)
+  }
+
+  /// TMDB's people for the typed text, or nothing below the three letters a search starts at.
+  private var tvGuestPeople: [MediaPerson] {
+    let search = TitleSearch.shared
+    guard catalog.isSearching, search.answeredQuery == search.query,
+          search.query == catalog.searchQuery else { return [] }
+    return search.people.prefix(Self.topPeopleLimit).map(\.mediaPerson)
+  }
+
+  /// Who is current, for the empty field.
+  private var tvGuestTrendingPeople: [MediaPerson] {
+    guard isGuest, !catalog.isSearching else { return [] }
+    return TitleSearch.shared.trendingPeople.map(\.mediaPerson)
+  }
+
+  /// TMDB's answer for the typed text is still on its way.
+  private var tvGuestLoading: Bool {
+    let search = TitleSearch.shared
+    return isGuest && catalog.isSearching && search.answeredQuery != search.query && !search.loadFailed
+  }
+
+  private var tvGuestStatus: TVPageStatus {
+    let search = TitleSearch.shared
+    let failed = TVPageStatus.failed(message: "Check your connection and try again.".localized,
+                                     retryTitle: "Try Again".localized)
+    guard catalog.isSearching else {
+      return search.trendingFailed && search.trendingCards.isEmpty && search.trendingPeople.isEmpty ? failed : .content
+    }
+    guard tvResults.isEmpty, tvGuestPeople.isEmpty, !tvGuestLoading else { return .content }
+    return search.loadFailed ? failed : .message("No Results".localized)
+  }
+
+  /// The empty field: people and titles that are current (TMDB, Trakt, IMDb by the worker).
+  private var tvGuestBrowseSections: [TVPageSection] {
+    let search = TitleSearch.shared
+    let people = tvGuestTrendingPeople.map { person in
+      TVUIKitPerson(id: person.id,
+                    name: person.name,
+                    nameComponents: TVUIKitPerson.nameComponents(from: person.name),
+                    caption: search.trendingPeople.first { $0.mediaPerson.id == person.id }?.caption,
+                    photoURL: person.photoURL)
+    }
+    let cards = search.trendingCards
+    if people.isEmpty && cards.isEmpty {
+      return search.trendingFailed ? [] : [.placeholder(id: "results", title: nil, kind: .poster, columns: 6, flow: .grid)]
+    }
+    return [
+      people.isEmpty ? nil : TVPageSection.people(id: "trending.people",
+                                                  title: "Search_TrendingPeople".localized, people: people),
+      cards.isEmpty ? nil : TVPageSection.posters(id: "trending.titles", title: "Search_TrendingTitles".localized,
+                                                  flow: .grid, caption: .always, cards: cards)
+    ].compactMap { $0 }
   }
 
   /// Every title the device already knows, matched on title and original title.
@@ -257,6 +329,12 @@ struct SearchView: View {
   /// search. A filter or a sort is the server's answer alone: the shelves' cards carry
   /// no genres or countries to filter on, and they would break the server's order.
   private var tvResults: [MediaCard] {
+    if isGuest {
+      let search = TitleSearch.shared
+      guard catalog.isSearching, search.query == catalog.searchQuery,
+            search.answeredQuery == search.query else { return [] }
+      return search.cards
+    }
     let server = catalog.items.map { MediaCard($0) }
     if let letters = letterFilter {
       return SearchLetterFilter.split(loaded: server, elsewhere: [], letters: letters).matches
@@ -293,6 +371,7 @@ struct SearchView: View {
   /// (`creditSearchItems`). Directors first, then cast. Multi-word queries require a
   /// strong name match so «майки мэдисон» does not promote Mike Rohl / Austin Madison.
   private var tvPeople: [MediaPerson] {
+    if isGuest { return tvGuestPeople }
     let query = catalog.searchQuery
     guard !query.isEmpty else { return [] }
     // The scope says which credits count: titles only — none; actors / directors — that role.
@@ -393,8 +472,9 @@ struct SearchView: View {
   }
 
   private var tvSections: [TVPageSection] {
+    if isGuest, !catalog.isSearching { return tvGuestBrowseSections }
     let results = tvResults
-    let filters = TVSearchFilters.row(catalog: catalog, searching: catalog.isSearching)
+    let filters = tvFilterRow
     // The first letters: the listing's matches, then — apart, under a title, so a
     // filtered listing is never diluted — what else on the device matches.
     if letterFilter != nil {
@@ -410,19 +490,23 @@ struct SearchView: View {
                                                      cards: others)
       ].compactMap { $0 }
     }
+    // TMDB found only people: their cards alone.
+    if isGuest, results.isEmpty, !tvGuestPeople.isEmpty {
+      return [topCards(from: [])].compactMap { $0 }
+    }
     if results.isEmpty {
       // The filter row stays over "No Results" / a failed load: a filter or sort that
       // emptied the page is undone from there (`TVPageStatus` shows under chip rows).
-      return catalog.isLoading
-        ? [filters, .placeholder(id: "results", title: nil, kind: .poster, columns: 6, flow: .grid)]
-        : [filters]
+      return (catalog.isLoading || tvGuestLoading)
+        ? [filters, .placeholder(id: "results", title: nil, kind: .poster, columns: 6, flow: .grid)].compactMap { $0 }
+        : [filters].compactMap { $0 }
     }
     // Browsing (empty field): the catalog in the chosen order, as one grid.
     guard catalog.isSearching else {
       return [filters, .posters(id: "browse", title: nil, flow: .grid, caption: .always,
                                 loadsMore: catalog.hasMorePages,
                                 omittedCaptionGenreIDs: catalog.filter.captionOmittedGenreIDs,
-                                cards: results)]
+                                cards: results)].compactMap { $0 }
     }
     // The best matches as cards, then a titled rail per kind — Фильмы, Сериалы,
     // Документалки… `sectioned=1` would have the server group them, but it answers
@@ -436,7 +520,7 @@ struct SearchView: View {
     let cards = topCards(from: results, omittingGenreIDs: omitted)
     guard groups.count > 1 else {
       return [filters, cards, .posters(id: "results", title: nil, flow: .grid, caption: .always,
-                                       loadsMore: catalog.hasMorePages,
+                                       loadsMore: isGuest ? TitleSearch.shared.canLoadMore : catalog.hasMorePages,
                                        omittedCaptionGenreIDs: omitted, cards: results)]
         .compactMap { $0 }
     }
@@ -467,6 +551,7 @@ struct SearchView: View {
   }
 
   private var tvStatus: TVPageStatus {
+    if isGuest { return tvGuestStatus }
     let empty = tvResults.isEmpty
     if catalog.loadFailed && empty {
       return .failed(message: catalog.loadError?.userFacingMessage
