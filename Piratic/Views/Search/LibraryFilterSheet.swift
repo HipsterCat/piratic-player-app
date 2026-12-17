@@ -714,6 +714,9 @@ private struct FilterCountryListPage: View {
           } else if showsGlobe {
             Image(systemName: "globe")
               .foregroundStyle(.secondary)
+          } else {
+            // СССР, Югославия: no flag, the column stays.
+            Color.clear
           }
         }
         .frame(width: 28)
