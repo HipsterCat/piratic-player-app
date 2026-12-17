@@ -49,7 +49,9 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
         }
         .navigationDestination(for: FilterSheetRoute.self) { route in
           destination(route)
+#if os(iOS) || os(visionOS)
             .toolbar { pageToolbar }
+#endif
         }
     }
 #if os(macOS)
@@ -152,16 +154,11 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     }
   }
 
-  /// A pushed page: iOS has the system Back alone on the left — an ✕ beside it read as a
-  /// second close (Sasha, 2026-12-17). A Mac sheet shows no system Back, so Back is the
-  /// cancel slot there.
+  /// A pushed page: the system Back alone on the left — an ✕ beside it read as a second
+  /// close (Sasha, 2026-12-17). The Mac adds nothing: its sheet keeps the root's
+  /// Close / Done bar and the system Back in the title bar.
   @ToolbarContentBuilder
   private var pageToolbar: some ToolbarContent {
-#if os(macOS)
-    ToolbarItem(placement: .cancellationAction) {
-      Button { path.removeLast() } label: { Text("Back") }
-    }
-#endif
     ToolbarItem(placement: .confirmationAction) {
       Button { path.removeLast() } label: { SheetConfirmLabel("Done") }
         .fontWeight(.semibold)
@@ -338,6 +335,10 @@ private struct FilterCategoryRow: View {
       } icon: {
         Image(systemName: systemImage)
           .foregroundStyle(.primary)
+#if os(macOS)
+          // The Mac has no fixed icon column: wide glyphs (theatermasks) pushed titles.
+          .frame(width: 22)
+#endif
       }
     }
   }
@@ -668,7 +669,7 @@ private struct FilterCountryListPage: View {
   var body: some View {
     List {
       if query.isEmpty {
-        row(flag: nil, title: String(localized: "Any_Feminine"), isOn: selected.isEmpty) {
+        row(flag: nil, showsGlobe: true, title: String(localized: "Any_Feminine"), isOn: selected.isEmpty) {
           draft.countryID = nil
           draft.countryIDs = []
         }
@@ -702,16 +703,20 @@ private struct FilterCountryListPage: View {
     draft.countryIDs = ids
   }
 
-  private func row(flag: String?, title: String, isOn: Bool,
+  private func row(flag: String?, showsGlobe: Bool = false, title: String, isOn: Bool,
                    action: @escaping () -> Void) -> some View {
     Button(action: action) {
       HStack(spacing: 12) {
-        if let flag {
-          Text(verbatim: flag)
-        } else {
-          Image(systemName: "globe")
-            .foregroundStyle(.secondary)
+        // One column for flag or glyph, so every title and separator lines up.
+        Group {
+          if let flag {
+            Text(verbatim: flag)
+          } else if showsGlobe {
+            Image(systemName: "globe")
+              .foregroundStyle(.secondary)
+          }
         }
+        .frame(width: 28)
         Text(verbatim: title)
           .foregroundStyle(.primary)
         Spacer(minLength: 8)
@@ -745,7 +750,7 @@ enum CountryFlag {
   }
 
   private static let aliases: [String: String] = [
-    "сша": "US", "великобритания": "GB", "англия": "GB", "оаэ": "AE",
+    "китай": "CN", "кнр": "CN", "сша": "US", "великобритания": "GB", "англия": "GB", "оаэ": "AE",
     "южная корея": "KR", "корея южная": "KR", "корея": "KR",
     "северная корея": "KP", "корея северная": "KP",
     "чехия": "CZ", "белоруссия": "BY", "беларусь": "BY", "киргизия": "KG",
