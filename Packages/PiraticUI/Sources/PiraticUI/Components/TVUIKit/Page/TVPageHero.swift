@@ -494,7 +494,9 @@ final class TVPageHeroCell: UICollectionViewCell {
     overview.numberOfLines = 2
     overview.lineBreakMode = .byTruncatingTail
 
-    for label in [titleLabel, caption, overview, meta] as [UIView] {
+    // The meta line takes its shadow per part (`styleMeta`): a shadow on the whole line
+    // would draw its blended words into a group of their own, away from the picture.
+    for label in [titleLabel, caption, overview] as [UIView] {
       label.layer.shadowColor = UIColor.black.cgColor
       label.layer.shadowOpacity = 0.32
       label.layer.shadowRadius = 7
@@ -510,7 +512,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     words.spacing = 14
     words.translatesAutoresizingMaskIntoConstraints = false
     words.addArrangedSubview(mark)
-    words.setCustomSpacing(12, after: mark)
+    words.setCustomSpacing(Self.markGap, after: mark)
     words.addArrangedSubview(caption)
     words.setCustomSpacing(24, after: caption)
     words.addArrangedSubview(meta)
@@ -746,6 +748,7 @@ final class TVPageHeroCell: UICollectionViewCell {
                               parts: HomeHeroText.metaParts(for: card, genres: HomeHeroText.Rules.genres,
                                                             includesCountry: false),
                               chrome: Self.metaChrome)
+    styleMeta()
     meta.setHiddenOnce(meta.arrangedSubviews.isEmpty)
     let synopsis = HomeHeroText.Rules.showsSynopsis
       ? card.overview.flatMap { TVPageBannerCell.smartSynopsis(of: $0) } : nil
@@ -837,6 +840,9 @@ final class TVPageHeroCell: UICollectionViewCell {
       country: shown == .empty ? nil : card.country)
     caption.text = line
     caption.setHiddenOnce(line?.isEmpty ?? true)
+    // With no line under the logo the facts stand twice as far from it (Sasha,
+    // 2026-12-17: «увеличь отступ … вдвое»); a caption keeps hugging the logo.
+    words.setCustomSpacing(caption.isHidden ? Self.markGap * 2 : Self.markGap, after: mark)
 #if DEBUG
     if DebugTrace.hero { print("[HomeHero] caption id=\(card.id) mark=\(shown) line=\(line ?? "nil") hidden=\(caption.isHidden)") }
 #endif
@@ -846,6 +852,45 @@ final class TVPageHeroCell: UICollectionViewCell {
     let carriesCountry = card.country?.isEmpty == false
     captionWidth.constant = shown == .logo && !carriesCountry
       ? max(logoWidth.constant, 230) : wordsWidth.constant
+  }
+
+  /// Logo (or name) to the line under it.
+  private static let markGap: CGFloat = 12
+
+  /// The facts («Сериал 2026», «16 декабря 2026», genres) in the title page's ink: the
+  /// text colour at `SecondaryLabelMetrics.metaOpacity`, blended plus-lighter with the
+  /// picture as `HeroVibrantLabel` does there (Sasha, 2026-12-17: the banner's were
+  /// plain white). No shadow under blended words, as on the title page. Scores keep
+  /// their white digits and the shadow. Increase Contrast: plain, with the shadow.
+  private func styleMeta() {
+    let vibrant = traitCollection.accessibilityContrast != .high
+    for view in meta.arrangedSubviews {
+      if let label = view as? UILabel {
+        label.textColor = UIColor(white: 1, alpha: SecondaryLabelMetrics.metaOpacity)
+        label.alpha = vibrant ? Self.vibrantOpacity : 1
+        label.layer.compositingFilter = vibrant ? "plusL" : nil
+        applyMetaShadow(to: label, on: !vibrant)
+      } else {
+        applyMetaShadow(to: view, on: true)
+      }
+    }
+  }
+
+  /// `HeroVibrantLabel.opacity` (the app target's), the title page's facts.
+  private static let vibrantOpacity: CGFloat = 0.78
+
+  private func applyMetaShadow(to view: UIView, on: Bool) {
+    view.layer.shadowColor = UIColor.black.cgColor
+    view.layer.shadowOpacity = on ? 0.32 : 0
+    view.layer.shadowRadius = 7
+    view.layer.shadowOffset = CGSize(width: 0, height: 2)
+  }
+
+  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+    super.traitCollectionDidChange(previousTraitCollection)
+    if previousTraitCollection?.accessibilityContrast != traitCollection.accessibilityContrast {
+      styleMeta()
+    }
   }
 
   // MARK: Buttons
