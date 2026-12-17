@@ -219,7 +219,7 @@ struct RouteDestination: View {
     let known = knownItem
       ?? appContext.localProgressStore.snapshot(for: id)
       ?? ListedItemCache.shared.item(id: id)
-    if id > 0, known == nil, authState.userState != .authorized {
+    if id > 0, known == nil, !Self.kinopubAnswers(authState) {
       SignedOutTitleRedirect(kinopubID: id) { (resolved: SignedOutResolvedTitle?) in
         kinopubOrExternalDetails(for: resolved?.itemID ?? id, knownItem: resolved?.item,
                                  openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
@@ -247,9 +247,22 @@ struct RouteDestination: View {
                                  downloadManager: appContext.downloadManager,
                                  linkProvider: linkProvider,
                                  errorHandler: errorHandler)
-      model.isKinopubSignedIn = { [weak authState] in authState?.userState == .authorized }
+      model.isKinopubSignedIn = { [weak authState] in authState.map(Self.kinopubAnswers) ?? false }
       return model
     })
+  }
+
+  /// Someone is signed in to Кинопаб — or the detail fixture's stand-in Кинопаб answers
+  /// (`DetailFixture.context`): its pages are a signed-in account's on a local API, with
+  /// no session to sign in with. Without this the UI tests drew a guest's page — no
+  /// details call, so no actors' or director's group in Similar and no watched mark after
+  /// the stand-in player.
+  @MainActor
+  private static func kinopubAnswers(_ authState: AuthState) -> Bool {
+#if DEBUG
+    if DetailFixture.isActive { return true }
+#endif
+    return authState.userState == .authorized
   }
 }
 
