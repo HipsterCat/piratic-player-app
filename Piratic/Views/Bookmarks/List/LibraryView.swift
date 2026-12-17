@@ -60,6 +60,12 @@ struct LibraryView: View {
         }
         .mediaCardNewFolderAlert(cardMenu)
         .handleError(state: $errorHandler.state)
+#if os(iOS)
+        // The system's soft scroll edge under the bar, not the hard opaque plate that
+        // `.automatic` gave this inline-large page once rows went under it (Sasha,
+        // 2026-12-17).
+        .scrollEdgeEffectStyle(.soft, for: .top)
+#endif
 #if os(iOS) || os(visionOS)
         .toolbar {
           if settings != nil {

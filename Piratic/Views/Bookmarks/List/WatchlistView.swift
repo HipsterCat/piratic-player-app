@@ -24,6 +24,11 @@ struct WatchlistView: View {
   /// no stack of its own then.
   var embedded = false
 
+  /// iPhone and iPad: Settings behind the gear in the bar, the last item on the right as
+  /// on every first-level page (Library, Home). Not when pushed: inner pages drop it.
+  var settings: AnyView? = nil
+  @State private var showsSettings = false
+
   @State private var cards: [MediaCard] = []
   @State private var isLoaded = false
   @State private var loadFailed = false
@@ -63,6 +68,29 @@ struct WatchlistView: View {
         }
         .mediaCardNewFolderAlert(cardMenu)
         .handleError(state: $errorHandler.state)
+#if os(iOS)
+        // The system's soft scroll edge under the bar, not the hard opaque plate that
+        // `.automatic` gave this inline-large page once posters went under it (Sasha,
+        // 2026-12-17).
+        .scrollEdgeEffectStyle(.soft, for: .top)
+#endif
+#if os(iOS) || os(visionOS)
+        .toolbar {
+          if settings != nil, !embedded {
+            ToolbarItem(placement: .primaryAction) {
+              Button {
+                showsSettings = true
+              } label: {
+                Label("Settings", systemImage: "gear")
+              }
+            }
+          }
+        }
+        .sheet(isPresented: $showsSettings) {
+          settings
+            .environment(\.isSettingsSheet, true)
+        }
+#endif
   }
 
   @ViewBuilder

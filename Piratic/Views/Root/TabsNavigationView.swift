@@ -436,7 +436,7 @@ struct TabsNavigationView: View {
       }
 #endif
 #if os(iOS) || os(visionOS)
-    case .watchlist: WatchlistView().requiresKinoPub()
+    case .watchlist: WatchlistView(settings: AnyView(settingsContent)).requiresKinoPub()
 #endif
     default: EmptyView()
     }
@@ -1382,7 +1382,7 @@ struct TabsNavigationView: View {
     case .genres:
       genresContent
     case .subscriptions:
-      WatchlistView().requiresKinoPub()
+      WatchlistView(settings: AnyView(settingsContent)).requiresKinoPub()
     case .unfinished:
       RouteStack(tab: .continueWatching) {
         UnfinishedListView.make(context: appContext, authState: authState, errorHandler: errorHandler)
