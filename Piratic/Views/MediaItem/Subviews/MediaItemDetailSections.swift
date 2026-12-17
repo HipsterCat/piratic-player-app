@@ -6683,12 +6683,9 @@ struct MediaItemPlotView: View {
   static let inlineGapSpaces = "    "
 #endif
 
-  static var font: Font {
-#if os(iOS) || os(visionOS)
-    if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.tabletHeroSynopsis }
-#endif
-    return TypeScale.detailBody
-  }
+  /// The iPad's synopsis is the iPhone's size too (Sasha, 2026-12-17, after a trial:
+  /// «на айпаде ок, сделай без флага»).
+  static var font: Font { TypeScale.detailBody }
 
   /// Half the paragraph font's x-height: «ЕЩЁ»'s capsule is centred that far above the
   /// last line's baseline — the line's optical middle, CSS's `vertical-align: middle`.

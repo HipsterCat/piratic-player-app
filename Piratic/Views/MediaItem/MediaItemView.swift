@@ -179,6 +179,9 @@ final class MediaItemHeroPhase {
   /// `TabBarTintOverPicture`). Written by
   /// the hero once per crossing.
   var isHeroUnderTabBar = false
+  /// iOS: the hero puts the title's logo in the bar's middle itself (a landscape trial
+  /// hero, `PhoneLandscapeHeroVariant.logoInBar`); the page's own principal item steps aside.
+  var heroOwnsPrincipal = false
   /// The hero has a picture behind its chrome (it loaded), so the toolbar over it goes
   /// dark. Written by the hero once per change.
   var showsPicture = false
@@ -3298,12 +3301,14 @@ private struct PhoneTitlePageBar: ViewModifier {
       .navigationTitle(Text(verbatim: title))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .principal) {
-          Text(verbatim: title)
-            .font(.headline)
-            .lineLimit(1)
-            .opacity(past ? 1 : 0)
-            .accessibilityHidden(!past)
+        if !phase.heroOwnsPrincipal {
+          ToolbarItem(placement: .principal) {
+            Text(verbatim: title)
+              .font(.headline)
+              .lineLimit(1)
+              .opacity(past ? 1 : 0)
+              .accessibilityHidden(!past)
+          }
         }
       }
       // No bar backing of our own: past the hero the system's soft scroll edge is all

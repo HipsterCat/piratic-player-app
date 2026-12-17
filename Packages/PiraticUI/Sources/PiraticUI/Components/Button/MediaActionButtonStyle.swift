@@ -90,9 +90,25 @@ public enum MediaActionMetrics {
 /// The hero controls' size. iPhone had a size down for a week; Sasha asked for the
 /// regular size back (2026-11-16).
 private struct MediaActionControlSize: ViewModifier {
+  @Environment(\.mediaActionControlSize) private var override
+
   func body(content: Content) -> some View {
-    content.controlSize(MediaActionMetrics.controlSize)
+    content.controlSize(override ?? MediaActionMetrics.controlSize)
   }
+}
+
+public extension EnvironmentValues {
+  /// A row that wants the hero's controls at another size than `MediaActionMetrics`'s —
+  /// the toolbar's size on a landscape iPhone's trial hero (Sasha, 2026-12-17).
+  @Entry var mediaActionControlSize: ControlSize? = nil
+  /// A row that wants the hero's labels in another type than `MediaActionMetrics`'s —
+  /// the landscape iPhone's trial heroes, the toolbar's height with a medium label
+  /// (Sasha, 2026-12-17: «такого же размера как в тулбаре… шрифт поменьше, медиум»).
+  @Entry var mediaActionLabelFont: Font? = nil
+  /// A row that wants its controls at a given height: the label's height inside the
+  /// system glass, which adds its own margins round it. A circle is that square; a pill is
+  /// at least that tall. The landscape iPhone's trial heroes, at the toolbar's 44 pt.
+  @Entry var mediaActionLabelHeight: CGFloat? = nil
 }
 #endif
 

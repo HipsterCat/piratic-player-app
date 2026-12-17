@@ -1247,6 +1247,10 @@ struct MediaItemHeroView: View {
       heroCanvas
 #if os(iOS)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .toolbar { landscapeBarActions }
+        .onChange(of: landscapeVariant.logoInBar, initial: true) { _, inBar in
+          if phase.heroOwnsPrincipal != inBar { phase.heroOwnsPrincipal = inBar }
+        }
 #endif
         .frame(maxWidth: .infinity)
         // Geometry observers, not `GeometryReader` + `onChange`: those re-ran their body on
@@ -1294,6 +1298,8 @@ struct MediaItemHeroView: View {
 #if os(iOS)
   /// The page's scroll view is taller than wide: an iPad in portrait, or a tall window.
   @State private var isPortraitViewport = false
+  /// The bar's logo, moved from the middle of the bar's room to the screen's.
+  @State private var barLogoShift: CGFloat = 0
 #endif
 
   /// iPad portrait: at 16:9 of the narrow width the band was all words, over nearly the
@@ -1360,19 +1366,32 @@ struct MediaItemHeroView: View {
 #endif
   }
 
+  /// The landscape hero on trial on a phone on its side (`FeatureFlags.phoneLandscapeHero`);
+  /// `.standard` everywhere else.
+  private var landscapeVariant: PhoneLandscapeHeroVariant {
+    isPhoneOnItsSide ? FeatureFlags.phoneLandscapeHero : .standard
+  }
+
   /// The wide band's height on a phone on its side: the screen's, the tab bar over the
   /// foot of its picture as on Home, the words above the bar (`bottomContentInset`).
   /// 16:9 of a 956 pt Pro Max is 538, the band grew to 610 with its words, and Play,
   /// the synopsis and the people sat under the tab bar or below the screen's 440
   /// (2026-12-17). Elsewhere nil: the band's aspect of its width.
   private var bandHeightOnItsSide: CGFloat? {
-    isPhoneOnItsSide && pageHeight > 0 ? pageHeight + pageBottomInset : nil
+    guard isPhoneOnItsSide, pageHeight > 0 else { return nil }
+    // The trial heroes whose words go on under the picture end it above the tab bar, by
+    // what of them must show without a scroll: the synopsis under A's buttons (Sasha,
+    // 2026-12-17: «описание будет под кнопками»), B's and E's lines.
+    if let peek = landscapeVariant.belowFoldPeek { return max(pageHeight - peek, pageHeight / 2) }
+    return pageHeight + pageBottomInset
   }
 
   /// Under the band's words. A phone on its side: the tab bar's and the home
   /// indicator's inset, which already holds the bar's own clearance, and a line's gap.
   private var bottomContentInset: CGFloat {
-    isPhoneOnItsSide ? pageBottomInset + Self.contentSpacing : Self.bottomInset
+    guard isPhoneOnItsSide else { return Self.bottomInset }
+    // A picture that ends above the tab bar keeps only a line's gap under its words.
+    return landscapeVariant.belowFoldPeek == nil ? pageBottomInset + Self.contentSpacing : Self.contentSpacing
   }
 
   /// Above the title, under the bars: a line's gap on a phone on its side, whose
@@ -1428,6 +1447,7 @@ struct MediaItemHeroView: View {
         phoneHero
 #endif
       } else {
+        VStack(spacing: 0) {
         // At least the band's aspect, taller when the words need it — the poster hero
         // shows its whole synopsis, and nothing may run off the top (Sasha, 2026-11-08).
         HeroBandLayout(aspect: resolvedBandAspect, minHeight: bandHeightOnItsSide) {
@@ -1512,6 +1532,10 @@ struct MediaItemHeroView: View {
         }
         // Open at the top: the picture stretched by a pull-down shows above the hero.
         .clipShape(HeroOverscrollClip())
+#if os(iOS)
+        landscapeBelowFold
+#endif
+        }
       }
     }
 #if os(iOS) || os(visionOS)
@@ -1767,7 +1791,7 @@ struct MediaItemHeroView: View {
   /// The phone's one centred column (Sasha, 2026-11-10) instead of the leading one.
   private var centersColumn: Bool {
 #if os(iOS) || os(visionOS)
-    phoneHeroGrows
+    phoneHeroGrows || landscapeVariant.centersColumn
 #else
     false
 #endif
@@ -2247,9 +2271,349 @@ struct MediaItemHeroView: View {
 #endif
   }
 
-  /// Title / logo at the top, synopsis and actions on the bottom — Yellowstone layout.
   @ViewBuilder
   private var contentBody: some View {
+#if os(iOS)
+    if landscapeVariant != .standard {
+      landscapeVariantBody
+    } else {
+      standardContentBody
+    }
+#else
+    standardContentBody
+#endif
+  }
+
+#if os(iOS)
+  /// The landscape trial heroes on the picture (Sasha, 2026-12-17: the wide hero's
+  /// logo, synopsis, people, scores and three big buttons covered the whole trailer).
+  /// Each keeps the trailer as clear as it can (`PhoneLandscapeHeroVariant`); what is no
+  /// longer on the picture goes under it (`landscapeBelowFold`).
+  @ViewBuilder
+  private var landscapeVariantBody: some View {
+    switch landscapeVariant {
+    case .standard, .actionsInBar:
+      // B: the logo and the buttons are in the bar; nothing on the picture.
+      Color.clear
+    case .likePortrait, .likePortraitCaption:
+      // The portrait iPhone's lines over its buttons, small, at the picture's foot.
+      VStack(spacing: Self.contentSpacing) {
+        if landscapeVariant == .likePortraitCaption {
+          titleSupplementaryBlock
+            .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
+        }
+        Spacer(minLength: 0)
+        VStack(spacing: Self.contentSpacing / 2) {
+          if landscapeVariant == .likePortrait {
+            titleSupplementaryBlock
+              .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
+          }
+          factsLine
+          scoresLine
+        }
+        actions
+      }
+      .padding(.top, Self.contentSpacing / 2)
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .padding(.bottom, bottomContentInset)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    case .smallActions:
+      HStack(alignment: .bottom, spacing: Self.columnGutter) {
+        VStack(alignment: .leading, spacing: Self.contentSpacing) {
+          titleBlock
+          smallActionsFactsLine
+        }
+        Spacer(minLength: 0)
+        actions
+          .fixedSize()
+      }
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .padding(.bottom, bottomContentInset)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+    case .twoColumns:
+      // D: the title and what to do on the left, what it is on the right.
+      HStack(alignment: .bottom, spacing: Self.columnGutter) {
+        VStack(alignment: .leading, spacing: Self.contentSpacing) {
+          titleBlock
+          factsLine
+          actions
+            .padding(.top, Self.contentSpacing / 2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: Self.contentSpacing / 2) {
+          landscapePlot(lines: 3)
+          playbackLine
+          scoresLine
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .padding(.bottom, bottomContentInset)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+    case .pictureFirst:
+      // E: the logo alone on the picture, the rest under it.
+      titleBlock
+        .pageMarginPadding(fallback: Self.horizontalInset)
+        .padding(.bottom, bottomContentInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+    case .portraitStack:
+      // G: the portrait hero's order on its side (Sasha, 2026-12-17). The logo, wide,
+      // stands in the bar's place from the top edge, between Back and the trailing
+      // items; the caption under it. The band ends at the tab bar and the buttons are its
+      // last row, the year and genres over them; the scores, the synopsis and the playback
+      // line go on right under them, under the tab bar (`landscapeBelowFold`).
+      VStack(spacing: Self.contentSpacing) {
+        titleBlock
+          .padding(.top, portraitStackLogoLift)
+        Spacer(minLength: 0)
+        factsLine
+        actions
+      }
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .padding(.bottom, bottomContentInset)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    case .sideColumn:
+      // F: everything in one narrow column on the left, the trailer clear on the right,
+      // as the streaming apps' landscape phone pages keep their words to one side.
+      VStack(alignment: .leading, spacing: Self.contentSpacing) {
+        Spacer(minLength: 0)
+        titleBlock
+        factsLine
+        scoresLine
+        landscapePlot(lines: 3)
+        actions
+          .padding(.top, Self.contentSpacing / 2)
+      }
+      .frame(width: sideColumnWidth, alignment: .leading)
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .padding(.bottom, bottomContentInset)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .background(alignment: .leading) {
+        // A dark edge under the column, open on the right, from under the bar.
+        LinearGradient(stops: [.init(color: .black.opacity(0.7), location: 0),
+                               .init(color: .black.opacity(0.45), location: 0.55),
+                               .init(color: .clear, location: 1)],
+                       startPoint: .leading, endPoint: .trailing)
+          .frame(width: sideColumnWidth + (pageMargins?.leading ?? Self.horizontalInset) * 2 + Self.columnGutter * 2)
+          .padding(.top, -phase.topChromeInset)
+          .allowsHitTesting(false)
+      }
+    }
+  }
+
+  /// G: how far the title block moves up from under the bars, so the logo's top is
+  /// `portraitStackLogoTop` from the screen's top edge — in the bar's row, not under it
+  /// (Sasha, 2026-12-17: «в тулбаре, но не совсем, по факту на его месте»).
+  private var portraitStackLogoLift: CGFloat {
+    Self.portraitStackLogoTop - phase.topChromeInset - titleTopInset
+  }
+  static let portraitStackLogoTop: CGFloat = 8
+  /// G's logo stays clear of the bar's items: Back on the left, the trailer's mute and
+  /// expand pair and «…» on the right (≈ 194 pt from the edge on a Pro Max).
+  static let portraitStackBarItemsClearance: CGFloat = 210
+  /// G's logo box: as tall as a share of the short side, the bar's row at the least.
+  static let portraitStackLogoHeightShare: CGFloat = 0.2
+  static let portraitStackLogoMinHeight: CGFloat = 44
+  /// G's lettered title, when there is no logo: two lines at most, a size the bar's row
+  /// carries — the hero's 28 pt ran across the top as one huge label (Sasha, 2026-12-17).
+  static let portraitStackTitleFont: Font = .title3.weight(.bold)
+
+  /// F's column: two fifths of the band.
+  private var sideColumnWidth: CGFloat {
+    heroBandSize.width > 0 ? (heroBandSize.width * 0.4).rounded() : 320
+  }
+
+  /// The synopsis at `lines` lines, the trial heroes' own size and side.
+  private func landscapePlot(lines: Int) -> some View {
+    Group {
+      if hasSynopsis {
+        MediaItemPlotView(
+          title: mediaItem.displayTitle,
+          plot: synopsis.plot,
+          lead: synopsis.lead,
+          maxLines: lines,
+          centered: centersColumn,
+          focus: $focus,
+          popupSubtitle: popupOriginalTitle,
+          summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
+          onOpen: episodeInfoAction,
+          openRequest: infoOpenRequest
+        )
+        .frame(maxWidth: MediaItemPlotView.maxWidth, alignment: centersColumn ? .center : .leading)
+      }
+    }
+    .heroTextCrossfade(value: synopsisText, alignment: .top)
+  }
+
+  /// C's one line: the facts, then the runtime and the badges; the facts alone when the
+  /// two do not fit.
+  private var smallActionsFactsLine: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: Self.metaSpacing * 2) {
+        factsLine.fixedSize()
+        playbackLine.fixedSize()
+      }
+      factsLine
+    }
+  }
+
+  /// Under the trial heroes' picture, where the page goes on: what no longer sits on it.
+  @ViewBuilder
+  private var landscapeBelowFold: some View {
+    switch landscapeVariant {
+    case .standard, .twoColumns, .sideColumn:
+      EmptyView()
+    case .portraitStack:
+      // G: what follows the buttons in the portrait hero, under the tab bar — on the
+      // first scroll (Sasha, 2026-12-17).
+      VStack(spacing: Self.contentSpacing / 2) {
+        scoresLine
+        landscapePlot(lines: Self.belowFoldPlotLines)
+        playbackLine
+      }
+      .frame(maxWidth: .infinity)
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .environment(\.colorScheme, heroChromeColorScheme)
+    case .likePortrait, .likePortraitCaption:
+      // Right under the buttons, as the portrait hero's (Sasha, 2026-12-17).
+      VStack(spacing: Self.contentSpacing / 2) {
+        landscapePlot(lines: 2)
+        playbackLine
+      }
+      .frame(maxWidth: .infinity)
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .environment(\.colorScheme, heroChromeColorScheme)
+    case .actionsInBar:
+      VStack(spacing: Self.contentSpacing / 2) {
+        factsLine
+        scoresLine
+        landscapePlot(lines: 2)
+        playbackLine
+      }
+      .frame(maxWidth: .infinity)
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .padding(.top, Self.contentSpacing)
+      .environment(\.colorScheme, heroChromeColorScheme)
+    case .smallActions:
+      VStack(alignment: .leading, spacing: Self.contentSpacing) {
+        landscapePlot(lines: Self.belowFoldPlotLines)
+        scoresLine
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .environment(\.colorScheme, heroChromeColorScheme)
+    case .pictureFirst:
+      // The facts and scores beside the buttons, then the synopsis and playback line.
+      VStack(alignment: .leading, spacing: Self.contentSpacing / 2) {
+        HStack(alignment: .center, spacing: Self.columnGutter) {
+          VStack(alignment: .leading, spacing: Self.contentSpacing / 2) {
+            factsLine
+            scoresLine
+          }
+          Spacer(minLength: 0)
+          actions
+            .fixedSize()
+        }
+        landscapePlot(lines: 2)
+          .padding(.top, Self.contentSpacing / 2)
+        playbackLine
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .padding(.top, Self.contentSpacing)
+      .environment(\.colorScheme, heroChromeColorScheme)
+    }
+  }
+  static let belowFoldPlotLines = 3
+
+  /// The logo in the bar's middle (A, A′, B), the title's name there once the page has
+  /// scrolled past the picture. The page's own principal item steps aside
+  /// (`MediaItemHeroPhase.heroOwnsPrincipal`).
+  private var barLogo: some View {
+    let past = phase.isHeroPastToolbar
+    return ZStack {
+      TitleLogoSlot(
+        resolution: TitleLogoResolution(url: titleLogoURL, lookupComplete: externalMetadataLoaded),
+        maxWidth: Self.barLogoSize.width,
+        maxHeight: Self.barLogoSize.height,
+        textMaxWidth: Self.barLogoSize.width,
+        alignment: .center,
+        revealsWithBlur: logoBlursIn,
+        onMarkChange: { titleLogoMark = $0 },
+        onDeliveredLanguageChange: { if let language = $0 { deliveredLogoLanguage = language } }
+      ) {
+        Text(verbatim: mediaItem.displayTitle)
+          .font(.headline)
+          .lineLimit(1)
+          .foregroundStyle(.white)
+      }
+      .id(localCacheEpoch)
+      .shadow(color: .black.opacity(0.4), radius: 8, x: 0, y: 1)
+      .opacity(past ? 0 : 1)
+      Text(verbatim: mediaItem.displayTitle)
+        .font(.headline)
+        .lineLimit(1)
+        .opacity(past ? 1 : 0)
+    }
+    .animation(.easeInOut(duration: 0.2), value: past)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(mediaItem.displayTitle)
+    .accessibilityAddTraits(.isHeader)
+  }
+  static let barLogoSize = CGSize(width: 190, height: 32)
+
+
+  /// B: Bookmarks and Play in the bar, left of the trailer's buttons and «…». Top bar
+  /// trailing, not the primary action: the page's own primary actions are laid out to
+  /// the right of it, and the primary action from the hero went right of «…».
+  @ToolbarContentBuilder
+  private var landscapeBarActions: some ToolbarContent {
+    if landscapeVariant.logoInBar {
+      ToolbarItem(placement: .principal) {
+        // The bar lays its principal item out from the leading side on a phone on its
+        // side; the whole room between the items, with the logo in its middle, centres it.
+        barLogo
+          .offset(x: barLogoShift)
+          .frame(maxWidth: .infinity)
+          .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { room in
+            // The room is off centre when the trailing items are wider than Back: the logo
+            // moves to the screen's middle, as far as the room lets it.
+            let width = heroBandSize.width
+            guard width > 0 else { return }
+            let slack = max(0, (room.width - Self.barLogoSize.width) / 2)
+            let shift = min(max(width / 2 - room.midX, -slack), slack).rounded()
+            if barLogoShift != shift { barLogoShift = shift }
+          }
+      }
+    }
+    if landscapeVariant == .actionsInBar {
+      // One item each. A circle is glass already: the bar's own capsule around it drew a
+      // button in a button (Sasha, 2026-12-17), so it goes without. Play keeps the bar's:
+      // the bar draws its prominent fill.
+      ForEach(actionAppearances) { appearance in
+        ToolbarItem(placement: .topBarTrailing) {
+          actionControl(for: appearance)
+            .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
+            // The bar's own height, as «…» beside them.
+            .environment(\.mediaActionControlSize, .regular)
+            .environment(\.mediaActionLabelHeight, Self.landscapeActionLabelHeight)
+            .environment(\.mediaActionLabelFont, Self.landscapeActionLabelFont)
+            .environment(\.colorScheme, heroChromeColorScheme)
+            // `actions` isn't on screen in this layout, so its observers that end the
+            // loading state don't run: the bar's controls carry their own.
+            .onChange(of: isWatched) { _, _ in loadingActions.remove(.markWatched) }
+            .onChange(of: isInWatchlist) { _, _ in loadingActions.remove(.follow) }
+        }
+        .sharedBackgroundVisibility(appearance.chrome == .circle ? .hidden : .automatic)
+      }
+      ToolbarSpacer(.fixed, placement: .topBarTrailing)
+    }
+  }
+#endif
+
+  /// Title / logo at the top, synopsis and actions on the bottom — Yellowstone layout.
+  @ViewBuilder
+  private var standardContentBody: some View {
     VStack(alignment: columnAlignment, spacing: 0) {
       heroTitleRow
       Spacer(minLength: 0)
@@ -2418,7 +2782,8 @@ struct MediaItemHeroView: View {
         ),
         maxWidth: logoMaxWidth,
         maxHeight: logoMaxHeight,
-        textMaxWidth: .infinity,
+        // G: no wider than the logo's room between the bar's items.
+        textMaxWidth: lettersTitleInBarRow ? logoMaxWidth : .infinity,
         alignment: columnAlignment,
         revealsWithBlur: logoBlursIn,
         onMarkChange: { titleLogoMark = $0 },
@@ -2443,6 +2808,22 @@ struct MediaItemHeroView: View {
     .modifier(HeroOpensInfo(action: openInfoFromHero))
   }
 
+  /// G sets its title in the bar's row (`PhoneLandscapeHeroVariant.portraitStack`).
+  private var lettersTitleInBarRow: Bool {
+#if os(iOS)
+    landscapeVariant == .portraitStack
+#else
+    false
+#endif
+  }
+
+  private var titleTextFont: Font {
+#if os(iOS)
+    if lettersTitleInBarRow { return Self.portraitStackTitleFont }
+#endif
+    return Self.titleFont
+  }
+
   /// The title, and the country now written under it rather than in the facts line.
   private var titleAccessibilityLabel: String {
     guard captionCarriesCountry, let country = phoneCountry else { return mediaItem.displayTitle }
@@ -2450,6 +2831,7 @@ struct MediaItemHeroView: View {
   }
 
 #if os(tvOS)
+  private var landscapeVariant: PhoneLandscapeHeroVariant { .standard }
   private var bottomContentInset: CGFloat { Self.bottomInset }
   private var titleTopInset: CGFloat { Self.bottomInset / 1.5 }
 #endif
@@ -2469,6 +2851,7 @@ struct MediaItemHeroView: View {
   /// app's shrinks with its window).
   private var logoMaxWidth: CGFloat {
 #if os(iOS) || os(visionOS)
+    if let box = logoBoxOnItsSide { return box.width }
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.widthShare).rounded() }
 #endif
 #if !os(tvOS)
@@ -2484,6 +2867,7 @@ struct MediaItemHeroView: View {
 
   private var logoMaxHeight: CGFloat {
 #if os(iOS) || os(visionOS)
+    if let box = logoBoxOnItsSide { return box.height }
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.heightShare).rounded() }
 #endif
 #if !os(tvOS)
@@ -2504,9 +2888,23 @@ struct MediaItemHeroView: View {
   private var logoBoxOnItsSide: CGSize? {
     guard isPhoneOnItsSide, pageHeight > 0 else { return nil }
     let short = pageHeight + pageBottomInset
-    return CGSize(width: (short * Self.logoOnItsSideWidthShare).rounded(),
-                  height: (short * Self.logoOnItsSideHeightShare).rounded())
+#if os(iOS)
+    if landscapeVariant == .portraitStack, heroBandSize.width > 0 {
+      // G: wide, between the bar's items (Sasha, 2026-12-17: «лого вверху чересчур
+      // маленькое… там же влезет больше»).
+      // All the room between the bar's items, and never shorter than the bar's row.
+      let width = heroBandSize.width - Self.portraitStackBarItemsClearance * 2
+      return CGSize(width: max(0, width).rounded(),
+                    height: max(Self.portraitStackLogoMinHeight,
+                                (short * Self.portraitStackLogoHeightShare).rounded()))
+    }
+#endif
+    // The variants on trial keep the picture clear: a smaller logo (Sasha, 2026-12-17).
+    let scale: CGFloat = landscapeVariant == .standard ? 1 : Self.logoOnItsSideVariantScale
+    return CGSize(width: (short * Self.logoOnItsSideWidthShare * scale).rounded(),
+                  height: (short * Self.logoOnItsSideHeightShare * scale).rounded())
   }
+  static let logoOnItsSideVariantScale: CGFloat = 0.72
   static let logoOnItsSideWidthShare: CGFloat = 0.6
   static let logoOnItsSideHeightShare: CGFloat = 0.12
 
@@ -2540,7 +2938,8 @@ struct MediaItemHeroView: View {
 
   private var titlePrimaryText: some View {
     Text(mediaItem.displayTitle)
-      .font(Self.titleFont)
+      .font(titleTextFont)
+      .lineLimit(lettersTitleInBarRow ? 2 : nil)
       .foregroundStyle(heroPrimaryForeground)
       .multilineTextAlignment(columnTextAlignment)
       .fixedSize(horizontal: false, vertical: true)
@@ -2593,7 +2992,9 @@ struct MediaItemHeroView: View {
     HeroCaptionInk(onLightArt: captionOnLightArt,
                    lightInk: heroMetaForeground,
                    shadowOpacity: titleShadowOpacity,
-                   vibrant: centersColumn && isChromeOverArt) { place in
+                   // The iPhone's vibrant ink wherever the hero takes its text styles
+                   // (`usesPhoneText`): a phone on its side, the iPad on trial.
+                   vibrant: (centersColumn || usesPhoneText) && isChromeOverArt) { place in
       captionPlace = place
       measureCaptionArt()
     }
@@ -2706,7 +3107,8 @@ struct MediaItemHeroView: View {
   /// whose thumbs are not a rating. Kinopoisk with voters and no number is "?".
   private var lineScores: MediaScores {
     let preference = scoresPreference
-    return allLineScores.keeping(preference.isShown)
+    // A source with voters and no number (Kinopoisk's «?») is not on the line.
+    return allLineScores.keeping(preference.isShown).keepingNumbered()
   }
 
   /// Settings › Details › Info › Scores: which, and in what order.
@@ -2985,7 +3387,7 @@ struct MediaItemHeroView: View {
           scoresRow(votes: false, views: false, compactLimit: limit)
         }
       }
-      .font(Self.secondaryFont)
+      .font(scoresFont)
       .foregroundStyle(heroMetaForeground)
       .frame(maxWidth: maxWidth, alignment: centersColumn ? .center : .leading)
     }
@@ -3271,7 +3673,7 @@ struct MediaItemHeroView: View {
     return true
 #else
     // Keep both columns readable in narrow windows and beside a portrait poster.
-    guard !phoneHeroGrows, let available = creditsRoom else { return false }
+    guard !phoneHeroGrows, landscapeVariant == .standard, let available = creditsRoom else { return false }
     return available >= MediaItemPlotView.maxWidth * 0.65
 #endif
   }
@@ -3327,7 +3729,7 @@ struct MediaItemHeroView: View {
           .lineSpacing(Self.creditLeading)
           .fixedSize(horizontal: false, vertical: true)
       }
-      stackedScores(seriesScores.keeping(scoresPreference.isShown), views: mediaItem.views)
+      stackedScores(seriesScores.keeping(scoresPreference.isShown).keepingNumbered(), views: mediaItem.views)
         .padding(.top, Self.contentSpacing / 2)
     }
     .font(heroMetadataFont)
@@ -3350,6 +3752,7 @@ struct MediaItemHeroView: View {
   /// line, as an episode's do (Sasha, 2026-12-02).
   private var showsScoresInPlaybackLine: Bool {
     !showsCreditsColumn && !centersColumn && !isEpisodeHero && lineScores.hasDisplayableScore
+      && landscapeVariant == .standard
   }
 
   private var playbackScoresRun: some View {
@@ -3386,7 +3789,7 @@ struct MediaItemHeroView: View {
       .padding(.vertical, Self.scoresClipSlop)
       .clipShape(ScoresClipShape())
       .padding(.vertical, -Self.scoresClipSlop)
-      .font(Self.secondaryFont)
+      .font(scoresFont)
       .foregroundStyle(heroMetaForeground)
       .heroTextArrival(value: scores)
   }
@@ -3516,7 +3919,7 @@ struct MediaItemHeroView: View {
   /// «323K» after the scores, the section header's count: a click scrolls down to
   /// «Оценки и рецензии» (Sasha, 2026-12-01).
   private func ratingsBadge(action: @escaping () -> Void) -> some View {
-    HeroRatingsBadge(total: ratingsTotal, font: Self.secondaryFont, action: action)
+    HeroRatingsBadge(total: ratingsTotal, font: scoresFont, action: action)
       .transition(.opacity)
   }
 #endif
@@ -3627,6 +4030,15 @@ struct MediaItemHeroView: View {
       .filter { seen.insert($0).inserted }
   }
 
+#if !os(tvOS)
+  /// The trial heroes' button labels: a size under the hero's callout, medium.
+  static let landscapeActionLabelFont: Font = .subheadline.weight(.medium)
+  /// The trial heroes' buttons at the toolbar's 44 pt: the regular glass's margins are
+  /// 7 pt a side (measured on iOS 27.3: a 30 pt label makes a 44 pt circle and pill; the
+  /// large size was 46.7 / 48 with this label).
+  static let landscapeActionLabelHeight: CGFloat = 30
+#endif
+
   /// One catalog-driven row. Order/chrome from `MediaActionCatalog`; this view wires
   /// behaviour. Dark over the hero artwork so glass samples against it the same way in
   /// light and dark. tvOS keeps them dark everywhere; iPhone / Mac follow the appearance
@@ -3664,6 +4076,12 @@ struct MediaItemHeroView: View {
     .environment(\.colorScheme, .dark)
 #else
     .environment(\.colorScheme, heroChromeColorScheme)
+    // The trial landscape heroes' buttons: the toolbar's height with a smaller, medium
+    // label (Sasha, 2026-12-17: the regular size was a step too small — «такого же
+    // размера как в тулбаре, то есть чуть меньше… шрифт поменьше, медиум»).
+    .environment(\.mediaActionControlSize, landscapeVariant == .standard ? nil : .regular)
+    .environment(\.mediaActionLabelHeight, landscapeVariant == .standard ? nil : Self.landscapeActionLabelHeight)
+    .environment(\.mediaActionLabelFont, landscapeVariant == .standard ? nil : Self.landscapeActionLabelFont)
 #endif
 #if os(tvOS)
     // Own focus section so Down from the plot section enters here at `defaultFocus`
@@ -3876,7 +4294,7 @@ struct MediaItemHeroView: View {
     // iPad: the Mac's row — Mark as Watched is in «…» (Sasha, 2026-11-16).
     // A phone on its side gets this row too, Download aside: it is in the bar.
     guard phoneHeroGrows else {
-      return row
+      let wide = row
         .filter { appearance in
           switch appearance.id {
           case .markWatched: false
@@ -3888,6 +4306,7 @@ struct MediaItemHeroView: View {
           }
         }
         .map(Self.trailerSaysItsWord)
+      return landscapeVariantActions(wide)
     }
     // iPhone: what plays, and Bookmarks, as on the Home banner (Sasha, 2026-11-10,
     // 2026-11-16). The bell is in the navigation bar, top right; Download and Mark as
@@ -3907,6 +4326,38 @@ struct MediaItemHeroView: View {
     MediaActionCatalog.row(for: actionContext)
 #endif
   }
+
+#if os(iOS) || os(visionOS)
+  /// The landscape trial heroes' buttons (Sasha, 2026-12-17). B and C: no Trailer — the
+  /// trailer already plays behind the words, and the bar's expand button opens it. C:
+  /// Play as its glyph alone, a circle beside Bookmarks.
+  private func landscapeVariantActions(_ row: [MediaActionAppearance]) -> [MediaActionAppearance] {
+    guard landscapeVariant != .standard else { return row }
+    // Play keeps its word — a bare glyph could be a magnifier («Где смотреть») — and
+    // stands right of Bookmarks, under the thumb (Sasha, 2026-12-17). Trailer only where
+    // the picture is not the trailer's to play already (A, A′, at its foot).
+    let keepsTrailer = landscapeVariant == .likePortrait || landscapeVariant == .likePortraitCaption
+    var kept = row
+      .filter { appearance in
+        switch appearance.id {
+        case .play, .bookmark: true
+        case .follow: appearance.chrome != .circle
+        case .trailer: keepsTrailer
+        default: false
+        }
+      }
+      .map(MediaActionCatalog.compactPlay)
+    if let play = kept.firstIndex(where: { $0.id == .play }) {
+      let appearance = kept.remove(at: play)
+      // G: Play first, left of Bookmarks, in the centred pair (Sasha, 2026-12-17).
+      let at = landscapeVariant == .portraitStack
+        ? 0
+        : kept.lastIndex(where: { $0.id == .bookmark || $0.id == .follow }).map { $0 + 1 } ?? kept.endIndex
+      kept.insert(appearance, at: at)
+    }
+    return kept
+  }
+#endif
 
 #if !os(tvOS)
   /// Trailer says its word alone, as Apple's does — on the iPhone since 2026-11-16, on
@@ -4178,7 +4629,7 @@ struct MediaItemHeroView: View {
   /// The phone's Play is never the smaller button beside Trailer: «Play» alone read
   /// as a stub (Sasha, 2026-11-16, his 110 pt).
   private func playMinWidth(_ appearance: MediaActionAppearance) -> CGFloat? {
-    centersColumn && appearance.id == .play ? Self.phonePlayMinWidth : nil
+    centersColumn && landscapeVariant == .standard && appearance.id == .play ? Self.phonePlayMinWidth : nil
   }
 
   static let phonePlayMinWidth: CGFloat = 110
@@ -4626,13 +5077,30 @@ struct MediaItemHeroView: View {
   static let secondaryFont: Font = TypeScale.detailBody
 
   private var heroMetadataFont: Font {
+    if usesPhoneText { return Self.phoneMetaFont }
 #if os(iOS) || os(visionOS)
     if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.tabletHeroSynopsis }
 #endif
     return Self.secondaryFont
   }
   private var heroCaptionFont: Font {
-    centersColumn && tabletHeroLineLimit == nil ? Self.phoneMetaFont : heroMetadataFont
+    (centersColumn && tabletHeroLineLimit == nil) || usesPhoneText ? Self.phoneMetaFont : heroMetadataFont
+  }
+
+  /// The wide hero's scores: body text, or the phone's footnote (`usesPhoneText`).
+  private var scoresFont: Font { usesPhoneText ? Self.phoneMetaFont : Self.secondaryFont }
+
+  /// The portrait iPhone hero's text sizes: the caption, facts, scores and playback
+  /// lines in its footnote. A phone on its side — the wide hero's callout lines filled
+  /// the picture (Sasha, 2026-12-17) — and the iPad (a trial, kept: «на айпаде ок,
+  /// сделай без флага», 2026-12-17).
+  private var usesPhoneText: Bool {
+#if os(iOS)
+    if isPhoneOnItsSide { return true }
+    return UIDevice.current.userInterfaceIdiom == .pad
+#else
+    false
+#endif
   }
 
   /// The phone's lines around the title and Play: the Home banner's size, so the same
