@@ -357,7 +357,7 @@ private struct BoxOfficePopupTable: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 64, verticalSpacing: 14) {
+      Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 120, verticalSpacing: 14) {
         ForEach(rows, id: \.id) { row in
           GridRow {
             Text(verbatim: row.label)
