@@ -37,6 +37,8 @@ public enum InfoPopupMetrics {
   /// The system sheet's corner. What's New and the info sheet keep this size
   /// (Sasha, 2026-11-20: the dimensions were already right).
   public static let cornerRadius: CGFloat = 56
+  /// The panel's outline, drawn just outside its edge.
+  public static let outlineWidth: CGFloat = 1
   public static let titleFont: Font = .title3
   public static let subtitleFont: Font = .subheadline
   public static let bodyFont: Font = .caption
@@ -244,8 +246,12 @@ public struct InfoPopupView<Content: View>: View {
       }
       .piraticGlass(in: RoundedRectangle(cornerRadius: InfoPopupMetrics.cornerRadius, style: .continuous))
       .overlay {
-        RoundedRectangle(cornerRadius: InfoPopupMetrics.cornerRadius, style: .continuous)
-          .strokeBorder(Color.primary.opacity(0.35), lineWidth: 1.5)
+        // Outside the glass edge, tertiary (Sasha 2026-12-17: primary at 35 % inside was too much).
+        RoundedRectangle(cornerRadius: InfoPopupMetrics.cornerRadius + InfoPopupMetrics.outlineWidth,
+                         style: .continuous)
+          .strokeBorder(.tertiary, lineWidth: InfoPopupMetrics.outlineWidth)
+          .padding(-InfoPopupMetrics.outlineWidth)
+          .allowsHitTesting(false)
       }
       .padding(60)
       // With tabs the panel hangs from the top: re-centred at each tab's height, the
