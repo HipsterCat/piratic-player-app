@@ -41,6 +41,10 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 #if os(iOS) || os(visionOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { rootToolbar }
+#else
+        .modifier(FilterSheetMacChrome(title: "Filter_And_Sort",
+                                       leading: .close { dismiss() },
+                                       confirm: { applyAndDismiss() }))
 #endif
         .safeAreaInset(edge: .bottom) {
           if draft.hasActiveFilters {
@@ -51,20 +55,14 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
           destination(route)
 #if os(iOS) || os(visionOS)
             .toolbar { pageToolbar }
+#else
+            .modifier(FilterSheetMacChrome(title: route.title,
+                                           leading: .back { path.removeLast() },
+                                           confirm: { path.removeLast() }))
 #endif
         }
     }
 #if os(macOS)
-    // Text Close / Done in a sheet-owned bottom bar — SF Symbol toolbar slots on
-    // macOS looked like broken dialog buttons (Sasha, 2026-11-26).
-    .sheetCloseAndSave(
-      close: {
-        Button { dismiss() } label: { SheetCloseLabel() }
-      },
-      save: {
-        Button { applyAndDismiss() } label: { SheetConfirmLabel("Done") }
-      }
-    )
     .frame(minWidth: 420, idealWidth: 460, minHeight: 560)
 #endif
   }
@@ -87,28 +85,35 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       }
 #else
       Section {
-        presetTags
-          // The glass capsules draw a hair past their frame; a zero inset clipped the first.
-          .padding(.horizontal, 2)
-          .padding(.vertical, 2)
-          .listRowInsets(EdgeInsets())
-          .listRowBackground(Color.clear)
-      }
-      Section {
         sortLink
       }
 #endif
       Section {
-        categoryLink(.forms, "square.stack.3d.up", "Filter_Forms", formsValue)
-        categoryLink(.genres, "theatermasks", "Genre", genresValue)
+        // The words the filter chips and menus use, plural where several can be picked;
+        // quality last (Sasha, 2026-12-17).
+        categoryLink(.forms, "square.stack.3d.up", "Type", formsValue)
+        categoryLink(.genres, "theatermasks", "Filter_Genres", genresValue)
         categoryLink(.status, "flag", "Filter_Status", statusValue)
-        categoryLink(.year, "calendar", "Filter_Year", yearValue)
-        categoryLink(.quality, "rectangle.badge.checkmark", "Quality", qualityValue)
-        categoryLink(.countries, "globe", "Country", countriesValue)
+        categoryLink(.year, "calendar", "Years", yearValue)
+        categoryLink(.countries, "globe", "Filter_Countries", countriesValue)
         categoryLink(.ratings, "star", "Filter_Rating", ratingsValue)
+        categoryLink(.quality, "rectangle.badge.checkmark", "Quality", qualityValue)
       }
     }
     .formStyle(.grouped)
+#if !os(macOS)
+    .modifier(CompactListTop())
+    // Tags right under the title bar, the list scrolling beneath them: as the first row
+    // of the grouped list they sat under its ~35 pt top inset, which contentMargins
+    // does not reach (Sasha, 2026-12-17: «че отступ такой до пилюль сверху»).
+    .safeAreaBar(edge: .top) {
+      presetTags
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+#endif
   }
 
   private var sortLink: some View {
@@ -147,11 +152,20 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
                               person: draft.person)
       }
     } label: {
+#if os(macOS)
+      // A Mac dialog's size, not a phone-wide slab (Sasha, 2026-12-17).
+      Text("Clear_Filters")
+        .padding(.horizontal, 8)
+#else
       Text("Clear_Filters")
         .font(TypeScale.largeActionLabel)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
+#endif
     }
+#if os(macOS)
+    .controlSize(.large)
+#endif
     .buttonStyle(.glass)
     .buttonBorderShape(.capsule)
     .padding(.horizontal, 24)
@@ -199,22 +213,22 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
         .navigationTitle("Sort_By")
     case .forms:
       FilterFormsTagsPage(draft: $draft)
-        .navigationTitle("Filter_Forms")
+        .navigationTitle("Type")
     case .genres:
       FilterGenreTagsPage(draft: $draft, genres: catalog.genres)
-        .navigationTitle("Genre")
+        .navigationTitle("Filter_Genres")
     case .status:
       FilterStatusTagsPage(draft: $draft)
         .navigationTitle("Filter_Status")
     case .year:
       FilterYearRangePage(draft: $draft)
-        .navigationTitle("Filter_Year")
+        .navigationTitle("Years")
     case .quality:
       FilterQualityTagsPage(draft: $draft)
         .navigationTitle("Quality")
     case .countries:
       FilterCountryListPage(draft: $draft, countries: catalog.countries)
-        .navigationTitle("Country")
+        .navigationTitle("Filter_Countries")
     case .ratings:
       FilterRatingTagsPage(draft: $draft)
         .navigationTitle("Filter_Rating")
@@ -263,6 +277,8 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   // MARK: - Trailing summaries
 
   private var anyLabel: String { String(localized: "Any") }
+  /// «Любые» beside a plural row name (Жанры, Годы, Страны).
+  private var anyPlural: String { String(localized: "Any_Plural") }
 
   private var sortSummary: String {
     let field = String(localized: String.LocalizationValue(draft.sort.titleKey))
@@ -280,7 +296,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 
   private var genresValue: String {
     let ids = Set(draft.genreIDs).union(draft.genreID.map { [$0] } ?? [])
-    guard !ids.isEmpty else { return anyLabel }
+    guard !ids.isEmpty else { return anyPlural }
     return summary(catalog.genres.filter { ids.contains($0.id) }.map(\.title))
   }
 
@@ -295,19 +311,19 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     if let from = draft.yearFrom { return "\(from)+" }
     if let to = draft.yearTo { return "≤\(to)" }
     if let years = draft.years { return years.title }
-    return anyLabel
+    return anyPlural
   }
 
   private var qualityValue: String {
     if let quality = draft.minimumQuality { return quality.title }
     if draft.want4K { return "4K" }
     if draft.wantHD { return "HD" }
-    return anyLabel
+    return String(localized: "Any_Neuter")
   }
 
   private var countriesValue: String {
     let ids = draft.countryIDs.union(draft.countryID.map { [$0] } ?? [])
-    guard !ids.isEmpty else { return anyLabel }
+    guard !ids.isEmpty else { return anyPlural }
     return summary(catalog.countries.filter { ids.contains($0.id) }.map(\.title))
   }
 
@@ -332,7 +348,104 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 
 private enum FilterSheetRoute: String, Hashable {
   case sort, forms, genres, status, year, quality, countries, ratings
+
+  var title: LocalizedStringKey {
+    switch self {
+    case .sort: "Sort_By"
+    case .forms: "Type"
+    case .genres: "Filter_Genres"
+    case .status: "Filter_Status"
+    case .year: "Years"
+    case .quality: "Quality"
+    case .countries: "Filter_Countries"
+    case .ratings: "Filter_Rating"
+    }
+  }
 }
+
+#if !os(macOS)
+/// The grouped list's first section starts right under a bar above it, not ~35 pt
+/// lower: that gap is the empty first header's minimum height.
+private struct CompactListTop: ViewModifier {
+  func body(content: Content) -> some View {
+    content
+      .environment(\.defaultMinListHeaderHeight, 0)
+      .contentMargins(.top, 8, for: .scrollContent)
+  }
+}
+#endif
+
+#if os(macOS)
+/// The Info sheet's header on every page of the Mac sheet (Sasha, 2026-12-17: «сверху
+/// делать как инфо шит везде и на маке тоже галочка сверху»): glass ✕ (‹ on a pushed
+/// page) leading, the title centred, a glass ✓ trailing; no system title bar with its
+/// divider and no Close / Done bar at the bottom.
+private struct FilterSheetMacChrome: ViewModifier {
+  enum Leading {
+    case close(() -> Void)
+    case back(() -> Void)
+  }
+
+  let title: LocalizedStringKey
+  let leading: Leading
+  let confirm: () -> Void
+
+  func body(content: Content) -> some View {
+    // The header stands above the page, as the Info sheet's does (InfoPopup, 31866ea1):
+    // macOS draws no soft edge here, only a hairline or, with a plate, a darker band.
+    // The page drops its own grouped background so the sheet is one colour throughout.
+    VStack(spacing: 0) {
+      header
+      content
+        .scrollContentBackground(.hidden)
+        .clipped()
+    }
+    .toolbar(.hidden, for: .windowToolbar)
+    .navigationBarBackButtonHidden(true)
+  }
+
+  private var header: some View {
+    HStack {
+      switch leading {
+      case .close(let action):
+        glassCircle(systemImage: "xmark", label: "Close", action: action)
+          .keyboardShortcut(.cancelAction)
+      case .back(let action):
+        glassCircle(systemImage: "chevron.left", label: "Back", action: action)
+          .keyboardShortcut(.cancelAction)
+      }
+      Spacer(minLength: 0)
+      glassCircle(systemImage: "checkmark", label: "Done", action: confirm)
+        .keyboardShortcut(.defaultAction)
+    }
+    .overlay {
+      Text(title)
+        .font(.headline)
+        .lineLimit(1)
+        .padding(.horizontal, 56)
+    }
+    .padding(.horizontal, SheetCloseButton.inset)
+    .padding(.top, SheetCloseButton.inset)
+    .padding(.bottom, 6)
+  }
+
+  /// Drawn as `SheetCloseButton` is: same glyph size, padding and interactive glass.
+  private func glassCircle(systemImage: String, label: LocalizedStringKey,
+                           action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Label(label, systemImage: systemImage)
+        .labelStyle(.iconOnly)
+        .font(.title3.weight(.medium))
+        .foregroundStyle(.primary)
+        // The Info sheet xmark's 34 pt circle, the same for ✕, ‹ and ✓.
+        .frame(width: 34, height: 34)
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.interactive(), in: Circle())
+  }
+}
+#endif
 
 // MARK: - Shared chrome
 
@@ -344,21 +457,35 @@ private struct FilterCategoryRow: View {
   let value: String
 
   var body: some View {
+#if os(macOS)
+    // Plain HStack on the Mac: its grouped Form ignores the separator guide inside a
+    // Label and starts separators under the glyphs.
+    HStack(spacing: 10) {
+      Image(systemName: systemImage)
+        .foregroundStyle(.primary)
+        .frame(width: 22)
+      Text(title)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+      Spacer(minLength: 8)
+      Text(value)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+    .padding(.vertical, 5)
+#else
     LabeledContent {
       Text(value)
         .lineLimit(1)
     } label: {
       Label {
         Text(title)
+          .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
       } icon: {
         Image(systemName: systemImage)
           .foregroundStyle(.primary)
-#if os(macOS)
-          // The Mac has no fixed icon column: wide glyphs (theatermasks) pushed titles.
-          .frame(width: 22)
-#endif
       }
     }
+#endif
   }
 }
 
@@ -541,7 +668,7 @@ private struct FilterGenreTagsPage: View {
   var body: some View {
     FilterTagPage {
       FilterTagWrapContent(
-        tags: [FilterSelectableTag(id: "any", title: "Any", selected: selected.isEmpty)]
+        tags: [FilterSelectableTag(id: "any", title: "Any_Plural", selected: selected.isEmpty)]
           + genres.map {
             FilterSelectableTag(id: "\($0.id)", title: $0.title, selected: selected.contains($0.id))
           }
@@ -685,9 +812,28 @@ private struct FilterCountryListPage: View {
   }
 
   var body: some View {
-    List {
+#if os(macOS)
+    // A plain inset list: in a grouped Form the Mac starts separators under the flags.
+    List { rows }
+      .listStyle(.inset)
+      .safeAreaInset(edge: .top, spacing: 0) {
+        TextField("Search", text: $query, prompt: Text("Search"))
+          .textFieldStyle(.roundedBorder)
+          .padding(.horizontal, 20)
+          .padding(.top, 6)
+          .padding(.bottom, 8)
+      }
+#else
+    List { rows }
+      .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
+      .modifier(CompactListTop())
+#endif
+  }
+
+  @ViewBuilder
+  private var rows: some View {
       if query.isEmpty {
-        row(flag: nil, showsGlobe: true, title: String(localized: "Any_Feminine"), isOn: selected.isEmpty) {
+        row(flag: nil, showsGlobe: true, title: String(localized: "Any_Plural"), isOn: selected.isEmpty) {
           draft.countryID = nil
           draft.countryIDs = []
         }
@@ -699,18 +845,6 @@ private struct FilterCountryListPage: View {
           toggle(country.id)
         }
       }
-    }
-#if os(macOS)
-    .listStyle(.inset)
-    .safeAreaInset(edge: .top, spacing: 0) {
-      TextField("Search", text: $query, prompt: Text("Search"))
-        .textFieldStyle(.roundedBorder)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-    }
-#else
-    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
-#endif
   }
 
   private func toggle(_ id: Int) {
@@ -749,6 +883,9 @@ private struct FilterCountryListPage: View {
             .foregroundStyle(.tint)
         }
       }
+#if os(macOS)
+      .padding(.vertical, 8)
+#endif
       .contentShape(Rectangle())
     }
 #if os(macOS)
