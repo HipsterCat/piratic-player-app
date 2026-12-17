@@ -31,6 +31,7 @@
 //  row under the hero with nowhere to go (round 10, 2026-10-24).
 //
 
+import Observation
 import TVUIKit
 import UIKit
 import PiraticLogging
@@ -59,8 +60,23 @@ final class TVPageHeroCarousel {
       // Back on screen, the title on it gets its whole dwell again.
       if isPageVisible { cell?.restartDwell() }
       cell?.updateTimer()
+      updateVideo()
     }
   }
+
+  /// The banner's trailer, as on the Mac and the iPad (Sasha, 2026-12-17): the settled
+  /// title's, muted, over its picture after a short beat, holding the title until it
+  /// ends. The app owns the one player (`HomeHeroTrailer`); nil = pictures only.
+  var video: (any HeroVideoSource)? {
+    didSet {
+      guard video !== oldValue else { return }
+      if hero != nil { oldValue?.want(nil) }
+      videoChanged()
+      updateVideo()
+    }
+  }
+  /// The title whose trailer showed a frame: when its hold ends, the banner turns on.
+  private var playedID: Int?
 
   weak var backdrop: TVPageHeroBackdropView?
   weak var cell: TVPageHeroCell? {
@@ -81,9 +97,57 @@ final class TVPageHeroCarousel {
     return features[(index + 1) % features.count]
   }
 
-  /// Auto-advance runs only while someone is looking at the hero.
+  /// Auto-advance runs only while someone is looking at the hero, and not while the
+  /// title's trailer is coming or playing.
   var advances: Bool {
     isPageVisible && stage == .hero && features.count > 1 && backdrop?.isWaitingForTurn != true
+      && !holdsTitle
+  }
+
+  /// The trailer source holds the title on screen (on its way or playing).
+  private var holdsTitle: Bool {
+    guard let held = video?.holdingID else { return false }
+    return held == current?.card.id
+  }
+
+  /// Tells the source which title may play: the settled one, picture presented, the
+  /// page at its top and in front. Anything else pauses it where it is.
+  func updateVideo() {
+    // A page with no hero never speaks for the source: a person or collection page under
+    // the same environment would pause Home's trailer.
+    guard let video, hero != nil else { return }
+    let settled = isPageVisible && stage == .hero && backdrop?.isWaitingForTurn != true
+    video.want(settled ? current?.card.id : nil)
+  }
+
+  /// The source's `playing` / `holdingID` moved: the picture shows the video or not,
+  /// the dots run or wait, and a trailer that has ended turns the page.
+  private func videoChanged() {
+    guard let video else {
+      backdrop?.showVideo(nil)
+      playedID = nil
+      cell?.updateTimer()
+      return
+    }
+    let playing = video.playing
+    let held = video.holdingID
+    withObservationTracking {
+      _ = video.playing
+      _ = video.holdingID
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.videoChanged() }
+    }
+    backdrop?.showVideo(playing)
+    if let playing { playedID = playing.cardID }
+    // The trailer ran out: on to the next title, as the Mac's banner turns with its end.
+    if held == nil, playing == nil, let played = playedID {
+      playedID = nil
+      if played == current?.card.id, advances {
+        step(1)
+        return
+      }
+    }
+    cell?.updateTimer()
   }
 
   /// New titles, or new facts about them (details, a logo, a backdrop). The title on
@@ -91,6 +155,7 @@ final class TVPageHeroCarousel {
   func update(_ hero: TVPageHero?) {
     let shownID = current?.card.id
     guard hero != self.hero else { return }
+    if hero == nil, self.hero != nil { video?.want(nil) }
     self.hero = hero
     if let shownID, let kept = features.firstIndex(where: { $0.card.id == shownID }) {
       index = kept
@@ -98,9 +163,10 @@ final class TVPageHeroCarousel {
       index = 0
     }
     TVUIKitRemoteImage.prefetch(features.map { $0.backdropCandidates.first })
-    backdrop?.show(current, next: next)
+    backdrop?.show(current, next: next) { [weak self] in self?.updateVideo() }
     warmNeighbours()
     cell?.render(direction: 0)
+    updateVideo()
   }
 
   /// The title before and the two after, logo and picture, decoded at the backdrop's
@@ -126,13 +192,17 @@ final class TVPageHeroCarousel {
     // page turn starts (at once when the picture is cached).
     guard let backdrop else {
       cell?.render(direction: direction)
+      updateVideo()
       return
     }
     let turned = index
+    // The leaving title's trailer stops with the turn, not after it.
+    video?.want(nil)
     backdrop.show(current, next: next) { [weak self] in
       guard let self, self.index == turned else { return }
       self.cell?.render(direction: direction)
       self.cell?.updateTimer()
+      self.updateVideo()
     }
     cell?.updateTimer()
   }
@@ -188,6 +258,7 @@ final class TVPageHeroCarousel {
     guard newStage != stage else { return }
     stage = newStage
     cell?.updateTimer()
+    updateVideo()
   }
 }
 
@@ -212,6 +283,10 @@ final class TVPageHeroBackdropView: UIView {
   /// Everything that moves and fades together as the hero recedes.
   private let stageView = UIView()
   private let front = UIImageView()
+  /// The trailer over the picture, under the shading (`showVideo`).
+  private var videoBox: UIView?
+  private var videoHost: TrailerCropHostView?
+  private var videoCardID: Int?
   private let texture = UIImageView()
   private let dim = UIView()
   private let fade = CAGradientLayer()
@@ -297,6 +372,8 @@ final class TVPageHeroBackdropView: UIView {
       pending = (feature, next, turned ?? waiting)
       return
     }
+    // Another title: its predecessor's trailer goes with the turn.
+    if feature?.card.id != videoCardID { showVideo(nil) }
     if let feature, feature.card.id == shownID, loadTask != nil {
       if let turned { self.turned = turned }
       return
@@ -375,6 +452,55 @@ final class TVPageHeroBackdropView: UIView {
       }
     }
     fireTurned()
+  }
+
+  /// The title's trailer over its picture, or none. The video fades in on its first drawn
+  /// frame (past the letterbox wait, `TrailerCropHostView`) and out when it ends; the
+  /// picture stays under it throughout, so nothing blinks to black.
+  func showVideo(_ playback: HeroVideoPlayback?) {
+    guard let playback, playback.cardID == shownID else {
+      removeVideo()
+      return
+    }
+    if videoCardID == playback.cardID, videoHost?.video.playerLayer.player === playback.player { return }
+    removeVideo()
+    let box = UIView(frame: stageView.bounds)
+    box.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    box.isUserInteractionEnabled = false
+    box.alpha = 0
+    let host = TrailerCropHostView(video: TrailerLayerHostView(player: playback.player, gravity: .resizeAspectFill),
+                                   player: playback.player, gravity: .resizeAspectFill)
+    host.frame = box.bounds
+    host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    box.addSubview(host)
+    stageView.insertSubview(box, aboveSubview: front)
+    host.showing.onShowing = { [weak box] shown in
+      guard let box else { return }
+      UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.5, delay: 0,
+                     options: [.beginFromCurrentState, .allowUserInteraction]) {
+        box.alpha = shown ? 1 : 0
+      }
+    }
+    host.reportShowing()
+    videoBox = box
+    videoHost = host
+    videoCardID = playback.cardID
+  }
+
+  private func removeVideo() {
+    guard let box = videoBox else { return }
+    let host = videoHost
+    videoBox = nil
+    videoHost = nil
+    videoCardID = nil
+    host?.showing.onShowing = nil
+    UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.35, delay: 0,
+                   options: [.beginFromCurrentState, .allowUserInteraction]) {
+      box.alpha = 0
+    } completion: { _ in
+      box.removeFromSuperview()
+      host?.video.playerLayer.player = nil
+    }
   }
 
   /// Follows the page's scroll frame by frame, never animated on its own.
