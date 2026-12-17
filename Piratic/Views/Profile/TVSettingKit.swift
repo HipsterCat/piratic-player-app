@@ -190,7 +190,8 @@ enum TSKTitleCase {
     var afterColon = true
     return words.enumerated().map { index, word in
       defer { afterColon = word.hasSuffix(":") }
-      let forceCapital = afterColon || index == last
+      // A hyphenated compound is one word: «In-Flight», not «in-Flight».
+      let forceCapital = afterColon || index == last || word.contains("-")
       return word.split(separator: "-", omittingEmptySubsequences: false).enumerated().map { part, piece in
         casePiece(String(piece), small: !forceCapital && part == 0)
       }.joined(separator: "-")
@@ -371,10 +372,10 @@ private enum TSKItemFactory {
       if let key = row.previewKey {
         objc_setAssociatedObject(item, &TSKKeys.previewKey, key, .OBJC_ASSOCIATION_COPY_NONATOMIC)
       }
-      // `TSKSettingItem.image` draws in the cell's leading image view. Optional: without
-      // it the row is just its title.
-      if let image = row.image, item.responds(to: NSSelectorFromString("setImage:")) {
-        item.setValue(image, forKey: "image")
+      // TSKSettingItem has no image of its own: the page's cell hook puts this one in the
+      // cell's leading image view (`TSKPageController.cellForRow`).
+      if let image = row.image {
+        objc_setAssociatedObject(item, &TSKKeys.image, image, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
       }
     }
     return item
@@ -436,6 +437,7 @@ private enum TSKKeys {
   nonisolated(unsafe) static var editTarget: UInt8 = 0
   nonisolated(unsafe) static var previewSymbol: UInt8 = 0
   nonisolated(unsafe) static var previewKey: UInt8 = 0
+  nonisolated(unsafe) static var image: UInt8 = 0
 }
 
 // MARK: - Previews
@@ -514,6 +516,7 @@ enum TSKPageController {
       return hasIdlePreview ? nil : inherited?(controller, defaultSel)
     }
     class_addMethod(subclass, defaultSel, imp_implementationWithBlock(defaultIndexPath), "@@:")
+    addCellImage(to: subclass, base: base)
     addEditingMethods(to: subclass, base: base)
     class_addMethod(subclass, NSSelectorFromString("loadSettingGroups"),
                     imp_implementationWithBlock(load), "@@:")
@@ -522,6 +525,26 @@ enum TSKPageController {
     objc_registerClassPair(subclass)
     return subclass
   }()
+
+  /// `TSKRow.image`: TVSettingKit's cells are table cells, so the row's icon goes in the
+  /// cell's own `imageView`, which UIKit lays out on the leading side of the title.
+  /// Cleared on rows without one: cells are reused.
+  private static func addCellImage(to subclass: AnyClass, base: AnyClass) {
+    let cellSel = NSSelectorFromString("tableView:cellForRowAtIndexPath:")
+    typealias CellForRow = @convention(c) (AnyObject, Selector, UITableView, NSIndexPath) -> UITableViewCell
+    guard let inheritedIMP = class_getMethodImplementation(base, cellSel) else { return }
+    let inherited = unsafeBitCast(inheritedIMP, to: CellForRow.self)
+    let cellForRow: @convention(block) (NSObject, UITableView, NSIndexPath) -> UITableViewCell = { controller, table, indexPath in
+      let cell = inherited(controller, cellSel, table, indexPath)
+      let item = cell.responds(to: NSSelectorFromString("item")) ? cell.value(forKey: "item") as AnyObject? : nil
+      let image = item.flatMap { objc_getAssociatedObject($0, &TSKKeys.image) as? UIImage }
+      if image != nil || cell.imageView?.image != nil {
+        cell.imageView?.image = image
+      }
+      return cell
+    }
+    class_addMethod(subclass, cellSel, imp_implementationWithBlock(cellForRow), "@@:@@")
+  }
 
   /// The table-editing half of `TSKEditing`. Each answer comes from the page's box, so a
   /// page without `editing` behaves exactly as before: nothing editable, nothing movable.

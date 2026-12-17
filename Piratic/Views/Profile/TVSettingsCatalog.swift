@@ -415,15 +415,21 @@ final class TVSettingsCatalog {
       let rect = CGRect(origin: .zero, size: size)
       UIBezierPath(roundedRect: rect, cornerRadius: side * 0.22).addClip()
       if let mark {
-        // Aspect-fit on white: the marks are drawn for a light plate.
-        UIColor.white.setFill()
+        // Aspect-fit on white: the marks are drawn for a light plate. Kinopub's mark is a
+        // dark disc with a grey rim: its plate is the disc's own black and the rim is
+        // clipped off, or the rounded square shows white corners and a ring.
+        let isDisc = provider == .kinopub
+        (isDisc ? UIColor(white: 0.07, alpha: 1) : UIColor.white).setFill()
         UIRectFill(rect)
+        if isDisc {
+          UIBezierPath(ovalIn: rect.insetBy(dx: side * 0.02, dy: side * 0.02)).addClip()
+        }
         let scale = min(side / mark.size.width, side / mark.size.height)
         let fitted = CGSize(width: mark.size.width * scale, height: mark.size.height * scale)
         mark.draw(in: CGRect(x: (side - fitted.width) / 2, y: (side - fitted.height) / 2,
                              width: fitted.width, height: fitted.height))
       } else {
-        UIColor.tertiarySystemFill.setFill()
+        UIColor.systemGray.setFill()
         UIRectFill(rect)
         let configuration = UIImage.SymbolConfiguration(pointSize: side * 0.5, weight: .regular)
         if let symbol = UIImage(systemName: provider.symbol, withConfiguration: configuration)?
