@@ -110,10 +110,13 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       presetTags
         // The edge the ✕, the search field and the cards start at.
         .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
+        .padding(.top, 10)
+        // With the list's 8 pt top margin: 20 pt to the Sort card, the gap between
+        // the cards too (Sasha, 2026-12-17: one even rhythm, not 16 then 48).
+        .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+    .listSectionSpacing(20)
 #endif
   }
 
@@ -153,20 +156,12 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
                               person: draft.person)
       }
     } label: {
-#if os(macOS)
-      // A Mac dialog's size, not a phone-wide slab (Sasha, 2026-12-17).
+      // A normal button's size, not a sheet-wide slab (Sasha, 2026-12-17: Mac, then
+      // iPhone «жирнющая»).
       Text("Clear_Filters")
         .padding(.horizontal, 8)
-#else
-      Text("Clear_Filters")
-        .font(TypeScale.largeActionLabel)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-#endif
     }
-#if os(macOS)
     .controlSize(.large)
-#endif
     .buttonStyle(.glass)
     .buttonBorderShape(.capsule)
     .padding(.horizontal, 24)
