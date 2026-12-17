@@ -102,6 +102,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     }
     .formStyle(.grouped)
 #if !os(macOS)
+    .modifier(CompactListTop())
     // Tags right under the title bar, the list scrolling beneath them: as the first row
     // of the grouped list they sat under its ~35 pt top inset, which contentMargins
     // does not reach (Sasha, 2026-12-17: «че отступ такой до пилюль сверху»).
@@ -151,11 +152,20 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
                               person: draft.person)
       }
     } label: {
+#if os(macOS)
+      // A Mac dialog's size, not a phone-wide slab (Sasha, 2026-12-17).
+      Text("Clear_Filters")
+        .padding(.horizontal, 8)
+#else
       Text("Clear_Filters")
         .font(TypeScale.largeActionLabel)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
+#endif
     }
+#if os(macOS)
+    .controlSize(.large)
+#endif
     .buttonStyle(.glass)
     .buttonBorderShape(.capsule)
     .padding(.horizontal, 24)
@@ -353,6 +363,18 @@ private enum FilterSheetRoute: String, Hashable {
   }
 }
 
+#if !os(macOS)
+/// The grouped list's first section starts right under a bar above it, not ~35 pt
+/// lower: that gap is the empty first header's minimum height.
+private struct CompactListTop: ViewModifier {
+  func body(content: Content) -> some View {
+    content
+      .environment(\.defaultMinListHeaderHeight, 0)
+      .contentMargins(.top, 8, for: .scrollContent)
+  }
+}
+#endif
+
 #if os(macOS)
 /// The Info sheet's header on every page of the Mac sheet (Sasha, 2026-12-17: «сверху
 /// делать как инфо шит везде и на маке тоже галочка сверху»): glass ✕ (‹ on a pushed
@@ -372,15 +394,20 @@ private struct FilterSheetMacChrome: ViewModifier {
     content
       .toolbar(.hidden, for: .windowToolbar)
       .navigationBarBackButtonHidden(true)
-      .scrollEdgeEffectStyle(.soft, for: .top)
-      .safeAreaBar(edge: .top) { header }
+      // No line under the header, as under the Info sheet's.
+      .scrollEdgeEffectHidden(true, for: .top)
+      .safeAreaBar(edge: .top) {
+        header
+          .background(Color(nsColor: .windowBackgroundColor))
+      }
   }
 
   private var header: some View {
     HStack {
       switch leading {
       case .close(let action):
-        SheetCloseButton(action: action)
+        glassCircle(systemImage: "xmark", label: "Close", action: action)
+          .keyboardShortcut(.cancelAction)
       case .back(let action):
         glassCircle(systemImage: "chevron.left", label: "Back", action: action)
           .keyboardShortcut(.cancelAction)
@@ -408,8 +435,8 @@ private struct FilterSheetMacChrome: ViewModifier {
         .labelStyle(.iconOnly)
         .font(.title3.weight(.medium))
         .foregroundStyle(.primary)
-        .padding(9)
-        .frame(width: 41, height: 41)
+        // The Info sheet xmark's 34 pt circle, the same for ✕, ‹ and ✓.
+        .frame(width: 34, height: 34)
         .contentShape(Circle())
     }
     .buttonStyle(.plain)
@@ -434,6 +461,7 @@ private struct FilterCategoryRow: View {
     } label: {
       Label {
         Text(title)
+          .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
       } icon: {
         Image(systemName: systemImage)
           .foregroundStyle(.primary)
@@ -773,7 +801,25 @@ private struct FilterCountryListPage: View {
   }
 
   var body: some View {
-    List {
+#if os(macOS)
+    // The Mac's grouped card, as the sheet's first page (Sasha, 2026-12-17).
+    Form { Section { rows } }
+      .formStyle(.grouped)
+      .safeAreaInset(edge: .top, spacing: 0) {
+        TextField("Search", text: $query, prompt: Text("Search"))
+          .textFieldStyle(.roundedBorder)
+          .padding(.horizontal, 20)
+          .padding(.top, 4)
+      }
+#else
+    List { rows }
+      .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
+      .modifier(CompactListTop())
+#endif
+  }
+
+  @ViewBuilder
+  private var rows: some View {
       if query.isEmpty {
         row(flag: nil, showsGlobe: true, title: String(localized: "Any_Plural"), isOn: selected.isEmpty) {
           draft.countryID = nil
@@ -787,18 +833,6 @@ private struct FilterCountryListPage: View {
           toggle(country.id)
         }
       }
-    }
-#if os(macOS)
-    .listStyle(.inset)
-    .safeAreaInset(edge: .top, spacing: 0) {
-      TextField("Search", text: $query, prompt: Text("Search"))
-        .textFieldStyle(.roundedBorder)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-    }
-#else
-    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
-#endif
   }
 
   private func toggle(_ id: Int) {
