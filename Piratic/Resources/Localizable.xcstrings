@@ -29990,24 +29990,6 @@
         }
       }
     },
-    "Sort_Asc_Short" : {
-      "comment" : "Short ascending label in Sort By trailing value",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asc"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "возр."
-          }
-        }
-      }
-    },
     "Sort_AtoZ" : {
       "comment" : "Sort direction for titles",
       "extractionState" : "manual",
@@ -30040,24 +30022,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сортировка"
-          }
-        }
-      }
-    },
-    "Sort_Desc_Short" : {
-      "comment" : "Short descending label in Sort By trailing value",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desc"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "убыв."
           }
         }
       }
