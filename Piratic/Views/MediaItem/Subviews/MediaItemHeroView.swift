@@ -2708,6 +2708,9 @@ struct MediaItemHeroView: View {
           title: mediaItem.displayTitle,
           plot: synopsis.plot,
           lead: synopsis.lead,
+          // Three lines, as the Mac's hero reads (Sasha, 2026-12-17: five filled the
+          // band over the picture).
+          maxLines: Self.tvSynopsisLines,
           focus: $focus,
           allowsFocus: actionEntryClaimed,
           popupSubtitle: popupOriginalTitle,
@@ -3071,7 +3074,11 @@ struct MediaItemHeroView: View {
 
   /// The age rating closes the playback line, as on the phone — the Mac and the iPad too
   /// (Sasha, 2026-12-01: «16+ и R в нижнюю строчку»), and the Apple TV (2026-12-04).
-  private var playbackLineCarriesAge: Bool { true }
+  /// Not on a page kino.pub does not have (TMDB, signed out): its playback line has no
+  /// sound or picture to name, so «16+» stood there alone under the synopsis. It follows
+  /// the genres in the facts line instead (Sasha, 2026-12-17). The phone keeps it below:
+  /// its facts line has no age.
+  private var playbackLineCarriesAge: Bool { !isExternalTitle || centersColumn }
 
   /// The first production country.
   private var phoneCountry: String? {
@@ -3709,10 +3716,12 @@ struct MediaItemHeroView: View {
   /// beside its text; a share of what is left beside the poster and the margins once
   /// the window is narrower than both at full width.
   private var creditsColumnWidth: CGFloat {
-    let widest = MediaItemPlotView.maxWidth * Self.creditsColumnRatio
 #if os(tvOS)
-    return widest
+    // A fixed column, as the Mac's 360 pt (Sasha, 2026-12-17): the synopsis measure's
+    // share left three names on two lines and the scores wrapping.
+    return Self.tvCreditsColumnWidth
 #else
+    let widest = MediaItemPlotView.maxWidth * Self.creditsColumnRatio
     guard let available = creditsRoom, available > 0 else { return widest }
     // 360 pt wherever the window has the room — a third of it left them at 280; never
     // wider, or the people crowd the synopsis (Sasha, 2026-12-01).
@@ -3725,9 +3734,19 @@ struct MediaItemHeroView: View {
   private var creditsBlock: some View {
     VStack(alignment: .leading, spacing: Self.creditLineSpacing) {
       ForEach(creditLines, id: \.role) { line in
+#if os(tvOS)
+        // One line in the facts line's style, ending in «…» like its genres (Sasha,
+        // 2026-12-17: «В ролях» as «Сериал с 2026»).
+        Text(verbatim: line.role.localized + " " + line.names)
+          .lineLimit(1)
+          .truncationMode(.tail)
+          .foregroundStyle(heroMetaForeground)
+          .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
+#else
         Text(creditLine(line))
           .lineSpacing(Self.creditLeading)
           .fixedSize(horizontal: false, vertical: true)
+#endif
       }
       stackedScores(seriesScores.keeping(scoresPreference.isShown).keepingNumbered(), views: mediaItem.views)
         .padding(.top, Self.contentSpacing / 2)
@@ -3958,7 +3977,11 @@ struct MediaItemHeroView: View {
   static let scoresLineSpacing: CGFloat = 6
   static let scoresClipSlop: CGFloat = 6
   /// `MediaScoresView.markSpacing` (package-private): a mark to its number.
+#if os(tvOS)
+  static let scoreMarkSpacing: CGFloat = 8
+#else
   static let scoreMarkSpacing: CGFloat = 3
+#endif
 
   /// `items` in the viewer's order when there is one, else as they come (by votes).
   private static func ordered(_ items: [MediaScoreItem], by order: [MediaScoreLogo.Source]?) -> [MediaScoreItem] {
@@ -5054,6 +5077,10 @@ struct MediaItemHeroView: View {
   /// is too narrow for both measures at full width.
   static let creditsColumnShare: CGFloat = 0.34
   static let creditsColumnMaxWidth: CGFloat = 360
+  /// The Apple TV's people column: the Mac's 360 pt at the TV's text size.
+  static let tvCreditsColumnWidth: CGFloat = 640
+  /// The Apple TV hero's synopsis lines before «ЕЩЁ».
+  static let tvSynopsisLines = 3
   /// The most of the room the people's column takes in a narrower window.
   static let creditsColumnRoomShare: CGFloat = 0.4
   /// Extra room between the lines of one role: «В ролях» with five names was tight
