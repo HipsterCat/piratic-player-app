@@ -85,16 +85,6 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       }
 #else
       Section {
-        presetTags
-          // The glass capsules draw a hair past their frame; a zero inset clipped the first.
-          .padding(.horizontal, 2)
-          .padding(.vertical, 2)
-          .listRowInsets(EdgeInsets())
-          .listRowBackground(Color.clear)
-      }
-      // The tags belong to the groups below them, not a section of their own.
-      .listSectionSpacing(12)
-      Section {
         sortLink
       }
 #endif
@@ -109,10 +99,17 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       }
     }
     .formStyle(.grouped)
-#if os(iOS)
-    // The grouped list's own top inset (~35 pt) left a hole under the title bar
-    // (Sasha, 2026-12-17: «че отступ такой до пилюль сверху»).
-    .contentMargins(.top, 8, for: .scrollContent)
+#if !os(macOS)
+    // Tags right under the title bar, the list scrolling beneath them: as the first row
+    // of the grouped list they sat under its ~35 pt top inset, which contentMargins
+    // does not reach (Sasha, 2026-12-17: «че отступ такой до пилюль сверху»).
+    .safeAreaBar(edge: .top) {
+      presetTags
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 #endif
   }
 
