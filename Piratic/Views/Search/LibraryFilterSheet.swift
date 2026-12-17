@@ -76,16 +76,28 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// on the sheet's own background, never inside a box.
   private var rootContent: some View {
     Form {
+#if os(macOS)
+      // A Mac grouped Form boxes every row, a clear background included: the tags go in
+      // the Sort group's header, on the sheet's own background.
+      Section {
+        sortLink
+      } header: {
+        presetTags
+          .padding(.bottom, 8)
+      }
+#else
       Section {
         presetTags
+          // The glass capsules draw a hair past their frame; a zero inset clipped the first.
+          .padding(.horizontal, 2)
+          .padding(.vertical, 2)
           .listRowInsets(EdgeInsets())
           .listRowBackground(Color.clear)
       }
       Section {
-        NavigationLink(value: FilterSheetRoute.sort) {
-          FilterCategoryRow(systemImage: "arrow.up.arrow.down", title: "Sort_By", value: sortSummary)
-        }
+        sortLink
       }
+#endif
       Section {
         categoryLink(.forms, "square.stack.3d.up", "Filter_Forms", formsValue)
         categoryLink(.genres, "theatermasks", "Genre", genresValue)
@@ -97,6 +109,12 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       }
     }
     .formStyle(.grouped)
+  }
+
+  private var sortLink: some View {
+    NavigationLink(value: FilterSheetRoute.sort) {
+      FilterCategoryRow(systemImage: "arrow.up.arrow.down", title: "Sort_By", value: sortSummary)
+    }
   }
 
   private var presetTags: some View {
@@ -722,6 +740,8 @@ private struct FilterCountryListPage: View {
         .frame(width: 28)
         Text(verbatim: title)
           .foregroundStyle(.primary)
+          // Separators start under the names, whatever sits in the flag column.
+          .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         Spacer(minLength: 8)
         if isOn {
           Image(systemName: "checkmark")
