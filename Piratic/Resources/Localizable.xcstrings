@@ -33446,6 +33446,23 @@
         }
       }
     },
+    "TVSource_GuideURL_TVPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV Guide (XMLTV), Optional"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телепрограмма (XMLTV), необязательно"
+          }
+        }
+      }
+    },
     "TVSource_InsecureWarning" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33531,6 +33548,40 @@
         }
       }
     },
+    "TVSource_OwnPlaylist_Header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Playlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свой плейлист"
+          }
+        }
+      }
+    },
+    "TVSource_Name_TVPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name, Optional"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название, необязательно"
+          }
+        }
+      }
+    },
     "TVSource_Password" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33612,6 +33663,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Плейлист"
+          }
+        }
+      }
+    },
+    "TVSource_PlaylistURL_TVPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist Address (M3U)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес плейлиста (M3U)"
           }
         }
       }
@@ -33968,6 +34036,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сервер"
+          }
+        }
+      }
+    },
+    "TVSource_ServerURL_TVPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server Address"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес сервера"
           }
         }
       }

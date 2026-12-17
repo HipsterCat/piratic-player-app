@@ -47,4 +47,22 @@ final class ChannelLogoPlateTests: XCTestCase {
     XCTAssertLessThan(plate.red, 0.3)
     XCTAssertEqual(plate.red, plate.green, accuracy: 0.02)
   }
+
+  func testHalfPaleHalfDeepMarkGetsMidPlate() throws {
+    let plate = try XCTUnwrap(ChannelLogoPlate.plate(for: try logo(marks: [
+      (CGRect(x: 40, y: 20, width: 60, height: 60), (0.95, 0.9, 0.6)),
+      (CGRect(x: 100, y: 20, width: 60, height: 60), (0.2, 0.1, 0.05))
+    ])))
+    XCTAssertEqual(plate.red, ChannelLogoPlate.Color.mid.red, accuracy: 0.01)
+  }
+
+  func testSmoothEdgeIsStretchedNoisyEdgeIsFlat() throws {
+    XCTAssertNil(ChannelLogoPlate.flatEdge(of: try logo(opaque: true, marks: []), columns: true))
+    var stripes: [(CGRect, (CGFloat, CGFloat, CGFloat))] = []
+    for row in stride(from: 0, to: 100, by: 4) {
+      stripes.append((CGRect(x: 0, y: row, width: 200, height: 2), (0.4, 0.5, 0.9)))
+    }
+    let flat = try XCTUnwrap(ChannelLogoPlate.flatEdge(of: try logo(opaque: true, marks: stripes), columns: true))
+    XCTAssertGreaterThan(flat.blue, flat.red)
+  }
 }

@@ -288,14 +288,19 @@ private struct PlaylistSourceForm: View {
         Text("TVSource_Presets_Footer")
       }
       Section {
-        TextField("TVSource_PlaylistURL".localized, text: $playlist, prompt: Text(verbatim: "https://…/playlist.m3u8"))
+        TextField("TVSource_PlaylistURL".localized, text: $playlist,
+                  prompt: tvPrompt("TVSource_PlaylistURL_TVPrompt", else: Text(verbatim: "https://…/playlist.m3u8")))
           .urlField()
           .tvFieldRow()
-        TextField("TVSource_GuideURL".localized, text: $guide, prompt: Text("TVSource_GuideURL_Prompt"))
+        TextField("TVSource_GuideURL".localized, text: $guide,
+                  prompt: tvPrompt("TVSource_GuideURL_TVPrompt", else: Text("TVSource_GuideURL_Prompt")))
           .urlField()
           .tvFieldRow()
-        TextField("TVSource_Name".localized, text: $name, prompt: Text("TVSource_Name_Prompt"))
+        TextField("TVSource_Name".localized, text: $name,
+                  prompt: tvPrompt("TVSource_Name_TVPrompt", else: Text("TVSource_Name_Prompt")))
           .tvFieldRow()
+      } header: {
+        Text("TVSource_OwnPlaylist_Header")
       } footer: {
         VStack(alignment: .leading, spacing: 6) {
           ForEach(issues) { issue in
@@ -443,7 +448,8 @@ private struct JellyfinSourceForm: View {
   var body: some View {
     Form {
       Section {
-        TextField("TVSource_ServerURL".localized, text: $address, prompt: Text(verbatim: "http://jellyfin.local:8096"))
+        TextField("TVSource_ServerURL".localized, text: $address,
+                  prompt: tvPrompt("TVSource_ServerURL_TVPrompt", else: Text(verbatim: "http://jellyfin.local:8096")))
           .urlField()
           .disabled(server != nil)
           .tvFieldRow()
@@ -696,6 +702,17 @@ private enum TVSourceSheetError: LocalizedError {
 }
 
 // MARK: - Helpers
+
+/// A field's placeholder. Apple TV draws a Form's text field as a bare plate with no label
+/// beside it, so the placeholder has to name the field (a lone «Необязательно» said
+/// nothing); elsewhere the label stands beside the field and the placeholder is an example.
+private func tvPrompt(_ tv: LocalizedStringKey, else other: Text) -> Text {
+#if os(tvOS)
+  Text(tv)
+#else
+  other
+#endif
+}
 
 private extension View {
   func urlField() -> some View {

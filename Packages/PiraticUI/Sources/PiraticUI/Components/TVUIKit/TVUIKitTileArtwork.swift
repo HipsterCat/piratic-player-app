@@ -193,8 +193,12 @@ public enum TVUIKitTileArtwork {
     let frame = CGRect(x: ((canvas.width - source.width) / 2).rounded(),
                        y: ((canvas.height - source.height) / 2).rounded(),
                        width: source.width, height: source.height)
+    let flat = image.cgImage.flatMap { ChannelLogoPlate.flatEdge(of: $0, columns: frame.minX > 0) }
     return render(size: canvas, scale: image.scale) { _ in
-      if let cgImage = image.cgImage {
+      if let flat {
+        UIColor(red: flat.red, green: flat.green, blue: flat.blue, alpha: 1).setFill()
+        UIRectFill(CGRect(origin: .zero, size: canvas))
+      } else if let cgImage = image.cgImage {
         let pixels = CGSize(width: cgImage.width, height: cgImage.height)
         let edges: [(CGRect, CGRect)] = frame.minX > 0
           ? [(CGRect(x: 0, y: 0, width: 1, height: pixels.height),
