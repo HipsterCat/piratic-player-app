@@ -520,7 +520,7 @@ struct SearchView: View {
     let cards = topCards(from: results, omittingGenreIDs: omitted)
     guard groups.count > 1 else {
       return [filters, cards, .posters(id: "results", title: nil, flow: .grid, caption: .always,
-                                       loadsMore: isGuest ? TitleSearch.shared.canLoadMore : catalog.hasMorePages,
+                                       loadsMore: isGuest ? TitleSearch.shared.canLoadMore && !TitleSearch.shared.loadFailed : catalog.hasMorePages,
                                        omittedCaptionGenreIDs: omitted, cards: results)]
         .compactMap { $0 }
     }
@@ -584,7 +584,14 @@ struct SearchView: View {
     let matchingRecents = recents.filter {
       $0.localizedCaseInsensitiveContains(query) && $0.caseInsensitiveCompare(query) != .orderedSame
     }
-    let completions = tvAutocomplete.isEmpty
+    // Without Кинопаб: TMDB's own titles, never the device's kino.pub rows (a session that
+    // expired keeps the last viewer's Continue Watching for their sign-in) nor a type-ahead
+    // answer that landed before sign-out.
+    let completions = isGuest
+      ? TitleSearch.shared.cards.map(\.title).filter {
+          $0.range(of: query, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil
+        }
+      : tvAutocomplete.isEmpty
       ? localMatches.map(\.title).filter {
           $0.range(of: query, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil
         }
