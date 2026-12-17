@@ -280,7 +280,13 @@ private struct PlaylistSourceForm: View {
             }
             .contentShape(Rectangle())
           }
+#if os(tvOS)
+          // The Form's own row: it highlights in place. `.plain` lifted and scaled the
+          // focused row out over the section header above it.
+          .buttonStyle(.automatic)
+#else
           .buttonStyle(.plain)
+#endif
         }
       } header: {
         Text("TVSource_Presets_Header")

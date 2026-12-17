@@ -42,6 +42,17 @@ final class ChannelLogoPlateTests: XCTestCase {
     XCTAssertLessThan(plate.red, 0.5)
   }
 
+  /// «555»: red digits inside thin white rings. The rings are the outline, so the plate is
+  /// dark, but a deep red one swallowed the red digits (Sasha 2026-12-17, iptv-org Россия).
+  func testRedBodyInWhiteRingGetsNeutralDarkPlate() throws {
+    let plate = try XCTUnwrap(ChannelLogoPlate.plate(for: try logo(marks: [
+      (CGRect(x: 40, y: 20, width: 120, height: 60), (1, 1, 1)),
+      (CGRect(x: 44, y: 24, width: 112, height: 52), (0.85, 0.15, 0.15))
+    ])))
+    XCTAssertLessThan(plate.red, 0.3)
+    XCTAssertEqual(plate.red, plate.green, accuracy: 0.02)
+  }
+
   func testWhiteMarkGetsDarkNeutralPlate() throws {
     let plate = try XCTUnwrap(ChannelLogoPlate.plate(for: try logo(marks: [(CGRect(x: 40, y: 20, width: 120, height: 60), (1, 1, 1))])))
     XCTAssertLessThan(plate.red, 0.3)

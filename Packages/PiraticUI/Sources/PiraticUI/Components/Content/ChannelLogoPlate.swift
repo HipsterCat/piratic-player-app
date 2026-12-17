@@ -14,8 +14,9 @@ import Foundation
 /// showing through around it.
 ///
 /// - A dark mark (black or deep letters) gets a light plate.
-/// - A light mark gets a dark plate, tinted with the mark's own colour when it has one
-///   (a white-and-red logo on deep red), neutral otherwise.
+/// - A light mark gets a dark plate, tinted with the mark's own colour when that colour is
+///   an accent on white (a white-and-red logo on deep red), neutral otherwise (red digits
+///   in a white ring keep a grey plate: red on deep red does not read).
 /// - A mid-tone colourful mark (red «360», green «sci-fi») reads best on the light plate.
 /// - A mark half pale, half deep gets a mid grey plate, where both halves read.
 ///
@@ -104,6 +105,8 @@ public enum ChannelLogoPlate {
     var outline = 0.0
     var pale = 0.0
     var deep = 0.0
+    // Pale share of the whole mark, not just its outline: what the tinted plate is for.
+    var paleBody = 0.0
     var hueBins = [Double](repeating: 0, count: 12)
     var hueColor = [(Double, Double, Double)](repeating: (0, 0, 0), count: 12)
     for index in 0..<(side * side) {
@@ -117,6 +120,7 @@ public enum ChannelLogoPlate {
       let maxC = max(r, g, b)
       let minC = min(r, g, b)
       let saturation = maxC > 0 ? (maxC - minC) / maxC : 0
+      if luma > paleLuma { paleBody += a }
       // Deep: black, grey-dark or near-black brown. A saturated red is dark by luma but
       // still reads on a deep plate of its own hue (white «360» with its red swoosh).
       if isOutline(index % side, index / side) {
@@ -141,9 +145,11 @@ public enum ChannelLogoPlate {
 
     if pale <= minorShare { return .light }
     if deep > minorShare { return .mid }
-    // A light mark: deep plate in its own colour when a real share of it is coloured.
+    // A light mark: deep plate in its own colour when a real share of it is coloured and
+    // the colour is the accent, not the body. White «360» with a red swoosh goes on deep
+    // red; red «555» inside thin white rings would vanish into it, so it gets the neutral one.
     guard let bin = hueBins.indices.max(by: { hueBins[$0] < hueBins[$1] }),
-          hueBins[bin] / weight > 0.12 else { return .dark }
+          hueBins[bin] / weight > 0.12, hueBins[bin] < paleBody else { return .dark }
     let total = hueBins[bin]
     return deepened(Color(red: hueColor[bin].0 / total, green: hueColor[bin].1 / total,
                           blue: hueColor[bin].2 / total))

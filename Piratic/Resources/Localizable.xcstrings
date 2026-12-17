@@ -33843,13 +33843,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open iptv-org playlists of channels that stream for free, with the iptv.online TV guide. Some streams may not play. Pick one and press the checkmark."
+            "value" : "Open iptv-org playlists of channels that stream for free, with the iptv.online TV guide. Some streams may not play. Pick one and add it."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открытые плейлисты iptv-org с каналами, которые сами вещают бесплатно, и телепрограмма iptv.online. Часть потоков может не работать. Выберите подборку и нажмите галочку."
+            "value" : "Открытые плейлисты iptv-org с каналами, которые сами вещают бесплатно, и телепрограмма iptv.online. Часть потоков может не работать. Выберите подборку и добавьте её."
           }
         }
       }
