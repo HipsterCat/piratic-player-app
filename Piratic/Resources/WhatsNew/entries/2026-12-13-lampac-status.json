@@ -1,5 +1,6 @@
 {
   "date": "2026-12-13",
-  "ru": ["Lampac показывает, какой источник пробует, и отмечает недавние запуски в меню фильма или серии. Если плеер Apple не поддерживает поток, его можно открыть в другом установленном плеере."],
-  "en": ["Lampac shows which source it’s trying and marks recent playback results for each movie or episode. If Apple’s player can’t handle the format, you can try another installed player."]
+  "kind": "improved",
+  "ru": ["Lampac показывает, какой источник пробует"],
+  "en": ["Lampac shows which source it's trying"]
 }

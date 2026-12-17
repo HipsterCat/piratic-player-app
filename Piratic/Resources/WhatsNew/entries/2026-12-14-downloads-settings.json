@@ -1,17 +1,13 @@
 {
   "date": "2026-12-14",
+  "kind": "new",
+  "platforms": ["iphone", "ipad", "mac"],
   "ru": [
-    "Настройки «Загрузки» стали полными: качество для Wi‑Fi и сотовой сети («Высокое качество», «Быстрые загрузки», 1080p, 480p или как при просмотре) и «Спрашивать качество» с размером каждого варианта перед загрузкой.",
-    "«Языки» загрузок: какие озвучки взять с собой, и субтитры на всех языках или только на выбранных.",
-    "Загрузки по сотовой сети: всегда разрешать, спрашивать, если больше 200 МБ, всегда спрашивать или ждать Wi‑Fi.",
-    "Автоматические загрузки в одном месте: следующие серии из «Продолжить просмотр», сколько новых серий хранить (последнюю, 2–10 последних или за 24 часа – 30 дней) и загрузка при добавлении в закладки.",
-    "Просмотренные загрузки удаляются сразу, через 24 часа или через 7 дней, а лимит загрузок освобождает место за счёт самых старых просмотренных. Видно, сколько занято, и есть «Удалить все загрузки…»."
+    "Настройки загрузок: качество, языки, сотовая сеть",
+    "Автозагрузки и автоудаление в одном месте"
   ],
   "en": [
-    "Downloads settings are complete: quality for Wi‑Fi and cellular (High Quality, Fast Downloads, 1080p, 480p or as when watching) and Ask for Quality, showing each one's size before a download.",
-    "Download Languages: which dubs a download takes, and subtitles in every language or only the chosen ones.",
-    "Cellular Downloads: Always Allow, Ask if Over 200 MB, Always Ask, or Wait for Wi‑Fi.",
-    "Automatic downloads in one place: the next episodes from Continue Watching, how many new episodes to keep (the latest, 2–10 latest, or the last 24 hours to 30 days) and downloading when you bookmark.",
-    "Watched downloads go right away, after 24 hours or after 7 days, and a download limit makes room by removing the oldest watched ones. See how much is used, and Delete All Downloads…."
+    "Download settings: quality, languages, cellular",
+    "Auto-download and auto-delete in one place"
   ]
 }

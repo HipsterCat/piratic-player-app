@@ -1,5 +1,6 @@
 {
   "date": "2026-12-14",
-  "ru": ["KION: оценка зрителей KION в «Зрители», его постеры, фоны и логотипы в выборе картинок, а в «Где смотреть» — его страница и как там смотреть."],
-  "en": ["KION: the KION viewers' score under Audience, its posters, key art and logos in the image picker, and its page with how to watch it there under Where to Watch."]
+  "kind": "new",
+  "ru": ["KION: оценки, картинки и «Где смотреть»"],
+  "en": ["KION: scores, art and Where to Watch"]
 }

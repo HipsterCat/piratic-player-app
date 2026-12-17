@@ -1,11 +1,6 @@
 {
   "date": "2026-12-14",
-  "ru": [
-    "Лупа у серии, которой нет на Кинопабе, показывает в «Где смотреть» источники именно этой серии: каждый проверяется при открытии, найденную можно сразу смотреть.",
-    "Если видео не загрузилось, в сообщении об ошибке есть кнопки других источников этого фильма или серии."
-  ],
-  "en": [
-    "The magnifying glass on an episode Kinopub lacks shows that episode's sources in Where to Watch: each is checked as it opens, and one that has it plays right away.",
-    "When a video fails to load, the error offers other sources of the same film or episode."
-  ]
+  "kind": "new",
+  "ru": ["Источники серии в «Где смотреть»", "Другие источники прямо в ошибке плеера"],
+  "en": ["Per-episode sources in Where to Watch", "Other sources right in the player error"]
 }

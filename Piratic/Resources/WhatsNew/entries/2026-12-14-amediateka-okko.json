@@ -1,5 +1,6 @@
 {
   "date": "2026-12-14",
-  "ru": ["Амедиатека: оценка зрителей с числом голосов в «Зрители», её постеры, логотипы и фоны, строка в «Где смотреть». Okko даёт свои картинки и трейлеры, у серий российских сериалов появились описания из Okko и Амедиатеки, а кадры серий берутся и из TVmaze."],
-  "en": ["Amediateka: its viewers' score with vote count under Audience, its posters, logos and backdrops, and a row in Where to Watch. Okko now gives its pictures and trailers, Russian series get episode synopses from Okko and Amediateka, and episode stills also come from TVmaze."]
+  "kind": "new",
+  "ru": ["Амедиатека и Okko: оценки, картинки, описания серий"],
+  "en": ["Amediateka and Okko: scores, art, episode synopses"]
 }

@@ -1,11 +1,12 @@
 {
   "date": "2026-11-26",
+  "kind": "improved",
   "ru": [
-    "Продолжить просмотр и Недавно просмотренные: нажатие на кадр открывает плеер; название под кадром — детальную страницу.",
-    "Счётчик новых серий на широкой карточке скрывается при одной серии и при наведении или фокусе."
+    "Нажатие на кадр в «Продолжить» сразу включает видео",
+    "Счётчик новых серий не мешает на карточке"
   ],
   "en": [
-    "Continue Watching and Recently Watched: tap the still to play; the title under it opens the title page.",
-    "The new-episode count on a landscape card hides when there is only one left and while you hover or focus."
+    "Tapping a Continue Watching still starts playback",
+    "New-episode count no longer clutters the card"
   ]
 }

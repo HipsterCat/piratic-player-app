@@ -1,11 +1,7 @@
 {
   "date": "2026-11-26",
-  "ru": [
-    "iPhone Duo: открытие детальной страницы с баннера на главной больше не падает при сложенном экране.",
-    "После складывания/раскладывания детальная страница заново подстраивает рейтинги и ширину контента под колонку и боковую вкладку."
-  ],
-  "en": [
-    "iPhone Duo: opening a title from the Home banner no longer crashes when the device is folded.",
-    "Folding or unfolding reflows the title page ratings and content width to the content column and side tab bar."
-  ]
+  "kind": "fixed",
+  "platforms": ["iphone"],
+  "ru": ["Детальная страница на складном iPhone не падает"],
+  "en": ["Title page no longer crashes on a foldable iPhone"]
 }

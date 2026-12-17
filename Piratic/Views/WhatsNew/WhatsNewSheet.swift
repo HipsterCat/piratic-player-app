@@ -12,33 +12,47 @@
 import SwiftUI
 import PiraticUI
 
-/// Notes as a bulleted list, at the popup's body size.
+/// Notes under New / Improved / Fixed headings, each a bulleted list at the popup's body size.
 struct ChangelogBullets: View {
-  let bullets: [String]
+  let bullets: [AppChangelog.Note]
+  var languageCode: String
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      ForEach(Array(bullets.enumerated()), id: \.offset) { _, bullet in
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-          Text(verbatim: "•")
-            .foregroundStyle(Color.Piratic.text)
-          Text(verbatim: bullet)
-            .foregroundStyle(Color.Piratic.text)
-            .fixedSize(horizontal: false, vertical: true)
+    let groups = AppChangelog.Note.grouped(bullets)
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+      ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+        VStack(alignment: .leading, spacing: 10) {
+          if let kind = group.kind {
+            Text(verbatim: kind.title(languageCode: languageCode))
+              .font(InfoPopupMetrics.sectionFont)
+              .foregroundStyle(Color.Piratic.text)
+          }
+          ForEach(Array(group.notes.enumerated()), id: \.offset) { _, note in
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+              Text(verbatim: "•")
+                .foregroundStyle(Color.Piratic.text)
+              Text(verbatim: note.text)
+                .foregroundStyle(Color.Piratic.text)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(InfoPopupMetrics.bodyFont)
+          }
         }
-        .font(InfoPopupMetrics.bodyFont)
       }
     }
   }
 }
 
-/// Every version's notes, newest first.
+/// Every version's notes for this device, newest first.
 struct ChangelogHistory: View {
   var catalog: AppChangelog = .cached
   var languageCode: String
 
   var body: some View {
-    let entries = catalog.newestFirst.filter { !$0.bullets(languageCode: languageCode).isEmpty }
+    let platform = AppChangelog.Note.Platform.current
+    let entries = catalog.newestFirst.filter {
+      !$0.bullets(languageCode: languageCode, platform: platform).isEmpty
+    }
     if entries.isEmpty {
       Text("WhatsNew_EmptyHistory")
         .font(InfoPopupMetrics.bodyFont)
@@ -46,28 +60,31 @@ struct ChangelogHistory: View {
     } else {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 1.5) {
         ForEach(entries) { entry in
-          versionBlock(entry)
+          versionBlock(entry, platform: platform)
         }
       }
     }
   }
 
-  private func versionBlock(_ entry: AppChangelog.Entry) -> some View {
+  private func versionBlock(_ entry: AppChangelog.Entry,
+                            platform: AppChangelog.Note.Platform) -> some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
       Text(verbatim: String(format: "Version %@".localized, entry.version))
         .font(InfoPopupMetrics.subtitleFont)
         .foregroundStyle(Color.Piratic.subtitle)
-      ChangelogBullets(bullets: entry.bullets(languageCode: languageCode))
+      ChangelogBullets(bullets: entry.bullets(languageCode: languageCode, platform: platform),
+                       languageCode: languageCode)
     }
   }
 }
 
 /// The bullets this device has not shown yet. Older versions are in Settings › About.
 struct WhatsNewUpdateBody: View {
-  let pendingBullets: [String]
+  let pendingBullets: [AppChangelog.Note]
+  var languageCode: String
 
   var body: some View {
-    ChangelogBullets(bullets: pendingBullets)
+    ChangelogBullets(bullets: pendingBullets, languageCode: languageCode)
   }
 }
 
@@ -106,7 +123,7 @@ struct WhatsNewPresentation: ViewModifier {
                  confirmTitle: WhatsNewText.confirmTitle,
                  isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                  onDismiss: markSeen) {
-        WhatsNewUpdateBody(pendingBullets: pending?.bullets ?? [])
+        WhatsNewUpdateBody(pendingBullets: pending?.bullets ?? [], languageCode: selectedLanguage)
       }
       .onAppear(perform: considerPresenting)
       .onChange(of: isSignedIn) { _, signedIn in
@@ -143,12 +160,15 @@ struct WhatsNewPresentation: ViewModifier {
 #if DEBUG
     if forced {
       pending = WhatsNew(version: Bundle.main.appVersionLong,
-                         bullets: catalog.newestFirst.flatMap { $0.bullets(languageCode: selectedLanguage) })
+                         bullets: catalog.newestFirst.flatMap {
+                           $0.bullets(languageCode: selectedLanguage, platform: .current)
+                         })
       return
     }
 #endif
     pending = catalog.pendingWhatsNew(currentVersion: Bundle.main.appVersionLong,
-                                      languageCode: selectedLanguage)
+                                      languageCode: selectedLanguage,
+                                      platform: .current)
     if pending == nil {
       AppChangelog.recordBundleShown()
     }
@@ -176,9 +196,11 @@ extension View {
                 confirmTitle: WhatsNewText.confirmTitle) {
     WhatsNewUpdateBody(
       pendingBullets: [
-        "В Медиатеке слева — таблетки: Слежу, Продолжить, История и папки закладок.",
-        "Баннер на главной снова по центру, соседние карточки выглядывают.",
-      ]
+        .init("Ряд «Персонажи» у мультфильмов и аниме", kind: .new),
+        .init("Детальная страница открывается быстрее", kind: .improved),
+        .init("Субтитры снова включаются сами", kind: .fixed),
+      ],
+      languageCode: "ru"
     )
   }
 }
@@ -189,9 +211,8 @@ extension View {
                 subtitle: Text(verbatim: "Version 1.0 • Build 1"),
                 confirmTitle: Text("Continue")) {
     WhatsNewUpdateBody(
-      pendingBullets: [
-        "iPhone and iPad: Download on a title page no longer quits the app.",
-      ]
+      pendingBullets: [.init("Subtitles turn on by themselves again", kind: .fixed)],
+      languageCode: "en"
     )
   }
 }

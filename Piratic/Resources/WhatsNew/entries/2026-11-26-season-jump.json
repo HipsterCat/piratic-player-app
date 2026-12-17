@@ -1,9 +1,6 @@
 {
   "date": "2026-11-26",
-  "ru": [
-    "Длинный сериал: переключение сезона больше не подвисает. Лента сразу открывает выбранный сезон."
-  ],
-  "en": [
-    "Long series: switching seasons no longer stalls. The episode row opens the season you picked."
-  ]
+  "kind": "fixed",
+  "ru": ["Переключение сезона больше не подвисает"],
+  "en": ["Switching seasons no longer stalls"]
 }

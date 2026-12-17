@@ -1,11 +1,6 @@
 {
   "date": "2026-12-14",
-  "ru": [
-    "«Сменить картинки» честно показывает, что сейчас на карточках: если сервер уже подобрал другую картинку, она видна отдельно, а галочка обновляет карточки.",
-    "В «Сейчас на странице» видны и русский, и английский постеры."
-  ],
-  "en": [
-    "Change Images now shows what the cards really display: when the server has picked a newer picture, it appears separately and the checkmark refreshes the cards.",
-    "“On the Title Now” lists both the Russian and the English poster."
-  ]
+  "kind": "fixed",
+  "ru": ["«Сменить картинки» показывает то же, что карточки"],
+  "en": ["Change Images matches what cards show"]
 }

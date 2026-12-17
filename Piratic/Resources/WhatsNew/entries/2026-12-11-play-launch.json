@@ -1,5 +1,6 @@
 {
   "date": "2026-12-11",
-  "ru": ["На кнопке «Смотреть» появился компактный индикатор. Баннер остаётся на месте, а через пять секунд ожидание продолжается в плеере."],
-  "en": ["Play shows a compact spinner and keeps the Home banner in place. After five seconds, loading continues in the player."]
+  "kind": "improved",
+  "ru": ["Индикатор загрузки на кнопке «Смотреть»"],
+  "en": ["Loading spinner on the Play button"]
 }

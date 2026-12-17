@@ -1,9 +1,6 @@
 {
   "date": "2026-11-27",
-  "ru": [
-    "Любая подписка со следующей доступной серией может попасть в «Продолжить». Выход серий, просмотр и добавление в закладки учитываются по времени."
-  ],
-  "en": [
-    "Any followed show with a playable next episode can appear in Continue Watching. Episode releases, plays and bookmarks are ranked by activity time."
-  ]
+  "kind": "improved",
+  "ru": ["Подписки с новой серией попадают в «Продолжить»"],
+  "en": ["Followed shows with a new episode join Continue Watching"]
 }

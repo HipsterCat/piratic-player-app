@@ -1,5 +1,7 @@
 {
   "date": "2026-12-16",
-  "ru": ["iPad: на странице фильма при открытой боковой панели название, описание и кнопки больше не уходят под панель, а оценки — за правый край."],
-  "en": ["iPad: with the sidebar open, a title page's name, synopsis and buttons no longer slip under the sidebar, nor its scores past the right edge."]
+  "kind": "fixed",
+  "platforms": ["ipad"],
+  "ru": ["Детальная страница не уходит под боковую панель"],
+  "en": ["Title page no longer slips under the sidebar"]
 }

@@ -1,11 +1,6 @@
 {
   "date": "2026-12-13",
-  "ru": [
-    "Меню серии: «Отметить просмотр» и «Убрать просмотр», как в «…»; отметка сразу ставит галочку, даже если серия была досмотрена не до конца.",
-    "В «…» появилось «Все серии до»: отмечает просмотренными все серии до этой, с прошлыми сезонами."
-  ],
-  "en": [
-    "Episode menu: «Mark as Watched» and «Mark as Unwatched», as in «…»; the checkmark shows at once, even for an episode left mid-way.",
-    "«…» adds «Up to Here»: marks every episode up to this one watched, earlier seasons too."
-  ]
+  "kind": "fixed",
+  "ru": ["Отметка просмотра серии сразу ставит галочку"],
+  "en": ["Marking an episode watched shows the check at once"]
 }

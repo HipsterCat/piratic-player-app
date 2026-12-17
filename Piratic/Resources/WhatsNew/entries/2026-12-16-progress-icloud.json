@@ -1,5 +1,6 @@
 {
   "date": "2026-12-16",
-  "ru": ["Просмотры, которые помнит только устройство (Lampac, soap4.me, Filmix, загрузки), переезжают на новый Мак, а для фильмов и сериалов с Кинопаба синхронизируются через iCloud. Сервер Lampac тоже синхронизируется через iCloud."],
-  "en": ["Progress kept only on the device (Lampac, soap4.me, Filmix, downloads) now moves to a new Mac, and for films and series on Kinopub it syncs through iCloud. Your Lampac server syncs through iCloud too."]
+  "kind": "improved",
+  "ru": ["Прогресс Lampac, soap4.me и Filmix — через iCloud"],
+  "en": ["Lampac, soap4.me and Filmix progress syncs via iCloud"]
 }

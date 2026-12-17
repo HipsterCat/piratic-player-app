@@ -17,27 +17,111 @@
 
 import CryptoKit
 import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// The launch popup's content: the bullets this device has not shown yet.
 struct WhatsNew: Equatable, Sendable {
   var version: String
-  var bullets: [String]
+  var bullets: [AppChangelog.Note]
 }
 
 struct AppChangelog: Equatable, Sendable {
+  /// One bullet: short text, what kind of change it is, and the devices it is about.
+  /// Sasha 2026-12-17: notes are one short plain line, grouped New / Improved / Fixed, and a
+  /// device lists only its own notes (no iPhone notes on Apple TV), with no platform marks.
+  struct Note: Equatable, Hashable, Sendable, ExpressibleByStringLiteral {
+    enum Kind: String, CaseIterable, Sendable, Decodable {
+      case new, improved, fixed
+
+      /// The heading over this kind's notes, in the notes' language.
+      func title(languageCode: String) -> String {
+        let russian = languageCode.lowercased().hasPrefix("ru")
+        switch self {
+        case .new: return russian ? "Новое" : "New"
+        case .improved: return russian ? "Улучшено" : "Improved"
+        case .fixed: return russian ? "Исправлено" : "Fixed"
+        }
+      }
+    }
+
+    enum Platform: String, CaseIterable, Sendable, Decodable {
+      case iphone, ipad, mac, tv, vision
+
+      /// The device this runs on: its notes are the ones it lists.
+      @MainActor static var current: Platform {
+#if os(tvOS)
+        .tv
+#elseif os(macOS)
+        .mac
+#elseif os(visionOS)
+        .vision
+#else
+        UIDevice.current.userInterfaceIdiom == .pad ? .ipad : .iphone
+#endif
+      }
+    }
+
+    var text: String
+    /// Nil for the legacy archive, which has no kinds.
+    var kind: Kind?
+    /// Empty = every device.
+    var platforms: [Platform]
+
+    init(_ text: String, kind: Kind? = nil, platforms: [Platform] = []) {
+      self.text = text
+      self.kind = kind
+      self.platforms = platforms
+    }
+
+    init(stringLiteral value: String) {
+      self.init(value)
+    }
+
+    func applies(to platform: Platform?) -> Bool {
+      guard let platform, !platforms.isEmpty else { return true }
+      return platforms.contains(platform)
+    }
+
+    /// Notes under their kind, New → Improved → Fixed, then notes without a kind; catalog
+    /// order kept inside each group.
+    static func grouped(_ notes: [Note]) -> [(kind: Kind?, notes: [Note])] {
+      let kinds: [Kind?] = Kind.allCases.map(Optional.some) + [nil]
+      return kinds.compactMap { kind in
+        let matching = notes.filter { $0.kind == kind }
+        return matching.isEmpty ? nil : (kind, matching)
+      }
+    }
+
+    /// Plain text for a text-only surface: kind headings, then «• note» lines.
+    static func plainText(_ notes: [Note], languageCode: String) -> String {
+      grouped(notes).map { group in
+        let lines = group.notes.map { "• \($0.text)" }
+        guard let kind = group.kind else { return lines.joined(separator: "\n") }
+        return ([kind.title(languageCode: languageCode)] + lines).joined(separator: "\n")
+      }
+      .joined(separator: "\n\n")
+    }
+  }
+
   struct Entry: Equatable, Sendable, Identifiable, Hashable {
     var version: String
     var date: String?
-    var ru: [String]
-    var en: [String]
+    var ru: [Note]
+    var en: [Note]
 
     var id: String { version }
 
-    func bullets(languageCode: String) -> [String] {
+    /// The notes in this language for `platform` (nil = every device's notes).
+    func bullets(languageCode: String, platform: Note.Platform? = nil) -> [Note] {
+      let notes: [Note]
       if languageCode.lowercased().hasPrefix("ru") {
-        return ru.isEmpty ? en : ru
+        notes = ru.isEmpty ? en : ru
+      } else {
+        notes = en.isEmpty ? ru : en
       }
-      return en.isEmpty ? ru : en
+      return notes.filter { $0.applies(to: platform) }
     }
   }
 
@@ -47,8 +131,8 @@ struct AppChangelog: Equatable, Sendable {
     var id: String
     var version: String
     var date: String?
-    var ru: [String]
-    var en: [String]
+    var ru: [Note]
+    var en: [Note]
   }
 
   var entries: [Entry]
@@ -56,6 +140,8 @@ struct AppChangelog: Equatable, Sendable {
   /// wording fix does not bring an old note back as new.
   var reworded: [UInt64: UInt64] = [:]
 
+  /// The longest a note may be (characters, either language): one short plain line.
+  static let maxNoteLength = 60
   static let lastSeenVersionKey = "whatsNew.lastSeenVersion"
   /// 8-byte digests of the bullets shown (`bulletDigest`), packed into one `Data`: about
   /// 3 KB for 400 bullets. tvOS keeps app data in UserDefaults only, so this stays small
@@ -109,6 +195,7 @@ struct AppChangelog: Equatable, Sendable {
   func pendingWhatsNew(
     currentVersion: String,
     languageCode: String,
+    platform: Note.Platform? = nil,
     defaults: UserDefaults = .standard
   ) -> WhatsNew? {
     let version = currentVersion.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -129,20 +216,29 @@ struct AppChangelog: Equatable, Sendable {
 
     var listed = Set<String>()
     let bullets = newestFirst
-      .flatMap { $0.bullets(languageCode: languageCode) }
+      .flatMap { $0.bullets(languageCode: languageCode, platform: platform) }
       .filter { bullet in
-        let digest = Self.bulletDigest(bullet)
-        let shown = seen.contains(digest) || reworded[digest].map(seen.contains) == true
-        return !shown && listed.insert(bullet).inserted
+        !wasShown(Self.bulletDigest(bullet.text), seen: seen) && listed.insert(bullet.text).inserted
       }
     guard !bullets.isEmpty else { return nil }
     return WhatsNew(version: version, bullets: bullets)
   }
 
-  /// Every bullet in both languages, so switching the app's language does not bring
+  /// Seen as is, or under any earlier wording (`reworded` can chain: a bullet reworded twice).
+  private func wasShown(_ digest: UInt64, seen: Set<UInt64>) -> Bool {
+    var current = digest
+    for _ in 0..<8 {
+      if seen.contains(current) { return true }
+      guard let older = reworded[current], older != current else { return false }
+      current = older
+    }
+    return false
+  }
+
+  /// Every bullet in both languages and on every device, so switching the app's language does not bring
   /// the same notes back.
   func markSeen(currentVersion: String, defaults: UserDefaults = .standard) {
-    Self.storeSeen(Set(entries.flatMap { $0.ru + $0.en }.map(Self.bulletDigest)), defaults: defaults)
+    Self.storeSeen(Set(entries.flatMap { $0.ru + $0.en }.map { Self.bulletDigest($0.text) }), defaults: defaults)
     let version = currentVersion.trimmingCharacters(in: .whitespacesAndNewlines)
     if !version.isEmpty {
       defaults.set(version, forKey: Self.lastSeenVersionKey)
@@ -291,7 +387,8 @@ struct AppChangelog: Equatable, Sendable {
   static func decodeLegacy(_ data: Data) throws -> AppChangelog {
     let payload = try JSONDecoder().decode(LegacyPayload.self, from: data)
     let entries = payload.entries.map {
-      Entry(version: $0.version, date: $0.date, ru: $0.ru ?? [], en: $0.en ?? [])
+      Entry(version: $0.version, date: $0.date,
+            ru: ($0.ru ?? []).map { Note($0) }, en: ($0.en ?? []).map { Note($0) })
     }
     return AppChangelog(entries: entries.filter { !$0.version.isEmpty })
   }
@@ -315,12 +412,13 @@ struct AppChangelog: Equatable, Sendable {
     guard !version.isEmpty, !resolvedID.isEmpty else {
       throw DecodeError.invalidFragment
     }
+    let note = { (text: String) in Note(text, kind: payload.kind, platforms: payload.platforms ?? []) }
     return Fragment(
       id: resolvedID,
       version: version,
       date: payload.date,
-      ru: payload.ru ?? [],
-      en: payload.en ?? []
+      ru: (payload.ru ?? []).map(note),
+      en: (payload.en ?? []).map(note)
     )
   }
 
@@ -349,8 +447,8 @@ struct AppChangelog: Equatable, Sendable {
       versionOrder.append(entry.version)
     }
 
-    var fragmentRU: [String: [String]] = [:]
-    var fragmentEN: [String: [String]] = [:]
+    var fragmentRU: [String: [Note]] = [:]
+    var fragmentEN: [String: [Note]] = [:]
     var fragmentDate: [String: String?] = [:]
 
     for fragment in ordered {
@@ -421,6 +519,10 @@ private extension AppChangelog {
     var id: String?
     var version: String?
     var date: String?
+    /// new / improved / fixed.
+    var kind: Note.Kind?
+    /// iphone / ipad / mac / tv / vision; missing = every device.
+    var platforms: [Note.Platform]?
     var ru: [String]?
     var en: [String]?
   }
