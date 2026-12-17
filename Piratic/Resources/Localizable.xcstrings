@@ -33072,23 +33072,6 @@
         }
       }
     },
-    "TVSource_AddPlaylist" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add Playlist"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавить плейлист"
-          }
-        }
-      }
-    },
     "TVSource_Continue" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33446,6 +33429,23 @@
         }
       }
     },
+    "TVSource_GuideURL_TVPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV Guide (XMLTV), Optional"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телепрограмма (XMLTV), необязательно"
+          }
+        }
+      }
+    },
     "TVSource_InsecureWarning" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33531,6 +33531,40 @@
         }
       }
     },
+    "TVSource_OwnPlaylist_Header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Playlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свой плейлист"
+          }
+        }
+      }
+    },
+    "TVSource_Name_TVPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name, Optional"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название, необязательно"
+          }
+        }
+      }
+    },
     "TVSource_Password" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33612,6 +33646,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Плейлист"
+          }
+        }
+      }
+    },
+    "TVSource_PlaylistURL_TVPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist Address (M3U)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес плейлиста (M3U)"
           }
         }
       }
@@ -33792,13 +33843,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open iptv-org playlists of channels that stream for free, with the iptv.online TV guide. Some streams may not play. Pick one and press the checkmark."
+            "value" : "Open iptv-org playlists of channels that stream for free, with the iptv.online TV guide. Some streams may not play. Pick one and add it."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открытые плейлисты iptv-org с каналами, которые сами вещают бесплатно, и телепрограмма iptv.online. Часть потоков может не работать. Выберите подборку и нажмите галочку."
+            "value" : "Открытые плейлисты iptv-org с каналами, которые сами вещают бесплатно, и телепрограмма iptv.online. Часть потоков может не работать. Выберите подборку и добавьте её."
           }
         }
       }
@@ -33968,6 +34019,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сервер"
+          }
+        }
+      }
+    },
+    "TVSource_ServerURL_TVPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server Address"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес сервера"
           }
         }
       }

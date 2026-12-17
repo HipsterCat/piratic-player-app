@@ -176,17 +176,29 @@ public enum TVUIKitTileArtwork {
   ///
   /// Drawn at the picture's own resolution through `render`, so the bitmap is the
   /// BGRA format the system focus effect expects.
+  ///
+  /// A logo with nothing around it (a transparent PNG, as IPTV playlists bring) has no
+  /// edge to carry out — stretching it smeared the mark's outer strokes into streaks over a
+  /// grey slab. It goes on a plate chosen from the mark (`ChannelLogoPlate`), set in with a
+  /// margin, as UHF does (Sasha 2026-12-17).
   public static func letterboxed(_ image: UIImage, aspectRatio: CGFloat) -> UIImage {
     let source = image.size
     guard source.width > 0, source.height > 0, aspectRatio > 0 else { return image }
+    if let cgImage = image.cgImage, let plate = ChannelLogoPlate.plate(for: cgImage) {
+      return plated(image, on: plate, aspectRatio: aspectRatio)
+    }
     let canvas = source.width / source.height < aspectRatio
       ? CGSize(width: (source.height * aspectRatio).rounded(), height: source.height)
       : CGSize(width: source.width, height: (source.width / aspectRatio).rounded())
     let frame = CGRect(x: ((canvas.width - source.width) / 2).rounded(),
                        y: ((canvas.height - source.height) / 2).rounded(),
                        width: source.width, height: source.height)
+    let flat = image.cgImage.flatMap { ChannelLogoPlate.flatEdge(of: $0, columns: frame.minX > 0) }
     return render(size: canvas, scale: image.scale) { _ in
-      if let cgImage = image.cgImage {
+      if let flat {
+        UIColor(red: flat.red, green: flat.green, blue: flat.blue, alpha: 1).setFill()
+        UIRectFill(CGRect(origin: .zero, size: canvas))
+      } else if let cgImage = image.cgImage {
         let pixels = CGSize(width: cgImage.width, height: cgImage.height)
         let edges: [(CGRect, CGRect)] = frame.minX > 0
           ? [(CGRect(x: 0, y: 0, width: 1, height: pixels.height),
@@ -202,6 +214,23 @@ public enum TVUIKitTileArtwork {
           UIImage(cgImage: edge).draw(in: target)
         }
       }
+      image.draw(in: frame)
+    }
+  }
+
+  /// A transparent logo set into its plate: the plate fills the tile, the mark keeps
+  /// `ChannelLogoPlate`'s margins. The canvas is at least the tile's size in pixels so a
+  /// small logo is not drawn into a small bitmap.
+  static func plated(_ image: UIImage, on plate: ChannelLogoPlate.Color, aspectRatio: CGFloat) -> UIImage {
+    let source = image.size
+    let fitWidth = source.width / (1 - 2 * ChannelLogoPlate.horizontalInset)
+    let fitHeight = source.height / (1 - 2 * ChannelLogoPlate.verticalInset)
+    let height = max(fitHeight, fitWidth / aspectRatio, wideSize.height)
+    let canvas = CGSize(width: (height * aspectRatio).rounded(), height: height.rounded())
+    let frame = ChannelLogoPlate.markFrame(for: source, in: canvas)
+    return render(size: canvas, scale: 1) { _ in
+      UIColor(red: plate.red, green: plate.green, blue: plate.blue, alpha: 1).setFill()
+      UIRectFill(CGRect(origin: .zero, size: canvas))
       image.draw(in: frame)
     }
   }
