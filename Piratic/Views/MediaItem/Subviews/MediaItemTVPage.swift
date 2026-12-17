@@ -27,6 +27,11 @@ struct MediaItemTVPage: View {
   /// The page's last line, for the host's `ScrollViewReader`.
   static let endAnchor = "media-item-tv-page-end"
 
+#if DEBUG
+  private static let debugSpecPopup = UserDefaults.standard.string(forKey: "PIRATICOpenSpecPopup")
+  @MainActor private static var debugOpenedSpecPopup = false
+#endif
+
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.mediaNavigation) private var mediaNavigation
   @EnvironmentObject private var authState: AuthState
@@ -101,6 +106,18 @@ struct MediaItemTVPage: View {
         .id(Self.endAnchor)
     }
     .infoPopup(popupTitle, isPresented: popupBinding) { popupContent }
+#if DEBUG
+    // `-PIRATICOpenTMDB movie/<id>:<year>:<name> -PIRATICOpenSpecPopup box-office`: that
+    // card's popup opens by itself once the card is there, for screenshots without a remote.
+    .onChange(of: Self.debugSpecPopup.map { fullSpec($0) != nil } ?? false, initial: true) { _, ready in
+      guard ready, let id = Self.debugSpecPopup, !Self.debugOpenedSpecPopup else { return }
+      Self.debugOpenedSpecPopup = true
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(800))
+        popup = .spec(id: id)
+      }
+    }
+#endif
     .mediaReviewSheet($selectedReview, item: model.mediaItem)
     .fullScreenCover(isPresented: $showsGallery) {
       StillsGallery(stills: model.externalMetadata.stills)
@@ -244,7 +261,12 @@ struct MediaItemTVPage: View {
         .foregroundStyle(Color.Piratic.text)
         .multilineTextAlignment(.leading)
     case .spec(let id):
-      if let spec = fullSpec(id) {
+      // The box office as a table (an experiment, `FeatureFlags.boxOfficeTable`); off is
+      // the caption-over-figure list every other card's popup is.
+      if id == MediaItemTVSections.boxOfficeSpecID, FeatureFlags.boxOfficeTable,
+         let money = input.metadata.resolvedBoxOffice {
+        BoxOfficePopupTable(money: money)
+      } else if let spec = fullSpec(id) {
         SpecPopupBody(spec: spec)
       }
     case nil:
@@ -312,6 +334,55 @@ private struct SpecPopupBody: View {
     case .caption, .detail, .footnote: return .caption
     case .language: return .body.weight(.medium)
     default: return .body
+    }
+  }
+}
+
+/// «Кассовые сборы» as a table (Sasha, 2026-12-16): the label on the left, the figures in a
+/// column a gutter away from it — not pushed to the popup's edge — right-aligned, tabular
+/// digits, the currency sign before the number with no space («$2 535 307 073»). Budget
+/// first, then what the film made against it. Where the figures came from is a smaller
+/// note under the table, well apart from it.
+private struct BoxOfficePopupTable: View {
+  let money: BoxOffice
+
+  private var rows: [(id: String, label: String, value: BoxOffice.Money)] {
+    [("budget", "MediaItem_Budget", money.budget),
+     ("world", "MediaItem_BoxOfficeWorldwide", money.worldwide),
+     ("us", "MediaItem_BoxOffice", money.domestic),
+     ("opening", "MediaItem_BoxOfficeOpeningUS", money.opening),
+     ("russia", "MediaItem_BoxOfficeRussiaSpec", money.russia)]
+      .compactMap { id, key, value in value.map { (id, key.localized, $0) } }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 120, verticalSpacing: 14) {
+        ForEach(rows, id: \.id) { row in
+          GridRow {
+            Text(verbatim: row.label)
+              .foregroundStyle(.secondary)
+            Text(verbatim: MediaItemBoxOffice.signed(row.value))
+              .monospacedDigit()
+              .foregroundStyle(Color.Piratic.text)
+              .gridColumnAlignment(.trailing)
+          }
+          .accessibilityElement(children: .combine)
+        }
+      }
+      .font(.body)
+      .lineLimit(1)
+      if !money.sources.isEmpty {
+        let names = money.sources.map(MediaItemBoxOffice.sourceName)
+        // A note in a couple of lines, set well apart and smaller than the table (Sasha,
+        // 2026-12-17): where the figures come from and what they are.
+        Text(String(format: "MediaItem_BoxOfficeFootnote".localized,
+                    ListFormatter.localizedString(byJoining: names)))
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.top, 48)
+      }
     }
   }
 }

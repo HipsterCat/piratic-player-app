@@ -237,6 +237,11 @@ enum FeatureFlags {
   /// (Sasha, 2026-10-21): the two stay side by side until one is chosen.
   static var playerTabsPlatter: Bool { FeatureFlag.playerTabsPlatter.isEnabled }
 
+  /// tvOS «Кассовые сборы» popup as a table: labels left, figures in a right-aligned
+  /// column of tabular digits («$2 535 307 073»), budget first, the source a footnote.
+  /// Off is the caption-over-figure list (Sasha, 2026-12-16: «посмотрим такой вариант»).
+  static var boxOfficeTable: Bool { FeatureFlag.boxOfficeTable.isEnabled }
+
   /// The trailer player's Info panel (tvOS). **Off**: it shows the trailer's running time,
   /// which AVKit gives no way to hide on its own, so `playbackControlsIncludeInfoViews` is
   /// false for trailers. On restores the panel with its *Go to Movie/Show* button.
@@ -305,6 +310,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case combinedRating
   case ratingsSummaryCards
   case playerTabsPlatter
+  case boxOfficeTable
   case trailerInfoPanel
   case rivuletSeasonRail
   case titleCardMetadata
@@ -348,6 +354,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .combinedRating: false
     case .ratingsSummaryCards: true
     case .playerTabsPlatter: false
+    case .boxOfficeTable: true
     case .trailerInfoPanel: false
     case .rivuletSeasonRail: false
     case .titleCardMetadata: false
@@ -391,6 +398,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .combinedRating: "Combined IMDb + Kinopoisk rating"
     case .ratingsSummaryCards: "Viewers and Critics cards"
     case .playerTabsPlatter: "Player tabs on a platter"
+    case .boxOfficeTable: "Box office popup as a table"
     case .trailerInfoPanel: "Info panel on trailers"
     case .rivuletSeasonRail: "Rivulet season rail"
     case .titleCardMetadata: "Title metadata from /v2/title"
@@ -431,6 +439,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .namesStreamAudioTracks: "Audio menu reads «Русский ∙ Многоголосый, LostFilm ∙ 5.1», subtitles «Русский ∙ второй вариант» (kino.pub HLS only). Off: the CDN's «02. … (RUS) AC3», «RUS #03»."
     case .combinedRating: "One weighted score on posters, the hero and the Rating tile."
     case .ratingsSummaryCards: "Ratings and Reviews opens with a Viewers and a Critics card, each a score out of 100 on an arc. Off: the combined score over a source table (iOS, Mac), the score tiles (TV)."
+    case .boxOfficeTable: "Кассовые сборы: labels left, figures in a right-aligned tabular column, budget first, the source a footnote. Off: caption over each figure."
     case .playerTabsPlatter: "Episodes and Up Next on Info's glass platter; off is the page's open still row."
     case .trailerInfoPanel: "The trailer player's Info panel, with the trailer's running time in it. Off: no Info on trailers."
     case .rivuletSeasonRail: "Season tabs, the S2 divider and the episode metadata plate. Select on the text opens the info sheet. Off is the numbered tabs."
@@ -456,7 +465,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .tvUIKitPosters, .tvPageSections, .tvUIKitSearch, .gridKeyboardAlwaysVisible, .tvDetailSections,
          .tvOSSidecarSubtitles,
-         .playerTabsPlatter, .trailerInfoPanel, .rivuletSeasonRail:
+         .playerTabsPlatter, .trailerInfoPanel, .rivuletSeasonRail, .boxOfficeTable:
 #if os(tvOS)
       true
 #else
