@@ -63,6 +63,12 @@ enum SourceProvider: String, CaseIterable, Identifiable {
     }
   }
 
+  /// A square mark for icon places (Apple TV's Settings › Accounts rows): `markName`, or
+  /// the «Где смотреть» mark where the sign-in sheet draws a wordmark instead.
+  var squareMarkName: String? {
+    markName ?? (self == .filmix ? "filmix" : nil)
+  }
+
   var symbol: String {
     switch self {
     case .playlist: "list.bullet.rectangle"
@@ -595,7 +601,7 @@ struct SourceMark: View {
 }
 
 /// One source's own form alone in a sheet, without the provider list: what Apple TV's
-/// Settings › Account › Sources opens (`TVSettingsCatalog.sourcesSection`). soap4.me signs
+/// Settings › Accounts opens (`TVSettingsCatalog.accountSections`). soap4.me signs
 /// in with login and password, Lampac connects by address and key.
 struct SourceSignInSheet: View {
   let provider: SourceProvider
@@ -628,7 +634,8 @@ struct SourceSignInSheet: View {
 /// the sign-in screens' `DeviceCodeSignInView` button. Menu closes the screen.
 struct SourceSignInTVLayout<Fields: View>: View {
   let provider: SourceProvider
-  let footer: Text
+  /// Nil: nothing under the fields but an error when there is one.
+  let footer: Text?
   let error: String?
   let confirmTitle: String
   let canConfirm: Bool
@@ -647,14 +654,16 @@ struct SourceSignInTVLayout<Fields: View>: View {
       Group {
         if let error {
           Text(verbatim: error).foregroundStyle(.red)
-        } else {
+        } else if let footer {
           footer.foregroundStyle(.secondary)
         }
       }
       .font(.caption)
       .multilineTextAlignment(.center)
       .fixedSize(horizontal: false, vertical: true)
-      TVSourcePrimaryButton(title: confirmTitle, isEnabled: canConfirm, isBusy: isBusy, action: confirm)
+      // As wide as the fields above it, as the system's own sign-in screens.
+      TVSourcePrimaryButton(title: confirmTitle, isEnabled: canConfirm, isBusy: isBusy,
+                            maxWidth: .infinity, action: confirm)
     }
     .frame(maxWidth: 900)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -841,7 +850,9 @@ struct Soap4meSignInForm: View {
 
   var body: some View {
 #if os(tvOS)
-    SourceSignInTVLayout(provider: .soap4me, footer: Text("Source_Soap4me_Footer"), error: error,
+    // No footer: «stays on this device» told the viewer nothing they could act on
+    // (Sasha 2026-12-17); the error takes the place when there is one.
+    SourceSignInTVLayout(provider: .soap4me, footer: nil, error: error,
                          confirmTitle: "TVSource_SignIn".localized, canConfirm: canSignIn,
                          isBusy: isWorking, confirm: startSignIn) {
       loginField

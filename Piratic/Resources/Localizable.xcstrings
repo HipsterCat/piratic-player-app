@@ -7728,8 +7728,15 @@
             "state" : "translated",
             "value" : "Для разработчиков"
           }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Developer"
+          }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "For You" : {
       "extractionState" : "manual",
@@ -28629,13 +28636,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Network log and request diagnostics. In every build."
+            "value" : "Network log, diagnostics, experiments and developer tools."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Журнал сети и диагностика запросов. Есть в каждой сборке."
+            "value" : "Журнал сети, диагностика, эксперименты и инструменты разработчика."
           }
         }
       }
@@ -36032,6 +36039,114 @@
     },
     "Фильтры Главной" : {
 
+    },
+    "Settings_Accounts" : {
+      "comment" : "tvOS Settings: first-level page listing every playback source",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accounts"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Учётные записи"
+          }
+        }
+      }
+    },
+    "Settings_Tip_Accounts" : {
+      "comment" : "tvOS Settings › Accounts description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sources this Apple TV plays from: Kinopub, soap4.me, Filmix and Lampac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источники, из которых Apple TV включает видео: Кинопаб, soap4.me, Filmix и Lampac."
+          }
+        }
+      }
+    },
+    "Settings_Tip_Kinopub" : {
+      "comment" : "tvOS Settings › Accounts › Kinopub row description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Kinopub account: catalogue, lists and playback. Sign out here."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аккаунт Кинопаба: каталог, списки и просмотр. Здесь же выход."
+          }
+        }
+      }
+    },
+    "Settings_Tip_Soap4me" : {
+      "comment" : "tvOS Settings › Accounts › soap4.me row description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series and films from your own soap4.me subscription."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериалы и фильмы по вашей подписке soap4.me."
+          }
+        }
+      }
+    },
+    "Settings_Tip_Lampac" : {
+      "comment" : "tvOS Settings › Accounts › Lampac row description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your own Lampac server, by its address and key."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш собственный сервер Lampac: адрес и ключ."
+          }
+        }
+      }
+    },
+    "Source_Lampac_Server" : {
+      "comment" : "tvOS Settings › Accounts › Lampac: server in use",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
