@@ -1039,6 +1039,7 @@ struct TitleImagePickerSection: Identifiable {
 
   /// The language's name in the app's language; TMDB's `cn` is Cantonese.
   static func languageName(_ code: String) -> String {
+    if code == WorkerArtworkLanguageTag.und.rawValue { return WorkerArtworkLanguageTag.und.pickerTitle }
     // The worker files Indonesian under `ind`: `id` is the answer's own field.
     let lookup = code == "cn" ? "yue" : code == "ind" ? "id" : code
     guard let name = Locale.current.localizedString(forLanguageCode: lookup) else { return code.uppercased() }
@@ -1119,6 +1120,17 @@ final class TitleImagePickerModel {
     }
   }
 
+  /// Files listed after the app's languages, a pick there filling the app language's slot:
+  /// TMDB's other languages, and for a poster also the ones with no language at all. TMDB
+  /// often has a lettered poster untagged — «Пираты XXI века» has only that one (Sasha
+  /// 2026-12-17: the sheet showed no TMDB poster and no way to pick it).
+  func otherLanguageFiles(_ catalog: WorkerImageAdminCatalog,
+                          kind: WorkerImageAdminKind) -> [(code: String, files: [WorkerImageAdminCandidate])] {
+    let untagged = catalog.bucket(.und)
+    guard kind == .poster, !untagged.isEmpty else { return catalog.extraLanguageSections }
+    return [(code: WorkerArtworkLanguageTag.und.rawValue, files: untagged)] + catalog.extraLanguageSections
+  }
+
   func currentImages(for kind: WorkerImageAdminKind) -> [TitleImagePickerCurrent] {
     current[kind] ?? []
   }
@@ -1153,7 +1165,7 @@ final class TitleImagePickerModel {
     // Every other language after them (Sasha 2026-12-01): a pick there is the app
     // language's file. A backdrop is one per title and only ever textless.
     guard kind.picksPerLanguage, let slot = order.first else { return own }
-    let others = catalog.extraLanguageSections.compactMap { extra -> TitleImagePickerSection? in
+    let others = otherLanguageFiles(catalog, kind: kind).compactMap { extra -> TitleImagePickerSection? in
       let shown = Self.ranked(extra.files).filter { filter == nil || ($0.source ?? "tmdb") == filter }
       return shown.isEmpty ? nil
         : TitleImagePickerSection(kind: kind, language: slot, files: shown, otherLanguage: extra.code)
@@ -1178,7 +1190,7 @@ final class TitleImagePickerModel {
       for file in catalog.bucket(language) { counts[file.source ?? "tmdb", default: 0] += 1 }
     }
     if kind.picksPerLanguage {
-      for (_, files) in catalog.extra {
+      for (_, files) in otherLanguageFiles(catalog, kind: kind) {
         for file in files { counts[file.source ?? "tmdb", default: 0] += 1 }
       }
     }
@@ -1347,7 +1359,7 @@ final class TitleImagePickerModel {
           if kind.picksPerLanguage, !(touchedAtStart[kind] ?? []).contains(language) { continue }
           let file = catalogs[kind].flatMap { catalog in
             languageOrder(for: kind).lazy.flatMap { catalog.bucket($0) }.first { $0.url == url }
-              ?? catalog.extra.values.lazy.flatMap { $0 }.first { $0.url == url }
+              ?? otherLanguageFiles(catalog, kind: kind).lazy.flatMap(\.files).first { $0.url == url }
           }
           let pinLanguage: WorkerArtworkLanguageTag? = (kind.picksPerLanguage) ? language : nil
           _ = try await client.pick(kinopubID: target.kinopubID, kind: kind, url: url,
@@ -1428,7 +1440,7 @@ final class TitleImagePickerModel {
     }
     // Other languages' files pick for the app's language (see `sections`).
     if kind.picksPerLanguage, let slot = order.first {
-      for (_, files) in catalog.extra {
+      for (_, files) in otherLanguageFiles(catalog, kind: kind) {
         for file in files where fileFor[Self.fileKey(file.url)] == nil {
           fileFor[Self.fileKey(file.url)] = (slot, file.url, file.source ?? "tmdb")
         }
