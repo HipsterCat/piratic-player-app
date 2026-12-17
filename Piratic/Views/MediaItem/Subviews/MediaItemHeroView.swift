@@ -2356,6 +2356,26 @@ struct MediaItemHeroView: View {
         .pageMarginPadding(fallback: Self.horizontalInset)
         .padding(.bottom, bottomContentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+    case .portraitStack:
+      // G: the portrait hero's order on its side (Sasha, 2026-12-17). The logo, wide,
+      // stands in the bar's place from the top edge, between Back and the trailing
+      // items; the caption under it. At the picture's foot, over the tab bar: the year and
+      // genres, the buttons, the scores, the synopsis, the playback line.
+      VStack(spacing: Self.contentSpacing) {
+        titleBlock
+          .padding(.top, portraitStackLogoLift)
+        Spacer(minLength: 0)
+        factsLine
+        actions
+        VStack(spacing: Self.contentSpacing / 2) {
+          scoresLine
+          landscapePlot(lines: phoneOnItsSideLineLimit)
+          playbackLine
+        }
+      }
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .padding(.bottom, bottomContentInset)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     case .sideColumn:
       // F: everything in one narrow column on the left, the trailer clear on the right,
       // as the streaming apps' landscape phone pages keep their words to one side.
@@ -2384,6 +2404,20 @@ struct MediaItemHeroView: View {
       }
     }
   }
+
+  /// G: how far the title block moves up from under the bars, so the logo's top is
+  /// `portraitStackLogoTop` from the screen's top edge — in the bar's row, not under it
+  /// (Sasha, 2026-12-17: «в тулбаре, но не совсем, по факту на его месте»).
+  private var portraitStackLogoLift: CGFloat {
+    Self.portraitStackLogoTop - phase.topChromeInset - titleTopInset
+  }
+  static let portraitStackLogoTop: CGFloat = 8
+  /// G's logo stays clear of the bar's items: Back on the left, the trailer's mute and
+  /// expand pair and «…» on the right (≈ 194 pt from the edge on a Pro Max).
+  static let portraitStackBarItemsClearance: CGFloat = 210
+  /// G's logo box: by width, a share of the band, as tall as a share of the short side.
+  static let portraitStackLogoWidthShare: CGFloat = 0.42
+  static let portraitStackLogoHeightShare: CGFloat = 0.2
 
   /// F's column: two fifths of the band.
   private var sideColumnWidth: CGFloat {
@@ -2428,7 +2462,7 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private var landscapeBelowFold: some View {
     switch landscapeVariant {
-    case .standard, .twoColumns, .sideColumn:
+    case .standard, .twoColumns, .sideColumn, .portraitStack:
       EmptyView()
     case .likePortrait, .likePortraitCaption:
       // Right under the buttons, as the portrait hero's (Sasha, 2026-12-17).
@@ -2482,6 +2516,8 @@ struct MediaItemHeroView: View {
     }
   }
   static let belowFoldPlotLines = 3
+  /// The trial heroes' button labels: a size under the hero's callout, medium.
+  static let landscapeActionLabelFont: Font = .subheadline.weight(.medium)
 
   /// The logo in the bar's middle (A, A′, B), the title's name there once the page has
   /// scrolled past the picture. The page's own principal item steps aside
@@ -2822,6 +2858,15 @@ struct MediaItemHeroView: View {
   private var logoBoxOnItsSide: CGSize? {
     guard isPhoneOnItsSide, pageHeight > 0 else { return nil }
     let short = pageHeight + pageBottomInset
+    if landscapeVariant == .portraitStack, heroBandSize.width > 0 {
+      // G: wide, between the bar's items (Sasha, 2026-12-17: «лого вверху чересчур
+      // маленькое… там же влезет больше»).
+      let band = heroBandSize.width
+      let width = min(band * Self.portraitStackLogoWidthShare,
+                      band - Self.portraitStackBarItemsClearance * 2)
+      return CGSize(width: max(0, width).rounded(),
+                    height: (short * Self.portraitStackLogoHeightShare).rounded())
+    }
     // The variants on trial keep the picture clear: a smaller logo (Sasha, 2026-12-17).
     let scale: CGFloat = landscapeVariant == .standard ? 1 : Self.logoOnItsSideVariantScale
     return CGSize(width: (short * Self.logoOnItsSideWidthShare * scale).rounded(),
@@ -3989,9 +4034,11 @@ struct MediaItemHeroView: View {
     .environment(\.colorScheme, .dark)
 #else
     .environment(\.colorScheme, heroChromeColorScheme)
-    // The trial landscape heroes' buttons: the bar's size, not the hero's (Sasha,
-    // 2026-12-17: «маленькие кнопки как в C»).
-    .environment(\.mediaActionControlSize, landscapeVariant == .standard ? nil : .regular)
+    // The trial landscape heroes' buttons: the toolbar's height with a smaller, medium
+    // label (Sasha, 2026-12-17: the regular size was a step too small — «такого же
+    // размера как в тулбаре, то есть чуть меньше… шрифт поменьше, медиум»).
+    .environment(\.mediaActionControlSize, landscapeVariant == .standard ? nil : .large)
+    .environment(\.mediaActionLabelFont, landscapeVariant == .standard ? nil : Self.landscapeActionLabelFont)
 #endif
 #if os(tvOS)
     // Own focus section so Down from the plot section enters here at `defaultFocus`
@@ -4246,7 +4293,7 @@ struct MediaItemHeroView: View {
     // Play keeps its word — a bare glyph could be a magnifier («Где смотреть») — and
     // stands right of Bookmarks, under the thumb (Sasha, 2026-12-17). Trailer only where
     // the picture is not the trailer's to play already (A, A′, at its foot).
-    let keepsTrailer = landscapeVariant.centersColumn && landscapeVariant != .actionsInBar
+    let keepsTrailer = landscapeVariant == .likePortrait || landscapeVariant == .likePortraitCaption
     var kept = row
       .filter { appearance in
         switch appearance.id {
@@ -4999,11 +5046,12 @@ struct MediaItemHeroView: View {
 
   /// The portrait iPhone hero's text sizes: the caption, facts, scores and playback
   /// lines in its footnote. A phone on its side — the wide hero's callout lines filled
-  /// the picture (Sasha, 2026-12-17) — and the iPad on trial (`padHeroPhoneText`).
+  /// the picture (Sasha, 2026-12-17) — and the iPad (a trial, kept: «на айпаде ок,
+  /// сделай без флага», 2026-12-17).
   private var usesPhoneText: Bool {
 #if os(iOS)
     if isPhoneOnItsSide { return true }
-    return UIDevice.current.userInterfaceIdiom == .pad && FeatureFlags.padHeroPhoneText
+    return UIDevice.current.userInterfaceIdiom == .pad
 #else
     false
 #endif

@@ -101,6 +101,10 @@ public extension EnvironmentValues {
   /// A row that wants the hero's controls at another size than `MediaActionMetrics`'s —
   /// the toolbar's size on a landscape iPhone's trial hero (Sasha, 2026-12-17).
   @Entry var mediaActionControlSize: ControlSize? = nil
+  /// A row that wants the hero's labels in another type than `MediaActionMetrics`'s —
+  /// the landscape iPhone's trial heroes, the toolbar's height with a medium label
+  /// (Sasha, 2026-12-17: «такого же размера как в тулбаре… шрифт поменьше, медиум»).
+  @Entry var mediaActionLabelFont: Font? = nil
 }
 #endif
 

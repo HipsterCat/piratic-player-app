@@ -82,6 +82,7 @@ enum FeatureFlags {
   /// words, a right column and three big buttons covered the whole trailer). Variants to
   /// compare on the device, the first switch on wins; all off is the shipping hero.
   static var phoneLandscapeHero: PhoneLandscapeHeroVariant {
+    if FeatureFlag.phoneLandscapeHeroPortraitStack.isEnabled { return .portraitStack }
     if FeatureFlag.phoneLandscapeHeroLikePortrait.isEnabled { return .likePortrait }
     if FeatureFlag.phoneLandscapeHeroLikePortraitCaption.isEnabled { return .likePortraitCaption }
     if FeatureFlag.phoneLandscapeHeroActionsInBar.isEnabled { return .actionsInBar }
@@ -91,11 +92,6 @@ enum FeatureFlags {
     if FeatureFlag.phoneLandscapeHeroSideColumn.isEnabled { return .sideColumn }
     return .standard
   }
-
-  /// iPad title page: the iPhone hero's text styles — the footnote facts, caption and
-  /// playback lines, the phone's synopsis size — and its button size, the layout as it
-  /// is (Sasha, 2026-12-17). A trial.
-  static var padHeroPhoneText: Bool { FeatureFlag.padHeroPhoneText.isEnabled }
 
   /// tvOS shelves + grids share one `TVPosterView` / `TVCardView` atom (same
   /// `ShelfMetrics` sizing), drawn by a recycling `UICollectionView` rather than a
@@ -325,6 +321,10 @@ enum PhoneLandscapeHeroVariant: Sendable, Equatable {
   /// F: one narrow column on the left over a dark edge — logo, facts, synopsis, scores,
   /// buttons — the trailer clear on the right two thirds.
   case sideColumn
+  /// G: the portrait iPhone's order, top to bottom — a wide logo in the bar's place,
+  /// reaching from the top edge, the caption under it; at the picture's foot the facts,
+  /// the buttons, the scores, the synopsis and the playback line (Sasha, 2026-12-17).
+  case portraitStack
 
   /// How much of the screen under the picture the page keeps for the words that go on
   /// below it, so they show without a scroll; nil: the picture fills the screen.
@@ -340,7 +340,7 @@ enum PhoneLandscapeHeroVariant: Sendable, Equatable {
   /// One centred column, as the portrait iPhone's.
   var centersColumn: Bool {
     switch self {
-    case .likePortrait, .likePortraitCaption, .actionsInBar: true
+    case .likePortrait, .likePortraitCaption, .actionsInBar, .portraitStack: true
     default: false
     }
   }
@@ -396,7 +396,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case phoneLandscapeHeroTwoColumns
   case phoneLandscapeHeroPictureFirst
   case phoneLandscapeHeroSideColumn
-  case padHeroPhoneText
+  case phoneLandscapeHeroPortraitStack
 #if DEBUG
   case fakeSeasonsOnMovies
 #endif
@@ -445,7 +445,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneLandscapeHeroLikePortrait, .phoneLandscapeHeroLikePortraitCaption,
          .phoneLandscapeHeroActionsInBar, .phoneLandscapeHeroSmallActions,
          .phoneLandscapeHeroTwoColumns, .phoneLandscapeHeroPictureFirst,
-         .phoneLandscapeHeroSideColumn, .padHeroPhoneText: false
+         .phoneLandscapeHeroSideColumn, .phoneLandscapeHeroPortraitStack: false
 #if DEBUG
     case .fakeSeasonsOnMovies: false
 #endif
@@ -494,7 +494,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneLandscapeHeroTwoColumns: "Landscape iPhone hero: two columns (D)"
     case .phoneLandscapeHeroPictureFirst: "Landscape iPhone hero: picture first (E)"
     case .phoneLandscapeHeroSideColumn: "Landscape iPhone hero: side column (F)"
-    case .padHeroPhoneText: "iPad hero: iPhone text sizes"
+    case .phoneLandscapeHeroPortraitStack: "Landscape iPhone hero: portrait order (G)"
 #if DEBUG
     case .fakeSeasonsOnMovies: "Fake seasons on movies"
 #endif
@@ -542,7 +542,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneLandscapeHeroTwoColumns: "An iPhone on its side: at the picture's foot, the logo, facts and small buttons on the left; the synopsis, playback line and scores on the right."
     case .phoneLandscapeHeroPictureFirst: "An iPhone on its side: the picture shorter than the screen with only a small logo on it; under it the facts and scores beside the buttons, then the synopsis."
     case .phoneLandscapeHeroSideColumn: "An iPhone on its side: one narrow column on the left over a dark edge (logo, facts, synopsis, scores, buttons); the trailer clear on the right."
-    case .padHeroPhoneText: "iPad title page: the iPhone hero's text styles and button size, the iPad's layout."
+    case .phoneLandscapeHeroPortraitStack: "An iPhone on its side, in the portrait hero's order: a wide logo in the top bar's place with the caption under it; at the picture's foot the year and genres, the buttons, the scores, the synopsis and the runtime line. Wins over A–F."
     case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."
 #if DEBUG
     case .fakeSeasonsOnMovies: "A fake, unplayable season rail on movies. Layout probe."
@@ -583,7 +583,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneSectionMenu, .playerZoom, .phoneLandscapeHeroLikePortrait, .phoneLandscapeHeroActionsInBar,
          .phoneLandscapeHeroSmallActions, .phoneLandscapeHeroLikePortraitCaption,
          .phoneLandscapeHeroTwoColumns, .phoneLandscapeHeroPictureFirst,
-         .phoneLandscapeHeroSideColumn, .padHeroPhoneText:
+         .phoneLandscapeHeroSideColumn, .phoneLandscapeHeroPortraitStack:
 #if os(iOS) || os(visionOS)
       true
 #else

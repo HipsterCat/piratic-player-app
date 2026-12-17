@@ -84,7 +84,20 @@ enum TitleInfoStripFacts {
       let genres = genreLimit.map { Array(self.genres.prefix($0)) } ?? self.genres
       guard let first = genres.first else { return nil }
       let rest = genres.dropFirst().map { $0.lowercased() }
-      return ([first] + rest).joined(separator: ", ")
+      return ([Self.sentenceCased(first)] + rest).joined(separator: ", ")
+    }
+
+    /// The leading genre in sentence case at its hyphen: «Sci-fi, action» — a capital
+    /// after the hyphen stood out among the lowercased genres (Sasha, 2026-12-17). Only
+    /// there: «TV Movie» keeps its capitals.
+    static func sentenceCased(_ genre: String) -> String {
+      var out = ""
+      var afterHyphen = false
+      for character in genre {
+        if afterHyphen { out += character.lowercased() } else { out.append(character) }
+        afterHyphen = character == "-"
+      }
+      return out
     }
   }
 

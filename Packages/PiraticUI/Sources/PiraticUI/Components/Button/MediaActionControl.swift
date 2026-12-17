@@ -17,6 +17,9 @@ import SwiftUI
 public struct MediaActionLabel: View {
   public var appearance: MediaActionAppearance
   @Environment(\.playLaunching) private var launchPending
+#if !os(tvOS)
+  @Environment(\.mediaActionLabelFont) private var labelFontOverride
+#endif
 
   private var playLaunching: Bool {
     launchPending || (appearance.chrome == .playPill && appearance.isLoading)
@@ -62,6 +65,9 @@ public struct MediaActionLabel: View {
   }
 
   private var labelFont: Font? {
+#if !os(tvOS)
+    if let labelFontOverride { return labelFontOverride }
+#endif
     if appearance.chrome != .circle {
 #if os(macOS)
       return TypeScale.largeActionLabel
