@@ -391,15 +391,17 @@ private struct FilterSheetMacChrome: ViewModifier {
   let confirm: () -> Void
 
   func body(content: Content) -> some View {
-    content
-      .toolbar(.hidden, for: .windowToolbar)
-      .navigationBarBackButtonHidden(true)
-      // No line under the header, as under the Info sheet's.
-      .scrollEdgeEffectHidden(true, for: .top)
-      .safeAreaBar(edge: .top) {
-        header
-          .background(Color(nsColor: .windowBackgroundColor))
-      }
+    // The header stands above the page, as the Info sheet's does (InfoPopup, 31866ea1):
+    // macOS draws no soft edge here, only a hairline or, with a plate, a darker band.
+    // The page drops its own grouped background so the sheet is one colour throughout.
+    VStack(spacing: 0) {
+      header
+      content
+        .scrollContentBackground(.hidden)
+        .clipped()
+    }
+    .toolbar(.hidden, for: .windowToolbar)
+    .navigationBarBackButtonHidden(true)
   }
 
   private var header: some View {
@@ -455,6 +457,22 @@ private struct FilterCategoryRow: View {
   let value: String
 
   var body: some View {
+#if os(macOS)
+    // Plain HStack on the Mac: its grouped Form ignores the separator guide inside a
+    // Label and starts separators under the glyphs.
+    HStack(spacing: 10) {
+      Image(systemName: systemImage)
+        .foregroundStyle(.primary)
+        .frame(width: 22)
+      Text(title)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+      Spacer(minLength: 8)
+      Text(value)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+    .padding(.vertical, 5)
+#else
     LabeledContent {
       Text(value)
         .lineLimit(1)
@@ -465,15 +483,8 @@ private struct FilterCategoryRow: View {
       } icon: {
         Image(systemName: systemImage)
           .foregroundStyle(.primary)
-#if os(macOS)
-          // The Mac has no fixed icon column: wide glyphs (theatermasks) pushed titles.
-          .frame(width: 22)
-#endif
       }
     }
-#if os(macOS)
-    // Mac rows were cramped next to System Settings' (Sasha, 2026-12-17).
-    .padding(.vertical, 5)
 #endif
   }
 }
@@ -802,14 +813,15 @@ private struct FilterCountryListPage: View {
 
   var body: some View {
 #if os(macOS)
-    // The Mac's grouped card, as the sheet's first page (Sasha, 2026-12-17).
-    Form { Section { rows } }
-      .formStyle(.grouped)
+    // A plain inset list: in a grouped Form the Mac starts separators under the flags.
+    List { rows }
+      .listStyle(.inset)
       .safeAreaInset(edge: .top, spacing: 0) {
         TextField("Search", text: $query, prompt: Text("Search"))
           .textFieldStyle(.roundedBorder)
           .padding(.horizontal, 20)
-          .padding(.top, 4)
+          .padding(.top, 6)
+          .padding(.bottom, 8)
       }
 #else
     List { rows }
