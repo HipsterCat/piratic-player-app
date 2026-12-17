@@ -2516,8 +2516,6 @@ struct MediaItemHeroView: View {
     }
   }
   static let belowFoldPlotLines = 3
-  /// The trial heroes' button labels: a size under the hero's callout, medium.
-  static let landscapeActionLabelFont: Font = .subheadline.weight(.medium)
 
   /// The logo in the bar's middle (A, A′, B), the title's name there once the page has
   /// scrolled past the picture. The page's own principal item steps aside
@@ -2589,7 +2587,12 @@ struct MediaItemHeroView: View {
             .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
             // The bar's own height, as «…» beside them.
             .environment(\.mediaActionControlSize, .large)
+            .environment(\.mediaActionLabelFont, Self.landscapeActionLabelFont)
             .environment(\.colorScheme, heroChromeColorScheme)
+            // `actions` isn't on screen in this layout, so its observers that end the
+            // loading state don't run: the bar's controls carry their own.
+            .onChange(of: isWatched) { _, _ in loadingActions.remove(.markWatched) }
+            .onChange(of: isInWatchlist) { _, _ in loadingActions.remove(.follow) }
         }
         .sharedBackgroundVisibility(appearance.chrome == .circle ? .hidden : .automatic)
       }
@@ -3996,6 +3999,11 @@ struct MediaItemHeroView: View {
       .map(\.name)
       .filter { seen.insert($0).inserted }
   }
+
+#if !os(tvOS)
+  /// The trial heroes' button labels: a size under the hero's callout, medium.
+  static let landscapeActionLabelFont: Font = .subheadline.weight(.medium)
+#endif
 
   /// One catalog-driven row. Order/chrome from `MediaActionCatalog`; this view wires
   /// behaviour. Dark over the hero artwork so glass samples against it the same way in
