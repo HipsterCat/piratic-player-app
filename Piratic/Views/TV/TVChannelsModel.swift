@@ -232,6 +232,12 @@ enum TVChannelSort: String, CaseIterable, Identifiable {
     }
   }
 
+  /// «Как на Кинопабе» only while kino.pub's channels are on the page; a guest's own
+  /// channels keep their playlist's order.
+  func title(hasKinoPub: Bool) -> String {
+    self == .standard && !hasKinoPub ? "TV_Sort_SourceOrder".localized : title
+  }
+
   /// Ties keep kino.pub's order, so channels never watched stay where they were.
   func sorted(_ channels: [TVChannel], history: TVChannelHistory.Ledger) -> [TVChannel] {
     let indexed = Array(channels.enumerated())
