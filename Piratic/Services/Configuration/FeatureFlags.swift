@@ -322,14 +322,19 @@ enum PhoneLandscapeHeroVariant: Sendable, Equatable {
   /// buttons — the trailer clear on the right two thirds.
   case sideColumn
   /// G: the portrait iPhone's order, top to bottom — a wide logo in the bar's place,
-  /// reaching from the top edge, the caption under it; at the picture's foot the facts,
-  /// the buttons, the scores, the synopsis and the playback line (Sasha, 2026-12-17).
+  /// reaching from the top edge, the caption under it; at the picture's foot the facts
+  /// and the buttons; the scores, the synopsis and the playback line under the tab bar
+  /// (Sasha, 2026-12-17).
   case portraitStack
 
   /// How much of the screen under the picture the page keeps for the words that go on
-  /// below it, so they show without a scroll; nil: the picture fills the screen.
+  /// below it, so they show without a scroll; nil: the picture fills the screen. Zero:
+  /// the picture ends at the tab bar, and the words below go on right under the
+  /// buttons, under the bar — a picture down to the screen's foot left an empty strip of
+  /// it between the two (Sasha, 2026-12-17: «зачем такой отступ добавлять под таб бар»).
   var belowFoldPeek: CGFloat? {
     switch self {
+    case .smallActions, .portraitStack: 0
     case .likePortrait, .likePortraitCaption: 64
     case .actionsInBar: 120
     case .pictureFirst: 112

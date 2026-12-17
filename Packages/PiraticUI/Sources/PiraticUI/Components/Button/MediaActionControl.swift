@@ -19,6 +19,7 @@ public struct MediaActionLabel: View {
   @Environment(\.playLaunching) private var launchPending
 #if !os(tvOS)
   @Environment(\.mediaActionLabelFont) private var labelFontOverride
+  @Environment(\.mediaActionLabelHeight) private var labelHeight
 #endif
 
   private var playLaunching: Bool {
@@ -51,6 +52,13 @@ public struct MediaActionLabel: View {
       }
     }
     .font(labelFont)
+#if !os(tvOS)
+    // A circle exactly the square: in a bar the item is offered the bar's own height,
+    // and a floor alone let it grow to that.
+    .frame(width: appearance.chrome == .circle ? labelHeight : nil,
+           height: appearance.chrome == .circle ? labelHeight : nil)
+    .frame(minHeight: appearance.chrome == .circle ? nil : labelHeight)
+#endif
     // The white Play's dark label (`mediaActionPlayPillStyle`), set on the label.
     .modifier(PlayPillLabelColor(isPlayPill: appearance.chrome == .playPill))
 #if os(tvOS)

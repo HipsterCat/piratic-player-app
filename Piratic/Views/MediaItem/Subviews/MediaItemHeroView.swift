@@ -2359,19 +2359,15 @@ struct MediaItemHeroView: View {
     case .portraitStack:
       // G: the portrait hero's order on its side (Sasha, 2026-12-17). The logo, wide,
       // stands in the bar's place from the top edge, between Back and the trailing
-      // items; the caption under it. At the picture's foot, over the tab bar: the year and
-      // genres, the buttons, the scores, the synopsis, the playback line.
+      // items; the caption under it. The band ends at the tab bar and the buttons are its
+      // last row, the year and genres over them; the scores, the synopsis and the playback
+      // line go on right under them, under the tab bar (`landscapeBelowFold`).
       VStack(spacing: Self.contentSpacing) {
         titleBlock
           .padding(.top, portraitStackLogoLift)
         Spacer(minLength: 0)
         factsLine
         actions
-        VStack(spacing: Self.contentSpacing / 2) {
-          scoresLine
-          landscapePlot(lines: phoneOnItsSideLineLimit)
-          playbackLine
-        }
       }
       .pageMarginPadding(fallback: Self.horizontalInset)
       .padding(.bottom, bottomContentInset)
@@ -2415,9 +2411,12 @@ struct MediaItemHeroView: View {
   /// G's logo stays clear of the bar's items: Back on the left, the trailer's mute and
   /// expand pair and «…» on the right (≈ 194 pt from the edge on a Pro Max).
   static let portraitStackBarItemsClearance: CGFloat = 210
-  /// G's logo box: by width, a share of the band, as tall as a share of the short side.
-  static let portraitStackLogoWidthShare: CGFloat = 0.42
+  /// G's logo box: as tall as a share of the short side, the bar's row at the least.
   static let portraitStackLogoHeightShare: CGFloat = 0.2
+  static let portraitStackLogoMinHeight: CGFloat = 44
+  /// G's lettered title, when there is no logo: two lines at most, a size the bar's row
+  /// carries — the hero's 28 pt ran across the top as one huge label (Sasha, 2026-12-17).
+  static let portraitStackTitleFont: Font = .title3.weight(.bold)
 
   /// F's column: two fifths of the band.
   private var sideColumnWidth: CGFloat {
@@ -2462,8 +2461,19 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private var landscapeBelowFold: some View {
     switch landscapeVariant {
-    case .standard, .twoColumns, .sideColumn, .portraitStack:
+    case .standard, .twoColumns, .sideColumn:
       EmptyView()
+    case .portraitStack:
+      // G: what follows the buttons in the portrait hero, under the tab bar — on the
+      // first scroll (Sasha, 2026-12-17).
+      VStack(spacing: Self.contentSpacing / 2) {
+        scoresLine
+        landscapePlot(lines: Self.belowFoldPlotLines)
+        playbackLine
+      }
+      .frame(maxWidth: .infinity)
+      .pageMarginPadding(fallback: Self.horizontalInset)
+      .environment(\.colorScheme, heroChromeColorScheme)
     case .likePortrait, .likePortraitCaption:
       // Right under the buttons, as the portrait hero's (Sasha, 2026-12-17).
       VStack(spacing: Self.contentSpacing / 2) {
@@ -2491,7 +2501,6 @@ struct MediaItemHeroView: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .pageMarginPadding(fallback: Self.horizontalInset)
-      .padding(.top, Self.contentSpacing * 2)
       .environment(\.colorScheme, heroChromeColorScheme)
     case .pictureFirst:
       // The facts and scores beside the buttons, then the synopsis and playback line.
@@ -2586,7 +2595,8 @@ struct MediaItemHeroView: View {
           actionControl(for: appearance)
             .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
             // The bar's own height, as «…» beside them.
-            .environment(\.mediaActionControlSize, .large)
+            .environment(\.mediaActionControlSize, .regular)
+            .environment(\.mediaActionLabelHeight, Self.landscapeActionLabelHeight)
             .environment(\.mediaActionLabelFont, Self.landscapeActionLabelFont)
             .environment(\.colorScheme, heroChromeColorScheme)
             // `actions` isn't on screen in this layout, so its observers that end the
@@ -2772,7 +2782,8 @@ struct MediaItemHeroView: View {
         ),
         maxWidth: logoMaxWidth,
         maxHeight: logoMaxHeight,
-        textMaxWidth: .infinity,
+        // G: no wider than the logo's room between the bar's items.
+        textMaxWidth: lettersTitleInBarRow ? logoMaxWidth : .infinity,
         alignment: columnAlignment,
         revealsWithBlur: logoBlursIn,
         onMarkChange: { titleLogoMark = $0 },
@@ -2795,6 +2806,22 @@ struct MediaItemHeroView: View {
                                          alignment: centersColumn ? .center : .leading,
                                          bandWidth: titleBandWidth))
     .modifier(HeroOpensInfo(action: openInfoFromHero))
+  }
+
+  /// G sets its title in the bar's row (`PhoneLandscapeHeroVariant.portraitStack`).
+  private var lettersTitleInBarRow: Bool {
+#if os(iOS)
+    landscapeVariant == .portraitStack
+#else
+    false
+#endif
+  }
+
+  private var titleTextFont: Font {
+#if os(iOS)
+    if lettersTitleInBarRow { return Self.portraitStackTitleFont }
+#endif
+    return Self.titleFont
   }
 
   /// The title, and the country now written under it rather than in the facts line.
@@ -2865,11 +2892,11 @@ struct MediaItemHeroView: View {
     if landscapeVariant == .portraitStack, heroBandSize.width > 0 {
       // G: wide, between the bar's items (Sasha, 2026-12-17: «лого вверху чересчур
       // маленькое… там же влезет больше»).
-      let band = heroBandSize.width
-      let width = min(band * Self.portraitStackLogoWidthShare,
-                      band - Self.portraitStackBarItemsClearance * 2)
+      // All the room between the bar's items, and never shorter than the bar's row.
+      let width = heroBandSize.width - Self.portraitStackBarItemsClearance * 2
       return CGSize(width: max(0, width).rounded(),
-                    height: (short * Self.portraitStackLogoHeightShare).rounded())
+                    height: max(Self.portraitStackLogoMinHeight,
+                                (short * Self.portraitStackLogoHeightShare).rounded()))
     }
 #endif
     // The variants on trial keep the picture clear: a smaller logo (Sasha, 2026-12-17).
@@ -2911,7 +2938,8 @@ struct MediaItemHeroView: View {
 
   private var titlePrimaryText: some View {
     Text(mediaItem.displayTitle)
-      .font(Self.titleFont)
+      .font(titleTextFont)
+      .lineLimit(lettersTitleInBarRow ? 2 : nil)
       .foregroundStyle(heroPrimaryForeground)
       .multilineTextAlignment(columnTextAlignment)
       .fixedSize(horizontal: false, vertical: true)
@@ -4005,6 +4033,10 @@ struct MediaItemHeroView: View {
 #if !os(tvOS)
   /// The trial heroes' button labels: a size under the hero's callout, medium.
   static let landscapeActionLabelFont: Font = .subheadline.weight(.medium)
+  /// The trial heroes' buttons at the toolbar's 44 pt: the regular glass's margins are
+  /// 7 pt a side (measured on iOS 27.3: a 30 pt label makes a 44 pt circle and pill; the
+  /// large size was 46.7 / 48 with this label).
+  static let landscapeActionLabelHeight: CGFloat = 30
 #endif
 
   /// One catalog-driven row. Order/chrome from `MediaActionCatalog`; this view wires
@@ -4047,7 +4079,8 @@ struct MediaItemHeroView: View {
     // The trial landscape heroes' buttons: the toolbar's height with a smaller, medium
     // label (Sasha, 2026-12-17: the regular size was a step too small — «такого же
     // размера как в тулбаре, то есть чуть меньше… шрифт поменьше, медиум»).
-    .environment(\.mediaActionControlSize, landscapeVariant == .standard ? nil : .large)
+    .environment(\.mediaActionControlSize, landscapeVariant == .standard ? nil : .regular)
+    .environment(\.mediaActionLabelHeight, landscapeVariant == .standard ? nil : Self.landscapeActionLabelHeight)
     .environment(\.mediaActionLabelFont, landscapeVariant == .standard ? nil : Self.landscapeActionLabelFont)
 #endif
 #if os(tvOS)
@@ -4316,8 +4349,11 @@ struct MediaItemHeroView: View {
       .map(MediaActionCatalog.compactPlay)
     if let play = kept.firstIndex(where: { $0.id == .play }) {
       let appearance = kept.remove(at: play)
-      let after = kept.lastIndex(where: { $0.id == .bookmark || $0.id == .follow }).map { $0 + 1 } ?? kept.endIndex
-      kept.insert(appearance, at: after)
+      // G: Play first, left of Bookmarks, in the centred pair (Sasha, 2026-12-17).
+      let at = landscapeVariant == .portraitStack
+        ? 0
+        : kept.lastIndex(where: { $0.id == .bookmark || $0.id == .follow }).map { $0 + 1 } ?? kept.endIndex
+      kept.insert(appearance, at: at)
     }
     return kept
   }

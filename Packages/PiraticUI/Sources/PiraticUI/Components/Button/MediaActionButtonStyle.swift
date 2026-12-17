@@ -105,6 +105,10 @@ public extension EnvironmentValues {
   /// the landscape iPhone's trial heroes, the toolbar's height with a medium label
   /// (Sasha, 2026-12-17: «такого же размера как в тулбаре… шрифт поменьше, медиум»).
   @Entry var mediaActionLabelFont: Font? = nil
+  /// A row that wants its controls at a given height: the label's height inside the
+  /// system glass, which adds its own margins round it. A circle is that square; a pill is
+  /// at least that tall. The landscape iPhone's trial heroes, at the toolbar's 44 pt.
+  @Entry var mediaActionLabelHeight: CGFloat? = nil
 }
 #endif
 
