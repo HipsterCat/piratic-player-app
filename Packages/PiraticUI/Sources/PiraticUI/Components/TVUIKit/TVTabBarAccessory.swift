@@ -66,6 +66,13 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
     private var items: [Item] = []
     private let stack = UIStackView()
     private var isShown = false
+    /// Up from the page into the bar lands on the selected tab, and from there Right walks
+    /// the tabs — every one it passes selects its page (Settings, right of ТВ), so this page
+    /// and its buttons are gone before the walk reaches them. A guide in the strip under the
+    /// buttons hands Up from the page's top-right straight to them; it stands down while
+    /// focus is in the bar, so Down from a button still goes to the page.
+    private let entryGuide = UIFocusGuide()
+    private var focusObserver: NSObjectProtocol?
 
     init(edge: Edge) {
       self.edge = edge
@@ -101,6 +108,9 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
       super.viewWillDisappear(animated)
       isShown = false
       stack.removeFromSuperview()
+      entryGuide.owningView?.removeLayoutGuide(entryGuide)
+      if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) }
+      focusObserver = nil
     }
 
     func update(_ newItems: [Item]) {
@@ -124,6 +134,35 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
         stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
         stack.trailingAnchor.constraint(equalTo: container.trailingAnchor)
       ])
+      installEntryGuide(below: container)
+    }
+
+    private func installEntryGuide(below container: UIView) {
+      guard let host = tabBarController?.view, container.isDescendant(of: host) else { return }
+      entryGuide.owningView?.removeLayoutGuide(entryGuide)
+      host.addLayoutGuide(entryGuide)
+      NSLayoutConstraint.activate([
+        entryGuide.topAnchor.constraint(equalTo: container.bottomAnchor),
+        entryGuide.heightAnchor.constraint(equalToConstant: 40),
+        entryGuide.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+        entryGuide.trailingAnchor.constraint(equalTo: container.trailingAnchor)
+      ])
+      entryGuide.preferredFocusEnvironments = stack.arrangedSubviews
+      if focusObserver == nil {
+        focusObserver = NotificationCenter.default.addObserver(
+          forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main
+        ) { [weak self] note in
+          let context = note.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
+          let focused = context?.nextFocusedItem as? UIView
+          MainActor.assumeIsolated { self?.updateEntryGuide(focused: focused) }
+        }
+      }
+      updateEntryGuide(focused: UIFocusSystem.focusSystem(for: host)?.focusedItem as? UIView)
+    }
+
+    private func updateEntryGuide(focused: UIView?) {
+      guard let bar = tabBarController?.tabBar else { return }
+      entryGuide.isEnabled = !(focused?.isDescendant(of: bar) ?? false) && !stack.arrangedSubviews.isEmpty
     }
 
     private func rebuild() {
@@ -146,6 +185,7 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
       for (index, button) in buttons.enumerated() where stack.arrangedSubviews.firstIndex(of: button) != index {
         stack.insertArrangedSubview(button, at: index)
       }
+      entryGuide.preferredFocusEnvironments = stack.arrangedSubviews
       install()
     }
 

@@ -2165,7 +2165,11 @@ final class TVPageStatusView: UIView {
     unavailableHost = host
   }
 
-  override var canBecomeFocused: Bool { claimsFocus }
+  /// Only the spinner's own stand-in: with a button the view is the button's container,
+  /// not a focus target. A focusable container around it sits above the button, so Up
+  /// from the button found the container, which resolved back to the button — Up never
+  /// reached the tab bar (empty TV page, «Добавить плейлист»; measured tvOS 27.3).
+  override var canBecomeFocused: Bool { loadingClaimsFocus && retryButton.isHidden }
 
   override var preferredFocusEnvironments: [UIFocusEnvironment] {
     if !retryButton.isHidden { return [retryButton] }

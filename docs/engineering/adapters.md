@@ -154,5 +154,8 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   `UITabBar.leadingAccessoryView` / `trailingAccessoryView` (tvOS 13+), the tab bar's place
   for an app's own buttons. The representable reaches the hosting `UITabBarController`
   through `tabBarController` and adds its pull-down buttons to the read-only container view
-  while its page is on screen. Used by the TV page (sort, add channels). Re-probe when
-  SwiftUI's tvOS `TabView` gains accessories.
+  while its page is on screen. Used by the TV page (sort, add channels). Up from the page
+  lands on the selected tab, and Right from there passes Settings, which selects its page
+  and takes the buttons away, so a `UIFocusGuide` in the strip under the buttons hands Up
+  from the page's top-right column to them (off while focus is in the bar). Measured on
+  tvOS 27.3, 2026-12-18. Re-probe when SwiftUI's tvOS `TabView` gains accessories.
