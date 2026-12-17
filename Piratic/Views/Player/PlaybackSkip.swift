@@ -670,7 +670,7 @@ extension PlayerManager {
     let nextAtCredits = false
 #endif
     var offer = PlaybackSkip.offer(at: seconds, in: segments, durationSeconds: skipDurationSeconds,
-                                   isEpisode: playItem is Episode, nextEpisodeAtCredits: nextAtCredits)
+                                   isEpisode: playsEpisode, nextEpisodeAtCredits: nextAtCredits)
     // The seek just asked for may not have landed yet: no flash of the same button.
     if let skipped = skippedOffer {
       if offer == skipped { offer = nil } else { skippedOffer = nil }

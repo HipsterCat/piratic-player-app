@@ -3,10 +3,11 @@
 //
 //  The best of the TV app's and Podcasts' pages (Sasha, 2026-12-03: «мы можем лучше,
 //  чем у Эпл ТВ, и лучше, чем в подкастах»): one «⋯» menu holds Hide Watched, Delete All
-//  Downloads, the order (download date or release date) and Group by Series. Grouped,
-//  the page is a grid of covers — posters or wide covers — each series captioned with
-//  its episode count and opening onto its seasons; ungrouped, one list of every episode
-//  and film. A download in flight sits in the same list with its ring, not apart.
+//  Downloads, the order (release date or download date) and the look, grid or list —
+//  both grouped by series. The grid is covers — posters or wide covers — each series
+//  captioned with its episode count and opening onto its seasons; the list heads each
+//  series' episodes with its name, the episodes in the order they came out. A download
+//  in flight sits in the same list with its ring, not apart.
 //  Two tips lead the page: automatic downloads and removing watched ones.
 //
 
@@ -35,7 +36,7 @@ struct DownloadsView: View {
 
   @AppStorage(DownloadsOptions.groupKey) private var groupsBySeries = true
   @AppStorage(DownloadsOptions.hideWatchedKey) private var hidesWatched = false
-  @AppStorage(DownloadsOptions.sortKey) private var sortRaw = DownloadsSort.downloadDate.rawValue
+  @AppStorage(DownloadsOptions.sortKey) private var sortRaw = DownloadsSort.releaseDate.rawValue
   @AppStorage(DownloadsOptions.descendingKey) private var sortDescending = true
   @AppStorage(DownloadsOptions.coverStyleKey) private var coverStyleRaw = MediaCardRailStyle.posters.rawValue
   /// The row under the pointer (Mac): lit as a list cell, its still's Play on.
@@ -66,7 +67,7 @@ struct DownloadsView: View {
     self.badge = center.badge
   }
 
-  private var sort: DownloadsSort { DownloadsSort(rawValue: sortRaw) ?? .downloadDate }
+  private var sort: DownloadsSort { DownloadsSort(rawValue: sortRaw) ?? .releaseDate }
 
   private var entries: [DownloadEntry] {
     let all = DownloadsLibrary.entries(activities: center.activities, downloaded: center.downloaded)
@@ -86,7 +87,7 @@ struct DownloadsView: View {
       .platformNavigationTitle("Downloaded")
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
-          DownloadsOptionsMenu(groupsBySeries: $groupsBySeries,
+          DownloadsOptionsMenu(layout: layoutBinding,
                                hidesWatched: $hidesWatched,
                                sort: sortBinding,
                                sortDescending: $sortDescending,
@@ -256,35 +257,59 @@ struct DownloadsView: View {
 
   // MARK: Flat
 
+  /// The list, grouped as the grid is (Sasha, 2026-12-17: «надо группировать и тут…
+  /// иначе группировка подзаголовками»): each series under its name, its episodes in the
+  /// order they came out; the series and films in the page's order.
   private func list(_ entries: [DownloadEntry]) -> some View {
-    let sorted = DownloadsLibrary.sorted(entries, by: sort, descending: sortDescending)
+    let groups = DownloadsLibrary.groups(entries, by: sort, descending: sortDescending)
+    let order = groups.flatMap(\.entries).map(\.id)
     return List {
-      DownloadsHeldBackNote(center: center)
-        .listRowInsets(.vertical, 0)
-        .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
+      Section {
+        DownloadsHeldBackNote(center: center)
+          .listRowInsets(.vertical, 0)
+          .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
 #if !os(tvOS)
-        .listRowSeparator(.hidden)
+          .listRowSeparator(.hidden)
 #endif
-      DownloadsTipsBar(horizontalInset: 0)
-        .listRowInsets(.vertical, 0)
-        .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
+        DownloadsTipsBar(horizontalInset: 0)
+          .listRowInsets(.vertical, 0)
+          .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
 #if !os(tvOS)
-        .listRowSeparator(.hidden)
+          .listRowSeparator(.hidden)
 #endif
-      ForEach(sorted.indices, id: \.self) { index in
-        let entry = sorted[index]
-        DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: true,
-                         watch: DownloadWatched.state(of: entry.meta, in: viewing),
-                         isLit: hoveredRow == entry.id, play: play)
-          .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset, measured: $cellInset))
+      }
+      ForEach(groups) { group in
+        Section {
+#if os(macOS)
+          // The heading in the page, as the series page's seasons (the Mac's pinned
+          // section bar ran edge to edge, off the rows' margin).
+          if group.isSeries {
+            listHeading(group.title)
+              .padding(.top, group.id == groups.first?.id ? 0 : 12)
+              .listRowSeparator(.hidden)
+              .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
+          }
+#endif
+          ForEach(group.entries) { entry in
+            let index = order.firstIndex(of: entry.id) ?? 0
+            DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: !group.isSeries,
+                             watch: DownloadWatched.state(of: entry.meta, in: viewing),
+                             isLit: hoveredRow == entry.id, play: play)
+              .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset, measured: $cellInset))
 #if os(iOS) || os(visionOS)
-          // No line over the first row: above it are only the (often empty) note and tips.
-          .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
+              // No line over a section's first row: its heading is above it.
+              .listRowSeparator(entry.id == group.entries.first?.id ? .hidden : .automatic, edges: .top)
 #endif
-          .modifier(DownloadRowHoverChrome(id: entry.id,
-                                           previousID: index > 0 ? sorted[index - 1].id : nil,
-                                           nextID: index + 1 < sorted.count ? sorted[index + 1].id : nil,
-                                           hovered: $hoveredRow))
+              .modifier(DownloadRowHoverChrome(id: entry.id,
+                                               previousID: index > 0 ? order[index - 1] : nil,
+                                               nextID: index + 1 < order.count ? order[index + 1] : nil,
+                                               hovered: $hoveredRow))
+          }
+        } header: {
+#if !os(macOS)
+          if group.isSeries { listHeading(group.title) }
+#endif
+        }
       }
     }
     .listStyle(.plain)
@@ -294,7 +319,19 @@ struct DownloadsView: View {
     .environment(\.defaultMinListRowHeight, 0)
   }
 
+  /// A series' name over its episodes in the list.
+  private func listHeading(_ title: String) -> some View {
+    Text(verbatim: title)
+#if os(macOS)
+      .font(.title3.weight(.semibold))
+#endif
+  }
+
   // MARK: Actions
+
+  private var layoutBinding: Binding<DownloadsLayout> {
+    Binding(get: { groupsBySeries ? .grid : .list }, set: { groupsBySeries = $0 == .grid })
+  }
 
   private var sortBinding: Binding<DownloadsSort> {
     Binding(get: { sort }, set: { sortRaw = $0.rawValue; sortDescending = $0.prefersDescending })
@@ -340,11 +377,11 @@ struct DownloadsView: View {
 
 // MARK: - Options menu
 
-/// The page's «⋯»: Hide Watched, Delete All Downloads, the order, Group by Series and,
-/// grouped, the cover shape; while something downloads, Pause All and Simultaneous
+/// The page's «⋯»: Hide Watched, Delete All Downloads, the order, grid or list and, as a
+/// grid, the cover shape; while something downloads, Pause All and Simultaneous
 /// Downloads too (what the Mac's Activity window has).
 private struct DownloadsOptionsMenu: View {
-  @Binding var groupsBySeries: Bool
+  @Binding var layout: DownloadsLayout
   @Binding var hidesWatched: Bool
   @Binding var sort: DownloadsSort
   @Binding var sortDescending: Bool
@@ -378,11 +415,18 @@ private struct DownloadsOptionsMenu: View {
         Label("Sort_By", systemImage: "arrow.up.arrow.down")
         Text(LocalizedStringKey(sort.titleKey))
       }
-      Section {
-        Toggle(isOn: $groupsBySeries) {
-          Label("Downloads_GroupBySeries", systemImage: "square.grid.2x2")
+      // Grid or list, both grouped by series (Sasha, 2026-12-17): the look, as the
+      // Collections page's View Options pick theirs.
+      Picker(selection: $layout) {
+        ForEach(DownloadsLayout.allCases) { layout in
+          Label(LocalizedStringKey(layout.titleKey), systemImage: layout.systemImage).tag(layout)
         }
-        if groupsBySeries {
+      } label: {
+        Text("View Options")
+      }
+      .pickerStyle(.inline)
+      Section {
+        if layout == .grid {
           Picker(selection: $coverStyleRaw) {
             Label("Downloads_CoversPosters", systemImage: "rectangle.portrait")
               .tag(MediaCardRailStyle.posters.rawValue)

@@ -10,6 +10,7 @@
 import Foundation
 import KinoPubBackend
 import PiraticMedia
+import PiraticUI
 
 /// One download on the page, finished or on its way.
 struct DownloadEntry: Identifiable {
@@ -57,12 +58,41 @@ enum DownloadsSort: String, CaseIterable, Hashable {
   var prefersDescending: Bool { true }
 }
 
+/// How the page draws its downloads (Sasha, 2026-12-17: «всегда группировать по
+/// сериалу… просто сделать типом вида: список или сетка»). Both group by series: the
+/// grid nests a series behind its cover, the list heads each series' episodes with its
+/// name.
+enum DownloadsLayout: String, CaseIterable, Identifiable {
+  case grid
+  case list
+
+  var id: String { rawValue }
+
+  var titleKey: String {
+    switch self {
+    case .grid: "Collections_LayoutCards"
+    case .list: "List"
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .grid: "square.grid.2x2"
+    case .list: "list.bullet"
+    }
+  }
+}
+
 /// The page's options, kept per device.
 enum DownloadsOptions {
+  /// `true` = the grid (`DownloadsLayout`); the key of the old «Группировать по сериалу»,
+  /// so whichever look the page had stays.
   static let groupKey = "downloads.groupBySeries"
   static let hideWatchedKey = "downloads.hideWatched"
-  static let sortKey = "downloads.sort"
-  static let descendingKey = "downloads.sortDescending"
+  /// A new key with Release Date its default (Sasha, 2026-12-17: «по умолчанию дата
+  /// загрузки а надо дату выхода»); the old `downloads.sort` held Download Date.
+  static let sortKey = "downloads.sortOrder"
+  static let descendingKey = "downloads.sortOrderDescending"
   static let coverStyleKey = "downloads.coverStyle"
 }
 
@@ -110,22 +140,6 @@ enum DownloadsLibrary {
     return entries.filter { $0.isActive || !watched.contains(key($0.meta)) }
   }
 
-  /// The flat list: newest download (or newest release) first, or the other way.
-  static func sorted(_ entries: [DownloadEntry], by sort: DownloadsSort, descending: Bool) -> [DownloadEntry] {
-    entries.sorted { lhs, rhs in
-      switch sort {
-      // Strict both ways: a negated `<` is true for equal keys, which breaks the
-      // sort's contract.
-      case .downloadDate:
-        if lhs.date == rhs.date { return releaseOrder(lhs, rhs) }
-        return descending ? lhs.date > rhs.date : lhs.date < rhs.date
-      case .releaseDate:
-        if releaseKey(lhs) == releaseKey(rhs) { return lhs.date > rhs.date }
-        return descending ? releaseOrder(rhs, lhs) : releaseOrder(lhs, rhs)
-      }
-    }
-  }
-
   /// One cell per series or film, ordered by its newest download or its year.
   static func groups(_ entries: [DownloadEntry], by sort: DownloadsSort, descending: Bool) -> [DownloadGroup] {
     var order: [Int] = []
@@ -136,7 +150,9 @@ enum DownloadsLibrary {
     }
     let groups = order.compactMap { id -> DownloadGroup? in
       guard let entries = byID[id], let first = entries.first else { return nil }
-      return DownloadGroup(id: id, title: first.meta.localizedTitle, entries: entries)
+      // A series' episodes in the order they came out, whatever orders the series: the
+      // 8th was listed before the 7th and played first (Sasha, 2026-12-17).
+      return DownloadGroup(id: id, title: first.meta.localizedTitle, entries: inEpisodeOrder(entries))
     }
     return groups.sorted { lhs, rhs in
       switch sort {
@@ -154,6 +170,15 @@ enum DownloadsLibrary {
     }
   }
 
+  /// Season, then episode, ascending; a tie (two copies) the newest download first.
+  static func inEpisodeOrder(_ entries: [DownloadEntry]) -> [DownloadEntry] {
+    entries.sorted { lhs, rhs in
+      let left = [lhs.season ?? 0, lhs.episode ?? 0], right = [rhs.season ?? 0, rhs.episode ?? 0]
+      if left == right { return lhs.date > rhs.date }
+      return left.lexicographicallyPrecedes(right)
+    }
+  }
+
   /// A series' page: seasons in order, episodes in order inside each.
   static func seasons(of entries: [DownloadEntry]) -> [DownloadSeasonSection] {
     let bySeason = Dictionary(grouping: entries) { $0.season ?? 0 }
@@ -164,22 +189,33 @@ enum DownloadsLibrary {
     }
   }
 
+  /// What a card plays from the device when its title can't be asked for (a plane): the
+  /// episode the card names, else the one the title would play next as last seen, else
+  /// the first unwatched download in episode order, else the first. Nil with no download
+  /// of the title (Sasha, 2026-12-17: a downloaded series' card said it couldn't load in
+  /// airplane mode while «Загружено» played it).
+  static func offlinePick(from metas: [DownloadMeta], itemID: Int,
+                          season: Int?, video: Int?,
+                          next: (season: Int?, video: Int?)?,
+                          watched: Set<String>) -> DownloadMeta? {
+    let own = metas.filter { $0.id == itemID }.sorted {
+      [$0.metadata.season ?? 0, $0.metadata.video ?? 0]
+        .lexicographicallyPrecedes([$1.metadata.season ?? 0, $1.metadata.video ?? 0])
+    }
+    func match(_ season: Int?, _ video: Int?) -> DownloadMeta? {
+      guard let video else { return nil }
+      return own.first { $0.metadata.season == season && $0.metadata.video == video }
+    }
+    if let named = match(season, video) { return named }
+    if let next, let upcoming = match(next.season, next.video) { return upcoming }
+    return own.first { !watched.contains(key($0)) } ?? own.first
+  }
+
   /// One playable, whichever list it is in.
   static func key(_ meta: DownloadMeta) -> String {
     "\(meta.id)|\(meta.metadata.season.map(String.init) ?? "-")|\(meta.metadata.video.map(String.init) ?? "-")"
   }
 
-  // MARK: - Release order
-
-  /// Year, then season, then episode: the order things came out in, as far as a
-  /// download knows it.
-  private static func releaseKey(_ entry: DownloadEntry) -> [Int] {
-    [entry.meta.year ?? 0, entry.season ?? 0, entry.episode ?? 0]
-  }
-
-  private static func releaseOrder(_ lhs: DownloadEntry, _ rhs: DownloadEntry) -> Bool {
-    releaseKey(lhs).lexicographicallyPrecedes(releaseKey(rhs))
-  }
 }
 
 /// Whether a download has been watched — on this device (local progress, the optimistic
@@ -279,4 +315,71 @@ enum DownloadWatched {
 /// «6 серий».
 func episodeCount(_ count: Int) -> String {
   String.localizedStringWithFormat("NewEpisodesCount".localized, count)
+}
+
+/// The pictures a download keeps on the device for a plane (`OfflineArtwork`): the
+/// title's poster, wide cover, logo and backdrop, and each episode's still — what the
+/// Downloads page, the title page and the player paint. Kept when the download is listed
+/// (online), let go with the title's last download (Sasha, 2026-12-17: «превьюшки серий
+/// не скачал и не сохранил даже в кеше»).
+@MainActor
+enum DownloadArtworkKeeper {
+  /// Pictures already asked for this launch (kept, or the worker had none).
+  private static var asked: Set<String> = []
+  private static var queue: [URL] = []
+  private static var worker: Task<Void, Never>?
+
+  static func urls(for metas: [DownloadMeta]) -> [URL] {
+    let images = AppContext.shared.metadataService.images
+    var urls: [URL] = []
+    var titles = Set<Int>()
+    for meta in metas {
+      if titles.insert(meta.id).inserted {
+        let title: [String?] = [
+          CoverArtwork.workerPosterURL(kinopubID: meta.id),
+          CoverArtwork.workerWideURL(kinopubID: meta.id),
+          images.logo(kinopubID: meta.id, imdb: nil, width: 720)?.absoluteString,
+          images.backdrop(kinopubID: meta.id, imdb: nil, width: 1280)?.absoluteString,
+        ]
+        urls += title.compactMap { $0.flatMap(URL.init(string:)) }
+      }
+      if let season = meta.metadata.season, let number = meta.metadata.video,
+         let still = images.episodeStill(kinopubID: meta.id, imdb: nil, season: season, episode: number,
+                                         pixelWidth: 720, kinopubThumb: meta.stillUrl ?? meta.imageUrl) {
+        urls.append(still)
+      }
+    }
+    return urls
+  }
+
+  /// Keeps the pictures of every download listed, lets go of those no download needs.
+  static func sync(_ metas: [DownloadMeta]) {
+    let urls = urls(for: metas)
+    let wanted = Set(urls.map(OfflineArtwork.key(for:)))
+    OfflineArtwork.remove(keys: OfflineArtwork.keptKeys().subtracting(wanted))
+    keep(urls)
+  }
+
+  /// Keeps one download's pictures now (it has just started).
+  static func keep(_ meta: DownloadMeta) {
+    keep(urls(for: [meta]))
+  }
+
+  private static func keep(_ urls: [URL]) {
+    for url in urls where !OfflineArtwork.contains(url) && asked.insert(OfflineArtwork.key(for: url)).inserted {
+      queue.append(url)
+    }
+    guard worker == nil, !queue.isEmpty else { return }
+    // One after another, behind whatever the page is loading.
+    worker = Task(priority: .utility) { @MainActor in
+      while !queue.isEmpty {
+        let url = queue.removeFirst()
+        if !(await OfflineArtwork.keep(url)) {
+          // Offline now: asked again on the next listing.
+          asked.remove(OfflineArtwork.key(for: url))
+        }
+      }
+      worker = nil
+    }
+  }
 }
