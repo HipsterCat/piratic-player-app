@@ -12,18 +12,28 @@ collide. Example: `2026-11-26-actor-search.json`.
 
 ```json
 {
-  "date": "2026-11-26",
-  "ru": ["Короткий пользовательский пункт."],
-  "en": ["Short user-facing bullet."]
+  "date": "2026-12-17",
+  "kind": "fixed",
+  "platforms": ["iphone"],
+  "ru": ["Детальная страница при повороте экрана"],
+  "en": ["Title page in landscape"]
 }
 ```
 
+- **One short plain line per note** (Sasha 2026-12-17: «очень простое»): at most
+  `AppChangelog.maxNoteLength` (60) characters, no details, no «Mac:» / «iPhone:» prefix.
+  Example of the right size: «Субтитры снова включаются сами». A test fails on longer ones.
+- `kind` — required: `new` (Новое), `improved` (Улучшено) or `fixed` (Исправлено). The
+  popup and history group notes under these headings.
+- `platforms` — which devices the note is about: `iphone`, `ipad`, `mac`, `tv`, `vision`.
+  Leave it out when it is about every device. A device lists only its own notes; nothing
+  shows the platform on screen. Notes of different kinds or devices go in separate files.
 - **No `version`.** The marketing version comes from `date` and
   `../versions.json` (the first day of each version). Hand-written versions went stale
   after the 1.0 → 1.0.1 bump. An explicit `version` is only for an old entry whose date
   sits on the wrong side of a bump; never add one to a new entry.
 - `date` — ISO date of the day the change lands; picks the version and sorts (newest first).
-- `ru` / `en` — arrays; one bullet is fine. Several related bullets may share one file.
+- `ru` / `en` — arrays, the same number of lines in each.
 - Optional `id` — defaults to the filename stem when omitted.
 
 ## Rewording a shipped bullet

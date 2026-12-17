@@ -1,5 +1,7 @@
 {
   "date": "2026-11-27",
-  "ru": ["На iPad главная и детальная страница кадрируют обложку по верхнему краю в одном масштабе."],
-  "en": ["On iPad, Home and title pages frame hero artwork from the top at the same scale."]
+  "kind": "improved",
+  "platforms": ["ipad"],
+  "ru": ["Одинаковое кадрирование на Главной и детальной странице"],
+  "en": ["Same framing on Home and the title page"]
 }

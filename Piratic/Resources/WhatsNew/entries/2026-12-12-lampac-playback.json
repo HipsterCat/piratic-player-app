@@ -1,5 +1,6 @@
 {
   "date": "2026-12-12",
-  "ru": ["В режиме «Любой источник» Lampac пробует следующий источник, если плеер не смог открыть фильм или серию."],
-  "en": ["Lampac’s Any Source now tries the next source when the player can’t open a movie or episode."]
+  "kind": "improved",
+  "ru": ["Lampac пробует следующий источник при ошибке"],
+  "en": ["Lampac tries the next source on error"]
 }

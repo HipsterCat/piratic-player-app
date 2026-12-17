@@ -1,9 +1,7 @@
 {
   "date": "2026-12-17",
-  "ru": [
-    "iPhone на боку: страница фильма умещается в экран — картинка или трейлер во всю ширину, название, описание и «Смотреть» над панелью вкладок и в стороне от Dynamic Island. Трейлер больше не растягивается на весь экран, а после закрытия плеера в другой ориентации страница не уезжает вверх."
-  ],
-  "en": [
-    "iPhone on its side: the title page fits the screen — picture or trailer edge to edge, with the name, synopsis and Play above the tab bar and clear of the Dynamic Island. The trailer no longer blows up to fill the screen, and closing the player in the other orientation no longer leaves the page scrolled away."
-  ]
+  "kind": "improved",
+  "platforms": ["iphone"],
+  "ru": ["Детальная страница при повороте экрана"],
+  "en": ["Title page in landscape"]
 }

@@ -163,11 +163,12 @@ def require_appstore_connect_app!(api_key:)
   )
 end
 
-def changelog_text
+# `devices`: the What's New platforms this upload reaches (nil = every note).
+def changelog_text(devices = nil)
   from_env = ENV["TESTFLIGHT_CHANGELOG"].to_s.strip
   return from_env unless from_env.empty?
 
-  from_whats_new = whats_new_notes
+  from_whats_new = whats_new_notes(devices)
   return from_whats_new unless from_whats_new.empty?
 
   from_md = changelog_md_notes
@@ -181,13 +182,31 @@ def marketing_version
   File.read(PBXPROJ)[/MARKETING_VERSION = "?([^";]+)"?;/, 1] || "1.0"
 end
 
-# In-app What's New for this marketing version (Russian — Sasha's TestFlight).
+# What's New platforms each TestFlight platform reaches (entries' "platforms").
+WHATS_NEW_DEVICES = {
+  "ios" => %w[iphone ipad vision],
+  "appletvos" => %w[tv],
+  "osx" => %w[mac]
+}.freeze
+
+WHATS_NEW_KINDS = { "new" => "Новое", "improved" => "Улучшено", "fixed" => "Исправлено" }.freeze
+
+# In-app What's New for this marketing version (Russian — Sasha's TestFlight), the same
+# shape as the app: «Новое / Улучшено / Исправлено» headings, then the archive's untyped lines.
 # Hybrid: isolated files under WhatsNew/entries/ (newest first) prepend the
 # frozen legacy whats-new.json for the same marketing version.
-def whats_new_notes
+def whats_new_notes(devices = nil)
   version = marketing_version
-  bullets = whats_new_fragment_bullets(version) + whats_new_legacy_bullets(version)
-  bullets.map { |line| "• #{line}" }.join("\n")
+  notes = whats_new_fragment_bullets(version).select do |note|
+    devices.nil? || note["platforms"].empty? || !(note["platforms"] & devices).empty?
+  end
+  notes += whats_new_legacy_bullets(version).map { |text| { "text" => text, "kind" => nil } }
+  (WHATS_NEW_KINDS.keys + [nil]).filter_map do |kind|
+    lines = notes.select { |note| note["kind"] == kind }.map { |note| "• #{note["text"]}" }
+    next if lines.empty?
+
+    kind ? ([WHATS_NEW_KINDS[kind]] + lines).join("\n") : lines.join("\n")
+  end.join("\n\n")
 end
 
 def whats_new_legacy_bullets(version)
@@ -196,7 +215,9 @@ def whats_new_legacy_bullets(version)
 
   payload = JSON.parse(File.read(path))
   entries = Array(payload["entries"])
-  entry = entries.find { |item| item["version"].to_s == version } || entries.first
+  # Only this version's archive lines: falling back to the first entry put the whole frozen
+  # 1.0 list under every later version's TestFlight notes.
+  entry = entries.find { |item| item["version"].to_s == version }
   return [] if entry.nil?
 
   bullets = Array(entry["ru"])
@@ -245,6 +266,8 @@ def whats_new_fragment_bullets(version)
       {
         "id" => payload["id"].to_s.empty? ? File.basename(path, ".json") : payload["id"].to_s,
         "date" => payload["date"].to_s,
+        "kind" => WHATS_NEW_KINDS.key?(payload["kind"].to_s) ? payload["kind"].to_s : nil,
+        "platforms" => Array(payload["platforms"]).map(&:to_s),
         "ru" => Array(payload["ru"]).map { |line| line.to_s.strip }.reject(&:empty?),
         "en" => Array(payload["en"]).map { |line| line.to_s.strip }.reject(&:empty?)
       }
@@ -258,7 +281,7 @@ def whats_new_fragment_bullets(version)
   fragments.flat_map do |item|
     bullets = item["ru"]
     bullets = item["en"] if bullets.empty?
-    bullets
+    bullets.map { |text| { "text" => text, "kind" => item["kind"], "platforms" => item["platforms"] } }
   end
 end
 
@@ -586,7 +609,7 @@ def upload_platform!(spec:, artifact:)
     api_key: connect_api_key,
     app_identifier: BUNDLE_ID,
     app_platform: spec[:testflight],
-    changelog: changelog_text,
+    changelog: changelog_text(WHATS_NEW_DEVICES[spec[:testflight]]),
     distribute_external: false,
     notify_external_testers: false,
     skip_waiting_for_build_processing: !wait,

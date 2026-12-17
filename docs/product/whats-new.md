@@ -49,8 +49,15 @@ were unreadable (Sasha, 2026-10-16).
 
 ## Copy
 
-**prd** — Bullets are user-facing, short, and localized **ru first, then en**. No
-implementation notes, no ticket numbers, no "fixed a crash in X". A new bullet goes in a
+**prd** — Notes are one short plain line each (≤ 60 characters), user-facing, and localized
+**ru first, then en**. No implementation notes, no ticket numbers, no "fixed a crash in X",
+no platform prefix (Sasha 2026-12-17: «хватит длинное писать… очень простое»).
+
+**prd** — Grouped like Telegram / Anthropic release notes under **Новое / Улучшено /
+Исправлено** (`kind`). Each note names the devices it is about (`platforms`); a device
+shows only its own notes and the ones for every device, with no platform marks — Apple TV
+never lists iPhone notes (Sasha 2026-12-17). TestFlight notes are filtered the same way
+per upload (iOS = iPhone + iPad + Vision, tvOS, macOS). A new bullet goes in a
 **new file** under `entries/` (see Source); within that file, newest text first.
 
 There is no `CHANGELOG.md` (retired 2026-11-26). Viewer-facing history is this catalog

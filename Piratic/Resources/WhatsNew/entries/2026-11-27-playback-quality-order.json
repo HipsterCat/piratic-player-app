@@ -1,5 +1,6 @@
 {
   "date": "2026-11-27",
-  "ru": ["В информации о фильме или сериале бейдж качества стоит сразу после длительности, перед звуком и субтитрами."],
-  "en": ["The title’s video quality badge appears immediately after runtime, ahead of audio and subtitles."]
+  "kind": "improved",
+  "ru": ["Качество видео сразу после длительности"],
+  "en": ["Video quality right after runtime"]
 }

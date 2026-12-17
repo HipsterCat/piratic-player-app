@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-05",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Больше не спрашивает пароль связки ключей"],
+  "en": ["No more keychain password prompt"]
+}

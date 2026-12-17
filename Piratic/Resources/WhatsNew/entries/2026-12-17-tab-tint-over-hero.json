@@ -1,5 +1,7 @@
 {
   "date": "2026-12-17",
-  "ru": ["Над картинкой на странице фильма или сериала выбранная вкладка внизу теперь белая, а не чёрная — её снова видно."],
-  "en": ["Over the picture on a film or series page, the selected tab is now white instead of black, so it stays visible."]
+  "kind": "fixed",
+  "platforms": ["iphone"],
+  "ru": ["Выбранная вкладка видна над картинкой"],
+  "en": ["Selected tab visible over the picture"]
 }

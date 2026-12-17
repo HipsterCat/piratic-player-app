@@ -1,5 +1,6 @@
 {
   "date": "2026-12-14",
-  "ru": ["«Что нового» при запуске показывает только новое, без длинного списка прошлых версий; вся история — в Настройках › О приложении. Приложение больше не читает список изменений при каждом запуске."],
-  "en": ["What's New at launch shows only what's new, without the long list of earlier versions; the full history is in Settings › About Piratic. The app no longer reads the changelog on every launch."]
+  "kind": "improved",
+  "ru": ["«Что нового» показывает только новое"],
+  "en": ["What's New shows only what's new"]
 }

@@ -1,5 +1,6 @@
 {
   "date": "2026-12-13",
-  "ru": ["Когда Кинопаб не отвечает, детальная страница больше не прячется за ошибкой: вместо неё короткое уведомление, а трейлеры, отзывы, оценки, актёры и источники Lampac и Filmix загружаются как обычно. Страница сама спросит Кинопаб ещё раз.", "Больше нет белых пустых обложек и полок «Ещё…» во время сбоя, а «Главы и сегменты» не крутятся бесконечно: показываются уже известные метки."],
-  "en": ["When Kinopub isn't answering, the title page no longer hides behind an error: a short notice instead, while trailers, reviews, ratings, cast and the Lampac and Filmix sources load as usual. The page asks Kinopub again by itself.", "No more blank white covers or empty «More…» shelves during an outage, and Chapters & Segments no longer spins forever: known markers are shown."]
+  "kind": "improved",
+  "ru": ["Детальная страница работает, когда Кинопаб лежит"],
+  "en": ["Title page works while Kinopub is down"]
 }

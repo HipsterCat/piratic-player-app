@@ -1,5 +1,7 @@
 {
   "date": "2026-12-14",
-  "ru": ["На Mac во время запуска видео на кнопке «Смотреть» видны подпись и индикатор загрузки в светлой и тёмной темах."],
-  "en": ["On Mac, the Play button keeps its label and shows a visible spinner while video loads in both light and dark mode."]
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Индикатор на «Смотреть» виден в любой теме"],
+  "en": ["Play spinner visible in light and dark"]
 }

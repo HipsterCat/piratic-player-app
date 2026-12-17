@@ -32,6 +32,67 @@ final class AppChangelogTests: XCTestCase {
     }
   }
 
+  /// Sasha 2026-12-17: one short plain line per note, typed New / Improved / Fixed, the same
+  /// notes in both languages. A long paragraph fails here instead of reaching the popup.
+  func testBundledNotesAreShortAndTyped() throws {
+    let versions = AppChangelog.loadVersionStarts()
+    for url in Bundle.main.urls(forResourcesWithExtension: "json",
+                                subdirectory: AppChangelog.entriesSubdirectory) ?? [] {
+      let name = url.lastPathComponent
+      let fragment = try AppChangelog.decodeFragment(
+        Data(contentsOf: url), fallbackID: url.deletingPathExtension().lastPathComponent,
+        versions: versions)
+      XCTAssertEqual(fragment.ru.count, fragment.en.count, "\(name): one en line per ru line")
+      for note in fragment.ru + fragment.en {
+        XCTAssertNotNil(note.kind, "\(name): \"kind\" is new, improved or fixed")
+        XCTAssertLessThanOrEqual(note.text.count, AppChangelog.maxNoteLength,
+                                 "\(name): «\(note.text)» is too long — one short plain line")
+      }
+    }
+  }
+
+  /// A device lists only notes for it (or for every device), grouped New → Improved → Fixed.
+  func testNotesFilterByPlatformAndGroupByKind() throws {
+    let versions = try AppChangelog.decodeVersionStarts(Data("""
+    {"versions":[{"version":"1.1","since":"2026-01-01"}]}
+    """.utf8))
+    let fix = try AppChangelog.decodeFragment(Data("""
+    {"date":"2026-12-17","kind":"fixed","platforms":["iphone"],"ru":["Починили"],"en":["Fixed it"]}
+    """.utf8), fallbackID: "fix", versions: versions)
+    let added = try AppChangelog.decodeFragment(Data("""
+    {"date":"2026-12-16","kind":"new","ru":["Добавили"],"en":["Added"]}
+    """.utf8), fallbackID: "new", versions: versions)
+    let catalog = AppChangelog.merge(legacy: .empty, fragments: [fix, added])
+    let entry = try XCTUnwrap(catalog.entry(for: "1.1"))
+    XCTAssertEqual(entry.bullets(languageCode: "en", platform: .tv).map(\.text), ["Added"])
+    XCTAssertEqual(entry.bullets(languageCode: "en", platform: .iphone).map(\.text), ["Fixed it", "Added"])
+
+    let iphone = entry.bullets(languageCode: "ru", platform: .iphone)
+    XCTAssertEqual(AppChangelog.Note.grouped(iphone).map(\.kind), [.new, .fixed])
+    XCTAssertEqual(AppChangelog.Note.plainText(iphone, languageCode: "ru"),
+                   "Новое\n• Добавили\n\nИсправлено\n• Починили")
+
+    let defaults = try makeDefaults()
+    defaults.set("1.0", forKey: AppChangelog.lastSeenVersionKey)
+    XCTAssertEqual(catalog.pendingWhatsNew(currentVersion: "1.1", languageCode: "ru", platform: .mac,
+                                           defaults: defaults)?.bullets.map(\.text), ["Добавили"])
+  }
+
+  /// A note reworded twice stays seen under its first wording.
+  func testRewordedChainStaysSeen() throws {
+    let defaults = try makeDefaults()
+    let before = try AppChangelog.decode(Self.sampleJSON)
+    before.markSeen(currentVersion: "1.1", defaults: defaults)
+    var after = try AppChangelog.decode(Data("""
+    {"entries":[{"version":"1.1","ru":["Третье"],"en":["Third"]}]}
+    """.utf8))
+    let hex = { (text: String) in String(AppChangelog.bulletDigest(text), radix: 16) }
+    after.reworded = try AppChangelog.decodeReworded(Data("""
+    {"reworded": [["\(hex("Третье"))", "\(hex("Второе"))"], ["\(hex("Второе"))", "\(hex("Новое в 1.1"))"], ["\(hex("Third"))", "\(hex("New in 1.1"))"]]}
+    """.utf8))
+    XCTAssertNil(after.pendingWhatsNew(currentVersion: "1.1", languageCode: "ru", defaults: defaults))
+  }
+
   /// An entry's version comes from its date and `WhatsNew/versions.json` (a bump adds its
   /// line there by itself: .github/workflows/whats-new-versions.yml), never ahead of the app.
   func testNoEntryIsAheadOfTheApp() throws {
