@@ -740,6 +740,8 @@ private struct FilterCountryListPage: View {
         .frame(width: 28)
         Text(verbatim: title)
           .foregroundStyle(.primary)
+          // Separators start under the names, whatever sits in the flag column.
+          .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         Spacer(minLength: 8)
         if isOn {
           Image(systemName: "checkmark")
