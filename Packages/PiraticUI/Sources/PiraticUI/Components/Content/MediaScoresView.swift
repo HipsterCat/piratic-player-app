@@ -654,7 +654,13 @@ public struct MediaScoresView: View {
     collapsesVotesToFit ? Self.captionGroupSpacing : Self.groupSpacing
   }
 
+  /// The TV's marks are twice the Mac's size; 3 pt there ran the mark into its number
+  /// (Sasha, 2026-12-17).
+#if os(tvOS)
+  nonisolated private static let markSpacing: CGFloat = 8
+#else
   nonisolated private static let markSpacing: CGFloat = 3
+#endif
   nonisolated private static let wrapLineSpacing: CGFloat = 6
 
   /// The synopsis-line marks. The PNGs are this tall; the view draws them at
