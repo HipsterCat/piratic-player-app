@@ -7175,24 +7175,6 @@
         }
       }
     },
-    "Filter_Decades" : {
-      "comment" : "Filter & Sort sheet: decades row",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decades"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Десятилетия"
-          }
-        }
-      }
-    },
     "Filter_Forms" : {
       "comment" : "Filter & Sort sheet: content type/forms row",
       "extractionState" : "manual",
@@ -7369,6 +7351,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Год"
+          }
+        }
+      }
+    },
+    "Filter_Year_From" : {
+      "comment" : "Filter & Sort sheet, Year page: first year of the range",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "От"
+          }
+        }
+      }
+    },
+    "Filter_Year_To" : {
+      "comment" : "Filter & Sort sheet, Year page: last year of the range",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До"
           }
         }
       }
