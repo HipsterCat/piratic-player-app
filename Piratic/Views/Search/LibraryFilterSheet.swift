@@ -182,7 +182,6 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     }
     ToolbarItem(placement: .confirmationAction) {
       Button { applyAndDismiss() } label: { SheetConfirmLabel("Done") }
-        .fontWeight(.semibold)
     }
   }
 
@@ -193,7 +192,6 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   private var pageToolbar: some ToolbarContent {
     ToolbarItem(placement: .confirmationAction) {
       Button { path.removeLast() } label: { SheetConfirmLabel("Done") }
-        .fontWeight(.semibold)
     }
   }
 
