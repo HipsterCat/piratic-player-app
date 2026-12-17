@@ -375,8 +375,11 @@ final class TVPageRatingContent: TVPageCardContent {
     }
     captionLabel.text = rating.caption
     captionLabel.isHidden = rating.thumbs != nil || rating.caption == nil
-    let nextMark = rating.thumbs?.mark ?? .none
-    let voteJustLanded = shownMark == .none && nextMark != .none
+    typealias Mark = TVPageInfoCard.Rating.Thumbs.Mark
+    // `Mark.none` spelled out: a bare `.none` against these optionals meant `nil`, so
+    // the bounce fired on a page's first draw of an old vote and never on a new one.
+    let nextMark: Mark = rating.thumbs?.mark ?? Mark.none
+    let voteJustLanded = shownMark == Mark.none && nextMark != Mark.none
     thumbs = rating.thumbs
     shownMark = nextMark
     thumbsLabel.isHidden = rating.thumbs == nil

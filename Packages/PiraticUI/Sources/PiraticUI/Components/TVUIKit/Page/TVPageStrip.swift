@@ -92,7 +92,7 @@ struct TVPageStripPlan {
       return Metrics(TVPageCellMetrics.cardRecipe(artWidth: card.width(inColumn: width),
                                                   height: infoHeight ?? card.height(forWidth: width)))
     case .chip(let chip):
-      let size = CGSize(width: TVPageChipCell.fittingWidth(for: chip), height: TVPageLayout.chipHeight)
+      let size = CGSize(width: TVPageChipView.fittingWidth(for: chip), height: TVPageLayout.chipHeight)
       return Metrics(art: size, insets: .zero, envelope: size)
     default:
       // Person, title, skeleton: the search page's wide card.

@@ -152,12 +152,13 @@ public final class TVUIKitMediaCollectionController: UIViewController {
     coverObserver = NotificationCenter.default.addObserver(
       forName: CoverArtworkPreferences.didChange, object: nil, queue: .main
     ) { [weak self] _ in
-      self?.reloadVisibleCovers()
+      MainActor.assumeIsolated { self?.reloadVisibleCovers() }
     }
     titleArtworkObserver = NotificationCenter.default.addObserver(
       forName: CoverArtwork.didRefreshTitle, object: nil, queue: .main
     ) { [weak self] notice in
-      if let id = notice.object as? Int { self?.reloadVisibleCovers(titleID: id) }
+      guard let id = notice.object as? Int else { return }
+      MainActor.assumeIsolated { self?.reloadVisibleCovers(titleID: id) }
     }
     view.backgroundColor = .clear
     view.clipsToBounds = false

@@ -1329,10 +1329,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       return
     }
 
-    var config = TVMediaItemContentConfiguration.wideCell()
-    if let updated = config.updated(for: state) as? TVMediaItemContentConfiguration {
-      config = updated
-    }
+    var config = TVMediaItemContentConfiguration.wideCell().updated(for: state)
     // Focused playable empty stills: quiet plate without the iconic SF Symbol so the
     // centre glass Play is the only affordance (Sasha — trailers had it, episodes looked
     // like the placeholder glyph was "already playing").

@@ -812,10 +812,13 @@ final class TVPageHeroCell: UICollectionViewCell {
       ) { [weak self] _ in
         MainActor.assumeIsolated { self?.updateTimer() }
       }
+      // Read here, on the main actor: the key is main-actor isolated in the SDK and the
+      // observer block is not.
+      let contextKey = UIFocusSystem.focusUpdateContextUserInfoKey
       focusFailObserver = NotificationCenter.default.addObserver(
         forName: UIFocusSystem.movementDidFailNotification, object: nil, queue: .main
       ) { [weak self] note in
-        let context = note.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
+        let context = note.userInfo?[contextKey] as? UIFocusUpdateContext
         MainActor.assumeIsolated { self?.focusMovementFailed(context) }
       }
     }

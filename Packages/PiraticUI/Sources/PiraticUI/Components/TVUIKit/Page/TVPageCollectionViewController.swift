@@ -190,19 +190,25 @@ public final class TVPageCollectionViewController: UIViewController {
     metricsMeasuredObserver = NotificationCenter.default.addObserver(
       forName: TVPageCellMetrics.didMeasureNotification, object: nil, queue: .main
     ) { [weak self] _ in
-      self?.scheduleLayoutWork {
-        self?.collectionView.collectionViewLayout.invalidateLayout()
+      // `queue: .main` runs the block on the main thread, but the block itself is
+      // `@Sendable` and nonisolated: say so instead of hopping through a Task.
+      MainActor.assumeIsolated {
+        self?.scheduleLayoutWork {
+          self?.collectionView.collectionViewLayout.invalidateLayout()
+        }
       }
     }
     coverObserver = NotificationCenter.default.addObserver(
       forName: CoverArtworkPreferences.didChange, object: nil, queue: .main
     ) { [weak self] _ in
-      self?.reloadVisibleCovers()
+      MainActor.assumeIsolated { self?.reloadVisibleCovers() }
     }
     titleArtworkObserver = NotificationCenter.default.addObserver(
       forName: CoverArtwork.didRefreshTitle, object: nil, queue: .main
     ) { [weak self] notice in
-      if let id = notice.object as? Int { self?.reloadVisibleCovers(titleID: id) }
+      // The id leaves the non-Sendable `Notification` before the hop.
+      guard let id = notice.object as? Int else { return }
+      MainActor.assumeIsolated { self?.reloadVisibleCovers(titleID: id) }
     }
 
     configureDataSource()

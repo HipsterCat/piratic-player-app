@@ -598,7 +598,8 @@ private final class FullScreenGalleryCell: TVCollectionViewFullScreenCell {
 // MARK: - TVDigitEntryViewController
 
 private struct TVDigitEntryRepresentable: UIViewControllerRepresentable {
-  var onComplete: () -> Void
+  /// Main-actor isolated, so it is `Sendable` and can go to the main queue as is.
+  var onComplete: @MainActor () -> Void
 
   func makeUIViewController(context: Context) -> TVDigitEntryViewController {
     let controller = TVDigitEntryViewController()
@@ -606,7 +607,7 @@ private struct TVDigitEntryRepresentable: UIViewControllerRepresentable {
     controller.promptText = "Any 4 digits dismiss this"
     controller.numberOfDigits = 4
     controller.entryCompletionHandler = { _ in
-      DispatchQueue.main.async(execute: onComplete)//Converting non-Sendable function value to '@MainActor @Sendable @convention(block) () -> Void' may introduce data races
+      DispatchQueue.main.async(execute: onComplete)
     }
     return controller
   }

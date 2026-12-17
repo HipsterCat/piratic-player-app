@@ -148,7 +148,7 @@ public enum TVSearchChrome {
       return
     }
     let window = UIWindow(windowScene: scene)
-    window.frame = scene.coordinateSpace.bounds
+    window.frame = scene.effectiveGeometry.coordinateSpace.bounds
     window.windowLevel = UIWindow.Level(rawValue: -1000)
     window.alpha = 0
     window.isUserInteractionEnabled = false

@@ -8,6 +8,7 @@
 //  sections are the only input; width, heights and focus come from UIKit inside.
 //
 
+import PiraticMetadata
 import SwiftUI
 import UIKit
 
