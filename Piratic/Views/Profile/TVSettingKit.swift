@@ -117,6 +117,8 @@ struct TSKRow {
   var previewKey: String? = nil
   /// Shown on the right of an action row, the way an info row shows its value.
   var trailingValue: String? = nil
+  /// The row's icon on the left of its title, as Settings' Apps list shows app icons.
+  var image: UIImage? = nil
 }
 
 struct TSKSection {
@@ -157,6 +159,56 @@ struct TSKEditing {
   var delete: (@MainActor (_ index: Int) -> Void)? = nil
   /// Editing begins; the returned closure is what *Cancel* runs to put everything back.
   var begin: @MainActor () -> (@MainActor () -> Void)
+}
+
+/// **Apple's title case for English labels**, as Settings on Apple TV writes its rows
+/// («Match Frame Rate», «Sign In with Apple»): every word capitalized except articles,
+/// short conjunctions and short prepositions, which stay small unless first or last.
+/// The strings themselves stay sentence case, the way the Mac's System Settings wants
+/// them, so the page applies it rather than the catalog (Sasha 2026-12-17). Russian and
+/// other languages keep sentence case: Apple's own Russian is sentence case.
+///
+/// Words the author cased on purpose are left alone: anything with a capital after its
+/// first letter, a digit or a dot (iCloud, HEVC, 4K, soap4.me), and anything not Latin.
+enum TSKTitleCase {
+  /// Articles, coordinating conjunctions and prepositions of four letters or fewer.
+  private static let minor: Set<String> = [
+    "a", "an", "the", "and", "but", "or", "nor", "for", "so", "yet", "as", "at", "by",
+    "in", "into", "of", "off", "on", "onto", "out", "per", "to", "up", "via", "vs", "with",
+    "from", "over",
+  ]
+
+  static func apply(_ text: String) -> String {
+    guard isEnglish, !text.isEmpty else { return text }
+    return titleCased(text)
+  }
+
+  /// Exposed for tests: the casing alone, whatever the interface language.
+  static func titleCased(_ text: String) -> String {
+    let words = text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+    let last = words.lastIndex { !$0.isEmpty } ?? 0
+    var afterColon = true
+    return words.enumerated().map { index, word in
+      defer { afterColon = word.hasSuffix(":") }
+      let forceCapital = afterColon || index == last
+      return word.split(separator: "-", omittingEmptySubsequences: false).enumerated().map { part, piece in
+        casePiece(String(piece), small: !forceCapital && part == 0)
+      }.joined(separator: "-")
+    }.joined(separator: " ")
+  }
+
+  private static func casePiece(_ piece: String, small: Bool) -> String {
+    guard let first = piece.first, first.isASCII, first.isLetter else { return piece }
+    let rest = piece.dropFirst()
+    if rest.contains(where: { $0.isUppercase || $0.isNumber || $0 == "." }) { return piece }
+    let core = piece.lowercased().trimmingCharacters(in: .punctuationCharacters)
+    if small, minor.contains(core) { return piece.lowercased() }
+    return first.uppercased() + rest
+  }
+
+  private static var isEnglish: Bool {
+    AppLanguage.resolvedStoredCode().hasPrefix("en")
+  }
 }
 
 // MARK: - Values
@@ -251,13 +303,13 @@ private enum TSKItemFactory {
     let items = section.rows.compactMap { item($0, store: store, actions: actions) }
     let sel = NSSelectorFromString("groupWithTitle:settingItems:")
     return (TVSettingKit.groupClass as AnyObject?)?
-      .perform(sel, with: (section.title ?? "") as NSString, with: items as NSArray)?
+      .perform(sel, with: TSKTitleCase.apply(section.title ?? "") as NSString, with: items as NSArray)?
       .takeUnretainedValue() as? NSObject
   }
 
   static func item(_ row: TSKRow, store: TSKValueStore, actions: TSKActionTarget) -> NSObject? {
     guard let cls = TVSettingKit.itemClass else { return nil }
-    let title = row.title as NSString
+    let title = TSKTitleCase.apply(row.title) as NSString
     let description = row.description as NSString?
     let item: NSObject?
 
@@ -318,6 +370,11 @@ private enum TSKItemFactory {
       }
       if let key = row.previewKey {
         objc_setAssociatedObject(item, &TSKKeys.previewKey, key, .OBJC_ASSOCIATION_COPY_NONATOMIC)
+      }
+      // `TSKSettingItem.image` draws in the cell's leading image view. Optional: without
+      // it the row is just its title.
+      if let image = row.image, item.responds(to: NSSelectorFromString("setImage:")) {
+        item.setValue(image, forKey: "image")
       }
     }
     return item
@@ -631,7 +688,7 @@ enum TSKPageController {
     // box has to be attached before the controller is first shown — it is, right here.
     let controller = cls.init()
     objc_setAssociatedObject(controller, &TSKKeys.page, box, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-    controller.title = page.title
+    controller.title = page.title.map(TSKTitleCase.apply)
     if page.editing != nil { installEditButtons(on: controller, editing: false) }
     return controller
   }

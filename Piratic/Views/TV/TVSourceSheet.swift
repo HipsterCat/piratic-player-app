@@ -204,6 +204,8 @@ struct TVSourcePrimaryButton: View {
   let title: String
   let isEnabled: Bool
   let isBusy: Bool
+  /// The sign-in screens make it as wide as their fields (`SourceSignInTVLayout`).
+  var maxWidth: CGFloat = 600
   let action: @MainActor () -> Void
 
   var body: some View {
@@ -217,7 +219,7 @@ struct TVSourcePrimaryButton: View {
     .buttonStyle(.glassProminent)
     .buttonBorderShape(.capsule)
     .controlSize(.large)
-    .frame(maxWidth: 600)
+    .frame(maxWidth: maxWidth)
     .disabled(!isEnabled || isBusy)
   }
 }
