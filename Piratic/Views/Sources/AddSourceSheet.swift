@@ -601,7 +601,7 @@ struct SourceMark: View {
 }
 
 /// One source's own form alone in a sheet, without the provider list: what Apple TV's
-/// Settings › Account › Sources opens (`TVSettingsCatalog.sourcesSection`). soap4.me signs
+/// Settings › Accounts opens (`TVSettingsCatalog.accountSections`). soap4.me signs
 /// in with login and password, Lampac connects by address and key.
 struct SourceSignInSheet: View {
   let provider: SourceProvider
