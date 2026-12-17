@@ -32922,6 +32922,23 @@
         }
       }
     },
+    "TVSource_AddPlaylist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Playlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить плейлист"
+          }
+        }
+      }
+    },
     "TVSource_Continue" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32962,13 +32979,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add an IPTV playlist on your iPhone, iPad or Mac: it appears here through iCloud."
+            "value" : "Add an IPTV playlist or your Plex or Jellyfin server's live TV. Playlists added on iPhone, iPad or Mac appear here through iCloud."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавьте плейлист IPTV на iPhone, iPad или Mac — он появится здесь через iCloud."
+            "value" : "Добавьте плейлист IPTV или эфирное ТВ своего сервера Plex или Jellyfin. Плейлисты с iPhone, iPad и Mac тоже появятся здесь через iCloud."
           }
         }
       }

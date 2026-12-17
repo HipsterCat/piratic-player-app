@@ -32,10 +32,12 @@ public enum TVPageStatus: Equatable {
   /// Nothing to show and nothing to retry — "No Results". Focus stays with whatever
   /// sits beside the page (the keyboard, a sidebar).
   case message(String)
-  /// `UnavailableView`: symbol, title, one line. No button, so focus stays on the
-  /// page's own chrome (a header chip, the sidebar). `title` is a localization key;
-  /// `message` is already localized.
-  case unavailable(title: String, systemImage: String, message: String)
+  /// `UnavailableView`: symbol, title, one line. Without `actionTitle` there is no
+  /// button, so focus stays on the page's own chrome (a header chip, the sidebar); with
+  /// one, a capsule under the text that calls `onRetry` — the page's first step («Add
+  /// Playlist» on an empty TV page) — and takes focus. `title` is a localization key;
+  /// `message` and `actionTitle` are already localized.
+  case unavailable(title: String, systemImage: String, message: String, actionTitle: String? = nil)
 }
 
 @MainActor
@@ -2124,11 +2126,12 @@ final class TVPageStatusView: UIView {
       spinner.stopAnimating()
       label.text = text
       retryButton.isHidden = true
-    case .unavailable(let title, let symbol, let message):
+    case .unavailable(let title, let symbol, let message, let actionTitle):
       loadingClaimsFocus = false
       spinner.stopAnimating()
       label.text = nil
-      retryButton.isHidden = true
+      retryButton.configuration?.title = actionTitle
+      retryButton.isHidden = actionTitle == nil
       showUnavailable(title: title, systemImage: symbol, message: message)
     }
   }
@@ -2155,7 +2158,8 @@ final class TVPageStatusView: UIView {
     if let hostParent {
       hostParent.addChild(host)
     }
-    stack.addArrangedSubview(host.view)
+    // Above the button: an empty state's action sits under its text.
+    stack.insertArrangedSubview(host.view, at: stack.arrangedSubviews.firstIndex(of: retryButton) ?? stack.arrangedSubviews.count)
     host.view.widthAnchor.constraint(equalToConstant: 840).isActive = true
     host.didMove(toParent: hostParent)
     unavailableHost = host

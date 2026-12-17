@@ -21,9 +21,11 @@ struct TVChannelsView: View {
   @Environment(ErrorHandler.self) private var errorHandler
   @EnvironmentObject private var authState: AuthState
   @StateObject private var model: TVChannelsModel
-  /// The viewer's own sources (playlists added on another device arrive through the
-  /// iCloud Keychain); adding one on the TV itself is a later step.
+  /// The viewer's own sources: added here (the empty page's button, «+» in the tab bar) or
+  /// on another device, arriving through the iCloud Keychain.
   @State private var sources = TVSourceStore.shared
+  /// The kind of source whose add sheet is open.
+  @State private var adding: TVSource.Kind?
   @AppStorage(TVChannelSort.storageKey) private var sort = TVChannelSort.standard
   /// Read when the page appears and when the order changes: a play from this page is
   /// counted once the player opens, and the grid must not reshuffle under the viewer.
@@ -46,7 +48,44 @@ struct TVChannelsView: View {
       // `load` reuses a fresh `/v1/tv` answer (≤1 h); Retry still calls `fetch`.
       .task(id: hasKinoPub) { if hasKinoPub { await model.load() } }
       .task { await sources.refresh() }
+      .onAppear { history = TVChannelHistory.ledger() }
+      .onChange(of: sort) { history = TVChannelHistory.ledger() }
+      .sheet(item: $adding) { kind in
+        TVSourceSheet(kind: kind)
+      }
+      // The page's buttons in the top bar, as the Mac's toolbar has them (Sasha 2026-12-17):
+      // the order, then add. Order only once there are channels to order.
+      .background {
+        TVTabBarAccessory(items: barItems)
+          .frame(width: 0, height: 0)
+      }
     }
+  }
+
+  private var isEmptyPage: Bool { !hasKinoPub && !sources.hasSources }
+
+  private var barItems: [TVTabBarAccessory.Item] {
+    var items: [TVTabBarAccessory.Item] = []
+    if !isEmptyPage {
+      let current = sort
+      items.append(.init(id: "piratic.tv.sort", systemImage: "arrow.up.arrow.down",
+                         accessibilityLabel: "Sort_By".localized, menuSignature: current.rawValue) {
+        UIMenu(title: "Sort_By".localized, options: .singleSelection, children: TVChannelSort.allCases.map { option in
+          UIAction(title: option.title, state: option == current ? .on : .off) { _ in
+            UserDefaults.standard.set(option.rawValue, forKey: TVChannelSort.storageKey)
+          }
+        })
+      })
+    }
+    items.append(.init(id: "piratic.tv.add", systemImage: "plus",
+                       accessibilityLabel: "TVSource_AddMenu".localized, menuSignature: "") {
+      UIMenu(title: "TVSource_AddMenu".localized, children: TVSource.Kind.allCases.map { kind in
+        UIAction(title: kind.title, image: UIImage(systemName: kind.systemImage)) { _ in
+          adding = kind
+        }
+      })
+    })
+    return items
   }
 
   private func page(at date: Date) -> some View {
@@ -70,7 +109,10 @@ struct TVChannelsView: View {
           }
         }
       },
-      onRetry: { Task { await model.fetch() } },
+      // The empty page's one button adds a playlist; otherwise it is Retry.
+      onRetry: {
+        if isEmptyPage { adding = .playlist } else { Task { await model.fetch() } }
+      },
       // Stable across the minute TimelineView tick (EPG subtitles change; the list does not),
       // so focus memory survives the player pop.
       contentID: contentID
@@ -80,7 +122,7 @@ struct TVChannelsView: View {
   private var contentID: String {
     let kinoPub = hasKinoPub ? model.channels.map { String($0.id) } : []
     let own = sources.sources.flatMap { sources.channels[$0.id] ?? [] }.map { String($0.id) }
-    return (kinoPub + own).joined(separator: ",")
+    return ([sort.rawValue] + kinoPub + own).joined(separator: ",")
   }
 
   private func ownChannel(id: Int) -> TVChannel? {
@@ -94,7 +136,7 @@ struct TVChannelsView: View {
   /// Each own source as a titled grid under kino.pub's.
   private func ownSections(at date: Date) -> [TVPageSection] {
     sources.sources.compactMap { source -> TVPageSection? in
-      let list = sources.channels[source.id] ?? []
+      let list = sort.sorted(sources.channels[source.id] ?? [], history: history)
       guard !list.isEmpty else { return nil }
       return .tiles(id: "source-\(source.id.uuidString)", title: source.name, columns: Self.columns, flow: .grid,
                     tiles: list.map { channel in
@@ -117,7 +159,7 @@ struct TVChannelsView: View {
     }
     guard !model.channels.isEmpty else { return own }
     return [.tiles(id: "channels", title: title, columns: Self.columns, flow: .grid,
-                   tiles: model.channels.map { channel in
+                   tiles: sort.sorted(model.channels, history: history).map { channel in
                      Self.tile(for: channel, onAir: model.nowPlaying(channelID: channel.id, at: date))
                    })] + own
   }
@@ -162,7 +204,8 @@ struct TVChannelsView: View {
     if !hasKinoPub {
       guard sources.hasSources else {
         return .unavailable(title: "TVSource_Empty_Title", systemImage: "antenna.radiowaves.left.and.right",
-                            message: "TVSource_Empty_MessageTV".localized)
+                            message: "TVSource_Empty_MessageTV".localized,
+                            actionTitle: "TVSource_AddPlaylist".localized)
       }
       return .content
     }
