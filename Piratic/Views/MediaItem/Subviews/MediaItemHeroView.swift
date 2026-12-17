@@ -2322,9 +2322,6 @@ struct MediaItemHeroView: View {
         VStack(alignment: .leading, spacing: Self.contentSpacing) {
           titleBlock
           smallActionsFactsLine
-          // On the picture, not after the synopsis under the tab bar (Sasha, 2026-12-17:
-          // «где там оценки??»).
-          scoresLine
         }
         Spacer(minLength: 0)
         actions
@@ -2500,6 +2497,8 @@ struct MediaItemHeroView: View {
     case .smallActions:
       VStack(alignment: .leading, spacing: Self.contentSpacing) {
         landscapePlot(lines: Self.belowFoldPlotLines)
+        // After the synopsis, under the tab bar: Sasha only asked where they were (2026-12-17).
+        scoresLine
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .pageMarginPadding(fallback: Self.horizontalInset)
