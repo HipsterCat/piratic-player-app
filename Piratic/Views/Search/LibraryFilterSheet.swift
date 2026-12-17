@@ -108,7 +108,8 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     // does not reach (Sasha, 2026-12-17: «че отступ такой до пилюль сверху»).
     .safeAreaBar(edge: .top) {
       presetTags
-        .padding(.horizontal, 20)
+        // The edge the ✕, the search field and the cards start at.
+        .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
