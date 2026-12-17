@@ -33072,23 +33072,6 @@
         }
       }
     },
-    "TVSource_AddPlaylist" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add Playlist"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавить плейлист"
-          }
-        }
-      }
-    },
     "TVSource_Continue" : {
       "extractionState" : "manual",
       "localizations" : {

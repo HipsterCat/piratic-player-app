@@ -115,10 +115,13 @@ struct TVChannelsView: View {
           }
         }
       },
-      // The empty page's one button adds a playlist; otherwise it is Retry.
-      onRetry: {
-        if isEmptyPage { adding = .playlist } else { Task { await model.fetch() } }
+      // The empty page's button is a pull-down of the kinds of source (the bar's «+» is
+      // out of the remote's reach there: Right from «ТВ» selects Settings).
+      onChipOption: { chip, option in
+        guard chip == TVPageStatus.actionChipID, let kind = TVSource.Kind(rawValue: option) else { return }
+        adding = kind
       },
+      onRetry: { Task { await model.fetch() } },
       // Stable across the minute TimelineView tick (EPG subtitles change; the list does not),
       // so focus memory survives the player pop.
       contentID: contentID
@@ -211,7 +214,10 @@ struct TVChannelsView: View {
       guard sources.hasSources else {
         return .unavailable(title: "TVSource_Empty_Title", systemImage: "antenna.radiowaves.left.and.right",
                             message: "TVSource_Empty_MessageTV".localized,
-                            actionTitle: "TVSource_AddPlaylist".localized)
+                            actionTitle: "TVSource_AddMenu".localized,
+                            actionOptions: TVSource.Kind.allCases.map {
+                              TVPageStatusOption(id: $0.rawValue, title: $0.title, systemImage: $0.systemImage)
+                            })
       }
       return .content
     }

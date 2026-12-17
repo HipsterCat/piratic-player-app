@@ -37,7 +37,26 @@ public enum TVPageStatus: Equatable {
   /// one, a capsule under the text that calls `onRetry` — the page's first step («Add
   /// Playlist» on an empty TV page) — and takes focus. `title` is a localization key;
   /// `message` and `actionTitle` are already localized.
-  case unavailable(title: String, systemImage: String, message: String, actionTitle: String? = nil)
+  /// With `actionOptions` the button is a pull-down of them; the picked one reaches
+  /// `onChipOption` as (`TVPageStatus.actionChipID`, option id).
+  case unavailable(title: String, systemImage: String, message: String, actionTitle: String? = nil,
+                   actionOptions: [TVPageStatusOption] = [])
+
+  /// The chip id an empty state's pull-down reports its pick under.
+  public static let actionChipID = "piratic.status.action"
+}
+
+/// One row of an empty state's pull-down button.
+public struct TVPageStatusOption: Equatable, Sendable {
+  public let id: String
+  public let title: String
+  public let systemImage: String?
+
+  public init(id: String, title: String, systemImage: String? = nil) {
+    self.id = id
+    self.title = title
+    self.systemImage = systemImage
+  }
 }
 
 @MainActor
@@ -159,6 +178,7 @@ public final class TVPageCollectionViewController: UIViewController {
     view.addSubview(collectionView)
     statusView.translatesAutoresizingMaskIntoConstraints = false
     statusView.onRetry = { [weak self] in self?.onRetry?() }
+    statusView.onOption = { [weak self] id in self?.onChipOption?(TVPageStatus.actionChipID, id) }
     statusView.hostParent = self
     view.addSubview(statusView)
     let edges = [
@@ -2075,6 +2095,8 @@ final class TVPageLoadingFooterView: UICollectionReusableView {
 @MainActor
 final class TVPageStatusView: UIView {
   var onRetry: (() -> Void)?
+  /// An empty state's pull-down row was picked.
+  var onOption: ((String) -> Void)?
   /// Owns the hosted `UnavailableView`. Set before the first `apply`.
   weak var hostParent: UIViewController?
 
@@ -2121,6 +2143,7 @@ final class TVPageStatusView: UIView {
 
   func apply(_ status: TVPageStatus) {
     unavailableHost?.view.isHidden = true
+    setMenu([])
     switch status {
     case .content:
       loadingClaimsFocus = false
@@ -2143,14 +2166,30 @@ final class TVPageStatusView: UIView {
       spinner.stopAnimating()
       label.text = text
       retryButton.isHidden = true
-    case .unavailable(let title, let symbol, let message, let actionTitle):
+    case .unavailable(let title, let symbol, let message, let actionTitle, let options):
       loadingClaimsFocus = false
       spinner.stopAnimating()
       label.text = nil
       retryButton.configuration?.title = actionTitle
       retryButton.isHidden = actionTitle == nil
+      setMenu(options)
       showUnavailable(title: title, systemImage: symbol, message: message)
     }
+  }
+
+  /// Options make the button a pull-down (as a page chip is); none, a plain button.
+  private func setMenu(_ options: [TVPageStatusOption]) {
+    guard !options.isEmpty else {
+      retryButton.menu = nil
+      retryButton.showsMenuAsPrimaryAction = false
+      return
+    }
+    retryButton.menu = UIMenu(children: options.map { option in
+      UIAction(title: option.title, image: option.systemImage.flatMap { UIImage(systemName: $0) }) { [weak self] _ in
+        self?.onOption?(option.id)
+      }
+    })
+    retryButton.showsMenuAsPrimaryAction = true
   }
 
   /// `title` is a catalog key. `message` is already localized — `UnavailableView`
