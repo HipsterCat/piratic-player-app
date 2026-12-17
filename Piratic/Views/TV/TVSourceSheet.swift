@@ -20,13 +20,23 @@ struct TVSourceSheet: View {
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    SourceFormSheet(title: String(format: "TVSource_Add_Title".localized, kind.title)) {
+    SourceFormSheet(title: sheetTitle) {
       switch kind {
       case .playlist: PlaylistSourceForm(done: added)
       case .jellyfin: JellyfinSourceForm(done: added)
       case .plex: PlexSourceForm(done: added)
       }
     }
+  }
+
+  /// Apple TV's sheet is narrow for its large title: «Добавить: Плейлист IPTV» was cut to
+  /// «Добавить: Пле…», so there the kind alone names it.
+  private var sheetTitle: String {
+#if os(tvOS)
+    kind.title
+#else
+    String(format: "TVSource_Add_Title".localized, kind.title)
+#endif
   }
 
   private func added() {

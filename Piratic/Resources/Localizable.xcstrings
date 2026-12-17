@@ -32800,6 +32800,23 @@
         }
       }
     },
+    "TV_Sort_SourceOrder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist Order"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как в плейлисте"
+          }
+        }
+      }
+    },
     "TV_Sort_Standard" : {
       "comment" : "TV page sort menu",
       "extractionState" : "manual",

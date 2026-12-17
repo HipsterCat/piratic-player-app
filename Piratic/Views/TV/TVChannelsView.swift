@@ -69,9 +69,9 @@ struct TVChannelsView: View {
     if !isEmptyPage {
       let current = sort
       items.append(.init(id: "piratic.tv.sort", systemImage: "arrow.up.arrow.down",
-                         accessibilityLabel: "Sort_By".localized, menuSignature: current.rawValue) {
+                         accessibilityLabel: "Sort_By".localized, menuSignature: "\(current.rawValue)-\(hasKinoPub)") {
         UIMenu(title: "Sort_By".localized, options: .singleSelection, children: TVChannelSort.allCases.map { option in
-          UIAction(title: option.title, state: option == current ? .on : .off) { _ in
+          UIAction(title: option.title(hasKinoPub: hasKinoPub), state: option == current ? .on : .off) { _ in
             UserDefaults.standard.set(option.rawValue, forKey: TVChannelSort.storageKey)
           }
         })
@@ -313,7 +313,7 @@ struct TVChannelsView: View {
           ToolbarItem(placement: .primaryAction) {
             Menu {
               Picker("Sort_By".localized, selection: $sort) {
-                ForEach(TVChannelSort.allCases) { Text($0.title).tag($0) }
+                ForEach(TVChannelSort.allCases) { Text($0.title(hasKinoPub: hasKinoPub)).tag($0) }
               }
               .pickerStyle(.inline)
             } label: {
