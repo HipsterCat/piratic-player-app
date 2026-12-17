@@ -48,8 +48,12 @@ enum TopShelfPublisher {
                          title: "Continue Watching".localized, cards: continueWatching)
       sections.append(section(row, shape: .wide, store: store))
     }
+    // The same picture as the title's card in the rows below (`MediaCard.coverURL`: the
+    // worker's route with the edit token), not the URL the bookmark kept when it was added.
+    let images = AppContext.shared.metadataService.images
     let marked = bookmarks.compactMap { bookmark -> TopShelfFeed.Item? in
-      guard let poster = bookmark.posterURL, let url = URL(string: poster) else { return nil }
+      guard let poster = bookmark.posterRoute(images: images),
+            let url = CoverArtwork.editedURL(URL(string: poster), titleID: bookmark.itemID) else { return nil }
       return TopShelfFeed.Item(itemID: bookmark.itemID, title: bookmark.title, imageURL: url,
                                progress: nil, plays: false)
     }

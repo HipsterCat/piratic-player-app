@@ -93,7 +93,10 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
         // quality last (Sasha, 2026-12-17).
         categoryLink(.forms, "square.stack.3d.up", "Type", formsValue)
         categoryLink(.genres, "theatermasks", "Filter_Genres", genresValue)
-        categoryLink(.status, "flag", "Filter_Status", statusValue)
+        // A switch, not a page with two choices (Sasha, 2026-12-17).
+        Toggle(isOn: $draft.finishedOnly) {
+          FilterRowLabel(systemImage: "flag", title: "Status_Finished")
+        }
         categoryLink(.year, "calendar", "Years", yearValue)
         categoryLink(.countries, "globe", "Filter_Countries", countriesValue)
         categoryLink(.ratings, "star", "Filter_Rating", ratingsValue)
@@ -206,14 +209,11 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       FilterSortTagsPage(draft: $draft)
         .navigationTitle("Sort_By")
     case .forms:
-      FilterFormsTagsPage(draft: $draft)
+      FilterTypeListPage(draft: $draft, types: catalog.filterTypes)
         .navigationTitle("Type")
     case .genres:
-      FilterGenreTagsPage(draft: $draft, genres: catalog.genres)
+      FilterGenreListPage(draft: $draft, genres: catalog.genres)
         .navigationTitle("Filter_Genres")
-    case .status:
-      FilterStatusTagsPage(draft: $draft)
-        .navigationTitle("Filter_Status")
     case .year:
       FilterYearRangePage(draft: $draft)
         .navigationTitle("Years")
@@ -224,7 +224,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       FilterCountryListPage(draft: $draft, countries: catalog.countries)
         .navigationTitle("Filter_Countries")
     case .ratings:
-      FilterRatingTagsPage(draft: $draft)
+      FilterRatingRangePage(draft: $draft)
         .navigationTitle("Filter_Rating")
     }
   }
@@ -238,30 +238,78 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     let toggle: (inout LibraryFilter) -> Void
   }
 
-  /// 4K, HD, finished, this year. No decades (Sasha, 2026-12-17: «Десятилетия не нужны»).
+  /// Ready combos like ivi's catalog shelves («Зарубежные», «Российские», «…с высоким
+  /// рейтингом»), not single facets the rows below already hold (Sasha, 2026-12-17:
+  /// «популярные фильтры типа Зарубежные… Новые комедии»). Each sets only its own
+  /// fields and is on while they match; tapping again clears them.
   private var presetTagModels: [PresetTag] {
-    let year = currentYear
-    let thisYear = YearRange(from: year, to: year)
-    return [
-      PresetTag(id: "4k", title: "4K",
-                selected: draft.want4K || draft.minimumQuality == .uhd4K) { filter in
-        let on = filter.want4K || filter.minimumQuality == .uhd4K
-        filter.want4K = !on
-        filter.minimumQuality = on ? nil : .uhd4K
+    let lastYear = currentYear - 1
+    let home = homeCountryIDs
+    let foreign = Set(catalog.countries.map(\.id)).subtracting(home)
+    let comedies = genreIDs(named: ["комедия", "комедии"])
+    let selectedCountries = draft.countryIDs.union(draft.countryID.map { [$0] } ?? [])
+    let selectedGenres = Set(draft.genreIDs).union(draft.genreID.map { [$0] } ?? [])
+
+    func isNew(_ f: LibraryFilter) -> Bool { f.yearFrom == lastYear && f.yearTo == nil && f.years == nil }
+    func setNew(_ f: inout LibraryFilter, _ on: Bool) {
+      f.years = nil
+      f.yearFrom = on ? lastYear : nil
+      f.yearTo = nil
+    }
+    func setCountries(_ f: inout LibraryFilter, _ ids: Set<Int>) {
+      f.countryID = nil
+      f.countryIDs = ids
+    }
+
+    var tags = [
+      PresetTag(id: "new", title: "Filter_Preset_New", selected: isNew(draft)) { f in
+        setNew(&f, !isNew(f))
       },
-      PresetTag(id: "hd", title: "HD", selected: draft.wantHD) { $0.wantHD.toggle() },
-      PresetTag(id: "finished", title: "Status_Finished", selected: draft.finishedOnly) {
-        $0.finishedOnly.toggle()
+      PresetTag(id: "top", title: "Filter_Preset_TopRated",
+                selected: draft.kinopoiskMin == 7.5 && draft.kinopoiskMax == nil) { f in
+        let on = f.kinopoiskMin == 7.5 && f.kinopoiskMax == nil
+        f.kinopoiskMin = on ? nil : 7.5
+        f.kinopoiskMax = nil
       },
-      PresetTag(id: "year-\(year)", title: "\(year)",
-                selected: draft.years == thisYear
-                  || (draft.yearFrom == year && draft.yearTo == year)) { filter in
-        let on = filter.years == thisYear || (filter.yearFrom == year && filter.yearTo == year)
-        filter.years = nil
-        filter.yearFrom = on ? nil : year
-        filter.yearTo = on ? nil : year
-      }
     ]
+    if !home.isEmpty, !foreign.isEmpty {
+      tags.append(PresetTag(id: "foreign", title: "Filter_Preset_Foreign",
+                            selected: selectedCountries == foreign) { f in
+        let current = f.countryIDs.union(f.countryID.map { [$0] } ?? [])
+        setCountries(&f, current == foreign ? [] : foreign)
+      })
+      tags.append(PresetTag(id: "home", title: "Filter_Preset_Russian",
+                            selected: selectedCountries == home) { f in
+        let current = f.countryIDs.union(f.countryID.map { [$0] } ?? [])
+        setCountries(&f, current == home ? [] : home)
+      })
+    }
+    if !comedies.isEmpty {
+      let on = isNew(draft) && selectedGenres == comedies
+      tags.append(PresetTag(id: "new-comedies", title: "Filter_Preset_NewComedies", selected: on) { f in
+        let current = Set(f.genreIDs).union(f.genreID.map { [$0] } ?? [])
+        let wasOn = isNew(f) && current == comedies
+        setNew(&f, !wasOn)
+        f.genreID = nil
+        f.genreIDs = wasOn ? [] : comedies.sorted()
+      })
+    }
+    tags.append(PresetTag(id: "4k", title: "4K",
+                          selected: draft.want4K || draft.minimumQuality == .uhd4K) { f in
+      let on = f.want4K || f.minimumQuality == .uhd4K
+      f.want4K = !on
+      f.minimumQuality = on ? nil : .uhd4K
+    })
+    return tags
+  }
+
+  /// Россия and СССР, kino.pub's «наше».
+  private var homeCountryIDs: Set<Int> {
+    Set(catalog.countries.filter { ["россия", "ссср"].contains($0.sortTitle.lowercased()) }.map(\.id))
+  }
+
+  private func genreIDs(named names: Set<String>) -> Set<Int> {
+    Set(catalog.genres.filter { names.contains($0.title.lowercased()) }.map(\.id))
   }
 
   private func ordered(_ tags: [PresetTag]) -> [PresetTag] {
@@ -276,10 +324,13 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 
   private var sortSummary: String {
     let field = String(localized: String.LocalizationValue(draft.sort.titleKey))
-    let direction = draft.sortDescending
-      ? String(localized: "Sort_Desc_Short")
-      : String(localized: "Sort_Asc_Short")
-    return "\(field), \(direction)"
+    // «Дата добавления, сначала новые» — the same direction words as the Sort page
+    // (Sasha 2026-12-17), not «убыв.».
+    let key = draft.sortDescending ? draft.sort.descendingTitleKey : draft.sort.ascendingTitleKey
+    let direction = String(localized: String.LocalizationValue(key))
+    // Lower-case a word («сначала новые»), keep a letter pair as is («А → Я»).
+    let isWord = direction.dropFirst().first?.isLowercase == true
+    return "\(field), \(isWord ? direction.prefix(1).lowercased() + direction.dropFirst() : direction)"
   }
 
   private var formsValue: String {
@@ -292,10 +343,6 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     let ids = Set(draft.genreIDs).union(draft.genreID.map { [$0] } ?? [])
     guard !ids.isEmpty else { return anyPlural }
     return summary(catalog.genres.filter { ids.contains($0.id) }.map(\.title))
-  }
-
-  private var statusValue: String {
-    draft.finishedOnly ? String(localized: "Status_Finished") : anyLabel
   }
 
   private var yearValue: String {
@@ -323,9 +370,23 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 
   private var ratingsValue: String {
     var parts: [String] = []
-    if let min = draft.kinopoiskMin { parts.append("KP \(Int(min))+") }
-    if let min = draft.imdbMin { parts.append("IMDb \(Int(min))+") }
+    if draft.kinopoiskMin != nil || draft.kinopoiskMax != nil {
+      parts.append("\(String(localized: "Filter_KP_Short")) \(Self.range(draft.kinopoiskMin, draft.kinopoiskMax))")
+    }
+    if draft.imdbMin != nil || draft.imdbMax != nil {
+      parts.append("IMDb \(Self.range(draft.imdbMin, draft.imdbMax))")
+    }
     return parts.isEmpty ? anyLabel : parts.joined(separator: ", ")
+  }
+
+  /// «7+» up to the top of the scale, «7–9», «≤5» — as the Apple TV chip says it.
+  private static func range(_ min: Double?, _ max: Double?) -> String {
+    switch (min.map(Int.init), max.map(Int.init)) {
+    case let (lo?, hi?): return lo == hi ? "\(lo)" : "\(lo)–\(hi)"
+    case let (lo?, nil): return "\(lo)+"
+    case let (nil, hi?): return "≤\(hi)"
+    default: return ""
+    }
   }
 
   private func summary(_ titles: [String]) -> String {
@@ -341,14 +402,13 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 // MARK: - Routes
 
 private enum FilterSheetRoute: String, Hashable {
-  case sort, forms, genres, status, year, quality, countries, ratings
+  case sort, forms, genres, year, quality, countries, ratings
 
   var title: LocalizedStringKey {
     switch self {
     case .sort: "Sort_By"
     case .forms: "Type"
     case .genres: "Filter_Genres"
-    case .status: "Filter_Status"
     case .year: "Years"
     case .quality: "Quality"
     case .countries: "Filter_Countries"
@@ -445,6 +505,33 @@ private struct FilterSheetMacChrome: ViewModifier {
 
 /// A Settings-style row: one-colour glyph, title, the current pick in grey. The
 /// NavigationLink around it draws the chevron and the system press highlight.
+/// The glyph + title of a root row, for rows that are not links (the Finished switch).
+private struct FilterRowLabel: View {
+  let systemImage: String
+  let title: LocalizedStringKey
+
+  var body: some View {
+#if os(macOS)
+    HStack(spacing: 10) {
+      Image(systemName: systemImage)
+        .foregroundStyle(.primary)
+        .frame(width: 22)
+      Text(title)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+    }
+    .padding(.vertical, 5)
+#else
+    Label {
+      Text(title)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+    } icon: {
+      Image(systemName: systemImage)
+        .foregroundStyle(.primary)
+    }
+#endif
+  }
+}
+
 private struct FilterCategoryRow: View {
   let systemImage: String
   let title: LocalizedStringKey
@@ -618,90 +705,6 @@ private struct FilterSortTagsPage: View {
   }
 }
 
-private struct FilterFormsTagsPage: View {
-  @Binding var draft: LibraryFilter
-
-  private var selected: Set<MediaType> {
-    draft.contentTypes.union(draft.contentType.map { [$0] } ?? [])
-  }
-
-  var body: some View {
-    FilterTagPage {
-      FilterTagWrapContent(
-        tags: [FilterSelectableTag(id: "any", title: "Any", selected: selected.isEmpty)]
-          + MediaType.allCases.map {
-            FilterSelectableTag(id: $0.rawValue, title: $0.title, selected: selected.contains($0))
-          }
-      ) { id in
-        if id == "any" {
-          draft.contentType = nil
-          draft.contentTypes = []
-          draft.kinds = []
-          return
-        }
-        guard let type = MediaType(rawValue: id) else { return }
-        var types = draft.contentTypes
-        if let one = draft.contentType { types.insert(one) }
-        draft.contentType = nil
-        draft.kinds = []
-        if types.contains(type) { types.remove(type) } else { types.insert(type) }
-        draft.contentTypes = types
-      }
-    }
-  }
-}
-
-private struct FilterGenreTagsPage: View {
-  @Binding var draft: LibraryFilter
-  let genres: [MediaGenre]
-
-  private var selected: Set<Int> {
-    Set(draft.genreIDs).union(draft.genreID.map { [$0] } ?? [])
-  }
-
-  var body: some View {
-    FilterTagPage {
-      FilterTagWrapContent(
-        tags: [FilterSelectableTag(id: "any", title: "Any_Plural", selected: selected.isEmpty)]
-          + genres.map {
-            FilterSelectableTag(id: "\($0.id)", title: $0.title, selected: selected.contains($0.id))
-          }
-      ) { id in
-        if id == "any" {
-          draft.genreID = nil
-          draft.genreIDs = []
-          return
-        }
-        guard let genreID = Int(id) else { return }
-        var ids = Set(draft.genreIDs)
-        if let one = draft.genreID { ids.insert(one) }
-        draft.genreID = nil
-        if ids.contains(genreID) { ids.remove(genreID) } else { ids.insert(genreID) }
-        draft.genreIDs = ids.sorted()
-      }
-    }
-  }
-}
-
-private struct FilterStatusTagsPage: View {
-  @Binding var draft: LibraryFilter
-
-  var body: some View {
-    FilterTagPage {
-      FilterTagWrapContent(
-        tags: [
-          FilterSelectableTag(id: "any", title: "Any", selected: !draft.finishedOnly),
-          FilterSelectableTag(id: "finished", title: "Status_Finished", selected: draft.finishedOnly)
-        ]
-      ) { id in
-        draft.finishedOnly = (id == "finished")
-      }
-    }
-  }
-}
-
-/// Release years as a range, «От» and «До» (Sasha, 2026-12-17: «в годах надо от до
-/// указывать»). Either end may stay «Любой»; picking past the other end moves it along.
 private struct FilterYearRangePage: View {
   @Binding var draft: LibraryFilter
 
@@ -786,89 +789,194 @@ private struct FilterQualityTagsPage: View {
   }
 }
 
-/// Countries as a searchable list with flags, ticked like Settings › Language
-/// (Sasha, 2026-12-17: «страны должны быть списком с флагами и поиском»).
-private struct FilterCountryListPage: View {
-  @Binding var draft: LibraryFilter
-  let countries: [Country]
-  @State private var query = ""
-
-  private var selected: Set<Int> {
-    draft.countryIDs.union(draft.countryID.map { [$0] } ?? [])
+/// One row of a ticked list: what sits in the leading column, the name, a tick.
+private struct FilterCheckItem: Identifiable {
+  enum Leading {
+    case none
+    case emoji(String)
+    case symbol(String)
+    /// The column kept empty (СССР: no flag), so names line up.
+    case blank
   }
 
-  private var shown: [Country] {
+  let id: String
+  let title: String
+  var searchTitles: [String] = []
+  var leading: Leading = .none
+}
+
+/// One section of a ticked list: «Популярные», a letter of the alphabet, a region.
+private struct FilterCheckGroup: Identifiable {
+  let id: String
+  var title: String?
+  /// The letter in the side index (iOS), like Settings › Apps.
+  var indexLabel: String?
+  /// A «Выбрать все» in the header: a whole region in one tap (Sasha, 2026-12-17).
+  var selectsAll = false
+  let items: [FilterCheckItem]
+}
+
+/// Countries, genres and types as ticked lists, like Settings › Language (Sasha,
+/// 2026-12-17: «страны должны быть списком с флагами и поиском», then genres and types
+/// «как со странами»). «Любые» first; on iPhone the search field sits at the bottom as
+/// in Settings › Apps. Optional segmented modes on top regroup the list (countries:
+/// alphabet with «Популярные» first, or regions).
+private struct FilterCheckListPage: View {
+  let anyTitle: String
+  let anyLeading: FilterCheckItem.Leading
+  let items: [FilterCheckItem]
+  let selected: Set<String>
+  let searchable: Bool
+  var modes: [String] = []
+  var groups: ((Int) -> [FilterCheckGroup])? = nil
+  let onAny: () -> Void
+  let onToggle: (String) -> Void
+  var onSet: ([String], Bool) -> Void = { _, _ in }
+  @State private var query = ""
+#if DEBUG
+  /// `-PIRATICFilterSheetListMode 1`: the fixture opens on the second tab (regions).
+  @State private var mode = UserDefaults.standard.integer(forKey: "PIRATICFilterSheetListMode")
+#else
+  @State private var mode = 0
+#endif
+
+  private var hasColumn: Bool {
+    items.contains { if case .none = $0.leading { return false } else { return true } }
+  }
+
+  private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+  private var shown: [FilterCheckItem] {
     let needle = query.trimmingCharacters(in: .whitespaces)
-    guard !needle.isEmpty else { return countries }
-    return countries.filter {
-      $0.title.localizedStandardContains(needle) || $0.sortTitle.localizedStandardContains(needle)
+    guard !needle.isEmpty else { return items }
+    return items.filter { item in
+      ([item.title] + item.searchTitles).contains { $0.localizedStandardContains(needle) }
+    }
+  }
+
+  private var sections: [FilterCheckGroup] {
+    guard !isSearching, let groups else { return [] }
+    return groups(mode)
+  }
+
+  @ViewBuilder
+  private var modePicker: some View {
+    if modes.count > 1 {
+      Picker("", selection: $mode) {
+        ForEach(modes.indices, id: \.self) { Text(modes[$0]).tag($0) }
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
     }
   }
 
   var body: some View {
 #if os(macOS)
-    // A plain inset list: in a grouped Form the Mac starts separators under the flags.
+    // A plain inset list: in a grouped Form the Mac starts separators under the glyphs.
     List { rows }
       .listStyle(.inset)
       .safeAreaInset(edge: .top, spacing: 0) {
-        TextField("Search", text: $query, prompt: Text("Search"))
-          .textFieldStyle(.roundedBorder)
-          .padding(.horizontal, 20)
-          .padding(.top, 6)
-          .padding(.bottom, 8)
+        VStack(spacing: 8) {
+          modePicker
+          if searchable {
+            TextField("Search", text: $query, prompt: Text("Search"))
+              .textFieldStyle(.roundedBorder)
+          }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
       }
 #else
-    List { rows }
-      .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
+    let list = List { rows }
+      .listSectionIndexVisibility(groups == nil ? .hidden : .automatic)
       .modifier(CompactListTop())
+      .safeAreaBar(edge: .top) {
+        if modes.count > 1 {
+          modePicker
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
+        }
+      }
+    if searchable {
+      // Bottom search like Settings › Apps (Sasha, 2026-12-17: «поиск снизу нативно»).
+      list
+        .searchable(text: $query)
+        .toolbar { DefaultToolbarItem(kind: .search, placement: .bottomBar) }
+    } else {
+      list
+    }
 #endif
   }
 
   @ViewBuilder
   private var rows: some View {
-      if query.isEmpty {
-        row(flag: nil, showsGlobe: true, title: String(localized: "Any_Plural"), isOn: selected.isEmpty) {
-          draft.countryID = nil
-          draft.countryIDs = []
+    if isSearching || groups == nil {
+      Section {
+        if !isSearching {
+          row(leading: anyLeading, title: anyTitle, isOn: selected.isEmpty, action: onAny)
         }
+        ForEach(shown) { item in itemRow(item) }
       }
-      ForEach(shown, id: \.id) { country in
-        row(flag: CountryFlag.emoji(forName: country.title) ?? CountryFlag.emoji(forName: country.sortTitle),
-            title: country.title,
-            isOn: selected.contains(country.id)) {
-          toggle(country.id)
+    } else {
+      Section {
+        row(leading: anyLeading, title: anyTitle, isOn: selected.isEmpty, action: onAny)
+      }
+      ForEach(sections) { group in
+        Section {
+          ForEach(group.items) { item in itemRow(item) }
+        } header: {
+          if let title = group.title { header(title, group: group) }
         }
+#if os(iOS)
+        .sectionIndexLabel(group.indexLabel.map { Text(verbatim: $0) })
+#endif
       }
+    }
   }
 
-  private func toggle(_ id: Int) {
-    var ids = draft.countryIDs
-    if let one = draft.countryID { ids.insert(one) }
-    draft.countryID = nil
-    if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
-    draft.countryIDs = ids
+  private func header(_ title: String, group: FilterCheckGroup) -> some View {
+    HStack(alignment: .firstTextBaseline) {
+      Text(verbatim: title)
+      Spacer(minLength: 8)
+      if group.selectsAll {
+        let ids = group.items.map(\.id)
+        let allOn = ids.allSatisfy(selected.contains)
+        Button(allOn ? LocalizedStringKey("Settings_WhereToWatch_DeselectAll") : LocalizedStringKey("Select All")) {
+          onSet(ids, !allOn)
+        }
+        .font(.subheadline)
+        .buttonStyle(.borderless)
+      }
+    }
+    .textCase(nil)
   }
 
-  private func row(flag: String?, showsGlobe: Bool = false, title: String, isOn: Bool,
+  private func itemRow(_ item: FilterCheckItem) -> some View {
+    row(leading: item.leading, title: item.title, isOn: selected.contains(item.id)) {
+      onToggle(item.id)
+    }
+  }
+
+  private func row(leading: FilterCheckItem.Leading, title: String, isOn: Bool,
                    action: @escaping () -> Void) -> some View {
     Button(action: action) {
       HStack(spacing: 12) {
-        // One column for flag or glyph, so every title and separator lines up.
-        Group {
-          if let flag {
-            Text(verbatim: flag)
-          } else if showsGlobe {
-            Image(systemName: "globe")
-              .foregroundStyle(.secondary)
-          } else {
-            // СССР, Югославия: no flag, the column stays.
-            Color.clear
+        if hasColumn {
+          // One column for flag or glyph, so every title and separator lines up.
+          Group {
+            switch leading {
+            case .emoji(let emoji): Text(verbatim: emoji)
+            case .symbol(let name): Image(systemName: name).foregroundStyle(.primary)
+            case .none, .blank: Color.clear
+            }
           }
+          .frame(width: 28)
         }
-        .frame(width: 28)
         Text(verbatim: title)
           .foregroundStyle(.primary)
-          // Separators start under the names, whatever sits in the flag column.
+          // Separators start under the names, whatever sits in the leading column.
           .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         Spacer(minLength: 8)
         if isOn {
@@ -889,12 +997,211 @@ private struct FilterCountryListPage: View {
   }
 }
 
+private struct FilterCountryListPage: View {
+  @Binding var draft: LibraryFilter
+  /// In kino.pub's popularity order (CountryPopularity).
+  let countries: [Country]
+
+  private static let popularCount = 12
+
+  private var items: [FilterCheckItem] {
+    countries.map { country in
+      FilterCheckItem(id: "\(country.id)", title: country.title,
+                      searchTitles: [country.sortTitle],
+                      leading: CountryFlag.emoji(forCountry: country).map(FilterCheckItem.Leading.emoji) ?? .blank)
+    }
+  }
+
+  private var selected: Set<Int> { draft.countryIDs.union(draft.countryID.map { [$0] } ?? []) }
+
+  var body: some View {
+    let items = items
+    FilterCheckListPage(
+      anyTitle: String(localized: "Any_Plural"),
+      anyLeading: .symbol("globe"),
+      items: items,
+      selected: Set(selected.map(String.init)),
+      searchable: true,
+      modes: [String(localized: "Filter_Countries_ByName"), String(localized: "Filter_Countries_ByRegion")],
+      groups: { mode in mode == 0 ? Self.alphabet(items) : Self.regions(items, countries: countries) },
+      onAny: {
+        draft.countryID = nil
+        draft.countryIDs = []
+      },
+      onToggle: { raw in
+        guard let id = Int(raw) else { return }
+        var ids = selected
+        if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
+        draft.countryID = nil
+        draft.countryIDs = ids
+      },
+      onSet: { raws, on in
+        var ids = selected
+        for id in raws.compactMap(Int.init) {
+          if on { ids.insert(id) } else { ids.remove(id) }
+        }
+        draft.countryID = nil
+        draft.countryIDs = ids
+      }
+    )
+  }
+
+  /// «Популярные» (kino.pub's top), then a section per first letter, as Settings › Apps.
+  private static func alphabet(_ items: [FilterCheckItem]) -> [FilterCheckGroup] {
+    var groups = [FilterCheckGroup(id: "popular", title: String(localized: "Popular"),
+                                   indexLabel: "★", items: Array(items.prefix(popularCount)))]
+    let sorted = items.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    var letters: [String] = []
+    var byLetter: [String: [FilterCheckItem]] = [:]
+    for item in sorted {
+      var letter = item.title.prefix(1).uppercased().replacingOccurrences(of: "Ё", with: "Е")
+      if !(letter.first?.isLetter ?? false) { letter = "#" }
+      if byLetter[letter] == nil { letters.append(letter) }
+      byLetter[letter, default: []].append(item)
+    }
+    for letter in letters {
+      groups.append(FilterCheckGroup(id: "letter-\(letter)", title: letter, indexLabel: letter,
+                                     items: byLetter[letter] ?? []))
+    }
+    return groups
+  }
+
+  /// СНГ, Европа, Америка, Азия, Африка, Океания: a whole region in one tap.
+  private static func regions(_ items: [FilterCheckItem], countries: [Country]) -> [FilterCheckGroup] {
+    let regionByID = Dictionary(uniqueKeysWithValues: countries.map {
+      ("\($0.id)", CountryRegion.of($0))
+    })
+    var groups: [FilterCheckGroup] = []
+    for region in CountryRegion.allCases {
+      let members = items
+        .filter { regionByID[$0.id] == region }
+        .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+      guard !members.isEmpty else { continue }
+      groups.append(FilterCheckGroup(id: "region-\(region.rawValue)", title: region.title,
+                                     selectsAll: true, items: members))
+    }
+    return groups
+  }
+}
+
+/// Region groups for the country list. Continents come from the system (UN M.49
+/// containment), names too; СНГ is ours, with СССР in it.
+enum CountryRegion: String, CaseIterable {
+  case cis, europe, americas, asia, africa, oceania, other
+
+  private static let cisCodes: Set<String> = [
+    "RU", "BY", "UA", "KZ", "UZ", "KG", "TJ", "AM", "AZ", "GE", "MD", "TM",
+  ]
+
+  static func of(_ country: Country) -> CountryRegion {
+    guard let code = CountryFlag.code(forCountry: country) else {
+      let name = country.sortTitle.lowercased()
+      return name.contains("ссср") ? .cis : .other
+    }
+    if cisCodes.contains(code) { return .cis }
+    switch Locale.Region(code).continent?.identifier {
+    case "150": return .europe
+    case "019": return .americas
+    case "142": return .asia
+    case "002": return .africa
+    case "009": return .oceania
+    default: return .other
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .cis: return String(localized: "Region_CIS")
+    case .other: return String(localized: "Region_Other")
+    case .europe: return Self.systemName("150")
+    case .americas: return Self.systemName("019")
+    case .asia: return Self.systemName("142")
+    case .africa: return Self.systemName("002")
+    case .oceania: return Self.systemName("009")
+    }
+  }
+
+  private static func systemName(_ code: String) -> String {
+    Locale.current.localizedString(forRegionCode: code) ?? code
+  }
+}
+
+private struct FilterGenreListPage: View {
+  @Binding var draft: LibraryFilter
+  let genres: [MediaGenre]
+
+  var body: some View {
+    FilterCheckListPage(
+      anyTitle: String(localized: "Any_Plural"),
+      anyLeading: .symbol("theatermasks"),
+      // The sidebar's genre glyphs (MacGenreSymbol), so the two lists draw a genre alike.
+      items: genres.map {
+        FilterCheckItem(id: "\($0.id)", title: $0.title, leading: .symbol(MacGenreSymbol.name(for: $0)))
+      },
+      selected: Set(Set(draft.genreIDs).union(draft.genreID.map { [$0] } ?? []).map(String.init)),
+      searchable: true,
+      onAny: {
+        draft.genreID = nil
+        draft.genreIDs = []
+      },
+      onToggle: { raw in
+        guard let id = Int(raw) else { return }
+        var ids = Set(draft.genreIDs)
+        if let one = draft.genreID { ids.insert(one) }
+        draft.genreID = nil
+        if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
+        draft.genreIDs = ids.sorted()
+      }
+    )
+  }
+}
+
+private struct FilterTypeListPage: View {
+  @Binding var draft: LibraryFilter
+  let types: [MediaType]
+
+  var body: some View {
+    FilterCheckListPage(
+      anyTitle: String(localized: "Any"),
+      anyLeading: .none,
+      items: types.map {
+        FilterCheckItem(id: $0.rawValue, title: String(localized: String.LocalizationValue($0.title)))
+      },
+      selected: Set(draft.contentTypes.union(draft.contentType.map { [$0] } ?? []).map(\.rawValue)),
+      searchable: false,
+      onAny: {
+        draft.contentType = nil
+        draft.contentTypes = []
+        draft.kinds = []
+      },
+      onToggle: { raw in
+        guard let type = MediaType(rawValue: raw) else { return }
+        var types = draft.contentTypes
+        if let one = draft.contentType { types.insert(one) }
+        draft.contentType = nil
+        draft.kinds = []
+        if types.contains(type) { types.remove(type) } else { types.insert(type) }
+        draft.contentTypes = types
+      }
+    )
+  }
+}
+
 /// kino.pub names countries in Russian with no ISO code; the flag comes from matching
 /// the name against the system's region names, plus the short forms kino.pub uses.
 /// Countries that no longer exist (СССР, Югославия) get none.
 enum CountryFlag {
   static func emoji(forName name: String) -> String? {
     codes[normalized(name)].map(WhereToWatchPreferences.flag)
+  }
+
+  /// ISO code by kino.pub's display or sort name.
+  static func code(forCountry country: Country) -> String? {
+    codes[normalized(country.title)] ?? codes[normalized(country.sortTitle)]
+  }
+
+  static func emoji(forCountry country: Country) -> String? {
+    code(forCountry: country).map(WhereToWatchPreferences.flag)
   }
 
   private static func normalized(_ name: String) -> String {
@@ -933,44 +1240,52 @@ enum CountryFlag {
   }()
 }
 
-private struct FilterRatingTagsPage: View {
+/// Kinopoisk and IMDb scores as «От» / «До», as on Apple TV (Sasha, 2026-12-17).
+/// Either end may stay «Любой»; picking past the other end moves it along.
+private struct FilterRatingRangePage: View {
   @Binding var draft: LibraryFilter
-  private let floors: [Double] = [6, 7, 8, 9]
 
   var body: some View {
-    FilterTagPage {
-      VStack(alignment: .leading, spacing: 16) {
-        Text("Filter_Kinopoisk").font(.subheadline).foregroundStyle(.secondary)
-        FilterTagWrapContent(
-          tags: [FilterSelectableTag(id: "kp-any", title: "Any", selected: draft.kinopoiskMin == nil)]
-            + floors.map {
-              FilterSelectableTag(id: "kp-\(Int($0))", title: "KP \(Int($0))+",
-                                  selected: draft.kinopoiskMin == $0)
-            }
-        ) { id in
-          if id == "kp-any" {
-            draft.kinopoiskMin = nil
-            return
-          }
-          guard let value = Double(id.replacingOccurrences(of: "kp-", with: "")) else { return }
-          draft.kinopoiskMin = draft.kinopoiskMin == value ? nil : value
-        }
-        Text("IMDb").font(.subheadline).foregroundStyle(.secondary)
-        FilterTagWrapContent(
-          tags: [FilterSelectableTag(id: "imdb-any", title: "Any", selected: draft.imdbMin == nil)]
-            + floors.map {
-              FilterSelectableTag(id: "imdb-\(Int($0))", title: "IMDb \(Int($0))+",
-                                  selected: draft.imdbMin == $0)
-            }
-        ) { id in
-          if id == "imdb-any" {
-            draft.imdbMin = nil
-            return
-          }
-          guard let value = Double(id.replacingOccurrences(of: "imdb-", with: "")) else { return }
-          draft.imdbMin = draft.imdbMin == value ? nil : value
-        }
+    Form {
+      Section("Filter_Kinopoisk") {
+        RatingRangeRows(min: $draft.kinopoiskMin, max: $draft.kinopoiskMax)
       }
+      Section {
+        RatingRangeRows(min: $draft.imdbMin, max: $draft.imdbMax)
+      } header: {
+        Text(verbatim: "IMDb")
+      }
+    }
+    .formStyle(.grouped)
+  }
+}
+
+private struct RatingRangeRows: View {
+  @Binding var min: Double?
+  @Binding var max: Double?
+
+  private static let scores = Array(1...10)
+
+  var body: some View {
+    Picker("Filter_Year_From", selection: Binding<Int?>(
+      get: { min.map(Int.init) },
+      set: { value in
+        min = value.map(Double.init)
+        if let value, let hi = max, hi < Double(value) { max = Double(value) }
+      }
+    )) {
+      Text("Any").tag(Int?.none)
+      ForEach(Self.scores.dropLast(), id: \.self) { Text(verbatim: "\($0)").tag(Int?.some($0)) }
+    }
+    Picker("Filter_Year_To", selection: Binding<Int?>(
+      get: { max.map(Int.init) },
+      set: { value in
+        max = value.map(Double.init)
+        if let value, let lo = min, lo > Double(value) { min = Double(value) }
+      }
+    )) {
+      Text("Any").tag(Int?.none)
+      ForEach(Self.scores.dropFirst(), id: \.self) { Text(verbatim: "\($0)").tag(Int?.some($0)) }
     }
   }
 }
@@ -994,6 +1309,7 @@ final class FilterSheetFixtureDriver: FilterBarDriver {
     "США", "Россия", "Великобритания", "Франция", "Корея Южная", "Германия", "Япония",
     "Канада", "СССР", "Индия", "Испания", "Италия", "Турция", "Китай", "Австралия",
     "Бразилия", "Швеция", "Дания", "Норвегия", "Мексика", "Аргентина", "Гонконг",
+    "Украина", "Казахстан", "Беларусь", "ЮАР", "Египет", "Новая Зеландия",
   ].enumerated().map { Country(id: $0.offset + 1, title: $0.element) }
 
   init() {
