@@ -1359,7 +1359,7 @@ final class TitleImagePickerModel {
           if kind.picksPerLanguage, !(touchedAtStart[kind] ?? []).contains(language) { continue }
           let file = catalogs[kind].flatMap { catalog in
             languageOrder(for: kind).lazy.flatMap { catalog.bucket($0) }.first { $0.url == url }
-              ?? otherLanguageFiles(catalog, kind: kind).lazy.flatMap(\.files).first { $0.url == url }
+              ?? otherLanguageFiles(catalog, kind: kind).lazy.flatMap { $0.files }.first { $0.url == url }
           }
           let pinLanguage: WorkerArtworkLanguageTag? = (kind.picksPerLanguage) ? language : nil
           _ = try await client.pick(kinopubID: target.kinopubID, kind: kind, url: url,
