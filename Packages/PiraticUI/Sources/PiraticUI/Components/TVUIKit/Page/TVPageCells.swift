@@ -433,9 +433,13 @@ final class TVPageMenuButton: UIButton {
   }
 }
 
-/// A pill of text. The cell is not focusable; the system button inside it is, which is
-/// what gives the pill the stock tvOS button focus (lift, white fill) with no focus
-/// code here. A chip with a `menu` is the system pull-down: `UIButton.menu` shown as
+/// A pill of text: a plain view around a system button. The button is what takes focus,
+/// which gives the pill the stock tvOS button focus (lift, white fill) with no focus
+/// code here. A plain `UIView`, not a cell, so a row header can hold it too — a
+/// `UICollectionViewCell` outside its collection view made UIKit log "Changing the
+/// translatesAutoresizingMaskIntoConstraints property of a UICollectionViewCell…" and
+/// "Attempted to move focus into a view with an invalid index path" for every header
+/// pill (Sasha's tvOS log, 2026-12-17). A chip with a `menu` is the system pull-down: `UIButton.menu` shown as
 /// the primary action, the current pick checked — the same control a SwiftUI `Menu`
 /// becomes on tvOS, with no menu chrome of ours.
 ///
@@ -444,7 +448,7 @@ final class TVPageMenuButton: UIButton {
 /// whole selection goes out once. Rebuilding the menu per pick reloaded the results
 /// under it and sent a long list (countries) back to the top.
 @MainActor
-final class TVPageChipCell: UICollectionViewCell {
+final class TVPageChipView: UIView {
   private let button = TVPageMenuButton(configuration: .bordered())
   var onSelect: (() -> Void)?
   var onOption: ((String) -> Void)?
@@ -462,16 +466,16 @@ final class TVPageChipCell: UICollectionViewCell {
     button.addAction(UIAction { [weak self] _ in self?.onSelect?() }, for: .primaryActionTriggered)
     button.onMenuWillShow = { [weak self] in self?.menuWillShow() }
     button.onMenuDidEnd = { [weak self] in self?.menuDidEnd() }
-    contentView.addSubview(button)
+    addSubview(button)
     NSLayoutConstraint.activate([
-      button.topAnchor.constraint(equalTo: contentView.topAnchor),
-      button.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-      button.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-      button.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+      button.topAnchor.constraint(equalTo: topAnchor),
+      button.leadingAnchor.constraint(equalTo: leadingAnchor),
+      button.trailingAnchor.constraint(equalTo: trailingAnchor),
+      button.bottomAnchor.constraint(equalTo: bottomAnchor)
     ])
-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (cell: TVPageChipCell, _) in
-      guard let chip = cell.chip else { return }
-      cell.button.configuration = Self.configuration(for: chip)
+    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: TVPageChipView, _) in
+      guard let chip = view.chip else { return }
+      view.button.configuration = Self.configuration(for: chip)
     }
   }
 
@@ -542,8 +546,6 @@ final class TVPageChipCell: UICollectionViewCell {
       return element
     })
   }
-
-  override var canBecomeFocused: Bool { false }
 
   /// The button, by name. Left to the engine's inference from layout, a chip cell off
   /// screen offered nothing: Menu deep in a grid asked for the filter row and focus went
@@ -660,12 +662,56 @@ final class TVPageChipCell: UICollectionViewCell {
     return prototype.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
   }
 
-  override func prepareForReuse() {
-    super.prepareForReuse()
+  /// A reused cell's pill forgets its handlers and any chip waiting on a closed menu.
+  func prepareForReuse() {
     onSelect = nil
     onOption = nil
     onSelection = nil
     pending = nil
+  }
+}
+
+/// The chip as a collection item (filter rows, strips): the cell only hosts a
+/// `TVPageChipView` in its content view. Not focusable itself; the pill's button is.
+@MainActor
+final class TVPageChipCell: UICollectionViewCell {
+  private let chipView = TVPageChipView()
+
+  var onSelect: (() -> Void)? {
+    get { chipView.onSelect }
+    set { chipView.onSelect = newValue }
+  }
+  var onOption: ((String) -> Void)? {
+    get { chipView.onOption }
+    set { chipView.onOption = newValue }
+  }
+  var onSelection: ((Set<String>) -> Void)? {
+    get { chipView.onSelection }
+    set { chipView.onSelection = newValue }
+  }
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    chipView.translatesAutoresizingMaskIntoConstraints = false
+    contentView.addSubview(chipView)
+    NSLayoutConstraint.activate([
+      chipView.topAnchor.constraint(equalTo: contentView.topAnchor),
+      chipView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      chipView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+      chipView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+    ])
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func configure(chip: TVPageChip) { chipView.configure(chip: chip) }
+
+  override var canBecomeFocused: Bool { false }
+  override var preferredFocusEnvironments: [UIFocusEnvironment] { [chipView] }
+
+  override func prepareForReuse() {
+    super.prepareForReuse()
+    chipView.prepareForReuse()
   }
 }
 
@@ -1005,7 +1051,7 @@ final class TVPageHeaderView: UICollectionReusableView {
   private let titleLabel = UILabel()
   private let countLabel = UILabel()
   private let actionsStack = UIStackView()
-  private var actionCells: [TVPageChipCell] = []
+  private var actionCells: [TVPageChipView] = []
   private var actionWidth: [NSLayoutConstraint] = []
   private var actionHeight: [NSLayoutConstraint] = []
   private var chips: [TVPageChip] = []
@@ -1081,7 +1127,7 @@ final class TVPageHeaderView: UICollectionReusableView {
 
   /// The Search filter pill's size: same cell, same measured width, same height.
   static func actionSize(for chip: TVPageChip) -> CGSize {
-    CGSize(width: max(TVPageChipCell.fittingWidth(for: chip), TVPageLayout.chipHeight),
+    CGSize(width: max(TVPageChipView.fittingWidth(for: chip), TVPageLayout.chipHeight),
            height: TVPageLayout.chipHeight)
   }
 
@@ -1101,7 +1147,7 @@ final class TVPageHeaderView: UICollectionReusableView {
     actionHeight.removeAll()
     actionsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
     for chip in actions {
-      let cell = TVPageChipCell(frame: .zero)
+      let cell = TVPageChipView()
       cell.translatesAutoresizingMaskIntoConstraints = false
       cell.configure(chip: chip)
       cell.onOption = { [weak self] option in self?.onChipOption?(chip.id, option) }

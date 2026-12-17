@@ -42,9 +42,9 @@ public enum TVPageLayout {
   public static let cardRowSpacing: CGFloat = TVHIGGrid.gutter
 
   /// A chip row's height: the system bordered button at the current Dynamic Type size
-  /// (`TVPageChipCell.rowHeight`). Width is whatever the title needs.
+  /// (`TVPageChipView.rowHeight`). Width is whatever the title needs.
   @MainActor
-  public static var chipHeight: CGFloat { TVPageChipCell.rowHeight }
+  public static var chipHeight: CGFloat { TVPageChipView.rowHeight }
   public static let chipSpacing: CGFloat = 24
 
   /// A wide text card: the title's poster fills the platter's leading edge top to
@@ -450,7 +450,7 @@ public enum TVPageLayout {
     return false
   }
 
-  /// A filter row: the pills at their measured widths (`TVPageChipCell.fittingWidth`),
+  /// A filter row: the pills at their measured widths (`TVPageChipView.fittingWidth`),
   /// the leading ones from the left edge, the trailing ones (the sort) flush with the
   /// right one. A custom group places them outright: flexible edge spacing in a
   /// horizontal group left most of the leftover width unspent (measured 2026-09-25 —
@@ -460,7 +460,7 @@ public enum TVPageLayout {
                               bottom: CGFloat) -> NSCollectionLayoutSection {
     let chips: [(width: CGFloat, trailing: Bool)] = section.items.map { entry in
       guard case .chip(let chip) = entry else { return (180, false) }
-      return (TVPageChipCell.fittingWidth(for: chip), chip.alignment == .trailing)
+      return (TVPageChipView.fittingWidth(for: chip), chip.alignment == .trailing)
     }
     let group = NSCollectionLayoutGroup.custom(
       layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .absolute(chipHeight))
@@ -497,7 +497,7 @@ public enum TVPageLayout {
                                       bottom: CGFloat) -> NSCollectionLayoutSection {
     let widths: [CGFloat] = section.items.map { entry in
       guard case .chip(let chip) = entry else { return 180 }
-      return TVPageChipCell.fittingWidth(for: chip)
+      return TVPageChipView.fittingWidth(for: chip)
     }
     let group = NSCollectionLayoutGroup.custom(
       layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .absolute(chipHeight))
@@ -545,14 +545,14 @@ public enum TVPageLayout {
   }
 
   /// Pills in one row that scrolls sideways, each at its measured width
-  /// (`TVPageChipCell.fittingWidth`, one line of text). Estimated widths self-sized
+  /// (`TVPageChipView.fittingWidth`, one line of text). Estimated widths self-sized
   /// against a compressed fit and wrapped a long title onto a second line
   /// ("Названия, актёры, режиссёры", 2026-09-26).
   @MainActor
   private static func chipRail(_ section: TVPageSection, sideInset: CGFloat, bottom: CGFloat) -> NSCollectionLayoutSection {
     let widths: [CGFloat] = section.items.map { entry in
       guard case .chip(let chip) = entry else { return 180 }
-      return TVPageChipCell.fittingWidth(for: chip)
+      return TVPageChipView.fittingWidth(for: chip)
     }
     var frames: [CGRect] = []
     var x: CGFloat = 0
