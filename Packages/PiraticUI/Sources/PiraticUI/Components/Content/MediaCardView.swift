@@ -2039,8 +2039,8 @@ public struct MediaCardView: View {
               if !stat.systemImage.isEmpty {
                 Image(systemName: stat.systemImage)
               }
+              // Proportional: read, not compared in a column (Sasha, 2026-12-17).
               Text(stat.value)
-                .monospacedDigit()
             }
           }
         }
