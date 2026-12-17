@@ -17,6 +17,23 @@
         }
       }
     },
+    "MediaItem_BoxOfficeFootnote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Figures as published on %@. Amounts are at the time of release, not adjusted for inflation."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цифры приведены по данным %@. Суммы на момент проката, без поправки на инфляцию."
+          }
+        }
+      }
+    },
     "\n\n" : {
 
     },

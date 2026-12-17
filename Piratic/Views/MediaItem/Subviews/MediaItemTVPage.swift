@@ -342,7 +342,7 @@ private struct SpecPopupBody: View {
 /// column a gutter away from it — not pushed to the popup's edge — right-aligned, tabular
 /// digits, the currency sign before the number with no space («$2 535 307 073»). Budget
 /// first, then what the film made against it. Where the figures came from is a smaller
-/// footnote under the table, as in the chapters popup.
+/// note under the table, well apart from it.
 private struct BoxOfficePopupTable: View {
   let money: BoxOffice
 
@@ -374,12 +374,14 @@ private struct BoxOfficePopupTable: View {
       .lineLimit(1)
       if !money.sources.isEmpty {
         let names = money.sources.map(MediaItemBoxOffice.sourceName)
-        Text(String(format: (names.count == 1 ? "MediaItem_DescriptionSource" : "MediaItem_BoxOfficeSources").localized,
-                    names.joined(separator: " · ")))
-          .font(.caption)
+        // A note in a couple of lines, set well apart and smaller than the table (Sasha,
+        // 2026-12-17): where the figures come from and what they are.
+        Text(String(format: "MediaItem_BoxOfficeFootnote".localized,
+                    ListFormatter.localizedString(byJoining: names)))
+          .font(.caption2)
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
-          .padding(.top, 24)
+          .padding(.top, 48)
       }
     }
   }
