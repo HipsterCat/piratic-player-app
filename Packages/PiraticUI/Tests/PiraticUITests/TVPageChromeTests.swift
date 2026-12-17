@@ -26,7 +26,7 @@ final class TVPageChromeTests: XCTestCase {
   func testHeaderActionsMatchTheSearchChipSize() {
     let chip = TVPageChip(id: "type", title: "Фильмы и сериалы")
     let size = TVPageHeaderView.actionSize(for: chip)
-    XCTAssertEqual(size.width, TVPageChipCell.fittingWidth(for: chip))
+    XCTAssertEqual(size.width, TVPageChipView.fittingWidth(for: chip))
     XCTAssertEqual(size.height, TVPageLayout.chipHeight)
     XCTAssertGreaterThan(size.width, TVPageLayout.chipHeight,
                          "a titled pill is wider than the round icon it used to be squeezed to")

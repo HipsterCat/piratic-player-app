@@ -97,13 +97,20 @@ private final class ZoomingNavigationDelegate: NSObject, UINavigationControllerD
   nonisolated(unsafe) private static var key: UInt8 = 0
 
   /// SwiftUI's own delegate. Weak, as `UINavigationController.delegate` is; SwiftUI keeps it.
-  weak var wrapped: NSObject?
+  /// Set once, before the proxy is installed, and never changed. Read also from
+  /// `responds(to:)` / `forwardingTarget(for:)`, which `NSObject` declares nonisolated;
+  /// UIKit asks those of a navigation delegate on the main thread only.
+  nonisolated(unsafe) private weak let wrapped: NSObject?
+
+  private init(wrapping wrapped: NSObject?) {
+    self.wrapped = wrapped
+    super.init()
+  }
 
   static func wrap(_ navigation: UINavigationController) {
     if navigation.delegate is ZoomingNavigationDelegate { return }
-    let proxy = ZoomingNavigationDelegate()
+    let proxy = ZoomingNavigationDelegate(wrapping: navigation.delegate as? NSObject)
     proxy.shownCount = navigation.viewControllers.count
-    proxy.wrapped = navigation.delegate as? NSObject
     // `delegate` is weak: the navigation controller keeps its proxy alive.
     objc_setAssociatedObject(navigation, &key, proxy, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     navigation.delegate = proxy
@@ -180,12 +187,13 @@ private final class ZoomingNavigationDelegate: NSObject, UINavigationControllerD
 
   /// SwiftUI answers the push through UIKit's private `animatorForOperation:` question,
   /// which UIKit asks before the public one; hidden, so the public one above is asked.
-  private static let hidden: Set<Selector> = [
-    NSSelectorFromString("navigationController:animatorForOperation:fromViewController:toViewController:")
+  /// By name: `Selector` is not `Sendable`, and these overrides are nonisolated.
+  private nonisolated static let hidden: Set<String> = [
+    "navigationController:animatorForOperation:fromViewController:toViewController:"
   ]
 
   override func responds(to selector: Selector!) -> Bool {
-    if Self.hidden.contains(selector) { return false }
+    if let selector, Self.hidden.contains(NSStringFromSelector(selector)) { return false }
     return super.responds(to: selector) || (wrapped?.responds(to: selector) ?? false)
   }
 
@@ -334,6 +342,7 @@ private enum TabBarSlide {
 /// container) logs *"Adding '_UIReplicantView' as a subview of UIHostingController.view
 /// is not supported"*. So the replicant only ever goes on the window itself (a `UIWindow`,
 /// never a hosting controller's view); the tab bar's image goes there too.
+@MainActor
 private enum Snapshot {
   /// What is on the screen now — the page, the app's backdrop behind it, the tab bar —
   /// as the render server drew it: opaque, and the focus platters and vibrant labels

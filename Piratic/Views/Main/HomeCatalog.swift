@@ -810,7 +810,6 @@ class HomeCatalog: ObservableObject {
   /// Banner cards whose images were already set up.
   private var bannerLookups: Set<Int> = []
 
-#if !os(tvOS)
   /// The banner's trailer (`HomeHeroTrailer`), made the first time the page asks — never
   /// with the flag off. TVOE first; kino.pub's own trailer from the title's details
   /// (links left out) only when TVOE has none, once per title per launch.
@@ -849,7 +848,6 @@ class HomeCatalog: ObservableObject {
     bannerTrailers[itemID] = url
     return url
   }
-#endif
   private var bag = Set<AnyCancellable>()
   /// Local progress changed while the player was up; repainted when it closes.
   private var needsProgressRepaint = false

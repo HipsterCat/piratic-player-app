@@ -6685,7 +6685,13 @@ struct MediaItemPlotView: View {
 
   /// The iPad's synopsis is the iPhone's size too (Sasha, 2026-12-17, after a trial:
   /// «на айпаде ок, сделай без флага»).
+#if os(tvOS)
+  /// Regular, not the TV's medium caption weight: the synopsis read bold over the
+  /// picture beside the Mac's (Sasha, 2026-12-17).
+  static var font: Font { TypeScale.detailBody.weight(.regular) }
+#else
   static var font: Font { TypeScale.detailBody }
+#endif
 
   /// Half the paragraph font's x-height: «ЕЩЁ»'s capsule is centred that far above the
   /// last line's baseline — the line's optical middle, CSS's `vertical-align: middle`.

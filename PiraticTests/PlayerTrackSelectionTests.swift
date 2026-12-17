@@ -901,3 +901,59 @@ private final class StaticMasterLoader: NSObject, AVAssetResourceLoaderDelegate,
     return true
   }
 }
+
+/// «Загружено» and offline play (Sasha, 2026-12-17, in a plane): a series' episodes in the
+/// order they came out, the card's episode from the device when its title can't be asked
+/// for, and the audio rows a download keeps. In this file for the reason above.
+final class DownloadsOfflineTests: XCTestCase {
+
+  private func meta(_ id: Int, season: Int?, video: Int?) -> DownloadMeta {
+    DownloadMeta(id: id, files: [], originalTitle: "", localizedTitle: "Title \(id)", imageUrl: "",
+                 metadata: WatchingMetadata(id: id, video: video, season: season))
+  }
+
+  private func entry(_ meta: DownloadMeta, downloaded: TimeInterval) -> DownloadEntry {
+    DownloadEntry(id: DownloadsLibrary.key(meta), meta: meta,
+                  date: Date(timeIntervalSince1970: downloaded), state: .active(activityID: "x"))
+  }
+
+  /// The 8th downloaded first still comes after the 7th, under its series.
+  func testASeriesListsItsEpisodesInOrderWhateverTheDownloadOrder() {
+    let eighth = entry(meta(1, season: 2, video: 8), downloaded: 100)
+    let seventh = entry(meta(1, season: 2, video: 7), downloaded: 200)
+    let film = entry(meta(2, season: nil, video: 1), downloaded: 150)
+    let groups = DownloadsLibrary.groups([eighth, film, seventh], by: .downloadDate, descending: true)
+    XCTAssertEqual(groups.map(\.id), [1, 2])
+    XCTAssertEqual(groups[0].entries.map(\.episode), [7, 8])
+  }
+
+  func testOfflinePickTakesTheCardsEpisodeThenTheNextThenTheFirstUnwatched() {
+    let metas = [meta(1, season: 1, video: 3), meta(1, season: 1, video: 1), meta(1, season: 1, video: 2),
+                 meta(9, season: nil, video: 1)]
+    func pick(season: Int? = nil, video: Int? = nil, next: (Int?, Int?)? = nil,
+              watched: Set<String> = []) -> Int? {
+      DownloadsLibrary.offlinePick(from: metas, itemID: 1, season: season, video: video,
+                                   next: next.map { (season: $0.0, video: $0.1) },
+                                   watched: watched)?.metadata.video
+    }
+    XCTAssertEqual(pick(season: 1, video: 2), 2)
+    XCTAssertEqual(pick(next: (1, 3)), 3)
+    XCTAssertEqual(pick(watched: [DownloadsLibrary.key(metas[1])]), 2)
+    XCTAssertEqual(pick(), 1)
+    XCTAssertNil(DownloadsLibrary.offlinePick(from: metas, itemID: 5, season: nil, video: nil,
+                                              next: nil, watched: []))
+  }
+
+  /// The rows it was downloaded with survive the save, so the player names the package's
+  /// renditions by them offline.
+  func testADownloadKeepsItsAudioRows() throws {
+    let rows = try JSONDecoder().decode([EpisodeAudio].self, from: Data("""
+      [{"id": 1, "index": 1, "codec": "aac", "channels": 2, "lang": "rus"},
+       {"id": 2, "index": 2, "codec": "aac", "channels": 2, "lang": "eng"}]
+      """.utf8))
+    let stored = meta(1, season: 2, video: 7).with(episodeAudios: rows, videoAudios: nil)
+    let decoded = try JSONDecoder().decode(DownloadMeta.self, from: JSONEncoder().encode(stored))
+    XCTAssertEqual(decoded.audioTracks.count, 2)
+    XCTAssertEqual(decoded.audioTracks.first?.lang, "rus")
+  }
+}

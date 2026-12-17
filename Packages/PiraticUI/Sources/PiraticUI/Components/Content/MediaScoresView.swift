@@ -528,10 +528,9 @@ public struct MediaScoresView: View {
       if votes == .total, total > 0 {
         // No parentheses under a poster — they cost width and produced the ellipsis.
         Text(CompactCountFormat.string(total))
-          .font(.caption2)
+          .font(collapsesVotesToFit ? .caption2 : .caption2.monospacedDigit())
           .fontWeight(.regular)
           .foregroundStyle(Color.Piratic.subtitle)
-          .monospacedDigit()
       }
     }
     }
@@ -634,10 +633,12 @@ public struct MediaScoresView: View {
     if showsVotes, let votes = item.votesCompact {
       Text(collapsesVotesToFit ? votes : "(\(votes))")
         .contentTransition(.numericText(value: Double(item.votes ?? 0)))
-        .font(.caption2)
+        // Tabular digits keep a rolling count steady on the hero and the title page. Under
+        // a card a count is read once, never animated or set in a column, and tabular
+        // spacing tore «4.1K» into «4 . 1K» (Sasha, 2026-12-17).
+        .font(collapsesVotesToFit ? .caption2 : .caption2.monospacedDigit())
         .fontWeight(.regular)
         .foregroundStyle(Color.Piratic.subtitle)
-        .monospacedDigit()
     }
   }
 
@@ -653,7 +654,13 @@ public struct MediaScoresView: View {
     collapsesVotesToFit ? Self.captionGroupSpacing : Self.groupSpacing
   }
 
+  /// The TV's marks are twice the Mac's size; 3 pt there ran the mark into its number
+  /// (Sasha, 2026-12-17).
+#if os(tvOS)
+  nonisolated private static let markSpacing: CGFloat = 8
+#else
   nonisolated private static let markSpacing: CGFloat = 3
+#endif
   nonisolated private static let wrapLineSpacing: CGFloat = 6
 
   /// The synopsis-line marks. The PNGs are this tall; the view draws them at

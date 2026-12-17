@@ -1038,8 +1038,8 @@ struct TabsNavigationView: View {
     TVSearchSessionContainer(catalog: makeSearchCatalog()) { session in
       TabView(selection: tabSelection) {
         Tab(value: NavigationTabs.search) {
+          // Without Кинопаб too: TMDB's titles and people through the worker (Sasha, 2026-12-17).
           SearchView(catalog: session.catalog)
-            .requiresKinoPub()
         } label: {
           glyph("magnifyingglass", label: "Search")
         }
@@ -1077,8 +1077,8 @@ struct TabsNavigationView: View {
     TVSearchSessionContainer(catalog: makeSearchCatalog()) { session in
       TabView(selection: tabSelection) {
         Tab("Search", systemImage: "magnifyingglass", value: NavigationTabs.search, role: .search) {
+          // Without Кинопаб too: TMDB's titles and people through the worker (Sasha, 2026-12-17).
           SearchView(catalog: session.catalog)
-            .requiresKinoPub()
         }
 
         Tab("Home", systemImage: "house", value: NavigationTabs.home) {

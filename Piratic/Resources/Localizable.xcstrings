@@ -35,6 +35,42 @@
         }
       }
     },
+    "Filter_Countries_ByName" : {
+      "comment" : "Country list grouping tab",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alphabetical"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По алфавиту"
+          }
+        }
+      }
+    },
+    "Filter_Countries_ByRegion" : {
+      "comment" : "Country list grouping tab",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Region"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По регионам"
+          }
+        }
+      }
+    },
     "Filter_Genres" : {
       "comment" : "Filter & Sort sheet: genres row and page",
       "extractionState" : "manual",
@@ -53,6 +89,96 @@
         }
       }
     },
+    "Filter_Preset_Foreign" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreign"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зарубежные"
+          }
+        }
+      }
+    },
+    "Filter_Preset_New" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новинки"
+          }
+        }
+      }
+    },
+    "Filter_Preset_NewComedies" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Comedies"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые комедии"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Russian" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Российские"
+          }
+        }
+      }
+    },
+    "Filter_Preset_TopRated" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Rated"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Высокий рейтинг"
+          }
+        }
+      }
+    },
     "MediaItem_BoxOfficeFootnote" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -66,6 +192,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Цифры приведены по данным %@. Суммы на момент проката, без поправки на инфляцию."
+          }
+        }
+      }
+    },
+    "Region_CIS" : {
+      "comment" : "Country region group",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CIS"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "СНГ"
+          }
+        }
+      }
+    },
+    "Region_Other" : {
+      "comment" : "Country region group",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие"
           }
         }
       }
@@ -7566,8 +7728,15 @@
             "state" : "translated",
             "value" : "Для разработчиков"
           }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Developer"
+          }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "For You" : {
       "extractionState" : "manual",
@@ -28467,13 +28636,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Network log and request diagnostics. In every build."
+            "value" : "Network log, diagnostics, experiments and developer tools."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Журнал сети и диагностика запросов. Есть в каждой сборке."
+            "value" : "Журнал сети, диагностика, эксперименты и инструменты разработчика."
           }
         }
       }
@@ -30008,24 +30177,6 @@
         }
       }
     },
-    "Sort_Asc_Short" : {
-      "comment" : "Short ascending label in Sort By trailing value",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asc"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "возр."
-          }
-        }
-      }
-    },
     "Sort_AtoZ" : {
       "comment" : "Sort direction for titles",
       "extractionState" : "manual",
@@ -30058,24 +30209,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сортировка"
-          }
-        }
-      }
-    },
-    "Sort_Desc_Short" : {
-      "comment" : "Short descending label in Sort By trailing value",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desc"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "убыв."
           }
         }
       }
@@ -32800,6 +32933,23 @@
         }
       }
     },
+    "TV_Sort_SourceOrder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist Order"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как в плейлисте"
+          }
+        }
+      }
+    },
     "TV_Sort_Standard" : {
       "comment" : "TV page sort menu",
       "extractionState" : "manual",
@@ -32922,6 +33072,23 @@
         }
       }
     },
+    "TVSource_AddPlaylist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Playlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить плейлист"
+          }
+        }
+      }
+    },
     "TVSource_Continue" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32962,13 +33129,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add an IPTV playlist on your iPhone, iPad or Mac: it appears here through iCloud."
+            "value" : "Add an IPTV playlist or your Plex or Jellyfin server's live TV. Playlists added on iPhone, iPad or Mac appear here through iCloud."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавьте плейлист IPTV на iPhone, iPad или Mac — он появится здесь через iCloud."
+            "value" : "Добавьте плейлист IPTV или эфирное ТВ своего сервера Plex или Jellyfin. Плейлисты с iPhone, iPad и Mac тоже появятся здесь через iCloud."
           }
         }
       }
@@ -35906,6 +36073,114 @@
     },
     "Фильтры Главной" : {
 
+    },
+    "Settings_Accounts" : {
+      "comment" : "tvOS Settings: first-level page listing every playback source",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accounts"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Учётные записи"
+          }
+        }
+      }
+    },
+    "Settings_Tip_Accounts" : {
+      "comment" : "tvOS Settings › Accounts description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sources this Apple TV plays from: Kinopub, soap4.me, Filmix and Lampac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источники, из которых Apple TV включает видео: Кинопаб, soap4.me, Filmix и Lampac."
+          }
+        }
+      }
+    },
+    "Settings_Tip_Kinopub" : {
+      "comment" : "tvOS Settings › Accounts › Kinopub row description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Kinopub account: catalogue, lists and playback. Sign out here."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аккаунт Кинопаба: каталог, списки и просмотр. Здесь же выход."
+          }
+        }
+      }
+    },
+    "Settings_Tip_Soap4me" : {
+      "comment" : "tvOS Settings › Accounts › soap4.me row description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series and films from your own soap4.me subscription."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериалы и фильмы по вашей подписке soap4.me."
+          }
+        }
+      }
+    },
+    "Settings_Tip_Lampac" : {
+      "comment" : "tvOS Settings › Accounts › Lampac row description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your own Lampac server, by its address and key."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш собственный сервер Lampac: адрес и ключ."
+          }
+        }
+      }
+    },
+    "Source_Lampac_Server" : {
+      "comment" : "tvOS Settings › Accounts › Lampac: server in use",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

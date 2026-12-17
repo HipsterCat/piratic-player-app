@@ -158,12 +158,21 @@ final class MediaCardMenuCoordinator: ObservableObject {
   func play(_ card: MediaCard, inHero: Bool = false, navigation: NavigationState) {
     // The spinner is on the card from the press: finding the episode is part of the wait.
     let launcher = PlaybackLauncher.shared
-    let lookup = Task {
+    let lookup = Task { () throws -> any PlayableItem & Sendable in
       try Task.checkCancellation()
-      let (item, playable) = try await Self.resolve(card, using: contentService, preferCachedTitle: inHero)
-      try Task.checkCancellation()
-      membership.seed(from: item)
-      return playable
+      do {
+        let (item, playable) = try await Self.resolve(card, using: contentService, preferCachedTitle: inHero)
+        try Task.checkCancellation()
+        membership.seed(from: item)
+        return playable
+      } catch {
+        // No answer for the title (a plane): its download plays, as from «Загружено».
+        if !(error is CancellationError), !Task.isCancelled, let download = Self.offlineDownload(for: card) {
+          Logger.app.notice("card play: item \(card.itemID) lookup failed, playing its download offline")
+          return download
+        }
+        throw error
+      }
     }
     guard let (ticket, deadline) = launcher.beginResolving(cardID: card.id, inHero: inHero,
                                                            cancelLookup: { lookup.cancel() }) else {
@@ -473,6 +482,24 @@ final class MediaCardMenuCoordinator: ObservableObject {
   }
 
   // MARK: - Play target
+
+  /// The card's title from the device, when it can't be asked for: the episode the card
+  /// names, else the one the last seen title would play next (`DownloadsLibrary.offlinePick`).
+  @MainActor
+  static func offlineDownload(for card: MediaCard) -> DownloadMeta? {
+    let context = AppContext.shared
+    let metas = context.downloadsCenter.downloaded.map(\.meta)
+    guard metas.contains(where: { $0.id == card.itemID }) else { return nil }
+    let next: (season: Int?, video: Int?)? = context.localProgressStore.snapshot(for: card.itemID)
+      .flatMap { item in
+        guard let (season, episode) = item.primaryEpisode else { return nil }
+        return (season.number, episode.number)
+      }
+    return DownloadsLibrary.offlinePick(from: metas, itemID: card.itemID,
+                                        season: card.season, video: card.video, next: next,
+                                        watched: DownloadWatched.keys(of: metas.filter { $0.id == card.itemID },
+                                                                      context: context))
+  }
 
   private static func playable(from item: MediaItem, preferring card: MediaCard) -> any PlayableItem & Sendable {
     if let seasonNum = card.season, let video = card.video,

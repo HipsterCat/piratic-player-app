@@ -80,6 +80,7 @@ struct LocalBookmarksView: View {
   /// The page a bookmark opens: the TMDB title's stand-in item, as the guest rows build it.
   static func item(for bookmark: LocalBookmark) -> MediaItem? {
     ExternalTitle(itemID: bookmark.itemID)?
-      .item(title: bookmark.title, originalTitle: nil, year: bookmark.year, posterURL: bookmark.posterURL)
+      .item(title: bookmark.title, originalTitle: nil, year: bookmark.year,
+            posterURL: bookmark.posterRoute(images: AppContext.shared.metadataService.images))
   }
 }

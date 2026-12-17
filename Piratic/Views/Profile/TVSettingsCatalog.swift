@@ -108,7 +108,7 @@ final class TVSettingsCatalog {
       title: nil,
       idlePreview: { [unowned self] in self.appPreview() },
       sections: { [unowned self] in
-        [TSKSection(rows: Category.allCases.map { category in
+        [TSKSection(rows: Category.root.map { category in
           TSKRow(title: category.title,
                  description: category.tip,
                  kind: .action(pushes: true) { [unowned self] in self.open(category) },
@@ -119,6 +119,11 @@ final class TVSettingsCatalog {
   }
 
   func open(_ category: Category) {
+    // Storage & Data reads its sizes first, then pushes its own chart page.
+    if category == .storage {
+      presentStorage()
+      return
+    }
     if category.usesDeviceSettings, isSignedIn() {
       Task { [weak self] in
         guard let self, !self.device.hasFetched, !self.device.isLoading else { return }
@@ -137,6 +142,20 @@ final class TVSettingsCatalog {
         customPreview: { [unowned self] _ in self.appPreview() },
         idlePreview: { [unowned self] in self.appPreview() },
         sections: { [unowned self] in self.aboutSections() }
+      )
+    case .account:
+      // The focused source's mark on the left, as Settings › Users and Accounts shows
+      // the account's picture.
+      return TSKPage(
+        title: category.title,
+        focusedPreview: { [unowned self] key, description in
+          guard let provider = key.flatMap(SourceProvider.init(rawValue:)) else {
+            return TSKPreview.make(contentView: TSKPreview.symbolView(category.symbol),
+                                   description: TSKPreview.description(description)) ?? UIViewController()
+          }
+          return self.sourcePreview(provider, description: description)
+        },
+        sections: { [unowned self] in self.accountSections() }
       )
     case .dataSources:
       // Each source's icon on the left, as Internet Accounts shows them.
@@ -169,6 +188,7 @@ final class TVSettingsCatalog {
     case .appearance: appearanceSections()
     case .dataSources: dataSourcesSections()
     case .advanced: advancedSections()
+    case .storage: []
     case .experiments: experimentsSections()
     case .developer: developerSections()
     case .about: aboutSections()
@@ -177,76 +197,169 @@ final class TVSettingsCatalog {
 
   // MARK: - Pages
 
+  /// Settings › Accounts: every source this Apple TV plays from, one row each with its
+  /// mark, as Settings › Users and Accounts lists accounts (Sasha 2026-12-17: the page is
+  /// about sources, not Kinopub alone). Each row goes somewhere — a connected source to
+  /// its own page with Sign Out, one that is not to its sign-in — so each has the chevron
+  /// and none says «Sign In» on the right; a connected one shows its account name.
   private func accountSections() -> [TSKSection] {
-    [
-      TSKSection(rows: [
-        info("User Name", model.userData.username),
-        info("User Subscription", model.userData.subscription.settingsValue),
-        info("Registration Date", model.userData.registrationDateFormatted),
-      ] + watchStatsRows()),
-      TSKSection(rows: [
-        TSKRow(title: "Logout".localized,
-               description: "Settings_Tip_Logout".localized,
-               kind: .action(pushes: false) { [unowned self] in self.onLogout() }),
-      ]),
-      sourcesSection(),
-    ]
-  }
-
-  /// The viewer's own playback sources besides Кинопаб, as the Mac's Settings › Аккаунт
-  /// «Источники» lists them (Sasha 2026-12-13: friends watch through their own soap4.me, or
-  /// a Lampac server, while Кинопаб is down). Each row opens its form (`Soap4meSignInForm`,
-  /// `LampacConnectForm`); a connected one offers to sign out.
-  private func sourcesSection() -> TSKSection {
     let soap4me = Soap4meAccount.shared
+    let filmix = FilmixAccount.shared
     let lampac = LampacAccount.shared
     lampac.reload()  // another device may have changed the iCloud Keychain server
-    var rows: [TSKRow] = []
-    if let login = soap4me.session?.login {
-      rows.append(TSKRow(title: "soap4.me",
-                         description: "Source_Soap4me_Footer".localized,
-                         kind: .action(pushes: false) { [unowned self] in
-                           self.confirmSourceSignOut(name: "soap4.me") { soap4me.signOut() }
-                         },
-                         trailingValue: login))
-    } else {
-      rows.append(TSKRow(title: "soap4.me",
-                         description: "Source_Soap4me_Footer".localized,
-                         kind: .action(pushes: false) { [unowned self] in
-                           self.presentSourceForm(.soap4me)
-                         },
-                         trailingValue: "TVSource_SignIn".localized))
-    }
-    let filmix = FilmixAccount.shared
-    if let name = filmix.username {
-      rows.append(TSKRow(title: "Filmix",
-                         description: "Source_Filmix_TVFooter".localized,
-                         kind: .action(pushes: false) { [unowned self] in
-                           self.confirmSourceSignOut(name: "Filmix") { filmix.signOut() }
-                         },
-                         trailingValue: filmix.isPro ? "\(name) · PRO" : name))
-    } else {
-      rows.append(TSKRow(title: "Filmix",
-                         description: "Source_Filmix_TVFooter".localized,
-                         kind: .action(pushes: false) { [unowned self] in
-                           self.presentSourceForm(.filmix)
-                         },
-                         trailingValue: "TVSource_SignIn".localized))
-    }
-    // «Наш» server comes by itself (`LampacAccount.refreshBuiltIn`); the viewer's own wins.
-    let lampacValue: String = if lampac.usesBuiltIn {
+    let lampacValue: String? = if lampac.usesBuiltIn {
       "Source_Lampac_BuiltIn".localized
-    } else if let server = lampac.server {
-      server.baseURL.host() ?? server.baseURL.absoluteString
     } else {
-      "Source_Lampac_Connect".localized
+      lampac.server.map { $0.baseURL.host() ?? $0.baseURL.absoluteString }
     }
-    rows.append(TSKRow(title: "Lampac",
-                       description: lampac.usesBuiltIn ? "Source_Lampac_BuiltIn_Footer".localized
-                                                       : "Source_Lampac_Footer".localized,
-                       kind: .action(pushes: false) { [unowned self] in self.lampacActions() },
-                       trailingValue: lampacValue))
-    return TSKSection(title: "Source_Section".localized, rows: rows)
+    return [TSKSection(rows: [
+      sourceRow(.kinopub, value: isSignedIn() ? nonEmpty(model.userData.username) : nil) { [unowned self] in
+        if self.isSignedIn() {
+          self.host.push(self.kinopubPage())
+        } else {
+          SourceConnection.shared.connectKinoPub()
+        }
+      },
+      sourceRow(.soap4me, value: soap4me.session?.login) { [unowned self] in
+        if soap4me.isSignedIn {
+          self.host.push(self.soap4mePage())
+        } else {
+          self.presentSourceForm(.soap4me)
+        }
+      },
+      sourceRow(.filmix, value: filmix.username.map { filmix.isPro ? "\($0) · PRO" : $0 }) { [unowned self] in
+        if filmix.isSignedIn {
+          self.host.push(self.filmixPage())
+        } else {
+          self.presentSourceForm(.filmix)
+        }
+      },
+      sourceRow(.lampac, value: lampacValue) { [unowned self] in
+        if lampac.isSignedIn || lampac.hasBuiltIn {
+          self.host.push(self.lampacPage())
+        } else {
+          self.presentSourceForm(.lampac)
+        }
+      },
+    ])]
+  }
+
+  private func sourceRow(_ provider: SourceProvider, value: String?,
+                         open: @escaping () -> Void) -> TSKRow {
+    TSKRow(title: provider.name,
+           description: sourceTip(provider),
+           kind: .action(pushes: true, perform: open),
+           previewKey: provider.rawValue,
+           trailingValue: value,
+           image: Self.sourceRowImage(provider))
+  }
+
+  private func sourceTip(_ provider: SourceProvider) -> String? {
+    switch provider {
+    case .kinopub: "Settings_Tip_Kinopub".localized
+    case .soap4me: "Settings_Tip_Soap4me".localized
+    case .filmix: "Source_Filmix_TVFooter".localized
+    case .lampac:
+      (LampacAccount.shared.usesBuiltIn ? "Source_Lampac_BuiltIn_Footer" : "Settings_Tip_Lampac").localized
+    default: nil
+    }
+  }
+
+  private func nonEmpty(_ text: String) -> String? { text.isEmpty ? nil : text }
+
+  /// Kinopub's own page: the account, what was watched, Sign Out.
+  private func kinopubPage() -> TSKPage {
+    TSKPage(
+      title: SourceProvider.kinopub.name,
+      customPreview: { [unowned self] description in self.sourcePreview(.kinopub, description: description) },
+      sections: { [unowned self] in
+        [
+          TSKSection(rows: [
+            info("User Name", model.userData.username),
+            info("User Subscription", model.userData.subscription.settingsValue),
+            info("Registration Date", model.userData.registrationDateFormatted),
+          ] + watchStatsRows()),
+          TSKSection(rows: [
+            TSKRow(title: "Sign Out".localized,
+                   description: "Settings_Tip_Logout".localized,
+                   kind: .action(pushes: false) { [unowned self] in self.onLogout() }),
+          ]),
+        ]
+      }
+    )
+  }
+
+  private func soap4mePage() -> TSKPage {
+    let soap4me = Soap4meAccount.shared
+    return sourcePage(.soap4me) { [unowned self] in
+      var rows = [info("User Name", soap4me.session?.login ?? "")]
+      if let till = soap4me.session?.till {
+        rows.append(info("User Subscription", till.formatted(date: .long, time: .omitted)))
+      }
+      return [TSKSection(rows: rows),
+              TSKSection(rows: [self.signOutRow(.soap4me) { soap4me.signOut() }])]
+    }
+  }
+
+  private func filmixPage() -> TSKPage {
+    let filmix = FilmixAccount.shared
+    return sourcePage(.filmix) { [unowned self] in
+      [TSKSection(rows: [
+        info("User Name", filmix.username ?? ""),
+      ] + (filmix.isPro ? [info("User Subscription", "PRO")] : [])),
+       TSKSection(rows: [self.signOutRow(.filmix) { filmix.signOut() }])]
+    }
+  }
+
+  /// Lampac's page: the server in use, another one, back to «наш», disconnect.
+  private func lampacPage() -> TSKPage {
+    let lampac = LampacAccount.shared
+    return sourcePage(.lampac) { [unowned self] in
+      let server: String = if lampac.usesBuiltIn {
+        "Source_Lampac_BuiltIn".localized
+      } else {
+        lampac.server.map { $0.baseURL.host() ?? $0.baseURL.absoluteString } ?? ""
+      }
+      var actions = [
+        TSKRow(title: "Source_Lampac_Other".localized,
+               description: "Settings_Tip_Lampac".localized,
+               kind: .action(pushes: true) { [unowned self] in self.presentSourceForm(.lampac) }),
+      ]
+      if lampac.hasBuiltIn, !lampac.usesBuiltIn {
+        actions.append(TSKRow(title: "Source_Lampac_UseBuiltIn".localized,
+                              description: "Source_Lampac_BuiltIn_Footer".localized,
+                              kind: .action(pushes: false) { [unowned self] in
+                                if lampac.ownServer != nil { lampac.signOut() }
+                                lampac.useBuiltIn()
+                                self.host.reloadPages()
+                              }))
+      }
+      var sections = [TSKSection(rows: [info("Source_Lampac_Server", server)]), TSKSection(rows: actions)]
+      if lampac.isSignedIn, !lampac.usesBuiltIn {
+        sections.append(TSKSection(rows: [self.signOutRow(.lampac) { lampac.signOut() }]))
+      }
+      return sections
+    }
+  }
+
+  private func sourcePage(_ provider: SourceProvider,
+                          sections: @escaping @MainActor () -> [TSKSection]) -> TSKPage {
+    TSKPage(
+      title: provider.name,
+      customPreview: { [unowned self] description in self.sourcePreview(provider, description: description) },
+      sections: sections
+    )
+  }
+
+  /// Sign Out, confirmed; back on Accounts once done.
+  private func signOutRow(_ provider: SourceProvider, signOut: @escaping @MainActor () -> Void) -> TSKRow {
+    TSKRow(title: "Sign Out".localized,
+           kind: .action(pushes: false) { [unowned self] in
+             self.confirmSourceSignOut(name: provider.name) { [unowned self] in
+               signOut()
+               self.host.pop()
+             }
+           })
   }
 
   /// A source's sign-in form over Settings, as «Добавить источник» opens it on the Mac.
@@ -257,34 +370,6 @@ final class TVSettingsCatalog {
     } else {
       present(SourceSignInSheet(provider: provider).onDisappear(perform: reload), inStack: false)
     }
-  }
-
-  /// Lampac's row: connect another server, go back to «наш», or disconnect.
-  private func lampacActions() {
-    let lampac = LampacAccount.shared
-    guard lampac.isSignedIn || lampac.hasBuiltIn else {
-      presentSourceForm(.lampac)
-      return
-    }
-    let alert = UIAlertController(title: "Lampac", message: nil, preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: "Source_Lampac_Other".localized, style: .default) { [weak self] _ in
-      self?.presentSourceForm(.lampac)
-    })
-    if lampac.hasBuiltIn, !lampac.usesBuiltIn {
-      alert.addAction(UIAlertAction(title: "Source_Lampac_UseBuiltIn".localized, style: .default) { [weak self] _ in
-        if lampac.ownServer != nil { lampac.signOut() }
-        lampac.useBuiltIn()
-        self?.host.reloadPages()
-      })
-    }
-    if lampac.isSignedIn {
-      alert.addAction(UIAlertAction(title: "Sign Out".localized, style: .destructive) { [weak self] _ in
-        lampac.signOut()
-        self?.host.reloadPages()
-      })
-    }
-    alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
-    host.presentPopup(alert)
   }
 
   private func confirmSourceSignOut(name: String, signOut: @escaping @MainActor () -> Void) {
@@ -299,6 +384,61 @@ final class TVSettingsCatalog {
     })
     alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
     host.presentPopup(alert)
+  }
+
+  /// The source's mark large in the left column, the account picture's place.
+  private func sourcePreview(_ provider: SourceProvider, description: String?) -> UIViewController {
+    let side: CGFloat = 360
+    let image = UIImageView(image: Self.sourceMark(provider, side: side))
+    image.contentMode = .scaleAspectFit
+    image.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([
+      image.widthAnchor.constraint(equalToConstant: side),
+      image.heightAnchor.constraint(equalToConstant: side),
+    ])
+    return TSKPreview.make(contentView: image, description: TSKPreview.description(description))
+      ?? UIViewController()
+  }
+
+  /// The row's icon on the left: the source's own mark, as Settings' Apps list shows
+  /// app icons.
+  private static func sourceRowImage(_ provider: SourceProvider) -> UIImage? {
+    sourceMark(provider, side: 56)
+  }
+
+  /// The app's square mark for a source (`SourceProvider.markName`), or its symbol on a
+  /// tile when there is none (Lampac), with the system's app-icon rounding.
+  private static func sourceMark(_ provider: SourceProvider, side: CGFloat) -> UIImage? {
+    let mark = provider.squareMarkName.flatMap(ProviderMark.uiImage(named:))
+    let size = CGSize(width: side, height: side)
+    return UIGraphicsImageRenderer(size: size).image { _ in
+      let rect = CGRect(origin: .zero, size: size)
+      UIBezierPath(roundedRect: rect, cornerRadius: side * 0.22).addClip()
+      if let mark {
+        // Aspect-fit on white: the marks are drawn for a light plate. Kinopub's mark is a
+        // dark disc with a grey rim: its plate is the disc's own black and the rim is
+        // clipped off, or the rounded square shows white corners and a ring.
+        let isDisc = provider == .kinopub
+        (isDisc ? UIColor(white: 0.07, alpha: 1) : UIColor.white).setFill()
+        UIRectFill(rect)
+        if isDisc {
+          UIBezierPath(ovalIn: rect.insetBy(dx: side * 0.02, dy: side * 0.02)).addClip()
+        }
+        let scale = min(side / mark.size.width, side / mark.size.height)
+        let fitted = CGSize(width: mark.size.width * scale, height: mark.size.height * scale)
+        mark.draw(in: CGRect(x: (side - fitted.width) / 2, y: (side - fitted.height) / 2,
+                             width: fitted.width, height: fitted.height))
+      } else {
+        UIColor.systemGray.setFill()
+        UIRectFill(rect)
+        let configuration = UIImage.SymbolConfiguration(pointSize: side * 0.5, weight: .regular)
+        if let symbol = UIImage(systemName: provider.symbol, withConfiguration: configuration)?
+          .withTintColor(.white, renderingMode: .alwaysOriginal) {
+          symbol.draw(in: CGRect(x: (side - symbol.size.width) / 2, y: (side - symbol.size.height) / 2,
+                                 width: symbol.size.width, height: symbol.size.height))
+        }
+      }
+    }
   }
 
   /// Every device's watch time, and what speed and Skip saved once there is a minute of it.
@@ -1289,9 +1429,6 @@ final class TVSettingsCatalog {
 
   private func advancedSections() -> [TSKSection] {
     [TSKSection(title: "Diagnostics".localized, rows: [
-      TSKRow(title: "Storage & Data".localized,
-             description: "Settings_Tip_Storage".localized,
-             kind: .action(pushes: true) { [unowned self] in self.presentStorage() }),
       TSKRow(title: "Network log".localized,
              description: "Settings_Tip_NetworkLog".localized,
              kind: .action(pushes: true) { [unowned self] in self.presentPulseConsole() }),
@@ -1304,10 +1441,13 @@ final class TVSettingsCatalog {
       TSKRow(title: "Show where focus goes".localized,
              description: "Settings_Tip_FocusOverlay".localized,
              kind: .toggle(key: "focusOverlay")),
-      TSKRow(title: "Worker admin token".localized,
-             description: "Settings_Tip_WorkerAdminToken".localized,
-             kind: .action(pushes: false) { [unowned self] in self.presentWorkerAdminTokenEntry() }),
-    ])]
+    ]),
+     TSKSection(rows: [Category.experiments, .developer].map { category in
+       TSKRow(title: category.title,
+              description: category.tip,
+              kind: .action(pushes: true) { [unowned self] in self.open(category) },
+              previewSymbol: category.symbol)
+     })]
   }
 
   private func experimentsSections() -> [TSKSection] {
@@ -1341,7 +1481,12 @@ final class TVSettingsCatalog {
   }
 
   private func developerSections() -> [TSKSection] {
-    [TSKSection(rows: Lab.allCases.map { lab in
+    [TSKSection(rows: [
+      TSKRow(title: "Worker admin token".localized,
+             description: "Settings_Tip_WorkerAdminToken".localized,
+             kind: .action(pushes: false) { [unowned self] in self.presentWorkerAdminTokenEntry() }),
+    ]),
+     TSKSection(rows: Lab.allCases.map { lab in
       TSKRow(title: lab.title,
              description: lab.description,
              kind: .action(pushes: true) { [unowned self] in
@@ -2823,11 +2968,15 @@ extension TVSettingsCatalog {
   /// The same categories, in the same order, as the Mac's and iPhone's Settings
   /// (`SettingsCategory`), less what tvOS has no use for (downloads, notifications).
   enum Category: String, CaseIterable {
-    case account, videoAudio, dataSources, device, appearance, tabs, sync, server, advanced, experiments, developer, about
+    case account, videoAudio, dataSources, device, appearance, tabs, sync, server, storage, advanced, experiments, developer, about
+
+    /// The first level. Experiments and Developer live inside Advanced, as the system
+    /// keeps its own tools a level down (Sasha 2026-12-17); Storage & Data stands alone.
+    static let root: [Category] = allCases.filter { $0 != .experiments && $0 != .developer }
 
     var title: String {
       switch self {
-      case .account: "Kinopub account".localized
+      case .account: "Settings_Accounts".localized
       case .videoAudio: "Playback".localized
       case .dataSources: "Integrations".localized
       case .device: "Devices".localized
@@ -2835,6 +2984,7 @@ extension TVSettingsCatalog {
       case .tabs: "Settings_Tabs".localized
       case .sync: "Settings_Sync".localized
       case .server: "Network".localized
+      case .storage: "Storage & Data".localized
       case .advanced: "Advanced".localized
       case .experiments: "Feature flags".localized
       case .developer: "For developers".localized
@@ -2844,7 +2994,7 @@ extension TVSettingsCatalog {
 
     var symbol: String {
       switch self {
-      case .account: "person.crop.circle"
+      case .account: "person.2.crop.square.stack"
       case .videoAudio: "play.rectangle"
       case .dataSources: "puzzlepiece.extension"
       case .device: "appletv"
@@ -2852,6 +3002,7 @@ extension TVSettingsCatalog {
       case .tabs: "square.grid.2x2"
       case .sync: "icloud"
       case .server: "network"
+      case .storage: "internaldrive"
       case .advanced: "gearshape.2"
       case .experiments: "flask"
       case .developer: "hammer"
@@ -2861,7 +3012,7 @@ extension TVSettingsCatalog {
 
     var tip: String {
       switch self {
-      case .account: "Settings_Tip_Account".localized
+      case .account: "Settings_Tip_Accounts".localized
       case .videoAudio: "Settings_Tip_VideoAudio".localized
       case .dataSources: "Settings_Tip_Integrations".localized
       case .device: "Settings_Tip_Device".localized
@@ -2869,6 +3020,7 @@ extension TVSettingsCatalog {
       case .tabs: "Settings_Tip_Tabs".localized
       case .sync: "Settings_Tip_Sync".localized
       case .server: "Settings_Tip_Network".localized
+      case .storage: "Settings_Tip_Storage".localized
       case .advanced: "Settings_Tip_Advanced".localized
       case .experiments: "Settings_Tip_Experiments".localized
       case .developer: "Settings_Tip_Developer".localized

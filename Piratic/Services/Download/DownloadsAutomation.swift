@@ -477,6 +477,30 @@ enum DownloadNetwork {
     }
   }
 
+  /// No network path right now (a plane), as last seen by one monitor kept for the app's
+  /// life. Started on first use; until its first answer, online.
+  static var isOffline: Bool {
+    watch.isOffline
+  }
+
+  private static let watch = PathWatch()
+
+  private final class PathWatch: @unchecked Sendable {
+    private let monitor = NWPathMonitor()
+    private let lock = NSLock()
+    private var offline = false
+
+    init() {
+      monitor.pathUpdateHandler = { [weak self] path in
+        guard let self else { return }
+        self.lock.withLock { self.offline = path.status != .satisfied }
+      }
+      monitor.start(queue: DispatchQueue(label: "piratic.downloads.offline"))
+    }
+
+    var isOffline: Bool { lock.withLock { offline } }
+  }
+
   /// On cellular (or a personal hotspot): what Apple's cellular settings are about.
   static func isCellular() async -> Bool {
     let path = await path()

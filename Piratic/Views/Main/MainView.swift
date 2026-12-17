@@ -220,10 +220,11 @@ struct MainView: View {
       .environment(\.catalogCaptionOmittedGenreIDs,
                    catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
       .modifier(PageTitle(title: title, windowTitle: windowTitle, isBlank: titleIsBlank, heroPhase: heroPhase))
-#if !os(tvOS)
       // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
-      // environment, the bar's sound / expand pair reads it in its own modifier.
+      // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's sound / expand
+      // pair reads it in its own modifier.
       .environment(\.heroVideo, homeTrailer)
+#if !os(tvOS)
       .modifier(HomeHeroTrailerToolbar(source: homeTrailer, showsSound: !isPhoneWidth))
 #endif
 #if os(iOS) || os(visionOS)
@@ -280,11 +281,9 @@ struct MainView: View {
       .onChange(of: homeBannerEnabled) { _, _ in
         catalog.applyHomeBannerVisibility()
       }
-#if !os(tvOS)
       .onChange(of: homeHeroTrailerEnabled) { _, enabled in
         if !enabled { catalog.heroTrailer.stopAll() }
       }
-#endif
       .task {
         await cardMenu.refreshFolders()
       }
@@ -816,7 +815,6 @@ struct MainView: View {
 #endif
   }
 
-#if !os(tvOS)
   /// The banner's trailer, while there is a banner and the switch is on.
   private var homeTrailer: HomeHeroTrailer? {
     // The same conditions as `rowsHero`, without building the banner's features.
@@ -824,6 +822,8 @@ struct MainView: View {
           FeatureFlags.homeHeroCarouselEnabled, !catalog.bannerCards.isEmpty else { return nil }
     return catalog.heroTrailer
   }
+
+#if !os(tvOS)
 
   /// iPhone in portrait: the bar has room for expand alone (as on the title page).
   private var isPhoneWidth: Bool {

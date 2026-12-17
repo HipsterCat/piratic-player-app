@@ -289,6 +289,7 @@ struct FocusDebugSnapshot: Equatable {
   }
 
   /// A focused-control-sized strip at the region edge the next row/column scrolls in from.
+  @MainActor
   private static func scrollStrip(direction: Direction, region: CGRect,
                                   focused: CGRect, in window: UIWindow) -> CGRect? {
     let visible = region.intersection(window.bounds)

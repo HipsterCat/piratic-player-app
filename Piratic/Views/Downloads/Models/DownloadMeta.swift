@@ -35,6 +35,18 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
   public var durationSeconds: Int?
   /// The title's year, for a film's row and «Дата выхода» order.
   public var year: Int?
+  /// kino.pub's audio rows for the episode or film at download time: the player names
+  /// the package's renditions by them (`AudioRenditions.pairing`) as it does a stream's, so
+  /// a remembered dub («Многоголосый, LostFilm») is found offline too (Sasha, 2026-12-17:
+  /// Dexter's download opened in English). Nil on entries written before it.
+  public var episodeAudios: [EpisodeAudio]?
+  public var videoAudios: [VideoAudio]?
+
+  public var audioTracks: [AudioTrackInfo] {
+    if let episodeAudios, !episodeAudios.isEmpty { return AudioTracks.catalog(episodeAudios) }
+    if let videoAudios, !videoAudios.isEmpty { return AudioTracks.catalog(videoAudios) }
+    return []
+  }
 
   public init(id: Int,
               files: [FileInfo],
@@ -76,6 +88,7 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
     case id, files, originalTitle, localizedTitle, imageUrl, metadata
     case subtitles, quality, episode, skipSegments, skipSegmentsResolved
     case posterUrl, stillUrl, episodeTitle, durationSeconds, year
+    case episodeAudios, videoAudios
   }
 
   /// Older on-disk entries predate stored subtitles / skip timings — missing keys decode empty.
@@ -97,6 +110,8 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
     episodeTitle = try? c.decode(String.self, forKey: .episodeTitle)
     durationSeconds = try? c.decode(Int.self, forKey: .durationSeconds)
     year = try? c.decode(Int.self, forKey: .year)
+    episodeAudios = try? c.decode([EpisodeAudio].self, forKey: .episodeAudios)
+    videoAudios = try? c.decode([VideoAudio].self, forKey: .videoAudios)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -117,6 +132,8 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
     try c.encodeIfPresent(episodeTitle, forKey: .episodeTitle)
     try c.encodeIfPresent(durationSeconds, forKey: .durationSeconds)
     try c.encodeIfPresent(year, forKey: .year)
+    try c.encodeIfPresent(episodeAudios, forKey: .episodeAudios)
+    try c.encodeIfPresent(videoAudios, forKey: .videoAudios)
   }
 }
 
@@ -204,5 +221,14 @@ extension DownloadMeta {
                 episodeTitle: episode?.fixedTitle,
                 durationSeconds: episode?.duration ?? film?.duration,
                 year: item.mediaItem.year)
+    .with(episodeAudios: episode?.audios, videoAudios: episode == nil ? (film ?? item.mediaItem.primaryVideo)?.audios : nil)
+  }
+
+  /// The same meta with the audio rows it was downloaded with.
+  func with(episodeAudios: [EpisodeAudio]?, videoAudios: [VideoAudio]?) -> DownloadMeta {
+    var meta = self
+    meta.episodeAudios = episodeAudios
+    meta.videoAudios = videoAudios
+    return meta
   }
 }

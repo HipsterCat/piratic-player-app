@@ -117,6 +117,8 @@ struct TSKRow {
   var previewKey: String? = nil
   /// Shown on the right of an action row, the way an info row shows its value.
   var trailingValue: String? = nil
+  /// The row's icon on the left of its title, as Settings' Apps list shows app icons.
+  var image: UIImage? = nil
 }
 
 struct TSKSection {
@@ -157,6 +159,57 @@ struct TSKEditing {
   var delete: (@MainActor (_ index: Int) -> Void)? = nil
   /// Editing begins; the returned closure is what *Cancel* runs to put everything back.
   var begin: @MainActor () -> (@MainActor () -> Void)
+}
+
+/// **Apple's title case for English labels**, as Settings on Apple TV writes its rows
+/// («Match Frame Rate», «Sign In with Apple»): every word capitalized except articles,
+/// short conjunctions and short prepositions, which stay small unless first or last.
+/// The strings themselves stay sentence case, the way the Mac's System Settings wants
+/// them, so the page applies it rather than the catalog (Sasha 2026-12-17). Russian and
+/// other languages keep sentence case: Apple's own Russian is sentence case.
+///
+/// Words the author cased on purpose are left alone: anything with a capital after its
+/// first letter, a digit or a dot (iCloud, HEVC, 4K, soap4.me), and anything not Latin.
+enum TSKTitleCase {
+  /// Articles, coordinating conjunctions and prepositions of four letters or fewer.
+  private static let minor: Set<String> = [
+    "a", "an", "the", "and", "but", "or", "nor", "for", "so", "yet", "as", "at", "by",
+    "in", "into", "of", "off", "on", "onto", "out", "per", "to", "up", "via", "vs", "with",
+    "from", "over",
+  ]
+
+  static func apply(_ text: String) -> String {
+    guard isEnglish, !text.isEmpty else { return text }
+    return titleCased(text)
+  }
+
+  /// Exposed for tests: the casing alone, whatever the interface language.
+  static func titleCased(_ text: String) -> String {
+    let words = text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+    let last = words.lastIndex { !$0.isEmpty } ?? 0
+    var afterColon = true
+    return words.enumerated().map { index, word in
+      defer { afterColon = word.hasSuffix(":") }
+      // A hyphenated compound is one word: «In-Flight», not «in-Flight».
+      let forceCapital = afterColon || index == last || word.contains("-")
+      return word.split(separator: "-", omittingEmptySubsequences: false).enumerated().map { part, piece in
+        casePiece(String(piece), small: !forceCapital && part == 0)
+      }.joined(separator: "-")
+    }.joined(separator: " ")
+  }
+
+  private static func casePiece(_ piece: String, small: Bool) -> String {
+    guard let first = piece.first, first.isASCII, first.isLetter else { return piece }
+    let rest = piece.dropFirst()
+    if rest.contains(where: { $0.isUppercase || $0.isNumber || $0 == "." }) { return piece }
+    let core = piece.lowercased().trimmingCharacters(in: .punctuationCharacters)
+    if small, minor.contains(core) { return piece.lowercased() }
+    return first.uppercased() + rest
+  }
+
+  private static var isEnglish: Bool {
+    AppLanguage.resolvedStoredCode().hasPrefix("en")
+  }
 }
 
 // MARK: - Values
@@ -251,13 +304,13 @@ private enum TSKItemFactory {
     let items = section.rows.compactMap { item($0, store: store, actions: actions) }
     let sel = NSSelectorFromString("groupWithTitle:settingItems:")
     return (TVSettingKit.groupClass as AnyObject?)?
-      .perform(sel, with: (section.title ?? "") as NSString, with: items as NSArray)?
+      .perform(sel, with: TSKTitleCase.apply(section.title ?? "") as NSString, with: items as NSArray)?
       .takeUnretainedValue() as? NSObject
   }
 
   static func item(_ row: TSKRow, store: TSKValueStore, actions: TSKActionTarget) -> NSObject? {
     guard let cls = TVSettingKit.itemClass else { return nil }
-    let title = row.title as NSString
+    let title = TSKTitleCase.apply(row.title) as NSString
     let description = row.description as NSString?
     let item: NSObject?
 
@@ -319,6 +372,11 @@ private enum TSKItemFactory {
       if let key = row.previewKey {
         objc_setAssociatedObject(item, &TSKKeys.previewKey, key, .OBJC_ASSOCIATION_COPY_NONATOMIC)
       }
+      // TSKSettingItem has no image of its own: the page's cell hook puts this one in the
+      // cell's leading image view (`TSKPageController.cellForRow`).
+      if let image = row.image {
+        objc_setAssociatedObject(item, &TSKKeys.image, image, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+      }
     }
     return item
   }
@@ -379,6 +437,7 @@ private enum TSKKeys {
   nonisolated(unsafe) static var editTarget: UInt8 = 0
   nonisolated(unsafe) static var previewSymbol: UInt8 = 0
   nonisolated(unsafe) static var previewKey: UInt8 = 0
+  nonisolated(unsafe) static var image: UInt8 = 0
 }
 
 // MARK: - Previews
@@ -457,6 +516,7 @@ enum TSKPageController {
       return hasIdlePreview ? nil : inherited?(controller, defaultSel)
     }
     class_addMethod(subclass, defaultSel, imp_implementationWithBlock(defaultIndexPath), "@@:")
+    addCellImage(to: subclass, base: base)
     addEditingMethods(to: subclass, base: base)
     class_addMethod(subclass, NSSelectorFromString("loadSettingGroups"),
                     imp_implementationWithBlock(load), "@@:")
@@ -466,12 +526,32 @@ enum TSKPageController {
     return subclass
   }()
 
+  /// `TSKRow.image`: TVSettingKit's cells are table cells, so the row's icon goes in the
+  /// cell's own `imageView`, which UIKit lays out on the leading side of the title.
+  /// Cleared on rows without one: cells are reused.
+  private static func addCellImage(to subclass: AnyClass, base: AnyClass) {
+    let cellSel = NSSelectorFromString("tableView:cellForRowAtIndexPath:")
+    typealias CellForRow = @convention(c) (AnyObject, Selector, UITableView, NSIndexPath) -> UITableViewCell
+    guard let inheritedIMP = class_getMethodImplementation(base, cellSel) else { return }
+    let inherited = unsafeBitCast(inheritedIMP, to: CellForRow.self)
+    let cellForRow: @convention(block) (NSObject, UITableView, NSIndexPath) -> UITableViewCell = { controller, table, indexPath in
+      let cell = inherited(controller, cellSel, table, indexPath)
+      let item = cell.responds(to: NSSelectorFromString("item")) ? cell.value(forKey: "item") as AnyObject? : nil
+      let image = item.flatMap { objc_getAssociatedObject($0, &TSKKeys.image) as? UIImage }
+      if image != nil || cell.imageView?.image != nil {
+        cell.imageView?.image = image
+      }
+      return cell
+    }
+    class_addMethod(subclass, cellSel, imp_implementationWithBlock(cellForRow), "@@:@@")
+  }
+
   /// The table-editing half of `TSKEditing`. Each answer comes from the page's box, so a
   /// page without `editing` behaves exactly as before: nothing editable, nothing movable.
   private static func addEditingMethods(to subclass: AnyClass, base: AnyClass) {
     let style: @convention(block) (NSObject, UITableView, NSIndexPath) -> Int = { controller, table, indexPath in
       nonisolated(unsafe) let controller = controller
-      nonisolated(unsafe) let table = table
+      let table = table
       nonisolated(unsafe) var answer = UITableViewCell.EditingStyle.none.rawValue
       MainActor.assumeIsolated {
         // The last row stays: an empty list means "the system's", which is a different list.
@@ -485,7 +565,7 @@ enum TSKPageController {
     let noIndent: @convention(block) (NSObject, UITableView, NSIndexPath) -> Bool = { _, _, _ in false }
     // Moves stay inside the list.
     let target: @convention(block) (NSObject, UITableView, NSIndexPath, NSIndexPath) -> NSIndexPath = { _, table, from, proposed in
-      nonisolated(unsafe) let table = table
+      let table = table
       nonisolated(unsafe) var answer = proposed
       MainActor.assumeIsolated {
         guard proposed.section != from.section else { return }
@@ -501,7 +581,7 @@ enum TSKPageController {
       unsafeBitCast($0, to: SetEditing.self)
     }
     let setEditing: @convention(block) (UIViewController, Bool, Bool) -> Void = { controller, editing, animated in
-      nonisolated(unsafe) let controller = controller
+      let controller = controller
       MainActor.assumeIsolated {
         guard let box = box(of: controller), let page = box.page.editing else {
           inherited?(controller, setEditingSel, editing, animated)
@@ -539,7 +619,7 @@ enum TSKPageController {
     let current: AnyClass = type(of: dataSource)
     guard !NSStringFromClass(current).hasPrefix("PiraticEditing_") else { return }
     let key = ObjectIdentifier(current)
-    var subclass = editingDataSourceClasses[key]
+    var subclass: AnyClass? = editingDataSourceClasses[key]
     if subclass == nil,
        let made = objc_allocateClassPair(current, "PiraticEditing_\(NSStringFromClass(current))", 0) {
       for (name, block, types) in editingDataSourceMethods {
@@ -557,7 +637,7 @@ enum TSKPageController {
   /// Each finds its page through the table's delegate — the page controller.
   nonisolated(unsafe) private static let editingDataSourceMethods: [(String, Any, String)] = {
     let editable: @convention(block) (NSObject, UITableView, NSIndexPath) -> Bool = { _, table, indexPath in
-      nonisolated(unsafe) let table = table
+      let table = table
       let path = indexPath as IndexPath
       nonisolated(unsafe) var answer = false
       MainActor.assumeIsolated {
@@ -566,7 +646,7 @@ enum TSKPageController {
       return answer
     }
     let commit: @convention(block) (NSObject, UITableView, Int, NSIndexPath) -> Void = { _, table, style, indexPath in
-      nonisolated(unsafe) let table = table
+      let table = table
       let path = indexPath as IndexPath
       MainActor.assumeIsolated {
         guard let controller = table.delegate as? NSObject,
@@ -581,7 +661,7 @@ enum TSKPageController {
     let moveSel = NSSelectorFromString("tableView:moveRowAtIndexPath:toIndexPath:")
     typealias Move = @convention(c) (AnyObject, Selector, UITableView, NSIndexPath, NSIndexPath) -> Void
     let move: @convention(block) (NSObject, UITableView, NSIndexPath, NSIndexPath) -> Void = { dataSource, table, from, to in
-      nonisolated(unsafe) let table = table
+      let table = table
       // The diffable source's own move first, so its snapshot has the new order and the
       // reload when editing ends changes nothing on screen.
       if let superclass = class_getSuperclass(object_getClass(dataSource)),
@@ -631,7 +711,7 @@ enum TSKPageController {
     // box has to be attached before the controller is first shown — it is, right here.
     let controller = cls.init()
     objc_setAssociatedObject(controller, &TSKKeys.page, box, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-    controller.title = page.title
+    controller.title = page.title.map(TSKTitleCase.apply)
     if page.editing != nil { installEditButtons(on: controller, editing: false) }
     return controller
   }
