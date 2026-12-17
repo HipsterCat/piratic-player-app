@@ -173,11 +173,13 @@ public enum ChannelLogoPlate {
       // detail this looks for.
       context.interpolationQuality = .none
       // Only the outermost pixels of each side, squeezed to 1 px per side.
-      for (index, strip) in (columns
+      // A named array first: the ternary inline in the `for` didn't type-check on Xcode 26.6.
+      let strips: [CGRect] = columns
         ? [CGRect(x: 0, y: 0, width: 1, height: image.height),
            CGRect(x: image.width - 1, y: 0, width: 1, height: image.height)]
         : [CGRect(x: 0, y: 0, width: image.width, height: 1),
-           CGRect(x: 0, y: image.height - 1, width: image.width, height: 1)]).enumerated() {
+           CGRect(x: 0, y: image.height - 1, width: image.width, height: 1)]
+      for (index, strip) in strips.enumerated() {
         guard let edge = image.cropping(to: strip) else { return false }
         let target = columns ? CGRect(x: index, y: 0, width: 1, height: length)
                              : CGRect(x: 0, y: index, width: length, height: 1)
