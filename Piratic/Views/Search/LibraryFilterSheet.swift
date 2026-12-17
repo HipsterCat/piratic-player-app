@@ -757,22 +757,46 @@ private struct FilterCheckItem: Identifiable {
   var leading: Leading = .none
 }
 
+/// One section of a ticked list: «Популярные», a letter of the alphabet, a region.
+private struct FilterCheckGroup: Identifiable {
+  let id: String
+  var title: String?
+  /// The letter in the side index (iOS), like Settings › Apps.
+  var indexLabel: String?
+  /// A «Выбрать все» in the header: a whole region in one tap (Sasha, 2026-12-17).
+  var selectsAll = false
+  let items: [FilterCheckItem]
+}
+
 /// Countries, genres and types as ticked lists, like Settings › Language (Sasha,
 /// 2026-12-17: «страны должны быть списком с флагами и поиском», then genres and types
-/// «как со странами»). «Любые» first; a search field when the list is long.
+/// «как со странами»). «Любые» first; on iPhone the search field sits at the bottom as
+/// in Settings › Apps. Optional segmented modes on top regroup the list (countries:
+/// alphabet with «Популярные» first, or regions).
 private struct FilterCheckListPage: View {
   let anyTitle: String
   let anyLeading: FilterCheckItem.Leading
   let items: [FilterCheckItem]
   let selected: Set<String>
   let searchable: Bool
+  var modes: [String] = []
+  var groups: ((Int) -> [FilterCheckGroup])? = nil
   let onAny: () -> Void
   let onToggle: (String) -> Void
+  var onSet: ([String], Bool) -> Void = { _, _ in }
   @State private var query = ""
+#if DEBUG
+  /// `-PIRATICFilterSheetListMode 1`: the fixture opens on the second tab (regions).
+  @State private var mode = UserDefaults.standard.integer(forKey: "PIRATICFilterSheetListMode")
+#else
+  @State private var mode = 0
+#endif
 
   private var hasColumn: Bool {
     items.contains { if case .none = $0.leading { return false } else { return true } }
   }
+
+  private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
   private var shown: [FilterCheckItem] {
     let needle = query.trimmingCharacters(in: .whitespaces)
@@ -782,41 +806,108 @@ private struct FilterCheckListPage: View {
     }
   }
 
+  private var sections: [FilterCheckGroup] {
+    guard !isSearching, let groups else { return [] }
+    return groups(mode)
+  }
+
+  @ViewBuilder
+  private var modePicker: some View {
+    if modes.count > 1 {
+      Picker("", selection: $mode) {
+        ForEach(modes.indices, id: \.self) { Text(modes[$0]).tag($0) }
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+    }
+  }
+
   var body: some View {
 #if os(macOS)
     // A plain inset list: in a grouped Form the Mac starts separators under the glyphs.
     List { rows }
       .listStyle(.inset)
       .safeAreaInset(edge: .top, spacing: 0) {
-        if searchable {
-          TextField("Search", text: $query, prompt: Text("Search"))
-            .textFieldStyle(.roundedBorder)
-            .padding(.horizontal, 20)
-            .padding(.top, 6)
+        VStack(spacing: 8) {
+          modePicker
+          if searchable {
+            TextField("Search", text: $query, prompt: Text("Search"))
+              .textFieldStyle(.roundedBorder)
+          }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+      }
+#else
+    let list = List { rows }
+      .listSectionIndexVisibility(groups == nil ? .hidden : .automatic)
+      .modifier(CompactListTop())
+      .safeAreaBar(edge: .top) {
+        if modes.count > 1 {
+          modePicker
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
             .padding(.bottom, 8)
         }
       }
-#else
     if searchable {
-      List { rows }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
-        .modifier(CompactListTop())
+      // Bottom search like Settings › Apps (Sasha, 2026-12-17: «поиск снизу нативно»).
+      list
+        .searchable(text: $query)
+        .toolbar { DefaultToolbarItem(kind: .search, placement: .bottomBar) }
     } else {
-      List { rows }
-        .modifier(CompactListTop())
+      list
     }
 #endif
   }
 
   @ViewBuilder
   private var rows: some View {
-    if query.isEmpty {
-      row(leading: anyLeading, title: anyTitle, isOn: selected.isEmpty, action: onAny)
-    }
-    ForEach(shown) { item in
-      row(leading: item.leading, title: item.title, isOn: selected.contains(item.id)) {
-        onToggle(item.id)
+    if isSearching || groups == nil {
+      Section {
+        if !isSearching {
+          row(leading: anyLeading, title: anyTitle, isOn: selected.isEmpty, action: onAny)
+        }
+        ForEach(shown) { item in itemRow(item) }
       }
+    } else {
+      Section {
+        row(leading: anyLeading, title: anyTitle, isOn: selected.isEmpty, action: onAny)
+      }
+      ForEach(sections) { group in
+        Section {
+          ForEach(group.items) { item in itemRow(item) }
+        } header: {
+          if let title = group.title { header(title, group: group) }
+        }
+#if os(iOS)
+        .sectionIndexLabel(group.indexLabel.map { Text(verbatim: $0) })
+#endif
+      }
+    }
+  }
+
+  private func header(_ title: String, group: FilterCheckGroup) -> some View {
+    HStack(alignment: .firstTextBaseline) {
+      Text(verbatim: title)
+      Spacer(minLength: 8)
+      if group.selectsAll {
+        let ids = group.items.map(\.id)
+        let allOn = ids.allSatisfy(selected.contains)
+        Button(allOn ? LocalizedStringKey("Settings_WhereToWatch_DeselectAll") : LocalizedStringKey("Select All")) {
+          onSet(ids, !allOn)
+        }
+        .font(.subheadline)
+        .buttonStyle(.borderless)
+      }
+    }
+    .textCase(nil)
+  }
+
+  private func itemRow(_ item: FilterCheckItem) -> some View {
+    row(leading: item.leading, title: item.title, isOn: selected.contains(item.id)) {
+      onToggle(item.id)
     }
   }
 
@@ -860,33 +951,130 @@ private struct FilterCheckListPage: View {
 
 private struct FilterCountryListPage: View {
   @Binding var draft: LibraryFilter
+  /// In kino.pub's popularity order (CountryPopularity).
   let countries: [Country]
 
+  private static let popularCount = 12
+
+  private var items: [FilterCheckItem] {
+    countries.map { country in
+      FilterCheckItem(id: "\(country.id)", title: country.title,
+                      searchTitles: [country.sortTitle],
+                      leading: CountryFlag.emoji(forCountry: country).map(FilterCheckItem.Leading.emoji) ?? .blank)
+    }
+  }
+
+  private var selected: Set<Int> { draft.countryIDs.union(draft.countryID.map { [$0] } ?? []) }
+
   var body: some View {
+    let items = items
     FilterCheckListPage(
       anyTitle: String(localized: "Any_Plural"),
       anyLeading: .symbol("globe"),
-      items: countries.map { country in
-        let flag = CountryFlag.emoji(forName: country.title) ?? CountryFlag.emoji(forName: country.sortTitle)
-        return FilterCheckItem(id: "\(country.id)", title: country.title,
-                               searchTitles: [country.sortTitle],
-                               leading: flag.map(FilterCheckItem.Leading.emoji) ?? .blank)
-      },
-      selected: Set(draft.countryIDs.union(draft.countryID.map { [$0] } ?? []).map(String.init)),
+      items: items,
+      selected: Set(selected.map(String.init)),
       searchable: true,
+      modes: [String(localized: "Filter_Countries_ByName"), String(localized: "Filter_Countries_ByRegion")],
+      groups: { mode in mode == 0 ? Self.alphabet(items) : Self.regions(items, countries: countries) },
       onAny: {
         draft.countryID = nil
         draft.countryIDs = []
       },
       onToggle: { raw in
         guard let id = Int(raw) else { return }
-        var ids = draft.countryIDs
-        if let one = draft.countryID { ids.insert(one) }
-        draft.countryID = nil
+        var ids = selected
         if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
+        draft.countryID = nil
+        draft.countryIDs = ids
+      },
+      onSet: { raws, on in
+        var ids = selected
+        for id in raws.compactMap(Int.init) {
+          if on { ids.insert(id) } else { ids.remove(id) }
+        }
+        draft.countryID = nil
         draft.countryIDs = ids
       }
     )
+  }
+
+  /// «Популярные» (kino.pub's top), then a section per first letter, as Settings › Apps.
+  private static func alphabet(_ items: [FilterCheckItem]) -> [FilterCheckGroup] {
+    var groups = [FilterCheckGroup(id: "popular", title: String(localized: "Popular"),
+                                   indexLabel: "★", items: Array(items.prefix(popularCount)))]
+    let sorted = items.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    var letters: [String] = []
+    var byLetter: [String: [FilterCheckItem]] = [:]
+    for item in sorted {
+      var letter = item.title.prefix(1).uppercased().replacingOccurrences(of: "Ё", with: "Е")
+      if !(letter.first?.isLetter ?? false) { letter = "#" }
+      if byLetter[letter] == nil { letters.append(letter) }
+      byLetter[letter, default: []].append(item)
+    }
+    for letter in letters {
+      groups.append(FilterCheckGroup(id: "letter-\(letter)", title: letter, indexLabel: letter,
+                                     items: byLetter[letter] ?? []))
+    }
+    return groups
+  }
+
+  /// СНГ, Европа, Америка, Азия, Африка, Океания: a whole region in one tap.
+  private static func regions(_ items: [FilterCheckItem], countries: [Country]) -> [FilterCheckGroup] {
+    let regionByID = Dictionary(uniqueKeysWithValues: countries.map {
+      ("\($0.id)", CountryRegion.of($0))
+    })
+    var groups: [FilterCheckGroup] = []
+    for region in CountryRegion.allCases {
+      let members = items
+        .filter { regionByID[$0.id] == region }
+        .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+      guard !members.isEmpty else { continue }
+      groups.append(FilterCheckGroup(id: "region-\(region.rawValue)", title: region.title,
+                                     selectsAll: true, items: members))
+    }
+    return groups
+  }
+}
+
+/// Region groups for the country list. Continents come from the system (UN M.49
+/// containment), names too; СНГ is ours, with СССР in it.
+enum CountryRegion: String, CaseIterable {
+  case cis, europe, americas, asia, africa, oceania, other
+
+  private static let cisCodes: Set<String> = [
+    "RU", "BY", "UA", "KZ", "UZ", "KG", "TJ", "AM", "AZ", "GE", "MD", "TM",
+  ]
+
+  static func of(_ country: Country) -> CountryRegion {
+    guard let code = CountryFlag.code(forCountry: country) else {
+      let name = country.sortTitle.lowercased()
+      return name.contains("ссср") ? .cis : .other
+    }
+    if cisCodes.contains(code) { return .cis }
+    switch Locale.Region(code).continent?.identifier {
+    case "150": return .europe
+    case "019": return .americas
+    case "142": return .asia
+    case "002": return .africa
+    case "009": return .oceania
+    default: return .other
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .cis: return String(localized: "Region_CIS")
+    case .other: return String(localized: "Region_Other")
+    case .europe: return Self.systemName("150")
+    case .americas: return Self.systemName("019")
+    case .asia: return Self.systemName("142")
+    case .africa: return Self.systemName("002")
+    case .oceania: return Self.systemName("009")
+    }
+  }
+
+  private static func systemName(_ code: String) -> String {
+    Locale.current.localizedString(forRegionCode: code) ?? code
   }
 }
 
@@ -957,6 +1145,15 @@ private struct FilterTypeListPage: View {
 enum CountryFlag {
   static func emoji(forName name: String) -> String? {
     codes[normalized(name)].map(WhereToWatchPreferences.flag)
+  }
+
+  /// ISO code by kino.pub's display or sort name.
+  static func code(forCountry country: Country) -> String? {
+    codes[normalized(country.title)] ?? codes[normalized(country.sortTitle)]
+  }
+
+  static func emoji(forCountry country: Country) -> String? {
+    code(forCountry: country).map(WhereToWatchPreferences.flag)
   }
 
   private static func normalized(_ name: String) -> String {
@@ -1064,6 +1261,7 @@ final class FilterSheetFixtureDriver: FilterBarDriver {
     "США", "Россия", "Великобритания", "Франция", "Корея Южная", "Германия", "Япония",
     "Канада", "СССР", "Индия", "Испания", "Италия", "Турция", "Китай", "Австралия",
     "Бразилия", "Швеция", "Дания", "Норвегия", "Мексика", "Аргентина", "Гонконг",
+    "Украина", "Казахстан", "Беларусь", "ЮАР", "Египет", "Новая Зеландия",
   ].enumerated().map { Country(id: $0.offset + 1, title: $0.element) }
 
   init() {

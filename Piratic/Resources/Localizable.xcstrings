@@ -35,6 +35,42 @@
         }
       }
     },
+    "Filter_Countries_ByName" : {
+      "comment" : "Country list grouping tab",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alphabetical"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По алфавиту"
+          }
+        }
+      }
+    },
+    "Filter_Countries_ByRegion" : {
+      "comment" : "Country list grouping tab",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Region"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По регионам"
+          }
+        }
+      }
+    },
     "Filter_Genres" : {
       "comment" : "Filter & Sort sheet: genres row and page",
       "extractionState" : "manual",
@@ -66,6 +102,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Цифры приведены по данным %@. Суммы на момент проката, без поправки на инфляцию."
+          }
+        }
+      }
+    },
+    "Region_CIS" : {
+      "comment" : "Country region group",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CIS"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "СНГ"
+          }
+        }
+      }
+    },
+    "Region_Other" : {
+      "comment" : "Country region group",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие"
           }
         }
       }
