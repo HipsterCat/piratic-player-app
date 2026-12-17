@@ -50,7 +50,9 @@ struct TVChannelsView: View {
       .task { await sources.refresh() }
       .onAppear { history = TVChannelHistory.ledger() }
       .onChange(of: sort) { history = TVChannelHistory.ledger() }
-      .sheet(item: $adding) { kind in
+      // Full screen, as the sign-in is: the system sheet is a small platter that cut the
+      // form's title and its focused rows (Sasha 2026-12-17).
+      .fullScreenCover(item: $adding) { kind in
         TVSourceSheet(kind: kind)
       }
       // The page's buttons in the top bar, as the Mac's toolbar has them (Sasha 2026-12-17):

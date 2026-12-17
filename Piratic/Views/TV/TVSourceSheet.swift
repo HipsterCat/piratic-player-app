@@ -29,14 +29,8 @@ struct TVSourceSheet: View {
     }
   }
 
-  /// Apple TV's sheet is narrow for its large title: «Добавить: Плейлист IPTV» was cut to
-  /// «Добавить: Пле…», so there the kind alone names it.
   private var sheetTitle: String {
-#if os(tvOS)
-    kind.title
-#else
     String(format: "TVSource_Add_Title".localized, kind.title)
-#endif
   }
 
   private func added() {
@@ -50,6 +44,9 @@ struct TVSourceSheet: View {
 /// navigation bar with the system close X and the confirm button. Shared by the TV
 /// page's «+» forms and «Добавить источник» (soap4.me's sign-in).
 struct SourceFormSheet<Content: View>: View {
+#if os(tvOS)
+  static var tvColumnWidth: CGFloat { 1100 }
+#endif
   let title: String
   @ViewBuilder let content: Content
   @Environment(\.dismiss) private var dismiss
@@ -86,6 +83,11 @@ struct SourceFormSheet<Content: View>: View {
             .padding(.vertical, 30)
         }
       }
+      // A column of the Settings app's width, centred on the full-screen page: the
+      // system sheet was a small platter that cut the title and the focused rows
+      // (Sasha 2026-12-17), so on Apple TV the form opens full screen.
+      .frame(maxWidth: Self.tvColumnWidth)
+      .frame(maxWidth: .infinity)
       .navigationTitle(title)
       .onPreferenceChange(TVSourceConfirmKey.self) { confirm = $0 }
     }
