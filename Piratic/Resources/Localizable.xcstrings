@@ -2447,6 +2447,24 @@
         }
       }
     },
+    "Bookmark_Removed" : {
+      "comment" : "Bookmark banner after removal, languages that do not name the folder (Russian). English keeps «Removed from» + folder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark Removed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закладка удалена"
+          }
+        }
+      }
+    },
     "Bookmark_RemovedFrom" : {
       "extractionState" : "manual",
       "localizations" : {
