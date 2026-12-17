@@ -1,11 +1,13 @@
 {
   "date": "2026-12-17",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad"],
   "ru": [
-    "На iPhone в горизонтальной ориентации и на iPad строки на странице фильма или сериала теперь того же размера и стиля, что и на iPhone в вертикальной, а оценки без числа (например, «?» Кинопоиска) в строке под названием больше не показываются.",
-    "Жанры под названием: «Sci-fi, боевик», без заглавной буквы после дефиса."
+    "Текст на странице фильма как на iPhone",
+    "Жанры: «Sci-fi» с маленькой буквы"
   ],
   "en": [
-    "On an iPhone held sideways and on the iPad, the lines on a film or series page now take the upright iPhone's size and style, and scores with no number yet (such as Kinopoisk's \"?\") no longer appear on the line under the name.",
-    "Genres under the name read \"Sci-fi, action\", with no capital after the hyphen."
+    "Title page text matches the upright iPhone",
+    "Genres read «Sci-fi», lowercase"
   ]
 }

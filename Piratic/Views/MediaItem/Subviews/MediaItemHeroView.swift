@@ -2567,6 +2567,24 @@ struct MediaItemHeroView: View {
   /// B: Bookmarks and Play in the bar, left of the trailer's buttons and «…». Top bar
   /// trailing, not the primary action: the page's own primary actions are laid out to
   /// the right of it, and the primary action from the hero went right of «…».
+  /// B's control in the bar. Its own function: inline in the `ForEach` the modifier chain
+  /// timed the Xcode 26.6 type checker out (CI, 2026-12-17).
+  private func barActionControl(for appearance: MediaActionAppearance) -> some View {
+    let control = actionControl(for: appearance)
+      .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
+    let sized = control
+      // The bar's own height, as «…» beside them.
+      .environment(\.mediaActionControlSize, .regular)
+      .environment(\.mediaActionLabelHeight, Self.landscapeActionLabelHeight)
+      .environment(\.mediaActionLabelFont, Self.landscapeActionLabelFont)
+      .environment(\.colorScheme, heroChromeColorScheme)
+    // `actions` isn't on screen in this layout, so its observers that end the loading
+    // state don't run: the bar's controls carry their own.
+    return sized
+      .onChange(of: isWatched) { _, _ in loadingActions.remove(.markWatched) }
+      .onChange(of: isInWatchlist) { _, _ in loadingActions.remove(.follow) }
+  }
+
   @ToolbarContentBuilder
   private var landscapeBarActions: some ToolbarContent {
     if landscapeVariant.logoInBar {
@@ -2593,17 +2611,7 @@ struct MediaItemHeroView: View {
       // the bar draws its prominent fill.
       ForEach(actionAppearances) { appearance in
         ToolbarItem(placement: .topBarTrailing) {
-          actionControl(for: appearance)
-            .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
-            // The bar's own height, as «…» beside them.
-            .environment(\.mediaActionControlSize, .regular)
-            .environment(\.mediaActionLabelHeight, Self.landscapeActionLabelHeight)
-            .environment(\.mediaActionLabelFont, Self.landscapeActionLabelFont)
-            .environment(\.colorScheme, heroChromeColorScheme)
-            // `actions` isn't on screen in this layout, so its observers that end the
-            // loading state don't run: the bar's controls carry their own.
-            .onChange(of: isWatched) { _, _ in loadingActions.remove(.markWatched) }
-            .onChange(of: isInWatchlist) { _, _ in loadingActions.remove(.follow) }
+          barActionControl(for: appearance)
         }
         .sharedBackgroundVisibility(appearance.chrome == .circle ? .hidden : .automatic)
       }
