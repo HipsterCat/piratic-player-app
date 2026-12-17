@@ -94,6 +94,8 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
           .listRowInsets(EdgeInsets())
           .listRowBackground(Color.clear)
       }
+      // The tags belong to the groups below them, not a section of their own.
+      .listSectionSpacing(12)
       Section {
         sortLink
       }
@@ -109,6 +111,11 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       }
     }
     .formStyle(.grouped)
+#if os(iOS)
+    // The grouped list's own top inset (~35 pt) left a hole under the title bar
+    // (Sasha, 2026-12-17: «че отступ такой до пилюль сверху»).
+    .contentMargins(.top, 8, for: .scrollContent)
+#endif
   }
 
   private var sortLink: some View {
