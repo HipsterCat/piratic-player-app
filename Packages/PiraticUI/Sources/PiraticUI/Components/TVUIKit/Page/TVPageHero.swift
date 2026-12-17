@@ -35,6 +35,7 @@ import Observation
 import TVUIKit
 import UIKit
 import PiraticLogging
+import PiraticMedia
 
 // MARK: - Model
 
@@ -1020,10 +1021,10 @@ final class TVPageHeroCell: UICollectionViewCell {
     let card = feature.card
     let line = TitleLogoCaption.withCountry(
       TitleLogoCaption.line(mark: shown, deliveredLanguage: logoSession.deliveredLanguage,
-                            logoURL: feature.logoURL, localized: card.title,
-                            original: card.subtitle ?? card.title),
+                            logoURL: feature.logoURL, localized: card.catalogTitle,
+                            original: card.subtitle ?? card.catalogTitle),
       // Arrives with the mark, as the other name does: alone it changed under the logo.
-      country: shown == .empty ? nil : card.country)
+      country: shown == .empty ? nil : card.country.map { CountryName.localized($0) })
     caption.text = line
     caption.setHiddenOnce(line?.isEmpty ?? true)
     // With no line under the logo the facts stand twice as far from it (Sasha,

@@ -10,6 +10,7 @@
 
 import CoreGraphics
 import Foundation
+import PiraticMedia
 
 /// The Home hero's names off tvOS, where nothing else is a "TV page".
 public typealias HomeHero = TVPageHero
@@ -170,7 +171,7 @@ public enum HomeHeroText {
 
     // 3. Страна
     if includesCountry, let country = card.country, !country.isEmpty {
-      parts.append(country)
+      parts.append(CountryName.localized(country))
     }
 
     // 4. Длительность: сезоны если 1+, серии если 1, duration у фильма

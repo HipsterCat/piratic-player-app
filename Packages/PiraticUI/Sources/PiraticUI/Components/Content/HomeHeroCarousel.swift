@@ -21,6 +21,7 @@ import PiraticLogging
 //
 
 import PiraticLogging
+import PiraticMedia
 import PiraticMetadata
 import AVFoundation
 import SwiftUI
@@ -1658,10 +1659,10 @@ private struct HeroTitleMark: View {
   private var caption: String? {
     TitleLogoCaption.withCountry(
       TitleLogoCaption.line(mark: mark, deliveredLanguage: deliveredLanguage,
-                            logoURL: feature.logoURL, localized: card.title,
-                            original: card.subtitle ?? card.title),
+                            logoURL: feature.logoURL, localized: card.catalogTitle,
+                            original: card.subtitle ?? card.catalogTitle),
       // Arrives with the mark, as the other name does: alone it changed under the logo.
-      country: mark == .empty ? nil : card.country)
+      country: mark == .empty ? nil : card.country.map { CountryName.localized($0) })
   }
 
   var body: some View {

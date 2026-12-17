@@ -18,3 +18,21 @@ final class CountryNameTests: XCTestCase {
     }
   }
 }
+
+final class CountryNameLocalizedTests: XCTestCase {
+  func testRussianStaysAsKinopubWritesIt() {
+    XCTAssertEqual(CountryName.localized("США", language: .ru), "США")
+    XCTAssertEqual(CountryName.localized("Корея Южная", language: .ru), "Южная Корея")
+  }
+
+  func testEnglishGoesThroughTheCode() {
+    XCTAssertEqual(CountryName.localized("США", language: .en), "USA")
+    XCTAssertEqual(CountryName.localized("Великобритания", language: .en), "UK")
+    XCTAssertEqual(CountryName.localized("Франция", language: .en), "France")
+    XCTAssertEqual(CountryName.localized("Корея Южная", language: .en), "South Korea")
+  }
+
+  func testUnknownStays() {
+    XCTAssertEqual(CountryName.localized("СССР", language: .en), "СССР")
+  }
+}

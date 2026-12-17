@@ -12,6 +12,7 @@
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import PiraticMedia
 
 #if !os(tvOS)
 struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
@@ -1201,52 +1202,17 @@ private struct FilterTypeListPage: View {
 /// Countries that no longer exist (СССР, Югославия) get none.
 enum CountryFlag {
   static func emoji(forName name: String) -> String? {
-    codes[normalized(name)].map(WhereToWatchPreferences.flag)
+    CountryName.isoCode(name).map(WhereToWatchPreferences.flag)
   }
 
-  /// ISO code by kino.pub's display or sort name.
+  /// ISO code by kino.pub's display or sort name (`CountryName.isoCode`).
   static func code(forCountry country: Country) -> String? {
-    codes[normalized(country.title)] ?? codes[normalized(country.sortTitle)]
+    CountryName.isoCode(country.title) ?? CountryName.isoCode(country.sortTitle)
   }
 
   static func emoji(forCountry country: Country) -> String? {
     code(forCountry: country).map(WhereToWatchPreferences.flag)
   }
-
-  private static func normalized(_ name: String) -> String {
-    var text = name.lowercased().replacingOccurrences(of: "ё", with: "е")
-    if let paren = text.firstIndex(of: "(") { text = String(text[..<paren]) }
-    return text.trimmingCharacters(in: .whitespaces)
-  }
-
-  private static let aliases: [String: String] = [
-    "китай": "CN", "кнр": "CN", "сша": "US", "великобритания": "GB", "англия": "GB", "оаэ": "AE",
-    "южная корея": "KR", "корея южная": "KR", "корея": "KR",
-    "северная корея": "KP", "корея северная": "KP",
-    "чехия": "CZ", "белоруссия": "BY", "беларусь": "BY", "киргизия": "KG",
-    "молдавия": "MD", "молдова": "MD", "македония": "MK", "северная македония": "MK",
-    "гонконг": "HK", "макао": "MO", "тайвань": "TW", "иран": "IR", "сирия": "SY",
-    "босния и герцеговина": "BA", "босния-герцеговина": "BA", "ватикан": "VA",
-    "палестина": "PS", "лаос": "LA", "фрг": "DE", "западная германия": "DE",
-    "кот-д'ивуар": "CI", "кот д'ивуар": "CI", "доминикана": "DO",
-    "дрк": "CD", "бирма": "MM", "мьянма": "MM",
-  ]
-
-  private static let codes: [String: String] = {
-    var map: [String: String] = [:]
-    for identifier in ["ru", "en"] {
-      let locale = Locale(identifier: identifier)
-      for region in Locale.Region.isoRegions {
-        let code = region.identifier
-        guard code.count == 2, code.allSatisfy(\.isLetter),
-              let name = locale.localizedString(forRegionCode: code) else { continue }
-        let key = normalized(name)
-        if map[key] == nil { map[key] = code }
-      }
-    }
-    for (name, code) in aliases { map[normalized(name)] = code }
-    return map
-  }()
 }
 
 /// Kinopoisk and IMDb scores as «От» / «До», as on Apple TV (Sasha, 2026-12-17).

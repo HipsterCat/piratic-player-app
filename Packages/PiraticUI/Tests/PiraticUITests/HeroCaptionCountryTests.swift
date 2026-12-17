@@ -8,6 +8,7 @@
 
 import XCTest
 @testable import PiraticUI
+import PiraticMedia
 
 final class HeroCaptionCountryTests: XCTestCase {
 
@@ -27,7 +28,9 @@ final class HeroCaptionCountryTests: XCTestCase {
 
   func testBannerFactsLineCanLeaveTheCountryOut() {
     let card = MediaCard(id: 1, posterURL: "", title: "День наперекосяк", country: "США")
-    XCTAssertTrue(HomeHeroText.metaParts(for: card).contains("США"))
-    XCTAssertFalse(HomeHeroText.metaParts(for: card, genres: 2, includesCountry: false).contains("США"))
+    // In the app's language: «США» in Russian, «USA» in English (`CountryName.localized`).
+    let country = CountryName.localized("США")
+    XCTAssertTrue(HomeHeroText.metaParts(for: card).contains(country))
+    XCTAssertFalse(HomeHeroText.metaParts(for: card, genres: 2, includesCountry: false).contains(country))
   }
 }

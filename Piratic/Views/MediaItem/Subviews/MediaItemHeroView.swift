@@ -3090,7 +3090,7 @@ struct MediaItemHeroView: View {
 
   /// The first production country.
   private var phoneCountry: String? {
-    mediaItem.countryNames.first.flatMap { $0.isEmpty ? nil : $0 }
+    mediaItem.countryNames.first.flatMap { $0.isEmpty ? nil : CountryName.localized($0) }
   }
 
   /// The phone's caption: the other name, then where it was made — the name alone does
