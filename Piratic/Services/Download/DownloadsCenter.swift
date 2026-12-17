@@ -478,6 +478,8 @@ final class DownloadsCenter: ObservableObject {
       reservations[HLSDownloadKey.make(for: meta)] = Reservation(bytes: estimatedBytes, since: Date())
     }
     let waits = !simultaneous && isAnyActive
+    // Its pictures now, while the network is here (`DownloadArtworkKeeper`).
+    DownloadArtworkKeeper.keep(meta)
     return Task { @MainActor in
       defer { starting.remove(key) }
       let ready = await SubtitleSidecarStore.localize(meta)
@@ -699,6 +701,12 @@ final class DownloadsCenter: ObservableObject {
     }
     downloaded = titles.sorted { $0.date > $1.date }
     measureDownloaded()
+    // On the next turn: the first reload runs inside `AppContext.shared`'s own
+    // initializer, and the keeper reads the context (a dispatch_once re-entered).
+    let metas = downloaded.map(\.meta) + activities.map(\.meta)
+    Task { @MainActor in DownloadArtworkKeeper.sync(metas) }
+    // The path monitor starts here, so it has an answer by the time a download ends.
+    _ = DownloadNetwork.isOffline
   }
 
   func delete(_ title: DownloadedTitle) {

@@ -174,7 +174,9 @@ public enum Artwork {
   /// downloaded (this launch or an earlier one). Nil for pictures that are not worker
   /// posters, backdrops or covers, or that have not been fetched yet.
   public static func colors(for url: URL) -> ArtworkColors? {
-    colorsByRequestURL.value(for: url)
+    // A download's kept picture remembers its colours too (`OfflineArtwork`): a plane
+    // shows the card's colours even for a size never asked online.
+    colorsByRequestURL.value(for: url) ?? OfflineArtwork.colors(for: url)
   }
 
   /// The colours for a worker poster, backdrop or cover, asking the worker when they are
@@ -993,8 +995,21 @@ final class ArtworkDataLoader: DataLoading, Sendable {
   func loadData(
     with request: URLRequest,
     didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
-    completion: @escaping @Sendable (Error?) -> Void
+    completion original: @escaping @Sendable (Error?) -> Void
   ) -> any Cancellable {
+    // No network (a plane): a picture kept with a download answers instead, at any size
+    // (`OfflineArtwork`). Only after the load fails, so online the picture is the
+    // worker's current one.
+    let completion: @Sendable (Error?) -> Void = { error in
+      if let error, Self.isOffline(error), let url = request.url,
+         let kept = OfflineArtwork.data(for: url),
+         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) {
+        didReceiveData(kept, response)
+        original(nil)
+        return
+      }
+      original(error)
+    }
     if DebugTrace.artwork { Artwork.networkLog.debug("image \(request.url?.absoluteString ?? "", privacy: .public)") }
     if let url = request.url, let candidates = KinoPubArtworkCDN.origins(for: url) {
       return MirrorLoad(task: Task {
@@ -1033,6 +1048,22 @@ final class ArtworkDataLoader: DataLoading, Sendable {
       completion(error)
     })
     return box
+  }
+
+  /// A failure that means no network rather than no picture: a kept picture may stand in.
+  static func isOffline(_ error: Error) -> Bool {
+    let code: URLError.Code?
+    if let urlError = error as? URLError {
+      code = urlError.code
+    } else if case ImagePipeline.Error.dataLoadingFailed(let underlying) = error, let urlError = underlying as? URLError {
+      code = urlError.code
+    } else {
+      code = nil
+    }
+    guard let code else { return false }
+    return [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost,
+            .cannotConnectToHost, .dnsLookupFailed, .internationalRoamingOff, .dataNotAllowed,
+            .secureConnectionFailed].contains(code)
   }
 
   /// Keeps `X-Piratic-Colors` from the first response of a download, under the URL the
