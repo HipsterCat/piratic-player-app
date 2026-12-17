@@ -112,6 +112,7 @@ final class TVPageCaptionView: UIView {
   /// focused title wider than the line starts to scroll once the motion has settled. The
   /// detail line stays put and shows an ellipsis.
   func setFocused(_ focused: Bool, drop: CGFloat, reveals: Bool, in coordinator: UIFocusAnimationCoordinator) {
+    holdsFocus = focused
     coordinator.addCoordinatedAnimations({ [weak self] in
       guard let self else { return }
       if focused {
@@ -122,9 +123,15 @@ final class TVPageCaptionView: UIView {
       if reveals { self.alpha = focused ? 1 : 0 }
     }, completion: { [weak self] in
       guard let self else { return }
-      if focused { self.startScrolling() } else { self.stopScrolling() }
+      // The focus the cell holds *now*, not the one this update asked for: off and back on
+      // quickly, the blur's completion can land after the refocus's and stopped the run on a
+      // focused cover — the faded rest line in white, never moving (Sasha, 2026-12-18).
+      if self.holdsFocus { self.startScrolling() } else { self.stopScrolling() }
     })
   }
+
+  /// The last focus `setFocused` was told. Completions read it instead of their own argument.
+  private var holdsFocus = false
 
   func startScrolling() {
     title.startScrolling()
@@ -136,6 +143,7 @@ final class TVPageCaptionView: UIView {
 
   /// The focused look, immediately: a cell configured while it already holds focus.
   func setFocusedLook(drop: CGFloat) {
+    holdsFocus = true
     title.textColor = .label
     transform = CGAffineTransform(translationX: 0, y: drop)
   }
@@ -143,6 +151,7 @@ final class TVPageCaptionView: UIView {
   /// Back to rest without animation — a reused cell, or the system stranded a focus motion.
   /// `reveals`: the caption of an `.onFocus` cover is invisible at rest.
   func resetToRest(reveals: Bool = false) {
+    holdsFocus = false
     transform = .identity
     title.textColor = .secondaryLabel
     stopScrolling()
