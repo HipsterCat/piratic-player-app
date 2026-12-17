@@ -77,6 +77,14 @@ final class TVPageBannerCell: UICollectionViewCell {
     cardView.translatesAutoresizingMaskIntoConstraints = false
     contentView.addSubview(cardView)
     logoSession.onChange = { [weak self] in self?.paintLogoSession() }
+    // Increase Contrast and Dynamic Type repaint the scrims and the words over them.
+    registerForTraitChanges([UITraitAccessibilityContrast.self, UITraitPreferredContentSizeCategory.self]) {
+      (cell: TVPageBannerCell, _) in
+      cell.applyScrim()
+      cell.applyCopyColor()
+      cell.applyLogoShadow()
+      cell.setNeedsLayout()
+    }
 
     let host = cardView.contentView
     host.overrideUserInterfaceStyle = .dark
@@ -227,16 +235,6 @@ final class TVPageBannerCell: UICollectionViewCell {
     }
   }
 
-  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-    super.traitCollectionDidChange(previousTraitCollection)
-    if previousTraitCollection?.accessibilityContrast != traitCollection.accessibilityContrast ||
-       previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-      applyScrim()
-      applyCopyColor()
-      applyLogoShadow()
-      setNeedsLayout()
-    }
-  }
 
   /// Soft all-around drop shadow for title logo and header text, ensuring legibility on light backdrops.
   private func applyLogoShadow() {

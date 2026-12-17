@@ -12,6 +12,7 @@
 //  its scroll; this is not that.
 //
 
+import PiraticMetadata
 import SwiftUI
 import UIKit
 

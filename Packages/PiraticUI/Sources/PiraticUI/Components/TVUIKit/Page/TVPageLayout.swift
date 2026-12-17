@@ -299,6 +299,7 @@ public enum TVPageLayout {
   /// and the section's insets are measured from the view's edge — with the default
   /// `.safeArea` reference tvOS adds its own 80 pt on top of ours, and the first still
   /// sat a whole margin right of the section title (2026-10-11).
+  @MainActor
   public static func stillRunConfiguration() -> UICollectionViewCompositionalLayoutConfiguration {
     let configuration = UICollectionViewCompositionalLayoutConfiguration()
     configuration.scrollDirection = .horizontal
@@ -345,6 +346,7 @@ public enum TVPageLayout {
   /// controller knows the visible height and the tab bar's inset (`heroHeight`), the
   /// section provider does not. No insets: the cell lays its words out on the page's
   /// side inset itself, and the backdrop behind it is the screen's, not the cell's.
+  @MainActor
   private static func hero(containerWidth: CGFloat, height: CGFloat) -> NSCollectionLayoutSection {
     let size = NSCollectionLayoutSize(widthDimension: .absolute(max(containerWidth, 1)),
                                       heightDimension: .absolute(max(height, 1)))
@@ -605,6 +607,7 @@ public enum TVPageLayout {
     section.kind.isLockup && section.caption == .always
   }
 
+  @MainActor
   private static var fallback: NSCollectionLayoutSection {
     let size = NSCollectionLayoutSize(widthDimension: .absolute(1), heightDimension: .absolute(1))
     let item = NSCollectionLayoutItem(layoutSize: size)

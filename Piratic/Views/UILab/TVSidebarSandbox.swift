@@ -490,7 +490,7 @@ private struct SBContent: View {
               .font(.caption)
               .foregroundStyle(.secondary)
               .lineLimit(1)
-               Text((row?.count) ?? "\(row?.count) episodes")
+               Text(row?.count ?? "")
                  .font(.caption2)
                  .foregroundStyle(.tertiary)
                  .lineLimit(1)

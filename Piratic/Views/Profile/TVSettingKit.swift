@@ -471,7 +471,7 @@ enum TSKPageController {
   private static func addEditingMethods(to subclass: AnyClass, base: AnyClass) {
     let style: @convention(block) (NSObject, UITableView, NSIndexPath) -> Int = { controller, table, indexPath in
       nonisolated(unsafe) let controller = controller
-      nonisolated(unsafe) let table = table
+      let table = table
       nonisolated(unsafe) var answer = UITableViewCell.EditingStyle.none.rawValue
       MainActor.assumeIsolated {
         // The last row stays: an empty list means "the system's", which is a different list.
@@ -485,7 +485,7 @@ enum TSKPageController {
     let noIndent: @convention(block) (NSObject, UITableView, NSIndexPath) -> Bool = { _, _, _ in false }
     // Moves stay inside the list.
     let target: @convention(block) (NSObject, UITableView, NSIndexPath, NSIndexPath) -> NSIndexPath = { _, table, from, proposed in
-      nonisolated(unsafe) let table = table
+      let table = table
       nonisolated(unsafe) var answer = proposed
       MainActor.assumeIsolated {
         guard proposed.section != from.section else { return }
@@ -501,7 +501,7 @@ enum TSKPageController {
       unsafeBitCast($0, to: SetEditing.self)
     }
     let setEditing: @convention(block) (UIViewController, Bool, Bool) -> Void = { controller, editing, animated in
-      nonisolated(unsafe) let controller = controller
+      let controller = controller
       MainActor.assumeIsolated {
         guard let box = box(of: controller), let page = box.page.editing else {
           inherited?(controller, setEditingSel, editing, animated)
@@ -539,7 +539,7 @@ enum TSKPageController {
     let current: AnyClass = type(of: dataSource)
     guard !NSStringFromClass(current).hasPrefix("PiraticEditing_") else { return }
     let key = ObjectIdentifier(current)
-    var subclass = editingDataSourceClasses[key]
+    var subclass: AnyClass? = editingDataSourceClasses[key]
     if subclass == nil,
        let made = objc_allocateClassPair(current, "PiraticEditing_\(NSStringFromClass(current))", 0) {
       for (name, block, types) in editingDataSourceMethods {
@@ -557,7 +557,7 @@ enum TSKPageController {
   /// Each finds its page through the table's delegate — the page controller.
   nonisolated(unsafe) private static let editingDataSourceMethods: [(String, Any, String)] = {
     let editable: @convention(block) (NSObject, UITableView, NSIndexPath) -> Bool = { _, table, indexPath in
-      nonisolated(unsafe) let table = table
+      let table = table
       let path = indexPath as IndexPath
       nonisolated(unsafe) var answer = false
       MainActor.assumeIsolated {
@@ -566,7 +566,7 @@ enum TSKPageController {
       return answer
     }
     let commit: @convention(block) (NSObject, UITableView, Int, NSIndexPath) -> Void = { _, table, style, indexPath in
-      nonisolated(unsafe) let table = table
+      let table = table
       let path = indexPath as IndexPath
       MainActor.assumeIsolated {
         guard let controller = table.delegate as? NSObject,
@@ -581,7 +581,7 @@ enum TSKPageController {
     let moveSel = NSSelectorFromString("tableView:moveRowAtIndexPath:toIndexPath:")
     typealias Move = @convention(c) (AnyObject, Selector, UITableView, NSIndexPath, NSIndexPath) -> Void
     let move: @convention(block) (NSObject, UITableView, NSIndexPath, NSIndexPath) -> Void = { dataSource, table, from, to in
-      nonisolated(unsafe) let table = table
+      let table = table
       // The diffable source's own move first, so its snapshot has the new order and the
       // reload when editing ends changes nothing on screen.
       if let superclass = class_getSuperclass(object_getClass(dataSource)),

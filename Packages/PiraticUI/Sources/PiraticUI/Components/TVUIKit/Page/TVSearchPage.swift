@@ -28,6 +28,7 @@
 //  top results row, Menu returns there; at that row it passes through to the field.
 //
 
+import PiraticMetadata
 import SwiftUI
 import UIKit
 
