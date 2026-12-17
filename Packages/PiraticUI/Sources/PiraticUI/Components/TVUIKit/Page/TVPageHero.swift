@@ -409,8 +409,12 @@ final class TVPageHeroBackdropView: UIView {
         texture.isHidden = false
         fade.isHidden = false
         dim.isHidden = false
-        if !pageIsDark { stageView.backgroundColor = .black }
-        UIView.animate(withDuration: 0.22) { self.texture.alpha = 1 }
+        // Light appearance's black foot fades in with them: set at once it flashed
+        // the whole screen black for a frame.
+        UIView.animate(withDuration: 0.22) {
+          self.texture.alpha = 1
+          if !self.pageIsDark { self.stageView.backgroundColor = .black }
+        }
       }
       UIView.transition(with: front, duration: 0.22,
                         options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]) {
