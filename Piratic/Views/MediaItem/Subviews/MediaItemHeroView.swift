@@ -2322,6 +2322,9 @@ struct MediaItemHeroView: View {
         VStack(alignment: .leading, spacing: Self.contentSpacing) {
           titleBlock
           smallActionsFactsLine
+          // On the picture, not after the synopsis under the tab bar (Sasha, 2026-12-17:
+          // «где там оценки??»).
+          scoresLine
         }
         Spacer(minLength: 0)
         actions
@@ -2497,7 +2500,6 @@ struct MediaItemHeroView: View {
     case .smallActions:
       VStack(alignment: .leading, spacing: Self.contentSpacing) {
         landscapePlot(lines: Self.belowFoldPlotLines)
-        scoresLine
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .pageMarginPadding(fallback: Self.horizontalInset)
@@ -2900,11 +2902,18 @@ struct MediaItemHeroView: View {
     }
 #endif
     // The variants on trial keep the picture clear: a smaller logo (Sasha, 2026-12-17).
-    let scale: CGFloat = landscapeVariant == .standard ? 1 : Self.logoOnItsSideVariantScale
+    // C's bottom-left logo larger than the standard's (Sasha, 2026-12-17: «лого тут
+    // побольше можно а то мелковато»).
+    let scale: CGFloat = switch landscapeVariant {
+    case .standard: 1
+    case .smallActions: Self.logoOnItsSideSmallActionsScale
+    default: Self.logoOnItsSideVariantScale
+    }
     return CGSize(width: (short * Self.logoOnItsSideWidthShare * scale).rounded(),
                   height: (short * Self.logoOnItsSideHeightShare * scale).rounded())
   }
   static let logoOnItsSideVariantScale: CGFloat = 0.72
+  static let logoOnItsSideSmallActionsScale: CGFloat = 1.35
   static let logoOnItsSideWidthShare: CGFloat = 0.6
   static let logoOnItsSideHeightShare: CGFloat = 0.12
 
