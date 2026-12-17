@@ -2861,6 +2861,7 @@ struct MediaItemHeroView: View {
   private var logoBoxOnItsSide: CGSize? {
     guard isPhoneOnItsSide, pageHeight > 0 else { return nil }
     let short = pageHeight + pageBottomInset
+#if os(iOS)
     if landscapeVariant == .portraitStack, heroBandSize.width > 0 {
       // G: wide, between the bar's items (Sasha, 2026-12-17: «лого вверху чересчур
       // маленькое… там же влезет больше»).
@@ -2870,6 +2871,7 @@ struct MediaItemHeroView: View {
       return CGSize(width: max(0, width).rounded(),
                     height: (short * Self.portraitStackLogoHeightShare).rounded())
     }
+#endif
     // The variants on trial keep the picture clear: a smaller logo (Sasha, 2026-12-17).
     let scale: CGFloat = landscapeVariant == .standard ? 1 : Self.logoOnItsSideVariantScale
     return CGSize(width: (short * Self.logoOnItsSideWidthShare * scale).rounded(),
