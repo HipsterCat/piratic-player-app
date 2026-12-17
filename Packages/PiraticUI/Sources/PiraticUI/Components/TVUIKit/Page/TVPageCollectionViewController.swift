@@ -142,7 +142,10 @@ public final class TVPageCollectionViewController: UIViewController {
     view.backgroundColor = .clear
     view.clipsToBounds = false
 
-    heroBackdrop.isHidden = true
+    // Sections can arrive before the view loads (`updateHero` skips then): the hero's
+    // picture follows them here, or a page that never changes again kept it hidden.
+    heroBackdrop.isHidden = !(sections.first?.kind == .hero)
+    heroBackdrop.pageIsDark = traitCollection.userInterfaceStyle != .light
     heroCarousel.backdrop = heroBackdrop
     collectionView.translatesAutoresizingMaskIntoConstraints = false
     collectionView.accessibilityIdentifier = accessibilityID
@@ -179,6 +182,9 @@ public final class TVPageCollectionViewController: UIViewController {
     // Dynamic Type: captions and card text change height, so every recipe is re-measured.
     registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
       self.collectionView.collectionViewLayout.invalidateLayout()
+    }
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+      self.heroBackdrop.pageIsDark = self.traitCollection.userInterfaceStyle != .light
     }
     // A poster width asked for during a keyboard slide is estimated first. When the
     // width settles, the real envelope replaces it and the grid needs a new pass.

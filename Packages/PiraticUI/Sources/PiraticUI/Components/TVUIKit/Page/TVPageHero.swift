@@ -231,12 +231,24 @@ final class TVPageHeroBackdropView: UIView {
   private static let recedeRise: CGFloat = 0.18
   /// Black over the picture while the row under it has focus.
   private static let recededDim: CGFloat = 0.35
-  /// The picture goes into black at its foot, as the Apple TV app's does, in either
-  /// appearance; nothing of the page shows through it. Faded into transparency, the
-  /// page's light background came up through it in light appearance (Sasha,
-  /// 2026-10-24). Below the picture's edge, once it rises, is the page's own background.
+  /// In dark appearance the picture fades at its foot into the page's own background,
+  /// and no picture is no plate: the hero stands on the same background as every other
+  /// tab. An opaque black stage made Home black while its titles loaded, and its edge
+  /// cut hard across the page's grey on a tab switch (Sasha, 2026-12-17). In light
+  /// appearance the foot still goes into black: the light page coming up through it
+  /// washed out the words (Sasha, 2026-10-24).
   private static let fadeStart: CGFloat = 0.55
   private static let fadeEnd: CGFloat = 0.97
+  /// The foot's transparency in dark appearance (`pageIsDark`).
+  private let footMask = CAGradientLayer()
+
+  /// Set by the page from its own appearance; this view is always dark itself.
+  var pageIsDark = true {
+    didSet {
+      guard pageIsDark != oldValue else { return }
+      applyAppearance()
+    }
+  }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -258,10 +270,27 @@ final class TVPageHeroBackdropView: UIView {
     dim.alpha = 0
     stageView.addSubview(dim)
 
-    stageView.backgroundColor = .black
     fade.colors = [UIColor.clear.cgColor, UIColor.black.withAlphaComponent(0.4).cgColor]
     fade.locations = [NSNumber(value: Double(Self.fadeStart)), 0.85, NSNumber(value: Double(Self.fadeEnd))]
     stageView.layer.insertSublayer(fade, below: dim.layer)
+    footMask.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
+    footMask.locations = [0, NSNumber(value: Double(Self.fadeStart)), NSNumber(value: Double(Self.fadeEnd))]
+    applyAppearance()
+  }
+
+  private func applyAppearance() {
+    stageView.layer.mask = pageIsDark ? footMask : nil
+    updateEmptiness()
+  }
+
+  /// Without a picture the shading has nothing to shade: the page's background shows
+  /// as it does on a hero still loading.
+  private func updateEmptiness() {
+    let empty = front.image == nil
+    texture.isHidden = empty
+    fade.isHidden = empty
+    dim.isHidden = empty
+    stageView.backgroundColor = pageIsDark || empty ? .clear : .black
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -282,6 +311,7 @@ final class TVPageHeroBackdropView: UIView {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     fade.frame = stageView.bounds
+    footMask.frame = stageView.bounds
     CATransaction.commit()
     if recede > 0 { apply(recede: recede) }
     if let pending {
@@ -307,6 +337,7 @@ final class TVPageHeroBackdropView: UIView {
       loadTask?.cancel()
       loadTask = nil
       front.image = nil
+      updateEmptiness()
       fireTurned()
       return
     }
@@ -366,13 +397,26 @@ final class TVPageHeroBackdropView: UIView {
     }
     pageInterval?.end(image == nil ? "empty" : "presented")
     pageInterval = nil
-    if UIAccessibility.isReduceMotionEnabled || front.image == nil {
+    let wasEmpty = front.image == nil
+    if UIAccessibility.isReduceMotionEnabled || (wasEmpty && image == nil) {
       front.image = image
+      updateEmptiness()
     } else {
+      // The first picture fades in over the page's background too, and its shading
+      // with it, rather than popping in over nothing.
+      if wasEmpty {
+        texture.alpha = 0
+        texture.isHidden = false
+        fade.isHidden = false
+        dim.isHidden = false
+        if !pageIsDark { stageView.backgroundColor = .black }
+        UIView.animate(withDuration: 0.22) { self.texture.alpha = 1 }
+      }
       UIView.transition(with: front, duration: 0.22,
                         options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]) {
         self.front.image = image
       }
+      if image == nil { updateEmptiness() }
     }
     fireTurned()
   }
