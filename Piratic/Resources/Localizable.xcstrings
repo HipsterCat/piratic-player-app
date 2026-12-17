@@ -17,6 +17,42 @@
         }
       }
     },
+    "Filter_Countries" : {
+      "comment" : "Filter & Sort sheet: countries row and page",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Countries"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страны"
+          }
+        }
+      }
+    },
+    "Filter_Genres" : {
+      "comment" : "Filter & Sort sheet: genres row and page",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genres"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жанры"
+          }
+        }
+      }
+    },
     "MediaItem_BoxOfficeFootnote" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7171,24 +7207,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Фильтры и сортировка"
-          }
-        }
-      }
-    },
-    "Filter_Forms" : {
-      "comment" : "Filter & Sort sheet: content type/forms row",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Forms"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Формы"
           }
         }
       }

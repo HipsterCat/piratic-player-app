@@ -89,13 +89,15 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       }
 #endif
       Section {
-        categoryLink(.forms, "square.stack.3d.up", "Filter_Forms", formsValue)
-        categoryLink(.genres, "theatermasks", "Genre", genresValue)
+        // The words the filter chips and menus use, plural where several can be picked;
+        // quality last (Sasha, 2026-12-17).
+        categoryLink(.forms, "square.stack.3d.up", "Type", formsValue)
+        categoryLink(.genres, "theatermasks", "Filter_Genres", genresValue)
         categoryLink(.status, "flag", "Filter_Status", statusValue)
-        categoryLink(.year, "calendar", "Filter_Year", yearValue)
-        categoryLink(.quality, "rectangle.badge.checkmark", "Quality", qualityValue)
-        categoryLink(.countries, "globe", "Country", countriesValue)
+        categoryLink(.year, "calendar", "Years", yearValue)
+        categoryLink(.countries, "globe", "Filter_Countries", countriesValue)
         categoryLink(.ratings, "star", "Filter_Rating", ratingsValue)
+        categoryLink(.quality, "rectangle.badge.checkmark", "Quality", qualityValue)
       }
     }
     .formStyle(.grouped)
@@ -201,22 +203,22 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
         .navigationTitle("Sort_By")
     case .forms:
       FilterFormsTagsPage(draft: $draft)
-        .navigationTitle("Filter_Forms")
+        .navigationTitle("Type")
     case .genres:
       FilterGenreTagsPage(draft: $draft, genres: catalog.genres)
-        .navigationTitle("Genre")
+        .navigationTitle("Filter_Genres")
     case .status:
       FilterStatusTagsPage(draft: $draft)
         .navigationTitle("Filter_Status")
     case .year:
       FilterYearRangePage(draft: $draft)
-        .navigationTitle("Filter_Year")
+        .navigationTitle("Years")
     case .quality:
       FilterQualityTagsPage(draft: $draft)
         .navigationTitle("Quality")
     case .countries:
       FilterCountryListPage(draft: $draft, countries: catalog.countries)
-        .navigationTitle("Country")
+        .navigationTitle("Filter_Countries")
     case .ratings:
       FilterRatingTagsPage(draft: $draft)
         .navigationTitle("Filter_Rating")
@@ -265,6 +267,8 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   // MARK: - Trailing summaries
 
   private var anyLabel: String { String(localized: "Any") }
+  /// «Любые» beside a plural row name (Жанры, Годы, Страны).
+  private var anyPlural: String { String(localized: "Any_Plural") }
 
   private var sortSummary: String {
     let field = String(localized: String.LocalizationValue(draft.sort.titleKey))
@@ -282,7 +286,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 
   private var genresValue: String {
     let ids = Set(draft.genreIDs).union(draft.genreID.map { [$0] } ?? [])
-    guard !ids.isEmpty else { return anyLabel }
+    guard !ids.isEmpty else { return anyPlural }
     return summary(catalog.genres.filter { ids.contains($0.id) }.map(\.title))
   }
 
@@ -297,19 +301,19 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     if let from = draft.yearFrom { return "\(from)+" }
     if let to = draft.yearTo { return "≤\(to)" }
     if let years = draft.years { return years.title }
-    return anyLabel
+    return anyPlural
   }
 
   private var qualityValue: String {
     if let quality = draft.minimumQuality { return quality.title }
     if draft.want4K { return "4K" }
     if draft.wantHD { return "HD" }
-    return anyLabel
+    return String(localized: "Any_Neuter")
   }
 
   private var countriesValue: String {
     let ids = draft.countryIDs.union(draft.countryID.map { [$0] } ?? [])
-    guard !ids.isEmpty else { return anyLabel }
+    guard !ids.isEmpty else { return anyPlural }
     return summary(catalog.countries.filter { ids.contains($0.id) }.map(\.title))
   }
 
@@ -338,12 +342,12 @@ private enum FilterSheetRoute: String, Hashable {
   var title: LocalizedStringKey {
     switch self {
     case .sort: "Sort_By"
-    case .forms: "Filter_Forms"
-    case .genres: "Genre"
+    case .forms: "Type"
+    case .genres: "Filter_Genres"
     case .status: "Filter_Status"
-    case .year: "Filter_Year"
+    case .year: "Years"
     case .quality: "Quality"
-    case .countries: "Country"
+    case .countries: "Filter_Countries"
     case .ratings: "Filter_Rating"
     }
   }
@@ -625,7 +629,7 @@ private struct FilterGenreTagsPage: View {
   var body: some View {
     FilterTagPage {
       FilterTagWrapContent(
-        tags: [FilterSelectableTag(id: "any", title: "Any", selected: selected.isEmpty)]
+        tags: [FilterSelectableTag(id: "any", title: "Any_Plural", selected: selected.isEmpty)]
           + genres.map {
             FilterSelectableTag(id: "\($0.id)", title: $0.title, selected: selected.contains($0.id))
           }
@@ -771,7 +775,7 @@ private struct FilterCountryListPage: View {
   var body: some View {
     List {
       if query.isEmpty {
-        row(flag: nil, showsGlobe: true, title: String(localized: "Any_Feminine"), isOn: selected.isEmpty) {
+        row(flag: nil, showsGlobe: true, title: String(localized: "Any_Plural"), isOn: selected.isEmpty) {
           draft.countryID = nil
           draft.countryIDs = []
         }
