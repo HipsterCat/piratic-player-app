@@ -89,6 +89,96 @@
         }
       }
     },
+    "Filter_Preset_Foreign" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreign"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зарубежные"
+          }
+        }
+      }
+    },
+    "Filter_Preset_New" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новинки"
+          }
+        }
+      }
+    },
+    "Filter_Preset_NewComedies" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Comedies"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые комедии"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Russian" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Российские"
+          }
+        }
+      }
+    },
+    "Filter_Preset_TopRated" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Rated"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Высокий рейтинг"
+          }
+        }
+      }
+    },
     "MediaItem_BoxOfficeFootnote" : {
       "extractionState" : "manual",
       "localizations" : {

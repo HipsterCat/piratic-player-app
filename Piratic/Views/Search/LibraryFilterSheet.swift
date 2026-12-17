@@ -238,30 +238,78 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     let toggle: (inout LibraryFilter) -> Void
   }
 
-  /// 4K, HD, finished, this year. No decades (Sasha, 2026-12-17: «Десятилетия не нужны»).
+  /// Ready combos like ivi's catalog shelves («Зарубежные», «Российские», «…с высоким
+  /// рейтингом»), not single facets the rows below already hold (Sasha, 2026-12-17:
+  /// «популярные фильтры типа Зарубежные… Новые комедии»). Each sets only its own
+  /// fields and is on while they match; tapping again clears them.
   private var presetTagModels: [PresetTag] {
-    let year = currentYear
-    let thisYear = YearRange(from: year, to: year)
-    return [
-      PresetTag(id: "4k", title: "4K",
-                selected: draft.want4K || draft.minimumQuality == .uhd4K) { filter in
-        let on = filter.want4K || filter.minimumQuality == .uhd4K
-        filter.want4K = !on
-        filter.minimumQuality = on ? nil : .uhd4K
+    let lastYear = currentYear - 1
+    let home = homeCountryIDs
+    let foreign = Set(catalog.countries.map(\.id)).subtracting(home)
+    let comedies = genreIDs(named: ["комедия", "комедии"])
+    let selectedCountries = draft.countryIDs.union(draft.countryID.map { [$0] } ?? [])
+    let selectedGenres = Set(draft.genreIDs).union(draft.genreID.map { [$0] } ?? [])
+
+    func isNew(_ f: LibraryFilter) -> Bool { f.yearFrom == lastYear && f.yearTo == nil && f.years == nil }
+    func setNew(_ f: inout LibraryFilter, _ on: Bool) {
+      f.years = nil
+      f.yearFrom = on ? lastYear : nil
+      f.yearTo = nil
+    }
+    func setCountries(_ f: inout LibraryFilter, _ ids: Set<Int>) {
+      f.countryID = nil
+      f.countryIDs = ids
+    }
+
+    var tags = [
+      PresetTag(id: "new", title: "Filter_Preset_New", selected: isNew(draft)) { f in
+        setNew(&f, !isNew(f))
       },
-      PresetTag(id: "hd", title: "HD", selected: draft.wantHD) { $0.wantHD.toggle() },
-      PresetTag(id: "finished", title: "Status_Finished", selected: draft.finishedOnly) {
-        $0.finishedOnly.toggle()
+      PresetTag(id: "top", title: "Filter_Preset_TopRated",
+                selected: draft.kinopoiskMin == 7.5 && draft.kinopoiskMax == nil) { f in
+        let on = f.kinopoiskMin == 7.5 && f.kinopoiskMax == nil
+        f.kinopoiskMin = on ? nil : 7.5
+        f.kinopoiskMax = nil
       },
-      PresetTag(id: "year-\(year)", title: "\(year)",
-                selected: draft.years == thisYear
-                  || (draft.yearFrom == year && draft.yearTo == year)) { filter in
-        let on = filter.years == thisYear || (filter.yearFrom == year && filter.yearTo == year)
-        filter.years = nil
-        filter.yearFrom = on ? nil : year
-        filter.yearTo = on ? nil : year
-      }
     ]
+    if !home.isEmpty, !foreign.isEmpty {
+      tags.append(PresetTag(id: "foreign", title: "Filter_Preset_Foreign",
+                            selected: selectedCountries == foreign) { f in
+        let current = f.countryIDs.union(f.countryID.map { [$0] } ?? [])
+        setCountries(&f, current == foreign ? [] : foreign)
+      })
+      tags.append(PresetTag(id: "home", title: "Filter_Preset_Russian",
+                            selected: selectedCountries == home) { f in
+        let current = f.countryIDs.union(f.countryID.map { [$0] } ?? [])
+        setCountries(&f, current == home ? [] : home)
+      })
+    }
+    if !comedies.isEmpty {
+      let on = isNew(draft) && selectedGenres == comedies
+      tags.append(PresetTag(id: "new-comedies", title: "Filter_Preset_NewComedies", selected: on) { f in
+        let current = Set(f.genreIDs).union(f.genreID.map { [$0] } ?? [])
+        let wasOn = isNew(f) && current == comedies
+        setNew(&f, !wasOn)
+        f.genreID = nil
+        f.genreIDs = wasOn ? [] : comedies.sorted()
+      })
+    }
+    tags.append(PresetTag(id: "4k", title: "4K",
+                          selected: draft.want4K || draft.minimumQuality == .uhd4K) { f in
+      let on = f.want4K || f.minimumQuality == .uhd4K
+      f.want4K = !on
+      f.minimumQuality = on ? nil : .uhd4K
+    })
+    return tags
+  }
+
+  /// Россия and СССР, kino.pub's «наше».
+  private var homeCountryIDs: Set<Int> {
+    Set(catalog.countries.filter { ["россия", "ссср"].contains($0.sortTitle.lowercased()) }.map(\.id))
+  }
+
+  private func genreIDs(named names: Set<String>) -> Set<Int> {
+    Set(catalog.genres.filter { names.contains($0.title.lowercased()) }.map(\.id))
   }
 
   private func ordered(_ tags: [PresetTag]) -> [PresetTag] {
