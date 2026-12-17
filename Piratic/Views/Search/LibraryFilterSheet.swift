@@ -41,6 +41,10 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 #if os(iOS) || os(visionOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { rootToolbar }
+#else
+        .modifier(FilterSheetMacChrome(title: "Filter_And_Sort",
+                                       leading: .close { dismiss() },
+                                       confirm: { applyAndDismiss() }))
 #endif
         .safeAreaInset(edge: .bottom) {
           if draft.hasActiveFilters {
@@ -51,20 +55,14 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
           destination(route)
 #if os(iOS) || os(visionOS)
             .toolbar { pageToolbar }
+#else
+            .modifier(FilterSheetMacChrome(title: route.title,
+                                           leading: .back { path.removeLast() },
+                                           confirm: { path.removeLast() }))
 #endif
         }
     }
 #if os(macOS)
-    // Text Close / Done in a sheet-owned bottom bar — SF Symbol toolbar slots on
-    // macOS looked like broken dialog buttons (Sasha, 2026-11-26).
-    .sheetCloseAndSave(
-      close: {
-        Button { dismiss() } label: { SheetCloseLabel() }
-      },
-      save: {
-        Button { applyAndDismiss() } label: { SheetConfirmLabel("Done") }
-      }
-    )
     .frame(minWidth: 420, idealWidth: 460, minHeight: 560)
 #endif
   }
@@ -339,7 +337,85 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 
 private enum FilterSheetRoute: String, Hashable {
   case sort, forms, genres, status, year, quality, countries, ratings
+
+  var title: LocalizedStringKey {
+    switch self {
+    case .sort: "Sort_By"
+    case .forms: "Filter_Forms"
+    case .genres: "Genre"
+    case .status: "Filter_Status"
+    case .year: "Filter_Year"
+    case .quality: "Quality"
+    case .countries: "Country"
+    case .ratings: "Filter_Rating"
+    }
+  }
 }
+
+#if os(macOS)
+/// The Info sheet's header on every page of the Mac sheet (Sasha, 2026-12-17: «сверху
+/// делать как инфо шит везде и на маке тоже галочка сверху»): glass ✕ (‹ on a pushed
+/// page) leading, the title centred, a glass ✓ trailing; no system title bar with its
+/// divider and no Close / Done bar at the bottom.
+private struct FilterSheetMacChrome: ViewModifier {
+  enum Leading {
+    case close(() -> Void)
+    case back(() -> Void)
+  }
+
+  let title: LocalizedStringKey
+  let leading: Leading
+  let confirm: () -> Void
+
+  func body(content: Content) -> some View {
+    content
+      .toolbar(.hidden, for: .windowToolbar)
+      .navigationBarBackButtonHidden(true)
+      .scrollEdgeEffectStyle(.soft, for: .top)
+      .safeAreaBar(edge: .top) { header }
+  }
+
+  private var header: some View {
+    HStack {
+      switch leading {
+      case .close(let action):
+        SheetCloseButton(action: action)
+      case .back(let action):
+        glassCircle(systemImage: "chevron.left", label: "Back", action: action)
+          .keyboardShortcut(.cancelAction)
+      }
+      Spacer(minLength: 0)
+      glassCircle(systemImage: "checkmark", label: "Done", action: confirm)
+        .keyboardShortcut(.defaultAction)
+    }
+    .overlay {
+      Text(title)
+        .font(.headline)
+        .lineLimit(1)
+        .padding(.horizontal, 56)
+    }
+    .padding(.horizontal, SheetCloseButton.inset)
+    .padding(.top, SheetCloseButton.inset)
+    .padding(.bottom, 6)
+  }
+
+  /// Drawn as `SheetCloseButton` is: same glyph size, padding and interactive glass.
+  private func glassCircle(systemImage: String, label: LocalizedStringKey,
+                           action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Label(label, systemImage: systemImage)
+        .labelStyle(.iconOnly)
+        .font(.title3.weight(.medium))
+        .foregroundStyle(.primary)
+        .padding(9)
+        .frame(width: 41, height: 41)
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.interactive(), in: Circle())
+  }
+}
+#endif
 
 // MARK: - Shared chrome
 
@@ -366,6 +442,10 @@ private struct FilterCategoryRow: View {
 #endif
       }
     }
+#if os(macOS)
+    // Mac rows were cramped next to System Settings' (Sasha, 2026-12-17).
+    .padding(.vertical, 5)
+#endif
   }
 }
 
@@ -756,6 +836,9 @@ private struct FilterCountryListPage: View {
             .foregroundStyle(.tint)
         }
       }
+#if os(macOS)
+      .padding(.vertical, 5)
+#endif
       .contentShape(Rectangle())
     }
 #if os(macOS)
