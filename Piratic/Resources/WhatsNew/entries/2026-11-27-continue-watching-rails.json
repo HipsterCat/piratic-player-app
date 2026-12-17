@@ -1,11 +1,6 @@
 {
   "date": "2026-11-27",
-  "ru": [
-    "«Продолжить» обновляет устаревший список при возврате в приложение.",
-    "На iPhone, iPad и Mac ряды серий и широких карточек выравниваются после прокрутки, а бейджи на обложках размывают фон. Значок с замком теперь подписан «Недоступно»."
-  ],
-  "en": [
-    "Continue Watching refreshes a stale list when you return to the app.",
-    "On iPhone, iPad and Mac, episode and wide-card rows settle on a card after scrolling, and artwork badges blur the background. The lock badge now reads “Unavailable.”"
-  ]
+  "kind": "fixed",
+  "ru": ["«Продолжить» обновляется при возврате в приложение"],
+  "en": ["Continue Watching refreshes when you come back"]
 }

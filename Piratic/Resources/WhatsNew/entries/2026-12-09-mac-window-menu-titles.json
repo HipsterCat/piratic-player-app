@@ -1,5 +1,7 @@
 {
   "date": "2026-12-09",
-  "ru": ["На Mac меню «Окно» показывает названия открытых фильмов, сериалов и страниц вместо повторяющегося имени приложения."],
-  "en": ["On Mac, the Window menu shows the names of open titles and pages instead of repeating the app name."]
+  "kind": "improved",
+  "platforms": ["mac"],
+  "ru": ["Меню «Окно» показывает названия страниц"],
+  "en": ["Window menu shows page names"]
 }

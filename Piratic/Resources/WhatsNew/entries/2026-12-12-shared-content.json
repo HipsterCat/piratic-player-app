@@ -1,5 +1,6 @@
 {
   "date": "2026-12-12",
-  "ru": ["При переходах между экранами приложение реже запрашивает одни и те же страницы каталога, результаты поиска, закладки и историю просмотров."],
-  "en": ["Switching screens now makes fewer repeat requests for catalog pages, search results, bookmarks and watch history."]
+  "kind": "improved",
+  "ru": ["Меньше повторных запросов"],
+  "en": ["Fewer repeated requests"]
 }

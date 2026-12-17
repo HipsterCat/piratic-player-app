@@ -1,5 +1,6 @@
 {
   "date": "2026-12-15",
-  "ru": ["Биографии актёров без эмодзи: украшения вроде «🏆Главные награды🏆» больше не попадают в текст."],
-  "en": ["Cast biographies no longer show decorative emoji such as «🏆Main awards🏆»."]
+  "kind": "fixed",
+  "ru": ["Биографии актёров без эмодзи"],
+  "en": ["Actor bios without emoji"]
 }

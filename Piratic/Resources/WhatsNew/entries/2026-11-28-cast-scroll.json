@@ -1,5 +1,6 @@
 {
   "date": "2026-11-28",
-  "ru": ["При прокрутке страницы фильма или сериала приложение повторно использует уже подготовленный список актёров."],
-  "en": ["Movie and series pages reuse the cast list while you scroll."]
+  "kind": "improved",
+  "ru": ["Список актёров не пересчитывается при прокрутке"],
+  "en": ["Cast list isn't rebuilt while scrolling"]
 }

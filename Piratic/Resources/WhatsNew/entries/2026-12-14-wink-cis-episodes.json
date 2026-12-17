@@ -1,5 +1,6 @@
 {
   "date": "2026-12-14",
-  "ru": ["Wink: оценка зрителей Wink в «Зрители». У российских сериалов и сериалов СНГ кадры серий теперь берутся из KION и Wink, когда их нет у TMDB, а у сериалов без статьи в Википедии снова видны отзывы Яндекса."],
-  "en": ["Wink: the Wink viewers' score under Audience. Russian and CIS series now get episode stills from KION and Wink when TMDB has none, and Yandex reviews show again for series without a Wikipedia article."]
+  "kind": "new",
+  "ru": ["Wink: оценки и кадры серий"],
+  "en": ["Wink: scores and episode stills"]
 }

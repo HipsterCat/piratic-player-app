@@ -1,13 +1,6 @@
 {
   "date": "2026-12-04",
-  "ru": [
-    "ТВ: свои каналы. Кнопка «+» добавляет плейлист IPTV (M3U с телепрограммой XMLTV) или эфирное ТВ своего сервера Plex или Jellyfin; каждый источник — отдельный раздел, группы плейлиста — подзаголовки.",
-    "Плейлисты хранятся в Связке ключей iCloud и сами появляются на других ваших устройствах, в том числе на Apple TV.",
-    "Страница ТВ работает и без Кинопаба."
-  ],
-  "en": [
-    "TV: your own channels. «+» adds an IPTV playlist (M3U with an XMLTV guide) or the Live TV of your Plex or Jellyfin server; each source is its own section, playlist groups become subheadings.",
-    "Playlists are kept in your iCloud Keychain and show up on your other devices, Apple TV included.",
-    "The TV page works without Kinopub too."
-  ]
+  "kind": "new",
+  "ru": ["Свои ТВ-каналы: IPTV, Plex и Jellyfin", "Плейлисты синхронизируются через iCloud"],
+  "en": ["Your own TV channels: IPTV, Plex, Jellyfin", "Playlists sync via iCloud"]
 }

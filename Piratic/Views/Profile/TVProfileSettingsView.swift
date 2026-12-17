@@ -925,9 +925,9 @@ private struct SettingsAppInfoPanel: View {
   private var currentVersionNotes: String? {
     let language = Locale.current.language.languageCode?.identifier ?? "ru"
     let bullets = AppChangelog.cached.entry(for: Bundle.main.appVersionLong)?
-      .bullets(languageCode: language) ?? []
+      .bullets(languageCode: language, platform: .tv) ?? []
     guard !bullets.isEmpty else { return nil }
-    return bullets.map { "• \($0)" }.joined(separator: "\n")
+    return AppChangelog.Note.plainText(bullets, languageCode: language)
   }
 }
 
@@ -1097,22 +1097,39 @@ private struct TVReleaseNotesPage: View {
 
   private let catalog = AppChangelog.cached
 
+  /// One section per version and kind («1.0.1 · Исправлено»), Apple TV notes only; `first` is
+  /// the focus index of the section's first row.
+  private var sections: [(title: String, notes: [AppChangelog.Note], first: Int)] {
+    var result: [(title: String, notes: [AppChangelog.Note], first: Int)] = []
+    var next = 0
+    for entry in catalog.newestFirst {
+      let groups = AppChangelog.Note.grouped(entry.bullets(languageCode: selectedLanguage, platform: .tv))
+      for group in groups {
+        let title = group.kind.map { "\(entry.version) · \($0.title(languageCode: selectedLanguage))" }
+          ?? entry.version
+        result.append((title, group.notes, next))
+        next += group.notes.count
+      }
+    }
+    return result
+  }
+
   var body: some View {
-    let entries = catalog.newestFirst
+    let sections = self.sections
     SettingsSplitLayout(title: "What's new") {
       SettingsAppInfoPanel(showsReleaseNotes: false)
     } content: {
-      if entries.isEmpty {
+      if sections.isEmpty {
         SettingsSection {
           SettingsInfoRow(title: "WhatsNew_EmptyHistory")
             .focused($focused, equals: 0)
         }
       } else {
-        ForEach(Array(entries.enumerated()), id: \.element.version) { _, entry in
-          SettingsSection(verbatim: sectionTitle(entry)) {
-            ForEach(Array(entry.bullets(languageCode: selectedLanguage).enumerated()), id: \.offset) { offset, bullet in
-              SettingsInfoRow(title: "", verbatimTitle: bullet)
-                .focused($focused, equals: focusIndex(version: entry.version, offset: offset))
+        ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+          SettingsSection(verbatim: section.title) {
+            ForEach(Array(section.notes.enumerated()), id: \.offset) { offset, note in
+              SettingsInfoRow(title: "", verbatimTitle: note.text)
+                .focused($focused, equals: section.first + offset)
             }
           }
         }
@@ -1120,19 +1137,6 @@ private struct TVReleaseNotesPage: View {
     }
     .background(Color.Piratic.background.ignoresSafeArea())
     .defaultFocus($focused, 0)
-  }
-
-  private func sectionTitle(_ entry: AppChangelog.Entry) -> String {
-    entry.date.map { "\(entry.version) · \($0)" } ?? entry.version
-  }
-
-  private func focusIndex(version: String, offset: Int) -> Int {
-    var index = 0
-    for entry in catalog.newestFirst {
-      if entry.version == version { return index + offset }
-      index += entry.bullets(languageCode: selectedLanguage).count
-    }
-    return offset
   }
 }
 

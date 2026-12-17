@@ -1,9 +1,6 @@
 {
   "date": "2026-12-05",
-  "ru": [
-    "«Где смотреть» без кинопаба: если фильм или сериал есть на кинопабе, первой идёт его карточка. Нажми, чтобы войти; после входа она открывает детальную страницу кинопаба."
-  ],
-  "en": [
-    "Where to Watch without Kinopub: when Kinopub has the film or series, its card comes first. Tap it to sign in; once signed in it opens Kinopub's page of it."
-  ]
+  "kind": "improved",
+  "ru": ["Кинопаб первым в «Где смотреть»"],
+  "en": ["Kinopub first in Where to Watch"]
 }

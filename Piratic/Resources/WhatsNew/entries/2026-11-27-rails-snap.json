@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-27",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Ряды выравниваются после прокрутки"],
+  "en": ["Rows snap into place after scrolling"]
+}

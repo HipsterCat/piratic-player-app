@@ -1,5 +1,7 @@
 {
   "date": "2026-12-17",
-  "ru": ["Apple TV: кассовые сборы открываются таблицей — сначала бюджет, потом сборы, суммы в ровной колонке, источник сноской внизу."],
-  "en": ["Apple TV: box office opens as a table — budget first, then the grosses in a neat column, the source as a footnote."]
+  "kind": "improved",
+  "platforms": ["tv"],
+  "ru": ["Кассовые сборы таблицей"],
+  "en": ["Box office as a table"]
 }
