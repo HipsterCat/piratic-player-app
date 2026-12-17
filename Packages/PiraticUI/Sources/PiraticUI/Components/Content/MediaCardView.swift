@@ -1004,6 +1004,7 @@ public struct MediaCardView: View {
   @Environment(\.catalogCaptionOmittedGenreIDs) private var omittedGenreIDs
   @Environment(\.mediaCardTitleFont) private var titleFont
   @Environment(\.mediaCardWatchedStyle) private var watchedLineStyle
+  @Environment(\.mediaCardPadsCaption) private var padsCaption
 #if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var sizeClass
 #endif
@@ -1654,15 +1655,14 @@ public struct MediaCardView: View {
   }
 
   /// Round count chip: the background is at least as wide as it is tall, so a single
-  /// digit is a circle at every Dynamic Type size. Horizontal padding 7 keeps one digit
-  /// under that height (8 made «9» a slightly wide oval); «10» and up grow into a
-  /// capsule from the same padding (Sasha, 2026-12-03).
+  /// digit is a circle at every Dynamic Type size. Horizontal padding 5 (7 until Sasha,
+  /// 2026-12-17: «−2 с каждой стороны»); «10» and up grow into a capsule from the same
+  /// padding. Proportional digits: a count is read, not lined up in a column.
   private func editorialBadge(_ badge: String) -> some View {
     Text(badge)
       .font(.caption.weight(.bold))
-      .monospacedDigit()
       .foregroundStyle(.black)
-      .padding(.horizontal, 7)
+      .padding(.horizontal, 5)
       .padding(.vertical, 3)
       .background {
         GeometryReader { geo in
@@ -2039,8 +2039,8 @@ public struct MediaCardView: View {
               if !stat.systemImage.isEmpty {
                 Image(systemName: stat.systemImage)
               }
+              // Proportional: read, not compared in a column (Sasha, 2026-12-17).
               Text(stat.value)
-                .monospacedDigit()
             }
           }
         }
@@ -2122,7 +2122,7 @@ public struct MediaCardView: View {
   /// Type setting, so the reserve has to be expressed in the thing that actually scales.
   @ViewBuilder
   private var captionFiller: some View {
-    let missing = reservedCaptionLines - captionLineCount
+    let missing = padsCaption ? reservedCaptionLines - captionLineCount : 0
     if missing > 0 {
       ForEach(0..<missing, id: \.self) { _ in
         Text(verbatim: " ")
@@ -2203,7 +2203,7 @@ public struct MediaCardView: View {
 
   /// Nothing to draw and nothing to reserve: no caption, and no artwork→caption gap.
   private var hasCaptionContent: Bool {
-    reservedCaptionLines > 0 || captionLineCount > 0
+    (padsCaption && reservedCaptionLines > 0) || captionLineCount > 0
   }
 
   /// A history still names the show on its cover, so the caption is only which
@@ -2526,6 +2526,11 @@ public extension EnvironmentValues {
   /// «Сегодня» («8:39 PM»), the weekday under «Предыдущие 7 дней», the day otherwise —
   /// never the heading's own words again (Sasha, 2026-12-02 / 2026-12-06).
   @Entry var mediaCardWatchedStyle: HistoryEventText.Style = .dayAndTime
+  /// Blank lines pad each caption to the shape's full budget, so cards side by side in a
+  /// rail end level. Off in a grid whose rows already take the tallest card's height:
+  /// a row with only one line under its posters then sits as close to the next as its
+  /// lines allow, not a blank line further (Подписки, Sasha 2026-12-17).
+  @Entry var mediaCardPadsCaption: Bool = true
   /// The worker's image route, so a card's hover picture comes from the same place the
   /// title page takes it (`MediaCardView.hoverArtwork`). Unconfigured: kino.pub's own.
   @Entry var titleImageRoute: TitleImageRoute = TitleImageRoute(baseURL: nil, language: nil)

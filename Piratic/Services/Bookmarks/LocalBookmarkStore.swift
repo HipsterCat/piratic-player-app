@@ -13,6 +13,7 @@
 //
 
 import Foundation
+import PiraticMetadata
 import OSLog
 import KinoPubBackend
 import PiraticUI
@@ -56,6 +57,18 @@ struct LocalBookmark: Codable, Equatable, Identifiable, Sendable {
     self.init(itemID: item.id, title: item.localizedTitle, year: item.year > 0 ? item.year : nil,
               posterURL: item.posters.medium.isEmpty ? nil : item.posters.medium,
               isSeries: external.isSeries)
+  }
+
+  /// The poster this title's cards paint in the guest rows: the worker's route by TMDB id
+  /// (Russian first, the pick from Change Images). Not `posterURL` as it was kept: a page
+  /// opened from a person's filmography or without a card kept TMDB's own file, in whatever
+  /// language TMDB fell back to — an Arabic «Эшреф Тек» in Top Shelf's «Закладки» beside
+  /// the Russian one in «Популярное» (Sasha, 2026-12-17). The kept URL only without a worker.
+  func posterRoute(images: TitleImageRoute) -> String? {
+    guard let external = ExternalTitle(itemID: itemID),
+          let route = images.url(.poster, tmdb: external.tmdbKey, width: PersonFilmography.posterPixelWidth)
+    else { return posterURL }
+    return route.absoluteString
   }
 }
 

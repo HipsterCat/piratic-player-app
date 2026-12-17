@@ -60,8 +60,22 @@ extension BookmarkSubject {
 extension BookmarkAddedBanner {
   /// «Добавлено в» / «Перенесено в» / «Удалено из».
   var verb: String {
-    (removed ? "Bookmark_RemovedFrom" : moved ? "Bookmark_MovedTo" : "Bookmark_AddedTo").localized
+    if removed && !Self.removalNamesFolder { return "Bookmark_Removed".localized }
+    return (removed ? "Bookmark_RemovedFrom" : moved ? "Bookmark_MovedTo" : "Bookmark_AddedTo").localized
   }
+
+  /// Russian says «🔖 Закладка удалена»: «Удалено из» would need the folder's name declined
+  /// («из Закладок»), and once the title is out the folder no longer matters (Sasha,
+  /// 2026-12-17). English keeps «Removed from 🔖 Bookmarks».
+  static var removalNamesFolder: Bool {
+    AppLanguage.lookupLocale.language.languageCode != .russian
+  }
+
+  /// Without the folder: removal in a language that does not name it.
+  var omitsFolder: Bool { removed && !Self.removalNamesFolder }
+
+  /// What VoiceOver announces: the banner's words in reading order.
+  var spokenText: String { omitsFolder ? verb : "\(verb) \(folderTitle)" }
 }
 
 @MainActor
@@ -468,12 +482,24 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
 
   private func label(_ banner: BookmarkAddedBanner, chevron: Bool) -> some View {
     HStack(spacing: Metrics.spacing) {
-      Text(banner.verb)
-        .foregroundStyle(.secondary)
-        .contentTransition(.interpolate)
-      Label(banner.folderTitle, systemImage: banner.removed ? "bookmark" : "bookmark.fill")
+      if banner.omitsFolder {
+        // «🔖 Закладка удалена»: glyph first, the words plain like the verb, no folder.
+        Label {
+          Text(banner.verb)
+            .foregroundStyle(.secondary)
+            .contentTransition(.interpolate)
+        } icon: {
+          Image(systemName: "bookmark")
+        }
         .labelStyle(BannerFolderLabelStyle())
-        .contentTransition(.interpolate)
+      } else {
+        Text(banner.verb)
+          .foregroundStyle(.secondary)
+          .contentTransition(.interpolate)
+        Label(banner.folderTitle, systemImage: banner.removed ? "bookmark" : "bookmark.fill")
+          .labelStyle(BannerFolderLabelStyle())
+          .contentTransition(.interpolate)
+      }
       if chevron {
         Image(systemName: "chevron.down")
           .font(.footnote.weight(.semibold))
@@ -496,9 +522,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
     }
     visible = banner
     item = nil
-    AccessibilityNotification.Announcement(
-      "\(banner.verb) \(banner.folderTitle)"
-    ).post()
+    AccessibilityNotification.Announcement(banner.spokenText).post()
     scheduleDismiss()
   }
 

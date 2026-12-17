@@ -17,6 +17,168 @@
         }
       }
     },
+    "Filter_Countries" : {
+      "comment" : "Filter & Sort sheet: countries row and page",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Countries"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страны"
+          }
+        }
+      }
+    },
+    "Filter_Countries_ByName" : {
+      "comment" : "Country list grouping tab",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alphabetical"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По алфавиту"
+          }
+        }
+      }
+    },
+    "Filter_Countries_ByRegion" : {
+      "comment" : "Country list grouping tab",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Region"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По регионам"
+          }
+        }
+      }
+    },
+    "Filter_Genres" : {
+      "comment" : "Filter & Sort sheet: genres row and page",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genres"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жанры"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Foreign" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreign"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зарубежные"
+          }
+        }
+      }
+    },
+    "Filter_Preset_New" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новинки"
+          }
+        }
+      }
+    },
+    "Filter_Preset_NewComedies" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Comedies"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые комедии"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Russian" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Российские"
+          }
+        }
+      }
+    },
+    "Filter_Preset_TopRated" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Rated"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Высокий рейтинг"
+          }
+        }
+      }
+    },
     "MediaItem_BoxOfficeFootnote" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30,6 +192,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Цифры приведены по данным %@. Суммы на момент проката, без поправки на инфляцию."
+          }
+        }
+      }
+    },
+    "Region_CIS" : {
+      "comment" : "Country region group",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CIS"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "СНГ"
+          }
+        }
+      }
+    },
+    "Region_Other" : {
+      "comment" : "Country region group",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие"
           }
         }
       }
@@ -2407,6 +2605,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перенесено в"
+          }
+        }
+      }
+    },
+    "Bookmark_Removed" : {
+      "comment" : "Bookmark banner after removal, languages that do not name the folder (Russian). English keeps «Removed from» + folder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark Removed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закладка удалена"
           }
         }
       }
@@ -7171,24 +7387,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Фильтры и сортировка"
-          }
-        }
-      }
-    },
-    "Filter_Forms" : {
-      "comment" : "Filter & Sort sheet: content type/forms row",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Forms"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Формы"
           }
         }
       }
@@ -29972,24 +30170,6 @@
         }
       }
     },
-    "Sort_Asc_Short" : {
-      "comment" : "Short ascending label in Sort By trailing value",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asc"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "возр."
-          }
-        }
-      }
-    },
     "Sort_AtoZ" : {
       "comment" : "Sort direction for titles",
       "extractionState" : "manual",
@@ -30022,24 +30202,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сортировка"
-          }
-        }
-      }
-    },
-    "Sort_Desc_Short" : {
-      "comment" : "Short descending label in Sort By trailing value",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desc"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "убыв."
           }
         }
       }
