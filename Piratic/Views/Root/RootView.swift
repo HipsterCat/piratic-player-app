@@ -121,9 +121,23 @@ struct RootView: View {
 #if os(macOS)
     // A standalone title keeps its requested route even when the library uses a detail
     // fixture; otherwise every new window would show the fixture's unrelated title.
-    if titleRequest != nil { phaseContent } else if DetailFixture.isActive { DetailFixtureRoot() } else { phaseContent }
+    if titleRequest != nil {
+      phaseContent
+    } else if DetailFixture.isActive {
+      DetailFixtureRoot()
+    } else if FilterSheetFixture.page != nil {
+      FilterSheetFixtureRoot()
+    } else {
+      phaseContent
+    }
 #else
-    if DetailFixture.isActive { DetailFixtureRoot() } else { phaseContent }
+    if DetailFixture.isActive {
+      DetailFixtureRoot()
+    } else if FilterSheetFixture.page != nil {
+      FilterSheetFixtureRoot()
+    } else {
+      phaseContent
+    }
 #endif
 #else
     phaseContent

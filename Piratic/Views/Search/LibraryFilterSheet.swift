@@ -3,9 +3,10 @@
 //  Piratic
 //
 //  Filter & Sort sheet. Draft applies only on checkmark; X discards. Clear is
-//  extra. Filter values are wrapping tags (~3 lines), selected ones colored and
-//  moved to the front — matching catalog-filters/01-ios-types-sheet.png and
-//  06-filter-sort-sheet.png. Not a square chip grid and not a plain list.
+//  extra. Root = a system grouped list (quick glass tags above it, Sort as its own
+//  group, then the filters); short value sets are wrapping glass tags, selected
+//  ones tinted and moved to the front; years are a From–To pair; countries are a
+//  searchable list with flags (Sasha, 2026-12-17).
 //
 
 import SwiftUI
@@ -20,13 +21,13 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   @State private var draft: LibraryFilter
   @State private var path = NavigationPath()
 
-  init(catalog: Catalog) {
+  /// `openingPage`: a debug fixture opens straight on a page (`FilterSheetFixtureRoot`).
+  init(catalog: Catalog, openingPage: String? = nil) {
     self.catalog = catalog
     _draft = State(initialValue: catalog.filter)
-  }
-
-  private var decades: [YearRange] {
-    YearRange.decades(upTo: Calendar.current.component(.year, from: Date()))
+    var path = NavigationPath()
+    if let route = openingPage.flatMap(FilterSheetRoute.init(rawValue:)) { path.append(route) }
+    _path = State(initialValue: path)
   }
 
   private var currentYear: Int {
@@ -39,7 +40,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
         .navigationTitle("Filter_And_Sort")
 #if os(iOS) || os(visionOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { sheetToolbar(isRoot: true) }
+        .toolbar { rootToolbar }
 #endif
         .safeAreaInset(edge: .bottom) {
           if draft.hasActiveFilters {
@@ -48,7 +49,9 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
         }
         .navigationDestination(for: FilterSheetRoute.self) { route in
           destination(route)
-            .toolbar { sheetToolbar(isRoot: false) }
+#if os(iOS) || os(visionOS)
+            .toolbar { pageToolbar }
+#endif
         }
     }
 #if os(macOS)
@@ -68,17 +71,32 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 
   // MARK: - Root
 
+  /// A real system grouped list (Sasha, 2026-12-17): rows press like Settings rows, the
+  /// sort is its own group, glyphs are one colour. The quick tags float above the groups
+  /// on the sheet's own background, never inside a box.
   private var rootContent: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 20) {
+    Form {
+      Section {
         presetTags
-        sortRow
-        categoryRows
+          .listRowInsets(EdgeInsets())
+          .listRowBackground(Color.clear)
       }
-      .padding(.horizontal, 16)
-      .padding(.top, 8)
-      .padding(.bottom, 24)
+      Section {
+        NavigationLink(value: FilterSheetRoute.sort) {
+          FilterCategoryRow(systemImage: "arrow.up.arrow.down", title: "Sort_By", value: sortSummary)
+        }
+      }
+      Section {
+        categoryLink(.forms, "square.stack.3d.up", "Filter_Forms", formsValue)
+        categoryLink(.genres, "theatermasks", "Genre", genresValue)
+        categoryLink(.status, "flag", "Filter_Status", statusValue)
+        categoryLink(.year, "calendar", "Filter_Year", yearValue)
+        categoryLink(.quality, "rectangle.badge.checkmark", "Quality", qualityValue)
+        categoryLink(.countries, "globe", "Country", countriesValue)
+        categoryLink(.ratings, "star", "Filter_Rating", ratingsValue)
+      }
     }
+    .formStyle(.grouped)
   }
 
   private var presetTags: some View {
@@ -95,59 +113,13 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     .animation(.easeOut(duration: 0.22), value: draft)
   }
 
-  private var sortRow: some View {
-    Button {
-      path.append(FilterSheetRoute.sort)
-    } label: {
-      FilterCategoryRow(
-        systemImage: "arrow.up.arrow.down",
-        title: "Sort_By",
-        value: sortSummary
-      )
-    }
-    .buttonStyle(.plain)
-    .padding(.vertical, 4)
-  }
-
-  private var categoryRows: some View {
-    VStack(spacing: 0) {
-      categoryButton(.forms, "square.stack.3d.up", "Filter_Forms", formsValue)
-      divider
-      categoryButton(.genres, "theatermasks", "Genre", genresValue)
-      divider
-      categoryButton(.status, "flag", "Filter_Status", statusValue)
-      divider
-      categoryButton(.year, "calendar", "Filter_Year", yearValue)
-      divider
-      categoryButton(.decades, "calendar.badge.clock", "Filter_Decades", decadesValue)
-      divider
-      categoryButton(.quality, "rectangle.badge.checkmark", "Quality", qualityValue)
-      divider
-      categoryButton(.countries, "globe", "Country", countriesValue)
-      divider
-      categoryButton(.ratings, "star", "Filter_Rating", ratingsValue)
-    }
-    .background(
-      RoundedRectangle(cornerRadius: 14, style: .continuous)
-        .fill(Color.primary.opacity(0.06))
-    )
-    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-  }
-
-  private var divider: some View {
-    Divider().padding(.leading, 44)
-  }
-
-  private func categoryButton(_ route: FilterSheetRoute,
-                              _ icon: String,
-                              _ title: LocalizedStringKey,
-                              _ value: String) -> some View {
-    Button {
-      path.append(route)
-    } label: {
+  private func categoryLink(_ route: FilterSheetRoute,
+                            _ icon: String,
+                            _ title: LocalizedStringKey,
+                            _ value: String) -> some View {
+    NavigationLink(value: route) {
       FilterCategoryRow(systemImage: icon, title: title, value: value)
     }
-    .buttonStyle(.plain)
   }
 
   private var clearBar: some View {
@@ -168,32 +140,28 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     .padding(.bottom, 12)
   }
 
-  // MARK: - Toolbar: X + ✓ (+ Clear is separate)
+  // MARK: - Toolbar
 
+  /// Root: X + ✓. Clear is separate.
   @ToolbarContentBuilder
-  private func sheetToolbar(isRoot: Bool) -> some ToolbarContent {
+  private var rootToolbar: some ToolbarContent {
     ToolbarItem(placement: .cancellationAction) {
-      Button {
-        if isRoot {
-          dismiss()
-        } else {
-          path.removeLast()
-        }
-      } label: {
-        SheetCloseLabel(isRoot ? "Close" : "Back")
-      }
+      Button { dismiss() } label: { SheetCloseLabel("Close") }
     }
     ToolbarItem(placement: .confirmationAction) {
-      Button {
-        if isRoot {
-          applyAndDismiss()
-        } else {
-          path.removeLast()
-        }
-      } label: {
-        SheetConfirmLabel("Done")
-      }
-      .fontWeight(.semibold)
+      Button { applyAndDismiss() } label: { SheetConfirmLabel("Done") }
+        .fontWeight(.semibold)
+    }
+  }
+
+  /// A pushed page: the system Back alone on the left — an ✕ beside it read as a second
+  /// close (Sasha, 2026-12-17). The Mac adds nothing: its sheet keeps the root's
+  /// Close / Done bar and the system Back in the title bar.
+  @ToolbarContentBuilder
+  private var pageToolbar: some ToolbarContent {
+    ToolbarItem(placement: .confirmationAction) {
+      Button { path.removeLast() } label: { SheetConfirmLabel("Done") }
+        .fontWeight(.semibold)
     }
   }
 
@@ -203,7 +171,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     dismiss()
   }
 
-  // MARK: - Destinations (wrapping tags)
+  // MARK: - Destinations
 
   @ViewBuilder
   private func destination(_ route: FilterSheetRoute) -> some View {
@@ -221,16 +189,13 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       FilterStatusTagsPage(draft: $draft)
         .navigationTitle("Filter_Status")
     case .year:
-      FilterYearTagsPage(draft: $draft)
+      FilterYearRangePage(draft: $draft)
         .navigationTitle("Filter_Year")
-    case .decades:
-      FilterDecadeTagsPage(draft: $draft, decades: decades)
-        .navigationTitle("Filter_Decades")
     case .quality:
       FilterQualityTagsPage(draft: $draft)
         .navigationTitle("Quality")
     case .countries:
-      FilterCountryTagsPage(draft: $draft, countries: catalog.countries)
+      FilterCountryListPage(draft: $draft, countries: catalog.countries)
         .navigationTitle("Country")
     case .ratings:
       FilterRatingTagsPage(draft: $draft)
@@ -247,8 +212,11 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     let toggle: (inout LibraryFilter) -> Void
   }
 
+  /// 4K, HD, finished, this year. No decades (Sasha, 2026-12-17: «Десятилетия не нужны»).
   private var presetTagModels: [PresetTag] {
-    var tags: [PresetTag] = [
+    let year = currentYear
+    let thisYear = YearRange(from: year, to: year)
+    return [
       PresetTag(id: "4k", title: "4K",
                 selected: draft.want4K || draft.minimumQuality == .uhd4K) { filter in
         let on = filter.want4K || filter.minimumQuality == .uhd4K
@@ -259,30 +227,15 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       PresetTag(id: "finished", title: "Status_Finished", selected: draft.finishedOnly) {
         $0.finishedOnly.toggle()
       },
-      PresetTag(id: "year-\(currentYear)", title: "\(currentYear)",
-                selected: draft.years == YearRange(from: currentYear, to: currentYear)
-                  || (draft.yearFrom == currentYear && draft.yearTo == currentYear)) { filter in
-        let year = YearRange(from: currentYear, to: currentYear)
-        if filter.years == year || (filter.yearFrom == currentYear && filter.yearTo == currentYear) {
-          filter.years = nil
-          filter.yearFrom = nil
-          filter.yearTo = nil
-        } else {
-          filter.years = year
-          filter.yearFrom = nil
-          filter.yearTo = nil
-        }
+      PresetTag(id: "year-\(year)", title: "\(year)",
+                selected: draft.years == thisYear
+                  || (draft.yearFrom == year && draft.yearTo == year)) { filter in
+        let on = filter.years == thisYear || (filter.yearFrom == year && filter.yearTo == year)
+        filter.years = nil
+        filter.yearFrom = on ? nil : year
+        filter.yearTo = on ? nil : year
       }
     ]
-    for range in decades.prefix(3) {
-      tags.append(PresetTag(id: "decade-\(range.id)", title: range.title,
-                            selected: draft.years == range) { filter in
-        filter.years = filter.years == range ? nil : range
-        filter.yearFrom = nil
-        filter.yearTo = nil
-      })
-    }
-    return tags
   }
 
   private func ordered(_ tags: [PresetTag]) -> [PresetTag] {
@@ -327,8 +280,6 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     return anyLabel
   }
 
-  private var decadesValue: String { draft.years?.title ?? anyLabel }
-
   private var qualityValue: String {
     if let quality = draft.minimumQuality { return quality.title }
     if draft.want4K { return "4K" }
@@ -361,61 +312,60 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 
 // MARK: - Routes
 
-private enum FilterSheetRoute: Hashable {
-  case sort, forms, genres, status, year, decades, quality, countries, ratings
+private enum FilterSheetRoute: String, Hashable {
+  case sort, forms, genres, status, year, quality, countries, ratings
 }
 
 // MARK: - Shared chrome
 
+/// A Settings-style row: one-colour glyph, title, the current pick in grey. The
+/// NavigationLink around it draws the chevron and the system press highlight.
 private struct FilterCategoryRow: View {
   let systemImage: String
   let title: LocalizedStringKey
   let value: String
 
   var body: some View {
-    HStack(spacing: 12) {
-      Image(systemName: systemImage)
-        .foregroundStyle(.blue)
-        .frame(width: 28)
-      Text(title)
-        .foregroundStyle(.primary)
-      Spacer(minLength: 8)
+    LabeledContent {
       Text(value)
-        .foregroundStyle(.secondary)
         .lineLimit(1)
-      Image(systemName: "chevron.right")
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.tertiary)
+    } label: {
+      Label {
+        Text(title)
+      } icon: {
+        Image(systemName: systemImage)
+          .foregroundStyle(.primary)
+#if os(macOS)
+          // The Mac has no fixed icon column: wide glyphs (theatermasks) pushed titles.
+          .frame(width: 22)
+#endif
+      }
     }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 12)
-    .contentShape(Rectangle())
   }
 }
 
+/// A quick-filter tag: system Liquid Glass capsule, tinted glass when on
+/// (Sasha, 2026-12-17: «сделай кнопки эти стеклянными»).
 private struct FilterTagChip: View {
   let title: String
   let selected: Bool
   let action: () -> Void
 
   var body: some View {
+    if selected {
+      button.buttonStyle(.glassProminent)
+    } else {
+      button.buttonStyle(.glass)
+    }
+  }
+
+  private var button: some View {
     Button(action: action) {
       Text(LocalizedStringKey(title))
         .font(.subheadline.weight(.medium))
         .lineLimit(1)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
     }
-    .buttonStyle(.plain)
-    .foregroundStyle(selected ? Color.white : Color.primary)
-    .background(
-      Capsule(style: .continuous)
-        .fill(selected ? Color.accentColor : Color.primary.opacity(0.08))
-        .overlay(
-          Capsule(style: .continuous)
-            .strokeBorder(Color.primary.opacity(selected ? 0 : 0.12), lineWidth: 1)
-        )
-    )
+    .buttonBorderShape(.capsule)
   }
 }
 
@@ -611,71 +561,52 @@ private struct FilterStatusTagsPage: View {
   }
 }
 
-private struct FilterYearTagsPage: View {
+/// Release years as a range, «От» and «До» (Sasha, 2026-12-17: «в годах надо от до
+/// указывать»). Either end may stay «Любой»; picking past the other end moves it along.
+private struct FilterYearRangePage: View {
   @Binding var draft: LibraryFilter
 
   private var years: [Int] {
     let current = Calendar.current.component(.year, from: Date())
-    return Array(stride(from: current, through: 1950, by: -1))
+    return Array(stride(from: current, through: 1900, by: -1))
   }
 
+  /// A decade chosen elsewhere (the Mac/tvOS Years menu) reads as its two ends.
+  private var from: Int? { draft.yearFrom ?? (draft.yearTo == nil ? draft.years?.from : nil) }
+  private var to: Int? { draft.yearTo ?? (draft.yearFrom == nil ? draft.years?.to : nil) }
+
   var body: some View {
-    FilterTagPage {
-      FilterTagWrapContent(
-        tags: [FilterSelectableTag(
-          id: "any",
-          title: "Any_Plural",
-          selected: draft.yearFrom == nil && draft.yearTo == nil && draft.years == nil
-        )]
-          + years.map {
-            FilterSelectableTag(id: "\($0)", title: "\($0)",
-                                selected: draft.yearFrom == $0 && draft.yearTo == $0)
+    Form {
+      Section {
+        Picker("Filter_Year_From", selection: Binding<Int?>(
+          get: { from },
+          set: { value in
+            let other = to
+            draft.years = nil
+            draft.yearFrom = value
+            draft.yearTo = other
+            if let value, let other, other < value { draft.yearTo = value }
           }
-      ) { id in
-        if id == "any" {
-          draft.yearFrom = nil
-          draft.yearTo = nil
-          draft.years = nil
-          return
+        )) {
+          Text("Any").tag(Int?.none)
+          ForEach(years, id: \.self) { Text(verbatim: String($0)).tag(Int?.some($0)) }
         }
-        guard let year = Int(id) else { return }
-        draft.years = nil
-        if draft.yearFrom == year && draft.yearTo == year {
-          draft.yearFrom = nil
-          draft.yearTo = nil
-        } else {
-          draft.yearFrom = year
-          draft.yearTo = year
+        Picker("Filter_Year_To", selection: Binding<Int?>(
+          get: { to },
+          set: { value in
+            let other = from
+            draft.years = nil
+            draft.yearTo = value
+            draft.yearFrom = other
+            if let value, let other, other > value { draft.yearFrom = value }
+          }
+        )) {
+          Text("Any").tag(Int?.none)
+          ForEach(years, id: \.self) { Text(verbatim: String($0)).tag(Int?.some($0)) }
         }
       }
     }
-  }
-}
-
-private struct FilterDecadeTagsPage: View {
-  @Binding var draft: LibraryFilter
-  let decades: [YearRange]
-
-  var body: some View {
-    FilterTagPage {
-      FilterTagWrapContent(
-        tags: [FilterSelectableTag(id: "any", title: "Any_Plural", selected: draft.years == nil)]
-          + decades.map {
-            FilterSelectableTag(id: $0.id, title: $0.title, selected: draft.years == $0)
-          }
-      ) { id in
-        if id == "any" {
-          draft.years = nil
-          draft.yearFrom = nil
-          draft.yearTo = nil
-          return
-        }
-        guard let range = decades.first(where: { $0.id == id }) else { return }
-        draft.yearFrom = nil
-        draft.yearTo = nil
-        draft.years = draft.years == range ? nil : range
-      }
-    }
+    .formStyle(.grouped)
   }
 }
 
@@ -716,36 +647,139 @@ private struct FilterQualityTagsPage: View {
   }
 }
 
-private struct FilterCountryTagsPage: View {
+/// Countries as a searchable list with flags, ticked like Settings › Language
+/// (Sasha, 2026-12-17: «страны должны быть списком с флагами и поиском»).
+private struct FilterCountryListPage: View {
   @Binding var draft: LibraryFilter
   let countries: [Country]
+  @State private var query = ""
 
   private var selected: Set<Int> {
     draft.countryIDs.union(draft.countryID.map { [$0] } ?? [])
   }
 
-  var body: some View {
-    FilterTagPage {
-      FilterTagWrapContent(
-        tags: [FilterSelectableTag(id: "any", title: "Any_Feminine", selected: selected.isEmpty)]
-          + countries.map {
-            FilterSelectableTag(id: "\($0.id)", title: $0.title, selected: selected.contains($0.id))
-          }
-      ) { id in
-        if id == "any" {
-          draft.countryID = nil
-          draft.countryIDs = []
-          return
-        }
-        guard let countryID = Int(id) else { return }
-        var ids = draft.countryIDs
-        if let one = draft.countryID { ids.insert(one) }
-        draft.countryID = nil
-        if ids.contains(countryID) { ids.remove(countryID) } else { ids.insert(countryID) }
-        draft.countryIDs = ids
-      }
+  private var shown: [Country] {
+    let needle = query.trimmingCharacters(in: .whitespaces)
+    guard !needle.isEmpty else { return countries }
+    return countries.filter {
+      $0.title.localizedStandardContains(needle) || $0.sortTitle.localizedStandardContains(needle)
     }
   }
+
+  var body: some View {
+    List {
+      if query.isEmpty {
+        row(flag: nil, showsGlobe: true, title: String(localized: "Any_Feminine"), isOn: selected.isEmpty) {
+          draft.countryID = nil
+          draft.countryIDs = []
+        }
+      }
+      ForEach(shown, id: \.id) { country in
+        row(flag: CountryFlag.emoji(forName: country.title) ?? CountryFlag.emoji(forName: country.sortTitle),
+            title: country.title,
+            isOn: selected.contains(country.id)) {
+          toggle(country.id)
+        }
+      }
+    }
+#if os(macOS)
+    .listStyle(.inset)
+    .safeAreaInset(edge: .top, spacing: 0) {
+      TextField("Search", text: $query, prompt: Text("Search"))
+        .textFieldStyle(.roundedBorder)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+#else
+    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
+#endif
+  }
+
+  private func toggle(_ id: Int) {
+    var ids = draft.countryIDs
+    if let one = draft.countryID { ids.insert(one) }
+    draft.countryID = nil
+    if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
+    draft.countryIDs = ids
+  }
+
+  private func row(flag: String?, showsGlobe: Bool = false, title: String, isOn: Bool,
+                   action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      HStack(spacing: 12) {
+        // One column for flag or glyph, so every title and separator lines up.
+        Group {
+          if let flag {
+            Text(verbatim: flag)
+          } else if showsGlobe {
+            Image(systemName: "globe")
+              .foregroundStyle(.secondary)
+          } else {
+            // СССР, Югославия: no flag, the column stays.
+            Color.clear
+          }
+        }
+        .frame(width: 28)
+        Text(verbatim: title)
+          .foregroundStyle(.primary)
+        Spacer(minLength: 8)
+        if isOn {
+          Image(systemName: "checkmark")
+            .fontWeight(.semibold)
+            .foregroundStyle(.tint)
+        }
+      }
+      .contentShape(Rectangle())
+    }
+#if os(macOS)
+    .buttonStyle(.plain)
+#endif
+    .accessibilityAddTraits(isOn ? .isSelected : [])
+  }
+}
+
+/// kino.pub names countries in Russian with no ISO code; the flag comes from matching
+/// the name against the system's region names, plus the short forms kino.pub uses.
+/// Countries that no longer exist (СССР, Югославия) get none.
+enum CountryFlag {
+  static func emoji(forName name: String) -> String? {
+    codes[normalized(name)].map(WhereToWatchPreferences.flag)
+  }
+
+  private static func normalized(_ name: String) -> String {
+    var text = name.lowercased().replacingOccurrences(of: "ё", with: "е")
+    if let paren = text.firstIndex(of: "(") { text = String(text[..<paren]) }
+    return text.trimmingCharacters(in: .whitespaces)
+  }
+
+  private static let aliases: [String: String] = [
+    "китай": "CN", "кнр": "CN", "сша": "US", "великобритания": "GB", "англия": "GB", "оаэ": "AE",
+    "южная корея": "KR", "корея южная": "KR", "корея": "KR",
+    "северная корея": "KP", "корея северная": "KP",
+    "чехия": "CZ", "белоруссия": "BY", "беларусь": "BY", "киргизия": "KG",
+    "молдавия": "MD", "молдова": "MD", "македония": "MK", "северная македония": "MK",
+    "гонконг": "HK", "макао": "MO", "тайвань": "TW", "иран": "IR", "сирия": "SY",
+    "босния и герцеговина": "BA", "босния-герцеговина": "BA", "ватикан": "VA",
+    "палестина": "PS", "лаос": "LA", "фрг": "DE", "западная германия": "DE",
+    "кот-д'ивуар": "CI", "кот д'ивуар": "CI", "доминикана": "DO",
+    "дрк": "CD", "бирма": "MM", "мьянма": "MM",
+  ]
+
+  private static let codes: [String: String] = {
+    var map: [String: String] = [:]
+    for identifier in ["ru", "en"] {
+      let locale = Locale(identifier: identifier)
+      for region in Locale.Region.isoRegions {
+        let code = region.identifier
+        guard code.count == 2, code.allSatisfy(\.isLetter),
+              let name = locale.localizedString(forRegionCode: code) else { continue }
+        let key = normalized(name)
+        if map[key] == nil { map[key] = code }
+      }
+    }
+    for (name, code) in aliases { map[normalized(name)] = code }
+    return map
+  }()
 }
 
 private struct FilterRatingTagsPage: View {
@@ -789,4 +823,49 @@ private struct FilterRatingTagsPage: View {
     }
   }
 }
+
+#if DEBUG
+/// `-PIRATICFilterSheetFixture root|sort|year|countries|forms|ratings`: the Filter & Sort
+/// sheet over an empty window with stand-in genres/countries, opened on that page
+/// (simulator and Mac screenshots without an account).
+enum FilterSheetFixture {
+  static var page: String? { UserDefaults.standard.string(forKey: "PIRATICFilterSheetFixture") }
+}
+
+@MainActor
+final class FilterSheetFixtureDriver: FilterBarDriver {
+  @Published private(set) var filter = LibraryFilter()
+  let genres: [MediaGenre] = [
+    MediaGenre(id: 1, title: "Драма"), MediaGenre(id: 2, title: "Комедия"),
+    MediaGenre(id: 3, title: "Триллер"), MediaGenre(id: 4, title: "Фантастика"),
+  ]
+  let countries: [Country] = [
+    "США", "Россия", "Великобритания", "Франция", "Корея Южная", "Германия", "Япония",
+    "Канада", "СССР", "Индия", "Испания", "Италия", "Турция", "Китай", "Австралия",
+    "Бразилия", "Швеция", "Дания", "Норвегия", "Мексика", "Аргентина", "Гонконг",
+  ].enumerated().map { Country(id: $0.offset + 1, title: $0.element) }
+
+  init() {
+    filter.countryIDs = [1, 5]
+    filter.yearFrom = 2010
+    filter.yearTo = 2019
+  }
+
+  func update(_ transform: (inout LibraryFilter) -> Void) { transform(&filter) }
+  func clearFilters() { filter = LibraryFilter() }
+}
+
+struct FilterSheetFixtureRoot: View {
+  @StateObject private var driver = FilterSheetFixtureDriver()
+  @State private var presented = true
+
+  var body: some View {
+    Color.clear
+      .sheet(isPresented: $presented) {
+        LibraryFilterSheet(catalog: driver,
+                           openingPage: FilterSheetFixture.page == "root" ? nil : FilterSheetFixture.page)
+      }
+  }
+}
+#endif
 #endif
