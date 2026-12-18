@@ -31,6 +31,8 @@ enum KeepAfterSignOut: String, CaseIterable, Codable, Sendable {
   case bookmarks
 
   var defaultsKey: String { "kinopubKeep.\(rawValue)" }
+  /// tvOS Settings' value-store key: TVSettingKit keys are key paths and cannot hold a dot.
+  var settingsKey: String { "kinopubKeep_\(rawValue)" }
 
   /// As Settings lists them.
   static let settingsOrder: [KeepAfterSignOut] = [.history, .follows, .bookmarks]

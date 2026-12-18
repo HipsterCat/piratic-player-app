@@ -497,7 +497,7 @@ final class TVSettingsCatalog {
                                rows: KeepAfterSignOut.settingsOrder.map { kind in
       TSKRow(title: kind.titleKey.localized,
              description: "Settings_KeepAfterSignOut_Footer".localized,
-             kind: .toggle(key: kind.defaultsKey))
+             kind: .toggle(key: kind.settingsKey))
     }))
     sections.append(TSKSection(title: "API server".localized, rows: apiRows))
     return sections
@@ -2724,7 +2724,7 @@ final class TVSettingsCatalog {
                    get: { TrackerPreferences.isOn(TrackerPreferences.traktScrobbleKey) },
                    set: { defaults.set($0, forKey: TrackerPreferences.traktScrobbleKey) })
     for kind in KeepAfterSignOut.allCases {
-      store.bindBool(kind.defaultsKey, get: { kind.isOn() }, set: { kind.set($0) })
+      store.bindBool(kind.settingsKey, get: { kind.isOn() }, set: { kind.set($0) })
     }
     store.bindBool("traktWatchlist",
                    get: { TrackerPreferences.isOn(TrackerPreferences.traktWatchlistKey) },
