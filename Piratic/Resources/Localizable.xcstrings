@@ -31122,6 +31122,23 @@
         }
       }
     },
+    "Onboarding_RemindLater" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remind Me Later"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напомнить позже"
+          }
+        }
+      }
+    },
     "Onboarding_Skip" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31135,6 +31152,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пропустить"
+          }
+        }
+      }
+    },
+    "Onboarding_Trackers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trakt, Simkl, AniList and more"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trakt, Simkl, AniList и другие"
           }
         }
       }

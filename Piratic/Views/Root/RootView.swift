@@ -72,7 +72,12 @@ struct RootView: View {
       }
 #if os(tvOS)
       .fullScreenCover(isPresented: signInPresented) { signInView }
-      .sheet(isPresented: $onboarding.showsOnboarding) { onboardingSheet }
+      .sheet(isPresented: tvSetupBinding(fullScreen: false)) { onboardingSheet }
+      .fullScreenCover(isPresented: tvSetupBinding(fullScreen: true)) {
+        onboardingSheet
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(.ultraThickMaterial, ignoresSafeAreaEdges: .all)
+      }
 #else
       .sheet(isPresented: signInPresented) {
         signInView
@@ -194,6 +199,12 @@ struct RootView: View {
       set: { if !$0 { sourceConnection.dismissKinoPubSignIn() } }
     )
   }
+
+  #if os(tvOS)
+  private func tvSetupBinding(fullScreen: Bool) -> Binding<Bool> {
+    OnboardingSheet.fullScreen == fullScreen ? $onboarding.showsOnboarding : .constant(false)
+  }
+  #endif
 
   @ViewBuilder
   private var onboardingSheet: some View {

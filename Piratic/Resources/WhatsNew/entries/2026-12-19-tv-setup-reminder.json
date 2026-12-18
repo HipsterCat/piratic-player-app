@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-19",
+  "kind": "improved",
+  "platforms": ["tv"],
+  "ru": ["Можно отключить предложение подключить источники или отложить его до следующего запуска."],
+  "en": ["You can turn off the source setup prompt or ask to see it again at the next launch."]
+}

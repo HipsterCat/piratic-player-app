@@ -1,8 +1,7 @@
 import SwiftUI
 import PiraticUI
 
-/// Offer setup once per process when there is no playback source. Closing it only
-/// skips this launch unless the viewer explicitly switches off future offers.
+/// Offer setup once per process while no playback source is connected.
 @MainActor
 @Observable
 final class OnboardingCoordinator {
@@ -50,17 +49,27 @@ struct OnboardingSheet: View {
     connected ? "Done" : "Onboarding_Skip"
   }
 
+  #if os(tvOS)
+  static var fullScreen: Bool {
+    #if DEBUG
+    DebugLaunch.onboarding && UserDefaults.standard.bool(forKey: "PIRATICOnboardingFullScreen")
+    #else
+    false
+    #endif
+  }
+  #endif
+
   var body: some View {
     #if os(tvOS)
+    let gap: CGFloat = 24
     VStack(spacing: 16) {
       heading
       ScrollView {
-        VStack(spacing: 22) {
-          LazyVGrid(columns: [GridItem(.flexible(), spacing: 36), GridItem(.flexible())], spacing: 22) {
+        VStack(spacing: gap) {
+          LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap), count: 2), spacing: gap) {
             sourceRows
           }
           trackerRows
-          Toggle("Onboarding_DontShowAgain", isOn: $dontShowAgain)
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.roundedRectangle(radius: 20))
@@ -69,11 +78,23 @@ struct OnboardingSheet: View {
       }
       .scrollBounceBehavior(.basedOnSize)
       .focusSection()
-      Button(actionTitle) { dismiss() }
-        .buttonStyle(.bordered)
+      HStack(spacing: gap) {
+        if connected {
+          Button("Done") { dismiss() }
+        } else {
+          Button("Onboarding_Skip") {
+            dontShowAgain = true
+            dismiss()
+          }
+          Button("Onboarding_RemindLater") { dismiss() }
+            .accessibilityIdentifier("setup.later")
+        }
+      }
+      .buttonStyle(.bordered)
+      .focusSection()
     }
     .padding(.vertical, 40)
-    .frame(width: 1120, height: 860)
+    .frame(width: 1120, height: Self.fullScreen ? 840 : 810)
     .foregroundStyle(.primary)
     .fullScreenCover(item: $source) { signIn($0) }
     .fullScreenCover(item: $integration) { accountSignIn($0) }
@@ -129,7 +150,7 @@ struct OnboardingSheet: View {
     VStack(spacing: 8) {
       Text(connected ? "Onboarding_Connected_Title" : "Onboarding_Sources_Title")
         #if os(tvOS)
-        .font(.headline)
+        .font(.title2.bold())
         #else
         .font(.title.bold())
         .padding(.horizontal, 40)
@@ -175,6 +196,16 @@ struct OnboardingSheet: View {
       expanded.toggle()
     } label: {
       HStack(spacing: 12) {
+        #if os(tvOS)
+        Text("Onboarding_Trackers")
+        Spacer()
+        HStack(spacing: -8) {
+          ForEach(accounts.filter { $0.markName != nil }.prefix(3)) { item in
+            IntegrationIconView(integration: item, size: markSize)
+          }
+        }
+        .accessibilityHidden(true)
+        #else
         HStack(spacing: 4) {
           ForEach(accounts.filter { $0.markName != nil }.prefix(3)) { item in
             IntegrationIconView(integration: item, size: markSize * 0.8)
@@ -183,8 +214,13 @@ struct OnboardingSheet: View {
         .accessibilityHidden(true)
         Text("Integrations")
         Spacer()
+        #endif
         Image(systemName: expanded ? "chevron.up" : "chevron.down")
+          #if os(tvOS)
+          .foregroundStyle(.tertiary)
+          #else
           .foregroundStyle(.secondary)
+          #endif
       }
       .setupRow()
     }

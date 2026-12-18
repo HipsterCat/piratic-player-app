@@ -44,9 +44,22 @@ final class LaunchUITests: XCTestCase {
 
   @MainActor
   func testOnboardingSources() throws {
+    try checkSetup(fullScreen: false)
+  }
+
+  #if os(tvOS)
+  @MainActor
+  func testFullScreenSetup() throws {
+    try checkSetup(fullScreen: true)
+  }
+  #endif
+
+  @MainActor
+  private func checkSetup(fullScreen: Bool) throws {
     let app = XCUIApplication()
     app.launchArguments = ["-PIRATICDetailFixture", "film", "-PIRATICOnboarding", "YES",
                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    if fullScreen { app.launchArguments += ["-PIRATICOnboardingFullScreen", "YES"] }
     app.launch()
     let integrations = app.buttons["setup.integrations"]
     XCTAssertTrue(integrations.waitForExistence(timeout: 10))
@@ -64,7 +77,18 @@ final class LaunchUITests: XCTestCase {
     remote.press(.select)
     remote.press(.down)
     XCTAssertTrue(focused("Trakt"))
-    remote.press(.menu)
+    if fullScreen {
+      let later = app.buttons["setup.later"]
+      for _ in 0..<7 {
+        if later.hasFocus || focused("Пропустить") { break }
+        remote.press(.down)
+      }
+      if !later.hasFocus { remote.press(.right) }
+      XCTAssertTrue(later.hasFocus)
+      remote.press(.select)
+    } else {
+      remote.press(.menu)
+    }
     #else
     integrations.tap()
     let trakt = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Trakt'")).firstMatch
