@@ -127,10 +127,13 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
     // and continue-watching; a *different* account triggers `clearPersonalSessionData`
     // after device-code success.
     if userInitiated {
-      clearPersonalSessionData()
+      clearPersonalSessionData(keepingWhatTheViewerKeeps: true)
     } else {
       SharedContentRequests.shared.clearSession()
     }
+    // History, follows and bookmarks the switches in Кинопаб's settings keep go to the
+    // guest lists — after a ban too, when nothing can be asked any more.
+    KinoPubKeptLibrary.shared.accountLeft(userInitiated: userInitiated)
     // Do NOT clear ResponseCache — we only cache immutable reference lists
     // (genres/countries). Those never change per account on kino.pub.
   }
@@ -140,10 +143,20 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
   /// wiped it, and for a turn the previous account's rows were still served.
   @MainActor
   func clearPersonalSessionData() {
+    clearPersonalSessionData(keepingWhatTheViewerKeeps: false)
+  }
+
+  /// `keepingWhatTheViewerKeeps`: a sign-out with Кинопаб's «История» switch on leaves this
+  /// device's own plays (resume points) for the guest «История». An account switch drops
+  /// them: they would draw in the next account's «Продолжить».
+  @MainActor
+  func clearPersonalSessionData(keepingWhatTheViewerKeeps: Bool) {
     AutomaticDownloadExclusions.shared.clear()
     BookmarkMembershipStore.shared.clear()
     AppContext.shared.libraryState.clear()
-    AppContext.shared.localProgressStore.clearAll()
+    if !(keepingWhatTheViewerKeeps && KeepAfterSignOut.history.isOn()) {
+      AppContext.shared.localProgressStore.clearAll()
+    }
     BookmarkFoldersStore.shared.clear()
     AppContext.shared.contentStore.clearPersonalAccountData()
     UserProfileStore.shared.clear()

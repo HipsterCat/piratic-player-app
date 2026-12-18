@@ -218,8 +218,11 @@ struct TabsNavigationView: View {
           sessionEpoch &+= 1
           sidebarFolders = []
           sidebarSyncedAt = nil
+          // What Кинопаб's «keep after sign-out» switches kept goes into the guest lists.
+          if authState.phase == .signedOut { await KinoPubKeptLibrary.shared.handOverIfPending() }
           return
         }
+        KinoPubKeptLibrary.shared.accountActive()
         await loadSidebarChrome()
       }
       .onChange(of: navigationState.selectedTab) { _, _ in
@@ -1731,6 +1734,7 @@ struct TabsNavigationView: View {
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
+    await keepForSignOut(folders: folders, serials: serials)
   }
 
   private func syncSidebarFolders() async {
@@ -1745,6 +1749,15 @@ struct TabsNavigationView: View {
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
+    await keepForSignOut(folders: folders, serials: serials)
+  }
+
+  /// The copy Кинопаб's «keep after sign-out» switches hand to the guest lists: the
+  /// followed list as just fetched, bookmarks and history twice a day (`KinoPubKeptLibrary`).
+  private func keepForSignOut(folders: [Bookmark], serials: [WatchingItem]) async {
+    let kept = KinoPubKeptLibrary.shared
+    kept.noteFollows(serials)
+    await kept.refreshIfDue(folders: folders, content: appContext.contentService)
   }
 
   /// Every folder, empty ones too: a folder is a place the viewer made, as Mail's and

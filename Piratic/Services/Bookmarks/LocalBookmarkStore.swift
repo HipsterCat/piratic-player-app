@@ -29,11 +29,16 @@ struct LocalBookmark: Codable, Equatable, Identifiable, Sendable {
   /// When it was added, or — once `removed` — taken out.
   var changedAt: Date
   var removed = false
+  /// The device (`CloudDevice.id`) that kept it from a Кинопаб account it left
+  /// (`KinoPubKeptLibrary`); nil for a bookmark made here. Another device still signed in
+  /// to that account has the title in its folders: it neither shows it among «Не на
+  /// Кинопабе» nor moves it back into kino.pub, which would take it off this one's list.
+  var keptBy: String?
 
   var id: Int { itemID }
 
   init(itemID: Int, title: String, year: Int?, posterURL: String?, isSeries: Bool,
-       changedAt: Date = Date(), removed: Bool = false) {
+       changedAt: Date = Date(), removed: Bool = false, keptBy: String? = nil) {
     self.itemID = itemID
     self.title = title
     self.year = year
@@ -41,6 +46,7 @@ struct LocalBookmark: Codable, Equatable, Identifiable, Sendable {
     self.isSeries = isSeries
     self.changedAt = changedAt
     self.removed = removed
+    self.keptBy = keptBy
   }
 
   /// From a card in a guest row or search. Only a TMDB title (stand-in id) has one.
@@ -96,6 +102,15 @@ final class LocalBookmarkStore: ObservableObject {
   var bookmarks: [LocalBookmark] {
     records.values.filter { !$0.removed }.sorted { $0.changedAt > $1.changedAt }
   }
+
+  /// The list as a device signed in to kino.pub shows it («Не на Кинопабе») and moves into
+  /// kino.pub: without the titles another device kept from an account it left.
+  var bookmarksWhileSignedIn: [LocalBookmark] {
+    let me = deviceID
+    return bookmarks.filter { $0.keptBy == nil || $0.keptBy == me }
+  }
+
+  private var deviceID: String { CloudDevice.id(in: defaults) }
 
   private let defaults: UserDefaults
   /// The iCloud store, whether or not sync is on now; `cloud` is it while sync is on.
@@ -159,6 +174,20 @@ final class LocalBookmarkStore: ObservableObject {
     persist()
     announce(itemID)
     if mirrorsToSources { BookmarkSourceMirror.mirror(record) }
+  }
+
+  /// A title a Кинопаб account left behind on this device (`KinoPubKeptLibrary`). Already
+  /// in the list: left as it is. Not mirrored to Trakt/Plex/Jellyfin — it was not a new
+  /// bookmark, and a whole account's worth would be a burst of requests.
+  func keep(_ entry: LocalBookmark) {
+    guard !contains(entry.itemID) else { return }
+    var next = entry
+    next.changedAt = Date()
+    next.removed = false
+    next.keptBy = deviceID
+    records[entry.itemID] = next
+    persist()
+    announce(entry.itemID)
   }
 
   /// Out of the list because kino.pub now holds the title in a folder of its own
@@ -252,7 +281,7 @@ enum LocalBookmarkPromotion {
                   services: BookmarkQuickAdd.Services = .app) async {
     guard !running else { return }
     if !force, let lastRun, Date().timeIntervalSince(lastRun) < interval { return }
-    let bookmarks = store.bookmarks
+    let bookmarks = store.bookmarksWhileSignedIn
     guard !bookmarks.isEmpty else { return }
     running = true
     defer { running = false; lastRun = Date() }

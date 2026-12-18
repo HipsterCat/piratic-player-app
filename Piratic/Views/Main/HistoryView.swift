@@ -352,7 +352,9 @@ struct HistoryView: View {
     // No Кинопаб: this device's own plays (Lampac, soap4.me, Filmix…), which the player
     // keeps locally and Home's «Продолжить» already shows (Sasha, 2026-12-14).
     guard authState.userState == .authorized else {
-      cards = Self.localCards(from: appContext.localProgressStore.allEntries())
+      // With what Кинопаб's «История» switch kept from the account (`KinoPubKeptLibrary`).
+      cards = KinoPubKeptLibrary.shared.guestHistory(
+        local: Self.localCards(from: appContext.localProgressStore.allEntries()))
       pagination = nil
       isLoaded = true
       loadFailed = false
@@ -427,17 +429,18 @@ struct HistoryView: View {
   /// synthetic id built from the entry instead, while `itemID` keeps pointing at the
   /// title so navigation and context menus are unaffected.
   nonisolated static func cards(from history: [HistoryEntry],
-                                grouping: HistoryGrouping = .none) -> [MediaCard] {
+                                grouping: HistoryGrouping = .none,
+                                primaryAction: MediaCardPrimaryAction = .play) -> [MediaCard] {
     let ordered = history.sorted { ($0.lastSeen ?? 0) > ($1.lastSeen ?? 0) }
     switch grouping {
     case .byShow:
       var seen = Set<Int>()
       return ordered.compactMap { entry in
         guard seen.insert(entry.item.id).inserted else { return nil }
-        return card(for: entry, id: entry.item.id)
+        return card(for: entry, id: entry.item.id, primaryAction: primaryAction)
       }
     case .none:
-      return ordered.map { card(for: $0, id: syntheticID(for: $0)) }
+      return ordered.map { card(for: $0, id: syntheticID(for: $0), primaryAction: primaryAction) }
     }
   }
 
@@ -484,7 +487,8 @@ struct HistoryView: View {
     }
   }
 
-  nonisolated static func card(for entry: HistoryEntry, id: Int) -> MediaCard {
+  nonisolated static func card(for entry: HistoryEntry, id: Int,
+                               primaryAction: MediaCardPrimaryAction = .play) -> MediaCard {
     let posters = entry.item.posters
     let isSeries = entry.isEpisode || (entry.item.type?.contains("serial") ?? false)
     // Episode thumb is parked (Sasha, 2026-10-10): History shows the title's wide art.
@@ -522,7 +526,7 @@ struct HistoryView: View {
       isSeries: isSeries,
       isInHistory: true,
       durationSeconds: durationSeconds,
-      primaryAction: .play,
+      primaryAction: primaryAction,
       kinopoiskID: entry.item.kinopoisk,
       originalTitle: original
     )
