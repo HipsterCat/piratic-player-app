@@ -69,8 +69,9 @@ public struct MediaCardContextPreviewSpec: Equatable, Sendable {
   }
 
   var footerHeight: CGFloat {
-    // SwiftUI can grow beyond this minimum when a caption wraps.
-    52 + (subtitle == nil ? 0 : 18) + (captionCard == nil ? 0 : 40)
+    // An estimate for UIKit's preferredContentSize; the SwiftUI footer hugs its lines
+    // (a minimum height here centred them in a tall plate: Sasha 2026-12-18 «что за отступ»).
+    46 + (subtitle == nil ? 0 : 18) + (captionCard == nil ? 0 : 40)
   }
 
   /// Shrink the max box so it matches the bitmap's aspect — no letterbox gutters.
@@ -263,7 +264,7 @@ public struct MediaCardContextPreview: View {
       .padding(.horizontal, 14)
       .padding(.vertical, 12)
       .frame(width: artFrame.width, alignment: .leading)
-      .frame(minHeight: spec.footerHeight)
+      .fixedSize(horizontal: false, vertical: true)
       // Peek footer rides the system surface (Apple TV: white / dark plate under art).
       .background(footerBackground)
     }
@@ -312,7 +313,15 @@ private struct MediaCardPeekCaption: View {
 
   private var settings: MediaCardDisplaySettings.Snapshot { MediaCardDisplaySettings.shared.snapshot }
 
+  /// The other name, always (Sasha 2026-12-18: «всегда показывать название в оригинале …
+  /// под заголовком»): the original when the card's title is the translation, the
+  /// translation when the reader prefers originals. The card's own second line otherwise,
+  /// as the card draws it under Settings › Cards.
   private var originalTitle: String? {
+    let other = [card.originalTitle, card.catalogTitle]
+      .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .first { !$0.isEmpty && $0 != card.title }
+    if let other { return other }
     guard settings.showOriginalTitle, let subtitle = card.subtitle,
           !subtitle.isEmpty, subtitle != card.title else { return nil }
     return subtitle

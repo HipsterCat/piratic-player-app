@@ -8173,8 +8173,10 @@ private struct WhereToWatchRowStyle: ButtonStyle {
 /// is known (the caller shows a spinner meanwhile, `WhereToWatchPopup.waits`).
 struct WhereToWatchPopup: ViewModifier {
   @Binding var request: Bool
-  /// The title, under «Где смотреть»; the country is the switch.
-  let title: String
+  /// The title, under «Где смотреть»; the country is the switch. Nil from a card's menu or
+  /// the Home banner: the title is right there (Sasha 2026-12-18: «тут не надо сверху писать
+  /// Одиссея»).
+  let title: String?
   let offers: [WatchOffer]?
   /// The country `offers` were asked for (their captions).
   let offersCountry: String
@@ -8221,7 +8223,7 @@ struct WhereToWatchPopup: ViewModifier {
       }
       .onChange(of: isPresented) { _, shown in if !shown { request = false } }
       .infoPopup(Text("MediaItem_WhereToWatch"),
-                 subtitle: Text(verbatim: title),
+                 subtitle: title.map { Text(verbatim: $0) },
                  isPresented: $isPresented,
                  onDismiss: {
                    let action = afterDismiss
