@@ -27,7 +27,7 @@ import UIKit
 // MARK: - Poster lockup
 
 @MainActor
-final class TVPageLockupPosterCell: UICollectionViewCell {
+final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSource {
   /// Air between the art and the caption. `TVLockupView.contentViewInsets` takes negative
   /// values for positive spacing; the probe in `TVPageCellMetrics` applies the same, so the
   /// envelope it measures includes this.
@@ -58,6 +58,13 @@ final class TVPageLockupPosterCell: UICollectionViewCell {
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  /// Under an open menu the system lifts the art itself (see `targetedPreview`).
+  var contextMenuPreviewView: UIView? { posterView.imageView }
+  var contextMenuPreviewCornerRadius: CGFloat {
+    posterView.imageView.layer.cornerRadius > 0
+      ? posterView.imageView.layer.cornerRadius : TVUIKitPosterMetrics.cornerRadius
+  }
 
   override var canBecomeFocused: Bool { true }
 
