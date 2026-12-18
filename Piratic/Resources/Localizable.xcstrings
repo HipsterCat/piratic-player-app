@@ -17,374 +17,6 @@
         }
       }
     },
-    "Filter_Countries" : {
-      "comment" : "Filter & Sort sheet: countries row and page",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Countries"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Страны"
-          }
-        }
-      }
-    },
-    "Filter_Countries_ByName" : {
-      "comment" : "Country list grouping tab",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alphabetical"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "По алфавиту"
-          }
-        }
-      }
-    },
-    "Filter_Countries_ByRegion" : {
-      "comment" : "Country list grouping tab",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "By Region"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "По регионам"
-          }
-        }
-      }
-    },
-    "Filter_Genres" : {
-      "comment" : "Filter & Sort sheet: genres row and page",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Genres"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Жанры"
-          }
-        }
-      }
-    },
-    "Filter_Preset_Foreign" : {
-      "comment" : "Filter sheet preset pill",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Foreign"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зарубежные"
-          }
-        }
-      }
-    },
-    "Filter_Preset_New" : {
-      "comment" : "Filter sheet preset pill",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новинки"
-          }
-        }
-      }
-    },
-    "Filter_Preset_NewComedies" : {
-      "comment" : "Filter sheet preset pill",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Comedies"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новые комедии"
-          }
-        }
-      }
-    },
-    "Filter_Preset_Russian" : {
-      "comment" : "Filter sheet preset pill",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Russian"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Российские"
-          }
-        }
-      }
-    },
-    "Filter_Preset_TopRated" : {
-      "comment" : "Filter sheet preset pill",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Top Rated"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Высокий рейтинг"
-          }
-        }
-      }
-    },
-    "MediaItem_BoxOfficeFootnote" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Figures as published on %@. Amounts are at the time of release, not adjusted for inflation."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Цифры приведены по данным %@. Суммы на момент проката, без поправки на инфляцию."
-          }
-        }
-      }
-    },
-    "Menu_Quick_Find" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Find"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Найти"
-          }
-        }
-      }
-    },
-    "Menu_Quick_NoTrailer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No trailer found"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Трейлер не найден"
-          }
-        }
-      }
-    },
-    "Menu_Quick_Trailer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trailer"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Трейлер"
-          }
-        }
-      }
-    },
-    "Menu_Share" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поделиться"
-          }
-        }
-      }
-    },
-    "Menu_Quick_Follow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Follow"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подписаться"
-          }
-        }
-      }
-    },
-    "Menu_Share" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поделиться"
-          }
-        }
-      }
-    },
-    "Menu_Quick_Save" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сохранить"
-          }
-        }
-      }
-    },
-    "Menu_Quick_Saved" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saved"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сохранено"
-          }
-        }
-      }
-    },
-    "Menu_Quick_Unfollow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unfollow"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отписаться"
-          }
-        }
-      }
-    },
-    "Region_CIS" : {
-      "comment" : "Country region group",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CIS"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "СНГ"
-          }
-        }
-      }
-    },
-    "Region_Other" : {
-      "comment" : "Country region group",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Other"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Другие"
-          }
-        }
-      }
-    },
     "\n\n" : {
 
     },
@@ -7544,6 +7176,60 @@
         }
       }
     },
+    "Filter_Countries" : {
+      "comment" : "Filter & Sort sheet: countries row and page",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Countries"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страны"
+          }
+        }
+      }
+    },
+    "Filter_Countries_ByName" : {
+      "comment" : "Country list grouping tab",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alphabetical"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По алфавиту"
+          }
+        }
+      }
+    },
+    "Filter_Countries_ByRegion" : {
+      "comment" : "Country list grouping tab",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Region"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По регионам"
+          }
+        }
+      }
+    },
     "Filter_From %@" : {
       "comment" : "Quality at least, as the Filters label: 'from 720p'",
       "extractionState" : "manual",
@@ -7558,6 +7244,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "от %@"
+          }
+        }
+      }
+    },
+    "Filter_Genres" : {
+      "comment" : "Filter & Sort sheet: genres row and page",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genres"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жанры"
           }
         }
       }
@@ -7594,6 +7298,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "КП"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Foreign" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foreign"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зарубежные"
+          }
+        }
+      }
+    },
+    "Filter_Preset_New" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новинки"
+          }
+        }
+      }
+    },
+    "Filter_Preset_NewComedies" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Comedies"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые комедии"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Russian" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Российские"
+          }
+        }
+      }
+    },
+    "Filter_Preset_TopRated" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Rated"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Высокий рейтинг"
           }
         }
       }
@@ -7875,21 +7669,21 @@
       }
     },
     "For developers" : {
+      "extractionState" : "manual",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Для разработчиков"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Developer"
           }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для разработчиков"
+          }
         }
-      },
-      "extractionState" : "manual"
+      }
     },
     "For You" : {
       "extractionState" : "manual",
@@ -9770,9 +9564,6 @@
         }
       }
     },
-    "IMDb %lld+" : {
-
-    },
     "IMDB Rating" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10166,6 +9957,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "AniList — сообщество для учёта аниме. Его средняя оценка и число голосов приходят через наш сервер вместе с оценкой MyAnimeList. Войдите, и каждая досмотренная здесь серия продвинет прогресс в вашем списке AniList."
+          }
+        }
+      }
+    },
+    "Integration_AniList_SignInHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A short code appears here. Open the link on a phone or computer, or scan the code, and allow Piratic on AniList. The app gets access to your list, never your password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появится короткий код. Откройте ссылку с телефона или компьютера (или отсканируйте QR) и разрешите доступ Piratic на AniList. Приложение получит доступ к списку, но не к паролю."
           }
         }
       }
@@ -11680,6 +11488,23 @@
         }
       }
     },
+    "Integration_Provides_Scrobble" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrobbling: what you watch, as you watch it"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скробблинг: что вы смотрите, прямо во время просмотра"
+          }
+        }
+      }
+    },
     "Integration_Provides_SkipCredits" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11812,6 +11637,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Оценка Trakt и её разбивка"
+          }
+        }
+      }
+    },
+    "Integration_Provides_WatchedMarks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watched episodes marked in your list"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отметки просмотренных серий в вашем списке"
+          }
+        }
+      }
+    },
+    "Integration_Provides_Wetrakr" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WeTrakr's community score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка сообщества WeTrakr"
           }
         }
       }
@@ -12375,6 +12234,40 @@
         }
       }
     },
+    "Integration_Trakt_ScrobbleFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you play shows on Trakt as watching, and a film or episode watched to the end is added to your history."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что вы смотрите, видно в Trakt как «смотрит сейчас», а досмотренный фильм или серия добавляется в историю."
+          }
+        }
+      }
+    },
+    "Integration_Trakt_ScrobbleToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrobbling"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скробблинг"
+          }
+        }
+      }
+    },
     "Integration_Trakt_SignInHelp" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12388,6 +12281,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "«Войти» покажет код. Откройте trakt.tv/activate на телефоне или компьютере, войдите в Trakt и введите код. Пароль в приложение не попадает."
+          }
+        }
+      }
+    },
+    "Integration_Trakt_WatchlistFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titles you bookmark here are added to your Trakt watchlist, and removed from it with the bookmark."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тайтлы, добавленные здесь в закладки, попадают в ваш Watchlist в Trakt и уходят из него вместе с закладкой."
+          }
+        }
+      }
+    },
+    "Integration_Trakt_WatchlistToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmarks to Watchlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закладки в Watchlist"
           }
         }
       }
@@ -12490,6 +12417,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Каталог TVOE даёт русские логотипы и фоны без текста. Для русского языка они идут первыми на странице фильма и в «Продолжить»."
+          }
+        }
+      }
+    },
+    "Integration_Wetrakr_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WeTrakr is a tracker for films and series. Its community score, how the votes fall and how many people track a title come through our server. Sign in to scrobble: what you play shows there as watching, and a title watched to the end is logged."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WeTrakr — трекер фильмов и сериалов. Его оценка сообщества, распределение голосов и сколько людей следят за тайтлом приходят через наш сервер. Войдите для скробблинга: то, что вы смотрите, видно там как «смотрю», а досмотренное отмечается."
+          }
+        }
+      }
+    },
+    "Integration_Wetrakr_ScrobbleFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you play shows on WeTrakr as watching, and a film or episode watched to the end is logged."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что вы смотрите, видно в WeTrakr как «смотрю», а досмотренный фильм или серия отмечается просмотренным."
+          }
+        }
+      }
+    },
+    "Integration_Wetrakr_SignInHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A short code appears here. Enter it at wetrakr.com/activate on a phone or computer, or scan the code, and sign in to WeTrakr there. The app gets access to your tracking, never your password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появится короткий код. Введите его на wetrakr.com/activate с телефона или компьютера (или отсканируйте QR) и войдите в WeTrakr там. Приложение получит доступ к вашим отметкам, но не к паролю."
           }
         }
       }
@@ -13573,9 +13551,6 @@
           }
         }
       }
-    },
-    "KP %lld+" : {
-
     },
     "Lampac_Checking" : {
       "extractionState" : "manual",
@@ -15482,6 +15457,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "США и Канада"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeFootnote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Figures as published on %@. Amounts are at the time of release, not adjusted for inflation."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цифры приведены по данным %@. Суммы на момент проката, без поправки на инфляцию."
           }
         }
       }
@@ -21434,6 +21426,142 @@
         }
       }
     },
+    "Menu_Quick_Find" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Найти"
+          }
+        }
+      }
+    },
+    "Menu_Quick_Follow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписаться"
+          }
+        }
+      }
+    },
+    "Menu_Quick_NoTrailer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No trailer found"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трейлер не найден"
+          }
+        }
+      }
+    },
+    "Menu_Quick_Save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить"
+          }
+        }
+      }
+    },
+    "Menu_Quick_Saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранено"
+          }
+        }
+      }
+    },
+    "Menu_Quick_Trailer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trailer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трейлер"
+          }
+        }
+      }
+    },
+    "Menu_Quick_Unfollow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unfollow"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отписаться"
+          }
+        }
+      }
+    },
+    "Menu_Share" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поделиться"
+          }
+        }
+      }
+    },
     "Menu_ThisEpisode" : {
       "comment" : "«Отметить просмотр ›» submenu: only this episode; the episode is the subtitle.",
       "extractionState" : "manual",
@@ -25823,6 +25951,42 @@
         }
       }
     },
+    "Region_CIS" : {
+      "comment" : "Country region group",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CIS"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "СНГ"
+          }
+        }
+      }
+    },
+    "Region_Other" : {
+      "comment" : "Country region group",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие"
+          }
+        }
+      }
+    },
     "Registration Date" : {
       "localizations" : {
         "en" : {
@@ -27627,6 +27791,24 @@
         }
       }
     },
+    "Settings_Accounts" : {
+      "comment" : "tvOS Settings: first-level page listing every playback source",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accounts"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Учётные записи"
+          }
+        }
+      }
+    },
     "Settings_Autoplay" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28851,6 +29033,24 @@
         }
       }
     },
+    "Settings_Tip_Accounts" : {
+      "comment" : "tvOS Settings › Accounts description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sources this Apple TV plays from: Kinopub, soap4.me, Filmix and Lampac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источники, из которых Apple TV включает видео: Кинопаб, soap4.me, Filmix и Lampac."
+          }
+        }
+      }
+    },
     "Settings_Tip_ActivityOverlay" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -29226,6 +29426,42 @@
         }
       }
     },
+    "Settings_Tip_Kinopub" : {
+      "comment" : "tvOS Settings › Accounts › Kinopub row description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Kinopub account: catalogue, lists and playback. Sign out here."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аккаунт Кинопаба: каталог, списки и просмотр. Здесь же выход."
+          }
+        }
+      }
+    },
+    "Settings_Tip_Lampac" : {
+      "comment" : "tvOS Settings › Accounts › Lampac row description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your own Lampac server, by its address and key."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш собственный сервер Lampac: адрес и ключ."
+          }
+        }
+      }
+    },
     "Settings_Tip_Language" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -29375,6 +29611,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Как Кинопаб отдаёт видео на это устройство: тип потока и расположение сервера. Сохраняется в аккаунте."
+          }
+        }
+      }
+    },
+    "Settings_Tip_Soap4me" : {
+      "comment" : "tvOS Settings › Accounts › soap4.me row description",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series and films from your own soap4.me subscription."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериалы и фильмы по вашей подписке soap4.me."
           }
         }
       }
@@ -31187,6 +31441,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Указать другой сервер…"
+          }
+        }
+      }
+    },
+    "Source_Lampac_Server" : {
+      "comment" : "tvOS Settings › Accounts › Lampac: server in use",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер"
           }
         }
       }
@@ -33769,23 +34041,6 @@
         }
       }
     },
-    "TVSource_OwnPlaylist_Header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Playlist"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Свой плейлист"
-          }
-        }
-      }
-    },
     "TVSource_Name_TVPrompt" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33799,6 +34054,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Название, необязательно"
+          }
+        }
+      }
+    },
+    "TVSource_OwnPlaylist_Header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Playlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свой плейлист"
           }
         }
       }
@@ -35844,6 +36116,23 @@
         }
       }
     },
+    "Wetrakr_Error_NoClientID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build has no WeTrakr app key yet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В этой сборке пока нет ключа приложения WeTrakr."
+          }
+        }
+      }
+    },
     "What's new" : {
       "localizations" : {
         "en" : {
@@ -35996,23 +36285,6 @@
         }
       }
     },
-    "WhereToWatch_NoTVApp" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No Apple TV app"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нет приложения для Apple TV"
-          }
-        }
-      }
-    },
     "WhereToWatch_Nothing" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36026,6 +36298,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пока ни в одном сервисе"
+          }
+        }
+      }
+    },
+    "WhereToWatch_NoTVApp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Apple TV app"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет приложения для Apple TV"
           }
         }
       }
@@ -36379,318 +36668,6 @@
     },
     "Фильтры Главной" : {
 
-    },
-    "Settings_Accounts" : {
-      "comment" : "tvOS Settings: first-level page listing every playback source",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Accounts"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Учётные записи"
-          }
-        }
-      }
-    },
-    "Settings_Tip_Accounts" : {
-      "comment" : "tvOS Settings › Accounts description",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The sources this Apple TV plays from: Kinopub, soap4.me, Filmix and Lampac."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Источники, из которых Apple TV включает видео: Кинопаб, soap4.me, Filmix и Lampac."
-          }
-        }
-      }
-    },
-    "Settings_Tip_Kinopub" : {
-      "comment" : "tvOS Settings › Accounts › Kinopub row description",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your Kinopub account: catalogue, lists and playback. Sign out here."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Аккаунт Кинопаба: каталог, списки и просмотр. Здесь же выход."
-          }
-        }
-      }
-    },
-    "Settings_Tip_Soap4me" : {
-      "comment" : "tvOS Settings › Accounts › soap4.me row description",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Series and films from your own soap4.me subscription."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сериалы и фильмы по вашей подписке soap4.me."
-          }
-        }
-      }
-    },
-    "Settings_Tip_Lampac" : {
-      "comment" : "tvOS Settings › Accounts › Lampac row description",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your own Lampac server, by its address and key."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ваш собственный сервер Lampac: адрес и ключ."
-          }
-        }
-      }
-    },
-    "Source_Lampac_Server" : {
-      "comment" : "tvOS Settings › Accounts › Lampac: server in use",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сервер"
-          }
-        }
-      }
-    },
-    "Integration_AniList_SignInHelp" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A short code appears here. Open the link on a phone or computer, or scan the code, and allow Piratic on AniList. The app gets access to your list, never your password."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Здесь появится короткий код. Откройте ссылку с телефона или компьютера (или отсканируйте QR) и разрешите доступ Piratic на AniList. Приложение получит доступ к списку, но не к паролю."
-          }
-        }
-      }
-    },
-    "Integration_Wetrakr_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WeTrakr is a tracker for films and series. Its community score, how the votes fall and how many people track a title come through our server. Sign in to scrobble: what you play shows there as watching, and a title watched to the end is logged."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WeTrakr — трекер фильмов и сериалов. Его оценка сообщества, распределение голосов и сколько людей следят за тайтлом приходят через наш сервер. Войдите для скробблинга: то, что вы смотрите, видно там как «смотрю», а досмотренное отмечается."
-          }
-        }
-      }
-    },
-    "Integration_Wetrakr_SignInHelp" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A short code appears here. Enter it at wetrakr.com/activate on a phone or computer, or scan the code, and sign in to WeTrakr there. The app gets access to your tracking, never your password."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Здесь появится короткий код. Введите его на wetrakr.com/activate с телефона или компьютера (или отсканируйте QR) и войдите в WeTrakr там. Приложение получит доступ к вашим отметкам, но не к паролю."
-          }
-        }
-      }
-    },
-    "Wetrakr_Error_NoClientID" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This build has no WeTrakr app key yet."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "В этой сборке пока нет ключа приложения WeTrakr."
-          }
-        }
-      }
-    },
-    "Integration_Provides_Wetrakr" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WeTrakr's community score"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оценка сообщества WeTrakr"
-          }
-        }
-      }
-    },
-    "Integration_Provides_WatchedMarks" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watched episodes marked in your list"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отметки просмотренных серий в вашем списке"
-          }
-        }
-      }
-    },
-    "Integration_Provides_Scrobble" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scrobbling: what you watch, as you watch it"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скробблинг: что вы смотрите, прямо во время просмотра"
-          }
-        }
-      }
-    },
-    "Integration_Trakt_ScrobbleToggle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scrobbling"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скробблинг"
-          }
-        }
-      }
-    },
-    "Integration_Trakt_ScrobbleFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What you play shows on Trakt as watching, and a film or episode watched to the end is added to your history."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "То, что вы смотрите, видно в Trakt как «смотрит сейчас», а досмотренный фильм или серия добавляется в историю."
-          }
-        }
-      }
-    },
-    "Integration_Wetrakr_ScrobbleFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What you play shows on WeTrakr as watching, and a film or episode watched to the end is logged."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "То, что вы смотрите, видно в WeTrakr как «смотрю», а досмотренный фильм или серия отмечается просмотренным."
-          }
-        }
-      }
-    },
-    "Integration_Trakt_WatchlistToggle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bookmarks to Watchlist"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Закладки в Watchlist"
-          }
-        }
-      }
-    },
-    "Integration_Trakt_WatchlistFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Titles you bookmark here are added to your Trakt watchlist, and removed from it with the bookmark."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Тайтлы, добавленные здесь в закладки, попадают в ваш Watchlist в Trakt и уходят из него вместе с закладкой."
-          }
-        }
-      }
     }
   },
   "version" : "1.1"
