@@ -509,6 +509,8 @@ class PlayerManager: ObservableObject {
         // A pause marks the position now rather than at the next 30 s tick: a viewer who
         // pauses and switches device finds the same spot there.
         if wasPlaying, !self.isPlaying { self.markWatchPositionNow() }
+        // Trakt / WeTrakr: «смотрит сейчас» on play, held on pause.
+        if wasPlaying != self.isPlaying { self.scrobble(self.isPlaying ? .start : .pause) }
       }
     }
 #if canImport(UIKit)
@@ -1444,6 +1446,8 @@ class PlayerManager: ObservableObject {
       lastExternalMarkPosition = 0
       saveWatchMark(time: stoppedAt)
     }
+    // Leaving the stream ends the scrobble where the viewer stopped (a pause below 80 %).
+    scrobble(.stop)
     noteViewerPicks()
     // Counted for the item that was playing, before `retarget` swaps it; the meter starts
     // the next stream from scratch so the jump between the two is not a seek.
@@ -2210,6 +2214,21 @@ class PlayerManager: ObservableObject {
     }
   }
 
+  /// What plays, told to Trakt and WeTrakr when the viewer is signed in there and keeps
+  /// scrobbling on (`TrackerScrobbler`). The end goes through `markFinished` instead.
+  private func scrobble(_ action: TrackerScrobbler.Action) {
+    guard marksTitle, !reportedFinished,
+          TrackerPreferences.scrobblesToTrakt || TrackerPreferences.scrobblesToWetrakr,
+          canReportWatching else { return }
+    let duration = player.currentItem?.duration.seconds ?? 0
+    let position = player.currentTime().seconds
+    guard duration.isFinite, duration > 0, position.isFinite else { return }
+    let meta = playItem.metadata
+    let item = TrackerScrobbler.Item(kinopubID: meta.id, season: meta.season,
+                                     episode: meta.season == nil ? nil : meta.video)
+    TrackerScrobbler.shared.report(action, item: item, progress: position / duration * 100)
+  }
+
   /// Reaching the end marks the title watched. kino.pub derives watched status from the position
   /// reported via `marktime`, so we send one final marktime at the full duration. Locally we
   /// keep a finished tombstone (not a clear) so Home can hide a film / step a series without
@@ -2229,7 +2248,7 @@ class PlayerManager: ObservableObject {
     let id = playItem.metadata.id
     let video = playItem.metadata.video
     let season = playItem.metadata.season
-    // Simkl and Shikimori, when the viewer is signed in there (best effort).
+    // Simkl, Shikimori, AniList (queued), Trakt and WeTrakr (the scrobble's end).
     let isSeries = season != nil
     Task { await TrackerSync.markWatched(kinopubID: id, season: season, episode: video, isSeries: isSeries) }
     Task.detached(priority: .utility) {

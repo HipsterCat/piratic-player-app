@@ -29,6 +29,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case amediateka
   /// Simkl's viewers' score through our worker, by the title's Simkl id or its IMDb / TMDB / MAL match.
   case simkl
+  /// WeTrakr's community score and how the votes fall, through our worker, by IMDb / TMDB id.
+  case wetrakr
   /// TVmaze through our worker: episode air times to the minute, episode names.
   case tvmaze
   /// Official MyAnimeList API v2 (`X-MAL-CLIENT-ID`). Anime ratings.

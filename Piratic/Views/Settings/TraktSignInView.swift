@@ -55,7 +55,11 @@ struct AccountSignInView: View {
     self.mark = integration.markImage
     self.fallbackIcon = integration
     // Plex PINs are four characters, our Shikimori codes six, Trakt's and Simkl's eight.
-    self.placeholderTiles = integration == .plex ? 4 : integration == .shikimori ? 6 : 8
+    self.placeholderTiles = switch integration {
+    case .plex: 4
+    case .shikimori, .anilist, .wetrakr: 6
+    default: 8
+    }
   }
 
   /// A playback source's account that is no metadata integration (sakh.tv's device code,

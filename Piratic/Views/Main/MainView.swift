@@ -313,6 +313,8 @@ struct MainView: View {
   /// Watch positions the server did not take last time (offline, the app killed
   /// mid-request) go out at launch and on every return to the foreground.
   private func flushWatchMarks() {
+    // Trackers' watched marks that could not go out earlier (`TrackerOutbox`).
+    TrackerOutbox.shared.flush()
     // No kino.pub session: the marks wait for one instead of each going out to a 401.
     guard (AppContext.shared.accessTokenService.token() as AccessToken?) != nil,
           !AuthState.isReconcilingAccount else { return }

@@ -34,6 +34,8 @@ struct IntegrationsSettingsPane: View {
   @AppStorage(PlexAccount.usernameDefaultsKey) private var plexUsername: String?
   @AppStorage(SimklAccount.usernameDefaultsKey) private var simklUsername: String?
   @AppStorage(ShikimoriAccount.usernameDefaultsKey) private var shikimoriUsername: String?
+  @AppStorage(AniListAccount.usernameDefaultsKey) private var anilistUsername: String?
+  @AppStorage(WetrakrAccount.usernameDefaultsKey) private var wetrakrUsername: String?
   @AppStorage(TraktMetadataAccess.enabledDefaultsKey) private var traktData = true
   @AppStorage(DoubanMetadataAccess.enabledDefaultsKey) private var doubanData = true
   @AppStorage(WikidataMetadataAccess.enabledDefaultsKey) private var wikidataData = true
@@ -58,7 +60,7 @@ struct IntegrationsSettingsPane: View {
   var body: some View {
     let _ = (kinopoiskValidated, kinopoiskEnabled, tmdbValidated, tmdbEnabled, omdbValidated, omdbEnabled,
              openSubtitlesValidated, openSubtitlesEnabled, subDLValidated, subDLEnabled, subSourceValidated, subSourceEnabled,
-             traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData, tvmazeData, myAnimeListData,
+             traktUsername, plexUsername, simklUsername, shikimoriUsername, anilistUsername, wetrakrUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData, tvmazeData, myAnimeListData,
          skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     Form {
       Section {
@@ -133,7 +135,13 @@ struct IntegrationDetailView: View {
   @AppStorage(PlexAccount.usernameDefaultsKey) private var plexUsername: String?
   @AppStorage(SimklAccount.usernameDefaultsKey) private var simklUsername: String?
   @AppStorage(ShikimoriAccount.usernameDefaultsKey) private var shikimoriUsername: String?
+  @AppStorage(AniListAccount.usernameDefaultsKey) private var anilistUsername: String?
+  @AppStorage(WetrakrAccount.usernameDefaultsKey) private var wetrakrUsername: String?
   /// Trakt's ratings and reviews on the title page; no sign-in needed.
+  /// Scrobbling and the watchlist copy, once signed in (Sasha, 2026-12-18).
+  @AppStorage(TrackerPreferences.traktScrobbleKey) private var traktScrobble = true
+  @AppStorage(TrackerPreferences.traktWatchlistKey) private var traktWatchlist = true
+  @AppStorage(TrackerPreferences.wetrakrScrobbleKey) private var wetrakrScrobble = true
   @AppStorage(TraktMetadataAccess.enabledDefaultsKey) private var traktData = true
   /// Douban's scores on the title page; nothing to connect.
   @AppStorage(DoubanMetadataAccess.enabledDefaultsKey) private var doubanData = true
@@ -174,12 +182,14 @@ struct IntegrationDetailView: View {
     case .plex: return plexUsername != nil
     case .simkl: return simklUsername != nil
     case .shikimori: return shikimoriUsername != nil
+    case .anilist: return anilistUsername != nil
+    case .wetrakr: return wetrakrUsername != nil
     default: return traktUsername != nil
     }
   }
 
   private var status: Integration.Status {
-    _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData,
+    _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, anilistUsername, wetrakrUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData,
          tvmazeData, myAnimeListData, skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     return integration.status
   }
@@ -245,6 +255,25 @@ struct IntegrationDetailView: View {
             Text("Integration_KeyToggle_Footer")
             actions
           }
+        }
+      }
+
+      if isConnected, integration == .trakt {
+        Section {
+          Toggle("Integration_Trakt_ScrobbleToggle", isOn: $traktScrobble)
+        } footer: {
+          Text("Integration_Trakt_ScrobbleFooter")
+        }
+        Section {
+          Toggle("Integration_Trakt_WatchlistToggle", isOn: $traktWatchlist)
+        } footer: {
+          Text("Integration_Trakt_WatchlistFooter")
+        }
+      } else if isConnected, integration == .wetrakr {
+        Section {
+          Toggle("Integration_Trakt_ScrobbleToggle", isOn: $wetrakrScrobble)
+        } footer: {
+          Text("Integration_Wetrakr_ScrobbleFooter")
         }
       }
     }

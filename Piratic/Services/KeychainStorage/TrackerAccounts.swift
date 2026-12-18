@@ -17,8 +17,11 @@
 //  and a link, takes Shikimori's redirect, and the app polls it for the tokens. Access
 //  tokens last a day; the worker renews them. Every Shikimori call says `User-Agent: Piratic`.
 //
-//  `TrackerSync` (below) marks a finished film or episode on both, the moment the player
-//  reports it finished to kino.pub.
+//  WeTrakr (device flow) and AniList (worker PIN, like Shikimori) since 2026-12-18.
+//
+//  `TrackerSync` (below) marks a finished film or episode on each, the moment the player
+//  reports it finished to kino.pub, through `TrackerOutbox` (kept on disk, retried);
+//  `TrackerScrobbler` tells Trakt and WeTrakr what plays as it happens.
 //
 
 import Foundation
@@ -398,33 +401,563 @@ final class ShikimoriAccount: AccountSigningIn {
   }
 }
 
+// MARK: - WeTrakr
+
+/// The viewer's WeTrakr account (Sasha, 2026-12-18: «витракр да было бы здорово тоже сделать»):
+/// its device flow (`POST api.wetrakr.com/oauth/device/code`, the code entered at
+/// wetrakr.com/activate, `/oauth/device/token` polled) with the app's public key alone
+/// (`WetrakrClientID` in Info.plist, from wetrakr.com › Settings › API). Every call carries the
+/// key in `wetrakr-api-key` and `wetrakr-api-version: 1`. Access tokens last 7 days, refresh
+/// tokens 180 (rotated on refresh). Used for scrobbling (`TrackerScrobbler`).
+@Observable
+@MainActor
+final class WetrakrAccount: AccountSigningIn {
+  static let shared = WetrakrAccount()
+
+  private(set) var signIn: AccountSignIn = .idle
+  private(set) var username: String? = WetrakrAccount.storedUsername
+  var isSignedIn: Bool { username != nil }
+
+  nonisolated static let usernameDefaultsKey = "wetrakrUsername"
+  nonisolated static var storedUsername: String? { UserDefaults.standard.string(forKey: usernameDefaultsKey) }
+  nonisolated static let apiURL = URL(string: "https://api.wetrakr.com")!
+
+  nonisolated static var clientID: String? {
+    guard let raw = Bundle.main.object(forInfoDictionaryKey: "WetrakrClientID") as? String else { return nil }
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty || trimmed.contains("$(") ? nil : trimmed
+  }
+
+  nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.wetrakr")
+  private var signInTask: Task<Void, Never>?
+
+  func startSignIn() {
+    signInTask?.cancel()
+    signInTask = Task { await runSignIn() }
+  }
+
+  func cancelSignIn() {
+    signInTask?.cancel()
+    signInTask = nil
+    signIn = .idle
+  }
+
+  func signOut() {
+    cancelSignIn()
+    Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
+  }
+
+  /// A token good for a day yet, refreshed first when it is not.
+  func validAccessToken() async -> String? {
+    guard isSignedIn, let token: TrackerToken = Self.storage.object(for: .trackerToken) else { return nil }
+    guard let expiresAt = token.expiresAt, expiresAt.timeIntervalSinceNow < 24 * 60 * 60 else { return token.accessToken }
+    guard let refresh = token.refreshToken,
+          let (data, status) = try? await post("oauth/token/refresh", ["refresh_token": refresh]),
+          status == 200, let renewed = (try? JSONDecoder().decode(TokenAnswer.self, from: data))?.token
+    else { return expiresAt > Date() ? token.accessToken : nil }
+    Self.storage.setObject(renewed, for: .trackerToken)
+    return renewed.accessToken
+  }
+
+  nonisolated static func headers(clientID: String, token: String? = nil) -> [String: String] {
+    var headers = ["Accept": "application/json", "Content-Type": "application/json",
+                   "wetrakr-api-key": clientID, "wetrakr-api-version": "1", "User-Agent": "Piratic"]
+    if let token { headers["Authorization"] = "Bearer \(token)" }
+    return headers
+  }
+
+  private struct DeviceCode: Decodable {
+    let deviceCode: String
+    let userCode: String
+    let verificationURL: String?
+    let expiresIn: Double?
+    let interval: Double?
+
+    enum CodingKeys: String, CodingKey {
+      case deviceCode = "device_code"
+      case userCode = "user_code"
+      case verificationURL = "verification_url"
+      case expiresIn = "expires_in"
+      case interval
+    }
+  }
+
+  private struct TokenAnswer: Decodable {
+    let accessToken: String?
+    let refreshToken: String?
+    let expiresIn: Double?
+    let error: String?
+
+    enum CodingKeys: String, CodingKey {
+      case accessToken = "access_token"
+      case refreshToken = "refresh_token"
+      case expiresIn = "expires_in"
+      case error
+    }
+
+    var token: TrackerToken? {
+      guard let accessToken, !accessToken.isEmpty else { return nil }
+      return TrackerToken(accessToken: accessToken, refreshToken: refreshToken,
+                          expiresAt: Date().addingTimeInterval(expiresIn ?? 7 * 86_400))
+    }
+  }
+
+  private func runSignIn() async {
+    guard let clientID = Self.clientID else {
+      signIn = .failed("Wetrakr_Error_NoClientID".localized)
+      return
+    }
+    signIn = .requestingCode
+    do {
+      let (data, status) = try await post("oauth/device/code", ["client_id": clientID])
+      guard status == 200, let device = try? JSONDecoder().decode(DeviceCode.self, from: data) else {
+        signIn = .failed(String(format: "Account_Error_HTTP".localized, "WeTrakr", status))
+        return
+      }
+      let expiresAt = Date().addingTimeInterval(device.expiresIn ?? 600)
+      let page = device.verificationURL.flatMap(URL.init(string:)) ?? URL(string: "https://wetrakr.com/activate")!
+      signIn = .awaitingUser(code: device.userCode, url: page, expiresAt: expiresAt)
+      let interval = max(device.interval ?? 5, 2)
+      while Date() < expiresAt {
+        try await Task.sleep(for: .seconds(interval))
+        let (data, status) = try await post("oauth/device/token", ["code": device.deviceCode, "client_id": clientID])
+        let answer = try? JSONDecoder().decode(TokenAnswer.self, from: data)
+        if status == 200, let token = answer?.token {
+          Self.storage.setObject(token, for: .trackerToken)
+          await loadUsername(token: token.accessToken, clientID: clientID)
+          signIn = .idle
+          return
+        }
+        // 400 authorization_pending: keep polling. Anything else ends it.
+        if status == 400, answer?.error == nil || answer?.error == "authorization_pending" { continue }
+        signIn = .failed(status == 410 || status == 404 ? "Trakt_Error_CodeExpired".localized
+                         : String(format: "Account_Error_HTTP".localized, "WeTrakr", status))
+        return
+      }
+      signIn = .failed("Trakt_Error_CodeExpired".localized)
+    } catch is CancellationError {
+      // Cancelled by the viewer.
+    } catch {
+      signIn = .failed(String(format: "Account_Error_Network".localized, "WeTrakr"))
+    }
+  }
+
+  private func loadUsername(token: String, clientID: String) async {
+    struct Settings: Decodable {
+      struct Info: Decodable {
+        let username: String?
+        let displayName: String?
+        enum CodingKeys: String, CodingKey { case username; case displayName = "display_name" }
+      }
+      let info: Info?
+    }
+    var name = "WeTrakr"
+    var request = URLRequest(url: Self.apiURL.appending(path: "account/settings"))
+    Self.headers(clientID: clientID, token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+    if let (data, response) = try? await URLSession.shared.data(for: request),
+       (response as? HTTPURLResponse)?.statusCode == 200,
+       let info = (try? JSONDecoder().decode(Settings.self, from: data))?.info,
+       let found = [info.displayName, info.username].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
+      name = found
+    }
+    UserDefaults.standard.set(name, forKey: Self.usernameDefaultsKey)
+    username = name
+  }
+
+  private func post(_ path: String, _ body: [String: String]) async throws -> (Data, Int) {
+    var request = URLRequest(url: Self.apiURL.appending(path: path))
+    request.httpMethod = "POST"
+    Self.headers(clientID: body["client_id"] ?? Self.clientID ?? "").forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+    request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    let (data, response) = try await URLSession.shared.data(for: request)
+    return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+  }
+}
+
+// MARK: - AniList
+
+/// The viewer's AniList account, to mark watched anime there (Sasha, 2026-12-18: «анилист как
+/// трекер»). AniList has no device code and its token call needs the client secret, so our worker
+/// plays that part like it does for Shikimori (workers/tmdb-proxy/src/anilistauth.js). Tokens last
+/// a year and have no refresh: the viewer signs in again then.
+@Observable
+@MainActor
+final class AniListAccount: AccountSigningIn {
+  static let shared = AniListAccount()
+
+  private(set) var signIn: AccountSignIn = .idle
+  private(set) var username: String? = AniListAccount.storedUsername
+  var isSignedIn: Bool { username != nil }
+
+  nonisolated static let usernameDefaultsKey = "anilistUsername"
+  nonisolated static var storedUsername: String? { UserDefaults.standard.string(forKey: usernameDefaultsKey) }
+  nonisolated static let graphQLURL = URL(string: "https://graphql.anilist.co")!
+
+  nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.anilist")
+  private var signInTask: Task<Void, Never>?
+
+  func startSignIn() {
+    signInTask?.cancel()
+    signInTask = Task { await runSignIn() }
+  }
+
+  func cancelSignIn() {
+    signInTask?.cancel()
+    signInTask = nil
+    signIn = .idle
+  }
+
+  func signOut() {
+    cancelSignIn()
+    Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
+  }
+
+  /// The token while it lasts; nil once the year is up (sign in again).
+  func validAccessToken() -> String? {
+    guard isSignedIn, let token: TrackerToken = Self.storage.object(for: .trackerToken) else { return nil }
+    if let expiresAt = token.expiresAt, expiresAt < Date() { return nil }
+    return token.accessToken
+  }
+
+  private struct Pin: Decodable {
+    let code: String
+    let url: String
+    let expiresIn: Double?
+    enum CodingKeys: String, CodingKey { case code, url; case expiresIn = "expires_in" }
+  }
+
+  private struct TokenAnswer: Decodable {
+    let accessToken: String
+    let expiresIn: Double?
+    enum CodingKeys: String, CodingKey { case accessToken = "access_token"; case expiresIn = "expires_in" }
+  }
+
+  private func runSignIn() async {
+    guard let base = ShikimoriAccount.workerURL else {
+      signIn = .failed(String(format: "Account_Error_Network".localized, "AniList"))
+      return
+    }
+    signIn = .requestingCode
+    do {
+      let (data, status) = try await send(base.appending(path: "oauth/anilist/pin"), method: "POST")
+      guard status == 200, let pin = try? JSONDecoder().decode(Pin.self, from: data), let page = URL(string: pin.url) else {
+        signIn = .failed(String(format: "Account_Error_HTTP".localized, "AniList", status))
+        return
+      }
+      let expiresAt = Date().addingTimeInterval(pin.expiresIn ?? 600)
+      signIn = .awaitingUser(code: pin.code, url: page, expiresAt: expiresAt)
+      while Date() < expiresAt {
+        try await Task.sleep(for: .seconds(3))
+        let (data, status) = try await send(base.appending(path: "oauth/anilist/pin/\(pin.code)"), method: "GET")
+        switch status {
+        case 200:
+          guard let answer = try? JSONDecoder().decode(TokenAnswer.self, from: data) else { continue }
+          Self.storage.setObject(TrackerToken(accessToken: answer.accessToken, refreshToken: nil,
+                                              expiresAt: Date().addingTimeInterval(answer.expiresIn ?? 365 * 86_400)),
+                                 for: .trackerToken)
+          await loadUsername(token: answer.accessToken)
+          signIn = .idle
+          return
+        case 202:
+          continue
+        case 404:
+          signIn = .failed("Trakt_Error_CodeExpired".localized)
+          return
+        default:
+          signIn = .failed(String(format: "Account_Error_HTTP".localized, "AniList", status))
+          return
+        }
+      }
+      signIn = .failed("Trakt_Error_CodeExpired".localized)
+    } catch is CancellationError {
+      // Cancelled by the viewer.
+    } catch {
+      signIn = .failed(String(format: "Account_Error_Network".localized, "AniList"))
+    }
+  }
+
+  private func loadUsername(token: String) async {
+    struct Answer: Decodable {
+      struct DataBlock: Decodable { struct Viewer: Decodable { let name: String? }; let Viewer: Viewer? }
+      let data: DataBlock?
+    }
+    var name = "AniList"
+    if let (data, status) = try? await Self.graphQL("query { Viewer { name } }", variables: [:], token: token),
+       status == 200, let found = (try? JSONDecoder().decode(Answer.self, from: data))?.data?.Viewer?.name, !found.isEmpty {
+      name = found
+    }
+    UserDefaults.standard.set(name, forKey: Self.usernameDefaultsKey)
+    username = name
+  }
+
+  nonisolated static func graphQL(_ query: String, variables: [String: any Sendable], token: String) async throws -> (Data, Int) {
+    var request = URLRequest(url: graphQLURL)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    request.httpBody = try JSONSerialization.data(withJSONObject: ["query": query, "variables": variables])
+    let (data, response) = try await URLSession.shared.data(for: request)
+    return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+  }
+
+  private func send(_ url: URL, method: String) async throws -> (Data, Int) {
+    var request = URLRequest(url: url)
+    request.httpMethod = method
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+  }
+}
+
+// MARK: - Preferences
+
+/// The switches on a tracker's page, shown once the viewer is signed in (Sasha, 2026-12-18:
+/// «скроббл как опцию чтобы отключить/включить можно было после подключения (как и закладки)»).
+enum TrackerPreferences {
+  /// Trakt: what plays shows as «смотрит сейчас», a film or episode watched to the end is logged.
+  static let traktScrobbleKey = "traktScrobbleEnabled"
+  /// Trakt: «Закладки» copied to its watchlist (`BookmarkSourceMirror`).
+  static let traktWatchlistKey = "traktWatchlistMirrorEnabled"
+  /// WeTrakr: the same scrobbling.
+  static let wetrakrScrobbleKey = "wetrakrScrobbleEnabled"
+
+  static func isOn(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+
+  @MainActor static var scrobblesToTrakt: Bool { TraktAccount.shared.isSignedIn && isOn(traktScrobbleKey) }
+  @MainActor static var scrobblesToWetrakr: Bool { WetrakrAccount.shared.isSignedIn && isOn(wetrakrScrobbleKey) }
+}
+
+// MARK: - Scrobbling
+
+/// What plays, told to Trakt and WeTrakr as it happens: start (play, resume), pause, stop
+/// (leaving the player), and the end (Sasha, 2026-12-18). Both take the same body: the film or
+/// the show by its ids, the episode by season and number, progress 0–100; both log a play when a
+/// stop comes at 80 % or more. A live call that fails is dropped, except the end, which goes to
+/// `TrackerOutbox` so the play is logged once the network is back.
+@MainActor
+final class TrackerScrobbler {
+  static let shared = TrackerScrobbler()
+
+  struct Item: Equatable, Sendable {
+    let kinopubID: Int
+    let season: Int?
+    let episode: Int?
+    var isSeries: Bool { season != nil }
+  }
+
+  enum Action: String { case start, pause, stop }
+
+  private var last: (action: Action, item: Item)?
+  /// Calls go out in order, each after the one before.
+  private var chain: Task<Void, Never>?
+
+  func report(_ action: Action, item: Item, progress: Double) {
+    let trakt = TrackerPreferences.scrobblesToTrakt
+    let wetrakr = TrackerPreferences.scrobblesToWetrakr
+    guard trakt || wetrakr, progress.isFinite else { return }
+    // A pause or stop of what was never started, or the same call twice, says nothing new.
+    if let last, last.item == item, last.action == action { return }
+    if action != .start, last?.item != item || last?.action == .stop { return }
+    last = (action, item)
+    let progress = min(max(progress, 0), 100)
+    enqueue { _ = await Self.send(action, item: item, progress: progress, trakt: trakt, wetrakr: wetrakr) }
+  }
+
+  /// The end: a stop at 100 %, which logs the play. What did not get through is kept for later.
+  func finished(item: Item) {
+    let trakt = TrackerPreferences.scrobblesToTrakt
+    let wetrakr = TrackerPreferences.scrobblesToWetrakr
+    last = (.stop, item)
+    guard trakt || wetrakr else { return }
+    enqueue {
+      let failed = await Self.send(.stop, item: item, progress: 100, trakt: trakt, wetrakr: wetrakr)
+      guard !failed.isEmpty else { return }
+      TrackerOutbox.shared.enqueue(failed, item: item, watchedAt: Date())
+    }
+  }
+
+  private func enqueue(_ work: @escaping @MainActor () async -> Void) {
+    let previous = chain
+    chain = Task { await previous?.value; await work() }
+  }
+
+  /// The services that refused or could not be reached (to retry the end later).
+  private static func send(_ action: Action, item: Item, progress: Double, trakt: Bool, wetrakr: Bool) async -> [TrackerOutbox.Service] {
+    guard let ids = await TrackerSync.titleIDs(kinopubID: item.kinopubID),
+          let body = scrobbleBody(ids: ids, item: item, progress: progress) else {
+      return (trakt ? [.trakt] : []) + (wetrakr ? [.wetrakr] : [])
+    }
+    var failed: [TrackerOutbox.Service] = []
+    if trakt, await TrackerSync.postTrakt("scrobble/\(action.rawValue)", body: body) == .retry { failed.append(.trakt) }
+    if wetrakr, await TrackerSync.postWetrakr("scrobble/\(action.rawValue)", body: body) == .retry { failed.append(.wetrakr) }
+    return failed
+  }
+
+  /// `{ movie: { ids } , progress }` or `{ show: { ids }, episode: { season, number }, progress }`.
+  static func scrobbleBody(ids: [String: String], item: Item, progress: Double) -> [String: Any]? {
+    let known = TrackerSync.commonIDs(ids, isSeries: item.isSeries)
+    guard !known.isEmpty else { return nil }
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    let rounded = (progress * 100).rounded() / 100
+    guard item.isSeries else { return ["movie": ["ids": known], "progress": rounded, "app_version": version] }
+    guard let episode = item.episode else { return nil }
+    return ["show": ["ids": known], "episode": ["season": item.season ?? 1, "number": episode],
+            "progress": rounded, "app_version": version]
+  }
+}
+
+// MARK: - Outbox
+
+/// Watched marks that still have to reach a tracker, kept on disk and retried with growing
+/// pauses (Sasha, 2026-12-18: «общая очередь»): Simkl, Shikimori and AniList get every finished
+/// film or episode here; Trakt and WeTrakr only an end their scrobble could not deliver. A job is
+/// dropped when the service refuses it for good, when the viewer signed out, after 12 tries or
+/// after two weeks.
+@MainActor
+final class TrackerOutbox {
+  static let shared = TrackerOutbox()
+
+  enum Service: String, Codable, CaseIterable, Sendable { case simkl, shikimori, anilist, trakt, wetrakr }
+  enum Outcome { case done, retry, drop }
+
+  struct Job: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var service: Service
+    var kinopubID: Int
+    var season: Int?
+    var episode: Int?
+    var watchedAt: Date
+    var attempts = 0
+    var notBefore = Date.distantPast
+  }
+
+  private(set) var jobs: [Job]
+  private var flushing: Task<Void, Never>?
+  private static let maxAttempts = 12
+  private static let maxAge: TimeInterval = 14 * 86_400
+
+  private static var fileURL: URL? {
+    guard let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+      .appending(path: "Trackers", directoryHint: .isDirectory) else { return nil }
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder.appending(path: "outbox.json")
+  }
+
+  private init() {
+    jobs = Self.fileURL.flatMap { try? Data(contentsOf: $0) }
+      .flatMap { try? JSONDecoder().decode([Job].self, from: $0) } ?? []
+  }
+
+  func enqueue(_ services: [Service], item: TrackerScrobbler.Item, watchedAt: Date) {
+    guard !services.isEmpty else { return }
+    for service in services {
+      // One mark per episode and service is enough.
+      if jobs.contains(where: { $0.service == service && $0.kinopubID == item.kinopubID
+                                && $0.season == item.season && $0.episode == item.episode }) { continue }
+      jobs.append(Job(service: service, kinopubID: item.kinopubID, season: item.season, episode: item.episode,
+                      watchedAt: watchedAt))
+    }
+    save()
+    flush()
+  }
+
+  /// Sends what is due, one job at a time. Called on enqueue and when the app comes forward.
+  func flush() {
+    guard flushing == nil, jobs.contains(where: { $0.notBefore <= Date() }) else { return }
+    flushing = Task {
+      defer { flushing = nil }
+      for job in jobs where job.notBefore <= Date() {
+        let outcome = job.watchedAt.timeIntervalSinceNow < -Self.maxAge ? .drop : await TrackerSync.send(job)
+        guard let index = jobs.firstIndex(where: { $0.id == job.id }) else { continue }
+        switch outcome {
+        case .done, .drop:
+          jobs.remove(at: index)
+        case .retry:
+          jobs[index].attempts += 1
+          if jobs[index].attempts >= Self.maxAttempts {
+            Logger.app.error("Tracker outbox: \(job.service.rawValue, privacy: .public) gave up after \(Self.maxAttempts) tries")
+            jobs.remove(at: index)
+          } else {
+            // 1, 2, 4… minutes, at most six hours.
+            let pause = min(60 * pow(2, Double(jobs[index].attempts - 1)), 6 * 3600)
+            jobs[index].notBefore = Date().addingTimeInterval(pause)
+          }
+        }
+        save()
+      }
+    }
+  }
+
+  private func save() {
+    guard let url = Self.fileURL, let data = try? JSONEncoder().encode(jobs) else { return }
+    try? data.write(to: url, options: .atomic)
+  }
+}
+
 // MARK: - Watched marks
 
-/// A film or episode the player has just reported finished to kino.pub, marked on Simkl
-/// and Shikimori too when the viewer is signed in there (Sasha, 2026-11-29). Ids come from
-/// our worker's title (`/v1/title?any=kinopub:{id}`: imdb, tmdb, mal…), so Shikimori marks
-/// only what the anime route has matched to a MyAnimeList id. Best effort: a failure is
-/// logged and dropped, kino.pub's own mark is never held up.
+/// A film or episode the player has just reported finished to kino.pub, marked on Simkl,
+/// Shikimori and AniList too when the viewer is signed in there (Sasha, 2026-11-29, AniList
+/// 2026-12-18), through `TrackerOutbox`. Trakt and WeTrakr learn it from the scrobble's end
+/// (`TrackerScrobbler.finished`). Ids come from our worker's title (`/v1/title?any=kinopub:{id}`:
+/// imdb, tmdb, mal…), so Shikimori and AniList mark only what the anime route has matched to a
+/// MyAnimeList id. kino.pub's own mark is never held up.
 @MainActor
 enum TrackerSync {
   private static let seasons = AnimeSeasonIDs()
+  private static var idCache: [Int: [String: String]] = [:]
 
   static func markWatched(kinopubID: Int, season: Int?, episode: Int?, isSeries: Bool) async {
-    let simkl = await SimklAccount.shared.validAccessToken()
-    let shikimori = await ShikimoriAccount.shared.validAccessToken()
-    guard simkl != nil || shikimori != nil, let ids = await titleIDs(kinopubID: kinopubID) else { return }
-    if let simkl, let clientID = SimklAccount.clientID {
-      await markOnSimkl(token: simkl, clientID: clientID, ids: ids, season: season, episode: episode, isSeries: isSeries)
-    }
-    if let shikimori, let userID = ShikimoriAccount.storedUserID, let mal = ids["mal"].flatMap(Int.init) {
-      await markOnShikimori(token: shikimori, userID: userID, mal: mal, season: season,
-                            episode: isSeries ? episode : 1)
+    let item = TrackerScrobbler.Item(kinopubID: kinopubID, season: isSeries ? (season ?? 1) : nil,
+                                     episode: isSeries ? episode : nil)
+    TrackerScrobbler.shared.finished(item: item)
+    var services: [TrackerOutbox.Service] = []
+    if SimklAccount.shared.isSignedIn { services.append(.simkl) }
+    if ShikimoriAccount.shared.isSignedIn { services.append(.shikimori) }
+    if AniListAccount.shared.isSignedIn { services.append(.anilist) }
+    TrackerOutbox.shared.enqueue(services, item: item, watchedAt: Date())
+  }
+
+  /// One job of the outbox.
+  static func send(_ job: TrackerOutbox.Job) async -> TrackerOutbox.Outcome {
+    guard let ids = await titleIDs(kinopubID: job.kinopubID) else { return .retry }
+    let isSeries = job.season != nil
+    switch job.service {
+    case .simkl:
+      guard let token = await SimklAccount.shared.validAccessToken(), let clientID = SimklAccount.clientID else { return .drop }
+      return await markOnSimkl(token: token, clientID: clientID, ids: ids, season: job.season, episode: job.episode,
+                               isSeries: isSeries, watchedAt: job.watchedAt)
+    case .shikimori:
+      guard let token = await ShikimoriAccount.shared.validAccessToken(), let userID = ShikimoriAccount.storedUserID else { return .drop }
+      guard let mal = ids["mal"].flatMap(Int.init) else { return .drop }
+      return await markOnShikimori(token: token, userID: userID, mal: mal, season: job.season,
+                                   episode: isSeries ? job.episode : 1)
+    case .anilist:
+      guard let token = AniListAccount.shared.validAccessToken() else { return .drop }
+      guard let mal = ids["mal"].flatMap(Int.init) else { return .drop }
+      return await markOnAniList(token: token, mal: mal, season: job.season, episode: isSeries ? job.episode : 1)
+    case .trakt:
+      guard TraktAccount.shared.isSignedIn else { return .drop }
+      guard let body = traktHistory(ids: ids, season: job.season, episode: job.episode, isSeries: isSeries,
+                                    watchedAt: job.watchedAt) else { return .drop }
+      return await postTrakt("sync/history", body: body)
+    case .wetrakr:
+      guard WetrakrAccount.shared.isSignedIn else { return .drop }
+      let item = TrackerScrobbler.Item(kinopubID: job.kinopubID, season: job.season, episode: job.episode)
+      guard let body = TrackerScrobbler.scrobbleBody(ids: ids, item: item, progress: 100) else { return .drop }
+      return await postWetrakr("scrobble/stop", body: body)
     }
   }
 
   // MARK: Our ids
 
-  private static func titleIDs(kinopubID: Int) async -> [String: String]? {
+  static func titleIDs(kinopubID: Int) async -> [String: String]? {
+    if let cached = idCache[kinopubID] { return cached }
     struct Answer: Decodable {
       struct Result: Decodable { let ids: [String: String]? }
       let results: [Result]?
@@ -435,8 +968,61 @@ enum TrackerSync {
     components.queryItems = [URLQueryItem(name: "any", value: "kinopub:\(kinopubID)")]
     guard let url = components.url,
           let (data, response) = try? await URLSession.shared.data(from: url),
-          (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-    return (try? JSONDecoder().decode(Answer.self, from: data))?.results?.first?.ids
+          (response as? HTTPURLResponse)?.statusCode == 200,
+          let ids = (try? JSONDecoder().decode(Answer.self, from: data))?.results?.first?.ids else { return nil }
+    idCache[kinopubID] = ids
+    return ids
+  }
+
+  /// Trakt's and WeTrakr's id block: IMDb, TMDB (the number of our `movie/603`, `tv/1399`), TVDB
+  /// for a series.
+  static func commonIDs(_ ids: [String: String], isSeries: Bool) -> [String: Any] {
+    var known: [String: Any] = [:]
+    if let imdb = ids["imdb"], imdb.hasPrefix("tt") { known["imdb"] = imdb }
+    if let tmdb = ids["tmdb"], let number = tmdb.split(separator: "/").last.flatMap({ Int($0) }) { known["tmdb"] = number }
+    if isSeries, let tvdb = ids["tvdb"].flatMap(Int.init) { known["tvdb"] = tvdb }
+    return known
+  }
+
+  // MARK: HTTP
+
+  /// 2xx done; 409 (Trakt: already scrobbled) done; 401/403 and other 4xx dropped; else retried.
+  static func outcome(status: Int?) -> TrackerOutbox.Outcome {
+    guard let status else { return .retry }
+    switch status {
+    case 200..<300, 409: return .done
+    case 429: return .retry
+    case 400..<500: return .drop
+    default: return .retry
+    }
+  }
+
+  static func postTrakt(_ path: String, body: [String: Any]) async -> TrackerOutbox.Outcome {
+    guard let token = await TraktAccount.shared.validAccessToken(), let clientID = TraktAccount.clientID else { return .drop }
+    var request = URLRequest(url: URL(string: "https://api.trakt.tv")!.appending(path: path))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("2", forHTTPHeaderField: "trakt-api-version")
+    request.setValue(clientID, forHTTPHeaderField: "trakt-api-key")
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+    return await perform(request, label: "Trakt \(path)")
+  }
+
+  static func postWetrakr(_ path: String, body: [String: Any]) async -> TrackerOutbox.Outcome {
+    guard let token = await WetrakrAccount.shared.validAccessToken(), let clientID = WetrakrAccount.clientID else { return .drop }
+    var request = URLRequest(url: WetrakrAccount.apiURL.appending(path: path))
+    request.httpMethod = "POST"
+    WetrakrAccount.headers(clientID: clientID, token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+    request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+    return await perform(request, label: "WeTrakr \(path)")
+  }
+
+  private static func perform(_ request: URLRequest, label: String) async -> TrackerOutbox.Outcome {
+    let status = (try? await URLSession.shared.data(for: request)).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
+    let result = outcome(status: status)
+    if result != .done { Logger.app.error("\(label, privacy: .public): HTTP \(status ?? -1)") }
+    return result
   }
 
   // MARK: Simkl
@@ -450,6 +1036,17 @@ enum TrackerSync {
     if let tmdb = ids["tmdb"], let number = tmdb.split(separator: "/").last.flatMap({ Int($0) }) { known["tmdb"] = number }
     if let mal = ids["mal"].flatMap(Int.init) { known["mal"] = mal }
     if let kp = ids["kinopoisk"].flatMap(Int.init) { known["kinopoisk"] = kp }
+    return history(known, season: season, episode: episode, isSeries: isSeries, watchedAt: watchedAt)
+  }
+
+  /// Trakt's `POST /sync/history`: the same shape, its own ids.
+  static func traktHistory(ids: [String: String], season: Int?, episode: Int?, isSeries: Bool,
+                           watchedAt: Date = Date()) -> [String: Any]? {
+    history(commonIDs(ids, isSeries: isSeries), season: season, episode: episode, isSeries: isSeries, watchedAt: watchedAt)
+  }
+
+  private static func history(_ known: [String: Any], season: Int?, episode: Int?, isSeries: Bool,
+                              watchedAt: Date) -> [String: Any]? {
     guard !known.isEmpty else { return nil }
     let when = ISO8601DateFormatter().string(from: watchedAt)
     guard isSeries else { return ["movies": [["ids": known, "watched_at": when]]] }
@@ -460,49 +1057,49 @@ enum TrackerSync {
   }
 
   private static func markOnSimkl(token: String, clientID: String, ids: [String: String],
-                                  season: Int?, episode: Int?, isSeries: Bool) async {
-    guard let body = simklHistory(ids: ids, season: season, episode: episode, isSeries: isSeries),
-          var components = URLComponents(string: "https://api.simkl.com/sync/history") else { return }
+                                  season: Int?, episode: Int?, isSeries: Bool, watchedAt: Date) async -> TrackerOutbox.Outcome {
+    guard let body = simklHistory(ids: ids, season: season, episode: episode, isSeries: isSeries, watchedAt: watchedAt),
+          var components = URLComponents(string: "https://api.simkl.com/sync/history") else { return .drop }
     components.queryItems = SimklAccount.appParameters(clientID: clientID)
     var request = URLRequest(url: components.url!)
     request.httpMethod = "POST"
     SimklAccount.headers(clientID: clientID).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-    let status = (try? await URLSession.shared.data(for: request)).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
-    if status.map({ !(200..<300).contains($0) }) ?? true {
-      Logger.app.error("Simkl history: HTTP \(status ?? -1)")
-    }
+    return await perform(request, label: "Simkl history")
   }
 
   // MARK: Shikimori
 
   /// The viewer's rate for the anime (season N is its own MAL entry, found along AniList's
   /// sequels): created as «watching», its episode count raised to this one, never lowered.
-  private static func markOnShikimori(token: String, userID: Int, mal: Int, season: Int?, episode: Int?) async {
-    guard let episode, episode > 0 else { return }
+  private static func markOnShikimori(token: String, userID: Int, mal: Int, season: Int?, episode: Int?) async -> TrackerOutbox.Outcome {
+    guard let episode, episode > 0 else { return .drop }
     var target: Int? = mal
     if (season ?? 1) > 1 { target = await seasons.ids(mal: mal, season: season)?.mal }
-    guard let target else { return }
+    guard let target else { return .drop }
     struct Rate: Decodable { let id: Int; let episodes: Int?; let status: String? }
     let api = ShikimoriOAuth.apiBaseURL.appending(path: "v2/user_rates")
     var list = URLComponents(url: api, resolvingAgainstBaseURL: false)!
     list.queryItems = [URLQueryItem(name: "user_id", value: String(userID)),
                        URLQueryItem(name: "target_id", value: String(target)),
                        URLQueryItem(name: "target_type", value: "Anime")]
-    guard let (data, _) = try? await shikimori(list.url!, method: "GET", token: token, body: nil) else { return }
+    guard let (data, status) = try? await shikimori(list.url!, method: "GET", token: token, body: nil) else { return .retry }
+    guard status == 200 else { return outcome(status: status) }
     let existing = (try? JSONDecoder().decode([Rate].self, from: data))?.first
+    let written: Int?
     if let existing {
-      guard (existing.episodes ?? 0) < episode else { return }
+      guard (existing.episodes ?? 0) < episode else { return .done }
       var fields: [String: Any] = ["episodes": episode]
       if existing.status == "planned" { fields["status"] = "watching" }
-      _ = try? await shikimori(api.appending(path: String(existing.id)), method: "PATCH", token: token,
-                               body: ["user_rate": fields])
+      written = try? await shikimori(api.appending(path: String(existing.id)), method: "PATCH", token: token,
+                                     body: ["user_rate": fields]).1
     } else {
-      _ = try? await shikimori(api, method: "POST", token: token, body: ["user_rate": [
+      written = try? await shikimori(api, method: "POST", token: token, body: ["user_rate": [
         "user_id": userID, "target_id": target, "target_type": "Anime", "episodes": episode, "status": "watching",
-      ]])
+      ]]).1
     }
+    return outcome(status: written)
   }
 
   private static func shikimori(_ url: URL, method: String, token: String, body: [String: Any]?) async throws -> (Data, Int) {
@@ -514,5 +1111,48 @@ enum TrackerSync {
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     if !(200..<300).contains(status) { Logger.app.error("Shikimori user_rates \(method): HTTP \(status)") }
     return (data, status)
+  }
+
+  // MARK: AniList
+
+  /// The viewer's list entry for the anime (season N found along AniList's sequels, as for
+  /// Shikimori): progress raised to this episode, never lowered; CURRENT, or COMPLETED at the
+  /// last episode. A film is episode 1 of 1.
+  private static func markOnAniList(token: String, mal: Int, season: Int?, episode: Int?) async -> TrackerOutbox.Outcome {
+    guard let episode, episode > 0 else { return .drop }
+    var anilistID: Int?
+    var targetMAL = mal
+    if (season ?? 1) > 1 {
+      guard let found = await seasons.ids(mal: mal, season: season) else { return .drop }
+      anilistID = found.anilist
+      targetMAL = found.mal
+    }
+    struct Answer: Decodable {
+      struct DataBlock: Decodable {
+        struct Media: Decodable {
+          struct Entry: Decodable { let progress: Int?; let status: String? }
+          let id: Int
+          let episodes: Int?
+          let mediaListEntry: Entry?
+        }
+        let Media: Media?
+      }
+      let data: DataBlock?
+    }
+    let query = anilistID == nil
+      ? "query($mal:Int){Media(idMal:$mal,type:ANIME){id episodes mediaListEntry{progress status}}}"
+      : "query($id:Int){Media(id:$id,type:ANIME){id episodes mediaListEntry{progress status}}}"
+    let variables: [String: any Sendable] = anilistID.map { ["id": $0] } ?? ["mal": targetMAL]
+    guard let (data, status) = try? await AniListAccount.graphQL(query, variables: variables, token: token) else { return .retry }
+    guard status == 200 else { return status == 404 ? .drop : outcome(status: status) }
+    guard let media = (try? JSONDecoder().decode(Answer.self, from: data))?.data?.Media else { return .drop }
+    if let entry = media.mediaListEntry, (entry.progress ?? 0) >= episode, entry.status != "PLANNING" { return .done }
+    let completes = media.episodes.map { episode >= $0 } ?? false
+    let mutation = "mutation($id:Int,$progress:Int,$status:MediaListStatus){SaveMediaListEntry(mediaId:$id,progress:$progress,status:$status){id}}"
+    let current = media.mediaListEntry?.status == "REPEATING" ? "REPEATING" : "CURRENT"
+    let saved = try? await AniListAccount.graphQL(mutation, variables: [
+      "id": media.id, "progress": episode, "status": completes ? "COMPLETED" : current,
+    ], token: token)
+    return outcome(status: saved?.1)
   }
 }

@@ -37,4 +37,36 @@ final class TrackerSyncTests: XCTestCase {
     XCTAssertNil(TrackerSync.simklHistory(ids: ["kinopub": "1"], season: nil, episode: nil, isSeries: false))
     XCTAssertNil(TrackerSync.simklHistory(ids: ["imdb": "tt1"], season: 1, episode: nil, isSeries: true))
   }
+
+  // MARK: Trakt / WeTrakr
+
+  func testScrobbleBodyNamesTheEpisodeOfTheShow() throws {
+    let item = TrackerScrobbler.Item(kinopubID: 1, season: 2, episode: 5)
+    let body = try XCTUnwrap(TrackerScrobbler.scrobbleBody(
+      ids: ["imdb": "tt0903747", "tmdb": "tv/1396", "tvdb": "81189", "mal": "1"], item: item, progress: 42.123))
+    let ids = try XCTUnwrap((body["show"] as? [String: Any])?["ids"] as? [String: Any])
+    XCTAssertEqual(ids["tmdb"] as? Int, 1396)
+    XCTAssertEqual(ids["tvdb"] as? Int, 81189)
+    XCTAssertNil(ids["mal"], "Trakt and WeTrakr take no MAL id")
+    let episode = try XCTUnwrap(body["episode"] as? [String: Any])
+    XCTAssertEqual(episode["season"] as? Int, 2)
+    XCTAssertEqual(episode["number"] as? Int, 5)
+    XCTAssertEqual(body["progress"] as? Double, 42.12)
+  }
+
+  func testScrobbleBodyOfAFilm() throws {
+    let item = TrackerScrobbler.Item(kinopubID: 1, season: nil, episode: nil)
+    let body = try XCTUnwrap(TrackerScrobbler.scrobbleBody(ids: ["imdb": "tt0133093"], item: item, progress: 100))
+    XCTAssertEqual(((body["movie"] as? [String: Any])?["ids"] as? [String: Any])?["imdb"] as? String, "tt0133093")
+    XCTAssertNil(TrackerScrobbler.scrobbleBody(ids: ["kinopub": "1"], item: item, progress: 10))
+  }
+
+  func testOutcomeOfAnAnswer() {
+    XCTAssertEqual(TrackerSync.outcome(status: 201), .done)
+    XCTAssertEqual(TrackerSync.outcome(status: 409), .done, "Trakt: already scrobbled")
+    XCTAssertEqual(TrackerSync.outcome(status: 401), .drop)
+    XCTAssertEqual(TrackerSync.outcome(status: 429), .retry)
+    XCTAssertEqual(TrackerSync.outcome(status: 503), .retry)
+    XCTAssertEqual(TrackerSync.outcome(status: nil), .retry, "no network")
+  }
 }
