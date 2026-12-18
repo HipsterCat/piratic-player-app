@@ -1,6 +1,6 @@
 {
   "date": "2026-12-18",
   "kind": "new",
-  "ru": ["При первом запуске можно выбрать язык, подключить источник и настроить оформление."],
-  "en": ["On first launch, you can choose a language, connect a source and pick a theme."]
+  "ru": ["При первом запуске можно подключить источники и трекеры или сразу открыть каталог."],
+  "en": ["On first launch, connect sources and trackers or skip straight to the catalogue."]
 }

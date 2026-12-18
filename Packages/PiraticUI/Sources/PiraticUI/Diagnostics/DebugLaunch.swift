@@ -286,16 +286,6 @@ public enum DebugLaunch {
 #endif
   }
 
-  /// `-PIRATICOnboardingStep welcome|sources|finish`: the onboarding sheet opens on
-  /// this step — a shot of one step without walking the others.
-  public static var onboardingStep: String? {
-#if DEBUG
-    UserDefaults.standard.string(forKey: "PIRATICOnboardingStep")
-#else
-    nil
-#endif
-  }
-
   public static var focusFirstPoster: Bool {
 #if DEBUG
     ProcessInfo.processInfo.arguments.contains("-PIRATICFocusFirstPoster")

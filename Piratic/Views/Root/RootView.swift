@@ -72,7 +72,7 @@ struct RootView: View {
       }
 #if os(tvOS)
       .fullScreenCover(isPresented: signInPresented) { signInView }
-      .sheet(isPresented: onboardingPresented) { onboardingSheet }
+      .sheet(isPresented: $onboarding.showsOnboarding) { onboardingSheet }
 #else
       .sheet(isPresented: signInPresented) {
         signInView
@@ -85,7 +85,7 @@ struct RootView: View {
       .sheet(isPresented: $sourceConnection.showsSourcePicker) {
         AddSourceSheet()
       }
-      .sheet(isPresented: onboardingPresented) { onboardingSheet }
+      .sheet(isPresented: $onboarding.showsOnboarding) { onboardingSheet }
 #endif
 #if os(macOS)
       .onAppear {
@@ -195,25 +195,14 @@ struct RootView: View {
     )
   }
 
-  /// The onboarding sheet, from the process-scoped coordinator: a language change
-  /// remounts the root, and the sheet comes back over it from there.
-  private var onboardingPresented: Binding<Bool> {
-    Binding(get: { onboarding.showsOnboarding },
-            set: { if !$0 { onboarding.dismiss() } })
-  }
-
   @ViewBuilder
   private var onboardingSheet: some View {
     OnboardingSheet()
   #if os(macOS)
-      .macSheetFrame(width: 480, height: 640)
+      .macSheetFrame(width: 480, height: 700)
   #endif
   }
 
-  /// The onboarding sheet at launch: forced by `-PIRATICOnboarding` (with
-  /// `-PIRATICOnboardingStep` to open one page), or offered while nothing is connected
-  /// and the «Не предлагать больше» switch is off. A fixture root owns its launch, so
-  /// it never gets the offer.
   private func offerOnboarding() {
     #if os(macOS)
     guard titleRequest == nil else { return }
@@ -221,8 +210,7 @@ struct RootView: View {
     guard !onboarding.checkedLaunch else { return }
     onboarding.checkedLaunch = true
     if DebugLaunch.onboarding {
-      let step = DebugLaunch.onboardingStep.flatMap(OnboardingCoordinator.Step.init(debugName:))
-      onboarding.open(step: step ?? .welcome)
+      onboarding.showsOnboarding = true
       return
     }
     #if DEBUG && !os(tvOS)
@@ -234,7 +222,7 @@ struct RootView: View {
           !DebugLaunch.tvChannelsFixture, !DebugLaunch.searchFixture,
           !DebugLaunch.templatesGallery, !DebugLaunch.menuBackProbe else { return }
     guard OnboardingCoordinator.shouldOffer(kinoPubPhase: authState.phase) else { return }
-    onboarding.open()
+    onboarding.showsOnboarding = true
   }
 
   /// Nothing of kino.pub's plays without its session, so the stream is ended — paused, it

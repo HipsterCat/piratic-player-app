@@ -59,7 +59,8 @@ enum SourceProvider: String, CaseIterable, Identifiable {
     case .soap4me: "soap4me"
     case .sakhtv: "sakhtv"
     case .plex: "plex"
-    case .filmix, .lampac, .jellyfin, .playlist: nil
+    case .jellyfin: "jellyfin"
+    case .filmix, .lampac, .playlist: nil
     }
   }
 
@@ -571,9 +572,8 @@ extension SourceProvider {
     case .sakhtv: SakhTVAccount.shared.isSignedIn
     case .filmix: FilmixAccount.shared.isSignedIn
     case .lampac: LampacAccount.shared.isSignedIn
-    case .plex, .jellyfin:
+    case .plex, .jellyfin, .playlist:
       TVSourceStore.shared.sources.contains { $0.kind == tvKind }
-    case .playlist: false
     }
   }
 }
@@ -617,7 +617,7 @@ struct SourceMark: View {
   let side: CGFloat
 
   var body: some View {
-    if let image = provider.markName.flatMap(ProviderMark.image(named:)) {
+    if let image = provider.squareMarkName.flatMap(ProviderMark.image(named:)) {
       image
         .resizable()
         .scaledToFit()

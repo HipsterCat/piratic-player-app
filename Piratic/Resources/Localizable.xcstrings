@@ -31071,53 +31071,36 @@
         }
       }
     },
-    "Onboarding_Appearance" : {
+    "Onboarding_Connected_Message" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appearance"
+            "value" : "You can add another source or connect a tracker."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Оформление"
+            "value" : "Можно добавить ещё один источник или подключить трекер."
           }
         }
       }
     },
-    "Onboarding_Connect" : {
+    "Onboarding_Connected_Title" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens the source's sign-in"
+            "value" : "Source connected"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открывает вход в источник"
-          }
-        }
-      }
-    },
-    "Onboarding_Continue" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Продолжить"
+            "value" : "Источник подключён"
           }
         }
       }
@@ -31128,115 +31111,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Don't show again"
+            "value" : "Don’t show again"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не предлагать больше"
-          }
-        }
-      }
-    },
-    "Onboarding_DontShowAgain_Message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skip setup on future launches."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Больше не показывать настройку при запуске."
-          }
-        }
-      }
-    },
-    "Onboarding_Finish_Connected" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connected"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключено"
-          }
-        }
-      }
-    },
-    "Onboarding_Finish_NoSources" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A source can be connected later — from Home or in Settings."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Источник можно подключить и позже — на Главной или в настройках."
-          }
-        }
-      }
-    },
-    "Onboarding_Finish_Title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All set"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Всё готово"
-          }
-        }
-      }
-    },
-    "Onboarding_Language" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Language"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Язык"
-          }
-        }
-      }
-    },
-    "Onboarding_MoreSources" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "More sources…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Другие источники…"
           }
         }
       }
@@ -31258,104 +31139,19 @@
         }
       }
     },
-    "Onboarding_Source_Filmix" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Movies"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Фильмы"
-          }
-        }
-      }
-    },
-    "Onboarding_Source_KinoPub" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Catalogue, bookmarks, history"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Каталог, закладки, история"
-          }
-        }
-      }
-    },
-    "Onboarding_Source_Lampac" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your own Lampac server"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Свой сервер Lampac"
-          }
-        }
-      }
-    },
-    "Onboarding_Source_Sakhtv" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Movies and series"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Фильмы и сериалы"
-          }
-        }
-      }
-    },
-    "Onboarding_Source_Soap4Me" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Series, marks, schedule"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сериалы, отметки, расписание"
-          }
-        }
-      }
-    },
     "Onboarding_Sources_Message" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect a source to play videos. You can browse and search without one."
+            "value" : "Choose where to watch. You can browse the catalogue without signing in."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Для просмотра нужен источник. Искать фильмы и сериалы можно и без него."
+            "value" : "Выберите, где смотреть фильмы и сериалы. Каталог доступен и без входа."
           }
         }
       }
@@ -31366,47 +31162,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect a source to watch"
+            "value" : "Connect a source"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подключите источник"
-          }
-        }
-      }
-    },
-    "Onboarding_Start" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Get started"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Начать"
-          }
-        }
-      }
-    },
-    "Onboarding_Welcome_Message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Movies, series and TV — in one place. Connect a source to watch, or start with the catalogue."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кино, сериалы и телеканалы — в одном месте. Подключите источник, чтобы смотреть, или начните с каталога."
           }
         }
       }

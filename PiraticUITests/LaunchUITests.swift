@@ -42,6 +42,42 @@ enum UITestDevSession {
 
 final class LaunchUITests: XCTestCase {
 
+  @MainActor
+  func testOnboardingSources() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["-PIRATICDetailFixture", "film", "-PIRATICOnboarding", "YES",
+                           "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    let integrations = app.buttons["setup.integrations"]
+    XCTAssertTrue(integrations.waitForExistence(timeout: 10))
+    #if os(tvOS)
+    let remote = XCUIRemote.shared
+    // SwiftUI List focuses the containing cell, not its Button descendant.
+    func focused(_ label: String) -> Bool {
+      app.descendants(matching: .any)
+        .matching(NSPredicate(format: "hasFocus == true AND label == %@", label)).count > 0
+    }
+    for _ in 0..<12 {
+      if focused(integrations.label) { break }
+      remote.press(.down)
+    }
+    XCTAssertTrue(focused(integrations.label))
+    remote.press(.select)
+    remote.press(.down)
+    XCTAssertTrue(focused("Trakt"))
+    remote.press(.menu)
+    #else
+    integrations.tap()
+    let trakt = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Trakt'")).firstMatch
+    XCTAssertTrue(trakt.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.lifetime = .keepAlways
+    add(shot)
+    app.buttons["setup.dismiss"].tap()
+    #endif
+    XCTAssertTrue(integrations.waitForNonExistence(timeout: 5))
+  }
+
   override func setUpWithError() throws {
     continueAfterFailure = false
   }
