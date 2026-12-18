@@ -37,14 +37,14 @@ struct LocalBookmarksView: View {
           kinoPubIDs = [:]
           return
         }
-        kinoPubIDs = await LocalBookmarkPromotion.kinoPubIDs(for: store.bookmarks)
+        kinoPubIDs = await LocalBookmarkPromotion.kinoPubIDs(for: store.bookmarksWhileSignedIn)
         await LocalBookmarkPromotion.run(force: true)
       }
   }
 
   @ViewBuilder
   private var content: some View {
-    let bookmarks = store.bookmarks
+    let bookmarks = authState.phase == .signedIn ? store.bookmarksWhileSignedIn : store.bookmarks
     if bookmarks.isEmpty {
       UnavailableView(title: "LocalBookmarks_Empty_Title",
                       systemImage: "bookmark",

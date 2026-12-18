@@ -964,6 +964,31 @@ struct SyncSettingsPane: View {
   }
 }
 
+/// Кинопаб's «keep after sign-out» switches (`KinoPubKeptLibrary`): what stays on the
+/// device for the guest lists when the account signs out or is banned. Shown signed out
+/// too: what was kept is drawn there, and switching one off forgets it.
+struct KeepAfterSignOutSection: View {
+  @State private var isOn: [KeepAfterSignOut: Bool] =
+    Dictionary(uniqueKeysWithValues: KeepAfterSignOut.allCases.map { ($0, $0.isOn()) })
+
+  var body: some View {
+    Section {
+      ForEach(KeepAfterSignOut.settingsOrder, id: \.self) { kind in
+        Toggle(LocalizedStringKey(kind.titleKey), isOn: Binding(
+          get: { isOn[kind] ?? true },
+          set: { value in
+            isOn[kind] = value
+            kind.set(value)
+          }))
+      }
+    } header: {
+      Text("Settings_KeepAfterSignOut_Header")
+    } footer: {
+      Text("Settings_KeepAfterSignOut_Footer")
+    }
+  }
+}
+
 /// Where the app reaches Kinopub: the video server and stream type the account gives this
 /// device, and the API hosts with how each answers. «Проверить» times every host once.
 struct NetworkSettingsPane: View {
@@ -979,6 +1004,7 @@ struct NetworkSettingsPane: View {
   var body: some View {
     Form {
       videoServerSection
+      KeepAfterSignOutSection()
       apiHostsSection
 #if !os(macOS)
       Section {

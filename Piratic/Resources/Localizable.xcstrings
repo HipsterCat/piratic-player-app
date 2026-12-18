@@ -27729,6 +27729,91 @@
         }
       }
     },
+    "Settings_KeepAfterSignOut_Bookmarks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmarks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закладки"
+          }
+        }
+      }
+    },
+    "Settings_KeepAfterSignOut_Follows" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Following"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписки"
+          }
+        }
+      }
+    },
+    "Settings_KeepAfterSignOut_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you sign out of Kinopub or the account is blocked, what is switched on stays on this device and shows without signing in. Bookmarks go back to Kinopub when you sign in again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если выйти из Кинопаба или аккаунт заблокируют, включённое останется на этом устройстве и будет видно без входа. Закладки вернутся в Кинопаб при следующем входе."
+          }
+        }
+      }
+    },
+    "Settings_KeepAfterSignOut_Header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep after signing out"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранять после выхода"
+          }
+        }
+      }
+    },
+    "Settings_KeepAfterSignOut_History" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch history"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История просмотра"
+          }
+        }
+      }
+    },
     "Settings_Network_Check" : {
       "extractionState" : "manual",
       "localizations" : {

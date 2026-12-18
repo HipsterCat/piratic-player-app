@@ -245,7 +245,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         LocalBookmarksView.item(for: bookmark).map(MediaCard.init)
       }
     case .history:
-      localBase = HistoryView.localCards(from: AppContext.shared.localProgressStore.allEntries())
+      localBase = KinoPubKeptLibrary.shared.guestHistory(
+        local: HistoryView.localCards(from: AppContext.shared.localProgressStore.allEntries()))
     default:
       localBase = []
     }
