@@ -250,8 +250,11 @@ public enum TVUIKitContextMenuBuilder {
       }
     }
 
-    for entry in entries {
+    // No row of small buttons on tvOS: a quick row's actions are plain rows.
+    for entry in entries.flatMap(\.flattened) {
       switch entry {
+      case .quickRow:
+        break
       case .divider:
         flush()
         if !children.isEmpty {

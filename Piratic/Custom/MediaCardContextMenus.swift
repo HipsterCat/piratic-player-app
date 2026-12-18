@@ -79,7 +79,6 @@ enum MediaCardContextMenus {
     /// Whether the picture URL rows show (`imageURLRowsEnabled` by default).
     showsImageURLs: Bool = MediaCardContextMenus.imageURLRowsEnabled
   ) -> [MediaCardContextEntry] {
-    // TODO(downloads): when `FeatureFlags.downloadsEnabled` ships, add Download here.
     var entries: [MediaCardContextEntry] = []
     var needsDivider = false
 
@@ -93,6 +92,26 @@ enum MediaCardContextMenus {
     func markGroup() {
       needsDivider = false
     }
+
+    // MARK: Quick row
+    // iPhone/iPad: Скачать · Сохранить · Подписаться (a series) / Инфо (a film) as the
+    // row of small buttons on top, Apple Podcasts' Download · Save · Share (Sasha,
+    // 2026-12-06, again 2026-12-18). One short word each; the rows below don't repeat them.
+    let quick = quickRow(for: card, surface: surface, onDownload: onDownload,
+                         onGoToTitle: onGoToTitle, onToggleWatchlist: onToggleWatchlist,
+                         onQuickToggleBookmark: onQuickToggleBookmark,
+                         isBookmarked: isBookmarked ?? bookmarkFolders.contains(where: \.isContaining))
+    let inQuickRow = Set(quick.map(\.id))
+    if quick.count >= 2 {
+      entries.append(.quickRow(id: MediaCardContextEntry.quickRowID, actions: quick))
+    }
+    let onDownload = quick.count >= 2 && inQuickRow.contains("download") ? nil : onDownload
+    let onGoToTitle = quick.count >= 2 && inQuickRow.contains("go-to-title") ? nil : onGoToTitle
+    let onToggleWatchlist = quick.count >= 2 && inQuickRow.contains("toggle-watchlist") ? nil : onToggleWatchlist
+    let onQuickToggleBookmark = quick.count >= 2 && inQuickRow.contains(MediaCardContextEntry.quickBookmarkID)
+      ? nil : onQuickToggleBookmark
+    // The bookmark folders submenu keeps its «Add Bookmark to…» name beside the row's Save.
+    let savesInQuickRow = quick.count >= 2 && inQuickRow.contains(MediaCardContextEntry.quickBookmarkID)
 
     // MARK: Playback
     if let onPlay {
@@ -112,7 +131,7 @@ enum MediaCardContextMenus {
          appendDivider()
          entries.append(.action(MediaCardContextAction(
            id: "download",
-           title: "Download",
+           title: "Download".localized,
            systemImage: "arrow.down",
            handler: onDownload
          )))
@@ -272,13 +291,13 @@ enum MediaCardContextMenus {
         if showsFolderMenu {
           entries.append(.submenu(
             id: bookmarksMenuID,
-            title: (onQuickToggleBookmark != nil ? "Add Bookmark to…" : "Add to Bookmarks").localized,
-            systemImage: onQuickToggleBookmark != nil ? "folder.badge.plus" : "bookmark",
+            title: (onQuickToggleBookmark != nil || savesInQuickRow ? "Add Bookmark to…" : "Add to Bookmarks").localized,
+            systemImage: onQuickToggleBookmark != nil || savesInQuickRow ? "folder.badge.plus" : "bookmark",
             children: children,
             footer: footer
           ))
         }
-        if onQuickToggleBookmark == nil, let onRemoveFromBookmarks, isBookmarked {
+        if onQuickToggleBookmark == nil, !savesInQuickRow, let onRemoveFromBookmarks, isBookmarked {
           entries.append(.action(MediaCardContextAction(
             id: "remove-from-bookmarks",
             title: "Remove from Bookmarks".localized,
@@ -333,6 +352,49 @@ enum MediaCardContextMenus {
     }
 
     return entries
+  }
+
+  /// The top row's buttons (`MediaCardContextEntry.quickRow`), iPhone/iPad only: the Mac
+  /// and tvOS menus have no such row, so they keep their plain rows. Fewer than two
+  /// buttons make no row; the caller then keeps them as rows.
+  static func quickRow(for card: MediaCard,
+                       surface: MediaCardContextSurface,
+                       onDownload: (() -> Void)?,
+                       onGoToTitle: (() -> Void)?,
+                       onToggleWatchlist: (() -> Void)?,
+                       onQuickToggleBookmark: (() -> Void)?,
+                       isBookmarked: Bool) -> [MediaCardContextAction] {
+#if os(iOS) || os(visionOS)
+    // An episode tile is no title: its menu has no bookmarks or follow to put on top.
+    guard surface != .episodeRail else { return [] }
+    var actions: [MediaCardContextAction] = []
+    if let onDownload {
+      actions.append(MediaCardContextAction(id: "download", title: "Download".localized,
+                                            systemImage: "arrow.down.circle", handler: onDownload))
+    }
+    if let onQuickToggleBookmark {
+      actions.append(MediaCardContextAction(
+        id: MediaCardContextEntry.quickBookmarkID,
+        title: (isBookmarked ? "Menu_Quick_Saved" : "Menu_Quick_Save").localized,
+        systemImage: isBookmarked ? "bookmark.fill" : "bookmark",
+        handler: onQuickToggleBookmark))
+    }
+    if card.isSeries, let onToggleWatchlist {
+      let isFollowing = AppContext.shared.viewerState
+        .state(for: card.ref, reported: card.reportedState).isFollowing == true
+      actions.append(MediaCardContextAction(
+        id: "toggle-watchlist",
+        title: (isFollowing ? "Menu_Quick_Unfollow" : "Menu_Quick_Follow").localized,
+        systemImage: isFollowing ? "bell.slash" : "bell",
+        handler: onToggleWatchlist))
+    } else if !card.isSeries, let onGoToTitle {
+      actions.append(MediaCardContextAction(id: "go-to-title", title: "Info".localized,
+                                            systemImage: "info.circle", handler: onGoToTitle))
+    }
+    return actions
+#else
+    return []
+#endif
   }
 
   /// Picture URL rows in card menus: always in DEBUG, in other builds for the admin (the
@@ -520,7 +582,7 @@ enum MediaCardContextMenus {
       surface: surface,
       bookmarkFolders: folderOptions,
       onPlay: onPlay,
-      onDownload: nil,
+      onDownload: menu.canDownload(card) ? { menu.download(card) } : nil,
       onGoToTitle: includeGoToTitle ? { pushRoute(.detailsById(card.itemID)) } : nil,
       onOpenInNewWindow: newWindowAction(
         itemID: card.itemID,

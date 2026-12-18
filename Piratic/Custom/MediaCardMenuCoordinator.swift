@@ -28,6 +28,11 @@ final class MediaCardMenuCoordinator: ObservableObject {
   @Published var bookmarkBanner: BookmarkAddedBanner?
   /// The Change Images sheet a card's menu asked for (admin only).
   @Published var imagePickerTarget: TitleImagePickerTarget?
+  /// The title a card's «Скачать» is downloading: a series' episodes sheet over it, or a
+  /// film's quality/cellular/no-room questions (`CardDownloadHost`).
+  @Published var downloadModel: MediaItemModel?
+  /// A series' «Скачать» opens the detail page's episodes sheet.
+  @Published var showsDownloadSheet = false
 
   private let contentService: VideoContentService
   private let actionsService: UserActionsService
@@ -465,6 +470,43 @@ final class MediaCardMenuCoordinator: ObservableObject {
     } else {
       hudToast = HudToast(systemImage: MediaCardContextMenus.unwatchedGlyph,
                           title: "Hud_MarkedUnwatched".localized)
+    }
+  }
+
+  /// A card's «Скачать»: a kino.pub title, on a platform that downloads.
+  func canDownload(_ card: MediaCard) -> Bool {
+    FeatureFlags.downloadsEnabled && ExternalTitle(itemID: card.itemID) == nil
+  }
+
+  /// **What «Скачать» on a card does**: what the detail page's Download does, without
+  /// opening the page. A series opens the episodes sheet (`DownloadEpisodesSheet`); a
+  /// film starts its download, asking what the page would ask. The title's details come
+  /// first: a card carries no seasons or links.
+  func download(_ card: MediaCard) {
+    guard canDownload(card) else { return }
+    let service = contentService
+    let errors = errorHandler
+    Task { @MainActor in
+      do {
+        var item = try await service.fetchDetails(for: "\(card.itemID)", excludeLinks: card.isSeries).item
+        item.stampSeasons()
+        AppContext.shared.localProgressStore.cacheItem(item)
+        membership.seed(from: item)
+        let model = MediaItemModel(mediaItemId: item.id,
+                                   knownItem: item,
+                                   itemsService: service,
+                                   downloadManager: AppContext.shared.downloadManager,
+                                   linkProvider: AppRoutesLinkProvider(),
+                                   errorHandler: errors ?? ErrorHandler())
+        downloadModel = model
+        if item.isSeries, !(item.seasons ?? []).isEmpty {
+          showsDownloadSheet = true
+        } else {
+          model.startCurrentDownload()
+        }
+      } catch {
+        report(error)
+      }
     }
   }
 

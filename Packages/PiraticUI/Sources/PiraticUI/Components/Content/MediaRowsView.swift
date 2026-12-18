@@ -800,6 +800,21 @@ public struct MediaCardContextMenuItems: View {
       .labelStyle(.titleAndIcon)
     case .divider:
       Divider()
+    case .quickRow(_, let actions):
+#if os(iOS) || os(visionOS)
+      // The system's row of small icon-over-word buttons at the top of a menu (Apple
+      // Podcasts: Download · Save · Share).
+      ControlGroup {
+        ForEach(actions) { action in
+          contextControl(action)
+        }
+      }
+      .controlGroupStyle(.compactMenu)
+#else
+      ForEach(actions) { action in
+        contextControl(action)
+      }
+#endif
     }
   }
 
