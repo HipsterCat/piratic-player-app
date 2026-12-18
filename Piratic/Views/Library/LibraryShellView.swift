@@ -74,6 +74,8 @@ struct LibraryShellView: View {
       await model.load()
     }
     .task { await cardMenu.refreshFolders() }
+    // New Folder, Change Images and a card's «Скачать» need their host here too.
+    .mediaCardNewFolderAlert(cardMenu)
     .task(id: historyGrouping) {
       guard model.selection == .history, catalog.isLoaded else { return }
       await catalog.refresh()

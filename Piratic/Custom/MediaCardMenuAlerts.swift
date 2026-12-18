@@ -9,7 +9,8 @@ import PiraticUI
 extension View {
   /// Presents the New Folder alert driven by `MediaCardMenuCoordinator`, and the HUD
   /// its bookmark toggles show (the same one the detail page's Bookmark menu shows).
-  /// Also hosts the Change Images sheet a card's menu opens.
+  /// Also hosts the Change Images sheet a card's menu opens, and what its «Скачать» opens
+  /// or asks (`CardDownloadHost`).
   func mediaCardNewFolderAlert(_ menu: MediaCardMenuCoordinator) -> some View {
     hudToast(Binding(get: { menu.hudToast }, set: { menu.hudToast = $0 }))
     .bookmarkAddedBanner(Binding(get: { menu.bookmarkBanner }, set: { menu.bookmarkBanner = $0 })) {
@@ -23,6 +24,9 @@ extension View {
       // On the dark title page (its rows' cards) the sheet would inherit forced dark.
       .unforcingColorScheme()
     }
+#if !os(tvOS)
+    .modifier(CardDownloadHost(menu: menu))
+#endif
     .alert("New Folder", isPresented: Binding(
       get: { menu.newFolderItemID != nil },
       set: { if !$0 { menu.cancelNewFolder() } }
@@ -50,3 +54,44 @@ extension View {
     }
   }
 }
+
+#if !os(tvOS)
+/// What a card's «Скачать» puts on screen (`MediaCardMenuCoordinator.download`): a
+/// series' episodes sheet, the detail page's own; for a film, the questions its download
+/// may ask (quality, cellular, no room) and the «Загружается» HUD.
+private struct CardDownloadHost: ViewModifier {
+  @ObservedObject var menu: MediaCardMenuCoordinator
+
+  func body(content: Content) -> some View {
+    content
+      .background {
+        // The sheet asks its own questions while it is up.
+        if let model = menu.downloadModel, !menu.showsDownloadSheet {
+          CardDownloadPrompts(model: model, menu: menu)
+        }
+      }
+      .onAppear { menu.downloadHosts += 1 }
+      .onDisappear { menu.downloadHosts -= 1 }
+      .sheet(isPresented: $menu.showsDownloadSheet) {
+        if let model = menu.downloadModel {
+          DownloadEpisodesSheet(model: model,
+                                initialSeason: model.mediaItem.primaryEpisode?.0.number)
+            .unforcingColorScheme()
+        }
+      }
+  }
+}
+
+private struct CardDownloadPrompts: View {
+  @ObservedObject var model: MediaItemModel
+  let menu: MediaCardMenuCoordinator
+
+  var body: some View {
+    Color.clear
+      .downloadPrompts(model)
+      .onChange(of: model.hudToast) { _, toast in
+        if let toast { menu.hudToast = toast }
+      }
+  }
+}
+#endif

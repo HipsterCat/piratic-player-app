@@ -123,9 +123,11 @@ struct MainView: View {
         return MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
                                                      onGoToTitle: { _ = openGuestTitle(card) },
                                                      openURL: { openURL($0) })
+          .flatMap(\.flattened)
           .filter { $0.id == MediaCardContextEntry.quickBookmarkID }
       }
       return menuEntries(for: card, surface: .banner, isContinueWatching: false)
+        .flatMap(\.flattened)
         .filter { $0.id == MediaCardContextMenus.bookmarksMenuID || $0.id == MediaCardContextEntry.quickBookmarkID }
     }
   }
