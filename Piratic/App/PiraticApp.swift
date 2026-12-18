@@ -457,11 +457,28 @@ struct PiraticApp: App {
       }
 #endif
       // Piratic OAuth redirects (`piratic://myanimelist`, `piratic://shikimori`) and
-      // title links (`piratic://title/…`, `piratic://play/…`: Top Shelf, Shortcuts).
+      // title links (`piratic://title/…`, `piratic://play/…`: Top Shelf, Shortcuts), and
+      // shared piratic.app links (`https://piratic.app/title/…`, `/movie/…`, `/tv/…`).
       // Account token exchange is not wired yet.
       .onOpenURL { url in
         if let redirect = PiraticOAuthRedirect(url: url) {
           Logger.app.info("OAuth redirect reserved: \(String(describing: redirect))")
+          return
+        }
+        // A shared piratic.app link (Universal Links) or `piratic://tmdb/…`: the title's page.
+        if let web = PiraticWebLink(url: url) {
+          let ticket = PlayerExit.ticket()
+          Task {
+            guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
+            switch web {
+            case .title(let id):
+              TopShelfRouter.open(.title(id), navigation: navigation)
+            case .tmdb(let title):
+              navigation.selectBrowseTab(.home)
+              navigation.mainRoutes = [.details(title.item(title: "", originalTitle: nil,
+                                                           year: nil, posterURL: nil))]
+            }
+          }
           return
         }
         guard let link = TopShelfLink(url: url) else { return }

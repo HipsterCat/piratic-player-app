@@ -937,6 +937,14 @@ struct MediaItemView: View {
       if !itemModel.isExternal, fillsOverflowMenu {
         addBookmarkToMenu
       }
+      // The title's Piratic link (Sasha 2026-12-18: «делиться ссылками на пиратик апп»):
+      // the app opens it on this page, a browser shows piratic.app's.
+      if let link = piraticWebURL(itemID: itemModel.mediaItem.id) {
+        Divider()
+        ShareLink(item: link, subject: Text(verbatim: itemModel.mediaItem.title)) {
+          Label("Menu_Share".localized, systemImage: "square.and.arrow.up")
+        }
+      }
     }} label: {
 #if os(macOS)
       // A film has no bell beside it, so this «…» stands alone in its glass as the

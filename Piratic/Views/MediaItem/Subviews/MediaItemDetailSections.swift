@@ -127,6 +127,50 @@ func kinopubWebURL(itemID: Int) -> URL? {
   return URL(string: "https://kino.watch/item/view/\(itemID)")
 }
 
+/// **The link Piratic shares** for a title: our own page on piratic.app (Sasha 2026-12-18:
+/// «вебчик … чтобы делиться ссылками на пиратик апп»). `/title/<id>` by the item id,
+/// `/movie/<tmdb>` · `/tv/<tmdb>` for a title only TMDB has (stand-in id). With Piratic
+/// installed the link opens the title's page in the app (Universal Links,
+/// `PiraticWebLink`); without it, the worker's page (piratic-watch src/webpage.js).
+func piraticWebURL(itemID: Int) -> URL? {
+  if let external = ExternalTitle(itemID: itemID) {
+    return URL(string: "\(PiraticWebLink.origin)/\(external.tmdbKey)")
+  }
+  guard itemID > 0 else { return nil }
+  return URL(string: "\(PiraticWebLink.origin)/title/\(itemID)")
+}
+
+/// A piratic.app link (or `piratic://tmdb/movie/603`) → where it leads in the app. The
+/// kino.pub-id form is `TopShelfLink.title`; this adds the TMDB-only one.
+enum PiraticWebLink: Equatable {
+  case title(Int)
+  case tmdb(ExternalTitle)
+
+  static let origin = "https://piratic.app"
+  static let hosts: Set<String> = ["piratic.app", "www.piratic.app"]
+
+  init?(url: URL) {
+    let parts = url.pathComponents.filter { $0 != "/" }
+    var path: [String]
+    if let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+       let host = url.host?.lowercased(), Self.hosts.contains(host) {
+      path = parts
+    } else if url.scheme == TopShelfLink.scheme, url.host == "tmdb" {
+      path = parts
+    } else {
+      return nil
+    }
+    if path.first == "tmdb" { path.removeFirst() }
+    guard path.count == 2, let id = Int(path[1]), id > 0 else { return nil }
+    switch path[0] {
+    case "title": self = .title(id)
+    case "movie": self = .tmdb(ExternalTitle(tmdbID: id, isSeries: false))
+    case "tv": self = .tmdb(ExternalTitle(tmdbID: id, isSeries: true))
+    default: return nil
+    }
+  }
+}
+
 // MARK: - Ratings
 
 extension MediaScores {

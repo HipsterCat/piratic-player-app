@@ -4096,16 +4096,14 @@ extension PlayerManager {
   /// (`api.service-kp.com`, Sasha 2026-12-08: «это не та ссылка которую тут надо шерить»).
   var sharePageURL: URL? { Self.sharePageURL(for: playItem, mode: watchMode) }
 
-  /// A video from elsewhere goes by its own page (YouTube, the show on soap4.me); everything
-  /// else by its title's page, the same one «Перейти в» opens first: Кинопаб's, or TMDB's
-  /// for a title only TMDB has (stand-in id). Nil for a TV channel and an episode that
-  /// never learnt its series — nothing worth sharing then.
+  /// A trailer from elsewhere goes by its own page (YouTube); everything else by the title's
+  /// Piratic link (`piraticWebURL`, Sasha 2026-12-18): the app opens it on the title's page,
+  /// a browser shows piratic.app's. Nil for a TV channel and an episode that never learnt
+  /// its series — nothing worth sharing then.
   nonisolated static func sharePageURL(for item: any PlayableItem, mode: WatchMode) -> URL? {
     guard mode != .live else { return nil }
-    if let video = item as? ExternalVideo, let page = video.pageURL { return page }
-    let titleID = item.metadata.id
-    if let external = ExternalTitle(itemID: titleID) { return external.tmdbPageURL }
-    return kinopubWebURL(itemID: titleID)
+    if mode == .trailer, let video = item as? ExternalVideo, let page = video.pageURL { return page }
+    return piraticWebURL(itemID: item.metadata.id)
   }
 }
 
