@@ -802,14 +802,14 @@ public struct MediaCardContextMenuItems: View {
       Divider()
     case .quickRow(_, let actions):
 #if os(iOS) || os(visionOS)
-      // The system's row of small icon-over-word buttons at the top of a menu (Apple
-      // Podcasts: Download · Save · Share).
+      // The system's row of icon-over-word buttons at the top of a menu (Apple Podcasts:
+      // Download · Save · Share). The automatic style is UIKit's `.medium` row, word under
+      // each icon; `.compactMenu` is the `.small` one, icons alone (seen 2026-12-18).
       ControlGroup {
         ForEach(actions) { action in
           contextControl(action)
         }
       }
-      .controlGroupStyle(.compactMenu)
 #else
       ForEach(actions) { action in
         contextControl(action)
