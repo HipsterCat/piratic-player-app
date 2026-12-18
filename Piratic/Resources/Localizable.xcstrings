@@ -213,6 +213,23 @@
         }
       }
     },
+    "Menu_Share" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поделиться"
+          }
+        }
+      }
+    },
     "Menu_Quick_Save" : {
       "extractionState" : "manual",
       "localizations" : {
