@@ -532,9 +532,24 @@ struct MediaItemView: View {
         // A title kino.pub does not have has no library to follow it in or mark it with: its
         // «…» only goes to the title's pages elsewhere (Sasha, 2026-11-30).
         if itemModel.isExternal {
+          // A series is followed on the device, no account (Sasha, 2026-12-18): the bell
+          // stands where a kino.pub series has it, beside «…». A TMDB page knows from its
+          // id that it is a series, so the item is there from the first frame.
+#if os(macOS)
+          ToolbarItemGroup(placement: .primaryAction) {
+            followToolbarButton
+            externalOverflowMenu
+          }
+#else
+          if showsToolbarBell {
+            ToolbarItem(placement: .primaryAction) {
+              bellToolbarButton
+            }
+          }
           ToolbarItem(placement: .primaryAction) {
             externalOverflowMenu
           }
+#endif
         } else {
 #if os(macOS)
         ToolbarItemGroup(placement: .primaryAction) {
@@ -1732,8 +1747,8 @@ struct MediaItemView: View {
                           itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
                         },
                         isFollowing: itemModel.isInWatchlist,
-                        // A title kino.pub does not have has no «Подписки» to follow it in.
-                        onToggleFollow: itemModel.itemLoaded && !itemModel.isExternal
+                        // A TMDB series is followed on the device (`LocalFollowStore`).
+                        onToggleFollow: itemModel.itemLoaded
                           ? { itemModel.toggleWatchlist() } : nil,
                         onFindElsewhere: findElsewhereAction,
                         findElsewhereWaits: findElsewhereWaits,

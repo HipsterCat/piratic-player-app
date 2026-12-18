@@ -58,7 +58,10 @@ final class ViewerStateReader: ViewerStateReading {
       progress: record?.watch,
       progressUpdatedAt: record?.updatedAt,
       isWatched: library.watched(watch),
-      isFollowing: library.inWatchlist(itemId: ref.itemID),
+      // A TMDB series is followed on the device (`LocalFollowStore`), not on kino.pub.
+      isFollowing: ExternalTitle(itemID: ref.itemID) != nil
+        ? LocalFollowStore.isFollowed(ref.itemID)
+        : library.inWatchlist(itemId: ref.itemID),
       bookmarkFolderIDs: bookmarks.knownFolderIDs(for: ref.itemID),
       download: download(for: ref),
       vote: library.userVote(itemId: ref.itemID).map { $0 ? ViewerState.Vote.up : .down })

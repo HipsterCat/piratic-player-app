@@ -558,11 +558,14 @@ enum MediaCardContextMenus {
     }
     // Marked on the device, as the title page marks it (`MediaItemModel.toggleWatched`).
     let watched = menu.isLocallyWatched(card)
+    // A TMDB series is followed on the device, with or without an account (Sasha 2026-12-18).
+    let follow = LocalFollow(card: card)
     return entries(for: card, surface: surface,
             onFindWhereToWatch: findWhere,
             onPlayTrailer: trailer,
             onGoToTitle: onGoToTitle,
             onOpenInNewWindow: newWindowAction(itemID: card.itemID, knownItem: knownItem),
+            onToggleWatchlist: follow.map { entry in { menu.toggleLocalFollow(entry) } },
             onQuickToggleBookmark: onQuickToggleBookmark ?? local.map { entry in { menu.toggleLocalBookmark(entry) } },
             isBookmarked: isBookmarked ?? local.map { LocalBookmarkStore.shared.contains($0.itemID) },
             onToggleWatched: external == nil ? nil : { menu.toggleLocalWatched(card) },

@@ -474,6 +474,26 @@ final class MediaActionCatalogTests: XCTestCase {
     XCTAssertEqual(row[0].systemImage, MediaActionCatalog.whereToWatchGlyph)
   }
 
+  /// A TMDB series: Follow (the device's own list, no account) right after Bookmarks,
+  /// before the late Trailer (Sasha, 2026-12-18).
+  func testExternalSeriesFollowsAfterBookmark() {
+    let row = MediaActionCatalog.row(for: MediaActionContext(
+      playback: .play(season: nil, episode: nil),
+      isSeries: true,
+      isFollowing: true,
+      showsTrailer: true,
+      showsFollow: true,
+      whereToWatchTitle: "Смотреть",
+      showsBookmark: true
+    ))
+#if os(tvOS)
+    XCTAssertEqual(row.map(\.id), [.play, .trailer, .bookmark, .follow])
+#else
+    XCTAssertEqual(row.map(\.id), [.play, .bookmark, .follow, .trailer])
+#endif
+    XCTAssertEqual(row.first { $0.id == .follow }?.chrome, .circle)
+  }
+
   /// Not out yet: Bookmarks is the lead capsule, in Play's place and with Play's id (focus
   /// stays put when TMDB's answer changes the lead), and there is no second Bookmarks circle.
   func testUnreleasedBookmarkLeads() {

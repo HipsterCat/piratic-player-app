@@ -233,6 +233,8 @@ public enum MediaActionCatalog {
       // own watched checkmark and «…» when it holds something (Sasha, 2026-12-16).
       if context.showsTrailer { row.append(trailer(for: context)) }
       if context.showsBookmark && !context.bookmarkLeads { row.append(bookmark(for: context)) }
+      // A series is followed on the device, no account needed (Sasha, 2026-12-18).
+      if context.showsFollow { row.append(follow(for: context)) }
       if context.showsMarkWatched && !context.bookmarkLeads {
         row.append(markWatched(for: context))
       }
@@ -241,6 +243,8 @@ public enum MediaActionCatalog {
       // Bookmarks is known at once, Trailer comes with the details: Trailer is added at
       // the end, so nothing already shown moves.
       if context.showsBookmark && !context.bookmarkLeads { row.append(bookmark(for: context)) }
+      // Follow is known at once too (the device's own list), so it stands before Trailer.
+      if context.showsFollow { row.append(follow(for: context)) }
       if context.showsTrailer { row.append(trailer(for: context)) }
 #endif
       return row

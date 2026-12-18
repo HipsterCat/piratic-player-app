@@ -12,7 +12,10 @@
 		<key>NSExtensionAttributes</key>
 		<dict>
 			<key>UNNotificationExtensionCategory</key>
-			<string>piratic.newEpisode</string>
+			<array>
+				<string>piratic.newEpisode</string>
+				<string>piratic.newEpisode.local</string>
+			</array>
 			<key>UNNotificationExtensionDefaultContentHidden</key>
 			<true/>
 			<key>UNNotificationExtensionInitialContentSizeRatio</key>

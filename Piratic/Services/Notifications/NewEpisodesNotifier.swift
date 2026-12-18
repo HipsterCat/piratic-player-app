@@ -47,6 +47,9 @@ final class NewEpisodesNotifier {
   }
 
   nonisolated static let category = "piratic.newEpisode"
+  /// A series followed without an account (`LocalFollowStore`): nothing of kino.pub's to
+  /// play or download, so only the title page.
+  nonisolated static let localCategory = "piratic.newEpisode.local"
   nonisolated static let watchAction = "piratic.newEpisode.watch"
   nonisolated static let downloadAction = "piratic.newEpisode.download"
   nonisolated static let openAction = "piratic.newEpisode.open"
@@ -246,6 +249,100 @@ final class NewEpisodesNotifier {
 #endif
   }
 
+  /// A series followed without an account moved past `after`, up to `through` (TMDB's
+  /// numbering): the same notification as a kino.pub series', from TMDB's episode list.
+  /// No Watch or Download — the rows do not play, the tap opens the title page.
+  func announceLocal(_ follow: LocalFollow, after before: (season: Int, episode: Int),
+                     through last: EpisodeRef) async {
+#if canImport(UserNotifications) && !os(tvOS)
+    guard let identity = LocalFollowCheck.identity(of: follow) else { return }
+    let language = MediaLanguage.current
+    let now = Date()
+    var listed: [EpisodeSchedule] = []
+    for season in max(before.season, 1)...max(last.seasonNumber, 1) {
+      listed += await AppContext.shared.metadataService
+        .schedule(for: identity, season: season, language: language == .ru ? "ru" : "en")
+    }
+    var fresh = listed
+      .filter { ($0.seasonNumber, $0.episodeNumber) > (before.season, before.episode)
+        && ($0.seasonNumber, $0.episodeNumber) <= (last.seasonNumber, last.episodeNumber)
+        && ($0.airDate.map { $0 <= now } ?? true) }
+      .sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }
+    if fresh.isEmpty {
+      // TMDB's season list did not answer: the one episode its details named.
+      fresh = [EpisodeSchedule(episodeNumber: last.episodeNumber, seasonNumber: last.seasonNumber,
+                               name: last.name, airDate: last.airDate)]
+    }
+    guard let first = fresh.first else { return }
+    let seasonCount = max(last.seasonNumber, 1)
+    let opens = first.seasonNumber > before.season && before.season > 0
+
+    let content = UNMutableNotificationContent()
+    content.title = follow.title
+    let count = NewEpisodesCountText(fresh.count)?.formatted() ?? ""
+    let countLine = count.prefix(1).uppercased() + count.dropFirst()
+    if opens {
+      content.body = fresh.count == 1
+        ? "NewEpisodes_Season".localized
+        : "\("NewEpisodes_Season".localized) · \(count)"
+    } else if fresh.count == 1 {
+      content.body = EpisodeText(season: first.seasonNumber, number: first.episodeNumber,
+                                 name: EpisodeTitle.meaningful(first.name),
+                                 seasonCount: seasonCount).formatted(.long)
+    } else {
+      content.body = countLine
+    }
+    content.sound = .default
+    content.threadIdentifier = "series-\(follow.itemID)"
+    content.categoryIdentifier = Self.localCategory
+    var info: [AnyHashable: Any] = [
+      "mediaId": follow.itemID, "local": true,
+      "season": first.seasonNumber, "episode": first.episodeNumber,
+    ]
+    let rows = fresh.prefix(NewEpisodeCard.listLimit).map { entry in
+      let aired = entry.airDate.flatMap { $0 > now ? nil : $0 } ?? now
+      return NewEpisodeCard.Episode(
+        season: entry.seasonNumber, episode: entry.episodeNumber,
+        reference: EpisodeText(season: entry.seasonNumber, number: entry.episodeNumber,
+                               seasonCount: seasonCount).formatted(.long, language: language),
+        name: EpisodeTitle.meaningful(entry.name),
+        overview: entry.overview.flatMap { $0.isEmpty ? nil : $0 },
+        durationSeconds: (entry.runtime ?? 0) * 60,
+        aired: aired,
+        airedText: ReleaseDayText(aired).formatted(language: language),
+        still: entry.still,
+        // Nothing to play here: the row stays a picture, the tap opens the title.
+        link: nil)
+    }
+    let hidden = fresh.count - rows.count
+    let poster = follow.posterRoute(images: AppContext.shared.metadataService.images).flatMap(URL.init(string:))
+    let card = NewEpisodeCard(
+      mediaId: follow.itemID,
+      header: fresh.count == 1 ? "NewEpisodes_One".localized : countLine,
+      series: follow.title,
+      poster: poster, episodes: Array(rows),
+      more: hidden > 0 ? String(format: "NewEpisodes_More".localized, hidden) : nil,
+      today: HistoryDayText(now).formatted(language: language),
+      yesterday: HistoryDayText(now.addingTimeInterval(-86_400)).formatted(language: language),
+      play: "NewEpisodes_Watch".localized,
+      language: language.rawValue)
+    info[NewEpisodeCard.userInfoKey] = card.data
+    content.userInfo = info
+    if let poster, let attachment = await Self.attachment(from: poster, id: "\(follow.itemID)-\(fresh.count)") {
+      content.attachments = [attachment]
+    }
+    let center = UNUserNotificationCenter.current()
+    let identifier = "new-episodes-\(follow.itemID)"
+    center.removeDeliveredNotifications(withIdentifiers: [identifier])
+    do {
+      try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+      Logger.app.info("[NEW EPISODES] local \(follow.itemID): \(fresh.count) new from S\(first.seasonNumber)E\(first.episodeNumber)")
+    } catch {
+      Logger.app.error("[NEW EPISODES] local post failed: \(error.localizedDescription)")
+    }
+#endif
+  }
+
   /// The episode's name in the app's language. A fresh episode often comes from kino.pub
   /// with only its English name («How to Tell If You Are a Demigod», Sasha 2026-12-01);
   /// in Russian, TMDB's Russian name takes its place when TMDB has one.
@@ -303,6 +400,7 @@ final class NewEpisodesNotifier {
     // Only Sendable values cross into the completion handler, which runs off the main
     // actor; the category itself is built there.
     let identifier = category
+    let localIdentifier = localCategory
     let watch = (id: watchAction, title: "NewEpisodes_Watch".localized)
     // Worded as a poster's menu words it (Sasha 2026-12-16), not «Открыть в Piratic».
     let open = (id: openAction, title: "Go to Show".localized)
@@ -319,9 +417,14 @@ final class NewEpisodesNotifier {
         actions.append(UNNotificationAction(identifier: download.id, title: download.title, options: [],
                                             icon: UNNotificationActionIcon(systemImageName: "arrow.down.to.line")))
       }
-      var all = existing.filter { $0.identifier != identifier }
+      var all = existing.filter { $0.identifier != identifier && $0.identifier != localIdentifier }
       all.insert(UNNotificationCategory(identifier: identifier, actions: actions,
                                         intentIdentifiers: [], options: []))
+      all.insert(UNNotificationCategory(
+        identifier: localIdentifier,
+        actions: [UNNotificationAction(identifier: open.id, title: open.title, options: [.foreground],
+                                       icon: UNNotificationActionIcon(systemImageName: "info"))],
+        intentIdentifiers: [], options: []))
       UNUserNotificationCenter.current().setNotificationCategories(all)
     }
   }
@@ -537,6 +640,8 @@ enum NewEpisodesBackgroundRefresh {
 
   /// The followed list, fetched fresh — its observers post what is new.
   static func refresh() async {
+    // Series followed without an account: TMDB through the worker, no kino.pub session.
+    if NewEpisodesNotifier.isEnabled { await LocalFollowCheck.run() }
     guard NewEpisodesNotifier.isEnabled,
           (AppContext.shared.accessTokenService.token() as AccessToken?) != nil else { return }
     // The system may run the task early or twice in a row (a relaunch reschedules it).

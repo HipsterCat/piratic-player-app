@@ -291,6 +291,10 @@ final class MediaCardMenuCoordinator: ObservableObject {
   }
 
   func toggleWatchlist(_ card: MediaCard) {
+    if let local = LocalFollow(card: card) {
+      toggleLocalFollow(local)
+      return
+    }
     let library = AppContext.shared.libraryState
     let previous = AppContext.shared.viewerState
       .state(for: card.ref, reported: card.reportedState).isFollowing == true
@@ -344,6 +348,18 @@ final class MediaCardMenuCoordinator: ObservableObject {
         self?.bookmarkBanner = banner
       },
       onError: { [weak self] in self?.errorHandler?.setError($0) }
+    )
+    objectWillChange.send()
+  }
+
+  /// A TMDB series' card: followed on the device (`LocalFollowStore`), with no account —
+  /// the same HUD and the same in-context ask for notifications as a kino.pub follow.
+  func toggleLocalFollow(_ entry: LocalFollow) {
+    let next = LocalFollowStore.shared.toggle(entry)
+    if next { NotificationPermission.shared.requestInContext() }
+    hudToast = HudToast(
+      systemImage: next ? "plus" : "minus",
+      title: (next ? "Added to Watchlist" : "Removed from Watchlist").localized
     )
     objectWillChange.send()
   }
