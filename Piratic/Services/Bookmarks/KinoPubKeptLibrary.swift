@@ -281,10 +281,10 @@ final class KinoPubKeptLibrary {
     var handed = 0
     for kept in snapshot.follows.reversed() {
       guard let external = keys[kept.kinopubID], external.isSeries else { missed.insert(kept, at: 0); continue }
-      // FOLLOWS-HANDOVER: LocalFollowStore.shared.add(...) once it is in main.
-      missed.insert(kept, at: 0)
-      _ = external
-      handed += 0
+      // `add` sets the new-episode baseline itself: no notices for episodes already out.
+      LocalFollowStore.shared.add(LocalFollow(itemID: external.itemID, title: kept.title, year: kept.year,
+                                              posterURL: kept.posterURL))
+      handed += 1
     }
     log.info("handed over \(handed, privacy: .public) follows, \(missed.count, privacy: .public) not placed")
     return missed
