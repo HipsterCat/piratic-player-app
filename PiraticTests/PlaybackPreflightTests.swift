@@ -260,21 +260,50 @@ final class PlaybackPreflightTests: XCTestCase {
 // MARK: - Share link (Sasha 2026-12-08: share the page, never the stream)
 
 extension PlaybackPreflightTests {
-  func testShareLinkIsTheKinopubPageForAKinopubTitle() {
+  func testShareLinkIsPiraticsPageForAKinopubTitle() {
     let film = StubItem(id: 128776, metadata: WatchingMetadata(id: 128776, video: 1))
     XCTAssertEqual(PlayerManager.sharePageURL(for: film, mode: .media)?.absoluteString,
-                   "https://kino.watch/item/view/128776")
+                   "https://piratic.app/title/128776")
     XCTAssertEqual(PlayerManager.sharePageURL(for: film, mode: .trailer)?.absoluteString,
-                   "https://kino.watch/item/view/128776")
+                   "https://piratic.app/title/128776")
   }
 
-  func testShareLinkIsTMDBForATMDBOnlyTitle() {
+  func testShareLinkIsPiraticsTMDBPageForATMDBOnlyTitle() {
     let standIn = ExternalTitle(tmdbID: 1399, isSeries: true).itemID
     let video = ExternalVideo(titleID: standIn, titleName: "", name: nil,
                               streamURL: URL(string: "https://cdn.example/x.m3u8")!,
                               userAgent: nil, sourceKey: "tvoe")
     XCTAssertEqual(PlayerManager.sharePageURL(for: video, mode: .trailer)?.absoluteString,
-                   "https://www.themoviedb.org/tv/1399")
+                   "https://piratic.app/tv/1399")
+  }
+
+  func testAnotherSourcesEpisodeSharesPiraticsPageNotTheSourcesSite() {
+    let soap = URL(string: "https://soap4.me/soap/Game_of_Thrones/")!
+    let video = ExternalVideo(titleID: 8740, titleName: "", name: nil,
+                              streamURL: URL(string: "https://cdn.example/x.m3u8")!,
+                              userAgent: nil, sourceKey: "soap4me", pageURL: soap)
+    XCTAssertEqual(PlayerManager.sharePageURL(for: video, mode: .media)?.absoluteString,
+                   "https://piratic.app/title/8740")
+  }
+
+  func testPiraticLinksLeadToTheTitle() {
+    XCTAssertEqual(PiraticWebLink(url: URL(string: "https://piratic.app/title/128776")!), .title(128776))
+    XCTAssertEqual(PiraticWebLink(url: URL(string: "https://www.piratic.app/title/128776/")!), .title(128776))
+    XCTAssertEqual(PiraticWebLink(url: URL(string: "https://piratic.app/movie/603")!),
+                   .tmdb(ExternalTitle(tmdbID: 603, isSeries: false)))
+    XCTAssertEqual(PiraticWebLink(url: URL(string: "https://piratic.app/tv/1399")!),
+                   .tmdb(ExternalTitle(tmdbID: 1399, isSeries: true)))
+    XCTAssertEqual(PiraticWebLink(url: URL(string: "piratic://tmdb/tv/1399")!),
+                   .tmdb(ExternalTitle(tmdbID: 1399, isSeries: true)))
+    XCTAssertNil(PiraticWebLink(url: URL(string: "piratic://title/5")!), "TopShelfLink's")
+    XCTAssertNil(PiraticWebLink(url: URL(string: "https://piratic.app/")!))
+    XCTAssertNil(PiraticWebLink(url: URL(string: "https://piratic.app/title/abc")!))
+    XCTAssertNil(PiraticWebLink(url: URL(string: "https://example.com/title/5")!))
+    // What the app shares, it opens.
+    for id in [128776, ExternalTitle(tmdbID: 1399, isSeries: true).itemID] {
+      let link = PiraticWebLink(url: piraticWebURL(itemID: id)!)
+      XCTAssertNotNil(link)
+    }
   }
 
   func testShareLinkIsTheVideosOwnPageWhenItHasOne() {

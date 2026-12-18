@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-18",
+  "kind": "new",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Ссылки piratic.app открывают страницу фильма прямо в Piratic, «Поделиться» отдаёт такую ссылку"],
+  "en": ["piratic.app links open the title's page right in Piratic, and Share hands out such a link"]
+}
