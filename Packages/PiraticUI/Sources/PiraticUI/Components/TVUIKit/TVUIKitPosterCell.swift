@@ -50,8 +50,8 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
 
   public override var canBecomeFocused: Bool { true }
 
-  /// Under an open menu the system lifts the art itself (see `targetedPreview`).
-  public var contextMenuPreviewView: UIView? { posterView.imageView }
+  /// Under an open menu the system lifts a picture of this lockup, focused (see `TVUIKitContextMenuBuilder.highlightPreview`).
+  public var contextMenuPreviewView: UIView? { posterView }
   public var contextMenuPreviewCornerRadius: CGFloat { TVUIKitPosterMetrics.cornerRadius }
 
   private func setUp() {

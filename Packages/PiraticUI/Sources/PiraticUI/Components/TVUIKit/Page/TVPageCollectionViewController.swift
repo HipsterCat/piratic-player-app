@@ -2005,13 +2005,13 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
   public func collectionView(_ collectionView: UICollectionView,
                              contextMenuConfiguration configuration: UIContextMenuConfiguration,
                              highlightPreviewForItemAt indexPath: IndexPath) -> UITargetedPreview? {
-    TVUIKitContextMenuBuilder.targetedPreview(in: collectionView, at: indexPath)
+    TVUIKitContextMenuBuilder.highlightPreview(in: collectionView, at: indexPath)
   }
 
   public func collectionView(_ collectionView: UICollectionView,
                              contextMenuConfiguration configuration: UIContextMenuConfiguration,
                              dismissalPreviewForItemAt indexPath: IndexPath) -> UITargetedPreview? {
-    TVUIKitContextMenuBuilder.targetedPreview(in: collectionView, at: indexPath)
+    TVUIKitContextMenuBuilder.dismissalPreview(in: collectionView, at: indexPath)
   }
 
   public func collectionView(

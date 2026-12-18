@@ -59,8 +59,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  /// Under an open menu the system lifts the art itself (see `targetedPreview`).
-  var contextMenuPreviewView: UIView? { posterView.imageView }
+  /// Under an open menu the system lifts a picture of this lockup, focused (see `TVUIKitContextMenuBuilder.highlightPreview`).
+  var contextMenuPreviewView: UIView? { posterView }
   var contextMenuPreviewCornerRadius: CGFloat {
     posterView.imageView.layer.cornerRadius > 0
       ? posterView.imageView.layer.cornerRadius : TVUIKitPosterMetrics.cornerRadius
