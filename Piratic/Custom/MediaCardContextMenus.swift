@@ -387,7 +387,9 @@ enum MediaCardContextMenus {
         title: (isFollowing ? "Menu_Quick_Unfollow" : "Menu_Quick_Follow").localized,
         systemImage: isFollowing ? "bell.slash" : "bell",
         handler: onToggleWatchlist))
-    } else if !card.isSeries, let onGoToTitle {
+    } else if let onGoToTitle {
+      // A film, or a series with no Follow (a TMDB title, a guest): Info, so the row
+      // still has its second button.
       actions.append(MediaCardContextAction(id: "go-to-title", title: "Info".localized,
                                             systemImage: "info.circle", handler: onGoToTitle))
     }

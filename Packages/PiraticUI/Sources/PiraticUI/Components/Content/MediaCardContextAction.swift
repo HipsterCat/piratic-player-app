@@ -74,7 +74,7 @@ public enum MediaCardContextEntry: Identifiable {
   case divider(id: String)
   /// The row of small buttons at the top of an iOS menu, as Apple Podcasts draws
   /// Download · Save · Share (Sasha, 2026-12-18: Скачать · Сохранить · Подписаться/Инфо).
-  /// iPhone/iPad draw it with `ControlGroup` (`.compactMenu`); elsewhere its actions are
+  /// iPhone/iPad draw it with a `ControlGroup` (icon over word); elsewhere its actions are
   /// plain rows.
   case quickRow(id: String, actions: [MediaCardContextAction])
 
