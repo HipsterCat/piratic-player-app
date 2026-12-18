@@ -89,13 +89,11 @@ enum SourceProvider: String, CaseIterable, Identifiable {
 #if !os(tvOS)
 struct AddSourceSheet: View {
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.appContext) private var appContext
   @EnvironmentObject private var authState: AuthState
   @State private var soap4me = Soap4meAccount.shared
   @State private var sakhTV = SakhTVAccount.shared
   @State private var filmix = FilmixAccount.shared
   @State private var lampac = LampacAccount.shared
-  @State private var tvSources = TVSourceStore.shared
   /// The source whose sign-in is open over this sheet.
   @State private var flow: SourceProvider?
   @State private var signingOut: SourceProvider?
@@ -109,7 +107,12 @@ struct AddSourceSheet: View {
       // The Lampac server may have changed on another device (iCloud Keychain).
       .onAppear { lampac.reload() }
       .sheet(item: $flow) { provider in
-        flowView(provider)
+        SourceSignInFlow(provider: provider,
+                         onClose: { flow = nil },
+                         onCompleted: {
+                           flow = nil
+                           dismiss()
+                         })
       }
       .confirmationDialog(
         signingOut.map { String(format: "Source_SignOut_Title".localized, $0.name) } ?? "",
@@ -118,22 +121,6 @@ struct AddSourceSheet: View {
         presenting: signingOut
       ) { provider in
         Button("Source_SignOut", role: .destructive) { signOut(provider) }
-      }
-      // Connected: the sign-in closes itself, and this sheet with it (Add Account does).
-      .onChange(of: authState.phase) { _, phase in
-        if phase == .signedIn, flow == .kinopub { dismiss() }
-      }
-      .onChange(of: sakhTV.isSignedIn) { _, signedIn in
-        if signedIn, flow == .sakhtv { dismiss() }
-      }
-      .onChange(of: filmix.isSignedIn) { _, signedIn in
-        if signedIn, flow == .filmix { dismiss() }
-      }
-      // The code screen's X cancels; a swipe or Esc must too, or the poll would connect
-      // the account after the viewer left.
-      .onChange(of: flow) { previous, current in
-        if previous == .sakhtv, current != .sakhtv, !sakhTV.isSignedIn { sakhTV.cancelSignIn() }
-        if previous == .filmix, current != .filmix, !filmix.isSignedIn { filmix.cancelSignIn() }
       }
   }
 
@@ -260,15 +247,7 @@ struct AddSourceSheet: View {
   // MARK: State
 
   private func isConnected(_ provider: SourceProvider) -> Bool {
-    switch provider {
-    case .kinopub: authState.phase == .signedIn
-    case .soap4me: soap4me.isSignedIn
-    case .sakhtv: sakhTV.isSignedIn
-    case .filmix: filmix.isSignedIn
-    case .lampac: lampac.isSignedIn
-    case .plex, .jellyfin: tvSources.sources.contains { $0.kind == provider.tvKind }
-    case .playlist: false
-    }
+    provider.isConnected(kinoPubPhase: authState.phase)
   }
 
   private func open(_ provider: SourceProvider) {
@@ -288,44 +267,6 @@ struct AddSourceSheet: View {
     case .filmix: filmix.signOut()
     case .lampac: lampac.signOut()
     default: break
-    }
-  }
-
-  // MARK: Sign-ins
-
-  @ViewBuilder
-  private func flowView(_ provider: SourceProvider) -> some View {
-    switch provider {
-    case .kinopub:
-#if os(macOS)
-      AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState),
-               onClose: { flow = nil })
-        .frame(width: 440)
-#else
-      AuthView(model: AuthModel(authService: appContext.authService, authState: authState),
-               onClose: { flow = nil })
-#endif
-    case .soap4me:
-      SourceFormSheet(title: String(format: "Account_SignIn_Title".localized, provider.name)) {
-        Soap4meSignInForm(done: { dismiss() })
-      }
-    case .sakhtv:
-      AccountSignInView(account: sakhTV, name: provider.name, host: "sakh.tv",
-                        mark: provider.markName.flatMap(ProviderMark.image(named:)),
-                        // sakh.tv's device codes are five characters.
-                        placeholderTiles: 5)
-    case .filmix:
-      // Filmix's site is filmix.my/consoles; its codes are four characters.
-      AccountSignInView(account: filmix, name: provider.name, host: "filmix.my/consoles",
-                        mark: nil, placeholderTiles: 4)
-    case .lampac:
-      SourceFormSheet(title: String(format: "Account_SignIn_Title".localized, provider.name)) {
-        LampacConnectForm(done: { dismiss() })
-      }
-    case .plex, .jellyfin, .playlist:
-      if let kind = provider.tvKind {
-        TVSourceSheet(kind: kind, onAdded: { dismiss() })
-      }
     }
   }
 }
@@ -544,6 +485,98 @@ struct SourceAccountsSection: View {
 }
 
 #endif
+
+// MARK: - Sign-in flows
+
+/// One source's own sign-in alone over a sheet — as Add Account stacks a provider's page
+/// over its list. «Добавить источник» and the onboarding's sources step share it, so the
+/// flow's lifecycle lives in one place: `onClose` dismisses the flow's own sheet,
+/// `onCompleted` a finished sign-in closes it **and** the sheet that presented it (Add
+/// Account closes its whole stack; the onboarding stays open underneath).
+struct SourceSignInFlow: View {
+  let provider: SourceProvider
+  let onClose: () -> Void
+  let onCompleted: () -> Void
+  @Environment(\.appContext) private var appContext
+  @EnvironmentObject private var authState: AuthState
+  @State private var sakhTV = SakhTVAccount.shared
+  @State private var filmix = FilmixAccount.shared
+
+  var body: some View {
+    content
+      // Connected: the sign-in closes itself, and with it the sheet above (Add Account
+      // does; kino.pub's own screen only reports through `authState`).
+      .onChange(of: authState.phase) { _, phase in
+        if phase == .signedIn, provider == .kinopub { onCompleted() }
+      }
+      .onChange(of: sakhTV.isSignedIn) { _, signedIn in
+        if signedIn, provider == .sakhtv { onCompleted() }
+      }
+      .onChange(of: filmix.isSignedIn) { _, signedIn in
+        if signedIn, provider == .filmix { onCompleted() }
+      }
+      // The code screen's X cancels; a swipe or Esc must too, or the poll would connect
+      // the account after the viewer left.
+      .onDisappear {
+        if provider == .sakhtv, !sakhTV.isSignedIn { sakhTV.cancelSignIn() }
+        if provider == .filmix, !filmix.isSignedIn { filmix.cancelSignIn() }
+      }
+  }
+
+  @ViewBuilder
+  private var content: some View {
+    switch provider {
+    case .kinopub:
+#if os(macOS)
+      AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState),
+               onClose: onClose)
+        .frame(width: 440)
+#else
+      AuthView(model: AuthModel(authService: appContext.authService, authState: authState),
+               onClose: onClose)
+#endif
+    case .soap4me:
+      SourceFormSheet(title: String(format: "Account_SignIn_Title".localized, provider.name)) {
+        Soap4meSignInForm(done: onCompleted)
+      }
+    case .sakhtv:
+      AccountSignInView(account: sakhTV, name: provider.name, host: "sakh.tv",
+                        mark: provider.markName.flatMap(ProviderMark.image(named:)),
+                        // sakh.tv's device codes are five characters.
+                        placeholderTiles: 5)
+    case .filmix:
+      // Filmix's site is filmix.my/consoles; its codes are four characters.
+      AccountSignInView(account: filmix, name: provider.name, host: "filmix.my/consoles",
+                        mark: nil, placeholderTiles: 4)
+    case .lampac:
+      SourceFormSheet(title: String(format: "Account_SignIn_Title".localized, provider.name)) {
+        LampacConnectForm(done: onCompleted)
+      }
+    case .plex, .jellyfin, .playlist:
+      if let kind = provider.tvKind {
+        TVSourceSheet(kind: kind, onAdded: onCompleted)
+      }
+    }
+  }
+}
+
+/// Whether the viewer has this source connected right now — the «Подключён» state of a
+/// row in «Добавить источник» and the onboarding's list alike.
+extension SourceProvider {
+  @MainActor
+  func isConnected(kinoPubPhase: AuthPhase) -> Bool {
+    switch self {
+    case .kinopub: kinoPubPhase == .signedIn
+    case .soap4me: Soap4meAccount.shared.isSignedIn
+    case .sakhtv: SakhTVAccount.shared.isSignedIn
+    case .filmix: FilmixAccount.shared.isSignedIn
+    case .lampac: LampacAccount.shared.isSignedIn
+    case .plex, .jellyfin:
+      TVSourceStore.shared.sources.contains { $0.kind == tvKind }
+    case .playlist: false
+    }
+  }
+}
 
 // MARK: - Logo
 

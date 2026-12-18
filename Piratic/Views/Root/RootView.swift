@@ -7,6 +7,7 @@ struct RootView: View {
 
   @Environment(\.appContext) var appContext
   @State private var sourceConnection = SourceConnection.shared
+  @State private var onboarding = OnboardingCoordinator.shared
   @Environment(\.displayScale) private var displayScale
   @EnvironmentObject var authState: AuthState
   @Environment(NavigationState.self) var navigationState
@@ -55,6 +56,7 @@ struct RootView: View {
         if DebugLaunch.detailFixture == nil, !DebugLaunch.tvChannelsFixture {
           await authState.check()
         }
+        offerOnboarding()
       }
       // The session ended under a playing film (Sasha, 2026-12-01: the activation screen
       // came up and the film played on behind it). kino.pub's streams stop with it; the
@@ -70,6 +72,7 @@ struct RootView: View {
       }
 #if os(tvOS)
       .fullScreenCover(isPresented: signInPresented) { signInView }
+      .sheet(isPresented: onboardingPresented) { onboardingSheet }
 #else
       .sheet(isPresented: signInPresented) {
         signInView
@@ -82,6 +85,7 @@ struct RootView: View {
       .sheet(isPresented: $sourceConnection.showsSourcePicker) {
         AddSourceSheet()
       }
+      .sheet(isPresented: onboardingPresented) { onboardingSheet }
 #endif
 #if os(macOS)
       .onAppear {
@@ -163,7 +167,9 @@ struct RootView: View {
       // Not `allowsHitTesting` here: on the split view it dropped the sidebar's top inset
       // (search under the window's buttons) and never reached the page's own column.
       // The page turns its hit testing off itself (`TabsNavigationView`).
-      .environment(\.windowUnderModalSheet, signInPresented.wrappedValue || sourceConnection.showsSourcePicker)
+      .environment(\.windowUnderModalSheet,
+                   signInPresented.wrappedValue || sourceConnection.showsSourcePicker
+                     || onboarding.showsOnboarding)
 #endif
   }
 
@@ -187,6 +193,48 @@ struct RootView: View {
       },
       set: { if !$0 { sourceConnection.dismissKinoPubSignIn() } }
     )
+  }
+
+  /// The onboarding sheet, from the process-scoped coordinator: a language change
+  /// remounts the root, and the sheet comes back over it from there.
+  private var onboardingPresented: Binding<Bool> {
+    Binding(get: { onboarding.showsOnboarding },
+            set: { if !$0 { onboarding.dismiss() } })
+  }
+
+  @ViewBuilder
+  private var onboardingSheet: some View {
+    OnboardingSheet()
+  #if os(macOS)
+      .macSheetFrame(width: 480, height: 640)
+  #endif
+  }
+
+  /// The onboarding sheet at launch: forced by `-PIRATICOnboarding` (with
+  /// `-PIRATICOnboardingStep` to open one page), or offered while nothing is connected
+  /// and the «Не предлагать больше» switch is off. A fixture root owns its launch, so
+  /// it never gets the offer.
+  private func offerOnboarding() {
+    #if os(macOS)
+    guard titleRequest == nil else { return }
+    #endif
+    guard !onboarding.checkedLaunch else { return }
+    onboarding.checkedLaunch = true
+    if DebugLaunch.onboarding {
+      let step = DebugLaunch.onboardingStep.flatMap(OnboardingCoordinator.Step.init(debugName:))
+      onboarding.open(step: step ?? .welcome)
+      return
+    }
+    #if DEBUG && !os(tvOS)
+    guard FilterSheetFixture.page == nil,
+          !UserDefaults.standard.bool(forKey: "PIRATICAddSource") else { return }
+    #endif
+    guard !sourceConnection.showsKinoPubSignIn, !sourceConnection.showsSourcePicker,
+          !DebugLaunch.signInPreview, DebugLaunch.detailFixture == nil, !DebugLaunch.libraryFixture,
+          !DebugLaunch.tvChannelsFixture, !DebugLaunch.searchFixture,
+          !DebugLaunch.templatesGallery, !DebugLaunch.menuBackProbe else { return }
+    guard OnboardingCoordinator.shouldOffer(kinoPubPhase: authState.phase) else { return }
+    onboarding.open()
   }
 
   /// Nothing of kino.pub's plays without its session, so the stream is ended — paused, it

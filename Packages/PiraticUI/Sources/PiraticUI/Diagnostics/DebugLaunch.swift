@@ -275,6 +275,27 @@ public enum DebugLaunch {
 #endif
   }
 
+  /// `-PIRATICOnboarding YES`: the onboarding sheet at launch, even over a connected
+  /// source — the sheet's own checks without signing everyone out.
+  public static var onboarding: Bool {
+#if DEBUG
+    ProcessInfo.processInfo.arguments.contains("-PIRATICOnboarding")
+      || UserDefaults.standard.bool(forKey: "PIRATICOnboarding")
+#else
+    false
+#endif
+  }
+
+  /// `-PIRATICOnboardingStep welcome|sources|finish`: the onboarding sheet opens on
+  /// this step — a shot of one step without walking the others.
+  public static var onboardingStep: String? {
+#if DEBUG
+    UserDefaults.standard.string(forKey: "PIRATICOnboardingStep")
+#else
+    nil
+#endif
+  }
+
   public static var focusFirstPoster: Bool {
 #if DEBUG
     ProcessInfo.processInfo.arguments.contains("-PIRATICFocusFirstPoster")
