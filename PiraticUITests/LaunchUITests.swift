@@ -52,7 +52,6 @@ final class LaunchUITests: XCTestCase {
     XCTAssertTrue(integrations.waitForExistence(timeout: 10))
     #if os(tvOS)
     let remote = XCUIRemote.shared
-    // SwiftUI List focuses the containing cell, not its Button descendant.
     func focused(_ label: String) -> Bool {
       app.descendants(matching: .any)
         .matching(NSPredicate(format: "hasFocus == true AND label == %@", label)).count > 0

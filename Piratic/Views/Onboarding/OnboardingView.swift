@@ -52,22 +52,29 @@ struct OnboardingSheet: View {
 
   var body: some View {
     #if os(tvOS)
-    VStack(spacing: 28) {
+    VStack(spacing: 16) {
       heading
-      List {
-        choices
-        Toggle("Onboarding_DontShowAgain", isOn: $dontShowAgain)
+      ScrollView {
+        VStack(spacing: 22) {
+          LazyVGrid(columns: [GridItem(.flexible(), spacing: 36), GridItem(.flexible())], spacing: 22) {
+            sourceRows
+          }
+          trackerRows
+          Toggle("Onboarding_DontShowAgain", isOn: $dontShowAgain)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: 20))
+        .padding(.horizontal, 52)
+        .padding(.vertical, 20)
       }
-      .padding(.horizontal, 48)
+      .scrollBounceBehavior(.basedOnSize)
       .focusSection()
       Button(actionTitle) { dismiss() }
-        .buttonStyle(.borderedProminent)
-        .tint(.blue)
-        .controlSize(.large)
+        .buttonStyle(.bordered)
     }
-    .padding(.vertical, 48)
-    .frame(width: 1000, height: 880)
-    .modifier(SetupBackground())
+    .padding(.vertical, 40)
+    .frame(width: 1120, height: 860)
+    .foregroundStyle(.primary)
     .fullScreenCover(item: $source) { signIn($0) }
     .fullScreenCover(item: $integration) { accountSignIn($0) }
     #else
@@ -79,8 +86,11 @@ struct OnboardingSheet: View {
               .padding(.top, 28)
               .padding(.bottom, 12)
               .id("heading")
-            choices
-              .buttonStyle(.plain)
+            Group {
+              sourceRows
+              trackerRows
+            }
+            .buttonStyle(.plain)
           }
           .padding(.horizontal, 24)
         }
@@ -118,8 +128,10 @@ struct OnboardingSheet: View {
   private var heading: some View {
     VStack(spacing: 8) {
       Text(connected ? "Onboarding_Connected_Title" : "Onboarding_Sources_Title")
+        #if os(tvOS)
+        .font(.headline)
+        #else
         .font(.title.bold())
-        #if !os(tvOS)
         .padding(.horizontal, 40)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .topTrailing) {
@@ -148,13 +160,17 @@ struct OnboardingSheet: View {
   }
 
   @ViewBuilder
-  private var choices: some View {
+  private var sourceRows: some View {
     ForEach(SourceProvider.allCases) { provider in
       let active = provider.isConnected(kinoPubPhase: phase)
       row(provider.name, active: active, action: { source = provider }) {
         SourceMark(provider: provider, side: markSize)
       }
     }
+  }
+
+  @ViewBuilder
+  private var trackerRows: some View {
     Button {
       expanded.toggle()
     } label: {
@@ -185,7 +201,7 @@ struct OnboardingSheet: View {
 
   private var markSize: CGFloat {
     #if os(tvOS)
-    50
+    44
     #else
     30
     #endif
@@ -230,28 +246,18 @@ struct OnboardingSheet: View {
   }
 }
 
-#if os(iOS) || os(tvOS)
+#if os(iOS)
 private struct SetupBackground: ViewModifier {
-  @Environment(\.colorScheme) private var scheme
-
-  private var fill: Color {
-    #if os(tvOS)
-    scheme == .dark ? .black : .white
-    #else
-    Color.Piratic.background
-    #endif
-  }
-
   @ViewBuilder
   func body(content: Content) -> some View {
     #if DEBUG
     if DebugLaunch.onboarding && UserDefaults.standard.bool(forKey: "PIRATICOnboardingGlass") {
       content
     } else {
-      content.presentationBackground(fill)
+      content.presentationBackground(Color.Piratic.background)
     }
     #else
-    content.presentationBackground(fill)
+    content.presentationBackground(Color.Piratic.background)
     #endif
   }
 }
