@@ -70,6 +70,8 @@ private struct CardDownloadHost: ViewModifier {
           CardDownloadPrompts(model: model, menu: menu)
         }
       }
+      .onAppear { menu.downloadHosts += 1 }
+      .onDisappear { menu.downloadHosts -= 1 }
       .sheet(isPresented: $menu.showsDownloadSheet) {
         if let model = menu.downloadModel {
           DownloadEpisodesSheet(model: model,

@@ -33,6 +33,11 @@ final class MediaCardMenuCoordinator: ObservableObject {
   @Published var downloadModel: MediaItemModel?
   /// A series' «Скачать» opens the detail page's episodes sheet.
   @Published var showsDownloadSheet = false
+  /// Views on screen that present what «Скачать» opens (`CardDownloadHost`). A screen
+  /// without one offers no «Скачать»: its press would open nothing.
+  var downloadHosts = 0
+  /// The latest «Скачать» press: an older lookup that answers late is dropped.
+  private var downloadGeneration = 0
 
   private let contentService: VideoContentService
   private let actionsService: UserActionsService
@@ -475,7 +480,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
 
   /// A card's «Скачать»: a kino.pub title, on a platform that downloads.
   func canDownload(_ card: MediaCard) -> Bool {
-    FeatureFlags.downloadsEnabled && ExternalTitle(itemID: card.itemID) == nil
+    FeatureFlags.downloadsEnabled && downloadHosts > 0 && ExternalTitle(itemID: card.itemID) == nil
   }
 
   /// **What «Скачать» on a card does**: what the detail page's Download does, without
@@ -484,24 +489,31 @@ final class MediaCardMenuCoordinator: ObservableObject {
   /// first: a card carries no seasons or links.
   func download(_ card: MediaCard) {
     guard canDownload(card) else { return }
+    downloadGeneration += 1
+    let generation = downloadGeneration
     let service = contentService
     let errors = errorHandler
     Task { @MainActor in
       do {
         var item = try await service.fetchDetails(for: "\(card.itemID)", excludeLinks: card.isSeries).item
+        guard generation == downloadGeneration else { return }
         item.stampSeasons()
         AppContext.shared.localProgressStore.cacheItem(item)
-        membership.seed(from: item)
+        // Bookmark membership is not seeded from here: a lookup that answers after a
+        // folder change would bring the old folders back.
         let model = MediaItemModel(mediaItemId: item.id,
                                    knownItem: item,
                                    itemsService: service,
                                    downloadManager: AppContext.shared.downloadManager,
                                    linkProvider: AppRoutesLinkProvider(),
                                    errorHandler: errors ?? ErrorHandler())
+        // The earlier title's open question, if any, is answered «Cancel» before it goes.
+        downloadModel?.downloadPrompt?.answer(nil)
         downloadModel = model
         if item.isSeries, !(item.seasons ?? []).isEmpty {
           showsDownloadSheet = true
         } else {
+          showsDownloadSheet = false
           model.startCurrentDownload()
         }
       } catch {
