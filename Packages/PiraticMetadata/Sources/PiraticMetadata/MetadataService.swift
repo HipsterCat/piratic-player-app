@@ -80,6 +80,7 @@ public actor MetadataService {
     async let winkPart = fetchWink(identity: identity)
     async let amediatekaPart = fetchAmediateka(identity: identity)
     async let simklPart = fetchSimkl(identity: identity)
+    async let wetrakrPart = fetchWetrakr(identity: identity)
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 {
       async let advisoryPart = fetchAdvisory(identity: identity)
       async let cardPart = fetchTitleCard(titleCard, identity: identity)
@@ -99,10 +100,12 @@ public actor MetadataService {
       let winkMeta = await winkPart
       let amediatekaMeta = await amediatekaPart
       let simklMeta = await simklPart
+      let wetrakrMeta = await wetrakrPart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                   kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
-                                  soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, wink: winkMeta, amediateka: amediatekaMeta, simkl: simklMeta)
+                                  soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, wink: winkMeta, amediateka: amediatekaMeta, simkl: simklMeta,
+                                  wetrakr: wetrakrMeta)
       var advisory = await advisoryPart
       // The card can link the IMDb id kino.pub lacks: Parents Guide and DTDD go by it.
       if identity.imdb == nil, let imdb = card?.linkedIMDb {
@@ -143,10 +146,12 @@ public actor MetadataService {
     let amediatekaFound = amediatekaByID?.externalRatings.contains(where: { $0.kind == .amediateka }) ?? false
     let amediatekaMeta = amediatekaFound ? amediatekaByID : await amediatekaPart
     let simklMeta = await simklPart
+    let wetrakrMeta = await wetrakrPart
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                 kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
-                                soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, wink: winkMeta, amediateka: amediatekaMeta, simkl: simklMeta)
+                                soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, wink: winkMeta, amediateka: amediatekaMeta, simkl: simklMeta,
+                                  wetrakr: wetrakrMeta)
     return withTVmaze(withAdvisory(merged, await advisoryPart), await tvmazePart)
   }
 
@@ -356,6 +361,17 @@ public actor MetadataService {
     }
   }
 
+  /// WeTrakr's community score, through the worker.
+  private func fetchWetrakr(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let wetrakr = sources.compactMap({ $0 as? WetrakrSource }).first, wetrakr.isConfigured else { return nil }
+    do {
+      return try await wetrakr.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("WeTrakr failed: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
   /// Simkl's viewers' score, through the worker.
   private func fetchSimkl(identity: MediaIdentity) async -> TitleMetadata? {
     guard let simkl = sources.compactMap({ $0 as? SimklSource }).first, simkl.isConfigured else { return nil }
@@ -465,7 +481,8 @@ public actor MetadataService {
                               kion: TitleMetadata? = nil,
                               wink: TitleMetadata? = nil,
                               amediateka: TitleMetadata? = nil,
-                              simkl: TitleMetadata? = nil) -> TitleMetadata {
+                              simkl: TitleMetadata? = nil,
+                              wetrakr: TitleMetadata? = nil) -> TitleMetadata {
     var result = TitleMetadata()
     if let card {
       result.merge(card)
@@ -545,6 +562,10 @@ public actor MetadataService {
     if let simkl {
       result.merge(simkl)
       result.parts[.simkl] = simkl
+    }
+    if let wetrakr {
+      result.merge(wetrakr)
+      result.parts[.wetrakr] = wetrakr
     }
     if let plex {
       result.merge(plex)

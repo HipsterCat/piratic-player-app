@@ -223,7 +223,7 @@ enum DetailsEnrichmentSource {
     Integration.available.filter { integration in
       switch integration {
       case .kinopoisk, .tmdb, .omdb, .trakt, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata,
-           .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist,
+           .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist, .wetrakr,
            .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube:
         return true
       case .plex, .simkl, .shikimori, .openSubtitles, .subDL, .subSource:

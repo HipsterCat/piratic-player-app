@@ -66,6 +66,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// SubSource (subsource.net), the viewer's key (Sasha, 2026-12-01).
   case subSource
   case simkl
+  /// WeTrakr (wetrakr.com): its community score through our worker, and the viewer's account
+  /// for scrobbling (Sasha, 2026-12-18).
+  case wetrakr
   case anilist
   case myAnimeList
   case shikimori
@@ -87,7 +90,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// links are settled; their pages say they are coming.
   var isSupported: Bool {
     switch self {
-    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist, .simkl, .shikimori,
+    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist, .simkl, .shikimori, .wetrakr,
          .rottenTomatoes, .metacritic, .letterboxd,
          .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube,
          .openSubtitles, .subDL, .subSource: true
@@ -100,7 +103,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   var worksByDefault: Bool {
     switch self {
     case .kinopoisk, .tmdb, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria,
-         .myAnimeList, .anilist, .rottenTomatoes, .metacritic, .letterboxd,
+         .myAnimeList, .anilist, .wetrakr, .rottenTomatoes, .metacritic, .letterboxd,
          .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: true
     case .trakt: TraktAccount.clientID != nil
     default: false
@@ -194,6 +197,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .plex: return PlexAccount.storedUsername != nil
     case .simkl: return SimklAccount.storedUsername != nil
     case .shikimori: return ShikimoriAccount.storedUsername != nil
+    case .wetrakr: return WetrakrAccount.storedUsername != nil
+    case .anilist: return AniListAccount.storedUsername != nil
     default: return false
     }
   }
@@ -230,10 +235,11 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   var connection: Connection {
     switch self {
     case .kinopoisk, .tmdb, .omdb, .openSubtitles, .subDL, .subSource: .apiKey
-    // AniList's score rides with MyAnimeList's through the worker; its sign-in comes later.
-    case .trakt, .plex, .simkl, .shikimori: .account
+    // AniList's and WeTrakr's scores come through the worker; their accounts mark what is
+    // watched (Sasha, 2026-12-18).
+    case .trakt, .plex, .simkl, .shikimori, .anilist, .wetrakr: .account
     // Ratings use the Client ID alone today; account OAuth (`piratic://myanimelist`) is prepared.
-    case .myAnimeList, .anilist, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria,
+    case .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria,
          .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: .builtIn
     }
   }
@@ -264,6 +270,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .animeSkip: "Anime Skip"
     case .aniLibria: "AniLibria"
     case .simkl: "Simkl"
+    case .wetrakr: "WeTrakr"
     case .anilist: "AniList"
     case .myAnimeList: "MyAnimeList"
     case .shikimori: "Shikimori"
@@ -310,6 +317,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .animeSkip: "Integration_AnimeSkip_About".localized
     case .aniLibria: "Integration_AniLibria_About".localized
     case .simkl: "Integration_Simkl_About".localized
+    case .wetrakr: "Integration_Wetrakr_About".localized
     case .anilist: "Integration_AniList_About".localized
     case .myAnimeList: "Integration_MyAnimeList_About".localized
     case .shikimori: "Integration_Shikimori_About".localized
@@ -353,7 +361,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .aniSkip, .animeSkip, .aniLibria: "Integration_AnimeSkipTimes_Help".localized
     case .simkl: "Integration_Simkl_SignInHelp".localized
     case .shikimori: "Integration_Shikimori_SignInHelp".localized
-    case .myAnimeList, .anilist, .rottenTomatoes, .metacritic, .letterboxd: "Integration_LiveRatings_Help".localized
+    case .wetrakr: "Integration_Wetrakr_SignInHelp".localized
+    case .anilist: "Integration_AniList_SignInHelp".localized
+    case .myAnimeList, .rottenTomatoes, .metacritic, .letterboxd: "Integration_LiveRatings_Help".localized
     case .imdb: "Integration_IMDb_Help".localized
     case .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz: "Integration_Images_Help".localized
     case .youTube: "Integration_YouTube_Help".localized
@@ -390,6 +400,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .animeSkip: URL(string: "https://anime-skip.com")!
     case .aniLibria: URL(string: "https://anilibria.top")!
     case .simkl: URL(string: "https://simkl.com")!
+    case .wetrakr: URL(string: "https://wetrakr.com")!
     case .anilist: URL(string: "https://anilist.co")!
     case .myAnimeList: URL(string: "https://myanimelist.net")!
     case .shikimori: URL(string: "https://shikimori.io")!
@@ -483,7 +494,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .imdb: "imdb_big_color"
     case .tvdb: "tvdb"
     case .omdb, .tvmaze, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .shikimori,
-         .tvoe, .fanart, .posterDB, .musicBrainz, .youTube, .openSubtitles, .subDL, .subSource: nil
+         .tvoe, .fanart, .posterDB, .musicBrainz, .youTube, .openSubtitles, .subDL, .subSource, .wetrakr: nil
     }
   }
 
@@ -495,6 +506,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .plex: PlexAccount.shared
     case .simkl: SimklAccount.shared
     case .shikimori: ShikimoriAccount.shared
+    case .wetrakr: WetrakrAccount.shared
+    case .anilist: AniListAccount.shared
     default: nil
     }
   }
@@ -522,6 +535,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .openSubtitles: "captions.bubble.fill"
     case .subDL: "text.bubble.fill"
     case .subSource: "character.bubble.fill"
+    case .wetrakr: "chart.bar.xaxis"
     default: "puzzlepiece.extension.fill"
     }
   }
@@ -622,7 +636,12 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
       return [Provided(titleKey: "Integration_Provides_Trailers", symbol: "play.rectangle.fill", color: .red)]
     case .anilist:
       return [Provided(titleKey: "Integration_Provides_AniList", mark: "anilist"),
-              Provided(titleKey: "Integration_Provides_Audience", symbol: "person.2.fill", color: .teal)]
+              Provided(titleKey: "Integration_Provides_Audience", symbol: "person.2.fill", color: .teal),
+              Provided(titleKey: "Integration_Provides_WatchedMarks", symbol: "checkmark.circle.fill", color: .green)]
+    case .wetrakr:
+      return [Provided(titleKey: "Integration_Provides_Wetrakr", symbol: "chart.bar.xaxis", color: .purple),
+              Provided(titleKey: "Integration_Provides_Distribution", symbol: "chart.bar.fill", color: .green),
+              Provided(titleKey: "Integration_Provides_Scrobble", symbol: "dot.radiowaves.left.and.right", color: .red)]
     case .openSubtitles, .subDL, .subSource:
       return [Provided(titleKey: "Integration_Provides_Subtitles", symbol: "captions.bubble.fill", color: .blue)]
     case .simkl, .shikimori:
@@ -656,6 +675,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .animeSkip: Color(red: 0.25, green: 0.65, blue: 0.40)
     case .aniLibria: Color(red: 1.00, green: 0.21, blue: 0.21)
     case .simkl: Color(red: 0.10, green: 0.10, blue: 0.12)
+    case .wetrakr: Color(red: 0.45, green: 0.27, blue: 0.95)
     case .anilist: Color(red: 0.01, green: 0.66, blue: 1.00)
     case .myAnimeList: Color(red: 0.18, green: 0.32, blue: 0.64)
     case .shikimori: Color(red: 0.20, green: 0.55, blue: 0.35)
@@ -722,6 +742,13 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     }
     if self == .shikimori {
       return ShikimoriAccount.storedUsername.map(Status.account) ?? .notConnected
+    }
+    // Scores by default, the account's name once signed in.
+    if self == .anilist {
+      return AniListAccount.storedUsername.map(Status.account) ?? .byDefault
+    }
+    if self == .wetrakr {
+      return WetrakrAccount.storedUsername.map(Status.account) ?? .byDefault
     }
     if connection == .builtIn {
       // No switch of its own (the worker's score pages): always on.

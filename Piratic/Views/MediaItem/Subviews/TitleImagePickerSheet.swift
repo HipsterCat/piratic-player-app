@@ -1623,6 +1623,7 @@ enum TitleImageSource {
     case "shikimori": "Shikimori"
     case "mal": "MyAnimeList"
     case "anilist": "AniList"
+    case "kitsu": "Kitsu"
     case "simkl": "Simkl"
     case "myshows": "MyShows"
     case "wikidata": "Wikidata"

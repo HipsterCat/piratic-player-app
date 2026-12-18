@@ -1266,6 +1266,24 @@ final class TVSettingsCatalog {
       ]))
     }
 
+    // Scrobbling and the watchlist copy, once signed in (Sasha, 2026-12-18).
+    if integration == .trakt, integration.isConnected {
+      sections.append(TSKSection(rows: [
+        TSKRow(title: "Integration_Trakt_ScrobbleToggle".localized,
+               description: "Integration_Trakt_ScrobbleFooter".localized,
+               kind: .toggle(key: "traktScrobble")),
+        TSKRow(title: "Integration_Trakt_WatchlistToggle".localized,
+               description: "Integration_Trakt_WatchlistFooter".localized,
+               kind: .toggle(key: "traktWatchlist")),
+      ]))
+    } else if integration == .wetrakr, integration.isConnected {
+      sections.append(TSKSection(rows: [
+        TSKRow(title: "Integration_Trakt_ScrobbleToggle".localized,
+               description: "Integration_Wetrakr_ScrobbleFooter".localized,
+               kind: .toggle(key: "wetrakrScrobble")),
+      ]))
+    }
+
     var actions: [TSKRow] = []
     if integration.connection == .builtIn {
       // Nothing to connect: the switch above is the whole page.
@@ -2696,6 +2714,15 @@ final class TVSettingsCatalog {
                      IntegrationKeyProvider.omdb.isEnabled = isOn
                      self.host.reloadPages()
                    })
+    store.bindBool("traktScrobble",
+                   get: { TrackerPreferences.isOn(TrackerPreferences.traktScrobbleKey) },
+                   set: { defaults.set($0, forKey: TrackerPreferences.traktScrobbleKey) })
+    store.bindBool("traktWatchlist",
+                   get: { TrackerPreferences.isOn(TrackerPreferences.traktWatchlistKey) },
+                   set: { defaults.set($0, forKey: TrackerPreferences.traktWatchlistKey) })
+    store.bindBool("wetrakrScrobble",
+                   get: { TrackerPreferences.isOn(TrackerPreferences.wetrakrScrobbleKey) },
+                   set: { defaults.set($0, forKey: TrackerPreferences.wetrakrScrobbleKey) })
     store.bindBool("wikidataData",
                    get: { WikidataMetadataAccess.isEnabled },
                    set: { [unowned self] isOn in
