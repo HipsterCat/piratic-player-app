@@ -370,7 +370,8 @@ struct LibraryShellView: View {
           return MediaCardContextMenus.externalEntries(for: card,
                                                        menu: cardMenu,
                                                        onGoToTitle: { navigationState.push(route) },
-                                                       openURL: { openURL($0) })
+                                                       openURL: { openURL($0) },
+                                                       pushRoute: { navigationState.push($0) })
         }
         return MediaCardContextMenus.entries(for: card,
                                       surface: .shelf,

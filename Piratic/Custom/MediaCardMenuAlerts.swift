@@ -26,6 +26,7 @@ extension View {
     }
 #if !os(tvOS)
     .modifier(CardDownloadHost(menu: menu))
+    .modifier(CardWhereToWatchHost(menu: menu))
 #endif
     .alert("New Folder", isPresented: Binding(
       get: { menu.newFolderItemID != nil },
@@ -92,6 +93,30 @@ private struct CardDownloadPrompts: View {
       .onChange(of: model.hudToast) { _, toast in
         if let toast { menu.hudToast = toast }
       }
+  }
+}
+#endif
+
+#if !os(tvOS)
+/// The quick row's «Найти» on a TMDB title: the same «Где смотреть» sheet as the guest banner.
+private struct CardWhereToWatchHost: ViewModifier {
+  let menu: MediaCardMenuCoordinator
+  @EnvironmentObject private var authState: AuthState
+  @Environment(NavigationState.self) private var navigationState: NavigationState?
+
+  func body(content: Content) -> some View {
+    content
+      .modifier(GuestWhereToWatchPresenter(
+        model: menu.whereToWatch,
+        kinoPubConnected: authState.userState == .authorized,
+        openKinoPub: { id in
+          if authState.userState == .authorized {
+            navigationState?.push(Route.detailsById(id))
+          } else {
+            SourceConnection.shared.connectKinoPub()
+          }
+        },
+        metadata: AppContext.shared.metadataService))
   }
 }
 #endif

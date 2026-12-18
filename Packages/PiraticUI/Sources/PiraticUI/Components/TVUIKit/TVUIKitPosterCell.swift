@@ -15,7 +15,7 @@ import UIKit
 import TVUIKit
 
 @MainActor
-public final class TVUIKitPosterCell: UICollectionViewCell {
+public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreviewSource {
   public static let reuseID = "TVUIKitPosterCell"
 
   /// Non-focusable lockup; cell holds focus — see `TVPageLockupPosterCell`.
@@ -49,6 +49,10 @@ public final class TVUIKitPosterCell: UICollectionViewCell {
   public required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   public override var canBecomeFocused: Bool { true }
+
+  /// Under an open menu the system lifts a picture of this lockup, focused (see `TVUIKitContextMenuBuilder.highlightPreview`).
+  public var contextMenuPreviewView: UIView? { posterView }
+  public var contextMenuPreviewCornerRadius: CGFloat { TVUIKitPosterMetrics.cornerRadius }
 
   private func setUp() {
     contentView.clipsToBounds = false
@@ -352,6 +356,9 @@ public final class TVUIKitPosterCell: UICollectionViewCell {
       PosterContextMenuLog.log(
         "TVUIKitPosterCell pressesBegan \(PosterContextMenuLog.pressTypeName(press.type)) id=\(accessibilityIdentifier ?? "?") isFocused=\(isFocused)"
       )
+    }
+    if presses.contains(where: { $0.type == .playPause || $0.type == .select }) {
+      TVUIKitContextMenuBuilder.cardPressBegan(self)
     }
     super.pressesBegan(presses, with: event)
   }

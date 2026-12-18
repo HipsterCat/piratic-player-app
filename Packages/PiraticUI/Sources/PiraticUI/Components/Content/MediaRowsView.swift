@@ -820,6 +820,22 @@ public struct MediaCardContextMenuItems: View {
 
   @ViewBuilder
   private func contextControl(_ action: MediaCardContextAction) -> some View {
+#if !os(tvOS)
+    if let url = action.shareURL {
+      ShareLink(item: url) {
+        Label(action.title, systemImage: action.systemImage)
+      }
+      .labelStyle(.titleAndIcon)
+    } else {
+      plainControl(action)
+    }
+#else
+    plainControl(action)
+#endif
+  }
+
+  @ViewBuilder
+  private func plainControl(_ action: MediaCardContextAction) -> some View {
     if action.isSelection {
       Toggle(isOn: Binding(
         get: { action.isOn },

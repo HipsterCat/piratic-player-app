@@ -781,6 +781,7 @@ class MediaItemModel: ObservableObject {
     if let external {
       isWatched = AppContext.shared.localProgressStore
         .savedWatch(forId: external.itemID, season: nil, episode: nil)?.isFinished == true
+      isInWatchlist = external.isSeries && LocalFollowStore.shared.contains(external.itemID)
     }
     // Out or not before the first frame: set later in `load()`, the hero drew «Где смотреть»
     // for a beat and its glyph lagged into «Открыть на TMDB» (Sasha, 2026-12-05).
@@ -2955,6 +2956,18 @@ class MediaItemModel: ObservableObject {
               change.folderIDs != self.folderIDsContainingItem else { return }
         self.folderIDsContainingItem = change.folderIDs
       }
+    // A TMDB series followed or unfollowed from a card menu or another device.
+    if external != nil {
+      followSubscription = NotificationCenter.default
+        .publisher(for: .localFollowDidChange)
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] note in
+          guard let self, note.userInfo?[LocalFollowStore.itemIDKey] as? Int == self.mediaItemId,
+                let followed = note.userInfo?[LocalFollowStore.isFollowedKey] as? Bool,
+                followed != self.isInWatchlist else { return }
+          self.isInWatchlist = followed
+        }
+    }
   }
 
   /// Detail pages read the store and never poll; call once from the hero so a cold
@@ -2967,6 +2980,7 @@ class MediaItemModel: ObservableObject {
 
   private var folderSubscription: AnyCancellable?
   private var membershipSubscription: AnyCancellable?
+  private var followSubscription: AnyCancellable?
   private var libraryCancellables = Set<AnyCancellable>()
 
   // MARK: - Local watch progress
@@ -3554,7 +3568,10 @@ class MediaItemModel: ObservableObject {
   @Published public var isInWatchlist: Bool = false
 
   func toggleWatchlist() {
-    guard external == nil else { return }  // nothing of kino.pub's on that page
+    if external != nil {
+      toggleLocalFollow()
+      return
+    }
     let previous = isInWatchlist
     isInWatchlist.toggle()
     libraryState.setWatchlist(itemId: mediaItemId, value: isInWatchlist)
@@ -3577,6 +3594,19 @@ class MediaItemModel: ObservableObject {
         libraryState.setWatchlist(itemId: mediaItemId, value: previous)
         errorHandler.setError(error)
       }
+    }
+  }
+
+  /// A TMDB series' Follow: on the device (`LocalFollowStore`), no account needed — TMDB
+  /// tells when the next episode is out (Sasha, 2026-12-18).
+  private func toggleLocalFollow() {
+    guard let entry = LocalFollow(item: mediaItem) else { return }
+    isInWatchlist = LocalFollowStore.shared.toggle(entry)
+    if isInWatchlist {
+      NotificationPermission.shared.requestInContext()
+      presentHud(systemImage: "plus", title: "Added to Watchlist")
+    } else {
+      presentHud(systemImage: "minus", title: "Removed from Watchlist")
     }
   }
 

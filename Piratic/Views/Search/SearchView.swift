@@ -829,7 +829,8 @@ struct SearchView: View {
             for: card,
             menu: cardMenu,
             onGoToTitle: { if let item = titleSearch.item(for: card) { navigationState.push(.details(item)) } },
-            openURL: { openURL($0) })
+            openURL: { openURL($0) },
+            pushRoute: { navigationState.push($0) })
         },
         sections: cards.isEmpty ? [] : [MediaCardSection(id: "titles", title: "Search_Titles".localized, cards: cards)],
         pagination: unifiedPagination(count: cards.count),

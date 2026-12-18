@@ -291,6 +291,10 @@ final class MediaCardMenuCoordinator: ObservableObject {
   }
 
   func toggleWatchlist(_ card: MediaCard) {
+    if let local = LocalFollow(card: card) {
+      toggleLocalFollow(local)
+      return
+    }
     let library = AppContext.shared.libraryState
     let previous = AppContext.shared.viewerState
       .state(for: card.ref, reported: card.reportedState).isFollowing == true
@@ -344,6 +348,18 @@ final class MediaCardMenuCoordinator: ObservableObject {
         self?.bookmarkBanner = banner
       },
       onError: { [weak self] in self?.errorHandler?.setError($0) }
+    )
+    objectWillChange.send()
+  }
+
+  /// A TMDB series' card: followed on the device (`LocalFollowStore`), with no account —
+  /// the same HUD and the same in-context ask for notifications as a kino.pub follow.
+  func toggleLocalFollow(_ entry: LocalFollow) {
+    let next = LocalFollowStore.shared.toggle(entry)
+    if next { NotificationPermission.shared.requestInContext() }
+    hudToast = HudToast(
+      systemImage: next ? "plus" : "minus",
+      title: (next ? "Added to Watchlist" : "Removed from Watchlist").localized
     )
     objectWillChange.send()
   }
@@ -476,6 +492,67 @@ final class MediaCardMenuCoordinator: ObservableObject {
       hudToast = HudToast(systemImage: MediaCardContextMenus.unwatchedGlyph,
                           title: "Hud_MarkedUnwatched".localized)
     }
+  }
+
+  // MARK: Quick row: Найти, Трейлер, a TMDB title's watched mark
+
+  /// «Где смотреть» for a TMDB title from its card (the quick row's «Найти»), the sheet
+  /// the guest banner's «Смотреть» opens (`GuestWhereToWatch`).
+  let whereToWatch = GuestWhereToWatch()
+
+  func findWhereToWatch(item: MediaItem, external: ExternalTitle) {
+    whereToWatch.open(item: item, external: external, metadata: AppContext.shared.metadataService)
+  }
+
+  /// The card's trailer in our player, as the title page's Trailer finds it: the worker's
+  /// best with sound (TVOE, ivi, START, Kinopoisk, Apple), else kino.pub's own; a HUD
+  /// when there is none.
+  func playTrailer(_ card: MediaCard, pushRoute: @escaping (Route) -> Void) {
+    let service = contentService
+    Task { @MainActor in
+      let external = ExternalTitle(itemID: card.itemID)
+      if let client = AppContext.shared.metadataService.tvoeTrailers {
+        var refs: [HeroTrailerRef]
+        if let external {
+          refs = await client.heroTrailers(tmdb: external.tmdbKey)
+        } else {
+          refs = await client.heroTrailers(kinopub: card.itemID)
+        }
+        if let best = refs.first(where: \.hasSound) {
+          let video = ExternalVideo(titleID: card.itemID, titleName: card.title, name: nil,
+                                    streamURL: best.url, userAgent: nil,
+                                    sourceKey: best.url.absoluteString,
+                                    // ivi's is a plain MP4, the rest HLS.
+                                    isHLS: best.url.pathExtension.lowercased() != "mp4")
+          pushRoute(.trailerPlayer(video, token: UUID()))
+          return
+        }
+      }
+      if external == nil,
+         let item = try? await service.fetchDetails(for: "\(card.itemID)", excludeLinks: true).item,
+         item.trailerURL != nil {
+        pushRoute(.trailerPlayer(item, token: UUID()))
+        return
+      }
+      hudToast = HudToast(systemImage: "play.slash", title: "Menu_Quick_NoTrailer".localized)
+    }
+  }
+
+  /// A TMDB title's watched mark, kept on the device (and in iCloud with the history).
+  func isLocallyWatched(_ card: MediaCard) -> Bool {
+    AppContext.shared.localProgressStore
+      .savedWatch(forId: card.itemID, season: nil, episode: nil)?.isFinished == true
+  }
+
+  func toggleLocalWatched(_ card: MediaCard) {
+    let store = AppContext.shared.localProgressStore
+    let nowWatched = !isLocallyWatched(card)
+    if nowWatched {
+      store.recordFinished(mediaId: card.itemID, duration: 1, season: nil, episode: nil)
+    } else {
+      store.clear(id: card.itemID)
+    }
+    presentWatchedHud(nowWatched: nowWatched)
   }
 
   /// A card's «Скачать»: a kino.pub title, on a platform that downloads.

@@ -207,6 +207,11 @@ struct TabsNavigationView: View {
           navigationState.push(route)
         }
       }
+      .task {
+#if !os(tvOS)
+        if NewEpisodesNotifier.isEnabled { await LocalFollowCheck.run() }
+#endif
+      }
       .task(id: authState.phase) {
         // Signed out: the account's folder names leave the sidebar with it.
         guard authState.phase == .signedIn else {
@@ -231,6 +236,13 @@ struct TabsNavigationView: View {
           NewEpisodesBackgroundRefresh.schedule()
           AppAbsence.left()
         }
+        // Series followed without an account: TMDB's word on new episodes, two hours apart
+        // at least (`LocalFollowCheck.interval`).
+#if !os(tvOS)
+        if phase == .active, NewEpisodesNotifier.isEnabled {
+          Task { await LocalFollowCheck.run() }
+        }
+#endif
         // A glance away (under `AppAbsence.recheckAfter`) leaves the folders as they were;
         // first activation, tab changes and edits still sync.
         guard phase == .active, authState.phase == .signedIn,

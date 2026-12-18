@@ -671,6 +671,18 @@ extension TVUIKitMediaCollectionController: UICollectionViewDataSource, UICollec
     )
   }
 
+  public func collectionView(_ collectionView: UICollectionView,
+                             contextMenuConfiguration configuration: UIContextMenuConfiguration,
+                             highlightPreviewForItemAt indexPath: IndexPath) -> UITargetedPreview? {
+    TVUIKitContextMenuBuilder.highlightPreview(in: collectionView, at: indexPath)
+  }
+
+  public func collectionView(_ collectionView: UICollectionView,
+                             contextMenuConfiguration configuration: UIContextMenuConfiguration,
+                             dismissalPreviewForItemAt indexPath: IndexPath) -> UITargetedPreview? {
+    TVUIKitContextMenuBuilder.dismissalPreview(in: collectionView, at: indexPath)
+  }
+
   public func collectionView(
     _ collectionView: UICollectionView,
     willEndContextMenuInteraction configuration: UIContextMenuConfiguration,
