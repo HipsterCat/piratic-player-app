@@ -228,6 +228,13 @@ enum LocalFollowCheck {
   private static let lastRunKey = "localFollows.check.lastRun"
   private static let baselineKey = "localFollows.lastAired"
   private static var running = false
+#if DEBUG
+  /// `-PIRATICSimulateNewEpisode YES`: each followed series' last aired episode counts as
+  /// new on the first look of the launch, and that look skips `interval` — for seeing the
+  /// notification without waiting for a real episode (as kino.pub follows have it).
+  private static var simulate: Bool { UserDefaults.standard.bool(forKey: "PIRATICSimulateNewEpisode") }
+  private static var simulated: Set<Int> = []
+#endif
 
   /// Series id → [season, episode] of the last episode seen out.
   private static var baselines: [Int: [Int]] {
@@ -248,6 +255,10 @@ enum LocalFollowCheck {
     let follows = LocalFollowStore.shared.follows
     guard !follows.isEmpty, !running else { return }
     let defaults = UserDefaults.standard
+    var force = force
+#if DEBUG
+    if simulate { force = true }
+#endif
     if !force, let last = defaults.object(forKey: lastRunKey) as? Date,
        Date().timeIntervalSince(last) < interval { return }
     running = true
@@ -271,10 +282,15 @@ enum LocalFollowCheck {
   private static func check(_ follow: LocalFollow) async -> Bool {
     guard let aired = await lastAired(follow) else { return false }
     let now = [aired.seasonNumber, aired.episodeNumber]
-    guard let before = baselines[follow.itemID], before.count == 2 else {
+    guard var before = baselines[follow.itemID], before.count == 2 else {
       baselines[follow.itemID] = now
       return false
     }
+#if DEBUG
+    if simulate, aired.episodeNumber > 1, simulated.insert(follow.itemID).inserted {
+      before = [aired.seasonNumber, aired.episodeNumber - 1]
+    }
+#endif
     guard (aired.seasonNumber, aired.episodeNumber) > (before[0], before[1]) else { return false }
     // Moved on whatever comes of telling: the same episode is not news twice.
     baselines[follow.itemID] = now
