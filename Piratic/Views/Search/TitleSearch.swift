@@ -590,7 +590,8 @@ struct GuestSearchView: View {
           for: card,
           menu: cardMenu,
           onGoToTitle: { if let item = search.item(for: card) { navigationState.push(.details(item)) } },
-          openURL: { openURL($0) })
+          openURL: { openURL($0) },
+          pushRoute: { navigationState.push($0) })
       },
       sections: cards.isEmpty ? [] : [MediaCardSection(id: "titles", title: cardsTitle, cards: cards)],
       pagination: pagination,

@@ -28,6 +28,8 @@ public struct MediaCardContextAction: Identifiable {
   public let isSelection: Bool
   public let isOn: Bool
   public let handler: () -> Void
+  /// Set: the row is the system Share (`ShareLink`) for this page, and `handler` is unused.
+  public var shareURL: URL?
 #if os(macOS)
   public var applicationIcon: NSImage?
 
@@ -51,7 +53,9 @@ public struct MediaCardContextAction: Identifiable {
               role: ButtonRole? = nil,
               isSelection: Bool = false,
               isOn: Bool = false,
+              shareURL: URL? = nil,
               handler: @escaping () -> Void) {
+    self.shareURL = shareURL
     self.id = id
     self.title = title
     self.systemImage = systemImage

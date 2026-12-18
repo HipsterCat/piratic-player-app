@@ -262,6 +262,8 @@ public enum TVUIKitContextMenuBuilder {
           let group = UIMenu(title: "", options: .displayInline, children: children)
           children = [group]
         }
+      case .action(let action) where action.shareURL != nil:
+        break  // No Share on tvOS.
       case .action(let action):
         let uiAction = UIAction(
           title: action.title,
