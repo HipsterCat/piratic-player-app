@@ -1121,7 +1121,7 @@ struct GuestWhereToWatchPresenter: ViewModifier {
 #else
     content
       .modifier(WhereToWatchPopup(request: isShown,
-                                  title: model.shown?.title ?? "",
+                                  title: nil,
                                   offers: model.offers, offersCountry: model.offersCountry,
                                   country: model.country, loading: model.loading,
                                   kinoPubCatalogID: model.kinoPubCatalogID,
