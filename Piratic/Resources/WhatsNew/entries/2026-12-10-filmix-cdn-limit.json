@@ -1,6 +1,6 @@
 {
   "date": "2026-12-10",
   "kind": "fixed",
-  "ru": ["Filmix не ждёт таймаута, когда видео ограничено"],
-  "en": ["Filmix no longer waits for a timeout when limited"]
+  "ru": ["Если Filmix ограничил видео, приложение сразу берёт другую озвучку или говорит, когда повторить"],
+  "en": ["If Filmix limits a video, the app picks another dub or says when to retry"]
 }

@@ -2,6 +2,6 @@
   "date": "2026-11-27",
   "kind": "improved",
   "platforms": ["ipad"],
-  "ru": ["Одинаковое кадрирование на Главной и детальной странице"],
-  "en": ["Same framing on Home and the title page"]
+  "ru": ["Картинка на Главной и на странице фильма кадрируется одинаково"],
+  "en": ["Home and the title page frame the picture the same way"]
 }

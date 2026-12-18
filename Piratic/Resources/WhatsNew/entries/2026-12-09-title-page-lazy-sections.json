@@ -1,6 +1,6 @@
 {
   "date": "2026-12-09",
   "kind": "improved",
-  "ru": ["Детальная страница открывается быстрее"],
-  "en": ["Title page opens faster"]
+  "ru": ["Страница фильма открывается быстрее: нижние разделы грузятся при прокрутке"],
+  "en": ["Title pages open faster: lower sections load as you scroll"]
 }

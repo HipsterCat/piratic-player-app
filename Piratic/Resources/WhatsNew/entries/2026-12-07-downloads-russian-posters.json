@@ -2,6 +2,6 @@
   "date": "2026-12-07",
   "kind": "fixed",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Русские обложки в «Загруженном»"],
-  "en": ["Right-language covers in Downloaded"]
+  "ru": ["Обложки в «Загруженном» снова русские, без английских надписей"],
+  "en": ["Covers in Downloaded are in the right language again"]
 }

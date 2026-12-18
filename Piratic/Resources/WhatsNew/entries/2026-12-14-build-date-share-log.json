@@ -1,6 +1,6 @@
 {
   "date": "2026-12-14",
   "kind": "new",
-  "ru": ["Дата сборки и «Поделиться журналом» в настройках"],
-  "en": ["Build date and Share Log in Settings"]
+  "ru": ["В настройках видна дата сборки, а журналом можно поделиться для отладки"],
+  "en": ["Settings show the build date, and you can share a log for debugging"]
 }

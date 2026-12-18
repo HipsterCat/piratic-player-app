@@ -2,6 +2,6 @@
   "date": "2026-11-26",
   "kind": "improved",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["«Что нового» и описание открываются во всю высоту"],
-  "en": ["What's New and info open full height"]
+  "ru": ["«Что нового» и описание фильма открываются сразу во всю высоту"],
+  "en": ["What's New and a film's description open at full height right away"]
 }

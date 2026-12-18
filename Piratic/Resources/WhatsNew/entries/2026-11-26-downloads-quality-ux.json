@@ -2,6 +2,6 @@
   "date": "2026-11-26",
   "kind": "improved",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Загрузки: точное качество, субтитры, пропуск заставок офлайн"],
-  "en": ["Downloads: true quality, subtitles, offline intro skip"]
+  "ru": ["Загрузки показывают настоящее качество, берут все субтитры и пропуск заставок офлайн"],
+  "en": ["Downloads show the real quality and keep all subtitles and intro skip offline"]
 }

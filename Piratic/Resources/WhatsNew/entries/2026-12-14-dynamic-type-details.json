@@ -2,6 +2,6 @@
   "date": "2026-12-14",
   "kind": "improved",
   "platforms": ["iphone", "ipad"],
-  "ru": ["Крупный шрифт не ломает детальную страницу"],
-  "en": ["Large text fits the title page"]
+  "ru": ["С крупным шрифтом в системе страница фильма больше не ломается"],
+  "en": ["With large system text, the title page no longer breaks"]
 }

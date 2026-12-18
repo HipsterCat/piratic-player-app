@@ -3,11 +3,11 @@
   "kind": "new",
   "platforms": ["iphone", "ipad", "mac"],
   "ru": [
-    "Настройки загрузок: качество, языки, сотовая сеть",
-    "Автозагрузки и автоудаление в одном месте"
+    "В настройках загрузок можно выбрать качество, языки и загрузку по сотовой сети",
+    "Автозагрузка новых серий и удаление просмотренных — в одном месте"
   ],
   "en": [
-    "Download settings: quality, languages, cellular",
-    "Auto-download and auto-delete in one place"
+    "Download settings let you choose quality, languages and cellular use",
+    "Auto-downloading new episodes and removing watched ones, all in one place"
   ]
 }

@@ -316,7 +316,7 @@ Deferred verification is allowed; silent "everything landed" claims are not.
 7. **If a viewer can see the change**, add **one new file**
    `Piratic/Resources/WhatsNew/entries/YYYY-MM-DD-short-slug.json`: `kind`
    (new / improved / fixed), `platforms` it is about (omit = all), ru + en as **one short
-   plain line each (≤ 60 chars, like «Субтитры снова включаются сами»)** and **no `version` field** — the version comes from the date and
+   plain sentence each (≤ 100 chars), clear on its own, like «Теперь в настройках можно войти в Filmix и подключить свой сервер Lampac»** and **no `version` field** — the version comes from the date and
    `WhatsNew/versions.json` (in-app What's New and TestFlight notes). That is the only release-notes surface —
    do **not** edit the legacy `Resources/whats-new.json`, and do **not** maintain a CHANGELOG.
    See `entries/README.md` and [docs/product/whats-new.md](docs/product/whats-new.md).

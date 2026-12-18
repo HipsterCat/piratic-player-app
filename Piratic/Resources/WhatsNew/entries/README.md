@@ -15,14 +15,16 @@ collide. Example: `2026-11-26-actor-search.json`.
   "date": "2026-12-17",
   "kind": "fixed",
   "platforms": ["iphone"],
-  "ru": ["Детальная страница при повороте экрана"],
-  "en": ["Title page in landscape"]
+  "ru": ["Если держать iPhone горизонтально, страница фильма умещается на экране"],
+  "en": ["Holding the iPhone sideways, the title page fits the screen"]
 }
 ```
 
-- **One short plain line per note** (Sasha 2026-12-17: «очень простое»): at most
-  `AppChangelog.maxNoteLength` (60) characters, no details, no «Mac:» / «iPhone:» prefix.
-  Example of the right size: «Субтитры снова включаются сами». A test fails on longer ones.
+- **One plain sentence per note**, middle length: clear to someone on that device without
+  context, no extra detail, at most `AppChangelog.maxNoteLength` (100) characters, no
+  «Mac:» / «iPhone:» prefix (Sasha 2026-12-17/18: paragraphs nobody reads, but «Текст на
+  странице фильма как на iPhone» is too short to understand on an iPad). Good: «Теперь в
+  настройках можно войти в Filmix и подключить свой сервер Lampac». A test fails on longer ones.
 - `kind` — required: `new` (Новое), `improved` (Улучшено) or `fixed` (Исправлено). The
   popup and history group notes under these headings.
 - `platforms` — which devices the note is about: `iphone`, `ipad`, `mac`, `tv`, `vision`.

@@ -1,6 +1,6 @@
 {
   "date": "2026-11-27",
   "kind": "fixed",
-  "ru": ["Английское название серии, если нет русского"],
-  "en": ["English episode name when there's no Russian one"]
+  "ru": ["Если у серии нет русского названия, показывается английское"],
+  "en": ["Episodes with no Russian name show the English one"]
 }

@@ -2,6 +2,6 @@
   "date": "2026-12-11",
   "kind": "improved",
   "platforms": ["mac"],
-  "ru": ["Кнопки действий в настройках под своими группами"],
-  "en": ["Settings buttons sit under their groups"]
+  "ru": ["Кнопки в настройках стоят под своими разделами"],
+  "en": ["Buttons in Settings sit under their sections"]
 }

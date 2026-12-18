@@ -1,6 +1,6 @@
 {
   "date": "2026-12-06",
   "kind": "improved",
-  "ru": ["Настройки одинаковые на всех устройствах", "Галочки в «Боковом меню», как в Finder"],
-  "en": ["Same Settings on every device", "Sidebar checkboxes like in Finder"]
+  "ru": ["Настройки одинаковые на всех устройствах и полностью на русском", "Пункты бокового меню включаются галочками, как в Finder"],
+  "en": ["Settings are the same on every device and fully translated", "Turn sidebar items on and off with checkboxes, like in Finder"]
 }

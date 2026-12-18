@@ -1,6 +1,6 @@
 {
   "date": "2026-12-13",
   "kind": "improved",
-  "ru": ["Детальная страница работает, когда Кинопаб лежит"],
-  "en": ["Title page works while Kinopub is down"]
+  "ru": ["Страница фильма открывается, даже когда Кинопаб не отвечает"],
+  "en": ["Title pages open even when Kinopub is down"]
 }

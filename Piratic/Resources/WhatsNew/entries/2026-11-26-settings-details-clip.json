@@ -1,6 +1,6 @@
 {
   "date": "2026-11-26",
   "kind": "fixed",
-  "ru": ["Настройки › Детали больше не обрезаются"],
-  "en": ["Settings › Details no longer cut off"]
+  "ru": ["Настройки › Детали больше не обрезаются внизу"],
+  "en": ["Settings › Details is no longer cut off at the bottom"]
 }

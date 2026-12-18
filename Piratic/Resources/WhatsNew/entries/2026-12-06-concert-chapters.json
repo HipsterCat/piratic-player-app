@@ -2,6 +2,6 @@
   "date": "2026-12-06",
   "kind": "new",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Песни концерта — главами в плеере"],
-  "en": ["Concert songs as player chapters"]
+  "ru": ["В концертах песни из сет-листа стали главами плеера"],
+  "en": ["In concerts, set-list songs are now player chapters"]
 }

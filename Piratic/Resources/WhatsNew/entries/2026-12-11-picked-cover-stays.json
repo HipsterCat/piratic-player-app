@@ -1,6 +1,6 @@
 {
   "date": "2026-12-11",
   "kind": "fixed",
-  "ru": ["Выбранная обложка больше не сбрасывается"],
-  "en": ["Picked cover no longer resets"]
+  "ru": ["Выбранная вами обложка больше не сбрасывается через несколько часов"],
+  "en": ["A cover you picked no longer resets after a few hours"]
 }

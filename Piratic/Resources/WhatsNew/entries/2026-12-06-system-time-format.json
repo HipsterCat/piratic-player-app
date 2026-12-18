@@ -1,6 +1,6 @@
 {
   "date": "2026-12-06",
   "kind": "fixed",
-  "ru": ["Время по настройкам системы, 12 или 24 часа"],
-  "en": ["Time follows your 12/24-hour setting"]
+  "ru": ["Время показывается в 12- или 24-часовом формате, как в настройках системы"],
+  "en": ["Times follow your system's 12- or 24-hour setting"]
 }

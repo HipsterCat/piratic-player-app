@@ -1,6 +1,6 @@
 {
   "date": "2026-11-27",
   "kind": "new",
-  "ru": ["Карточки отзывов с источником, датой и оценкой"],
-  "en": ["Review cards with source, date and score"]
+  "ru": ["В карточках отзывов видны источник, дата и оценка автора"],
+  "en": ["Review cards show the source, date and the author's score"]
 }

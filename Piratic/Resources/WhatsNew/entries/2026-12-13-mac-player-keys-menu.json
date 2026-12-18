@@ -2,9 +2,9 @@
   "date": "2026-12-13",
   "kind": "new",
   "platforms": ["mac"],
-  "ru": ["Клавиши YouTube в плеере: F, K, J, L", "Меню серий в плеере, отметка нескольких сразу"],
+  "ru": ["Плеер понимает клавиши как на YouTube: K — пауза, J и L — на 10 секунд", "В списке серий в плеере есть меню правой кнопкой и отметка нескольких серий"],
   "en": [
-    "YouTube keys in the player: F, K, J, L",
-    "Episode menu in the player, mark several at once"
+    "The player knows YouTube keys: K to pause, J and L for 10 seconds",
+    "The player's episode list has a right-click menu and multi-select marking"
   ]
 }

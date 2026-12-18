@@ -2,6 +2,6 @@
   "date": "2026-11-27",
   "kind": "improved",
   "platforms": ["iphone", "ipad"],
-  "ru": ["Превью «Продолжить» показывает сезон и серию"],
-  "en": ["Continue Watching preview shows season and episode"]
+  "ru": ["При долгом нажатии в «Продолжить» видны сезон и серия"],
+  "en": ["Long-pressing in Continue Watching shows the season and episode"]
 }

@@ -2,6 +2,6 @@
   "date": "2026-12-11",
   "kind": "fixed",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Удаление больших загрузок не тормозит"],
-  "en": ["Deleting big downloads no longer freezes"]
+  "ru": ["Удаление больших загрузок больше не подвешивает приложение"],
+  "en": ["Deleting large downloads no longer freezes the app"]
 }

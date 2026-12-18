@@ -1,6 +1,6 @@
 {
   "date": "2026-12-10",
   "kind": "fixed",
-  "ru": ["Выбранный постер виден на карточках"],
-  "en": ["Picked poster shows on cards"]
+  "ru": ["Постер, выбранный в «Сменить изображения», теперь виден на карточках"],
+  "en": ["A poster picked in Change Images now shows on cards"]
 }

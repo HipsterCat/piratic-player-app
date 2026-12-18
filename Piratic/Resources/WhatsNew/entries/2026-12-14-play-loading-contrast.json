@@ -2,6 +2,6 @@
   "date": "2026-12-14",
   "kind": "fixed",
   "platforms": ["mac"],
-  "ru": ["Индикатор на «Смотреть» виден в любой теме"],
-  "en": ["Play spinner visible in light and dark"]
+  "ru": ["Индикатор на кнопке «Смотреть» виден и в светлой, и в тёмной теме"],
+  "en": ["The Play button spinner is visible in both light and dark mode"]
 }

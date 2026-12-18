@@ -2,6 +2,6 @@
   "date": "2026-11-26",
   "kind": "fixed",
   "platforms": ["mac"],
-  "ru": ["Длинный «Что нового» снова прокручивается"],
-  "en": ["Long What's New scrolls again"]
+  "ru": ["Длинный список «Что нового» снова прокручивается"],
+  "en": ["A long What's New list scrolls again"]
 }

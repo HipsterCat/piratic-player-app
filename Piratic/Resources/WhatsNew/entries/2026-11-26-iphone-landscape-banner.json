@@ -2,6 +2,6 @@
   "date": "2026-11-26",
   "kind": "fixed",
   "platforms": ["iphone"],
-  "ru": ["Баннер на боку во всю высоту"],
-  "en": ["Banner fills the screen in landscape"]
+  "ru": ["Если держать iPhone горизонтально, баннер занимает всю высоту экрана"],
+  "en": ["Holding the iPhone sideways, the banner fills the screen height"]
 }

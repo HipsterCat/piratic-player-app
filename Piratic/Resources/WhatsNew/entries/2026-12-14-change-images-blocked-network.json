@@ -1,6 +1,6 @@
 {
   "date": "2026-12-14",
   "kind": "fixed",
-  "ru": ["«Сменить картинки» открывается в строгих сетях"],
-  "en": ["Change Images opens on strict networks"]
+  "ru": ["«Сменить картинки» открывается и в сетях, которые блокируют наш сервер"],
+  "en": ["Change Images opens even on networks that block our server"]
 }

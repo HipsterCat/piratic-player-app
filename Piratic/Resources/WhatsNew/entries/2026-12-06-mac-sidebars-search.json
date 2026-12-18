@@ -3,17 +3,17 @@
   "kind": "improved",
   "platforms": ["mac"],
   "ru": [
-    "Поиск в боковом меню ищет сразу при вводе",
-    "Список актёров как артисты в Музыке",
-    "Жанры: отдельная колонка и «Сбросить фильтры»",
-    "Колонки жанров и актёров можно расширить",
-    "Шестерёнка только на главных страницах"
+    "Поиск в боковом меню показывает результаты, пока печатаешь",
+    "Список актёров устроен как «Артисты» в Музыке",
+    "Жанры открываются в своей колонке, есть «Сбросить все фильтры»",
+    "Колонки жанров и актёров можно расширить, потянув за край",
+    "Шестерёнка настроек есть только на главных страницах разделов"
   ],
   "en": [
-    "Sidebar search works as you type",
-    "Cast list like Artists in Music",
-    "Genres: own column and Reset Filters",
-    "Genre and cast columns can be widened",
-    "Settings gear only on top-level pages"
+    "Sidebar search shows results as you type",
+    "The cast list works like Artists in Music",
+    "Genres open in their own column, with Reset All Filters",
+    "Drag the edge to widen the genre and cast columns",
+    "The Settings gear only appears on top-level pages"
   ]
 }

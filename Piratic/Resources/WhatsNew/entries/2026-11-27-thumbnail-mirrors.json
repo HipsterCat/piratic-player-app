@@ -1,6 +1,6 @@
 {
   "date": "2026-11-27",
   "kind": "fixed",
-  "ru": ["Кадры серий грузятся с запасного сервера"],
-  "en": ["Episode stills load from a backup server"]
+  "ru": ["Кадры серий загружаются с запасного сервера, если основной не готов"],
+  "en": ["Episode stills load from a backup server when the main one isn't ready"]
 }

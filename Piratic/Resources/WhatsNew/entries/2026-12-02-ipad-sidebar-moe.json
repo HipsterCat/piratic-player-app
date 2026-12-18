@@ -2,6 +2,6 @@
   "date": "2026-12-02",
   "kind": "improved",
   "platforms": ["ipad"],
-  "ru": ["Боковое меню как в Музыке"],
-  "en": ["Sidebar like in Music"]
+  "ru": ["Боковое меню устроено как в Музыке: Подписки и Закладки сверху, остальное в «Моё»"],
+  "en": ["The sidebar works like Music: Following and Bookmarks on top, the rest in My Stuff"]
 }

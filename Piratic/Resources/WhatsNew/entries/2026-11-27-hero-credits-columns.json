@@ -1,6 +1,6 @@
 {
   "date": "2026-11-27",
   "kind": "fixed",
-  "ru": ["Описание не налезает на актёров"],
-  "en": ["Synopsis no longer overlaps the cast"]
+  "ru": ["Описание на широком экране больше не налезает на список актёров"],
+  "en": ["On wide screens the synopsis no longer overlaps the cast"]
 }

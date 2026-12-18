@@ -2,6 +2,6 @@
   "date": "2026-12-09",
   "kind": "improved",
   "platforms": ["mac"],
-  "ru": ["Фильмы открываются в текущем окне"],
-  "en": ["Titles open in the current window"]
+  "ru": ["Фильмы открываются в текущем окне, в новом — через меню карточки"],
+  "en": ["Titles open in the current window; a new one is in the card menu"]
 }

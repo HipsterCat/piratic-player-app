@@ -140,8 +140,9 @@ struct AppChangelog: Equatable, Sendable {
   /// wording fix does not bring an old note back as new.
   var reworded: [UInt64: UInt64] = [:]
 
-  /// The longest a note may be (characters, either language): one short plain line.
-  static let maxNoteLength = 60
+  /// The longest a note may be (characters, either language): one plain sentence that makes
+  /// sense on that device, no details (Sasha 2026-12-18: too short is unclear too).
+  static let maxNoteLength = 100
   static let lastSeenVersionKey = "whatsNew.lastSeenVersion"
   /// 8-byte digests of the bullets shown (`bulletDigest`), packed into one `Data`: about
   /// 3 KB for 400 bullets. tvOS keeps app data in UserDefaults only, so this stays small

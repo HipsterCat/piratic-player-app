@@ -1,6 +1,6 @@
 {
   "date": "2026-12-01",
   "kind": "new",
-  "ru": ["Настройки, озвучка и субтитры синхронизируются через iCloud"],
-  "en": ["Settings, audio and subtitle picks sync via iCloud"]
+  "ru": ["Настройки и выбранные озвучка и субтитры синхронизируются между устройствами через iCloud"],
+  "en": ["Settings and your audio and subtitle picks sync across devices via iCloud"]
 }

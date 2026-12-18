@@ -2,6 +2,6 @@
   "date": "2026-12-05",
   "kind": "new",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Обложки подборок веером или стопкой"],
-  "en": ["Collection covers as a fan or stack"]
+  "ru": ["Обложки подборок можно показать веером или стопкой"],
+  "en": ["Collection covers can show as a fan or a stack"]
 }

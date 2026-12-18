@@ -2,6 +2,6 @@
   "date": "2026-11-26",
   "kind": "improved",
   "platforms": ["ipad"],
-  "ru": ["Баннер рядом с боковой панелью кадрируется как в Apple TV"],
-  "en": ["Banner beside the sidebar is framed like Apple TV"]
+  "ru": ["Баннер рядом с боковой панелью кадрируется плотнее, как в приложении Apple TV"],
+  "en": ["The banner beside the sidebar is framed tighter, like in the Apple TV app"]
 }

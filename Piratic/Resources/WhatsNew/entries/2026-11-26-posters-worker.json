@@ -2,6 +2,6 @@
   "date": "2026-11-26",
   "version": "1.0.1",
   "kind": "fixed",
-  "ru": ["Постеры грузятся, даже когда Кинопаб лежит"],
-  "en": ["Posters load even when Kinopub is down"]
+  "ru": ["Постеры загружаются, даже когда сервер Кинопаба не отвечает"],
+  "en": ["Posters load even when Kinopub's server is down"]
 }

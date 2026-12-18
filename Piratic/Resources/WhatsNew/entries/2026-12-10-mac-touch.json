@@ -2,6 +2,6 @@
   "date": "2026-12-10",
   "kind": "new",
   "platforms": ["mac"],
-  "ru": ["Сенсорный экран и Sidecar"],
-  "en": ["Touch screen and Sidecar support"]
+  "ru": ["Работает с сенсорным экраном Mac и с iPad через Sidecar"],
+  "en": ["Works with a Mac touch screen and with iPad via Sidecar"]
 }

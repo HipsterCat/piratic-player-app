@@ -2,6 +2,6 @@
   "date": "2026-12-12",
   "kind": "fixed",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Автозагрузки пропускают просмотренное"],
-  "en": ["Auto-downloads skip watched episodes"]
+  "ru": ["Автозагрузка пропускает уже просмотренные и отменённые серии"],
+  "en": ["Auto-download skips watched and cancelled episodes"]
 }

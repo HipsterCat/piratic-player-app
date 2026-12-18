@@ -2,6 +2,6 @@
   "date": "2026-12-01",
   "kind": "new",
   "platforms": ["ipad", "mac"],
-  "ru": ["Стрелки листания у полок"],
-  "en": ["Paging arrows on shelves"]
+  "ru": ["У полок появились стрелки, чтобы листать их курсором"],
+  "en": ["Shelves have arrows for paging with the pointer"]
 }

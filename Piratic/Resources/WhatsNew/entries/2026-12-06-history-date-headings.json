@@ -2,6 +2,6 @@
   "date": "2026-12-06",
   "kind": "improved",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["История по датам: Сегодня, Вчера…"],
-  "en": ["History grouped by date"]
+  "ru": ["История разбита по датам: «Сегодня», «Вчера», «Предыдущие 7 дней»"],
+  "en": ["History is grouped by date: Today, Yesterday, Previous 7 Days"]
 }

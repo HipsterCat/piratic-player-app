@@ -1,6 +1,6 @@
 {
   "date": "2026-12-01",
   "kind": "fixed",
-  "ru": ["Субтитры снова включаются сами"],
-  "en": ["Subtitles turn on by themselves again"]
+  "ru": ["Субтитры снова включаются сами, как указано в настройках"],
+  "en": ["Subtitles turn on by themselves again, as set in Settings"]
 }

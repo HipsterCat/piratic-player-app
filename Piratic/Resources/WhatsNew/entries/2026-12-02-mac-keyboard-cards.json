@@ -2,6 +2,6 @@
   "date": "2026-12-02",
   "kind": "new",
   "platforms": ["mac"],
-  "ru": ["Всю страницу можно пройти с клавиатуры"],
-  "en": ["Whole page works from the keyboard"]
+  "ru": ["Всю страницу можно пройти с клавиатуры: Tab по карточкам, Return открывает"],
+  "en": ["Navigate the whole page by keyboard: Tab through cards, Return opens"]
 }

@@ -1,6 +1,6 @@
 {
   "date": "2026-11-26",
   "kind": "improved",
-  "ru": ["Фото актёров с TMDB вместо инициалов"],
-  "en": ["Actor photos from TMDB instead of initials"]
+  "ru": ["Если у актёра нет фото на Кинопоиске, показывается фото с TMDB, а не инициалы"],
+  "en": ["Actors without a Kinopoisk photo get one from TMDB instead of initials"]
 }

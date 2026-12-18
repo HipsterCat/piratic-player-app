@@ -1,6 +1,6 @@
 {
   "date": "2026-12-13",
   "kind": "fixed",
-  "ru": ["Отметка просмотра серии сразу ставит галочку"],
-  "en": ["Marking an episode watched shows the check at once"]
+  "ru": ["Отметка «Просмотрено» в меню серии сразу ставит галочку"],
+  "en": ["Mark Watched in an episode menu shows the checkmark right away"]
 }

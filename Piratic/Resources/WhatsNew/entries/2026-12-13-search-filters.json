@@ -2,6 +2,6 @@
   "date": "2026-12-13",
   "kind": "improved",
   "platforms": ["iphone", "ipad"],
-  "ru": ["Фильтры под полем поиска"],
-  "en": ["Filters under the search field"]
+  "ru": ["Пока ищешь, фильтры стоят прямо под полем поиска"],
+  "en": ["Filters sit right under the search field while you search"]
 }

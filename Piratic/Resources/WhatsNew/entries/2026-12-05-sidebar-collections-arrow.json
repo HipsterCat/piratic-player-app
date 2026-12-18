@@ -2,6 +2,6 @@
   "date": "2026-12-05",
   "kind": "improved",
   "platforms": ["mac"],
-  "ru": ["Подборки раскрываются в боковом меню"],
-  "en": ["Collections expand in the sidebar"]
+  "ru": ["«Подборки» в боковом меню раскрываются стрелкой со списками TMDB и Trakt"],
+  "en": ["Collections in the sidebar expand to show TMDB and Trakt lists"]
 }

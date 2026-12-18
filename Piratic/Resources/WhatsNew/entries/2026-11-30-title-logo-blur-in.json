@@ -1,6 +1,6 @@
 {
   "date": "2026-11-30",
   "kind": "improved",
-  "ru": ["Логотип появляется из размытия"],
-  "en": ["Title logo fades in from blur"]
+  "ru": ["Логотип фильма плавно проявляется из размытия"],
+  "en": ["The title logo fades in smoothly from a blur"]
 }

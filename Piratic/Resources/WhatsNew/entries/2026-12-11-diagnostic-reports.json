@@ -1,6 +1,6 @@
 {
   "date": "2026-12-11",
   "kind": "new",
-  "ru": ["Отчёты диагностики в настройках"],
-  "en": ["Diagnostic reports in Settings"]
+  "ru": ["Отчёты диагностики можно смотреть, отправлять и удалять в настройках"],
+  "en": ["View, send and clear diagnostic reports in Settings"]
 }

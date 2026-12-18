@@ -1,6 +1,6 @@
 {
   "date": "2026-11-26",
   "kind": "fixed",
-  "ru": ["Переключение сезона больше не подвисает"],
-  "en": ["Switching seasons no longer stalls"]
+  "ru": ["У длинных сериалов переключение сезона больше не подвисает"],
+  "en": ["Switching seasons on long shows no longer stalls"]
 }

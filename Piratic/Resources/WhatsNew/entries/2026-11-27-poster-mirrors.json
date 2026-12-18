@@ -1,6 +1,6 @@
 {
   "date": "2026-11-27",
   "kind": "improved",
-  "ru": ["Запасной сервер постеров"],
-  "en": ["Backup poster server"]
+  "ru": ["Если сервер постеров не отвечает, постеры грузятся с запасного"],
+  "en": ["If the poster server is down, posters load from a backup"]
 }

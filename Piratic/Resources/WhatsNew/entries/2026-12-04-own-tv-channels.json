@@ -1,6 +1,6 @@
 {
   "date": "2026-12-04",
   "kind": "new",
-  "ru": ["Свои ТВ-каналы: IPTV, Plex и Jellyfin", "Плейлисты синхронизируются через iCloud"],
-  "en": ["Your own TV channels: IPTV, Plex, Jellyfin", "Playlists sync via iCloud"]
+  "ru": ["В «ТВ» можно добавить свои каналы: плейлист IPTV или Plex и Jellyfin", "Добавленные плейлисты появляются на всех ваших устройствах через iCloud"],
+  "en": ["Add your own channels in TV: an IPTV playlist, Plex or Jellyfin", "Added playlists show up on all your devices via iCloud"]
 }

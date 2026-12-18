@@ -2,11 +2,11 @@
   "date": "2026-11-26",
   "kind": "improved",
   "ru": [
-    "Нажатие на кадр в «Продолжить» сразу включает видео",
-    "Счётчик новых серий не мешает на карточке"
+    "Нажатие на кадр в «Продолжить» сразу включает видео, а на название — открывает страницу",
+    "Счётчик новых серий на карточке не показывается, если серия всего одна"
   ],
   "en": [
-    "Tapping a Continue Watching still starts playback",
-    "New-episode count no longer clutters the card"
+    "Tap a Continue Watching still to play, tap the name to open the page",
+    "The new-episode count on a card is hidden when there's only one"
   ]
 }

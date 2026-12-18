@@ -1,6 +1,6 @@
 {
   "date": "2026-12-06",
   "kind": "new",
-  "ru": ["Серии сериалов не с Кинопаба — из TMDB"],
-  "en": ["Episodes from TMDB for shows not on Kinopub"]
+  "ru": ["У сериалов, которых нет на Кинопабе, видны сезоны и серии из TMDB"],
+  "en": ["Shows not on Kinopub list their seasons and episodes from TMDB"]
 }

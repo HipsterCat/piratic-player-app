@@ -2,6 +2,6 @@
   "date": "2026-12-06",
   "kind": "improved",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Понятное сообщение, если загрузка не открывается"],
-  "en": ["Clear message when a download won't play"]
+  "ru": ["Если загрузка не открывается, плеер так и говорит и предлагает смотреть онлайн"],
+  "en": ["If a download won't open, the player says so and offers to stream instead"]
 }

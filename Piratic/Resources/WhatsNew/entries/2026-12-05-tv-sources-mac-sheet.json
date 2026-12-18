@@ -2,6 +2,6 @@
   "date": "2026-12-05",
   "kind": "improved",
   "platforms": ["mac"],
-  "ru": ["Новое окно добавления каналов"],
-  "en": ["Redesigned Add Channels sheet"]
+  "ru": ["Окно добавления ТВ-каналов оформлено как остальные окна приложения"],
+  "en": ["The Add TV Channels sheet now looks like the app's other sheets"]
 }

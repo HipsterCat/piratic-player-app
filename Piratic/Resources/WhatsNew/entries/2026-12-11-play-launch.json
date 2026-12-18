@@ -1,6 +1,6 @@
 {
   "date": "2026-12-11",
   "kind": "improved",
-  "ru": ["Индикатор загрузки на кнопке «Смотреть»"],
-  "en": ["Loading spinner on the Play button"]
+  "ru": ["Пока видео запускается, на кнопке «Смотреть» крутится индикатор"],
+  "en": ["A spinner shows on the Play button while the video starts"]
 }

@@ -2,6 +2,6 @@
   "date": "2026-11-26",
   "kind": "fixed",
   "platforms": ["iphone"],
-  "ru": ["Детальная страница на складном iPhone не падает"],
-  "en": ["Title page no longer crashes on a foldable iPhone"]
+  "ru": ["Страница фильма больше не падает, когда складываешь iPhone"],
+  "en": ["The title page no longer crashes when you fold the iPhone"]
 }

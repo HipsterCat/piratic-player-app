@@ -1,6 +1,6 @@
 {
   "date": "2026-12-12",
   "kind": "improved",
-  "ru": ["Меньше повторных запросов"],
-  "en": ["Fewer repeated requests"]
+  "ru": ["Приложение реже загружает одно и то же при переходах между экранами"],
+  "en": ["The app reloads the same data less when moving between screens"]
 }

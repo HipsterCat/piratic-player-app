@@ -2,6 +2,6 @@
   "date": "2026-12-16",
   "kind": "fixed",
   "platforms": ["ipad"],
-  "ru": ["Детальная страница не уходит под боковую панель"],
-  "en": ["Title page no longer slips under the sidebar"]
+  "ru": ["При открытой боковой панели страница фильма больше не уходит под неё"],
+  "en": ["With the sidebar open, the title page no longer slides under it"]
 }

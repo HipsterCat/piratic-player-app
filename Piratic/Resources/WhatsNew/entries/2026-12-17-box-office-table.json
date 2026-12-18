@@ -2,6 +2,6 @@
   "date": "2026-12-17",
   "kind": "improved",
   "platforms": ["tv"],
-  "ru": ["Кассовые сборы таблицей"],
-  "en": ["Box office as a table"]
+  "ru": ["Кассовые сборы открываются таблицей: бюджет, потом сборы"],
+  "en": ["Box office opens as a table: budget first, then grosses"]
 }

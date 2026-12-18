@@ -1,6 +1,6 @@
 {
   "date": "2026-12-06",
   "kind": "new",
-  "ru": ["Закладки без Кинопаба: iCloud, Plex, Trakt, Jellyfin"],
-  "en": ["Bookmarks without Kinopub: iCloud, Plex, Trakt, Jellyfin"]
+  "ru": ["Закладки работают без Кинопаба и синхронизируются через iCloud, Plex, Trakt и Jellyfin"],
+  "en": ["Bookmarks work without Kinopub and sync via iCloud, Plex, Trakt and Jellyfin"]
 }

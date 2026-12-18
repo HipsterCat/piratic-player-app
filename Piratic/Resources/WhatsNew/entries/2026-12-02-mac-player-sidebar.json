@@ -2,6 +2,6 @@
   "date": "2026-12-02",
   "kind": "new",
   "platforms": ["mac"],
-  "ru": ["Список серий и каналов справа в плеере"],
-  "en": ["Episode and channel list beside the player"]
+  "ru": ["В плеере справа можно открыть список серий, а на ТВ — список каналов"],
+  "en": ["The player can show an episode list on the right, or channels for TV"]
 }

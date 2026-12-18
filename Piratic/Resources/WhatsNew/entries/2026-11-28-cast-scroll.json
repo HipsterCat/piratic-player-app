@@ -1,6 +1,6 @@
 {
   "date": "2026-11-28",
   "kind": "improved",
-  "ru": ["Список актёров не пересчитывается при прокрутке"],
-  "en": ["Cast list isn't rebuilt while scrolling"]
+  "ru": ["Страница фильма прокручивается легче: список актёров не пересобирается"],
+  "en": ["Title pages scroll lighter: the cast list isn't rebuilt"]
 }

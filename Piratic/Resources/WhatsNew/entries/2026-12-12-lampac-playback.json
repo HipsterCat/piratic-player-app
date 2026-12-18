@@ -1,6 +1,6 @@
 {
   "date": "2026-12-12",
   "kind": "improved",
-  "ru": ["Lampac пробует следующий источник при ошибке"],
-  "en": ["Lampac tries the next source on error"]
+  "ru": ["Если источник Lampac не открылся, приложение пробует следующий"],
+  "en": ["If a Lampac source won't open, the app tries the next one"]
 }

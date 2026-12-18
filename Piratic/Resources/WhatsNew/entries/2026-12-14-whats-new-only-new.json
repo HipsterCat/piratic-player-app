@@ -1,6 +1,6 @@
 {
   "date": "2026-12-14",
   "kind": "improved",
-  "ru": ["«Что нового» показывает только новое"],
-  "en": ["What's New shows only what's new"]
+  "ru": ["«Что нового» при запуске показывает только новое, вся история — в настройках"],
+  "en": ["What's New at launch shows only what's new; the full history is in Settings"]
 }

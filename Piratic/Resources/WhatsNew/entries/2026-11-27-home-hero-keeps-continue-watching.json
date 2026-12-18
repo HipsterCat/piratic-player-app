@@ -1,6 +1,6 @@
 {
   "date": "2026-11-27",
   "kind": "fixed",
-  "ru": ["«Продолжить» не сдвигается при загрузке баннера"],
-  "en": ["Continue Watching no longer jumps as the banner loads"]
+  "ru": ["Ряд «Продолжить» не сдвигается, пока грузится баннер на Главной"],
+  "en": ["Continue Watching no longer jumps while the Home banner loads"]
 }

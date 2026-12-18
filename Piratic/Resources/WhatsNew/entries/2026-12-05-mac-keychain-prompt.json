@@ -2,6 +2,6 @@
   "date": "2026-12-05",
   "kind": "fixed",
   "platforms": ["mac"],
-  "ru": ["Больше не спрашивает пароль связки ключей"],
-  "en": ["No more keychain password prompt"]
+  "ru": ["Mac больше не спрашивает пароль связки ключей при каждом запуске"],
+  "en": ["Your Mac no longer asks for the keychain password on every launch"]
 }

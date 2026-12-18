@@ -3,11 +3,11 @@
   "kind": "improved",
   "platforms": ["iphone", "ipad"],
   "ru": [
-    "Текст на странице фильма как на iPhone",
-    "Жанры: «Sci-fi» с маленькой буквы"
+    "Текст на странице фильма теперь того же размера, что на iPhone вертикально",
+    "Жанры пишутся с маленькой буквы, например «sci-fi»"
   ],
   "en": [
-    "Title page text matches the upright iPhone",
-    "Genres read «Sci-fi», lowercase"
+    "Text on the title page now matches the upright iPhone size",
+    "Genres are written in lowercase, like “sci-fi”"
   ]
 }

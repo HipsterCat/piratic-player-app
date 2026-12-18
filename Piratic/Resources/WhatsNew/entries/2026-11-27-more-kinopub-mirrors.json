@@ -1,6 +1,6 @@
 {
   "date": "2026-11-27",
   "kind": "improved",
-  "ru": ["Запасные адреса Кинопаба"],
-  "en": ["Backup Kinopub addresses"]
+  "ru": ["Если основной адрес Кинопаба не отвечает, приложение пробует запасные"],
+  "en": ["If Kinopub's main address is down, the app tries backups"]
 }

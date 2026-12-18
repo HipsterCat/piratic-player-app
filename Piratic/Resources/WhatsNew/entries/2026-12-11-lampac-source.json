@@ -1,6 +1,6 @@
 {
   "date": "2026-12-11",
   "kind": "new",
-  "ru": ["Свой сервер Lampac как источник"],
-  "en": ["Your own Lampac server as a source"]
+  "ru": ["Можно подключить свой сервер Lampac и смотреть через него"],
+  "en": ["Connect your own Lampac server and watch through it"]
 }

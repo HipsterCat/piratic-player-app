@@ -2,6 +2,6 @@
   "date": "2026-11-26",
   "kind": "fixed",
   "platforms": ["mac"],
-  "ru": ["Шестерёнка настроек снова в панели инструментов"],
-  "en": ["Settings gear is back in the toolbar"]
+  "ru": ["Шестерёнка настроек снова в панели инструментов окна"],
+  "en": ["The Settings gear is back in the window toolbar"]
 }

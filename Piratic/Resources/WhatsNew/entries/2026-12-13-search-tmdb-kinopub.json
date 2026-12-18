@@ -1,10 +1,10 @@
 {
   "date": "2026-12-13",
   "kind": "improved",
-  "ru": ["Поиск по всей базе TMDB", "Поиск с годом и опечатками", "Поиск работает без Кинопаба"],
+  "ru": ["Поиск находит фильмы по всей базе TMDB, а не только на Кинопабе", "Можно искать с годом («Бункер 2026») и с опечатками", "Поиск работает, даже когда Кинопаб не отвечает"],
   "en": [
-    "Search covers all of TMDB",
-    "Search by year, forgives typos",
-    "Search works without Kinopub"
+    "Search finds titles across all of TMDB, not just Kinopub",
+    "Search with a year (“Bunker 2026”) and with typos",
+    "Search works even when Kinopub is down"
   ]
 }

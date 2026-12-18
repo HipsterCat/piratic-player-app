@@ -2,6 +2,6 @@
   "date": "2026-12-17",
   "kind": "fixed",
   "platforms": ["iphone"],
-  "ru": ["Выбранная вкладка видна над картинкой"],
-  "en": ["Selected tab visible over the picture"]
+  "ru": ["Выбранная вкладка внизу снова видна поверх картинки фильма"],
+  "en": ["The selected tab at the bottom is visible over the picture again"]
 }

@@ -2,6 +2,6 @@
   "date": "2026-11-27",
   "kind": "improved",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Ряды выравниваются после прокрутки"],
-  "en": ["Rows snap into place after scrolling"]
+  "ru": ["Ряды карточек после прокрутки встают ровно по краю"],
+  "en": ["Card rows settle neatly on the edge after scrolling"]
 }

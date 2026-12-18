@@ -1,6 +1,6 @@
 {
   "date": "2026-12-10",
   "kind": "improved",
-  "ru": ["Трейлеры без заставок студий"],
-  "en": ["Trailers skip studio intros"]
+  "ru": ["Трейлеры на баннере начинаются сразу с фильма, без заставок студий"],
+  "en": ["Banner trailers start right with the film, skipping studio intros"]
 }

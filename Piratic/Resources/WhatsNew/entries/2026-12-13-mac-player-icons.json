@@ -2,6 +2,6 @@
   "date": "2026-12-13",
   "kind": "improved",
   "platforms": ["mac"],
-  "ru": ["Значки плееров в меню «Открыть в»"],
-  "en": ["Player icons in Open In"]
+  "ru": ["В меню «Открыть в» видны значки установленных плееров"],
+  "en": ["Open In shows icons of installed players"]
 }

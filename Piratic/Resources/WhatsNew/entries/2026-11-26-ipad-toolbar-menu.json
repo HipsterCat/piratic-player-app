@@ -2,6 +2,6 @@
   "date": "2026-11-26",
   "kind": "improved",
   "platforms": ["iphone", "ipad"],
-  "ru": ["Вид и сортировка в одном меню"],
-  "en": ["View and sort in one menu"]
+  "ru": ["В Каталоге и Поиске вид (сетка или список) и сортировка теперь в одном меню"],
+  "en": ["In Catalog and Search, view and sorting are now one menu"]
 }

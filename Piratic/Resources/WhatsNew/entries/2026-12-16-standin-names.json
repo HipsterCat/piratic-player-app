@@ -1,6 +1,6 @@
 {
   "date": "2026-12-16",
   "kind": "fixed",
-  "ru": ["Больше нет чужого названия на детальной странице"],
-  "en": ["No more wrong name on a title page"]
+  "ru": ["Страница фильма, которого нет на Кинопабе, больше не показывает чужое название"],
+  "en": ["A page for a title not on Kinopub no longer shows another film's name"]
 }

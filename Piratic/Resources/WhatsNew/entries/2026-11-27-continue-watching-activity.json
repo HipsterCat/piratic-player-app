@@ -1,6 +1,6 @@
 {
   "date": "2026-11-27",
   "kind": "improved",
-  "ru": ["«Продолжить» сортируется по последнему событию"],
-  "en": ["Continue Watching sorted by latest activity"]
+  "ru": ["«Продолжить» сортируется по последнему: просмотру, новой серии или закладке"],
+  "en": ["Continue Watching is sorted by latest: watch, new episode or bookmark"]
 }

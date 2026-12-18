@@ -1,6 +1,6 @@
 {
   "date": "2026-11-26",
   "kind": "fixed",
-  "ru": ["Серии не с Кинопаба больше не затемнены"],
-  "en": ["Episodes missing from Kinopub are no longer dimmed"]
+  "ru": ["Серии, которых нет на Кинопабе, больше не затемнены, у них просто значок"],
+  "en": ["Episodes missing from Kinopub are no longer dimmed, just badged"]
 }

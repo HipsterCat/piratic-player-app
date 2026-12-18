@@ -3,15 +3,15 @@
   "kind": "new",
   "platforms": ["iphone", "ipad", "mac"],
   "ru": [
-    "Загрузка отдельных серий и сезонов",
-    "«Загружено»: группы, сортировка, фильтр",
-    "Значок загрузки на обложках",
-    "Автозагрузка следующих серий"
+    "Сериал можно загружать по сериям или целыми сезонами",
+    "В «Загруженном» есть группировка, сортировка и «Скрыть просмотренные»",
+    "На обложках видно, что уже загружено или загружается",
+    "Следующие серии из «Продолжить» могут загружаться сами"
   ],
   "en": [
-    "Download single episodes or seasons",
-    "Downloaded: grouping, sorting, filter",
-    "Download badge on posters",
-    "Auto-download next episodes"
+    "Download a show by episode or by whole season",
+    "Downloaded has grouping, sorting and Hide Watched",
+    "Covers show what's downloaded or downloading",
+    "Next episodes from Continue Watching can download automatically"
   ]
 }

@@ -1,6 +1,6 @@
 {
   "date": "2026-11-27",
   "kind": "improved",
-  "ru": ["Баннер на Главной листается плавнее"],
-  "en": ["Smoother Home banner swipes"]
+  "ru": ["Баннер на Главной листается плавнее, текст не мигает"],
+  "en": ["The Home banner swipes more smoothly, without flicker"]
 }

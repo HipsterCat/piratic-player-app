@@ -1,6 +1,6 @@
 {
   "date": "2026-11-27",
   "kind": "fixed",
-  "ru": ["Одна обложка на карточках любого размера"],
-  "en": ["One cover across all card sizes"]
+  "ru": ["Маленькая и большая карточка одного фильма показывают одну и ту же обложку"],
+  "en": ["Small and large cards of the same film show the same cover"]
 }

@@ -1,6 +1,6 @@
 {
   "date": "2026-12-13",
   "kind": "fixed",
-  "ru": ["Нет пустых обложек при сбое Кинопаба"],
-  "en": ["No blank covers during a Kinopub outage"]
+  "ru": ["Когда Кинопаб не отвечает, вместо обложек больше нет белых пустых карточек"],
+  "en": ["No more blank white covers while Kinopub is down"]
 }

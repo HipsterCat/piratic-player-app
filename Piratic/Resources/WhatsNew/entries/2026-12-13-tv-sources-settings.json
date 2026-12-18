@@ -2,6 +2,6 @@
   "date": "2026-12-13",
   "kind": "new",
   "platforms": ["tv"],
-  "ru": ["Filmix и Lampac в настройках"],
-  "en": ["Filmix and Lampac in Settings"]
+  "ru": ["Теперь в настройках можно войти в Filmix и подключить свой сервер Lampac"],
+  "en": ["You can now sign in to Filmix and connect a Lampac server in Settings"]
 }

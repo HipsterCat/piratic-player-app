@@ -1,6 +1,6 @@
 {
   "date": "2026-12-14",
   "kind": "new",
-  "ru": ["Источники серии в «Где смотреть»", "Другие источники прямо в ошибке плеера"],
-  "en": ["Per-episode sources in Where to Watch", "Other sources right in the player error"]
+  "ru": ["Для серии, которой нет на Кинопабе, лупа показывает, где её посмотреть", "Если видео не загрузилось, в ошибке есть кнопки других источников"],
+  "en": ["For an episode not on Kinopub, the magnifier shows where to watch it", "If a video fails, the error offers other sources"]
 }

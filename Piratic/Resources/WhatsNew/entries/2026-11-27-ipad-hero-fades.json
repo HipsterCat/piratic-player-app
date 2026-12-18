@@ -2,6 +2,6 @@
   "date": "2026-11-27",
   "kind": "improved",
   "platforms": ["ipad"],
-  "ru": ["Баннер меняет кадр прямо во время свайпа"],
-  "en": ["Banner changes picture during the swipe"]
+  "ru": ["Баннер на Главной меняет картинку прямо во время свайпа"],
+  "en": ["The Home banner changes picture as you swipe"]
 }

@@ -2,6 +2,6 @@
   "date": "2026-12-13",
   "kind": "fixed",
   "platforms": ["iphone", "ipad"],
-  "ru": ["Меню «…» больше не закрывается само", "Окна поверх страницы без скачка цвета"],
-  "en": ["The … menu no longer closes by itself", "Sheets open without a color flash"]
+  "ru": ["Меню «…» на странице фильма больше не закрывается само", "Окна поверх тёмной страницы фильма открываются без вспышки цвета"],
+  "en": ["The «…» menu on a title page no longer closes by itself", "Sheets over a dark title page open without a color flash"]
 }

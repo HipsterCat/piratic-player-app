@@ -2,6 +2,6 @@
   "date": "2026-11-30",
   "kind": "new",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Галерея кадров и фото со свайпом и зумом"],
-  "en": ["Stills and photos gallery with swipe and zoom"]
+  "ru": ["Кадры серий и фото открываются в галерее: листай свайпом, увеличивай щипком"],
+  "en": ["Episode stills and photos open in a gallery: swipe to browse, pinch to zoom"]
 }

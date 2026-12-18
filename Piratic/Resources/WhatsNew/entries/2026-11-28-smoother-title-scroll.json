@@ -2,6 +2,6 @@
   "date": "2026-11-28",
   "kind": "improved",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Детальная страница прокручивается плавнее"],
-  "en": ["Title page scrolls more smoothly"]
+  "ru": ["Страница фильма или сериала прокручивается плавнее"],
+  "en": ["Film and series pages scroll more smoothly"]
 }

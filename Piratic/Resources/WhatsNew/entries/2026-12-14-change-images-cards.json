@@ -1,6 +1,6 @@
 {
   "date": "2026-12-14",
   "kind": "fixed",
-  "ru": ["«Сменить картинки» показывает то же, что карточки"],
-  "en": ["Change Images matches what cards show"]
+  "ru": ["«Сменить картинки» показывает ровно то, что сейчас на карточках"],
+  "en": ["Change Images shows exactly what's on the cards now"]
 }

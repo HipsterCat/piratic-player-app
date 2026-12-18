@@ -1,6 +1,6 @@
 {
   "date": "2026-12-07",
   "kind": "new",
-  "ru": ["Анонсированный сезон в конце списка серий"],
-  "en": ["Announced season at the end of episodes"]
+  "ru": ["Анонсированный сезон виден в конце списка серий, даже если известен только год"],
+  "en": ["An announced season shows at the end of the episodes, even with just a year"]
 }

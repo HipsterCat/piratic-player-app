@@ -49,7 +49,7 @@ were unreadable (Sasha, 2026-10-16).
 
 ## Copy
 
-**prd** — Notes are one short plain line each (≤ 60 characters), user-facing, and localized
+**prd** — Notes are one plain sentence each (≤ 100 characters) that makes sense to someone on that device, without extra detail (Sasha 2026-12-18: too short was unclear too), user-facing, and localized
 **ru first, then en**. No implementation notes, no ticket numbers, no "fixed a crash in X",
 no platform prefix (Sasha 2026-12-17: «хватит длинное писать… очень простое»).
 

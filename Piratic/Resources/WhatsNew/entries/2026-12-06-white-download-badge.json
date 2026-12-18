@@ -2,6 +2,6 @@
   "date": "2026-12-06",
   "kind": "improved",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Белый значок загрузки на постерах"],
-  "en": ["White download badge on posters"]
+  "ru": ["Значок загрузки на постерах стал белым и заметнее"],
+  "en": ["The download badge on posters is white and easier to see"]
 }

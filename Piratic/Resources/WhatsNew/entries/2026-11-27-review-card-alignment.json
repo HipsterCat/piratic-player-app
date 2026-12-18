@@ -2,6 +2,6 @@
   "date": "2026-11-27",
   "kind": "improved",
   "platforms": ["tv"],
-  "ru": ["Отзывы выровнены по верху"],
-  "en": ["Reviews aligned to the top"]
+  "ru": ["Текст в карточках отзывов выровнен по верху"],
+  "en": ["Review card text is aligned to the top"]
 }

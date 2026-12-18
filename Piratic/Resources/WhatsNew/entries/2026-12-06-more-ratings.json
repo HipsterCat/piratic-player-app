@@ -2,13 +2,13 @@
   "date": "2026-12-06",
   "kind": "new",
   "ru": [
-    "Оценки Metacritic, Film.ru и AniLibria",
-    "Гистограммы оценок",
-    "Вердикты Rotten Tomatoes"
+    "Новые оценки зрителей: Metacritic, Film.ru и AniLibria",
+    "На странице оценок есть гистограммы распределения оценок",
+    "Вердикт критиков и зрителей Rotten Tomatoes"
   ],
   "en": [
-    "Metacritic, Film.ru and AniLibria scores",
-    "Score histograms",
-    "Rotten Tomatoes verdicts"
+    "New viewer scores: Metacritic, Film.ru and AniLibria",
+    "The ratings page shows score histograms",
+    "Rotten Tomatoes critics and audience verdicts"
   ]
 }

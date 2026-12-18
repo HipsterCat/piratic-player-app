@@ -1,6 +1,6 @@
 {
   "date": "2026-12-14",
   "kind": "improved",
-  "ru": ["Детальная страница не ждёт Кинопаб"],
-  "en": ["Title page no longer waits for Kinopub"]
+  "ru": ["Страница фильма не ждёт Кинопаб: оценки и актёры грузятся сразу"],
+  "en": ["Title pages don't wait for Kinopub: scores and cast load right away"]
 }

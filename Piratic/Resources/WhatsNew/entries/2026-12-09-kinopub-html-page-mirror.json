@@ -1,6 +1,6 @@
 {
   "date": "2026-12-09",
   "kind": "fixed",
-  "ru": ["Понятная ошибка, когда Кинопаб не отвечает"],
-  "en": ["Clear error when Kinopub is down"]
+  "ru": ["Когда Кинопаб не отвечает, приложение так и пишет и пробует другой адрес"],
+  "en": ["When Kinopub is down, the app says so and tries another address"]
 }

@@ -2,6 +2,6 @@
   "date": "2026-12-09",
   "kind": "improved",
   "platforms": ["mac"],
-  "ru": ["Меню «Окно» показывает названия страниц"],
-  "en": ["Window menu shows page names"]
+  "ru": ["В меню «Окно» видны названия открытых страниц, а не имя приложения"],
+  "en": ["The Window menu lists open page names, not the app name"]
 }

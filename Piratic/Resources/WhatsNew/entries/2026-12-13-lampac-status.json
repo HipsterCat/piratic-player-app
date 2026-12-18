@@ -1,6 +1,6 @@
 {
   "date": "2026-12-13",
   "kind": "improved",
-  "ru": ["Lampac показывает, какой источник пробует"],
+  "ru": ["Lampac показывает, какой источник сейчас пробует"],
   "en": ["Lampac shows which source it's trying"]
 }

@@ -1,6 +1,6 @@
 {
   "date": "2026-11-26",
   "kind": "fixed",
-  "ru": ["Год и жанр под обложкой в одну строку"],
-  "en": ["Year and genre under a poster fit one line"]
+  "ru": ["Год и жанр под обложкой в сетке всегда в одну строку, год не пропадает"],
+  "en": ["Year and genre under a poster in the grid fit one line, the year stays"]
 }

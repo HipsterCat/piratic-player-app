@@ -2,6 +2,6 @@
   "date": "2026-11-26",
   "kind": "improved",
   "platforms": ["iphone", "ipad"],
-  "ru": ["Превью по долгому нажатию: верная обложка и подпись"],
-  "en": ["Long-press preview: right cover and caption"]
+  "ru": ["При долгом нажатии на карточку видна правильная обложка и понятная подпись"],
+  "en": ["Long-pressing a card shows the right cover and a clear caption"]
 }

@@ -1,6 +1,6 @@
 {
   "date": "2026-12-06",
   "kind": "new",
-  "ru": ["Раздел «Синхронизация» в настройках", "«Проверить серверы» в «Сети»"],
-  "en": ["Sync section in Settings", "Check Servers in Network"]
+  "ru": ["В настройках новый раздел «Синхронизация»: что синхронизируется через iCloud", "В настройках «Сеть» можно проверить серверы Кинопаба"],
+  "en": ["New Sync section in Settings: what syncs via iCloud", "Settings › Network can check Kinopub's servers"]
 }
