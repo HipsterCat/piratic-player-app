@@ -791,7 +791,8 @@ struct GuestListView: View {
             for: card,
             menu: cardMenu,
             onGoToTitle: { navigationState.push(.details(item)) },
-            openURL: { openURL($0) })
+            openURL: { openURL($0) },
+            pushRoute: { navigationState.push($0) })
         },
         pagination: pagination,
         onRetryPagination: { Task { await loadNext() } },
@@ -815,7 +816,8 @@ struct GuestListView: View {
             for: card,
             menu: cardMenu,
             onGoToTitle: { if let item = items[card.id] { navigationState.push(.details(item)) } },
-            openURL: { openURL($0) })
+            openURL: { openURL($0) },
+            pushRoute: { navigationState.push($0) })
         },
         pagination: pagination,
         onRetryPagination: { Task { await loadNext() } }

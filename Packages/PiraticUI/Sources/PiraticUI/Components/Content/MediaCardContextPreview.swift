@@ -27,14 +27,19 @@ public struct MediaCardContextPreviewSpec: Equatable, Sendable {
   /// Secondary line under the title — `2026 · Drama`, `В закладках`, `1h 55m`, …
   public let subtitle: String?
   let reusesShelfArtwork: Bool
+  /// A poster or banner title: the footer says what the card under the finger said, by
+  /// the same Settings › Карточки switches (original title, year, genre, country, scores),
+  /// not a line of its own (Sasha, 2026-12-18: «упускает то что было на карточке»).
+  let captionCard: MediaCard?
 
   public init(url: URL?, aspect: CardAspect, title: String, subtitle: String? = nil) {
     self.init(artworkURLs: [url].compactMap { $0 }, aspect: aspect, title: title,
-              subtitle: subtitle, reusesShelfArtwork: false)
+              subtitle: subtitle, reusesShelfArtwork: false, captionCard: nil)
   }
 
   private init(artworkURLs: [URL], aspect: CardAspect, title: String, subtitle: String?,
-               reusesShelfArtwork: Bool) {
+               reusesShelfArtwork: Bool, captionCard: MediaCard?) {
+    self.captionCard = captionCard
     self.artworkURLs = artworkURLs
     self.aspect = aspect
     self.title = title
@@ -65,7 +70,7 @@ public struct MediaCardContextPreviewSpec: Equatable, Sendable {
 
   var footerHeight: CGFloat {
     // SwiftUI can grow beyond this minimum when a caption wraps.
-    52 + (subtitle == nil ? 0 : 18)
+    52 + (subtitle == nil ? 0 : 18) + (captionCard == nil ? 0 : 40)
   }
 
   /// Shrink the max box so it matches the bitmap's aspect — no letterbox gutters.
@@ -101,7 +106,8 @@ public struct MediaCardContextPreviewSpec: Equatable, Sendable {
       aspect: aspect,
       title: card.title,
       subtitle: subtitle,
-      reusesShelfArtwork: surface == .shelf && card.isLandscape && !card.isSeries
+      reusesShelfArtwork: surface == .shelf && card.isLandscape && !card.isSeries,
+      captionCard: surface == .banner || (surface == .shelf && !card.usesStillChrome) ? card : nil
     )
   }
 }
@@ -244,7 +250,9 @@ public struct MediaCardContextPreview: View {
           .foregroundStyle(.primary)
           .lineLimit(2)
           .multilineTextAlignment(.leading)
-        if let subtitle = spec.subtitle {
+        if let card = spec.captionCard {
+          MediaCardPeekCaption(card: card)
+        } else if let subtitle = spec.subtitle {
           Text(subtitle)
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -293,6 +301,72 @@ public struct MediaCardContextPreview: View {
 #else
     Color(uiColor: .systemBackground)
 #endif
+  }
+}
+
+/// The card's own caption lines under the peek's title, by the card settings: original
+/// title, year · genre · country (as `MediaCardView.captionMetaLine`), and the scores. A
+/// score placed on the artwork is said here too: the peek's footer is its only words.
+private struct MediaCardPeekCaption: View {
+  let card: MediaCard
+
+  private var settings: MediaCardDisplaySettings.Snapshot { MediaCardDisplaySettings.shared.snapshot }
+
+  private var originalTitle: String? {
+    guard settings.showOriginalTitle, let subtitle = card.subtitle,
+          !subtitle.isEmpty, subtitle != card.title else { return nil }
+    return subtitle
+  }
+
+  private var metaLine: String? {
+    var parts: [String] = []
+    if settings.showYear, let year = card.yearLabel { parts.append(year) }
+    if settings.showGenre, let detail = card.catalogDetail() { parts.append(detail) }
+    if settings.showCountry, let country = card.country, !country.isEmpty { parts.append(country) }
+    return parts.isEmpty ? nil : parts.joined(separator: " ")
+  }
+
+  private var scores: MediaScores? {
+    let placement = MediaCardChromePlacement(rawValue: settings.ratingPlacementRaw)
+      ?? MediaCardDisplayPreferences.defaultRatingPlacement
+    let base: MediaScores
+    if RatingFeature.combinedEnabled {
+      guard placement != .hidden else { return nil }
+      let source = MediaCardRatingSource(rawValue: settings.ratingSourceRaw)
+        ?? MediaCardDisplayPreferences.defaultRatingSource
+      base = card.displayScores(source: source)
+    } else {
+      base = card.scores
+    }
+    let shown = base.filteringPosterSources(imdb: settings.showIMDbRating,
+                                            kinopoisk: settings.showKinopoiskRating)
+    return shown.hasDisplayableScore ? shown : nil
+  }
+
+  var body: some View {
+    if let originalTitle {
+      Text(originalTitle)
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+    if let metaLine {
+      Text(metaLine)
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+    if let scores {
+      MediaScoresView(scores,
+                      limit: 2,
+                      showsVotes: settings.showVoteCount,
+                      collapsesVotesToFit: true,
+                      sortByVotes: settings.sortRatingsByVotes,
+                      fadedIcons: settings.fadedRatingIcons,
+                      fitAlignment: .leading)
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+    }
   }
 }
 

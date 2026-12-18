@@ -256,8 +256,11 @@ public enum TVUIKitContextMenuBuilder {
       }
     }
 
-    for entry in entries {
+    // No row of small buttons on tvOS: a quick row's actions are plain rows.
+    for entry in entries.flatMap(\.flattened) {
       switch entry {
+      case .quickRow:
+        break
       case .divider:
         flush()
         if !children.isEmpty {
@@ -265,6 +268,8 @@ public enum TVUIKitContextMenuBuilder {
           let group = UIMenu(title: "", options: .displayInline, children: children)
           children = [group]
         }
+      case .action(let action) where action.shareURL != nil:
+        break  // No Share on tvOS.
       case .action(let action):
         let uiAction = UIAction(
           title: action.title,

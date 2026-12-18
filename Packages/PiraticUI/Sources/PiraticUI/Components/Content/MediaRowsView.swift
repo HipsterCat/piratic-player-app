@@ -800,11 +800,42 @@ public struct MediaCardContextMenuItems: View {
       .labelStyle(.titleAndIcon)
     case .divider:
       Divider()
+    case .quickRow(_, let actions):
+#if os(iOS) || os(visionOS)
+      // The system's row of icon-over-word buttons at the top of a menu (Apple Podcasts:
+      // Download · Save · Share). The automatic style is UIKit's `.medium` row, word under
+      // each icon; `.compactMenu` is the `.small` one, icons alone (seen 2026-12-18).
+      ControlGroup {
+        ForEach(actions) { action in
+          contextControl(action)
+        }
+      }
+#else
+      ForEach(actions) { action in
+        contextControl(action)
+      }
+#endif
     }
   }
 
   @ViewBuilder
   private func contextControl(_ action: MediaCardContextAction) -> some View {
+#if !os(tvOS)
+    if let url = action.shareURL {
+      ShareLink(item: url) {
+        Label(action.title, systemImage: action.systemImage)
+      }
+      .labelStyle(.titleAndIcon)
+    } else {
+      plainControl(action)
+    }
+#else
+    plainControl(action)
+#endif
+  }
+
+  @ViewBuilder
+  private func plainControl(_ action: MediaCardContextAction) -> some View {
     if action.isSelection {
       Toggle(isOn: Binding(
         get: { action.isOn },

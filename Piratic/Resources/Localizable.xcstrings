@@ -196,6 +196,142 @@
         }
       }
     },
+    "Menu_Quick_Find" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Найти"
+          }
+        }
+      }
+    },
+    "Menu_Quick_NoTrailer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No trailer found"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трейлер не найден"
+          }
+        }
+      }
+    },
+    "Menu_Quick_Trailer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trailer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трейлер"
+          }
+        }
+      }
+    },
+    "Menu_Share" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поделиться"
+          }
+        }
+      }
+    },
+    "Menu_Quick_Follow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписаться"
+          }
+        }
+      }
+    },
+    "Menu_Quick_Save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить"
+          }
+        }
+      }
+    },
+    "Menu_Quick_Saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранено"
+          }
+        }
+      }
+    },
+    "Menu_Quick_Unfollow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unfollow"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отписаться"
+          }
+        }
+      }
+    },
     "Region_CIS" : {
       "comment" : "Country region group",
       "extractionState" : "manual",
@@ -10006,13 +10142,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AniList is a community for tracking anime. Its average score and voter count for anime come through our server together with MyAnimeList's, by the same anime, and switch off with it. No sign-in. Marking watched episodes in your AniList list is coming later."
+            "value" : "AniList is a community for tracking anime. Its average score and voter count come through our server together with MyAnimeList's. Sign in, and every episode you finish here moves your AniList progress."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AniList — сообщество для учёта аниме. Его средняя оценка и число голосов приходят через наш сервер вместе с оценкой MyAnimeList, по тому же аниме, и выключаются вместе с ней. Без входа. Отметки просмотренных серий в вашем списке AniList будут позже."
+            "value" : "AniList — сообщество для учёта аниме. Его средняя оценка и число голосов приходят через наш сервер вместе с оценкой MyAnimeList. Войдите, и каждая досмотренная здесь серия продвинет прогресс в вашем списке AniList."
           }
         }
       }
@@ -11770,13 +11906,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Simkl tracks films, series and anime in one list. Sign in to connect your account; syncing what you watch here is coming next."
+            "value" : "Simkl tracks films, series and anime in one list. Sign in, and every film or episode you finish here is marked watched there."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Simkl ведёт фильмы, сериалы и аниме в одном списке. Войдите, чтобы привязать аккаунт; синхронизация просмотренного здесь появится следующей."
+            "value" : "Simkl ведёт фильмы, сериалы и аниме в одном списке. Войдите, и каждый досмотренный здесь фильм или серия отметится там просмотренным."
           }
         }
       }
@@ -36246,6 +36382,210 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сервер"
+          }
+        }
+      }
+    },
+    "Integration_AniList_SignInHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A short code appears here. Open the link on a phone or computer, or scan the code, and allow Piratic on AniList. The app gets access to your list, never your password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появится короткий код. Откройте ссылку с телефона или компьютера (или отсканируйте QR) и разрешите доступ Piratic на AniList. Приложение получит доступ к списку, но не к паролю."
+          }
+        }
+      }
+    },
+    "Integration_Wetrakr_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WeTrakr is a tracker for films and series. Its community score, how the votes fall and how many people track a title come through our server. Sign in to scrobble: what you play shows there as watching, and a title watched to the end is logged."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WeTrakr — трекер фильмов и сериалов. Его оценка сообщества, распределение голосов и сколько людей следят за тайтлом приходят через наш сервер. Войдите для скробблинга: то, что вы смотрите, видно там как «смотрю», а досмотренное отмечается."
+          }
+        }
+      }
+    },
+    "Integration_Wetrakr_SignInHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A short code appears here. Enter it at wetrakr.com/activate on a phone or computer, or scan the code, and sign in to WeTrakr there. The app gets access to your tracking, never your password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появится короткий код. Введите его на wetrakr.com/activate с телефона или компьютера (или отсканируйте QR) и войдите в WeTrakr там. Приложение получит доступ к вашим отметкам, но не к паролю."
+          }
+        }
+      }
+    },
+    "Wetrakr_Error_NoClientID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build has no WeTrakr app key yet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В этой сборке пока нет ключа приложения WeTrakr."
+          }
+        }
+      }
+    },
+    "Integration_Provides_Wetrakr" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WeTrakr's community score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка сообщества WeTrakr"
+          }
+        }
+      }
+    },
+    "Integration_Provides_WatchedMarks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watched episodes marked in your list"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отметки просмотренных серий в вашем списке"
+          }
+        }
+      }
+    },
+    "Integration_Provides_Scrobble" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrobbling: what you watch, as you watch it"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скробблинг: что вы смотрите, прямо во время просмотра"
+          }
+        }
+      }
+    },
+    "Integration_Trakt_ScrobbleToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrobbling"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скробблинг"
+          }
+        }
+      }
+    },
+    "Integration_Trakt_ScrobbleFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you play shows on Trakt as watching, and a film or episode watched to the end is added to your history."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что вы смотрите, видно в Trakt как «смотрит сейчас», а досмотренный фильм или серия добавляется в историю."
+          }
+        }
+      }
+    },
+    "Integration_Wetrakr_ScrobbleFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you play shows on WeTrakr as watching, and a film or episode watched to the end is logged."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что вы смотрите, видно в WeTrakr как «смотрю», а досмотренный фильм или серия отмечается просмотренным."
+          }
+        }
+      }
+    },
+    "Integration_Trakt_WatchlistToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmarks to Watchlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закладки в Watchlist"
+          }
+        }
+      }
+    },
+    "Integration_Trakt_WatchlistFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titles you bookmark here are added to your Trakt watchlist, and removed from it with the bookmark."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тайтлы, добавленные здесь в закладки, попадают в ваш Watchlist в Trakt и уходят из него вместе с закладкой."
           }
         }
       }

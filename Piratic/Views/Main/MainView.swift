@@ -123,9 +123,11 @@ struct MainView: View {
         return MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
                                                      onGoToTitle: { _ = openGuestTitle(card) },
                                                      openURL: { openURL($0) })
+          .flatMap(\.flattened)
           .filter { $0.id == MediaCardContextEntry.quickBookmarkID }
       }
       return menuEntries(for: card, surface: .banner, isContinueWatching: false)
+        .flatMap(\.flattened)
         .filter { $0.id == MediaCardContextMenus.bookmarksMenuID || $0.id == MediaCardContextEntry.quickBookmarkID }
     }
   }
@@ -313,6 +315,8 @@ struct MainView: View {
   /// Watch positions the server did not take last time (offline, the app killed
   /// mid-request) go out at launch and on every return to the foreground.
   private func flushWatchMarks() {
+    // Trackers' watched marks that could not go out earlier (`TrackerOutbox`).
+    TrackerOutbox.shared.flush()
     // No kino.pub session: the marks wait for one instead of each going out to a 401.
     guard (AppContext.shared.accessTokenService.token() as AccessToken?) != nil,
           !AuthState.isReconcilingAccount else { return }
@@ -390,7 +394,8 @@ struct MainView: View {
         if ExternalTitle(itemID: card.id) != nil {
           return MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
                                                        onGoToTitle: { _ = openGuestTitle(card) },
-                                                       openURL: { openURL($0) })
+                                                       openURL: { openURL($0) },
+                                                       pushRoute: { navigationState.push($0) })
         }
         return menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape)
       },
@@ -718,7 +723,8 @@ struct MainView: View {
         if ExternalTitle(itemID: card.id) != nil {
           return MediaCardContextMenus.externalEntries(for: card, surface: surface, menu: cardMenu,
                                                        onGoToTitle: { _ = openGuestTitle(card) },
-                                                       openURL: { openURL($0) })
+                                                       openURL: { openURL($0) },
+                                                       pushRoute: { navigationState.push($0) })
         }
         return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)
       },
@@ -1092,7 +1098,7 @@ extension GuestWhereToWatch {
 }
 
 /// Puts `GuestWhereToWatch` up: the TV's card list, the shared popup elsewhere.
-private struct GuestWhereToWatchPresenter: ViewModifier {
+struct GuestWhereToWatchPresenter: ViewModifier {
   @ObservedObject var model: GuestWhereToWatch
   let kinoPubConnected: Bool
   let openKinoPub: (Int) -> Void

@@ -28,6 +28,16 @@ final class MediaCardMenuCoordinator: ObservableObject {
   @Published var bookmarkBanner: BookmarkAddedBanner?
   /// The Change Images sheet a card's menu asked for (admin only).
   @Published var imagePickerTarget: TitleImagePickerTarget?
+  /// The title a card's «Скачать» is downloading: a series' episodes sheet over it, or a
+  /// film's quality/cellular/no-room questions (`CardDownloadHost`).
+  @Published var downloadModel: MediaItemModel?
+  /// A series' «Скачать» opens the detail page's episodes sheet.
+  @Published var showsDownloadSheet = false
+  /// Views on screen that present what «Скачать» opens (`CardDownloadHost`). A screen
+  /// without one offers no «Скачать»: its press would open nothing.
+  var downloadHosts = 0
+  /// The latest «Скачать» press: an older lookup that answers late is dropped.
+  private var downloadGeneration = 0
 
   private let contentService: VideoContentService
   private let actionsService: UserActionsService
@@ -465,6 +475,111 @@ final class MediaCardMenuCoordinator: ObservableObject {
     } else {
       hudToast = HudToast(systemImage: MediaCardContextMenus.unwatchedGlyph,
                           title: "Hud_MarkedUnwatched".localized)
+    }
+  }
+
+  // MARK: Quick row: Найти, Трейлер, a TMDB title's watched mark
+
+  /// «Где смотреть» for a TMDB title from its card (the quick row's «Найти»), the sheet
+  /// the guest banner's «Смотреть» opens (`GuestWhereToWatch`).
+  let whereToWatch = GuestWhereToWatch()
+
+  func findWhereToWatch(item: MediaItem, external: ExternalTitle) {
+    whereToWatch.open(item: item, external: external, metadata: AppContext.shared.metadataService)
+  }
+
+  /// The card's trailer in our player, as the title page's Trailer finds it: the worker's
+  /// best with sound (TVOE, ivi, START, Kinopoisk, Apple), else kino.pub's own; a HUD
+  /// when there is none.
+  func playTrailer(_ card: MediaCard, pushRoute: @escaping (Route) -> Void) {
+    let service = contentService
+    Task { @MainActor in
+      let external = ExternalTitle(itemID: card.itemID)
+      if let client = AppContext.shared.metadataService.tvoeTrailers {
+        var refs: [HeroTrailerRef]
+        if let external {
+          refs = await client.heroTrailers(tmdb: external.tmdbKey)
+        } else {
+          refs = await client.heroTrailers(kinopub: card.itemID)
+        }
+        if let best = refs.first(where: \.hasSound) {
+          let video = ExternalVideo(titleID: card.itemID, titleName: card.title, name: nil,
+                                    streamURL: best.url, userAgent: nil,
+                                    sourceKey: best.url.absoluteString,
+                                    // ivi's is a plain MP4, the rest HLS.
+                                    isHLS: best.url.pathExtension.lowercased() != "mp4")
+          pushRoute(.trailerPlayer(video, token: UUID()))
+          return
+        }
+      }
+      if external == nil,
+         let item = try? await service.fetchDetails(for: "\(card.itemID)", excludeLinks: true).item,
+         item.trailerURL != nil {
+        pushRoute(.trailerPlayer(item, token: UUID()))
+        return
+      }
+      hudToast = HudToast(systemImage: "play.slash", title: "Menu_Quick_NoTrailer".localized)
+    }
+  }
+
+  /// A TMDB title's watched mark, kept on the device (and in iCloud with the history).
+  func isLocallyWatched(_ card: MediaCard) -> Bool {
+    AppContext.shared.localProgressStore
+      .savedWatch(forId: card.itemID, season: nil, episode: nil)?.isFinished == true
+  }
+
+  func toggleLocalWatched(_ card: MediaCard) {
+    let store = AppContext.shared.localProgressStore
+    let nowWatched = !isLocallyWatched(card)
+    if nowWatched {
+      store.recordFinished(mediaId: card.itemID, duration: 1, season: nil, episode: nil)
+    } else {
+      store.clear(id: card.itemID)
+    }
+    presentWatchedHud(nowWatched: nowWatched)
+  }
+
+  /// A card's «Скачать»: a kino.pub title, on a platform that downloads.
+  func canDownload(_ card: MediaCard) -> Bool {
+    FeatureFlags.downloadsEnabled && downloadHosts > 0 && ExternalTitle(itemID: card.itemID) == nil
+  }
+
+  /// **What «Скачать» on a card does**: what the detail page's Download does, without
+  /// opening the page. A series opens the episodes sheet (`DownloadEpisodesSheet`); a
+  /// film starts its download, asking what the page would ask. The title's details come
+  /// first: a card carries no seasons or links.
+  func download(_ card: MediaCard) {
+    guard canDownload(card) else { return }
+    downloadGeneration += 1
+    let generation = downloadGeneration
+    let service = contentService
+    let errors = errorHandler
+    Task { @MainActor in
+      do {
+        var item = try await service.fetchDetails(for: "\(card.itemID)", excludeLinks: card.isSeries).item
+        guard generation == downloadGeneration else { return }
+        item.stampSeasons()
+        AppContext.shared.localProgressStore.cacheItem(item)
+        // Bookmark membership is not seeded from here: a lookup that answers after a
+        // folder change would bring the old folders back.
+        let model = MediaItemModel(mediaItemId: item.id,
+                                   knownItem: item,
+                                   itemsService: service,
+                                   downloadManager: AppContext.shared.downloadManager,
+                                   linkProvider: AppRoutesLinkProvider(),
+                                   errorHandler: errors ?? ErrorHandler())
+        // The earlier title's open question, if any, is answered «Cancel» before it goes.
+        downloadModel?.downloadPrompt?.answer(nil)
+        downloadModel = model
+        if item.isSeries, !(item.seasons ?? []).isEmpty {
+          showsDownloadSheet = true
+        } else {
+          showsDownloadSheet = false
+          model.startCurrentDownload()
+        }
+      } catch {
+        report(error)
+      }
     }
   }
 

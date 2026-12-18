@@ -641,6 +641,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case aniLibria
     /// Simkl's viewers, 0…10, with votes, through our worker (`/v1/ratings/simkl`).
     case simkl
+    /// WeTrakr's community, 0…10, with votes and ten bars, through our worker (`/v1/ratings/wetrakr`).
+    case wetrakr
   }
 
   public var id: Kind { kind }
@@ -695,7 +697,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case .letterboxd, .myShows, .yandex, .crunchyroll: value * 2
     case .rogerEbert: value * 2.5
     case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .shikimori, .aniDB,
-         .metacriticUser, .filmRu, .aniLibria, .simkl: value
+         .metacriticUser, .filmRu, .aniLibria, .simkl, .wetrakr: value
     }
   }
 

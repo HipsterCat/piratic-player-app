@@ -28,6 +28,8 @@ public struct MediaCardContextAction: Identifiable {
   public let isSelection: Bool
   public let isOn: Bool
   public let handler: () -> Void
+  /// Set: the row is the system Share (`ShareLink`) for this page, and `handler` is unused.
+  public var shareURL: URL?
 #if os(macOS)
   public var applicationIcon: NSImage?
 
@@ -51,7 +53,9 @@ public struct MediaCardContextAction: Identifiable {
               role: ButtonRole? = nil,
               isSelection: Bool = false,
               isOn: Bool = false,
+              shareURL: URL? = nil,
               handler: @escaping () -> Void) {
+    self.shareURL = shareURL
     self.id = id
     self.title = title
     self.systemImage = systemImage
@@ -72,13 +76,25 @@ public enum MediaCardContextEntry: Identifiable {
                children: [MediaCardContextAction],
                footer: [MediaCardContextAction])
   case divider(id: String)
+  /// The row of small buttons at the top of an iOS menu, as Apple Podcasts draws
+  /// Download · Save · Share (Sasha, 2026-12-18: Скачать · Сохранить · Подписаться/Инфо).
+  /// iPhone/iPad draw it with a `ControlGroup` (icon over word); elsewhere its actions are
+  /// plain rows.
+  case quickRow(id: String, actions: [MediaCardContextAction])
 
   public var id: String {
     switch self {
     case .action(let action): return action.id
     case .submenu(let id, _, _, _, _): return id
     case .divider(let id): return id
+    case .quickRow(let id, _): return id
     }
+  }
+
+  /// The entry as plain rows: a quick row's actions one by one, anything else itself.
+  public var flattened: [MediaCardContextEntry] {
+    if case .quickRow(_, let actions) = self { return actions.map { .action($0) } }
+    return [self]
   }
 }
 
@@ -86,10 +102,12 @@ public extension MediaCardContextEntry {
   /// Safari's one-press «Add to Bookmarks» / «Remove from Bookmarks». A hero's Bookmarks
   /// button runs it on a press and keeps the folder submenu for the long press.
   static let quickBookmarkID = "bookmark-quick"
+  /// The top row of small buttons (`quickRow`).
+  static let quickRowID = "quick-row"
 
   /// The one-press bookmark action among `entries`, if the app offered one.
   static func quickBookmark(in entries: [MediaCardContextEntry]) -> MediaCardContextAction? {
-    for entry in entries {
+    for entry in entries.flatMap(\.flattened) {
       if case .action(let action) = entry, action.id == quickBookmarkID { return action }
     }
     return nil

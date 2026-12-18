@@ -70,7 +70,8 @@ struct LocalBookmarksView: View {
                 navigationState.push(.details(item))
               }
             },
-            openURL: { openURL($0) })
+            openURL: { openURL($0) },
+            pushRoute: { navigationState.push($0) })
         },
         pagination: PaginationState(phase: .complete, loadedCount: bookmarks.count)
       )

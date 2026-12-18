@@ -233,13 +233,14 @@ struct MediaItemRatingsAndReviewsPage: View {
       case .bars(.aniList): .aniList
       case .bars(.crunchyroll): .crunchyroll
       case .bars(.filmRu): .filmRu
+      case .bars(.wetrakr): .wetrakr
       case .bars: .kinopub
       }
     }
   }
 
   /// The kinds whose bars get a card, and their tint.
-  private static let barKinds: [ExternalRating.Kind] = [.aniList, .crunchyroll, .filmRu]
+  private static let barKinds: [ExternalRating.Kind] = [.aniList, .crunchyroll, .filmRu, .wetrakr]
 
   private func sourceCards(order: [MediaScoreLogo.Source]) -> [SourceCard] {
     var cards: [SourceCard] = []
@@ -820,6 +821,8 @@ struct SourceBarsCard: View {
       name = "AniList"; score = "\(Int(rating.value.rounded()))%"; tint = .blue; labelStep = 10
     case .crunchyroll:
       name = "Crunchyroll"; score = String(format: "%.1f", rating.value); tint = .orange
+    case .wetrakr:
+      name = "WeTrakr"; score = String(format: "%.1f", rating.value); tint = .purple
     default:
       name = "Film.ru"; score = String(format: "%.1f", rating.value); tint = .red
     }

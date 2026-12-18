@@ -30,7 +30,7 @@ enum BookmarkSourceMirror {
   static func mirror(_ bookmark: LocalBookmark) {
     guard let external = ExternalTitle(itemID: bookmark.itemID) else { return }
     let adding = !bookmark.removed
-    let toTrakt = TraktAccount.shared.isSignedIn
+    let toTrakt = TraktAccount.shared.isSignedIn && TrackerPreferences.isOn(TrackerPreferences.traktWatchlistKey)
     let plexToken = PlexAccount.storedToken
     let jellyfins = TVSourceStore.shared.sources.filter { $0.kind == .jellyfin && $0.token != nil }
       .map { JellyfinClient(baseURL: $0.url, token: $0.token, userID: $0.accountID) }
