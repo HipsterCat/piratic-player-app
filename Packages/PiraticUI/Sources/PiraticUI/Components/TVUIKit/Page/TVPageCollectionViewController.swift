@@ -70,7 +70,7 @@ public final class TVPageCollectionViewController: UIViewController {
   /// The section's last loaded item came on screen; the owner decides if there is more.
   public var onNearEnd: ((TVPageSection) -> Void)?
   public var contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
-  /// Worker image route for sneak-peek episode stills (same as macOS hover).
+  /// Worker image route for focused episode stills (same as macOS hover).
   public var titleImageRoute = TitleImageRoute(baseURL: nil)
   /// The hero's Play. Details is `onSelect` with the fronted title as a `.feature`.
   public var onPlay: ((MediaCard) -> Void)?
@@ -1996,15 +1996,8 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       return nil
     }
     PosterContextMenuLog.log("collection menu → UIContextMenuConfiguration")
-    // Continue Watching keeps the episode reference and time in the preview footer.
-    let preview = MediaCardContextPreviewSpec.from(
-      card: card,
-      surface: .shelf,
-      images: titleImageRoute
-    )
     return TVUIKitContextMenuBuilder.configuration(
       identifier: indexPath as NSIndexPath,
-      preview: preview,
       entries: entries
     )
   }

@@ -665,16 +665,8 @@ extension TVUIKitMediaCollectionController: UICollectionViewDataSource, UICollec
       return nil
     }
     PosterContextMenuLog.log("mediaCollection menu → UIContextMenuConfiguration")
-    // Landscape shelves are Continue Watching / History — title-level peeks use
-    // `.shelf` (genre / reason), not `.episodeRail` (episode line).
-    let preview = MediaCardContextPreviewSpec.from(
-      card: card,
-      surface: .shelf,
-      images: titleImageRoute
-    )
     return TVUIKitContextMenuBuilder.configuration(
       identifier: indexPath as NSIndexPath,
-      preview: preview,
       entries: entries
     )
   }

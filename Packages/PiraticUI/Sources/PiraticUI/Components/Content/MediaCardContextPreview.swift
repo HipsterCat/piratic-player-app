@@ -5,8 +5,8 @@
 //  Apple TV–style sneak peek for poster / video long-press: native art aspect
 //  (poster 2:3, wide 16:9), plate hugs the loaded bitmap (no letterbox gutters),
 //  and a metadata footer with the title and subtitle.
-//  SwiftUI surfaces use `MediaCardContextPreview`; tvOS UIKit menus use
-//  `TVMediaCardContextPreviewController`.
+//  iOS / macOS only in practice: tvOS menus show no sneak peek (the focused
+//  card is the preview, as in Apple TV apps).
 //
 
 import SwiftUI

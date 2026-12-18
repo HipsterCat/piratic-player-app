@@ -683,8 +683,7 @@ public struct MediaCardButtonStyle: ButtonStyle {
 /// built every card's entries on each scrolled update).
 ///
 /// On iOS / macOS, `previewSpec` paints the Apple-style enlarged artwork preview
-/// (underlay + loading). tvOS UIKit collections own the same look via
-/// `TVMediaCardContextPreviewController`.
+/// (underlay + loading). tvOS has no sneak peek: the focused card is the preview.
 public struct MediaCardContextMenuModifier: ViewModifier {
   private let isEnabled: Bool
   private let entriesProvider: () -> [MediaCardContextEntry]
