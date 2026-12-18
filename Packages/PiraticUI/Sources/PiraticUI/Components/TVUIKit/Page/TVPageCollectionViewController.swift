@@ -1094,6 +1094,9 @@ public final class TVPageCollectionViewController: UIViewController {
   /// index path makes `indexPathForPreferredFocusedView` lose, so the chip stays
   /// focused after the posters arrive.
   private var didPlacePosterFocus = false
+  /// The row whose title stayed lifted while a card's menu held focus; whatever focus goes to
+  /// next, it settles that title as if focus had come straight from the card.
+  private var menuHeldSection: Int?
   /// One request only — retrying after the remote moves Up into the masthead yanks
   /// focus back to the poster.
   private var didRequestPosterFocus = false
@@ -1855,7 +1858,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
        next.isDescendant(of: bar), context.previouslyFocusedView?.isDescendant(of: collectionView) == true {
       coordinator.addCoordinatedAnimations({ [weak self] in self?.scrollToTopIfNeeded(animated: false) })
     }
-    let previousSection = context.previouslyFocusedIndexPath?.section
+    let previousSection = context.previouslyFocusedIndexPath?.section ?? menuHeldSection
     let resolved = resolveFocusedPath(from: context)
     if context.previouslyFocusedView == nil, let resolved {
       returnedToPath = handoffPath ?? rememberedIndexPath() ?? resolved
@@ -1928,8 +1931,12 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       didPlacePosterFocus = true
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow
     }
+    // Focus going to a card's context menu: the card stays drawn focused under the menu
+    // (`TVUIKitContextMenuBuilder.highlightPreview`), so its row's title stays out of its way.
+    let menuOverRow = nextSection == nil && TVUIKitContextMenuBuilder.hasLiftedCard(in: collectionView)
+    menuHeldSection = menuOverRow ? previousSection : nil
     coordinator.addCoordinatedAnimations({ [weak self] in
-      guard let self else { return }
+      guard let self, !menuOverRow else { return }
       if let previousSection, previousSection != nextSection {
         self.header(at: previousSection)?.transform = .identity
       }

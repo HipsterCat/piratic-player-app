@@ -330,6 +330,10 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
         "poster cell pressesBegan \(PosterContextMenuLog.pressTypeName(press.type)) id=\(accessibilityIdentifier ?? "?") isFocused=\(isFocused) leaf=\(PosterContextMenuLog.focusedChainDescription(startingFrom: PosterContextMenuLog.focusedView(in: self)))"
       )
     }
+    // The menu's picture of this card, before the press dip (see `cardPressBegan`).
+    if presses.contains(where: { $0.type == .playPause || $0.type == .select }) {
+      TVUIKitContextMenuBuilder.cardPressBegan(self)
+    }
     super.pressesBegan(presses, with: event)
   }
 

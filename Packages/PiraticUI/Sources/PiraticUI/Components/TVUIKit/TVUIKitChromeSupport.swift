@@ -221,6 +221,12 @@ public enum TVContextMenuHandoff {
 
   /// From `collectionView(_:willEndContextMenuInteraction:animator:)`.
   public static func menuWillEnd(animator: (any UIContextMenuInteractionAnimating)?) {
+    // The cell lifted as a picture comes back once the picture has landed on it.
+    if let animator {
+      animator.addCompletion { TVUIKitContextMenuBuilder.menuDidEnd() }
+    } else {
+      TVUIKitContextMenuBuilder.menuDidEnd()
+    }
     guard let work = pending else { return }
     pending = nil
     guard let animator else {

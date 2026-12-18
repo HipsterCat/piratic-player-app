@@ -357,6 +357,9 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
         "TVUIKitPosterCell pressesBegan \(PosterContextMenuLog.pressTypeName(press.type)) id=\(accessibilityIdentifier ?? "?") isFocused=\(isFocused)"
       )
     }
+    if presses.contains(where: { $0.type == .playPause || $0.type == .select }) {
+      TVUIKitContextMenuBuilder.cardPressBegan(self)
+    }
     super.pressesBegan(presses, with: event)
   }
 
