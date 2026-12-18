@@ -180,6 +180,15 @@ final class WatchNowHigShotsUITests: XCTestCase {
       return
     }
 
+    // Optional: move along the row first, to see a card away from the leading edge.
+    if let rights = Int(ProcessInfo.processInfo.environment["PIRATIC_PCM_RIGHTS"] ?? ""), rights > 0 {
+      for _ in 0..<rights {
+        XCUIRemote.shared.press(.right)
+        Thread.sleep(forTimeInterval: 0.7)
+      }
+      Thread.sleep(forTimeInterval: 1.0)
+    }
+
     softScreenshot(app, colorScheme: "dark", suffix: "pcm-focused")
 
     XCUIRemote.shared.press(.playPause)
@@ -204,6 +213,11 @@ final class WatchNowHigShotsUITests: XCTestCase {
       menuVisible(in: app),
       "Play/Pause (or long-Select) did not open a context menu (focusedPoster=\(focusedID))"
     )
+
+    // Back closes the menu; the card should land on its focused look again.
+    XCUIRemote.shared.press(.menu)
+    Thread.sleep(forTimeInterval: 1.5)
+    softScreenshot(app, colorScheme: "dark", suffix: "pcm-after-close")
   }
 
   private func menuVisible(in app: XCUIApplication) -> Bool {
