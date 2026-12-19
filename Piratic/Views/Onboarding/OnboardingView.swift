@@ -51,6 +51,7 @@ final class OnboardingCoordinator {
 struct OnboardingSheet: View {
   let variant: OnboardingVariant
   @EnvironmentObject private var authState: AuthState
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.dismiss) private var dismiss
   @State private var dontShowAgain = false
   @State private var source: SourceProvider?
@@ -79,15 +80,16 @@ struct OnboardingSheet: View {
     Button { dismiss() } label: {
       Text("Done")
         .font(.body.bold())
-        .foregroundStyle(.black)
+        .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
         #if os(iOS)
         .frame(maxWidth: .infinity)
         #endif
     }
+    #if os(tvOS)
     .buttonStyle(.borderedProminent)
-    .tint(.white)
-    #if !os(tvOS)
-    .overlay { Capsule().strokeBorder(.quaternary, lineWidth: 1).allowsHitTesting(false) }
+    .tint(colorScheme == .dark ? Color.white : Color.black)
+    #else
+    .monochromeProminentButtonStyle()
     #endif
   }
 
