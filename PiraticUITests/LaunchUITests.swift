@@ -133,7 +133,7 @@ final class LaunchUITests: XCTestCase {
     }
     XCTAssertTrue(focused(integrations.label))
     remote.press(.select)
-    remote.press(.down)
+    XCTAssertTrue(integrations.waitForNonExistence(timeout: 5))
     XCTAssertTrue(focused("Trakt"))
     if fullScreen {
       let later = app.buttons["setup.later"]
@@ -149,6 +149,7 @@ final class LaunchUITests: XCTestCase {
     }
     #else
     integrations.tap()
+    XCTAssertTrue(integrations.waitForNonExistence(timeout: 5))
     let trakt = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Trakt'")).firstMatch
     XCTAssertTrue(trakt.wait(for: \.isHittable, toEqual: true, timeout: 5))
     let shot = XCTAttachment(screenshot: app.screenshot())
@@ -156,7 +157,7 @@ final class LaunchUITests: XCTestCase {
     add(shot)
     app.buttons["setup.dismiss"].tap()
     #endif
-    XCTAssertTrue(integrations.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Trakt"].waitForNonExistence(timeout: 5))
   }
 
   override func setUpWithError() throws {

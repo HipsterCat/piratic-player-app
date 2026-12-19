@@ -75,8 +75,20 @@ struct OnboardingSheet: View {
     SourceProvider.allCases.contains { $0.isConnected(kinoPubPhase: phase) }
   }
 
-  private var actionTitle: LocalizedStringKey {
-    connected ? "Done" : "Onboarding_Skip"
+  private var doneButton: some View {
+    Button { dismiss() } label: {
+      Text("Done")
+        .font(.body.bold())
+        .foregroundStyle(.black)
+        #if os(iOS)
+        .frame(maxWidth: .infinity)
+        #endif
+    }
+    .buttonStyle(.borderedProminent)
+    .tint(.white)
+    #if !os(tvOS)
+    .overlay { Capsule().strokeBorder(.quaternary, lineWidth: 1).allowsHitTesting(false) }
+    #endif
   }
 
   var body: some View {
@@ -100,7 +112,7 @@ struct OnboardingSheet: View {
       .focusSection()
       HStack(spacing: gap) {
         if connected {
-          Button("Done") { dismiss() }
+          doneButton
         } else {
           Button("Onboarding_Skip") { dismiss() }
           Button("Onboarding_RemindLater") { dismiss() }
@@ -123,7 +135,6 @@ struct OnboardingSheet: View {
             heading
               .padding(.top, 28)
               .padding(.bottom, 12)
-              .id("heading")
             Group {
               sourceRows
               trackerRows
@@ -133,28 +144,36 @@ struct OnboardingSheet: View {
           .padding(.horizontal, 24)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .onChange(of: expanded) { _, open in
-          withAnimation {
-            proxy.scrollTo(open ? "setup.integrations" : "heading", anchor: .top)
-          }
+        .onChange(of: expanded) {
+          guard let first = accounts.first else { return }
+          withAnimation { proxy.scrollTo(first, anchor: .top) }
         }
       }
-      Button { dismiss() } label: {
-        Text(actionTitle)
-          .font(.body.weight(.medium))
+      Group {
+        if connected {
+          doneButton
+        } else {
+          Button { dismiss() } label: {
+            Text("Onboarding_Skip")
+              .font(.body.weight(.medium))
+              #if os(iOS)
+              .frame(maxWidth: .infinity)
+              #else
+              .padding(.horizontal, 8)
+              #endif
+          }
           #if os(iOS)
-          .frame(maxWidth: .infinity)
+          .buttonStyle(.glass)
           #else
-          .padding(.horizontal, 8)
+          .buttonStyle(.bordered)
+          .tint(.primary)
           #endif
+        }
       }
       #if os(iOS)
-      .buttonStyle(.glass)
       .controlSize(.large)
       .padding(.horizontal, 24)
       #else
-      .buttonStyle(.bordered)
-      .tint(.primary)
       .controlSize(.regular)
       .frame(minHeight: 44)
       #endif
@@ -218,44 +237,43 @@ struct OnboardingSheet: View {
     }
   }
 
-  @ViewBuilder
   private var trackerRows: some View {
-    Button {
-      expanded.toggle()
-    } label: {
-      HStack(spacing: 12) {
-        #if os(tvOS)
-        Text("Onboarding_Trackers")
-        Spacer()
-        HStack(spacing: -8) {
-          ForEach(accounts.filter { $0.markName != nil }.prefix(3)) { item in
-            IntegrationIconView(integration: item, size: markSize)
-          }
-        }
-        .accessibilityHidden(true)
-        #else
-        HStack(spacing: 4) {
-          ForEach(accounts.filter { $0.markName != nil }.prefix(3)) { item in
-            IntegrationIconView(integration: item, size: markSize)
-          }
-        }
-        .accessibilityHidden(true)
-        Text("Integrations")
-        Spacer()
-        #endif
-        chevron(expanded ? "chevron.up" : "chevron.down")
+    // Keep the first button alive as it turns into a service so tvOS retains focus.
+    let items = accounts
+    return ForEach(items.prefix(expanded ? items.count : 1)) { item in
+      row(item.name, active: expanded && item.account?.isSignedIn == true, disclosure: !expanded, action: {
+        if expanded { integration = item } else { expanded = true }
+      }) {
+        IntegrationIconView(integration: item, size: markSize)
       }
-      .setupRow()
+      .id(item)
     }
-    .id("setup.integrations")
-    .accessibilityIdentifier("setup.integrations")
-    if expanded {
-      ForEach(accounts) { item in
-        row(item.name, active: item.account?.isSignedIn == true, action: { integration = item }) {
+  }
+
+  private var integrationLabel: some View {
+    HStack(spacing: 12) {
+      #if os(tvOS)
+      Text("Onboarding_Trackers")
+      Spacer()
+      HStack(spacing: -8) {
+        ForEach(accounts.filter { $0.markName != nil }.prefix(3)) { item in
           IntegrationIconView(integration: item, size: markSize)
         }
       }
+      .accessibilityHidden(true)
+      #else
+      HStack(spacing: 4) {
+        ForEach(accounts.filter { $0.markName != nil }.prefix(3)) { item in
+          IntegrationIconView(integration: item, size: markSize)
+        }
+      }
+      .accessibilityHidden(true)
+      Text("Integrations")
+      Spacer()
+      #endif
+      chevron("chevron.down")
     }
+    .setupRow()
   }
 
   private func chevron(_ symbol: String) -> some View {
@@ -274,7 +292,8 @@ struct OnboardingSheet: View {
     #endif
   }
 
-  private func row<Mark: View>(_ name: String, active: Bool, action: @escaping () -> Void,
+  private func row<Mark: View>(_ name: String, active: Bool, disclosure: Bool = false,
+                               action: @escaping () -> Void,
                                @ViewBuilder mark: () -> Mark) -> some View {
     let label = HStack(spacing: 12) {
       mark().accessibilityHidden(true)
@@ -295,7 +314,10 @@ struct OnboardingSheet: View {
       if active {
         label.accessibilityElement(children: .combine)
       } else {
-        Button(action: action) { label }
+        Button(action: action) {
+          if disclosure { integrationLabel } else { label }
+        }
+        .accessibilityIdentifier("setup.integrations", isEnabled: disclosure)
       }
     }
   }
