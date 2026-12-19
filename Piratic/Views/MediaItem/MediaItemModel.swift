@@ -2723,6 +2723,13 @@ class MediaItemModel: ObservableObject {
       ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
     if releaseDay != day { releaseDay = day }
     showExternalTitle(interim(tmdb), external: external, imdb: asking.imdb)
+    // TMDB's genres can make it anime (the page says «Аниме-сериал»): MAL, Simkl's anime
+    // kind and the other anime sources go by `isAnime`, which a title kino.pub does not
+    // have was built without, so MAL was never asked (Sasha 2026-12-19, Meitantei Conan).
+    if mediaItem.presentation.isAnime, !asking.isAnime {
+      asking = asking.withAnime()
+      self.identity = asking
+    }
     // A page opened by its id alone knew no names or year: the sources after TMDB (and
     // «Где смотреть») are asked by TMDB's.
     if asking.title.isEmpty || asking.year <= 0 {

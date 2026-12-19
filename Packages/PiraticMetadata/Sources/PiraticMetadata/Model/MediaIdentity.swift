@@ -86,6 +86,24 @@ public struct MediaIdentity: Hashable, Sendable {
     )
   }
 
+  /// The same title marked anime: a title kino.pub does not have learns it from TMDB's
+  /// genres (`ExternalTitle.genres`), after the identity was built.
+  public func withAnime() -> MediaIdentity {
+    MediaIdentity(
+      kinopubId: kinopubId,
+      imdb: imdb,
+      kinopoisk: kinopoisk,
+      title: title,
+      originalTitle: originalTitle,
+      year: year,
+      isSeries: isSeries,
+      runtimeMinutes: runtimeMinutes,
+      linkedTMDB: linkedTMDB,
+      mal: mal,
+      isAnime: true
+    )
+  }
+
   /// The same title with a Kinopoisk id the title card supplied.
   public func withKinopoisk(_ id: Int) -> MediaIdentity {
     MediaIdentity(
