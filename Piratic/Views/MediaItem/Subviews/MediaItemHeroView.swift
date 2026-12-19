@@ -2567,6 +2567,17 @@ struct MediaItemHeroView: View {
   /// B: Bookmarks and Play in the bar, left of the trailer's buttons and «…». Top bar
   /// trailing, not the primary action: the page's own primary actions are laid out to
   /// the right of it, and the primary action from the hero went right of «…».
+  /// B's bar item. Its own `@ToolbarContentBuilder` function: written inline, the
+  /// `ForEach` closure's builder was inferred as `ViewBuilder` and iOS failed to compile
+  /// («no exact matches in call to static method 'buildExpression'», CI 2026-12-18/19).
+  @ToolbarContentBuilder
+  private func barActionItem(for appearance: MediaActionAppearance) -> some ToolbarContent {
+    ToolbarItem(placement: .topBarTrailing) {
+      barActionControl(for: appearance)
+    }
+    .sharedBackgroundVisibility(appearance.chrome == .circle ? .hidden : .automatic)
+  }
+
   /// B's control in the bar. Its own function: inline in the `ForEach` the modifier chain
   /// timed the Xcode 26.6 type checker out (CI, 2026-12-17).
   private func barActionControl(for appearance: MediaActionAppearance) -> some View {
@@ -2610,10 +2621,7 @@ struct MediaItemHeroView: View {
       // button in a button (Sasha, 2026-12-17), so it goes without. Play keeps the bar's:
       // the bar draws its prominent fill.
       ForEach(actionAppearances) { appearance in
-        ToolbarItem(placement: .topBarTrailing) {
-          barActionControl(for: appearance)
-        }
-        .sharedBackgroundVisibility(appearance.chrome == .circle ? .hidden : .automatic)
+        barActionItem(for: appearance)
       }
       ToolbarSpacer(.fixed, placement: .topBarTrailing)
     }
