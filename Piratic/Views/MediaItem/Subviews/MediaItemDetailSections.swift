@@ -396,9 +396,9 @@ enum RatingSources {
                               title: TitleSearch? = nil) -> [Score] {
     // Kinopoisk's world critics are Rotten Tomatoes' critics copied, sometimes behind (Sasha,
     // 2026-11-29): with Rotten Tomatoes' own score they are not a second source.
-    let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
-    let ratings = (hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all)
-      .filter { !isRejected($0, metadata) }
+    let kept = all.filter { !isRejected($0, metadata) }
+    let hasTomatometer = kept.contains { $0.kind == .rottenTomatoes }
+    let ratings = hasTomatometer ? kept.filter { $0.kind != .kinopoiskCritics } : kept
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
                                         .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .simkl, .wetrakr, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
@@ -695,7 +695,7 @@ extension RatingSources {
   /// added up: how the critics' reviews were meant (Sasha, 2026-11-29).
   static func criticTones(_ metadata: TitleMetadata) -> [ScoreSummary.Tone] {
     let counted = metadata.externalRatings
-      .filter { $0.kind == .rottenTomatoes || $0.kind == .metacritic }
+      .filter { ($0.kind == .rottenTomatoes || $0.kind == .metacritic) && !isRejected($0, metadata) }
       .compactMap(\.tones)
     return ReviewTally.tones(positive: counted.reduce(0) { $0 + $1.positive },
                              neutral: counted.reduce(0) { $0 + $1.mixed },

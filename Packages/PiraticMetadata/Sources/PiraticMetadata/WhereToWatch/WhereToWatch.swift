@@ -30,6 +30,8 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
   /// soap4.me's own id of a film (`movieId` on its card), what the viewer's own soap4.me
   /// account plays it by (`Soap4meAccountClient.moviePlayback`).
   public var soap4meMovieID: Int? = nil
+  /// The url is a search for the title on the service (no page known): not a copy to play.
+  public var isSearchLink = false
 
   public var id: String { provider.id }
 
@@ -185,10 +187,11 @@ public final class WhereToWatchClient: Sendable {
   }
 
   /// A copy of the offer that opens `url` (a found page or a search) where it had none.
-  public static func offer(_ offer: WatchOffer, url: URL?) -> WatchOffer {
+  public static func offer(_ offer: WatchOffer, url: URL?, isSearch: Bool = false) -> WatchOffer {
     var copy = WatchOffer(provider: offer.provider, kinds: offer.kinds, countries: offer.countries,
                           price: offer.price, url: url, tvos: offer.tvos)
     copy.soap4meMovieID = offer.soap4meMovieID
+    copy.isSearchLink = isSearch
     return copy
   }
 

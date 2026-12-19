@@ -43,6 +43,8 @@ struct TitleIDsSheet: View {
   @State private var candidates: [TitleIDCandidate]?
   /// `source:value` a person said is another title's: forgotten and kept off on save.
   @State private var rejections: Set<String> = []
+  /// `source:value` the worker holds as rejected that a person took back («Это оно»).
+  @State private var accepted: Set<String> = []
   @State private var pasted = ""
   @State private var pasteError: String?
   @FocusState private var focusedKey: String?
@@ -156,7 +158,10 @@ struct TitleIDsSheet: View {
     var result: [String: String] = [:]
     for key in sections.flatMap(\.rows).map(\.key) {
       let value = TitleIDInput.normalized(key, fields[key] ?? "")
-      if !value.isEmpty, value != loaded.ids[key]?.value, !rejections.contains("\(key):\(value)") { result[key] = value }
+      let pair = "\(key):\(value)"
+      // A value rejected before goes again only when a person took it back here.
+      if !value.isEmpty, value != loaded.ids[key]?.value, !rejections.contains(pair),
+         !loaded.rejected.contains(pair) || accepted.contains(pair) { result[key] = value }
     }
     return result
   }
@@ -257,6 +262,7 @@ struct TitleIDsSheet: View {
     let key = found.source == "shikimori" ? "mal" : found.source
     fields[key] = found.value
     rejections.remove("\(key):\(found.value)")
+    accepted.insert("\(key):\(found.value)")
     pasteError = nil
     pasted = ""
     focusedKey = key
@@ -291,8 +297,8 @@ struct TitleIDsSheet: View {
     let key = candidate.source == "shikimori" ? "mal" : candidate.source
     let name = ServiceCatalog.shared.service(candidate.source)?.name ?? candidate.source
     let current = TitleIDInput.normalized(key, fields[key] ?? "")
-    let rejected = rejections.contains("\(candidate.source):\(candidate.value)")
-      || loaded.rejected.contains("\(candidate.source):\(candidate.value)")
+    let pair = "\(candidate.source):\(candidate.value)"
+    let rejected = rejections.contains(pair) || (loaded.rejected.contains(pair) && !accepted.contains(pair))
     let chosen = current == candidate.value && !rejected
     VStack(alignment: .leading, spacing: 6) {
       HStack(alignment: .firstTextBaseline) {
@@ -312,13 +318,15 @@ struct TitleIDsSheet: View {
       HStack(spacing: 12) {
         Button {
           fields[key] = candidate.value
-          rejections.remove("\(candidate.source):\(candidate.value)")
+          rejections.remove(pair)
+          accepted.insert(pair)
         } label: {
           Label("TitleIDs_ThisIsIt", systemImage: chosen ? "checkmark.circle.fill" : "checkmark.circle")
         }
         .disabled(chosen)
         Button(role: .destructive) {
-          rejections.insert("\(candidate.source):\(candidate.value)")
+          rejections.insert(pair)
+          accepted.remove(pair)
           if current == candidate.value { fields[key] = "" }
         } label: {
           Label("TitleIDs_NotThis", systemImage: "xmark.circle")
@@ -470,7 +478,9 @@ struct TitleIDsSheet: View {
       let ids = try await client.titleIDs(kinopubID: target.kinopubID)
       loaded = ids
       var values = ids.ids.mapValues(\.value)
-      for (key, value) in knownIDs where (values[key] ?? "").isEmpty && !value.isEmpty {
+      // Ids the page knows fill empty rows, but never with a value rejected for this title.
+      for (key, value) in knownIDs where (values[key] ?? "").isEmpty && !value.isEmpty
+        && !ids.rejected.contains("\(key):\(value)") {
         values[key] = value
       }
       fields = values
@@ -491,8 +501,6 @@ struct TitleIDsSheet: View {
       guard let colon = pair.firstIndex(of: ":") else { return nil }
       return (String(pair[..<colon]), String(pair[pair.index(after: colon)...]))
     }
-    // A stored id rejected and nothing new typed in its row: the row is emptied.
-    let forget = reject.filter { loaded.ids[$0.source]?.value == $0.value && changes[$0.source] == nil }.map(\.source)
     let kinopubID = target.kinopubID
     let resolvesAgain = changes["imdb"] != nil || changes["tmdb"] != nil
     let imdb = changes["imdb"] ?? fields["imdb"]
@@ -504,12 +512,22 @@ struct TitleIDsSheet: View {
       if !changes.isEmpty {
         _ = try await client.link(kinopubID: kinopubID, ids: changes, kind: kind)
       }
-      if !reject.isEmpty {
-        _ = try await client.unlink(kinopubID: kinopubID, sources: forget, reject: reject)
-      }
     } catch {
       isSaving = false
       self.error = error.localizedDescription
+      return
+    }
+    do {
+      if !reject.isEmpty {
+        // Only the rejected values go: an id another editor pinned meanwhile stays.
+        _ = try await client.unlink(kinopubID: kinopubID, sources: [], reject: reject)
+      }
+    } catch {
+      // The ids are saved, the rejections are not: the form shows what the worker holds now.
+      isSaving = false
+      let message = String(localized: "TitleIDs_RejectFailed") + " " + error.localizedDescription
+      await load()
+      self.error = message
       return
     }
     isSaving = false

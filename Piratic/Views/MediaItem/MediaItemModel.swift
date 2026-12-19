@@ -236,6 +236,10 @@ class MediaItemModel: ObservableObject {
       // The worker title's ids ride on every copy the page draws (sources never carry them).
       if externalMetadata.catalogIDs.isEmpty, !catalogIDs.isEmpty { externalMetadata.catalogIDs = catalogIDs }
       if externalMetadata.catalogRejected.isEmpty, !catalogRejected.isEmpty { externalMetadata.catalogRejected = catalogRejected }
+      if externalMetadata.externalRatings != oldValue.externalRatings || externalMetadata.catalogIDs != oldValue.catalogIDs
+          || externalMetadata.catalogRejected != oldValue.catalogRejected {
+        recomposeWatchOffers()
+      }
     }
   }
 
@@ -265,9 +269,13 @@ class MediaItemModel: ObservableObject {
     }
     // A title the worker answered for sets the ids even when it holds none; no answer keeps them.
     guard generation == metadataLoadGeneration, let title else { return }
+    // The table reads a rejected score's page, whatever «Где смотреть» is set to.
+    await metadataService.whereToWatch?.refreshServices()
+    guard generation == metadataLoadGeneration else { return }
     catalogIDs = title.ids
     catalogRejected = title.rejected
     refreshingFrom?.catalogIDs = title.ids
+    refreshingFrom?.catalogRejected = title.rejected
     if title.ids.isEmpty { externalMetadata.catalogIDs = [:] }
   }
 
@@ -2842,15 +2850,40 @@ class MediaItemModel: ObservableObject {
     _ = await services
     guard generation == metadataLoadGeneration, country == requestedWatchCountry else { return }
     watchOffersLoading = false
-    var offers = withServicePages(found ?? [], query: query, series: identity.isSeries)
-    let known = Set(offers.map(\.provider.id))
-    offers += watchSearchOffers(country: country).filter { !known.contains($0.provider.id) }
+    watchOffersAsked = WatchOffersAsked(offers: found ?? [], query: query, series: identity.isSeries, country: country)
+    let offers = composedWatchOffers()
     watchCountry = country
     guard found != nil || !offers.isEmpty else {
       if watchCountryChanged { watchOffers = [] }
       return
     }
-    watchOffers = WhereToWatchPreferences.ordered(offers.excluding(WhereToWatchPreferences.hiddenProviders))
+    watchOffers = offers
+  }
+
+  /// The worker's answer «Где смотреть» was last built from: built again when the page's scores
+  /// or the title's ids change (a Wink score that comes later still lists Wink).
+  private struct WatchOffersAsked {
+    let offers: [WatchOffer]
+    let query: WatchQuery
+    let series: Bool
+    let country: String
+  }
+
+  private var watchOffersAsked: WatchOffersAsked?
+
+  private func composedWatchOffers() -> [WatchOffer] {
+    guard let asked = watchOffersAsked else { return watchOffers ?? [] }
+    var offers = withServicePages(asked.offers, query: asked.query, series: asked.series)
+    let known = Set(offers.map(\.provider.id))
+    offers += watchSearchOffers(country: asked.country).filter { !known.contains($0.provider.id) }
+    return WhereToWatchPreferences.ordered(offers.excluding(WhereToWatchPreferences.hiddenProviders))
+  }
+
+  /// «Где смотреть» built again from the same answer, when what it reads besides it changed.
+  private func recomposeWatchOffers() {
+    guard watchOffersAsked != nil, watchOffers != nil else { return }
+    let offers = composedWatchOffers()
+    if offers != watchOffers { watchOffers = offers }
   }
 
   private func watchQuery(_ meta: TitleMetadata, identity: MediaIdentity, country: String) -> WatchQuery {
@@ -2912,13 +2945,15 @@ class MediaItemModel: ObservableObject {
     let ids = catalogIDs
     var result = offers.map { offer -> WatchOffer in
       guard offer.url == nil, let service = catalog.service(watchName: offer.provider.name) else { return offer }
-      let link = catalog.link(service.key, value: ids[service.key], series: series, ru: query.ru,
-                              title: query.title, year: query.year, engine: engine)
-      return link.map { WhereToWatchClient.offer(offer, url: $0) } ?? offer
+      let page = ids[service.key].flatMap { catalog.page(service.key, value: $0, series: series) }
+      let link = page ?? catalog.link(service.key, value: nil, series: series, ru: query.ru,
+                                      title: query.title, year: query.year, engine: engine)
+      return link.map { WhereToWatchClient.offer(offer, url: $0, isSearch: page == nil) } ?? offer
     }
     var listed = Set(result.map { ServiceCatalog.nameKey($0.provider.name) })
     for rating in externalMetadata.externalRatings {
       guard let url = rating.url, let found = catalog.parse(url.absoluteString),
+            !catalogRejected.contains("\(found.source):\(found.value)"),
             let service = catalog.service(found.source), service.isWatch else { continue }
       let name = service.watchName ?? service.name
       guard listed.insert(ServiceCatalog.nameKey(name)).inserted else { continue }

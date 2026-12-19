@@ -255,6 +255,9 @@ struct RatingsAndReviews: Hashable {
   let tmdbVotes: Int?
   /// Trakt, Rotten Tomatoes, Metacritic, Letterboxd, MyAnimeList.
   let externalRatings: [ExternalRating]
+  /// The worker title's ids and rejected keys: a score's page from its id, a rejected score hidden.
+  let catalogIDs: [String: String]
+  let catalogRejected: Set<String>
   let tmdbID: Int?
   let linkedIMDb: String?
   /// Trakt: how its votes fall, what its users do, what its reviews praise and fault.
@@ -297,6 +300,8 @@ struct RatingsAndReviews: Hashable {
     self.tmdbRating = metadata.tmdbRating
     self.tmdbVotes = metadata.tmdbVotes
     self.externalRatings = metadata.externalRatings
+    self.catalogIDs = metadata.catalogIDs
+    self.catalogRejected = metadata.catalogRejected
     self.tmdbID = metadata.tmdbId
     self.linkedIMDb = metadata.linkedIMDb
     self.traktDistribution = metadata.traktDistribution
@@ -335,6 +340,8 @@ struct RatingsAndReviews: Hashable {
     meta.tmdbRating = tmdbRating
     meta.tmdbVotes = tmdbVotes
     meta.externalRatings = externalRatings
+    meta.catalogIDs = catalogIDs
+    meta.catalogRejected = catalogRejected
     meta.tmdbId = tmdbID
     meta.linkedIMDb = linkedIMDb
     meta.traktDistribution = traktDistribution

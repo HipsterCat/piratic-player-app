@@ -2525,7 +2525,7 @@ struct MediaItemView: View {
       guard families.insert(family.isEmpty ? id : family).inserted else { continue }
       guard !listed.contains(id), !["kinopub", "soap4me", "filmix"].contains(id),
             !offer.kinds.contains(.search) || offer.kinds.count > 1,
-            let url = offer.url else { continue }
+            !offer.isSearchLink, let url = offer.url else { continue }
       sources.append(VersionSource(
         id: id, name: offer.provider.name,
         detail: String(format: String(localized: "VersionPicker_OpensIn"), WatchOfferText.line(offer)),

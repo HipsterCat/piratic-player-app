@@ -100,7 +100,7 @@ public final class ServiceCatalog: @unchecked Sendable {
   private var list: [ServiceInfo] = []
   private var byKey: [String: ServiceInfo] = [:]
   private var loadedAt: Date?
-  private var inFlight = false
+  private var inFlight: Task<Void, Never>?
   private var regexes: [String: NSRegularExpression] = [:]
 
   init(defaults: UserDefaults? = .standard) {
@@ -124,16 +124,21 @@ public final class ServiceCatalog: @unchecked Sendable {
   }
 
   /// Asks the worker for the table when the kept one is older than a day.
+  /// A second caller while one is asking waits for that answer.
   public func refresh(baseURL: URL?, force: Bool = false) async {
     guard let baseURL else { return }
-    let due = lock.withLock { () -> Bool in
-      guard !inFlight else { return false }
-      if !force, let loadedAt, Date().timeIntervalSince(loadedAt) < Self.ttl, !list.isEmpty { return false }
-      inFlight = true
-      return true
+    let task = lock.withLock { () -> Task<Void, Never>? in
+      if let inFlight { return inFlight }
+      if !force, let loadedAt, Date().timeIntervalSince(loadedAt) < Self.ttl, !list.isEmpty { return nil }
+      let started = Task { await self.load(baseURL: baseURL) }
+      inFlight = started
+      return started
     }
-    guard due else { return }
-    defer { lock.withLock { inFlight = false } }
+    await task?.value
+  }
+
+  private func load(baseURL: URL) async {
+    defer { lock.withLock { inFlight = nil } }
     var request = URLRequest(url: baseURL.appending(path: "v1/services"))
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     request.timeoutInterval = 10

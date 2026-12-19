@@ -36506,6 +36506,23 @@
         }
       }
     },
+    "TitleIDs_RejectFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The ids are saved, but «Not this» was not:"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Id сохранены, а «Не то» нет:"
+          }
+        }
+      }
+    },
     "WatchKind_Search" : {
       "extractionState" : "manual",
       "localizations" : {
