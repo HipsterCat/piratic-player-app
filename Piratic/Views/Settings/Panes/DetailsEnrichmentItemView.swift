@@ -73,6 +73,8 @@ struct WhereToWatchSettingsSections: View {
   @Environment(\.appContext) private var appContext
   @AppStorage(WhereToWatchPreferences.countryKey)
   private var country = WhereToWatchPreferences.defaultCountry
+  @AppStorage(SearchEnginePreferences.key)
+  private var searchEngine = SearchEnginePreferences.defaultEngine.rawValue
   @State private var hidden = WhereToWatchPreferences.hiddenProviders
   @State private var providers: [WatchProvider]?
 
@@ -90,6 +92,17 @@ struct WhereToWatchSettingsSections: View {
       Text("Settings_WhereToWatch_CountryFooter")
     }
     .disabled(!enabled)
+
+    // Where a service with no id and no search of its own is looked for (`site:` search).
+    Section {
+      Picker("Settings_SearchEngine", selection: $searchEngine) {
+        ForEach(WebSearchEngine.allCases) { engine in
+          Text(verbatim: engine.name).tag(engine.rawValue)
+        }
+      }
+    } footer: {
+      Text("Settings_SearchEngineFooter")
+    }
 
     Section {
       if let providers {

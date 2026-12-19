@@ -1,0 +1,59 @@
+//
+//  ServiceCatalogTests.swift
+//
+//  The worker's `/v1/services` rows (workers/tmdb-proxy/src/services.js), a few of them, and
+//  Sasha's pages from 2026-12-19.
+//
+
+import XCTest
+@testable import PiraticMetadata
+
+final class ServiceCatalogTests: XCTestCase {
+  private func catalog() throws -> ServiceCatalog {
+    let json = #"""
+    {"version":1,"services":[
+      {"key":"wink","name":"Wink","group":"watch","hosts":["wink.ru"],"paths":[{"match":"^/media_items/(\\d+)","value":"$1"}],"value":"^\\d{1,12}$","page":"https://wink.ru/media_items/{value}","page_series":null,"search":"https://wink.ru/search?query={query}","access":"flatrate","watch_name":"Wink"},
+      {"key":"ivi","name":"Иви","group":"watch","hosts":["ivi.ru","www.ivi.ru"],"paths":[{"match":"^/watch/([a-z0-9_-]{1,160})","value":"$1"}],"value":"^(?:(?:compilation|video)/)?[a-z0-9_-]{1,160}$","page":"https://www.ivi.ru/watch/{tail}","page_series":null,"search":"https://www.ivi.ru/search?ivi_search={query}","access":"flatrate","watch_name":"Иви"},
+      {"key":"okko","name":"Okko","group":"watch","hosts":["okko.tv"],"paths":[{"match":"^/(serial|movie|sport)/([a-z0-9-]{1,160})","value":"$1/$2"}],"value":"^(serial|movie|sport)/[a-z0-9-]{1,160}$","page":"https://okko.tv/{value}","page_series":null,"search":"https://okko.tv/search/{query}","access":"flatrate","watch_name":"Okko"},
+      {"key":"ctc","name":"СТС","group":"tv","hosts":["ctc.ru"],"paths":[{"match":"^/projects/(serials|shows|movies|films|cartoons)/([a-z0-9-]{1,160})","value":"$1/$2"}],"value":"^(serials|shows|movies|films|cartoons)/[a-z0-9-]{1,160}$","page":"https://ctc.ru/projects/{value}/","page_series":null,"search":null,"access":"free","watch_name":"СТС"},
+      {"key":"kinopoisk","name":"Кинопоиск","group":"base","hosts":["kinopoisk.ru","www.kinopoisk.ru"],"paths":[{"match":"^/(?:film|series)/(\\d+)(?=/|\\?|$)","value":"$1"}],"value":"^\\d{1,9}$","page":"https://www.kinopoisk.ru/film/{value}/","page_series":"https://www.kinopoisk.ru/series/{value}/","search":null,"access":null,"watch_name":"Кинопоиск"},
+      {"key":"anisearch","name":"aniSearch","group":"anime","hosts":["anisearch.com"],"paths":[{"match":"^/anime/(\\d+)","value":"$1"}],"value":"^\\d{1,7}$","page":"https://www.anisearch.com/anime/{value}","page_series":null,"search":null,"access":null,"watch_name":"aniSearch"}
+    ]}
+    """#
+    struct Answer: Decodable { let services: [ServiceInfo] }
+    let services = try JSONDecoder().decode(Answer.self, from: Data(json.utf8)).services
+    let catalog = ServiceCatalog(defaults: nil)
+    catalog.install(services)
+    return catalog
+  }
+
+  func testPagesBecomeIDs() throws {
+    let catalog = try catalog()
+    XCTAssertEqual(catalog.parse("https://wink.ru/media_items/149635861?utm_source=kp")?.value, "149635861")
+    XCTAssertEqual(catalog.parse("https://www.ivi.ru/watch/asyi-alyaski")?.source, "ivi")
+    XCTAssertEqual(catalog.parse("okko.tv/serial/arsenev")?.value, "serial/arsenev")
+    XCTAssertEqual(catalog.parse("https://ctc.ru/projects/serials/nyanka-v-pogonah/video/1-sezon/3-serija/")?.value,
+                   "serials/nyanka-v-pogonah")
+    XCTAssertEqual(catalog.parse("https://www.anisearch.com/anime/15,ajimu-kaigan-monogatari")?.value, "15")
+    XCTAssertNil(catalog.parse("https://hd.kinopoisk.ru/film/4c1b0e7a2f3d"))
+    XCTAssertNil(catalog.parse("https://wink.ru/search?query=x"))
+    XCTAssertNil(catalog.parse("https://evil-ivi.ru/watch/x"))
+    XCTAssertNil(catalog.parse("https://www.anisearch.com/anime/15", only: "wink"))
+  }
+
+  func testIDsBecomePagesAndSearches() throws {
+    let catalog = try catalog()
+    XCTAssertEqual(catalog.page("ivi", value: "compilation/9187")?.absoluteString, "https://www.ivi.ru/watch/9187")
+    XCTAssertEqual(catalog.page("kinopoisk", value: "277537", series: true)?.absoluteString,
+                   "https://www.kinopoisk.ru/series/277537/")
+    XCTAssertNil(catalog.page("wink", value: "not a number"))
+    XCTAssertEqual(catalog.search("okko", ru: "любовь", title: "Love")?.absoluteString,
+                   "https://okko.tv/search/%D0%BB%D1%8E%D0%B1%D0%BE%D0%B2%D1%8C")
+    XCTAssertNil(catalog.search("ctc", ru: "Нянька", title: nil))
+    XCTAssertEqual(catalog.siteQuery("ctc", ru: "Нянька в погонах", title: "Nanny", year: 2026),
+                   "site:ctc.ru Нянька в погонах 2026 Nanny")
+    let link = catalog.link("ctc", value: nil, series: true, ru: "Нянька", title: nil, year: 2026, engine: .yandex)
+    XCTAssertEqual(link?.host, "yandex.ru")
+    XCTAssertEqual(catalog.service(watchName: "Иви")?.key, "ivi")
+  }
+}

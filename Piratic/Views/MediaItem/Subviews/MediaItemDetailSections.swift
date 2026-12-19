@@ -351,7 +351,8 @@ enum RatingSources {
     ]
     // Ties keep the written order — the sources without a vote count (Metacritic, then
     // Rotten Tomatoes' critics and audience) stay side by side (Sasha, 2026-11-09).
-    return (own.compactMap { $0 } + relayed(metadata.externalRatings))
+    return (own.compactMap { $0 } + relayed(metadata.externalRatings, metadata: metadata,
+                                            title: TitleSearch(mediaItem)))
       .enumerated()
       .sorted { lhs, rhs in
         if lhs.element.logo == .kinopub { return false }
@@ -368,11 +369,36 @@ enum RatingSources {
   /// What Trakt relays — its own score, Rotten Tomatoes, Metacritic, Letterboxd,
   /// MyAnimeList. Only published scores: Trakt drops the empty ones before they get here,
   /// so these never stand as placeholders.
-  private static func relayed(_ all: [ExternalRating]) -> [Score] {
+  /// What a service's search is asked with when its score came with no page.
+  struct TitleSearch {
+    let ru: String?
+    let title: String?
+    let year: Int?
+    let series: Bool
+
+    init(_ mediaItem: MediaItem) {
+      ru = mediaItem.localizedTitle.isEmpty ? nil : mediaItem.localizedTitle
+      title = mediaItem.originalTitle.isEmpty ? nil : mediaItem.originalTitle
+      year = mediaItem.year > 0 ? mediaItem.year : nil
+      series = mediaItem.isSeries
+    }
+  }
+
+  /// A score whose page is a key rejected for this title (Title IDs › «Не то») is another
+  /// title's: Fallout 2006 drew the 2024 series' Rotten Tomatoes (Sasha 2026-12-19).
+  private static func isRejected(_ rating: ExternalRating, _ metadata: TitleMetadata) -> Bool {
+    guard !metadata.catalogRejected.isEmpty, let url = rating.url,
+          let found = ServiceCatalog.shared.parse(url.absoluteString) else { return false }
+    return metadata.catalogRejected.contains("\(found.source):\(found.value)")
+  }
+
+  private static func relayed(_ all: [ExternalRating], metadata: TitleMetadata = TitleMetadata(),
+                              title: TitleSearch? = nil) -> [Score] {
     // Kinopoisk's world critics are Rotten Tomatoes' critics copied, sometimes behind (Sasha,
     // 2026-11-29): with Rotten Tomatoes' own score they are not a second source.
-    let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
-    let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
+    let kept = all.filter { !isRejected($0, metadata) }
+    let hasTomatometer = kept.contains { $0.kind == .rottenTomatoes }
+    let ratings = hasTomatometer ? kept.filter { $0.kind != .kinopoiskCritics } : kept
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
                                         .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .simkl, .wetrakr, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
@@ -462,7 +488,8 @@ enum RatingSources {
         label = name
       }
       var tile = score(id: name, logo: logo, value: rating.score10, votes: rating.votes,
-                       url: relayedURL(rating), known: false)
+                       url: relayedURL(rating) ?? serviceURL(rating.kind, metadata: metadata, title: title),
+                       known: false)
       tile?.label = label
       tile?.reviews = rating.reviews
       return tile
@@ -480,7 +507,8 @@ enum RatingSources {
     // Kinopoisk's critics stay on the cards: a second and third Kinopoisk mark on the
     // synopsis line would read as Kinopoisk's own score.
     // Metacritic's users too: their mark is the Metascore's, and two of it read as one score twice.
-    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .metacriticUser].contains($0.kind) })
+    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .metacriticUser].contains($0.kind) },
+            metadata: metadata)
       .compactMap { score in
         score.value.map { MediaScores.Extra(source: score.logo, score: $0, votes: score.votes) }
       }
@@ -488,8 +516,19 @@ enum RatingSources {
 
 #if os(tvOS)
   private static func relayedURL(_ rating: ExternalRating) -> URL? { nil }
+  private static func serviceURL(_ kind: ExternalRating.Kind, metadata: TitleMetadata, title: TitleSearch?) -> URL? { nil }
 #else
   private static func relayedURL(_ rating: ExternalRating) -> URL? { rating.url }
+
+  /// Every score opens something (Sasha 2026-12-19: «надо банально все делать кликабельным
+  /// всегда»): the title's page from its id there, else the service's own search, else the
+  /// search engine from Settings with `site:`.
+  private static func serviceURL(_ kind: ExternalRating.Kind, metadata: TitleMetadata, title: TitleSearch?) -> URL? {
+    guard let key = kind.serviceKey, let title else { return nil }
+    let value = metadata.catalogIDs[key] ?? (key == "shikimori" ? metadata.catalogIDs["mal"] : nil)
+    return ServiceCatalog.shared.link(key, value: value, series: title.series, ru: title.ru, title: title.title,
+                                      year: title.year, engine: SearchEnginePreferences.engine)
+  }
 #endif
 
   /// A source earns a tile once it has a score, voters, or a page we already know.
@@ -656,7 +695,7 @@ extension RatingSources {
   /// added up: how the critics' reviews were meant (Sasha, 2026-11-29).
   static func criticTones(_ metadata: TitleMetadata) -> [ScoreSummary.Tone] {
     let counted = metadata.externalRatings
-      .filter { $0.kind == .rottenTomatoes || $0.kind == .metacritic }
+      .filter { ($0.kind == .rottenTomatoes || $0.kind == .metacritic) && !isRejected($0, metadata) }
       .compactMap(\.tones)
     return ReviewTally.tones(positive: counted.reduce(0) { $0 + $1.positive },
                              neutral: counted.reduce(0) { $0 + $1.mixed },
@@ -7754,6 +7793,7 @@ enum WatchOfferText {
     case .rent: "WatchKind_Rent".localized
     case .buy: "WatchKind_Buy".localized
     case .search: "WatchKind_Search".localized
+    case .site: "WatchKind_Site".localized
     }
   }
 

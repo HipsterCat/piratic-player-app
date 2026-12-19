@@ -1244,6 +1244,9 @@ public struct TitleMetadata: Sendable {
   /// Every id our worker's title holds (`/v1/title` `ids`: kinopoisk, letterboxd, metacritic,
   /// must…), hand-set ones included: «Перейти в» links them all (Sasha 2026-12-06).
   public var catalogIDs: [String: String] = [:]
+  /// Keys a person said are another title's (Title IDs › «Не то»), `source:value`: a score
+  /// whose page is one of them is that other title's and is not shown (Sasha 2026-12-19).
+  public var catalogRejected: Set<String> = []
   /// TMDB's own audience score (0…10) and its vote count. A third rating source
   /// beside kino.pub's IMDb and Kinopoisk numbers — **not** folded into the aggregate
   /// `Rating`, which stays the two sources it has always weighed.
@@ -1412,6 +1415,7 @@ public struct TitleMetadata: Sendable {
     if tmdbIMDb == nil { tmdbIMDb = other.tmdbIMDb }
     if kinopoiskID == nil { kinopoiskID = other.kinopoiskID }
     if catalogIDs.isEmpty { catalogIDs = other.catalogIDs }
+    if catalogRejected.isEmpty { catalogRejected = other.catalogRejected }
     if tmdbRating == nil { tmdbRating = other.tmdbRating }
     if tmdbVotes == nil { tmdbVotes = other.tmdbVotes }
     for rating in other.externalRatings {
