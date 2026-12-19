@@ -142,13 +142,23 @@ struct OnboardingSheet: View {
       Button { dismiss() } label: {
         Text(actionTitle)
           .font(.body.weight(.medium))
+          #if os(iOS)
+          .frame(maxWidth: .infinity)
+          #else
           .padding(.horizontal, 8)
+          #endif
       }
+      #if os(iOS)
+      .buttonStyle(.glass)
+      .controlSize(.large)
+      .padding(.horizontal, 24)
+      #else
       .buttonStyle(.bordered)
-      .buttonBorderShape(.capsule)
       .tint(.primary)
       .controlSize(.regular)
       .frame(minHeight: 44)
+      #endif
+      .buttonBorderShape(.capsule)
       .padding(.vertical, 8)
       .accessibilityIdentifier("setup.dismiss")
     }
