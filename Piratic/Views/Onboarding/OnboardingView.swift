@@ -142,15 +142,14 @@ struct OnboardingSheet: View {
       Button { dismiss() } label: {
         Text(actionTitle)
           .font(.body.weight(.medium))
-          .foregroundStyle(.primary)
-          .frame(maxWidth: .infinity, minHeight: 34)
+          .padding(.horizontal, 8)
       }
       .buttonStyle(.bordered)
       .buttonBorderShape(.capsule)
-      .tint(.gray)
-      .controlSize(.large)
-      .padding(.horizontal, 24)
-      .padding(.vertical, 16)
+      .tint(.primary)
+      .controlSize(.regular)
+      .frame(minHeight: 44)
+      .padding(.vertical, 8)
       .accessibilityIdentifier("setup.dismiss")
     }
     .sheet(item: $source) { signIn($0) }
@@ -227,19 +226,14 @@ struct OnboardingSheet: View {
         #else
         HStack(spacing: 4) {
           ForEach(accounts.filter { $0.markName != nil }.prefix(3)) { item in
-            IntegrationIconView(integration: item, size: markSize * 0.8)
+            IntegrationIconView(integration: item, size: markSize)
           }
         }
         .accessibilityHidden(true)
         Text("Integrations")
         Spacer()
         #endif
-        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-          #if os(tvOS)
-          .foregroundStyle(.tertiary)
-          #else
-          .foregroundStyle(.secondary)
-          #endif
+        chevron(expanded ? "chevron.up" : "chevron.down")
       }
       .setupRow()
     }
@@ -252,6 +246,14 @@ struct OnboardingSheet: View {
         }
       }
     }
+  }
+
+  private func chevron(_ symbol: String) -> some View {
+    Image(systemName: symbol)
+      .foregroundStyle(.tertiary)
+      #if !os(tvOS)
+      .frame(width: 18)
+      #endif
   }
 
   private var markSize: CGFloat {
@@ -275,8 +277,7 @@ struct OnboardingSheet: View {
         Image(systemName: "checkmark.circle.fill")
           .foregroundStyle(.green)
       } else {
-        Image(systemName: "chevron.right")
-          .foregroundStyle(.tertiary)
+        chevron("chevron.right")
       }
     }
     .setupRow()

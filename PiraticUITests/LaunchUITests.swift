@@ -76,11 +76,29 @@ final class LaunchUITests: XCTestCase {
       shot.name = variant
       shot.lifetime = .keepAlways
       add(shot)
-      app.buttons["setup.dismiss"].tap()
+      let skip = app.buttons["setup.dismiss"]
+      XCTAssertTrue(skip.isEnabled && skip.isHittable)
+      skip.tap()
       XCTAssertTrue(integrations.waitForNonExistence(timeout: 5))
     }
     #endif
   }
+
+  #if os(iOS)
+  @MainActor
+  func testConnectedSetupDismissal() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-PIRATICDetailFixture", "film", "-PIRATICOnboarding", "YES",
+                           "-PIRATICOnboardingConnected", "YES", "-AppleLanguages", "(ru)"]
+    app.launch()
+    let done = app.buttons["setup.dismiss"]
+    XCTAssertTrue(done.waitForExistence(timeout: 10))
+    XCTAssertEqual(done.label, "Готово")
+    XCTAssertTrue(done.isEnabled && done.isHittable)
+    done.tap()
+    XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+  }
+  #endif
 
   @MainActor
   func testOnboardingSources() throws {
