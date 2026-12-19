@@ -1,28 +1,58 @@
 import SwiftUI
 import PiraticUI
 
-/// Offer setup once per process while no playback source is connected.
+/// Manual presentations in Developer settings. No launch policy or saved opt-out.
+enum OnboardingVariant: String, CaseIterable, Identifiable {
+  case sheet
+  #if os(tvOS)
+  case fullScreen
+  #elseif os(iOS)
+  case glass
+  #endif
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .sheet: "Onboarding_Sheet".localized
+    #if os(tvOS)
+    case .fullScreen: "Onboarding_FullScreen".localized
+    #elseif os(iOS)
+    case .glass: "Onboarding_Glass".localized
+    #endif
+    }
+  }
+
+  static var launchPreview: Self? {
+    #if DEBUG
+    guard DebugLaunch.onboarding else { return nil }
+    #if os(tvOS)
+    if UserDefaults.standard.bool(forKey: "PIRATICOnboardingFullScreen") { return .fullScreen }
+    #elseif os(iOS)
+    if UserDefaults.standard.bool(forKey: "PIRATICOnboardingGlass") { return .glass }
+    #endif
+    return .sheet
+    #else
+    return nil
+    #endif
+  }
+}
+
+#if os(tvOS)
+/// TVSettingKit requests presentation from the root, which owns the account environment.
 @MainActor
 @Observable
 final class OnboardingCoordinator {
   static let shared = OnboardingCoordinator()
-  static let dontShowAgainKey = "piraticOnboardingDontShowAgain"
-
-  var checkedLaunch = false
-  var showsOnboarding = false
-
-  private init() {}
-
-  static func shouldOffer(kinoPubPhase: AuthPhase) -> Bool {
-    !UserDefaults.standard.bool(forKey: dontShowAgainKey)
-      && !SourceProvider.allCases.contains { $0.isConnected(kinoPubPhase: kinoPubPhase) }
-  }
+  var variant = OnboardingVariant.launchPreview
 }
+#endif
 
 struct OnboardingSheet: View {
+  let variant: OnboardingVariant
   @EnvironmentObject private var authState: AuthState
   @Environment(\.dismiss) private var dismiss
-  @AppStorage(OnboardingCoordinator.dontShowAgainKey) private var dontShowAgain = false
+  @State private var dontShowAgain = false
   @State private var source: SourceProvider?
   @State private var integration: Integration?
   @State private var expanded = false
@@ -49,16 +79,6 @@ struct OnboardingSheet: View {
     connected ? "Done" : "Onboarding_Skip"
   }
 
-  #if os(tvOS)
-  static var fullScreen: Bool {
-    #if DEBUG
-    DebugLaunch.onboarding && UserDefaults.standard.bool(forKey: "PIRATICOnboardingFullScreen")
-    #else
-    false
-    #endif
-  }
-  #endif
-
   var body: some View {
     #if os(tvOS)
     let gap: CGFloat = 24
@@ -82,10 +102,7 @@ struct OnboardingSheet: View {
         if connected {
           Button("Done") { dismiss() }
         } else {
-          Button("Onboarding_Skip") {
-            dontShowAgain = true
-            dismiss()
-          }
+          Button("Onboarding_Skip") { dismiss() }
           Button("Onboarding_RemindLater") { dismiss() }
             .accessibilityIdentifier("setup.later")
         }
@@ -94,7 +111,7 @@ struct OnboardingSheet: View {
       .focusSection()
     }
     .padding(.vertical, 40)
-    .frame(width: 1120, height: Self.fullScreen ? 840 : 810)
+    .frame(width: 1120, height: variant == .fullScreen ? 840 : 810)
     .foregroundStyle(.primary)
     .fullScreenCover(item: $source) { signIn($0) }
     .fullScreenCover(item: $integration) { accountSignIn($0) }
@@ -124,24 +141,26 @@ struct OnboardingSheet: View {
       }
       Button { dismiss() } label: {
         Text(actionTitle)
-          .font(.headline)
+          .font(.body.weight(.medium))
+          .foregroundStyle(.primary)
           .frame(maxWidth: .infinity, minHeight: 34)
       }
-      .buttonStyle(.borderedProminent)
+      .buttonStyle(.bordered)
       .buttonBorderShape(.capsule)
-      .tint(.blue)
+      .tint(.gray)
       .controlSize(.large)
       .padding(.horizontal, 24)
       .padding(.vertical, 16)
       .accessibilityIdentifier("setup.dismiss")
-      .keyboardShortcut(.defaultAction)
     }
     .sheet(item: $source) { signIn($0) }
     .sheet(item: $integration) { accountSignIn($0) }
-    #if os(iOS)
+    #if os(macOS)
+    .macSheetFrame(width: 480, height: 700)
+    #elseif os(iOS)
     .presentationDetents([.height(760), .large])
     .presentationDragIndicator(.hidden)
-    .modifier(SetupBackground())
+    .modifier(SetupBackground(variant: variant))
     #endif
     #endif
   }
@@ -284,17 +303,15 @@ struct OnboardingSheet: View {
 
 #if os(iOS)
 private struct SetupBackground: ViewModifier {
+  let variant: OnboardingVariant
+
   @ViewBuilder
   func body(content: Content) -> some View {
-    #if DEBUG
-    if DebugLaunch.onboarding && UserDefaults.standard.bool(forKey: "PIRATICOnboardingGlass") {
+    if variant == .glass {
       content
     } else {
       content.presentationBackground(Color.Piratic.background)
     }
-    #else
-    content.presentationBackground(Color.Piratic.background)
-    #endif
   }
 }
 #endif
@@ -315,7 +332,7 @@ private extension View {
 }
 
 #Preview("Setup") {
-  OnboardingSheet()
+  OnboardingSheet(variant: .sheet)
     .environmentObject(AuthState(authService: AppContext.shared.authService,
                                  accessTokenService: AppContext.shared.accessTokenService))
 }

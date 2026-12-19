@@ -229,6 +229,9 @@ struct TVProfileSettingsView: View {
       advancedRows(focus: focus)
     case .developer:
       SettingsSection {
+        ForEach(OnboardingVariant.allCases) { variant in
+          Button(variant.title) { OnboardingCoordinator.shared.variant = variant }
+        }
         ForEach(TVSettingsLab.allCases) { lab in
           navigationRow(lab.titleKey, route: .lab(lab), focus: focus, equals: .lab(lab))
         }

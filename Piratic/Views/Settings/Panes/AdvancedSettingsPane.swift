@@ -21,6 +21,7 @@ struct AdvancedSettingsPane: View {
   @AppStorage(DiagnosticsSettings.remoteLoggingKey) private var streamsToPulse = false
   @State private var workerAdminToken = WorkerImageAdminTokenStore.token ?? ""
   @State private var reportCount = 0
+  @State private var onboarding: OnboardingVariant?
 #if DEBUG && os(macOS)
   @Environment(\.openWindow) private var openWindow
 #endif
@@ -76,6 +77,15 @@ struct AdvancedSettingsPane: View {
         Text("Bearer token for POST /admin/* on the metadata worker. Stored in Keychain on this device. When set, the detail page toolbar shows an info button before ⋯.")
       }
 
+      Section {
+        ForEach(OnboardingVariant.allCases) { variant in
+          Button(variant.title) { onboarding = variant }
+            .accessibilityIdentifier("setup.preview.\(variant.id)")
+        }
+      } header: {
+        Text("For developers")
+      }
+
 #if DEBUG
       Section {
 #if !os(macOS)
@@ -105,6 +115,7 @@ struct AdvancedSettingsPane: View {
 #endif
     }
     .formStyle(.grouped)
+    .sheet(item: $onboarding) { OnboardingSheet(variant: $0) }
     .onAppear { reportCount = DiagnosticReports.reportFiles().count }
   }
 

@@ -7,7 +7,11 @@ struct RootView: View {
 
   @Environment(\.appContext) var appContext
   @State private var sourceConnection = SourceConnection.shared
+  #if os(tvOS)
   @State private var onboarding = OnboardingCoordinator.shared
+  #else
+  @State private var onboarding = OnboardingVariant.launchPreview
+  #endif
   @Environment(\.displayScale) private var displayScale
   @EnvironmentObject var authState: AuthState
   @Environment(NavigationState.self) var navigationState
@@ -56,7 +60,6 @@ struct RootView: View {
         if DebugLaunch.detailFixture == nil, !DebugLaunch.tvChannelsFixture {
           await authState.check()
         }
-        offerOnboarding()
       }
       // The session ended under a playing film (Sasha, 2026-12-01: the activation screen
       // came up and the film played on behind it). kino.pub's streams stop with it; the
@@ -72,9 +75,9 @@ struct RootView: View {
       }
 #if os(tvOS)
       .fullScreenCover(isPresented: signInPresented) { signInView }
-      .sheet(isPresented: tvSetupBinding(fullScreen: false)) { onboardingSheet }
-      .fullScreenCover(isPresented: tvSetupBinding(fullScreen: true)) {
-        onboardingSheet
+      .sheet(isPresented: tvSetupBinding(.sheet)) { OnboardingSheet(variant: .sheet) }
+      .fullScreenCover(isPresented: tvSetupBinding(.fullScreen)) {
+        OnboardingSheet(variant: .fullScreen)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(.ultraThickMaterial, ignoresSafeAreaEdges: .all)
       }
@@ -90,7 +93,7 @@ struct RootView: View {
       .sheet(isPresented: $sourceConnection.showsSourcePicker) {
         AddSourceSheet()
       }
-      .sheet(isPresented: $onboarding.showsOnboarding) { onboardingSheet }
+      .sheet(item: $onboarding) { OnboardingSheet(variant: $0) }
 #endif
 #if os(macOS)
       .onAppear {
@@ -111,7 +114,10 @@ struct RootView: View {
   @ViewBuilder
   private var rootContent: some View {
 #if os(tvOS) && DEBUG
-    if DetailFixture.isActive {
+    if DebugLaunch.detailFixture == "developer" {
+      ProfileView(model: ProfileModel(userService: UserServiceMock(), errorHandler: ErrorHandler(),
+                                      authState: authState))
+    } else if DetailFixture.isActive {
       DetailFixtureRoot()
     } else if DebugLaunch.libraryFixture {
       LibraryFixtureRoot()
@@ -140,7 +146,9 @@ struct RootView: View {
       phaseContent
     }
 #else
-    if DetailFixture.isActive {
+    if DebugLaunch.detailFixture == "developer" {
+      NavigationStack { AdvancedSettingsPane().navigationTitle("Advanced") }
+    } else if DetailFixture.isActive {
       DetailFixtureRoot()
     } else if FilterSheetFixture.page != nil {
       FilterSheetFixtureRoot()
@@ -174,7 +182,7 @@ struct RootView: View {
       // The page turns its hit testing off itself (`TabsNavigationView`).
       .environment(\.windowUnderModalSheet,
                    signInPresented.wrappedValue || sourceConnection.showsSourcePicker
-                     || onboarding.showsOnboarding)
+                     || onboarding != nil)
 #endif
   }
 
@@ -201,40 +209,12 @@ struct RootView: View {
   }
 
   #if os(tvOS)
-  private func tvSetupBinding(fullScreen: Bool) -> Binding<Bool> {
-    OnboardingSheet.fullScreen == fullScreen ? $onboarding.showsOnboarding : .constant(false)
+  private func tvSetupBinding(_ variant: OnboardingVariant) -> Binding<Bool> {
+    Binding(get: { onboarding.variant == variant }, set: { shown in
+      if !shown, onboarding.variant == variant { onboarding.variant = nil }
+    })
   }
   #endif
-
-  @ViewBuilder
-  private var onboardingSheet: some View {
-    OnboardingSheet()
-  #if os(macOS)
-      .macSheetFrame(width: 480, height: 700)
-  #endif
-  }
-
-  private func offerOnboarding() {
-    #if os(macOS)
-    guard titleRequest == nil else { return }
-    #endif
-    guard !onboarding.checkedLaunch else { return }
-    onboarding.checkedLaunch = true
-    if DebugLaunch.onboarding {
-      onboarding.showsOnboarding = true
-      return
-    }
-    #if DEBUG && !os(tvOS)
-    guard FilterSheetFixture.page == nil,
-          !UserDefaults.standard.bool(forKey: "PIRATICAddSource") else { return }
-    #endif
-    guard !sourceConnection.showsKinoPubSignIn, !sourceConnection.showsSourcePicker,
-          !DebugLaunch.signInPreview, DebugLaunch.detailFixture == nil, !DebugLaunch.libraryFixture,
-          !DebugLaunch.tvChannelsFixture, !DebugLaunch.searchFixture,
-          !DebugLaunch.templatesGallery, !DebugLaunch.menuBackProbe else { return }
-    guard OnboardingCoordinator.shouldOffer(kinoPubPhase: authState.phase) else { return }
-    onboarding.showsOnboarding = true
-  }
 
   /// Nothing of kino.pub's plays without its session, so the stream is ended — paused, it
   /// would sit loaded with nothing to resume it. On the Mac the player window stays open:

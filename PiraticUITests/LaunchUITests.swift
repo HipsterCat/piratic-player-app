@@ -43,6 +43,46 @@ enum UITestDevSession {
 final class LaunchUITests: XCTestCase {
 
   @MainActor
+  func testDeveloperSetup() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-PIRATICDetailFixture", "developer", "-PIRATICSettingsPage", "developer",
+                           "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU",
+                           "-PIRATICForceColorScheme", "light"]
+    app.launch()
+    let integrations = app.buttons["setup.integrations"]
+    #if os(tvOS)
+    let remote = XCUIRemote.shared
+    let row = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS 'Онбординг'")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    XCTAssertFalse(integrations.exists)
+    remote.press(.down)
+    remote.press(.select)
+    XCTAssertTrue(integrations.waitForExistence(timeout: 5))
+    remote.press(.menu)
+    XCTAssertTrue(integrations.waitForNonExistence(timeout: 5))
+    #else
+    for variant in ["sheet", "glass"] {
+      let row = app.buttons["setup.preview.\(variant)"]
+      for _ in 0..<3 {
+        if row.exists && row.isHittable { break }
+        app.swipeUp()
+      }
+      XCTAssertTrue(row.isHittable)
+      XCTAssertFalse(integrations.exists)
+      row.tap()
+      XCTAssertTrue(integrations.waitForExistence(timeout: 5))
+      let shot = XCTAttachment(screenshot: app.screenshot())
+      shot.name = variant
+      shot.lifetime = .keepAlways
+      add(shot)
+      app.buttons["setup.dismiss"].tap()
+      XCTAssertTrue(integrations.waitForNonExistence(timeout: 5))
+    }
+    #endif
+  }
+
+  @MainActor
   func testOnboardingSources() throws {
     try checkSetup(fullScreen: false)
   }

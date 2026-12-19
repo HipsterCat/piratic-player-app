@@ -1510,6 +1510,11 @@ final class TVSettingsCatalog {
              description: "Settings_Tip_WorkerAdminToken".localized,
              kind: .action(pushes: false) { [unowned self] in self.presentWorkerAdminTokenEntry() }),
     ]),
+     TSKSection(rows: OnboardingVariant.allCases.map { variant in
+       TSKRow(title: variant.title, kind: .action(pushes: true) {
+         OnboardingCoordinator.shared.variant = variant
+       })
+     }),
      TSKSection(rows: Lab.allCases.map { lab in
       TSKRow(title: lab.title,
              description: lab.description,
