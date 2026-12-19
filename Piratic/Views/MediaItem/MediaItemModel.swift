@@ -2881,8 +2881,10 @@ class MediaItemModel: ObservableObject {
 
   /// «Где смотреть» built again from the same answer, when what it reads besides it changed.
   private func recomposeWatchOffers() {
-    guard watchOffersAsked != nil, watchOffers != nil else { return }
+    guard watchOffersAsked != nil else { return }
     let offers = composedWatchOffers()
+    // A list that was never drawn (the worker failed, searches hidden) appears only with rows.
+    if watchOffers == nil, offers.isEmpty { return }
     if offers != watchOffers { watchOffers = offers }
   }
 
