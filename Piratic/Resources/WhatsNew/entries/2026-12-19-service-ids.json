@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-19",
+  "kind": "new",
+  "ru": [
+    "Оценки и «Где смотреть» всегда открываются: страница тайтла на сервисе, его поиск или поиск в Google или Яндексе (выбор в настройках «Где смотреть»)",
+    "В «Где смотреть» появился официальный сайт тайтла из TMDB",
+    "Идентификаторы: все сервисы, откуда взят каждый id, вставка ссылки любого сервиса и проверка найденного — «Это оно» или «Не то»"
+  ],
+  "en": [
+    "Scores and Where to Watch always open something: the title's page on the service, its search, or a Google or Yandex search (pick it in Where to Watch settings)",
+    "Where to Watch shows the title's official site from TMDB",
+    "Title IDs: every service, where each id came from, paste any service's link, and check what was found — «This one» or «Not this»"
+  ]
+}

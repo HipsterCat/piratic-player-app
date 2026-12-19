@@ -28,6 +28,8 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
   public let kinopubIDs: [Int]
   /// Every source's id the title holds (`ids`), as strings.
   public var ids: [String: String] = [:]
+  /// Keys a person rejected for this title, `source:value`.
+  public var rejected: Set<String> = []
 
   public init(query: String, kind: String? = nil, type: String? = nil, title: Name? = nil, year: Int? = nil,
               genres: [String] = [], ratings: [String: Rating] = [:], kinopubIDs: [Int]) {
@@ -41,7 +43,12 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
     self.kinopubIDs = kinopubIDs
   }
 
-  enum CodingKeys: String, CodingKey { case query, kind, type, title, year, genres, ratings, watch, ids }
+  enum CodingKeys: String, CodingKey { case query, kind, type, title, year, genres, ratings, watch, ids, rejected }
+
+  struct Rejected: Decodable {
+    let source: String
+    let value: String
+  }
 
   /// A value of `ids`: a string, or a number some sources are stored as.
   private struct IDValue: Decodable {
@@ -72,6 +79,7 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
     kinopubIDs = watch.filter { $0.provider == "kinopub" }.compactMap(\.id).filter { $0 > 0 }
     let raw = (try? c.decodeIfPresent([String: IDValue].self, forKey: .ids)) ?? [:]
     ids = raw.compactMapValues { $0.text.isEmpty ? nil : $0.text }
+    rejected = Set(((try? c.decodeIfPresent([Rejected].self, forKey: .rejected)) ?? []).map { "\($0.source):\($0.value)" })
   }
 }
 

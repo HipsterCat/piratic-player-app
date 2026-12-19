@@ -222,18 +222,30 @@ private struct WorkerImageAdminJSONKey: CodingKey {
 public struct WorkerTitleIDs: Sendable, Equatable {
   public struct Entry: Sendable, Equatable {
     public let value: String
-    /// `manual` when an admin pinned it; otherwise how the worker found it.
+    /// `manual` when an admin pinned it; otherwise how the worker found it (`fribb`, `wikidata`,
+    /// `justwatch`, `poiskkino`, `tmdb`, `kp`, `title`…).
     public let method: String?
+    /// Below 1: found by name alone, worth a look (Sasha 2026-12-19: «главное не ошибиться»).
+    public let confidence: Double?
+
+    public init(value: String, method: String?, confidence: Double? = nil) {
+      self.value = value
+      self.method = method
+      self.confidence = confidence
+    }
   }
 
   /// imdb, tmdb (`tv/123` / `movie/123`), kinopoisk, myshows, … keyed by namespace.
   public let ids: [String: Entry]
   /// `show` / `movie`, when known.
   public let kind: String?
+  /// Keys rejected for this title (`source:value`): no match brings them back.
+  public var rejected: Set<String> = []
 
-  public init(ids: [String: Entry], kind: String?) {
+  public init(ids: [String: Entry], kind: String?, rejected: Set<String> = []) {
     self.ids = ids
     self.kind = kind
+    self.rejected = rejected
   }
 }
 
@@ -483,16 +495,62 @@ public struct WorkerImageAdminClient: Sendable {
       entries[namespace] = .init(value: value, method: fields["method"] as? String)
     }
     // Our own title (`/v1/title`, D1 title_key) holds the ids the KV card never had:
-    // TheTVDB, Wikidata, MAL, TVmaze… They fill the namespaces the card lacks.
-    for (namespace, value) in await catalogTitleIDs(kinopubID: kinopubID) where entries[namespace] == nil {
-      entries[namespace] = .init(value: value, method: nil)
+    // TheTVDB, Wikidata, MAL, TVmaze, Wink… They fill the namespaces the card lacks, with how
+    // each was found.
+    let catalog = await catalogTitleKeys(kinopubID: kinopubID)
+    for (namespace, entry) in catalog.keys where entries[namespace] == nil {
+      entries[namespace] = entry
     }
-    return WorkerTitleIDs(ids: entries, kind: object["kind"] as? String)
+    return WorkerTitleIDs(ids: entries, kind: object["kind"] as? String, rejected: catalog.rejected)
+  }
+
+  /// `GET /v1/title?kinopub=`: every key the worker's title holds with how it was found (`keys`,
+  /// a manual one first of its source), and the keys rejected for it. Empty on any failure.
+  public func catalogTitleKeys(kinopubID: Int) async -> (keys: [String: WorkerTitleIDs.Entry], rejected: Set<String>) {
+    guard let first = await catalogTitle(kinopubID: kinopubID) else { return ([:], []) }
+    var keys: [String: WorkerTitleIDs.Entry] = [:]
+    func text(_ raw: Any?) -> String? {
+      switch raw {
+      case let string as String where !string.isEmpty: string
+      case let number as NSNumber: number.stringValue
+      default: nil
+      }
+    }
+    for row in first["keys"] as? [[String: Any]] ?? [] {
+      guard let source = row["source"] as? String, source != "kinopub", let value = text(row["value"]) else { continue }
+      let method = row["method"] as? String
+      if keys[source] == nil || (method == "manual" && keys[source]?.method != "manual") {
+        keys[source] = .init(value: value, method: method, confidence: (row["confidence"] as? NSNumber)?.doubleValue)
+      }
+    }
+    // An older worker answers `ids` only.
+    for (source, raw) in first["ids"] as? [String: Any] ?? [:] where source != "kinopub" && keys[source] == nil {
+      if let value = text(raw) { keys[source] = .init(value: value, method: nil) }
+    }
+    var rejected = Set<String>()
+    for row in first["rejected"] as? [[String: Any]] ?? [] {
+      if let source = row["source"] as? String, let value = text(row["value"]) { rejected.insert("\(source):\(value)") }
+    }
+    return (keys, rejected)
   }
 
   /// `GET /v1/title?kinopub=`: every id the worker's title table holds for the title, by
   /// source (kino.pub's own left out). Empty on any failure.
   public func catalogTitleIDs(kinopubID: Int) async -> [String: String] {
+    guard let first = await catalogTitle(kinopubID: kinopubID), let ids = first["ids"] as? [String: Any] else { return [:] }
+    var result: [String: String] = [:]
+    for (source, raw) in ids where source != "kinopub" {
+      switch raw {
+      case let string as String where !string.isEmpty: result[source] = string
+      case let number as NSNumber: result[source] = number.stringValue
+      default: continue
+      }
+    }
+    return result
+  }
+
+  /// The first result of `GET /v1/title?kinopub=`, as JSON. Nil on any failure.
+  private func catalogTitle(kinopubID: Int) async -> [String: Any]? {
     let sent = try? await send { base in
       var components = URLComponents(url: base.appendingPathComponent("v1/title"), resolvingAgainstBaseURL: false)
       components?.queryItems = [URLQueryItem(name: "kinopub", value: String(kinopubID))]
@@ -505,17 +563,8 @@ public struct WorkerImageAdminClient: Sendable {
     guard let (data, response) = sent,
           (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true,
           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-          let first = (object["results"] as? [[String: Any]])?.first,
-          let ids = first["ids"] as? [String: Any] else { return [:] }
-    var result: [String: String] = [:]
-    for (source, raw) in ids where source != "kinopub" {
-      switch raw {
-      case let string as String where !string.isEmpty: result[source] = string
-      case let number as NSNumber: result[source] = number.stringValue
-      default: continue
-      }
-    }
-    return result
+          let first = (object["results"] as? [[String: Any]])?.first else { return nil }
+    return first
   }
 
   /// `POST /admin/kinopub/{id}/link`: pins the given ids (empty ones are left as they
@@ -526,6 +575,17 @@ public struct WorkerImageAdminClient: Sendable {
     if let kind { body["kind"] = kind }
     let data = try JSONSerialization.data(withJSONObject: body)
     return try await post(path: "admin/kinopub/\(kinopubID)/link", body: data)
+  }
+
+  /// `POST /admin/kinopub/{id}/unlink`: the title forgets its keys of `sources`; `reject`
+  /// (`source`, `value`) also keeps those values off it for good.
+  public func unlink(kinopubID: Int, sources: [String], reject: [(source: String, value: String)]) async throws
+    -> WorkerImageAdminActionResponse {
+    var body: [String: Any] = [:]
+    if !sources.isEmpty { body["sources"] = sources }
+    if !reject.isEmpty { body["reject"] = reject.map { ["source": $0.source, "value": $0.value] } }
+    let data = try JSONSerialization.data(withJSONObject: body)
+    return try await post(path: "admin/kinopub/\(kinopubID)/unlink", body: data)
   }
 
   public func imageStats() async throws -> [String: Int] {

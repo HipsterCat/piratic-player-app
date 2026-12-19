@@ -630,6 +630,7 @@ struct MediaItemView: View {
                       images: appContext.metadataService.images,
                       knownIDs: knownTitleIDs,
                       knownKind: (itemModel.external?.isSeries ?? itemModel.mediaItem.isSeries) ? "show" : "movie",
+                      findCandidates: { await itemModel.titleIDCandidates() },
                       onSaved: { await itemModel.resetLocalCache() })
       }
 #if DEBUG

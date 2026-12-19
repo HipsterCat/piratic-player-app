@@ -267,6 +267,19 @@ enum SensitiveTopicsPreferences {
 /// «Где смотреть»: which country's services, and which of them (Sasha, 2026-11-29: «по
 /// умолчанию Россия, в настройках можно выбрать»; «сервисы с галочками … по умолчанию все
 /// выбраны»). He watches through a VPN, so any country — or all of them — is a real choice.
+/// The search engine a link opens when we hold no id on a service and the service has no search
+/// of its own: `site:host name year original` (Sasha, 2026-12-19: «дефолтная поисковая система из
+/// настроек»). Yandex by default: it knows Russia's services best.
+enum SearchEnginePreferences {
+  static let key = "settings.searchEngine"
+  static let defaultEngine = WebSearchEngine.yandex
+
+  static var engine: WebSearchEngine {
+    get { UserDefaults.standard.string(forKey: key).flatMap(WebSearchEngine.init(rawValue:)) ?? defaultEngine }
+    set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+  }
+}
+
 enum WhereToWatchPreferences {
   static let countryKey = "settings.whereToWatch.country"
   /// The services the viewer unticked. Unticked, not ticked: a service that appears later is on.
@@ -286,7 +299,7 @@ enum WhereToWatchPreferences {
     func rank(_ offer: WatchOffer) -> Int {
       if inAppProviders.contains(offer.provider.id) { return 0 }
       if offer.kinds.first == .free || offer.kinds.first == .ads { return 1 }
-      if offer.kinds == [.search] { return 3 }
+      if offer.kinds == [.search] || offer.kinds == [.site] { return 3 }
       return 2
     }
     return offers.enumerated()

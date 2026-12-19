@@ -4845,10 +4845,20 @@ enum TitleLinks {
       ("okko", "Okko", { "https://okko.tv/\($0)" }),
       ("tvoe_alias", "TVOE", { "https://tvoe.live/p/\($0)" }),
     ]
-    return entries.compactMap { key, name, page in
+    var links: [(String, URL)] = entries.compactMap { key, name, page in
       guard let value = id(key), let url = URL(string: page(value)) else { return nil }
       return (name, url)
     }
+    // Every other id the title holds whose page the worker's table knows (Wink, KION, Иви,
+    // Амедиатека, VK Видео, aniSearch…; Sasha 2026-12-19: «все делать кликабельным всегда»).
+    let fixed = Set(entries.map(\.0)).union(["kinopub", "shikimori", "trakt", "plex", "apple"])
+    let catalog = ServiceCatalog.shared
+    for service in catalog.services where !fixed.contains(service.key) {
+      guard let raw = ids[service.key], let url = catalog.page(service.key, value: raw, series: isSeries),
+            !links.contains(where: { $0.0 == service.name }) else { continue }
+      links.append((service.name, url))
+    }
+    return links
   }
 }
 

@@ -11,6 +11,9 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     /// Not a known offer: a search for the title on the service (Rutube, VK Видео), which
     /// often has it uploaded (Sasha, 2026-11-29).
     case search
+    /// The title's own site, the page TMDB names that is no service (a channel's, a studio's;
+    /// Sasha, 2026-12-19).
+    case site
   }
 
   public let provider: WatchProvider
@@ -174,6 +177,19 @@ public final class WhereToWatchClient: Sendable {
     }
     guard let entry, let body = try? client.decode(ProvidersDTO.self, from: entry.payload) else { return [] }
     return body.providers
+  }
+
+  /// The worker's table of services (`ServiceCatalog.shared`), asked once a day.
+  public func refreshServices() async {
+    await ServiceCatalog.shared.refresh(baseURL: configuration.proxyBaseURL)
+  }
+
+  /// A copy of the offer that opens `url` (a found page or a search) where it had none.
+  public static func offer(_ offer: WatchOffer, url: URL?) -> WatchOffer {
+    var copy = WatchOffer(provider: offer.provider, kinds: offer.kinds, countries: offer.countries,
+                          price: offer.price, url: url, tvos: offer.tvos)
+    copy.soap4meMovieID = offer.soap4meMovieID
+    return copy
   }
 
   /// Search buttons for services whose uploads no catalogue lists: Rutube and VK Видео,
