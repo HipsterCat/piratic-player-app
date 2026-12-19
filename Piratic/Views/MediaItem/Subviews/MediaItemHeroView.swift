@@ -2567,15 +2567,33 @@ struct MediaItemHeroView: View {
   /// B: Bookmarks and Play in the bar, left of the trailer's buttons and «…». Top bar
   /// trailing, not the primary action: the page's own primary actions are laid out to
   /// the right of it, and the primary action from the hero went right of «…».
-  /// B's bar item. Its own `@ToolbarContentBuilder` function: written inline, the
-  /// `ForEach` closure's builder was inferred as `ViewBuilder` and iOS failed to compile
-  /// («no exact matches in call to static method 'buildExpression'», CI 2026-12-18/19).
+  /// B's bar item, one per action slot in the toolbar content below.
   @ToolbarContentBuilder
   private func barActionItem(for appearance: MediaActionAppearance) -> some ToolbarContent {
     ToolbarItem(placement: .topBarTrailing) {
       barActionControl(for: appearance)
     }
     .sharedBackgroundVisibility(appearance.chrome == .circle ? .hidden : .automatic)
+  }
+
+  /// Six of the bar's action slots from `start`; two calls cover every `MediaActionID` (11).
+  /// Slots, not a `ForEach`: in toolbar content the iOS 26.5 SDK has no `ForEach` that
+  /// takes `ToolbarContent`, and the build failed on it (CI 2026-12-18/19). Six per call
+  /// keeps each builder block small. An empty slot adds nothing.
+  @ToolbarContentBuilder
+  private func barActionSlots(from start: Int) -> some ToolbarContent {
+    if let appearance = barAppearance(at: start + 0) { barActionItem(for: appearance) }
+    if let appearance = barAppearance(at: start + 1) { barActionItem(for: appearance) }
+    if let appearance = barAppearance(at: start + 2) { barActionItem(for: appearance) }
+    if let appearance = barAppearance(at: start + 3) { barActionItem(for: appearance) }
+    if let appearance = barAppearance(at: start + 4) { barActionItem(for: appearance) }
+    if let appearance = barAppearance(at: start + 5) { barActionItem(for: appearance) }
+  }
+
+  /// The bar's action at a slot, nil past the end of the row.
+  private func barAppearance(at index: Int) -> MediaActionAppearance? {
+    let row = actionAppearances
+    return row.indices.contains(index) ? row[index] : nil
   }
 
   /// B's control in the bar. Its own function: inline in the `ForEach` the modifier chain
@@ -2620,9 +2638,9 @@ struct MediaItemHeroView: View {
       // One item each. A circle is glass already: the bar's own capsule around it drew a
       // button in a button (Sasha, 2026-12-17), so it goes without. Play keeps the bar's:
       // the bar draws its prominent fill.
-      ForEach(actionAppearances) { appearance in
-        barActionItem(for: appearance)
-      }
+      // Slots, not a `ForEach`: see `barActionSlots(from:)`.
+      barActionSlots(from: 0)
+      barActionSlots(from: 6)
       ToolbarSpacer(.fixed, placement: .topBarTrailing)
     }
   }
