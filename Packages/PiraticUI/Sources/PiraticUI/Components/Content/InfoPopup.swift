@@ -853,11 +853,16 @@ private struct GroupedPopupBackground: ViewModifier {
   let isOn: Bool
 
   func body(content: Content) -> some View {
+#if os(iOS)
     if isOn {
       content.containerBackground(Color(uiColor: .systemGroupedBackground), for: .navigation)
     } else {
       content
     }
+#else
+    // visionOS has no `.navigation` container background: the sheet keeps its glass.
+    content
+#endif
   }
 }
 #endif
