@@ -7,13 +7,15 @@ Every target of the package sits in a layer, lowest first:
   1 Catalog   PiraticMetadata, Catalog…
   2 Provider  KinoPubBackend, Provider…, Tracker…   (plugins: never depend on each other)
   3 Service   Service…
-  4 Feature   Feature…Core (logic) and Feature… (views); no Feature → another Feature
-  5 UI        PiraticUI, CoreUI
-  6 AppShell  AppShell
+  4 CoreUI    CoreUI, UI… (shared components: buttons, viewers, cells); Core only below
+  5 Feature   Feature…Core (logic) and Feature… (views); no Feature → another Feature
+  6 UI        PiraticUI (legacy: design system + feature views until steps 8–9)
+  7 AppShell  AppShell
   TestSupport and test targets may depend on anything.
 
 Rules:
-  * a target depends only on layers below its own (Core and Service may also use
+  * a target depends only on layers below its own; CoreUI… only on Core (a shared
+    component knows no catalogue, provider or service: data comes in as plain values) (Core and Service may also use
     their own layer; Feature… may use its own Feature…Core);
   * no cycles;
   * a module a target's sources `import` must be one it declares (directly or
@@ -37,11 +39,12 @@ ALLOWED = {
     ("PiraticUI", "KinoPubBackend"): "UI still reads kino.pub types; goes with steps 8–9 (features own their views)",
 }
 
-LAYER_NAMES = ["Core", "Catalog", "Provider", "Service", "Feature", "UI", "AppShell"]
+LAYER_NAMES = ["Core", "Catalog", "Provider", "Service", "CoreUI", "Feature", "UI", "AppShell"]
 
 
 def layer_of(name: str) -> int | None:
-    if name in ("PiraticLogging", "PiraticKit", "PiraticMedia", "CoreModels") or name.startswith("Core") and name != "CoreUI":
+    if name in ("PiraticLogging", "PiraticKit", "PiraticMedia", "CoreModels") or (
+            name.startswith("Core") and not name.startswith("CoreUI")):
         return 0
     if name == "PiraticMetadata" or name.startswith("Catalog"):
         return 1
@@ -49,12 +52,14 @@ def layer_of(name: str) -> int | None:
         return 2
     if name.startswith("Service"):
         return 3
-    if name.startswith("Feature"):
+    if name.startswith("CoreUI") or (name.startswith("UI") and name[2:3].isupper()):
         return 4
-    if name in ("PiraticUI", "CoreUI"):
+    if name.startswith("Feature"):
         return 5
-    if name == "AppShell":
+    if name == "PiraticUI":
         return 6
+    if name == "AppShell":
+        return 7
     return None
 
 
@@ -143,6 +148,10 @@ def main() -> int:
                 continue
             own_core = name.startswith("Feature") and dep == f"{name}Core"
             same_ok = LAYER_NAMES[mine] in ("Core", "Service")
+            if LAYER_NAMES[mine] == "CoreUI" and theirs != 0 and not (theirs == mine and dep.startswith("CoreUI")):
+                errors.append(f"{name} (CoreUI) → {dep} ({LAYER_NAMES[theirs]}): "
+                              f"a shared component depends on Core only")
+                continue
             if theirs > mine or (theirs == mine and not (same_ok or own_core)):
                 errors.append(f"{name} ({LAYER_NAMES[mine]}) → {dep} ({LAYER_NAMES[theirs]}): "
                               f"a target depends only on layers below its own")

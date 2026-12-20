@@ -10,6 +10,7 @@ import PackageDescription
 ///   Catalog    PiraticMetadata (TMDB, the worker, scores)
 ///   Provider   KinoPubBackend (one playback source among many)
 ///   Service    Service…
+///   CoreUI     CoreUI, UI… (shared components: buttons, photo viewer…; Core only below)
 ///   Feature    Feature…Core (logic, no UI), then Feature… (its views)
 ///   UI         PiraticUI (design system; today also feature views)
 ///   AppShell   AppShell
