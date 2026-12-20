@@ -21,7 +21,7 @@ public struct TitleLogoSlot<Title: View>: View {
   /// Where a logo or a name narrower than the slot sits in it: leading on the detail
   /// hero and the wide Home hero, centred in the phone's centred hero.
   private let alignment: HorizontalAlignment
-  /// The title page: the logo (or lettered name) comes out of a blur every time the
+  /// The title page: the logo (or lettered name) fades in every time the
   /// slot first draws it, a cached one included (Sasha, 2026-11-30: the cached logo
   /// that paints on the first frame never showed the arrival at all).
   private let revealsWithBlur: Bool
@@ -97,14 +97,14 @@ public struct TitleLogoSlot<Title: View>: View {
       case .text:
         title()
           .frame(maxWidth: textMaxWidth ?? maxWidth, alignment: Alignment(horizontal: alignment, vertical: .center))
-          .modifier(BlurInReveal(isOn: revealsWithBlur))
+          .modifier(TitleMarkReveal(isOn: revealsWithBlur))
           .transition(revealsWithBlur ? .identity : Self.arrival)
       case .empty:
         Color.clear
           .frame(maxWidth: maxWidth, minHeight: maxHeight, maxHeight: maxHeight, alignment: Alignment(horizontal: alignment, vertical: .top))
       }
     }
-    // A logo or lettered title that arrives after the first frame comes out of a blur
+    // A logo or lettered title that arrives after the first frame fades in
     // (Sasha, 2026-11-30, after another app's title page); one painted from the cache is
     // there on the first frame and has nothing to animate.
     .animation(Self.arrivalAnimation, value: mark)
@@ -144,15 +144,20 @@ public struct TitleLogoSlot<Title: View>: View {
         .frame(maxWidth: fitted.width, maxHeight: fitted.height, alignment: Alignment(horizontal: alignment, vertical: .top))
         .fixedSize(horizontal: false, vertical: true)
         .shadow(color: .black.opacity(0.5), radius: 18, x: 0, y: 0)
-        .modifier(BlurInReveal(isOn: revealsWithBlur))
+        .modifier(TitleMarkReveal(isOn: revealsWithBlur))
         .transition(revealsWithBlur ? .identity : Self.arrival)
     } else {
       Color.clear
     }
   }
 
-  /// The system's blur-and-fade (`BlurReplaceTransition`), not a hand-rolled blur ramp.
-  static var arrival: AnyTransition { AnyTransition(.blurReplace) }
+  static var arrival: AnyTransition {
+#if os(macOS)
+    .opacity
+#else
+    AnyTransition(.blurReplace)
+#endif
+  }
   static var arrivalAnimation: Animation { .smooth(duration: 0.6) }
 
   /// Width over height below which a logo is rejected. A near-square compact mark passes;
@@ -292,20 +297,24 @@ public enum TitleLogoFit {
   }
 }
 
-/// Draws its content blurred and clear the first time it appears, then animates it in.
+/// Fades in on first appearance. On Mac only opacity changes.
 /// State of its own, so a view inserted later (a logo that arrives after the first
 /// frame) reveals on its insertion, and one kept alive (Back to the page) does not
 /// replay.
-private struct BlurInReveal: ViewModifier {
+private struct TitleMarkReveal: ViewModifier {
   let isOn: Bool
   @State private var revealed = false
 
   func body(content: Content) -> some View {
     if isOn {
       content
+#if !os(macOS)
         .blur(radius: revealed ? 0 : 10)
+#endif
         .opacity(revealed ? 1 : 0)
+#if !os(macOS)
         .scaleEffect(revealed ? 1 : 0.97)
+#endif
         .onAppear {
           guard !revealed else { return }
           // Quick and eased out: most of the sharpening early (Sasha, 2026-12-01).

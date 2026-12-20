@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-20",
+  "kind": "improved",
+  "platforms": ["mac"],
+  "ru": ["На Mac логотипы и названия фильмов и сериалов плавно появляются без размытия"],
+  "en": ["On Mac, movie and series logos and titles fade in without blur"]
+}
