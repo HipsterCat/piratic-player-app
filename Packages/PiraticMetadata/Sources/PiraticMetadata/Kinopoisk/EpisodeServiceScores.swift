@@ -1,0 +1,139 @@
+import Foundation
+
+/// One outside service's id and score for one episode, from the worker's one table of them
+/// (`GET /v1/episodes/scores?kinopub=…`, piratic-watch `src/episodescores.js`; Sasha
+/// 2026-12-20: «хранение ID и оценок отдельных серий из других сервисов»). Trakt,
+/// MyAnimeList, Kitsu, TVmaze, MyShows, IMDb, TMDB today; a source the worker adds later
+/// arrives here with no app change, and shows in the episode Info once `logo` names a
+/// `MediaScoreLogo.Source` the app has.
+public struct EpisodeServiceScore: Sendable, Hashable {
+  /// The worker's source id: «trakt», «mal», «kitsu».
+  public let source: String
+  /// The service's name: «Trakt», «MyAnimeList».
+  public let label: String
+  /// `MediaScoreLogo.Source` raw value, when the app has the mark.
+  public let logo: String?
+  /// Out of 10, whatever the service's own scale.
+  public let score: Double?
+  public let votes: Int?
+  /// The episode's id on that service.
+  public let id: String?
+  /// The episode's page there.
+  public let url: URL?
+
+  public init(source: String, label: String, logo: String? = nil, score: Double? = nil,
+              votes: Int? = nil, id: String? = nil, url: URL? = nil) {
+    self.source = source
+    self.label = label
+    self.logo = logo
+    self.score = score
+    self.votes = votes
+    self.id = id
+    self.url = url
+  }
+}
+
+public enum EpisodeServiceScores {
+  public typealias Key = IMDbEpisodeScores.Key
+
+  struct DTO: Decodable, Sendable {
+    struct Source: Decodable, Sendable {
+      let id: String
+      let label: String?
+      let logo: String?
+    }
+    struct Entry: Decodable, Sendable {
+      let id: String?
+      let score: Double?
+      let votes: Int?
+      let url: String?
+    }
+    let sources: [Source]
+    /// season → episode → source id → entry, numbered as the title card (TMDB's).
+    let episodes: [String: [String: [String: Entry]]]
+
+    enum CodingKeys: String, CodingKey { case sources, episodes }
+
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      sources = (try? c.decodeIfPresent([Source].self, forKey: .sources)) ?? []
+      // An odd entry must not drop the rest: read each one apart.
+      let raw = (try? c.decodeIfPresent([String: [String: [String: LenientEntry]]].self, forKey: .episodes)) ?? [:]
+      episodes = raw.mapValues { $0.mapValues { $0.compactMapValues(\.entry) } }
+    }
+
+    init(sources: [Source], episodes: [String: [String: [String: Entry]]]) {
+      self.sources = sources
+      self.episodes = episodes
+    }
+  }
+
+  private struct LenientEntry: Decodable {
+    let entry: DTO.Entry?
+    init(from decoder: Decoder) throws {
+      entry = try? DTO.Entry(from: decoder)
+    }
+  }
+
+  /// Each episode's services, in the worker's source order.
+  static func scores(from dto: DTO) -> [Key: [EpisodeServiceScore]] {
+    var out: [Key: [EpisodeServiceScore]] = [:]
+    for (seasonText, episodes) in dto.episodes {
+      guard let season = Int(seasonText) else { continue }
+      for (episodeText, entries) in episodes {
+        guard let episode = Int(episodeText) else { continue }
+        var list: [EpisodeServiceScore] = []
+        for source in dto.sources {
+          guard let entry = entries[source.id] else { continue }
+          let score = entry.score.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
+          let url = entry.url.flatMap { $0.hasPrefix("https://") ? URL(string: $0) : nil }
+          guard score != nil || entry.id != nil else { continue }
+          list.append(EpisodeServiceScore(
+            source: source.id, label: source.label ?? source.id, logo: source.logo,
+            score: score, votes: score == nil ? nil : entry.votes.flatMap { $0 > 0 ? $0 : nil },
+            id: entry.id, url: url
+          ))
+        }
+        if !list.isEmpty { out[Key(season: season, episode: episode)] = list }
+      }
+    }
+    return out
+  }
+
+  /// The services on each episode with the same numbers. The worker already dropped a
+  /// season a service numbers another way, so the numbers are matched as they are.
+  public static func overlay(_ episodes: [EpisodeSchedule],
+                             with scores: [Key: [EpisodeServiceScore]]) -> [EpisodeSchedule] {
+    guard !scores.isEmpty else { return episodes }
+    return episodes.map { episode in
+      guard let list = scores[Key(season: episode.seasonNumber, episode: episode.episodeNumber)] else { return episode }
+      var out = episode
+      out.serviceScores = list
+      return out
+    }
+  }
+}
+
+extension KinopoiskLiveRatingsSource {
+  private static let serviceScoresTTL: TimeInterval = 6 * 60 * 60
+
+  /// Every service's id and score per episode of the kino.pub title, from the worker.
+  /// Empty when the worker has none or cannot be reached.
+  public func episodeServiceScores(kinopub: Int) async -> [EpisodeServiceScores.Key: [EpisodeServiceScore]] {
+    guard kinopub > 0, let base = workerBaseURL else { return [:] }
+    var components = URLComponents(url: base.appending(path: "v1/episodes/scores"), resolvingAgainstBaseURL: false)
+    components?.queryItems = [URLQueryItem(name: "kinopub", value: String(kinopub))]
+    guard let url = components?.url else { return [:] }
+    let entry = await workerCache.deduped(key: "episodeServiceScores/\(kinopub)", ttl: Self.serviceScoresTTL,
+                                          serveStale: true) { [workerClient] in
+      do {
+        return MetadataCache.Entry(payload: try await workerClient.getData(url: url))
+      } catch {
+        return nil
+      }
+    }
+    guard let entry, !entry.isNegative,
+          let dto = try? JSONDecoder().decode(EpisodeServiceScores.DTO.self, from: entry.payload) else { return [:] }
+    return EpisodeServiceScores.scores(from: dto)
+  }
+}

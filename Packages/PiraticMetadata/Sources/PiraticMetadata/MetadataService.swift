@@ -998,6 +998,7 @@ public actor MetadataService {
       ? sources.compactMap({ $0 as? KinopoiskLiveRatingsSource }).first.flatMap { $0.isConfigured ? $0 : nil }
       : nil
     async let imdbScores = Self.imdbEpisodeScores(live, series: identity.imdb)
+    async let serviceScores = Self.episodeServiceScores(live, kinopub: identity.kinopubId)
     var episodes: [EpisodeSchedule] = []
     var answeredBy: MetadataSourceID?
     for source in sources where source.isConfigured {
@@ -1036,7 +1037,19 @@ public actor MetadataService {
     if !episodes.isEmpty, !imdb.scores.isEmpty || !imdb.plots.isEmpty {
       episodes = IMDbEpisodeScores.overlay(episodes, with: imdb.scores, plots: imdb.plots)
     }
+    let services = await serviceScores
+    if !episodes.isEmpty, !services.isEmpty {
+      episodes = EpisodeServiceScores.overlay(episodes, with: services)
+    }
     return episodes
+  }
+
+  /// Trakt's, MyAnimeList's, Kitsu's… ids and scores per episode, from the worker. Like IMDb's,
+  /// an optional extra that must not hold the episode list.
+  private static func episodeServiceScores(_ live: KinopoiskLiveRatingsSource?,
+                                           kinopub: Int) async -> [EpisodeServiceScores.Key: [EpisodeServiceScore]] {
+    guard let live else { return [:] }
+    return await withDeadline(seconds: 4) { await live.episodeServiceScores(kinopub: kinopub) } ?? [:]
   }
 
   private static func imdbEpisodeScores(_ live: KinopoiskLiveRatingsSource?,
