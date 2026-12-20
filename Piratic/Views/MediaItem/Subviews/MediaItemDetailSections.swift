@@ -8372,6 +8372,7 @@ struct WhereToWatchSheet: View {
               // Its name already says «Официальный сайт»: the line says which.
               Text(verbatim: host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
             } else if captionCountry == WhereToWatchPreferences.allCountries,
+                      !WatchOfferCard.playsInApp(offer),
                       let flags = WatchOfferText.flags(offer, country: captionCountry) {
               // Another country's service: its flags first, so a long list of ways to pay
               // is what the one line cuts, not where it is.
