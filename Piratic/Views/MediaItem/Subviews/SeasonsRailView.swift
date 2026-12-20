@@ -42,6 +42,13 @@ final class SeasonsRailMemory {
   var selectedTabID: Int?
   var seasonEntryEpisodeID: Int?
   var didScrollToUnseen = false
+  /// The entry the opening position was last put on (iOS / macOS). While nobody has moved
+  /// the rail, a different opening entry — the details landing over an older copy of the
+  /// title, the player marking episodes — puts the rail on that one instead.
+  var openingPlacedID: Int?
+  /// The rail was moved by hand: a swipe, the paging arrows, a pill, a season folded.
+  /// From then on the rail stays where it was put (iOS / macOS).
+  var railMovedByUser = false
   /// The first episode showing at the rail's leading edge.
   var leadingEntryID: Int?
   /// The first card showing at the leading edge, season cards included (iOS / macOS):
@@ -1037,6 +1044,17 @@ struct SeasonsRailView: View {
       .task(id: entries.map(\.id)) {
         await scrollToFirstUnseen(proxy: proxy)
       }
+      // The page paints from the last copy of the title it kept (`MediaItemModelCache`, the
+      // local snapshot), whose watched marks can be days old: the opening position was put
+      // on S1E2, then the details said E1–E4 were watched and the hero moved to E5 while the
+      // rail stayed on E2 (Sasha, 2026-12-20). Follow the hero until the rail is moved by hand.
+      .onChange(of: openingEntry(in: entries)?.id) {
+        reapplyOpeningPosition()
+      }
+      // A change that came while the opening jump was in flight waited for it to land.
+      .onChange(of: isScrollingFromTab) { _, scrolling in
+        if !scrolling { reapplyOpeningPosition() }
+      }
       .task {
         cardMenu.bind(errorHandler: errorHandler)
         await cardMenu.refreshFolders()
@@ -1077,6 +1095,7 @@ struct SeasonsRailView: View {
       presentSeasonInfo(standInInfo(for: tab))
       return
     }
+    markRailMovedByUser()
 #endif
     selectTab(tab.id, proxy: proxy, animated: true)
   }
@@ -1199,6 +1218,7 @@ struct SeasonsRailView: View {
 #if !os(tvOS)
     // The rail is being rearranged by hand: the visibility picks the season again.
     railVisibility.landing = nil
+    markRailMovedByUser()
 #endif
     withAnimation(.snappy(duration: 0.3)) {
       if rail.collapsedSeasonIDs.remove(seasonID) == nil {
@@ -2483,6 +2503,7 @@ struct SeasonsRailView: View {
       // from here on. A pill's own animated scroll keeps its landing.
       guard phase != .idle, !isScrollingFromTab else { return }
       railVisibility.landing = nil
+      markRailMovedByUser()
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
       // A season card stands for its season's first entry.
@@ -3001,6 +3022,13 @@ struct SeasonsRailView: View {
   /// rebuilt on coming back stands where it stood, the same way.
   private func placeOpeningPosition() {
     if didScrollToUnseen {
+      // A page kept from an earlier visit whose rail nobody moved: where Play is now, not
+      // where it was then.
+      if !rail.railMovedByUser, let target = openingEntry(in: entries),
+         target.id != rail.openingPlacedID {
+        placeOpening(on: target, in: entries, replacing: true)
+        return
+      }
       guard !didRestorePosition,
             let id = rail.leadingEntryID, entries.contains(where: { $0.id == id }) else { return }
       didRestorePosition = true
@@ -3015,14 +3043,49 @@ struct SeasonsRailView: View {
     }
     let shown = entries
     guard let target = openingEntry(in: shown) else { return }
+    placeOpening(on: target, in: shown, replacing: false)
+  }
+
+  /// The opening entry changed while the rail stands where code put it: put it on the new
+  /// one. Not while a pill's jump is in flight, and never once the rail was moved by hand.
+  private func reapplyOpeningPosition() {
+    guard didScrollToUnseen, !rail.railMovedByUser, !isScrollingFromTab else { return }
+    let shown = entries
+    guard let target = openingEntry(in: shown), target.id != rail.openingPlacedID else { return }
+    placeOpening(on: target, in: shown, replacing: true)
+  }
+
+  private func markRailMovedByUser() {
+    // Observable writes notify even when the value is the same.
+    if !rail.railMovedByUser { rail.railMovedByUser = true }
+  }
+
+  /// Puts the rail on `target`: its season selected, the card on the page margin.
+  /// `replacing`: the rail may already stand elsewhere (a stale opening, a kept page), so
+  /// the first entry is scrolled to as well instead of being left where the rail opens.
+  private func placeOpening(on target: RailEntry, in shown: [RailEntry], replacing: Bool) {
     didScrollToUnseen = true
     didRestorePosition = true
+    rail.openingPlacedID = target.id
     selectedTabID = target.tabID
     seasonEntryEpisodeID = target.id
     if let season = seasons.first(where: { $0.id == target.tabID }) {
+      // A season other than the one built on appear gets its cards before the jump.
+      if replacing { hydrate(around: season.id) }
       onSeasonVisible?(season.number)
     }
-    guard target.id != shown.first?.id else { return }
+    guard target.id != shown.first?.id else {
+      guard replacing else { return }
+      // Back to where the rail opens, season card and all.
+      rail.leadingEntryID = target.id
+      rail.leadingAnchor = nil
+      railVisibility.landing = nil
+      pendingLanding = nil
+      var transaction = Transaction()
+      transaction.disablesAnimations = true
+      withTransaction(transaction) { railPosition.scrollTo(edge: .leading) }
+      return
+    }
     let anchor = Self.episodeAnchor(target.id)
     rail.leadingEntryID = target.id
     rail.leadingAnchor = anchor
@@ -3034,7 +3097,9 @@ struct SeasonsRailView: View {
     // quarter of a second (the jump Sasha saw). Resolved once the insets are real, the
     // row lands on the card in one pass and stays; the cards are transparent until then.
     if railVisibility.hasFinalInsets {
-      railPosition = ScrollPosition(id: anchor, anchor: .leading)
+      var transaction = Transaction()
+      transaction.disablesAnimations = true
+      withTransaction(transaction) { railPosition = ScrollPosition(id: anchor, anchor: .leading) }
     } else {
       pendingLanding = anchor
     }
@@ -3067,6 +3132,7 @@ struct SeasonsRailView: View {
     didScrollToUnseen = true
 #if !os(tvOS)
     didRestorePosition = true
+    rail.openingPlacedID = target.id
 #endif
     // The first episode is already where the rail opens. `scrollTo` would also drag
     // the page down onto the episodes, and there is nothing to reveal.
