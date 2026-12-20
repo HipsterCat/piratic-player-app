@@ -632,6 +632,7 @@ public actor MetadataService {
     var followUp: TitleMetadata?
     var followUpAsked = false
     var followUpPending = false
+    var owedProgressDraw = false
     await withTaskGroup(of: (Int, TitleMetadata?, Int).self) { group in
       // The early step's clock: index -1, never a source.
       let hasEarlyStep = earlyAfter != nil && onEarly != nil
@@ -734,9 +735,13 @@ public actor MetadataService {
           }
         }
       }
+      owedProgressDraw = progressOwed && onProgress != nil && (sentEarly || !hasEarlyStep)
     }
     let mergeStarted = ContinuousClock.now
     result = Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp)
+    // The last answers' draw was still owed (its tick cancelled with the group): drawn now,
+    // not after the season IMDb request below.
+    if owedProgressDraw, let onProgress { await onProgress(result) }
     // IMDb by season (its episodes' average) lives on the worker's card: asked apart when
     // the page is drawn from TMDB, so the season Info tab has it either way.
     if identity.isSeries, identity.kinopubId > 0, result.seasonIMDb.isEmpty,
