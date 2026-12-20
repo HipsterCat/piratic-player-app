@@ -35,7 +35,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   public let id: Int
   public let posterURL: String
   let catalogTitle: String
-  let originalTitle: String?
+  public let originalTitle: String?
   public var title: String {
     guard let originalTitle else { return catalogTitle }
     return MediaTitleText.preferred(localized: catalogTitle, original: originalTitle) ?? catalogTitle

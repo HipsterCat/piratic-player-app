@@ -4631,6 +4631,40 @@ enum TitlePagePrefetch {
 
   static func install() {
     ZoomSourceRegistry.onVisibleChange = { id, card, isVisible in note(id, card: card, isVisible: isVisible) }
+    // The long-press peek names the country and genres a card lacks from the same TMDB
+    // answer this prefetch warmed for it (Sasha 2026-12-18).
+    MediaCardPeekFacts.fetch = { card in await peekFacts(card) }
+  }
+
+  /// TMDB's country and genres for a card's peek: cached when the card was on screen long
+  /// enough to be warmed, one small TMDB answer otherwise. Nothing from Кинопаб.
+  private static func peekFacts(_ card: MediaCard) async -> MediaCardPeekFacts.Facts? {
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled,
+          let identity = identity(card.itemID, item: item(card.itemID), card: card) else { return nil }
+    let meta = await AppContext.shared.metadataService.metadata(for: identity, only: [.tmdb], excluding: [], base: nil)
+    let country = meta.productionCountries.first.map { WhereToWatchPreferences.countryName($0.uppercased()) }
+    let genres = meta.genres.filter(\.isMapped)
+    guard country != nil || !genres.isEmpty else { return nil }
+    return MediaCardPeekFacts.Facts(country: country, genres: genres)
+  }
+
+  /// How TMDB is asked of a title: a TMDB-only card by its TMDB id, a Кинопаб one by its IMDb id.
+  private static func identity(_ id: Int, item: MediaItem?, card: MediaCard? = nil) -> MediaIdentity? {
+    if let external = ExternalTitle(itemID: id) {
+      return MediaIdentity(kinopubId: id, imdb: nil, kinopoisk: nil,
+                           title: item?.localizedTitle ?? card?.title ?? "",
+                           originalTitle: item?.originalTitle ?? card?.originalTitle ?? "",
+                           year: item?.year ?? card?.year ?? 0, isSeries: external.isSeries,
+                           linkedTMDB: external.tmdbKey)
+    }
+    if let item, (item.imdb ?? 0) > 0 { return MediaIdentity(mediaItem: item) }
+    if let card, let imdb = card.imdbID, imdb > 0 {
+      return MediaIdentity(kinopubId: id, imdb: TMDBIDFormatter.imdbString(from: imdb),
+                           kinopoisk: card.kinopoiskID, title: card.title,
+                           originalTitle: card.originalTitle ?? "", year: card.year ?? 0,
+                           isSeries: card.isSeries)
+    }
+    return nil
   }
 
   private static func note(_ id: String, card: String, isVisible: Bool) {
@@ -4724,17 +4758,7 @@ enum TitlePagePrefetch {
   /// TMDB's step only: the rest (Kinopoisk, critics, douban…) waits for the page to open.
   private static func warmMetadata(_ id: Int, item: MediaItem?) async {
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
-    let identity: MediaIdentity
-    if let external = ExternalTitle(itemID: id) {
-      identity = MediaIdentity(kinopubId: id, imdb: nil, kinopoisk: nil,
-                               title: item?.localizedTitle ?? "", originalTitle: item?.originalTitle ?? "",
-                               year: item?.year ?? 0, isSeries: external.isSeries,
-                               linkedTMDB: external.tmdbKey)
-    } else if let item, (item.imdb ?? 0) > 0 {
-      identity = MediaIdentity(mediaItem: item)
-    } else {
-      return
-    }
+    guard let identity = identity(id, item: item) else { return }
     _ = await AppContext.shared.metadataService.metadata(for: identity, only: [.tmdb], excluding: [], base: nil)
   }
 }

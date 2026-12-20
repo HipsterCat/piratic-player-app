@@ -305,11 +305,30 @@ public struct MediaCardContextPreview: View {
   }
 }
 
-/// The card's own caption lines under the peek's title, by the card settings: original
-/// title, year · genre · country (as `MediaCardView.captionMetaLine`), and the scores. A
-/// score placed on the artwork is said here too: the peek's footer is its only words.
+/// What a peek knows of a title beyond its card: TMDB's country and genres, from the
+/// metadata the title-page prefetch already warmed for the cards on screen (Sasha
+/// 2026-12-18: «страну у субтайтла оригинального названия … после даты жанры»). Set once
+/// at launch by the app; nil leaves the peek with the card's own words.
+public enum MediaCardPeekFacts {
+  public struct Facts: Equatable, Sendable {
+    public var country: String?
+    public var genres: [Genre]
+    public init(country: String?, genres: [Genre]) {
+      self.country = country
+      self.genres = genres
+    }
+  }
+
+  @MainActor public static var fetch: ((MediaCard) async -> Facts?)?
+}
+
+/// The peek's lines under its title. The peek is the card opened up, so it says more than
+/// the card whatever Settings › Cards hides there: the other name · country, the date or
+/// year · genres, then the scores (those by the card settings). A score placed on the
+/// artwork is said here too: the peek's footer is its only words.
 private struct MediaCardPeekCaption: View {
   let card: MediaCard
+  @State private var facts: MediaCardPeekFacts.Facts?
 
   private var settings: MediaCardDisplaySettings.Snapshot { MediaCardDisplaySettings.shared.snapshot }
 
@@ -327,12 +346,35 @@ private struct MediaCardPeekCaption: View {
     return subtitle
   }
 
+  private var country: String? {
+    if let country = card.country?.trimmingCharacters(in: .whitespacesAndNewlines), !country.isEmpty {
+      return country
+    }
+    return facts?.country
+  }
+
+  /// «Одиссея» · «The Odyssey · США», as the title page's caption under the logo.
+  private var nameLine: String? {
+    TitleLogoCaption.withCountry(originalTitle, country: country)
+  }
+
+  private var genres: [Genre] {
+    card.genres.isEmpty ? (facts?.genres ?? []) : card.genres
+  }
+
+  /// «15 июля 2026 · Боевик, Приключения».
   private var metaLine: String? {
-    var parts: [String] = []
-    if settings.showYear, let year = card.yearLabel { parts.append(year) }
-    if settings.showGenre, let detail = card.catalogDetail() { parts.append(detail) }
-    if settings.showCountry, let country = card.country, !country.isEmpty { parts.append(country) }
-    return parts.isEmpty ? nil : parts.joined(separator: " ")
+    if let tour = card.concertContinuation {
+      return [card.yearLabel, tour].compactMap { $0 }.joined(separator: " · ")
+    }
+    var words: [String] = []
+    for genre in genres {
+      let word = card.genreWord(genre)
+      if !words.contains(word) { words.append(word) }
+      if words.count == 2 { break }
+    }
+    let parts = [card.yearLabel, words.isEmpty ? nil : words.joined(separator: ", ")].compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
   private var scores: MediaScores? {
@@ -352,29 +394,41 @@ private struct MediaCardPeekCaption: View {
     return shown.hasDisplayableScore ? shown : nil
   }
 
+  private var needsFacts: Bool {
+    card.genres.isEmpty || (card.country ?? "").isEmpty
+  }
+
   var body: some View {
-    if let originalTitle {
-      Text(originalTitle)
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+    VStack(alignment: .leading, spacing: 2) {
+      if let nameLine {
+        Text(nameLine)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
+      if let metaLine {
+        Text(metaLine)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
+      if let scores {
+        MediaScoresView(scores,
+                        limit: 2,
+                        showsVotes: settings.showVoteCount,
+                        collapsesVotesToFit: true,
+                        sortByVotes: settings.sortRatingsByVotes,
+                        fadedIcons: settings.fadedRatingIcons,
+                        fitAlignment: .leading)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+      }
     }
-    if let metaLine {
-      Text(metaLine)
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-    }
-    if let scores {
-      MediaScoresView(scores,
-                      limit: 2,
-                      showsVotes: settings.showVoteCount,
-                      collapsesVotesToFit: true,
-                      sortByVotes: settings.sortRatingsByVotes,
-                      fadedIcons: settings.fadedRatingIcons,
-                      fitAlignment: .leading)
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
+    .task(id: card.id) {
+      guard needsFacts, let fetch = MediaCardPeekFacts.fetch else { return }
+      let found = await fetch(card)
+      guard !Task.isCancelled, found != facts else { return }
+      facts = found
     }
   }
 }

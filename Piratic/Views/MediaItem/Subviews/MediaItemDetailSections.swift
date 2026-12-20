@@ -8673,18 +8673,17 @@ private struct KinoPubWatchLabel: View {
 /// next to soap4.me's and the TV's full icons; «черную бы кинопаба»).
 struct KinoPubAppIcon: View {
   let size: CGFloat
+  @Environment(\.colorScheme) private var colorScheme
 
+  /// Кинопаб's own round mark, as its app draws it (Sasha 2026-12-18: «иконка же круглая
+  /// обычно и варианты у нас есть тёмный и светлый»): the dark disc on a light page, the
+  /// light one on a dark page, so the circle always reads against the sheet.
   var body: some View {
-    ZStack {
-      Color.black
-      ProviderMark.image(named: "kinopub_big_white")?
-        .resizable()
-        .aspectRatio(contentMode: .fit)
-        .frame(width: size * 0.62, height: size * 0.62)
-    }
-    .frame(width: size, height: size)
-    .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
-    .accessibilityHidden(true)
+    ProviderMark.image(named: colorScheme == .dark ? "kinopub_big_white" : "kinopub_big_color")?
+      .resizable()
+      .aspectRatio(contentMode: .fit)
+      .frame(width: size, height: size)
+      .accessibilityHidden(true)
   }
 }
 
