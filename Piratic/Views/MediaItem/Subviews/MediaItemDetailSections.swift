@@ -8021,6 +8021,11 @@ struct WhereToWatchSheet: View {
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
+  /// Whether this device plays a service's title in our player (soap4.me signed in), and
+  /// playing it: the row goes inside, never to the service's site (Sasha 2026-12-20: «стрелка
+  /// то есть обман»). Nil where the popup has no page to play from (Home's banner).
+  var playsInApp: ((WatchOffer) -> Bool)? = nil
+  var playInApp: (WatchOffer) -> Void = { _ in }
   /// The services are being asked.
   var loading = false
   /// VK Видео's and Rutube's live search, by offer id.
@@ -8069,7 +8074,10 @@ struct WhereToWatchSheet: View {
   /// episode's own list above says whether it has that episode, and the series' row read as
   /// «this one has it» for an episode it has not got yet (Sasha 2026-12-15, Stick 2x07).
   private var shownOffers: [WatchOffer] {
+    // A studio's or channel's own site is no place to watch (Sasha 2026-12-20: «ни к селу ни
+    // к городу»); a streaming service's homepage already comes as that service, in its place.
     let offers = (offers ?? []).excluding(WhereToWatchPreferences.hiddenProviders)
+      .filter { $0.kinds != [.site] }
     guard episodeFeed != nil else { return offers }
     return offers.filter { !WatchOfferCard.playsInApp($0) }
   }
@@ -8260,14 +8268,17 @@ struct WhereToWatchSheet: View {
     sections.flatMap(\.rows).filter { id in
       switch id {
       case .kinoPub: return true
-      case .offer(let offerID): return offer(offerID).flatMap(link) != nil
+      case .offer(let offerID):
+        guard let offer = offer(offerID) else { return false }
+        if let action = inAppAction(offer), action != .site { return true }
+        return link(offer) != nil
       default: return false
       }
     }
   }
 
   private func isLit(_ id: RowID) -> Bool {
-    pressed == id || hovered == id || (showsFocus && focused == id)
+    pressed == id || (Self.litOnHover && hovered == id) || (showsFocus && focused == id)
   }
 
   private func rows(_ ids: [RowID]) -> some View {
@@ -8320,7 +8331,7 @@ struct WhereToWatchSheet: View {
     let shape = RoundedRectangle(cornerRadius: Self.rowCornerRadius, style: .continuous)
     let fill: AnyShapeStyle = !enabled ? AnyShapeStyle(.clear)
       : pressed == id ? AnyShapeStyle(.fill.secondary)
-      : hovered == id || (showsFocus && focused == id) ? AnyShapeStyle(.fill.tertiary)
+      : (Self.litOnHover && hovered == id) || (showsFocus && focused == id) ? AnyShapeStyle(.fill.tertiary)
       : AnyShapeStyle(.clear)
     // A system button, so a tap inside the scroll view is told from a scroll by the system:
     // with a zero-distance drag beside `onTapGesture` for the pressed fill, iPhone ended
@@ -8351,7 +8362,51 @@ struct WhereToWatchSheet: View {
     .onKeyPress(.space) { if enabled { action() }; return .handled }
   }
 
+  /// What an in-app service's row does here: play, sign in, or (nothing to play from) its site.
+  private enum InAppAction { case play, signIn, site }
+
+  private func inAppAction(_ offer: WatchOffer) -> InAppAction? {
+    guard WatchOfferCard.playsInApp(offer) else { return nil }
+    if playsInApp?(offer) == true { return .play }
+    if offer.provider.id == "soap4me", !Soap4meAccount.shared.isSignedIn,
+       !WorkerImageAdminTokenStore.isConfigured { return .signIn }
+    return .site
+  }
+
+  @ViewBuilder
   private func offerRow(_ offer: WatchOffer) -> some View {
+    if let action = inAppAction(offer), action != .site {
+      inAppRow(offer, action: action)
+    } else {
+      siteRow(offer)
+    }
+  }
+
+  /// A service our player plays: inside, a chevron as Кинопаб's; its line only how («По
+  /// подписке», «Нужен вход»): the section's heading already says «В Пиратике».
+  private func inAppRow(_ offer: WatchOffer, action: InAppAction) -> some View {
+    rowShell(.offer(offer.id), enabled: true) {
+      if action == .play { playInApp(offer) } else { SourceConnection.shared.connect() }
+    } label: {
+      HStack(spacing: Self.logoSpacing) {
+        WatchProviderLogo(provider: offer.provider, size: Self.logoSize)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: offer.provider.name)
+            .foregroundStyle(.primary)
+          Text(verbatim: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.forward")
+          .font(Self.chevronFont)
+          .foregroundStyle(.tertiary)
+      }
+    }
+  }
+
+  private func siteRow(_ offer: WatchOffer) -> some View {
     let url = link(offer)
     let section = WhereToWatchPreferences.groups([offer], country: country)
     // Another country's service carries its flags; the chosen country's goes without.
@@ -8389,7 +8444,7 @@ struct WhereToWatchSheet: View {
         Spacer(minLength: 0)
         if url != nil {
           Image(systemName: "arrow.up.right")
-            .font(TypeScale.rowChevron)
+            .font(Self.chevronFont)
             .foregroundStyle(.tertiary)
         }
       }
@@ -8425,14 +8480,14 @@ struct WhereToWatchSheet: View {
         VStack(alignment: .leading, spacing: 2) {
           Text("KinoPub")
             .foregroundStyle(.primary)
-          let line = kinoPubConnected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized
-          Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")
+          // How, only: the section's heading already says «В Пиратике» (Sasha 2026-12-20).
+          Text(verbatim: kinoPubConnected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized)
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }
         Spacer(minLength: 0)
         Image(systemName: "chevron.forward")
-          .font(TypeScale.rowChevron)
+          .font(Self.chevronFont)
           .foregroundStyle(.tertiary)
       }
     }
@@ -8488,15 +8543,25 @@ struct WhereToWatchSheet: View {
     }
   }
 
-  static let logoSize: CGFloat = 40
-  static let logoSpacing: CGFloat = 12
   fileprivate static let backTab = KeyEquivalent("\u{19}")
 #if os(macOS)
+  // A Mac settings row (Xcode › Settings › Apple Accounts' «Teams», Sasha 2026-12-20): a small
+  // rounded-square icon, the name over a grey line, ~53 pt; lit only while pressed, as those
+  // rows are — a plate under the pointer read as a stuck grey row.
+  static let logoSize: CGFloat = 26
+  static let logoSpacing: CGFloat = 12
+  static let litOnHover = false
+  /// The settings row's chevron: the body's size and weight, not the page rows' bold one.
+  static let chevronFont = Font.body
   // The lit plate stands 4 pt inside the box on every side, its corners concentric.
   static let rowPlateInset: CGFloat = 4
   static let rowOutset: CGFloat = FormSectionMetrics.rowInset - rowPlateInset
   static let rowCornerRadius: CGFloat = FormSectionMetrics.cornerRadius - rowPlateInset
 #else
+  static let logoSize: CGFloat = 40
+  static let logoSpacing: CGFloat = 12
+  static let litOnHover = true
+  static let chevronFont = TypeScale.rowChevron
   static let rowPlateInset: CGFloat = 0
   static let rowOutset: CGFloat = 10
   static let rowCornerRadius: CGFloat = 10
@@ -8567,6 +8632,9 @@ struct WhereToWatchPopup: ViewModifier {
   var openKinoPub: (Int) -> Void = { _ in }
   /// VK Видео's and Rutube's live search.
   var online: [String: OnlineSearchState] = [:]
+  /// A service our player plays (soap4.me): whether here, and playing it once the popup is gone.
+  var playsInApp: ((WatchOffer) -> Bool)? = nil
+  var playInApp: (WatchOffer) async -> Void = { _ in }
   /// An episode's popup (its magnifying glass): its sources, asked as it opens.
   var episodeFeed: VersionPickerFeed? = nil
   /// Right before it appears: ask what it shows.
@@ -8606,6 +8674,11 @@ struct WhereToWatchPopup: ViewModifier {
                           kinoPubConnected: kinoPubConnected,
                           openKinoPub: { id in
                             afterDismiss = { openKinoPub(id) }
+                            isPresented = false
+                          },
+                          playsInApp: playsInApp,
+                          playInApp: { offer in
+                            afterDismiss = { Task { await playInApp(offer) } }
                             isPresented = false
                           },
                           loading: loading,
@@ -9000,6 +9073,13 @@ struct WatchProviderLogo: View {
       // No tile behind the logo: every service has its own app-icon mark now (Sasha, 2026-11-29:
       // «фон убери под иконками»), and a dark plate showed round their edges.
       .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+#if os(macOS)
+      // A Mac settings list's icon edge, so a white mark (soap4.me) keeps its shape on the box.
+      .overlay {
+        RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+          .strokeBorder(.separator, lineWidth: 0.5)
+      }
+#endif
       .accessibilityHidden(true)
   }
 

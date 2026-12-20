@@ -147,6 +147,9 @@ public enum WatchServiceMark {
     ("fandango", ["fandango", "vudu"]),
     ("googleplay", ["google play"]),
     ("mubi", ["mubi"]),
+    // Kinopoisk's «Яндекс» (its free films on ya.ru/video): Yandex's own round mark, not a
+    // letter (Sasha 2026-12-20).
+    ("yandex-watch", ["яндекс", "yandex"]),
     // The red play badge the app already draws on YouTube trailers (Sasha 2026-12-15).
     ("youtube-play", ["youtube"]),
   ]
