@@ -35,7 +35,8 @@ semantic component is fine; two components for one idea on one platform is a def
   (`docs/providers/kinopub/` is Russian) — do not translate or delete it. UI strings are RU + EN
   through `Localizable.xcstrings`. Asana tasks are in Russian.
 - **Repo:** `Piratic/` (app), `PiraticTopShelf/` (extension),
-  `Packages/KinoPub{UI,Backend,Kit,Metadata,Media,Logging}/`, `tools/`. The Cloudflare worker and its data tools live in the private
+  `Packages/Piratic/` (one package, a target per module and layer: see its `Package.swift`;
+  `tools/arch-guard.py` checks the layers), `tools/`. The Cloudflare worker and its data tools live in the private
   `HipsterCat/piratic-watch` (same `workers/tmdb-proxy` paths; see [workers/README.md](workers/README.md)).
 - **Third-party SPM:** `KeychainAccess`, `Reachability` (app target); `Nuke`, `Pulse`
   (`PiraticUI`). See [Dependencies](#dependencies).
@@ -252,7 +253,14 @@ xcodebuild -scheme Piratic -destination 'platform=tvOS Simulator,name=Apple TV' 
   CodeRabbit and CI drowning). Build every platform the change touches and run what it
   touches; batch related fixes; never push to «see if CI passes». `python3 tools/ci-guards.py`
   (seconds) catches an unregistered `.swift` file, a broken String Catalog and What's New
-  mistakes before any Xcode run.
+  mistakes before any Xcode run; `python3 tools/arch-guard.py` checks the module layers.
+- **Modules:** everything below the app lives in `Packages/Piratic`, one target per module,
+  layers Core → Catalog → Provider/Tracker → Service → Feature (`Feature…Core` logic +
+  `Feature…` views) → UI → AppShell. A target depends only on layers below it; providers
+  never on each other; no Feature → another Feature; every `import` declared. A new
+  source is a new `Provider…` target, never an `if kinopub` in a feature. Logic tests run
+  with `swift test --package-path Packages/Piratic`. Plan and parallel task list:
+  https://claude.ai/artifact/7zcBWu8xCE65WwgGmXg48S
 - **CI suites:** push to main and PRs run *smoke* — compile, unit + package tests,
   `SmokeUITests` (every tab, a title page, real data as a guest) and `PlaybackHLSUITests`
   (Apple's public HLS streams through `PlayerManager`; `piratic.player.probe` reads the
@@ -296,14 +304,14 @@ Deferred verification is allowed; silent "everything landed" claims are not.
 | Purpose | File |
 | --- | --- |
 | Feature flags | `Piratic/Services/Configuration/FeatureFlags.swift` |
-| Type scale / shelf sizing / glass | `Packages/PiraticUI/Sources/PiraticUI/Layout/{TypeScale,ShelfMetrics}.swift`, `DesignSystem/PiraticGlass.swift` |
-| tvOS cells, rails, pages | `Packages/PiraticUI/Sources/PiraticUI/Components/TVUIKit/` |
+| Type scale / shelf sizing / glass | `Packages/Piratic/Sources/PiraticUI/Layout/{TypeScale,ShelfMetrics}.swift`, `DesignSystem/PiraticGlass.swift` |
+| tvOS cells, rails, pages | `Packages/Piratic/Sources/PiraticUI/Components/TVUIKit/` |
 | tvOS detail sections | `Piratic/Views/MediaItem/Subviews/MediaItemTVSections.swift` |
-| Artwork (the only Nuke import) | `Packages/PiraticUI/Sources/PiraticUI/Components/Content/ArtworkPipeline.swift` |
-| Scroll / hitch / artwork signposts | `Packages/PiraticLogging/Sources/PiraticLogging/PerfSignpost.swift`, `docs/engineering/performance.md` |
+| Artwork (the only Nuke import) | `Packages/Piratic/Sources/PiraticUI/Components/Content/ArtworkPipeline.swift` |
+| Scroll / hitch / artwork signposts | `Packages/Piratic/Sources/PiraticLogging/PerfSignpost.swift`, `docs/engineering/performance.md` |
 | Rows / per-item library | `Piratic/Services/Cache/ContentStore.swift`, `Services/MediaLibrary/MediaLibraryStore.swift` |
-| Network log (the only Pulse import) | `Packages/PiraticUI/Sources/PiraticUI/Diagnostics/NetworkDiagnostics.swift` |
-| Routes / player / API | `Piratic/States/Navigation/`, `Views/Player/PlayerManager.swift`, `Packages/KinoPubBackend/` |
+| Network log (the only Pulse import) | `Packages/Piratic/Sources/PiraticUI/Diagnostics/NetworkDiagnostics.swift` |
+| Routes / player / API | `Piratic/States/Navigation/`, `Views/Player/PlayerManager.swift`, `Packages/Piratic/Sources/KinoPubBackend/` |
 | In-app What's New | `Piratic/Resources/WhatsNew/entries/` only — never edit or re-read the frozen `Resources/whats-new.json` for routine work |
 
 ## Working agreement

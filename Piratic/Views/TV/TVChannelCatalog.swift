@@ -25,7 +25,7 @@ enum TVChannelCatalog {
     let plate: UInt32
   }
 
-  /// Bundled channel artwork in `Packages/PiraticUI/.../Media.xcassets/tv`.
+  /// Bundled channel artwork in `Packages/Piratic/Sources/PiraticUI/.../Media.xcassets/tv`.
   enum BundledLogo: Equatable, Sendable {
     /// Single imageset — mark and plate already one picture.
     case full(String)
