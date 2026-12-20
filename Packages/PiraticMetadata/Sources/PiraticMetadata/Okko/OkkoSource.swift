@@ -101,3 +101,20 @@ struct OkkoTitleDTO: Decodable {
   let score: Double?
   let reviews: [Review]?
 }
+
+// MARK: - Ratings bundle
+
+extension OkkoSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["okko"] }
+
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    guard let kp = identity.kinopoisk, kp > 0 else { return meta }
+    meta.attribution.insert(.okko)
+    let okko = bundle.decoded(OkkoTitleDTO.self, key: "okko", source: .okko, endpoint: "okko",
+                              miss: "Okko does not carry this title.", accept: { $0.alias != nil })
+    meta.debugLog = okko.log.map { [$0] } ?? []
+    if let dto = okko.value { Self.apply(dto, to: &meta) }
+    return meta
+  }
+}

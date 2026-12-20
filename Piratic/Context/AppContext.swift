@@ -285,7 +285,11 @@ struct AppContext: AppContextProtocol {
       characters: metadataConfig.isConfigured ? CharactersClient(configuration: metadataConfig) : nil,
       contentTopics: metadataConfig.isConfigured ? ContentTopicsClient(configuration: metadataConfig) : nil,
       tvoeTrailers: metadataConfig.isConfigured ? TVOETrailersClient(configuration: metadataConfig) : nil,
-      concertMusic: metadataConfig.isConfigured ? ConcertMusicClient(configuration: metadataConfig) : nil)
+      concertMusic: metadataConfig.isConfigured ? ConcertMusicClient(configuration: metadataConfig) : nil,
+      // Every worker-side score in one call (`/v1/ratings/all`) instead of one per source
+      // (Sasha 2026-12-20: «ддосим» our own worker); its members are asked one by one only
+      // when the call fails (a worker without the route).
+      ratingsBundle: metadataConfig.isConfigured ? RatingsBundleClient(configuration: metadataConfig) : nil)
 
 #if DEBUG && os(tvOS)
     // A fixture swaps the API for stand-ins but keeps the real stores, and the real player

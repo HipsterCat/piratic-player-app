@@ -693,8 +693,8 @@ class HomeCatalog: ObservableObject {
 
   /// TMDB's trending of the week on kino.pub, in TMDB's order (`trendingOnKinopub`: two
   /// worker calls, edge-cached), then each title's kino.pub card without links — kino.pub
-  /// has no listing by ids. Kept for `RowKey.heroTrendingTTL`, so that is nine detail
-  /// requests every few hours, not per launch.
+  /// has no listing by ids. Kept for `RowKey.heroTrendingTTL`, and a card already held
+  /// (`ListedItemCache`) is not asked again: only titles new to the chart are looked up.
   private func fetchTrendingHeroItems() async throws -> [RowItem] {
     guard let lookup = metadataService.catalogTitles,
           let titles = await lookup.trendingOnKinopub(trendingKind)
@@ -704,18 +704,26 @@ class HomeCatalog: ObservableObject {
     let wanted = Array(ids.prefix(Self.trendingDetails))
     // The list already carries each title's worker numbers: the details below wear them.
     WorkerScores.remember(titles)
-    logBanner("trending \(trendingKind.rawValue): \(titles.count) on kino.pub, looking up \(wanted.count)")
+    // A title's card the app already holds — last time's banner, a shelf, search — is not
+    // asked again: the banner reads only its name, year and ids (Sasha, 2026-12-20: nine
+    // `/v1/items` at a launch with nothing but What's New on screen).
+    var heldItems: [Int: MediaItem] = [:]
+    for (index, id) in wanted.enumerated() {
+      if let held = ListedItemCache.shared.item(id: id) { heldItems[index] = WorkerScores.known(held) }
+    }
+    let held = heldItems
+    logBanner("trending \(trendingKind.rawValue): \(titles.count) on kino.pub, looking up \(wanted.count - held.count) of \(wanted.count)")
     let items = await withTaskGroup(of: (Int, MediaItem?).self) { group in
-      for (index, id) in wanted.enumerated() {
+      for (index, id) in wanted.enumerated() where held[index] == nil {
         group.addTask { [itemsService] in
           (index, try? await itemsService.fetchDetails(for: String(id), excludeLinks: true).item)
         }
       }
-      var out: [Int: MediaItem] = [:]
+      var fetched = held
       for await (index, item) in group {
-        if let item { out[index] = item }
+        if let item { fetched[index] = item }
       }
-      return out
+      return fetched
     }
     let worthy = wanted.indices.compactMap { items[$0] }
       .filter { Self.isHeroWorthy($0, source: .trending) }

@@ -42,6 +42,13 @@ final class SeasonsRailMemory {
   var selectedTabID: Int?
   var seasonEntryEpisodeID: Int?
   var didScrollToUnseen = false
+  /// The entry the opening position was last put on (iOS / macOS). A page kept on the
+  /// stack whose rail nobody moved opens on where Play is now, set before its first frame.
+  /// A rail on screen is never moved by code: no jump (Sasha, 2026-12-20).
+  var openingPlacedID: Int?
+  /// The rail was moved by hand: a swipe, the paging arrows, a pill, a season folded.
+  /// From then on the rail stays where it was put (iOS / macOS).
+  var railMovedByUser = false
   /// The first episode showing at the rail's leading edge.
   var leadingEntryID: Int?
   /// The first card showing at the leading edge, season cards included (iOS / macOS):
@@ -1077,6 +1084,7 @@ struct SeasonsRailView: View {
       presentSeasonInfo(standInInfo(for: tab))
       return
     }
+    markRailMovedByUser()
 #endif
     selectTab(tab.id, proxy: proxy, animated: true)
   }
@@ -1199,6 +1207,7 @@ struct SeasonsRailView: View {
 #if !os(tvOS)
     // The rail is being rearranged by hand: the visibility picks the season again.
     railVisibility.landing = nil
+    markRailMovedByUser()
 #endif
     withAnimation(.snappy(duration: 0.3)) {
       if rail.collapsedSeasonIDs.remove(seasonID) == nil {
@@ -2483,6 +2492,10 @@ struct SeasonsRailView: View {
       // from here on. A pill's own animated scroll keeps its landing.
       guard phase != .idle, !isScrollingFromTab else { return }
       railVisibility.landing = nil
+      // A finger resting on the rail (`.tracking`) has not moved it; a swipe, its glide
+      // and the paging arrows' animated scroll have. The opening placement runs with
+      // animations off and a pill's jump is excluded above.
+      if phase != .tracking { markRailMovedByUser() }
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
       // A season card stands for its season's first entry.
@@ -3001,6 +3014,13 @@ struct SeasonsRailView: View {
   /// rebuilt on coming back stands where it stood, the same way.
   private func placeOpeningPosition() {
     if didScrollToUnseen {
+      // A page kept from an earlier visit whose rail nobody moved: where Play is now, not
+      // where it was then.
+      if !rail.railMovedByUser, let target = openingEntry(in: entries),
+         target.id != rail.openingPlacedID {
+        placeOpening(on: target, in: entries, replacing: true)
+        return
+      }
       guard !didRestorePosition,
             let id = rail.leadingEntryID, entries.contains(where: { $0.id == id }) else { return }
       didRestorePosition = true
@@ -3015,14 +3035,40 @@ struct SeasonsRailView: View {
     }
     let shown = entries
     guard let target = openingEntry(in: shown) else { return }
+    placeOpening(on: target, in: shown, replacing: false)
+  }
+
+  private func markRailMovedByUser() {
+    // Observable writes notify even when the value is the same.
+    if !rail.railMovedByUser { rail.railMovedByUser = true }
+  }
+
+  /// Puts the rail on `target`: its season selected, the card on the page margin.
+  /// `replacing`: the rail may already stand elsewhere (a stale opening, a kept page), so
+  /// the first entry is scrolled to as well instead of being left where the rail opens.
+  private func placeOpening(on target: RailEntry, in shown: [RailEntry], replacing: Bool) {
     didScrollToUnseen = true
     didRestorePosition = true
+    rail.openingPlacedID = target.id
     selectedTabID = target.tabID
     seasonEntryEpisodeID = target.id
     if let season = seasons.first(where: { $0.id == target.tabID }) {
+      // A season other than the one built on appear gets its cards before the jump.
+      if replacing { hydrate(around: season.id) }
       onSeasonVisible?(season.number)
     }
-    guard target.id != shown.first?.id else { return }
+    guard target.id != shown.first?.id else {
+      guard replacing else { return }
+      // Back to where the rail opens, season card and all.
+      rail.leadingEntryID = target.id
+      rail.leadingAnchor = nil
+      railVisibility.landing = nil
+      pendingLanding = nil
+      var transaction = Transaction()
+      transaction.disablesAnimations = true
+      withTransaction(transaction) { railPosition.scrollTo(edge: .leading) }
+      return
+    }
     let anchor = Self.episodeAnchor(target.id)
     rail.leadingEntryID = target.id
     rail.leadingAnchor = anchor
@@ -3034,7 +3080,9 @@ struct SeasonsRailView: View {
     // quarter of a second (the jump Sasha saw). Resolved once the insets are real, the
     // row lands on the card in one pass and stays; the cards are transparent until then.
     if railVisibility.hasFinalInsets {
-      railPosition = ScrollPosition(id: anchor, anchor: .leading)
+      var transaction = Transaction()
+      transaction.disablesAnimations = true
+      withTransaction(transaction) { railPosition = ScrollPosition(id: anchor, anchor: .leading) }
     } else {
       pendingLanding = anchor
     }
@@ -3067,6 +3115,7 @@ struct SeasonsRailView: View {
     didScrollToUnseen = true
 #if !os(tvOS)
     didRestorePosition = true
+    rail.openingPlacedID = target.id
 #endif
     // The first episode is already where the rail opens. `scrollTo` would also drag
     // the page down onto the episodes, and there is nothing to reveal.
@@ -3792,6 +3841,8 @@ struct EpisodeInfoContent: Equatable {
   var soap4me: Soap4meEpisodeInfo? = nil
   /// Rotten Tomatoes' critics and Metacritic's users for the episode, once they arrive.
   var siteRatings: EpisodeSiteRatings? = nil
+  /// Every other service's score the worker keeps for the episode (Trakt, MyAnimeList…).
+  var serviceScores: [EpisodeServiceScore] = []
 
   /// IMDb's and soap4.me's numbers the title card carried for this episode.
   mutating func applyStoredScores(_ schedule: EpisodeSchedule?) {
@@ -3800,6 +3851,7 @@ struct EpisodeInfoContent: Equatable {
     storedSoapScore = schedule?.soapRating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
     storedSoapVotes = storedSoapScore == nil ? nil : schedule?.soapVotes
     tvmazeScore = schedule?.tvmazeRating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
+    serviceScores = schedule?.serviceScores ?? []
   }
 
   /// Settings › Spoilers: the episode is not started, so its frames arrive blurred.
@@ -3843,7 +3895,19 @@ struct EpisodeInfoContent: Equatable {
         : mc >= 5 ? .metacriticUser : .metacriticUserUnfavorable
       extras.append(.init(source: logo, score: mc, votes: siteRatings?.metacriticUserVotes))
     }
-    return MediaScores(imdb: imdbScore, imdbVotes: imdbVotes, tmdb: tmdbScore, tmdbVotes: tmdbVotes,
+    // The worker's other services (Trakt, MyAnimeList…), each once, after the marks above.
+    // A service the app has no mark for yet is kept with the episode, not shown.
+    var shown = Set(extras.map(\.source))
+    for service in serviceScores {
+      guard let score = service.score, let raw = service.logo,
+            let logo = MediaScoreLogo.Source(rawValue: raw),
+            logo != .imdb, logo != .tmdb, !shown.contains(logo) else { continue }
+      extras.append(.init(source: logo, score: score, votes: service.votes))
+      shown.insert(logo)
+    }
+    return MediaScores(imdb: imdbScore ?? serviceScores.first(where: { $0.source == "imdb" })?.score,
+                       imdbVotes: imdbScore != nil ? imdbVotes : serviceScores.first(where: { $0.source == "imdb" })?.votes,
+                       tmdb: tmdbScore, tmdbVotes: tmdbVotes,
                        extras: extras)
   }
 
@@ -4752,7 +4816,7 @@ enum SeasonLinks {
       add(ExternalLink.Site.trakt.name, trakt.appendingPathComponent("seasons/\(number)").absoluteString)
     }
     if let kinopoisk = metadata.kinopoiskID {
-      add(ExternalLink.Site.kinopoisk.name, "https://www.kinopoisk.ru/series/\(kinopoisk)/episodes/")
+      add(ExternalLink.Site.kinopoisk.name, kinopoiskPageURL(kinopoisk, "episodes/")?.absoluteString)
     }
     for link in metadata.externalLinks {
       add(link.site.name, link.url.absoluteString)
@@ -4775,21 +4839,22 @@ enum TitleLinks {
     if let kinopubID {
       add("Collection_SourceName".localized, kinopubWebURL(itemID: kinopubID))
     }
-    // The show's own site, as TMDB lists it (Sasha, 2026-12-07: southpark.cc.com).
+    // The show's own site, as TMDB lists it (Sasha, 2026-12-07: southpark.cc.com). A
+    // streaming service's page is named as that service: «Официальный сайт» led to Prime
+    // Video, which does not open in Russia (Sasha, 2026-12-20).
     if let homepage = metadata.homepage, let scheme = homepage.scheme?.lowercased(),
        scheme == "http" || scheme == "https" {
-      add("InfoSheet_Homepage".localized, homepage)
+      add(Self.streamingServiceName(homepage) ?? "InfoSheet_Homepage".localized, homepage)
     }
     if let tmdb = metadata.tmdbId {
-      add("TMDB", URL(string: "https://www.themoviedb.org/\(isSeries ? "tv" : "movie")/\(tmdb)"))
+      add("TMDB", tmdbPageURL(tmdbID: tmdb, isSeries: isSeries, metadata: metadata))
     }
     if let imdbID, imdbID > 0 {
       add("IMDb", URL(string: "https://www.imdb.com/title/tt\(String(format: "%07d", imdbID))/"))
     }
     add(ExternalLink.Site.trakt.name, metadata.traktURL)
     if let kinopoisk = metadata.kinopoiskID {
-      add(ExternalLink.Site.kinopoisk.name,
-          URL(string: "https://www.kinopoisk.ru/\(isSeries ? "series" : "film")/\(kinopoisk)/"))
+      add(ExternalLink.Site.kinopoisk.name, kinopoiskPageURL(kinopoisk))
     }
     add("TVmaze", metadata.tvmaze?.url.flatMap(URL.init(string:)))
     for link in metadata.externalLinks {
@@ -4812,6 +4877,24 @@ enum TitleLinks {
     return links
   }
 
+  /// The service a homepage belongs to, when TMDB's «homepage» is a store's page, not the
+  /// show's own site. Nil for any other host.
+  static func streamingServiceName(_ url: URL) -> String? {
+    guard let host = url.host?.lowercased() else { return nil }
+    let services: [(String, String)] = [
+      ("primevideo.com", "Prime Video"), ("amazon.com", "Prime Video"), ("amazon.co.uk", "Prime Video"),
+      ("netflix.com", "Netflix"), ("tv.apple.com", "Apple TV+"), ("disneyplus.com", "Disney+"),
+      ("hulu.com", "Hulu"), ("max.com", "HBO Max"), ("hbomax.com", "HBO Max"),
+      ("paramountplus.com", "Paramount+"), ("peacocktv.com", "Peacock"),
+      ("crunchyroll.com", "Crunchyroll"), ("tving.com", "TVING"), ("wavve.com", "Wavve"),
+      ("coupangplay.com", "Coupang Play"), ("viki.com", "Viki"), ("iq.com", "iQIYI"),
+      ("ivi.ru", "Иви"), ("hd.kinopoisk.ru", "Кинопоиск HD"), ("okko.tv", "Okko"),
+      ("start.ru", "START"), ("wink.ru", "Wink"), ("premier.one", "PREMIER"), ("kion.ru", "KION"),
+      ("amediateka.ru", "Амедиатека"), ("more.tv", "more.tv"),
+    ]
+    return services.first { host == $0.0 || host.hasSuffix("." + $0.0) }?.1
+  }
+
   /// The sites' pages from `/v1/title` ids, in the Title IDs sheet's order. Ids are tidied as
   /// the sheet saves them, so an older «film/slug» still makes one Letterboxd link.
   static func catalogLinks(_ ids: [String: String], isSeries: Bool) -> [(String, URL)] {
@@ -4824,7 +4907,7 @@ enum TitleLinks {
     let entries: [(String, String, (String) -> String)] = [
       ("imdb", "IMDb", { "https://www.imdb.com/title/\($0)/" }),
       ("tmdb", "TMDB", { "https://www.themoviedb.org/\($0)" }),
-      ("kinopoisk", ExternalLink.Site.kinopoisk.name, { "https://www.kinopoisk.ru/\(isSeries ? "series" : "film")/\($0)/" }),
+      ("kinopoisk", ExternalLink.Site.kinopoisk.name, { "https://www.kinopoisk.ru/film/\($0)/" }),
       ("tvdb", ExternalLink.Site.tvdb.name, { "https://thetvdb.com/dereferrer/\(isSeries ? "series" : "movie")/\($0)" }),
       ("tvmaze", "TVmaze", { "https://www.tvmaze.com/shows/\($0)" }),
       ("wikidata", ExternalLink.Site.wikidata.name, { "https://www.wikidata.org/wiki/\($0)" }),

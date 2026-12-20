@@ -145,3 +145,23 @@ struct YandexReviewsDTO: Decodable {
     case rating, reviews
   }
 }
+
+// MARK: - Ratings bundle
+
+extension YandexReviewsSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["yandex"] }
+
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    let kinopoisk = identity.kinopoisk.flatMap { $0 > 0 ? $0 : nil }
+    let imdb = identity.imdb.flatMap { $0.hasPrefix("tt") ? $0 : nil }
+    guard kinopoisk != nil || imdb != nil else { return meta }
+    let yandex = bundle.decoded(YandexReviewsDTO.self, key: "yandex", source: .yandex, endpoint: "ratings/yandex",
+                                miss: "Yandex has no card for this title.")
+    meta.debugLog = yandex.log.map { [$0] } ?? []
+    guard let dto = yandex.value else { return meta }
+    meta.attribution.insert(.yandex)
+    Self.apply(dto, title: identity.title, year: identity.year, isSeries: identity.isSeries, to: &meta)
+    return meta
+  }
+}

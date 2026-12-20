@@ -36,6 +36,9 @@ extension Notification.Name {
   /// Posted after any resume point or removal changes, with a card payload or not: what
   /// `WatchProgressCloudSync` publishes.
   static let localWatchRecordsDidChange = Notification.Name("Piratic.localWatchRecordsDidChange")
+  /// Posted after a video is recorded watched to the end, or such a mark is taken back:
+  /// what `WatchProgressCloudSync` sends at once instead of on its one-minute timer.
+  static let localWatchEpisodeFinished = Notification.Name("Piratic.localWatchEpisodeFinished")
 }
 
 /// A locally persisted resume point for a media item (or a specific episode of a series).
@@ -192,7 +195,7 @@ final class LocalWatchProgressStore: Sendable {
     guard duration.isFinite, duration > 0, position < duration else { return }
     let watch = WatchProgress(position: position, duration: duration)
     guard watch.hasStarted else { return }
-    if write(mediaId: mediaId, position: position, duration: duration, season: season, episode: episode) {
+    if write(mediaId: mediaId, position: position, duration: duration, season: season, episode: episode)?.hasSnapshot == true {
       notify()
     }
   }
@@ -200,11 +203,35 @@ final class LocalWatchProgressStore: Sendable {
   /// End of playback: keep a finished tombstone so Continue Watching can hide a film
   /// or step a series to the next episode without waiting out Home's TTL, and without
   /// `ContentStore.invalidate(.watch)`.
-  func recordFinished(mediaId: Int, duration: Double, season: Int?, episode: Int?) {
-    guard duration.isFinite, duration > 0 else { return }
-    if write(mediaId: mediaId, position: duration, duration: duration, season: season, episode: episode) {
+  /// Returns the finish it wrote and the record it replaced, both read under the write's
+  /// lock, for a mark that may be taken back (`revertFinished`).
+  @discardableResult
+  func recordFinished(mediaId: Int, duration: Double, season: Int?, episode: Int?) -> Written? {
+    guard duration.isFinite, duration > 0 else { return nil }
+    let written = write(mediaId: mediaId, position: duration, duration: duration, season: season, episode: episode)
+    if written?.hasSnapshot == true {
       notify()
     }
+    // The other devices hear of a finished episode now, not on the next minute's push:
+    // the phone is picked up right after the TV's credits.
+    NotificationCenter.default.post(name: .localWatchEpisodeFinished, object: nil)
+    return written
+  }
+
+  /// A finish written ahead of kino.pub (a mark from a menu), taken back when kino.pub
+  /// refused it: the point that stood before, dated now, so the finish already sent to
+  /// iCloud is replaced on the other devices too and no copy opens past the episode.
+  /// Only while `finish` is still the video's record: a play head written since, or a newer
+  /// point merged from another device, stays.
+  func revertFinished(_ finish: WatchRecordValue, to previous: WatchRecordValue?) {
+    guard finish.duration.isFinite, finish.duration > 0,
+          let written = write(mediaId: finish.itemID,
+                              position: previous?.position ?? 0,
+                              duration: previous?.duration ?? finish.duration,
+                              season: finish.season, episode: finish.episode,
+                              replacing: .some(finish)) else { return }
+    if written.hasSnapshot { notify() }
+    NotificationCenter.default.post(name: .localWatchEpisodeFinished, object: nil)
   }
 
   /// «Отметить как новое»: this device's resume point for the video goes back to the
@@ -213,7 +240,7 @@ final class LocalWatchProgressStore: Sendable {
   func recordUnwatched(mediaId: Int, duration: Double, season: Int?, episode: Int?) {
     guard duration.isFinite, duration > 0,
           record(itemID: mediaId, season: season, episode: episode) != nil else { return }
-    if write(mediaId: mediaId, position: 0, duration: duration, season: season, episode: episode) {
+    if write(mediaId: mediaId, position: 0, duration: duration, season: season, episode: episode)?.hasSnapshot == true {
       notify()
     }
   }
@@ -310,6 +337,38 @@ final class LocalWatchProgressStore: Sendable {
         item.videos = videos
         changed = true
       }
+    }
+    return changed
+  }
+
+  /// A copy of a series painted before kino.pub answers (a card, a kept copy, «Подписки»)
+  /// gets every episode this device or another one (`WatchProgressCloudSync`) finished
+  /// since that copy was made. The rail stands on the first unwatched episode before its
+  /// first frame and never moves after it, so a copy one episode behind opened the rail one
+  /// episode behind (Sasha, 2026-12-20). Finished points only, and never a step back: an
+  /// unfinished point older than the copy may be one the server already moved past.
+  /// Returns whether anything changed.
+  ///
+  /// `since`: only finishes written after it. The details kino.pub just sent take the last
+  /// day's: another device's finish can reach iCloud before kino.pub has it (a download
+  /// watched offline), and the hero offered that episode again over a rail standing on the
+  /// next one.
+  @discardableResult
+  func layFinishedEpisodes(over item: inout MediaItem, since: Date = .distantPast) -> Bool {
+    guard item.seasons?.isEmpty == false else { return false }
+    var changed = false
+    for record in records(forItem: item.id)
+    where record.season != nil && record.watch.isFinished && record.updatedAt > since {
+      guard let episode = item.seasons?
+        .first(where: { $0.number == record.season })?.episodes
+        .first(where: { $0.number == record.episode }),
+        !episode.isWatched, episode.duration > 0 else { continue }
+      let time = max(Int(record.position.rounded(.up)), episode.duration)
+      item.updateEpisode(id: episode.id) {
+        $0.watching = EpisodeWatching(status: $0.watching.status, time: time)
+        if $0.watched < 0 { $0.watched = 0 }
+      }
+      changed = true
     }
     return changed
   }
@@ -448,31 +507,48 @@ final class LocalWatchProgressStore: Sendable {
   /// Returns false when there is no payload to draw a card from — the same rule as before.
   /// The resume point is kept either way: its date and position order Continue Watching
   /// (`lastPlayedByItemID`), and dropping it lost a title's place on the row.
-  private func write(mediaId: Int, position: Double, duration: Double, season: Int?, episode: Int?) -> Bool {
-    let (hasSnapshot, firstWithoutSnapshot) = state.withLock { state -> (Bool, Bool) in
+  /// What one write did: the record it replaced, the one it wrote, and whether the title
+  /// had a payload to draw a card with.
+  struct Written: Sendable {
+    let previous: WatchRecordValue?
+    let value: WatchRecordValue
+    let hasSnapshot: Bool
+  }
+
+  /// `replacing`: write only while the record for the video is still this one, checked
+  /// under the same lock as the write (`revertFinished`). Returns `nil` when it was not.
+  @discardableResult
+  private func write(mediaId: Int, position: Double, duration: Double, season: Int?, episode: Int?,
+                     replacing expected: WatchRecordValue?? = .none) -> Written? {
+    let outcome = state.withLock { state -> (Written, Bool)? in
       let value = WatchRecordValue(itemID: mediaId,
                                    season: season,
                                    episode: episode,
                                    position: position,
                                    duration: duration,
                                    updatedAt: Date())
+      let previous = state.records[value.key]
+      if case .some(let wanted) = expected, previous != wanted { return nil }
       state.records[value.key] = value
       writes.yield(.record(value))
       guard let item = state.snapshots[mediaId] else {
-        return (false, state.loggedWithoutSnapshot.insert(mediaId).inserted)
+        return (Written(previous: previous, value: value, hasSnapshot: false),
+                state.loggedWithoutSnapshot.insert(mediaId).inserted)
       }
       if state.persistedSnapshotIDs.insert(mediaId).inserted {
         writes.yield(.snapshot(item))
       }
-      return (true, false)
+      return (Written(previous: previous, value: value, hasSnapshot: true), false)
     }
+    guard let outcome else { return nil }
+    let (written, firstWithoutSnapshot) = outcome
     notifyRecords()
     if firstWithoutSnapshot {
       Logger.app.info(
         "LocalWatchProgressStore: played \(mediaId, privacy: .public) without a cached payload; kept the date, no card"
       )
     }
-    return hasSnapshot
+    return written
   }
 
   // MARK: - Loading
@@ -643,13 +719,23 @@ final class WatchProgressCloudSync {
                                         queue: nil) { [weak self] _ in
       Task { @MainActor in self?.schedulePush() }
     })
+    observers.append(center.addObserver(forName: .localWatchEpisodeFinished, object: nil,
+                                        queue: nil) { [weak self] _ in
+      Task { @MainActor in self?.pushNow() }
+    })
 #if canImport(UIKit)
     let leaving = UIApplication.didEnterBackgroundNotification
+    let returning = UIApplication.willEnterForegroundNotification
 #elseif canImport(AppKit)
     let leaving = NSApplication.willResignActiveNotification
+    let returning = NSApplication.didBecomeActiveNotification
 #endif
     observers.append(center.addObserver(forName: leaving, object: nil, queue: .main) { [weak self] _ in
       MainActor.assumeIsolated { self?.pushNow() }
+    })
+    // Back in front: what the other devices watched meanwhile, before a title is opened.
+    observers.append(center.addObserver(forName: returning, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.refreshFromCloud() }
     })
     guard isEnabled else { return }
     // Asks iCloud for what changed while the app was closed; the notification brings it.
@@ -666,6 +752,12 @@ final class WatchProgressCloudSync {
     }
     pull()
     pushNow()
+  }
+
+  private func refreshFromCloud() {
+    guard isEnabled, store != nil else { return }
+    cloud.synchronize()
+    pull()
   }
 
   /// Every device's payload, merged into this device's store. This device's own too: an

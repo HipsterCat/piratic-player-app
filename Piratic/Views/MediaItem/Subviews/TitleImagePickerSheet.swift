@@ -1466,9 +1466,13 @@ final class TitleImagePickerModel {
                                              isPinned: asset.pinned == true))
         }
       }
-      // The worker's automatic file in another language (a logo past ru / en / none).
+      // The worker's automatic file in another language (a logo past ru / en / none). The
+      // original-language logo is the worker's pick only when there is no English one
+      // (Sasha 2026-12-20, «Дар» / Gift: English and Korean were both listed here); a list
+      // stored before that rule still carries it.
+      let hasEnglishLogo = kind == .logo && stored.contains { tag($0.lang) == .en }
       for asset in stored where tag(asset.lang) == nil && asset.pinned != true {
-        guard let code = asset.lang, let slot = order.first else { continue }
+        guard !hasEnglishLogo, let code = asset.lang, let slot = order.first else { continue }
         now.append(TitleImagePickerCurrent(kind: kind, language: slot, url: asset.url,
                                            isPinned: false, otherLanguage: code))
       }

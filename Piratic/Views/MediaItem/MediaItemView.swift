@@ -1113,7 +1113,7 @@ struct MediaItemView: View {
     let item = itemModel.mediaItem
     var links = TitleLinks.links(metadata: itemModel.externalMetadata,
                                  // The stand-in has no seasons: its kind is the TMDB one (Shakedown went to /movie/, 404).
-                                 isSeries: itemModel.external?.isSeries ?? item.isSeries, imdbID: item.imdb)
+                                 isSeries: itemModel.external?.isSeries ?? item.isEpisodic, imdbID: item.imdb)
     if !links.contains(where: { $0.name == "TMDB" }), let url = itemModel.external?.tmdbPageURL {
       links.insert(SeasonLinks.Link(name: "TMDB", url: url), at: 0)
     }

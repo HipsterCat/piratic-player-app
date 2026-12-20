@@ -95,3 +95,24 @@ struct AmediatekaTitleDTO: Decodable {
   let url: String?
   let score: Score?
 }
+
+// MARK: - Ratings bundle
+
+extension AmediatekaSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["amediateka"] }
+
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    let kp = identity.kinopoisk.flatMap { $0 > 0 ? $0 : nil }
+    // Without a Kinopoisk id only a Russian name with a year can find it.
+    let russian = identity.title.range(of: "[а-яё]", options: [.regularExpression, .caseInsensitive]) != nil
+    guard kp != nil || (russian && identity.year > 0) else { return meta }
+    meta.attribution.insert(.amediateka)
+    // A `pending` answer comes in `missing`: the bundle asks the key again in a moment.
+    let found = bundle.decoded(AmediatekaTitleDTO.self, key: "amediateka", source: .amediateka, endpoint: "amediateka",
+                               miss: "Амедиатека does not carry this title.", accept: { $0.id != nil })
+    meta.debugLog = found.log.map { [$0] } ?? []
+    if let dto = found.value { Self.apply(dto, to: &meta) }
+    return meta
+  }
+}

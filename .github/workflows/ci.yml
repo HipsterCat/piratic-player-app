@@ -153,7 +153,14 @@ jobs:
     name: Build and test
     needs: [guards, filter]
     if: needs.filter.outputs.compile == 'true'
-    runs-on: macos-26
+    # Sasha's second MacBook (self-hosted runner `piratic-mac2`, label `piratic-mac`, Xcode 27 —
+    # macOS 27 can't run Xcode 26) for PRs and pushes to main when the repo variable MAC_RUNNER
+    # is `self`; anything else (or no variable) while that Mac is off sends the job back to
+    # GitHub's macos-26. The nightly run stays on macos-26 / Xcode 26.6 (what TestFlight
+    # builds with), so 26.6-only breakage shows up there. Fork PRs are sent to macos-26 here,
+    # but a fork can edit its own copy of this file: the real guard is the repo setting that
+    # makes every outside contributor's workflow run wait for approval (public repo).
+    runs-on: ${{ (vars.MAC_RUNNER == 'self' && github.event_name != 'schedule' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","macOS","piratic-mac"]') || 'macos-26' }}
     timeout-minutes: 150
     # Write only for the screenshot / focus-log refs below.
     permissions:
@@ -203,7 +210,29 @@ jobs:
                   break
           "
           }
-          ios=$(pick iOS); tvos=$(pick tvOS)
+          # The self-hosted Mac is Sasha's own: CI uses its own simulators, never his.
+          own() {
+            local name="$1" type="$2" runtime
+            runtime=$(xcrun simctl list runtimes available -j | python3 -c "
+          import json, sys
+          rs = [r for r in json.load(sys.stdin)['runtimes'] if r['identifier'].split('.')[-1].startswith('$3-')]
+          print(sorted(rs, key=lambda r: [int(x) for x in r['version'].split('.')])[-1]['identifier'] if rs else '')
+          ")
+            [ -n "$runtime" ] || return 0
+            xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          for runtime, devices in json.load(sys.stdin)['devices'].items():
+              if runtime == '$runtime':
+                  for d in devices:
+                      if d['name'] == '$name': print(d['udid']); sys.exit()
+          " | grep . || xcrun simctl create "$name" "$type" "$runtime"
+          }
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
+            ios=$(own "Piratic CI iPhone" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro iOS)
+            tvos=$(own "Piratic CI Apple TV" "com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-3rd-generation-4K" tvOS)
+          else
+            ios=$(pick iOS); tvos=$(pick tvOS)
+          fi
           if [ -z "$ios" ] || [ -z "$tvos" ]; then
             echo "::error::Missing simulator (iOS '$ios', tvOS '$tvos') on this runner image"
             xcrun simctl list runtimes
