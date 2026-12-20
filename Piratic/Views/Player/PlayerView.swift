@@ -70,6 +70,11 @@ struct PlayerView: View {
 #endif
     }
     .ignoresSafeArea(.all)
+#if DEBUG
+    .overlay(alignment: .topLeading) {
+      if PlaybackProbe.isOn { PlaybackProbe(manager: liveManager) }
+    }
+#endif
 #if os(macOS) || os(tvOS)
     .overlay(alignment: .bottom) {
       if let message = playerManager.sourceStatus {
@@ -2113,3 +2118,34 @@ enum PlayerExit {
   }
 }
 
+#if DEBUG
+/// UI tests only (`-ui-testing`): what the player is doing, as the label of an invisible
+/// element — `piratic.player.probe`, «ready playing 12» (state, rate, whole seconds).
+/// AVKit's own controls expose no playback state to XCUITest on tvOS, and the HLS and
+/// smoke tests must tell «the picture moves» from «a spinner forever».
+private struct PlaybackProbe: View {
+  static let isOn = ProcessInfo.processInfo.arguments.contains("-ui-testing")
+
+  @ObservedObject var manager: PlayerManager
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 1)) { _ in
+      Text(verbatim: summary)
+        .font(.system(size: 2))
+        .opacity(0.02)
+        .accessibilityIdentifier("piratic.player.probe")
+    }
+    .allowsHitTesting(false)
+  }
+
+  private var summary: String {
+    let state = switch manager.playbackState {
+    case .preparing: "preparing"
+    case .ready: "ready"
+    case .failed(let reason): "failed(\(reason))"
+    }
+    let seconds = manager.player.currentTime().seconds
+    return "\(state) \(manager.player.rate > 0 ? "playing" : "paused") \(seconds.isFinite ? Int(seconds) : 0)"
+  }
+}
+#endif

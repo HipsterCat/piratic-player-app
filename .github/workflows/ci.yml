@@ -5,7 +5,19 @@ name: CI
 # compile only (a broken catalog still fails xcodebuild). Swift / pbxproj
 # → compile + tests. `workflow_dispatch` still runs everything.
 #
-# Full run only on pull_request, push to main, and workflow_dispatch.
+# What runs (2026-12-20, Sasha: «180 iOS-кейсов на лейблы, а смоука нет»):
+#   - guards (Linux, seconds): tools/ci-guards.py — unregistered .swift files, broken
+#     String Catalogs, What's New rules. Runs before any macOS minute.
+#   - smoke (push to main, every PR): compile the platforms, unit tests, package tests,
+#     SmokeUITests (every tab, a title page, real data, guest) and PlaybackHLSUITests
+#     (Apple's public HLS streams through our player) on iOS and tvOS.
+#   - full (nightly 01:17 UTC, workflow_dispatch suite=full, or PR label `ci:ui-full`):
+#     every UI test, as before.
+# PR labels pick the platforms: `ci:ios`, `ci:tvos`, `ci:mac`, `ci:vision` (any set;
+# none = all four). `ci:skip` = guards only (docs, worker, CI-only edits). Agents label
+# their PRs by what the change touches; changes are built on Sasha's Mac before a push.
+#
+# Full run only on pull_request, push to main, schedule and workflow_dispatch.
 # Agent branches (`cursor/**`, `claude/**`) get it from the PR event; a
 # second run on push filled the runner queue and cancelled main.
 #
@@ -26,10 +38,24 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  schedule:
+    - cron: "17 1 * * *"
   workflow_dispatch:
+    inputs:
+      suite:
+        description: smoke (unit + smoke + HLS) or full (every UI test)
+        type: choice
+        default: full
+        options: [smoke, full]
+      platforms:
+        description: Platforms to compile and test (ios tvos mac vision)
+        type: string
+        default: ios tvos mac vision
 
 concurrency:
-  group: ${{ github.workflow }}-macos26-v3-${{ github.ref }}
+  # The nightly full run has its own group: a push to main must not replace it.
+  group: ${{ github.workflow }}-macos26-v3-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   # main: a running run always finishes (a run is ~1 h and main gets a push
   # every ~20 min, so cancelling would mean no main run ever completes).
   # GitHub keeps one *pending* run per group and replaces it with the newest
@@ -38,6 +64,15 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  guards:
+    name: Guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools/ci-guards.py
+        run: python3 tools/ci-guards.py
+
   filter:
     name: What changed
     runs-on: ubuntu-latest
@@ -46,12 +81,14 @@ jobs:
       compile: ${{ steps.out.outputs.compile }}
       test_app: ${{ steps.out.outputs.test_app }}
       packages: ${{ steps.out.outputs.packages }}
+      platforms: ${{ steps.out.outputs.platforms }}
+      suite: ${{ steps.out.outputs.suite }}
     steps:
       - uses: actions/checkout@v4
         if: github.event_name == 'push'
 
       - uses: dorny/paths-filter@v3
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'
         id: filter
         with:
           filters: |
@@ -86,20 +123,35 @@ jobs:
           COMPILE: ${{ steps.filter.outputs.compile }}
           TEST_APP: ${{ steps.filter.outputs.test_app }}
           PACKAGES: ${{ steps.filter.outputs.packages }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+          INPUT_SUITE: ${{ inputs.suite }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
         run: |
-          if [ "$EVENT" = "workflow_dispatch" ]; then
-            echo "compile=true" >> "$GITHUB_OUTPUT"
-            echo "test_app=true" >> "$GITHUB_OUTPUT"
-            echo "packages=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "compile=${COMPILE:-false}" >> "$GITHUB_OUTPUT"
-            echo "test_app=${TEST_APP:-false}" >> "$GITHUB_OUTPUT"
-            echo "packages=${PACKAGES:-false}" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "workflow_dispatch" ] || [ "$EVENT" = "schedule" ]; then
+            COMPILE=true; TEST_APP=true; PACKAGES=true
           fi
+          # Platforms: `ci:<platform>` labels narrow a PR; none = all four.
+          platforms=""
+          for p in ios tvos mac vision; do
+            case " $LABELS " in *" ci:$p "*) platforms="$platforms $p" ;; esac
+          done
+          [ "$EVENT" = "workflow_dispatch" ] && platforms="$INPUT_PLATFORMS"
+          [ -z "${platforms// /}" ] && platforms="ios tvos mac vision"
+          suite=smoke
+          case " $LABELS " in *" ci:ui-full "*) suite=full ;; esac
+          [ "$EVENT" = "schedule" ] && suite=full
+          [ "$EVENT" = "workflow_dispatch" ] && suite="${INPUT_SUITE:-full}"
+          case " $LABELS " in *" ci:skip "*) COMPILE=false; TEST_APP=false; PACKAGES=false ;; esac
+          echo "compile=${COMPILE:-false}" >> "$GITHUB_OUTPUT"
+          echo "test_app=${TEST_APP:-false}" >> "$GITHUB_OUTPUT"
+          echo "packages=${PACKAGES:-false}" >> "$GITHUB_OUTPUT"
+          echo "platforms= $platforms " >> "$GITHUB_OUTPUT"
+          echo "suite=$suite" >> "$GITHUB_OUTPUT"
+          echo "compile=${COMPILE:-false} tests=${TEST_APP:-false} packages=${PACKAGES:-false} platforms=[$platforms] suite=$suite"
 
   build-and-test:
     name: Build and test
-    needs: filter
+    needs: [guards, filter]
     if: needs.filter.outputs.compile == 'true'
     runs-on: macos-26
     timeout-minutes: 150
@@ -109,6 +161,8 @@ jobs:
     env:
       TEST_APP: ${{ needs.filter.outputs.test_app }}
       PACKAGES: ${{ needs.filter.outputs.packages }}
+      PLATFORMS: ${{ needs.filter.outputs.platforms }}
+      SUITE: ${{ needs.filter.outputs.suite }}
       SPM_DIR: ${{ github.workspace }}/../spm-clones
     steps:
       - uses: actions/checkout@v4
@@ -197,10 +251,11 @@ jobs:
             echo "::endgroup::"
             echo "${platform} ${what}: $((SECONDS - start)) s"
           }
-          build_one tvOS "id=$TVOS" "$action"
-          build_one iOS "id=$IOS" "$action"
-          build_one macOS 'platform=macOS' build
-          build_one visionOS 'generic/platform=visionOS Simulator' build
+          wants() { case "$PLATFORMS" in *" $1 "*) return 0 ;; esac; return 1; }
+          wants tvos && build_one tvOS "id=$TVOS" "$action"
+          wants ios && build_one iOS "id=$IOS" "$action"
+          wants mac && build_one macOS 'platform=macOS' build
+          wants vision && build_one visionOS 'generic/platform=visionOS Simulator' build
           exit "$status"
 
       # PiraticUI's shader is compiled by `swift test` too.
@@ -224,8 +279,18 @@ jobs:
       # PlayerTabsUITests.testInfoLeadsTheStripOnAnEarlyDown points the fixture
       # player at http://127.0.0.1:8765/slow.m3u8. The test skips if the port is
       # down, so iOS (and a local run without the script) stay green.
-      - name: Slow HLS for the early-Down player test
+      # Smoke: unit tests, SmokeUITests and PlaybackHLSUITests only; full: everything.
+      - name: Test selection
         if: ${{ !cancelled() && env.TEST_APP == 'true' }}
+        run: |
+          if [ "$SUITE" = "full" ]; then
+            echo "ONLY_TESTING=" >> "$GITHUB_ENV"
+          else
+            echo "ONLY_TESTING=-only-testing:PiraticTests -only-testing:PiraticUITests/SmokeUITests -only-testing:PiraticUITests/PlaybackHLSUITests" >> "$GITHUB_ENV"
+          fi
+
+      - name: Slow HLS for the early-Down player test
+        if: ${{ !cancelled() && env.TEST_APP == 'true' && env.SUITE == 'full' }}
         run: |
           python3 tools/slow-hls-server.py 6 >/tmp/slow-hls-server.log 2>&1 &
           for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -242,7 +307,7 @@ jobs:
 
       - name: Test iOS
         id: ios
-        if: ${{ !cancelled() && env.TEST_APP == 'true' && steps.compile.outputs.iOS == 'success' }}
+        if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' ios ') && steps.compile.outputs.iOS == 'success' }}
         env:
           UDID: ${{ steps.sim.outputs.ios }}
         run: |
@@ -257,6 +322,7 @@ jobs:
             -maximum-test-execution-time-allowance 180 \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
+            $ONLY_TESTING \
             test-without-building 2>&1 | tee /tmp/test-app-ios.log
           then
             grep -E "error: -\[|failed \(" /tmp/test-app-ios.log | sort -u | sed -n '1,20p' | while IFS= read -r line; do
@@ -267,7 +333,7 @@ jobs:
 
       - name: Test tvOS
         id: tvos
-        if: ${{ !cancelled() && env.TEST_APP == 'true' && steps.compile.outputs.tvOS == 'success' }}
+        if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' tvos ') && steps.compile.outputs.tvOS == 'success' }}
         env:
           UDID: ${{ steps.sim.outputs.tvos }}
         run: |
@@ -282,6 +348,7 @@ jobs:
             -maximum-test-execution-time-allowance 180 \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
+            $ONLY_TESTING \
             test-without-building 2>&1 | tee /tmp/test-app.log
           then
             grep -E "error: -\[|failed \(" /tmp/test-app.log | sort -u | sed -n '1,20p' | while IFS= read -r line; do

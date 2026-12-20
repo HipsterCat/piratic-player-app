@@ -1,0 +1,72 @@
+//
+//  PlaybackHLSUITests.swift
+//  PiraticUITests
+//
+//  Our player on Apple's public HLS test streams (Sasha, 2026-12-20: «хлс тест, когда есть
+//  эппловые линки»): the fixture film page (`-PIRATICDetailFixture film`) with the real
+//  player (`-PIRATICFixtureRealPlayer`) opens each stream through the same PlayerManager a
+//  kino.pub file goes through — master playlist loader, HLS ladder cap, watch marks — and the
+//  picture must move. `piratic.player.probe` (DEBUG, `-ui-testing`) says what the player does.
+//
+
+import XCTest
+
+final class PlaybackHLSUITests: XCTestCase {
+
+  /// developer.apple.com/streaming/examples: TS + H.264 basic, and the fMP4 advanced
+  /// stream (H.264 + HEVC ladders, several audio renditions, subtitles).
+  private static let streams = [
+    "basic-ts": "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8",
+    "advanced-fmp4": "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8",
+  ]
+
+  override func setUpWithError() throws {
+    continueAfterFailure = false
+#if os(macOS)
+    throw XCTSkip("the fixture film has no stream on the Mac")
+#endif
+  }
+
+  func testBasicTransportStreamPlays() throws {
+    try play(Self.streams["basic-ts"]!)
+  }
+
+  func testAdvancedFragmentedMP4Plays() throws {
+    try play(Self.streams["advanced-fmp4"]!)
+  }
+
+  private func play(_ stream: String) throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
+                            "-PIRATICDetailFixture", "film",
+                            "-PIRATICFixtureRealPlayer", "YES",
+                            "-PIRATICFixtureStream", stream,
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    let play = app.buttons["piratic.hero.play"]
+    XCTAssertTrue(play.waitForExistence(timeout: 30), "the fixture page never painted")
+#if os(tvOS)
+    Thread.sleep(forTimeInterval: 2)
+    XCUIRemote.shared.press(.select)
+#else
+    play.tap()
+#endif
+    let probe = app.staticTexts["piratic.player.probe"]
+    XCTAssertTrue(probe.waitForExistence(timeout: 20), "the player screen never opened")
+    // The picture moves: ready, rate > 0, and the clock past 3 s within 45 s.
+    let deadline = Date().addingTimeInterval(45)
+    var last = ""
+    while Date() < deadline {
+      last = probe.label
+      XCTAssertFalse(last.hasPrefix("failed"), "\(stream): \(last)")
+      let parts = last.split(separator: " ")
+      if parts.count == 3, parts[0] == "ready", parts[1] == "playing",
+         let seconds = Int(parts[2]), seconds >= 3 {
+        XCTAssertEqual(app.state, .runningForeground)
+        return
+      }
+      Thread.sleep(forTimeInterval: 1)
+    }
+    XCTFail("\(stream) did not play within 45 s; player said «\(last)»")
+  }
+}

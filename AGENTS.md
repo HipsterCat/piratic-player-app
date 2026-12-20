@@ -248,6 +248,18 @@ xcodebuild -scheme Piratic -destination 'platform=tvOS Simulator,name=Apple TV' 
  and recompiled; a 3-way macos matrix starved the hosted cap and was cancelled.
  A new `.swift` file is not compiled until it is a `PBXBuildFile` in the target's
  Sources phase — the symptom is `Cannot find 'TypeName' in scope` everywhere it is used.
+- **Before a push: build on Sasha's Mac, then ONE push** (Sasha, 2026-12-20: too many PRs,
+  CodeRabbit and CI drowning). Build every platform the change touches and run what it
+  touches; batch related fixes; never push to «see if CI passes». `python3 tools/ci-guards.py`
+  (seconds) catches an unregistered `.swift` file, a broken String Catalog and What's New
+  mistakes before any Xcode run.
+- **CI suites:** push to main and PRs run *smoke* — compile, unit + package tests,
+  `SmokeUITests` (every tab, a title page, real data as a guest) and `PlaybackHLSUITests`
+  (Apple's public HLS streams through `PlayerManager`; `piratic.player.probe` reads the
+  player). The full UI suite runs nightly, by `workflow_dispatch`, or with the PR label
+  `ci:ui-full`. Label a PR with the platforms it touches — `ci:ios`, `ci:tvos`, `ci:mac`,
+  `ci:vision` (none = all four); `ci:skip` for docs/worker/CI-only edits. Codemagic is paused
+  (tag trigger only).
 - **TestFlight:** `.github/workflows/testflight.yml`, at most one automatic upload a day, iOS +
   tvOS + macOS. Details and secrets: [docs/testflight.md](docs/testflight.md). Sasha tests on the
   Apple TV through TestFlight.

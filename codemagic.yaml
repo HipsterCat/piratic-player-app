@@ -1,3 +1,7 @@
+# PAUSED 2026-12-20 (Sasha): it doubled GitHub Actions on every PR. The only trigger left
+# is a tag, which this repo never pushes, so the webhook starts nothing; start a build by
+# hand in Codemagic if Actions stalls again. Rivulet retired its Codemagic the same way.
+#
 # Codemagic: a second CI next to GitHub Actions, for when the hosted macos-latest queue
 # stalls (2026-12-02: every Actions run sat queued for 40+ minutes, status page green).
 #
@@ -20,7 +24,7 @@ workflows:
       xcode: latest
     triggering:
       events:
-        - pull_request
+        - tag
       cancel_previous_builds: true
     scripts:
       - name: Toolchain
