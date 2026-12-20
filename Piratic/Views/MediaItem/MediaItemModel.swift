@@ -3699,16 +3699,13 @@ class MediaItemModel: ObservableObject {
   /// in-progress playhead onto a card `watching/movies` no longer listed.
   @discardableResult
   private func recordLocalFinished(season: Int?, episode: Int?, durationSeconds: Int) -> LocalFinish {
-    let store = AppContext.shared.localProgressStore
-    let previous = store.record(itemID: mediaItemId, season: season, episode: episode)
-    store.recordFinished(
+    let written = AppContext.shared.localProgressStore.recordFinished(
       mediaId: mediaItemId,
       duration: Double(max(durationSeconds, 1)),
       season: season,
       episode: episode
     )
-    return LocalFinish(written: store.record(itemID: mediaItemId, season: season, episode: episode),
-                       previous: previous)
+    return LocalFinish(written: written?.value, previous: written?.previous)
   }
 
   /// A finish written before kino.pub answered, and what stood before it.
