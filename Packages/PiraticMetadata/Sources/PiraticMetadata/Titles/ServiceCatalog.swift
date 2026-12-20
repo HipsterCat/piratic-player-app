@@ -1,0 +1,347 @@
+import Foundation
+
+/// One outside service a title can have an id on, as the worker lists it (`GET /v1/services`,
+/// `workers/tmdb-proxy/src/services.js` in piratic-watch): which hosts its pages live on, how a
+/// page address becomes the stored id (`paths`), the page again from the id, its own search.
+/// Sasha, 2026-12-19: «позволим мне вводить в поле в идентификаторах все что в теории мы
+/// храним… надо банально все делать кликабельным всегда».
+public struct ServiceInfo: Sendable, Hashable, Codable, Identifiable {
+  public struct PathRule: Sendable, Hashable, Codable {
+    /// A JavaScript regular expression on the path and query («^/media_items/(\d+)»).
+    public let match: String
+    /// The stored value from its groups («$1», «$1/$2»).
+    public let value: String
+  }
+
+  public let key: String
+  public let name: String
+  /// base · watch · tv · ratings · anime.
+  public let group: String
+  public let hosts: [String]
+  public let paths: [PathRule]
+  /// The stored value's own pattern, when the service has one.
+  public let value: String?
+  /// `{value}` the stored value, `{tail}` its last path part.
+  public let page: String?
+  public let pageSeries: String?
+  /// `{query}` the search text.
+  public let search: String?
+  /// What an offer from a bare key is: `flatrate`, `free`.
+  public let access: String?
+  /// The name «Где смотреть» lists the service under.
+  public let watchName: String?
+
+  public var id: String { key }
+
+  enum CodingKeys: String, CodingKey {
+    case key, name, group, hosts, paths, value, page, search, access
+    case pageSeries = "page_series"
+    case watchName = "watch_name"
+  }
+
+  public init(key: String, name: String, group: String, hosts: [String], paths: [PathRule] = [],
+              value: String? = nil, page: String? = nil, pageSeries: String? = nil, search: String? = nil,
+              access: String? = nil, watchName: String? = nil) {
+    self.key = key
+    self.name = name
+    self.group = group
+    self.hosts = hosts
+    self.paths = paths
+    self.value = value
+    self.page = page
+    self.pageSeries = pageSeries
+    self.search = search
+    self.access = access
+    self.watchName = watchName
+  }
+
+  public var isWatch: Bool { group == "watch" || group == "tv" }
+}
+
+/// The viewer's search engine, for a service we hold no id on and that has no search of its own
+/// (Sasha, 2026-12-19: «открывать гугл / яндекс (дефолтная поисковая система из настроек) поиск
+/// с запросом site:wink.ru название фильма 2026 original title»).
+public enum WebSearchEngine: String, Sendable, CaseIterable, Identifiable {
+  case google, yandex
+
+  public var id: String { rawValue }
+
+  public var name: String {
+    switch self {
+    case .google: "Google"
+    case .yandex: "Яндекс"
+    }
+  }
+
+  public func url(for query: String) -> URL? {
+    var components: URLComponents?
+    switch self {
+    case .google:
+      components = URLComponents(string: "https://www.google.com/search")
+      components?.queryItems = [URLQueryItem(name: "q", value: query)]
+    case .yandex:
+      components = URLComponents(string: "https://yandex.ru/search/")
+      components?.queryItems = [URLQueryItem(name: "text", value: query)]
+    }
+    return components?.url
+  }
+}
+
+/// The worker's table of services, kept on the device so links and searches are there at once
+/// (asked again once a day). Empty until the first answer: then nothing falls back to it.
+public final class ServiceCatalog: @unchecked Sendable {
+  public static let shared = ServiceCatalog()
+
+  private static let defaultsKey = "metadata.serviceCatalog.v1"
+  private static let defaultsDateKey = "metadata.serviceCatalog.v1.date"
+  private static let ttl: TimeInterval = 60 * 60 * 24
+
+  private let lock = NSLock()
+  private var list: [ServiceInfo] = []
+  private var byKey: [String: ServiceInfo] = [:]
+  private var loadedAt: Date?
+  private var inFlight: Task<Void, Never>?
+  private var regexes: [String: NSRegularExpression] = [:]
+
+  init(defaults: UserDefaults? = .standard) {
+    if let defaults, let data = defaults.data(forKey: Self.defaultsKey),
+       let stored = try? JSONDecoder().decode([ServiceInfo].self, from: data) {
+      install(stored, at: defaults.object(forKey: Self.defaultsDateKey) as? Date)
+    }
+  }
+
+  public var services: [ServiceInfo] { lock.withLock { list } }
+
+  public func service(_ key: String) -> ServiceInfo? { lock.withLock { byKey[key] } }
+
+  /// Sets the table (tests, and the worker's answer).
+  public func install(_ services: [ServiceInfo], at date: Date? = Date()) {
+    lock.withLock {
+      list = services
+      byKey = Dictionary(services.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+      loadedAt = date
+    }
+  }
+
+  /// Asks the worker for the table when the kept one is older than a day.
+  /// A second caller while one is asking waits for that answer.
+  public func refresh(baseURL: URL?, force: Bool = false) async {
+    guard let baseURL else { return }
+    let task = lock.withLock { () -> Task<Void, Never>? in
+      if let inFlight { return inFlight }
+      if !force, let loadedAt, Date().timeIntervalSince(loadedAt) < Self.ttl, !list.isEmpty { return nil }
+      let started = Task { await self.load(baseURL: baseURL) }
+      inFlight = started
+      return started
+    }
+    await task?.value
+  }
+
+  private func load(baseURL: URL) async {
+    defer { lock.withLock { inFlight = nil } }
+    var request = URLRequest(url: baseURL.appending(path: "v1/services"))
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    request.timeoutInterval = 10
+    guard let (data, response) = try? await URLSession.shared.data(for: request),
+          (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true,
+          let body = try? JSONDecoder().decode(Answer.self, from: data), !body.services.isEmpty else { return }
+    install(body.services)
+    if let encoded = try? JSONEncoder().encode(body.services) {
+      UserDefaults.standard.set(encoded, forKey: Self.defaultsKey)
+      UserDefaults.standard.set(Date(), forKey: Self.defaultsDateKey)
+    }
+  }
+
+  private struct Answer: Decodable {
+    let services: [ServiceInfo]
+  }
+
+  // MARK: - Pages and searches
+
+  /// The title's page on the service from its stored value; `series` picks the series' page.
+  public func page(_ key: String, value raw: String, series: Bool = false) -> URL? {
+    guard let service = service(key), let value = valid(key, raw),
+          let template = (series ? service.pageSeries : nil) ?? service.page else { return nil }
+    let tail = value.split(separator: "/").last.map(String.init) ?? value
+    let text = template
+      .replacingOccurrences(of: "{value}", with: value.addingPercentEncoding(withAllowedCharacters: Self.pathAllowed) ?? value)
+      .replacingOccurrences(of: "{tail}", with: tail.addingPercentEncoding(withAllowedCharacters: Self.componentAllowed) ?? tail)
+    return URL(string: text)
+  }
+
+  /// The service's own search for the title: the Russian name on Russia's services, else the
+  /// original. Nil when the service has none.
+  public func search(_ key: String, ru: String?, title: String?) -> URL? {
+    guard let service = service(key), let template = service.search else { return nil }
+    let russian = service.isWatch && (ru ?? "").range(of: "[а-яё]", options: [.regularExpression, .caseInsensitive]) != nil
+    let text = ((russian ? ru : (title?.isEmpty == false ? title : ru)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty, let encoded = text.addingPercentEncoding(withAllowedCharacters: Self.componentAllowed) else { return nil }
+    return URL(string: template.replacingOccurrences(of: "{query}", with: encoded))
+  }
+
+  /// «site:wink.ru Метод Фрейда 2012 Freud's Method».
+  public func siteQuery(_ key: String, ru: String?, title: String?, year: Int?) -> String? {
+    guard let host = service(key)?.hosts.first else { return nil }
+    var words: [String] = []
+    for word in [ru, year.map(String.init), title] {
+      let text = (word ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      if !text.isEmpty, !words.contains(text) { words.append(text) }
+    }
+    return words.isEmpty ? nil : "site:\(host) " + words.joined(separator: " ")
+  }
+
+  /// Where to send the viewer for a service: the page from the stored id, else the service's
+  /// own search, else the search engine with `site:`.
+  public func link(_ key: String, value: String?, series: Bool, ru: String?, title: String?, year: Int?,
+                   engine: WebSearchEngine) -> URL? {
+    if let value, let page = page(key, value: value, series: series) { return page }
+    if let search = search(key, ru: ru, title: title) { return search }
+    return siteQuery(key, ru: ru, title: title, year: year).flatMap(engine.url(for:))
+  }
+
+  /// A pasted page → the service and the id to store, or nil. `only` keeps it to one service.
+  public func parse(_ text: String, only: String? = nil) -> (source: String, value: String)? {
+    var raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !raw.lowercased().hasPrefix("http"), raw.range(of: #"^[a-z0-9.-]+\.[a-z]{2,}/"#, options: [.regularExpression, .caseInsensitive]) != nil {
+      raw = "https://" + raw
+    }
+    guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+          var host = url.host?.lowercased() else { return nil }
+    if host.hasPrefix("m.") { host.removeFirst(2) }
+    var target = url.path.isEmpty ? "/" : url.path
+    if let query = url.query, !query.isEmpty { target += "?" + query }
+    let candidates = only.map { key in service(key).map { [$0] } ?? [] } ?? services
+    for service in candidates where Self.hostMatches(host, service.hosts) {
+      for rule in service.paths {
+        guard let regex = regex(rule.match, caseInsensitive: true),
+              let match = regex.firstMatch(in: target, range: NSRange(target.startIndex..., in: target)) else { continue }
+        var value = rule.value
+        for index in stride(from: match.numberOfRanges - 1, through: 1, by: -1) {
+          let group = Range(match.range(at: index), in: target).map { String(target[$0]) } ?? ""
+          value = value.replacingOccurrences(of: "$\(index)", with: group)
+        }
+        value = value.removingPercentEncoding ?? value
+        if !Self.keepsCase.contains(service.key) { value = value.lowercased() }
+        if let valid = valid(service.key, value) { return (service.key, valid) }
+      }
+    }
+    return nil
+  }
+
+  /// The service «Где смотреть» lists under this name («Иви», «PREMIER», «Кинопоиск»).
+  public func service(watchName: String) -> ServiceInfo? {
+    let wanted = Self.nameKey(watchName)
+    guard !wanted.isEmpty else { return nil }
+    return services.first { $0.isWatch && (Self.nameKey($0.watchName ?? $0.name) == wanted || Self.nameKey($0.name) == wanted) }
+  }
+
+  /// A value the service's own pattern takes (any short value for a service with none).
+  public func valid(_ key: String, _ raw: String) -> String? {
+    let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty, text.count <= 160 else { return nil }
+    guard let pattern = service(key)?.value else {
+      return text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil ? text : nil
+    }
+    guard let regex = regex(pattern, caseInsensitive: false) else { return text }
+    return regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil ? text : nil
+  }
+
+  // MARK: - Plumbing
+
+  private static let keepsCase: Set<String> = ["imdb", "tmdb", "wikidata", "crunchyroll", "netflix", "primevideo", "notify", "nautiljon"]
+
+  private static let componentAllowed: CharacterSet = {
+    var set = CharacterSet.alphanumerics
+    set.insert(charactersIn: "-._~")
+    return set
+  }()
+
+  private static let pathAllowed: CharacterSet = {
+    var set = componentAllowed
+    set.insert(charactersIn: "/:,")
+    return set
+  }()
+
+  private static func hostMatches(_ host: String, _ hosts: [String]) -> Bool {
+    hosts.contains { host == $0 || host.hasSuffix("." + $0) }
+  }
+
+  /// «Иви» → «иви», «Apple TV+» → «appletv+»: names compared as /v1/watch compares them.
+  public static func nameKey(_ name: String) -> String {
+    name.lowercased().replacingOccurrences(of: "ё", with: "е")
+      .filter { $0.isLetter || $0.isNumber || $0 == "+" }
+  }
+
+  private func regex(_ pattern: String, caseInsensitive: Bool) -> NSRegularExpression? {
+    let key = (caseInsensitive ? "i:" : "s:") + pattern
+    if let cached = lock.withLock({ regexes[key] }) { return cached }
+    guard let compiled = try? NSRegularExpression(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : []) else {
+      return nil
+    }
+    lock.withLock { regexes[key] = compiled }
+    return compiled
+  }
+}
+
+extension ExternalRating.Kind {
+  /// The service (its `title_key` source) whose score this is: its page comes from the title's
+  /// id there when the score came with none.
+  public var serviceKey: String? {
+    switch self {
+    case .trakt: "trakt_slug"
+    case .rottenTomatoes, .rottenTomatoesAudience: "rottentomatoes"
+    case .metacritic, .metacriticUser: "metacritic"
+    case .letterboxd: "letterboxd"
+    case .myAnimeList: "mal"
+    case .shikimori: "shikimori"
+    case .douban: "douban"
+    case .myShows: "myshows"
+    case .must: "must"
+    case .yandex: "yandex"
+    case .soap4me: "soap4me"
+    case .ivi: "ivi"
+    case .okko: "okko"
+    case .kion: "kion"
+    case .wink: "wink"
+    case .amediateka: "amediateka"
+    case .kinopoiskCritics, .kinopoiskCriticsRussia: "kinopoisk"
+    case .aniList: "anilist"
+    case .aniDB: "anidb"
+    case .crunchyroll: "crunchyroll"
+    case .aniLibria: "anilibria"
+    case .simkl: "simkl"
+    default: nil
+    }
+  }
+}
+
+/// A page one of the page's sources points at, read as the service and id it would be: Title
+/// IDs › «Найдено», for a person to confirm or reject (Sasha 2026-12-19: «в попапе
+/// идентификаторов крутить лоадер с поиском… и там я смог бы выбирать… верно ли сматчило»).
+public struct TitleIDCandidate: Hashable, Sendable, Identifiable {
+  public enum Origin: String, Hashable, Sendable {
+    /// A score's page (the rating routes: Rotten Tomatoes from MDBList, Wink…).
+    case rating
+    /// A «Где смотреть» link (JustWatch, poiskkino, Wikidata, a stored key).
+    case watch
+    /// Trakt's page of the title.
+    case trakt
+  }
+
+  public let source: String
+  public let value: String
+  public let origin: Origin
+  /// Who listed it: the score's or the service's name.
+  public let via: String
+  public let url: URL
+
+  public var id: String { "\(source):\(value)" }
+
+  public init(source: String, value: String, origin: Origin, via: String, url: URL) {
+    self.source = source
+    self.value = value
+    self.origin = origin
+    self.via = via
+    self.url = url
+  }
+}

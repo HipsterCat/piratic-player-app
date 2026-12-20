@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-19",
+  "kind": "new",
+  "ru": [
+    "Оценки и «Где смотреть» всегда открываются: страница, поиск сервиса или поисковик",
+    "Поисковик для таких ссылок, Google или Яндекс, выбирается в настройках «Где смотреть»",
+    "В «Где смотреть» появился официальный сайт тайтла из TMDB",
+    "В идентификаторах видно, откуда каждый id, и найденное можно принять или отклонить"
+  ],
+  "en": [
+    "Scores and Where to Watch always open something: a page, the service's search or the web",
+    "Pick Google or Yandex for those searches in Where to Watch settings",
+    "Where to Watch shows the title's official site from TMDB",
+    "Title IDs show where each id came from, and what was found can be accepted or rejected"
+  ]
+}
