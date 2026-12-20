@@ -8053,6 +8053,8 @@ struct WhereToWatchSheet: View {
         sectionView(section)
       }
     }
+    // A row the search did not find moves down in place, not in a jump.
+    .animation(.snappy, value: online)
     .modifier(KeyboardRows(order: focusOrder(sections), focused: $focused, showsFocus: $showsFocus))
   }
 
@@ -8116,6 +8118,10 @@ struct WhereToWatchSheet: View {
       online.append(groups.online.contains { $0.provider.id == id } ? .offer(id) : .onlineStatus(id))
     }
     online += groups.online.filter { !WhereToWatchPreferences.onlineProviders.contains($0.provider.id) }.map { .offer($0.id) }
+    // Not there (the search answered): faded, under the rest, as the player's list of sources
+    // folds its missing ones down (Sasha 2026-12-20: «сворачиваются в недоступные»).
+    let missing = online.filter(isMissing)
+    online = online.filter { !isMissing($0) } + missing
     if !online.isEmpty { result.append(Section(id: .online, rows: online)) }
     let local: [RowID] = !groups.local.isEmpty ? groups.local.map { .offer($0.id) }
       : settled ? [.empty(.local)] : [.waiting(.local)]
@@ -8125,6 +8131,15 @@ struct WhereToWatchSheet: View {
                             count: groups.abroad.count))
     }
     return result
+  }
+
+  /// A VK Видео or Rutube row the live search did not find.
+  private func isMissing(_ id: RowID) -> Bool {
+    switch id {
+    case .offer(let offerID): return offer(offerID).map { online[$0.provider.id] == .missing } ?? false
+    case .onlineStatus(let providerID): return online[providerID] == .missing
+    default: return false
+    }
   }
 
   @ViewBuilder
@@ -8287,13 +8302,13 @@ struct WhereToWatchSheet: View {
           .foregroundStyle(.secondary)
         Spacer(minLength: 0)
       }
-      .padding(.vertical, 8)
+      .padding(.vertical, FormSectionMetrics.rowPadding)
     case .empty:
       Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
                             WhereToWatchPreferences.countryName(country)))
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, minHeight: Self.logoSize, alignment: .leading)
-        .padding(.vertical, 8)
+        .padding(.vertical, FormSectionMetrics.rowPadding)
     }
   }
 
@@ -8315,9 +8330,9 @@ struct WhereToWatchSheet: View {
       if enabled { action() }
     } label: {
       label()
-        .padding(.vertical, 8)
+        .padding(.vertical, FormSectionMetrics.rowPadding)
         .padding(.horizontal, Self.rowOutset)
-        .background { shape.fill(fill) }
+        .background { shape.fill(fill).padding(.vertical, Self.rowPlateInset) }
         .contentShape(shape)
     }
     .buttonStyle(WhereToWatchRowStyle { down in
@@ -8377,6 +8392,7 @@ struct WhereToWatchSheet: View {
             .foregroundStyle(.tertiary)
         }
       }
+      .opacity(online[offer.provider.id] == .missing ? 0.5 : 1)
     }
   }
 
@@ -8394,7 +8410,7 @@ struct WhereToWatchSheet: View {
       Spacer(minLength: 0)
     }
     .opacity(state == .missing ? 0.5 : 1)
-    .padding(.vertical, 8)
+    .padding(.vertical, FormSectionMetrics.rowPadding)
     .animation(.easeOut(duration: 0.2), value: state)
   }
 
@@ -8474,8 +8490,16 @@ struct WhereToWatchSheet: View {
   static let logoSize: CGFloat = 40
   static let logoSpacing: CGFloat = 12
   fileprivate static let backTab = KeyEquivalent("\u{19}")
+#if os(macOS)
+  // The lit plate stands 4 pt inside the box on every side, its corners concentric.
+  static let rowPlateInset: CGFloat = 4
+  static let rowOutset: CGFloat = FormSectionMetrics.rowInset - rowPlateInset
+  static let rowCornerRadius: CGFloat = FormSectionMetrics.cornerRadius - rowPlateInset
+#else
+  static let rowPlateInset: CGFloat = 0
   static let rowOutset: CGFloat = 10
   static let rowCornerRadius: CGFloat = 10
+#endif
 }
 
 /// A live search's line: a small loader with «Ищу…», then what was found, or the miss.
