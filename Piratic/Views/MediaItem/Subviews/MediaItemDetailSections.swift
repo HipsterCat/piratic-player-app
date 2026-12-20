@@ -8278,7 +8278,7 @@ struct WhereToWatchSheet: View {
   }
 
   private func isLit(_ id: RowID) -> Bool {
-    pressed == id || hovered == id || (showsFocus && focused == id)
+    pressed == id || (Self.litOnHover && hovered == id) || (showsFocus && focused == id)
   }
 
   private func rows(_ ids: [RowID]) -> some View {
@@ -8331,7 +8331,7 @@ struct WhereToWatchSheet: View {
     let shape = RoundedRectangle(cornerRadius: Self.rowCornerRadius, style: .continuous)
     let fill: AnyShapeStyle = !enabled ? AnyShapeStyle(.clear)
       : pressed == id ? AnyShapeStyle(.fill.secondary)
-      : hovered == id || (showsFocus && focused == id) ? AnyShapeStyle(.fill.tertiary)
+      : (Self.litOnHover && hovered == id) || (showsFocus && focused == id) ? AnyShapeStyle(.fill.tertiary)
       : AnyShapeStyle(.clear)
     // A system button, so a tap inside the scroll view is told from a scroll by the system:
     // with a zero-distance drag beside `onTapGesture` for the pressed fill, iPhone ended
@@ -8400,7 +8400,7 @@ struct WhereToWatchSheet: View {
         }
         Spacer(minLength: 0)
         Image(systemName: "chevron.forward")
-          .font(TypeScale.rowChevron)
+          .font(Self.chevronFont)
           .foregroundStyle(.tertiary)
       }
     }
@@ -8444,7 +8444,7 @@ struct WhereToWatchSheet: View {
         Spacer(minLength: 0)
         if url != nil {
           Image(systemName: "arrow.up.right")
-            .font(TypeScale.rowChevron)
+            .font(Self.chevronFont)
             .foregroundStyle(.tertiary)
         }
       }
@@ -8487,7 +8487,7 @@ struct WhereToWatchSheet: View {
         }
         Spacer(minLength: 0)
         Image(systemName: "chevron.forward")
-          .font(TypeScale.rowChevron)
+          .font(Self.chevronFont)
           .foregroundStyle(.tertiary)
       }
     }
@@ -8543,15 +8543,25 @@ struct WhereToWatchSheet: View {
     }
   }
 
-  static let logoSize: CGFloat = 40
-  static let logoSpacing: CGFloat = 12
   fileprivate static let backTab = KeyEquivalent("\u{19}")
 #if os(macOS)
+  // A Mac settings row (Xcode › Settings › Apple Accounts' «Teams», Sasha 2026-12-20): a small
+  // rounded-square icon, the name over a grey line, ~53 pt; lit only while pressed, as those
+  // rows are — a plate under the pointer read as a stuck grey row.
+  static let logoSize: CGFloat = 26
+  static let logoSpacing: CGFloat = 12
+  static let litOnHover = false
+  /// The settings row's chevron: the body's size and weight, not the page rows' bold one.
+  static let chevronFont = Font.body
   // The lit plate stands 4 pt inside the box on every side, its corners concentric.
   static let rowPlateInset: CGFloat = 4
   static let rowOutset: CGFloat = FormSectionMetrics.rowInset - rowPlateInset
   static let rowCornerRadius: CGFloat = FormSectionMetrics.cornerRadius - rowPlateInset
 #else
+  static let logoSize: CGFloat = 40
+  static let logoSpacing: CGFloat = 12
+  static let litOnHover = true
+  static let chevronFont = TypeScale.rowChevron
   static let rowPlateInset: CGFloat = 0
   static let rowOutset: CGFloat = 10
   static let rowCornerRadius: CGFloat = 10
@@ -9063,6 +9073,13 @@ struct WatchProviderLogo: View {
       // No tile behind the logo: every service has its own app-icon mark now (Sasha, 2026-11-29:
       // «фон убери под иконками»), and a dark plate showed round their edges.
       .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+#if os(macOS)
+      // A Mac settings list's icon edge, so a white mark (soap4.me) keeps its shape on the box.
+      .overlay {
+        RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+          .strokeBorder(.separator, lineWidth: 0.5)
+      }
+#endif
       .accessibilityHidden(true)
   }
 
