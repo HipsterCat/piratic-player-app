@@ -40,8 +40,11 @@ final class DetailOverflowMenuUITests: XCTestCase {
 
   /// TMDB answers late on a series watched up to what kino.pub has: the next episode's
   /// date makes Follow the hero's lead, and the bell beside «…» leaves the bar.
+  /// 12 s, not 3: on CI's iOS simulator «…» comes up after 6 s or more, and TMDB had
+  /// already taken the bell out of the bar before the test first looked for it (failing on
+  /// main since 2026-12-14). Still before the details' 15 s, so TMDB is what moves it.
   @MainActor func testMenuStaysOpenWhenBellLeavesBar() {
-    checkMenu(fixture: "missing", extra: ["-PIRATICSlowMetadata", "3"],
+    checkMenu(fixture: "missing", extra: ["-PIRATICSlowMetadata", "12"],
               reopenedItem: nil, bellLeaves: true)
   }
 
