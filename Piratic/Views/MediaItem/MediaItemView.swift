@@ -263,8 +263,7 @@ struct MediaItemView: View {
   @State private var pageEndPending = false
   @State private var pageScrollPhase: ScrollPhase = .idle
 #endif
-  /// An aired episode's magnifying glass pressed: «Где смотреть» opens once the IP address's
-  /// country is known (`WhereToWatchPopup`).
+  /// An aired episode's magnifying glass pressed: «Где смотреть» opens (`WhereToWatchPopup`).
   @State private var episodeWhereToWatchRequest = false
   /// The episode whose magnifying glass opened «Где смотреть» (TMDB / TVmaze numbering).
   @State private var whereToWatchEpisode: EpisodeNumbers?
@@ -1251,10 +1250,10 @@ struct MediaItemView: View {
                             watchCountry: itemModel.watchCountry,
                             kinoPubCatalogID: itemModel.kinoPubCatalogID,
                             kinoPubConnected: authState.userState == .authorized,
-                            requestedWatchCountry: itemModel.requestedWatchCountry,
-                            watchOffersLoading: itemModel.watchOffersLoading,
-                            selectWatchCountry: { [itemModel] code in itemModel.selectWatchCountry(code) },
-                            openWhereToWatch: { [itemModel] ip in itemModel.openWhereToWatch(ipCountry: ip) },
+                            worldWatchOffers: itemModel.worldWatchOffers,
+                            worldWatchLoading: itemModel.worldWatchLoading,
+                            onlineSearch: itemModel.onlineSearchStates,
+                            prepareWhereToWatch: { [itemModel] in itemModel.prepareWhereToWatch() },
                             openKinoPub: openKinoPub,
                             isUnreleasedTitle: itemModel.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
@@ -1718,15 +1717,6 @@ struct MediaItemView: View {
     return versionSources(for: (episode.season, episode.episode)).filter { !$0.opensOutside }
   }
 
-  /// The press waits for the IP lookup: the glyph is a spinner meanwhile.
-  private var findElsewhereWaits: Bool {
-#if os(tvOS)
-    false
-#else
-    WhereToWatchPopup.waits(episodeWhereToWatchRequest)
-#endif
-  }
-
   /// kino.pub's row in «Где смотреть»: its page signed in, the sign-in otherwise.
   private var openKinoPub: (Int) -> Void {
     { [navigationState, authState] id in
@@ -1760,7 +1750,6 @@ struct MediaItemView: View {
                         onToggleFollow: itemModel.itemLoaded
                           ? { itemModel.toggleWatchlist() } : nil,
                         onFindElsewhere: findElsewhereAction,
-                        findElsewhereWaits: findElsewhereWaits,
                         isCatalogOnly: itemModel.isExternal,
                         onHide: { episode, season in
                           itemModel.hide(episode: episode, season: season)
@@ -1837,16 +1826,15 @@ struct MediaItemView: View {
 #if !os(tvOS)
         .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
                                     title: whereToWatchSubtitle,
-                                    offers: itemModel.watchOffers, offersCountry: itemModel.watchCountry,
-                                    country: itemModel.requestedWatchCountry,
-                                    loading: itemModel.watchOffersLoading,
+                                    offers: itemModel.worldWatchOffers,
+                                    loading: itemModel.worldWatchLoading,
                                     kinoPubCatalogID: itemModel.kinoPubCatalogID,
                                     kinoPubConnected: authState.userState == .authorized,
                                     openKinoPub: openKinoPub,
+                                    online: itemModel.onlineSearchStates,
                                     episodeFeed: whereToWatchEpisode == nil || itemModel.isExternal
                                       ? nil : episodeSourcesFeed,
-                                    willOpen: { [itemModel] ip in itemModel.openWhereToWatch(ipCountry: ip) },
-                                    selectCountry: { [itemModel] code in itemModel.selectWatchCountry(code) }))
+                                    willOpen: { [itemModel] in itemModel.prepareWhereToWatch() }))
         // The popup's list follows the page, as «Выберите версию»'s does.
         .onChange(of: VersionSource.key(whereToWatchEpisodeSources), initial: true) { _, _ in
           episodeSourcesFeed.sources = whereToWatchEpisodeSources

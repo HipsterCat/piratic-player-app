@@ -36676,6 +36676,24 @@
         }
       }
     },
+    "WhereToWatch_AbroadFooter" : {
+      "comment" : "«Где смотреть» popup (grouped sections, 2026-12-20).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open through a VPN set to that country."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открываются через VPN этой страны."
+          }
+        }
+      }
+    },
     "WhereToWatch_Customize" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36689,6 +36707,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Настроить…"
+          }
+        }
+      }
+    },
+    "WhereToWatch_Found" : {
+      "comment" : "«Где смотреть» popup (grouped sections, 2026-12-20).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нашлось"
           }
         }
       }
@@ -36744,6 +36780,24 @@
         }
       }
     },
+    "WhereToWatch_InAppFooter" : {
+      "comment" : "«Где смотреть» popup (grouped sections, 2026-12-20).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Work from any country."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Работают из любой страны."
+          }
+        }
+      }
+    },
     "WhereToWatch_IPFailed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36774,6 +36828,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Определяю по IP…"
+          }
+        }
+      }
+    },
+    "WhereToWatch_NotFound" : {
+      "comment" : "«Где смотреть» popup (grouped sections, 2026-12-20).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not found"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не нашлось"
+          }
+        }
+      }
+    },
+    "WhereToWatch_NotFoundSearch" : {
+      "comment" : "«Где смотреть» popup (grouped sections, 2026-12-20).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not found · search the site"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не нашлось · искать на сайте"
           }
         }
       }
@@ -36812,20 +36902,74 @@
         }
       }
     },
-    "WhereToWatch_TabWorld" : {
-      "comment" : "«Где смотреть» popup's country switch: the whole-world tab, short.",
+    "WhereToWatch_OnlineEpisodes" : {
+      "comment" : "«Где смотреть» popup (grouped sections, 2026-12-20).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "World"
+            "value" : "Episodes: %lld"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Весь мир"
+            "value" : "Серий: %lld"
+          }
+        }
+      }
+    },
+    "WhereToWatch_Searching" : {
+      "comment" : "«Где смотреть» popup (grouped sections, 2026-12-20).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ищу…"
+          }
+        }
+      }
+    },
+    "WhereToWatch_SectionAbroad" : {
+      "comment" : "«Где смотреть» popup (grouped sections, 2026-12-20).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other Countries"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие страны"
+          }
+        }
+      }
+    },
+    "WhereToWatch_SectionOnline" : {
+      "comment" : "«Где смотреть» popup (grouped sections, 2026-12-20).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Online Video"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видео в сети"
           }
         }
       }

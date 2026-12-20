@@ -353,14 +353,22 @@ class MediaItemModel: ObservableObject {
   /// The country was switched on this page: the block stays, empty or not, so the switch back
   /// is still there (otherwise a block with nothing in it is absent).
   @Published var watchCountryChanged = false
-  /// The country picked in the «Где смотреть» popup's switch, for this page only: Settings
-  /// keep theirs (Sasha, 2026-12-07). Nil: Settings' country.
-  @Published private(set) var pageWatchCountry: String?
   /// The worker is being asked for `requestedWatchCountry`'s services.
   @Published private(set) var watchOffersLoading = false
 
-  /// The country «Где смотреть» is asked for: the popup's pick, else Settings'.
-  var requestedWatchCountry: String { pageWatchCountry ?? WhereToWatchPreferences.country }
+  /// The country «Где смотреть» is asked for: Settings' own, one country remembered in one
+  /// place (Sasha 2026-12-20: the popup's own pick «забывает в одном месте а в другом помнит»).
+  var requestedWatchCountry: String { WhereToWatchPreferences.country }
+
+  /// The «Где смотреть» popup's services: the whole world, which it lays out by the chosen
+  /// country (Sasha 2026-12-20). Asked as it first opens; nil until then.
+  @Published private(set) var worldWatchOffers: [WatchOffer]?
+  @Published private(set) var worldWatchLoading = false
+  /// The page load the world was asked for.
+  private var worldWatchGeneration: Int?
+  /// VK Видео's and Rutube's live search for the popup (`OnlineSearch`), asked once a title.
+  @Published private(set) var onlineSearch: [String: OnlineSearchState] = [:]
+  private var onlineSearchKey: String?
 
   /// Season number → episode schedules from TMDB. Loaded on demand per season.
   @Published public var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
@@ -2584,24 +2592,69 @@ class MediaItemModel: ObservableObject {
     Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
   }
 
-  /// Settings' country changed (the section header's menu): it wins over the popup's pick.
+  /// Settings' country changed (the section header's menu, the popup's country heading).
   func storedWatchCountryChanged() {
-    pageWatchCountry = nil
     reloadWatchOffers()
   }
 
-  /// A country picked in the popup's switch.
-  func selectWatchCountry(_ code: String) {
-    guard code != requestedWatchCountry else { return }
-    pageWatchCountry = code
-    reloadWatchOffers()
+  /// The «Где смотреть» popup is opening: the world's services and VK Видео's and Rutube's
+  /// live search, each asked once for this page.
+  func prepareWhereToWatch() {
+    loadWorldWatchOffers()
+    searchOnline()
   }
 
-  /// The popup opens on the IP address's country (Sasha, 2026-12-07), unless one was already
-  /// picked on this page; no answer, Settings' country.
-  func openWhereToWatch(ipCountry: String?) {
-    guard pageWatchCountry == nil, let ipCountry else { return }
-    selectWatchCountry(ipCountry)
+  private func loadWorldWatchOffers() {
+    let generation = metadataLoadGeneration
+    guard worldWatchGeneration != generation, !isUnreleased,
+          let client = metadataService.whereToWatch, let identity else { return }
+    worldWatchGeneration = generation
+    let world = WhereToWatchPreferences.allCountries
+    let country = WhereToWatchPreferences.country
+    var query = watchQuery(externalMetadata, identity: identity, country: world)
+    // The chosen country's services lead the worker's order too.
+    query.near = country == world ? WhereToWatchPreferences.near(for: world) : country
+    worldWatchLoading = true
+    Task { [weak self] in
+      await client.refreshServices()
+      let found = await client.offers(query)
+      guard let self, generation == self.metadataLoadGeneration else { return }
+      self.worldWatchLoading = false
+      var offers = self.withServicePages(found ?? [], query: query, series: identity.isSeries)
+      let known = Set(offers.map(\.provider.id))
+      offers += self.watchSearchOffers(country: world).filter { !known.contains($0.provider.id) }
+      self.worldWatchOffers = WhereToWatchPreferences.ordered(offers.excluding(WhereToWatchPreferences.hiddenProviders))
+    }
+  }
+
+  /// VK Видео and Rutube searched for this title, each row's line «Ищу…» until it answers.
+  private func searchOnline() {
+    guard let identity else { return }
+    let title = mediaItem.localizedTitle.isEmpty ? identity.title : mediaItem.localizedTitle
+    let key = "\(identity.isSeries)|\(title)|\(identity.year)"
+    guard onlineSearchKey != key else { return }
+    onlineSearchKey = key
+    onlineSearch = OnlineSearch.checking
+    let original = identity.originalTitle.isEmpty ? nil : identity.originalTitle
+    let year = identity.year > 0 ? identity.year : nil
+    let runtime = identity.runtimeMinutes ?? externalMetadata.runtime
+    Task { [weak self] in
+      let states = await OnlineSearch.states(series: identity.isSeries, title: title, original: original,
+                                             year: year, runtime: runtime)
+      guard let self, self.onlineSearchKey == key else { return }
+      self.onlineSearch = states
+    }
+  }
+
+  /// The live search as the popup shows it: a film Lampac found on VK Видео or Rutube counts
+  /// as found when the worker's own search missed it.
+  var onlineSearchStates: [String: OnlineSearchState] {
+    var states = onlineSearch
+    for id in WhereToWatchPreferences.onlineProviders where lampacOffers[id] != nil {
+      if case .found? = states[id] { continue }
+      states[id] = .found(nil, nil)
+    }
+    return states
   }
 
   /// Rutube and VK Видео: a search for the title in Russian, last (Sasha, 2026-11-29). Not on

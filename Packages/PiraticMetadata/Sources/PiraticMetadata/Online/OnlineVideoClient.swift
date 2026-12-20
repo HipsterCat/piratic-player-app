@@ -58,6 +58,43 @@ public struct OnlineStream: Sendable, Equatable {
   public let headers: [String: String]
 }
 
+/// A film uploaded whole to VK Видео and Rutube, as the worker found it (`GET /v1/online/film`,
+/// Sasha 2026-12-20: «показывать как мы ищем по ним в прямом эфире»). `asked` says which
+/// service answered at all: a nil video there is «not found», elsewhere «not asked».
+public struct OnlineFilm: Sendable, Equatable, Decodable {
+  public struct VK: Sendable, Equatable, Decodable {
+    public let owner: Int
+    public let id: Int
+    public let duration: Int?
+  }
+  public struct Rutube: Sendable, Equatable, Decodable {
+    public let id: String
+    public let duration: Int?
+  }
+  public struct Asked: Sendable, Equatable, Decodable {
+    public let vk: Bool
+    public let rutube: Bool
+  }
+  public let vk: VK?
+  public let rutube: Rutube?
+  public let asked: Asked
+
+  public init(vk: VK? = nil, rutube: Rutube? = nil, asked: Asked) {
+    self.vk = vk
+    self.rutube = rutube
+    self.asked = asked
+  }
+
+  enum CodingKeys: String, CodingKey { case vk, rutube, asked }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    vk = try? c.decodeIfPresent(VK.self, forKey: .vk)
+    rutube = try? c.decodeIfPresent(Rutube.self, forKey: .rutube)
+    asked = (try? c.decode(Asked.self, forKey: .asked)) ?? Asked(vk: vk != nil, rutube: rutube != nil)
+  }
+}
+
 public enum OnlineVideoClient {
   static let vkAPI = URL(string: "https://api.vkvideo.ru/method")!
   static let vkVersion = "5.264"
@@ -76,6 +113,22 @@ public enum OnlineVideoClient {
     guard let (data, response) = try? await session.data(for: request),
           (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
     return try? JSONDecoder().decode(OnlineEpisodes.self, from: data)
+  }
+
+  /// A film's whole upload on VK Видео and Rutube; nil when the worker didn't answer.
+  public static func film(base: URL, title: String, original: String?, year: Int?, runtime: Int?,
+                          session: URLSession = .shared) async -> OnlineFilm? {
+    var components = URLComponents(url: base.appending(path: "v1/online/film"), resolvingAgainstBaseURL: false)
+    components?.queryItems = [URLQueryItem(name: "title", value: title)]
+      + (original.map { [URLQueryItem(name: "original", value: $0)] } ?? [])
+      + (year.map { [URLQueryItem(name: "year", value: String($0))] } ?? [])
+      + (runtime.map { [URLQueryItem(name: "runtime", value: String($0))] } ?? [])
+    guard let url = components?.url else { return nil }
+    var request = URLRequest(url: url)
+    request.timeoutInterval = 30
+    guard let (data, response) = try? await session.data(for: request),
+          (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+    return try? JSONDecoder().decode(OnlineFilm.self, from: data)
   }
 
   // MARK: Rutube
