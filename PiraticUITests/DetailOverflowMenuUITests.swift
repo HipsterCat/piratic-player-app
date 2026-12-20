@@ -67,8 +67,10 @@ final class DetailOverflowMenuUITests: XCTestCase {
     // what follows runs while they land, not after (a slow launch would skip the case).
     XCTAssertFalse(app.buttons["Mark as Watched"].firstMatch.exists,
                    "the details landed before «…» opened; raise -PIRATICSlowDetails")
-    // Always in «…», details or not.
-    let item = app.buttons["Remove from History"].firstMatch
+    // Always in «…», details or not: Share. «Remove from Recently Watched» is there only
+    // once something of the title was watched (Sasha, 2026-12-16), and the fixtures have
+    // no history, so it no longer marks the menu as open (Sasha, 2026-12-20).
+    let item = app.buttons["Share"].firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 5), app.debugDescription)
     for tick in 1...24 {
       Thread.sleep(forTimeInterval: 0.5)

@@ -82,21 +82,12 @@ final class WatchingListCache {
   /// «Replay E1» from the copy kept before episode 3 came out, then swapped to «Play E3»
   /// under the focused button (Sasha, 2026-11-21). The seasons go; the page paints as a
   /// series whose episodes are still coming, and the details fill them in. Never fetches.
-  ///
-  /// The same when the list counts a different number of **watched** episodes: the copy's
-  /// marks are old. «Пираты XXI века» opened from «Подписки» put its rail on E2 from a copy
-  /// kept before E2–E4 were watched, while the list already said 4 of 8 (Sasha,
-  /// 2026-12-20). Moving the rail when the details came would jump under the viewer, so
-  /// the rail waits for them and opens once, on the right episode. Only the title page
-  /// asks this (`checkingMarks`): a card's Play keeps the episode it already knows.
-  func reconciled(_ item: MediaItem, checkingMarks: Bool = false) -> MediaItem {
+  func reconciled(_ item: MediaItem) -> MediaItem {
     guard let listed = cachedItem(id: item.id, subscribed: true) ?? cachedItem(id: item.id, subscribed: false),
           let total = listed.total, total > 0,
           let seasons = item.seasons, !seasons.isEmpty else { return item }
     let known = seasons.reduce(0) { $0 + $1.episodes.count }
-    let watched = seasons.reduce(0) { $0 + $1.episodes.filter(\.isWatched).count }
-    let marksAgree = !checkingMarks || (listed.watched.map { $0 == watched } ?? true)
-    guard known != total || !marksAgree else { return item }
+    guard known != total else { return item }
     var fresh = item
     fresh.seasons = nil
     return fresh
