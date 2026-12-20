@@ -33,13 +33,14 @@ struct MediaItemRatingsAndReviewsPage: View {
     _tab = State(initialValue: payload.tab)
   }
 
-  /// The title page's metadata with Kinopoisk's late page laid in: its reviews first, its
-  /// counts for the viewers' tally, as when the title page had them.
+  /// The title page's metadata with Kinopoisk's late page laid in: its reviews first and its
+  /// total for its section. The viewers' tally counts them with the other sources' reviews,
+  /// as the title page did; Kinopoisk's own summary would replace those (it read «9 отзывов»
+  /// instead of 49).
   private var metadata: TitleMetadata {
     var meta = payload.metadata
     guard let late = kinopoiskPart else { return meta }
     meta.reviews = late.reviews + meta.reviews
-    if let summary = late.reviewsSummary { meta.reviewsSummary = summary }
     if let total = late.reviewTotals[.kinopoisk] { meta.reviewTotals[.kinopoisk] = total }
     return meta
   }
