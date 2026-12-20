@@ -2786,6 +2786,24 @@ class MediaItemModel: ObservableObject {
     guard generation == metadataLoadGeneration else { return }
     all.linkedIMDb = all.linkedIMDb ?? asking.imdb
     showExternalTitle(all, external: external, imdb: asking.imdb)
+    // Kinopoisk's id comes only with this step (its score by IMDb, Wikidata, MyShows): the
+    // sources that go by it were asked without it, so the page had Kinopoisk's score and none
+    // of its reviews, no Okko or Иви, and «Где смотреть» without Kinopoisk's own list (Sasha,
+    // 2026-12-19). Asked again with it, over what is shown.
+    if !unreleased, (asking.kinopoisk ?? 0) <= 0, let kinopoisk = all.kinopoiskID, kinopoisk > 0 {
+      asking = asking.withKinopoisk(kinopoisk)
+      self.identity = asking
+      let again = ExternalTitle.kinopoiskSources(missingFrom: all).subtracting(skipped)
+      let shown = all
+      Task { [weak self] in await self?.loadWatchOffers(shown, generation: generation) }
+      if !again.isEmpty {
+        var byKinopoisk = await metadataService.metadata(for: asking, only: again, excluding: [], base: all)
+        guard generation == metadataLoadGeneration else { return }
+        byKinopoisk.linkedIMDb = byKinopoisk.linkedIMDb ?? asking.imdb
+        all = byKinopoisk
+        showExternalTitle(all, external: external, imdb: asking.imdb)
+      }
+    }
     if all.trailers != tmdb.trailers {
       Task { [weak self] in await self?.checkTitlePageVideos(all, generation: generation) }
     }
@@ -4436,6 +4454,19 @@ struct ExternalTitle: Hashable, Sendable {
   static let unaskedSources: Set<MetadataSourceID> = [
     .skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria, .soap4me, .plex,
   ]
+
+  /// The sources that find a title by its Kinopoisk id, to ask again once a title kino.pub
+  /// does not have learns it: Kinopoisk's reviews, Okko and Иви (by that id only) always;
+  /// Яндекс, Wink, KION and Амедиатека (which also try IMDb or the name) when they found nothing.
+  static func kinopoiskSources(missingFrom meta: TitleMetadata) -> Set<MetadataSourceID> {
+    var sources: Set<MetadataSourceID> = [.kinopoiskProxy, .okko, .ivi]
+    let rated = Set(meta.externalRatings.map(\.kind))
+    let byName: [(MetadataSourceID, ExternalRating.Kind)] = [
+      (.yandex, .yandex), (.wink, .wink), (.kion, .kion), (.amediateka, .amediateka),
+    ]
+    for (source, kind) in byName where !rated.contains(kind) { sources.insert(source) }
+    return sources
+  }
 
   /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
   /// it, and those that find a title by its name matched the wrong film.
