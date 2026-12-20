@@ -185,3 +185,34 @@ struct KinopoiskLiveRatingsDTO: Decodable, Sendable {
     kinopoiskVotes = try? container.decodeIfPresent(Int.self, forKey: .kinopoiskVotes)
   }
 }
+
+// MARK: - Ratings bundle
+
+extension KinopoiskLiveRatingsSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["kinopoisk", "imdb"] }
+
+  /// `titleMetadata(for:)` from the bundle's `kinopoisk` (by Kinopoisk id, else by IMDb id)
+  /// and `imdb` answers.
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    meta.attribution.insert(.kinopoiskLive)
+    var log: [SourceDebugEntry] = []
+    let hasIMDb = identity.imdb.map { $0.hasPrefix("tt") && $0.count > 2 } ?? false
+    if (identity.kinopoisk ?? 0) <= 0, !hasIMDb {
+      log.append(SourceDebugEntry(source: .kinopoiskLive, endpoint: "ratings", url: "(no kinopoisk id)",
+                                  proxied: true, succeeded: false,
+                                  responseBody: "Skipped — no Kinopoisk or IMDb id on this title."))
+    }
+    let kinopoisk = bundle.decoded(KinopoiskLiveRatingsDTO.self, key: "kinopoisk", source: .kinopoiskLive,
+                                   endpoint: "ratings",
+                                   miss: (identity.kinopoisk ?? 0) > 0 ? "Kinopoisk has no rating for this title yet."
+                                     : "No Kinopoisk id for this IMDb id, or no rating yet.")
+    let imdb = bundle.decoded(KinopoiskLiveRatingsDTO.self, key: "imdb", source: .kinopoiskLive, endpoint: "imdb",
+                              miss: "IMDb has no rating for this title yet.")
+    log += [kinopoisk.log, imdb.log].compactMap { $0 }
+    meta.debugLog = log
+    if let dto = kinopoisk.value { Self.apply(dto, to: &meta) }
+    if let dto = imdb.value { Self.applyIMDb(dto, to: &meta) }
+    return meta
+  }
+}

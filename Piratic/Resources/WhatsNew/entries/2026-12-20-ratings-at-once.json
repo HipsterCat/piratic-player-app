@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-20",
+  "kind": "improved",
+  "ru": ["Оценки на странице тайтла приходят одним запросом и появляются все сразу"],
+  "en": ["Title page scores come in one request and appear all at once"]
+}

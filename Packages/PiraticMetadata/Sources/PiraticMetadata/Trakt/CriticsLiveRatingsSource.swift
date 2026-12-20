@@ -307,3 +307,27 @@ struct CriticsLiveDTO: Decodable, Sendable {
     stale = try? container.decodeIfPresent(Bool.self, forKey: .stale)
   }
 }
+
+// MARK: - Ratings bundle
+
+extension CriticsLiveRatingsSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["critics"] }
+
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    meta.attribution.insert(.criticsLive)
+    guard let imdb = identity.imdb, imdb.hasPrefix("tt") else {
+      meta.debugLog = [SourceDebugEntry(source: .criticsLive, endpoint: "critics", url: "(no imdb id)",
+                                        proxied: true, succeeded: false,
+                                        responseBody: "Skipped — no IMDb id on this title.")]
+      return meta
+    }
+    // A `pending` answer (sites still being read) comes in `missing` too: drawn now, the
+    // bundle asks the key again, and the device keeps it minutes, not hours.
+    let critics = bundle.decoded(CriticsLiveDTO.self, key: "critics", source: .criticsLive, endpoint: "critics",
+                                 miss: "Nothing for this title.")
+    meta.debugLog = critics.log.map { [$0] } ?? []
+    if let dto = critics.value { meta.externalRatings = Self.ratings(dto) }
+    return meta
+  }
+}

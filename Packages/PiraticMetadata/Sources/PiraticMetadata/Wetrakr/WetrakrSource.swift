@@ -89,3 +89,20 @@ struct WetrakrRatingDTO: Decodable {
   }
   let wetrakr: Score?
 }
+
+// MARK: - Ratings bundle
+
+extension WetrakrSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["wetrakr"] }
+
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    guard let base = configuration.proxyBaseURL, Self.url(base: base, identity: identity) != nil else { return meta }
+    meta.attribution.insert(.wetrakr)
+    let wetrakr = bundle.decoded(WetrakrRatingDTO.self, key: "wetrakr", source: .wetrakr, endpoint: "ratings/wetrakr",
+                                 miss: "WeTrakr has no score for this title.", accept: { Self.rating($0) != nil })
+    meta.debugLog = wetrakr.log.map { [$0] } ?? []
+    if let dto = wetrakr.value, let rating = Self.rating(dto) { meta.externalRatings = [rating] }
+    return meta
+  }
+}
