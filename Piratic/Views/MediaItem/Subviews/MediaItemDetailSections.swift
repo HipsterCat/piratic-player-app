@@ -9080,13 +9080,7 @@ struct WatchProviderLogo: View {
       // No tile behind the logo: every service has its own app-icon mark now (Sasha, 2026-11-29:
       // «фон убери под иконками»), and a dark plate showed round their edges.
       .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
-#if os(macOS)
-      // A Mac settings list's icon edge, so a white mark (soap4.me) keeps its shape on the box.
-      .overlay {
-        RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-          .strokeBorder(.separator, lineWidth: 0.5)
-      }
-#endif
+      // No edge round it either (Sasha, 2026-12-21: the hairline outlined round marks like Yandex's).
       .accessibilityHidden(true)
   }
 
