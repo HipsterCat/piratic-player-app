@@ -5824,6 +5824,10 @@ struct MediaItemInfoColumns: View {
     MediaItemAboutLayout(rawValue: layoutRaw) ?? .tiers
   }
 
+  /// The sources/links line under «Об этом» (dates, TMDB, Debug, Wikidata sites). Off
+  /// until it is redesigned; its place stays as empty room.
+  static let showsInfoFooter = false
+
   var body: some View {
     VStack(alignment: .leading, spacing: Self.footerSpacing) {
       if !tagValues.isEmpty {
@@ -5845,6 +5849,12 @@ struct MediaItemInfoColumns: View {
                  metadataPath: metadataPath,
                  links: externalMetadata.externalLinks,
                  musicLinks: musicLinks)
+        // Switched off for now (Sasha, 2026-12-20: «хватит позориться этой полоской»): the
+        // sources/links row is laid out but not drawn, so its height stays as empty room at
+        // the page's foot above the bottom safe area. Flip `showsInfoFooter` to bring it back.
+        .opacity(Self.showsInfoFooter ? 1 : 0)
+        .allowsHitTesting(Self.showsInfoFooter)
+        .accessibilityHidden(!Self.showsInfoFooter)
     }
     .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
   }
