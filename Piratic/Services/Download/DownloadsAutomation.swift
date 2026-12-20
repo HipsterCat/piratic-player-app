@@ -192,8 +192,11 @@ enum AutoContinueDownloads {
     let service = AppContext.shared.contentService
     // Run as Continue Watching lands, which has just kept (or confirmed) each card's
     // payload: asking kino.pub for it again was one `/v1/items` per series at every launch.
-    let kept = ContinueWatchingDetailCache.shared.anyItem(id: mediaId)
-    guard var item = kept ?? (try? await service.fetchDetails(for: "\(mediaId)", excludeLinks: true).item) else { return }
+    var fetched = ContinueWatchingDetailCache.shared.anyItem(id: mediaId)
+    if fetched == nil {
+      fetched = try? await service.fetchDetails(for: "\(mediaId)", excludeLinks: true).item
+    }
+    guard var item = fetched else { return }
     item.stampSeasons()
     let ordered = (item.seasons ?? []).flatMap { block in block.episodes.map { (block, $0) } }
     guard let offered = ordered.firstIndex(where: { $0.0.number == season && $0.1.number == episode }) else { return }
