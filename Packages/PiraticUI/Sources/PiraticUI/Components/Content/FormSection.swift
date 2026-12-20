@@ -34,6 +34,11 @@ public struct FormSection<Content: View, Header: View, Footer: View>: View {
       .padding(.vertical, FormSectionMetrics.boxPadding)
       .background(Self.boxFill, in: Self.shape)
       .clipShape(Self.shape)
+#if os(macOS)
+      // System Settings' box: a fill and a hairline, so it reads on the window in both
+      // appearances (the fill alone vanished, Sasha's Mac 2026-12-20).
+      .overlay(Self.shape.strokeBorder(.separator, lineWidth: 0.5))
+#endif
       footer
         .font(.footnote)
         .foregroundStyle(.secondary)
@@ -51,7 +56,7 @@ public struct FormSection<Content: View, Header: View, Footer: View>: View {
   public static var rowInset: CGFloat { FormSectionMetrics.rowInset }
 
 #if os(macOS)
-  private static var boxFill: some ShapeStyle { .fill.quinary }
+  private static var boxFill: some ShapeStyle { .fill.quaternary }
 #else
 #if os(tvOS)
   private static var boxFill: some ShapeStyle { .fill.quaternary }

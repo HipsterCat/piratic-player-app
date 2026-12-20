@@ -2615,6 +2615,12 @@ class MediaItemModel: ObservableObject {
     // The chosen country's services lead the worker's order too.
     query.near = country == world ? WhereToWatchPreferences.near(for: world) : country
     worldWatchLoading = true
+    // VK Видео's and Rutube's searches need only the title: there at once, not after the
+    // services (a title the worker has not cached yet takes it ~40 s).
+    if worldWatchOffers == nil {
+      let seed = watchSearchOffers(country: world)
+      if !seed.isEmpty { worldWatchOffers = seed }
+    }
     Task { [weak self] in
       await client.refreshServices()
       let found = await client.offers(query)

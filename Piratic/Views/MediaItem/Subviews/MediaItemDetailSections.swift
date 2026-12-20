@@ -8329,12 +8329,17 @@ struct WhereToWatchSheet: View {
           Group {
             if let state = online[offer.provider.id] {
               OnlineSearchLine(state: state, missing: Text("WhereToWatch_NotFoundSearch"))
+            } else if offer.kinds == [.site], let host = offer.url?.host() {
+              // Its name already says «Официальный сайт»: the line says which.
+              Text(verbatim: host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
             } else {
               WatchOfferText.caption(offer, country: captionCountry, inApp: WatchOfferCard.playsInApp(offer))
             }
           }
           .font(.subheadline)
           .foregroundStyle(.secondary)
+          // One line, so a long list of flags never makes one row taller than the rest.
+          .lineLimit(1)
         }
         Spacer(minLength: 0)
         if url != nil {

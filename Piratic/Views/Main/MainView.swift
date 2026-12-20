@@ -1082,6 +1082,16 @@ final class GuestWhereToWatch: ObservableObject {
     let item = shown.item
     let external = shown.external
     loading = true
+#if !os(tvOS)
+    // VK Видео's and Rutube's searches need only the title: there at once, not after the
+    // services (a title the worker has not cached yet takes it ~40 s).
+    if offers == nil, let client = metadata.whereToWatch {
+      let seed = client.searchOffers(title: item.localizedTitle.isEmpty ? item.title : item.localizedTitle,
+                                     year: item.year > 0 ? item.year : nil)
+        .excluding(WhereToWatchPreferences.hiddenProviders)
+      if !seed.isEmpty { offers = seed }
+    }
+#endif
     task = Task { [weak self] in
       async let kinoPub = Self.kinoPubID(external, metadata: metadata)
       var found: [WatchOffer] = []
