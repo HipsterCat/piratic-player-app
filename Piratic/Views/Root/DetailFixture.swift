@@ -235,6 +235,12 @@ enum DetailFixture: String, CaseIterable, Identifiable {
       ["codec": codec, "w": w, "h": h, "quality": quality, "quality_id": qualityID,
        "url": ["http": "", "hls": "", "hls4": "", "hls2": ""]]
     }
+    // `-PIRATICFixtureRealPlayer`: one file with a real stream (`PlaybackHLSUITests`).
+    let files: [[String: Any]] = DebugLaunch.fixtureRealPlayer ? [Self.sampleFile] : [
+      file("2160p", 4, w: 3840, h: 1600, codec: "h265"),
+      file("1080p", 3, w: 1920, h: 800, codec: "h264"),
+      file("720p", 2, w: 1280, h: 534, codec: "h264")
+    ]
     return ["id": itemID * 10 + 1,
             "title": "",
             "thumbnail": "",
@@ -264,11 +270,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
               subtitle("rus", "https://subs.example/film.rus.forced.srt"),
               subtitle("ukr"), subtitle("deu"), subtitle("fra"), subtitle("spa"), subtitle("ita")
             ],
-            "files": [
-              file("2160p", 4, w: 3840, h: 1600, codec: "h265"),
-              file("1080p", 3, w: 1920, h: 800, codec: "h264"),
-              file("720p", 2, w: 1280, h: 534, codec: "h264")
-            ]]
+            "files": files]
   }
 
   /// Billed cast for the `film` fixture; TMDB's side of the same list is `metadata`.

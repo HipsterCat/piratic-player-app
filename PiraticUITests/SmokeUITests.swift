@@ -43,80 +43,118 @@ final class SmokeUITests: XCTestCase {
     let count = tabs.count
     XCTAssertGreaterThan(count, 1)
     for index in 0..<count {
-      let tab = tabs.element(boundBy: index)
-      let name = tab.label
-      tab.tap()
+      tabs.element(boundBy: index).tap()
       settle()
-      for _ in 0..<3 { app.swipeUp() }
+      for _ in 0..<2 { app.swipeUp() }
       app.swipeDown()
-      assertAlive("tab «\(name)», scrolled")
+      assertAlive("tab \(index), scrolled")
     }
 
-    // Back to Home, the first card that opens a title page.
     tabs.element(boundBy: 0).tap()
-    settle(3)
-    let card = app.descendants(matching: .any)
-      .matching(NSPredicate(format: "identifier BEGINSWITH 'piratic.poster.' OR identifier BEGINSWITH 'piratic.card.'"))
-      .firstMatch
-    if card.waitForExistence(timeout: 20), card.isHittable {
-      card.tap()
-    } else {
-      app.scrollViews.firstMatch.buttons.element(boundBy: 1).tap()
-    }
+    let card = try XCTUnwrap(firstCard(), "Home never painted a card")
+    card.tap()
+    // Home's banner has a Play too, so «the title page is up» is its Play *and* the
+    // system's Back (UIKit's own identifier); the tab bar stays on both.
+    let back = app.navigationBars.buttons["BackButton"]
     let play = app.buttons["piratic.hero.play"]
+    XCTAssertTrue(back.waitForExistence(timeout: 30), "the card opened nothing")
     XCTAssertTrue(play.waitForExistence(timeout: 30), "the title page never painted its hero")
+    settle()
     assertAlive("title page opened")
 
     // Its buttons that stay on the page: «…» opens and closes, the bookmark toggles twice.
-    let more = app.buttons["piratic.title.more"]
-    if more.exists && more.isHittable {
-      more.tap()
-      settle()
-      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-      assertAlive("«…» menu")
-    }
-    let bookmark = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'piratic.bookmark'")).firstMatch
-    if bookmark.exists && bookmark.isHittable {
-      bookmark.tap(); settle()
-      if bookmark.exists && bookmark.isHittable { bookmark.tap(); settle() }
-      assertAlive("bookmark")
-    }
-    for _ in 0..<5 { app.swipeUp() }
-    assertAlive("title page scrolled to the end")
-    for _ in 0..<5 { app.swipeDown() }
-    app.navigationBars.buttons.firstMatch.tap()
+    // «…» is the bar's last button on a guest's page and on a kino.pub one.
+    let barButtons = app.navigationBars.buttons
+    XCTAssertGreaterThan(barButtons.count, 1, "no «…» on the title page")
+    let more = barButtons.element(boundBy: barButtons.count - 1)
+    more.tap()
+    settle()
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.95)).tap()
+    settle()
+    assertAlive("«…» menu")
+    let bookmark = app.buttons["piratic.hero.bookmark"]
+    XCTAssertTrue(bookmark.waitForExistence(timeout: 10), "no bookmark on the title page")
+    for _ in 0..<2 { bookmark.tap(); settle() }
+    assertAlive("bookmark")
+
+    for _ in 0..<4 { app.swipeUp() }
+    assertAlive("title page scrolled down")
+    back.tap()
+    XCTAssertTrue(back.waitForNonExistence(timeout: 10), "Back never left the title page")
     settle()
     assertAlive("back from the title page")
+  }
+
+  /// A poster on Home: a button of a poster's size on screen, whatever it is called.
+  private func firstCard() -> XCUIElement? {
+    let bar = app.tabBars.firstMatch.frame
+    for _ in 0..<15 {
+      settle(1)
+      let buttons = app.scrollViews.buttons.allElementsBoundByIndex.prefix(30)
+      if let card = buttons.first(where: {
+        let frame = $0.frame
+        return frame.height > 120 && frame.width > 80 && frame.width < 300
+          && frame.midY > 120 && frame.midY < bar.minY && frame.minX >= 0 && $0.isHittable
+      }) { return card }
+      app.swipeUp(velocity: .slow)
+    }
+    return nil
   }
 #endif
 
 #if os(tvOS)
+  private var remote: XCUIRemote { XCUIRemote.shared }
+
+  private var focusedTab: XCUIElement {
+    app.tabBars.buttons.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+  }
+
+  private func press(_ button: XCUIRemote.Button, _ pause: TimeInterval = 0.5) {
+    remote.press(button)
+    settle(pause)
+  }
+
+  /// Up until the tab bar has focus: a page that keeps it is a dead end.
+  private func climbToTabBar(_ step: String) {
+    for _ in 0..<12 where !focusedTab.exists { press(.up) }
+    XCTAssertTrue(focusedTab.exists, "Up never reached the tab bar: \(step)")
+  }
+
   func testTabsScrollAndATitlePage() throws {
-    let remote = XCUIRemote.shared
-    let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-    XCTAssertTrue(focused.waitForExistence(timeout: 30), "nothing took focus after launch")
-    settle(3)
-    // Every tab: across the tab bar, into the page and back up.
-    for index in 0..<7 {
-      for _ in 0..<4 { remote.press(.down); settle(0.6) }
-      for _ in 0..<8 { remote.press(.up); settle(0.3) }
-      assertAlive("tab \(index), scrolled")
-      remote.press(.right)
-      settle()
-    }
-    // Home again, then the first card down from the tab bar opens a title page.
-    for _ in 0..<8 { remote.press(.left); settle(0.3) }
+    let tabs = app.tabBars.buttons
+    XCTAssertTrue(tabs.firstMatch.waitForExistence(timeout: 30), "no tab bar after launch")
     settle(2)
-    remote.press(.down); settle()
-    remote.press(.down); settle()
-    remote.press(.select)
+    climbToTabBar("launch")
+    // The app opens on Home; every tab from the left end, into the page and back up.
+    let home = focusedTab.label
+    let count = tabs.count
+    for _ in 0..<count { press(.left, 0.3) }
+    for index in 0..<count {
+      settle()
+      for _ in 0..<3 { press(.down) }
+      assertAlive("tab \(index), scrolled")
+      climbToTabBar("tab \(index)")
+      if index < count - 1 { press(.right) }
+    }
+
+    // Home again: banner, then the first card under it.
+    for _ in 0..<count where focusedTab.label != home { press(.left) }
+    settle(2)
+    press(.down, 1)
+    press(.down, 1)
+    press(.select, 2)
+    // Home's banner has a Play too: the title page is the Play with no tab bar over it.
     let play = app.buttons["piratic.hero.play"]
+    XCTAssertTrue(app.tabBars.firstMatch.waitForNonExistence(timeout: 15), "the card opened nothing")
     XCTAssertTrue(play.waitForExistence(timeout: 30), "the title page never painted its hero")
+    settle()
     assertAlive("title page opened")
-    for _ in 0..<3 { remote.press(.right); settle(0.6) }
-    for _ in 0..<5 { remote.press(.down); settle(0.8) }
+    for _ in 0..<3 { press(.right) }
+    for _ in 0..<5 { press(.down) }
     assertAlive("title page scrolled")
-    remote.press(.menu); settle()
+    // From deep in the page the first Menu goes to its top, the next one leaves.
+    for _ in 0..<3 where !app.tabBars.firstMatch.exists { press(.menu, 1.5) }
+    XCTAssertTrue(app.tabBars.firstMatch.exists, "Menu never left the title page")
     assertAlive("back from the title page")
   }
 #endif

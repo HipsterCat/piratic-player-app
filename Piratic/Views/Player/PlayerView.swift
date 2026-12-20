@@ -70,7 +70,9 @@ struct PlayerView: View {
 #endif
     }
     .ignoresSafeArea(.all)
-#if DEBUG
+#if DEBUG && !os(iOS) && !os(visionOS)
+    // iPhone, iPad, Vision: AVKit presents over this view, the probe is in its overlay
+    // (`PlaybackProbe.install`).
     .overlay(alignment: .topLeading) {
       if PlaybackProbe.isOn { PlaybackProbe(manager: liveManager) }
     }
@@ -606,6 +608,9 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
     host.playerController.allowsPictureInPicturePlayback = true
     host.playerController.speeds = AVPlaybackSpeed.systemDefaultSpeeds
     context.coordinator.installEndHandler(on: manager)
+#if DEBUG
+    if PlaybackProbe.isOn { PlaybackProbe.install(in: host.playerController, manager: manager) }
+#endif
     context.coordinator.observeSkip(on: manager)
     context.coordinator.observeFailure(on: manager)
     // Live Text over a paused frame: the floating text-recognition button and the
@@ -2137,6 +2142,18 @@ private struct PlaybackProbe: View {
     }
     .allowsHitTesting(false)
   }
+
+#if os(iOS) || os(visionOS)
+  /// AVKit's full-screen presentation covers `PlayerView` and takes it out of the
+  /// accessibility tree: there the probe lives in the player's own content overlay.
+  static func install(in controller: AVPlayerViewController, manager: PlayerManager) {
+    guard let overlay = controller.contentOverlayView else { return }
+    let host = UIHostingConfiguration { PlaybackProbe(manager: manager) }.margins(.all, 0).makeContentView()
+    host.frame = CGRect(x: 0, y: 0, width: 80, height: 10)
+    host.isUserInteractionEnabled = false
+    overlay.addSubview(host)
+  }
+#endif
 
   private var summary: String {
     let state = switch manager.playbackState {
