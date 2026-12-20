@@ -235,6 +235,20 @@ class MediaItemModel: ObservableObject {
       if externalMetadata.soap4meID != oldValue.soap4meID { loadSoap4meFiles() }
       // The worker title's ids ride on every copy the page draws (sources never carry them).
       if externalMetadata.catalogIDs.isEmpty, !catalogIDs.isEmpty { externalMetadata.catalogIDs = catalogIDs }
+      if externalMetadata.catalogRejected.isEmpty, !catalogRejected.isEmpty { externalMetadata.catalogRejected = catalogRejected }
+      if externalMetadata.externalRatings != oldValue.externalRatings || externalMetadata.catalogIDs != oldValue.catalogIDs
+          || externalMetadata.catalogRejected != oldValue.catalogRejected {
+        recomposeWatchOffers()
+      }
+    }
+  }
+
+  /// Keys rejected for the worker title (`/v1/title` `rejected`): their scores are not drawn.
+  private var catalogRejected: Set<String> = [] {
+    didSet {
+      if catalogRejected != oldValue, externalMetadata.catalogRejected != catalogRejected {
+        externalMetadata.catalogRejected = catalogRejected
+      }
     }
   }
 
@@ -255,8 +269,13 @@ class MediaItemModel: ObservableObject {
     }
     // A title the worker answered for sets the ids even when it holds none; no answer keeps them.
     guard generation == metadataLoadGeneration, let title else { return }
+    // The table reads a rejected score's page, whatever «Где смотреть» is set to.
+    await metadataService.whereToWatch?.refreshServices()
+    guard generation == metadataLoadGeneration else { return }
     catalogIDs = title.ids
+    catalogRejected = title.rejected
     refreshingFrom?.catalogIDs = title.ids
+    refreshingFrom?.catalogRejected = title.rejected
     if title.ids.isEmpty { externalMetadata.catalogIDs = [:] }
   }
 
@@ -2818,16 +2837,7 @@ class MediaItemModel: ObservableObject {
           let client = metadataService.whereToWatch,
           let identity else { return }
     let country = requestedWatchCountry
-    let tmdb = meta.tmdbId.map { "\(identity.isSeries ? "tv" : "movie")/\($0)" } ?? identity.linkedTMDB
-    let query = WatchQuery(tmdb: tmdb,
-                           imdb: identity.imdb ?? meta.linkedIMDb,
-                           kinopoisk: identity.kinopoisk,
-                           kinopub: external == nil ? mediaItemId : nil,
-                           title: identity.originalTitle.isEmpty ? identity.title : identity.originalTitle,
-                           ru: mediaItem.localizedTitle.isEmpty ? nil : mediaItem.localizedTitle,
-                           year: identity.year,
-                           country: country,
-                           near: WhereToWatchPreferences.near(for: country))
+    let query = watchQuery(meta, identity: identity, country: country)
     // Another country picked: its search rows at once where it has them; otherwise the old
     // services stay until the new ones come, rather than a block that blinks out.
     if watchCountry != country {
@@ -2835,18 +2845,125 @@ class MediaItemModel: ObservableObject {
       if !seed.isEmpty { watchOffers = seed; watchCountry = country }
     }
     watchOffersLoading = true
+    async let services: Void = client.refreshServices()
     let found = await client.offers(query)
+    _ = await services
     guard generation == metadataLoadGeneration, country == requestedWatchCountry else { return }
     watchOffersLoading = false
-    var offers = found ?? []
-    let known = Set(offers.map(\.provider.id))
-    offers += watchSearchOffers(country: country).filter { !known.contains($0.provider.id) }
+    watchOffersAsked = WatchOffersAsked(offers: found ?? [], query: query, series: identity.isSeries, country: country)
+    let offers = composedWatchOffers()
     watchCountry = country
     guard found != nil || !offers.isEmpty else {
       if watchCountryChanged { watchOffers = [] }
       return
     }
-    watchOffers = WhereToWatchPreferences.ordered(offers.excluding(WhereToWatchPreferences.hiddenProviders))
+    watchOffers = offers
+  }
+
+  /// The worker's answer «Где смотреть» was last built from: built again when the page's scores
+  /// or the title's ids change (a Wink score that comes later still lists Wink).
+  private struct WatchOffersAsked {
+    let offers: [WatchOffer]
+    let query: WatchQuery
+    let series: Bool
+    let country: String
+  }
+
+  private var watchOffersAsked: WatchOffersAsked?
+
+  private func composedWatchOffers() -> [WatchOffer] {
+    guard let asked = watchOffersAsked else { return watchOffers ?? [] }
+    var offers = withServicePages(asked.offers, query: asked.query, series: asked.series)
+    let known = Set(offers.map(\.provider.id))
+    offers += watchSearchOffers(country: asked.country).filter { !known.contains($0.provider.id) }
+    return WhereToWatchPreferences.ordered(offers.excluding(WhereToWatchPreferences.hiddenProviders))
+  }
+
+  /// «Где смотреть» built again from the same answer, when what it reads besides it changed.
+  private func recomposeWatchOffers() {
+    guard watchOffersAsked != nil else { return }
+    let offers = composedWatchOffers()
+    // A list that was never drawn (the worker failed, searches hidden) appears only with rows.
+    if watchOffers == nil, offers.isEmpty { return }
+    if offers != watchOffers { watchOffers = offers }
+  }
+
+  private func watchQuery(_ meta: TitleMetadata, identity: MediaIdentity, country: String) -> WatchQuery {
+    let tmdb = meta.tmdbId.map { "\(identity.isSeries ? "tv" : "movie")/\($0)" } ?? identity.linkedTMDB
+    return WatchQuery(tmdb: tmdb,
+                      imdb: identity.imdb ?? meta.linkedIMDb,
+                      kinopoisk: identity.kinopoisk,
+                      kinopub: external == nil ? mediaItemId : nil,
+                      title: identity.originalTitle.isEmpty ? identity.title : identity.originalTitle,
+                      ru: mediaItem.localizedTitle.isEmpty ? nil : mediaItem.localizedTitle,
+                      year: identity.year,
+                      country: country,
+                      near: WhereToWatchPreferences.near(for: country))
+  }
+
+  /// Title IDs › «Найдено»: every page the page's sources point at — the scores' pages, Trakt's,
+  /// «Где смотреть» asked again now — read as the service and id each would be, for a person to
+  /// confirm or reject (Sasha 2026-12-19: «в попапе илентификаторов крутить лоадер с поиском в
+  /// моменте… и там я смог бы выбирать так ли это… верно ли сматчило»).
+  func titleIDCandidates() async -> [TitleIDCandidate] {
+    let catalog = ServiceCatalog.shared
+    var pages: [(URL, TitleIDCandidate.Origin, String)] = []
+    for rating in externalMetadata.externalRatings {
+      guard let url = rating.url else { continue }
+      let via = rating.kind.serviceKey.flatMap { catalog.service($0)?.name } ?? rating.kind.rawValue
+      pages.append((url, .rating, via))
+    }
+    if let trakt = externalMetadata.traktURL { pages.append((trakt, .trakt, "Trakt")) }
+    var offers = watchOffers ?? []
+    if let client = metadataService.whereToWatch {
+      await client.refreshServices()
+      if let identity, !isUnreleased, let found = await client.offers(watchQuery(externalMetadata, identity: identity,
+                                                                                 country: WhereToWatchPreferences.allCountries)) {
+        offers = found + offers
+      }
+    }
+    for offer in offers {
+      if let url = offer.url, !offer.kinds.contains(.search) { pages.append((url, .watch, offer.provider.name)) }
+    }
+    var seen = Set<String>()
+    var result: [TitleIDCandidate] = []
+    for (url, origin, via) in pages {
+      guard let found = catalog.parse(url.absoluteString), seen.insert("\(found.source):\(found.value)").inserted else { continue }
+      result.append(TitleIDCandidate(source: found.source, value: found.value, origin: origin, via: via, url: url))
+    }
+    return result
+  }
+
+  /// «Где смотреть» and the ratings are one service (Sasha, 2026-12-19: «оценка wink ставится…
+  /// но где смотреть отсутствует… и наоборот»): a service whose score the page shows with its
+  /// page is listed with that page, and a service listed with no link opens the title's page from
+  /// its stored id, else its own search, else the search engine with `site:` (Settings).
+  private func withServicePages(_ offers: [WatchOffer], query: WatchQuery, series: Bool) -> [WatchOffer] {
+    #if os(tvOS)
+    return offers
+    #else
+    let catalog = ServiceCatalog.shared
+    let engine = SearchEnginePreferences.engine
+    let ids = catalogIDs
+    var result = offers.map { offer -> WatchOffer in
+      guard offer.url == nil, let service = catalog.service(watchName: offer.provider.name) else { return offer }
+      let page = ids[service.key].flatMap { catalog.page(service.key, value: $0, series: series) }
+      let link = page ?? catalog.link(service.key, value: nil, series: series, ru: query.ru,
+                                      title: query.title, year: query.year, engine: engine)
+      return link.map { WhereToWatchClient.offer(offer, url: $0, isSearch: page == nil) } ?? offer
+    }
+    var listed = Set(result.map { ServiceCatalog.nameKey($0.provider.name) })
+    for rating in externalMetadata.externalRatings {
+      guard let url = rating.url, let found = catalog.parse(url.absoluteString),
+            !catalogRejected.contains("\(found.source):\(found.value)"),
+            let service = catalog.service(found.source), service.isWatch else { continue }
+      let name = service.watchName ?? service.name
+      guard listed.insert(ServiceCatalog.nameKey(name)).inserted else { continue }
+      result.append(WatchOffer(provider: WatchProvider(id: service.key, name: name),
+                               kinds: [service.access == "free" ? .free : .flatrate], countries: ["RU"], url: url))
+    }
+    return result
+    #endif
   }
 
   /// TVOE's trailers for a kino.pub title (`TVOETrailersClient`, cached a day). A title

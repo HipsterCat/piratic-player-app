@@ -3,10 +3,16 @@
 //  Piratic
 //
 //  "Title IDs": the external ids the worker stores for a title, as a form: the KV card's
-//  and our own title table's (D1 title_key: TVmaze, MAL, TheTVDB…). Save pins the changed
-//  ones through `POST /admin/kinopub/{id}/link`, which writes both; a changed IMDb or TMDB
-//  id then re-resolves the title so its pictures and facts come from the right one. The
-//  worker merges the rebuilt episodes into the stored ones, so their names stay.
+//  and our own title table's (D1 title_key). Its rows are the worker's table of services
+//  (`/v1/services`, `ServiceCatalog`): every source we can hold an id of (Sasha 2026-12-19:
+//  «позволим мне вводить в поле в идентификаторах все что в теории мы храним»), each with how
+//  it was found. On open it looks again at every page the page's sources point at (the scores'
+//  pages, «Где смотреть», Trakt) and lists them as «Найдено сейчас», to confirm or reject
+//  (Sasha 2026-12-19, Fallout 2006 drew the 2024 series' Rotten Tomatoes: «в попапе
+//  идентификаторов крутить лоадер с поиском… и там я смог бы выбирать… верно ли сматчило»).
+//  Save pins the changed ones through `POST /admin/kinopub/{id}/link` and forgets the rejected
+//  ones through `unlink` (they never come back by a match); a changed IMDb or TMDB id then
+//  re-resolves the title so its pictures and facts come from the right one.
 //
 
 import SwiftUI
@@ -21,6 +27,8 @@ struct TitleIDsSheet: View {
   var knownIDs: [String: String] = [:]
   /// Title type the app knows, `show` / `movie`, when the worker has none.
   var knownKind: String? = nil
+  /// The pages the page's sources point at, asked again now (`MediaItemModel.titleIDCandidates`).
+  var findCandidates: (() async -> [TitleIDCandidate])? = nil
   /// After a save: the worker has the new ids (and re-resolved the title when IMDb or
   /// TMDB changed); drop the device's copies and reload, so scores follow.
   let onSaved: () async -> Void
@@ -32,13 +40,19 @@ struct TitleIDsSheet: View {
   @State private var kind = "show"
   @State private var isSaving = false
   @State private var error: String?
+  @State private var candidates: [TitleIDCandidate]?
+  /// `source:value` a person said is another title's: forgotten and kept off on save.
+  @State private var rejections: Set<String> = []
+  /// `source:value` the worker holds as rejected that a person took back («Это оно»).
+  @State private var accepted: Set<String> = []
+  @State private var pasted = ""
+  @State private var pasteError: String?
   @FocusState private var focusedKey: String?
 
   private enum Phase: Equatable { case loading, loaded, failed(String) }
 
-  /// The ids the form always offers, in groups, in order. One worker table (D1 title_key)
-  /// holds them all, so every source can be matched with every other; the worker takes any
-  /// source name, and any other id it holds gets a row in the last group.
+  /// The rows before the worker's table has come (and their prompts after): the ids the form
+  /// always offers, in groups, in order.
   private static let groups: [Group] = [
     .init(id: "base", title: nil, rows: [
       .init(key: "imdb", title: "IMDb", prompt: "tt1234567"),
@@ -83,7 +97,18 @@ struct TitleIDsSheet: View {
     ]),
   ]
 
-  /// Kept by the worker, never a row: kino.pub's own id heads the form, Shikimori's is MAL's.
+  /// Prompts of the rows whose id has a shape worth showing.
+  private static let prompts: [String: String] = Dictionary(
+    groups.flatMap(\.rows).map { ($0.key, $0.prompt) }, uniquingKeysWith: { first, _ in first })
+    .merging([
+      "wink": "149635861", "kion": "serial/slug · film/slug", "amediateka": "series_63564_slug",
+      "vkvideo": "955359-slug", "rutube": "metainfo/tv/123", "premier": "slug", "start": "slug",
+      "smotrim": "brand id", "ctc": "serials/slug", "1tv": "shows/slug", "ntv": "serial/slug",
+      "netflix": "80057281", "crunchyroll": "GXXXXXXX", "animeplanet": "slug",
+    ], uniquingKeysWith: { first, _ in first })
+
+  /// Kept by the worker, never a row: kino.pub's own id heads the form, Shikimori's is MAL's,
+  /// Apple's is its own row's (`apple`).
   private static let hidden: Set<String> = ["kinopub", "shikimori"]
 
   private struct Group: Hashable {
@@ -98,13 +123,31 @@ struct TitleIDsSheet: View {
     let prompt: String
   }
 
-  /// The fixed groups, then any other source the worker holds an id for.
+  /// The worker's table in its groups (else the fixed groups), then any other source the
+  /// worker holds an id for.
   private var sections: [Group] {
-    let fixed = Set(Self.groups.flatMap(\.rows).map(\.key))
+    let services = ServiceCatalog.shared.services
+    var groups: [Group]
+    if services.isEmpty {
+      groups = Self.groups
+    } else {
+      let titles: [(String, String?)] = [
+        ("base", nil), ("watch", String(localized: "MediaItem_WhereToWatch")), ("tv", String(localized: "TitleIDs_TV")),
+        ("ratings", String(localized: "Ratings")), ("anime", String(localized: "Anime")),
+      ]
+      groups = titles.compactMap { id, title in
+        let rows = services.filter { $0.group == id && !Self.hidden.contains($0.key) }.map { service in
+          Namespace(key: service.key, title: service.key == "mal" ? "MyAnimeList · Shikimori" : service.name,
+                    prompt: Self.prompts[service.key] ?? "")
+        }
+        return rows.isEmpty ? nil : Group(id: id, title: title, rows: rows)
+      }
+    }
+    let fixed = Set(groups.flatMap(\.rows).map(\.key))
     let others = loaded.ids.keys.filter { !fixed.contains($0) && !Self.hidden.contains($0) }.sorted()
-    guard !others.isEmpty else { return Self.groups }
-    return Self.groups + [Group(id: "other", title: String(localized: "Other"),
-                                rows: others.map { Namespace(key: $0, title: $0, prompt: "") })]
+    guard !others.isEmpty else { return groups }
+    return groups + [Group(id: "other", title: String(localized: "Other"),
+                           rows: others.map { Namespace(key: $0, title: $0, prompt: "") })]
   }
 
   private var client: WorkerImageAdminClient? {
@@ -115,7 +158,10 @@ struct TitleIDsSheet: View {
     var result: [String: String] = [:]
     for key in sections.flatMap(\.rows).map(\.key) {
       let value = TitleIDInput.normalized(key, fields[key] ?? "")
-      if !value.isEmpty, value != loaded.ids[key]?.value { result[key] = value }
+      let pair = "\(key):\(value)"
+      // A value rejected before goes again only when a person took it back here.
+      if !value.isEmpty, value != loaded.ids[key]?.value, !rejections.contains(pair),
+         !loaded.rejected.contains(pair) || accepted.contains(pair) { result[key] = value }
     }
     return result
   }
@@ -146,6 +192,8 @@ struct TitleIDsSheet: View {
           } footer: {
             Text("A changed IMDb or TMDB id downloads the title again; its logo pins are dropped. An empty field keeps the stored id.")
           }
+          pasteSection
+          if findCandidates != nil { foundSection }
           ForEach(sections, id: \.id) { group in
             Section {
               ForEach(group.rows, id: \.key) { namespace in
@@ -171,40 +219,203 @@ struct TitleIDsSheet: View {
 #endif
     }
     .task { await load() }
+    .task { await search() }
 #if os(iOS) || os(visionOS)
     .presentationDragIndicator(.visible)
 #endif
-    .macSheetFrame(width: 520, height: 640)
+    .macSheetFrame(width: 560, height: 720)
   }
+
+  // MARK: - Paste a page
+
+  /// Any service's page pasted here goes to its own row (the worker's table reads it).
+  private var pasteSection: some View {
+    Section {
+      TextField(text: $pasted, prompt: Text(verbatim: "https://…")) {
+        Text("TitleIDs_PasteLink")
+      }
+      .autocorrectionDisabled()
+#if os(iOS) || os(visionOS)
+      .textInputAutocapitalization(.never)
+      .keyboardType(.URL)
+#endif
+      .onSubmit { placePasted() }
+      if let pasteError {
+        Text(verbatim: pasteError)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+    } header: {
+      Text("TitleIDs_PasteLink")
+    } footer: {
+      Text("TitleIDs_PasteFooter")
+    }
+  }
+
+  private func placePasted() {
+    let text = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return }
+    guard let found = ServiceCatalog.shared.parse(text) else {
+      pasteError = String(localized: "TitleIDs_PasteUnknown")
+      return
+    }
+    let key = found.source == "shikimori" ? "mal" : found.source
+    fields[key] = found.value
+    rejections.remove("\(key):\(found.value)")
+    accepted.insert("\(key):\(found.value)")
+    pasteError = nil
+    pasted = ""
+    focusedKey = key
+  }
+
+  // MARK: - Found now
+
+  private var foundSection: some View {
+    Section {
+      if let candidates {
+        if candidates.isEmpty {
+          Text("TitleIDs_NothingFound")
+            .foregroundStyle(.secondary)
+        }
+        ForEach(candidates) { candidate in
+          candidateRow(candidate)
+        }
+      } else {
+        HStack(spacing: 10) {
+          ProgressView()
+          Text("TitleIDs_Searching")
+            .foregroundStyle(.secondary)
+        }
+      }
+    } header: {
+      Text("TitleIDs_Found")
+    }
+  }
+
+  @ViewBuilder
+  private func candidateRow(_ candidate: TitleIDCandidate) -> some View {
+    let key = candidate.source == "shikimori" ? "mal" : candidate.source
+    let name = ServiceCatalog.shared.service(candidate.source)?.name ?? candidate.source
+    let current = TitleIDInput.normalized(key, fields[key] ?? "")
+    let pair = "\(candidate.source):\(candidate.value)"
+    let rejected = rejections.contains(pair) || (loaded.rejected.contains(pair) && !accepted.contains(pair))
+    let chosen = current == candidate.value && !rejected
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(alignment: .firstTextBaseline) {
+        Text(verbatim: name)
+        Spacer(minLength: 8)
+        Text(verbatim: candidate.value)
+          .font(.callout.monospaced())
+          .strikethrough(rejected)
+          .foregroundStyle(rejected ? Color.secondary : Color.primary)
+          .lineLimit(1)
+          .truncationMode(.middle)
+      }
+      Text(verbatim: originText(candidate))
+        .font(.caption)
+        .foregroundStyle(.secondary)
+#if !os(tvOS)
+      HStack(spacing: 12) {
+        Button {
+          fields[key] = candidate.value
+          rejections.remove(pair)
+          accepted.insert(pair)
+        } label: {
+          Label("TitleIDs_ThisIsIt", systemImage: chosen ? "checkmark.circle.fill" : "checkmark.circle")
+        }
+        .disabled(chosen)
+        Button(role: .destructive) {
+          rejections.insert(pair)
+          accepted.remove(pair)
+          if current == candidate.value { fields[key] = "" }
+        } label: {
+          Label("TitleIDs_NotThis", systemImage: "xmark.circle")
+        }
+        .disabled(rejected)
+        Spacer(minLength: 0)
+        Link(destination: candidate.url) {
+          Image(systemName: "arrow.up.right.square")
+        }
+        .accessibilityLabel(Text(verbatim: candidate.url.absoluteString))
+      }
+      .buttonStyle(.borderless)
+      .font(.callout)
+#endif
+    }
+  }
+
+  /// «Оценка · Rotten Tomatoes» · «Где смотреть · Okko» · «Trakt», and what the form holds now.
+  private func originText(_ candidate: TitleIDCandidate) -> String {
+    let origin: String
+    switch candidate.origin {
+    case .rating: origin = String(localized: "TitleIDs_FromRating") + " · " + candidate.via
+    case .watch: origin = String(localized: "MediaItem_WhereToWatch") + " · " + candidate.via
+    case .trakt: origin = "Trakt"
+    }
+    let key = candidate.source == "shikimori" ? "mal" : candidate.source
+    guard let stored = loaded.ids[key]?.value, !stored.isEmpty else { return origin }
+    return stored == candidate.value
+      ? origin + " · " + String(localized: "TitleIDs_Saved")
+      : origin + " · " + String(localized: "TitleIDs_StoredOther") + " " + stored
+  }
+
+  private func search() async {
+    guard let findCandidates else { return }
+    candidates = nil
+    candidates = await findCandidates()
+  }
+
+  // MARK: - Rows
 
   @ViewBuilder
   private func idRow(_ namespace: Namespace) -> some View {
     let stored = loaded.ids[namespace.key]
+    let forgotten = stored.map { rejections.contains("\(namespace.key):\($0.value)") } ?? false
     LabeledContent {
-      TextField(text: Binding(
-        get: { fields[namespace.key] ?? "" },
-        set: { fields[namespace.key] = $0 }
-      ), prompt: Text(verbatim: namespace.prompt)) {
-        Text(verbatim: namespace.title)
-      }
-      .labelsHidden()
-      .multilineTextAlignment(.trailing)
-      .autocorrectionDisabled()
+      HStack(spacing: 6) {
+        TextField(text: Binding(
+          get: { fields[namespace.key] ?? "" },
+          set: { fields[namespace.key] = $0 }
+        ), prompt: Text(verbatim: namespace.prompt)) {
+          Text(verbatim: namespace.title)
+        }
+        .labelsHidden()
+        .multilineTextAlignment(.trailing)
+        .autocorrectionDisabled()
 #if os(iOS) || os(visionOS)
-      .textInputAutocapitalization(.never)
+        .textInputAutocapitalization(.never)
 #endif
-      .monospacedDigit()
-      // A pasted link shows as the id that will be saved once the field is left.
-      .onSubmit { tidy(namespace.key) }
-      .onChange(of: focusedKey) { old, _ in
-        if old == namespace.key { tidy(namespace.key) }
+        .monospacedDigit()
+        // A pasted link shows as the id that will be saved once the field is left.
+        .onSubmit { tidy(namespace.key) }
+        .onChange(of: focusedKey) { old, _ in
+          if old == namespace.key { tidy(namespace.key) }
+        }
+        .focused($focusedKey, equals: namespace.key)
+#if !os(tvOS)
+        // «Не то»: the stored id is another title's; forgotten on save and never matched again.
+        if let stored, !forgotten {
+          Button {
+            rejections.insert("\(namespace.key):\(stored.value)")
+            if fields[namespace.key] == stored.value { fields[namespace.key] = "" }
+          } label: {
+            Image(systemName: "xmark.circle")
+          }
+          .buttonStyle(.borderless)
+          .foregroundStyle(.secondary)
+          .accessibilityLabel(Text("TitleIDs_NotThis"))
+        }
+#endif
       }
-      .focused($focusedKey, equals: namespace.key)
     } label: {
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: namespace.title)
-        if let method = stored?.method {
-          Text(verbatim: method == "manual" ? String(localized: "Set by hand") : method)
+        if forgotten, let stored {
+          Text(verbatim: String(localized: "TitleIDs_Rejected") + " " + stored.value)
+            .font(.caption)
+            .foregroundStyle(.red)
+        } else if let stored, let method = Self.methodText(stored) {
+          Text(verbatim: method)
             .font(.caption)
             .foregroundStyle(.secondary)
         }
@@ -212,9 +423,29 @@ struct TitleIDsSheet: View {
     }
   }
 
+  /// Where a stored id came from, in a few words: «Set by hand», «Fribb», «Wikidata»…, and a
+  /// match by name alone flagged to check.
+  static func methodText(_ entry: WorkerTitleIDs.Entry) -> String? {
+    guard let method = entry.method, !method.isEmpty else { return nil }
+    let names: [String: String] = [
+      "manual": String(localized: "Set by hand"), "fribb": "Fribb", "wikidata": "Wikidata", "justwatch": "JustWatch",
+      "poiskkino": "Кинопоиск", "kinopoisk": "Кинопоиск", "kp": "Кинопоиск", "tmdb": "TMDB", "imdb": "IMDb",
+      "card": "kino.pub", "kinopub": "kino.pub", "trakt": "Trakt", "simkl": "Simkl", "anilist": "AniList",
+      "mal": "MyAnimeList", "app": "Piratic", "watch": String(localized: "MediaItem_WhereToWatch"),
+      "title": String(localized: "TitleIDs_ByName"), "search": String(localized: "TitleIDs_ByName"),
+    ]
+    var text = names[method] ?? method
+    if method != "manual", method != "title", method != "search", let confidence = entry.confidence, confidence < 1 {
+      text += " · " + String(localized: "TitleIDs_ByName")
+    }
+    return text
+  }
+
   private func tidy(_ key: String) {
     guard let value = fields[key] else { return }
-    let tidied = TitleIDInput.normalized(key, value)
+    var tidied = TitleIDInput.normalized(key, value)
+    // A pasted page of a service the fixed rules do not know: the worker's table reads it.
+    if tidied.contains("://"), let found = ServiceCatalog.shared.parse(tidied, only: key) { tidied = found.value }
     if tidied != value { fields[key] = tidied }
   }
 
@@ -232,7 +463,7 @@ struct TitleIDsSheet: View {
     } label: {
       SheetConfirmLabel("Save Images")
     }
-    .disabled(changes.isEmpty || isSaving || phase != .loaded)
+    .disabled((changes.isEmpty && rejections.isEmpty) || isSaving || phase != .loaded)
   }
 
   private func load() async {
@@ -241,11 +472,15 @@ struct TitleIDsSheet: View {
       return
     }
     phase = .loading
+    // The rows are the worker's table: asked once a day, kept on the device.
+    await ServiceCatalog.shared.refresh(baseURL: images.baseURL)
     do {
       let ids = try await client.titleIDs(kinopubID: target.kinopubID)
       loaded = ids
       var values = ids.ids.mapValues(\.value)
-      for (key, value) in knownIDs where (values[key] ?? "").isEmpty && !value.isEmpty {
+      // Ids the page knows fill empty rows, but never with a value rejected for this title.
+      for (key, value) in knownIDs where (values[key] ?? "").isEmpty && !value.isEmpty
+        && !ids.rejected.contains("\(key):\(value)") {
         values[key] = value
       }
       fields = values
@@ -256,11 +491,16 @@ struct TitleIDsSheet: View {
     }
   }
 
-  /// Links the ids and closes at once. Re-resolving the title (a changed IMDb or TMDB
-  /// id) can take a while, so it runs after the sheet is gone, then the page reloads.
+  /// Links the ids, forgets the rejected ones and closes at once. Re-resolving the title (a
+  /// changed IMDb or TMDB id) can take a while, so it runs after the sheet is gone, then the
+  /// page reloads.
   private func save() async {
     guard let client else { return }
     let changes = changes
+    let reject: [(source: String, value: String)] = rejections.sorted().compactMap { pair in
+      guard let colon = pair.firstIndex(of: ":") else { return nil }
+      return (String(pair[..<colon]), String(pair[pair.index(after: colon)...]))
+    }
     let kinopubID = target.kinopubID
     let resolvesAgain = changes["imdb"] != nil || changes["tmdb"] != nil
     let imdb = changes["imdb"] ?? fields["imdb"]
@@ -269,10 +509,25 @@ struct TitleIDsSheet: View {
     isSaving = true
     error = nil
     do {
-      _ = try await client.link(kinopubID: kinopubID, ids: changes, kind: kind)
+      if !changes.isEmpty {
+        _ = try await client.link(kinopubID: kinopubID, ids: changes, kind: kind)
+      }
     } catch {
       isSaving = false
       self.error = error.localizedDescription
+      return
+    }
+    do {
+      if !reject.isEmpty {
+        // Only the rejected values go: an id another editor pinned meanwhile stays.
+        _ = try await client.unlink(kinopubID: kinopubID, sources: [], reject: reject)
+      }
+    } catch {
+      // The ids are saved, the rejections are not: the form shows what the worker holds now.
+      isSaving = false
+      let message = String(localized: "TitleIDs_RejectFailed") + " " + error.localizedDescription
+      await load()
+      self.error = message
       return
     }
     isSaving = false
