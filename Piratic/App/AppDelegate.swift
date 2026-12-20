@@ -174,17 +174,21 @@ enum SidebarCollapseLock {
 /// appearance does not activate the window's glass»); its tests make a real key panel,
 /// which a copy beside Sasha's work can't.
 ///
-/// Only the private appearance getters (`_hasActiveAppearance` does the work; key/main
-/// alone leave grey traffic lights — measured on macOS 27, 2026-12-20). `isKeyWindow`,
-/// `NSApp.keyWindow`, event routing and activation stay AppKit's own. `-PIRATICAppearActive NO` turns it off; `-PIRATICAppearActiveSelectors
+/// Only appearance getters: `isKeyWindow`, `NSApp.keyWindow`, `NSApp.isActive`, event
+/// routing and activation stay AppKit's own. `-PIRATICAppearActive NO` turns it off; `-PIRATICAppearActiveSelectors
 /// "a,b"` swaps the list (for probing a new macOS).
 @MainActor
 enum BackgroundCopyActiveLook {
+  /// Measured against a real frontmost Piratic on macOS 27 (2026-12-20). The window's
+  /// own `_hasActiveAppearance` family only lit the traffic lights and toolbar; the
+  /// sidebar (icons, text), «Смотреть» and the rest read the app's `_isActiveApp` (the
+  /// public `isActive` isn't consulted). The sidebar's accent selection pill is the row
+  /// view's emphasis. Key-window getters change nothing here and stay untouched.
+  /// Caveat: every table in the copy draws its selection emphasized, as only the
+  /// focused one does in a real window.
   private static let defaultSelectors = [
-    "_hasActiveAppearance",
-    "_hasActiveAppearanceIgnoringKeyFocus",
-    "_hasKeyAppearance",
-    "_hasMainAppearance",
+    "NSApplication._isActiveApp",
+    "NSTableRowView.isEmphasized",
   ]
   private(set) static var installed: [String] = []
 
