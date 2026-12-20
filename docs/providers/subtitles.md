@@ -7,7 +7,7 @@ be opened from our networks. Without a key: OpenSubtitles and SubDL answer 403 f
 SNI blocking), so it may not work from the Apple TV at home either.
 
 **Integration kind:** the viewer's own key, from the device (Settings › Integrations). Nothing goes
-through our worker. Used by `Packages/PiraticMetadata/Sources/PiraticMetadata/Subtitles/` and
+through our worker. Used by `Packages/Piratic/Sources/PiraticMetadata/Subtitles/` and
 `Piratic/Views/Player/ExternalSubtitleInjection.swift`.
 **Ids accepted:** IMDb id (the series' id + season + episode for an episode). No kino.pub, TMDB or
 Kinopoisk id. Season / episode are the official numbering (`PlaybackMediaContext.officialNumbering`).
