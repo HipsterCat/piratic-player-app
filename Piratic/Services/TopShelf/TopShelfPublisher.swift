@@ -95,7 +95,11 @@ enum TopShelfPublisher {
                                store: ContentStore) -> URL? {
     switch shape {
     case .wide:
-      return URL(string: card.landscapeImageURL ?? card.backdropImageURL)
+      // The tile's own picture on Home (`TVUIKitMediaItemRail`): the worker's wide cover in
+      // the cover language › textless backdrop › kino.pub wide. kino.pub's wide file as it
+      // is was often another season's English banner, or a backdrop without the logo
+      // (Sasha, Dexter / Spider-Man, 2026-12-20).
+      return URL(string: card.landscapeArtworkURL ?? card.backdropImageURL)
     case .poster:
       let record = store.records.record(for: card.ref)
       if let poster = record?.entity.artwork.poster?.absoluteString {
