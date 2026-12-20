@@ -54,7 +54,7 @@ workflows:
         script: |
           set -o pipefail
           status=0
-          for package in PiraticKit PiraticUI KinoPubBackend PiraticLogging PiraticMedia PiraticMetadata; do
+          for package in Piratic; do
             echo "== swift test --package-path Packages/${package}"
             swift test --package-path "Packages/${package}" 2>&1 | tail -30 || status=1
           done

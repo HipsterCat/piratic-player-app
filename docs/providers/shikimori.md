@@ -57,6 +57,6 @@ mutations are not enough; prefer GraphQL for catalogue and list reads.
 
 ## Code
 
-- `Packages/PiraticMetadata/.../Shikimori/ShikimoriOAuth.swift` — URLs, User-Agent, credential names, redirect, GraphQL starter
+- `Packages/Piratic/Sources/PiraticMetadata/.../Shikimori/ShikimoriOAuth.swift` — URLs, User-Agent, credential names, redirect, GraphQL starter
 - Settings › Integrations › Shikimori — listed as coming soon
 - App URL scheme `piratic` absorbs `piratic://shikimori` (token exchange TBD)
