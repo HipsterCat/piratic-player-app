@@ -42,9 +42,9 @@ final class SeasonsRailMemory {
   var selectedTabID: Int?
   var seasonEntryEpisodeID: Int?
   var didScrollToUnseen = false
-  /// The entry the opening position was last put on (iOS / macOS). While nobody has moved
-  /// the rail, a different opening entry — the details landing over an older copy of the
-  /// title, the player marking episodes — puts the rail on that one instead.
+  /// The entry the opening position was last put on (iOS / macOS). A page kept on the
+  /// stack whose rail nobody moved opens on where Play is now, set before its first frame.
+  /// A rail on screen is never moved by code: no jump (Sasha, 2026-12-20).
   var openingPlacedID: Int?
   /// The rail was moved by hand: a swipe, the paging arrows, a pill, a season folded.
   /// From then on the rail stays where it was put (iOS / macOS).
@@ -1043,17 +1043,6 @@ struct SeasonsRailView: View {
       // position to whatever the collection view happened to do.
       .task(id: entries.map(\.id)) {
         await scrollToFirstUnseen(proxy: proxy)
-      }
-      // The page paints from the last copy of the title it kept (`MediaItemModelCache`, the
-      // local snapshot), whose watched marks can be days old: the opening position was put
-      // on S1E2, then the details said E1–E4 were watched and the hero moved to E5 while the
-      // rail stayed on E2 (Sasha, 2026-12-20). Follow the hero until the rail is moved by hand.
-      .onChange(of: openingEntry(in: entries)?.id) {
-        reapplyOpeningPosition()
-      }
-      // A change that came while the opening jump was in flight waited for it to land.
-      .onChange(of: isScrollingFromTab) { _, scrolling in
-        if !scrolling { reapplyOpeningPosition() }
       }
       .task {
         cardMenu.bind(errorHandler: errorHandler)
@@ -3044,15 +3033,6 @@ struct SeasonsRailView: View {
     let shown = entries
     guard let target = openingEntry(in: shown) else { return }
     placeOpening(on: target, in: shown, replacing: false)
-  }
-
-  /// The opening entry changed while the rail stands where code put it: put it on the new
-  /// one. Not while a pill's jump is in flight, and never once the rail was moved by hand.
-  private func reapplyOpeningPosition() {
-    guard didScrollToUnseen, !rail.railMovedByUser, !isScrollingFromTab else { return }
-    let shown = entries
-    guard let target = openingEntry(in: shown), target.id != rail.openingPlacedID else { return }
-    placeOpening(on: target, in: shown, replacing: true)
   }
 
   private func markRailMovedByUser() {

@@ -767,8 +767,10 @@ public actor MetadataService {
     return result
   }
 
-  /// At most one draw per this many seconds from `onProgress`.
-  static let progressInterval: Double = 0.25
+  /// At most one draw per this many seconds from `onProgress`: the hero's scores line
+  /// crossfades when its set of sources changes, so late scores come in few steps, not a
+  /// blink per source (Sasha 2026-12-20: «ничего не должно скакать»).
+  static let progressInterval: Double = 1
 
   /// The identity to ask Kinopoisk's live score again with, once: when the title came
   /// without a Kinopoisk id, the live source has answered with no Kinopoisk score or votes
