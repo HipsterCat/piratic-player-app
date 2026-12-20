@@ -174,8 +174,9 @@ enum SidebarCollapseLock {
 /// appearance does not activate the window's glass»); its tests make a real key panel,
 /// which a copy beside Sasha's work can't.
 ///
-/// Only the appearance getters: `NSApp.keyWindow`, event routing and activation stay
-/// AppKit's own. `-PIRATICAppearActive NO` turns it off; `-PIRATICAppearActiveSelectors
+/// Only the private appearance getters (`_hasActiveAppearance` does the work; key/main
+/// alone leave grey traffic lights — measured on macOS 27, 2026-12-20). `isKeyWindow`,
+/// `NSApp.keyWindow`, event routing and activation stay AppKit's own. `-PIRATICAppearActive NO` turns it off; `-PIRATICAppearActiveSelectors
 /// "a,b"` swaps the list (for probing a new macOS).
 @MainActor
 enum BackgroundCopyActiveLook {
@@ -184,8 +185,6 @@ enum BackgroundCopyActiveLook {
     "_hasActiveAppearanceIgnoringKeyFocus",
     "_hasKeyAppearance",
     "_hasMainAppearance",
-    "isKeyWindow",
-    "isMainWindow",
   ]
   private(set) static var installed: [String] = []
 
