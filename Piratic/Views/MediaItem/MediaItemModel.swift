@@ -4775,7 +4775,9 @@ enum TitlePagePrefetch {
     } else {
       return
     }
-    _ = await AppContext.shared.metadataService.metadata(for: identity, only: [.tmdb, .kinopoiskLive],
+    // A TMDB-only title has no IMDb id until TMDB answers: its live scores wait for the page.
+    let sources: Set<MetadataSourceID> = identity.imdb == nil ? [.tmdb] : [.tmdb, .kinopoiskLive]
+    _ = await AppContext.shared.metadataService.metadata(for: identity, only: sources,
                                                          excluding: [], base: nil)
   }
 }

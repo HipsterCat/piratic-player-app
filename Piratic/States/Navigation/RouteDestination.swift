@@ -242,7 +242,7 @@ struct RouteDestination: View {
       // title this session already has paints the page while the details load — the
       // last details payload, else the listing the card was drawn from.
       let model = MediaItemModel(mediaItemId: id,
-                                 knownItem: knownItem.map(WatchingListCache.shared.reconciled),
+                                 knownItem: knownItem.map { WatchingListCache.shared.reconciled($0, checkingMarks: true) },
                                  itemsService: appContext.contentService,
                                  downloadManager: appContext.downloadManager,
                                  linkProvider: linkProvider,

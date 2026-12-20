@@ -87,14 +87,15 @@ final class WatchingListCache {
   /// marks are old. «Пираты XXI века» opened from «Подписки» put its rail on E2 from a copy
   /// kept before E2–E4 were watched, while the list already said 4 of 8 (Sasha,
   /// 2026-12-20). Moving the rail when the details came would jump under the viewer, so
-  /// the rail waits for them and opens once, on the right episode.
-  func reconciled(_ item: MediaItem) -> MediaItem {
+  /// the rail waits for them and opens once, on the right episode. Only the title page
+  /// asks this (`checkingMarks`): a card's Play keeps the episode it already knows.
+  func reconciled(_ item: MediaItem, checkingMarks: Bool = false) -> MediaItem {
     guard let listed = cachedItem(id: item.id, subscribed: true) ?? cachedItem(id: item.id, subscribed: false),
           let total = listed.total, total > 0,
           let seasons = item.seasons, !seasons.isEmpty else { return item }
     let known = seasons.reduce(0) { $0 + $1.episodes.count }
     let watched = seasons.reduce(0) { $0 + $1.episodes.filter(\.isWatched).count }
-    let marksAgree = listed.watched.map { $0 == watched } ?? true
+    let marksAgree = !checkingMarks || (listed.watched.map { $0 == watched } ?? true)
     guard known != total || !marksAgree else { return item }
     var fresh = item
     fresh.seasons = nil
