@@ -362,8 +362,8 @@ private struct MediaCardPeekCaption: View {
     card.genres.isEmpty ? (facts?.genres ?? []) : card.genres
   }
 
-  /// «15 июля 2026 · Боевик, Приключения».
-  private var metaLine: String? {
+  /// «15 июля 2026 · Боевик, Приключения»; one genre when two don't fit (no «Бо…»).
+  private func metaLine(genreLimit: Int) -> String? {
     if let tour = card.concertContinuation {
       return [card.yearLabel, tour].compactMap { $0 }.joined(separator: " · ")
     }
@@ -371,7 +371,7 @@ private struct MediaCardPeekCaption: View {
     for genre in genres {
       let word = card.genreWord(genre)
       if !words.contains(word) { words.append(word) }
-      if words.count == 2 { break }
+      if words.count == genreLimit { break }
     }
     let parts = [card.yearLabel, words.isEmpty ? nil : words.joined(separator: ", ")].compactMap { $0 }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -394,6 +394,13 @@ private struct MediaCardPeekCaption: View {
     return shown.hasDisplayableScore ? shown : nil
   }
 
+  private func metaText(_ line: String) -> some View {
+    Text(line)
+      .font(.subheadline)
+      .foregroundStyle(.secondary)
+      .fixedSize(horizontal: true, vertical: false)
+  }
+
   private var needsFacts: Bool {
     card.genres.isEmpty || (card.country ?? "").isEmpty
   }
@@ -406,11 +413,16 @@ private struct MediaCardPeekCaption: View {
           .foregroundStyle(.secondary)
           .lineLimit(1)
       }
-      if let metaLine {
-        Text(metaLine)
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
+      if let full = metaLine(genreLimit: 2) {
+        ViewThatFits(in: .horizontal) {
+          metaText(full)
+          if let short = metaLine(genreLimit: 1), short != full { metaText(short) }
+          // Neither fits whole: the shorter one, cut at the end.
+          Text(metaLine(genreLimit: 1) ?? full)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
       }
       if let scores {
         MediaScoresView(scores,
