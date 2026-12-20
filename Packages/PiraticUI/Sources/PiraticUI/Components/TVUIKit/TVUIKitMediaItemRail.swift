@@ -1255,6 +1255,13 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// The fan on show has every cover (`TVUIKitCollectionFan.Pair.complete`).
   private var fanComplete = true
   private let overlay = TVUIKitMediaItemOverlayView()
+  /// The system badge on the tile now, so a change of it is drawn without animation.
+  private var drawnBadge: SystemBadge?
+
+  private struct SystemBadge: Equatable {
+    let text: String
+    let isLive: Bool
+  }
   /// DEBUG `-PIRATICFocusFirstPoster` sets this false on the CW landscape rail.
   private var cellAllowsFocus = true
   /// The caption under the still appears with focus only (Sasha, 2026-09-21) — the
@@ -1366,8 +1373,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     // One corner, one chip. A state badge (Watched / a release date) is drawn by our
     // overlay and outranks the capability badge — 4K on something you cannot watch yet
     // is not the useful fact.
-    if item.status.overlayBadgeText == nil, let badge = item.badgeText, !badge.isEmpty {
-      config.badgeText = badge
+    var badge: SystemBadge?
+    if item.status.overlayBadgeText == nil, let text = item.badgeText, !text.isEmpty {
+      badge = SystemBadge(text: text, isLive: item.badgeIsLive)
+      config.badgeText = text
       config.badgeProperties = item.badgeIsLive ? .liveContent() : .default()
     }
 
@@ -1376,7 +1385,17 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     overlay.applyFocusGlyph(item.focusGlyph, focused: state.isFocused)
     config.overlayView = overlay
 
-    contentConfiguration = config
+    // **Apple API limitation:** `.liveContent()` is two blurs (a dark one and a pink one),
+    // and a visual effect view set inside an animation takes one: «backgroundEffects can
+    // contain at most 1 UIBlurEffect», an assertion. A collection view reconfigures items in
+    // an animation, so a guide that put LIVE on a tile on screen crashed the TV tab
+    // (tvOS 26.5, 27.3 and 27.4, 2026-12-20). The badge changes at once; the rest animates.
+    if badge == drawnBadge {
+      contentConfiguration = config
+    } else {
+      UIView.performWithoutAnimation { contentConfiguration = config }
+      drawnBadge = badge
+    }
     contentView.alpha = tileAlpha
     backgroundConfiguration = item.isNowPlaying ? nowPlayingRing(for: state) : nil
   }
@@ -1735,6 +1754,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     artworkLanguage = nil
     loadedBundledName = nil
     contentConfiguration = nil
+    drawnBadge = nil
     cellAllowsFocus = true
     captionOnFocus = false
     hidesCaption = false
