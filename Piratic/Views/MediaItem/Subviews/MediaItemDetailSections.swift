@@ -8302,13 +8302,13 @@ struct WhereToWatchSheet: View {
           .foregroundStyle(.secondary)
         Spacer(minLength: 0)
       }
-      .padding(.vertical, 8)
+      .padding(.vertical, FormSectionMetrics.rowPadding)
     case .empty:
       Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
                             WhereToWatchPreferences.countryName(country)))
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, minHeight: Self.logoSize, alignment: .leading)
-        .padding(.vertical, 8)
+        .padding(.vertical, FormSectionMetrics.rowPadding)
     }
   }
 
@@ -8330,9 +8330,9 @@ struct WhereToWatchSheet: View {
       if enabled { action() }
     } label: {
       label()
-        .padding(.vertical, 8)
+        .padding(.vertical, FormSectionMetrics.rowPadding)
         .padding(.horizontal, Self.rowOutset)
-        .background { shape.fill(fill) }
+        .background { shape.fill(fill).padding(.vertical, Self.rowPlateInset) }
         .contentShape(shape)
     }
     .buttonStyle(WhereToWatchRowStyle { down in
@@ -8410,7 +8410,7 @@ struct WhereToWatchSheet: View {
       Spacer(minLength: 0)
     }
     .opacity(state == .missing ? 0.5 : 1)
-    .padding(.vertical, 8)
+    .padding(.vertical, FormSectionMetrics.rowPadding)
     .animation(.easeOut(duration: 0.2), value: state)
   }
 
@@ -8490,8 +8490,16 @@ struct WhereToWatchSheet: View {
   static let logoSize: CGFloat = 40
   static let logoSpacing: CGFloat = 12
   fileprivate static let backTab = KeyEquivalent("\u{19}")
+#if os(macOS)
+  // The lit plate stands 4 pt inside the box on every side, its corners concentric.
+  static let rowPlateInset: CGFloat = 4
+  static let rowOutset: CGFloat = FormSectionMetrics.rowInset - rowPlateInset
+  static let rowCornerRadius: CGFloat = FormSectionMetrics.cornerRadius - rowPlateInset
+#else
+  static let rowPlateInset: CGFloat = 0
   static let rowOutset: CGFloat = 10
   static let rowCornerRadius: CGFloat = 10
+#endif
 }
 
 /// A live search's line: a small loader with «Ищу…», then what was found, or the miss.
