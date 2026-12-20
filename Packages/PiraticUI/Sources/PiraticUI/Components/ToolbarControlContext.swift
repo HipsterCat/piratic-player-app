@@ -39,7 +39,7 @@ public struct ToolbarControlContext<Content: View>: NSViewRepresentable {
   public func sizeThatFits(_ proposal: ProposedViewSize,
                            nsView view: ToolbarSemanticContextView<Content>,
                            context: Context) -> CGSize? {
-    view.hosting.fittingSize
+    view.hosting.intrinsicContentSize
   }
 }
 
@@ -49,14 +49,12 @@ public final class ToolbarSemanticContextView<Content: View>: NSView {
   init(rootView: Content) {
     hosting = NSHostingView(rootView: rootView)
     super.init(frame: .zero)
-    hosting.translatesAutoresizingMaskIntoConstraints = false
+    // SwiftUI already sizes the wrapper. Edge constraints here fed hosting size
+    // changes back into the representable during AppKit's constraint pass.
+    hosting.sizingOptions = [.intrinsicContentSize]
+    hosting.frame = bounds
+    hosting.autoresizingMask = [.width, .height]
     addSubview(hosting)
-    NSLayoutConstraint.activate([
-      hosting.leadingAnchor.constraint(equalTo: leadingAnchor),
-      hosting.trailingAnchor.constraint(equalTo: trailingAnchor),
-      hosting.topAnchor.constraint(equalTo: topAnchor),
-      hosting.bottomAnchor.constraint(equalTo: bottomAnchor),
-    ])
   }
 
   @available(*, unavailable)

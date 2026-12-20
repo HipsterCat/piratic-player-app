@@ -351,6 +351,9 @@ public struct InfoPopupView<Content: View>: View {
 #endif
 
 #if os(macOS)
+  // Keep the switch and close button in place through tab changes and incremental
+  // results. The scroll view accepts a smaller proposal in short windows.
+  private var macPanelHeight: CGFloat { header == nil ? macContentHeight : 540 }
   @State private var macContentHeight: CGFloat = 0
   /// The fades' strength past the header and past Continue, 0…1: none with the text at
   /// that end, so the first and the last line are never greyed (2026-12-11). Clamped in
@@ -372,8 +375,8 @@ public struct InfoPopupView<Content: View>: View {
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
-      .onScrollGeometryChange(for: CGFloat.self) {
-        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+      .onScrollGeometryChange(for: CGFloat.self) { [measuresBody = header == nil] geometry in
+        measuresBody ? geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom : 0
       } action: { _, height in
         macContentHeight = height
       }
@@ -425,7 +428,7 @@ public struct InfoPopupView<Content: View>: View {
       .clipped()
       // Ideal height too: a plain `.sheet` (no page host, e.g. Settings › About) sizes
       // itself from it.
-      .frame(idealHeight: macContentHeight, maxHeight: macContentHeight)
+      .frame(idealHeight: macPanelHeight, maxHeight: macPanelHeight)
     }
     .frame(maxWidth: InfoPopupMetrics.maxWidth)
   }
@@ -872,7 +875,6 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
           if presented {
             host.present(AnyView(hostedPanel),
                          dimsBackground: usesConfirmLayout,
-                         pinsTop: header != nil,
                          onClose: { isPresented = false })
           } else {
             host.dismiss()
@@ -1091,35 +1093,22 @@ public final class InfoPopupHost {
   fileprivate var dimsBackground: Bool = false
   /// The panel's frame in the window, top-left origin, for the outside-click test.
   fileprivate var panelFrame: CGRect = .zero
-  /// A panel with tabs keeps the top it opened at: re-centred at each tab's height, its
-  /// switch jumped up and down under the pointer (2026-12-07, «Где смотреть» countries).
-  fileprivate var pinsTop = false
-  /// That top, in the overlay: taken from the centred panel when its content first changes
-  /// (a tab switched), not at the first layout, where the body had not measured yet.
-  fileprivate var pinnedTop: CGFloat?
-  /// The panel's top in the overlay as laid out now.
-  @ObservationIgnored fileprivate var currentTop: CGFloat = 0
 
   public init() {}
 
   fileprivate func present(
     _ view: AnyView,
     dimsBackground: Bool = false,
-    pinsTop: Bool = false,
     onClose: @escaping () -> Void
   ) {
     self.onClose = onClose
     self.dimsBackground = dimsBackground
-    self.pinsTop = pinsTop
-    pinnedTop = nil
-    currentTop = 0
     panel = view
   }
 
   /// The shown panel, redrawn from newer content; its close and dimming stay as they are.
   fileprivate func update(_ view: AnyView) {
     guard panel != nil else { return }
-    if pinsTop, pinnedTop == nil, currentTop > 0 { pinnedTop = currentTop }
     panel = view
   }
 
@@ -1127,8 +1116,6 @@ public final class InfoPopupHost {
     guard panel != nil else { return }
     panel = nil
     dimsBackground = false
-    pinsTop = false
-    pinnedTop = nil
     let close = onClose
     onClose = nil
     close?()
@@ -1166,14 +1153,12 @@ private struct InfoPopupHostOverlay: ViewModifier {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { host.dismiss() }
-                .transition(.opacity)
             }
             hostedCard(panel)
-              .transition(.opacity.combined(with: .scale(scale: 0.97)))
           }
+          .transition(.opacity.animation(.easeOut(duration: 0.2)))
         }
       }
-      .animation(.easeOut(duration: 0.2), value: host.panel != nil)
       // A finger's tap outside the panel closes it too: touches never reach the monitor
       // below. The dimmed scrim already closes on its own tap gesture.
       .onWindowTouchTap(isActive: host.panel != nil && !host.dimsBackground) { [host] point in
@@ -1197,28 +1182,9 @@ private struct InfoPopupHostOverlay: ViewModifier {
       .overlay(shape.strokeBorder(.separator, lineWidth: 0.5))
       .shadow(color: .black.opacity(0.3), radius: 30, y: 12)
       .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { host.panelFrame = $0 }
-      .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { top in
-        host.currentTop = top
-      }
       .frame(maxWidth: 520)
       .padding(InfoPopupMetrics.padding * 2)
-      // Opened centred; with tabs, from its first change on it keeps that top and grows or
-      // shrinks below it.
-      .padding(.top, pinnedInset)
-      .frame(maxWidth: .infinity, maxHeight: .infinity,
-             alignment: host.pinnedTop == nil ? .center : .top)
-      .coordinateSpace(.named(Self.space))
-      // A resized window lets go of the pin: centred again, never pushed out of view.
-      .onGeometryChange(for: CGSize.self, of: { $0.size }) { _, _ in host.pinnedTop = nil }
-  }
-
-  /// A plain string: `nonisolated`, so the geometry closures (`Sendable`) may read it.
-  private nonisolated static let space = "info-popup-host"
-
-  /// The pinned top less the padding above it already.
-  private var pinnedInset: CGFloat {
-    guard let top = host.pinnedTop else { return 0 }
-    return max(0, top - InfoPopupMetrics.padding * 2)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   /// A click outside the panel closes it and still goes where it was aimed; Escape closes

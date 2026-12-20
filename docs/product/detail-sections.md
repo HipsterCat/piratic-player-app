@@ -247,6 +247,12 @@ the cast. The cards of words are only read: they take no focus.
 | the stills | opens the gallery |
 | the kino.pub rating | offers a vote (see below) |
 
+## Tabbed popups on Mac
+
+Where to Watch and episode info keep the same height as tabs change and results arrive.
+The panel is 540 points tall or as tall as the window allows. Long lists scroll under
+the header so the tabs and close button stay in place.
+
 ## Not on the page, on tvOS
 
 **prd — The *Debug* button.** The footer's dev tool (the metadata sources' raw log) is **not on

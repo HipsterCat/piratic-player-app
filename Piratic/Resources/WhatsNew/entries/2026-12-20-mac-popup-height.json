@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-20",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["На Mac окна с вкладками сохраняют высоту при переключении вкладок и загрузке списка"],
+  "en": ["On Mac, panels keep their height as you switch tabs and results load"]
+}
