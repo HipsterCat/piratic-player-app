@@ -92,6 +92,9 @@ struct TitleIDsSheet: View {
       .init(key: "kinopoisk_hd", title: String(localized: "Kinopoisk") + " HD", prompt: ""),
       .init(key: "sakhtv", title: "SakhTV", prompt: "show/slug · movie/slug"),
       .init(key: "tvoe_alias", title: "TVOE", prompt: "slug"),
+      // Flex (kinoflex.ru/movie/{slug}): its trailers, pictures and «Где смотреть» row; the
+      // worker guesses the slug from the original name (Sasha 2026-12-20: «где айди флекса»).
+      .init(key: "kinoflex", title: "Flex", prompt: "slug"),
       // Apple TV's own id: its pictures and trailers when Wikidata has none (Sasha, 2026-12-10).
       .init(key: "apple", title: "Apple TV", prompt: "umc.cmc.… · tv.apple.com/…"),
     ]),
@@ -565,6 +568,7 @@ enum TitleIDInput {
     "trakt_slug": ["shows", "movies"],
     "plex_slug": ["movie", "show"],
     "tvoe_alias": ["p"], // tvoe.live/p/fonari
+    "kinoflex": ["movie"], // kinoflex.ru/movie/friscoking
   ]
 
   static func normalized(_ key: String, _ raw: String) -> String {

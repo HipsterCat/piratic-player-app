@@ -29,8 +29,10 @@ enum HeroTrailerSource {
   /// kino.pub's own trailer (Sasha, 2026-12-10: Apple ≈ kino.pub, both often not Russian).
   static func stream(kinopubID: Int, kinopubTrailer: URL?, metadata: MetadataService) async -> HeroTrailerStream? {
     if kinopubID > 0, let client = metadata.tvoeTrailers,
-       let best = await client.heroTrailers(kinopub: kinopubID).first {
-      return HeroTrailerStream(best)
+       let options = await client.trailerOptions(kinopub: kinopubID) {
+      // Turned off by hand (the hero's «…» › Trailer): not kino.pub's either.
+      if options.choice == .off { return nil }
+      if let best = options.play.first { return HeroTrailerStream(best) }
     }
     return kinopubTrailer.map { HeroTrailerStream(url: $0) }
   }
