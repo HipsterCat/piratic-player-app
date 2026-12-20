@@ -94,8 +94,9 @@ extension IviSource: RatingsBundleMember {
 
   public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
     var meta = TitleMetadata()
-    // Matched by Kinopoisk id only: a name alone finds look-alikes.
-    guard let kp = identity.kinopoisk, kp > 0, !identity.title.isEmpty else { return meta }
+    // Matched by Kinopoisk id only: a name alone finds look-alikes. A title that came without
+    // one (TMDB only) has it from the worker, which finds it by IMDb and asks Иви with it.
+    guard (identity.kinopoisk ?? 0) > 0 || bundle.outcome("ivi") != nil, !identity.title.isEmpty else { return meta }
     meta.attribution.insert(.ivi)
     let ivi = bundle.decoded(IviTitleDTO.self, key: "ivi", source: .ivi, endpoint: "ivi",
                              miss: "Иви does not carry this title.", accept: { $0.id != nil })

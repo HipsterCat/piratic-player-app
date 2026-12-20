@@ -290,12 +290,12 @@ enum RatingSources {
     /// Turnout beside the score, short enough to sit in a chip: `1.4k`, `24.5k`.
     var votesCompact: String? {
       guard let votes, votes > 0 else { return nil }
-      return CompactCountFormat.string(votes)
+      return CompactCountFormat.string(votes) + (logo.countsInBands ? "+" : "")
     }
     /// The same count in full, for a row that has the width for it.
     var votesGrouped: String? {
       guard let votes, votes > 0 else { return nil }
-      return votes.formatted(.number.grouping(.automatic))
+      return votes.formatted(.number.grouping(.automatic)) + (logo.countsInBands ? "+" : "")
     }
     /// The source's own page. Nil on tvOS — there is no browser to hand it to — and
     /// nil for any source we hold no id for.

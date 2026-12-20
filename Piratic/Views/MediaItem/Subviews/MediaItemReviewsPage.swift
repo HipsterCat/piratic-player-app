@@ -21,13 +21,34 @@ struct MediaItemRatingsAndReviewsPage: View {
   /// the switch is drawn settled: its count-up ran inside the sliding card, and the digits and
   /// the dot flew off on their own (Sasha's iPhone, 2026-11-30).
   @State private var revealed = false
+  @Environment(\.appContext) private var appContext
+  /// Kinopoisk's first page, asked when this page opens for a title whose page did not load
+  /// them (TMDB only: the id comes with the scores). The title page does not ask its sources
+  /// again for them (Sasha 2026-12-20: «повтор только при переходе на карточку отзывов»).
+  @State private var kinopoiskPage: ReviewPage?
 
   init(payload: RatingsAndReviews) {
     self.payload = payload
     _tab = State(initialValue: payload.tab)
   }
 
-  private var reviews: [Review] { payload.reviews }
+  private var reviews: [Review] {
+    guard let kinopoiskPage else { return payload.reviews }
+    return kinopoiskPage.reviews + payload.reviews
+  }
+
+  private var kinopoiskFeed: ReviewPager.Feed? { Self.feed(for: ReviewSourceKey(id: nil), payload: payload) }
+
+  private var hasKinopoiskReviews: Bool {
+    payload.reviews.contains { ReviewSourceKey($0).id == nil }
+  }
+
+  private func loadKinopoiskReviews() async {
+    guard kinopoiskPage == nil, !hasKinopoiskReviews, let feed = kinopoiskFeed,
+          let pager = appContext.reviewPager else { return }
+    guard let page = try? await pager.page(feed, cursor: 1), !page.reviews.isEmpty else { return }
+    withAnimation(.smooth) { kinopoiskPage = page }
+  }
 
   var body: some View {
     Group {
@@ -77,6 +98,7 @@ struct MediaItemRatingsAndReviewsPage: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .onAppear { revealed = true }
+    .task { await loadKinopoiskReviews() }
     .platformNavigationTitle(payload.item.displayTitle)
     // The switch takes the title's place in the bar, as the episode Info popup's
     // «Сериал | Сезон | Серия» and the «Недосмотрено» filter (Sasha, 2026-11-30). The
@@ -194,7 +216,8 @@ struct MediaItemRatingsAndReviewsPage: View {
   private func sourceReviews(_ key: ReviewSourceKey, reviews: [Review]) -> SourceReviews {
     let feed = Self.feed(for: key, payload: payload)
     // A source that does not page has given everything it will: its count is what came.
-    let total = payload.reviewTotals[key.totalsKey] ?? (feed == nil ? reviews.count : nil)
+    let late = key.id == nil ? kinopoiskPage?.total : nil
+    let total = payload.reviewTotals[key.totalsKey] ?? late ?? (feed == nil ? reviews.count : nil)
     return SourceReviews(item: payload.item, source: key, reviews: reviews, total: total, feed: feed)
   }
 
