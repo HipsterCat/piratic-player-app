@@ -453,3 +453,22 @@ struct Soap4meCommentsDTO: Decodable {
   }
   let comments: [Comment]
 }
+
+// MARK: - Ratings bundle
+
+extension Soap4meSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["soap4me"] }
+
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    // soap4.me carries series only; a kino.pub id alone finds nothing there.
+    let hasIMDb = identity.imdb.map { $0.hasPrefix("tt") } ?? false
+    guard identity.isSeries, hasIMDb || (identity.kinopoisk ?? 0) > 0 else { return meta }
+    meta.attribution.insert(.soap4me)
+    let soap = bundle.decoded(Soap4meTitleDTO.self, key: "soap4me", source: .soap4me, endpoint: "soap4me",
+                              miss: "soap4.me does not carry this series.")
+    meta.debugLog = soap.log.map { [$0] } ?? []
+    if let dto = soap.value { Self.apply(dto, to: &meta) }
+    return meta
+  }
+}

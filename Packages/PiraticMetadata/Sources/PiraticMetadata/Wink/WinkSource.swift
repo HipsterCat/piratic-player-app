@@ -97,3 +97,24 @@ struct WinkTitleDTO: Decodable {
   /// The worker answered within its 4 s budget without the title; not kept.
   let pending: Bool?
 }
+
+// MARK: - Ratings bundle
+
+extension WinkSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["wink"] }
+
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    let kp = identity.kinopoisk.flatMap { $0 > 0 ? $0 : nil }
+    // Without a Kinopoisk id only a Russian name with a year can find it.
+    let russian = identity.title.range(of: "[а-яё]", options: [.regularExpression, .caseInsensitive]) != nil
+    guard kp != nil || (russian && identity.year > 0) else { return meta }
+    meta.attribution.insert(.wink)
+    // A `pending` answer comes in `missing`: the bundle asks the key again in a moment.
+    let found = bundle.decoded(WinkTitleDTO.self, key: "wink", source: .wink, endpoint: "wink",
+                               miss: "Wink does not carry this title.", accept: { $0.id != nil })
+    meta.debugLog = found.log.map { [$0] } ?? []
+    if let dto = found.value { Self.apply(dto, to: &meta) }
+    return meta
+  }
+}

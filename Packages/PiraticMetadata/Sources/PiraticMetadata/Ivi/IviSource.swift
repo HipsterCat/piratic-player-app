@@ -86,3 +86,21 @@ struct IviTitleDTO: Decodable {
   let votes: Int?
   let paid: [String]?
 }
+
+// MARK: - Ratings bundle
+
+extension IviSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["ivi"] }
+
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    // Matched by Kinopoisk id only: a name alone finds look-alikes.
+    guard let kp = identity.kinopoisk, kp > 0, !identity.title.isEmpty else { return meta }
+    meta.attribution.insert(.ivi)
+    let ivi = bundle.decoded(IviTitleDTO.self, key: "ivi", source: .ivi, endpoint: "ivi",
+                             miss: "Иви does not carry this title.", accept: { $0.id != nil })
+    meta.debugLog = ivi.log.map { [$0] } ?? []
+    if let dto = ivi.value { Self.apply(dto, to: &meta) }
+    return meta
+  }
+}

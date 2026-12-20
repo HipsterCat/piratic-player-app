@@ -12,6 +12,9 @@ public actor MetadataService {
   /// Logo / backdrop / poster by kino.pub id, for screens that only need a picture.
   /// Building a URL is not a lookup, so it is not behind the actor.
   public nonisolated let images: TitleImageRoute
+  /// Every worker-side score of a title in one call (`/v1/ratings/all`). Nil: each rating
+  /// source asks the worker on its own, as before.
+  private let ratingsBundle: (any RatingsBundleFetching)?
   /// «Где смотреть» (`/v1/watch`). Nil where the worker URL is not configured.
   public nonisolated let whereToWatch: WhereToWatchClient?
   /// Which TMDB ids are on kino.pub, many at once (`/v1/title`). Nil without the worker.
@@ -34,8 +37,10 @@ public actor MetadataService {
               characters: CharactersClient? = nil,
               contentTopics: ContentTopicsClient? = nil,
               tvoeTrailers: TVOETrailersClient? = nil,
-              concertMusic: ConcertMusicClient? = nil) {
+              concertMusic: ConcertMusicClient? = nil,
+              ratingsBundle: (any RatingsBundleFetching)? = nil) {
     self.sources = sources
+    self.ratingsBundle = ratingsBundle
     self.cache = cache
     self.images = images
     self.titleCard = titleCard
@@ -626,66 +631,102 @@ public actor MetadataService {
     // When the page was drawn from what was in: the early step, else the end.
     var drawnAt: Int?
     // Kinopoisk's live score asked again by the Kinopoisk id another source found
-    // (`kinopoiskFollowUp`); its group index is past every source's.
+    // (`kinopoiskFollowUp`).
     let liveIndex = configured.firstIndex { $0.id == .kinopoiskLive }
-    let followUpIndex = configured.count
     var followUp: TitleMetadata?
     var followUpAsked = false
     var followUpPending = false
-    await withTaskGroup(of: (Int, TitleMetadata?, Int).self) { group in
-      // The early step's clock: index -1, never a source.
+    // The worker's rating sources in one call (`RatingsBundle`), not one call each: they keep
+    // their place in the merge order, their parts arrive together and draw once.
+    let ratingsBundle = self.ratingsBundle
+    let bundleMembers = ratingsBundle == nil ? [] : Self.bundleMembers(of: configured)
+    let bundled = Set(bundleMembers.map(\.index))
+    await withTaskGroup(of: Arrival.self) { group in
+      // The early step's clock, never a source.
       let hasEarlyStep = earlyAfter != nil && onEarly != nil
       if let earlyAfter, onEarly != nil {
         group.addTask {
           try? await Task.sleep(for: .seconds(earlyAfter))
-          return (-1, nil, 0)
+          return .clock
         }
       }
-      for (index, source) in configured.enumerated() {
+      for (index, source) in configured.enumerated() where !bundled.contains(index) {
+        group.addTask { await Self.sourceArrival(index: index, source: source, identity: identity, service: self) }
+      }
+      if let ratingsBundle, !bundleMembers.isEmpty {
         group.addTask {
           let began = ContinuousClock.now
-          let part = await withDeadline(seconds: Self.sourceDeadline) {
-            // MyShows falls back to the worker's id for it (`fetchMyShows`).
-            if source is MyShowsSource {
-              return await self.fetchMyShows(identity: identity)
-            }
-            return await Self.contribution(of: source, for: identity)
+          let answer = await withDeadline(seconds: Self.sourceDeadline) {
+            await Self.bundledParts(ratingsBundle, members: bundleMembers, identity: identity, previous: nil)
           } ?? nil
-          let ms = MetadataTiming.milliseconds(since: began)
-          if part == nil, ms >= Int(Self.sourceDeadline * 1000) {
-            Logger.metadata.error("Metadata source \(source.id.rawValue) timed out after \(ms) ms: page drawn without it")
-          } else if ms >= 5000 {
-            Logger.metadata.info("Metadata source \(source.id.rawValue) slow: \(ms) ms")
-          }
-          return (index, part, ms)
+          return .bundle(answer, MetadataTiming.milliseconds(since: began), again: false)
         }
       }
       var clockRang = false
       var sentEarly = false
       // `onProgress`: a draw is owed (`progressOwed`), the last one's time, and whether a
-      // tick (index -2) is already set for the owed one.
+      // tick is already set for the owed one.
       var progressOwed = false
       var lastProgress: ContinuousClock.Instant?
       var tickSet = false
-      for await (index, part, ms) in group {
-        switch index {
-        case -1:
+      for await arrival in group {
+        switch arrival {
+        case .clock:
           clockRang = true
-        case -2:
+        case .tick:
           tickSet = false
-        case followUpIndex:
+        case .followUp(let part, let ms):
           followUpPending = false
           if let part {
             followUp = part
             progressOwed = true
           }
           Logger.metadata.info("metadata kinopoiskLive again by the found Kinopoisk id: \(ms) ms, \(part == nil ? "nothing" : "answered")")
-        default:
+        case .source(let index, let part, let ms):
           if let part {
             parts[index] = part
             progressOwed = true
           }
           sourceMilliseconds[index] = ms
+        case .bundle(let answer, let ms, let again):
+          let waiting = bundleMembers.filter { sourceMilliseconds[$0.index] == nil }
+          guard let answer else {
+            if !again, ms < Int(Self.sourceDeadline * 1000) {
+              // No bundle (an older worker, a failed call): each source asks on its own, as before.
+              Logger.metadata.error("metadata ratings bundle failed after \(ms) ms: \(waiting.count) sources asked one by one")
+              for item in waiting {
+                let source = configured[item.index]
+                group.addTask { await Self.sourceArrival(index: item.index, source: source, identity: identity, service: self) }
+              }
+            } else {
+              // Timed out, or the follow-up failed: what was drawn stays.
+              for item in waiting { sourceMilliseconds[item.index] = ms }
+            }
+            break
+          }
+          for (index, part) in answer.parts {
+            parts[index] = part
+            progressOwed = true
+          }
+          let unsettled = again ? [] : answer.unsettled
+          for item in waiting where !unsettled.contains(item.index) { sourceMilliseconds[item.index] = ms }
+          let late = answer.bundle.missing.sorted().joined(separator: " ")
+          let line = "metadata ratings bundle" + (again ? " again" : "") + ": \(ms) ms, \(answer.parts.count) sources"
+            + (late.isEmpty ? "" : ", still reading: " + late)
+          Logger.metadata.info("\(line, privacy: .public)")
+          if let ratingsBundle, !unsettled.isEmpty {
+            // Once more, a moment later, for the sources the worker was still reading.
+            let members = bundleMembers.filter { unsettled.contains($0.index) }
+            let previous = answer.bundle
+            group.addTask {
+              try? await Task.sleep(for: .seconds(Self.bundleFollowUpDelay))
+              let began = ContinuousClock.now
+              let later = await withDeadline(seconds: Self.sourceDeadline) {
+                await Self.bundledParts(ratingsBundle, members: members, identity: identity, previous: previous)
+              } ?? nil
+              return .bundle(later, MetadataTiming.milliseconds(since: began), again: true)
+            }
+          }
         }
         if !followUpAsked, let liveIndex,
            let asking = Self.kinopoiskFollowUp(identity: identity, liveIndex: liveIndex, parts: parts,
@@ -693,12 +734,19 @@ public actor MetadataService {
           followUpAsked = true
           followUpPending = true
           let live = configured[liveIndex]
+          // Through the bundle with the found id when the live source is one of its members.
+          let viaBundle = bundled.contains(liveIndex) ? (live as? any RatingsBundleMember) : nil
           group.addTask {
             let began = ContinuousClock.now
             let part = await withDeadline(seconds: Self.sourceDeadline) {
-              await Self.contribution(of: live, for: asking)
+              if let ratingsBundle, let viaBundle,
+                 let answer = await Self.bundledParts(ratingsBundle, members: [BundleMember(index: liveIndex, member: viaBundle)],
+                                                      identity: asking, previous: nil) {
+                return answer.parts[liveIndex]
+              }
+              return await Self.contribution(of: live, for: asking)
             } ?? nil
-            return (followUpIndex, part, MetadataTiming.milliseconds(since: began))
+            return .followUp(part, MetadataTiming.milliseconds(since: began))
           }
         }
         if sourceMilliseconds.count == configured.count, !followUpPending {
@@ -730,7 +778,7 @@ public actor MetadataService {
           let wait = Duration.seconds(Self.progressInterval) - since
           group.addTask {
             try? await Task.sleep(for: wait)
-            return (-2, nil, 0)
+            return .tick
           }
         }
       }
@@ -765,6 +813,92 @@ public actor MetadataService {
       Logger.metadata.info("metadata timing total=\(total) \(bySource) merge=\(merge)")
     }
     return result
+  }
+
+  /// One arrival in `metadata(for:)`'s task group.
+  enum Arrival: Sendable {
+    /// The early step's clock.
+    case clock
+    /// A coalesced `onProgress` draw is due.
+    case tick
+    /// One source's part (nil when it failed) and its time.
+    case source(Int, TitleMetadata?, Int)
+    /// Kinopoisk's live score asked again by a found Kinopoisk id.
+    case followUp(TitleMetadata?, Int)
+    /// The ratings bundle's parts (nil when the call failed); `again` for its one follow-up.
+    case bundle(BundleParts?, Int, again: Bool)
+  }
+
+  /// A configured source the ratings bundle answers, at its place in the merge order.
+  struct BundleMember: Sendable {
+    let index: Int
+    let member: any RatingsBundleMember
+  }
+
+  /// What one bundle call gave: every member's part (a source the worker is still reading
+  /// draws what it had), the members still being read, and the answer itself.
+  struct BundleParts: Sendable {
+    let parts: [Int: TitleMetadata]
+    let unsettled: [Int]
+    let bundle: RatingsBundle
+  }
+
+  /// The configured sources the ratings bundle answers, at their places.
+  static func bundleMembers(of configured: [any MetadataSource]) -> [BundleMember] {
+    var members: [BundleMember] = []
+    for (index, source) in configured.enumerated() {
+      if let member = source as? any RatingsBundleMember, member.isBundled {
+        members.append(BundleMember(index: index, member: member))
+      }
+    }
+    return members
+  }
+
+  /// How long after the bundle the sources it was still reading are asked again, once: the
+  /// worker goes on reading them behind its answer and keeps what it reads.
+  static let bundleFollowUpDelay: Double = 2.5
+
+  /// One bundle call for `members`, each mapped to the part its own call would have made.
+  /// With `previous` (the follow-up): only the keys it was missing, laid over it.
+  static func bundledParts(_ fetcher: any RatingsBundleFetching, members: [BundleMember],
+                           identity: MediaIdentity, previous: RatingsBundle?) async -> BundleParts? {
+    let all = Set(members.flatMap { $0.member.bundleKeys })
+    var keys = all
+    if let previous {
+      let late = all.intersection(previous.missing)
+      if !late.isEmpty { keys = late }
+    }
+    guard !keys.isEmpty,
+          let answer = await fetcher.bundle(for: identity, keys: keys, cached: previous == nil, previous: previous)
+    else { return nil }
+    let bundle = previous.map { $0.merging(answer) } ?? answer
+    var parts: [Int: TitleMetadata] = [:]
+    var unsettled: [Int] = []
+    for item in members {
+      parts[item.index] = await item.member.bundlePart(bundle, identity: identity)
+      if item.member.bundleKeys.contains(where: { bundle.missing.contains($0) }) { unsettled.append(item.index) }
+    }
+    return BundleParts(parts: parts, unsettled: unsettled, bundle: bundle)
+  }
+
+  /// One source asked on its own, within `sourceDeadline`.
+  private static func sourceArrival(index: Int, source: any MetadataSource, identity: MediaIdentity,
+                                    service: MetadataService) async -> Arrival {
+    let began = ContinuousClock.now
+    let part = await withDeadline(seconds: Self.sourceDeadline) {
+      // MyShows falls back to the worker's id for it (`fetchMyShows`).
+      if source is MyShowsSource {
+        return await service.fetchMyShows(identity: identity)
+      }
+      return await Self.contribution(of: source, for: identity)
+    } ?? nil
+    let ms = MetadataTiming.milliseconds(since: began)
+    if part == nil, ms >= Int(Self.sourceDeadline * 1000) {
+      Logger.metadata.error("Metadata source \(source.id.rawValue) timed out after \(ms) ms: page drawn without it")
+    } else if ms >= 5000 {
+      Logger.metadata.info("Metadata source \(source.id.rawValue) slow: \(ms) ms")
+    }
+    return .source(index, part, ms)
   }
 
   /// At most one draw per this many seconds from `onProgress`: the hero's scores line
