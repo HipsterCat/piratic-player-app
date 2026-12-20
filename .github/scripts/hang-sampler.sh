@@ -1,0 +1,22 @@
+#!/bin/bash
+# Samples the simulator's Piratic process when a UI test reports that the app's main
+# thread never settled («App event loop idle notification not received»). Started in the
+# background by the test steps of ci.yml, in the same step (a step's background jobs may
+# not outlive it). Up to 4 samples in /tmp/hang-samples; its own log in /tmp/hang-sampler.log.
+log="$1"
+mkdir -p /tmp/hang-samples
+seen=0; taken=0
+while [ $taken -lt 4 ]; do
+  sleep 10
+  [ -f "$log" ] || continue
+  count=$(grep -c "idle notification not received" "$log" 2>/dev/null || true)
+  [ "${count:-0}" -gt "$seen" ] || continue
+  seen=$count
+  echo "$(date -u +%T) idle timeout #$count in $log"
+  pgrep -lf "Piratic" | grep -v -e xcodebuild -e Runner -e hang-sampler
+  for pid in $(pgrep -f "\.app/Piratic( |$)"); do
+    taken=$((taken + 1))
+    echo "sampling $pid → /tmp/hang-samples/${taken}-pid${pid}.txt"
+    sudo /usr/bin/sample "$pid" 3 -file "/tmp/hang-samples/${taken}-pid${pid}.txt" 2>&1 | tail -2
+  done
+done
