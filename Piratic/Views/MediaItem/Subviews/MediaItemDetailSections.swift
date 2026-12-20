@@ -8021,6 +8021,11 @@ struct WhereToWatchSheet: View {
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
+  /// Whether this device plays a service's title in our player (soap4.me signed in), and
+  /// playing it: the row goes inside, never to the service's site (Sasha 2026-12-20: «стрелка
+  /// то есть обман»). Nil where the popup has no page to play from (Home's banner).
+  var playsInApp: ((WatchOffer) -> Bool)? = nil
+  var playInApp: (WatchOffer) -> Void = { _ in }
   /// The services are being asked.
   var loading = false
   /// VK Видео's and Rutube's live search, by offer id.
@@ -8069,7 +8074,10 @@ struct WhereToWatchSheet: View {
   /// episode's own list above says whether it has that episode, and the series' row read as
   /// «this one has it» for an episode it has not got yet (Sasha 2026-12-15, Stick 2x07).
   private var shownOffers: [WatchOffer] {
+    // A studio's or channel's own site is no place to watch (Sasha 2026-12-20: «ни к селу ни
+    // к городу»); a streaming service's homepage already comes as that service, in its place.
     let offers = (offers ?? []).excluding(WhereToWatchPreferences.hiddenProviders)
+      .filter { $0.kinds != [.site] }
     guard episodeFeed != nil else { return offers }
     return offers.filter { !WatchOfferCard.playsInApp($0) }
   }
@@ -8260,7 +8268,10 @@ struct WhereToWatchSheet: View {
     sections.flatMap(\.rows).filter { id in
       switch id {
       case .kinoPub: return true
-      case .offer(let offerID): return offer(offerID).flatMap(link) != nil
+      case .offer(let offerID):
+        guard let offer = offer(offerID) else { return false }
+        if let action = inAppAction(offer), action != .site { return true }
+        return link(offer) != nil
       default: return false
       }
     }
@@ -8351,7 +8362,51 @@ struct WhereToWatchSheet: View {
     .onKeyPress(.space) { if enabled { action() }; return .handled }
   }
 
+  /// What an in-app service's row does here: play, sign in, or (nothing to play from) its site.
+  private enum InAppAction { case play, signIn, site }
+
+  private func inAppAction(_ offer: WatchOffer) -> InAppAction? {
+    guard WatchOfferCard.playsInApp(offer) else { return nil }
+    if playsInApp?(offer) == true { return .play }
+    if offer.provider.id == "soap4me", !Soap4meAccount.shared.isSignedIn,
+       !WorkerImageAdminTokenStore.isConfigured { return .signIn }
+    return .site
+  }
+
+  @ViewBuilder
   private func offerRow(_ offer: WatchOffer) -> some View {
+    if let action = inAppAction(offer), action != .site {
+      inAppRow(offer, action: action)
+    } else {
+      siteRow(offer)
+    }
+  }
+
+  /// A service our player plays: inside, a chevron as Кинопаб's; its line only how («По
+  /// подписке», «Нужен вход»): the section's heading already says «В Пиратике».
+  private func inAppRow(_ offer: WatchOffer, action: InAppAction) -> some View {
+    rowShell(.offer(offer.id), enabled: true) {
+      if action == .play { playInApp(offer) } else { SourceConnection.shared.connect() }
+    } label: {
+      HStack(spacing: Self.logoSpacing) {
+        WatchProviderLogo(provider: offer.provider, size: Self.logoSize)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: offer.provider.name)
+            .foregroundStyle(.primary)
+          Text(verbatim: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.forward")
+          .font(TypeScale.rowChevron)
+          .foregroundStyle(.tertiary)
+      }
+    }
+  }
+
+  private func siteRow(_ offer: WatchOffer) -> some View {
     let url = link(offer)
     let section = WhereToWatchPreferences.groups([offer], country: country)
     // Another country's service carries its flags; the chosen country's goes without.
@@ -8425,8 +8480,8 @@ struct WhereToWatchSheet: View {
         VStack(alignment: .leading, spacing: 2) {
           Text("KinoPub")
             .foregroundStyle(.primary)
-          let line = kinoPubConnected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized
-          Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")
+          // How, only: the section's heading already says «В Пиратике» (Sasha 2026-12-20).
+          Text(verbatim: kinoPubConnected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized)
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }
@@ -8567,6 +8622,9 @@ struct WhereToWatchPopup: ViewModifier {
   var openKinoPub: (Int) -> Void = { _ in }
   /// VK Видео's and Rutube's live search.
   var online: [String: OnlineSearchState] = [:]
+  /// A service our player plays (soap4.me): whether here, and playing it once the popup is gone.
+  var playsInApp: ((WatchOffer) -> Bool)? = nil
+  var playInApp: (WatchOffer) async -> Void = { _ in }
   /// An episode's popup (its magnifying glass): its sources, asked as it opens.
   var episodeFeed: VersionPickerFeed? = nil
   /// Right before it appears: ask what it shows.
@@ -8606,6 +8664,11 @@ struct WhereToWatchPopup: ViewModifier {
                           kinoPubConnected: kinoPubConnected,
                           openKinoPub: { id in
                             afterDismiss = { openKinoPub(id) }
+                            isPresented = false
+                          },
+                          playsInApp: playsInApp,
+                          playInApp: { offer in
+                            afterDismiss = { Task { await playInApp(offer) } }
                             isPresented = false
                           },
                           loading: loading,

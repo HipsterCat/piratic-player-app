@@ -1254,6 +1254,8 @@ struct MediaItemView: View {
                             worldWatchLoading: itemModel.worldWatchLoading,
                             onlineSearch: itemModel.onlineSearchStates,
                             prepareWhereToWatch: { [itemModel] in itemModel.prepareWhereToWatch() },
+                            whereToWatchPlaysInApp: { [itemModel] in itemModel.playsSoap4meInApp($0) },
+                            whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
                             openKinoPub: openKinoPub,
                             isUnreleasedTitle: itemModel.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
@@ -1968,19 +1970,7 @@ struct MediaItemView: View {
                                    keepsEmpty: itemModel.watchCountryChanged,
                                    countryChanged: { itemModel.storedWatchCountryChanged() },
                                    playsInApp: { itemModel.playsSoap4meInApp($0) || itemModel.lampacOffers[$0.provider.id] != nil },
-                                   playInApp: { offer in
-                                     if let found = itemModel.lampacOffers[offer.provider.id] {
-                                       await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
-                                         await itemModel.lampacPlay(offer: found)
-                                       }
-                                     } else if itemModel.mediaItem.isSeries {
-                                       await playSoap4meSeries()
-                                     } else {
-                                       await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
-                                         await itemModel.soap4mePlayMovie()
-                                       }
-                                     }
-                                   },
+                                   playInApp: { offer in await playServiceInApp(offer) },
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.kinoPubCatalogID,
                                    filmix: itemModel.filmixFiles().isEmpty ? nil : {
@@ -2823,6 +2813,22 @@ struct MediaItemView: View {
   /// «Где смотреть»'s soap4.me card on a series: the episode Play opens, from soap4.me —
   /// only when soap4.me has that episode; else a toast naming it, never another episode
   /// (Sasha 2026-12-15: «посмотреть не могу»; soap4.me lists Stick 2x01–2x06 only).
+  /// A service's card or «Где смотреть» row that plays here: a Lampac source, else soap4.me's
+  /// series or film.
+  private func playServiceInApp(_ offer: WatchOffer) async {
+    if let found = itemModel.lampacOffers[offer.provider.id] {
+      await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
+        await itemModel.lampacPlay(offer: found)
+      }
+    } else if itemModel.mediaItem.isSeries {
+      await playSoap4meSeries()
+    } else {
+      await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
+        await itemModel.soap4mePlayMovie()
+      }
+    }
+  }
+
   private func playSoap4meSeries() async {
     guard let schedule = itemModel.primaryEpisodeSchedule else {
       errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
