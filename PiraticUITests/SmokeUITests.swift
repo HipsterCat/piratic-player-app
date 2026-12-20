@@ -22,7 +22,6 @@ final class SmokeUITests: XCTestCase {
     app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
                             "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
-    app.launch()
   }
 
   /// Still running, still in front: a crash, a hang the watchdog killed, or a jump out of
@@ -38,6 +37,7 @@ final class SmokeUITests: XCTestCase {
 
 #if os(iOS)
   func testTabsScrollAndATitlePage() throws {
+    app.launch()
     let tabs = app.tabBars.buttons
     XCTAssertTrue(tabs.firstMatch.waitForExistence(timeout: 30), "no tab bar after launch")
     let count = tabs.count
@@ -121,6 +121,7 @@ final class SmokeUITests: XCTestCase {
   }
 
   func testTabsScrollAndATitlePage() throws {
+    app.launch()
     let tabs = app.tabBars.buttons
     XCTAssertTrue(tabs.firstMatch.waitForExistence(timeout: 30), "no tab bar after launch")
     settle(2)
@@ -157,10 +158,43 @@ final class SmokeUITests: XCTestCase {
     XCTAssertTrue(app.tabBars.firstMatch.exists, "Menu never left the title page")
     assertAlive("back from the title page")
   }
+
+  /// The ТВ tab with channels and a guide, left and entered again and again. A guest's ТВ
+  /// is an empty page, so this one test runs on the channels fixture. Its guide answers a
+  /// second after each visit and moves the LIVE badges between the tiles on screen, which
+  /// is what crashed TestFlight 186 and 187 on every switch to the tab (2026-12-20).
+  func testTVTabWithAGuideSurvivesSwitching() throws {
+    app.launchArguments += ["-PIRATICTVChannelsFixture", "<true/>"]
+    app.launch()
+    let page = app.collectionViews["piratic.page.tv"]
+    XCTAssertTrue(page.waitForExistence(timeout: 30), "the TV page never appeared")
+    // The system draws the badge on the focused tile only: the first channel, live in the
+    // first guide.
+    settle(2.5)
+    assertAlive("the first guide")
+    for _ in 0..<3 where focusedTab.exists { press(.down, 1) }
+    let live = page.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "LIVE")).firstMatch
+    XCTAssertTrue(live.waitForExistence(timeout: 5), "no LIVE badge: the guide never reached the tiles")
+    climbToTabBar("TV")
+    for visit in 1...4 {
+      press(.left, 1)
+      XCTAssertFalse(page.exists && page.isHittable, "Left never left the TV tab")
+      press(.right, 2.5)
+      assertAlive("TV tab, visit \(visit)")
+      XCTAssertTrue(page.waitForExistence(timeout: 5), "the TV page did not come back")
+      if visit.isMultiple(of: 2) {
+        for _ in 0..<2 { press(.down) }
+        press(.right)
+        assertAlive("TV grid, visit \(visit)")
+        climbToTabBar("TV grid, visit \(visit)")
+      }
+    }
+  }
 #endif
 
 #if os(macOS)
   func testLaunchesAndStays() throws {
+    app.launch()
     XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
     settle(5)
     assertAlive("launch")

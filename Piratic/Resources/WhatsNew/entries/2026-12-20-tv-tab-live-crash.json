@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-20",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["На Apple TV приложение больше не закрывается при переходе на вкладку «ТВ»"],
+  "en": ["On Apple TV, the app no longer quits when you open the TV tab"]
+}

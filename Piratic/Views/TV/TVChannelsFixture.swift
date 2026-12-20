@@ -25,16 +25,32 @@ enum TVChannelsFixture {
 
   /// A guide for every other channel: an hour-long programme on air now, so the grid shows
   /// tiles with a second line and tiles without, as the real guide leaves some channels out.
-  static let guide = EPGServiceMock { channels in
-    let now = Date()
-    var schedules: [Int: [EPGProgram]] = [:]
-    for (index, channel) in channels.enumerated() where index.isMultiple(of: 2) {
-      let title = index == 4 ? "Футбол. Чемпионат Италии. Серия А. Интер – Ювентус. Прямая трансляция"
-                             : "Программа на \(channel.title)"
-      schedules[channel.id] = [EPGProgram(title: title, start: now.addingTimeInterval(-1_200),
-                                          stop: now.addingTimeInterval(2_400))]
+  ///
+  /// It arrives after the tiles are on screen, as the network's does, and half of its
+  /// programmes are live broadcasts, the other half on the next visit: the LIVE badge comes
+  /// and goes on tiles the viewer is looking at. One channel (КХЛ) is always live, with
+  /// another programme each time.
+  static let guide: EPGService = Guide()
+
+  private actor Guide: EPGService {
+    private var answers = 0
+
+    func schedules(for channels: [TVChannel]) async -> [Int: [EPGProgram]] {
+      let answer = answers
+      answers += 1
+      try? await Task.sleep(for: .seconds(1))
+      let now = Date()
+      var schedules: [Int: [EPGProgram]] = [:]
+      for (index, channel) in channels.enumerated() where index.isMultiple(of: 2) {
+        let alwaysLive = index == 8
+        let title = index == 4 ? "Футбол. Чемпионат Италии. Серия А. Интер – Ювентус. Прямая трансляция"
+                               : "Программа на \(channel.title)" + (alwaysLive ? " \(answer + 1)" : "")
+        schedules[channel.id] = [EPGProgram(title: title, start: now.addingTimeInterval(-1_200),
+                                            stop: now.addingTimeInterval(2_400),
+                                            live: alwaysLive || (index / 2 + answer).isMultiple(of: 2))]
+      }
+      return schedules
     }
-    return schedules
   }
 
   /// Apple's public HLS sample, for `-PIRATICFixtureRealPlayer`: a stream anyone can open.
