@@ -1,6 +1,6 @@
 {
   "date": "2026-12-20",
   "kind": "fixed",
-  "ru": ["Сериал из «Подписок» открывается на следующей серии, даже если прошлую досмотрели на другом устройстве"],
-  "en": ["A series opened from Subscriptions lands on the next episode, even when the last one was finished on another device"]
+  "ru": ["Сериал открывается на следующей серии, даже если прошлую досмотрели на другом устройстве"],
+  "en": ["A series opens on the next episode, even if the last one was finished on another device"]
 }

@@ -945,6 +945,11 @@ class MediaItemModel: ObservableObject {
         // facts line, button-row membership) are for changes on a page already settled. Run
         // as the card's hero turned into the title's, they drew the old and the new facts
         // lines and both button rows over each other for a quarter second (2026-11-30).
+        // Finishes from the last day that kino.pub may not have yet (another device's,
+        // through iCloud): the copy painted first had them, and the hero went back to the
+        // episode just finished over a rail standing on the next one.
+        AppContext.shared.localProgressStore.layFinishedEpisodes(
+          over: &details, since: requestedAt.addingTimeInterval(-24 * 3600))
         withTransaction(\.disablesAnimations, true) {
           mediaItem = details
           payloadRequestedAt = requestedAt
@@ -3519,10 +3524,11 @@ class MediaItemModel: ObservableObject {
     setWatched([episode.id: target])
     libraryState.setWatched(ref, target > 0)
     presentWatchedHud(nowWatched: target > 0)
+    var finish: LocalFinish?
     if target > 0 {
-      recordLocalFinished(season: season.number,
-                          episode: episode.number,
-                          durationSeconds: episode.duration)
+      finish = recordLocalFinished(season: season.number,
+                                   episode: episode.number,
+                                   durationSeconds: episode.duration)
     } else {
       AppContext.shared.localProgressStore.recordUnwatched(
         mediaId: mediaItemId, duration: Double(max(episode.duration, 1)),
@@ -3553,6 +3559,7 @@ class MediaItemModel: ObservableObject {
         contentStore.invalidate(family: .watch)
       } catch {
         setWatched([episode.id: previous])
+        revertLocalFinish(finish)
         if dropsResumePoint {
           // The place mid-way, as it was: the mark moved it to the end.
           let restore: (inout MediaItem) -> Void = {
@@ -3621,10 +3628,11 @@ class MediaItemModel: ObservableObject {
         season: season.number, episode: episode.number)
     }
     presentWatchedHud(nowWatched: target > 0)
+    var finish: LocalFinish?
     if target > 0, let last = season.episodes.max(by: { $0.number < $1.number }) {
-      recordLocalFinished(season: season.number,
-                          episode: last.number,
-                          durationSeconds: last.duration)
+      finish = recordLocalFinished(season: season.number,
+                                   episode: last.number,
+                                   durationSeconds: last.duration)
     }
     Task {
       do {
@@ -3648,6 +3656,7 @@ class MediaItemModel: ObservableObject {
         isWatched = mediaItem.playbackAction == .playAgain
       } catch {
         setWatched(previous)
+        revertLocalFinish(finish)
         if !previousWatching.isEmpty {
           // The places mid-way, as they were: the mark moved them to the end.
           let restore: (inout MediaItem) -> Void = { item in
@@ -3688,13 +3697,34 @@ class MediaItemModel: ObservableObject {
   /// after the toggle returns is what matches the server. Without the tombstone,
   /// a film marked watched on this page stayed on Home: overlay re-inserted the
   /// in-progress playhead onto a card `watching/movies` no longer listed.
-  private func recordLocalFinished(season: Int?, episode: Int?, durationSeconds: Int) {
-    AppContext.shared.localProgressStore.recordFinished(
+  @discardableResult
+  private func recordLocalFinished(season: Int?, episode: Int?, durationSeconds: Int) -> LocalFinish {
+    let store = AppContext.shared.localProgressStore
+    let finish = LocalFinish(season: season, episode: episode, durationSeconds: durationSeconds,
+                             previous: store.record(itemID: mediaItemId, season: season, episode: episode))
+    store.recordFinished(
       mediaId: mediaItemId,
       duration: Double(max(durationSeconds, 1)),
       season: season,
       episode: episode
     )
+    return finish
+  }
+
+  /// A finish written before kino.pub answered, and what stood before it.
+  private struct LocalFinish {
+    let season: Int?
+    let episode: Int?
+    let durationSeconds: Int
+    let previous: WatchRecordValue?
+  }
+
+  /// kino.pub refused the mark: the local finish goes, here and on the other devices.
+  private func revertLocalFinish(_ finish: LocalFinish?) {
+    guard let finish else { return }
+    AppContext.shared.localProgressStore.revertFinished(
+      mediaId: mediaItemId, season: finish.season, episode: finish.episode,
+      to: finish.previous, duration: Double(max(finish.durationSeconds, 1)))
   }
 
   /// Drops one episode from history so it stops cluttering Continue Watching.
@@ -4326,7 +4356,8 @@ class MediaItemModel: ObservableObject {
     // would write the whole library file once per episode.
     setWatched(previous.mapValues { _ in 1 })
     presentWatchedHud(nowWatched: true)
-    recordLocalFinished(season: season.number, episode: episode.number, durationSeconds: episode.duration)
+    let finish = recordLocalFinished(season: season.number, episode: episode.number,
+                                     durationSeconds: episode.duration)
     Task {
       do {
         for one in earlier {
@@ -4353,6 +4384,11 @@ class MediaItemModel: ObservableObject {
         // corrects them), never the old flags.
         if var refreshed = try? await itemsService.fetchDetails(for: "\(mediaItemId)").item {
           refreshed.stampSeasons()
+          // The last mark did not land: its local finish goes, or the next copy opened
+          // here or on another device would start past it.
+          let landed = refreshed.seasons?.first { $0.number == season.number }?.episodes
+            .first { $0.number == episode.number }?.isWatched ?? true
+          if !landed { revertLocalFinish(finish) }
           mediaItem = refreshed
           AppContext.shared.localProgressStore.cacheItem(refreshed)
           isWatched = mediaItem.playbackAction == .playAgain

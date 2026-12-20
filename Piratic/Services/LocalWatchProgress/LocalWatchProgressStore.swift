@@ -36,8 +36,8 @@ extension Notification.Name {
   /// Posted after any resume point or removal changes, with a card payload or not: what
   /// `WatchProgressCloudSync` publishes.
   static let localWatchRecordsDidChange = Notification.Name("Piratic.localWatchRecordsDidChange")
-  /// Posted after the player records a video watched to the end: what
-  /// `WatchProgressCloudSync` sends at once instead of on its one-minute timer.
+  /// Posted after a video is recorded watched to the end, or such a mark is taken back:
+  /// what `WatchProgressCloudSync` sends at once instead of on its one-minute timer.
   static let localWatchEpisodeFinished = Notification.Name("Piratic.localWatchEpisodeFinished")
 }
 
@@ -213,6 +213,21 @@ final class LocalWatchProgressStore: Sendable {
     NotificationCenter.default.post(name: .localWatchEpisodeFinished, object: nil)
   }
 
+  /// A finish written ahead of kino.pub (a mark from a menu), taken back when kino.pub
+  /// refused it: the point that stood before, dated now, so the finish already sent to
+  /// iCloud is replaced on the other devices too and no copy opens past the episode.
+  func revertFinished(mediaId: Int, season: Int?, episode: Int?,
+                      to previous: WatchRecordValue?, duration: Double) {
+    guard duration.isFinite, duration > 0 else { return }
+    if write(mediaId: mediaId,
+             position: previous?.position ?? 0,
+             duration: previous?.duration ?? duration,
+             season: season, episode: episode) {
+      notify()
+    }
+    NotificationCenter.default.post(name: .localWatchEpisodeFinished, object: nil)
+  }
+
   /// «Отметить как новое»: this device's resume point for the video goes back to the
   /// start. A finished tombstone left in place painted the episode watched again (a play
   /// head past 85% *is* watched, `Episode.isWatched`) and kept Play on the next one.
@@ -327,11 +342,17 @@ final class LocalWatchProgressStore: Sendable {
   /// episode behind (Sasha, 2026-12-20). Finished points only, and never a step back: an
   /// unfinished point older than the copy may be one the server already moved past.
   /// Returns whether anything changed.
+  ///
+  /// `since`: only finishes written after it. The details kino.pub just sent take the last
+  /// day's: another device's finish can reach iCloud before kino.pub has it (a download
+  /// watched offline), and the hero offered that episode again over a rail standing on the
+  /// next one.
   @discardableResult
-  func layFinishedEpisodes(over item: inout MediaItem) -> Bool {
+  func layFinishedEpisodes(over item: inout MediaItem, since: Date = .distantPast) -> Bool {
     guard item.seasons?.isEmpty == false else { return false }
     var changed = false
-    for record in records(forItem: item.id) where record.season != nil && record.watch.isFinished {
+    for record in records(forItem: item.id)
+    where record.season != nil && record.watch.isFinished && record.updatedAt > since {
       guard let episode = item.seasons?
         .first(where: { $0.number == record.season })?.episodes
         .first(where: { $0.number == record.episode }),

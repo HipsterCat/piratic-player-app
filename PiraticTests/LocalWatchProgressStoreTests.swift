@@ -200,6 +200,22 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertFalse(store.layFinishedEpisodes(over: &item), "nothing left to change")
   }
 
+  /// A mark kino.pub refused is taken back: the copy no longer opens past the episode, and
+  /// only finishes inside the window count for a fresh payload.
+  @MainActor
+  func testRevertedAndOlderFinishesAreNotLaid() throws {
+    let store = LocalWatchProgressStore(container: container)
+    store.recordFinished(mediaId: seriesID, duration: 2_400, season: 1, episode: 1)
+    store.revertFinished(mediaId: seriesID, season: 1, episode: 1, to: nil, duration: 2_400)
+    var item = try series()
+    XCTAssertFalse(store.layFinishedEpisodes(over: &item))
+
+    store.recordFinished(mediaId: seriesID, duration: 2_400, season: 1, episode: 2)
+    XCTAssertFalse(store.layFinishedEpisodes(over: &item, since: Date(timeIntervalSinceNow: 60)))
+    XCTAssertTrue(store.layFinishedEpisodes(over: &item, since: Date(timeIntervalSinceNow: -60)))
+    XCTAssertEqual(item.seasons?[0].episodes.map(\.isWatched), [false, true, false])
+  }
+
   /// The player's copy of the title is changed where the page says, and only that.
   @MainActor
   func testUpdatingTheSnapshotChangesWhatThePlayerReads() throws {
