@@ -117,6 +117,31 @@ func formattedViewCount(_ views: Int) -> String {
 
 /// The title's page on the kino.pub website (its `kino.watch` mirror, as the Debug sheet's
 /// source chip has always opened).
+/// A series by any sign the page has: kino.pub's type before the details bring seasons, or
+/// a stand-in's TMDB kind. `isSeries` alone (seasons in the payload) sent «Дар»'s TMDB
+/// link to /movie/ (Sasha 2026-12-20, tv/302987).
+func titleIsSeries(_ mediaItem: MediaItem) -> Bool {
+  mediaItem.isEpisodic || ExternalTitle(itemID: mediaItem.id)?.isSeries == true
+}
+
+/// TMDB's page of a title. The worker's own `tv/…` · `movie/…` id names the kind when it has
+/// one; else a series by the caller's word or by TMDB's season count.
+func tmdbPageURL(tmdbID: Int, isSeries: Bool, metadata: TitleMetadata?) -> URL? {
+  guard tmdbID > 0 else { return nil }
+  if let key = metadata?.catalogIDs["tmdb"], key == "tv/\(tmdbID)" || key == "movie/\(tmdbID)" {
+    return URL(string: "https://www.themoviedb.org/\(key)")
+  }
+  let tv = isSeries || metadata?.numberOfSeasons != nil
+  return URL(string: "https://www.themoviedb.org/\(tv ? "tv" : "movie")/\(tmdbID)")
+}
+
+/// Kinopoisk's page of a title, film or series: `/film/` opens both, `/series/…/episodes/`
+/// did not (Sasha 2026-12-20).
+func kinopoiskPageURL(_ id: Int, _ tail: String = "") -> URL? {
+  guard id > 0 else { return nil }
+  return URL(string: "https://www.kinopoisk.ru/film/\(id)/\(tail)")
+}
+
 func kinopubWebURL(_ mediaItem: MediaItem) -> URL? {
   kinopubWebURL(itemID: mediaItem.id)
 }
@@ -579,14 +604,12 @@ enum RatingSources {
   /// kino.pub's Kinopoisk id, else the one the worker found (a title kino.pub does not have).
   private static func kinopoiskURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? {
     guard let id = (mediaItem.kinopoisk ?? 0) > 0 ? mediaItem.kinopoisk : metadata.kinopoiskID, id > 0 else { return nil }
-    let kind = mediaItem.isSeries ? "series" : "film"
-    return URL(string: "https://www.kinopoisk.ru/\(kind)/\(id)/")
+    return kinopoiskPageURL(id)
   }
 
   private static func tmdbURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? {
     guard let id = metadata.tmdbId, id > 0 else { return nil }
-    let kind = mediaItem.isSeries ? "tv" : "movie"
-    return URL(string: "https://www.themoviedb.org/\(kind)/\(id)")
+    return tmdbPageURL(tmdbID: id, isSeries: titleIsSeries(mediaItem), metadata: metadata)
   }
 #endif
 }
@@ -5817,7 +5840,7 @@ struct MediaItemInfoColumns: View {
       InfoFooter(mediaItem: mediaItem,
                  attribution: externalMetadata.attribution,
                  tmdbId: externalMetadata.tmdbId,
-                 isSeries: mediaItem.isSeries,
+                 isSeries: mediaItem.isEpisodic,
                  debugLog: externalMetadata.debugLog,
                  metadataPath: metadataPath,
                  links: externalMetadata.externalLinks,
@@ -6134,9 +6157,9 @@ struct MediaItemInfoColumns: View {
     }
 
     private var tmdbURL: URL {
-      if let tmdbId {
-        let kind = isSeries ? "tv" : "movie"
-        return URL(string: "https://www.themoviedb.org/\(kind)/\(tmdbId)")!
+      if let tmdbId, let url = tmdbPageURL(tmdbID: tmdbId, isSeries: isSeries || titleIsSeries(mediaItem),
+                                           metadata: nil) {
+        return url
       }
       return URL(string: "https://www.themoviedb.org")!
     }

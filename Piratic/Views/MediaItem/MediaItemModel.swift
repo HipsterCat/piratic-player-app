@@ -780,7 +780,8 @@ class MediaItemModel: ObservableObject {
     case false: myVote = .down
     case nil: break
     }
-    if let knownItem {
+    if var knownItem {
+      if external == nil { AppContext.shared.localProgressStore.layFinishedEpisodes(over: &knownItem) }
       self.mediaItem = knownItem
       if external == nil { AppContext.shared.localProgressStore.cacheItem(knownItem) }
       // Follow is a series' alone; a film has bookmarks (user's call, 2026-10-03).
@@ -944,6 +945,11 @@ class MediaItemModel: ObservableObject {
         // facts line, button-row membership) are for changes on a page already settled. Run
         // as the card's hero turned into the title's, they drew the old and the new facts
         // lines and both button rows over each other for a quarter second (2026-11-30).
+        // Finishes from the last day that kino.pub may not have yet (another device's,
+        // through iCloud): the copy painted first had them, and the hero went back to the
+        // episode just finished over a rail standing on the next one.
+        AppContext.shared.localProgressStore.layFinishedEpisodes(
+          over: &details, since: requestedAt.addingTimeInterval(-24 * 3600))
         withTransaction(\.disablesAnimations, true) {
           mediaItem = details
           payloadRequestedAt = requestedAt
@@ -1144,6 +1150,7 @@ class MediaItemModel: ObservableObject {
        (kept.seasons?.count ?? 0) <= (mediaItem.seasons?.count ?? 0) { return }
     var copy = kept
     copy.otherCopies = mediaItem.id == kept.id ? mediaItem.otherCopies : []
+    AppContext.shared.localProgressStore.layFinishedEpisodes(over: &copy)
     withTransaction(\.disablesAnimations, true) {
       mediaItem = copy
       seededFromKeptCopy = true
@@ -2534,19 +2541,26 @@ class MediaItemModel: ObservableObject {
   /// and lets the rest join (MetadataService's early step). TMDB must be in either way.
   private static let metadataEarlyAfter: Double = 2
 
-  /// Every source for a kino.pub title, drawn in at most two steps: what answered within
-  /// `metadataEarlyAfter`, then everything. One slow source (douban 5.4 s, yandex 1.9 s,
-  /// criticsLive 2.7 s on an iPad, 2026-12-02) held the whole page.
+  /// Every source for a kino.pub title: what answered within `metadataEarlyAfter`, then
+  /// each source as it answers (at most one draw a second), then everything. One slow
+  /// source (douban 5.4 s, yandex 1.9 s, criticsLive 2.7 s on an iPad, 2026-12-02) held the
+  /// whole page; with two steps only, a rating that came at 2.1 s waited for the slowest
+  /// source (up to 15 s) — the live ratings, cached by the worker, looked late on every page
+  /// (Sasha 2026-12-20).
   private func stagedMetadata(for asking: MediaIdentity, generation: Int) async -> TitleMetadata {
     let began = ContinuousClock.now
     earlyDrawnMilliseconds = nil
     return await metadataService.metadata(
       for: asking, only: nil, excluding: [], base: nil,
-      earlyAfter: Self.metadataEarlyAfter, earlyNeeds: [.tmdb]
-    ) { [weak self] early in
-      let drawn = MetadataTiming.milliseconds(since: began)
-      await self?.showEarlyMetadata(early, asking: asking, generation: generation, drawnMilliseconds: drawn)
-    }
+      earlyAfter: Self.metadataEarlyAfter, earlyNeeds: [.tmdb],
+      onEarly: { [weak self] early in
+        let drawn = MetadataTiming.milliseconds(since: began)
+        await self?.showEarlyMetadata(early, asking: asking, generation: generation, drawnMilliseconds: drawn)
+      },
+      onProgress: { [weak self] progress in
+        await self?.showProgressMetadata(progress, asking: asking, generation: generation)
+      }
+    )
   }
 
   /// When `showEarlyMetadata` drew the page, for the result line.
@@ -2569,6 +2583,18 @@ class MediaItemModel: ObservableObject {
     if let prefer {
       Task { [weak self] in await self?.ensureSeasonSchedule(prefer) }
     }
+  }
+
+  /// A source that answered after the early step, drawn over it at once: the ratings row
+  /// and the hero take each live score as it comes. Only the metadata changes; the early
+  /// step's side asks (videos, «Где смотреть», the season) stay as they were, and the final
+  /// result redoes what the late sources changed.
+  private func showProgressMetadata(_ progress: TitleMetadata, asking: MediaIdentity, generation: Int) {
+    // Nothing drawn early (no TMDB yet): the caller may ask again by the worker's ids.
+    guard generation == metadataLoadGeneration, earlyMetadata != nil, progress.tmdbId != nil else { return }
+    var progress = progress
+    if (mediaItem.imdb ?? 0) <= 0 { progress.linkedIMDb = asking.imdb }
+    externalMetadata = withConcertRatings(interim(progress))
   }
 
   /// «Где смотреть» again after its country changed (the header's menu, Settings).
@@ -2782,7 +2808,16 @@ class MediaItemModel: ObservableObject {
     var skipped = ExternalTitle.unaskedSources
     if unreleased { skipped.formUnion(ExternalTitle.unreleasedUnaskedSources) }
     skipped.insert(.tmdb)
-    var all = await metadataService.metadata(for: asking, only: nil, excluding: skipped, base: tmdb)
+    // Each source drawn as it answers (the live ratings from the worker's KV in a fraction
+    // of a second), not all of them once the slowest has (Sasha 2026-12-20).
+    let imdb = asking.imdb
+    var all = await metadataService.metadata(
+      for: asking, only: nil, excluding: skipped, base: tmdb,
+      earlyAfter: nil, earlyNeeds: [], onEarly: nil,
+      onProgress: { [weak self] progress in
+        await self?.showExternalProgress(progress, external: external, imdb: imdb, generation: generation)
+      }
+    )
     guard generation == metadataLoadGeneration else { return }
     all.linkedIMDb = all.linkedIMDb ?? asking.imdb
     showExternalTitle(all, external: external, imdb: asking.imdb)
@@ -2813,6 +2848,15 @@ class MediaItemModel: ObservableObject {
     metadataPathMilliseconds = times
     let line = "metadata result path=tmdb-only \(external.tmdbKey) tmdbMs=\(tmdbMilliseconds) ms=\(times[false] ?? -1) unreleased=\(unreleased) imdb=\(asking.imdb ?? "nil") status=\(all.status ?? "nil")"
     Logger.metadata.info("\(line, privacy: .public)")
+  }
+
+  private func showExternalProgress(_ progress: TitleMetadata, external: ExternalTitle, imdb: String?,
+                                    generation: Int) {
+    guard generation == metadataLoadGeneration else { return }
+    var progress = progress
+    progress.linkedIMDb = progress.linkedIMDb ?? imdb
+    // `interim` keeps the scores already on the page until their sources answer again.
+    showExternalTitle(interim(progress), external: external, imdb: imdb)
   }
 
   /// Whether kino.pub has the title, by its TMDB id in the worker's catalogue
@@ -3498,10 +3542,11 @@ class MediaItemModel: ObservableObject {
     setWatched([episode.id: target])
     libraryState.setWatched(ref, target > 0)
     presentWatchedHud(nowWatched: target > 0)
+    var finish: LocalFinish?
     if target > 0 {
-      recordLocalFinished(season: season.number,
-                          episode: episode.number,
-                          durationSeconds: episode.duration)
+      finish = recordLocalFinished(season: season.number,
+                                   episode: episode.number,
+                                   durationSeconds: episode.duration)
     } else {
       AppContext.shared.localProgressStore.recordUnwatched(
         mediaId: mediaItemId, duration: Double(max(episode.duration, 1)),
@@ -3532,6 +3577,7 @@ class MediaItemModel: ObservableObject {
         contentStore.invalidate(family: .watch)
       } catch {
         setWatched([episode.id: previous])
+        revertLocalFinish(finish)
         if dropsResumePoint {
           // The place mid-way, as it was: the mark moved it to the end.
           let restore: (inout MediaItem) -> Void = {
@@ -3600,10 +3646,11 @@ class MediaItemModel: ObservableObject {
         season: season.number, episode: episode.number)
     }
     presentWatchedHud(nowWatched: target > 0)
+    var finish: LocalFinish?
     if target > 0, let last = season.episodes.max(by: { $0.number < $1.number }) {
-      recordLocalFinished(season: season.number,
-                          episode: last.number,
-                          durationSeconds: last.duration)
+      finish = recordLocalFinished(season: season.number,
+                                   episode: last.number,
+                                   durationSeconds: last.duration)
     }
     Task {
       do {
@@ -3627,6 +3674,7 @@ class MediaItemModel: ObservableObject {
         isWatched = mediaItem.playbackAction == .playAgain
       } catch {
         setWatched(previous)
+        revertLocalFinish(finish)
         if !previousWatching.isEmpty {
           // The places mid-way, as they were: the mark moved them to the end.
           let restore: (inout MediaItem) -> Void = { item in
@@ -3667,13 +3715,28 @@ class MediaItemModel: ObservableObject {
   /// after the toggle returns is what matches the server. Without the tombstone,
   /// a film marked watched on this page stayed on Home: overlay re-inserted the
   /// in-progress playhead onto a card `watching/movies` no longer listed.
-  private func recordLocalFinished(season: Int?, episode: Int?, durationSeconds: Int) {
-    AppContext.shared.localProgressStore.recordFinished(
+  @discardableResult
+  private func recordLocalFinished(season: Int?, episode: Int?, durationSeconds: Int) -> LocalFinish {
+    let written = AppContext.shared.localProgressStore.recordFinished(
       mediaId: mediaItemId,
       duration: Double(max(durationSeconds, 1)),
       season: season,
       episode: episode
     )
+    return LocalFinish(written: written?.value, previous: written?.previous)
+  }
+
+  /// A finish written before kino.pub answered, and what stood before it.
+  private struct LocalFinish {
+    let written: WatchRecordValue?
+    let previous: WatchRecordValue?
+  }
+
+  /// kino.pub refused the mark: the local finish goes, here and on the other devices,
+  /// unless something newer replaced it meanwhile.
+  private func revertLocalFinish(_ finish: LocalFinish?) {
+    guard let finish, let written = finish.written else { return }
+    AppContext.shared.localProgressStore.revertFinished(written, to: finish.previous)
   }
 
   /// Drops one episode from history so it stops cluttering Continue Watching.
@@ -4305,7 +4368,8 @@ class MediaItemModel: ObservableObject {
     // would write the whole library file once per episode.
     setWatched(previous.mapValues { _ in 1 })
     presentWatchedHud(nowWatched: true)
-    recordLocalFinished(season: season.number, episode: episode.number, durationSeconds: episode.duration)
+    let finish = recordLocalFinished(season: season.number, episode: episode.number,
+                                     durationSeconds: episode.duration)
     Task {
       do {
         for one in earlier {
@@ -4332,6 +4396,11 @@ class MediaItemModel: ObservableObject {
         // corrects them), never the old flags.
         if var refreshed = try? await itemsService.fetchDetails(for: "\(mediaItemId)").item {
           refreshed.stampSeasons()
+          // The last mark did not land: its local finish goes, or the next copy opened
+          // here or on another device would start past it.
+          let landed = refreshed.seasons?.first { $0.number == season.number }?.episodes
+            .first { $0.number == episode.number }?.isWatched ?? true
+          if !landed { revertLocalFinish(finish) }
           mediaItem = refreshed
           AppContext.shared.localProgressStore.cacheItem(refreshed)
           isWatched = mediaItem.playbackAction == .playAgain
@@ -4772,7 +4841,7 @@ enum TitlePagePrefetch {
   private static func warm(_ id: Int, pictures: Bool) async -> Bool {
     let item = item(id)
     async let picture: Void = warmPictures(id, item: item, enabled: pictures)
-    async let metadata: Void = warmMetadata(id, item: item)
+    async let metadata: Void = warmMetadata(id, item: item, liveScores: pictures)
     let started = ContinuousClock.now
     _ = await (picture, metadata)
     Logger.metadata.debug("title prefetch \(id) ms=\(MetadataTiming.milliseconds(since: started)) decode=\(TitleHeroDecode.size.map { "\(Int($0.width))x\(Int($0.height))" } ?? "bytes", privacy: .public)")
@@ -4798,11 +4867,18 @@ enum TitlePagePrefetch {
     }
   }
 
-  /// TMDB's step only: the rest (Kinopoisk, critics, douban…) waits for the page to open.
-  private static func warmMetadata(_ id: Int, item: MediaItem?) async {
+  /// TMDB's step and the live Kinopoisk / IMDb scores (two small worker reads, held in its
+  /// KV): the page then draws them at once from the metadata cache instead of asking when
+  /// it opens (Sasha 2026-12-20: «мы даже предзапрашиваем тайтлы»). The rest (critics,
+  /// douban…) waits for the page to open.
+  /// `liveScores`: on a cheap network only; cellular and a hotspot keep the TMDB answer alone.
+  private static func warmMetadata(_ id: Int, item: MediaItem?, liveScores: Bool) async {
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
     guard let identity = identity(id, item: item) else { return }
-    _ = await AppContext.shared.metadataService.metadata(for: identity, only: [.tmdb], excluding: [], base: nil)
+    // A TMDB-only title has no IMDb id until TMDB answers: its live scores wait for the page.
+    let sources: Set<MetadataSourceID> = liveScores && identity.imdb != nil ? [.tmdb, .kinopoiskLive] : [.tmdb]
+    _ = await AppContext.shared.metadataService.metadata(for: identity, only: sources,
+                                                         excluding: [], base: nil)
   }
 }
 #endif

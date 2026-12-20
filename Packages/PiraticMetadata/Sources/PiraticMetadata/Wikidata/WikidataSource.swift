@@ -132,7 +132,8 @@ public final class WikidataSource: MetadataSource, Sendable {
         .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? title
       add(.wikipedia, "https://\(host).wikipedia.org/wiki/\(path)")
     }
-    add(.kinopoisk, meta.kinopoiskID.map { "https://www.kinopoisk.ru/\(isSeries ? "series" : "film")/\($0)/" })
+    // `/film/` opens series too; `/series/…/episodes/` did not (Sasha 2026-12-20).
+    add(.kinopoisk, meta.kinopoiskID.map { "https://www.kinopoisk.ru/film/\($0)/" })
     add(.douban, string("P4529").map { "https://movie.douban.com/subject/\($0)/" })
     add(.letterboxd, string("P6127").map { "https://letterboxd.com/film/\($0)/" })
     add(.metacritic, string("P1712").map { "https://www.metacritic.com/\($0)" })

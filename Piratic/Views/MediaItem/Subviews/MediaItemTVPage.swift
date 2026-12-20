@@ -98,7 +98,7 @@ struct MediaItemTVPage: View {
       MediaItemInfoColumns.InfoFooter(mediaItem: model.mediaItem,
                                       attribution: model.externalMetadata.attribution,
                                       tmdbId: model.externalMetadata.tmdbId,
-                                      isSeries: model.mediaItem.isSeries,
+                                      isSeries: model.mediaItem.isEpisodic,
                                       debugLog: model.externalMetadata.debugLog)
         .padding(.horizontal, MediaItemLayout.horizontalInset)
         // HIG: 60 pt from the bottom of the screen, which is where the page ends.

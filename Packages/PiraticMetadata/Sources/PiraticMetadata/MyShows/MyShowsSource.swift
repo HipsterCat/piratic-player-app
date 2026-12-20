@@ -108,12 +108,30 @@ public final class MyShowsSource: MetadataSource, Sendable {
   }
 
   static func apply(_ ratings: MyShowsSeasonRatingsDTO, showID: Int, to meta: inout TitleMetadata) {
+    let page = URL(string: "https://myshows.me/view/\(showID)/")
+    var rated: [ExternalRating] = []
     for season in ratings.seasons ?? [] {
       guard season.seasonNumber > 0, let rating = season.rating, rating > 0,
             let votes = season.votes, votes > 0 else { continue }
-      let page = URL(string: "https://myshows.me/view/\(showID)/")
-      meta.seasonRatings[season.seasonNumber, default: []]
-        .append(ExternalRating(kind: .myShows, value: rating, votes: votes, url: page))
+      let score = ExternalRating(kind: .myShows, value: rating, votes: votes, url: page)
+      rated.append(score)
+      meta.seasonRatings[season.seasonNumber, default: []].append(score)
+    }
+    // The show's own number, as MyShows aggregates it: `totalRating` / `totalVotes`, else the
+    // one rated season's. The v2 card's `rating` / `voted` (`apply(_ show:)`) lags far behind
+    // on a new show (Sasha 2026-12-20, «Дар» 2026: the card said 4.1 from 22, the site 4.5 from
+    // 100 for its only season), so the figure counting more votes wins. Never an average of
+    // our own: episodes keep their own scores (`episodeInfo`).
+    var show: ExternalRating?
+    if let total = ratings.totalRating, total > 0, let votes = ratings.totalVotes, votes > 0 {
+      show = ExternalRating(kind: .myShows, value: total, votes: votes, url: page)
+    } else if rated.count == 1 {
+      show = rated[0]
+    }
+    let card = meta.externalRatings.first { $0.kind == .myShows }
+    if let show, (show.votes ?? 0) > (card?.votes ?? 0) {
+      meta.externalRatings.removeAll { $0.kind == .myShows }
+      meta.externalRatings.append(show)
     }
   }
 

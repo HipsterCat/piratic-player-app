@@ -13,6 +13,7 @@ Sasha sent ivi's partner API doc on 2026-11-29 and asked what we can use. Measur
 
 - No lookup by external id: a `kp_id` filter on `/catalogue/v7` is ignored.
 - Every film (`kind` 1), compilation/series (`kind` 2) and episode carries `kp_id`. The worker searches `/search/v7/?query=<Russian name>` (then the original name) and keeps the hit whose `kp_id` is ours. `fields=` trims the answer.
+- Fallbacks (2026-12-20, «Дар» / Gift 2026, `ivi.ru/watch/dar`, found nowhere before): Kinopoisk's own ivi link (poiskkino watchability) is read first by its slug; the search reads 30 hits (`to=29`), abroad then through the RU proxy; with no hit carrying our `kp_id`, the same name, kind and year wins; last, ivi's likely slugs for the Russian name (`dar-2026`, `dar`) via `compilationinfo` / `videoinfo`. KV key `ivi:v2:kp:{kp}`.
 
 ## Fields we use
 
@@ -29,7 +30,7 @@ Sasha sent ivi's partner API doc on 2026-11-29 and asked what we can use. Measur
 
 ## Our code
 
-- Worker `src/ivi.js`: `GET /v1/ivi?kp=&ru=&title=&year=&series=&kinopub=`, KV `ivi:kp:{kp}` for a day, title_key `ivi` = `compilation/{id}` or `video/{id}`. `/v1/watch` adds ivi's kinds to the «Иви» row with ivi's page.
+- Worker `src/ivi.js`: `GET /v1/ivi?kp=&ru=&title=&year=&series=&kinopub=`, KV `ivi:v2:kp:{kp}` for a day, title_key `ivi` = `compilation/{id}` or `video/{id}`. `/v1/watch` adds ivi's kinds to the «Иви» row with ivi's page.
 - App `PiraticMetadata/Ivi/IviSource.swift`: the score tile in «Зрители». Settings › Integrations › Иви.
 
 ## Okko (looked at the same day)
