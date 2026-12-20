@@ -255,8 +255,8 @@ xcodebuild -scheme Piratic -destination 'platform=tvOS Simulator,name=Apple TV' 
   (seconds) catches an unregistered `.swift` file, a broken String Catalog and What's New
   mistakes before any Xcode run; `python3 tools/arch-guard.py` checks the module layers.
 - **Modules:** everything below the app lives in `Packages/Piratic`, one target per module,
-  layers Core → Catalog → Provider/Tracker → Service → Feature (`Feature…Core` logic +
-  `Feature…` views) → UI → AppShell. A target depends only on layers below it; providers
+  layers Core → Catalog → Provider/Tracker → Service → CoreUI (`CoreUI`, `UI…`: shared
+  components, Core only below) → Feature (`Feature…Core` logic + `Feature…` views) → UI → AppShell. A target depends only on layers below it; providers
   never on each other; no Feature → another Feature; every `import` declared. A new
   source is a new `Provider…` target, never an `if kinopub` in a feature. Logic tests run
   with `swift test --package-path Packages/Piratic`. Plan and parallel task list:
