@@ -2492,8 +2492,10 @@ struct SeasonsRailView: View {
       // from here on. A pill's own animated scroll keeps its landing.
       guard phase != .idle, !isScrollingFromTab else { return }
       railVisibility.landing = nil
-      // A finger resting on the rail (`.tracking`) has not moved it.
-      if phase == .interacting || phase == .decelerating { markRailMovedByUser() }
+      // A finger resting on the rail (`.tracking`) has not moved it; a swipe, its glide
+      // and the paging arrows' animated scroll have. The opening placement runs with
+      // animations off and a pill's jump is excluded above.
+      if phase != .tracking { markRailMovedByUser() }
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
       // A season card stands for its season's first entry.
