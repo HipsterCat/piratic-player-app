@@ -4752,7 +4752,7 @@ enum SeasonLinks {
       add(ExternalLink.Site.trakt.name, trakt.appendingPathComponent("seasons/\(number)").absoluteString)
     }
     if let kinopoisk = metadata.kinopoiskID {
-      add(ExternalLink.Site.kinopoisk.name, "https://www.kinopoisk.ru/series/\(kinopoisk)/episodes/")
+      add(ExternalLink.Site.kinopoisk.name, kinopoiskPageURL(kinopoisk, "episodes/")?.absoluteString)
     }
     for link in metadata.externalLinks {
       add(link.site.name, link.url.absoluteString)
@@ -4775,21 +4775,22 @@ enum TitleLinks {
     if let kinopubID {
       add("Collection_SourceName".localized, kinopubWebURL(itemID: kinopubID))
     }
-    // The show's own site, as TMDB lists it (Sasha, 2026-12-07: southpark.cc.com).
+    // The show's own site, as TMDB lists it (Sasha, 2026-12-07: southpark.cc.com). A
+    // streaming service's page is named as that service: «Официальный сайт» led to Prime
+    // Video, which does not open in Russia (Sasha, 2026-12-20).
     if let homepage = metadata.homepage, let scheme = homepage.scheme?.lowercased(),
        scheme == "http" || scheme == "https" {
-      add("InfoSheet_Homepage".localized, homepage)
+      add(Self.streamingServiceName(homepage) ?? "InfoSheet_Homepage".localized, homepage)
     }
     if let tmdb = metadata.tmdbId {
-      add("TMDB", URL(string: "https://www.themoviedb.org/\(isSeries ? "tv" : "movie")/\(tmdb)"))
+      add("TMDB", tmdbPageURL(tmdbID: tmdb, isSeries: isSeries, metadata: metadata))
     }
     if let imdbID, imdbID > 0 {
       add("IMDb", URL(string: "https://www.imdb.com/title/tt\(String(format: "%07d", imdbID))/"))
     }
     add(ExternalLink.Site.trakt.name, metadata.traktURL)
     if let kinopoisk = metadata.kinopoiskID {
-      add(ExternalLink.Site.kinopoisk.name,
-          URL(string: "https://www.kinopoisk.ru/\(isSeries ? "series" : "film")/\(kinopoisk)/"))
+      add(ExternalLink.Site.kinopoisk.name, kinopoiskPageURL(kinopoisk))
     }
     add("TVmaze", metadata.tvmaze?.url.flatMap(URL.init(string:)))
     for link in metadata.externalLinks {
@@ -4812,6 +4813,24 @@ enum TitleLinks {
     return links
   }
 
+  /// The service a homepage belongs to, when TMDB's «homepage» is a store's page, not the
+  /// show's own site. Nil for any other host.
+  static func streamingServiceName(_ url: URL) -> String? {
+    guard let host = url.host?.lowercased() else { return nil }
+    let services: [(String, String)] = [
+      ("primevideo.com", "Prime Video"), ("amazon.com", "Prime Video"), ("amazon.co.uk", "Prime Video"),
+      ("netflix.com", "Netflix"), ("tv.apple.com", "Apple TV+"), ("disneyplus.com", "Disney+"),
+      ("hulu.com", "Hulu"), ("max.com", "HBO Max"), ("hbomax.com", "HBO Max"),
+      ("paramountplus.com", "Paramount+"), ("peacocktv.com", "Peacock"),
+      ("crunchyroll.com", "Crunchyroll"), ("tving.com", "TVING"), ("wavve.com", "Wavve"),
+      ("coupangplay.com", "Coupang Play"), ("viki.com", "Viki"), ("iq.com", "iQIYI"),
+      ("ivi.ru", "Иви"), ("hd.kinopoisk.ru", "Кинопоиск"), ("okko.tv", "Okko"),
+      ("start.ru", "START"), ("wink.ru", "Wink"), ("premier.one", "PREMIER"), ("kion.ru", "KION"),
+      ("amediateka.ru", "Амедиатека"), ("more.tv", "more.tv"), ("kinopoisk.ru", "Кинопоиск"),
+    ]
+    return services.first { host == $0.0 || host.hasSuffix("." + $0.0) }?.1
+  }
+
   /// The sites' pages from `/v1/title` ids, in the Title IDs sheet's order. Ids are tidied as
   /// the sheet saves them, so an older «film/slug» still makes one Letterboxd link.
   static func catalogLinks(_ ids: [String: String], isSeries: Bool) -> [(String, URL)] {
@@ -4824,7 +4843,7 @@ enum TitleLinks {
     let entries: [(String, String, (String) -> String)] = [
       ("imdb", "IMDb", { "https://www.imdb.com/title/\($0)/" }),
       ("tmdb", "TMDB", { "https://www.themoviedb.org/\($0)" }),
-      ("kinopoisk", ExternalLink.Site.kinopoisk.name, { "https://www.kinopoisk.ru/\(isSeries ? "series" : "film")/\($0)/" }),
+      ("kinopoisk", ExternalLink.Site.kinopoisk.name, { "https://www.kinopoisk.ru/film/\($0)/" }),
       ("tvdb", ExternalLink.Site.tvdb.name, { "https://thetvdb.com/dereferrer/\(isSeries ? "series" : "movie")/\($0)" }),
       ("tvmaze", "TVmaze", { "https://www.tvmaze.com/shows/\($0)" }),
       ("wikidata", ExternalLink.Site.wikidata.name, { "https://www.wikidata.org/wiki/\($0)" }),

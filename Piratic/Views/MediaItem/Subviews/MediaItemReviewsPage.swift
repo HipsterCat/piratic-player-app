@@ -637,8 +637,7 @@ private struct MediaReviewSheet: ViewModifier {
     if review.source == .okko { return nil }
     // Kinopoisk's permalink uses a user id the proxy does not provide.
     guard let id = item.kinopoisk, id > 0 else { return nil }
-    let kind = item.isSeries ? "series" : "film"
-    return URL(string: "https://www.kinopoisk.ru/\(kind)/\(id)/reviews/")
+    return kinopoiskPageURL(id, "reviews/")
 #endif
   }
 }
