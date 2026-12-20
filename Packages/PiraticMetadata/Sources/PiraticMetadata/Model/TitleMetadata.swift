@@ -107,6 +107,9 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   /// TVmaze's viewers' average for this episode, 0…10 (TVmaze shows no vote count), from
   /// TVmaze's own list or laid over another source's by `TVmazeOverlay`.
   public var tvmazeRating: Double? = nil
+  /// Every outside service's id and score for this episode (Trakt, MyAnimeList, Kitsu…),
+  /// from the worker's one table of them (`EpisodeServiceScores`).
+  public var serviceScores: [EpisodeServiceScore] = []
   /// The day each source gives, when more than one was asked: TMDB's and TVmaze's, laid
   /// side by side by `TVmazeOverlay`. The episode Info lists them when they disagree
   /// (Sasha 2026-12-02: Dexter: Resurrection 2x06 — TVmaze and MyShows say Friday, the

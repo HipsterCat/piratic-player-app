@@ -3792,6 +3792,8 @@ struct EpisodeInfoContent: Equatable {
   var soap4me: Soap4meEpisodeInfo? = nil
   /// Rotten Tomatoes' critics and Metacritic's users for the episode, once they arrive.
   var siteRatings: EpisodeSiteRatings? = nil
+  /// Every other service's score the worker keeps for the episode (Trakt, MyAnimeList…).
+  var serviceScores: [EpisodeServiceScore] = []
 
   /// IMDb's and soap4.me's numbers the title card carried for this episode.
   mutating func applyStoredScores(_ schedule: EpisodeSchedule?) {
@@ -3800,6 +3802,7 @@ struct EpisodeInfoContent: Equatable {
     storedSoapScore = schedule?.soapRating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
     storedSoapVotes = storedSoapScore == nil ? nil : schedule?.soapVotes
     tvmazeScore = schedule?.tvmazeRating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
+    serviceScores = schedule?.serviceScores ?? []
   }
 
   /// Settings › Spoilers: the episode is not started, so its frames arrive blurred.
@@ -3843,7 +3846,19 @@ struct EpisodeInfoContent: Equatable {
         : mc >= 5 ? .metacriticUser : .metacriticUserUnfavorable
       extras.append(.init(source: logo, score: mc, votes: siteRatings?.metacriticUserVotes))
     }
-    return MediaScores(imdb: imdbScore, imdbVotes: imdbVotes, tmdb: tmdbScore, tmdbVotes: tmdbVotes,
+    // The worker's other services (Trakt, MyAnimeList…), each once, after the marks above.
+    // A service the app has no mark for yet is kept with the episode, not shown.
+    var shown = Set(extras.map(\.source))
+    for service in serviceScores {
+      guard let score = service.score, let raw = service.logo,
+            let logo = MediaScoreLogo.Source(rawValue: raw),
+            logo != .imdb, logo != .tmdb, !shown.contains(logo) else { continue }
+      extras.append(.init(source: logo, score: score, votes: service.votes))
+      shown.insert(logo)
+    }
+    return MediaScores(imdb: imdbScore ?? serviceScores.first(where: { $0.source == "imdb" })?.score,
+                       imdbVotes: imdbScore != nil ? imdbVotes : serviceScores.first(where: { $0.source == "imdb" })?.votes,
+                       tmdb: tmdbScore, tmdbVotes: tmdbVotes,
                        extras: extras)
   }
 
