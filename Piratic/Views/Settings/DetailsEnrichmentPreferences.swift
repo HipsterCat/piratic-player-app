@@ -280,6 +280,14 @@ enum SearchEnginePreferences {
   }
 }
 
+/// «Где смотреть» popup's sections (`WhereToWatchPreferences.groups`).
+struct WhereToWatchGroups: Equatable {
+  var inApp: [WatchOffer] = []
+  var online: [WatchOffer] = []
+  var local: [WatchOffer] = []
+  var abroad: [WatchOffer] = []
+}
+
 enum WhereToWatchPreferences {
   static let countryKey = "settings.whereToWatch.country"
   /// The services the viewer unticked. Unticked, not ticked: a service that appears later is on.
@@ -335,11 +343,6 @@ enum WhereToWatchPreferences {
       .compactMap { code in locale.localizedString(forRegionCode: code).map { (code: code, name: $0) } }
       .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     return [(allCountries, countryName(allCountries)), (defaultCountry, countryName(defaultCountry))] + named
-  }
-
-  /// The popup switch's segment: «World», not «Worldwide», in English (Sasha, 2026-12-14).
-  static func tabName(_ code: String) -> String {
-    code == allCountries ? "WhereToWatch_TabWorld".localized : countryName(code)
   }
 
   static func countryName(_ code: String) -> String {
@@ -446,19 +449,34 @@ enum WhereToWatchPreferences {
       .filter { seen.insert($0).inserted }
   }
 
-  /// The popup's switch: Russia, then the viewer's own countries — the IP address's (what a
-  /// service sees), the device's region, the time zone's while the IP is unknown — the one on
-  /// screen, the whole world. Each once, so a viewer whose IP and device agree gets one tab
-  /// for both (Sasha, 2026-12-14: a friend in the USA saw «ОАЭ», Sasha's own country, which
-  /// 2026-12-07's fixed «Россия/ОАЭ/США/Весь мир» gave everyone).
-  static func popupCountries(ip: String?, current: String,
-                             device: String? = deviceCountry,
-                             timeZone: String? = timeZoneCountry) -> [String] {
-    var seen = Set<String>()
-    let own = ip != nil ? [ip, device] : [device, timeZone]
-    return ([defaultCountry] + own + [current, allCountries])
-      .compactMap { $0 }
-      .filter { seen.insert($0).inserted }
+  /// VK Видео and Rutube: always on the popup, searched live (Sasha 2026-12-20).
+  static let onlineProviders = ["vkvideo", "rutube"]
+
+  /// The popup's sections (Sasha 2026-12-20: «будем всегда показывать весь мир, но сортировать
+  /// по выбранной стране … остальные свернем вниз»): what plays here, which works from any
+  /// country; VK Видео, Rutube and the title's own site; the services of `country`; the rest
+  /// of the world, folded. `country` «Весь мир» keeps every service in one section, flagged.
+  static func groups(_ offers: [WatchOffer], country: String) -> WhereToWatchGroups {
+    var groups = WhereToWatchGroups()
+    for offer in ordered(offers) {
+      let id = offer.provider.id
+      if inAppProviders.contains(id) {
+        groups.inApp.append(offer)
+      } else if onlineProviders.contains(id) || offer.kinds == [.site] || offer.kinds == [.search] {
+        groups.online.append(offer)
+      } else if country == allCountries || offer.countries.isEmpty || offer.countries.contains(country) {
+        groups.local.append(offer)
+      } else {
+        groups.abroad.append(offer)
+      }
+    }
+    // VK first, then Rutube, then the site: the same places every time.
+    groups.online.sort { rank($0) < rank($1) }
+    return groups
+  }
+
+  private static func rank(_ offer: WatchOffer) -> Int {
+    onlineProviders.firstIndex(of: offer.provider.id) ?? onlineProviders.count
   }
 
   /// The country of the viewer's IP address, which is what a service sees (through a VPN, the

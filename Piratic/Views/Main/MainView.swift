@@ -1030,36 +1030,68 @@ final class GuestWhereToWatch: ObservableObject {
   }
 
   @Published var shown: Shown?
+  /// The TV's list: Settings' country; the popup elsewhere: the whole world, which it lays
+  /// out by that country (Sasha 2026-12-20).
   @Published private(set) var offers: [WatchOffer]?
-  @Published private(set) var offersCountry = WhereToWatchPreferences.country
-  @Published private(set) var country = WhereToWatchPreferences.country
   @Published private(set) var loading = false
   @Published private(set) var kinoPubCatalogID: Int?
+  /// VK Видео's and Rutube's live search (`OnlineSearch`).
+  @Published private(set) var online: [String: OnlineSearchState] = [:]
   private var task: Task<Void, Never>?
+  private var onlineTask: Task<Void, Never>?
 
   func open(item: MediaItem, external: ExternalTitle, metadata: MetadataService) {
     if shown?.itemID != item.id {
       offers = nil
       kinoPubCatalogID = nil
+      online = [:]
     }
-    country = WhereToWatchPreferences.country
     shown = Shown(itemID: item.id, title: item.displayTitle, external: external, item: item)
     load(metadata: metadata)
+#if !os(tvOS)
+    searchOnline(item: item, external: external)
+#endif
   }
 
-  func select(_ code: String, metadata: MetadataService) {
-    guard code != country else { return }
-    country = code
-    load(metadata: metadata)
+  private func searchOnline(item: MediaItem, external: ExternalTitle) {
+    onlineTask?.cancel()
+    online = OnlineSearch.checking
+    let title = item.localizedTitle.isEmpty ? item.title : item.localizedTitle
+    let original = item.originalTitle.isEmpty ? nil : item.originalTitle
+    let year = item.year > 0 ? item.year : nil
+    let series = external.isSeries
+    onlineTask = Task { [weak self] in
+      let states = await OnlineSearch.states(series: series, title: title, original: original,
+                                             year: year, runtime: nil)
+      guard let self, !Task.isCancelled, self.shown?.itemID == item.id else { return }
+      self.online = states
+    }
   }
 
   private func load(metadata: MetadataService) {
     guard let shown else { return }
     task?.cancel()
-    let country = country
+#if os(tvOS)
+    let country = WhereToWatchPreferences.country
+    let near = WhereToWatchPreferences.near(for: country)
+#else
+    let country = WhereToWatchPreferences.allCountries
+    let chosen = WhereToWatchPreferences.country
+    let near = chosen == country ? WhereToWatchPreferences.near(for: country) : chosen
+#endif
     let item = shown.item
     let external = shown.external
     loading = true
+#if !os(tvOS)
+    // VK Видео's and Rutube's searches need only the title: there at once, not after the
+    // services (a title the worker has not cached yet takes it ~40 s).
+    if offers == nil, let client = metadata.whereToWatch {
+      let seed = client.searchOffers(title: item.localizedTitle.isEmpty ? item.title : item.localizedTitle,
+                                     year: item.year > 0 ? item.year : nil)
+        .excluding(WhereToWatchPreferences.hiddenProviders)
+      if !seed.isEmpty { offers = seed }
+    }
+#endif
     task = Task { [weak self] in
       async let kinoPub = Self.kinoPubID(external, metadata: metadata)
       var found: [WatchOffer] = []
@@ -1069,7 +1101,7 @@ final class GuestWhereToWatch: ObservableObject {
                                kinopub: nil, title: original,
                                ru: item.localizedTitle.isEmpty ? nil : item.localizedTitle,
                                year: item.year > 0 ? item.year : nil,
-                               country: country, near: WhereToWatchPreferences.near(for: country))
+                               country: country, near: near)
         found = await client.offers(query) ?? []
 #if !os(tvOS)
         // Rutube and VK Видео: a search for the title, as on the page (no browser on the TV).
@@ -1083,7 +1115,6 @@ final class GuestWhereToWatch: ObservableObject {
       guard let self, !Task.isCancelled, self.shown?.itemID == item.id else { return }
       self.kinoPubCatalogID = kinoPubID
       self.offers = WhereToWatchPreferences.ordered(found.excluding(WhereToWatchPreferences.hiddenProviders))
-      self.offersCountry = country
       self.loading = false
     }
   }
@@ -1122,13 +1153,11 @@ struct GuestWhereToWatchPresenter: ViewModifier {
     content
       .modifier(WhereToWatchPopup(request: isShown,
                                   title: nil,
-                                  offers: model.offers, offersCountry: model.offersCountry,
-                                  country: model.country, loading: model.loading,
+                                  offers: model.offers, loading: model.loading,
                                   kinoPubCatalogID: model.kinoPubCatalogID,
                                   kinoPubConnected: kinoPubConnected,
                                   openKinoPub: openKinoPub,
-                                  willOpen: { _ in },
-                                  selectCountry: { model.select($0, metadata: metadata) }))
+                                  online: model.online))
 #endif
   }
 }

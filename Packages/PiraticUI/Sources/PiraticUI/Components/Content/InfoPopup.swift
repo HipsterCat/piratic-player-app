@@ -170,6 +170,10 @@ public struct InfoPopupView<Content: View>: View {
   /// The items of a «…» menu at the bar's trailing end, across from the close button: an
   /// episode's pages elsewhere (TMDB, IMDb, TVmaze…, Sasha 2026-12-15). Nil: no «…».
   let menu: AnyView?
+  /// A classic grouped form's background (`FormSection`s inside): iPhone and iPad's grouped
+  /// grey behind the whole sheet (Sasha 2026-12-20, «Где смотреть»: «мб даже фон другой у
+  /// попапа»). The Mac panel keeps the window colour, as System Settings does.
+  let grouped: Bool
   let content: () -> Content
 #if os(iOS) || os(visionOS)
   private let showsToolbarTitle: Bool
@@ -200,9 +204,11 @@ public struct InfoPopupView<Content: View>: View {
     plainTitle: Text? = nil,
     header: AnyView? = nil,
     menu: AnyView? = nil,
+    grouped: Bool = false,
     @ViewBuilder content: @escaping () -> Content
   ) {
     self.menu = menu
+    self.grouped = grouped
     self.title = title
     self.subtitle = subtitle
     self.confirmTitle = confirmTitle
@@ -308,6 +314,7 @@ public struct InfoPopupView<Content: View>: View {
         iosContentHeight = height
       }
       .preference(key: InfoPopupContentHeightKey.self, value: iosContentHeight)
+      .modifier(GroupedPopupBackground(isOn: grouped))
       .navigationTitle(plainTitle ?? title)
       .modifier(OptionalNavigationSubtitle(subtitle: header == nil ? subtitle : nil))
       .navigationBarTitleDisplayMode(.inline)
@@ -353,7 +360,9 @@ public struct InfoPopupView<Content: View>: View {
 #if os(macOS)
   // Keep the switch and close button in place through tab changes and incremental
   // results. The scroll view accepts a smaller proposal in short windows.
-  private var macPanelHeight: CGFloat { header == nil ? macContentHeight : 540 }
+  // A grouped form fills in as its sources answer: one height from the start, so the panel
+  // neither grows nor re-centres under the pointer (Sasha 2026-12-20: «чтобы не прыгало»).
+  private var macPanelHeight: CGFloat { header == nil && !grouped ? macContentHeight : 540 }
   @State private var macContentHeight: CGFloat = 0
   /// The fades' strength past the header and past Continue, 0…1: none with the text at
   /// that end, so the first and the last line are never greyed (2026-12-11). Clamped in
@@ -375,7 +384,7 @@ public struct InfoPopupView<Content: View>: View {
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
-      .onScrollGeometryChange(for: CGFloat.self) { [measuresBody = header == nil] geometry in
+      .onScrollGeometryChange(for: CGFloat.self) { [measuresBody = header == nil && !grouped] geometry in
         measuresBody ? geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom : 0
       } action: { _, height in
         macContentHeight = height
@@ -806,12 +815,13 @@ public extension View {
     onDismiss: (() -> Void)? = nil,
     header: AnyView? = nil,
     menu: AnyView? = nil,
+    grouped: Bool = false,
     refreshKey: Key,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     modifier(InfoPopupModifier(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                                isPresented: isPresented, onDismiss: onDismiss,
-                               header: header, menu: menu, refreshKey: refreshKey,
+                               header: header, menu: menu, grouped: grouped, refreshKey: refreshKey,
                                popupContent: content))
   }
 
@@ -837,6 +847,21 @@ public extension View {
   }
 }
 
+#if os(iOS) || os(visionOS)
+/// The grouped grey behind a `grouped` popup's sheet and its bar.
+private struct GroupedPopupBackground: ViewModifier {
+  let isOn: Bool
+
+  func body(content: Content) -> some View {
+    if isOn {
+      content.containerBackground(Color(uiColor: .systemGroupedBackground), for: .navigation)
+    } else {
+      content
+    }
+  }
+}
+#endif
+
 private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifier {
   let title: Text
   let subtitle: Text?
@@ -847,6 +872,8 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
   let header: AnyView?
   /// The bar's «…» items (`InfoPopupView.menu`).
   var menu: AnyView? = nil
+  /// A grouped form's background (`InfoPopupView.grouped`).
+  var grouped = false
   /// What the content is drawn from, when it changes while the popup is up (an episode's
   /// MyShows score and frames arrive late). The Mac's page-hosted panel holds a copy of
   /// the view; a new key hands it a fresh one. Sheets and covers read the content live.
@@ -911,6 +938,7 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
                   onDismiss: { isPresented = false },
                   header: header,
                   menu: menu,
+                  grouped: grouped,
                   content: popupContent)
       .pageColorScheme()
   }
@@ -921,6 +949,7 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
     InfoPopupView(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                   header: header,
                   menu: menu,
+                  grouped: grouped,
                   content: popupContent)
       .pageColorScheme()
   }

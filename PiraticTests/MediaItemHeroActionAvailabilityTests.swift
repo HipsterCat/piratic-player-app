@@ -1,5 +1,6 @@
 import XCTest
 @testable import Piratic
+import PiraticMetadata
 
 /// Regression: focus must never disable secondary hero actions.
 /// Doing that left Trailer/Bookmark/More dim and broke bookmark Menus.
@@ -88,31 +89,42 @@ final class TitleIDInputTests: XCTestCase {
 #endif
 }
 
-/// «Где смотреть» popup's country switch: the viewer's own countries, each once — never
-/// a fixed «ОАЭ» for everyone (Sasha, 2026-12-14).
-final class WhereToWatchPopupCountriesTests: XCTestCase {
-  func testFriendInTheUSAGetsRussiaUSAWorld() {
-    XCTAssertEqual(WhereToWatchPreferences.popupCountries(ip: "US", current: "RU", device: "US", timeZone: "US"),
-                   ["RU", "US", "ALL"])
+/// «Где смотреть» popup's sections: the whole world, sorted by the chosen country (Sasha,
+/// 2026-12-20: no country tabs any more).
+final class WhereToWatchPopupGroupsTests: XCTestCase {
+  private func offer(_ id: String, _ kinds: [WatchOffer.Kind], _ countries: [String]) -> WatchOffer {
+    WatchOffer(provider: WatchProvider(id: id, name: id), kinds: kinds, countries: countries)
   }
 
-  func testViewerInRussiaGetsRussiaAndWorld() {
-    XCTAssertEqual(WhereToWatchPreferences.popupCountries(ip: "RU", current: "RU", device: "RU", timeZone: "RU"),
-                   ["RU", "ALL"])
+  private var world: [WatchOffer] {
+    [offer("8", [.flatrate], ["US", "AE", "DE"]),
+     offer("117", [.flatrate], ["RU"]),
+     offer("soap4me", [.flatrate], ["RU"]),
+     offer("rutube", [.search], []),
+     offer("site", [.site], []),
+     offer("vkvideo", [.search], []),
+     offer("kp:Яндекс", [.free], ["RU"]),
+     offer("10", [.rent, .buy], ["DE"])]
   }
 
-  func testVPNAndRegionDifferBothShown() {
-    XCTAssertEqual(WhereToWatchPreferences.popupCountries(ip: "AE", current: "RU", device: "US", timeZone: "AE"),
-                   ["RU", "AE", "US", "ALL"])
+  func testRussiaFirstRestFolded() {
+    let groups = WhereToWatchPreferences.groups(world, country: "RU")
+    XCTAssertEqual(groups.inApp.map(\.id), ["soap4me"], "soap4.me works from any country")
+    XCTAssertEqual(groups.online.map(\.id), ["vkvideo", "rutube", "site"])
+    XCTAssertEqual(groups.local.map(\.id), ["kp:Яндекс", "117"], "free first")
+    XCTAssertEqual(groups.abroad.map(\.id), ["8", "10"])
   }
 
-  func testUnknownIPFallsBackToTimeZone() {
-    XCTAssertEqual(WhereToWatchPreferences.popupCountries(ip: nil, current: "RU", device: "RU", timeZone: "DE"),
-                   ["RU", "DE", "ALL"])
+  func testAnotherCountryOnlyResorts() {
+    let groups = WhereToWatchPreferences.groups(world, country: "DE")
+    XCTAssertEqual(groups.local.map(\.id), ["8", "10"])
+    XCTAssertEqual(groups.abroad.map(\.id), ["kp:Яндекс", "117"])
+    XCTAssertEqual(groups.inApp.map(\.id), ["soap4me"])
   }
 
-  func testCountryOnScreenStaysAmongTabs() {
-    XCTAssertEqual(WhereToWatchPreferences.popupCountries(ip: "US", current: "GB", device: "US", timeZone: "US"),
-                   ["RU", "US", "GB", "ALL"])
+  func testWorldKeepsEveryServiceTogether() {
+    let groups = WhereToWatchPreferences.groups(world, country: "ALL")
+    XCTAssertEqual(groups.abroad, [])
+    XCTAssertEqual(groups.local.count, 4)
   }
 }

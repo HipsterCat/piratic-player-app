@@ -815,13 +815,12 @@ struct MediaItemHeroView: View {
   var kinoPubCatalogID: Int? = nil
   /// Signed in to kino.pub: its row opens kino.pub's page rather than the sign-in.
   var kinoPubConnected = false
-  /// The country picked in the popup's switch (`MediaItemModel.requestedWatchCountry`), and
-  /// whether its services are still being asked.
-  var requestedWatchCountry: String = WhereToWatchPreferences.country
-  var watchOffersLoading = false
-  /// The popup's switch, and its opening on the IP address's country.
-  var selectWatchCountry: (String) -> Void = { _ in }
-  var openWhereToWatch: (String?) -> Void = { _ in }
+  /// The popup's world (`MediaItemModel.worldWatchOffers`), whether it is still asked, VK
+  /// Видео's and Rutube's live search, and what asks them as it opens.
+  var worldWatchOffers: [WatchOffer]? = nil
+  var worldWatchLoading = false
+  var onlineSearch: [String: OnlineSearchState] = [:]
+  var prepareWhereToWatch: () -> Void = {}
   /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
   var openKinoPub: (Int) -> Void = { _ in }
   /// Such a title not out yet: Play is its Bookmarks («Добавить в закладки») instead of «Где смотреть».
@@ -892,7 +891,7 @@ struct MediaItemHeroView: View {
   @State private var showsWhereToWatch = false
   /// The external Trailer is being looked up: the button spins until the player opens.
   @State private var externalTrailerLoading = false
-  /// Pressed, waiting for the IP address's country before the popup opens.
+  /// Pressed: «Где смотреть» opens (`WhereToWatchPopup`).
   @State private var whereToWatchRequest = false
 #if !os(tvOS)
 #if os(iOS)
@@ -4232,7 +4231,7 @@ struct MediaItemHeroView: View {
       promoteFollow: promote,
       versions: versionPills,
       choosesVersion: choosesKinoPubVersion,
-      loading: whereToWatchWaits ? loadingActions.union([.play]) : loadingActions,
+      loading: loadingActions,
       seasonCount: mediaItem.seasons?.count,
       // «Смотреть» with the magnifying glass, not «Где смотреть»: the sheet it opens
       // lists the services and the sources that play here (Sasha, 2026-12-14).
@@ -4668,22 +4667,12 @@ struct MediaItemHeroView: View {
                                  openKinoPub: openKinoPub))
 #else
     // The shared info sheet: the window's appearance, the glass xmark (Sasha, 2026-12-04),
-    // with the countries' switch in its bar (2026-12-07).
+    // a grouped form of the whole world (2026-12-20).
     .modifier(WhereToWatchPopup(request: $whereToWatchRequest, title: mediaItem.displayTitle,
-                                offers: watchOffers, offersCountry: watchCountry,
-                                country: requestedWatchCountry, loading: watchOffersLoading,
+                                offers: worldWatchOffers, loading: worldWatchLoading,
                                 kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
-                                openKinoPub: openKinoPub, willOpen: openWhereToWatch,
-                                selectCountry: selectWatchCountry))
-#endif
-  }
-
-  /// «Где смотреть» pressed before the IP address's country is known: a spinner in the button.
-  private var whereToWatchWaits: Bool {
-#if os(tvOS)
-    false
-#else
-    WhereToWatchPopup.waits(whereToWatchRequest)
+                                openKinoPub: openKinoPub, online: onlineSearch,
+                                willOpen: prepareWhereToWatch))
 #endif
   }
 
