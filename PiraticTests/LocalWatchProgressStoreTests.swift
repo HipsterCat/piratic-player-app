@@ -183,6 +183,48 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertFalse(store.layPositions(over: &item, writtenAfter: asked), "nothing left to change")
   }
 
+  /// A copy opened before kino.pub answers takes the episodes finished here or on another
+  /// device, so the rail opens on the next one; unfinished points do not touch it.
+  @MainActor
+  func testFinishedEpisodesAreLaidOverAnOlderCopy() throws {
+    let store = LocalWatchProgressStore(container: container)
+    var item = try series()
+    let now = Date().timeIntervalSince1970
+    XCTAssertTrue(store.mergeFromCloud(records: [point(1, position: 2_400, at: now - 120),
+                                                 point(2, position: 600, at: now - 60)],
+                                       cleared: [:]))
+
+    XCTAssertTrue(store.layFinishedEpisodes(over: &item))
+    XCTAssertEqual(item.seasons?[0].episodes.map(\.isWatched), [true, false, false])
+    XCTAssertEqual(item.seasons?[0].episodes.map(\.watching.time), [2_400, 0, 0], "the unfinished point stays out")
+    XCTAssertFalse(store.layFinishedEpisodes(over: &item), "nothing left to change")
+  }
+
+  /// A mark kino.pub refused is taken back: the copy no longer opens past the episode, and
+  /// only finishes inside the window count for a fresh payload.
+  @MainActor
+  func testRevertedAndOlderFinishesAreNotLaid() throws {
+    let store = LocalWatchProgressStore(container: container)
+    let finish = try XCTUnwrap(store.recordFinished(mediaId: seriesID, duration: 2_400, season: 1, episode: 1))
+    XCTAssertNil(finish.previous)
+    store.revertFinished(finish.value, to: finish.previous)
+    var item = try series()
+    XCTAssertFalse(store.layFinishedEpisodes(over: &item))
+    XCTAssertEqual(store.record(itemID: seriesID, season: 1, episode: 1)?.position, 0)
+
+    // A play head written after the mark, before the caller reads anything back, stays.
+    let third = try XCTUnwrap(store.recordFinished(mediaId: seriesID, duration: 2_400, season: 1, episode: 3))
+    store.recordProgress(mediaId: seriesID, position: 700, duration: 2_400, season: 1, episode: 3)
+    XCTAssertEqual(third.value.position, 2_400, "the finish itself, not what replaced it")
+    store.revertFinished(third.value, to: third.previous)
+    XCTAssertEqual(store.record(itemID: seriesID, season: 1, episode: 3)?.position, 700)
+
+    store.recordFinished(mediaId: seriesID, duration: 2_400, season: 1, episode: 2)
+    XCTAssertFalse(store.layFinishedEpisodes(over: &item, since: Date(timeIntervalSinceNow: 60)))
+    XCTAssertTrue(store.layFinishedEpisodes(over: &item, since: Date(timeIntervalSinceNow: -60)))
+    XCTAssertEqual(item.seasons?[0].episodes.map(\.isWatched), [false, true, false])
+  }
+
   /// The player's copy of the title is changed where the page says, and only that.
   @MainActor
   func testUpdatingTheSnapshotChangesWhatThePlayerReads() throws {

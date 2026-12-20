@@ -62,6 +62,18 @@ final class KinoPubKeptLibraryTests: XCTestCase {
     XCTAssertTrue(KinoPubKeptLibrary.due(now.addingTimeInterval(-KinoPubKeptLibrary.interval), now: now))
   }
 
+  func testFoldersSignatureMovesOnlyWithContents() {
+    let a = Bookmark(id: 1, title: "A", views: 0, count: "3", created: 1, updated: 10)
+    let b = Bookmark(id: 2, title: "B", views: 5, count: "0", created: 1, updated: 20)
+    let same = KinoPubKeptLibrary.foldersSignature([b, a])
+    XCTAssertEqual(same, KinoPubKeptLibrary.foldersSignature([a, b]))
+    // Views and titles are not contents.
+    let viewed = Bookmark(id: 2, title: "Renamed", views: 9, count: "0", created: 1, updated: 20)
+    XCTAssertEqual(same, KinoPubKeptLibrary.foldersSignature([a, viewed]))
+    let added = Bookmark(id: 1, title: "A", views: 0, count: "4", created: 1, updated: 30)
+    XCTAssertNotEqual(same, KinoPubKeptLibrary.foldersSignature([added, b]))
+  }
+
   func testUserSignOutWithSwitchOffForgetsAndBanKeeps() {
     let defaults = makeDefaults()
     let (library, _) = makeLibrary(defaults)

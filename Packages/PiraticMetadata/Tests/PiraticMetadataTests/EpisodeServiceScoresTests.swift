@@ -1,0 +1,52 @@
+import XCTest
+@testable import PiraticMetadata
+
+/// Worker `/v1/episodes/scores` laid over the schedule (Sasha 2026-12-20).
+final class EpisodeServiceScoresTests: XCTestCase {
+
+  /// Breaking Bad 1x01–1x02 and an anime-shaped MAL row, as the worker answers (trimmed).
+  private let json = #"""
+  {"kinopub":7,"sources":[{"id":"imdb","label":"IMDb","logo":"imdb","scale":10},
+   {"id":"trakt","label":"Trakt","logo":"trakt","scale":10},
+   {"id":"mal","label":"MyAnimeList","logo":"myAnimeList","scale":5},
+   {"id":"kitsu","label":"Kitsu","logo":null,"scale":100},
+   {"id":"future","label":"Future","logo":"notAMark","scale":10}],
+   "episodes":{"1":{"1":{"imdb":{"id":"tt0959621","value":9,"votes":50000,"score":9,"url":"https://www.imdb.com/title/tt0959621/"},
+                         "trakt":{"id":"62085","value":8.21,"votes":23011,"score":8.21,"url":null},
+                         "kitsu":{"id":"100","value":null,"votes":null,"score":null,"url":null},
+                         "future":{"id":"f1","value":7,"votes":3,"score":7,"url":"http://insecure.example"}},
+                    "2":{"trakt":"broken","mal":{"id":"16498/2","value":4.45,"votes":null,"score":8.9,"url":null}}},
+                "x":{"1":{"trakt":{"id":"1","score":5}}}}}
+  """#
+
+  private func scores() throws -> [EpisodeServiceScores.Key: [EpisodeServiceScore]] {
+    let dto = try JSONDecoder().decode(EpisodeServiceScores.DTO.self, from: Data(json.utf8))
+    return EpisodeServiceScores.scores(from: dto)
+  }
+
+  func testDecodesEveryServiceInTheWorkersOrder() throws {
+    let all = try scores()
+    let first = try XCTUnwrap(all[.init(season: 1, episode: 1)])
+    XCTAssertEqual(first.map(\.source), ["imdb", "trakt", "kitsu", "future"])
+    XCTAssertEqual(first[1].score, 8.21)
+    XCTAssertEqual(first[1].votes, 23011)
+    XCTAssertEqual(first[1].label, "Trakt")
+    XCTAssertEqual(first[2].id, "100", "Kitsu keeps no score, its id is still there")
+    XCTAssertNil(first[2].score)
+    XCTAssertNil(first[3].url, "only https pages")
+  }
+
+  func testAnOddEntryDropsOnlyItself() throws {
+    let second = try XCTUnwrap(try scores()[.init(season: 1, episode: 2)])
+    XCTAssertEqual(second.map(\.source), ["mal"])
+    XCTAssertEqual(second[0].score, 8.9)
+  }
+
+  func testOverlayPutsThemOnTheSameNumbers() throws {
+    let rows = (1...3).map { EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, isSeasonFinale: false) }
+    let out = EpisodeServiceScores.overlay(rows, with: try scores())
+    XCTAssertEqual(out[0].serviceScores.count, 4)
+    XCTAssertEqual(out[1].serviceScores.first?.source, "mal")
+    XCTAssertTrue(out[2].serviceScores.isEmpty)
+  }
+}

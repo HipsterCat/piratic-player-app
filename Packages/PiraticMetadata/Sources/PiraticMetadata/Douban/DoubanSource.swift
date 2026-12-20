@@ -104,3 +104,25 @@ struct DoubanTitleDTO: Decodable {
   let watching: Int?
   let ranks: [Rank]?
 }
+
+// MARK: - Ratings bundle
+
+extension DoubanSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["douban"] }
+
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    meta.attribution.insert(.douban)
+    guard let imdb = identity.imdb, imdb.hasPrefix("tt") else {
+      meta.debugLog = [SourceDebugEntry(source: .douban, endpoint: "douban", url: "(no imdb id on this title)",
+                                        proxied: true, succeeded: false,
+                                        responseBody: "Skipped — no IMDb id from kino.pub.")]
+      return meta
+    }
+    let douban = bundle.decoded(DoubanTitleDTO.self, key: "douban", source: .douban, endpoint: "douban",
+                                miss: "Douban does not know this title.")
+    meta.debugLog = douban.log.map { [$0] } ?? []
+    if let dto = douban.value { Self.apply(dto, to: &meta) }
+    return meta
+  }
+}

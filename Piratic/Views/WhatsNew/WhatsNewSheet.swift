@@ -126,6 +126,9 @@ struct WhatsNewPresentation: ViewModifier {
         WhatsNewUpdateBody(pendingBullets: pending?.bullets ?? [], languageCode: selectedLanguage)
       }
       .onAppear(perform: considerPresenting)
+#if os(iOS) || os(visionOS)
+      .onChange(of: pending != nil, initial: true) { _, shown in TitlePagePrefetch.isCovered = shown }
+#endif
       .onChange(of: isSignedIn) { _, signedIn in
         // A dead token ends the session under the popup and kino.pub's activation sheet
         // comes up over it: two stacked panels (Sasha, 2026-12-06). It closes unseen and

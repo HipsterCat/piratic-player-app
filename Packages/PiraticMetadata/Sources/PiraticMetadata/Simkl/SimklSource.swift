@@ -86,3 +86,21 @@ struct SimklRatingDTO: Decodable {
   }
   let simkl: Score?
 }
+
+// MARK: - Ratings bundle
+
+extension SimklSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["simkl"] }
+
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    // The same test as the route's own address: an id the worker can go by.
+    guard let base = configuration.proxyBaseURL, Self.url(base: base, identity: identity) != nil else { return meta }
+    meta.attribution.insert(.simkl)
+    let simkl = bundle.decoded(SimklRatingDTO.self, key: "simkl", source: .simkl, endpoint: "ratings/simkl",
+                               miss: "Simkl has no score for this title.", accept: { Self.rating($0) != nil })
+    meta.debugLog = simkl.log.map { [$0] } ?? []
+    if let dto = simkl.value, let rating = Self.rating(dto) { meta.externalRatings = [rating] }
+    return meta
+  }
+}

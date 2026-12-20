@@ -14,6 +14,19 @@ final class OnlineVideoClientTests: XCTestCase {
     XCTAssertNil(episodes.rutube(season: 1, episode: 1))
   }
 
+  func testFilmDecodeTellsMissFromNotAsked() throws {
+    let found = try JSONDecoder().decode(OnlineFilm.self, from: Data("""
+    {"rutube":{"id":"abc","title":"x","duration":6600},"vk":null,"asked":{"vk":true,"rutube":true}}
+    """.utf8))
+    XCTAssertEqual(found.rutube?.id, "abc")
+    XCTAssertNil(found.vk)
+    XCTAssertTrue(found.asked.vk, "asked, not there")
+    let unasked = try JSONDecoder().decode(OnlineFilm.self, from: Data("""
+    {"rutube":null,"asked":{"vk":false,"rutube":true}}
+    """.utf8))
+    XCTAssertFalse(unasked.asked.vk)
+  }
+
   func testVKStreamPrefersHLSAndKnowsBestLines() {
     let both = OnlineVideoClient.vkStream(files: ["mp4_720": "https://v/720.mp4", "mp4_1080": "https://v/1080.mp4", "hls": "https://v/m.m3u8"])
     XCTAssertEqual(both?.url.absoluteString, "https://v/m.m3u8")

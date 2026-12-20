@@ -136,7 +136,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
   static let aniListEndpoint = URL(string: "https://graphql.anilist.co")!
 
   /// AniList's average score and voters (its score distribution summed) for a MAL id.
-  private func aniListScore(mal: Int) async -> AniListScoreDTO? {
+  func aniListScore(mal: Int) async -> AniListScoreDTO? {
     let query = "query($mal:Int){Media(idMal:$mal,type:ANIME){id siteUrl averageScore meanScore popularity favourites stats{scoreDistribution{score amount}}}}"
     guard let body = try? JSONSerialization.data(withJSONObject: ["query": query, "variables": ["mal": mal]])
     else { return nil }
@@ -637,5 +637,39 @@ struct MALStatisticsDTO: Decodable {
   enum CodingKeys: String, CodingKey {
     case status
     case numListUsers = "num_list_users"
+  }
+}
+
+// MARK: - Ratings bundle
+
+extension MyAnimeListSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["anime"] }
+
+  /// Through the bundle only when this build reads MAL through the worker at all.
+  public var isBundled: Bool {
+    access.isMyAnimeListEnabled && worker?.isConfigured == true
+  }
+
+  /// `workerMetadata(for:base:)` from the bundle's `anime` answer.
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    meta.attribution.insert(.myAnimeList)
+    guard let base = worker?.proxyBaseURL, Self.workerURL(base: base, identity: identity) != nil else {
+      meta.debugLog.append(SourceDebugEntry(
+        source: .myAnimeList, endpoint: "worker", url: "(not anime)",
+        proxied: true, succeeded: false,
+        responseBody: "Skipped — not marked anime and no MAL id on this title."))
+      return meta
+    }
+    let anime = bundle.decoded(MALAnimeDetailsDTO.self, key: "anime", source: .myAnimeList, endpoint: "worker",
+                               miss: "No MyAnimeList entry for this title.")
+    if let log = anime.log { meta.debugLog.append(log) }
+    guard let dto = anime.value else { return meta }
+    Self.apply(dto, to: &meta)
+    // AniList refuses our worker; it answers the device (kept 18 h here), as before.
+    if dto.anilist == nil, let mal = dto.id, mal > 0, let aniList = await aniListScore(mal: mal) {
+      Self.apply(AniListOnly(anilist: aniList), to: &meta)
+    }
+    return meta
   }
 }

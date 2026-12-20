@@ -117,6 +117,31 @@ func formattedViewCount(_ views: Int) -> String {
 
 /// The title's page on the kino.pub website (its `kino.watch` mirror, as the Debug sheet's
 /// source chip has always opened).
+/// A series by any sign the page has: kino.pub's type before the details bring seasons, or
+/// a stand-in's TMDB kind. `isSeries` alone (seasons in the payload) sent «Дар»'s TMDB
+/// link to /movie/ (Sasha 2026-12-20, tv/302987).
+func titleIsSeries(_ mediaItem: MediaItem) -> Bool {
+  mediaItem.isEpisodic || ExternalTitle(itemID: mediaItem.id)?.isSeries == true
+}
+
+/// TMDB's page of a title. The worker's own `tv/…` · `movie/…` id names the kind when it has
+/// one; else a series by the caller's word or by TMDB's season count.
+func tmdbPageURL(tmdbID: Int, isSeries: Bool, metadata: TitleMetadata?) -> URL? {
+  guard tmdbID > 0 else { return nil }
+  if let key = metadata?.catalogIDs["tmdb"], key == "tv/\(tmdbID)" || key == "movie/\(tmdbID)" {
+    return URL(string: "https://www.themoviedb.org/\(key)")
+  }
+  let tv = isSeries || metadata?.numberOfSeasons != nil
+  return URL(string: "https://www.themoviedb.org/\(tv ? "tv" : "movie")/\(tmdbID)")
+}
+
+/// Kinopoisk's page of a title, film or series: `/film/` opens both, `/series/…/episodes/`
+/// did not (Sasha 2026-12-20).
+func kinopoiskPageURL(_ id: Int, _ tail: String = "") -> URL? {
+  guard id > 0 else { return nil }
+  return URL(string: "https://www.kinopoisk.ru/film/\(id)/\(tail)")
+}
+
 func kinopubWebURL(_ mediaItem: MediaItem) -> URL? {
   kinopubWebURL(itemID: mediaItem.id)
 }
@@ -579,14 +604,12 @@ enum RatingSources {
   /// kino.pub's Kinopoisk id, else the one the worker found (a title kino.pub does not have).
   private static func kinopoiskURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? {
     guard let id = (mediaItem.kinopoisk ?? 0) > 0 ? mediaItem.kinopoisk : metadata.kinopoiskID, id > 0 else { return nil }
-    let kind = mediaItem.isSeries ? "series" : "film"
-    return URL(string: "https://www.kinopoisk.ru/\(kind)/\(id)/")
+    return kinopoiskPageURL(id)
   }
 
   private static func tmdbURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? {
     guard let id = metadata.tmdbId, id > 0 else { return nil }
-    let kind = mediaItem.isSeries ? "tv" : "movie"
-    return URL(string: "https://www.themoviedb.org/\(kind)/\(id)")
+    return tmdbPageURL(tmdbID: id, isSeries: titleIsSeries(mediaItem), metadata: metadata)
   }
 #endif
 }
@@ -5817,7 +5840,7 @@ struct MediaItemInfoColumns: View {
       InfoFooter(mediaItem: mediaItem,
                  attribution: externalMetadata.attribution,
                  tmdbId: externalMetadata.tmdbId,
-                 isSeries: mediaItem.isSeries,
+                 isSeries: mediaItem.isEpisodic,
                  debugLog: externalMetadata.debugLog,
                  metadataPath: metadataPath,
                  links: externalMetadata.externalLinks,
@@ -6134,9 +6157,9 @@ struct MediaItemInfoColumns: View {
     }
 
     private var tmdbURL: URL {
-      if let tmdbId {
-        let kind = isSeries ? "tv" : "movie"
-        return URL(string: "https://www.themoviedb.org/\(kind)/\(tmdbId)")!
+      if let tmdbId, let url = tmdbPageURL(tmdbID: tmdbId, isSeries: isSeries || titleIsSeries(mediaItem),
+                                           metadata: nil) {
+        return url
       }
       return URL(string: "https://www.themoviedb.org")!
     }
@@ -7832,6 +7855,72 @@ enum WatchOfferText {
   }
 }
 
+/// A VK Видео or Rutube row's live search (Sasha 2026-12-20: «показывать как мы ищем по ним в
+/// прямом эфире как и у лампаки»): asked as the popup opens, the row's line says what it is
+/// doing and then what it found.
+enum OnlineSearchState: Equatable {
+  case checking
+  /// What was found («Серий: 12», «1 ч 51 мин») and its page.
+  case found(String?, URL?)
+  case missing
+}
+
+/// The worker's VK Видео and Rutube lookups, as the popup's rows read them.
+enum OnlineSearch {
+  private static var base: URL? { BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)) }
+
+  /// Every row checking, until `states` answers.
+  static let checking: [String: OnlineSearchState] =
+    Dictionary(uniqueKeysWithValues: WhereToWatchPreferences.onlineProviders.map { ($0, .checking) })
+
+  /// A series: its episodes found in the services' playlists; a film: its whole upload. A
+  /// service the worker could not ask is left out (its row stays a plain search).
+  static func states(series: Bool, title: String, original: String?, year: Int?,
+                     runtime: Int?) async -> [String: OnlineSearchState] {
+    guard let base, !title.isEmpty else { return [:] }
+    let original = original == title ? nil : original
+    if series {
+      guard let found = await OnlineVideoClient.episodes(base: base, title: title, original: original, year: year) else {
+        return [:]
+      }
+      let vk = found.vk.min { ($0.season, $0.episode) < ($1.season, $1.episode) }
+      let rutube = found.rutube.min { ($0.season, $0.episode) < ($1.season, $1.episode) }
+      return [
+        "vkvideo": found.vk.isEmpty ? .missing
+          : .found(episodes(found.vk.count), vk.flatMap { URL(string: "https://vkvideo.ru/video\($0.owner)_\($0.id)") }),
+        "rutube": found.rutube.isEmpty ? .missing
+          : .found(episodes(found.rutube.count), rutube.flatMap { URL(string: "https://rutube.ru/video/\($0.id)/") }),
+      ]
+    }
+    guard let film = await OnlineVideoClient.film(base: base, title: title, original: original,
+                                                  year: year, runtime: runtime) else { return [:] }
+    var states: [String: OnlineSearchState] = [:]
+    if film.asked.vk {
+      states["vkvideo"] = film.vk.map {
+        .found(duration($0.duration), URL(string: "https://vkvideo.ru/video\($0.owner)_\($0.id)"))
+      } ?? .missing
+    }
+    if film.asked.rutube {
+      states["rutube"] = film.rutube.map { .found(duration($0.duration), URL(string: "https://rutube.ru/video/\($0.id)/")) }
+        ?? .missing
+    }
+    return states
+  }
+
+  private static func episodes(_ count: Int) -> String {
+    String(format: "WhereToWatch_OnlineEpisodes".localized, count)
+  }
+
+  /// «1 ч 51 мин», in the viewer's own units.
+  private static func duration(_ seconds: Int?) -> String? {
+    guard let seconds, seconds > 0 else { return nil }
+    let formatter = DateComponentsFormatter()
+    formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute] : [.minute]
+    formatter.unitsStyle = .short
+    return formatter.string(from: TimeInterval(seconds))
+  }
+}
+
 #if !os(tvOS)
 /// «Где смотреть»: one card per service in the country Settings names, best way in first
 /// (subscription, free, rent, buy). A card opens the title on the service's site. Absent
@@ -7912,46 +8001,61 @@ struct WhereToWatchSheetKey: Equatable {
   let kinoPubConnected: Bool
 }
 
+/// «Где смотреть» as a classic grouped form (Sasha 2026-12-20): no countries' switch any more,
+/// the whole world asked once and laid out in sections that stand from the first frame, so
+/// nothing jumps as the answers come in —
+/// - «В Пиратике»: Кинопаб and the services our player plays, which work from any country;
+///   soap4.me stays as a faded «Не нашлось» when it lacks the title;
+/// - VK Видео and Rutube, always, each searched live; the title's own site;
+/// - the country chosen (Settings' own, switched in the section's heading, which also moves
+///   the page's section: one country remembered in one place);
+/// - the rest of the world, folded under «Другие страны» (no VPN talk: a feature of its own
+///   later, Sasha 2026-12-20).
+///
+/// An episode's popup (its magnifying glass) puts the episode's own sources on top.
 struct WhereToWatchSheet: View {
+  /// The world's services; nil while first asked.
   let offers: [WatchOffer]?
-  let country: String
   /// kino.pub, first, when it has the title (a page opened without kino.pub): signed out its
   /// row signs in, signed in it opens kino.pub's page (Sasha, 2026-12-05).
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
-  /// The services of the country just picked in the switch are still being asked: a spinner
-  /// under the rows there are (the search ones), rather than «nothing» too early.
+  /// The services are being asked.
   var loading = false
+  /// VK Видео's and Rutube's live search, by offer id.
+  var online: [String: OnlineSearchState] = [:]
   /// An episode's sheet (its magnifying glass): the sources this app plays, each asked live
   /// for that episode, on top (Sasha, 2026-12-11: «наличие каждой серии»); the series'
   /// services under them.
   var episodeFeed: VersionPickerFeed? = nil
   var closeForEpisodeSource: @MainActor () -> Void = {}
   @Environment(\.openURL) private var openURL
-
-  /// «Кит во тьме глубин · Россия», under the sheet's title.
-  static func subtitle(title: String, country: String) -> Text {
-    Text(verbatim: "\(title) · \(WhereToWatchPreferences.countryName(country))")
-  }
+  @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
+  @State private var showsAbroad = false
 
   var body: some View {
-    if let episodeFeed {
-      VStack(alignment: .leading, spacing: 0) {
-        VersionSourceList(feed: episodeFeed, variants: [], inPanel: Self.sourcesInPanel,
-                          close: closeForEpisodeSource, playItem: { _ in })
-        // The episode's sources above, the whole series' services below.
-        Text("MediaItem_EpisodeSourcesSeries")
-          .font(.subheadline.weight(.semibold))
-          .foregroundStyle(.secondary)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.top, 16)
-          .padding(.bottom, 4)
-        offersBody
+    let sections = self.sections
+    VStack(alignment: .leading, spacing: FormSectionMetrics.sectionSpacing) {
+      if let episodeFeed {
+        VStack(alignment: .leading, spacing: 0) {
+          VersionSourceList(feed: episodeFeed, variants: [], inPanel: Self.sourcesInPanel,
+                            close: closeForEpisodeSource, playItem: { _ in })
+          // The episode's sources above, the whole series' services below.
+          Text("MediaItem_EpisodeSourcesSeries")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 16)
+        }
       }
-    } else {
-      offersBody
+      ForEach(sections) { section in
+        sectionView(section)
+      }
     }
+    // A row the search did not find moves down in place, not in a jump.
+    .animation(.snappy, value: online)
+    .modifier(KeyboardRows(order: focusOrder(sections), focused: $focused, showsFocus: $showsFocus))
   }
 
   /// The Mac popup is a page panel that pads its body itself.
@@ -7964,41 +8068,164 @@ struct WhereToWatchSheet: View {
   /// An episode's sheet leaves out the series' row of a service played here (soap4.me): the
   /// episode's own list above says whether it has that episode, and the series' row read as
   /// «this one has it» for an episode it has not got yet (Sasha 2026-12-15, Stick 2x07).
-  private var shownOffers: [WatchOffer]? {
+  private var shownOffers: [WatchOffer] {
+    let offers = (offers ?? []).excluding(WhereToWatchPreferences.hiddenProviders)
     guard episodeFeed != nil else { return offers }
-    return offers?.filter { !WatchOfferCard.playsInApp($0) }
+    return offers.filter { !WatchOfferCard.playsInApp($0) }
+  }
+
+  /// The services have answered: what is missing now is missing.
+  private var settled: Bool { offers != nil && !loading }
+
+  // MARK: Sections
+
+  private enum SectionID: Hashable { case inApp, online, local, abroad }
+
+  private enum RowID: Hashable {
+    case kinoPub
+    case offer(WatchOffer.ID)
+    /// A service that plays here, not in the answer: checking, then «Не нашлось».
+    case inAppStatus(String)
+    /// VK Видео or Rutube before the answer lists it.
+    case onlineStatus(String)
+    /// The section's services are still being asked.
+    case waiting(SectionID)
+    /// Nobody has it there.
+    case empty(SectionID)
+  }
+
+  private struct Section: Identifiable {
+    let id: SectionID
+    let rows: [RowID]
+    var count = 0
+  }
+
+  private var sections: [Section] {
+    let groups = WhereToWatchPreferences.groups(shownOffers, country: country)
+    let hidden = WhereToWatchPreferences.hiddenProviders
+    var result: [Section] = []
+    if episodeFeed == nil {
+      var rows: [RowID] = kinoPubCatalogID != nil ? [.kinoPub] : []
+      rows += groups.inApp.map { .offer($0.id) }
+      // soap4.me is asked for every title: missing from the answer is «not there».
+      if !groups.inApp.contains(where: { $0.provider.id == "soap4me" }), !hidden.contains("soap4me") {
+        rows.append(.inAppStatus("soap4me"))
+      }
+      result.append(Section(id: .inApp, rows: rows))
+    }
+    var online: [RowID] = []
+    for id in WhereToWatchPreferences.onlineProviders where !hidden.contains(id) {
+      online.append(groups.online.contains { $0.provider.id == id } ? .offer(id) : .onlineStatus(id))
+    }
+    online += groups.online.filter { !WhereToWatchPreferences.onlineProviders.contains($0.provider.id) }.map { .offer($0.id) }
+    // Not there (the search answered): faded, under the rest, as the player's list of sources
+    // folds its missing ones down (Sasha 2026-12-20: «сворачиваются в недоступные»).
+    let missing = online.filter(isMissing)
+    online = online.filter { !isMissing($0) } + missing
+    if !online.isEmpty { result.append(Section(id: .online, rows: online)) }
+    let local: [RowID] = !groups.local.isEmpty ? groups.local.map { .offer($0.id) }
+      : settled ? [.empty(.local)] : [.waiting(.local)]
+    result.append(Section(id: .local, rows: local))
+    if !groups.abroad.isEmpty {
+      result.append(Section(id: .abroad, rows: showsAbroad ? groups.abroad.map { .offer($0.id) } : [],
+                            count: groups.abroad.count))
+    }
+    return result
+  }
+
+  /// A VK Видео or Rutube row the live search did not find.
+  private func isMissing(_ id: RowID) -> Bool {
+    switch id {
+    case .offer(let offerID): return offer(offerID).map { online[$0.provider.id] == .missing } ?? false
+    case .onlineStatus(let providerID): return online[providerID] == .missing
+    default: return false
+    }
   }
 
   @ViewBuilder
-  private var offersBody: some View {
-    if let offers = shownOffers ?? (kinoPubCatalogID != nil ? [] : nil) {
-      if offers.isEmpty && kinoPubCatalogID == nil && loading {
-        ProgressView()
-          .frame(maxWidth: .infinity, minHeight: Self.logoSize * 2)
-      } else if offers.isEmpty && kinoPubCatalogID == nil {
-        ContentUnavailableView {
-          Label {
-            Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
-                                  WhereToWatchPreferences.countryName(country)))
-          } icon: {
-            Image(systemName: MediaActionCatalog.whereToWatchGlyph)
-          }
+  private func sectionView(_ section: Section) -> some View {
+    switch section.id {
+    case .inApp:
+      FormSection {
+        rows(section.rows)
+      } header: {
+        Text("WatchOffer_InApp")
+      } footer: {
+        Text("WhereToWatch_InAppFooter")
+      }
+    case .online:
+      FormSection {
+        rows(section.rows)
+      } header: {
+        Text("WhereToWatch_SectionOnline")
+      }
+    case .local:
+      FormSection {
+        rows(section.rows)
+      } header: {
+        countryMenu
+      }
+    case .abroad:
+      if showsAbroad {
+        FormSection {
+          rows(section.rows)
+        } header: {
+          abroadToggle(section.count)
         }
       } else {
-        VStack(spacing: 0) {
-          rows(offers)
-          if loading {
-            ProgressView()
-              .controlSize(.small)
-              .frame(maxWidth: .infinity)
-              .padding(.top, 12)
-          }
-        }
+        // Folded: the heading alone, where the section's own heading stands.
+        abroadToggle(section.count)
+          .font(FormSectionHeading.font)
+          .foregroundStyle(FormSectionHeading.style)
+          .padding(.horizontal, FormSectionMetrics.rowInset)
       }
-    } else {
-      ProgressView()
-        .frame(maxWidth: .infinity, minHeight: Self.logoSize * 2)
     }
+  }
+
+  /// The country chosen, switched here: Settings' own country, so the page's section and
+  /// this popup never disagree (Sasha 2026-12-20: «забывает в одном месте а в другом помнит»).
+  private var countryMenu: some View {
+    Menu {
+      Picker(selection: $country) {
+        ForEach(WhereToWatchPreferences.menuCountries(current: country, ip: IPCountryStore.shared.lookup.country),
+                id: \.self) { code in
+          Text(verbatim: "\(WhereToWatchPreferences.flag(code)) \(WhereToWatchPreferences.countryName(code))").tag(code)
+        }
+      } label: {
+        EmptyView()
+      }
+      .pickerStyle(.inline)
+    } label: {
+      HStack(spacing: 4) {
+        Text(verbatim: "\(WhereToWatchPreferences.flag(country)) \(WhereToWatchPreferences.countryName(country))")
+        Image(systemName: "chevron.up.chevron.down")
+          .imageScale(.small)
+          .foregroundStyle(.secondary)
+      }
+      .contentShape(Rectangle())
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .fixedSize()
+  }
+
+  private func abroadToggle(_ count: Int) -> some View {
+    Button {
+      withAnimation(.snappy) { showsAbroad.toggle() }
+    } label: {
+      HStack(spacing: 6) {
+        Text("WhereToWatch_SectionAbroad")
+        Text(verbatim: "\(count)")
+          .foregroundStyle(.secondary)
+        Image(systemName: "chevron.forward")
+          .imageScale(.small)
+          .foregroundStyle(.secondary)
+          .rotationEffect(.degrees(showsAbroad ? 90 : 0))
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
   }
 
   // MARK: Rows
@@ -8010,11 +8237,6 @@ struct WhereToWatchSheet: View {
   // the first one, ↑/↓ and Tab move inside it (Tab wraps rather than leaving for the sidebar
   // or the search field, which closed the panel), Return or Space opens the row.
 
-  private enum RowID: Hashable {
-    case kinoPub
-    case offer(WatchOffer.ID)
-  }
-
   @State private var hovered: RowID?
   @State private var pressed: RowID?
   @FocusState private var focused: RowID?
@@ -8023,76 +8245,74 @@ struct WhereToWatchSheet: View {
   /// 2026-12-05: «не надо всегда фон … это я про ховер только говорил»).
   @State private var showsFocus = false
 
+  private func offer(_ id: WatchOffer.ID) -> WatchOffer? {
+    shownOffers.first { $0.id == id }
+  }
+
+  /// Where a row goes: a found upload's own page before the service's search.
+  private func link(_ offer: WatchOffer) -> URL? {
+    if case .found(_, let url?) = online[offer.provider.id] { return url }
+    return offer.url
+  }
+
   /// The rows that do something, in order: where focus goes.
-  private func focusOrder(_ offers: [WatchOffer]) -> [RowID] {
-    (kinoPubCatalogID != nil ? [.kinoPub] : [])
-      + offers.filter { $0.url != nil }.map { .offer($0.id) }
+  private func focusOrder(_ sections: [Section]) -> [RowID] {
+    sections.flatMap(\.rows).filter { id in
+      switch id {
+      case .kinoPub: return true
+      case .offer(let offerID): return offer(offerID).flatMap(link) != nil
+      default: return false
+      }
+    }
   }
 
   private func isLit(_ id: RowID) -> Bool {
     pressed == id || hovered == id || (showsFocus && focused == id)
   }
 
-  private func rows(_ offers: [WatchOffer]) -> some View {
-    var ids: [RowID] = kinoPubCatalogID != nil ? [.kinoPub] : []
-    ids += offers.map { .offer($0.id) }
-    let order = focusOrder(offers)
-    return VStack(alignment: .leading, spacing: 0) {
-      ForEach(Array(ids.enumerated()), id: \.element) { index, id in
-        if index > 0 {
-          // From the name, as a list's separator starts at the text; gone beside a lit row.
-          Divider()
-            .padding(.leading, Self.logoSize + Self.logoSpacing)
-            .opacity(isLit(ids[index - 1]) || isLit(id) ? 0 : 1)
-        }
-        switch id {
-        case .kinoPub:
-          if let kinoPubCatalogID { kinoPubRow(kinoPubCatalogID) }
-        case .offer(let offerID):
-          if let offer = offers.first(where: { $0.id == offerID }) { row(offer) }
-        }
+  private func rows(_ ids: [RowID]) -> some View {
+    ForEach(Array(ids.enumerated()), id: \.element) { index, id in
+      if index > 0 {
+        // From the name, as a list's separator starts at the text; gone beside a lit row.
+        FormSectionDivider(leading: Self.logoSize + Self.logoSpacing,
+                           hidden: isLit(ids[index - 1]) || isLit(id))
       }
-    }
-#if os(macOS)
-    .focusSection()
-#endif
-    // Opening the sheet hands it the keyboard, as a system sheet does: the window's keyboard
-    // was still with the sidebar, which took the arrows (↓ changed the section under the
-    // panel). Not `.defaultFocus`: it did not pull focus out of the sidebar, and once focus
-    // was in it kept it on the first row, refusing every move to another (measured
-    // 2026-12-05, macOS 27.3).
-    .onAppear { if focused == nil { focused = order.first } }
-    .onKeyPress(.downArrow) { move(by: 1, in: order, wraps: false) }
-    .onKeyPress(.upArrow) { move(by: -1, in: order, wraps: false) }
-    // Shift-Tab arrives as the back-tab character (U+0019), not as Tab with Shift: matched
-    // on `.tab` alone it went to the system's key loop and left the sheet.
-    .onKeyPress(keys: [.tab, Self.backTab], phases: .down) { press in
-      let back = press.key == Self.backTab || press.modifiers.contains(.shift)
-      return move(by: back ? -1 : 1, in: order, wraps: true)
+      row(id)
     }
   }
 
-  private func move(by step: Int, in order: [RowID], wraps: Bool) -> KeyPress.Result {
-    guard !order.isEmpty else { return .ignored }
-    // The first key shows where focus already is, the next ones move it.
-    if !showsFocus, let focused, order.contains(focused) {
-      showsFocus = true
-      return .handled
+  @ViewBuilder
+  private func row(_ id: RowID) -> some View {
+    switch id {
+    case .kinoPub:
+      if let kinoPubCatalogID { kinoPubRow(kinoPubCatalogID) }
+    case .offer(let offerID):
+      if let offer = offer(offerID) { offerRow(offer) }
+    case .inAppStatus(let providerID):
+      statusRow(WatchProvider(id: providerID, name: Self.names[providerID] ?? providerID),
+                state: settled ? .missing : .checking, missing: Text("WhereToWatch_NotFound"))
+    case .onlineStatus(let providerID):
+      statusRow(WatchProvider(id: providerID, name: Self.names[providerID] ?? providerID),
+                state: online[providerID] ?? .checking, missing: Text("WhereToWatch_NotFound"))
+    case .waiting:
+      HStack(spacing: Self.logoSpacing) {
+        ProgressView().controlSize(.small)
+          .frame(width: Self.logoSize, height: Self.logoSize)
+        Text("WhereToWatch_Searching")
+          .foregroundStyle(.secondary)
+        Spacer(minLength: 0)
+      }
+      .padding(.vertical, FormSectionMetrics.rowPadding)
+    case .empty:
+      Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
+                            WhereToWatchPreferences.countryName(country)))
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, minHeight: Self.logoSize, alignment: .leading)
+        .padding(.vertical, FormSectionMetrics.rowPadding)
     }
-    showsFocus = true
-    guard let focused, let index = order.firstIndex(of: focused) else {
-      self.focused = step > 0 ? order.first : order.last
-      return .handled
-    }
-    var next = index + step
-    if wraps {
-      next = (next + order.count) % order.count
-    } else {
-      next = min(max(next, 0), order.count - 1)
-    }
-    self.focused = order[next]
-    return .handled
   }
+
+  private static let names = ["soap4me": "soap4.me", "vkvideo": "VK Видео", "rutube": "Rutube", "filmix": "Filmix"]
 
   /// One row's chrome: the fill a little past the logo and the arrow, the content in place.
   private func rowShell<Label: View>(_ id: RowID, enabled: Bool, action: @escaping () -> Void,
@@ -8110,9 +8330,9 @@ struct WhereToWatchSheet: View {
       if enabled { action() }
     } label: {
       label()
-        .padding(.vertical, 8)
+        .padding(.vertical, FormSectionMetrics.rowPadding)
         .padding(.horizontal, Self.rowOutset)
-        .background { shape.fill(fill) }
+        .background { shape.fill(fill).padding(.vertical, Self.rowPlateInset) }
         .contentShape(shape)
     }
     .buttonStyle(WhereToWatchRowStyle { down in
@@ -8131,27 +8351,68 @@ struct WhereToWatchSheet: View {
     .onKeyPress(.space) { if enabled { action() }; return .handled }
   }
 
-  private func row(_ offer: WatchOffer) -> some View {
-    rowShell(.offer(offer.id), enabled: offer.url != nil) {
-      if let url = offer.url { openURL(url) }
+  private func offerRow(_ offer: WatchOffer) -> some View {
+    let url = link(offer)
+    let section = WhereToWatchPreferences.groups([offer], country: country)
+    // Another country's service carries its flags; the chosen country's goes without.
+    let captionCountry = section.abroad.isEmpty ? country : WhereToWatchPreferences.allCountries
+    return rowShell(.offer(offer.id), enabled: url != nil) {
+      if let url { openURL(url) }
     } label: {
       HStack(spacing: Self.logoSpacing) {
         WatchProviderLogo(provider: offer.provider, size: Self.logoSize)
         VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: offer.provider.name)
+          // The site's row in the viewer's language: the worker names it in Russian.
+          Text(verbatim: offer.kinds == [.site] ? WatchOfferText.kind(.site) : offer.provider.name)
             .foregroundStyle(.primary)
-          WatchOfferText.caption(offer, country: country, inApp: WatchOfferCard.playsInApp(offer))
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
+          Group {
+            if let state = online[offer.provider.id] {
+              OnlineSearchLine(state: state, missing: Text("WhereToWatch_NotFoundSearch"))
+            } else if offer.kinds == [.site], let host = offer.url?.host() {
+              // Its name already says «Официальный сайт»: the line says which.
+              Text(verbatim: host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
+            } else if captionCountry == WhereToWatchPreferences.allCountries,
+                      !WatchOfferCard.playsInApp(offer),
+                      let flags = WatchOfferText.flags(offer, country: captionCountry) {
+              // Another country's service: its flags first, so a long list of ways to pay
+              // is what the one line cuts, not where it is.
+              Text(verbatim: [flags, WatchOfferText.line(offer)].filter { !$0.isEmpty }.joined(separator: " · "))
+            } else {
+              WatchOfferText.caption(offer, country: captionCountry, inApp: WatchOfferCard.playsInApp(offer))
+            }
+          }
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          // One line, so a long list of flags never makes one row taller than the rest.
+          .lineLimit(1)
         }
         Spacer(minLength: 0)
-        if offer.url != nil {
+        if url != nil {
           Image(systemName: "arrow.up.right")
             .font(TypeScale.rowChevron)
             .foregroundStyle(.tertiary)
         }
       }
+      .opacity(online[offer.provider.id] == .missing ? 0.5 : 1)
     }
+  }
+
+  /// A service with nothing to open yet (asked, or not there): faded once it is not.
+  private func statusRow(_ provider: WatchProvider, state: OnlineSearchState, missing: Text) -> some View {
+    HStack(spacing: Self.logoSpacing) {
+      WatchProviderLogo(provider: provider, size: Self.logoSize)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(verbatim: provider.name)
+          .foregroundStyle(.primary)
+        OnlineSearchLine(state: state, missing: missing)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 0)
+    }
+    .opacity(state == .missing ? 0.5 : 1)
+    .padding(.vertical, FormSectionMetrics.rowPadding)
+    .animation(.easeOut(duration: 0.2), value: state)
   }
 
   private func kinoPubRow(_ id: Int) -> some View {
@@ -8177,19 +8438,105 @@ struct WhereToWatchSheet: View {
     }
   }
 
+  /// ↑/↓ and Tab through the rows of every section (`rowShell`'s focus).
+  private struct KeyboardRows: ViewModifier {
+    let order: [RowID]
+    var focused: FocusState<RowID?>.Binding
+    @Binding var showsFocus: Bool
+
+    func body(content: Content) -> some View {
+      content
+#if os(macOS)
+        .focusSection()
+#endif
+        // Opening the sheet hands it the keyboard, as a system sheet does: the window's
+        // keyboard was still with the sidebar, which took the arrows (↓ changed the section
+        // under the panel). Not `.defaultFocus`: it did not pull focus out of the sidebar, and
+        // once focus was in it kept it on the first row, refusing every move to another
+        // (measured 2026-12-05, macOS 27.3).
+        .onAppear { if focused.wrappedValue == nil { focused.wrappedValue = order.first } }
+        .onKeyPress(.downArrow) { move(by: 1, wraps: false) }
+        .onKeyPress(.upArrow) { move(by: -1, wraps: false) }
+        // Shift-Tab arrives as the back-tab character (U+0019), not as Tab with Shift: matched
+        // on `.tab` alone it went to the system's key loop and left the sheet.
+        .onKeyPress(keys: [.tab, WhereToWatchSheet.backTab], phases: .down) { press in
+          let back = press.key == WhereToWatchSheet.backTab || press.modifiers.contains(.shift)
+          return move(by: back ? -1 : 1, wraps: true)
+        }
+    }
+
+    private func move(by step: Int, wraps: Bool) -> KeyPress.Result {
+      guard !order.isEmpty else { return .ignored }
+      // The first key shows where focus already is, the next ones move it.
+      if !showsFocus, let current = focused.wrappedValue, order.contains(current) {
+        showsFocus = true
+        return .handled
+      }
+      showsFocus = true
+      guard let current = focused.wrappedValue, let index = order.firstIndex(of: current) else {
+        focused.wrappedValue = step > 0 ? order.first : order.last
+        return .handled
+      }
+      var next = index + step
+      if wraps {
+        next = (next + order.count) % order.count
+      } else {
+        next = min(max(next, 0), order.count - 1)
+      }
+      focused.wrappedValue = order[next]
+      return .handled
+    }
+  }
+
   static let logoSize: CGFloat = 40
   static let logoSpacing: CGFloat = 12
-  private static let backTab = KeyEquivalent("\u{19}")
+  fileprivate static let backTab = KeyEquivalent("\u{19}")
+#if os(macOS)
+  // The lit plate stands 4 pt inside the box on every side, its corners concentric.
+  static let rowPlateInset: CGFloat = 4
+  static let rowOutset: CGFloat = FormSectionMetrics.rowInset - rowPlateInset
+  static let rowCornerRadius: CGFloat = FormSectionMetrics.cornerRadius - rowPlateInset
+#else
+  static let rowPlateInset: CGFloat = 0
   static let rowOutset: CGFloat = 10
   static let rowCornerRadius: CGFloat = 10
+#endif
 }
 
-/// What redraws the open «Где смотреть» popup with its country switch.
+/// A live search's line: a small loader with «Ищу…», then what was found, or the miss.
+private struct OnlineSearchLine: View {
+  let state: OnlineSearchState
+  let missing: Text
+
+  var body: some View {
+    Group {
+      switch state {
+      case .checking:
+        HStack(spacing: 6) {
+          ProgressView().controlSize(.mini)
+          Text("WhereToWatch_Searching")
+        }
+      case .found(let detail, _):
+        if let detail {
+          Text("\(Text("WhereToWatch_Found")) · \(detail)")
+        } else {
+          Text("WhereToWatch_Found")
+        }
+      case .missing:
+        missing
+      }
+    }
+    .lineLimit(1)
+    .transition(.opacity)
+  }
+}
+
+/// What redraws the open «Где смотреть» popup.
 private struct WhereToWatchPopupKey: Equatable {
   let sheet: WhereToWatchSheetKey
-  let country: String
-  let tabs: [String]
   let loading: Bool
+  let online: [String: OnlineSearchState]
+  let country: String
 }
 
 /// A «Где смотреть» row's press: the label as drawn, the pressed state handed to the sheet,
@@ -8203,62 +8550,42 @@ private struct WhereToWatchRowStyle: ButtonStyle {
   }
 }
 
-/// «Где смотреть» in the shared info popup, with a switch of countries in its bar like the
-/// episode Info's «Сериал | Сезон | Серия» (Sasha, 2026-12-07: «сверху свитчер … Россия/ОАЭ/
-/// США/Весь мир»). Opened by the hero's button on a page kino.pub lacks and by the magnifying
-/// glass of an aired episode kino.pub lacks, instead of a scroll down to the section.
-///
-/// It opens on the IP address's country, so a press waits for that lookup when no earlier
-/// run kept its answer: `request` goes true on the press, the popup appears once the country
-/// is known (the caller shows a spinner meanwhile, `WhereToWatchPopup.waits`).
+/// «Где смотреть» in the shared info popup, as a grouped form (`WhereToWatchSheet`). Opened by
+/// the hero's button on a page kino.pub lacks, by the Home banner and a card's menu for a
+/// guest, and by the magnifying glass of an aired episode kino.pub lacks. It opens at once:
+/// no country to look up first any more (Sasha 2026-12-20: «уберем табы из заголовка»).
 struct WhereToWatchPopup: ViewModifier {
   @Binding var request: Bool
-  /// The title, under «Где смотреть»; the country is the switch. Nil from a card's menu or
-  /// the Home banner: the title is right there (Sasha 2026-12-18: «тут не надо сверху писать
-  /// Одиссея»).
+  /// The title, under «Где смотреть». Nil from a card's menu or the Home banner: the title is
+  /// right there (Sasha 2026-12-18: «тут не надо сверху писать Одиссея»).
   let title: String?
+  /// The world's services.
   let offers: [WatchOffer]?
-  /// The country `offers` were asked for (their captions).
-  let offersCountry: String
-  /// The country picked: the switch's selection.
-  let country: String
   let loading: Bool
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
+  /// VK Видео's and Rutube's live search.
+  var online: [String: OnlineSearchState] = [:]
   /// An episode's popup (its magnifying glass): its sources, asked as it opens.
   var episodeFeed: VersionPickerFeed? = nil
-  /// Right before it appears, with the IP address's country (nil: unknown).
-  let willOpen: (String?) -> Void
-  let selectCountry: (String) -> Void
+  /// Right before it appears: ask what it shows.
+  var willOpen: () -> Void = {}
 
-  @State private var ipStore = IPCountryStore.shared
   @State private var isPresented = false
+  @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
   /// kino.pub's row pressed: run once the popup is gone. On iPhone the popup is a sheet, and
   /// the sign-in sheet asked for while it was still up never appeared (a friend's tap on
   /// «In Piratic · sign in needed» did nothing, 2026-12-14).
   @State private var afterDismiss: (() -> Void)?
 
-  /// A press waiting for the IP lookup: the glyph turns into a spinner.
-  @MainActor static func waits(_ request: Bool) -> Bool {
-    request && !IPCountryStore.shared.answeredThisRun
-  }
-
-  private var tabs: [String] {
-    WhereToWatchPreferences.popupCountries(ip: ipStore.lookup.country, current: country)
-  }
-
   func body(content: Content) -> some View {
     content
-      // The press asks the IP address's country (once a run, the glyph a spinner meanwhile),
-      // then the popup opens on it. A task, not onChange: `willOpen` sets the page's country
-      // on the model, which an onChange action would do inside SwiftUI's update («Publishing
-      // changes from within view updates», Xcode, 2026-12-16).
+      // A task, not onChange: `willOpen` publishes on the model, which an onChange action
+      // would do inside SwiftUI's update («Publishing changes from within view updates»).
       .task(id: request) {
-        guard request else { return }
-        let ip = await ipStore.country()
-        guard !Task.isCancelled, request, !isPresented else { return }
-        willOpen(ip)
+        guard request, !isPresented else { return }
+        willOpen()
         isPresented = true
       }
       .onChange(of: isPresented) { _, shown in if !shown { request = false } }
@@ -8270,48 +8597,22 @@ struct WhereToWatchPopup: ViewModifier {
                    afterDismiss = nil
                    action?()
                  },
-                 header: header,
+                 grouped: true,
                  refreshKey: WhereToWatchPopupKey(
                    sheet: WhereToWatchSheetKey(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
                                                kinoPubConnected: kinoPubConnected),
-                   country: country, tabs: tabs, loading: loading)) {
-        WhereToWatchSheet(offers: offers, country: offersCountry, kinoPubCatalogID: kinoPubCatalogID,
+                   loading: loading, online: online, country: country)) {
+        WhereToWatchSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
                           kinoPubConnected: kinoPubConnected,
                           openKinoPub: { id in
                             afterDismiss = { openKinoPub(id) }
                             isPresented = false
                           },
-                          loading: loading || offersCountry != country,
+                          loading: loading,
+                          online: online,
                           episodeFeed: episodeFeed,
                           closeForEpisodeSource: { isPresented = false })
-          // Left / right switch the country from the keyboard: Tab stays in the rows (it
-          // left the sheet otherwise), so the switch is reached this way too.
-          .onKeyPress(.leftArrow) { stepCountry(-1) }
-          .onKeyPress(.rightArrow) { stepCountry(1) }
       }
-  }
-
-  private func stepCountry(_ step: Int) -> KeyPress.Result {
-    let tabs = tabs
-    guard let index = tabs.firstIndex(of: country) else { return .ignored }
-    let next = index + step
-    guard tabs.indices.contains(next) else { return .handled }
-    selectCountry(tabs[next])
-    return .handled
-  }
-
-  /// The episode Info's switch: a system segmented control, the popup's standard look.
-  private var header: AnyView {
-    AnyView(
-      Picker("MediaItem_WhereToWatch", selection: Binding(get: { country }, set: { selectCountry($0) })) {
-        ForEach(tabs, id: \.self) { code in
-          Text(verbatim: WhereToWatchPreferences.tabName(code)).tag(code)
-        }
-      }
-      .pickerStyle(.segmented)
-      .labelsHidden()
-      .fixedSize()
-    )
   }
 }
 

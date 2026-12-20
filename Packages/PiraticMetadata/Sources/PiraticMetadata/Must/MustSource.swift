@@ -173,3 +173,19 @@ struct MustTitleDTO: Decodable {
   /// The worker is still reading the rates: a count without a score.
   var isPending: Bool { rating?.must == nil && (rating?.votes ?? 0) > 0 }
 }
+
+// MARK: - Ratings bundle
+
+extension MustSource: RatingsBundleMember {
+  public var bundleKeys: [String] { ["must"] }
+
+  public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    meta.attribution.insert(.must)
+    let must = bundle.decoded(MustTitleDTO.self, key: "must", source: .must, endpoint: "must",
+                              miss: "Must does not know this title.")
+    meta.debugLog = must.log.map { [$0] } ?? []
+    if let dto = must.value { Self.apply(dto, to: &meta) }
+    return meta
+  }
+}

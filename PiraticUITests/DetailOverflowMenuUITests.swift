@@ -40,8 +40,11 @@ final class DetailOverflowMenuUITests: XCTestCase {
 
   /// TMDB answers late on a series watched up to what kino.pub has: the next episode's
   /// date makes Follow the hero's lead, and the bell beside «…» leaves the bar.
+  /// 12 s, not 3: on CI's iOS simulator «…» comes up after 6 s or more, and TMDB had
+  /// already taken the bell out of the bar before the test first looked for it (failing on
+  /// main since 2026-12-14). Still before the details' 15 s, so TMDB is what moves it.
   @MainActor func testMenuStaysOpenWhenBellLeavesBar() {
-    checkMenu(fixture: "missing", extra: ["-PIRATICSlowMetadata", "3"],
+    checkMenu(fixture: "missing", extra: ["-PIRATICSlowMetadata", "12"],
               reopenedItem: nil, bellLeaves: true)
   }
 
@@ -67,8 +70,10 @@ final class DetailOverflowMenuUITests: XCTestCase {
     // what follows runs while they land, not after (a slow launch would skip the case).
     XCTAssertFalse(app.buttons["Mark as Watched"].firstMatch.exists,
                    "the details landed before «…» opened; raise -PIRATICSlowDetails")
-    // Always in «…», details or not.
-    let item = app.buttons["Remove from History"].firstMatch
+    // Always in «…», details or not: Share. «Remove from Recently Watched» is there only
+    // once something of the title was watched (Sasha, 2026-12-16), and the fixtures have
+    // no history, so it no longer marks the menu as open (Sasha, 2026-12-20).
+    let item = app.buttons["Share"].firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 5), app.debugDescription)
     for tick in 1...24 {
       Thread.sleep(forTimeInterval: 0.5)

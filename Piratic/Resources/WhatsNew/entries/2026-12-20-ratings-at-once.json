@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-20",
+  "kind": "improved",
+  "ru": [
+    "Оценки на детальной странице приходят одним запросом, у Кинопоиска без рейтинга видно число голосов"
+  ],
+  "en": [
+    "Title page scores arrive in one request; Kinopoisk without a score shows its vote count"
+  ]
+}
