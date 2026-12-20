@@ -593,6 +593,37 @@ final class TitleCardMappingTests: XCTestCase {
     XCTAssertEqual(TitleCardSource.map(oddCard, proxyBase: nil).pictureColors, [:])
   }
 
+  func testEpisodeSourcesDecodeGenericallyAndAnOddEntryIsDropped() throws {
+    let json = #"""
+    {"kinopub_id": 1, "seasons": [{"number": 1, "episodes": [{"number": 2, "name_ru": "Вторая",
+      "sources": {
+        "tvmaze": {"name": "TVmaze", "logo": "tvmaze", "id": 4953, "value": 8.4, "scale": 10, "score10": 8.4,
+                   "url": "https://www.tvmaze.com/episodes/4953"},
+        "myshows": {"name": "MyShows", "logo": "myShows", "id": "77", "value": 4.5, "scale": 5, "score10": 9, "votes": 12},
+        "senscritique": {"name": "SensCritique", "value": 7.2, "scale": 10, "score10": 7.2, "votes": "31"},
+        "broken": ["nope"]
+      }}]}]}
+    """#
+    let card = try MetadataHTTPClient().decode(TitleCardDTO.self, from: Data(json.utf8))
+    let meta = TitleCardSource.map(card, proxyBase: nil)
+    let episode = try XCTUnwrap(meta.schedule[1]?.first)
+    XCTAssertEqual(episode.sources.map(\.key), ["myshows", "senscritique", "tvmaze"])
+    let myShows = try XCTUnwrap(episode.sources.first)
+    XCTAssertEqual(myShows.externalID, "77")
+    XCTAssertEqual(myShows.score10, 9)
+    XCTAssertEqual(myShows.scale, 5)
+    XCTAssertEqual(myShows.votes, 12)
+    XCTAssertNil(episode.sources[1].logo)
+    XCTAssertEqual(episode.sources[1].votes, 31)
+    XCTAssertEqual(episode.sources[2].externalID, "4953")
+    XCTAssertEqual(episode.sources[2].url?.absoluteString, "https://www.tvmaze.com/episodes/4953")
+
+    // A sources value that is not a map is no sources, never a card that fails.
+    let odd = #"{"kinopub_id": 1, "seasons": [{"number": 1, "episodes": [{"number": 1, "sources": 5}]}]}"#
+    let oddCard = try MetadataHTTPClient().decode(TitleCardDTO.self, from: Data(odd.utf8))
+    XCTAssertEqual(TitleCardSource.map(oddCard, proxyBase: nil).schedule[1]?.first?.sources, [])
+  }
+
   func testMapsCardOntoThePage() throws {
     let data = try fixture("v2_title")
     let card = try MetadataHTTPClient().decode(TitleCardDTO.self, from: data)

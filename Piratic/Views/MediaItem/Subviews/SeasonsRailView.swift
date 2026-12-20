@@ -1889,6 +1889,7 @@ struct SeasonsRailView: View {
     }
     if merged.soapComments == nil { merged.soapComments = full.soapComments }
     if merged.tvmazeRating == nil { merged.tvmazeRating = full.tvmazeRating }
+    if merged.sources.isEmpty { merged.sources = full.sources }
     if merged.runtime == nil { merged.runtime = full.runtime }
     if full.isSeasonFinale { merged.isSeasonFinale = true }
     merged.name = EpisodeTitle.meaningful(schedule?.name)
@@ -3858,9 +3859,13 @@ struct EpisodeInfoContent: Equatable {
   var soap4me: Soap4meEpisodeInfo? = nil
   /// Rotten Tomatoes' critics and Metacritic's users for the episode, once they arrive.
   var siteRatings: EpisodeSiteRatings? = nil
+  /// Every source's stored score the title card carried (worker title_episode_score): drawn
+  /// after the ones above, each once (`EpisodeSourceMarks`).
+  var storedSources: [EpisodeSourceScore] = []
 
   /// IMDb's and soap4.me's numbers the title card carried for this episode.
   mutating func applyStoredScores(_ schedule: EpisodeSchedule?) {
+    storedSources = schedule?.sources ?? []
     imdbScore = schedule?.imdbRating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
     imdbVotes = imdbScore == nil ? nil : schedule?.imdbVotes
     storedSoapScore = schedule?.soapRating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
@@ -3909,6 +3914,13 @@ struct EpisodeInfoContent: Equatable {
         : mc >= 5 ? .metacriticUser : .metacriticUserUnfavorable
       extras.append(.init(source: logo, score: mc, votes: siteRatings?.metacriticUserVotes))
     }
+    // Every other source the worker stores for the episode; a live answer above wins its own.
+    var drawn = EpisodeSourceMarks.ownFields
+    if myShows?.rating ?? 0 > 0 { drawn.insert("myshows") }
+    if siteRatings?.rottenTomatoes != nil { drawn.insert("rotten_tomatoes") }
+    if siteRatings?.metacriticUser != nil { drawn.insert("metacritic_user") }
+    let stored = EpisodeSourceMarks.extras(storedSources, drawn: drawn, beside: extras)
+    extras.append(contentsOf: stored)
     return MediaScores(imdb: imdbScore, imdbVotes: imdbVotes, tmdb: tmdbScore, tmdbVotes: tmdbVotes,
                        extras: extras)
   }
@@ -3945,6 +3957,40 @@ struct EpisodeInfoContent: Equatable {
       let date = SeasonsRailView.fullAirDate(timed?.date ?? group.day, withTime: timed != nil)
       return "\(date) · \(names)"
     }
+  }
+}
+
+/// The worker's stored per-source episode scores (`EpisodeSchedule.sources`) as marks, with no
+/// code per source: the worker names each one's logo (`MediaScoreLogo.Source` raw value) and its
+/// score on 10. A source whose logo this build does not know is left out until it has one.
+enum EpisodeSourceMarks {
+  /// Keys the episode's own fields already carry (`imdbRating`, `voteAverage`, `soapRating`,
+  /// `tvmazeRating`), from the same stored numbers.
+  static let ownFields: Set<String> = ["imdb", "tmdb", "soap4me", "tvmaze"]
+
+  /// `drawn`: worker keys already on the line; `beside`: marks already on it, so a stored
+  /// score is not drawn twice next to a live one (Rotten Tomatoes' tomato and its certified
+  /// mark are one source: `family`).
+  static func extras(_ sources: [EpisodeSourceScore], drawn: Set<String>,
+                     beside: [MediaScores.Extra] = []) -> [MediaScores.Extra] {
+    var seen = Set(beside.map { family($0.source) })
+    return sources.compactMap { source in
+      guard !drawn.contains(source.key),
+            let score = source.score10, score > 0, score <= 10,
+            let logo = source.logo.flatMap(MediaScoreLogo.Source.init(rawValue:)),
+            seen.insert(family(logo)).inserted else { return nil }
+      return MediaScores.Extra(source: logo, score: score, votes: source.votes)
+    }
+  }
+
+  /// One source's colour variants as one: `rottenTomatoesFresh` → `rottenTomatoes`.
+  static func family(_ logo: MediaScoreLogo.Source) -> String {
+    var name = logo.rawValue
+    for suffix in ["Certified", "Fresh", "Rotten", "Unfavorable", "Favorable"] where name.hasSuffix(suffix) {
+      name.removeLast(suffix.count)
+      break
+    }
+    return name
   }
 }
 

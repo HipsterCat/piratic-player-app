@@ -322,6 +322,7 @@ public final class TitleCardSource: MetadataSource, Sendable {
       row.soapRating = positive(episode.soapValue?.value)
       row.soapVotes = row.soapRating == nil ? nil : positiveCount(episode.soapVotes?.int)
       row.soapComments = positiveCount(episode.soapComments?.int)
+      row.sources = episode.sources?.scores ?? []
       return row
     }
     var rows = [row(episode.nameRu)]
@@ -631,9 +632,12 @@ struct TitleCardEpisode: Decodable, Sendable {
   var soapComments: LenientNumber?
   /// The worker sends 0 / 1 (D1 integer), not a JSON bool: one strict field failed the card.
   var seasonFinale: FlexibleBool?
+  /// Every source's id and score (worker src/episodescores.js). Lenient: an odd entry is
+  /// dropped, never the card.
+  var sources: TitleCardEpisodeSources?
 
   enum CodingKeys: String, CodingKey {
-    case number, still
+    case number, still, sources
     case nameRu = "name_ru"
     case nameEn = "name_en"
     case runtimeMin = "runtime_min"
@@ -647,5 +651,73 @@ struct TitleCardEpisode: Decodable, Sendable {
     case soapVotes = "soap_votes"
     case soapComments = "soap_comments"
     case seasonFinale = "season_finale"
+  }
+}
+
+/// `sources` on a card episode: `{ key: { name, logo, id, value, scale, score10, votes, likes,
+/// dislikes, url } }`, in the order the worker wrote them. Any entry that does not read is left
+/// out; a map that does not read is no sources.
+struct TitleCardEpisodeSources: Decodable, Sendable {
+  var scores: [EpisodeSourceScore]
+
+  private struct Key: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+  }
+
+  private struct Entry: Decodable {
+    var name: String?
+    var logo: String?
+    var id: FlexibleText?
+    var value: LenientNumber?
+    var scale: LenientNumber?
+    var score10: LenientNumber?
+    var votes: LenientNumber?
+    var likes: LenientNumber?
+    var dislikes: LenientNumber?
+    var url: String?
+  }
+
+  init(from decoder: Decoder) throws {
+    guard let container = try? decoder.container(keyedBy: Key.self) else {
+      scores = []
+      return
+    }
+    // JSON object order is not kept by the decoder: sorted by key for a stable order.
+    scores = container.allKeys.sorted { $0.stringValue < $1.stringValue }.compactMap { key in
+      guard let entry = try? container.decode(Entry.self, forKey: key) else { return nil }
+      func positive(_ number: LenientNumber?) -> Int? { number?.int.flatMap { $0 > 0 ? $0 : nil } }
+      return EpisodeSourceScore(
+        key: key.stringValue,
+        name: entry.name,
+        logo: entry.logo,
+        externalID: entry.id?.value,
+        value: entry.value?.value,
+        scale: entry.scale?.value,
+        score10: entry.score10?.value.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil },
+        votes: positive(entry.votes),
+        likes: entry.likes?.int,
+        dislikes: entry.dislikes?.int,
+        url: entry.url.flatMap { $0.hasPrefix("https://") ? URL(string: $0) : nil }
+      )
+    }
+  }
+}
+
+/// An id that arrives as a string or a number; anything else is none.
+struct FlexibleText: Decodable, Sendable {
+  let value: String?
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if let text = try? container.decode(String.self) {
+      value = text
+    } else if let number = try? container.decode(Int.self) {
+      value = String(number)
+    } else {
+      value = nil
+    }
   }
 }

@@ -112,6 +112,10 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   /// (Sasha 2026-12-02: Dexter: Resurrection 2x06 — TVmaze and MyShows say Friday, the
   /// Paramount+ drop; TMDB says Sunday, the Showtime broadcast).
   public var airDates: [EpisodeAirDate] = []
+  /// Every source's id and score the worker stores for this episode (the card's
+  /// `sources`, worker src/episodescores.js), in the worker's registry order. A source
+  /// added on the worker arrives here with no app change.
+  public var sources: [EpisodeSourceScore] = []
 
   public init(
     episodeNumber: Int,
@@ -141,6 +145,48 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   public var isUpcoming: Bool {
     guard let airDate else { return false }
     return Calendar.current.startOfDay(for: airDate) > Calendar.current.startOfDay(for: Date())
+  }
+}
+
+/// One source's id and score of one episode, as the worker stores it for every source alike
+/// (`sources.{key}` on the title card's episodes; the registry is the worker's
+/// `EPISODE_SOURCES`).
+public struct EpisodeSourceScore: Sendable, Hashable, Identifiable {
+  public var id: String { key }
+  /// The worker's key: «imdb», «tvmaze», «rotten_tomatoes», «myshows»…
+  public let key: String
+  /// «TVmaze», «Rotten Tomatoes».
+  public var name: String?
+  /// The raw value of the app's `MediaScoreLogo.Source` for this score; nil when the app
+  /// has no mark for the source yet.
+  public var logo: String?
+  /// The episode's own id there.
+  public var externalID: String?
+  /// The source's own number on its own `scale` (10, 5, 100 for a percent).
+  public var value: Double?
+  public var scale: Double?
+  /// The same on 10, as every mark takes it.
+  public var score10: Double?
+  public var votes: Int?
+  public var likes: Int?
+  public var dislikes: Int?
+  /// The episode's page on the source.
+  public var url: URL?
+
+  public init(key: String, name: String? = nil, logo: String? = nil, externalID: String? = nil,
+              value: Double? = nil, scale: Double? = nil, score10: Double? = nil, votes: Int? = nil,
+              likes: Int? = nil, dislikes: Int? = nil, url: URL? = nil) {
+    self.key = key
+    self.name = name
+    self.logo = logo
+    self.externalID = externalID
+    self.value = value
+    self.scale = scale
+    self.score10 = score10
+    self.votes = votes
+    self.likes = likes
+    self.dislikes = dislikes
+    self.url = url
   }
 }
 

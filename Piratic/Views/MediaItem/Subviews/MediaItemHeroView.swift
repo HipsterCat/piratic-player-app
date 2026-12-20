@@ -3297,6 +3297,10 @@ struct MediaItemHeroView: View {
     if let tvmaze = score(schedule?.tvmazeRating) {
       extras.append(.init(source: .tvmaze, score: tvmaze))
     }
+    // Every other source the worker stores for the episode, each once.
+    let stored = EpisodeSourceMarks.extras(schedule?.sources ?? [], drawn: EpisodeSourceMarks.ownFields,
+                                           beside: extras)
+    extras.append(contentsOf: stored)
     return MediaScores(imdb: imdb, imdbVotes: imdb == nil ? nil : schedule?.imdbVotes,
                        tmdb: tmdb, tmdbVotes: tmdb == nil ? nil : schedule?.voteCount,
                        extras: extras)
