@@ -4660,6 +4660,13 @@ enum TitlePagePrefetch {
   private static var warmed: Set<Int> = []
   private static var pending: Task<Void, Never>?
 
+  /// Something covers every card — What's New over a fresh launch: the cards under it are
+  /// not seen, so nothing is warmed until it goes (Sasha, 2026-12-20: «Лол префетч… не было
+  /// на экране нихуя кроме… попапа новинок»).
+  static var isCovered = false {
+    didSet { if oldValue, !isCovered { schedule() } }
+  }
+
   static func install() {
     ZoomSourceRegistry.onVisibleChange = { id, card, isVisible in note(id, card: card, isVisible: isVisible) }
     // The long-press peek names the country and genres a card lacks from the same TMDB
@@ -4708,6 +4715,10 @@ enum TitlePagePrefetch {
       guard cards.removeValue(forKey: card) != nil else { return }
       if !cards.values.contains(itemID) { shown.removeAll { $0 == itemID } }
     }
+    schedule()
+  }
+
+  private static func schedule() {
     pending?.cancel()
     pending = Task {
       try? await Task.sleep(for: settle)
@@ -4735,6 +4746,7 @@ enum TitlePagePrefetch {
   }
 
   private static func run() async {
+    guard !isCovered else { return }
     let budget = budget
     guard budget != .none else { return }
     let ids = Array(shown.reversed().filter { !warmed.contains($0) }.prefix(batch))

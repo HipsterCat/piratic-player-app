@@ -80,6 +80,9 @@ final class KinoPubKeptLibrary {
     /// `/v1/history` rows, newest first, the union of every account this device saw.
     var history: [HistoryEntry] = []
     var bookmarksAt: Date?
+    /// The folders as they stood at the last bookmarks copy (`foldersSignature`): unchanged
+    /// folders are not asked again.
+    var foldersSignature: String?
     var historyAt: Date?
     /// Signed out with something still to hand over (the worker did not answer, or did
     /// not know some titles yet).
@@ -88,8 +91,15 @@ final class KinoPubKeptLibrary {
 
   /// Bookmarks and history are asked again after this long; follows come with every sync.
   static let interval: TimeInterval = 12 * 60 * 60
-  /// History pages asked per copy, 50 rows each.
+  /// History pages asked for the first copy, 50 rows each.
   static let historyPages = 4
+  /// Rows asked per page once a copy exists: only what was seen since is new (a row
+  /// carries the whole title, ~6 KB; a page of 50 was 325 KB at every launch).
+  static let historyTopUpPage = 20
+  /// Nothing of this is on screen: it waits out the launch, where Home and its shelves
+  /// are what the network is for (Sasha, 2026-12-20: «история по 50 айтемов… не было на
+  /// экране нихуя»).
+  static let afterLaunch: TimeInterval = 120
   /// Rows kept in all: a long history is many accounts' worth of evenings.
   static let historyLimit = 600
   /// Bookmark folder pages asked at most per folder, 50 titles each.
@@ -100,10 +110,17 @@ final class KinoPubKeptLibrary {
   private let fileURL: URL?
   private var refreshing = false
   private var handingOver = false
+  /// Made by the first sidebar sync, at launch.
+  private let launchedAt: Date
+  private var waitingOutLaunch: Task<Void, Never>?
+  /// Moves when the account leaves: a copy waiting out the launch is the old account's.
+  private var accountEpoch = 0
 
-  init(defaults: UserDefaults = .standard, fileURL: URL? = KinoPubKeptLibrary.defaultFileURL) {
+  init(defaults: UserDefaults = .standard, fileURL: URL? = KinoPubKeptLibrary.defaultFileURL,
+       launchedAt: Date = Date()) {
     self.defaults = defaults
     self.fileURL = fileURL
+    self.launchedAt = launchedAt
     snapshot = fileURL.flatMap { try? Data(contentsOf: $0) }
       .flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) } ?? Snapshot()
   }
@@ -127,28 +144,67 @@ final class KinoPubKeptLibrary {
     save()
   }
 
-  /// Bookmarks and history, at most every `interval`. Signed in to kino.pub only.
+  /// Bookmarks and history, at most every `interval`, never in the launch's first
+  /// `afterLaunch`. Signed in to kino.pub only.
   func refreshIfDue(folders: [Bookmark], content: VideoContentService, now: Date = Date()) async {
+    let wait = Self.afterLaunch - now.timeIntervalSince(launchedAt)
+    guard wait <= 0 else {
+      guard waitingOutLaunch == nil, isDue(folders: folders, now: now) else { return }
+      let epoch = accountEpoch
+      waitingOutLaunch = Task { [weak self] in
+        try? await Task.sleep(for: .seconds(wait))
+        guard let self else { return }
+        self.waitingOutLaunch = nil
+        guard self.accountEpoch == epoch else { return }
+        await self.refreshIfDue(folders: folders, content: content)
+      }
+      return
+    }
     guard !refreshing else { return }
     refreshing = true
     defer { refreshing = false }
-    // No folders is as often a failed fetch: the last copy stays.
-    if KeepAfterSignOut.bookmarks.isOn(in: defaults), !folders.isEmpty, Self.due(snapshot.bookmarksAt, now: now) {
-      if let kept = await Self.fetchBookmarks(folders: folders, content: content, now: now) {
+    if bookmarksDue(folders: folders, now: now) {
+      let signature = Self.foldersSignature(folders)
+      if signature == snapshot.foldersSignature {
+        // Not a title added or taken away since the last copy: the copy stands.
+        snapshot.bookmarksAt = now
+        save()
+      } else if let kept = await Self.fetchBookmarks(folders: folders, content: content, now: now) {
         snapshot.bookmarks = kept
         snapshot.bookmarksAt = now
+        snapshot.foldersSignature = signature
         save()
         log.info("kept \(kept.count, privacy: .public) kino.pub bookmarks")
       }
     }
-    if KeepAfterSignOut.history.isOn(in: defaults), Self.due(snapshot.historyAt, now: now) {
-      if let rows = await Self.fetchHistory(content: content) {
+    if historyDue(now: now) {
+      let since = snapshot.history.first?.lastSeen
+      if let rows = await Self.fetchHistory(content: content, since: since) {
         snapshot.history = Self.mergedHistory(rows, into: snapshot.history)
         snapshot.historyAt = now
         save()
         log.info("kept \(rows.count, privacy: .public) kino.pub history rows (\(self.snapshot.history.count, privacy: .public) in all)")
       }
     }
+  }
+
+  private func bookmarksDue(folders: [Bookmark], now: Date) -> Bool {
+    // No folders is as often a failed fetch: the last copy stays.
+    KeepAfterSignOut.bookmarks.isOn(in: defaults) && !folders.isEmpty && Self.due(snapshot.bookmarksAt, now: now)
+  }
+
+  private func historyDue(now: Date) -> Bool {
+    KeepAfterSignOut.history.isOn(in: defaults) && Self.due(snapshot.historyAt, now: now)
+  }
+
+  private func isDue(folders: [Bookmark], now: Date) -> Bool {
+    bookmarksDue(folders: folders, now: now) || historyDue(now: now)
+  }
+
+  /// Each folder's id, contents stamp and count: kino.pub moves `updated` when a title
+  /// goes in, the count when one goes out.
+  static func foldersSignature(_ folders: [Bookmark]) -> String {
+    folders.sorted { $0.id < $1.id }.map { "\($0.id):\($0.updated):\($0.count)" }.joined(separator: ",")
   }
 
   static func due(_ last: Date?, now: Date) -> Bool {
@@ -184,12 +240,17 @@ final class KinoPubKeptLibrary {
     return kept
   }
 
-  private static func fetchHistory(content: VideoContentService) async -> [HistoryEntry]? {
+  /// The first copy: `historyPages` pages of 50. After it, small pages from the newest
+  /// down to the first row seen by `since` (the newest kept), so a copy with nothing
+  /// watched meanwhile is one small page.
+  private static func fetchHistory(content: VideoContentService, since: Int?) async -> [HistoryEntry]? {
     var rows: [HistoryEntry] = []
+    let perPage = since == nil ? 50 : historyTopUpPage
     do {
       for page in 1...historyPages {
-        let data = try await content.fetchHistory(page: page, perPage: 50)
+        let data = try await content.fetchHistory(page: page, perPage: perPage)
         rows += data.history
+        if let since, data.history.contains(where: { ($0.lastSeen ?? 0) <= since }) { break }
         guard let pagination = data.pagination, pagination.current < pagination.total else { break }
       }
     } catch {
@@ -219,6 +280,9 @@ final class KinoPubKeptLibrary {
   /// From `AuthorizationServiceImpl.logout`: what the switches keep is handed over, the
   /// rest forgotten. `userInitiated` false is a ban or a refused token.
   func accountLeft(userInitiated: Bool) {
+    accountEpoch += 1
+    waitingOutLaunch?.cancel()
+    waitingOutLaunch = nil
     var pending: Set<KeepAfterSignOut> = []
     for kind in KeepAfterSignOut.allCases {
       if kind.isOn(in: defaults) {
@@ -312,7 +376,7 @@ final class KinoPubKeptLibrary {
 
   private func clear(_ kind: KeepAfterSignOut) {
     switch kind {
-    case .bookmarks: snapshot.bookmarks = []; snapshot.bookmarksAt = nil
+    case .bookmarks: snapshot.bookmarks = []; snapshot.bookmarksAt = nil; snapshot.foldersSignature = nil
     case .follows: snapshot.follows = []
     case .history: snapshot.history = []; snapshot.historyAt = nil
     }
