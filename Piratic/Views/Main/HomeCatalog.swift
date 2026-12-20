@@ -976,6 +976,12 @@ class HomeCatalog: ObservableObject {
         .debounce(for: .seconds(1), scheduler: RunLoop.main)
         .sink { [weak self] _ in self?.publishGuestTopShelf() }
         .store(in: &bag)
+      // The cover language (Settings or another device through iCloud) changes every
+      // picture URL; the shelf kept the old ones until the next Home fetch (Sasha, 2026-12-20).
+      NotificationCenter.default.publisher(for: CoverArtworkPreferences.didChange)
+        .receive(on: RunLoop.main)
+        .sink { [weak self] _ in self?.assembleRows() }
+        .store(in: &bag)
     }
 #endif
   }

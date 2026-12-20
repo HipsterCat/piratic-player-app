@@ -300,6 +300,11 @@ final class SettingsCloudSync {
         || result.apply.keys.contains(ContinueWatchingPreferences.includesBookmarksKey) {
       NotificationCenter.default.post(name: .contentStoreDidInvalidateWatch, object: nil)
     }
+    // Pictures re-ask the worker in the new cover language only when told, as the local
+    // setter does (`CoverArtworkPreferences.set`): rails and the Top Shelf.
+    if result.apply.keys.contains(CoverArtworkPreferences.languageKey) {
+      NotificationCenter.default.post(name: CoverArtworkPreferences.didChange, object: nil)
+    }
     var droppedWrite = false
     for (key, value) in result.push {
       let cloudKey = Self.cloudPrefix + key

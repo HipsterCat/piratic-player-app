@@ -29178,13 +29178,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Posters and wide covers prefer the selected language when available. The default follows the app language until you choose."
+            "value" : "Posters and wide covers prefer the selected language when available. Russian by default, whatever the app language."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Постеры и широкие обложки подбираются на выбранном языке, если такой вариант есть. По умолчанию используется язык приложения."
+            "value" : "Постеры и широкие обложки подбираются на выбранном языке, если такой вариант есть. По умолчанию на русском, на каком бы языке ни было приложение."
           }
         }
       }

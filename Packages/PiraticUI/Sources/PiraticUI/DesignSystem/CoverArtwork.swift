@@ -57,6 +57,11 @@ public enum CoverArtworkPreferences {
   /// Russian unless the viewer picked English in Settings (Sasha 2026-11-29: kino.pub is
   /// Russian, English only when asked). The interface or device language is not read: an
   /// iPad on an English system with the app in Russian asked for English covers.
+  ///
+  /// Settled rule, again 2026-12-20 — do not reinterpret: picture language and text language
+  /// are two separate settings on purpose. The worker reads `?lang=` the same way
+  /// (piratic-watch `readLangQuery`): none → ru, ru → ru, en → en, region dropped
+  /// (ru_US → ru, en_RU → en), any other language → en for now.
   public static var inferredDefault: CoverArtworkLanguage { .russian }
 
   public static func set(_ language: CoverArtworkLanguage) {
