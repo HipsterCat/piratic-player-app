@@ -8,7 +8,10 @@ Each one is a mistake that used to cost a full Xcode run (1–2 h) to find:
    nowhere, and the feature silently does not exist.
 2. A String Catalog (.xcstrings) that is not valid JSON or repeats a key — a merge of
    Localizable.xcstrings (Xcode re-sorts the whole file) does this.
-3. A What's New entry the app or AppChangelogTests reject: no `kind`, a hand-written
+3. A test that never runs: `func testX()` declared inside another function (a helper,
+   a closure, a test) compiles and reads like a test, but XCTest only finds methods of
+   the case class (Plozz's test-hygiene guard found three such dead tests there).
+4. A What's New entry the app or AppChangelogTests reject: no `kind`, a hand-written
    `version`, ru/en line counts that differ, a note over AppChangelog.maxNoteLength,
    the brand written «kino.pub» or the word «тайтл».
 
@@ -46,6 +49,57 @@ def check_swift_files_in_project() -> None:
         for file in (ROOT / folder).rglob("*.swift"):
             if file.name not in known:
                 problem(file, "not in Piratic.xcodeproj — add it to its target in Xcode")
+
+
+DECL = re.compile(r"\b(class|struct|enum|extension|actor|protocol|func|init|var|let)\b")
+
+
+def strip_code(text: str) -> str:
+    """Comments and string literals blanked (one pass, so `//` in a URL string is not a
+    comment), keeping line breaks; braces and keywords in them don't count."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        if text.startswith('"""', i):
+            j = text.find('"""', i + 3)
+            j = n if j < 0 else j + 3
+            out.append("\n" * text.count("\n", i, j)); i = j
+        elif text[i] == '"':
+            j = i + 1
+            while j < n and text[j] not in '"\n':
+                j += 2 if text[j] == "\\" else 1
+            out.append('""'); i = j + 1
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append("\n" * text.count("\n", i, j)); i = j
+        else:
+            out.append(text[i]); i += 1
+    return "".join(out)
+
+
+def check_nested_tests() -> None:
+    for folder in ("PiraticTests", "PiraticUITests"):
+        for file in (ROOT / folder).rglob("*.swift"):
+            code = strip_code(file.read_text(encoding="utf-8"))
+            stack: list[str] = []     # kind of each open brace: "type" or "body"
+            pending = "body"
+            for line_no, line in enumerate(code.split("\n"), 1):
+                if re.search(r"\bfunc\s+test\w*\s*\(", line) and "body" in stack:
+                    problem(file, f"line {line_no}: test declared inside a function never runs")
+                for token in re.finditer(r"[{}]|" + DECL.pattern, line):
+                    word = token.group(0)
+                    if word in ("class", "struct", "enum", "extension", "actor", "protocol"):
+                        pending = "type"
+                    elif word in ("func", "init", "var", "let"):
+                        pending = "body"
+                    elif word == "{":
+                        stack.append(pending)
+                        pending = "body"
+                    elif word == "}" and stack:
+                        stack.pop()
 
 
 def no_duplicates(pairs):
@@ -115,6 +169,7 @@ def check_whats_new() -> None:
 def main() -> int:
     check_swift_files_in_project()
     check_string_catalogs()
+    check_nested_tests()
     check_whats_new()
     for line in problems:
         print(f"::error::{line}" if "GITHUB_ACTIONS" in __import__("os").environ else line)
