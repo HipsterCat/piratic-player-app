@@ -22,32 +22,37 @@ struct MediaItemRatingsAndReviewsPage: View {
   /// the dot flew off on their own (Sasha's iPhone, 2026-11-30).
   @State private var revealed = false
   @Environment(\.appContext) private var appContext
-  /// Kinopoisk's first page, asked when this page opens for a title whose page did not load
-  /// them (TMDB only: the id comes with the scores). The title page does not ask its sources
-  /// again for them (Sasha 2026-12-20: «повтор только при переходе на карточку отзывов»).
-  @State private var kinopoiskPage: ReviewPage?
+  /// Kinopoisk's first page and its counts, asked when this page opens for a title whose page
+  /// did not load them (TMDB only: the id comes with the scores). The title page does not ask
+  /// its sources again for them (Sasha 2026-12-20: «повтор только при переходе на карточку
+  /// отзывов»).
+  @State private var kinopoiskPart: TitleMetadata?
 
   init(payload: RatingsAndReviews) {
     self.payload = payload
     _tab = State(initialValue: payload.tab)
   }
 
-  private var reviews: [Review] {
-    guard let kinopoiskPage else { return payload.reviews }
-    return kinopoiskPage.reviews + payload.reviews
+  /// The title page's metadata with Kinopoisk's late page laid in: its reviews first, its
+  /// counts for the viewers' tally, as when the title page had them.
+  private var metadata: TitleMetadata {
+    var meta = payload.metadata
+    guard let late = kinopoiskPart else { return meta }
+    meta.reviews = late.reviews + meta.reviews
+    if let summary = late.reviewsSummary { meta.reviewsSummary = summary }
+    if let total = late.reviewTotals[.kinopoisk] { meta.reviewTotals[.kinopoisk] = total }
+    return meta
   }
 
-  private var kinopoiskFeed: ReviewPager.Feed? { Self.feed(for: ReviewSourceKey(id: nil), payload: payload) }
-
-  private var hasKinopoiskReviews: Bool {
-    payload.reviews.contains { ReviewSourceKey($0).id == nil }
-  }
+  private var reviews: [Review] { kinopoiskPart == nil ? payload.reviews : metadata.reviews }
 
   private func loadKinopoiskReviews() async {
-    guard kinopoiskPage == nil, !hasKinopoiskReviews, let feed = kinopoiskFeed,
+    guard kinopoiskPart == nil, !payload.reviews.contains(where: { ReviewSourceKey($0).id == nil }),
+          case .kinopoisk(let filmID)? = Self.feed(for: ReviewSourceKey(id: nil), payload: payload),
           let pager = appContext.reviewPager else { return }
-    guard let page = try? await pager.page(feed, cursor: 1), !page.reviews.isEmpty else { return }
-    withAnimation(.smooth) { kinopoiskPage = page }
+    let part = await pager.kinopoiskFirstPage(filmID: filmID)
+    guard !part.reviews.isEmpty else { return }
+    withAnimation(.smooth) { kinopoiskPart = part }
   }
 
   var body: some View {
@@ -65,7 +70,7 @@ struct MediaItemRatingsAndReviewsPage: View {
 
   private var summaries: RatingSources.Summaries {
     RatingSources.summaries(for: payload.item,
-                            metadata: payload.metadata,
+                            metadata: metadata,
                             likeCount: payload.likeCount,
                             dislikeCount: payload.dislikeCount,
                             rowLimit: nil)
@@ -132,7 +137,7 @@ struct MediaItemRatingsAndReviewsPage: View {
   /// linked (`MediaItemRatingSourceRows`). The viewers' head adds how their reviews were meant:
   /// off the title page's card, here on the reviews page (Sasha, 2026-11-29).
   private func header(_ summary: ScoreSummary) -> some View {
-    let tones = summary.kind == .viewers ? ReviewTally(metadata: payload.metadata).tones : summary.tones
+    let tones = summary.kind == .viewers ? ReviewTally(metadata: metadata).tones : summary.tones
     return BlockCard {
       ScoreSummaryCardContent(summary: ScoreSummary(kind: summary.kind, title: summary.title,
                                                     subtitle: summary.subtitle, score: summary.score,
@@ -216,8 +221,7 @@ struct MediaItemRatingsAndReviewsPage: View {
   private func sourceReviews(_ key: ReviewSourceKey, reviews: [Review]) -> SourceReviews {
     let feed = Self.feed(for: key, payload: payload)
     // A source that does not page has given everything it will: its count is what came.
-    let late = key.id == nil ? kinopoiskPage?.total : nil
-    let total = payload.reviewTotals[key.totalsKey] ?? late ?? (feed == nil ? reviews.count : nil)
+    let total = metadata.reviewTotals[key.totalsKey] ?? (feed == nil ? reviews.count : nil)
     return SourceReviews(item: payload.item, source: key, reviews: reviews, total: total, feed: feed)
   }
 
@@ -350,7 +354,7 @@ struct MediaItemRatingsAndReviewsPage: View {
         // sources to be rows of their own, named and linked, instead of four marks
         // and four numbers with nothing saying which is which.
         MediaItemRatingsCard(mediaItem: payload.item,
-                             externalMetadata: payload.metadata,
+                             externalMetadata: metadata,
                              likeCount: payload.likeCount,
                              dislikeCount: payload.dislikeCount,
                              reviewCount: reviewCount,
@@ -405,7 +409,7 @@ struct MediaItemRatingsAndReviewsPage: View {
 
   private var scores: [RatingSources.Score] {
     RatingSources.scores(for: payload.item,
-                         metadata: payload.metadata,
+                         metadata: metadata,
                          likeCount: payload.likeCount,
                          dislikeCount: payload.dislikeCount)
   }

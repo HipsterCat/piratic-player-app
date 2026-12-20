@@ -105,6 +105,12 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     return part
   }
 
+  /// Kinopoisk's first page of reviews with its counts, alone: for the ratings page of a title
+  /// whose page did not load them.
+  public func reviewsPart(filmId: Int) async -> TitleMetadata {
+    await fetchReviews(filmId: filmId)
+  }
+
   private func fetchReviews(filmId: Int) async -> TitleMetadata {
     var part = TitleMetadata()
     let (page, debug) = await fetchReviewsPage(filmId: filmId)
