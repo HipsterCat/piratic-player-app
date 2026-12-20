@@ -195,7 +195,7 @@ final class LocalWatchProgressStore: Sendable {
     guard duration.isFinite, duration > 0, position < duration else { return }
     let watch = WatchProgress(position: position, duration: duration)
     guard watch.hasStarted else { return }
-    if write(mediaId: mediaId, position: position, duration: duration, season: season, episode: episode) {
+    if write(mediaId: mediaId, position: position, duration: duration, season: season, episode: episode) == true {
       notify()
     }
   }
@@ -205,7 +205,7 @@ final class LocalWatchProgressStore: Sendable {
   /// `ContentStore.invalidate(.watch)`.
   func recordFinished(mediaId: Int, duration: Double, season: Int?, episode: Int?) {
     guard duration.isFinite, duration > 0 else { return }
-    if write(mediaId: mediaId, position: duration, duration: duration, season: season, episode: episode) {
+    if write(mediaId: mediaId, position: duration, duration: duration, season: season, episode: episode) == true {
       notify()
     }
     // The other devices hear of a finished episode now, not on the next minute's push:
@@ -216,15 +216,16 @@ final class LocalWatchProgressStore: Sendable {
   /// A finish written ahead of kino.pub (a mark from a menu), taken back when kino.pub
   /// refused it: the point that stood before, dated now, so the finish already sent to
   /// iCloud is replaced on the other devices too and no copy opens past the episode.
-  func revertFinished(mediaId: Int, season: Int?, episode: Int?,
-                      to previous: WatchRecordValue?, duration: Double) {
-    guard duration.isFinite, duration > 0 else { return }
-    if write(mediaId: mediaId,
-             position: previous?.position ?? 0,
-             duration: previous?.duration ?? duration,
-             season: season, episode: episode) {
-      notify()
-    }
+  /// Only while `finish` is still the video's record: a play head written since, or a newer
+  /// point merged from another device, stays.
+  func revertFinished(_ finish: WatchRecordValue, to previous: WatchRecordValue?) {
+    guard finish.duration.isFinite, finish.duration > 0,
+          let written = write(mediaId: finish.itemID,
+                              position: previous?.position ?? 0,
+                              duration: previous?.duration ?? finish.duration,
+                              season: finish.season, episode: finish.episode,
+                              replacing: .some(finish)) else { return }
+    if written { notify() }
     NotificationCenter.default.post(name: .localWatchEpisodeFinished, object: nil)
   }
 
@@ -234,7 +235,7 @@ final class LocalWatchProgressStore: Sendable {
   func recordUnwatched(mediaId: Int, duration: Double, season: Int?, episode: Int?) {
     guard duration.isFinite, duration > 0,
           record(itemID: mediaId, season: season, episode: episode) != nil else { return }
-    if write(mediaId: mediaId, position: 0, duration: duration, season: season, episode: episode) {
+    if write(mediaId: mediaId, position: 0, duration: duration, season: season, episode: episode) == true {
       notify()
     }
   }
@@ -501,14 +502,18 @@ final class LocalWatchProgressStore: Sendable {
   /// Returns false when there is no payload to draw a card from — the same rule as before.
   /// The resume point is kept either way: its date and position order Continue Watching
   /// (`lastPlayedByItemID`), and dropping it lost a title's place on the row.
-  private func write(mediaId: Int, position: Double, duration: Double, season: Int?, episode: Int?) -> Bool {
-    let (hasSnapshot, firstWithoutSnapshot) = state.withLock { state -> (Bool, Bool) in
+  /// `replacing`: write only while the record for the video is still this one, checked
+  /// under the same lock as the write (`revertFinished`). Returns `nil` when it was not.
+  private func write(mediaId: Int, position: Double, duration: Double, season: Int?, episode: Int?,
+                     replacing expected: WatchRecordValue?? = .none) -> Bool? {
+    let outcome = state.withLock { state -> (Bool, Bool)? in
       let value = WatchRecordValue(itemID: mediaId,
                                    season: season,
                                    episode: episode,
                                    position: position,
                                    duration: duration,
                                    updatedAt: Date())
+      if case .some(let wanted) = expected, state.records[value.key] != wanted { return nil }
       state.records[value.key] = value
       writes.yield(.record(value))
       guard let item = state.snapshots[mediaId] else {
@@ -519,6 +524,8 @@ final class LocalWatchProgressStore: Sendable {
       }
       return (true, false)
     }
+    guard let outcome else { return nil }
+    let (hasSnapshot, firstWithoutSnapshot) = outcome
     notifyRecords()
     if firstWithoutSnapshot {
       Logger.app.info(

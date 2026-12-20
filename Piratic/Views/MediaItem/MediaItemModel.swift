@@ -3700,31 +3700,28 @@ class MediaItemModel: ObservableObject {
   @discardableResult
   private func recordLocalFinished(season: Int?, episode: Int?, durationSeconds: Int) -> LocalFinish {
     let store = AppContext.shared.localProgressStore
-    let finish = LocalFinish(season: season, episode: episode, durationSeconds: durationSeconds,
-                             previous: store.record(itemID: mediaItemId, season: season, episode: episode))
+    let previous = store.record(itemID: mediaItemId, season: season, episode: episode)
     store.recordFinished(
       mediaId: mediaItemId,
       duration: Double(max(durationSeconds, 1)),
       season: season,
       episode: episode
     )
-    return finish
+    return LocalFinish(written: store.record(itemID: mediaItemId, season: season, episode: episode),
+                       previous: previous)
   }
 
   /// A finish written before kino.pub answered, and what stood before it.
   private struct LocalFinish {
-    let season: Int?
-    let episode: Int?
-    let durationSeconds: Int
+    let written: WatchRecordValue?
     let previous: WatchRecordValue?
   }
 
-  /// kino.pub refused the mark: the local finish goes, here and on the other devices.
+  /// kino.pub refused the mark: the local finish goes, here and on the other devices,
+  /// unless something newer replaced it meanwhile.
   private func revertLocalFinish(_ finish: LocalFinish?) {
-    guard let finish else { return }
-    AppContext.shared.localProgressStore.revertFinished(
-      mediaId: mediaItemId, season: finish.season, episode: finish.episode,
-      to: finish.previous, duration: Double(max(finish.durationSeconds, 1)))
+    guard let finish, let written = finish.written else { return }
+    AppContext.shared.localProgressStore.revertFinished(written, to: finish.previous)
   }
 
   /// Drops one episode from history so it stops cluttering Continue Watching.

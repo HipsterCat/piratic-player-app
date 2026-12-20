@@ -206,9 +206,18 @@ final class LocalWatchProgressStoreTests: XCTestCase {
   func testRevertedAndOlderFinishesAreNotLaid() throws {
     let store = LocalWatchProgressStore(container: container)
     store.recordFinished(mediaId: seriesID, duration: 2_400, season: 1, episode: 1)
-    store.revertFinished(mediaId: seriesID, season: 1, episode: 1, to: nil, duration: 2_400)
+    let finish = try XCTUnwrap(store.record(itemID: seriesID, season: 1, episode: 1))
+    store.revertFinished(finish, to: nil)
     var item = try series()
     XCTAssertFalse(store.layFinishedEpisodes(over: &item))
+    XCTAssertEqual(store.record(itemID: seriesID, season: 1, episode: 1)?.position, 0)
+
+    // A play head written after the mark stays when the mark is taken back.
+    store.recordFinished(mediaId: seriesID, duration: 2_400, season: 1, episode: 3)
+    let third = try XCTUnwrap(store.record(itemID: seriesID, season: 1, episode: 3))
+    store.recordProgress(mediaId: seriesID, position: 700, duration: 2_400, season: 1, episode: 3)
+    store.revertFinished(third, to: nil)
+    XCTAssertEqual(store.record(itemID: seriesID, season: 1, episode: 3)?.position, 700)
 
     store.recordFinished(mediaId: seriesID, duration: 2_400, season: 1, episode: 2)
     XCTAssertFalse(store.layFinishedEpisodes(over: &item, since: Date(timeIntervalSinceNow: 60)))
