@@ -594,15 +594,23 @@ public actor MetadataService {
                    earlyAfter: nil, earlyNeeds: [], onEarly: nil)
   }
 
-  /// The same call, in at most two steps: once `earlyAfter` seconds have passed and every
+  /// The same call, drawn as it arrives: once `earlyAfter` seconds have passed and every
   /// source in `earlyNeeds` has answered, what is in goes to `onEarly` (merged in the same
-  /// order), and the stragglers are still awaited for the result. One slow optional source
+  /// order); after that every source that answers goes to `onProgress`, at most one draw
+  /// per `progressInterval`, and the result is everything. One slow optional source
   /// (douban 5.4 s on an iPad, 2026-12-02) no longer holds the whole page. Nothing goes to
-  /// `onEarly` when everybody answered by then, so a quick page still draws once.
+  /// `onEarly` when everybody answered by then, so a quick page still draws once. Without
+  /// an early step (`earlyAfter` or `onEarly` nil) `onProgress` draws from the first answer.
+  ///
+  /// Before `onProgress` a source that answered after the early step waited for the slowest
+  /// one (up to `sourceDeadline`): the live ratings, answered from the worker's KV in a
+  /// fraction of a second, appeared with douban or Wink (Sasha 2026-12-20: «рейтинги
+  /// всегда долго прилетают… хотя они в кеше»).
   public func metadata(for identity: MediaIdentity, only: Set<MetadataSourceID>?,
                        excluding: Set<MetadataSourceID>, base: TitleMetadata?,
                        earlyAfter: Double?, earlyNeeds: Set<MetadataSourceID>,
-                       onEarly: (@Sendable (TitleMetadata) async -> Void)?) async -> TitleMetadata {
+                       onEarly: (@Sendable (TitleMetadata) async -> Void)?,
+                       onProgress: (@Sendable (TitleMetadata) async -> Void)? = nil) async -> TitleMetadata {
     var result = base ?? TitleMetadata()
     let configured = sources.filter {
       $0.isConfigured && (only?.contains($0.id) ?? true) && !excluding.contains($0.id)
@@ -617,8 +625,16 @@ public actor MetadataService {
     let needed = Set(configured.indices.filter { earlyNeeds.contains(configured[$0].id) })
     // When the page was drawn from what was in: the early step, else the end.
     var drawnAt: Int?
+    // Kinopoisk's live score asked again by the Kinopoisk id another source found
+    // (`kinopoiskFollowUp`); its group index is past every source's.
+    let liveIndex = configured.firstIndex { $0.id == .kinopoiskLive }
+    let followUpIndex = configured.count
+    var followUp: TitleMetadata?
+    var followUpAsked = false
+    var followUpPending = false
     await withTaskGroup(of: (Int, TitleMetadata?, Int).self) { group in
       // The early step's clock: index -1, never a source.
+      let hasEarlyStep = earlyAfter != nil && onEarly != nil
       if let earlyAfter, onEarly != nil {
         group.addTask {
           try? await Task.sleep(for: .seconds(earlyAfter))
@@ -646,15 +662,47 @@ public actor MetadataService {
       }
       var clockRang = false
       var sentEarly = false
+      // `onProgress`: a draw is owed (`progressOwed`), the last one's time, and whether a
+      // tick (index -2) is already set for the owed one.
+      var progressOwed = false
+      var lastProgress: ContinuousClock.Instant?
+      var tickSet = false
       for await (index, part, ms) in group {
-        if index < 0 {
+        switch index {
+        case -1:
           clockRang = true
-        } else {
-          if let part { parts[index] = part }
+        case -2:
+          tickSet = false
+        case followUpIndex:
+          followUpPending = false
+          if let part {
+            followUp = part
+            progressOwed = true
+          }
+          Logger.metadata.info("metadata kinopoiskLive again by the found Kinopoisk id: \(ms) ms, \(part == nil ? "nothing" : "answered")")
+        default:
+          if let part {
+            parts[index] = part
+            progressOwed = true
+          }
           sourceMilliseconds[index] = ms
         }
-        if sourceMilliseconds.count == configured.count {
-          group.cancelAll()  // only the clock can still be running
+        if !followUpAsked, let liveIndex,
+           let asking = Self.kinopoiskFollowUp(identity: identity, liveIndex: liveIndex, parts: parts,
+                                               answered: sourceMilliseconds) {
+          followUpAsked = true
+          followUpPending = true
+          let live = configured[liveIndex]
+          group.addTask {
+            let began = ContinuousClock.now
+            let part = await withDeadline(seconds: Self.sourceDeadline) {
+              await Self.contribution(of: live, for: asking)
+            } ?? nil
+            return (followUpIndex, part, MetadataTiming.milliseconds(since: began))
+          }
+        }
+        if sourceMilliseconds.count == configured.count, !followUpPending {
+          group.cancelAll()  // only the clock or a tick can still be running
           break
         }
         if clockRang, !sentEarly, let onEarly,
@@ -665,12 +713,30 @@ public actor MetadataService {
           let at = MetadataTiming.milliseconds(since: started)
           drawnAt = at
           Logger.metadata.info("metadata early at \(at) ms, still waiting: \(waiting)")
-          await onEarly(Self.assembled(base: base, parts: parts, configured: configured))
+          await onEarly(Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp))
+          progressOwed = false
+          lastProgress = ContinuousClock.now
+          continue
+        }
+        guard let onProgress, progressOwed, sentEarly || !hasEarlyStep else { continue }
+        let since = lastProgress.map { ContinuousClock.now - $0 } ?? .seconds(Self.progressInterval)
+        if since >= .seconds(Self.progressInterval) {
+          progressOwed = false
+          lastProgress = ContinuousClock.now
+          await onProgress(Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp))
+        } else if !tickSet {
+          // Answers close together draw once; the tick draws the owed one if nothing else does.
+          tickSet = true
+          let wait = Duration.seconds(Self.progressInterval) - since
+          group.addTask {
+            try? await Task.sleep(for: wait)
+            return (-2, nil, 0)
+          }
         }
       }
     }
     let mergeStarted = ContinuousClock.now
-    result = Self.assembled(base: base, parts: parts, configured: configured)
+    result = Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp)
     // IMDb by season (its episodes' average) lives on the worker's card: asked apart when
     // the page is drawn from TMDB, so the season Info tab has it either way.
     if identity.isSeries, identity.kinopubId > 0, result.seasonIMDb.isEmpty,
@@ -701,15 +767,42 @@ public actor MetadataService {
     return result
   }
 
+  /// At most one draw per this many seconds from `onProgress`.
+  static let progressInterval: Double = 0.25
+
+  /// The identity to ask Kinopoisk's live score again with, once: when the title came
+  /// without a Kinopoisk id, the live source has answered with no Kinopoisk score or votes
+  /// (its lookup by IMDb id found no id), and another source (MyShows, Wikidata) named one.
+  /// «Дар» (Kinopoisk 13624611, 69 votes) read «Оценок нет» with the right id on its button:
+  /// the score was only ever asked by the IMDb id (Sasha 2026-12-20).
+  static func kinopoiskFollowUp(identity: MediaIdentity, liveIndex: Int, parts: [Int: TitleMetadata],
+                                answered: [Int: Int]) -> MediaIdentity? {
+    guard (identity.kinopoisk ?? 0) <= 0, answered[liveIndex] != nil else { return nil }
+    let live = parts[liveIndex]
+    guard live?.relayedKinopoiskRating == nil, (live?.relayedKinopoiskVotes ?? 0) <= 0 else { return nil }
+    // The id the merge would keep: the first in source order.
+    guard let id = parts.keys.sorted().lazy.compactMap({ parts[$0]?.kinopoiskID }).first(where: { $0 > 0 }),
+          id != live?.kinopoiskID else { return nil }
+    return identity.withKinopoisk(id)
+  }
+
   /// `base` with the parts merged in the configured source order, never in arrival order:
   /// the overlay gap-fills, so "whoever answered first" would otherwise decide its fields.
+  /// `followUp` (Kinopoisk's live score asked again by a found id) goes last.
   private static func assembled(base: TitleMetadata?, parts: [Int: TitleMetadata],
-                                configured: [any MetadataSource]) -> TitleMetadata {
+                                configured: [any MetadataSource],
+                                followUp: TitleMetadata? = nil) -> TitleMetadata {
     var result = base ?? TitleMetadata()
     for index in parts.keys.sorted() {
       guard let part = parts[index] else { continue }
       result.merge(part)
       result.parts[configured[index].id] = part
+    }
+    if let followUp {
+      result.merge(followUp)
+      var live = result.parts[.kinopoiskLive] ?? TitleMetadata()
+      live.merge(followUp)
+      result.parts[.kinopoiskLive] = live
     }
     if let show = result.tvmaze { TVmazeOverlay.apply(show, to: &result) }
     return result

@@ -2534,19 +2534,26 @@ class MediaItemModel: ObservableObject {
   /// and lets the rest join (MetadataService's early step). TMDB must be in either way.
   private static let metadataEarlyAfter: Double = 2
 
-  /// Every source for a kino.pub title, drawn in at most two steps: what answered within
-  /// `metadataEarlyAfter`, then everything. One slow source (douban 5.4 s, yandex 1.9 s,
-  /// criticsLive 2.7 s on an iPad, 2026-12-02) held the whole page.
+  /// Every source for a kino.pub title: what answered within `metadataEarlyAfter`, then
+  /// each source as it answers (at most four draws a second), then everything. One slow
+  /// source (douban 5.4 s, yandex 1.9 s, criticsLive 2.7 s on an iPad, 2026-12-02) held the
+  /// whole page; with two steps only, a rating that came at 2.1 s waited for the slowest
+  /// source (up to 15 s) — the live ratings, cached by the worker, looked late on every page
+  /// (Sasha 2026-12-20).
   private func stagedMetadata(for asking: MediaIdentity, generation: Int) async -> TitleMetadata {
     let began = ContinuousClock.now
     earlyDrawnMilliseconds = nil
     return await metadataService.metadata(
       for: asking, only: nil, excluding: [], base: nil,
-      earlyAfter: Self.metadataEarlyAfter, earlyNeeds: [.tmdb]
-    ) { [weak self] early in
-      let drawn = MetadataTiming.milliseconds(since: began)
-      await self?.showEarlyMetadata(early, asking: asking, generation: generation, drawnMilliseconds: drawn)
-    }
+      earlyAfter: Self.metadataEarlyAfter, earlyNeeds: [.tmdb],
+      onEarly: { [weak self] early in
+        let drawn = MetadataTiming.milliseconds(since: began)
+        await self?.showEarlyMetadata(early, asking: asking, generation: generation, drawnMilliseconds: drawn)
+      },
+      onProgress: { [weak self] progress in
+        await self?.showProgressMetadata(progress, asking: asking, generation: generation)
+      }
+    )
   }
 
   /// When `showEarlyMetadata` drew the page, for the result line.
@@ -2569,6 +2576,18 @@ class MediaItemModel: ObservableObject {
     if let prefer {
       Task { [weak self] in await self?.ensureSeasonSchedule(prefer) }
     }
+  }
+
+  /// A source that answered after the early step, drawn over it at once: the ratings row
+  /// and the hero take each live score as it comes. Only the metadata changes; the early
+  /// step's side asks (videos, «Где смотреть», the season) stay as they were, and the final
+  /// result redoes what the late sources changed.
+  private func showProgressMetadata(_ progress: TitleMetadata, asking: MediaIdentity, generation: Int) {
+    // Nothing drawn early (no TMDB yet): the caller may ask again by the worker's ids.
+    guard generation == metadataLoadGeneration, earlyMetadata != nil, progress.tmdbId != nil else { return }
+    var progress = progress
+    if (mediaItem.imdb ?? 0) <= 0 { progress.linkedIMDb = asking.imdb }
+    externalMetadata = withConcertRatings(interim(progress))
   }
 
   /// «Где смотреть» again after its country changed (the header's menu, Settings).
@@ -2782,7 +2801,16 @@ class MediaItemModel: ObservableObject {
     var skipped = ExternalTitle.unaskedSources
     if unreleased { skipped.formUnion(ExternalTitle.unreleasedUnaskedSources) }
     skipped.insert(.tmdb)
-    var all = await metadataService.metadata(for: asking, only: nil, excluding: skipped, base: tmdb)
+    // Each source drawn as it answers (the live ratings from the worker's KV in a fraction
+    // of a second), not all of them once the slowest has (Sasha 2026-12-20).
+    let imdb = asking.imdb
+    var all = await metadataService.metadata(
+      for: asking, only: nil, excluding: skipped, base: tmdb,
+      earlyAfter: nil, earlyNeeds: [], onEarly: nil,
+      onProgress: { [weak self] progress in
+        await self?.showExternalProgress(progress, external: external, imdb: imdb, generation: generation)
+      }
+    )
     guard generation == metadataLoadGeneration else { return }
     all.linkedIMDb = all.linkedIMDb ?? asking.imdb
     showExternalTitle(all, external: external, imdb: asking.imdb)
@@ -2795,6 +2823,14 @@ class MediaItemModel: ObservableObject {
     metadataPathMilliseconds = times
     let line = "metadata result path=tmdb-only \(external.tmdbKey) tmdbMs=\(tmdbMilliseconds) ms=\(times[false] ?? -1) unreleased=\(unreleased) imdb=\(asking.imdb ?? "nil") status=\(all.status ?? "nil")"
     Logger.metadata.info("\(line, privacy: .public)")
+  }
+
+  private func showExternalProgress(_ progress: TitleMetadata, external: ExternalTitle, imdb: String?,
+                                    generation: Int) {
+    guard generation == metadataLoadGeneration else { return }
+    var progress = progress
+    progress.linkedIMDb = progress.linkedIMDb ?? imdb
+    showExternalTitle(progress, external: external, imdb: imdb)
   }
 
   /// Whether kino.pub has the title, by its TMDB id in the worker's catalogue
@@ -4721,7 +4757,10 @@ enum TitlePagePrefetch {
     }
   }
 
-  /// TMDB's step only: the rest (Kinopoisk, critics, douban…) waits for the page to open.
+  /// TMDB's step and the live Kinopoisk / IMDb scores (two small worker reads, held in its
+  /// KV): the page then draws them at once from the metadata cache instead of asking when
+  /// it opens (Sasha 2026-12-20: «мы даже предзапрашиваем тайтлы»). The rest (critics,
+  /// douban…) waits for the page to open.
   private static func warmMetadata(_ id: Int, item: MediaItem?) async {
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
     let identity: MediaIdentity
@@ -4735,7 +4774,8 @@ enum TitlePagePrefetch {
     } else {
       return
     }
-    _ = await AppContext.shared.metadataService.metadata(for: identity, only: [.tmdb], excluding: [], base: nil)
+    _ = await AppContext.shared.metadataService.metadata(for: identity, only: [.tmdb, .kinopoiskLive],
+                                                         excluding: [], base: nil)
   }
 }
 #endif
