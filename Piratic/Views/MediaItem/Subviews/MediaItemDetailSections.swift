@@ -8324,7 +8324,8 @@ struct WhereToWatchSheet: View {
       HStack(spacing: Self.logoSpacing) {
         WatchProviderLogo(provider: offer.provider, size: Self.logoSize)
         VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: offer.provider.name)
+          // The site's row in the viewer's language: the worker names it in Russian.
+          Text(verbatim: offer.kinds == [.site] ? WatchOfferText.kind(.site) : offer.provider.name)
             .foregroundStyle(.primary)
           Group {
             if let state = online[offer.provider.id] {
@@ -8332,6 +8333,11 @@ struct WhereToWatchSheet: View {
             } else if offer.kinds == [.site], let host = offer.url?.host() {
               // Its name already says «Официальный сайт»: the line says which.
               Text(verbatim: host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
+            } else if captionCountry == WhereToWatchPreferences.allCountries,
+                      let flags = WatchOfferText.flags(offer, country: captionCountry) {
+              // Another country's service: its flags first, so a long list of ways to pay
+              // is what the one line cuts, not where it is.
+              Text(verbatim: [flags, WatchOfferText.line(offer)].filter { !$0.isEmpty }.joined(separator: " · "))
             } else {
               WatchOfferText.caption(offer, country: captionCountry, inApp: WatchOfferCard.playsInApp(offer))
             }
