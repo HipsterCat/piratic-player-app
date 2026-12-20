@@ -1,6 +1,0 @@
-{
-  "date": "2026-12-20",
-  "kind": "fixed",
-  "ru": ["Оценки на странице тайтла появляются сразу, а у Кинопоиска без рейтинга видно число голосов"],
-  "en": ["Title page scores appear as they arrive; Kinopoisk without a score shows its vote count"]
-}
