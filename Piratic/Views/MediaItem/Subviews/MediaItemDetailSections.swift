@@ -8053,6 +8053,8 @@ struct WhereToWatchSheet: View {
         sectionView(section)
       }
     }
+    // A row the search did not find moves down in place, not in a jump.
+    .animation(.snappy, value: online)
     .modifier(KeyboardRows(order: focusOrder(sections), focused: $focused, showsFocus: $showsFocus))
   }
 
@@ -8116,6 +8118,10 @@ struct WhereToWatchSheet: View {
       online.append(groups.online.contains { $0.provider.id == id } ? .offer(id) : .onlineStatus(id))
     }
     online += groups.online.filter { !WhereToWatchPreferences.onlineProviders.contains($0.provider.id) }.map { .offer($0.id) }
+    // Not there (the search answered): faded, under the rest, as the player's list of sources
+    // folds its missing ones down (Sasha 2026-12-20: «сворачиваются в недоступные»).
+    let missing = online.filter(isMissing)
+    online = online.filter { !isMissing($0) } + missing
     if !online.isEmpty { result.append(Section(id: .online, rows: online)) }
     let local: [RowID] = !groups.local.isEmpty ? groups.local.map { .offer($0.id) }
       : settled ? [.empty(.local)] : [.waiting(.local)]
@@ -8125,6 +8131,15 @@ struct WhereToWatchSheet: View {
                             count: groups.abroad.count))
     }
     return result
+  }
+
+  /// A VK Видео or Rutube row the live search did not find.
+  private func isMissing(_ id: RowID) -> Bool {
+    switch id {
+    case .offer(let offerID): return offer(offerID).map { online[$0.provider.id] == .missing } ?? false
+    case .onlineStatus(let providerID): return online[providerID] == .missing
+    default: return false
+    }
   }
 
   @ViewBuilder
@@ -8377,6 +8392,7 @@ struct WhereToWatchSheet: View {
             .foregroundStyle(.tertiary)
         }
       }
+      .opacity(online[offer.provider.id] == .missing ? 0.5 : 1)
     }
   }
 
