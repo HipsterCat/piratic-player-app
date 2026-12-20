@@ -75,6 +75,46 @@ final class MyShowsSourceTests: XCTestCase {
     XCTAssertNil(meta.seasonRatings[6])
   }
 
+  /// «Дар» / Gift (2026, kp 13624611), Sasha 2026-12-20: the v2 card said 4.1 from 22 votes, the
+  /// site's season page «Рейтинг сезона 4.5 · 100». MyShows' own season figure wins over the card.
+  func testShowScoreIsMyShowsOwnAggregateNotTheLaggingCard() throws {
+    var meta = TitleMetadata()
+    let card = try JSONDecoder().decode(MyShowsShowDTO.self, from: Data(#"{"id": 140000, "rating": 4.1, "voted": 22}"#.utf8))
+    MyShowsSource.apply(card, to: &meta)
+    XCTAssertEqual(meta.externalRatings.first?.value, 4.1)
+
+    let oneSeason = try JSONDecoder().decode(MyShowsSeasonRatingsDTO.self, from: Data(#"""
+    {"seasons": [{"seasonNumber": 1, "rating": 4.5, "votes": 100, "episodesCount": 4, "episodes": []}]}
+    """#.utf8))
+    var bySeason = meta
+    MyShowsSource.apply(oneSeason, showID: 140000, to: &bySeason)
+    XCTAssertEqual(bySeason.externalRatings.filter { $0.kind == .myShows }.count, 1)
+    XCTAssertEqual(bySeason.externalRatings.first?.value, 4.5)
+    XCTAssertEqual(bySeason.externalRatings.first?.votes, 100)
+    XCTAssertEqual(bySeason.seasonRatings[1]?.first?.votes, 100)
+
+    let total = try JSONDecoder().decode(MyShowsSeasonRatingsDTO.self, from: Data(#"""
+    {"totalRating": 4.48, "totalVotes": 104, "seasons": [{"seasonNumber": 1, "rating": 4.5, "votes": 100}]}
+    """#.utf8))
+    var byTotal = meta
+    MyShowsSource.apply(total, showID: 140000, to: &byTotal)
+    XCTAssertEqual(byTotal.externalRatings.first?.value, 4.48)
+    XCTAssertEqual(byTotal.externalRatings.first?.votes, 104)
+  }
+
+  /// The card's figure stays when it counts more votes, and with several seasons and no total.
+  func testShowScoreKeepsTheCardWhenItCountsMore() throws {
+    var meta = TitleMetadata()
+    let card = try JSONDecoder().decode(MyShowsShowDTO.self, from: Data(show.utf8))
+    MyShowsSource.apply(card, to: &meta)
+    let seasons = try JSONDecoder().decode(MyShowsSeasonRatingsDTO.self, from: Data(#"""
+    {"seasons": [{"seasonNumber": 1, "rating": 4.4, "votes": 90000}, {"seasonNumber": 2, "rating": 4.6, "votes": 80000}]}
+    """#.utf8))
+    MyShowsSource.apply(seasons, showID: 187, to: &meta)
+    XCTAssertEqual(meta.externalRatings.first?.value, 4.58)
+    XCTAssertEqual(meta.externalRatings.first?.votes, 151_923)
+  }
+
   func testIMDbSeasonIsTheEpisodesWeightedByVotes() throws {
     let json = #"[{"number": 1, "imdb_value": 9.0, "imdb_votes": 300, "season_finale": 0}, {"number": 2, "imdb_value": 8, "imdb_votes": 100, "season_finale": 1},"#
       + #" {"number": 3, "imdb_value": null, "imdb_votes": null}]"#
