@@ -195,19 +195,35 @@ enum BackgroundCopyActiveLook {
     else { return }
     let list = defaults.string(forKey: "PIRATICAppearActiveSelectors")?
       .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } ?? defaultSelectors
-    for name in list {
-      let selector = NSSelectorFromString(name)
-      let owner: AnyClass = name.hasPrefix("app.") ? NSApplication.self : NSWindow.self
-      let real = name.hasPrefix("app.") ? NSSelectorFromString(String(name.dropFirst(4))) : selector
-      guard let method = class_getInstanceMethod(owner, real),
-            String(cString: method_getTypeEncoding(method)!).hasPrefix("c") ||
-            String(cString: method_getTypeEncoding(method)!).hasPrefix("B") else {
-        NSLog("PIRATICAppearActive: no BOOL getter %@ on %@", name, NSStringFromClass(owner))
+    // Entry: `selector` (NSWindow), `Class.selector`, either with `=N` for an integer
+    // getter (e.g. `NSVisualEffectView.state=1`); plain entries answer YES.
+    for entry in list {
+      var spec = entry, value: Int?
+      if let eq = spec.firstIndex(of: "=") {
+        value = Int(spec[spec.index(after: eq)...]); spec = String(spec[..<eq])
+      }
+      var owner: AnyClass = NSWindow.self, name = spec
+      if let dot = spec.firstIndex(of: "."), let cls = NSClassFromString(String(spec[..<dot])) {
+        owner = cls; name = String(spec[spec.index(after: dot)...])
+      } else if spec.hasPrefix("app.") {
+        owner = NSApplication.self; name = String(spec.dropFirst(4))
+      }
+      guard let method = class_getInstanceMethod(owner, NSSelectorFromString(name)),
+            let encoding = method_getTypeEncoding(method).map({ String(cString: $0) }) else {
+        NSLog("PIRATICAppearActive: no getter %@ on %@", name, NSStringFromClass(owner))
         continue
       }
-      let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
-      method_setImplementation(method, imp_implementationWithBlock(yes))
-      installed.append(name)
+      if let value, encoding.hasPrefix("q") || encoding.hasPrefix("Q") {
+        let fixed: @convention(block) (AnyObject) -> Int = { _ in value }
+        method_setImplementation(method, imp_implementationWithBlock(fixed))
+      } else if value == nil, encoding.hasPrefix("c") || encoding.hasPrefix("B") {
+        let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
+        method_setImplementation(method, imp_implementationWithBlock(yes))
+      } else {
+        NSLog("PIRATICAppearActive: %@ has type %@", entry, encoding)
+        continue
+      }
+      installed.append(entry)
     }
     NSLog("PIRATICAppearActive: %@", installed.joined(separator: ", "))
   }
