@@ -22501,6 +22501,22 @@
         }
       }
     },
+    "No Trailer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Trailer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без трейлера"
+          }
+        }
+      }
+    },
     "No bookmark folders yet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33243,6 +33259,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Трейлер"
+          }
+        }
+      }
+    },
+    "Trailer Changed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trailer changed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трейлер изменён"
           }
         }
       }

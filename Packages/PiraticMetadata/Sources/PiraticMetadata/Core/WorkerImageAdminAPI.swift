@@ -588,6 +588,18 @@ public struct WorkerImageAdminClient: Sendable {
     return try await post(path: "admin/kinopub/\(kinopubID)/unlink", body: data)
   }
 
+  /// `POST /admin/kinopub/{id}/trailer`: which trailer the title's heroes play, everywhere
+  /// (`/v1/trailers` puts it first): one of its trailers, none, or the worker's own order again.
+  public func setTrailer(kinopubID: Int, choice: TrailerChoice) async throws {
+    let body: [String: Any] = switch choice {
+    case .automatic: ["auto": true]
+    case .off: ["off": true]
+    case .trailer(let url, let source): ["url": url.absoluteString, "source": source]
+    }
+    _ = try await postData(path: "admin/kinopub/\(kinopubID)/trailer",
+                           body: try JSONSerialization.data(withJSONObject: body))
+  }
+
   public func imageStats() async throws -> [String: Int] {
     let data = try await postData(path: "admin/stats")
     let envelope = try JSONDecoder().decode(WorkerImageAdminStatsEnvelope.self, from: data)

@@ -211,6 +211,10 @@ struct MediaItemView: View {
   @State private var imagePickerTarget: TitleImagePickerTarget?
   /// The Title IDs form, while open.
   @State private var idsTarget: TitleImagePickerTarget?
+  /// The title's trailers and the hand choice, for the admin «Trailer ›» menu.
+  @State private var trailerOptions: TrailerOptions?
+  /// Bumped after a trailer was chosen: the hero asks the worker again.
+  @State private var trailerRevision = 0
   /// A series' Download: the seasons → episodes sheet (`DownloadEpisodesSheet`).
   @State private var showsDownloadSheet = false
   /// «Новая папка» from the «…» menu's «Добавить в папку…».
@@ -345,7 +349,7 @@ struct MediaItemView: View {
       //   hero. Muted: Apple TV has no speaker button on the hero.
       // TVOE's HLS first (Sasha, 2026-12-02), kino.pub's own trailer when TVOE has none
       // (`HeroTrailerSource`).
-      .task(id: itemModel.pageContentReady ? itemModel.mediaItemId : nil) {
+      .task(id: itemModel.pageContentReady ? "\(itemModel.mediaItemId)-\(trailerRevision)" : nil) {
         guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.pageContentReady else { return }
         let item = itemModel.mediaItem
         let start = ContinuousClock.now
@@ -369,6 +373,10 @@ struct MediaItemView: View {
         guard let resolved, !Task.isCancelled else { return }
         trailer.displayTitle = item.title
         trailer.start(url: resolved.url, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
+      }
+      .task(id: itemModel.pageContentReady ? "\(itemModel.mediaItemId)-\(trailerRevision)" : nil) {
+        guard itemModel.pageContentReady else { return }
+        await loadTrailerOptions()
       }
       // `trailer.setActive` lives on `MediaItemHeroView`'s own `onChange` — see
       // `MediaItemHeroPhase` — so this page never reads `heroPhase.isHeroOnScreen`.
@@ -748,8 +756,32 @@ struct MediaItemView: View {
       onChangeImages: { imagePickerTarget = target },
       onEditIDs: { idsTarget = target },
       onArtworkChanged: { await itemModel.resetLocalCache() },
-      report: { itemModel.hudToast = $0 }
+      report: { itemModel.hudToast = $0 },
+      trailers: trailerOptions,
+      onTrailerChanged: { await trailerChosen() }
     )
+  }
+
+  /// The admin menu's trailers: the same answer the hero's own ask keeps (one request).
+  private func loadTrailerOptions() async {
+    guard WorkerImageAdminTokenStore.isConfigured, let client = appContext.metadataService.tvoeTrailers else { return }
+    let id = itemModel.mediaItemId
+    let options = if let external = ExternalTitle(itemID: id) {
+      await client.trailerOptions(tmdb: external.tmdbKey)
+    } else {
+      await client.trailerOptions(kinopub: id)
+    }
+    guard !Task.isCancelled, id == itemModel.mediaItemId else { return }
+    trailerOptions = options
+  }
+
+  /// A trailer was chosen in «Trailer ›»: forget the kept answer, drop the playing one, ask again.
+  private func trailerChosen() async {
+    let id = itemModel.mediaItemId
+    await appContext.metadataService.tvoeTrailers?.forgetTrailers(
+      kinopub: id > 0 ? id : nil, tmdb: ExternalTitle(itemID: id)?.tmdbKey)
+    trailer.stop()
+    trailerRevision += 1
   }
 
 #if !os(tvOS)

@@ -1697,6 +1697,10 @@ struct TitleImageAdminActions {
   /// After the worker changed what it serves: drop the device's copies and reload.
   let onArtworkChanged: () async -> Void
   let report: (HudToast) -> Void
+  /// The title's trailers and the one chosen by hand, for «Trailer ›»; nil until loaded.
+  var trailers: TrailerOptions? = nil
+  /// After a trailer was chosen: the page forgets its copy and starts the hero again.
+  var onTrailerChanged: (() async -> Void)? = nil
 
   /// `nil` without an admin token or a worker — the menus then show nothing.
   static func make(target: TitleImagePickerTarget,
@@ -1705,11 +1709,14 @@ struct TitleImageAdminActions {
                    onChangeImages: @escaping () -> Void,
                    onEditIDs: @escaping () -> Void,
                    onArtworkChanged: @escaping () async -> Void,
-                   report: @escaping (HudToast) -> Void) -> TitleImageAdminActions? {
+                   report: @escaping (HudToast) -> Void,
+                   trailers: TrailerOptions? = nil,
+                   onTrailerChanged: (() async -> Void)? = nil) -> TitleImageAdminActions? {
     guard WorkerImageAdminTokenStore.isConfigured, images.isConfigured else { return nil }
     return TitleImageAdminActions(target: target, kinopoisk: kinopoisk, images: images,
                                   onChangeImages: onChangeImages, onEditIDs: onEditIDs,
-                                  onArtworkChanged: onArtworkChanged, report: report)
+                                  onArtworkChanged: onArtworkChanged, report: report,
+                                  trailers: trailers, onTrailerChanged: onTrailerChanged)
   }
 
   private var client: WorkerImageAdminClient? {
@@ -1727,6 +1734,21 @@ struct TitleImageAdminActions {
   func forget(_ kind: WorkerImageAdminKind) {
     perform(done: "Forgotten") { client in
       _ = try await client.forget(kinopubID: target.kinopubID, kind: kind)
+    }
+  }
+
+  /// Which trailer the heroes play, on every device (Sasha 2026-12-20: Flex's «Скоро на FLEX»
+  /// card played on «Король Фриско», «как поменять трейлер»).
+  func chooseTrailer(_ choice: TrailerChoice) {
+    Task {
+      guard let client else { return }
+      do {
+        try await client.setTrailer(kinopubID: target.kinopubID, choice: choice)
+        await onTrailerChanged?()
+        report(HudToast(systemImage: "checkmark", title: String(localized: "Trailer Changed")))
+      } catch {
+        report(HudToast(systemImage: "exclamationmark.triangle", title: WorkerAdminErrorText.text(error)))
+      }
     }
   }
 
@@ -1778,6 +1800,7 @@ struct TitleImageAdminMenuItems: View {
     Button(action: actions.onEditIDs) {
       Label("Title IDs", systemImage: "number")
     }
+    TitleTrailerMenu(actions: actions)
     Menu {
       Button { actions.refresh(.logo) } label: {
         Label("Refresh Logo", systemImage: "arrow.clockwise")
@@ -1817,6 +1840,59 @@ struct TitleImageAdminMenuItems: View {
       }
     } label: {
       Label("More Image Actions", systemImage: "ellipsis.circle")
+    }
+  }
+}
+
+/// «Trailer ›»: the worker's order, one of the title's trailers by source, or none.
+private struct TitleTrailerMenu: View {
+  let actions: TitleImageAdminActions
+
+  var body: some View {
+    if let options = actions.trailers, !options.all.isEmpty || options.choice != .automatic {
+      Menu {
+        Picker(selection: Binding(get: { Self.tag(options.choice, in: options.all) },
+                                  set: { actions.chooseTrailer(Self.choice(for: $0, in: options.all)) })) {
+          Text("Automatic").tag("auto")
+          ForEach(options.all, id: \.url) { trailer in
+            Text(Self.label(trailer)).tag(trailer.url.absoluteString)
+          }
+          Text("No Trailer").tag("off")
+        } label: {
+          Text("Trailer")
+        }
+        .pickerStyle(.inline)
+      } label: {
+        Label("Trailer", systemImage: "film")
+      }
+    }
+  }
+
+  /// «Flex · Frisco King Season 1», «Apple TV · Official Teaser».
+  private static func label(_ trailer: HeroTrailerRef) -> String {
+    let source = TitleImageSource.name(trailer.source)
+    guard let name = trailer.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return source }
+    return "\(source) · \(name)"
+  }
+
+  /// A chosen link is matched by its file: signed links change only their query.
+  private static func tag(_ choice: TrailerChoice, in all: [HeroTrailerRef]) -> String {
+    switch choice {
+    case .automatic: return "auto"
+    case .off: return "off"
+    case .trailer(let url, _):
+      return all.first { $0.url.host() == url.host() && $0.url.path() == url.path() }?.url.absoluteString
+        ?? url.absoluteString
+    }
+  }
+
+  private static func choice(for tag: String, in all: [HeroTrailerRef]) -> TrailerChoice {
+    switch tag {
+    case "auto": return .automatic
+    case "off": return .off
+    default:
+      guard let trailer = all.first(where: { $0.url.absoluteString == tag }) else { return .automatic }
+      return .trailer(trailer.url, source: trailer.source)
     }
   }
 }
