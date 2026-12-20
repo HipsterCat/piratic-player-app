@@ -1243,8 +1243,13 @@ struct MediaItemHeroView: View {
       let topChromeInset = phase.topChromeInset
 #if os(iOS)
       let bottomChromeEdge = phase.bottomChromeEdge
+      // A physical iPad hit the Debug stack limit resolving heroCanvas metadata.
+      // Defer construction and keep both layout types out of the toolbar and sheet chain.
+      let canvas = DetailStackBreak { AnyView(heroCanvas) }
+#else
+      let canvas = heroCanvas
 #endif
-      heroCanvas
+      canvas
 #if os(iOS)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .toolbar { landscapeBarActions }
@@ -1444,7 +1449,7 @@ struct MediaItemHeroView: View {
     Group {
       if phoneHeroGrows {
 #if os(iOS) || os(visionOS)
-        phoneHero
+        DetailStackBreak { phoneHero }
 #endif
       } else {
         VStack(spacing: 0) {
@@ -1453,7 +1458,7 @@ struct MediaItemHeroView: View {
         HeroBandLayout(aspect: resolvedBandAspect, minHeight: bandHeightOnItsSide) {
           // The picture runs under the toolbar; the title starts below it — in portrait,
           // low on the picture, with the rest of the words right under it.
-          content
+          DetailStackBreak { content }
             .padding(.top, max(phase.topChromeInset, padPortraitContentTop ?? 0))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -1533,7 +1538,7 @@ struct MediaItemHeroView: View {
         // Open at the top: the picture stretched by a pull-down shows above the hero.
         .clipShape(HeroOverscrollClip())
 #if os(iOS)
-        landscapeBelowFold
+        DetailStackBreak { landscapeBelowFold }
 #endif
         }
       }

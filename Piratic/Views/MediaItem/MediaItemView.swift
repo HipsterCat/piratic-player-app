@@ -3382,7 +3382,7 @@ private struct MediaItemVerticalStack<Content: View>: View {
 /// `@ViewBuilder` closure starts on a fresh stack from the attribute graph rather than on
 /// top of the whole page's builder frames. Layout and identity are unchanged: it draws
 /// exactly its content.
-private struct DetailStackBreak<Content: View>: View {
+struct DetailStackBreak<Content: View>: View {
   let content: () -> Content
 
   init(@ViewBuilder content: @escaping () -> Content) {

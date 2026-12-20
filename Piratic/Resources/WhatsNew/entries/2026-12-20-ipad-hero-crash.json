@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-20",
+  "kind": "fixed",
+  "platforms": ["ipad"],
+  "ru": ["На iPad исправлено падение при открытии фильма или сериала из баннера"],
+  "en": ["Fixed a crash when opening a movie or series from a banner on iPad"]
+}
