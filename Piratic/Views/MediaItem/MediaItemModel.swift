@@ -2535,7 +2535,7 @@ class MediaItemModel: ObservableObject {
   private static let metadataEarlyAfter: Double = 2
 
   /// Every source for a kino.pub title: what answered within `metadataEarlyAfter`, then
-  /// each source as it answers (at most four draws a second), then everything. One slow
+  /// each source as it answers (at most one draw a second), then everything. One slow
   /// source (douban 5.4 s, yandex 1.9 s, criticsLive 2.7 s on an iPad, 2026-12-02) held the
   /// whole page; with two steps only, a rating that came at 2.1 s waited for the slowest
   /// source (up to 15 s) — the live ratings, cached by the worker, looked late on every page
