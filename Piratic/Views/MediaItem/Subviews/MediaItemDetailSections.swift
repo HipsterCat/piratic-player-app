@@ -7986,7 +7986,8 @@ struct WhereToWatchSheetKey: Equatable {
 /// - VK Видео and Rutube, always, each searched live; the title's own site;
 /// - the country chosen (Settings' own, switched in the section's heading, which also moves
 ///   the page's section: one country remembered in one place);
-/// - the rest of the world, folded under «Другие страны», reached through a VPN.
+/// - the rest of the world, folded under «Другие страны» (no VPN talk: a feature of its own
+///   later, Sasha 2026-12-20).
 ///
 /// An episode's popup (its magnifying glass) puts the episode's own sources on top.
 struct WhereToWatchSheet: View {
@@ -8132,8 +8133,6 @@ struct WhereToWatchSheet: View {
           rows(section.rows)
         } header: {
           abroadToggle(section.count)
-        } footer: {
-          Text("WhereToWatch_AbroadFooter")
         }
       } else {
         // Folded: the heading alone, where the section's own heading stands.

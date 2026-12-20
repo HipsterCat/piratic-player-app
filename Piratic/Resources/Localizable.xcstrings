@@ -36676,24 +36676,6 @@
         }
       }
     },
-    "WhereToWatch_AbroadFooter" : {
-      "comment" : "«Где смотреть» popup (grouped sections, 2026-12-20).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open through a VPN set to that country."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Открываются через VPN этой страны."
-          }
-        }
-      }
-    },
     "WhereToWatch_Customize" : {
       "extractionState" : "manual",
       "localizations" : {
