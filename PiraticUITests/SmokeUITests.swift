@@ -21,7 +21,15 @@ final class SmokeUITests: XCTestCase {
     continueAfterFailure = false
     app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
-                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU",
+                            // No muted trailers behind the banner and the title hero. On the
+                            // CI runner (no GPU: video decoded in software, the audio HAL
+                            // logging «skipping cycle due to overload») a playing trailer kept
+                            // the main thread from ever idling after the first scroll of Home,
+                            // and every query waited 60 s for it (iOS 26.5, 2026-12-20).
+                            // Playback has its own test: PlaybackHLSUITests.
+                            "-featureFlag.homeHeroTrailer", "NO",
+                            "-featureFlag.heroAmbientTrailer", "NO"]
   }
 
   /// Still running, still in front: a crash, a hang the watchdog killed, or a jump out of
