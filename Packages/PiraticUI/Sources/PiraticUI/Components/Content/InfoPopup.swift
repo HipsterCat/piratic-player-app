@@ -1209,6 +1209,11 @@ private struct InfoPopupHostOverlay: ViewModifier {
       .background(Color(nsColor: .windowBackgroundColor), in: shape)
       .clipShape(shape)
       .overlay(shape.strokeBorder(.separator, lineWidth: 0.5))
+      // One layer, so it fades in and out as one object: the opacity transition reached
+      // each layer apart, and the header's solid ground over the panel's own came in
+      // nearly opaque while the rows under it were still see-through (Sasha 2026-12-20:
+      // «окно как две отдельных сущности появляется … будто лаг»).
+      .compositingGroup()
       .shadow(color: .black.opacity(0.3), radius: 30, y: 12)
       .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { host.panelFrame = $0 }
       .frame(maxWidth: 520)

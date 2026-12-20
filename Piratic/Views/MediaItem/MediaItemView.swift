@@ -1250,9 +1250,7 @@ struct MediaItemView: View {
                             watchCountry: itemModel.watchCountry,
                             kinoPubCatalogID: itemModel.kinoPubCatalogID,
                             kinoPubConnected: authState.userState == .authorized,
-                            worldWatchOffers: itemModel.worldWatchOffers,
-                            worldWatchLoading: itemModel.worldWatchLoading,
-                            onlineSearch: itemModel.onlineSearchStates,
+                            whereToWatchFeed: itemModel.whereToWatchFeed,
                             prepareWhereToWatch: { [itemModel] in itemModel.prepareWhereToWatch() },
                             whereToWatchPlaysInApp: { [itemModel] in itemModel.playsSoap4meInApp($0) },
                             whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
@@ -1828,12 +1826,10 @@ struct MediaItemView: View {
 #if !os(tvOS)
         .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
                                     title: whereToWatchSubtitle,
-                                    offers: itemModel.worldWatchOffers,
-                                    loading: itemModel.worldWatchLoading,
+                                    feed: itemModel.whereToWatchFeed,
                                     kinoPubCatalogID: itemModel.kinoPubCatalogID,
                                     kinoPubConnected: authState.userState == .authorized,
                                     openKinoPub: openKinoPub,
-                                    online: itemModel.onlineSearchStates,
                                     episodeFeed: whereToWatchEpisode == nil || itemModel.isExternal
                                       ? nil : episodeSourcesFeed,
                                     willOpen: { [itemModel] in itemModel.prepareWhereToWatch() }))
