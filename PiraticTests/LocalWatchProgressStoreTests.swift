@@ -183,6 +183,23 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertFalse(store.layPositions(over: &item, writtenAfter: asked), "nothing left to change")
   }
 
+  /// A copy opened before kino.pub answers takes the episodes finished here or on another
+  /// device, so the rail opens on the next one; unfinished points do not touch it.
+  @MainActor
+  func testFinishedEpisodesAreLaidOverAnOlderCopy() throws {
+    let store = LocalWatchProgressStore(container: container)
+    var item = try series()
+    let now = Date().timeIntervalSince1970
+    XCTAssertTrue(store.mergeFromCloud(records: [point(1, position: 2_400, at: now - 120),
+                                                 point(2, position: 600, at: now - 60)],
+                                       cleared: [:]))
+
+    XCTAssertTrue(store.layFinishedEpisodes(over: &item))
+    XCTAssertEqual(item.seasons?[0].episodes.map(\.isWatched), [true, false, false])
+    XCTAssertEqual(item.seasons?[0].episodes.map(\.watching.time), [2_400, 0, 0], "the unfinished point stays out")
+    XCTAssertFalse(store.layFinishedEpisodes(over: &item), "nothing left to change")
+  }
+
   /// The player's copy of the title is changed where the page says, and only that.
   @MainActor
   func testUpdatingTheSnapshotChangesWhatThePlayerReads() throws {

@@ -36,6 +36,9 @@ extension Notification.Name {
   /// Posted after any resume point or removal changes, with a card payload or not: what
   /// `WatchProgressCloudSync` publishes.
   static let localWatchRecordsDidChange = Notification.Name("Piratic.localWatchRecordsDidChange")
+  /// Posted after the player records a video watched to the end: what
+  /// `WatchProgressCloudSync` sends at once instead of on its one-minute timer.
+  static let localWatchEpisodeFinished = Notification.Name("Piratic.localWatchEpisodeFinished")
 }
 
 /// A locally persisted resume point for a media item (or a specific episode of a series).
@@ -205,6 +208,9 @@ final class LocalWatchProgressStore: Sendable {
     if write(mediaId: mediaId, position: duration, duration: duration, season: season, episode: episode) {
       notify()
     }
+    // The other devices hear of a finished episode now, not on the next minute's push:
+    // the phone is picked up right after the TV's credits.
+    NotificationCenter.default.post(name: .localWatchEpisodeFinished, object: nil)
   }
 
   /// «Отметить как новое»: this device's resume point for the video goes back to the
@@ -310,6 +316,32 @@ final class LocalWatchProgressStore: Sendable {
         item.videos = videos
         changed = true
       }
+    }
+    return changed
+  }
+
+  /// A copy of a series painted before kino.pub answers (a card, a kept copy, «Подписки»)
+  /// gets every episode this device or another one (`WatchProgressCloudSync`) finished
+  /// since that copy was made. The rail stands on the first unwatched episode before its
+  /// first frame and never moves after it, so a copy one episode behind opened the rail one
+  /// episode behind (Sasha, 2026-12-20). Finished points only, and never a step back: an
+  /// unfinished point older than the copy may be one the server already moved past.
+  /// Returns whether anything changed.
+  @discardableResult
+  func layFinishedEpisodes(over item: inout MediaItem) -> Bool {
+    guard item.seasons?.isEmpty == false else { return false }
+    var changed = false
+    for record in records(forItem: item.id) where record.season != nil && record.watch.isFinished {
+      guard let episode = item.seasons?
+        .first(where: { $0.number == record.season })?.episodes
+        .first(where: { $0.number == record.episode }),
+        !episode.isWatched, episode.duration > 0 else { continue }
+      let time = max(Int(record.position.rounded(.up)), episode.duration)
+      item.updateEpisode(id: episode.id) {
+        $0.watching = EpisodeWatching(status: $0.watching.status, time: time)
+        if $0.watched < 0 { $0.watched = 0 }
+      }
+      changed = true
     }
     return changed
   }
@@ -643,13 +675,23 @@ final class WatchProgressCloudSync {
                                         queue: nil) { [weak self] _ in
       Task { @MainActor in self?.schedulePush() }
     })
+    observers.append(center.addObserver(forName: .localWatchEpisodeFinished, object: nil,
+                                        queue: nil) { [weak self] _ in
+      Task { @MainActor in self?.pushNow() }
+    })
 #if canImport(UIKit)
     let leaving = UIApplication.didEnterBackgroundNotification
+    let returning = UIApplication.willEnterForegroundNotification
 #elseif canImport(AppKit)
     let leaving = NSApplication.willResignActiveNotification
+    let returning = NSApplication.didBecomeActiveNotification
 #endif
     observers.append(center.addObserver(forName: leaving, object: nil, queue: .main) { [weak self] _ in
       MainActor.assumeIsolated { self?.pushNow() }
+    })
+    // Back in front: what the other devices watched meanwhile, before a title is opened.
+    observers.append(center.addObserver(forName: returning, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.refreshFromCloud() }
     })
     guard isEnabled else { return }
     // Asks iCloud for what changed while the app was closed; the notification brings it.
@@ -666,6 +708,12 @@ final class WatchProgressCloudSync {
     }
     pull()
     pushNow()
+  }
+
+  private func refreshFromCloud() {
+    guard isEnabled, store != nil else { return }
+    cloud.synchronize()
+    pull()
   }
 
   /// Every device's payload, merged into this device's store. This device's own too: an

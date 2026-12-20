@@ -780,7 +780,8 @@ class MediaItemModel: ObservableObject {
     case false: myVote = .down
     case nil: break
     }
-    if let knownItem {
+    if var knownItem {
+      if external == nil { AppContext.shared.localProgressStore.layFinishedEpisodes(over: &knownItem) }
       self.mediaItem = knownItem
       if external == nil { AppContext.shared.localProgressStore.cacheItem(knownItem) }
       // Follow is a series' alone; a film has bookmarks (user's call, 2026-10-03).
@@ -1144,6 +1145,7 @@ class MediaItemModel: ObservableObject {
        (kept.seasons?.count ?? 0) <= (mediaItem.seasons?.count ?? 0) { return }
     var copy = kept
     copy.otherCopies = mediaItem.id == kept.id ? mediaItem.otherCopies : []
+    AppContext.shared.localProgressStore.layFinishedEpisodes(over: &copy)
     withTransaction(\.disablesAnimations, true) {
       mediaItem = copy
       seededFromKeptCopy = true
