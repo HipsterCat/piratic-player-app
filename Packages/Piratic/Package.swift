@@ -6,7 +6,8 @@ import PackageDescription
 /// Layers, lowest first — a target depends only on layers below it, never on a neighbour
 /// in the Provider or Feature layers; `tools/arch-guard.py` checks it in CI:
 ///
-///   Core       PiraticLogging, PiraticKit, PiraticMedia (provider-neutral model)
+///   Core       PiraticLogging, PiraticKit, PiraticMedia (provider-neutral model),
+///              CoreModels (offers, provider and tracker protocols)
 ///   Catalog    PiraticMetadata (TMDB, the worker, scores)
 ///   Provider   KinoPubBackend (one playback source among many)
 ///   Service    Service…
@@ -25,6 +26,7 @@ let package = Package(
     .library(name: "PiraticLogging", targets: ["PiraticLogging"]),
     .library(name: "PiraticKit", targets: ["PiraticKit"]),
     .library(name: "PiraticMedia", targets: ["PiraticMedia"]),
+    .library(name: "CoreModels", targets: ["CoreModels"]),
     .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
     .library(name: "KinoPubBackend", targets: ["KinoPubBackend"]),
     .library(name: "PiraticUI", targets: ["PiraticUI"])
@@ -54,6 +56,12 @@ let package = Package(
     /// its own module, and every surface reads the merged result. See `docs/media-model.md`.
     .target(name: "PiraticMedia", resources: [.process("Resources")]),
     .testTarget(name: "PiraticMediaTests", dependencies: ["PiraticMedia"]),
+
+    /// **The product's contracts**: offers («where and how to watch»), playback providers
+    /// and trackers as protocols, one ranking of offers. Features ask these; each source
+    /// (`Provider…`) and tracker (`Tracker…`) conforms in its own target.
+    .target(name: "CoreModels", dependencies: ["PiraticMedia"]),
+    .testTarget(name: "CoreModelsTests", dependencies: ["CoreModels", "PiraticMedia"]),
 
     // MARK: Catalog
 
