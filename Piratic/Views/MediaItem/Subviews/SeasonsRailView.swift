@@ -2492,7 +2492,8 @@ struct SeasonsRailView: View {
       // from here on. A pill's own animated scroll keeps its landing.
       guard phase != .idle, !isScrollingFromTab else { return }
       railVisibility.landing = nil
-      markRailMovedByUser()
+      // A finger resting on the rail (`.tracking`) has not moved it.
+      if phase == .interacting || phase == .decelerating { markRailMovedByUser() }
     }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
       // A season card stands for its season's first entry.
@@ -4870,9 +4871,9 @@ enum TitleLinks {
       ("paramountplus.com", "Paramount+"), ("peacocktv.com", "Peacock"),
       ("crunchyroll.com", "Crunchyroll"), ("tving.com", "TVING"), ("wavve.com", "Wavve"),
       ("coupangplay.com", "Coupang Play"), ("viki.com", "Viki"), ("iq.com", "iQIYI"),
-      ("ivi.ru", "Иви"), ("hd.kinopoisk.ru", "Кинопоиск"), ("okko.tv", "Okko"),
+      ("ivi.ru", "Иви"), ("hd.kinopoisk.ru", "Кинопоиск HD"), ("okko.tv", "Okko"),
       ("start.ru", "START"), ("wink.ru", "Wink"), ("premier.one", "PREMIER"), ("kion.ru", "KION"),
-      ("amediateka.ru", "Амедиатека"), ("more.tv", "more.tv"), ("kinopoisk.ru", "Кинопоиск"),
+      ("amediateka.ru", "Амедиатека"), ("more.tv", "more.tv"),
     ]
     return services.first { host == $0.0 || host.hasSuffix("." + $0.0) }?.1
   }

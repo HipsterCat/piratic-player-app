@@ -800,7 +800,9 @@ public actor MetadataService {
       result.merge(part)
       result.parts[configured[index].id] = part
     }
-    if let followUp {
+    // Only when the asked id is the one the merge kept: a score for another title's
+    // Kinopoisk id must not sit beside this link.
+    if let followUp, followUp.kinopoiskID == nil || followUp.kinopoiskID == result.kinopoiskID {
       result.merge(followUp)
       var live = result.parts[.kinopoiskLive] ?? TitleMetadata()
       live.merge(followUp)

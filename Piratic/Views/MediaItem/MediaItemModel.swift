@@ -2830,7 +2830,8 @@ class MediaItemModel: ObservableObject {
     guard generation == metadataLoadGeneration else { return }
     var progress = progress
     progress.linkedIMDb = progress.linkedIMDb ?? imdb
-    showExternalTitle(progress, external: external, imdb: imdb)
+    // `interim` keeps the scores already on the page until their sources answer again.
+    showExternalTitle(interim(progress), external: external, imdb: imdb)
   }
 
   /// Whether kino.pub has the title, by its TMDB id in the worker's catalogue
