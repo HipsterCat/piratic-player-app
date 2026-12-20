@@ -357,21 +357,6 @@ public struct InfoPopupView<Content: View>: View {
   }
 #endif
 
-#if os(iOS) || os(visionOS)
-  /// The grouped grey behind the sheet and its bar.
-  private struct GroupedPopupBackground: ViewModifier {
-    let isOn: Bool
-
-    func body(content: Content) -> some View {
-      if isOn {
-        content.containerBackground(Color(uiColor: .systemGroupedBackground), for: .navigation)
-      } else {
-        content
-      }
-    }
-  }
-#endif
-
 #if os(macOS)
   // Keep the switch and close button in place through tab changes and incremental
   // results. The scroll view accepts a smaller proposal in short windows.
@@ -861,6 +846,21 @@ public extension View {
                               chrome: chrome, openRequest: openRequest, expanded: expanded))
   }
 }
+
+#if os(iOS) || os(visionOS)
+/// The grouped grey behind a `grouped` popup's sheet and its bar.
+private struct GroupedPopupBackground: ViewModifier {
+  let isOn: Bool
+
+  func body(content: Content) -> some View {
+    if isOn {
+      content.containerBackground(Color(uiColor: .systemGroupedBackground), for: .navigation)
+    } else {
+      content
+    }
+  }
+}
+#endif
 
 private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifier {
   let title: Text

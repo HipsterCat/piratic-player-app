@@ -22,7 +22,7 @@ public struct FormSection<Content: View, Header: View, Footer: View>: View {
   }
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: Self.headingSpacing) {
+    VStack(alignment: .leading, spacing: FormSectionMetrics.headingSpacing) {
       header
         .font(FormSectionHeading.font)
         .foregroundStyle(FormSectionHeading.style)
@@ -31,7 +31,7 @@ public struct FormSection<Content: View, Header: View, Footer: View>: View {
         content
       }
       .padding(.horizontal, Self.rowInset)
-      .padding(.vertical, Self.boxPadding)
+      .padding(.vertical, FormSectionMetrics.boxPadding)
       .background(Self.boxFill, in: Self.shape)
       .clipShape(Self.shape)
       footer
@@ -51,12 +51,8 @@ public struct FormSection<Content: View, Header: View, Footer: View>: View {
   public static var rowInset: CGFloat { FormSectionMetrics.rowInset }
 
 #if os(macOS)
-  private static let headingSpacing: CGFloat = 8
-  private static let boxPadding: CGFloat = 4
   private static var boxFill: some ShapeStyle { .fill.quinary }
 #else
-  private static let headingSpacing: CGFloat = 6
-  private static let boxPadding: CGFloat = 4
 #if os(tvOS)
   private static var boxFill: some ShapeStyle { .fill.quaternary }
 #else
@@ -93,10 +89,14 @@ public enum FormSectionMetrics {
   public static let cornerRadius: CGFloat = 12
   public static let rowInset: CGFloat = 12
   public static let sectionSpacing: CGFloat = 20
+  static let headingSpacing: CGFloat = 8
+  static let boxPadding: CGFloat = 4
 #else
   public static let cornerRadius: CGFloat = 26
   public static let rowInset: CGFloat = 16
   public static let sectionSpacing: CGFloat = 24
+  static let headingSpacing: CGFloat = 6
+  static let boxPadding: CGFloat = 4
 #endif
 }
 
