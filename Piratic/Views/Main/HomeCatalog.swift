@@ -53,8 +53,19 @@ class HomeCatalog: ObservableObject {
     }
 
     let id: String
-    let title: String
+    /// The shelf's name as written in the curator (Russian); the key into Localizable.
+    let titleKey: String
     let source: Source
+
+    init(id: String, title: String, source: Source) {
+      self.id = id
+      self.titleKey = title
+      self.source = source
+    }
+
+    /// In the app's interface language: an English app said «Continue Watching» over
+    /// «Последние добавленные на Кинопаб» (Sasha, 2026-12-20).
+    var title: String { titleKey.localized }
 
     var shortcut: MediaShortcut? {
       if case .shortcut(let shortcut, _) = source { return shortcut }

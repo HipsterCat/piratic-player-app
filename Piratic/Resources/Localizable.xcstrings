@@ -37161,6 +37161,1014 @@
     },
     "Фильтры Главной" : {
 
+    },
+    "Аниме-сериалы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anime Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аниме-сериалы"
+          }
+        }
+      }
+    },
+    "Аниме-хиты" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anime Hits"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аниме-хиты"
+          }
+        }
+      }
+    },
+    "Выбор Кинопаба" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub Picks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбор Кинопаба"
+          }
+        }
+      }
+    },
+    "Выбор зрителей Кинопаба" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub Viewers' Choice"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбор зрителей Кинопаба"
+          }
+        }
+      }
+    },
+    "Высокий рейтинг IMDb" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Rated on IMDb"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Высокий рейтинг IMDb"
+          }
+        }
+      }
+    },
+    "Главные сериалы по подписчикам" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most Followed Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главные сериалы по подписчикам"
+          }
+        }
+      }
+    },
+    "Главные хиты месяца" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hits of the Month"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главные хиты месяца"
+          }
+        }
+      }
+    },
+    "Горячее" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hot"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Горячее"
+          }
+        }
+      }
+    },
+    "Горячие" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hot"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Горячие"
+          }
+        }
+      }
+    },
+    "Горячие сериалы по мнению Кинопаба" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hot Series on Kinopub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Горячие сериалы по мнению Кинопаба"
+          }
+        }
+      }
+    },
+    "Детективы, Триллеры и Криминал" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mystery, Thriller & Crime"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Детективы, Триллеры и Криминал"
+          }
+        }
+      }
+    },
+    "Документальные сериалы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Documentary Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Документальные сериалы"
+          }
+        }
+      }
+    },
+    "Документальные фильмы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Documentaries"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Документальные фильмы"
+          }
+        }
+      }
+    },
+    "Дорамы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asian Dramas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дорамы"
+          }
+        }
+      }
+    },
+    "Завершённые сериалы целиком" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Completed Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершённые сериалы целиком"
+          }
+        }
+      }
+    },
+    "Золотой фонд IMDb" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IMDb Classics"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Золотой фонд IMDb"
+          }
+        }
+      }
+    },
+    "Комедии для хорошего вечера" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comedies for a Good Night"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Комедии для хорошего вечера"
+          }
+        }
+      }
+    },
+    "Комедийные сериалы и ситкомы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comedy Series & Sitcoms"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Комедийные сериалы и ситкомы"
+          }
+        }
+      }
+    },
+    "Мультфильмы и Семейное кино" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animation & Family"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мультфильмы и Семейное кино"
+          }
+        }
+      }
+    },
+    "Новинки" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новинки"
+          }
+        }
+      }
+    },
+    "Новинки в 4K" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New in 4K"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новинки в 4K"
+          }
+        }
+      }
+    },
+    "Новинки кино" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Movies"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новинки кино"
+          }
+        }
+      }
+    },
+    "Новинки по мнению Кинопаба" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New on Kinopub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новинки по мнению Кинопаба"
+          }
+        }
+      }
+    },
+    "Новые" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fresh"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые"
+          }
+        }
+      }
+    },
+    "Новые релизы в 4K UHD" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Releases in 4K UHD"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые релизы в 4K UHD"
+          }
+        }
+      }
+    },
+    "Новые сериалы и премьеры" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Series & Premieres"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые сериалы и премьеры"
+          }
+        }
+      }
+    },
+    "Новые серии" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Episodes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые серии"
+          }
+        }
+      }
+    },
+    "Новые серии на этой неделе" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Episodes This Week"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые серии на этой неделе"
+          }
+        }
+      }
+    },
+    "Остросюжетные триллеры и детективы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gripping Thrillers & Mysteries"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остросюжетные триллеры и детективы"
+          }
+        }
+      }
+    },
+    "По подписчикам" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most Followed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По подписчикам"
+          }
+        }
+      }
+    },
+    "Подборки" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collections"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подборки"
+          }
+        }
+      }
+    },
+    "Популярное за два года" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular Over Two Years"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярное за два года"
+          }
+        }
+      }
+    },
+    "Популярные" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярные"
+          }
+        }
+      }
+    },
+    "Популярные фильмы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular Movies"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярные фильмы"
+          }
+        }
+      }
+    },
+    "Популярные фильмы и сериалы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular Movies & Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярные фильмы и сериалы"
+          }
+        }
+      }
+    },
+    "Последние добавленные на Кинопаб" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently Added to Kinopub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последние добавленные на Кинопаб"
+          }
+        }
+      }
+    },
+    "Престижные драмы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prestige Dramas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Престижные драмы"
+          }
+        }
+      }
+    },
+    "Реалити-шоу и ТВ передачи" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reality & TV Shows"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Реалити-шоу и ТВ передачи"
+          }
+        }
+      }
+    },
+    "Самые просматриваемые документалки с 2020" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most Watched Documentaries Since 2020"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самые просматриваемые документалки с 2020"
+          }
+        }
+      }
+    },
+    "Сериалы в 4K UHD" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series in 4K UHD"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериалы в 4K UHD"
+          }
+        }
+      }
+    },
+    "Сериалы по подписчикам" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most Followed Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериалы по подписчикам"
+          }
+        }
+      }
+    },
+    "Сильные драмы и биографии" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Powerful Dramas & Biopics"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сильные драмы и биографии"
+          }
+        }
+      }
+    },
+    "Спортивные трансляции" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Sports"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спортивные трансляции"
+          }
+        }
+      }
+    },
+    "Стендап-спешлы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stand-Up Specials"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стендап-спешлы"
+          }
+        }
+      }
+    },
+    "Телешоу и Передачи" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV Shows"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телешоу и Передачи"
+          }
+        }
+      }
+    },
+    "Топ IMDb в 4K" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IMDb Top in 4K"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Топ IMDb в 4K"
+          }
+        }
+      }
+    },
+    "Топ Кинопоиска в 4K" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopoisk Top in 4K"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Топ Кинопоиска в 4K"
+          }
+        }
+      }
+    },
+    "Топ сериалов недели" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Series of the Week"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Топ сериалов недели"
+          }
+        }
+      }
+    },
+    "Топ сериалов по подпискам" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Series by Followers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Топ сериалов по подпискам"
+          }
+        }
+      }
+    },
+    "Топ фильмов недели" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Movies of the Week"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Топ фильмов недели"
+          }
+        }
+      }
+    },
+    "Топ фильмов по просмотрам с 2020" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most Watched Movies Since 2020"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Топ фильмов по просмотрам с 2020"
+          }
+        }
+      }
+    },
+    "Топовые закладки" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Bookmarks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Топовые закладки"
+          }
+        }
+      }
+    },
+    "Фантастика и Фэнтези" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sci-Fi & Fantasy"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фантастика и Фэнтези"
+          }
+        }
+      }
+    },
+    "Хиты по просмотрам" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most Watched Hits"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хиты по просмотрам"
+          }
+        }
+      }
+    },
+    "Хорроры и Мистика" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horror & Supernatural"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хорроры и Мистика"
+          }
+        }
+      }
+    },
+    "Экшен и Приключения" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Action & Adventure"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экшен и Приключения"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

@@ -191,9 +191,20 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
 /// Metadata for a configurable section on Watch Now (`HomeCatalog`).
 struct HomeSectionMeta: Identifiable, Hashable {
   let id: String
-  let title: String
+  /// The shelf's name as written in the curator (Russian); the key into Localizable.
+  let titleKey: String
   let subtitle: String
   let defaultVisible: Bool
+
+  init(id: String, title: String, subtitle: String, defaultVisible: Bool) {
+    self.id = id
+    self.titleKey = title
+    self.subtitle = subtitle
+    self.defaultVisible = defaultVisible
+  }
+
+  /// In the app's interface language, as the shelf itself says it (`HomeSectionSpec.title`).
+  var title: String { titleKey.localized }
 
   var sortingDescription: String { subtitle }
 }
