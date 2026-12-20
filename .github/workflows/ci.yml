@@ -305,6 +305,29 @@ jobs:
           cat /tmp/slow-hls-server.log
           exit 1
 
+      # A UI test that waits on «App event loop idle notification not received» means the
+      # app's main thread never settled (2026-12-20: iOS 26.5 Home after one swipe). The
+      # stack is the only evidence; it can't be had after the 3-min timeout kills the app.
+      # A watcher samples the simulator's Piratic process each time a new idle timeout
+      # shows in a test log (at most 4 samples); printed on failure below.
+      - name: Hang sampler
+        if: ${{ !cancelled() && env.TEST_APP == 'true' }}
+        run: |
+          mkdir -p /tmp/hang-samples
+          nohup bash -c '
+            seen=0; taken=0
+            while [ $taken -lt 4 ]; do
+              sleep 15
+              count=$(cat /tmp/test-app-ios.log /tmp/test-app.log 2>/dev/null | grep -c "idle notification not received" || true)
+              [ "${count:-0}" -gt "$seen" ] || continue
+              seen=$count
+              for pid in $(pgrep -f "/Piratic.app/Piratic"); do
+                taken=$((taken + 1))
+                sudo sample "$pid" 3 -mayDie -file "/tmp/hang-samples/${taken}-pid${pid}.txt" >/dev/null 2>&1 || true
+              done
+            done' >/tmp/hang-sampler.log 2>&1 &
+          echo "hang sampler running"
+
       - name: Test iOS
         id: ios
         if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' ios ') && steps.compile.outputs.iOS == 'success' }}
@@ -445,6 +468,22 @@ jobs:
             done
           fi
           echo "::notice::Focus log: git fetch origin $REF"
+
+      - name: Hang samples
+        if: failure()
+        run: |
+          shopt -s nullglob
+          samples=(/tmp/hang-samples/*.txt)
+          echo "${#samples[@]} hang sample(s)"
+          for s in "${samples[@]}"; do
+            echo "::group::$s — main thread, heaviest first"
+            # The main thread's call graph: from its header to the next thread.
+            awk '/Call graph:/{on=1} on && /Thread_[0-9]+ +DispatchQueue_1|com.apple.main-thread/{m=1} m{print; n++} n>220{exit}' "$s"
+            echo "::endgroup::"
+            echo "::group::$s — Sort by top of stack"
+            sed -n '/Sort by top of stack/,/Binary Images/p' "$s" | head -60
+            echo "::endgroup::"
+          done
 
       # A UI test only says the app "does not exist" when it dies under it; the crash
       # report the simulator leaves on the runner says why.
