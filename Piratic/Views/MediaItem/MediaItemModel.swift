@@ -60,6 +60,33 @@ extension LampacBalancer {
   }
 }
 
+/// What the «Где смотреть» popup lists, as its answers come in: the world's services, whether
+/// they are still asked, VK Видео's and Rutube's live search. Its own observable, read only
+/// inside the popup, so an answer redraws the popup alone — never the page or banner that
+/// holds it (Sasha 2026-12-20: the title page «прыгает» under the popup as answers arrive).
+@MainActor
+@Observable
+final class WhereToWatchFeed {
+  /// The world's services; nil while first asked.
+  var offers: [WatchOffer]?
+  var loading = false
+  /// VK Видео's and Rutube's live search, by offer id.
+  var online: [String: OnlineSearchState] = [:]
+  /// Offer ids Lampac found the film on (`MediaItemModel.lampacOffers`).
+  var lampacFound: Set<String> = []
+
+  /// The live search as the popup shows it: a film Lampac found on VK Видео or Rutube counts
+  /// as found when the worker's own search missed it.
+  var onlineStates: [String: OnlineSearchState] {
+    var states = online
+    for id in WhereToWatchPreferences.onlineProviders where lampacFound.contains(id) {
+      if case .found? = states[id] { continue }
+      states[id] = .found(nil, nil)
+    }
+    return states
+  }
+}
+
 /// What one Lampac source has for the film or an episode, for «Выберите версию».
 struct LampacSourceFacts: Equatable {
   enum State: Equatable { case checking, found, missing, noAnswer }
@@ -292,7 +319,12 @@ class MediaItemModel: ObservableObject {
   @Published private(set) var lampacStatus: String?
   /// «Где смотреть» services Lampac found this film on, by offer id (`rutube`, `vkvideo`,
   /// `anilibria`): their cards play that video here instead of searching the site.
-  @Published public private(set) var lampacOffers: [String: LampacOffer] = [:]
+  @Published public private(set) var lampacOffers: [String: LampacOffer] = [:] {
+    didSet {
+      let found = Set(lampacOffers.keys)
+      if whereToWatchFeed.lampacFound != found { whereToWatchFeed.lampacFound = found }
+    }
+  }
   /// What each Lampac source has for the film or the episode Play opens, asked when
   /// «Выберите версию» opens (`probeLampac`), by `LampacBalancer.playbackKey`.
   @Published private(set) var lampacFacts: [String: LampacSourceFacts] = [:]
@@ -360,14 +392,14 @@ class MediaItemModel: ObservableObject {
   /// place (Sasha 2026-12-20: the popup's own pick «забывает в одном месте а в другом помнит»).
   var requestedWatchCountry: String { WhereToWatchPreferences.country }
 
-  /// The «Где смотреть» popup's services: the whole world, which it lays out by the chosen
-  /// country (Sasha 2026-12-20). Asked as it first opens; nil until then.
-  @Published private(set) var worldWatchOffers: [WatchOffer]?
-  @Published private(set) var worldWatchLoading = false
+  /// What the «Где смотреть» popup shows: the whole world's services, laid out by the chosen
+  /// country (Sasha 2026-12-20), and VK Видео's and Rutube's live search. Its own observable,
+  /// not `@Published` here: read only inside the popup, so its answers redraw the popup and
+  /// never the page under it (Sasha 2026-12-20: the page «прыгает» under the popup).
+  let whereToWatchFeed = WhereToWatchFeed()
   /// The page load the world was asked for.
   private var worldWatchGeneration: Int?
-  /// VK Видео's and Rutube's live search for the popup (`OnlineSearch`), asked once a title.
-  @Published private(set) var onlineSearch: [String: OnlineSearchState] = [:]
+  /// The title VK Видео and Rutube were searched for, once a title.
   private var onlineSearchKey: String?
 
   /// Season number → episode schedules from TMDB. Loaded on demand per season.
@@ -2640,22 +2672,23 @@ class MediaItemModel: ObservableObject {
     var query = watchQuery(externalMetadata, identity: identity, country: world)
     // The chosen country's services lead the worker's order too.
     query.near = country == world ? WhereToWatchPreferences.near(for: world) : country
-    worldWatchLoading = true
+    let feed = whereToWatchFeed
+    feed.loading = true
     // VK Видео's and Rutube's searches need only the title: there at once, not after the
     // services (a title the worker has not cached yet takes it ~40 s).
-    if worldWatchOffers == nil {
+    if feed.offers == nil {
       let seed = watchSearchOffers(country: world)
-      if !seed.isEmpty { worldWatchOffers = seed }
+      if !seed.isEmpty { feed.offers = seed }
     }
     Task { [weak self] in
       await client.refreshServices()
       let found = await client.offers(query)
       guard let self, generation == self.metadataLoadGeneration else { return }
-      self.worldWatchLoading = false
+      feed.loading = false
       var offers = self.withServicePages(found ?? [], query: query, series: identity.isSeries)
       let known = Set(offers.map(\.provider.id))
       offers += self.watchSearchOffers(country: world).filter { !known.contains($0.provider.id) }
-      self.worldWatchOffers = WhereToWatchPreferences.ordered(offers.excluding(WhereToWatchPreferences.hiddenProviders))
+      feed.offers = WhereToWatchPreferences.ordered(offers.excluding(WhereToWatchPreferences.hiddenProviders))
     }
   }
 
@@ -2666,7 +2699,7 @@ class MediaItemModel: ObservableObject {
     let key = "\(identity.isSeries)|\(title)|\(identity.year)"
     guard onlineSearchKey != key else { return }
     onlineSearchKey = key
-    onlineSearch = OnlineSearch.checking
+    whereToWatchFeed.online = OnlineSearch.checking
     let original = identity.originalTitle.isEmpty ? nil : identity.originalTitle
     let year = identity.year > 0 ? identity.year : nil
     let runtime = identity.runtimeMinutes ?? externalMetadata.runtime
@@ -2674,19 +2707,8 @@ class MediaItemModel: ObservableObject {
       let states = await OnlineSearch.states(series: identity.isSeries, title: title, original: original,
                                              year: year, runtime: runtime)
       guard let self, self.onlineSearchKey == key else { return }
-      self.onlineSearch = states
+      self.whereToWatchFeed.online = states
     }
-  }
-
-  /// The live search as the popup shows it: a film Lampac found on VK Видео or Rutube counts
-  /// as found when the worker's own search missed it.
-  var onlineSearchStates: [String: OnlineSearchState] {
-    var states = onlineSearch
-    for id in WhereToWatchPreferences.onlineProviders where lampacOffers[id] != nil {
-      if case .found? = states[id] { continue }
-      states[id] = .found(nil, nil)
-    }
-    return states
   }
 
   /// Rutube and VK Видео: a search for the title in Russian, last (Sasha, 2026-11-29). Not on

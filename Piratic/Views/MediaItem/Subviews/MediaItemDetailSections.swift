@@ -7995,12 +7995,6 @@ struct MediaItemWhereToWatchSection: View {
 /// sign-in instead of a Done bar (Sasha, 2026-12-04: «а как же наши красивые шиты с
 /// стеклянными крестиками?? темные белые темы??»).
 /// What redraws the open «Где смотреть» sheet: the services, and kino.pub's row coming in.
-struct WhereToWatchSheetKey: Equatable {
-  let offers: [WatchOffer]?
-  let kinoPubCatalogID: Int?
-  let kinoPubConnected: Bool
-}
-
 /// «Где смотреть» as a classic grouped form (Sasha 2026-12-20): no countries' switch any more,
 /// the whole world asked once and laid out in sections that stand from the first frame, so
 /// nothing jumps as the answers come in —
@@ -8596,11 +8590,10 @@ private struct OnlineSearchLine: View {
   }
 }
 
-/// What redraws the open «Где смотреть» popup.
+/// What redraws the open «Где смотреть» popup besides its feed, which it reads itself.
 private struct WhereToWatchPopupKey: Equatable {
-  let sheet: WhereToWatchSheetKey
-  let loading: Bool
-  let online: [String: OnlineSearchState]
+  let kinoPubCatalogID: Int?
+  let kinoPubConnected: Bool
   let country: String
 }
 
@@ -8624,14 +8617,11 @@ struct WhereToWatchPopup: ViewModifier {
   /// The title, under «Где смотреть». Nil from a card's menu or the Home banner: the title is
   /// right there (Sasha 2026-12-18: «тут не надо сверху писать Одиссея»).
   let title: String?
-  /// The world's services.
-  let offers: [WatchOffer]?
-  let loading: Bool
+  /// The world's services and VK Видео's and Rutube's live search, read inside the popup.
+  let feed: WhereToWatchFeed
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
-  /// VK Видео's and Rutube's live search.
-  var online: [String: OnlineSearchState] = [:]
   /// A service our player plays (soap4.me): whether here, and playing it once the popup is gone.
   var playsInApp: ((WatchOffer) -> Bool)? = nil
   var playInApp: (WatchOffer) async -> Void = { _ in }
@@ -8666,26 +8656,43 @@ struct WhereToWatchPopup: ViewModifier {
                    action?()
                  },
                  grouped: true,
-                 refreshKey: WhereToWatchPopupKey(
-                   sheet: WhereToWatchSheetKey(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
-                                               kinoPubConnected: kinoPubConnected),
-                   loading: loading, online: online, country: country)) {
-        WhereToWatchSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
-                          kinoPubConnected: kinoPubConnected,
-                          openKinoPub: { id in
-                            afterDismiss = { openKinoPub(id) }
-                            isPresented = false
-                          },
-                          playsInApp: playsInApp,
-                          playInApp: { offer in
-                            afterDismiss = { Task { await playInApp(offer) } }
-                            isPresented = false
-                          },
-                          loading: loading,
-                          online: online,
-                          episodeFeed: episodeFeed,
-                          closeForEpisodeSource: { isPresented = false })
+                 refreshKey: WhereToWatchPopupKey(kinoPubCatalogID: kinoPubCatalogID,
+                                                  kinoPubConnected: kinoPubConnected, country: country)) {
+        WhereToWatchFeedSheet(feed: feed, kinoPubCatalogID: kinoPubCatalogID,
+                              kinoPubConnected: kinoPubConnected,
+                              openKinoPub: { id in
+                                afterDismiss = { openKinoPub(id) }
+                                isPresented = false
+                              },
+                              playsInApp: playsInApp,
+                              playInApp: { offer in
+                                afterDismiss = { Task { await playInApp(offer) } }
+                                isPresented = false
+                              },
+                              episodeFeed: episodeFeed,
+                              closeForEpisodeSource: { isPresented = false })
       }
+  }
+}
+
+/// `WhereToWatchSheet` drawn from a feed: the feed is read here, inside the popup, so its
+/// answers redraw this view only (`WhereToWatchFeed`).
+private struct WhereToWatchFeedSheet: View {
+  let feed: WhereToWatchFeed
+  var kinoPubCatalogID: Int?
+  var kinoPubConnected: Bool
+  var openKinoPub: (Int) -> Void
+  var playsInApp: ((WatchOffer) -> Bool)?
+  var playInApp: (WatchOffer) -> Void
+  var episodeFeed: VersionPickerFeed?
+  var closeForEpisodeSource: @MainActor () -> Void
+
+  var body: some View {
+    WhereToWatchSheet(offers: feed.offers, kinoPubCatalogID: kinoPubCatalogID,
+                      kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
+                      playsInApp: playsInApp, playInApp: playInApp,
+                      loading: feed.loading, online: feed.onlineStates,
+                      episodeFeed: episodeFeed, closeForEpisodeSource: closeForEpisodeSource)
   }
 }
 

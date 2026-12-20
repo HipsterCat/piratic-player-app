@@ -1030,21 +1030,19 @@ final class GuestWhereToWatch: ObservableObject {
   }
 
   @Published var shown: Shown?
-  /// The TV's list: Settings' country; the popup elsewhere: the whole world, which it lays
-  /// out by that country (Sasha 2026-12-20).
-  @Published private(set) var offers: [WatchOffer]?
-  @Published private(set) var loading = false
+  /// The services — the TV's list: Settings' country; the popup elsewhere: the whole world,
+  /// which it lays out by that country (Sasha 2026-12-20) — and VK Видео's and Rutube's live
+  /// search (`OnlineSearch`), read where they are drawn.
+  let feed = WhereToWatchFeed()
   @Published private(set) var kinoPubCatalogID: Int?
-  /// VK Видео's and Rutube's live search (`OnlineSearch`).
-  @Published private(set) var online: [String: OnlineSearchState] = [:]
   private var task: Task<Void, Never>?
   private var onlineTask: Task<Void, Never>?
 
   func open(item: MediaItem, external: ExternalTitle, metadata: MetadataService) {
     if shown?.itemID != item.id {
-      offers = nil
+      feed.offers = nil
       kinoPubCatalogID = nil
-      online = [:]
+      feed.online = [:]
     }
     shown = Shown(itemID: item.id, title: item.displayTitle, external: external, item: item)
     load(metadata: metadata)
@@ -1055,7 +1053,7 @@ final class GuestWhereToWatch: ObservableObject {
 
   private func searchOnline(item: MediaItem, external: ExternalTitle) {
     onlineTask?.cancel()
-    online = OnlineSearch.checking
+    feed.online = OnlineSearch.checking
     let title = item.localizedTitle.isEmpty ? item.title : item.localizedTitle
     let original = item.originalTitle.isEmpty ? nil : item.originalTitle
     let year = item.year > 0 ? item.year : nil
@@ -1064,7 +1062,7 @@ final class GuestWhereToWatch: ObservableObject {
       let states = await OnlineSearch.states(series: series, title: title, original: original,
                                              year: year, runtime: nil)
       guard let self, !Task.isCancelled, self.shown?.itemID == item.id else { return }
-      self.online = states
+      self.feed.online = states
     }
   }
 
@@ -1081,15 +1079,15 @@ final class GuestWhereToWatch: ObservableObject {
 #endif
     let item = shown.item
     let external = shown.external
-    loading = true
+    feed.loading = true
 #if !os(tvOS)
     // VK Видео's and Rutube's searches need only the title: there at once, not after the
     // services (a title the worker has not cached yet takes it ~40 s).
-    if offers == nil, let client = metadata.whereToWatch {
+    if feed.offers == nil, let client = metadata.whereToWatch {
       let seed = client.searchOffers(title: item.localizedTitle.isEmpty ? item.title : item.localizedTitle,
                                      year: item.year > 0 ? item.year : nil)
         .excluding(WhereToWatchPreferences.hiddenProviders)
-      if !seed.isEmpty { offers = seed }
+      if !seed.isEmpty { feed.offers = seed }
     }
 #endif
     task = Task { [weak self] in
@@ -1114,8 +1112,8 @@ final class GuestWhereToWatch: ObservableObject {
       let kinoPubID = await kinoPub
       guard let self, !Task.isCancelled, self.shown?.itemID == item.id else { return }
       self.kinoPubCatalogID = kinoPubID
-      self.offers = WhereToWatchPreferences.ordered(found.excluding(WhereToWatchPreferences.hiddenProviders))
-      self.loading = false
+      self.feed.offers = WhereToWatchPreferences.ordered(found.excluding(WhereToWatchPreferences.hiddenProviders))
+      self.feed.loading = false
     }
   }
 }
@@ -1139,13 +1137,28 @@ struct GuestWhereToWatchPresenter: ViewModifier {
     Binding(get: { model.shown != nil }, set: { if !$0 { model.shown = nil } })
   }
 
+#if os(tvOS)
+  /// The TV's list, reading the feed in its own body.
+  private struct TVFeedList: View {
+    let feed: WhereToWatchFeed
+    let kinoPubCatalogID: Int?
+    let kinoPubConnected: Bool
+    let openKinoPub: (Int) -> Void
+
+    var body: some View {
+      WhereToWatchTVSheet(offers: feed.loading && feed.offers == nil ? nil : feed.offers,
+                          kinoPubCatalogID: kinoPubCatalogID,
+                          kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub)
+    }
+  }
+#endif
+
   func body(content: Content) -> some View {
 #if os(tvOS)
     content
       .fullScreenCover(isPresented: isShown) {
-        WhereToWatchTVSheet(offers: model.loading && model.offers == nil ? nil : model.offers,
-                            kinoPubCatalogID: model.kinoPubCatalogID,
-                            kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub)
+        TVFeedList(feed: model.feed, kinoPubCatalogID: model.kinoPubCatalogID,
+                   kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub)
           .presentationBackground(.clear)
           .pageColorScheme()
       }
@@ -1153,11 +1166,10 @@ struct GuestWhereToWatchPresenter: ViewModifier {
     content
       .modifier(WhereToWatchPopup(request: isShown,
                                   title: nil,
-                                  offers: model.offers, loading: model.loading,
+                                  feed: model.feed,
                                   kinoPubCatalogID: model.kinoPubCatalogID,
                                   kinoPubConnected: kinoPubConnected,
-                                  openKinoPub: openKinoPub,
-                                  online: model.online))
+                                  openKinoPub: openKinoPub))
 #endif
   }
 }

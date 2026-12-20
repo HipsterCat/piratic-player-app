@@ -815,11 +815,9 @@ struct MediaItemHeroView: View {
   var kinoPubCatalogID: Int? = nil
   /// Signed in to kino.pub: its row opens kino.pub's page rather than the sign-in.
   var kinoPubConnected = false
-  /// The popup's world (`MediaItemModel.worldWatchOffers`), whether it is still asked, VK
-  /// Видео's and Rutube's live search, and what asks them as it opens.
-  var worldWatchOffers: [WatchOffer]? = nil
-  var worldWatchLoading = false
-  var onlineSearch: [String: OnlineSearchState] = [:]
+  /// What the popup lists (`MediaItemModel.whereToWatchFeed`), read only inside it so its
+  /// answers never redraw the hero, and what asks them as it opens.
+  var whereToWatchFeed: WhereToWatchFeed? = nil
   var prepareWhereToWatch: () -> Void = {}
   /// «Где смотреть»'s soap4.me row: whether it plays here, and playing it.
   var whereToWatchPlaysInApp: ((WatchOffer) -> Bool)? = nil
@@ -4656,12 +4654,21 @@ struct MediaItemHeroView: View {
 #if DEBUG && !os(tvOS)
     // `-PIRATICOpenTMDB movie/<id>:<year>:<name> -PIRATICOpenWhereToWatch YES`: the popup
     // opens by itself once the page settles, for screenshots without a tap.
+    // `-PIRATICOpenWhereToWatchAfter <seconds>`: later, over a page that has finished loading.
     .task {
       guard !Self.debugOpenedWhereToWatch,
             UserDefaults.standard.bool(forKey: "PIRATICOpenWhereToWatch") else { return }
       Self.debugOpenedWhereToWatch = true
-      try? await Task.sleep(for: .milliseconds(1500))
+      let after = UserDefaults.standard.double(forKey: "PIRATICOpenWhereToWatchAfter")
+      try? await Task.sleep(for: .milliseconds(after > 0 ? Int(after * 1000) : 1500))
+      // What redraws while it is up, a second at a time: the page under the popup should not.
+      PerfCounters.turnOn()
+      _ = PerfCounters.take()
       whereToWatchRequest = true
+      for second in 1...20 {
+        try? await Task.sleep(for: .seconds(1))
+        NSLog("wtw popup +%ds counts: %@", second, PerfCounters.take())
+      }
     }
 #endif
 #if os(tvOS)
@@ -4672,13 +4679,16 @@ struct MediaItemHeroView: View {
     // The shared info sheet: the window's appearance, the glass xmark (Sasha, 2026-12-04),
     // a grouped form of the whole world (2026-12-20).
     .modifier(WhereToWatchPopup(request: $whereToWatchRequest, title: mediaItem.displayTitle,
-                                offers: worldWatchOffers, loading: worldWatchLoading,
+                                feed: whereToWatchFeed ?? Self.noWhereToWatchFeed,
                                 kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
-                                openKinoPub: openKinoPub, online: onlineSearch,
+                                openKinoPub: openKinoPub,
                                 playsInApp: whereToWatchPlaysInApp, playInApp: whereToWatchPlayInApp,
                                 willOpen: prepareWhereToWatch))
 #endif
   }
+
+  /// A hero drawn without a page (previews): an empty popup.
+  private static let noWhereToWatchFeed = WhereToWatchFeed()
 
   /// Apple TV has no browser: a service opens only through its own app there.
   static func link(for offer: WatchOffer) -> URL? {
