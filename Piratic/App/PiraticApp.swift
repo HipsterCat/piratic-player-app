@@ -132,10 +132,6 @@ struct PiraticApp: App {
     MainActor.assumeIsolated { SidebarCollapseLock.install() }
     WindowAutosaveHygiene.removeTypeNamedKeys()
 #endif
-#if os(macOS) && DEBUG
-    // Before the first window: a background test copy draws as the active window.
-    MainActor.assumeIsolated { BackgroundCopyActiveLook.installIfBackgroundCopy() }
-#endif
 #if os(tvOS)
     // Rejected moves only — not the per-move hierarchy sweep.
     MainActor.assumeIsolated { FocusLog.startRejectionTrace() }
