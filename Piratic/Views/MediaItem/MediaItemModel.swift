@@ -4732,7 +4732,7 @@ enum TitlePagePrefetch {
   private static func warm(_ id: Int, pictures: Bool) async -> Bool {
     let item = item(id)
     async let picture: Void = warmPictures(id, item: item, enabled: pictures)
-    async let metadata: Void = warmMetadata(id, item: item)
+    async let metadata: Void = warmMetadata(id, item: item, liveScores: pictures)
     let started = ContinuousClock.now
     _ = await (picture, metadata)
     Logger.metadata.debug("title prefetch \(id) ms=\(MetadataTiming.milliseconds(since: started)) decode=\(TitleHeroDecode.size.map { "\(Int($0.width))x\(Int($0.height))" } ?? "bytes", privacy: .public)")
@@ -4762,7 +4762,8 @@ enum TitlePagePrefetch {
   /// KV): the page then draws them at once from the metadata cache instead of asking when
   /// it opens (Sasha 2026-12-20: «мы даже предзапрашиваем тайтлы»). The rest (critics,
   /// douban…) waits for the page to open.
-  private static func warmMetadata(_ id: Int, item: MediaItem?) async {
+  /// `liveScores`: on a cheap network only; cellular and a hotspot keep the TMDB answer alone.
+  private static func warmMetadata(_ id: Int, item: MediaItem?, liveScores: Bool) async {
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
     let identity: MediaIdentity
     if let external = ExternalTitle(itemID: id) {
@@ -4776,7 +4777,7 @@ enum TitlePagePrefetch {
       return
     }
     // A TMDB-only title has no IMDb id until TMDB answers: its live scores wait for the page.
-    let sources: Set<MetadataSourceID> = identity.imdb == nil ? [.tmdb] : [.tmdb, .kinopoiskLive]
+    let sources: Set<MetadataSourceID> = liveScores && identity.imdb != nil ? [.tmdb, .kinopoiskLive] : [.tmdb]
     _ = await AppContext.shared.metadataService.metadata(for: identity, only: sources,
                                                          excluding: [], base: nil)
   }
