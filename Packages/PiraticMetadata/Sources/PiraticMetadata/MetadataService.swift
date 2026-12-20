@@ -636,6 +636,7 @@ public actor MetadataService {
     var followUp: TitleMetadata?
     var followUpAsked = false
     var followUpPending = false
+    var owedProgressDraw = false
     // The worker's rating sources in one call (`RatingsBundle`), not one call each: they keep
     // their place in the merge order, their parts arrive together and draw once.
     let ratingsBundle = self.ratingsBundle
@@ -782,9 +783,13 @@ public actor MetadataService {
           }
         }
       }
+      owedProgressDraw = progressOwed && onProgress != nil && (sentEarly || !hasEarlyStep)
     }
     let mergeStarted = ContinuousClock.now
     result = Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp)
+    // The last answers' draw was still owed (its tick cancelled with the group): drawn now,
+    // not after the season IMDb request below.
+    if owedProgressDraw, let onProgress { await onProgress(result) }
     // IMDb by season (its episodes' average) lives on the worker's card: asked apart when
     // the page is drawn from TMDB, so the season Info tab has it either way.
     if identity.isSeries, identity.kinopubId > 0, result.seasonIMDb.isEmpty,
