@@ -37,6 +37,14 @@ if [ ${#gm[@]} -gt 0 ]; then
   xcode=$(printf '%s\n' "${gm[@]}" | sort -V | tail -1)
 fi
 
+# Self-hosted Mac (macOS 27 can't run Xcode 26): its newest GM Xcode, by DEVELOPER_DIR only.
+if [ -z "$xcode" ] && [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ]; then
+  for app in /Applications/Xcode*.app; do
+    case "$(basename "$app")" in *beta*|*Beta*|*Release_Candidate*) ;; *) gm+=("$app") ;; esac
+  done
+  [ ${#gm[@]} -gt 0 ] && xcode=$(printf '%s\n' "${gm[@]}" | sort -V | tail -1)
+fi
+
 if [ -z "$xcode" ]; then
   echo "::error::No Xcode 26.x GM on this runner. Packages declare swift-tools-version 6.2, which needs it (runs-on: macos-26)."
   echo "Xcodes present on this image:"
@@ -45,4 +53,9 @@ if [ -z "$xcode" ]; then
 fi
 
 echo "Selecting $xcode"
-sudo xcode-select -s "$xcode"
+# Hosted runners: xcode-select as always. The self-hosted Mac (no passwordless sudo, and the
+# job must not change that Mac's own Xcode choice): DEVELOPER_DIR for the rest of the job.
+[ -n "${GITHUB_ENV:-}" ] && echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+if [ "${RUNNER_ENVIRONMENT:-}" != "self-hosted" ]; then
+  sudo xcode-select -s "$xcode"
+fi
