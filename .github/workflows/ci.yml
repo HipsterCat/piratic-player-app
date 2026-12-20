@@ -313,7 +313,7 @@ jobs:
         run: |
           set -o pipefail
           # Stacks of a main thread that never idles (printed by «Hang samples»).
-          .github/scripts/hang-sampler.sh /tmp/test-app-ios.log >>/tmp/hang-sampler.log 2>&1 &
+          .github/scripts/hang-sampler.sh /tmp/test-app-ios.log "$UDID" >>/tmp/hang-sampler.log 2>&1 &
           if ! xcodebuild \
             -project Piratic.xcodeproj \
             -scheme Piratic \
@@ -341,7 +341,7 @@ jobs:
         run: |
           set -o pipefail
           # Stacks of a main thread that never idles (printed by «Hang samples»).
-          .github/scripts/hang-sampler.sh /tmp/test-app.log >>/tmp/hang-sampler.log 2>&1 &
+          .github/scripts/hang-sampler.sh /tmp/test-app.log "$UDID" >>/tmp/hang-sampler.log 2>&1 &
           if ! xcodebuild \
             -project Piratic.xcodeproj \
             -scheme Piratic \
@@ -465,6 +465,13 @@ jobs:
             echo "::endgroup::"
             echo "::group::$s — Sort by top of stack"
             sed -n '/Sort by top of stack/,/Binary Images/p' "$s" | head -60
+            echo "::endgroup::"
+          done
+          for l in /tmp/hang-samples/log-*.log; do
+            echo "::group::$l — SwiftUI/UIKit warnings, then the last 120 lines"
+            grep -iE "multiple times per frame|feedback loop|AttributeGraph|cycle detected|Modifying state|publishing changes|UIViewAlertForUnsatisfiableConstraints|layout" "$l" | sort | uniq -c | sort -rn | head -40
+            echo "-----"
+            tail -120 "$l"
             echo "::endgroup::"
           done
 
