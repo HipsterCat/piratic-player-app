@@ -3081,6 +3081,10 @@ extension PlayerManager {
     // of it (Dexter: Resurrection S2E8, 2026-12-21). The viewer's own pick of it still
     // counts — `viewerPicked` writes that one.
     if plan.decision.audioReason == .rememberedLanguage, audioPicks.latestPick == nil { return }
+    // Nothing to choose from teaches nothing: a soap4.me copy carries the original alone,
+    // and its plays filed Korean under the kino.pub title, which then opened its own copy
+    // of «Надежда» in Korean over the Russian dubs (Sasha, 2026-12-21).
+    guard group.options.count > 1 else { return }
     recordedAudioSignature = signature
     trackPreferences.recordAudio(signature, in: scopes)
   }
