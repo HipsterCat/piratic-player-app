@@ -94,6 +94,20 @@ public enum AudioRenditions {
         guard let number = sourceIndex(in: rendition.renditionName) else { return nil }
         return apiTracks.first { $0.index == number }
       }
+      // **A number that names a row in another language is not the row's id.** A fresh
+      // upload with untyped rows («Track N») numbered its renditions its own way: the
+      // English original paired with row 2, Russian «18+», and the menu read «Russian ∙
+      // 18+ - English» (Sasha's iPad, 2026-12-21, Dexter: Resurrection S2E8). One such
+      // contradiction means the numbers are someone else's, so none of them is trusted
+      // and the whole master pairs by language.
+      let numbersContradictLanguage = zip(renditions, paired).contains { rendition, track in
+        guard let track else { return false }
+        let delivered = SubtitleTracks.languageKey(rendition.renditionLanguageCode)
+        return !delivered.isEmpty && !track.languageKey.isEmpty && delivered != track.languageKey
+      }
+      if numbersContradictLanguage {
+        paired = Array(repeating: nil, count: renditions.count)
+      }
       var remaining = apiTracks.filter { track in !paired.contains { $0 == track } }
       for (position, rendition) in renditions.enumerated() where paired[position] == nil {
         let key = SubtitleTracks.languageKey(rendition.renditionLanguageCode)
