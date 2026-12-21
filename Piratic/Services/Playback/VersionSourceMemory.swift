@@ -18,7 +18,14 @@ import Synchronization
 enum VersionSourceMemory {
   static let kinoPub = "kinopub"
 
-  static func last(for titleID: Int) -> String? { VersionSourceStore.shared.source(for: titleID) }
+  static func last(for titleID: Int) -> String? {
+#if DEBUG
+    // `-PIRATICLastSource soap4me`: every title as if last watched there, for checking a
+    // card's Play without touching what the viewer picked.
+    if let forced = UserDefaults.standard.string(forKey: "PIRATICLastSource") { return forced }
+#endif
+    return VersionSourceStore.shared.source(for: titleID)
+  }
 
   static func record(_ sourceID: String, for titleID: Int) {
     VersionSourceStore.shared.record(sourceID, for: titleID)
@@ -149,6 +156,9 @@ final class VersionSourceStore: Sendable {
 
   /// A source's picture moved: that is where the title goes on, unless it only stands in.
   func recordPlayed(_ sourceID: String, for titleID: Int, at date: Date = Date()) {
+#if DEBUG
+    if UserDefaults.standard.string(forKey: "PIRATICLastSource") != nil { return }
+#endif
     guard state.withLock({ $0.standIns[titleID] }) != sourceID else { return }
     record(sourceID, for: titleID, at: date)
   }

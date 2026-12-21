@@ -540,6 +540,21 @@ struct PiraticApp: App {
           Logger.app.error("PIRATICPlayEpisode: \(error)")
         }
       }
+      // `-PIRATICPlayCard <item>`: what Play on the title's card opens, by the card's own
+      // answer (`MediaCardMenuCoordinator.resolve`): the source it was last watched from
+      // included. `-PIRATICLastSource soap4me` stands in for that source.
+      .task(id: authState.userState) {
+        guard authState.userState == .authorized,
+              let id = Int(UserDefaults.standard.string(forKey: "PIRATICPlayCard") ?? "") else { return }
+        do {
+          let service = AppContext.shared.contentService
+          let item = try await service.fetchDetails(for: "\(id)").item
+          let playable = try await MediaCardMenuCoordinator.resolve(MediaCard(item), using: service).playable
+          navigation.push(.titlePlayer(playable, token: UUID()))
+        } catch {
+          Logger.app.error("PIRATICPlayCard: \(error)")
+        }
+      }
       // `-PIRATICPlayChannel <id>`: straight into the live player on one TV channel — for
       // screenshots of the live controls without walking the TV page.
       .task(id: authState.userState) {
