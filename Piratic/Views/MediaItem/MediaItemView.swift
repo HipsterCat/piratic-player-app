@@ -740,6 +740,9 @@ struct MediaItemView: View {
         PlaybackAlternatives.shared.register(titleID: itemModel.mediaItem.id) { failed in
           playbackAlternatives(for: failed)
         }
+        PlaybackAlternatives.shared.registerContinuation(titleID: itemModel.mediaItem.id) { finished in
+          await nextEpisodeFromRememberedSource(after: finished)
+        }
       }
       .mediaCardNewFolderAlert(relatedRowsMenu)
   }
@@ -2723,14 +2726,7 @@ struct MediaItemView: View {
   /// A Lampac module as the service whose mark it shows (PiraticUI watch/{id}); any other
   /// module's mark is watch/{module id} (phantom, collaps, veoveo…), its initial until drawn.
   private static func lampacServiceID(_ module: String) -> String {
-    switch module {
-    case "rezka", "hdrezka", "pizdatoehd": "hdrezka"
-    case "aniliberty", "anilibria": "anilibria"
-    case "rutubemovie": "rutube"
-    case "vkmovie": "vkvideo"
-    case _ where allohaModules.contains(module): "alloha"
-    default: module
-    }
+    VersionSourceMemory.lampacServiceID(module)
   }
 
   /// «Выберите версию» opened: ask each Lampac source what it has for what Play opens.
@@ -2796,15 +2792,40 @@ struct MediaItemView: View {
   /// `sourceKey` (`filmix-…`, `soap4me…`, `lampac-{module}-…`, `online-vk-…`, `online-rutube-…`).
   private func sourceID(of video: ExternalVideo) -> String? {
     let key = video.sourceKey
-    if key.hasPrefix("filmix") { return "filmix" }
-    if key.hasPrefix("soap4me") { return "soap4me" }
-    if key.hasPrefix("online-vk") { return "vkvideo" }
-    if key.hasPrefix("online-rutube") { return "rutube" }
     if key.hasPrefix("lampac-") {
       let module = itemModel.lampacBalancers.map(\.id).filter { key.hasPrefix("lampac-\($0)-") }.max { $0.count < $1.count }
-      return module.map(Self.lampacServiceID)
+      if let module { return Self.lampacServiceID(module) }
     }
-    return nil
+    return VersionSourceMemory.id(forSourceKey: key)
+  }
+
+  /// Next official episode in the source last picked (and its voice), for auto-play.
+  private func nextEpisodeFromRememberedSource(after item: any PlayableItem) async -> PlaybackAlternatives.Outcome? {
+    let found = PlaybackAlternatives.numbers(of: item)
+    guard found.isTitle, let season = found.season, let episode = found.episode else { return nil }
+    let official: (season: Int, episode: Int)
+    if item is ExternalVideo {
+      official = (season, episode)
+    } else {
+      guard let mapped = itemModel.officialNumbers(kinoSeason: season, episode: episode) else { return nil }
+      official = mapped
+    }
+    guard let next = OfficialEpisodeAdvance.next(
+      afterSeason: official.season, episode: official.episode,
+      schedule: itemModel.officialEpisodes,
+      policy: PlaybackPreferences.policy
+    ) else { return nil }
+    let titleID = itemModel.mediaItem.id
+    let sourceID = VersionSourceMemory.last(for: titleID)
+    if sourceID == nil || sourceID == VersionSourceMemory.kinoPub {
+      guard let kinoPub = itemModel.kinoPubEpisode(season: next.season, episode: next.episode) else { return nil }
+      return .play(kinoPub, .media)
+    }
+    let sources = versionSources(for: (next.season, next.episode))
+    guard let source = sources.first(where: { $0.id == sourceID }), let resolve = source.resolve else {
+      return nil
+    }
+    return await resolve()
   }
 
   /// kino.pub's own film or episode (official numbering), when this page has it to play.

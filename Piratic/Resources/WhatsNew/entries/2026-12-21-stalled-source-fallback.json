@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "ru": ["Если выбранный источник так и не показал картинку, плеер сам перейдёт на следующий"],
+  "en": ["If the chosen source never shows a picture, the player tries the next one"]
+}

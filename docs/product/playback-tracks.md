@@ -173,6 +173,17 @@ it rather than silently accumulating it. The same for audio, once a language kee
 **idea** — With English audio and no subtitle track at all, Apple's own generated captions (26/27+)
 are the honest filler. **English only** — the quality on other languages does not carry the feature.
 
+## Other sources (Filmix, soap4.me, Lampac)
+
+**prd** — The source last played for a title is remembered (`VersionSourceMemory`) and used for
+Continue and for the next episode. Mid-play a dead stream still offers other sources in the
+alert and does not switch by itself. A start that never shows a picture (`PlaybackStartup`)
+walks the next candidate on its own.
+
+**prd** — Voice-over on those sources is per title, with the old app-wide keys as fallback so
+a first play of a new series still has a guess. kino.pub HLS dubs and subtitles stay on
+`TrackPreferenceStore` (season / title / anime), including when the next episode auto-plays.
+
 ## Open
 
 - **Decay.** A ledger entry never ages. If a viewer's taste moves, the new choice has to out-count
