@@ -74,6 +74,25 @@ final class TitleIDInputTests: XCTestCase {
   }
 
 #if !os(tvOS)
+  /// Title IDs rows say what is behind an id: the page's own title without the site's name.
+  func testPageTitlesLoseTheSiteName() {
+    let cases: [(String, String, String?)] = [
+      ("Spider-Man: Brand New Day | Rotten Tomatoes", "www.rottentomatoes.com", "Spider-Man: Brand New Day"),
+      ("\u{200E}Spider-Man: Brand New Day (2026) directed by X • Reviews, film + cast • Letterboxd",
+       "letterboxd.com", "Spider-Man: Brand New Day (2026) directed by X"),
+      ("Spider-Man: Brand New Day Reviews - Metacritic", "www.metacritic.com", "Spider-Man: Brand New Day Reviews"),
+      ("Метод Фрейда (сериал, 2012) — Okko", "okko.tv", "Метод Фрейда (сериал, 2012)"),
+      ("Spider-Man - Brand New Day", "example.com", "Spider-Man - Brand New Day"),
+      ("Вы не робот?", "www.kinopoisk.ru", nil),
+      ("Just a moment...", "trakt.tv", nil),
+    ]
+    for (raw, host, expected) in cases {
+      XCTAssertEqual(PageTitles.cleaned(raw, host: host), expected, raw)
+    }
+  }
+#endif
+
+#if !os(tvOS)
   /// «Перейти в» links every id the worker's title holds; an old «film/slug» still makes one link.
   func testCatalogIDsBecomeGoToLinks() {
     let links = TitleLinks.catalogLinks(["letterboxd": "film/trust-me-im-a-doctor", "kinopoisk": "13889733",

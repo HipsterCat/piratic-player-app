@@ -36453,6 +36453,23 @@
         }
       }
     },
+    "TitleIDs_OpenPage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Page"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть страницу"
+          }
+        }
+      }
+    },
     "TitleIDs_FromRating" : {
       "extractionState" : "manual",
       "localizations" : {
