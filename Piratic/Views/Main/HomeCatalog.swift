@@ -1448,10 +1448,12 @@ class HomeCatalog: ObservableObject {
         let seasons = entryByID[id]?.item.seasons
         updatedEpisode = seasons?.first { $0.number == mutation.season }?.episodes
           .first { $0.number == mutation.video }
+        let hideTitle = updatedEpisode.map(EpisodeSpoilers.hidesTitle)
+          ?? EpisodeSpoilers.hidesTitle(progress: mutation.progress, isWatched: base.isWatched)
         updatedOverlay = Self.overlayLabel(isSeries: true, season: mutation.season,
                                            episode: mutation.video,
                                            seasonCount: seasons?.count ?? base.seasonCount,
-                                           name: updatedEpisode?.displayName)
+                                           name: hideTitle ? nil : updatedEpisode?.displayName)
       } else if wasBookmarked, !base.isSeries, mutation.progress != nil {
         updatedOverlay = Self.continueReasonLabel(for: .unfinished)
         updatedEpisode = nil
@@ -1459,12 +1461,14 @@ class HomeCatalog: ObservableObject {
         updatedOverlay = base.overlayLabel
         updatedEpisode = nil
       }
+      let hideStill = updatedEpisode.map(EpisodeSpoilers.blursStill)
+        ?? EpisodeSpoilers.blursStill(progress: mutation.progress, isWatched: base.isWatched)
       return base.withContinueWatching(progress: mutation.progress,
                                        season: mutation.season,
                                        video: mutation.video,
                                        overlayLabel: updatedOverlay,
                                        durationSeconds: updatedEpisode?.duration,
-                                       hoverStillURL: updatedEpisode?.thumbnail)
+                                       hoverStillURL: hideStill ? nil : updatedEpisode?.thumbnail)
     }.prefix(ContinueWatchingPreferences.rules.maxItems))
   }
 
@@ -2273,10 +2277,15 @@ class HomeCatalog: ObservableObject {
                            localEpisode?.duration, sameCachedVideo ? cached?.durationSeconds : nil,
                            Self.durationSeconds(history: resumableHistory, local: resumableLocal)]
       .compactMap { $0 }.first { $0 >= 60 }
-    // The offered episode, named when the payload names it.
+    // The offered episode, named when the payload names it. Settings › Spoilers:
+    // an episode not started yet keeps its name off the card (Up Next reads this list).
+    let episodeName = offered?.displayName ?? localEpisode?.displayName
+    let hideEpisodeTitle = offered.map(EpisodeSpoilers.hidesTitle)
+      ?? localEpisode.map(EpisodeSpoilers.hidesTitle)
+      ?? EpisodeSpoilers.hidesTitle(progress: episodeProgress, isWatched: false)
     let episodeOverlay = Self.overlayLabel(isSeries: isSeries, season: season, episode: video,
                                            seasonCount: seasonCount,
-                                           name: offered?.displayName ?? localEpisode?.displayName)
+                                           name: hideEpisodeTitle ? nil : episodeName)
     // The episodes after the one offered: `new` counts the offered one too, so «+ ещё 1»
     // showed with nothing past it (Sasha, 2026-10-30). The label itself is off for now
     // (`MediaCardView.showsMoreEpisodesCount`).
@@ -2321,9 +2330,14 @@ class HomeCatalog: ObservableObject {
     }
     // kino.pub's frame of what the card offers. Under the pointer `MediaCardView` asks the
     // worker for the title page's own picture of it and keeps this as the fallback.
-    let hoverStill = [offered?.thumbnail, offeredVersion?.thumbnail, localEpisode?.thumbnail,
-                      resumableHistory?.media?.thumbnail, sameCachedVideo ? cached?.hoverStillURL : nil]
-      .compactMap { $0 }.first { !$0.isEmpty }
+    // Settings › Spoilers: an unwatched next episode keeps that frame off hover / focus.
+    let hideEpisodeStill = offered.map(EpisodeSpoilers.blursStill)
+      ?? localEpisode.map(EpisodeSpoilers.blursStill)
+      ?? EpisodeSpoilers.blursStill(progress: episodeProgress, isWatched: false)
+    let hoverStill = hideEpisodeStill ? nil
+      : [offered?.thumbnail, offeredVersion?.thumbnail, localEpisode?.thumbnail,
+         resumableHistory?.media?.thumbnail, sameCachedVideo ? cached?.hoverStillURL : nil]
+        .compactMap { $0 }.first { !$0.isEmpty }
     let unwatched = (isSeries && isInWatchlist)
       ? item.unwatchedCount.flatMap { $0 > 0 ? $0 : nil }
       : nil

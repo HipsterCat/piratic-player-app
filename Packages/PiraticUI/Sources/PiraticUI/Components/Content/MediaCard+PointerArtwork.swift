@@ -21,7 +21,13 @@ public extension MediaCard {
   func pointerArtwork(images: TitleImageRoute,
                       points: CGFloat,
                       scale: CGFloat) -> (primary: URL, fallback: URL?)? {
+    // Settings › Spoilers: an unwatched next episode must not swap to its frame
+    // under the pointer or in focus (Up Next, Continue Watching, sneak peek).
+    if EpisodeSpoilers.hidesPointerStill(of: self) { return nil }
     let kinopub = hoverStillURL.flatMap { $0.isEmpty ? nil : URL(string: $0) }
+    if let hover = hoverStillURL, EpisodeSpoilers.isMarked(hover) {
+      return kinopub.map { ($0, nil) }
+    }
     if images.isConfigured, itemID > 0 {
       if isSeries, let season, let episode = video,
          let still = images.episodeStill(

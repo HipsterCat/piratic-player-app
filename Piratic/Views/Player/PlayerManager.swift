@@ -3184,15 +3184,19 @@ extension PlayerManager {
       transition = .indefinite
     }
 
-    let label = EpisodeText(season: next.seasonNumber, number: next.number)
-      .text(for: .continueWatchingCard)
-    var parts = [label, next.seriesTitle].compactMap { $0 }
-    if !next.title.isEmpty { parts.append(next.title) }
-    let title = parts.isEmpty ? next.fixedTitle : parts.joined(separator: " — ")
-    let imageURL = next.thumbnail.isEmpty ? nil : URL(string: next.thumbnail)
+    let copy = EpisodeSpoilers.upNext(
+      episode: next,
+      name: next.title,
+      episodeStill: next.thumbnail,
+      seriesArtwork: titleContext?.posters.wideURL,
+      seasonCount: titleContext?.seasons?.count,
+      seriesTitle: next.seriesTitle)
+    let title = copy.proposalTitle
+    let imageURL = copy.imageURL
 
     Task { [player] in
       // The still rides along when it loads in time; the panel must not wait on it.
+      // Settings › Spoilers: an unwatched next episode has no frame here.
       var image: UIImage?
       if let imageURL,
          let (data, _) = try? await URLSession.shared.data(from: imageURL) {
@@ -3603,18 +3607,23 @@ extension PlayerManager {
     var cardByTile: [Int: MediaCard] = [:]
     if let next {
       let name = nextContext?.item.title
-      let base = TVUIKitMediaItem(card: MediaCard(
+      let episodeStill = nextContext?.item.artwork.still?.absoluteString ?? next.thumbnail
+      let copy = EpisodeSpoilers.upNext(
         episode: next,
-        title: name ?? "",
-        stillURL: nextContext?.item.artwork.still?.absoluteString))
+        name: name,
+        episodeStill: episodeStill,
+        seriesArtwork: series?.posters.wideURL,
+        seasonCount: series?.seasons?.count,
+        seriesTitle: next.seriesTitle)
+      let card = MediaCard(episode: next, title: copy.hidesTitle ? "" : (name ?? ""),
+                           stillURL: copy.hidesStill ? nil : episodeStill)
+      let base = TVUIKitMediaItem(card: card)
       items.append(TVUIKitMediaItem(id: next.id,
-                                    imageURL: base.imageURL,
+                                    imageURL: copy.imageURL,
                                     // The next episode may open the next season, so it
-                                    // says which (`MediaSurface.upNextTile`).
-                                    caption: EpisodeText(season: next.seasonNumber,
-                                                         number: next.number, name: name,
-                                                         seasonCount: series?.seasons?.count)
-                                      .text(for: .upNextTile),
+                                    // says which (`MediaSurface.upNextTile`). Hidden
+                                    // titles keep the number («S2 E4») and drop the name.
+                                    caption: copy.caption,
                                     status: base.status,
                                     timeLabel: base.timeLabel,
                                     badgeText: "MediaItem_NextEpisode".localized))
