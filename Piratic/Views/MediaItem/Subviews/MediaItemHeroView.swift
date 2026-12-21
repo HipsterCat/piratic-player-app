@@ -2902,7 +2902,8 @@ struct MediaItemHeroView: View {
 
   /// The people end level with the buttons, as the Apple TV app sets them. Their scores'
   /// two lines are kept from the first frame (`stackedScores`), so the cast arriving
-  /// above them moves nothing under it.
+  /// above them moves nothing under it. A starring line that wraps grows this column
+  /// upward into the spacer — it does not push the scores off the buttons.
   private var peopleColumnAlignment: VerticalAlignment { .bottom }
 
   /// The written column and the buttons under it, with the people in a column of their
@@ -4009,21 +4010,20 @@ struct MediaItemHeroView: View {
 
   /// One line per role, each wrapping on its own: «В ролях Мэтт Дэймон, Том Холланд,
   /// Энн Хэтэуэй», then «Режиссёр Кристофер Нолан» on a new line (Sasha, 2026-11-08).
+  /// tvOS wraps the same way — not one line ending in «…» (Sasha, 2026-12-21: every
+  /// lead the backend named stays in full). Its ink stays the facts line's vibrant
+  /// meta colour: `creditLine`'s attributed colours fight `HeroVibrantLabel`.
   private var creditsBlock: some View {
     VStack(alignment: .leading, spacing: Self.creditLineSpacing) {
       ForEach(creditLines, id: \.role) { line in
 #if os(tvOS)
-        // One line in the facts line's style, ending in «…» like its genres (Sasha,
-        // 2026-12-17: «В ролях» as «Сериал с 2026»).
         Text(verbatim: line.role.localized + " " + line.names)
-          .lineLimit(1)
-          .truncationMode(.tail)
+          .modifier(HeroCreditLineWrapping())
           .foregroundStyle(heroMetaForeground)
           .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
 #else
         Text(creditLine(line))
-          .lineSpacing(Self.creditLeading)
-          .fixedSize(horizontal: false, vertical: true)
+          .modifier(HeroCreditLineWrapping())
 #endif
       }
       stackedScores(seriesScores.keeping(scoresPreference.isShown).keepingNumbered(), views: mediaItem.views)
@@ -5718,6 +5718,16 @@ extension View {
     }
     .heroTextArrival(value: value)
 #endif
+  }
+}
+
+/// Wraps a starring / director line at the people-column width: whole names, never a
+/// tail «…» (Sasha, 2026-12-21: tvOS matches iPad and Mac).
+struct HeroCreditLineWrapping: ViewModifier {
+  func body(content: Content) -> some View {
+    content
+      .lineSpacing(MediaItemHeroView.creditLeading)
+      .fixedSize(horizontal: false, vertical: true)
   }
 }
 

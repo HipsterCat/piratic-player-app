@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "Имена главных ролей на странице фильма больше не обрезаются многоточием"
+  ],
+  "en": [
+    "Lead names on a title page now wrap in full instead of ending with an ellipsis"
+  ]
+}
