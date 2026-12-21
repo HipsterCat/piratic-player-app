@@ -475,7 +475,7 @@ private struct TVVideoPlayer: UIViewControllerRepresentable {
     }
 
     /// Skip (`contextualActions`) is only presented while the transport bar is
-    /// hidden. Drive the auto-Skip countdown from the same signal so it cannot
+    /// hidden. Drive an armed auto-Skip countdown from the same signal so it cannot
     /// fire while chrome (or a menu that keeps chrome up) obscures the button.
     func playerViewController(
       _ playerViewController: AVPlayerViewController,

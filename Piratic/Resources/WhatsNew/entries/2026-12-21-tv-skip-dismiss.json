@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "platforms": ["tv"],
+  "ru": [
+    "«Пропустить» больше не срабатывает само, рядом крестик — закрыть подсказку"
+  ],
+  "en": [
+    "Skip no longer starts on its own, and an X next to it dismisses the prompt"
+  ]
+}

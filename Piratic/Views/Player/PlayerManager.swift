@@ -135,15 +135,19 @@ class PlayerManager: ObservableObject {
   @Published private(set) var playerChapters: [HLSChapters.Chapter] = []
   /// The skip just taken, until the clock has passed it.
   var skippedOffer: PlaybackSkip.Offer?
-  /// Share of the countdown left before the skip takes itself, 1 → 0 (`PlaybackSkip.countdown`).
+  /// Share of the countdown left before the skip takes itself, 1 → 0.
   @Published var skipCountdownLeft: Double = 1
-  /// The stream time the offer on screen appeared at: the countdown runs on playback, so a
-  /// pause holds it. tvOS. iOS and the Mac count `skipCountdownElapsed` instead.
+  /// An automatic skip is counting down (style auto-skips and it has not been cancelled).
+  @Published var skipCountdownActive = false
+  /// The stream time the offer on screen appeared at. Nil once auto-skip is cancelled
+  /// (a pause or seek) or the kind was already skipped in this stream.
   var skipOfferShownAt: Double?
   /// Playback time already counted toward an automatic skip. Hidden chrome and an open
   /// menu do not add to it — the skip must not fire while the chip is off screen.
   var skipCountdownElapsed: Double = 0
   var skipCountdownAnchor: Double?
+  /// Last playhead the skip clock saw: a jump from here is a seek, which cancels auto-skip.
+  var skipLastTickSeconds: Double?
   /// Paused while Skip would not be on screen (chrome / transport menus). iOS and
   /// macOS set this from `PlayerChromeMonitor`; tvOS from the transport-bar
   /// delegate plus a menu poll (`refreshTVSkipGate`).
@@ -153,9 +157,14 @@ class PlayerManager: ObservableObject {
   /// Kinds already skipped in this stream: going back into one shows the button again,
   /// but it does not take itself a second time.
   var skippedKinds: Set<SkipSegments.Kind> = []
+  /// Pause cancels an armed auto-skip; buffering (`waitingToPlay`) does not.
+  var skipRateObservation: NSKeyValueObservation?
+  var skipTimeJumpedObserver: NSObjectProtocol?
 #if os(tvOS)
-  /// AVKit's button, kept so its ring can be redrawn in place.
+  /// AVKit's Skip action, kept so its ring or countdown title can be redrawn in place.
   var skipAction: UIAction?
+  /// Dismiss (X) or Watch Credits, next to Skip.
+  var skipDismissAction: UIAction?
   /// AVKit only presents Skip while the transport bar is down. Starts `true` so
   /// auto-Skip cannot fire before the first visibility callback.
   var transportBarVisible = true

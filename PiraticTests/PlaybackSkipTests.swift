@@ -8,6 +8,9 @@
 import XCTest
 import PiraticMetadata
 @testable import Piratic
+#if os(tvOS)
+import SwiftUI
+#endif
 
 final class PlaybackSkipTests: XCTestCase {
 
@@ -99,6 +102,97 @@ final class PlaybackSkipTests: XCTestCase {
     XCTAssertTrue(PlaybackSkip.shouldAutoSkip(style: .banner, countdownLeft: 0))
     XCTAssertEqual(SkipAutoStyle.allCases.count, 7)
   }
+
+  func testDefaultStyleDoesNotAutoSkip() {
+    // Missing preference is Apple's "wait for a press" on every platform, including tvOS.
+    XCTAssertFalse((SkipAutoStyle(rawValue: "") ?? .apple).autoSkips)
+    XCTAssertFalse(PlaybackSkip.autoSkipArmed(style: .apple, shownAt: 60))
+    XCTAssertTrue(PlaybackSkip.autoSkipArmed(style: .ring, shownAt: 60))
+    XCTAssertFalse(PlaybackSkip.autoSkipArmed(style: .ring, shownAt: nil))
+  }
+
+  func testPauseOrSeekCancelsAnArmedCountdown() {
+    XCTAssertTrue(PlaybackSkip.shouldCancelAutoSkip(armed: true, isPaused: true, isDiscontinuity: false))
+    XCTAssertTrue(PlaybackSkip.shouldCancelAutoSkip(armed: true, isPaused: false, isDiscontinuity: true))
+    XCTAssertFalse(PlaybackSkip.shouldCancelAutoSkip(armed: true, isPaused: false, isDiscontinuity: false))
+    XCTAssertFalse(PlaybackSkip.shouldCancelAutoSkip(armed: false, isPaused: true, isDiscontinuity: true))
+  }
+
+  func testSeekDiscontinuityIgnoresPlaybackTicksAndCatchesScrubs() {
+    XCTAssertFalse(PlaybackSkip.isSeekDiscontinuity(from: 60, to: 60.25, rate: 1))
+    XCTAssertFalse(PlaybackSkip.isSeekDiscontinuity(from: 60, to: 62, rate: 8))
+    XCTAssertTrue(PlaybackSkip.isSeekDiscontinuity(from: 60, to: 90, rate: 1))
+    XCTAssertTrue(PlaybackSkip.isSeekDiscontinuity(from: 90, to: 10, rate: 1))
+  }
+
+  func testSkipTitleStaysPlainUntilACountdownIsRunning() {
+    XCTAssertEqual(PlaybackSkip.skipTitle(style: .apple, counting: false, countdownLeft: 1, delay: 5),
+                   PlaybackSkip.title)
+    XCTAssertEqual(PlaybackSkip.skipTitle(style: .countdown, counting: false, countdownLeft: 0.4, delay: 5),
+                   PlaybackSkip.title)
+    let counting = PlaybackSkip.skipTitle(style: .countdown, counting: true, countdownLeft: 0.4, delay: 5)
+    XCTAssertNotEqual(counting, PlaybackSkip.title)
+    XCTAssertEqual(PlaybackSkip.skipTitle(style: .ring, counting: true, countdownLeft: 0.4, delay: 5),
+                   PlaybackSkip.title)
+  }
+
+  func testRingStyleUsesACountdownRingOnlyWhileCounting() {
+    XCTAssertTrue(SkipAutoStyle.ring.usesCountdownRing)
+    XCTAssertTrue(SkipAutoStyle.fill.usesCountdownRing)
+    XCTAssertFalse(SkipAutoStyle.apple.usesCountdownRing)
+    XCTAssertFalse(SkipAutoStyle.countdown.usesCountdownRing)
+    XCTAssertTrue(SkipAutoStyle.countdown.usesCountdownTitle)
+    XCTAssertFalse(SkipAutoStyle.apple.usesCountdownTitle)
+  }
+
+#if os(tvOS)
+  @MainActor
+  func testTVSkipImageIsPlainUnlessARingCountdownIsRunning() {
+    let appleArmed = PlaybackSkip.tvSkipImage(style: .apple, counting: true, left: 1, symbolName: "forward.fill")
+    let plain = PlaybackSkip.tvSkipImage(style: .apple, counting: false, left: 1, symbolName: "forward.fill")
+    let ring = PlaybackSkip.tvSkipImage(style: .ring, counting: true, left: 0.5, symbolName: "forward.fill")
+    XCTAssertEqual(appleArmed?.size, plain?.size)
+    XCTAssertEqual(ring?.size, CGSize(width: SkipCountdownGlyph.side, height: SkipCountdownGlyph.side))
+    XCTAssertNotEqual(plain?.size, ring?.size)
+  }
+
+  @MainActor
+  func testTVSkipOverlayChromeSnapshots() throws {
+    let dir = URL(fileURLWithPath: "/opt/cursor/artifacts")
+    let save = FileManager.default.fileExists(atPath: dir.path)
+    for focus in TVSkipOverlayChrome.Focus.allCases {
+      let root = ZStack {
+        Color.black
+        VStack {
+          Spacer()
+          HStack {
+            Spacer()
+            TVSkipOverlayChrome(focus: focus)
+              .padding(80)
+          }
+        }
+      }
+      .frame(width: 1920, height: 1080)
+      let host = UIHostingController(rootView: root)
+      host.view.bounds = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+      host.view.backgroundColor = .black
+      let window = UIWindow(frame: host.view.bounds)
+      window.rootViewController = host
+      window.makeKeyAndVisible()
+      host.view.setNeedsLayout()
+      host.view.layoutIfNeeded()
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      let image = UIGraphicsImageRenderer(bounds: host.view.bounds, format: format).image { _ in
+        host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+      }
+      XCTAssertGreaterThan(image.size.width, 0, focus.rawValue)
+      if save, let data = image.pngData() {
+        try data.write(to: dir.appendingPathComponent("tv-skip-overlay-\(focus.rawValue).png"))
+      }
+    }
+  }
+#endif
 
   func testMacChipStaysWhileThereIsAnOfferButNeverOverAMenu() {
     XCTAssertTrue(SkipChipVisibility.shown(hasOffer: true, controlsVisible: true, menuActive: false, rule: .withOffer))
