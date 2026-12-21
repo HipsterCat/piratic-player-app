@@ -115,6 +115,8 @@ class PlayerManager: ObservableObject {
   private var leavingObserver: NSObjectProtocol?
   /// A YouTube stream that failed is resolved afresh once (`reResolveYouTubeOnce`).
   private var didReResolveYouTube = false
+  /// AVPlayer waiting on a refused googlevideo URL (`watchYouTubeStall`).
+  private var youtubeStallTask: Task<Void, Never>?
   /// Set once this item's links were fetched afresh after the CDN refused them.
   private var didRefreshLinks = false
   /// Links from kino.pub's other server were tried for this item (`tryOtherServerOnce`).
@@ -614,6 +616,12 @@ class PlayerManager: ObservableObject {
       playbackState = .failed("No playable link for this item".localized)
       return
     }
+    // A hover-prefetch that sat until the signature was about to die: AVPlayer would
+    // wait forever on the 403 instead of failing. Fresh URLs before the first request.
+    if isYouTubeTrailerStream, YouTubeStream.needsRefresh(source),
+       reResolveYouTubeOnce(message: "Couldn't Load".localized) {
+      return
+    }
 
     // The stream we are about to open, by host and kind — a TLS / reset failure from the
     // CDN and "we picked the wrong link" look identical on screen otherwise.
@@ -899,8 +907,7 @@ class PlayerManager: ObservableObject {
       return AVURLAsset(url: source, options: options)
     }
     let loader = HLSMasterResourceLoader(remote: source, tracks: [], userAgent: video.userAgent) { text, base in
-      let filtered = YouTubeHLSMaster.filtered(text, baseURL: base)
-      return YouTubeHLSMaster.hasVariants(filtered) ? filtered : text
+      YouTubeHLSMaster.playable(text, baseURL: base)
     }
     masterLoader = loader
     let asset = AVURLAsset(url: masked, options: options)
@@ -929,15 +936,26 @@ class PlayerManager: ObservableObject {
     playbackState = .preparing
     // The moment the picture moves, once per item: what the viewer waited, all in.
     firstPlayObservation = player.observe(\.timeControlStatus, options: [.new]) { @Sendable [weak self] player, _ in
-      guard player.timeControlStatus == .playing else { return }
+      let status = player.timeControlStatus
       DispatchQueue.main.async {
-        guard let self, self.firstPlayObservation != nil, self.player.currentItem === item else { return }
-        if let video = self.lampacVideo {
-          LampacPlaybackHistory.shared.record(.played, key: video.sourceKey)
+        guard let self, self.player.currentItem === item else { return }
+        switch status {
+        case .playing:
+          self.youtubeStallTask?.cancel()
+          self.youtubeStallTask = nil
+          guard self.firstPlayObservation != nil else { return }
+          if let video = self.lampacVideo {
+            LampacPlaybackHistory.shared.record(.played, key: video.sourceKey)
+          }
+          self.firstPlayObservation = nil
+          self.donatePlayIfNew()
+          Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s")
+        case .waitingToPlayAtSpecifiedRate:
+          self.watchYouTubeStall(of: item)
+        default:
+          self.youtubeStallTask?.cancel()
+          self.youtubeStallTask = nil
         }
-        self.firstPlayObservation = nil
-        self.donatePlayIfNew()
-        Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s")
       }
     }
     statusObservation = item.observe(\.status, options: [.new, .initial]) { @Sendable [weak self] item, _ in
@@ -1191,15 +1209,21 @@ class PlayerManager: ObservableObject {
 
   /// A YouTube master is signed for the address that resolved it and for a few hours: after
   /// a network change (VPN, hotel Wi-Fi) or from a stale cache entry it fails with 403s,
-  /// and reloading the same URL fails again. Once per video: forget the cached stream,
-  /// resolve afresh and play that (scout finding #82).
+  /// and reloading the same URL fails again. AVPlayer often stays in
+  /// `.waitingToPlayAtSpecifiedRate` instead of `.failed` (Unwatched `bd3d39a6` /
+  /// `c2ffe396`), so `watchYouTubeStall` also lands here. Once per video: forget the
+  /// cached stream, resolve afresh and play that (scout finding #82).
   @MainActor
   private func reResolveYouTubeOnce(message: String) -> Bool {
-    guard !didReResolveYouTube,
-          let video = playItem as? ExternalVideo, video.isHLS, video.progressKey == nil,
-          video.streamURL.host?.hasSuffix("googlevideo.com") == true else { return false }
+    guard !didReResolveYouTube, isYouTubeTrailerStream else { return false }
+    guard let video = playItem as? ExternalVideo else { return false }
     didReResolveYouTube = true
+    youtubeStallTask?.cancel()
+    youtubeStallTask = nil
+    prepareWatchdog?.cancel()
     let key = video.sourceKey
+    let position = player.currentTime().seconds
+    if position.isFinite, position > 1 { recoveryResumeTime = position }
     Logger.app.info("YouTube \(key, privacy: .public): stream failed in the player, resolving again")
     playbackState = .preparing
     Task { @MainActor [weak self] in
@@ -1212,11 +1236,56 @@ class PlayerManager: ObservableObject {
       }
       self.playItem = ExternalVideo(titleID: video.titleID, titleName: video.titleName, name: video.name,
                                     streamURL: stream.masterURL, userAgent: stream.userAgent,
-                                    sourceKey: key, resumeAt: video.resumeAt, pageURL: video.pageURL)
+                                    sourceKey: key, isHLS: stream.isHLS,
+                                    resumeAt: video.resumeAt, pageURL: video.pageURL)
       self.bypassesMasterRewrite = false
       self.reload()
     }
     return true
+  }
+
+  /// A kino.pub trailer this is not: YouTube HLS or a muxed googlevideo file, no soap4.me
+  /// progress key.
+  private var isYouTubeTrailerStream: Bool {
+    guard let video = playItem as? ExternalVideo, video.progressKey == nil else { return false }
+    return video.streamURL.host?.hasSuffix("googlevideo.com") == true
+  }
+
+  /// AVPlayer does not fail the item when googlevideo answers 403/410 — it waits. After
+  /// `stallGrace` still waiting, a new 403/410 in the error log (or a URL that expires
+  /// in under two minutes) is a refused stream: resolve again.
+  private static let youtubeStallGrace: TimeInterval = 8
+
+  @MainActor
+  private func watchYouTubeStall(of item: AVPlayerItem) {
+    guard youtubeStallTask == nil, isYouTubeTrailerStream else { return }
+    let seenEvents = item.errorLog()?.events.count ?? 0
+    youtubeStallTask = Task { @MainActor [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(Self.youtubeStallGrace))
+        guard let self, !Task.isCancelled else { return }
+        guard self.player.currentItem === item,
+              self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else {
+          self.youtubeStallTask = nil
+          return
+        }
+        if self.refetchYouTubeIfRefused(item, ignoringFirst: seenEvents) { return }
+      }
+    }
+  }
+
+  @MainActor
+  private func refetchYouTubeIfRefused(_ item: AVPlayerItem, ignoringFirst seenEvents: Int) -> Bool {
+    guard isYouTubeTrailerStream, let video = playItem as? ExternalVideo else { return false }
+    if YouTubeStream.needsRefresh(video.streamURL) {
+      Logger.app.info("YouTube \(video.sourceKey, privacy: .public): stream URL expired while waiting, resolving again")
+      return reResolveYouTubeOnce(message: Self.failureMessage(for: item))
+    }
+    let refused = item.errorLog()?.events.dropFirst(seenEvents)
+      .contains(where: { [403, 410].contains($0.errorStatusCode) }) ?? false
+    guard refused else { return false }
+    Logger.app.info("YouTube \(video.sourceKey, privacy: .public): stream refused while waiting, resolving again")
+    return reResolveYouTubeOnce(message: Self.failureMessage(for: item))
   }
 
   /// Starts the watchdog for the link about to load. With a backup behind it an HLS link
@@ -1404,6 +1473,7 @@ class PlayerManager: ObservableObject {
     startsAt = nil
     reportedFinished = false
     bypassesMasterRewrite = false
+    didReResolveYouTube = false
     skipsDownloads = false
     failedDownloadURL = nil
     didRefreshLinks = false
@@ -1466,6 +1536,10 @@ class PlayerManager: ObservableObject {
       liveGuideTask = nil
     }
     isPictureInPictureActive = false
+    youtubeStallTask?.cancel()
+    youtubeStallTask = nil
+    firstPlayObservation?.invalidate()
+    firstPlayObservation = nil
     statusObservation?.invalidate()
     statusObservation = nil
     seekObservation?.invalidate()

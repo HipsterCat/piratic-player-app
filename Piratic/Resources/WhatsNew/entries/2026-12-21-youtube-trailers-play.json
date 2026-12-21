@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "ru": [
+    "Трейлеры с YouTube в нашем плеере запускаются, а не зависают на загрузке"
+  ],
+  "en": [
+    "YouTube trailers in our player start playing instead of stalling on load"
+  ]
+}
