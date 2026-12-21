@@ -27,6 +27,9 @@ public struct SubtitleTrack: Identifiable, Hashable, Sendable {
   public var displayName: String {
     var name = LanguageNames.name(for: subtitle.lang)
     if name.isEmpty { name = subtitle.lang }
+    if name.isEmpty {
+      name = String(localized: "Language not specified", bundle: .module)
+    }
     var badges: [String] = []
     if isForced { badges.append("Forced") }
     if isCC { badges.append("CC") }
@@ -250,6 +253,42 @@ public enum SubtitleTracks {
   /// name beside them was perfectly correct.
   public static func languageKey(_ code: String) -> String {
     LanguageNames.canonicalCode(code)
+  }
+
+  /// Identity that survives an episode change when there is no ISO language code:
+  /// a non-standard language label (`Русские`), else the sidecar filename with
+  /// episode numbers stripped (`Show.S01E01.forced.srt` and `Show.S01E02.forced.srt`
+  /// are the same track).
+  public static func stableIdentity(of track: SubtitleTrack) -> String? {
+    let raw = track.lang.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !raw.isEmpty, !LanguageNames.isStandardCode(raw) {
+      let key = languageKey(raw)
+      return key.isEmpty ? nil : key
+    }
+    return sidecarStableName(track.url)
+  }
+
+  /// Sidecar filename, lowercased, without extension or `S01E01` / `1x02` / `e03`.
+  public static func sidecarStableName(_ url: String) -> String? {
+    let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    let path = URL(string: trimmed)?.lastPathComponent
+      ?? trimmed.split(separator: "/").last.map(String.init)
+      ?? trimmed
+    var name = path
+    if let dot = name.lastIndex(of: "."), name.distance(from: dot, to: name.endIndex) <= 5 {
+      name = String(name[..<dot])
+    }
+    name = name.lowercased()
+    let withoutEpisode = name
+      .replacingOccurrences(of: #"s\d{1,2}e\d{1,3}"#, with: " ", options: .regularExpression)
+      .replacingOccurrences(of: #"\b\d{1,2}x\d{1,3}\b"#, with: " ", options: .regularExpression)
+      .replacingOccurrences(of: #"\be\d{1,3}\b"#, with: " ", options: .regularExpression)
+    let tokens = withoutEpisode.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+      .map(String.init)
+      .filter { !["srt", "vtt", "ass", "ssa", "sub", "idx"].contains($0) }
+    let joined = tokens.joined(separator: ".")
+    return joined.isEmpty ? nil : joined
   }
 
   public static func looksLikeCC(_ subtitle: Subtitle) -> Bool {

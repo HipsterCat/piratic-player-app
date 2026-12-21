@@ -316,10 +316,19 @@ struct MainView: View {
   }
 
   /// Watch positions the server did not take last time (offline, the app killed
-  /// mid-request) go out at launch and on every return to the foreground.
+  /// mid-request) go out at launch, on every return to the foreground, and as soon
+  /// as the network path becomes usable again.
   private func flushWatchMarks() {
     // Trackers' watched marks that could not go out earlier (`TrackerOutbox`).
     TrackerOutbox.shared.flush()
+    WatchMarkNetworkRecovery.start {
+      guard (AppContext.shared.accessTokenService.token() as AccessToken?) != nil,
+            !AuthState.isReconcilingAccount else { return }
+      let service = AppContext.shared.actionsService
+      Task.detached(priority: .utility) {
+        await WatchMarkOutbox.shared.handlePathBecameSatisfied(using: service)
+      }
+    }
     // No kino.pub session: the marks wait for one instead of each going out to a 401.
     guard (AppContext.shared.accessTokenService.token() as AccessToken?) != nil,
           !AuthState.isReconcilingAccount else { return }

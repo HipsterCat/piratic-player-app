@@ -120,6 +120,28 @@ final class PlayerTrackSelectionTests: XCTestCase {
     XCTAssertEqual(manager(for: stub).primaryTrack?.lang, "eng")
   }
 
+  /// A forced track with no ISO language — common on Russian / third-party releases —
+  /// still has to be the one the next episode opens with.
+  func testARememberedLanguageLessForcedTrackOpensOnTheNextEpisode() throws {
+    func unnamed(_ episode: Int) -> StubItem {
+      StubItem(id: 7,
+               metadata: WatchingMetadata(id: 7, video: episode, season: 1),
+               subtitles: [
+                 Subtitle(lang: "", shift: 0, embed: false,
+                          url: "https://e.x/Show.S01E\(String(format: "%02d", episode)).srt"),
+                 Subtitle(lang: "", shift: 0, embed: false,
+                          url: "https://e.x/Show.S01E\(String(format: "%02d", episode)).forced.srt")
+               ])
+    }
+    let first = unnamed(1)
+    let forced = try XCTUnwrap(SubtitleSelector.tracks(in: first.subtitles).first { $0.isForced })
+    store.recordSubtitle(SubtitleChoiceSignature(forced),
+                         in: preflight.scopes(for: first, profile: TitleTrackProfile()),
+                         picked: true)
+    XCTAssertEqual(manager(for: unnamed(2)).primaryTrack?.url,
+                   "https://e.x/Show.S01E02.forced.srt")
+  }
+
   /// "Off" is a choice like any other — the next episode has to honour it.
   func testARememberedOffOpensWithoutSubtitles() {
     let stub = item(subtitles: ["rus", "eng"])

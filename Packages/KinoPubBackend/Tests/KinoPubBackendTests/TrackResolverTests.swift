@@ -581,6 +581,21 @@ final class TrackResolverTests: XCTestCase {
     XCTAssertNil(decision.subtitle, "forced tracks carry signage only")
   }
 
+  func testARememberedForcedTrackOpensForced() {
+    let tracks = SubtitleTracks.catalog([
+      subtitle("en", url: "https://cdn/en.forced.srt"),
+      subtitle("en", url: "https://cdn/en.srt")
+    ])
+    var ledger = TrackPreferenceLedger()
+    ledger.recordSubtitle(SubtitleChoiceSignature(tracks[0]), at: day(3), picked: true)
+
+    let decision = decide([englishOriginal],
+                          subtitles: tracks,
+                          ledgers: titleScope(ledger))
+    XCTAssertEqual(decision.subtitle?.url, "https://cdn/en.forced.srt")
+    XCTAssertEqual(decision.subtitleReason, .remembered)
+  }
+
   // MARK: - Subtitles follow the system, then the same ladder audio does
 
   private var subtitlesOn: PlaybackLanguagePreferences {

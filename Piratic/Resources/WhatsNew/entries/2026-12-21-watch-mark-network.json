@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "ru": [
+    "Прогресс просмотра уходит на сервер сразу, как только снова появляется сеть"
+  ],
+  "en": [
+    "Watch progress is sent as soon as the network comes back"
+  ]
+}

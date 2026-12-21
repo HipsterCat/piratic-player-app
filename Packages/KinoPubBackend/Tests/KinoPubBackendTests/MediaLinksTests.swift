@@ -148,6 +148,32 @@ final class MediaLinksTests: XCTestCase {
     XCTAssertTrue(links.subtitles.isEmpty)
   }
 
+  /// A null or missing sidecar URL used to fail the whole `subtitles` array and leave
+  /// the player with nothing to pick. Forced / embedded rows and a neighbour with a
+  /// real URL must both survive.
+  func testANullSubtitleURLDoesNotDropTheRestOfTheList() throws {
+    let json = Data("""
+    {
+      "files": [],
+      "subtitles": [
+        {"lang": "eng", "shift": 0, "embed": true, "url": null},
+        {"lang": "rus", "shift": 0, "embed": false, "url": "https://host/t/ru.srt"},
+        {"lang": null, "embed": true},
+        0,
+        {"lang": "eng", "shift": 0, "embed": false, "url": "https://host/t/en.forced.srt"}
+      ]
+    }
+    """.utf8)
+
+    let links = try JSONDecoder().decode(MediaLinks.self, from: json)
+    XCTAssertEqual(links.subtitles.count, 4)
+    XCTAssertEqual(links.subtitles[0].lang, "eng")
+    XCTAssertEqual(links.subtitles[0].url, "")
+    XCTAssertEqual(links.subtitles[1].url, "https://host/t/ru.srt")
+    XCTAssertEqual(links.subtitles[2].lang, "")
+    XCTAssertEqual(links.subtitles[3].url, "https://host/t/en.forced.srt")
+  }
+
   func testEpisodicTypesAreKnownFromTheCardAlone() {
     XCTAssertTrue(MediaItem.mock(type: "serial").isEpisodicType)
     XCTAssertTrue(MediaItem.mock(type: "docuserial").isEpisodicType)
