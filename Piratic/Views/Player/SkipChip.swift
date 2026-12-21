@@ -579,10 +579,14 @@ extension PlayerManager {
     let series = AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id)
     if skipOffer?.kind == .credits,
        case .playNext(let next) = endAction() {
-      let title = EpisodeText(season: next.seasonNumber, number: next.number, name: next.title)
-        .text(for: .continueWatchingCard)
-      let still = next.thumbnail.isEmpty ? nil : URL(string: next.thumbnail)
-      return SkipAheadContent(title: title, artworkURL: still ?? series?.skipPosterURL)
+      let copy = EpisodeSpoilers.upNext(
+        episode: next,
+        name: next.title,
+        episodeStill: next.thumbnail,
+        seriesArtwork: series?.skipPosterURL?.absoluteString,
+        seasonCount: nil,
+        seriesTitle: next.seriesTitle)
+      return SkipAheadContent(title: copy.caption, artworkURL: copy.imageURL)
     }
     let title = displayTitle ?? PlaybackSkip.title
     if let episode = playItem as? Episode, !episode.thumbnail.isEmpty, let url = URL(string: episode.thumbnail) {

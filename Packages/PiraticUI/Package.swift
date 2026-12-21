@@ -53,6 +53,7 @@ let package = Package(
       name: "PiraticUITests",
       dependencies: [
         "PiraticUI",
+        .product(name: "KinoPubBackend", package: "KinoPubBackend"),
         .product(name: "PiraticMedia", package: "PiraticMedia"),
         .product(name: "PiraticMetadata", package: "PiraticMetadata")
       ])

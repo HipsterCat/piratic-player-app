@@ -166,6 +166,11 @@ surface and get no substitute.
 - The episode tile's name and frame are the media model's, the same as the Info tab's: kino.pub's,
   then TMDB's once it answers; «Эпизод 3» never shows as a name. The frame is kino.pub's when it has
   one (full-size, the file that plays), TMDB's otherwise (`MediaPrecedence` `.still`).
+- **prd** — Settings › Details › Spoilers applies here too (`EpisodeSpoilers`, the same
+  Hide titles / Blur previews switches as the episode rail). An unwatched next episode
+  keeps its name off the tile («S2 E4» / «2 сезон, 4 серия» only) and does not show its
+  still — including on hover and on focus. The skip banner and the tvOS `AVContentProposal`
+  follow the same copy. A started or watched episode is unchanged.
 - Selecting a tile plays it in place — a Continue Watching card through the same resolution Home's
   Play uses (`MediaCardMenuCoordinator.resolve`). **Apple API limitation:** nothing native
 fills a tab with next-episode cards; AVKit draws only the tab strip (`customInfoViewControllers`),

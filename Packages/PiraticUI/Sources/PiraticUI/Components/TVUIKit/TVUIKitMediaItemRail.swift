@@ -365,6 +365,7 @@ public extension TVUIKitMediaItem {
   func focusingStill(of card: MediaCard, images: TitleImageRoute,
                      scale: CGFloat = 2) -> TVUIKitMediaItem {
     guard card.usesStillChrome,
+          !EpisodeSpoilers.hidesPointerStill(of: card),
           let still = card.pointerArtwork(images: images,
                                           points: TVUIKitTileArtwork.wideSize.width,
                                           scale: scale)
