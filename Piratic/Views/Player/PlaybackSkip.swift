@@ -46,10 +46,13 @@ enum PlaybackSkip {
   /// Mid-film credits with a scene after them stay off — the end is near and a skip
   /// into the middle of a scene is not useful.
   ///
-  /// `nextEpisodeAtCredits`: the next episode is proposed when credits that close the
-  /// episode begin (tvOS's Up Next panel), so they get no skip of their own.
+  /// An episode's closing credits get their Skip on tvOS too, where it used to give way to
+  /// the system Up Next panel at the credits' start. That panel never came when the times
+  /// arrived after the credits had begun, and its countdown switched episodes by itself
+  /// (Sasha, 2026-12-21: «Скип кнопка должна была появиться а не автоматически
+  /// переключить»).
   static func offer(at seconds: Double, in segments: SkipSegments, durationSeconds: Double,
-                    isEpisode: Bool, nextEpisodeAtCredits: Bool = false) -> Offer? {
+                    isEpisode: Bool) -> Offer? {
     var kinds: [SkipSegments.Kind] = isEpisode
       ? [.recap, .intro, .credits, .preview]
       : [.recap, .intro]
@@ -59,8 +62,6 @@ enum PlaybackSkip {
     }
     for kind in kinds {
       guard let segment = segments[kind] else { continue }
-      if kind == .credits, nextEpisodeAtCredits,
-         closingCreditsStart(in: segments, durationSeconds: durationSeconds) != nil { continue }
       let start = Double(segment.startMs) / 1000
       var end = segment.endMs.map { Double($0) / 1000 } ?? durationSeconds
       if durationSeconds > 0 { end = min(end, durationSeconds) }
@@ -75,6 +76,12 @@ enum PlaybackSkip {
   static func finishesTitle(_ offer: Offer, durationSeconds: Double) -> Bool {
     guard durationSeconds > 0 else { return false }
     return offer.targetSeconds >= durationSeconds - endTolerance
+  }
+
+  /// A Skip that ends the title (to the next episode, or out of the player) waits for a
+  /// press: no countdown takes the viewer to another episode on its own (Sasha, 2026-12-21).
+  static func waitsForPress(_ offer: Offer, durationSeconds: Double) -> Bool {
+    finishesTitle(offer, durationSeconds: durationSeconds)
   }
 
   /// SF Symbol for the Skip control: `forward.end.fill` when Skip closes the player,
@@ -552,7 +559,7 @@ extension PlayerManager {
         self.skipDurationSeconds = duration
         self.addSkipTimeObserver()
 #if os(tvOS)
-        // Up Next moves to where the closing credits start, now that they are known.
+        // Closing credits known: their Skip takes over from the Up Next panel.
         if self.pendingNextEpisode != nil,
            PlaybackSkip.closingCreditsStart(in: segments, durationSeconds: duration) != nil {
           self.installNextEpisodeProposal(on: item)
@@ -664,13 +671,8 @@ extension PlayerManager {
 
   private func updateSkipOffer(at seconds: Double) {
     guard let segments = skipSegments else { return }
-#if os(tvOS)
-    let nextAtCredits = pendingNextEpisode != nil
-#else
-    let nextAtCredits = false
-#endif
     var offer = PlaybackSkip.offer(at: seconds, in: segments, durationSeconds: skipDurationSeconds,
-                                   isEpisode: playsEpisode, nextEpisodeAtCredits: nextAtCredits)
+                                   isEpisode: playsEpisode)
     // The seek just asked for may not have landed yet: no flash of the same button.
     if let skipped = skippedOffer {
       if offer == skipped { offer = nil } else { skippedOffer = nil }
@@ -680,8 +682,12 @@ extension PlayerManager {
     }
     if offer != skipOffer {
       skipOffer = offer
-      // A kind skipped once in this stream is offered again, but waits for a press.
-      skipOfferShownAt = offer.flatMap { skippedKinds.contains($0.kind) ? nil : seconds }
+      // A kind skipped once in this stream is offered again, but waits for a press; so does
+      // a Skip that ends the title.
+      skipOfferShownAt = offer.flatMap {
+        skippedKinds.contains($0.kind)
+          || PlaybackSkip.waitsForPress($0, durationSeconds: skipDurationSeconds) ? nil : seconds
+      }
       skipCountdownElapsed = 0
       skipCountdownAnchor = seconds
       skipCountdownLeft = 1

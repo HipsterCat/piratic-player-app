@@ -58,16 +58,25 @@ final class PlaybackSkipTests: XCTestCase {
     XCTAssertEqual(PlaybackSkip.symbolName(for: offer, durationSeconds: 2_600), "forward.fill")
   }
 
-  func testClosingCreditsGiveWayToTheNextEpisode() {
+  /// Closing credits get a Skip that ends the episode and waits for a press (Sasha,
+  /// 2026-12-21: the button, not an automatic switch). Credits with a scene after them
+  /// skip to the scene, on the usual countdown.
+  func testClosingCreditsSkipEndsTheEpisodeAndWaitsForAPress() {
     XCTAssertEqual(PlaybackSkip.closingCreditsStart(in: segments, durationSeconds: 2_600), 2_500)
-    XCTAssertNil(PlaybackSkip.offer(at: 2_510, in: segments, durationSeconds: 2_600, isEpisode: true,
-                                    nextEpisodeAtCredits: true))
-    // Credits with a scene after them keep their skip.
+    guard let closing = PlaybackSkip.offer(at: 2_510, in: segments, durationSeconds: 2_600, isEpisode: true) else {
+      return XCTFail("expected a credits skip")
+    }
+    XCTAssertEqual(closing.kind, .credits)
+    XCTAssertTrue(PlaybackSkip.finishesTitle(closing, durationSeconds: 2_600))
+    XCTAssertTrue(PlaybackSkip.waitsForPress(closing, durationSeconds: 2_600))
+
     var withScene = segments
     withScene[.credits] = .init(startMs: 2_400_000, endMs: 2_500_000, source: .skipDB)
     XCTAssertNil(PlaybackSkip.closingCreditsStart(in: withScene, durationSeconds: 2_600))
-    XCTAssertEqual(PlaybackSkip.offer(at: 2_410, in: withScene, durationSeconds: 2_600, isEpisode: true,
-                                      nextEpisodeAtCredits: true)?.kind, .credits)
+    guard let mid = PlaybackSkip.offer(at: 2_410, in: withScene, durationSeconds: 2_600, isEpisode: true) else {
+      return XCTFail("expected a credits skip")
+    }
+    XCTAssertFalse(PlaybackSkip.waitsForPress(mid, durationSeconds: 2_600))
   }
 
   func testCountdownRunsOnPlaybackTime() {

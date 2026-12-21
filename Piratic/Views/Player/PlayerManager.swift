@@ -3170,19 +3170,21 @@ extension PlayerManager {
     pendingNextEpisode = next
     rebuildContentTabs()
 
+    // Credits that run to the end, when the skip times know them, get a Skip that waits for
+    // a press and goes to the next episode; no panel then, so no countdown switches the
+    // episode by itself (Sasha, 2026-12-21; on 2026-11-10 the panel came at their start).
+    // The stream's own end still follows `PlaybackEnd`.
+    guard !closingCreditsKnown else {
+      item.nextContentProposal = nil
+      return
+    }
+
     // The panel appears near the credits (`upNextLeadTime`) — later than the point the
     // episode already counts as watched. An unknown runtime leaves the API default: the
     // very end of the item.
     let duration = Double((playItem as? Episode)?.duration ?? 0)
-    // Credits that run to the end, when the skip times know them: the next episode is
-    // offered as they start, in place of a Skip that jumped to the end (Sasha, 2026-11-10).
-    let creditsStart = skipSegments.flatMap {
-      PlaybackSkip.closingCreditsStart(in: $0, durationSeconds: skipDurationSeconds)
-    }
     let transition: CMTime
-    if let creditsStart {
-      transition = CMTime(seconds: creditsStart, preferredTimescale: 600)
-    } else if duration > 0 {
+    if duration > 0 {
       transition = CMTime(seconds: duration - WatchProgress.upNextLeadTime(forDuration: duration),
                           preferredTimescale: 600)
     } else {
@@ -3196,7 +3198,7 @@ extension PlayerManager {
     let title = parts.isEmpty ? next.fixedTitle : parts.joined(separator: " — ")
     let imageURL = next.thumbnail.isEmpty ? nil : URL(string: next.thumbnail)
 
-    Task { [player] in
+    Task { [weak self, player] in
       // The still rides along when it loads in time; the panel must not wait on it.
       var image: UIImage?
       if let imageURL,
@@ -3208,10 +3210,18 @@ extension PlayerManager {
                                        previewImage: image)
       // A visible countdown then auto-accept, as the stock kino.pub app behaves.
       proposal.automaticAcceptanceInterval = 10
-      // The stream may have ended (or been replaced) while the still was loading.
-      guard player.currentItem === item else { return }
+      // The stream may have ended (or been replaced) while the still was loading, or the
+      // closing credits may have become known and taken over.
+      guard player.currentItem === item, self?.closingCreditsKnown == false else { return }
       item.nextContentProposal = proposal
     }
+  }
+
+  /// Whether the skip times know credits that close this episode.
+  private var closingCreditsKnown: Bool {
+    skipSegments.flatMap {
+      PlaybackSkip.closingCreditsStart(in: $0, durationSeconds: skipDurationSeconds)
+    } != nil
   }
 }
 
