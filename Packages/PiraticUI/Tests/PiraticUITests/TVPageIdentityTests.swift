@@ -19,6 +19,23 @@ final class TVPageIdentityTests: XCTestCase {
     XCTAssertEqual(stills.itemID(at: 0).registration, .still)
   }
 
+  /// Progress and artwork on a refresh must not mint a new cell. Focus stays on
+  /// the same lockup; the cell is reconfigured in place.
+  func testACardsIdentityIgnoresProgressAndArtwork() {
+    let rest = TVPageSection.posters(
+      id: "home.hot", title: nil, flow: .rail,
+      cards: [MediaCard(id: 42, posterURL: "https://a.example/p.jpg", title: "Silo",
+                        progress: 0.1)]
+    )
+    let refreshed = TVPageSection.posters(
+      id: "home.hot", title: nil, flow: .rail,
+      cards: [MediaCard(id: 42, posterURL: "https://b.example/p.jpg", title: "Silo",
+                        progress: 0.8)]
+    )
+    XCTAssertEqual(rest.itemID(at: 0), refreshed.itemID(at: 0))
+    XCTAssertEqual(rest.itemID(at: 0).item, "card.42")
+  }
+
   /// Words can change under the same cover; the cell class cannot. Reconfigure is
   /// safe only while the registration stays put.
   func testAPostersRegistrationStaysPutWhenOnlyItsWordsChange() {
