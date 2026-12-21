@@ -2165,7 +2165,7 @@ class MediaItemModel: ObservableObject {
         "TMDB episode groups kinopub=\(self.mediaItemId) seasons=\(toFetch.sorted()) eps=\(fresh.count)"
       )
       loadedOfficialSeasonNumbers.formUnion(toFetch)
-      officialEpisodes = Self.mergingOfficialEpisodes(officialEpisodes, fresh)
+      officialEpisodes = mergingOfficialEpisodes(officialEpisodes, fresh)
       didLoadEpisodeGrid = true
       applyEpisodeGridLabels(officialEpisodes)
       return
@@ -2178,7 +2178,7 @@ class MediaItemModel: ObservableObject {
     // Nothing came (a failed fetch reads the same as an empty season): not recorded as
     // loaded, so the next ask for it (a rail drawn again) fetches it again.
     if !fresh.isEmpty || external == nil { loadedOfficialSeasonNumbers.formUnion(toFetch) }
-    officialEpisodes = Self.mergingOfficialEpisodes(officialEpisodes, fresh)
+    officialEpisodes = mergingOfficialEpisodes(officialEpisodes, fresh)
     didLoadEpisodeGrid = true
     applyEpisodeGridLabels(officialEpisodes)
     // A page built from TMDB has no Kinopub load to settle the grid: its first season does.
@@ -2206,7 +2206,7 @@ class MediaItemModel: ObservableObject {
     }
     guard !fresh.isEmpty else { return }
     loadedOfficialSeasonNumbers.insert(seasonNumber)
-    officialEpisodes = Self.mergingOfficialEpisodes(officialEpisodes, fresh)
+    officialEpisodes = mergingOfficialEpisodes(officialEpisodes, fresh)
     applyEpisodeGridLabels(officialEpisodes)
   }
 
@@ -2264,9 +2264,13 @@ class MediaItemModel: ObservableObject {
     )
   }
 
-  private static func mergingOfficialEpisodes(_ existing: [EpisodeSchedule],
-                                              _ fresh: [EpisodeSchedule]) -> [EpisodeSchedule] {
+  private func mergingOfficialEpisodes(_ existing: [EpisodeSchedule],
+                                       _ fresh: [EpisodeSchedule]) -> [EpisodeSchedule] {
     guard !existing.isEmpty else { return fresh }
+    if replacesOfficialSeasons {
+      let seasons = Set(fresh.map(\.seasonNumber))
+      return existing.filter { !seasons.contains($0.seasonNumber) } + fresh
+    }
     func key(_ episode: EpisodeSchedule) -> String {
       "\(episode.seasonNumber):\(episode.episodeNumber):\(episode.name ?? "")"
     }
@@ -2336,11 +2340,16 @@ class MediaItemModel: ObservableObject {
     if mediaItem.presentation.showsSetlist, let query = concertMusicQuery {
       await metadataService.concertMusic?.forget(query)
     }
-    seasonSchedules = [:]
-    officialEpisodes = []
-    seasonLabels = [:]
+    // The episodes on the rail stay while they are asked again, and every season the page
+    // had loaded is asked again after the reload. They used to be wiped here and only the
+    // season Play opens came back (none at all on a TMDB-only page): after Change Images the
+    // rail stood with bare «1 серия» cards, no stills or names, until the page was opened
+    // anew (Sasha 2026-12-21).
+    let reloadSeasons = loadedOfficialSeasonNumbers
+    let previousTMDB = externalMetadata.tmdbId
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
+    replacesOfficialSeasons = true
     localCacheEpoch += 1
     // What the page shows stays while it is asked again: the first, TMDB-only step of the
     // reload used to wipe every score but IMDb and TMDB and draw them anew (Sasha 2026-12-06,
@@ -2348,7 +2357,21 @@ class MediaItemModel: ObservableObject {
     refreshingFrom = externalMetadata
     await loadExternalMetadata()
     refreshingFrom = nil
+    // A relink to another TMDB title (Title IDs): nothing of the old title's episodes stays.
+    if let previousTMDB, let now = externalMetadata.tmdbId, now != previousTMDB {
+      let refreshed = loadedOfficialSeasonNumbers
+      officialEpisodes = officialEpisodes.filter { refreshed.contains($0.seasonNumber) }
+      applyEpisodeGridLabels(officialEpisodes)
+    }
+    for season in reloadSeasons.sorted() where !loadedOfficialSeasonNumbers.contains(season) {
+      await ensureOfficialSeasonSchedule(season)
+    }
+    replacesOfficialSeasons = false
   }
+
+  /// During ``resetLocalCache``: a season asked again replaces the copy already on the rail
+  /// whole, rather than merging by name (a renamed episode would be there twice).
+  private var replacesOfficialSeasons = false
 
   /// The page's metadata before a reload (`resetLocalCache`), while that reload runs.
   private var refreshingFrom: TitleMetadata?
