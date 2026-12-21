@@ -146,6 +146,7 @@
 		C75E0E240126D4A70B5B8672 /* MediaItemTVSectionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5C5F69A359FD98C6A9B879A /* MediaItemTVSectionsTests.swift */; };
 		B8A1C0D2E3F4A5B6C7D8E9F0 /* EpisodeInfoScoresLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A1C0D2E3F4A5B6C7D8E9F1 /* EpisodeInfoScoresLayoutTests.swift */; };
 		B7A1C0D2E3F4A5B6C7D8E9F0 /* RatingBarsLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A1C0D2E3F4A5B6C7D8E9F1 /* RatingBarsLayoutTests.swift */; };
+		B9A1C0D2E3F4A5B6C7D8E9F0 /* HeroCreditLineLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A1C0D2E3F4A5B6C7D8E9F1 /* HeroCreditLineLayoutTests.swift */; };
 		EF445814B5020AE1C76A3051 /* WatchMarkOutboxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F708425242B697817214FFAC /* WatchMarkOutboxTests.swift */; };
 		C75FC424D744979D16E5B95E /* BestVideoQualityFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD3D96416F910A4A9F66D9CF /* BestVideoQualityFinder.swift */; };
 		C7648F74598055AA27C3A33B /* WatchLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C58FE10D7DF87A91FA45EF54 /* WatchLibrary.swift */; };
@@ -569,6 +570,7 @@
 		C5C5F69A359FD98C6A9B879A /* MediaItemTVSectionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaItemTVSectionsTests.swift; sourceTree = "<group>"; };
 		B8A1C0D2E3F4A5B6C7D8E9F1 /* EpisodeInfoScoresLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeInfoScoresLayoutTests.swift; sourceTree = "<group>"; };
 		B7A1C0D2E3F4A5B6C7D8E9F1 /* RatingBarsLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingBarsLayoutTests.swift; sourceTree = "<group>"; };
+		B9A1C0D2E3F4A5B6C7D8E9F1 /* HeroCreditLineLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeroCreditLineLayoutTests.swift; sourceTree = "<group>"; };
 		F708425242B697817214FFAC /* WatchMarkOutboxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchMarkOutboxTests.swift; sourceTree = "<group>"; };
 		C63E8E17546C5DD5CD7FB985 /* PiraticApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiraticApp.swift; sourceTree = "<group>"; };
 		C690A8BE9EE126A19D7FD8AF /* TVDetailLayoutUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVDetailLayoutUITests.swift; sourceTree = "<group>"; };
@@ -1210,6 +1212,7 @@
 				C5C5F69A359FD98C6A9B879A /* MediaItemTVSectionsTests.swift */,
 				B8A1C0D2E3F4A5B6C7D8E9F1 /* EpisodeInfoScoresLayoutTests.swift */,
 				B7A1C0D2E3F4A5B6C7D8E9F1 /* RatingBarsLayoutTests.swift */,
+				B9A1C0D2E3F4A5B6C7D8E9F1 /* HeroCreditLineLayoutTests.swift */,
 				F708425242B697817214FFAC /* WatchMarkOutboxTests.swift */,
 				CC992621FD53294CC230BD04 /* TVPageStripPlanTests.swift */,
 				CCFEEF6F6AFA6AD622DB0EE4 /* TVPosterArtFocusTests.swift */,
@@ -1983,6 +1986,7 @@
 				C75E0E240126D4A70B5B8672 /* MediaItemTVSectionsTests.swift in Sources */,
 				B8A1C0D2E3F4A5B6C7D8E9F0 /* EpisodeInfoScoresLayoutTests.swift in Sources */,
 				B7A1C0D2E3F4A5B6C7D8E9F0 /* RatingBarsLayoutTests.swift in Sources */,
+				B9A1C0D2E3F4A5B6C7D8E9F0 /* HeroCreditLineLayoutTests.swift in Sources */,
 				EF445814B5020AE1C76A3051 /* WatchMarkOutboxTests.swift in Sources */,
 				C56EA7031CE6C84BDAD16FA9 /* TVPageStripPlanTests.swift in Sources */,
 				D4206642B82B3BD3F9307A16 /* TVPosterArtFocusTests.swift in Sources */,

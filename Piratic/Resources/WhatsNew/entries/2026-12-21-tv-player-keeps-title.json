@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "Страница сериала больше не закрывается, когда серия кончается или плеер уходит в окно"
+  ],
+  "en": [
+    "The title page stays open when an episode ends or the player moves into Picture in Picture"
+  ]
+}

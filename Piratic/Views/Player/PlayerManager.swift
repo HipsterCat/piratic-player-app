@@ -9,6 +9,7 @@ import PiraticUI
 import AVFoundation
 import PiraticLogging
 import OSLog
+import os
 #if os(tvOS)
 import AVKit
 import UIKit
@@ -196,6 +197,9 @@ class PlayerManager: ObservableObject {
   private static let serverMarkInterval: TimeInterval = 30
   /// Held strongly: `AVAssetResourceLoader` only keeps a weak reference to its delegate.
   private var masterLoader: HLSMasterResourceLoader?
+  /// The `selectionGeneration` whose audio rows are being read again before a reload
+  /// already decided on; set before the read starts, so no second report slips in.
+  private var rereadingRowsGeneration: Int?
   /// Set once a stream failed through the master rewrite; this session plays the plain
   /// URL from then on (`fallBackWithoutMasterRewrite`).
   private var bypassesMasterRewrite = false
@@ -381,7 +385,11 @@ class PlayerManager: ObservableObject {
   /// then the custom tabs wait, so AVKit builds the strip once, with Info in it.
   private var hasStampedInfo = false
   /// TMDB's episodes of the season playing, once asked (`loadEpisodesSchedule`).
+  /// Holes — official episodes kino.pub has not uploaded — stand in the rail.
   private var episodesSchedule: [EpisodeSchedule]?
+  /// Official rows keyed by kino.pub episode number, so the player's Episodes tab
+  /// uses the same stills and names as the title page's season rail.
+  private var episodesMatchedSchedule: [Int: EpisodeSchedule] = [:]
   private var episodesScheduleAsked = false
   /// The model's facts per upcoming episode once the enrichment sources answered.
   private var upNextEnriched: [Int: MediaContext] = [:]
@@ -1064,6 +1072,9 @@ class PlayerManager: ObservableObject {
     let logged = "\(event?.errorDomain ?? "-")/\(event?.errorStatusCode ?? 0)"
     let host = event?.uri.flatMap { URL(string: $0)?.host } ?? "-"
     let comment = event?.errorComment ?? ""
+    // The rows are being read again before a reload already decided on: a second report
+    // of the same failure must not walk links, drop our names or raise the alert meanwhile.
+    if let rereading = rereadingRowsGeneration, rereading == selectionGeneration { return }
     let state = String(describing: playbackState)
     Logger.app.error(
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
@@ -1555,7 +1566,29 @@ class PlayerManager: ObservableObject {
     let position = player.currentTime().seconds
     Logger.app.info("stream failed mid-play; reloading at \(position.isFinite ? Int(position) : -1)s")
     if position.isFinite, position > 0 { recoveryResumeTime = position }
-    reload()
+    // The usual cause is a long stay in the background, and the master fetched again may be
+    // a re-upload of the audio: the rows are read again first, or its renditions get the old
+    // upload's names (Dexter: Resurrection S2E8, 2026-12-21). One series read; any failure
+    // reloads with the rows it has.
+    guard let episode = playItem as? Episode, episode.mediaId != nil else {
+      reload()
+      return true
+    }
+    let generation = selectionGeneration
+    playbackState = .preparing
+    rereadingRowsGeneration = generation
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      let fresh = await self.currentEpisodeRow(episode)
+      self.endRowsReread(generation)
+      guard generation == self.selectionGeneration else { return }
+      if var fresh {
+        fresh.files = episode.files
+        self.playItem = fresh
+        self.configureSubtitles()
+      }
+      self.reload()
+    }
     return true
   }
 
@@ -1867,17 +1900,25 @@ class PlayerManager: ObservableObject {
     let generation = selectionGeneration
     Logger.app.notice("stream links refetch video=\(videoID) (\(reason, privacy: .public)) host=\(self.fileURL?.host ?? "-", privacy: .public); fetching fresh links")
     playbackState = .preparing
+    if episode != nil { rereadingRowsGeneration = generation }
     Task { @MainActor [weak self] in
       let resolver = MediaLinksResolver.shared
       resolver.invalidate(videoID)
       guard let self else { return }
+      // The links bring kino.pub's current master; the audio rows have to be as current,
+      // or a re-upload's renditions get the old upload's names and studios (Dexter:
+      // Resurrection S2E8, 2026-12-21: the English original named «Russian ∙ 18+» after a
+      // reload from the background). One series read, only on this rare path.
+      async let freshEpisode = self.currentEpisodeRow(episode)
       let links = await resolver.links(forMediaId: videoID, using: self.contentService)
+      let fresh = await freshEpisode
+      self.endRowsReread(generation)
       guard generation == self.selectionGeneration else { return }
       guard let links, links.files.hasPlayableURLs else {
         self.fail("Couldn't Load".localized)
         return
       }
-      if var episode {
+      if var episode = fresh ?? episode {
         episode.files = links.files
         if episode.subtitles.isEmpty { episode.subtitles = links.subtitles }
         self.playItem = episode
@@ -1891,6 +1932,41 @@ class PlayerManager: ObservableObject {
       self.reload()
     }
     return true
+  }
+
+  /// This episode as kino.pub lists it now — its audio rows above all — stamped like the
+  /// one playing; also cached for the series, so what auto-play reads next is current.
+  /// `nil` for a film, or when the read fails (the old rows stay).
+  private func currentEpisodeRow(_ episode: Episode?) async -> Episode? {
+    guard let episode, let seriesID = episode.mediaId else { return nil }
+    let service = contentService
+    // At most a few seconds: the reload waits on it, and the old rows still play. Whichever
+    // comes first — a task group would wait for the read anyway, as it ignores cancelling.
+    let series = await withCheckedContinuation { (done: CheckedContinuation<MediaItem?, Never>) in
+      let resumed = OSAllocatedUnfairLock(initialState: false)
+      let finish: @Sendable (MediaItem?) -> Void = { item in
+        if resumed.withLock({ was in defer { was = true }; return !was }) { done.resume(returning: item) }
+      }
+      Task(priority: .userInitiated) {
+        finish(try? await service.fetchDetails(for: String(seriesID), excludeLinks: true).item)
+      }
+      Task {
+        try? await Task.sleep(for: .seconds(4))
+        finish(nil)
+      }
+    }
+    guard let season = episode.seasonNumber, let series,
+          let row = series.seasons?.first(where: { $0.number == season })?
+            .episodes.first(where: { $0.number == episode.number })
+    else { return nil }
+    AppContext.shared.localProgressStore.cacheItem(series)
+    var fresh = row.stamped(season: season, mediaId: seriesID, seriesTitle: episode.seriesTitle ?? series.localizedTitle)
+    if fresh.subtitles.isEmpty { fresh.subtitles = episode.subtitles }
+    return fresh
+  }
+
+  private func endRowsReread(_ generation: Int) {
+    if rereadingRowsGeneration == generation { rereadingRowsGeneration = nil }
   }
 
   /// Fresh links from the usual server failed too: the same episode from kino.pub's other
@@ -2098,6 +2174,9 @@ class PlayerManager: ObservableObject {
   /// back from the bare rendition names it was not, and an English entry lower in the
   /// title's memory matched instead (Sasha, 2026-12-17, Dexter offline in English).
   private var apiAudioTracks: [AudioTrackInfo] {
+    // The rows the menu was named from: the master's own when the API's belong to another
+    // upload of this episode's audio (`HLSMasterResourceLoader.audioNamedRows`).
+    if isMasterRelabeled, let named = masterLoader?.audioNamedRows { return named }
     let own = playItem.audioTracks
     guard own.isEmpty, let download = playItem as? DownloadMeta else { return own }
     if let cached = downloadAudioRows { return cached }
@@ -3120,6 +3199,10 @@ extension PlayerManager {
     // of it (Dexter: Resurrection S2E8, 2026-12-21). The viewer's own pick of it still
     // counts — `viewerPicked` writes that one.
     if plan.decision.audioReason == .rememberedLanguage, audioPicks.latestPick == nil { return }
+    // Nothing to choose from teaches nothing: a soap4.me copy carries the original alone,
+    // and its plays filed Korean under the kino.pub title, which then opened its own copy
+    // of «Надежда» in Korean over the Russian dubs (Sasha, 2026-12-21).
+    guard group.options.count > 1 else { return }
     recordedAudioSignature = signature
     trackPreferences.recordAudio(signature, in: scopes)
   }
@@ -3553,6 +3636,19 @@ final class PlayerRailTab: UIViewController {
   static let openColumns = 4
   static var openSideInset: CGFloat { TVHIGGrid.sideInset }
 
+  /// Pixel width for `/img/thumbnail?w=`, the same density class the tab draws.
+  static func episodeStillPixelWidth(scale: CGFloat) -> Int {
+    let points: Double
+    switch Style.current {
+    case .platter:
+      points = Double(PlayerTabPlatter.tileRun.height * 16 / 9)
+    case .open:
+      points = Double(TVHIGGrid.resolve(columns: openColumns,
+                                        contentWidth: TVHIGGrid.referenceContentWidth).cardWidth)
+    }
+    return TitleImageRoute.episodeStillPixelWidth(points: points, scale: Double(scale))
+  }
+
   private let style: Style
   private let platter = UIHostingController(rootView: AnyView(Color.clear.piraticPlayerGlass(
     in: RoundedRectangle(cornerRadius: PlayerTabPlatter.cornerRadius, style: .continuous))))
@@ -3674,6 +3770,7 @@ extension PlayerManager {
       upNextSignature = []
       episodesTab = nil
       upNextTab = nil
+      episodesMatchedSchedule = [:]
       if watchMode == .live {
         rebuildLiveTabs(on: controller)
       } else {
@@ -3798,13 +3895,22 @@ extension PlayerManager {
       let grid = await service.episodeGrid(for: identity, seasons: numbers)
       guard !grid.isEmpty else { return }
       let alignment = KinoEpisodeGrid.alignment(seasons: series.seasons ?? [], official: grid)
-      let holes = alignment.rows(for: kinoSeason.id).compactMap { row -> EpisodeSchedule? in
-        if case .hole(let episode) = row { return KinoEpisodeGrid.schedule(episode) }
-        return nil
+      var holes: [EpisodeSchedule] = []
+      var matched: [Int: EpisodeSchedule] = [:]
+      for row in alignment.rows(for: kinoSeason.id) {
+        switch row {
+        case .matched(let hit):
+          matched[hit.kino.number] = KinoEpisodeGrid.schedule(hit.official)
+        case .hole(let episode):
+          holes.append(KinoEpisodeGrid.schedule(episode))
+        case .extra:
+          break
+        }
       }
       await MainActor.run {
         guard let self else { return }
         self.episodesSchedule = holes
+        self.episodesMatchedSchedule = matched
         self.rebuildContentTabs()
       }
     }
@@ -3836,16 +3942,35 @@ extension PlayerManager {
     guard let list = PlaybackEpisodes(playing: playItem, series: titleContext) else {
       episodesSignature = []
       episodesTab = nil
+      episodesMatchedSchedule = [:]
       return nil
     }
-    let signature = list.signature + (episodesSchedule ?? []).map { "t\($0.episodeNumber)" }
+    let signature = list.signature
+      + (episodesSchedule ?? []).map { "h\($0.episodeNumber)|\($0.still?.absoluteString ?? "")" }
+      + episodesMatchedSchedule.keys.sorted().map { number in
+        let row = episodesMatchedSchedule[number]
+        return "m\(number)|\(row?.still?.absoluteString ?? "")|\(row?.name ?? "")"
+      }
     if signature == episodesSignature, let episodesTab { return episodesTab }
     episodesSignature = signature
 
     let episodes = list.episodeByID
     loadEpisodesSchedule(for: list)
+    let stills: PlaybackEpisodes.StillSource? = {
+      guard let group = list.seasons.first(where: { $0.id == list.selectedSeasonID }) else { return nil }
+      let series = titleContext
+      return PlaybackEpisodes.StillSource(
+        images: metadataService.images,
+        kinopubID: list.seriesID,
+        imdb: series?.imdb,
+        seasonNumber: group.number,
+        pixelWidth: PlayerRailTab.episodeStillPixelWidth(scale: playerViewController?.view.window?.screen.scale ?? 2),
+        backdrop: series.flatMap { MediaItemHeroView.backdropCandidates(for: $0).first })
+    }()
     let tab = Self.railTab(items: list.seasonItems(viewer: AppContext.shared.viewerState,
-                                                   schedule: episodesSchedule ?? []),
+                                                   schedule: episodesSchedule ?? [],
+                                                   matched: episodesMatchedSchedule,
+                                                   stills: stills),
                            entryItemID: list.openingEpisodeID) { [weak self] id in
       guard let episode = episodes[id] else { return }
       self?.onPlay?(episode)
@@ -4238,7 +4363,12 @@ enum RenditionNames {
 
   static func load(_ group: AVMediaSelectionGroup) async {
     for option in group.options {
-      let item = option.commonMetadata.first { $0.commonKey == .commonKeyTitle }
+      // With the localized names dictionary (`HLSRenditionNames`) an option carries a title
+      // per language before its own NAME, which comes last (tagged with the rendition's language in
+      // the probe of 2026-12-21, so an untagged title is taken only if there is one).
+      // The NAME is what pairing and memory read: a translation first would match no label.
+      let titles = option.commonMetadata.filter { $0.commonKey == .commonKeyTitle }
+      let item = titles.first { $0.extendedLanguageTag == nil && $0.locale == nil } ?? titles.last
       let title = try? await item?.load(.stringValue)?
         .trimmingCharacters(in: .whitespacesAndNewlines)
       guard let title, !title.isEmpty else { continue }

@@ -1418,55 +1418,38 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       drawnBadge = badge
     }
     contentView.alpha = tileAlpha
-    backgroundConfiguration = item.isNowPlaying ? nowPlayingRing(for: state) : nil
+    backgroundConfiguration = TVUIKitNowPlayingChrome.drawsRing(
+      isNowPlaying: item.isNowPlaying, isFocused: state.isFocused)
+      ? nowPlayingRing() : nil
   }
 
-  /// The ring round the still of the episode on screen. The system draws it: a clear cell
-  /// background framed on the still, with a stroke outside it that
-  /// `UIBackgroundConfiguration.strokeOutset` keeps concentric with the corners.
+  /// The ring round the still of the episode on screen, at rest only. The system draws
+  /// it: a clear cell background with a stroke outside the resting still
+  /// (`UIBackgroundConfiguration.strokeOutset`, concentric with `stillCornerRadius`).
   ///
-  /// At rest it stands `ringGap` off the still. Focused, it hugs the still's focused frame
-  /// (`TVMediaItemContentView.focusedFrameGuide`), in the same animation, so the tile keeps
-  /// saying "playing" while it is the focused one — and under Increase Contrast it lies on
-  /// the system's own border rather than beside it (Sasha, 2026-10-21).
+  /// Focused, it is not drawn. The system focus effect — including Increase Focus
+  /// Visibility's white halo — already outlines the zoomed still with the still's own
+  /// corners. A second ring that guessed the focus zoom (`focusedFrameGuide` inset by
+  /// `guideOverhang`) sat inside that halo with a different radius (Sasha, 2026-12-21).
   ///
-  /// **Apple API limitation:** the ring cannot be part of the still. Focus, parallax and
-  /// the press all happen inside the system's image stack, which clips to the still, and its
-  /// focused layer overscans past the edge (a ring drawn inside the still is cut off in focus,
-  /// probed on tvOS 27.2). TVUIKit also exposes no corner radius: `effectiveRadius` reads 0
-  /// on every view of the stack, so the still's corners are measured (`stillCornerRadius`).
-  private func nowPlayingRing(for state: UICellConfigurationState) -> UIBackgroundConfiguration {
+  /// **Apple API limitation:** the ring cannot ride the still's own layers. Focus,
+  /// parallax and the press all happen inside the system's image stack, which clips to
+  /// the still. TVUIKit exposes no corner radius: `effectiveRadius` reads 0 on every
+  /// view of the stack, so the still's corners are measured (`stillCornerRadius`).
+  private func nowPlayingRing() -> UIBackgroundConfiguration {
     var ring = UIBackgroundConfiguration.clear()
-    let still = bounds
-    var frame = still
-    if state.isFocused, let content = contentView as? TVMediaItemContentView {
-      // The guide runs a little outside the still it frames: 1.5 pt in puts the ring on the
-      // still's edge (tvOS 27.2 shots, 2026-10-21).
-      let focused = content.focusedFrameGuide.layoutFrame.insetBy(dx: Self.guideOverhang,
-                                                                  dy: Self.guideOverhang)
-      if focused.width > 1 { frame = focused }
-    }
-    ring.backgroundInsets = NSDirectionalEdgeInsets(top: frame.minY - still.minY,
-                                                    leading: frame.minX - still.minX,
-                                                    bottom: still.maxY - frame.maxY,
-                                                    trailing: still.maxX - frame.maxX)
-    ring.cornerRadius = state.isFocused ? Self.focusedStillCornerRadius : Self.stillCornerRadius
+    ring.cornerRadius = Self.stillCornerRadius
     ring.strokeColor = .label
-    // The outset is the stroke's outer edge. Focused, the stroke starts under the still's
-    // edge (`guideOverhang`), so it is widened by as much to show the same 4 pt.
-    let width = Self.ringWidth + (state.isFocused ? Self.guideOverhang : 0)
-    ring.strokeWidth = width
-    ring.strokeOutset = width + (state.isFocused ? 0 : Self.ringGap)
+    ring.strokeWidth = Self.ringWidth
+    ring.strokeOutset = Self.ringWidth + Self.ringGap
     return ring
   }
 
   private static let ringWidth: CGFloat = 4
-  private static let guideOverhang: CGFloat = 1.5
   private static let ringGap: CGFloat = 6
-  /// `wideCell()`'s still corners, measured off tvOS 27.2 shots (2026-10-21), at rest and
-  /// focused. TVUIKit exposes no radius (see `nowPlayingRing`).
+  /// `wideCell()`'s still corners, measured off tvOS 27.2 shots (2026-10-21), at rest.
+  /// TVUIKit exposes no radius (see `nowPlayingRing`).
   static let stillCornerRadius: CGFloat = 12
-  private static let focusedStillCornerRadius: CGFloat = 12
 
   /// The system's unfocus animation is what clears the scale and the label shift.
   /// When that animation never runs (a sibling collection, or a SwiftUI focus move

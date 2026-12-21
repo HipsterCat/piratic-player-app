@@ -63,6 +63,9 @@ final class PlayerTabsUITests: XCTestCase {
       press(.right)
       try shoot("player-midseason-\(style)")
       press(.down)
+      let playGlyph = app.otherElements["piratic.rail.playGlyph"].firstMatch
+      XCTAssertTrue(playGlyph.waitForExistence(timeout: 5),
+                    "\(style): focused episode tile has no centre Play")
       try shoot("player-midseason-\(style)-focused")
       app.terminate()
     }

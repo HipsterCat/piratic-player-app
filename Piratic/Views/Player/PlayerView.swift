@@ -21,7 +21,9 @@ struct PlayerView: View {
   // All platforms: dismiss / next-episode restore onto the library stack. On macOS
   // this is the window that pressed Play (KP-105), injected by `PlayerWindowContent`.
   @Environment(NavigationState.self) private var navigationState
+#if !os(tvOS)
   @Environment(\.dismiss) private var dismiss
+#endif
   @Environment(ErrorHandler.self) private var errorHandler
   @State private var showsFailureAlert = false
 #if os(macOS)
@@ -227,14 +229,17 @@ struct PlayerView: View {
   /// player is the last route of the selected tab's stack; if the route under it already
   /// is this title's page (Play was pressed there) leaving is enough, otherwise the page
   /// takes the player's place. `onDisappear` ends the playback once the route is gone.
+  ///
+  /// Uses `dismissPlayer`, not SwiftUI `dismiss`: on the sidebar overlay `dismiss()`
+  /// takes the title down with the player (`NavigationState.dismissPlayer`).
   private func goToTitle(_ itemID: Int) {
+    navigationState.dismissPlayer()
     let path = navigationState.path(for: navigationState.selectedTab)
     var routes = path.wrappedValue
-    while let last = routes.last, last.isPlayerRoute { routes.removeLast() }
     if routes.last?.detailsItemID != itemID {
       routes.append(.detailsById(itemID))
+      path.wrappedValue = routes
     }
-    path.wrappedValue = routes
   }
 #endif
 
@@ -278,7 +283,11 @@ struct PlayerView: View {
     if let onClose {
       onClose()
     } else {
+#if os(tvOS)
+      navigationState.dismissPlayer()
+#else
       dismiss()
+#endif
     }
   }
 
@@ -299,7 +308,8 @@ struct PlayerView: View {
     // The system player screen is the whole point: its transport bar is the only chrome,
     // and it's fully Siri-Remote navigable. `PlayerManager` hangs the title, subtitle and
     // the Subtitles/Audio menus off the controller.
-    TVVideoPlayer(manager: liveManager, onMenuPress: { dismiss() }, onGoToTitle: goToTitle,
+    TVVideoPlayer(manager: liveManager, onMenuPress: { navigationState.dismissPlayer() },
+                  onGoToTitle: goToTitle,
                   onRestoreFromPictureInPicture: { [origin = navigationState.selectedTab] route in
                     restoreFromPictureInPicture(route, origin: origin)
                   })
@@ -379,11 +389,10 @@ struct PlayerView: View {
 private struct TVVideoPlayer: UIViewControllerRepresentable {
   let manager: PlayerManager
   /// This controller is a plain `NavigationStack` push, not a full-screen presentation —
-  /// so AVKit's own "end full-screen presentation" dismiss path never fires. Menu is
-  /// wired to exit through `playerViewControllerShouldDismiss` instead, the delegate
-  /// call AVKit makes specifically for a Menu press on an embedded (non-presented)
-  /// player, so leaving the player never depends on how the hosting navigation happens
-  /// to react to the hardware button.
+  /// so AVKit's own "end full-screen presentation" dismiss path never fires. Menu, Picture
+  /// in Picture and the end of an episode leave through `playerViewControllerShouldDismiss`
+  /// / `onMenuPress`, which must pop only the player route (`NavigationState.dismissPlayer`)
+  /// — SwiftUI `dismiss` on the sidebar overlay takes the title page down with it.
   let onMenuPress: () -> Void
   /// Info tab's *Go to Show / Go to Movie*, with the id of the page to show.
   let onGoToTitle: (Int) -> Void

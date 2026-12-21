@@ -152,4 +152,37 @@ final class TVUIKitMediaItemStatusTests: XCTestCase {
     XCTAssertEqual(item.focusedCaption, "IMAX")
   }
 }
+
+final class TVUIKitEpisodeRailItemTests: XCTestCase {
+  func testEpisodeRailKeepsWorkerStillKinoPubFallbackAndPlayGlyph() {
+    let unique = URL(string: "https://proxy.test/img/thumbnail/by/kinopub/50?w=600&s=1&e=1")!
+    let kinopub = URL(string: "https://m.staticpop.net/thumb/101.jpg")!
+    let backdrop = URL(string: "https://example.com/backdrop.jpg")!
+    let item = TVUIKitMediaItem.episodeRail(
+      id: 101,
+      uniqueStill: unique,
+      kinopubStill: kinopub,
+      backdrop: backdrop,
+      caption: "1. Pilot",
+      status: .ready,
+      timeLabel: "42m",
+      focusGlyph: .play,
+      isNowPlaying: true)
+    XCTAssertEqual(item.imageURL, unique)
+    XCTAssertEqual(item.fallbackImageURL, kinopub)
+    XCTAssertEqual(item.backdropImageURL, backdrop)
+    XCTAssertEqual(item.focusGlyph, .play)
+    XCTAssertEqual(item.symbol, "play.rectangle.on.rectangle")
+    XCTAssertTrue(item.isNowPlaying)
+    XCTAssertEqual(item.caption, "1. Pilot")
+  }
+
+  func testNowPlayingRingIsOnlyAtRest() {
+    XCTAssertTrue(TVUIKitNowPlayingChrome.drawsRing(isNowPlaying: true, isFocused: false))
+    XCTAssertFalse(TVUIKitNowPlayingChrome.drawsRing(isNowPlaying: true, isFocused: true),
+                   "focused, the system halo is the one outline")
+    XCTAssertFalse(TVUIKitNowPlayingChrome.drawsRing(isNowPlaying: false, isFocused: false))
+    XCTAssertFalse(TVUIKitNowPlayingChrome.drawsRing(isNowPlaying: false, isFocused: true))
+  }
+}
 #endif
