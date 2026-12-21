@@ -117,7 +117,8 @@ public final class AniSkipSource: MetadataSource, Sendable {
   private func workerResponse(mal: Int, episode: Int) async -> AniSkipResponseDTO? {
     guard let base = worker?.proxyBaseURL else { return nil }
     let url = Self.workerURL(base: base, mal: mal, episode: episode)
-    let entry = await cache.deduped(key: "aniskip/worker/\(mal)/\(episode)", ttl: SkipTimes.ttl, serveStale: true) { [session] in
+    let entry = await cache.deduped(key: "aniskip/worker/\(mal)/\(episode)", ttl: SkipTimes.ttl, serveStale: true,
+                                     staleBudget: SkipTimes.staleBudget) { [session] in
       await SkipTimes.get(url, session: session)
     }
     guard let entry, !entry.isNegative,
@@ -128,7 +129,8 @@ public final class AniSkipSource: MetadataSource, Sendable {
 
   private func directResponse(mal: Int, episode: Int) async -> AniSkipResponseDTO? {
     let url = Self.url(mal: mal, episode: episode)
-    let entry = await cache.deduped(key: "aniskip/\(url.path())?\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true) { [session] in
+    let entry = await cache.deduped(key: "aniskip/\(url.path())?\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true,
+                                     staleBudget: SkipTimes.staleBudget) { [session] in
       await SkipTimes.get(url, session: session)
     }
     guard let entry, !entry.isNegative else { return nil }
@@ -225,7 +227,8 @@ public final class AnimeSkipSource: MetadataSource, Sendable {
                                      as type: T.Type) async -> T? {
     let body = try? JSONSerialization.data(withJSONObject: ["query": query, "variables": variables])
     let clientID = access.animeSkipClientID()
-    let entry = await cache.deduped(key: cacheKey, ttl: SkipTimes.ttl, serveStale: true) { [session] in
+    let entry = await cache.deduped(key: cacheKey, ttl: SkipTimes.ttl, serveStale: true,
+                                     staleBudget: SkipTimes.staleBudget) { [session] in
       var request = URLRequest(url: Self.endpoint, timeoutInterval: 8)
       request.httpMethod = "POST"
       request.httpBody = body
