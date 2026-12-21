@@ -249,15 +249,23 @@ final class PlayerTabsUITests: XCTestCase {
     Thread.sleep(forTimeInterval: 2)
     XCUIRemote.shared.press(.select)
 
-    let skip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Пропустить'")).firstMatch
-    XCTAssertTrue(skip.waitForExistence(timeout: 90), "no Skip on the credits\n\(app.debugDescription)")
+    // AVKit's contextual Skip is not in the app's accessibility tree: the probe says it.
+    let probe = app.staticTexts["piratic.player.probe"]
+    XCTAssertTrue(probe.waitForExistence(timeout: 60), "the player never opened")
+    let shown = NSPredicate(format: "label CONTAINS 'skip:credits'")
+    expectation(for: shown, evaluatedWith: probe)
+    waitForExpectations(timeout: 90)
+    let episode = probe.label.split(separator: " ").first { $0.hasPrefix("e") && $0.contains("x") }
     try shoot("credits-skip-0-shown")
-    // Well past any countdown: still there, still this episode.
+    // Well past any countdown: still offered, still this episode.
     Thread.sleep(forTimeInterval: 12)
-    XCTAssertTrue(skip.exists, "Skip went away by itself")
+    XCTAssertTrue(probe.label.contains("skip:credits"), "Skip went away by itself: \(probe.label)")
+    XCTAssertTrue(episode.map { probe.label.contains($0) } ?? false, "the episode changed by itself: \(probe.label)")
     try shoot("credits-skip-1-waits")
     XCUIRemote.shared.press(.select)
-    Thread.sleep(forTimeInterval: 8)
+    let moved = NSPredicate(format: "NOT (label CONTAINS %@)", String(episode ?? "?"))
+    expectation(for: moved, evaluatedWith: probe)
+    waitForExpectations(timeout: 30)
     try shoot("credits-skip-2-next-episode")
   }
 

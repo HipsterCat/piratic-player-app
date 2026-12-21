@@ -2125,7 +2125,8 @@ enum PlayerExit {
 
 #if DEBUG
 /// UI tests only (`-ui-testing`): what the player is doing, as the label of an invisible
-/// element — `piratic.player.probe`, «ready playing 12» (state, rate, whole seconds).
+/// element — `piratic.player.probe`, «ready playing 12 e2x4 skip:credits» (state, rate,
+/// whole seconds, season × episode, the Skip on offer).
 /// AVKit's own controls expose no playback state to XCUITest on tvOS, and the HLS and
 /// smoke tests must tell «the picture moves» from «a spinner forever».
 private struct PlaybackProbe: View {
@@ -2162,7 +2163,13 @@ private struct PlaybackProbe: View {
     case .failed(let reason): "failed(\(reason))"
     }
     let seconds = manager.player.currentTime().seconds
-    return "\(state) \(manager.player.rate > 0 ? "playing" : "paused") \(seconds.isFinite ? Int(seconds) : 0)"
+    let base = "\(state) \(manager.player.rate > 0 ? "playing" : "paused") \(seconds.isFinite ? Int(seconds) : 0)"
+    // Which episode, and the Skip on offer: tvOS's Skip is AVKit's contextual action, which
+    // the app's accessibility tree does not show (PlayerTabsUITests credits test).
+    let metadata = manager.playItem.metadata
+    let episode = metadata.video.map { " e\(metadata.season ?? 0)x\($0)" } ?? ""
+    let skip = manager.skipOffer.map { " skip:\($0.kind.rawValue)" } ?? ""
+    return base + episode + skip
   }
 }
 #endif
