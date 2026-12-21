@@ -178,67 +178,6 @@ extension TitlePlaybackFacts {
   }
 }
 
-/// Which row of «Выберите версию» was last picked for a film or series, so «Продолжить»
-/// goes on in that source without asking again (Sasha 2026-12-14: «понятно что хочу
-/// досмотреть»). Voice-over is stored beside it, per title: a Filmix studio on one
-/// series must not open the next series in that studio.
-enum VersionSourceMemory {
-  static let kinoPub = "kinopub"
-  private static let key = "versionSourceLast.v1"
-  private static let voiceKey = "versionSourceVoice.v1"
-  private static let limit = 200
-
-  static func last(for titleID: Int, defaults: UserDefaults = .standard) -> String? {
-    (defaults.dictionary(forKey: key) as? [String: String])?[String(titleID)]
-  }
-
-  static func record(_ sourceID: String, for titleID: Int, defaults: UserDefaults = .standard) {
-    write(sourceID, for: titleID, key: key, defaults: defaults)
-  }
-
-  static func voice(for titleID: Int, defaults: UserDefaults = .standard) -> String? {
-    (defaults.dictionary(forKey: voiceKey) as? [String: String])?[String(titleID)]
-  }
-
-  static func recordVoice(_ voice: String, for titleID: Int, defaults: UserDefaults = .standard) {
-    write(voice, for: titleID, key: voiceKey, defaults: defaults)
-  }
-
-  /// The «Выберите версию» row id of another source's video, from its `sourceKey`.
-  static func id(forSourceKey key: String) -> String? {
-    if key.hasPrefix("filmix") { return "filmix" }
-    if key.hasPrefix("soap4me") { return "soap4me" }
-    if key.hasPrefix("online-vk") { return "vkvideo" }
-    if key.hasPrefix("online-rutube") { return "rutube" }
-    if key.hasPrefix("lampac-") {
-      let module = String(key.dropFirst("lampac-".count)).split(separator: "-").first.map(String.init) ?? ""
-      return lampacServiceID(module)
-    }
-    return nil
-  }
-
-  /// A Lampac module id as the service whose mark «Выберите версию» shows.
-  static func lampacServiceID(_ module: String) -> String {
-    switch module {
-    case "rezka", "hdrezka", "pizdatoehd": "hdrezka"
-    case "aniliberty", "anilibria": "anilibria"
-    case "rutubemovie": "rutube"
-    case "vkmovie": "vkvideo"
-    case "alloha", "phantom", "aladin", "spectre", "mirage": "alloha"
-    default: module
-    }
-  }
-
-  private static func write(_ value: String, for titleID: Int, key: String, defaults: UserDefaults) {
-    var stored = (defaults.dictionary(forKey: key) as? [String: String]) ?? [:]
-    stored[String(titleID)] = value
-    if stored.count > limit {
-      stored.removeValue(forKey: stored.keys.first { $0 != String(titleID) } ?? "")
-    }
-    defaults.set(stored, forKey: key)
-  }
-}
-
 /// One row of the sheet: a kino.pub edition, kino.pub's own stream of a film with one
 /// edition or of the episode Play opens, or another source.
 enum VersionPickerEntry: Identifiable {

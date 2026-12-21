@@ -597,6 +597,7 @@ class PlayerManager: ObservableObject {
         guard generation == selectionGeneration, playbackState == .preparing else { return }
         cardLookup = nil
         playItem = resolved
+        watchMode = resolved.titleWatchMode
         trackProfile = PlaybackSession.trackProfile(for: resolved)
         plan = PlaybackPreflight.shared.plan(for: resolved, profile: trackProfile)
         configureSubtitles()
@@ -1427,6 +1428,8 @@ class PlayerManager: ObservableObject {
     )
     // A stub's playhead is not the film's: keep the resume this start meant to open at.
     let keep = isStubClip ? (intendedResumeTime ?? recoveryResumeTime) : nil
+    // Nobody picked it: the remembered source stays the title's.
+    VersionSourceStore.shared.noteStandIn(alternative.id, for: (playItem as? ExternalVideo)?.titleID ?? playItem.metadata.id)
     playAlternative(alternative, at: keep)
     return true
   }
@@ -1479,12 +1482,7 @@ class PlayerManager: ObservableObject {
     guard playsTitle else { return }
     let titleID = (playItem as? ExternalVideo)?.titleID ?? playItem.metadata.id
     guard titleID != 0 else { return }
-    if let video = playItem as? ExternalVideo,
-       let id = VersionSourceMemory.id(forSourceKey: video.sourceKey) {
-      VersionSourceMemory.record(id, for: titleID)
-    } else {
-      VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID)
-    }
+    VersionSourceStore.shared.recordPlayed(currentAlternativeID, for: titleID)
   }
 
   /// The link being prepared has answered: its playlists (or the MP4's header) were read

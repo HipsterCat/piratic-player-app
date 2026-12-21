@@ -176,7 +176,17 @@ are the honest filler. **English only** — the quality on other languages does 
 ## Other sources (Filmix, soap4.me, Lampac)
 
 **prd** — The source last played for a title is remembered (`VersionSourceMemory`) and used for
-Continue and for the next episode. Mid-play a dead stream still offers other sources in the
+Continue and for the next episode — on the title page and on every card's Play (Sasha,
+2026-12-22: «карточки в продолжить должны помнить источник»). A card asks only that one source
+(`RememberedSourcePlayback`, at most 10 s) and plays kino.pub when it gives nothing; a downloaded
+copy still plays from the device.
+
+**prd** — The memory follows the viewer to their other devices through iCloud, under the settings
+sync switch: the latest pick wins, wherever it was made. Accounts do not travel, so a device
+signed out of the source plays kino.pub. A source that only stood in for one that failed does not
+replace the viewer's pick.
+
+Mid-play a dead stream still offers other sources in the
 alert and does not switch by itself. A start that never shows a picture (`PlaybackStartup`)
 walks the next candidate on its own.
 

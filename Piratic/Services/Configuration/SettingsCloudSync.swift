@@ -16,8 +16,9 @@
 //  in this device's Keychain and do not travel), not things that are about the device
 //  (stream quality, appearance, downloads).
 //
-//  What the app remembers per title (dub and subtitle picks) travels too, through
-//  `TrackPreferenceStore`, under the same switch.
+//  What the app remembers per title travels too, under the same switch: dub and subtitle
+//  picks through `TrackPreferenceStore`, the source it was watched from through
+//  `VersionSourceStore`.
 //
 
 import Foundation
@@ -232,6 +233,7 @@ final class SettingsCloudSync {
     isEnabled = enabled
     defaults.set(enabled, forKey: CloudDevice.syncEnabledKey)
     TrackPreferenceStore.shared.setCloudSyncEnabled(enabled)
+    VersionSourceStore.shared.setCloudSyncEnabled(enabled)
     LocalBookmarkStore.shared.setCloudSyncEnabled(enabled)
     LocalFollowStore.shared.setCloudSyncEnabled(enabled)
     WatchProgressCloudSync.shared.setEnabled(enabled)

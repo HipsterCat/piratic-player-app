@@ -6,40 +6,97 @@
 //
 
 import XCTest
+import KinoPubBackend
 @testable import Piratic
 
 final class VersionSourceMemoryTests: XCTestCase {
 
-  private var defaults: UserDefaults!
-  private var suiteName: String!
+  private var suiteNames: [String] = []
 
-  override func setUpWithError() throws {
-    suiteName = "VersionSourceMemoryTests.\(UUID().uuidString)"
-    defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+  override func tearDown() {
+    for name in suiteNames { UserDefaults.standard.removePersistentDomain(forName: name) }
+    suiteNames = []
   }
 
-  override func tearDownWithError() throws {
-    defaults.removePersistentDomain(forName: suiteName)
+  private func suite() -> DefaultsSuite {
+    let name = "VersionSourceMemoryTests.\(UUID().uuidString)"
+    suiteNames.append(name)
+    return .suite(name)
+  }
+
+  private func picks(_ source: String, title: Int, at date: Date) -> VersionSourceStore.Picks {
+    .init(sources: [String(title): .init(value: source, date: date)])
   }
 
   func testSourceAndVoiceArePerTitle() {
-    VersionSourceMemory.record("filmix", for: 10, defaults: defaults)
-    VersionSourceMemory.recordVoice("lostfilm", for: 10, defaults: defaults)
-    VersionSourceMemory.record("soap4me", for: 20, defaults: defaults)
-    VersionSourceMemory.recordVoice("4", for: 20, defaults: defaults)
+    let store = VersionSourceStore(defaults: suite())
+    store.record("filmix", for: 10)
+    store.recordVoice("lostfilm", for: 10)
+    store.record("soap4me", for: 20)
+    store.recordVoice("4", for: 20)
 
-    XCTAssertEqual(VersionSourceMemory.last(for: 10, defaults: defaults), "filmix")
-    XCTAssertEqual(VersionSourceMemory.voice(for: 10, defaults: defaults), "lostfilm")
-    XCTAssertEqual(VersionSourceMemory.last(for: 20, defaults: defaults), "soap4me")
-    XCTAssertEqual(VersionSourceMemory.voice(for: 20, defaults: defaults), "4")
-    XCTAssertNil(VersionSourceMemory.last(for: 30, defaults: defaults))
-    XCTAssertNil(VersionSourceMemory.voice(for: 30, defaults: defaults))
+    XCTAssertEqual(store.source(for: 10), "filmix")
+    XCTAssertEqual(store.voice(for: 10), "lostfilm")
+    XCTAssertEqual(store.source(for: 20), "soap4me")
+    XCTAssertEqual(store.voice(for: 20), "4")
+    XCTAssertNil(store.source(for: 30))
+    XCTAssertNil(store.voice(for: 30))
   }
 
-  func testALaterPickReplacesTheEarlierOne() {
-    VersionSourceMemory.record("filmix", for: 1, defaults: defaults)
-    VersionSourceMemory.record("kinopub", for: 1, defaults: defaults)
-    XCTAssertEqual(VersionSourceMemory.last(for: 1, defaults: defaults), "kinopub")
+  func testALaterPickReplacesTheEarlierOneAndSurvivesALaunch() {
+    let suite = suite()
+    let store = VersionSourceStore(defaults: suite)
+    store.record("filmix", for: 1)
+    store.record("kinopub", for: 1)
+    XCTAssertEqual(VersionSourceStore(defaults: suite).source(for: 1), "kinopub")
+  }
+
+  func testTheLatestPickOfAnyDeviceWins() {
+    let store = VersionSourceStore(defaults: suite())
+    let now = Date()
+    store.record("kinopub", for: 1, at: now)
+    store.record("kinopub", for: 2, at: now)
+    store.receive(["ipad": picks("soap4me", title: 1, at: now.addingTimeInterval(60)),
+                   "mac": picks("filmix", title: 2, at: now.addingTimeInterval(-60))])
+    XCTAssertEqual(store.source(for: 1), "soap4me")
+    XCTAssertEqual(store.source(for: 2), "kinopub")
+  }
+
+  /// Cards used to write kino.pub over the viewer's pick, with no date to tell which was last.
+  func testUndatedPicksPreferTheOtherSource() {
+    let suite = suite()
+    suite.defaults.set(["1": "kinopub", "2": "filmix"], forKey: "versionSourceLast.v1")
+    suite.defaults.set(["2": "lostfilm"], forKey: "versionSourceVoice.v1")
+    let store = VersionSourceStore(defaults: suite)
+    XCTAssertEqual(store.source(for: 1), "kinopub")
+    XCTAssertEqual(store.source(for: 2), "filmix")
+    XCTAssertEqual(store.voice(for: 2), "lostfilm")
+    store.receive(["ipad": picks("soap4me", title: 1, at: Date(timeIntervalSince1970: 0))])
+    XCTAssertEqual(store.source(for: 1), "soap4me")
+  }
+
+  func testAStandInDoesNotReplaceThePick() {
+    let store = VersionSourceStore(defaults: suite())
+    store.record("soap4me", for: 1)
+    store.noteStandIn("kinopub", for: 1)
+    store.recordPlayed("kinopub", for: 1)
+    XCTAssertEqual(store.source(for: 1), "soap4me")
+    // Picked by hand: now it is the viewer's choice, and stays one.
+    store.record("kinopub", for: 1)
+    store.record("soap4me", for: 1)
+    store.recordPlayed("kinopub", for: 1)
+    XCTAssertEqual(store.source(for: 1), "kinopub")
+  }
+
+  func testOnlyTheOldestPickGoesPastTheLimit() {
+    let store = VersionSourceStore(defaults: suite())
+    let start = Date()
+    for title in 0...VersionSourceStore.limit {
+      store.record("filmix", for: title, at: start.addingTimeInterval(Double(title)))
+    }
+    XCTAssertNil(store.source(for: 0))
+    XCTAssertEqual(store.source(for: 1), "filmix")
+    XCTAssertEqual(store.source(for: VersionSourceStore.limit), "filmix")
   }
 
   func testSourceKeyMapsToThePickerRow() {

@@ -544,7 +544,7 @@ private struct TVVideoPlayer: UIViewControllerRepresentable {
       let next = PlaybackSession.shared.play(
         item: item,
         // A channel from the live player's Channels tab plays live, as the TV grid plays it.
-        mode: item is TVChannel ? .live : .media,
+        mode: item is TVChannel ? .live : item.titleWatchMode,
         downloadedFilesDatabase: context.downloadedFilesDatabase,
         actionsService: context.actionsService
       )
@@ -685,7 +685,7 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
       let context = AppContext.shared
       let next = PlaybackSession.shared.play(
         item: item,
-        mode: .media,
+        mode: item.titleWatchMode,
         downloadedFilesDatabase: context.downloadedFilesDatabase,
         actionsService: context.actionsService
       )

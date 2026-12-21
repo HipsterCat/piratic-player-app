@@ -53,7 +53,7 @@ enum TopShelfRouter {
         let (_, playable) = try await MediaCardMenuCoordinator.resolve(card, using: context.contentService)
         // The viewer may have moved on while the details loaded.
         guard navigation.mainRoutes == [.detailsById(itemID)] else { return }
-        navigation.mainRoutes.append(.player(playable, token: UUID()))
+        navigation.mainRoutes.append(.titlePlayer(playable, token: UUID()))
       } catch {
         Logger.app.error("TopShelf: could not resolve \(itemID) for playback: \(error)")
       }
