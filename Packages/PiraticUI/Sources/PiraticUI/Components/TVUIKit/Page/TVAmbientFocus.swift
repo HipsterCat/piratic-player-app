@@ -109,7 +109,9 @@ public enum TVAmbientFocus {
     while let current = cursor {
       let name = NSStringFromClass(type(of: current))
       if name.contains("ContextMenu") || name.contains("AlertController")
-          || name.contains("Keyboard") || name.contains("UIKB") {
+          || name.contains("Keyboard") || name.contains("UIKB")
+          || name.contains("MenuContainer") || name.contains("UIFocusableMenu")
+          || name.contains("_UIHostedMenu") || name.contains("PlatterMenu") {
         return true
       }
       cursor = current.superview

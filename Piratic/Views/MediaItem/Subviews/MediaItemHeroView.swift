@@ -638,6 +638,27 @@ final class TrailerPreviewModel: ObservableObject {
   }
 }
 
+#if os(tvOS)
+/// Watches the ambient trailer without rebuilding the hero chrome. `@ObservedObject`
+/// on `MediaItemHeroView` itself re-ran the action row (and an open `…` Menu) every
+/// time `isReady` / `player` published.
+private struct HeroTrailerBackdropBridge: View {
+  @ObservedObject var trailer: TrailerPreviewModel
+  let itemID: Int
+  @Environment(\.pageBackdropStage) private var backdropStage
+
+  var body: some View {
+    Color.clear
+      .frame(width: 0, height: 0)
+      .accessibilityHidden(true)
+      .onChange(of: trailer.isReady ? trailer.player.map(ObjectIdentifier.init) : nil, initial: true) { _, _ in
+        backdropStage?.setVideo(trailer.isReady ? trailer.player : nil,
+                                for: Route.backdropKey(itemID: itemID))
+      }
+  }
+}
+#endif
+
 #if os(iOS) || os(visionOS)
 /// Whether a video may start by itself behind the hero on this iPhone / iPad now — one
 /// instance for every page, so a stack of cached title pages shares one path monitor.
@@ -878,8 +899,14 @@ struct MediaItemHeroView: View {
   /// lands late still opens at the top rather than wherever the focus engine drifted.
   @FocusState.Binding var focus: MediaItemFocusTarget?
   /// Owned by the page so the same player plays behind the artwork and in the hero's
-  /// Up-to-fullscreen gesture.
+  /// Up-to-fullscreen gesture. tvOS does not observe it on this view: `@Published`
+  /// `isReady` / `player` would rebuild the action row and flicker an open `…` Menu.
+  /// A tiny ``HeroTrailerBackdropBridge`` watches the player for the stack backdrop.
+#if os(tvOS)
+  var trailer: TrailerPreviewModel
+#else
   @ObservedObject var trailer: TrailerPreviewModel
+#endif
   /// iOS / macOS: pauses the ambient trailer once the hero has scrolled away. The hero
   /// never leaves the hierarchy on scroll, so this is measured rather than
   /// `onDisappear`. Read and written only inside this view. See `MediaItemHeroPhase`.
@@ -1096,10 +1123,17 @@ struct MediaItemHeroView: View {
   /// row once focus moves on (`runtimeVersion`).
   @State private var lastFocusedVersionID: Int?
 #if os(tvOS)
-  /// Once Play (or Follow-primary) has held focus, the synopsis joins the focus
-  /// chain. Until then it stays a plain paragraph so it cannot steal entry focus
-  /// and blink Play when `.task` corrects it.
+  /// Play (or Follow-primary) has held focus at least once: `defaultFocus` drops
+  /// to `.automatic` so a later body pass cannot steal from More / Trailer, and
+  /// the synopsis may join the chain (Up from Play).
   @State private var actionEntryClaimed = false
+  /// The plot Button was just inserted or unlocked. If focus jumps to it from an
+  /// action, bounce back — that is the async-data steal, not a remote Up.
+  @State private var suppressInsertedPlotFocus = false
+  /// `…` Menu is up: freeze the action-row membership so a Trailer button arriving
+  /// (or a ratings refresh) cannot rebuild the Menu.
+  @State private var overflowMenuHold = false
+  @State private var heldActionAppearances: [MediaActionAppearance]?
   /// The page is covered — the player, or another pushed page — so the next `onAppear`
   /// is a return rather than the first appearance. A return leaves focus to UIKit's own
   /// restoration (the control or card that was focused when the page was covered).
@@ -1266,9 +1300,38 @@ struct MediaItemHeroView: View {
           // means the details: it is the synopsis popup, which is not a presented
           // controller and slips past the overlay probe — the picture faded and the
           // text flipped scheme behind it (Sasha, 2026-10-25).
+          if old == .more {
+            // SwiftUI's `Menu` takes `@FocusState` off More. Freeze the row and wait
+            // to see whether focus landed in the menu (keep the hero) or in the
+            // sections (fade the picture).
+            overflowMenuHold = true
+            heldActionAppearances = actionAppearances
+            Task { @MainActor in
+              try? await Task.sleep(for: .milliseconds(80))
+              if TVFocusProbe.focusedItemIsOverlay || TVAmbientFocus.isOverlayActive {
+                return
+              }
+              overflowMenuHold = false
+              heldActionAppearances = nil
+              if focus == nil { noteFocusLeftHero() }
+            }
+            return
+          }
           if old != .plot { noteFocusLeftHero() }
           return
         }
+        overflowMenuHold = false
+        heldActionAppearances = nil
+        if target == .plot,
+           MediaItemHeroFocusPolicy.shouldReturnFocusFromPlot(
+            previous: old, suppressInsertedPlot: suppressInsertedPlotFocus
+           ) {
+          suppressInsertedPlotFocus = false
+          FocusLog.decision("hero: plot stole focus from \(old.map { "\($0)" } ?? "nil"), returning to entry")
+          claim(old ?? actionEntryTarget, reason: "inserted plot stole focus")
+          return
+        }
+        if target == .plot { suppressInsertedPlotFocus = false }
         // «+ ещё N» sent focus to the versions rail: that is the details, not the hero.
         guard target != .versionsRail else {
           inDetails = true
@@ -1290,11 +1353,10 @@ struct MediaItemHeroView: View {
         inDetails = false
         onFocusEntered?()
         if target.isActionControl, !actionEntryClaimed {
-          // Defer unlocking the synopsis until after Play has settled — swapping
-          // the paragraph for a Button in the same turn can steal entry focus back.
-          Task { @MainActor in
-            actionEntryClaimed = true
-          }
+          // Landed on Play/Follow: drop `defaultFocus` to `.automatic`. Unlocking
+          // the synopsis can insert a Button above Play — suppress that steal.
+          actionEntryClaimed = true
+          if hasSynopsis { suppressInsertedPlotFocus = true }
         }
       }
       // First appearance: Play (or Follow when it leads) in the same turn, with the
@@ -1317,9 +1379,8 @@ struct MediaItemHeroView: View {
       .pageBackdropDetails(inDetails, key: Route.backdropKey(itemID: mediaItem.id))
       // The trailer plays behind the hero on the app's backdrop, over the picture; with
       // focus in the sections it pauses there (the picture's blur is what shows).
-      .onChange(of: trailer.isReady ? trailer.player.map(ObjectIdentifier.init) : nil, initial: true) { _, _ in
-        backdropStage?.setVideo(trailer.isReady ? trailer.player : nil,
-                                for: Route.backdropKey(itemID: mediaItem.id))
+      .background {
+        HeroTrailerBackdropBridge(trailer: trailer, itemID: mediaItem.id)
       }
       .onChange(of: inDetails, initial: true) { _, _ in
         applyAmbientPlaybackGate()
@@ -2922,7 +2983,7 @@ struct MediaItemHeroView: View {
           // band over the picture).
           maxLines: Self.tvSynopsisLines,
           focus: $focus,
-          allowsFocus: actionEntryClaimed,
+          allowsFocus: MediaItemHeroFocusPolicy.plotAllowsFocus(entryLanded: actionEntryClaimed),
           popupSubtitle: popupOriginalTitle,
           summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
           onOpen: episodeInfoAction
@@ -4288,7 +4349,7 @@ struct MediaItemHeroView: View {
     // раза отступ между кнопками горизонтально»).
     MediaActionRow(alignment: columnAlignment,
                    spacing: centersColumn ? MediaActionMetrics.rowSpacing / 2 : MediaActionMetrics.rowSpacing) {
-      ForEach(actionAppearances) { appearance in
+      ForEach(displayedActionAppearances) { appearance in
         actionControl(for: appearance)
           .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
 #if os(tvOS)
@@ -4327,10 +4388,18 @@ struct MediaItemHeroView: View {
     // Own focus section so Down from the plot section enters here at `defaultFocus`
     // Play — never `.disabled` on siblings to steer the remote (that killed Menus).
     .focusSection()
-    // Seeds the first focus only. Up from a card under the row is the full-width
-    // guide on the hero (`HeroButtonRowGuide`), which redirects to this same control
-    // (Sasha, 2026-10-11) — a `defaultFocus` priority does not run again on re-entry.
-    .defaultFocus($focus, actionEntryTarget, priority: .userInitiated)
+    // Seeds the first landing only. `.userInitiated` on every later body pass
+    // stole from More back to Play and rebuilt an open `…` Menu.
+    .defaultFocus(
+      $focus,
+      actionEntryTarget,
+      priority: MediaItemHeroFocusPolicy.entryDefaultFocusPriority(hasLanded: actionEntryClaimed)
+    )
+    .onChange(of: hasSynopsis) { _, present in
+      if present, focus?.isActionControl == true {
+        suppressInsertedPlotFocus = true
+      }
+    }
 #endif
     // Animate only membership changes (Mark Watched appearing/disappearing) — not
     // glyph swaps inside a stable id, which used to look like the gaps grew.
@@ -4514,6 +4583,15 @@ struct MediaItemHeroView: View {
   private var showsShuffleButton: Bool {
     guard isSeries, !isInWatchlist, let seasons = mediaItem.seasons else { return false }
     return seasons.count > 5
+  }
+
+  /// Membership shown in the row. While the `…` Menu is open the list is frozen so
+  /// a Trailer button or ratings refresh cannot rebuild it.
+  private var displayedActionAppearances: [MediaActionAppearance] {
+#if os(tvOS)
+    if overflowMenuHold, let held = heldActionAppearances { return held }
+#endif
+    return actionAppearances
   }
 
   private var actionAppearances: [MediaActionAppearance] {
@@ -5204,6 +5282,7 @@ struct MediaItemHeroView: View {
     }
     .mediaActionStyle(appearance)
     .focused($focus, equals: .more)
+    .id("hero.overflow")
     .accessibilityLabel(Text(appearance.accessibilityLabel))
   }
 

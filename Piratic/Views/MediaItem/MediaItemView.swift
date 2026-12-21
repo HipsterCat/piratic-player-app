@@ -64,6 +64,51 @@ enum MediaItemFocusTarget: Hashable {
   }
 }
 
+/// tvOS Details hero: when the plot may take focus, and when Play's `defaultFocus`
+/// is allowed to run as `.userInitiated`.
+///
+/// Two real bugs share this policy. (1) Inserting a plot Button *above* Play when
+/// the plot/ratings/trailer arrive — or swapping Text→Button because Play already
+/// landed — makes tvOS jump to the synopsis. Suppress that jump; a later Up from
+/// Play is a real move and must stand. (2) `.userInitiated` `defaultFocus` on every
+/// body pass steals from More back to Play and rebuilds an open `Menu`.
+enum MediaItemHeroFocusPolicy {
+  /// Plot is in the chain once Play (or Follow-primary) has landed, so Up reaches it.
+  static func plotAllowsFocus(entryLanded: Bool) -> Bool {
+    entryLanded
+  }
+
+  /// A newly inserted / newly unlocked plot Button stole focus from an action.
+  /// Bounce back. A later Up from Play (`suppressInsertedPlot == false`) is kept.
+  static func shouldReturnFocusFromPlot(
+    previous: MediaItemFocusTarget?,
+    suppressInsertedPlot: Bool
+  ) -> Bool {
+    suppressInsertedPlot && (previous?.isActionControl ?? false)
+  }
+
+  /// First landing needs `.userInitiated` so tvOS does not take the topmost view.
+  /// After that, `.automatic` so a refresh cannot yank focus off More / Trailer.
+  static func entryDefaultFocusIsUserInitiated(hasLanded: Bool) -> Bool {
+    !hasLanded
+  }
+
+  static func entryDefaultFocusPriority(hasLanded: Bool) -> DefaultFocusEvaluationPriority {
+    entryDefaultFocusIsUserInitiated(hasLanded: hasLanded) ? .userInitiated : .automatic
+  }
+
+  /// Trailer readiness, ratings and plot text are not part of the action-row identity.
+  static func actionIDs(_ ids: [MediaActionID], insertingTrailer: Bool) -> [MediaActionID] {
+    guard insertingTrailer, !ids.contains(.trailer) else { return ids }
+    if let play = ids.firstIndex(of: .play) {
+      var next = ids
+      next.insert(.trailer, at: play + 1)
+      return next
+    }
+    return ids + [.trailer]
+  }
+}
+
 #if os(tvOS)
 /// The focus engine's own answer to "is anything focused?". SwiftUI's `@FocusState`
 /// only knows the controls bound to it, so `nil` there can mean "a rail card below has
@@ -146,6 +191,8 @@ enum TVFocusProbe {
     let name = NSStringFromClass(type(of: view))
     return name.contains("ContextMenu") || name.contains("AlertController")
       || name.contains("Keyboard") || name.contains("UIKB")
+      || name.contains("MenuContainer") || name.contains("UIFocusableMenu")
+      || name.contains("_UIHostedMenu") || name.contains("PlatterMenu")
   }
 }
 #endif
@@ -1238,7 +1285,7 @@ struct MediaItemView: View {
 
   private var entryFocusPriority: DefaultFocusEvaluationPriority {
 #if os(tvOS)
-    didSeedEntryFocus ? .automatic : .userInitiated
+    MediaItemHeroFocusPolicy.entryDefaultFocusPriority(hasLanded: didSeedEntryFocus)
 #else
     .userInitiated
 #endif

@@ -6574,9 +6574,9 @@ struct MediaItemPlotView: View {
   /// Shared with the other hero controls so focusing the plot does not count as
   /// leaving the hero (and killing the trailer).
   @FocusState.Binding var focus: MediaItemFocusTarget?
-  /// tvOS: the synopsis stays out of the focus chain until an action has claimed
-  /// entry focus — otherwise it is the topmost focusable and steals Play on open
-  /// (blink). Once true, Up from Play reaches it as usual.
+  /// tvOS: the synopsis stays out of the focus chain until Play has landed — otherwise
+  /// it is the topmost focusable and steals open. Inserting the Button later (plot /
+  /// ratings arriving) can still jump focus; the hero bounces that back to Play.
   var allowsFocus: Bool = true
   /// Under the popup's title: the original (or international) name.
   var popupSubtitle: String? = nil

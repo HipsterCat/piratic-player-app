@@ -52,6 +52,33 @@ final class MediaActionCatalogTests: XCTestCase {
     XCTAssertEqual(row[1].title, "Encore")
   }
 
+  /// Trailer / ratings arriving later must not mint a new Play (or More) identity —
+  /// that rebuilt the focused control and the `…` Menu on tvOS Details.
+  func testTrailerArrivingLaterKeepsPlayAndMoreIdentity() {
+    let rest = MediaActionCatalog.row(for: MediaActionContext(
+      playback: .play(season: nil, episode: nil),
+      isSeries: false,
+      showsMarkWatched: true,
+      showsTrailer: false,
+      download: .idle,
+      showsMore: true
+    ))
+    let refreshed = MediaActionCatalog.row(for: MediaActionContext(
+      playback: .play(season: nil, episode: nil),
+      isSeries: false,
+      showsMarkWatched: true,
+      showsTrailer: true,
+      download: .idle,
+      showsMore: true
+    ))
+    XCTAssertEqual(rest.first?.id, .play)
+    XCTAssertEqual(refreshed.first?.id, .play)
+    XCTAssertEqual(rest.first { $0.id == .more }?.id, .more)
+    XCTAssertEqual(refreshed.first { $0.id == .more }?.id, .more)
+    XCTAssertFalse(rest.contains { $0.id == .trailer })
+    XCTAssertTrue(refreshed.contains { $0.id == .trailer })
+  }
+
   /// Replay keeps the main Play's chrome: a state change while the page loads must not
   /// build another control under the focused one (2026-11-21).
   func testMovieWatchedReplayKeepsThePrimaryChrome() {
