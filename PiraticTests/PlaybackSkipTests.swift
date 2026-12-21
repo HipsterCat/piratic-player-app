@@ -100,6 +100,61 @@ final class PlaybackSkipTests: XCTestCase {
     XCTAssertEqual(SkipAutoStyle.allCases.count, 7)
   }
 
+  func testDefaultStyleDoesNotAutoSkip() {
+    // Missing preference is Apple's "wait for a press" on every platform, including tvOS.
+    XCTAssertFalse((SkipAutoStyle(rawValue: "") ?? .apple).autoSkips)
+    XCTAssertFalse(PlaybackSkip.autoSkipArmed(style: .apple, shownAt: 60))
+    XCTAssertTrue(PlaybackSkip.autoSkipArmed(style: .ring, shownAt: 60))
+    XCTAssertFalse(PlaybackSkip.autoSkipArmed(style: .ring, shownAt: nil))
+  }
+
+  func testPauseOrSeekCancelsAnArmedCountdown() {
+    XCTAssertTrue(PlaybackSkip.shouldCancelAutoSkip(armed: true, isPaused: true, isDiscontinuity: false))
+    XCTAssertTrue(PlaybackSkip.shouldCancelAutoSkip(armed: true, isPaused: false, isDiscontinuity: true))
+    XCTAssertFalse(PlaybackSkip.shouldCancelAutoSkip(armed: true, isPaused: false, isDiscontinuity: false))
+    XCTAssertFalse(PlaybackSkip.shouldCancelAutoSkip(armed: false, isPaused: true, isDiscontinuity: true))
+  }
+
+  func testSeekDiscontinuityIgnoresPlaybackTicksAndCatchesScrubs() {
+    XCTAssertFalse(PlaybackSkip.isSeekDiscontinuity(from: 60, to: 60.25, rate: 1))
+    XCTAssertFalse(PlaybackSkip.isSeekDiscontinuity(from: 60, to: 61.5, rate: 1))
+    XCTAssertFalse(PlaybackSkip.isSeekDiscontinuity(from: 60, to: 62, rate: 8))
+    XCTAssertTrue(PlaybackSkip.isSeekDiscontinuity(from: 60, to: 90, rate: 1))
+    XCTAssertTrue(PlaybackSkip.isSeekDiscontinuity(from: 90, to: 10, rate: 1))
+  }
+
+  func testSkipTitleStaysPlainUntilACountdownIsRunning() {
+    XCTAssertEqual(PlaybackSkip.skipTitle(style: .apple, counting: false, countdownLeft: 1, delay: 5),
+                   PlaybackSkip.title)
+    XCTAssertEqual(PlaybackSkip.skipTitle(style: .countdown, counting: false, countdownLeft: 0.4, delay: 5),
+                   PlaybackSkip.title)
+    let counting = PlaybackSkip.skipTitle(style: .countdown, counting: true, countdownLeft: 0.4, delay: 5)
+    XCTAssertNotEqual(counting, PlaybackSkip.title)
+    XCTAssertEqual(PlaybackSkip.skipTitle(style: .ring, counting: true, countdownLeft: 0.4, delay: 5),
+                   PlaybackSkip.title)
+  }
+
+  func testRingStyleUsesACountdownRingOnlyWhileCounting() {
+    XCTAssertTrue(SkipAutoStyle.ring.usesCountdownRing)
+    XCTAssertTrue(SkipAutoStyle.fill.usesCountdownRing)
+    XCTAssertFalse(SkipAutoStyle.apple.usesCountdownRing)
+    XCTAssertFalse(SkipAutoStyle.countdown.usesCountdownRing)
+    XCTAssertTrue(SkipAutoStyle.countdown.usesCountdownTitle)
+    XCTAssertFalse(SkipAutoStyle.apple.usesCountdownTitle)
+  }
+
+#if os(tvOS)
+  @MainActor
+  func testTVSkipImageIsNilUnlessARingCountdownIsRunning() {
+    XCTAssertNil(PlaybackSkip.tvSkipImage(style: .apple, counting: true, left: 1, symbolName: "forward.fill"))
+    XCTAssertNil(PlaybackSkip.tvSkipImage(style: .apple, counting: false, left: 1, symbolName: "forward.fill"))
+    XCTAssertNil(PlaybackSkip.tvSkipImage(style: .countdown, counting: true, left: 0.4, symbolName: "forward.fill"))
+    XCTAssertNil(PlaybackSkip.tvSkipImage(style: .ring, counting: false, left: 1, symbolName: "forward.fill"))
+    let ring = PlaybackSkip.tvSkipImage(style: .ring, counting: true, left: 0.5, symbolName: "forward.fill")
+    XCTAssertEqual(ring?.size, CGSize(width: SkipCountdownGlyph.side, height: SkipCountdownGlyph.side))
+  }
+#endif
+
   func testMacChipStaysWhileThereIsAnOfferButNeverOverAMenu() {
     XCTAssertTrue(SkipChipVisibility.shown(hasOffer: true, controlsVisible: true, menuActive: false, rule: .withOffer))
     XCTAssertTrue(SkipChipVisibility.shown(hasOffer: true, controlsVisible: false, menuActive: false, rule: .withOffer))

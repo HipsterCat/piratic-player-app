@@ -175,6 +175,16 @@ public enum DebugLaunch {
 #endif
   }
 
+  /// `-PIRATICFixtureSkip YES`: the playing stream has an intro from 0–90 s so Skip shows
+  /// without SkipDB — shots and tests of the overlay.
+  public static var fixtureSkip: Bool {
+#if DEBUG
+    UserDefaults.standard.bool(forKey: "PIRATICFixtureSkip")
+#else
+    false
+#endif
+  }
+
   /// `-PIRATICFixtureOpensAt <n>`: the `seasonStrip` fixture's second season has ten
   /// episodes and is watched up to `n − 1`, so Play opens S2E`n` with the rest ahead — the
   /// player's Episodes tab opening in the middle of a season.

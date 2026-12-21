@@ -5,14 +5,16 @@
 //  «Skip Intro», «Skip Recap», «Skip Credits» in the player, from SkipDB and TheIntroDB
 //  (`MetadataService.skipSegments`, Sasha 2026-11-09).
 //
-//  tvOS draws the button itself: `AVPlayerViewController.contextualActions` is the system
-//  button in the lower trailing corner that Apple's own apps use for Skip Intro. It is
-//  set while a segment plays and emptied after. iOS and macOS have no such API yet.
+//  tvOS draws Skip itself: `AVPlayerViewController.contextualActions` is Apple's own
+//  button in the lower trailing corner (Skip Intro in the TV app). One text action, the
+//  same «Пропустить» as iOS / macOS; no extra X — swipe or Menu brings the transport bar
+//  and Skip leaves with it. The array is emptied after the segment. iOS and macOS have
+//  no such API yet and draw `SkipChipOverlay` (Skip plus dismiss).
 //
 //  One label, «Пропустить», whatever is skipped: per-kind titles were long and the button
-//  changed width (Sasha, 2026-11-10). On iOS and the Mac the button waits for a press
-//  unless Settings asks it to take itself (`SkipAutoStyle`, default `.apple`). tvOS
-//  still draws AVKit's own button and lets that countdown run.
+//  changed width (Sasha, 2026-11-10). Every platform waits for a press unless Settings
+//  asks the button to take itself (`SkipAutoStyle`, default `.apple` — no auto-skip).
+//  A pause or seek cancels an armed countdown; Skip stays until a press or the segment ends.
 //
 
 import AVKit
@@ -22,7 +24,6 @@ import PiraticMedia
 import PiraticMetadata
 import PiraticUI
 import OSLog
-import SwiftUI
 
 /// Which skip to offer at a moment of the stream. Pure, so the rule is tested apart.
 enum PlaybackSkip {
@@ -91,8 +92,8 @@ enum PlaybackSkip {
     finishesTitle(offer, durationSeconds: durationSeconds) ? "forward.end.fill" : "forward.fill"
   }
 
-  /// Seconds of playback tvOS waits before its own button skips. iOS and the Mac
-  /// read `SkipChipPreferences.delaySeconds` instead, and only when a style auto-skips.
+  /// Default auto-skip delay, matching `SkipChipPreferences.defaultDelay`. Used by
+  /// tests of the playback-time countdown; the player reads the preference.
   static let countdown: Double = 5
 
   /// The button's label, the same for every kind.
@@ -168,6 +169,35 @@ enum PlaybackSkip {
   static func shouldAutoSkip(style: SkipAutoStyle, countdownLeft: Double) -> Bool {
     style.autoSkips && countdownLeft <= 0
   }
+
+  /// An automatic skip is counting down: the chosen style auto-skips, and nothing has
+  /// cancelled it yet (pause, seek, or a kind already skipped in this stream).
+  static func autoSkipArmed(style: SkipAutoStyle, shownAt: Double?) -> Bool {
+    style.autoSkips && shownAt != nil
+  }
+
+  /// Pause, or a discontinuous seek, cancels an armed countdown. Buffering is not a pause.
+  static func shouldCancelAutoSkip(armed: Bool, isPaused: Bool, isDiscontinuity: Bool) -> Bool {
+    armed && (isPaused || isDiscontinuity)
+  }
+
+  /// Playhead jumped further than a late periodic tick at `rate` can explain — a seek.
+  /// The observer is asked every `interval`, but delivery can lag a second or two; that
+  /// is not a scrub. Confirmed seeks also arrive via `AVPlayerItem.timeJumpedNotification`.
+  static func isSeekDiscontinuity(from previous: Double, to current: Double, rate: Float,
+                                  interval: Double = 0.25) -> Bool {
+    let expected = Double(rate) * interval
+    let slop = max(3.0, abs(expected) * 3 + 1.5)
+    return abs(current - previous) > slop
+  }
+
+  /// Skip's title on tvOS: remaining time only while an automatic countdown is running.
+  static func skipTitle(style: SkipAutoStyle, counting: Bool, countdownLeft: Double, delay: Double) -> String {
+    if counting, style.usesCountdownTitle {
+      return countdownLabel(countdownLeft: countdownLeft, delay: delay)
+    }
+    return title
+  }
 }
 
 /// How an automatic skip is shown on iOS and the Mac. `.apple` does not press the
@@ -183,6 +213,16 @@ enum SkipAutoStyle: String, CaseIterable, Identifiable {
 
   var id: String { rawValue }
   var autoSkips: Bool { self != .apple }
+
+  /// Ring / fill / stroke: a draining ring on tvOS's system button. The chip on iOS
+  /// and the Mac draws fill and stroke itself.
+  var usesCountdownRing: Bool { self == .ring || self == .fill || self == .stroke }
+
+  /// Countdown / banner / PiP: remaining time in Skip's title. tvOS cannot draw those
+  /// layouts on `contextualActions`.
+  var usesCountdownTitle: Bool {
+    self == .countdown || self == .banner || self == .pictureInPicture
+  }
 
   var title: String {
     switch self {
@@ -519,6 +559,15 @@ extension PlayerManager {
     let fallbackSeconds = Double((playItem as? Episode)?.duration ?? 0)
     let current = item.duration.seconds
     let duration = current.isFinite && current > 0 ? current : fallbackSeconds
+    if DebugLaunch.fixtureSkip {
+      var segments = SkipSegments()
+      segments[.intro] = .init(startMs: 0, endMs: 90_000, source: .skipDB)
+      skipSegments = segments
+      skipDurationSeconds = duration > 0 ? duration : 90
+      addSkipTimeObserver()
+      Logger.app.info("Skip times: fixture intro")
+      return
+    }
     // Prefer skip timings stored with the download (fetched while online). Offline play
     // must not depend on SkipDB / TheIntroDB answering again (KP-91). A fixture's fake
     // credits (`-PIRATICFixtureCreditsAt`) take the same road.
@@ -612,7 +661,16 @@ extension PlayerManager {
     skipOfferShownAt = nil
     skipCountdownElapsed = 0
     skipCountdownAnchor = nil
+    skipLastTickSeconds = nil
+    skipCountdownActive = false
+    skipCountdownLeft = 1
     dismissedOffer = nil
+    skipRateObservation?.invalidate()
+    skipRateObservation = nil
+    if let skipTimeJumpedObserver {
+      NotificationCenter.default.removeObserver(skipTimeJumpedObserver)
+      self.skipTimeJumpedObserver = nil
+    }
     if let skipObserverToken {
       player.removeTimeObserver(skipObserverToken)
       self.skipObserverToken = nil
@@ -640,6 +698,8 @@ extension PlayerManager {
     dismissedOffer = nil
     skipCountdownElapsed = 0
     skipCountdownAnchor = nil
+    skipCountdownActive = false
+    skipCountdownLeft = 1
     skipOffer = nil
     showSkip(nil)
     if finishes {
@@ -663,9 +723,24 @@ extension PlayerManager {
     skipOfferShownAt = nil
     skipCountdownElapsed = 0
     skipCountdownAnchor = nil
+    skipCountdownActive = false
     skipCountdownLeft = 1
     skipOffer = nil
     showSkip(nil)
+  }
+
+  /// Pause or seek while auto-skip is counting down: keep Skip on screen, do not take it.
+  func cancelAutoSkipCountdown() {
+    guard skipOfferShownAt != nil else { return }
+    Logger.app.info("Skip auto-countdown cancelled")
+    skipOfferShownAt = nil
+    skipCountdownElapsed = 0
+    skipCountdownAnchor = nil
+    skipCountdownActive = false
+    skipCountdownLeft = 1
+#if os(tvOS)
+    refreshSkipActionAppearance()
+#endif
   }
 
   private func addSkipTimeObserver() {
@@ -677,6 +752,44 @@ extension PlayerManager {
         self?.updateSkipOffer(at: time.seconds.isFinite ? time.seconds : 0)
       }
     }
+    skipRateObservation?.invalidate()
+    skipRateObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+      guard player.timeControlStatus == .paused else { return }
+      DispatchQueue.main.async {
+        self?.noteSkipPlaybackInterruption(paused: true)
+      }
+    }
+    if let skipTimeJumpedObserver {
+      NotificationCenter.default.removeObserver(skipTimeJumpedObserver)
+    }
+    skipTimeJumpedObserver = NotificationCenter.default.addObserver(
+      forName: AVPlayerItem.timeJumpedNotification,
+      object: player.currentItem,
+      queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        self?.noteSkipPlaybackInterruption(discontinuity: true)
+      }
+    }
+  }
+
+  /// Pause KVO and `timeJumped` both land here; a small start-of-stream jump is not a seek.
+  func noteSkipPlaybackInterruption(paused: Bool = false, discontinuity: Bool = false) {
+    let style = SkipChipPreferences.style
+    guard PlaybackSkip.autoSkipArmed(style: style, shownAt: skipOfferShownAt) else { return }
+    var isDiscontinuity = discontinuity
+    if discontinuity {
+      let seconds = player.currentTime().seconds
+      let reference = skipLastTickSeconds ?? skipCountdownAnchor
+      if let reference, seconds.isFinite {
+        isDiscontinuity = PlaybackSkip.isSeekDiscontinuity(from: reference, to: seconds, rate: player.rate)
+      } else {
+        isDiscontinuity = false
+      }
+    }
+    guard PlaybackSkip.shouldCancelAutoSkip(armed: true, isPaused: paused, isDiscontinuity: isDiscontinuity)
+    else { return }
+    cancelAutoSkipCountdown()
   }
 
   private func updateSkipOffer(at seconds: Double) {
@@ -701,37 +814,37 @@ extension PlayerManager {
       skipCountdownElapsed = 0
       skipCountdownAnchor = seconds
       skipCountdownLeft = 1
+      skipLastTickSeconds = nil
+      skipCountdownActive = PlaybackSkip.autoSkipArmed(style: SkipChipPreferences.style,
+                                                       shownAt: skipOfferShownAt)
       showSkip(offer)
     }
 #if os(tvOS)
     refreshTVSkipGate()
-    guard offer != nil, let shownAt = skipOfferShownAt else { return }
-    // Scrubbed back before the button appeared: the countdown starts over from here.
-    if seconds < shownAt { skipOfferShownAt = seconds }
-    // Transport bar up, or a Speed / Subtitles / Audio menu: Skip is not on
-    // screen, so the countdown must not run or fire.
-    if skipCountdownSuspended {
-      let left = skipCountdownLeft
-      if PlaybackSkip.countdown > 0 {
-        skipOfferShownAt = seconds - (1 - left) * PlaybackSkip.countdown
-      }
-      return
-    }
-    let left = PlaybackSkip.countdownLeft(at: seconds, shownAt: skipOfferShownAt ?? seconds)
-    skipCountdownLeft = left
-    if left <= 0 {
-      performSkip(automatically: true)
-    } else {
-      updateSkipRing(left)
-    }
-#else
-    guard offer != nil, skipOfferShownAt != nil else {
-      skipCountdownLeft = 1
-      return
-    }
+#endif
     let style = SkipChipPreferences.style
-    guard style.autoSkips else {
+    guard offer != nil else {
       skipCountdownLeft = 1
+      skipCountdownActive = false
+      skipLastTickSeconds = seconds
+      return
+    }
+    let discontinuity = skipLastTickSeconds.map {
+      PlaybackSkip.isSeekDiscontinuity(from: $0, to: seconds, rate: player.rate)
+    } ?? false
+    skipLastTickSeconds = seconds
+    let paused = player.timeControlStatus == .paused
+    if PlaybackSkip.shouldCancelAutoSkip(
+      armed: PlaybackSkip.autoSkipArmed(style: style, shownAt: skipOfferShownAt),
+      isPaused: paused,
+      isDiscontinuity: discontinuity
+    ) {
+      cancelAutoSkipCountdown()
+      return
+    }
+    guard style.autoSkips, skipOfferShownAt != nil else {
+      skipCountdownLeft = 1
+      skipCountdownActive = false
       skipCountdownAnchor = seconds
       return
     }
@@ -748,10 +861,14 @@ extension PlayerManager {
     let left = PlaybackSkip.countdownLeft(elapsed: skipCountdownElapsed,
                                           delay: SkipChipPreferences.delaySeconds)
     skipCountdownLeft = left
+    skipCountdownActive = true
     if PlaybackSkip.shouldAutoSkip(style: style, countdownLeft: left) {
       performSkip(automatically: true)
-    }
+    } else {
+#if os(tvOS)
+      refreshSkipActionAppearance()
 #endif
+    }
   }
 
 #if os(tvOS)
@@ -785,7 +902,7 @@ extension PlayerManager {
   }
 #endif
 
-  /// tvOS: AVKit's own button (`contextualActions`), which it animates in and out. iOS and
+  /// tvOS: AVKit's own Skip (`contextualActions`), which it animates in and out. iOS and
   /// the Mac draw `SkipChipOverlay` from `skipOffer`.
   private func showSkip(_ offer: PlaybackSkip.Offer?) {
 #if os(tvOS)
@@ -795,39 +912,62 @@ extension PlayerManager {
         playerViewController?.contextualActions = []
         return
       }
+      let style = SkipChipPreferences.style
+      let counting = PlaybackSkip.autoSkipArmed(style: style, shownAt: skipOfferShownAt)
       let symbol = PlaybackSkip.symbolName(for: offer, durationSeconds: skipDurationSeconds)
-      let image: UIImage? = skipOfferShownAt == nil
-        ? UIImage(systemName: symbol)
-        : SkipCountdownGlyph.image(left: 1, symbolName: symbol)
-      let action = UIAction(title: PlaybackSkip.title, image: image) { [weak self] _ in
+      let skip = UIAction(
+        title: PlaybackSkip.skipTitle(style: style, counting: counting,
+                                      countdownLeft: skipCountdownLeft,
+                                      delay: SkipChipPreferences.delaySeconds),
+        image: PlaybackSkip.tvSkipImage(style: style, counting: counting,
+                                        left: skipCountdownLeft, symbolName: symbol),
+        identifier: UIAction.Identifier("player.skip")
+      ) { [weak self] _ in
         self?.performSkip()
       }
-      action.accessibilityLabel = PlaybackSkip.accessibilityTitle(for: offer.kind)
-      skipAction = action
+      skip.accessibilityLabel = PlaybackSkip.accessibilityTitle(for: offer.kind)
+      skipAction = skip
       // AVKit only presents contextual actions while the transport bar is hidden;
       // keep the array empty while chrome or a menu would hide Skip anyway.
-      playerViewController?.contextualActions = skipCountdownSuspended ? [] : [action]
+      playerViewController?.contextualActions = skipCountdownSuspended ? [] : [skip]
     }
 #endif
   }
 
-  /// tvOS: the ring beside the label drains as Apple's Next Episode button does; the
-  /// action is redrawn in place, not replaced, so AVKit does not animate it in again.
-  private func updateSkipRing(_ left: Double) {
 #if os(tvOS)
+  /// Ring or countdown title in place — replacing `contextualActions` would animate Skip in again.
+  private func refreshSkipActionAppearance() {
     MainActor.assumeIsolated {
       guard !skipCountdownSuspended, let offer = skipOffer else { return }
+      let style = SkipChipPreferences.style
+      let counting = PlaybackSkip.autoSkipArmed(style: style, shownAt: skipOfferShownAt)
       let symbol = PlaybackSkip.symbolName(for: offer, durationSeconds: skipDurationSeconds)
-      skipAction?.image = SkipCountdownGlyph.image(left: left, symbolName: symbol)
+      skipAction?.title = PlaybackSkip.skipTitle(style: style, counting: counting,
+                                                 countdownLeft: skipCountdownLeft,
+                                                 delay: SkipChipPreferences.delaySeconds)
+      skipAction?.image = PlaybackSkip.tvSkipImage(style: style, counting: counting,
+                                                   left: skipCountdownLeft, symbolName: symbol)
     }
-#endif
   }
+#endif
 }
 
 #if os(tvOS)
-/// The glyph of tvOS's skip button: an SF Symbol (`forward.fill` / `forward.end.fill`)
-/// inside a ring that drains with the countdown — the shape of the TV app's
-/// «Next Episode», with Apple's skip symbols instead of `play.circle`.
+extension PlaybackSkip {
+  /// Text-only Skip, the same label as iOS / macOS. A draining ring is the image only
+  /// while an automatic countdown is running and the chosen style uses one.
+  @MainActor
+  static func tvSkipImage(style: SkipAutoStyle, counting: Bool, left: Double, symbolName: String) -> UIImage? {
+    if counting, style.usesCountdownRing {
+      return SkipCountdownGlyph.image(left: left, symbolName: symbolName)
+    }
+    return nil
+  }
+}
+
+/// The glyph of tvOS's skip button when a countdown ring is actually running: an SF Symbol
+/// (`forward.fill` / `forward.end.fill`) inside a ring that drains — the shape of the TV
+/// app's «Next Episode», with Apple's skip symbols instead of `play.circle`.
 @MainActor
 enum SkipCountdownGlyph {
   static let side: CGFloat = 38
