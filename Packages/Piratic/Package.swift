@@ -75,11 +75,11 @@ let package = Package(
 
     .target(
       name: "KinoPubBackend",
-      dependencies: ["PiraticLogging", "PiraticMedia"],
+      dependencies: ["CoreModels", "PiraticLogging", "PiraticMedia"],
       resources: [.process("Resources")]),
     .testTarget(
       name: "KinoPubBackendTests",
-      dependencies: ["KinoPubBackend", "PiraticMedia"],
+      dependencies: ["CoreModels", "KinoPubBackend", "PiraticMedia"],
       resources: [.copy("Fixtures")]),
 
     // MARK: UI

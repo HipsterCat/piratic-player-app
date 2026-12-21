@@ -34,16 +34,20 @@ public struct PlaybackRequest: Hashable, Sendable {
   public let offer: Offer
   public let target: PlayTarget
   public let url: URL
+  /// The same video by other ways, tried in order when `url` does not start (kino.pub's
+  /// CDN links behind its own manifest host).
+  public var alternates: [URL]
   /// HTTP headers the stream needs (a referer, a token).
   public var headers: [String: String]
   /// Subtitles outside the stream; the ones inside an HLS manifest are the player's.
   public var subtitles: [Subtitle]
 
-  public init(offer: Offer, target: PlayTarget, url: URL, headers: [String: String] = [:],
-              subtitles: [Subtitle] = []) {
+  public init(offer: Offer, target: PlayTarget, url: URL, alternates: [URL] = [],
+              headers: [String: String] = [:], subtitles: [Subtitle] = []) {
     self.offer = offer
     self.target = target
     self.url = url
+    self.alternates = alternates
     self.headers = headers
     self.subtitles = subtitles
   }
