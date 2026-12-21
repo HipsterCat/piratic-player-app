@@ -58,6 +58,19 @@ public enum EpisodeSpoilers {
     return blursStill(progress: card.progress, isWatched: card.isWatched)
   }
 
+  /// Unique still plus the kino.pub 404 rung, both marked when Settings › Spoilers
+  /// blurs previews of an episode not started yet. The title-page season rail and the
+  /// player's Episodes tab share this so one switch cannot leave a raw still on one
+  /// surface.
+  public static func markedStills(of episode: Episode,
+                                  unique: URL?,
+                                  kinopub: URL?) -> (primary: URL?, fallback: URL?) {
+    let mark: (URL) -> URL = { blursStill(of: episode) ? blurred($0) : $0 }
+    let primary = unique.map(mark) ?? kinopub.map(mark)
+    let fallback = kinopub.map(mark).flatMap { $0 == primary ? nil : $0 }
+    return (primary, fallback)
+  }
+
   /// The still's URL marked for a blurred decode (`Artwork` reads the mark, drops it
   /// and blurs). A mark rather than a flag on every view: the SwiftUI cards, the TVUIKit
   /// cells and the Info sheet all load through the pipeline by URL.

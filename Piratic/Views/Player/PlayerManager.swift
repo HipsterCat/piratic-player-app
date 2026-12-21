@@ -381,7 +381,11 @@ class PlayerManager: ObservableObject {
   /// then the custom tabs wait, so AVKit builds the strip once, with Info in it.
   private var hasStampedInfo = false
   /// TMDB's episodes of the season playing, once asked (`loadEpisodesSchedule`).
+  /// Holes — official episodes kino.pub has not uploaded — stand in the rail.
   private var episodesSchedule: [EpisodeSchedule]?
+  /// Official rows keyed by kino.pub episode number, so the player's Episodes tab
+  /// uses the same stills and names as the title page's season rail.
+  private var episodesMatchedSchedule: [Int: EpisodeSchedule] = [:]
   private var episodesScheduleAsked = false
   /// The model's facts per upcoming episode once the enrichment sources answered.
   private var upNextEnriched: [Int: MediaContext] = [:]
@@ -3555,6 +3559,19 @@ final class PlayerRailTab: UIViewController {
   static let openColumns = 4
   static var openSideInset: CGFloat { TVHIGGrid.sideInset }
 
+  /// Pixel width for `/img/thumbnail?w=`, the same density class the tab draws.
+  static func episodeStillPixelWidth(scale: CGFloat) -> Int {
+    let points: Double
+    switch Style.current {
+    case .platter:
+      points = Double(PlayerTabPlatter.tileRun.height * 16 / 9)
+    case .open:
+      points = Double(TVHIGGrid.resolve(columns: openColumns,
+                                        contentWidth: TVHIGGrid.referenceContentWidth).cardWidth)
+    }
+    return TitleImageRoute.episodeStillPixelWidth(points: points, scale: Double(scale))
+  }
+
   private let style: Style
   private let platter = UIHostingController(rootView: AnyView(Color.clear.piraticPlayerGlass(
     in: RoundedRectangle(cornerRadius: PlayerTabPlatter.cornerRadius, style: .continuous))))
@@ -3676,6 +3693,7 @@ extension PlayerManager {
       upNextSignature = []
       episodesTab = nil
       upNextTab = nil
+      episodesMatchedSchedule = [:]
       if watchMode == .live {
         rebuildLiveTabs(on: controller)
       } else {
@@ -3800,13 +3818,22 @@ extension PlayerManager {
       let grid = await service.episodeGrid(for: identity, seasons: numbers)
       guard !grid.isEmpty else { return }
       let alignment = KinoEpisodeGrid.alignment(seasons: series.seasons ?? [], official: grid)
-      let holes = alignment.rows(for: kinoSeason.id).compactMap { row -> EpisodeSchedule? in
-        if case .hole(let episode) = row { return KinoEpisodeGrid.schedule(episode) }
-        return nil
+      var holes: [EpisodeSchedule] = []
+      var matched: [Int: EpisodeSchedule] = [:]
+      for row in alignment.rows(for: kinoSeason.id) {
+        switch row {
+        case .matched(let hit):
+          matched[hit.kino.number] = KinoEpisodeGrid.schedule(hit.official)
+        case .hole(let episode):
+          holes.append(KinoEpisodeGrid.schedule(episode))
+        case .extra:
+          break
+        }
       }
       await MainActor.run {
         guard let self else { return }
         self.episodesSchedule = holes
+        self.episodesMatchedSchedule = matched
         self.rebuildContentTabs()
       }
     }
@@ -3838,16 +3865,35 @@ extension PlayerManager {
     guard let list = PlaybackEpisodes(playing: playItem, series: titleContext) else {
       episodesSignature = []
       episodesTab = nil
+      episodesMatchedSchedule = [:]
       return nil
     }
-    let signature = list.signature + (episodesSchedule ?? []).map { "t\($0.episodeNumber)" }
+    let signature = list.signature
+      + (episodesSchedule ?? []).map { "h\($0.episodeNumber)|\($0.still?.absoluteString ?? "")" }
+      + episodesMatchedSchedule.keys.sorted().map { number in
+        let row = episodesMatchedSchedule[number]
+        return "m\(number)|\(row?.still?.absoluteString ?? "")|\(row?.name ?? "")"
+      }
     if signature == episodesSignature, let episodesTab { return episodesTab }
     episodesSignature = signature
 
     let episodes = list.episodeByID
     loadEpisodesSchedule(for: list)
+    let stills: PlaybackEpisodes.StillSource? = {
+      guard let group = list.seasons.first(where: { $0.id == list.selectedSeasonID }) else { return nil }
+      let series = titleContext
+      return PlaybackEpisodes.StillSource(
+        images: metadataService.images,
+        kinopubID: list.seriesID,
+        imdb: series?.imdb,
+        seasonNumber: group.number,
+        pixelWidth: PlayerRailTab.episodeStillPixelWidth(scale: playerViewController?.view.window?.screen.scale ?? 2),
+        backdrop: series.flatMap { MediaItemHeroView.backdropCandidates(for: $0).first })
+    }()
     let tab = Self.railTab(items: list.seasonItems(viewer: AppContext.shared.viewerState,
-                                                   schedule: episodesSchedule ?? []),
+                                                   schedule: episodesSchedule ?? [],
+                                                   matched: episodesMatchedSchedule,
+                                                   stills: stills),
                            entryItemID: list.openingEpisodeID) { [weak self] id in
       guard let episode = episodes[id] else { return }
       self?.onPlay?(episode)

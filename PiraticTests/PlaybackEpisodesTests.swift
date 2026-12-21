@@ -92,6 +92,49 @@ final class PlaybackEpisodesTests: XCTestCase {
     let list = try XCTUnwrap(PlaybackEpisodes(playing: playing, series: series))
     XCTAssertEqual(list.seasonItems(viewer: ViewerStateReaderMock()).map(\.id), [201, 202, 203])
   }
+
+  /// The player's Episodes tab is the title page's season cards: worker stills, kino.pub
+  /// as the 404 rung, and the centre Play on a focused playable tile.
+  @MainActor
+  func testSeasonTabTilesUseThePageRailStillAndPlayGlyph() throws {
+    let series = series(seasonOrder: [1])
+    let playing = episode(in: series, season: 1, number: 3)
+    let list = try XCTUnwrap(PlaybackEpisodes(playing: playing, series: series))
+    let worker = URL(string: "https://proxy.test")!
+    let tmdb = URL(string: "https://proxy.test/t/p/w300/abcabcab.jpg")!
+    let stills = PlaybackEpisodes.StillSource(
+      images: TitleImageRoute(baseURL: worker, language: nil),
+      kinopubID: 50, imdb: nil, seasonNumber: 1, pixelWidth: 600,
+      backdrop: URL(string: "https://example.com/backdrop.jpg"))
+    let matched = [1: EpisodeSchedule(episodeNumber: 1, seasonNumber: 1,
+                                      name: "Pilot", still: tmdb)]
+    let items = list.seasonItems(viewer: ViewerStateReaderMock(),
+                                 matched: matched, stills: stills)
+    let first = try XCTUnwrap(items.first)
+    XCTAssertEqual(first.focusGlyph, .play)
+    XCTAssertEqual(first.symbol, "play.rectangle.on.rectangle")
+    let image = try XCTUnwrap(first.imageURL?.absoluteString)
+    XCTAssertTrue(image.contains("/img/thumbnail/by/kinopub/50"), image)
+    XCTAssertTrue(image.contains("s=1"), image)
+    XCTAssertTrue(image.contains("e=1"), image)
+    XCTAssertTrue(image.contains("tmdb=abcabcab.jpg"), image)
+    XCTAssertFalse(first.imageURL?.host?.contains("staticpop") == true,
+                   "primary still is the worker route, not kino.pub's CDN: \(image)")
+    XCTAssertEqual(first.fallbackImageURL?.host?.contains("staticpop"), true)
+    XCTAssertEqual(items.map(\.focusGlyph), [.play, .play, .play])
+    XCTAssertEqual(items.last?.isNowPlaying, true)
+  }
+
+  /// Reconstructing `TVUIKitMediaItem` without `focusGlyph` was how the player's tab
+  /// lost the Play the season cards show.
+  @MainActor
+  func testSeasonTabPlayableTilesHaveAFocusPlayGlyphWithoutStills() throws {
+    let series = series(seasonOrder: [1])
+    let playing = episode(in: series, season: 1, number: 1)
+    let list = try XCTUnwrap(PlaybackEpisodes(playing: playing, series: series))
+    let items = list.seasonItems(viewer: ViewerStateReaderMock())
+    XCTAssertEqual(items.map(\.focusGlyph), [.play, .play, .play])
+  }
 #endif
 
   // MARK: - Fixtures
@@ -110,7 +153,8 @@ final class PlaybackEpisodesTests: XCTestCase {
   }
 
   private func listedEpisode(id: Int, number: Int) -> Episode {
-    Episode(id: id, title: "", thumbnail: "", duration: 3_000, tracks: 1, number: number,
+    Episode(id: id, title: "", thumbnail: "https://m.staticpop.net/thumb/\(id).jpg",
+            duration: 3_000, tracks: 1, number: number,
             ac3: 0, audios: [], watched: 0, watching: EpisodeWatching(status: 0, time: 0),
             subtitles: [], files: [])
   }

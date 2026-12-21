@@ -89,6 +89,17 @@ struct PlaybackEpisodes {
 
 extension PlaybackEpisodes {
 
+  /// Worker / TMDB stills for the player's Episodes tab — the same
+  /// `TitleImageRoute.episodeStill` the title page's season rail asks.
+  struct StillSource {
+    var images: TitleImageRoute
+    var kinopubID: Int
+    var imdb: Int?
+    var seasonNumber: Int
+    var pixelWidth: Int
+    var backdrop: URL?
+  }
+
   /// The tab's name, the same for every series: «Серии» / «Episodes» (Sasha, 2026-10-21).
   var seasonTitle: String { "Episodes".localized }
 
@@ -107,11 +118,15 @@ extension PlaybackEpisodes {
   /// of them as it plays, and the tab is built afresh for every episode the player swaps
   /// in — so it is read once per episode, with nothing recounted while one plays.
   ///
-  /// `schedule` is TMDB's list for the season: the episodes it has that kino.pub has not
-  /// uploaded stand in their place, with their date or a lock, as on the title page —
-  /// shown, not playable (Sasha, 2026-10-21: the row looked empty without them).
+  /// `schedule` is TMDB's holes: the episodes it has that kino.pub has not uploaded stand
+  /// in their place, with their date or a lock, as on the title page — shown, not playable
+  /// (Sasha, 2026-10-21: the row looked empty without them). `matched` is the official
+  /// row for each kino.pub episode number, so names, stills and finale match the page.
   @MainActor
-  func seasonItems(viewer: ViewerStateReading, schedule: [EpisodeSchedule] = []) -> [TVUIKitMediaItem] {
+  func seasonItems(viewer: ViewerStateReading,
+                   schedule: [EpisodeSchedule] = [],
+                   matched: [Int: EpisodeSchedule] = [:],
+                   stills: StillSource? = nil) -> [TVUIKitMediaItem] {
     guard let group = seasons.first(where: { $0.id == selectedSeasonID }) else { return [] }
     let season = seasonByID[group.id]
     var numbered: [(number: Int, item: TVUIKitMediaItem)] = group.episodeIDs.compactMap { id in
@@ -119,11 +134,14 @@ extension PlaybackEpisodes {
       let state = viewer.state(for: .episode(seriesID, season: group.number, number: episode.number),
                                reported: ViewerState(reportedBy: episode))
       return (episode.number, Self.railItem(episode: episode, in: season, state: state,
-                                            isNowPlaying: id == playingEpisodeID))
+                                            isNowPlaying: id == playingEpisodeID,
+                                            schedule: matched[episode.number],
+                                            stills: stills))
     }
     let onKinoPub = Set(numbered.map(\.number))
     for announced in schedule where !onKinoPub.contains(announced.episodeNumber) {
-      numbered.append((announced.episodeNumber, Self.announcedItem(announced, season: group.number)))
+      numbered.append((announced.episodeNumber,
+                       Self.announcedItem(announced, season: group.number, stills: stills)))
     }
     return numbered.sorted { $0.number < $1.number }.map(\.item)
   }
@@ -134,37 +152,85 @@ extension PlaybackEpisodes {
   /// An episode TMDB lists and kino.pub does not have, as `SeasonsRailView` draws it: its
   /// date in the corner while it is ahead, the lock once it has aired.
   @MainActor
-  private static func announcedItem(_ schedule: EpisodeSchedule, season: Int) -> TVUIKitMediaItem {
+  private static func announcedItem(_ schedule: EpisodeSchedule, season: Int,
+                                    stills: StillSource?) -> TVUIKitMediaItem {
     let status: TVUIKitMediaItemStatus = MissingEpisodeAirState(airDate: schedule.airDate)
       .badgeText.map { .upcoming($0) } ?? .locked
-    return TVUIKitMediaItem(id: announcedID(season: season, number: schedule.episodeNumber),
-                            imageURL: schedule.still,
-                            caption: EpisodeText(season: nil, number: schedule.episodeNumber,
-                                                 name: schedule.name)
-                              .text(for: .episodeTile),
-                            status: status)
+    return .episodeRail(
+      id: announcedID(season: season, number: schedule.episodeNumber),
+      uniqueStill: schedule.still,
+      kinopubStill: nil,
+      backdrop: stills?.backdrop,
+      caption: [EpisodeText(season: nil, number: schedule.episodeNumber, name: schedule.name)
+                  .text(for: .episodeTile),
+                schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
+        .compactMap { $0 }.joined(separator: " · "),
+      status: status,
+      timeLabel: schedule.runtime.flatMap {
+        (1...1_000).contains($0) ? RuntimeText(seconds: $0 * 60).text(for: .timeBadge) : nil
+      },
+      focusGlyph: nil)
   }
 
   /// Same mapping as `SeasonsRailView.railItem` for a playable kino.pub episode, its
-  /// watched state from `state`.
+  /// watched state from `state`, its still from the worker (`TitleImageRoute.episodeStill`)
+  /// with kino.pub's frame as the 404 rung.
+  @MainActor
   private static func railItem(episode: Episode, in season: Season?, state: ViewerState,
-                               isNowPlaying: Bool) -> TVUIKitMediaItem {
-    let name = EpisodeTitle.meaningful(episode.title) ?? ""
-    let card = MediaCard(episode: episode, in: season, title: name)
+                               isNowPlaying: Bool,
+                               schedule: EpisodeSchedule?,
+                               stills: StillSource?) -> TVUIKitMediaItem {
+    let name = EpisodeSpoilers.hidesTitle(of: episode)
+      ? "" : SeasonsRailView.displayTitle(episode: episode, schedule: schedule)
+    let kinopub = episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail)
+    let unique: URL? = {
+      guard let stills else { return schedule?.still ?? kinopub }
+      let thumb = episode.thumbnail.isEmpty ? nil : episode.thumbnail
+      return stills.images.episodeStill(
+        kinopubID: stills.kinopubID, imdb: stills.imdb,
+        season: stills.seasonNumber, episode: episode.number,
+        pixelWidth: stills.pixelWidth, kinopubThumb: thumb, tmdbStill: schedule?.still)
+        ?? schedule?.still
+    }()
+    let marked = EpisodeSpoilers.markedStills(of: episode, unique: unique, kinopub: kinopub)
+    let card = MediaCard(episode: episode, in: season, title: name,
+                         dateLabel: SeasonsRailView.dateLabel(
+                          episode: episode, schedule: schedule,
+                          isSeasonFinale: schedule?.isSeasonFinale == true),
+                         stillURL: marked.primary?.absoluteString)
     let base = TVUIKitMediaItem(card: card)
     // A place mid-way shows over the watched flag, as on the episode cards (`showsWatched`).
-    let status: TVUIKitMediaItemStatus = state.progress?.resumeFraction.map { .inProgress($0) }
+    var status: TVUIKitMediaItemStatus = state.progress?.resumeFraction.map { .inProgress($0) }
       ?? (state.isWatched ? .watched : .ready)
-    return TVUIKitMediaItem(id: episode.id,
-                            imageURL: base.imageURL,
-                            caption: EpisodeText(season: nil, number: episode.number, name: name)
-                              .text(for: .episodeTile),
-                            status: status,
-                            // The tile on screen shows no bar, so it shows the runtime.
-                            timeLabel: TVUIKitMediaItem.timeLabel(for: card,
-                                                                  status: isNowPlaying ? .ready : status),
-                            badgeText: base.badgeText,
-                            isNowPlaying: isNowPlaying)
+    status = SeasonsRailView.tileStatus(base: status, episode: episode, schedule: schedule)
+    let playable = !SeasonsRailView.clocksOut(episode, schedule)
+    let isFinale = schedule?.isSeasonFinale == true
+    var caption = EpisodeText(season: nil, number: episode.number,
+                              name: name.isEmpty ? nil : name)
+      .text(for: .episodeTile)
+    if isFinale {
+      caption = "\(caption) · \("MediaItem_SeasonFinale".localized)"
+    }
+    let statusOwnsBadge: Bool = {
+      switch status {
+      case .premiere, .upcoming, .locked, .unavailable: true
+      case .ready, .inProgress, .watched: false
+      }
+    }()
+    let finaleBadge = isFinale && !statusOwnsBadge
+      ? "MediaItem_SeasonFinale".localized : nil
+    return .episodeRail(
+      id: episode.id,
+      uniqueStill: marked.primary,
+      kinopubStill: marked.fallback,
+      backdrop: stills?.backdrop,
+      caption: caption,
+      status: status,
+      timeLabel: TVUIKitMediaItem.timeLabel(for: card,
+                                            status: isNowPlaying ? .ready : status),
+      badgeText: base.badgeText ?? finaleBadge,
+      focusGlyph: playable ? .play : nil,
+      isNowPlaying: isNowPlaying)
   }
 }
 

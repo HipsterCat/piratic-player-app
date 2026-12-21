@@ -2205,7 +2205,8 @@ struct SeasonsRailView: View {
       let schedule = railSchedule(schedule, for: episode, in: season)
       let card = card(for: episode, in: season, schedule: schedule)
       let base = TVUIKitMediaItem(card: card)
-      let title = Self.displayTitle(episode: episode, schedule: schedule)
+      let title = EpisodeSpoilers.hidesTitle(of: episode)
+        ? "" : Self.displayTitle(episode: episode, schedule: schedule)
       let isFinale = schedule?.isSeasonFinale == true
       let finaleMark = isFinale ? "MediaItem_SeasonFinale".localized : nil
       // One line: «7. Name» / «7 серия». Do not park the number in secondaryText —
@@ -2232,18 +2233,19 @@ struct SeasonsRailView: View {
       let finaleBadge = isFinale && !statusOwnsBadge
         ? "MediaItem_SeasonFinale".localized : nil
       // Primary art is unique still only — never series backdrop (that skipped the
-      // iconic → backdrop → unique ladder, Sasha 2026-11-14).
-      return TVUIKitMediaItem(id: entry.id,
-                              imageURL: unique,
-                              tint: UIColor.secondaryLabel,
-                              symbol: "play.rectangle.on.rectangle",
-                              caption: caption,
-                              status: status,
-                              timeLabel: base.timeLabel,
-                              badgeText: base.badgeText ?? finaleBadge,
-                              focusGlyph: playable ? .play : waitingGlyph(for: entry),
-                              backdropImageURL: seriesBackdropURL,
-                              fallbackImageURL: kinopub)
+      // iconic → backdrop → unique ladder, Sasha 2026-11-14). Settings › Spoilers
+      // marks both rungs the same way the player's Episodes tab does.
+      let marked = EpisodeSpoilers.markedStills(of: episode, unique: unique, kinopub: kinopub)
+      return .episodeRail(
+        id: entry.id,
+        uniqueStill: marked.primary,
+        kinopubStill: marked.fallback,
+        backdrop: seriesBackdropURL,
+        caption: caption,
+        status: status,
+        timeLabel: base.timeLabel,
+        badgeText: base.badgeText ?? finaleBadge,
+        focusGlyph: playable ? .play : waitingGlyph(for: entry))
 
     case .unavailable(_, let schedule):
       // An episode kino.pub has not uploaded must not read differently from one it has —
@@ -2251,20 +2253,24 @@ struct SeasonsRailView: View {
       // the lock once it has aired. Never both (Sasha, 2026-10-04).
       let status: TVUIKitMediaItemStatus = MissingEpisodeAirState(airDate: schedule.airDate)
         .badgeText.map { .upcoming($0) } ?? .locked
-      return TVUIKitMediaItem(id: entry.id,
-                              imageURL: schedule.still ?? seriesBackdropURL,
-                              // EpisodeText drops a name that is only the number («Серия 3»),
-                              // the same rule as a kino.pub episode.
-                              caption: [EpisodeText(season: nil, number: schedule.episodeNumber,
-                                                    name: schedule.name)
-                                          .text(for: .episodeTile),
-                                        schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
-                                .compactMap { $0 }.joined(separator: " · "),
-                              status: status,
-                              timeLabel: schedule.runtime.flatMap {
-                                (1...1_000).contains($0) ? RuntimeText(seconds: $0 * 60).text(for: .timeBadge) : nil
-                              },
-                              focusGlyph: waitingGlyph(for: entry))
+      // Same factory as a playable episode and the player's Episodes tab: unique still,
+      // series backdrop as the last rung — never as the primary (that skipped the iconic
+      // plate, Sasha 2026-11-14).
+      return .episodeRail(
+        id: entry.id,
+        uniqueStill: schedule.still,
+        kinopubStill: nil,
+        backdrop: seriesBackdropURL,
+        caption: [EpisodeText(season: nil, number: schedule.episodeNumber,
+                              name: schedule.name)
+                    .text(for: .episodeTile),
+                  schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
+          .compactMap { $0 }.joined(separator: " · "),
+        status: status,
+        timeLabel: schedule.runtime.flatMap {
+          (1...1_000).contains($0) ? RuntimeText(seconds: $0 * 60).text(for: .timeBadge) : nil
+        },
+        focusGlyph: waitingGlyph(for: entry))
 
     case .missingSeasons(let from, let to, let episodes, _, _):
       // Same strings `MissingSeasonsCard` prints on the other platforms — the tile
@@ -3264,9 +3270,9 @@ struct SeasonsRailView: View {
   }
 
 #if os(tvOS)
-  private static func tileStatus(base: TVUIKitMediaItemStatus,
-                                 episode: Episode,
-                                 schedule: EpisodeSchedule?) -> TVUIKitMediaItemStatus {
+  static func tileStatus(base: TVUIKitMediaItemStatus,
+                         episode: Episode,
+                         schedule: EpisodeSchedule?) -> TVUIKitMediaItemStatus {
     if clocksOut(episode, schedule) {
       return schedule?.airDate.map { .upcoming(airDateLabel($0, context: .beginningOfSentence)) } ?? .unavailable
     }
