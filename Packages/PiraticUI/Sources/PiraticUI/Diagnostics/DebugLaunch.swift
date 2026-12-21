@@ -163,6 +163,18 @@ public enum DebugLaunch {
 #endif
   }
 
+  /// `-PIRATICFixtureCreditsAt <seconds>`: the real player takes closing credits from that
+  /// second to the stream's end as its skip times, asking no source — the credits' Skip on a
+  /// fixture's sample stream, under the remote (`PlaybackSkip`, Sasha 2026-12-21).
+  public static var fixtureCreditsAt: Double? {
+#if DEBUG
+    let value = UserDefaults.standard.double(forKey: "PIRATICFixtureCreditsAt")
+    return value > 0 ? value : nil
+#else
+    nil
+#endif
+  }
+
   /// `-PIRATICFixtureOpensAt <n>`: the `seasonStrip` fixture's second season has ten
   /// episodes and is watched up to `n − 1`, so Play opens S2E`n` with the rest ahead — the
   /// player's Episodes tab opening in the middle of a season.

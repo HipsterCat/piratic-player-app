@@ -20,6 +20,7 @@ import KinoPubBackend
 import PiraticLogging
 import PiraticMedia
 import PiraticMetadata
+import PiraticUI
 import OSLog
 import SwiftUI
 
@@ -519,8 +520,10 @@ extension PlayerManager {
     let current = item.duration.seconds
     let duration = current.isFinite && current > 0 ? current : fallbackSeconds
     // Prefer skip timings stored with the download (fetched while online). Offline play
-    // must not depend on SkipDB / TheIntroDB answering again (KP-91).
-    if let stored = offlineStoredSkipSegments(), !stored.isEmpty {
+    // must not depend on SkipDB / TheIntroDB answering again (KP-91). A fixture's fake
+    // credits (`-PIRATICFixtureCreditsAt`) take the same road.
+    if let stored = DebugLaunch.fixtureCreditsAt.map(Self.fixtureCredits) ?? offlineStoredSkipSegments(),
+       !stored.isEmpty {
       skipSegments = stored
       skipDurationSeconds = duration
       addSkipTimeObserver()
@@ -567,6 +570,13 @@ extension PlayerManager {
 #endif
       }
     }
+  }
+
+  /// `-PIRATICFixtureCreditsAt`: closing credits from that second to the end.
+  private static func fixtureCredits(at seconds: Double) -> SkipSegments {
+    var segments = SkipSegments()
+    segments[.credits] = .init(startMs: Int(seconds * 1000), endMs: nil, source: .skipDB)
+    return segments
   }
 
   /// Skip timings saved on a downloaded `DownloadMeta` (HLS or mp4).

@@ -230,6 +230,37 @@ final class PlayerTabsUITests: XCTestCase {
     try shoot("sidebar-3-after-menu")
   }
 
+  /// Closing credits on an episode with one after it (`-PIRATICFixtureCreditsAt`): Skip
+  /// shows and waits — no countdown, no Up Next panel switching by itself — and a press
+  /// goes to the next episode (Sasha, 2026-12-21, Dexter: Resurrection 2x07 on Apple TV).
+  func testClosingCreditsShowSkipThatWaitsForAPress() throws {
+    app = XCUIApplication()
+    app.launchArguments += ["-ui-testing",
+                            "-PIRATICDetailFixture", "seasonStrip",
+                            "-PIRATICFixtureRealPlayer", "YES",
+                            "-PIRATICFixtureCreditsAt", "15",
+                            "-PIRATICMuted", "YES",
+                            "-PIRATICForceColorScheme", "dark",
+                            "-AppleLanguages", "(ru)",
+                            "-AppleLocale", "ru_RU"]
+    app.launch()
+    let play = app.buttons.matching(identifier: "piratic.hero.play").firstMatch
+    XCTAssertTrue(play.waitForExistence(timeout: 30), "the fixture page never painted")
+    Thread.sleep(forTimeInterval: 2)
+    XCUIRemote.shared.press(.select)
+
+    let skip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Пропустить'")).firstMatch
+    XCTAssertTrue(skip.waitForExistence(timeout: 90), "no Skip on the credits\n\(app.debugDescription)")
+    try shoot("credits-skip-0-shown")
+    // Well past any countdown: still there, still this episode.
+    Thread.sleep(forTimeInterval: 12)
+    XCTAssertTrue(skip.exists, "Skip went away by itself")
+    try shoot("credits-skip-1-waits")
+    XCUIRemote.shared.press(.select)
+    Thread.sleep(forTimeInterval: 8)
+    try shoot("credits-skip-2-next-episode")
+  }
+
   private func press(_ button: XCUIRemote.Button) {
     XCUIRemote.shared.press(button)
     Thread.sleep(forTimeInterval: 2)
