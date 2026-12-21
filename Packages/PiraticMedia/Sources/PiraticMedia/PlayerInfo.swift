@@ -72,8 +72,9 @@ public struct PlayerInfo: Hashable, Sendable {
 
   /// Episode: `EpisodeText` at the player's length — «S2, E5: Name», «Season 2, Episode 5»,
   /// «Episode 1: Name» when the show has only its first season — the name dropped when it
-  /// only repeats the title line. A film's edition: "48 fps". A trailer: nothing — the Info tab's heading
-  /// is the subtitle when there is one, and «Trailer» there says nothing the viewer did not
+  /// only repeats the title line. A film's edition is **not** the subtitle: AVKit's Info
+  /// tab uses the subtitle as its heading, so "48 fps" became the movie's name (Sasha,
+  /// 2026-12-21). A trailer: nothing — «Trailer» there says nothing the viewer did not
   /// choose; with none, the heading is the film's or show's own name (user's call,
   /// 2026-10-01).
   private static func subtitle(context: MediaContext, title: String?,
@@ -87,9 +88,7 @@ public struct PlayerInfo: Hashable, Sendable {
                          number: number, name: name,
                          seasonCount: context.parent?.seasonCount)
         .text(for: .playerSubtitle, language: language)
-    case .movie:
-      return item.edition
-    case .show, .season, .extra:
+    case .movie, .show, .season, .extra:
       return nil
     }
   }

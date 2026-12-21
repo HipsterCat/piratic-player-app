@@ -107,10 +107,13 @@ final class PlayerInfoTests: XCTestCase {
     XCTAssertEqual(info.contentRating, "16+")
   }
 
-  /// A multi-version film names the version playing: "48 fps".
-  func testAnEditionIsTheSubtitle() {
+  /// AVKit's Info tab uses the subtitle as its heading, so an edition name there
+  /// replaced the film's title ("48 fps"). The title line already names the film.
+  func testAnEditionIsNotTheSubtitle() {
     let film = MediaEntity(kind: .movie, title: "Masters of the Universe", edition: "48 fps")
-    XCTAssertEqual(PlayerInfo(context: MediaContext(item: film)).subtitle, "48 fps")
+    let info = PlayerInfo(context: MediaContext(item: film))
+    XCTAssertEqual(info.title, "Masters of the Universe")
+    XCTAssertNil(info.subtitle)
   }
 
   // MARK: - What reaches AVFoundation

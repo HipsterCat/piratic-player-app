@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["В меню инфо плеера название фильма больше не заменяется версией вроде 48 fps"],
+  "en": ["The player Info menu no longer shows a version name such as 48 fps as the title"]
+}

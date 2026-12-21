@@ -166,6 +166,13 @@ final class MediaCardMenuCoordinator: ObservableObject {
   }
 
   func play(_ card: MediaCard, inHero: Bool = false, navigation: NavigationState) {
+    // The same title just closed: skip the details lookup and open on the warm session.
+    if let cached = WarmPlaybackCache.shared.peek(
+      titleID: card.itemID, playableID: card.id, season: card.season, video: card.video
+    )?.item {
+      navigation.push(.player(cached, token: UUID()))
+      return
+    }
     // The spinner is on the card from the press: finding the episode is part of the wait.
     let launcher = PlaybackLauncher.shared
     let lookup = Task { () throws -> any PlayableItem & Sendable in
