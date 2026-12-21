@@ -75,18 +75,33 @@ public extension AudioTrackSignature {
 
 /// A remembered subtitle choice. `languageKey == nil` means **off**, which is a choice
 /// worth storing — otherwise the default turns subtitles back on every episode.
-public struct SubtitleChoiceSignature: Codable, Hashable, Sendable {
+///
+/// `languageKey == ""` is a track with no ISO code (Russian / third-party releases).
+/// Those are matched by `titleKey` (normalized display title or sidecar filename)
+/// so the next episode can find them. `isForced` is stored too: a pick of a forced
+/// track is a pick, even though forced tracks are never a default.
+public struct SubtitleChoiceSignature: Hashable, Sendable {
 
   public let languageKey: String?
   public let isCC: Bool
+  public let isForced: Bool
+  /// Normalized display title / sidecar identity when `languageKey` is empty or not ISO.
+  public let titleKey: String?
 
-  public init(languageKey: String?, isCC: Bool) {
+  public init(languageKey: String?, isCC: Bool, isForced: Bool = false, titleKey: String? = nil) {
     self.languageKey = languageKey.map { SubtitleTracks.languageKey($0) }
     self.isCC = isCC
+    self.isForced = isForced
+    let trimmed = titleKey?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    self.titleKey = (trimmed?.isEmpty ?? true) ? nil : trimmed
   }
 
   public init(_ track: SubtitleTrack) {
-    self.init(languageKey: track.lang, isCC: track.isCC)
+    let raw = track.lang.trimmingCharacters(in: .whitespacesAndNewlines)
+    self.init(languageKey: raw.isEmpty ? "" : raw,
+              isCC: track.isCC,
+              isForced: track.isForced,
+              titleKey: LanguageNames.isStandardCode(raw) ? nil : SubtitleTracks.stableIdentity(of: track))
   }
 
   public static let off = SubtitleChoiceSignature(languageKey: nil, isCC: false)
@@ -96,21 +111,76 @@ public struct SubtitleChoiceSignature: Codable, Hashable, Sendable {
   /// How a remembered subtitle choice reads on screen.
   public var displayLabel: String {
     guard let languageKey else { return String(localized: "Off", bundle: .module) }
-    let language = LanguageNames.name(for: languageKey)
-    return isCC ? "\(language) (CC)" : language
+    var language = LanguageNames.name(for: languageKey)
+    if language.isEmpty, let titleKey {
+      language = LanguageNames.name(for: titleKey)
+    }
+    if language.isEmpty {
+      language = String(localized: "Language not specified", bundle: .module)
+    }
+    var badges: [String] = []
+    if isForced { badges.append(String(localized: "Forced", bundle: .module)) }
+    if isCC { badges.append(String(localized: "CC", bundle: .module)) }
+    guard !badges.isEmpty else { return language }
+    return "\(language) (\(badges.joined(separator: " · ")))"
   }
 
-  /// Language first, CC-ness as a preference rather than a requirement: a viewer who
-  /// picked a plain track should still get one when only a CC track survived.
+  /// Language first, then the stored title, then CC-ness as a preference rather than a
+  /// requirement: a viewer who picked a plain track should still get one when only a
+  /// CC track survived. A remembered forced track is restored as forced.
   public func resolve(in tracks: [SubtitleTrack]) -> SubtitleTrack? {
     guard let languageKey else { return nil }
-    let sameLanguage = tracks.filter {
-      SubtitleTracks.languageKey($0.lang) == languageKey && !$0.isForced
+    if !languageKey.isEmpty {
+      let sameLanguage = tracks.filter {
+        SubtitleTracks.languageKey($0.lang) == languageKey && $0.isForced == isForced
+      }
+      if let match = pick(from: sameLanguage) { return match }
+      if isForced, let fallback = pick(from: tracks.filter {
+        SubtitleTracks.languageKey($0.lang) == languageKey && !$0.isForced
+      }) {
+        return fallback
+      }
     }
-    guard !sameLanguage.isEmpty else { return nil }
-    let sameKind = sameLanguage.filter { $0.isCC == isCC }
-    let ranked = sameKind.isEmpty ? sameLanguage : sameKind
+    if let titleKey {
+      let byTitle = tracks.filter {
+        $0.isForced == isForced && SubtitleTracks.stableIdentity(of: $0) == titleKey
+      }
+      if let match = pick(from: byTitle) { return match }
+    }
+    guard languageKey.isEmpty else { return nil }
+    return pick(from: tracks.filter {
+      SubtitleTracks.languageKey($0.lang).isEmpty && $0.isForced == isForced
+    })
+  }
+
+  private func pick(from tracks: [SubtitleTrack]) -> SubtitleTrack? {
+    guard !tracks.isEmpty else { return nil }
+    let sameKind = tracks.filter { $0.isCC == isCC }
+    let ranked = sameKind.isEmpty ? tracks : sameKind
     return ranked.first(where: \.hasSidecar) ?? ranked.first
+  }
+}
+
+extension SubtitleChoiceSignature: Codable {
+  enum CodingKeys: String, CodingKey {
+    case languageKey, isCC, isForced, titleKey
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let languageKey = try c.decodeIfPresent(String.self, forKey: .languageKey)
+    let isCC = try c.decodeIfPresent(Bool.self, forKey: .isCC) ?? false
+    let isForced = try c.decodeIfPresent(Bool.self, forKey: .isForced) ?? false
+    let titleKey = try c.decodeIfPresent(String.self, forKey: .titleKey)
+    self.init(languageKey: languageKey, isCC: isCC, isForced: isForced, titleKey: titleKey)
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encodeIfPresent(languageKey, forKey: .languageKey)
+    try c.encode(isCC, forKey: .isCC)
+    if isForced { try c.encode(true, forKey: .isForced) }
+    try c.encodeIfPresent(titleKey, forKey: .titleKey)
   }
 }
 

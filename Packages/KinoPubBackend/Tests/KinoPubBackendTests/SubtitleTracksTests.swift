@@ -133,4 +133,91 @@ final class SubtitleTracksTests: XCTestCase {
     XCTAssertTrue(tracks[1].displayName.hasSuffix(" (CC · 2)"), tracks[1].displayName)
     XCTAssertTrue(tracks[2].displayName.hasSuffix(" (Forced · 3)"), tracks[2].displayName)
   }
+
+  func testALanguageLessTrackHasAReadableNameRatherThanABlank() {
+    let tracks = SubtitleTracks.catalog([subtitle("", "https://x/e01.forced.srt")])
+    XCTAssertTrue(tracks[0].isForced)
+    XCTAssertFalse(tracks[0].displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    XCTAssertTrue(tracks[0].displayName.contains("Forced"), tracks[0].displayName)
+  }
+
+  // MARK: - Language-less / forced memory
+
+  func testASidecarIdentityIgnoresTheEpisodeNumber() {
+    XCTAssertEqual(SubtitleTracks.sidecarStableName("https://x/Show.S01E01.forced.srt"),
+                   "show.forced")
+    XCTAssertEqual(SubtitleTracks.sidecarStableName("https://x/Show.S01E02.forced.srt"),
+                   "show.forced")
+    XCTAssertEqual(SubtitleTracks.sidecarStableName("https://cdn/e01.srt"), nil)
+  }
+
+  func testARememberedForcedTrackIsFoundOnTheNextEpisode() {
+    let episodeOne = SubtitleTracks.catalog([
+      subtitle("eng", "https://x/s01e01.eng.srt"),
+      subtitle("eng", "https://x/s01e01.eng.forced.srt")
+    ])
+    let forced = episodeOne[1]
+    XCTAssertTrue(forced.isForced)
+    let signature = SubtitleChoiceSignature(forced)
+    XCTAssertTrue(signature.isForced)
+
+    let episodeTwo = SubtitleTracks.catalog([
+      subtitle("eng", "https://x/s01e02.eng.forced.srt"),
+      subtitle("eng", "https://x/s01e02.eng.srt")
+    ])
+    XCTAssertEqual(signature.resolve(in: episodeTwo)?.url, "https://x/s01e02.eng.forced.srt")
+  }
+
+  func testALanguageLessChoiceIsFoundOnTheNextEpisode() {
+    let episodeOne = SubtitleTracks.catalog([
+      subtitle("", "https://x/Show.S01E01.srt"),
+      subtitle("", "https://x/Show.S01E01.forced.srt")
+    ])
+    let signature = SubtitleChoiceSignature(episodeOne[1])
+    XCTAssertEqual(signature.languageKey, "")
+    XCTAssertFalse(signature.isOff)
+    XCTAssertTrue(signature.isForced)
+
+    let episodeTwo = SubtitleTracks.catalog([
+      subtitle("", "https://x/Show.S01E02.forced.srt"),
+      subtitle("", "https://x/Show.S01E02.srt")
+    ])
+    XCTAssertEqual(signature.resolve(in: episodeTwo)?.url, "https://x/Show.S01E02.forced.srt")
+  }
+
+  func testADisplayTitleWithoutAnISOCodeIsRemembered() {
+    let episodeOne = SubtitleTracks.catalog([
+      subtitle("Русские", "https://x/e01.ru.srt"),
+      subtitle("English", "https://x/e01.en.srt")
+    ])
+    let signature = SubtitleChoiceSignature(episodeOne[0])
+    XCTAssertFalse(LanguageNames.isStandardCode("Русские"))
+    XCTAssertEqual(signature.languageKey, "русские")
+
+    let episodeTwo = SubtitleTracks.catalog([
+      subtitle("English", "https://x/e02.en.srt"),
+      subtitle("Русские", "https://x/e02.ru.srt")
+    ])
+    XCTAssertEqual(signature.resolve(in: episodeTwo)?.url, "https://x/e02.ru.srt")
+  }
+
+  func testAnEmptyURLTrackStaysSelectableBesideAValidOne() {
+    let tracks = SubtitleTracks.catalog([
+      subtitle("eng"),
+      subtitle("rus", "https://x/ru.srt")
+    ])
+    XCTAssertEqual(tracks.count, 2)
+    XCTAssertFalse(tracks[0].hasSidecar)
+    XCTAssertTrue(tracks[1].hasSidecar)
+    let signature = SubtitleChoiceSignature(tracks[1])
+    XCTAssertEqual(signature.resolve(in: tracks)?.lang, "rus")
+  }
+
+  func testAnOldSubtitleSignatureWithoutForcedStillDecodes() throws {
+    let data = Data(#"{"languageKey":"en","isCC":false}"#.utf8)
+    let signature = try JSONDecoder().decode(SubtitleChoiceSignature.self, from: data)
+    XCTAssertEqual(signature, SubtitleChoiceSignature(languageKey: "en", isCC: false))
+    XCTAssertFalse(signature.isForced)
+    XCTAssertNil(signature.titleKey)
+  }
 }

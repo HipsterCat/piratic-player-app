@@ -536,7 +536,8 @@ enum SidecarSubtitleComposition {
   /// The SRT as a QuickTime file with one 3GPP text track, kept in Caches by the SRT's
   /// address (the same episode opened again writes nothing).
   private static func movie(for subtitle: Subtitle) async -> URL? {
-    guard let url = URL(string: subtitle.url) else { return nil }
+    let address = subtitle.url.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !address.isEmpty, let url = URL(string: address) else { return nil }
     let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
       .appendingPathComponent("SidecarSubtitles", isDirectory: true)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

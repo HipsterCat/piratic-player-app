@@ -27,6 +27,7 @@ public struct MediaLinks: Codable, Sendable {
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     files = (try? container.decode([FileInfo].self, forKey: .files)) ?? []
-    subtitles = (try? container.decode([Subtitle].self, forKey: .subtitles)) ?? []
+    // One bad subtitle (a null URL, a non-object) must not drop the rest of the list.
+    subtitles = container.decodeLossyArray(Subtitle.self, forKey: .subtitles)
   }
 }

@@ -370,6 +370,20 @@ public enum LanguageNames {
   /// `extendedLanguageTag` = `ru-x-ai`, locale `ru-x-AI`).
   public static let machineTranslatedTag = "ru-x-ai"
 
+  /// Whether `code` is an ISO / BCP 47 language tag this table or Locale can resolve.
+  /// Display titles (`Русские`, `English`) and empty strings are not.
+  public static func isStandardCode(_ code: String) -> Bool {
+    let trimmed = code.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return false }
+    if trimmed == machineTranslatedRussian { return true }
+    if trimmed == machineTranslatedTag.lowercased() { return true }
+    let base = trimmed.split(separator: "-").first.map(String.init) ?? trimmed
+    guard base.allSatisfy(\.isASCII), (2...3).contains(base.count) else { return false }
+    if aliases[base] != nil { return true }
+    if aliases.contains(where: { $0.value == base }) { return true }
+    return Locale.current.localizedString(forLanguageCode: base) != nil
+  }
+
   /// The canonical form of a language code — `eng`, `en-US` and `EN` all land on `en`.
   /// Unknown codes are returned as they came so they can still match themselves.
   public static func canonicalCode(_ code: String) -> String {
