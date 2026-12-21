@@ -10,6 +10,7 @@
 
 import AVFoundation
 #if os(macOS)
+import AppKit
 import AVKit
 #endif
 import SwiftUI
@@ -43,6 +44,14 @@ public protocol HeroVideoSource: AnyObject {
   /// The title the hero would play: settled (no turn running), its picture presented,
   /// the hero on screen in a page someone is looking at. Nil whenever it must not play.
   func want(_ cardID: Int?)
+  /// Same as `want(_:)`, with why — overlay vs scroll vs a push vs a slide turn.
+  func want(_ cardID: Int?, reason: AmbientTrailerWantReason)
+}
+
+public extension HeroVideoSource {
+  func want(_ cardID: Int?, reason: AmbientTrailerWantReason) {
+    want(cardID)
+  }
 }
 
 public extension EnvironmentValues {
@@ -325,7 +334,8 @@ public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerV
     let target: CGFloat = isReadyForDisplay ? 1 : 0
     guard alphaValue != target else { return }
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = target == 1 ? 0.25 : 0
+      context.duration = target == 1 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        ? AmbientTrailerChrome.fadeInDuration : 0
       animator().alphaValue = target
     }
   }
@@ -518,8 +528,18 @@ final class TrailerLayerReadiness: NSObject, @unchecked Sendable {
   private static func apply(_ layer: AVPlayerLayer) {
     let target: Float = layer.isReadyForDisplay ? 1 : 0
     guard layer.opacity != target else { return }
+    let fade: CFTimeInterval
+    if target == 1 {
+#if os(macOS)
+      fade = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : AmbientTrailerChrome.fadeInDuration
+#else
+      fade = UIAccessibility.isReduceMotionEnabled ? 0 : AmbientTrailerChrome.fadeInDuration
+#endif
+    } else {
+      fade = 0
+    }
     CATransaction.begin()
-    CATransaction.setAnimationDuration(target == 1 ? 0.25 : 0)
+    CATransaction.setAnimationDuration(fade)
     layer.opacity = target
     CATransaction.commit()
   }

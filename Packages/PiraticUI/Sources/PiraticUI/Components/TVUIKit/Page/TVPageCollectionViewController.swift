@@ -1103,7 +1103,11 @@ public final class TVPageCollectionViewController: UIViewController {
   /// up by about 12% of the screen).
   private func updateHeroStageFromScroll() {
     guard sections.first?.kind == .hero else { return }
-    let down = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+    // Sidebar / sheet: inset and offset jitter is not a scroll. Freeze recede so the
+    // trailer is not washed as if the user had moved down the page.
+    if TVAmbientFocus.isOverlayActive { return }
+    let down = max(0, collectionView.contentOffset.y + collectionView.adjustedContentInset.top)
+    heroCarousel.scrollOffset = down
     let span = collectionView.bounds.height * 0.12
     heroCarousel.setRecede(span > 0 ? down / span : 0)
   }
