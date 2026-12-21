@@ -285,11 +285,17 @@ final class TrackPreferenceStore: Sendable {
     guard let data = defaults.data(forKey: storageKey),
           let stored = try? JSONDecoder().decode([String: TrackPreferenceLedger].self, from: data)
     else { return [:] }
-    let kept = stored.filter { key, _ in
+    var kept = stored.filter { key, _ in
       if case .episode = TrackMemoryScope(storageKey: key) { return false }
       return true
     }
-    if kept.count != stored.count, let slim = try? JSONEncoder().encode(kept) {
+    // Once: the stand-ins earlier builds counted as plays (`droppingLanguageStandIns`).
+    let standInsKey = "trackPreferenceStandInsDropped.v1"
+    if !defaults.bool(forKey: standInsKey) {
+      kept = kept.mapValues { $0.droppingLanguageStandIns() }
+      defaults.set(true, forKey: standInsKey)
+    }
+    if kept != stored, let slim = try? JSONEncoder().encode(kept) {
       defaults.set(slim, forKey: storageKey)
     }
     return kept

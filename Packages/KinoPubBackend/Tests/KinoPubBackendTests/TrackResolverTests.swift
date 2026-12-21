@@ -185,6 +185,33 @@ final class TrackResolverTests: XCTestCase {
     XCTAssertEqual(decision.subtitleReason, .foreignAudio)
   }
 
+  /// What the Apple TV's season ledger held after S2E8: NewStudio from E7, then the English
+  /// stand-in as a play — newer, same weight, so it led. The one-time clean-up drops it.
+  func testLanguageStandInPlayIsDropped() {
+    var ledger = TrackPreferenceLedger()
+    let newStudio = audio("ru", 2, "NewStudio")
+    let english = AudioTrackInfo(lang: "eng", channels: 6)
+    ledger.recordAudio(newStudio.signature, at: day(1))
+    ledger.recordAudio(english.signature, at: day(2))
+    XCTAssertEqual(ledger.audioLadder.first?.signature, english.signature, "the bug: English led")
+    let cleaned = ledger.droppingLanguageStandIns()
+    XCTAssertEqual(cleaned.audio.map(\.signature), [newStudio.signature])
+
+    let next = TrackResolver.resolve(audio: [newStudio, english], subtitles: [],
+                                     ledgers: [ScopedLedger(scope: .season(titleID: seriesID, season: 2),
+                                                            ledger: cleaned)],
+                                     systemLanguages: ["en"])
+    XCTAssertEqual(next.audio, newStudio)
+  }
+
+  func testPickedOrRepeatedOtherLanguageIsKept() {
+    var ledger = TrackPreferenceLedger()
+    ledger.recordAudio(audio("ru", 2, "NewStudio").signature, at: day(1))
+    ledger.recordAudio(englishOriginal.signature, at: day(2), picked: true)
+    ledger.recordAudio(audio("de", 1, "Studio").signature, at: day(3), weight: 2)
+    XCTAssertEqual(ledger.droppingLanguageStandIns(), ledger)
+  }
+
   func testWithNoHistoryTheSystemLanguageStillLeads() {
     let decision = TrackResolver.resolve(audio: [audio("ru", 1, "Мосфильм"), englishOriginal],
                                          subtitles: [],
@@ -714,7 +741,8 @@ final class TrackResolverTests: XCTestCase {
     ledger.noteMenu([syenduk, mosfilmDub])
 
     let decision = decide([mosfilmDub, kurajMVO], ledgers: titleScope(ledger))
-    XCTAssertEqual(decision.audioReason, .ladder)
+    // Not `.remembered`: the language only orders the ladder, it picks no dub by itself.
+    XCTAssertEqual(decision.audioReason, .rememberedLanguage)
     XCTAssertEqual(decision.audio, mosfilmDub)
   }
 

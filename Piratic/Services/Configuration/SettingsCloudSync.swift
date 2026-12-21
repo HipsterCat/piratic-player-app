@@ -268,10 +268,10 @@ final class SettingsCloudSync {
     guard isEnabled else { return }
     pendingLocalSync?.cancel()
     pendingLocalSync = nil
-    guard FileManager.default.ubiquityIdentityToken != nil else {
-      if problem != .noAccount { problem = .noAccount }
-      return
-    }
+    // No `ubiquityIdentityToken` gate: that token belongs to iCloud documents (this app
+    // has no container), and Sasha's Apple TV never got past it — not one iCloudSync key in
+    // its defaults, so «Субтитры: всегда» set on the Mac never reached it (2026-12-21). The
+    // key-value store needs no documents, and without an account it keeps values locally.
     if problem == .noAccount { problem = nil }
 
     let local = savedSettings()

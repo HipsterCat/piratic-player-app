@@ -224,6 +224,25 @@ public struct TrackPreferenceLedger: Codable, Equatable, Sendable {
 
   public var isEmpty: Bool { audio.isEmpty && subtitles.isEmpty }
 
+  /// **Drops the plays builds before 2026-12-21 counted for a system-language stand-in.**
+  /// When the remembered studio was missing, the ladder ran on the system's languages and
+  /// the original it opened was recorded as a play — level with the real dub and newer,
+  /// so it led the scope from then on (Dexter: Resurrection S2E8 on an English Apple TV
+  /// opened the next episodes in English too). Such an entry is one play, never picked, in
+  /// another language than a dub this scope already knew. Run once per device.
+  public func droppingLanguageStandIns() -> TrackPreferenceLedger {
+    var copy = self
+    copy.audio = audio.filter { entry in
+      guard entry.pickedAt == nil, entry.weight <= 1 else { return true }
+      let earlierOtherLanguage = audio.contains { other in
+        other.signature.languageKey != entry.signature.languageKey
+          && other.lastPlayedAt < entry.lastPlayedAt
+      }
+      return !earlierOtherLanguage
+    }
+    return copy
+  }
+
   // MARK: Reading
 
   /// Strongest first: the viewer's latest own pick, then weight, then most recently played
