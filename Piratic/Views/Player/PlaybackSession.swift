@@ -116,6 +116,11 @@ final class PlaybackSession: ObservableObject {
       applyPendingStart(itemID: item.id, to: activeManager, jump: true)
       return activeManager
     }
+    // Same film or episode, another source: keep the playhead. Capture before the
+    // outgoing stream is torn down. An explicit start (from the beginning, a setlist
+    // song) wins.
+    let usedExplicit = hasExplicitStart(itemID: item.id, token: token)
+    let preserved = usedExplicit ? nil : preservedPositionIfSwitching(to: item, mode: mode)
     // A tokenless play while a manager is live is the Mac window switching episodes in
     // place (`retarget` below), never a dying route re-rendering: going back to an episode
     // this window already played found its tombstone and handed back the manager that was
@@ -140,6 +145,7 @@ final class PlaybackSession: ObservableObject {
         Task { @MainActor in outgoing.tearDownForReplacement() }
       }
       setActive(manager: warm.manager, request: next)
+      if let preserved { warm.manager.start(at: preserved, jump: true) }
       warm.manager.releaseHold()
       return warm.manager
     }
@@ -160,7 +166,8 @@ final class PlaybackSession: ObservableObject {
       if let media = item as? MediaItem {
         AppContext.shared.localProgressStore.cacheItem(media)
       }
-      activeManager.retarget(playItem: item, watchMode: mode, trackProfile: profile, plan: plan)
+      activeManager.retarget(playItem: item, watchMode: mode, trackProfile: profile, plan: plan,
+                             resumeAt: preserved)
       applyPendingStart(itemID: item.id, to: activeManager, jump: false)
       setActive(manager: activeManager, request: next)
       return activeManager
@@ -190,8 +197,22 @@ final class PlaybackSession: ObservableObject {
       created.startsFromBeginning = true
     }
     applyPendingStart(itemID: item.id, to: created, jump: false)
+    if let preserved { created.start(at: preserved, jump: false) }
     setActive(manager: created, request: next)
     return created
+  }
+
+  /// Current playhead when `item` is the same film or episode in another source.
+  /// Nil for a trailer, a live channel, the next episode, or a stream that has not moved.
+  private func preservedPositionIfSwitching(to item: any PlayableItem, mode: WatchMode) -> TimeInterval? {
+    guard let active = activeManager else { return nil }
+    let toTitle = mode == .media || (mode == .trailer && (item as? ExternalVideo)?.isTitle == true)
+    let fromID = PlaybackStartup.titleIdentity(of: active.playItem, playsTitle: active.playsTitle)
+    let toID = PlaybackStartup.titleIdentity(of: item, playsTitle: toTitle)
+    guard PlaybackStartup.shouldPreservePosition(from: fromID, to: toID) else { return nil }
+    let seconds = active.player.currentTime().seconds
+    guard seconds.isFinite, seconds > 0 else { return nil }
+    return seconds
   }
 
   /// A stream prepared ahead of its player screen, for the card's spinner
