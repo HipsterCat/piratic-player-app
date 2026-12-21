@@ -183,6 +183,53 @@ final class PlayerTabsUITests: XCTestCase {
                   "the title page never came")
   }
 
+  /// Sidebar navigation (Settings › Navigation): Left while the film plays is AVKit's —
+  /// back 10 s / scrubbing — never a way out into the app's sidebar over the picture
+  /// (Sasha, 2026-12-21). Menu still leaves the player.
+  func testLeftInThePlayerDoesNotOpenTheSidebar() throws {
+    app = XCUIApplication()
+    app.launchArguments += ["-ui-testing",
+                            "-PIRATICDetailFixture", "film",
+                            "-PIRATICFixtureRealPlayer", "YES",
+                            "-PIRATICFixtureInTabs", "YES",
+                            "-tvNavigationStyle", "sidebar",
+                            "-PIRATICForceColorScheme", "dark",
+                            "-AppleLanguages", "(ru)",
+                            "-AppleLocale", "ru_RU"]
+    app.launch()
+    let play = app.buttons.matching(identifier: "piratic.hero.play").firstMatch
+    XCTAssertTrue(play.waitForExistence(timeout: 30), "the fixture page never painted")
+    Thread.sleep(forTimeInterval: 2)
+    try shoot("sidebar-0-page")
+    // The sidebar may hold focus at launch: over to the page, onto Play.
+    for _ in 0..<4 where !play.hasFocus {
+      XCUIRemote.shared.press(.right)
+      Thread.sleep(forTimeInterval: 1)
+    }
+    XCTAssertTrue(play.hasFocus, "Play never took focus\n\(app.debugDescription)")
+    XCUIRemote.shared.press(.select)
+    Thread.sleep(forTimeInterval: 10)
+    XCTAssertFalse(play.exists && play.isHittable, "the player never opened")
+    try shoot("sidebar-1-player")
+    let sidebarRow = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label IN %@", ["Watch Now", "Главное"])).firstMatch
+    for step in 0..<3 {
+      XCUIRemote.shared.press(.left)
+      Thread.sleep(forTimeInterval: 1.5)
+      try shoot("sidebar-2-after-left-\(step)")
+      XCTAssertFalse(sidebarRow.exists && (sidebarRow.hasFocus || sidebarRow.isHittable),
+                     "Left \(step + 1) opened the sidebar over the player\n\(app.debugDescription)")
+    }
+    // Menu: the controls away first if they are up, then the player itself.
+    XCUIRemote.shared.press(.menu)
+    Thread.sleep(forTimeInterval: 1.5)
+    if !play.exists {
+      XCUIRemote.shared.press(.menu)
+    }
+    XCTAssertTrue(play.waitForExistence(timeout: 8), "Menu did not leave the player")
+    try shoot("sidebar-3-after-menu")
+  }
+
   private func press(_ button: XCUIRemote.Button) {
     XCUIRemote.shared.press(button)
     Thread.sleep(forTimeInterval: 2)

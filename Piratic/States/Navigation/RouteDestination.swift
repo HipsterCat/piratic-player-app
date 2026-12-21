@@ -190,7 +190,16 @@ struct RouteDestination: View {
 #endif
   }
 
+  @ViewBuilder
   private func systemPlayer(_ item: any PlayableItem, mode: WatchMode, token: UUID) -> some View {
+#if os(tvOS)
+    TVFullScreenPlayerStage { playerView(item, mode: mode, token: token) }
+#else
+    playerView(item, mode: mode, token: token)
+#endif
+  }
+
+  private func playerView(_ item: any PlayableItem, mode: WatchMode, token: UUID) -> some View {
     PlayerView(manager: PlaybackSession.shared.play(
       item: item,
       mode: mode,
@@ -267,6 +276,50 @@ struct RouteDestination: View {
 }
 
 /// Applies `navigationTransition(.zoom)` when a matched source namespace is present.
+#if os(tvOS)
+/// **The player goes up over the whole app, not inside the tab.** Its route is still a
+/// page of the tab's stack — every Play, Up Next, *Go to Title*, Picture in Picture's
+/// return and `removePlayerRoutes` keep working on the path — but the page is only a
+/// black stage: the player itself is a full-screen cover over it, as the TV app, Plozz
+/// and Rivulet present theirs.
+///
+/// Laid out inside the tab, the player sat in the content area of the sidebar style's
+/// `TabView` (Settings › Navigation › sidebar): 83 pt short of the top, under SwiftUI's
+/// own sidebar, which shares the page's focus tree. AVKit took itself for an inline
+/// player there (`_AVFocusContainerView`: «not full screen, playback is non-interactive»)
+/// and left the remote's Left to the app, and SwiftUI's sidebar took it as a move to
+/// its edge: it slid out over the film and took focus instead of skipping back (Sasha,
+/// 2026-12-21; lldb: `FloatingNavigationSplitView` setting its focus state). A focus
+/// veto on the player's container never ran — the sidebar moves focus by request, not
+/// by heading. Presented, nothing of the tab lies beside the player.
+///
+/// Leaving: Menu (`TVVideoPlayer`'s `onMenuPress` → `dismiss`) closes the cover, and the
+/// stage leaves the stack with it, without a slide of its own — the page Play was pressed
+/// on is under the closing player.
+struct TVFullScreenPlayerStage<Player: View>: View {
+  @ViewBuilder let player: () -> Player
+  @Environment(\.dismiss) private var dismiss
+  @State private var isPresented = true
+
+  var body: some View {
+    Color.black
+      .ignoresSafeArea()
+      .fullScreenCover(isPresented: Binding(
+        get: { isPresented },
+        set: { presented in
+          isPresented = presented
+          guard !presented else { return }
+          var transaction = Transaction()
+          transaction.disablesAnimations = true
+          withTransaction(transaction) { dismiss() }
+        }
+      )) {
+        player()
+      }
+  }
+}
+#endif
+
 private struct ZoomDestinationModifier: ViewModifier {
   let route: Route
   let namespace: Namespace.ID?
