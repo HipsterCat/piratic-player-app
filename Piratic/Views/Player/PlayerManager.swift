@@ -1791,13 +1791,19 @@ class PlayerManager: ObservableObject {
       let resolver = MediaLinksResolver.shared
       resolver.invalidate(videoID)
       guard let self else { return }
+      // The links bring kino.pub's current master; the audio rows have to be as current,
+      // or a re-upload's renditions get the old upload's names and studios (Dexter:
+      // Resurrection S2E8, 2026-12-21: the English original named «Russian ∙ 18+» after a
+      // reload from the background). One series read, only on this rare path.
+      async let freshEpisode = self.currentEpisodeRow(episode)
       let links = await resolver.links(forMediaId: videoID, using: self.contentService)
+      let fresh = await freshEpisode
       guard generation == self.selectionGeneration else { return }
       guard let links, links.files.hasPlayableURLs else {
         self.fail("Couldn't Load".localized)
         return
       }
-      if var episode {
+      if var episode = fresh ?? episode {
         episode.files = links.files
         if episode.subtitles.isEmpty { episode.subtitles = links.subtitles }
         self.playItem = episode
@@ -1811,6 +1817,21 @@ class PlayerManager: ObservableObject {
       self.reload()
     }
     return true
+  }
+
+  /// This episode as kino.pub lists it now — its audio rows above all — stamped like the
+  /// one playing; also cached for the series, so what auto-play reads next is current.
+  /// `nil` for a film, or when the read fails (the old rows stay).
+  private func currentEpisodeRow(_ episode: Episode?) async -> Episode? {
+    guard let episode, let seriesID = episode.mediaId, let season = episode.seasonNumber,
+          let series = try? await contentService.fetchDetails(for: String(seriesID), excludeLinks: true).item,
+          let row = series.seasons?.first(where: { $0.number == season })?
+            .episodes.first(where: { $0.number == episode.number })
+    else { return nil }
+    AppContext.shared.localProgressStore.cacheItem(series)
+    var fresh = row.stamped(season: season, mediaId: seriesID, seriesTitle: episode.seriesTitle ?? series.localizedTitle)
+    if fresh.subtitles.isEmpty { fresh.subtitles = episode.subtitles }
+    return fresh
   }
 
   /// Fresh links from the usual server failed too: the same episode from kino.pub's other

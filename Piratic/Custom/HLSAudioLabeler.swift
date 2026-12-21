@@ -177,8 +177,27 @@ enum HLSAudioLabeler {
     var paired = AudioRenditions.pairing(renditions, apiTracks: tracks, naming: .asDelivered)
     if AudioRenditions.numbersContradictLanguage(renditions, apiTracks: tracks) {
       let own = AudioRenditions.ownRows(of: renditions)
-      rows = own.menu
-      paired = own.rows
+      // The CDN's names say nothing of channels; `CHANNELS="6"` does, or «5.1» goes.
+      var channelsByName: [String: Int] = [:]
+      for index in audio {
+        let attrs = attributes(in: lines[index])
+        if let name = attrs["NAME"], let count = attrs["CHANNELS"].flatMap({ Int($0.prefix(while: \.isNumber)) }) {
+          channelsByName[name] = channelsByName[name] ?? count
+        }
+      }
+      let withChannels = { (row: AudioTrackInfo, name: String) -> AudioTrackInfo in
+        guard let count = channelsByName[name], count != row.channels else { return row }
+        return AudioTrackInfo(lang: row.lang, typeId: row.typeId, typeTitle: row.typeTitle,
+                              typeShortTitle: row.typeShortTitle, authorTitle: row.authorTitle,
+                              channels: count, codec: row.codec, index: row.index,
+                              isAudioDescription: row.isAudioDescription)
+      }
+      var fixed: [Int: AudioTrackInfo] = [:]
+      for (rendition, row) in zip(renditions, own.rows) where fixed[row.index] == nil {
+        fixed[row.index] = withChannels(row, rendition.renditionName)
+      }
+      rows = own.menu.map { fixed[$0.index] ?? $0 }
+      paired = own.rows.map { fixed[$0.index] ?? $0 }
     }
     let menu = AudioTracks.menuLabels(rows)
     var names: [String] = []

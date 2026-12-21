@@ -549,6 +549,10 @@ final class HLSAudioLabelerTests: XCTestCase {
     let labels = AudioTracks.menuLabels(result.rows)
     XCTAssertEqual(names, labels + labels + labels)
     XCTAssertFalse(labels[3].contains("Rezka"))
+
+    let surround = master().replacingOccurrences(of: "NAME=\"04. Оригинал (ENG)\",", with: "NAME=\"04. Оригинал (ENG)\",CHANNELS=\"6\",")
+    let withChannels = try XCTUnwrap(HLSAudioLabeler.renamingAudioRows(surround, tracks: stale))
+    XCTAssertEqual(withChannels.rows[3].channels, 6, "«5.1» kept from CHANNELS")
   }
 
   func testCurrentRowsStillName() throws {
