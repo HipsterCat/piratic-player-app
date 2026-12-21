@@ -3,7 +3,8 @@
 //  PiraticUI
 //
 //  The picture a landscape card brings up under the pointer: episode → worker
-//  still (also used by the long-press sneak peek); film → title backdrop.
+//  still (also used by the long-press sneak peek). A film with one video keeps
+//  its cover; a film with several may swap to the offered version's still.
 //  KinoPub's own frame is the fallback.
 //
 
@@ -13,6 +14,10 @@ import PiraticMetadata
 public extension MediaCard {
   /// Still the pointer should show for a landscape title card.
   /// `nil` when there is nothing better than the tile's own wide cover.
+  ///
+  /// A film with one video keeps that cover: swapping in the title backdrop on
+  /// hover / focus hid the picture the shelf already showed. A film with several
+  /// videos (`offeredName`) may show the offered version's still.
   func pointerArtwork(images: TitleImageRoute,
                       points: CGFloat,
                       scale: CGFloat) -> (primary: URL, fallback: URL?)? {
@@ -32,15 +37,10 @@ public extension MediaCard {
          ) {
         return (still, kinopub)
       }
-      if !isSeries, offeredName == nil,
-         let backdrop = images.backdrop(
-           kinopubID: itemID,
-           imdb: imdbID,
-           width: Int((points * scale).rounded(.up))
-         ) {
-        return (backdrop, kinopub)
-      }
     }
+    // Plain films keep the tile. Multi-version films fall through to kino.pub's
+    // still of the offered video when there is one.
+    if !isSeries, offeredName == nil { return nil }
     if let kinopub { return (kinopub, nil) }
     return nil
   }

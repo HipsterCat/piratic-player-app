@@ -308,18 +308,38 @@ public extension TVUIKitMediaItem {
       case .unavailable, .upcoming, .locked: return nil
       }
     }()
-    let caption = stackedCaption ? card.title : TVUIKitCardText.caption(for: card)
+    // Continue Watching: the title at rest; on focus the episode line or the
+    // version name. Other stills keep the packed overlay caption.
+    let continueWatching = !stackedCaption
+      && (card.continuePeekHint != nil || card.overlayNamesVideo)
+    let caption: String? = {
+      if stackedCaption { return card.title }
+      if continueWatching {
+        let title = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? nil : title
+      }
+      return TVUIKitCardText.caption(for: card)
+    }()
     // Only the worker's wide-cover chain can say which language its picture is in
     // (`directWide` is set exactly then); an episode still never carries the name.
     // Only an episode / version line stands alone: «Bookmarked» without the title
     // would name nothing (`MediaCard.overlayNamesVideo`).
-    let titledArtCaption = stackedCaption || directWide == nil || !card.overlayNamesVideo
+    let titledArtCaption = stackedCaption || continueWatching || directWide == nil || !card.overlayNamesVideo
       ? nil : TVUIKitCardText.caption(for: card, artworkShowsTitle: true)
+    let focusedCaption: String? = {
+      if stackedCaption { return nil }
+      if continueWatching {
+        guard card.overlayNamesVideo else { return nil }
+        let overlay = card.overlayLabel?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return overlay?.isEmpty == false ? overlay : card.offeredName
+      }
+      return card.offeredName
+    }()
     self.init(id: card.id,
               imageURL: URL(string: art),
               caption: caption,
               captionOverTitledArt: titledArtCaption == caption ? nil : titledArtCaption,
-              focusedCaption: stackedCaption ? nil : card.offeredName,
+              focusedCaption: focusedCaption,
               detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : nil,
               status: status,
               timeLabel: stackedCaption ? nil : Self.timeLabel(for: card, status: status),
@@ -1462,6 +1482,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       view.subviews.forEach(clear)
     }
     clear(contentView)
+    // The unfocus animation is also what puts `wideCell()` back to its rest look.
+    // Clearing transforms alone left a neighbour still drawn focused.
+    setNeedsUpdateConfiguration()
+    updateConfiguration(using: configurationState)
   }
 
   override func didUpdateFocus(in context: UIFocusUpdateContext,

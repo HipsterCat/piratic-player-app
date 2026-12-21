@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "На Apple TV «Продолжить просмотр» показывает название, трейлеры подписаны Кинопаб или TVOE"
+  ],
+  "en": [
+    "On Apple TV, Continue Watching shows the title, and trailers are labeled Kinopub or TVOE"
+  ]
+}

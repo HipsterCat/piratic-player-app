@@ -116,5 +116,40 @@ final class TVUIKitMediaItemStatusTests: XCTestCase {
     let item = TVUIKitMediaItem(card: card)
     XCTAssertEqual(item.focusGlyph, .play)
   }
+
+  func testContinueWatchingShowsTheTitleAtRestAndTheEpisodeOnFocus() {
+    var card = MediaCard(id: 1, posterURL: "", title: "Сериал",
+                         landscapeImageURL: "https://example.com/w.jpg",
+                         overlayLabel: "S2 E7: Игра началась",
+                         video: 7, season: 2, isSeries: true, primaryAction: .play)
+    card.overlayNamesVideo = true
+    card.continuePeekHint = "Недосмотрено"
+    let item = TVUIKitMediaItem(card: card)
+    XCTAssertEqual(item.caption, "Сериал")
+    XCTAssertEqual(item.focusedCaption, "S2 E7: Игра началась")
+  }
+
+  func testContinueWatchingFilmShowsTheTitleNotTheUnfinishedReason() {
+    var card = MediaCard(id: 1, posterURL: "", title: "Фильм",
+                         landscapeImageURL: "https://example.com/w.jpg",
+                         overlayLabel: "Left unfinished",
+                         video: 1, primaryAction: .play)
+    card.continuePeekHint = "Left unfinished"
+    let item = TVUIKitMediaItem(card: card)
+    XCTAssertEqual(item.caption, "Фильм")
+    XCTAssertNil(item.focusedCaption)
+  }
+
+  func testContinueWatchingVersionedFilmShowsTheVersionOnFocus() {
+    var card = MediaCard(id: 1, posterURL: "", title: "Spider-Man",
+                         landscapeImageURL: "https://example.com/w.jpg",
+                         overlayLabel: "IMAX", offeredName: "IMAX",
+                         video: 2, primaryAction: .play)
+    card.overlayNamesVideo = true
+    card.continuePeekHint = "Недосмотрено"
+    let item = TVUIKitMediaItem(card: card)
+    XCTAssertEqual(item.caption, "Spider-Man")
+    XCTAssertEqual(item.focusedCaption, "IMAX")
+  }
 }
 #endif

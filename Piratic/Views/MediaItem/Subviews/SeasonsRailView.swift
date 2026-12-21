@@ -5247,18 +5247,42 @@ struct TrailersRailView: View {
   }
 
   private func caption(for entry: Entry) -> String {
+    let name: String
     switch entry {
     case .kinopub:
-      return "Trailer".localized
+      name = "Trailer".localized
     case .external(let video):
       // Played here, it no longer leaves the app: no arrow (Sasha, 2026-11-30).
       let prefix = playsInApp(video) ? "" : Self.leavesAppPrefix
-      if let name = video.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-        return prefix + name
+      if let title = video.name?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+        name = prefix + title
+      } else {
+        name = prefix + video.type
       }
-      return prefix + video.type
+    }
+#if os(tvOS)
+    // One line on tvOS: kino.pub and TVOE both play here, so the source is what
+    // tells two trailer cards apart.
+    if let source = tvCaptionSource(of: entry) {
+      return "\(name) \(source)"
+    }
+#endif
+    return name
+  }
+
+#if os(tvOS)
+  /// «Кинопаб» / «TVOE» on the rail caption. YouTube keeps the video's own name.
+  private func tvCaptionSource(of entry: Entry) -> String? {
+    switch entry {
+    case .kinopub:
+      return "MediaItem_VideoSourceKinopub".localized
+    case .external(let video) where video.site.caseInsensitiveCompare(TrailerRef.tvoeSite) == .orderedSame:
+      return video.site
+    case .external:
+      return nil
     }
   }
+#endif
 
   /// Written into the title of a video that opens outside the app, the way an episode's
   /// number is written into its title (Sasha, 2026-11-05).

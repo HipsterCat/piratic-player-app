@@ -513,6 +513,7 @@ public final class TVPageCollectionViewController: UIViewController {
   private func resetStrandedFocusAppearance() {
     for cell in collectionView.visibleCells where !cell.isFocused {
       (cell as? TVPageLockupPosterCell)?.resetStaleFocusAppearance()
+      (cell as? TVUIKitMediaItemCell)?.resetStaleFocusAppearance()
     }
   }
 
@@ -528,8 +529,26 @@ public final class TVPageCollectionViewController: UIViewController {
   /// a hardcoded 80 pt / 1920 canvas.
   private var resolvedSideInset: CGFloat {
     guard isViewLoaded else { return sideInset }
-    let safe = max(collectionView.safeAreaInsets.left, collectionView.safeAreaInsets.right)
-    return safe > 1 ? safe : sideInset
+    let local = max(collectionView.safeAreaInsets.left, collectionView.safeAreaInsets.right)
+    if local > 1 { return local }
+    // Host `ignoresSafeArea` can zero the collection's insets while the window
+    // still reports the sidebar / overscan. Count only the part this view covers.
+    let covered = windowCoveredSafeArea
+    let side = max(covered.left, covered.right)
+    return side > 1 ? max(side, sideInset) : sideInset
+  }
+
+  /// Window safe area this view still draws under (0 once the host already inset it).
+  private var windowCoveredSafeArea: UIEdgeInsets {
+    guard let window = view.window else { return view.safeAreaInsets }
+    let frame = view.convert(view.bounds, to: window)
+    let safe = window.safeAreaInsets
+    return UIEdgeInsets(
+      top: max(0, safe.top - frame.minY),
+      left: max(0, safe.left - frame.minX),
+      bottom: max(0, safe.bottom - (window.bounds.maxY - frame.maxY)),
+      right: max(0, safe.right - (window.bounds.maxX - frame.maxX))
+    )
   }
 
   private func header(at section: Int) -> UICollectionReusableView? {
@@ -625,7 +644,12 @@ public final class TVPageCollectionViewController: UIViewController {
     // The window extension comes back as content inset, so the first row starts where
     // the page's own view starts — the extension only keeps cells alive past it.
     let extended = windowExtension.map { -$0.constant }
-    let top = extended.first ?? 0
+    var top = extended.first ?? 0
+    // When the host ignored the safe area and automatic adjustment did not pick
+    // the tab bar up, keep the first title below the chrome.
+    if collectionView.safeAreaInsets.top < 1 {
+      top = max(top, windowCoveredSafeArea.top)
+    }
     let bottom = extended.count == 4 ? extended[3] : 0
     let insets = UIEdgeInsets(top: top, left: 0, bottom: TVHIGGrid.verticalInset + bottom, right: 0)
     guard collectionView.contentInset != insets else { return }
@@ -902,6 +926,8 @@ public final class TVPageCollectionViewController: UIViewController {
     didSet {
       guard contentIdentity != oldValue, oldValue != nil else { return }
       startsAtTop = true
+      didPlacePosterFocus = false
+      didRequestPosterFocus = false
     }
   }
 
@@ -1106,7 +1132,7 @@ public final class TVPageCollectionViewController: UIViewController {
     guard firstPosterIndexPath != nil else { return }
     if let index = focusedSectionIndex,
        sections.indices.contains(index),
-       sections[index].kind == .poster,
+       sections[index].kind == .poster || sections[index].kind == .still,
        !sections[index].isPlaceholder {
       didPlacePosterFocus = true
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow
@@ -1520,7 +1546,7 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private var firstPosterIndexPath: IndexPath? {
     guard let index = sections.firstIndex(where: {
-      $0.kind == .poster && !$0.isPlaceholder && !$0.items.isEmpty
+      ($0.kind == .poster || $0.kind == .still) && !$0.isPlaceholder && !$0.items.isEmpty
     }) else { return nil }
     let item = sections[index].items.firstIndex { item in
       if case .placeholder = item { return false }
@@ -1926,7 +1952,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if prefersFirstPosterFocus, !didPlacePosterFocus,
        let nextSection,
        sections.indices.contains(nextSection),
-       sections[nextSection].kind == .poster,
+       sections[nextSection].kind == .poster || sections[nextSection].kind == .still,
        !sections[nextSection].isPlaceholder {
       didPlacePosterFocus = true
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow

@@ -93,6 +93,9 @@ struct MainView: View {
   @AppStorage(FeatureFlag.homeHeroTrailer.defaultsKey) private var homeHeroTrailerEnabled = true
   /// «Позже» on Home's connect card (`SourceConnectCard`): put away for good.
   @AppStorage(SourceConnection.cardDismissedKey) private var sourceConnectDismissed = false
+#if os(tvOS)
+  @AppStorage(TVNavigationStyle.storageKey) private var tvNavigationStyleRaw = TVNavigationStyle.tabBar.rawValue
+#endif
 
   /// Home without any source connected (Sasha, 2026-12-03): the page shows TMDB's lists
   /// and offers kino.pub above them until it is connected or put away.
@@ -410,11 +413,13 @@ struct MainView: View {
       prefersFirstPosterFocus: DebugLaunch.focusFirstPoster,
       returnsToTopOnMenu: true
     )
-    // The page spans the screen — under the tab bar too, the way a UIKit tab's content
+    // Tab bar: the page spans the screen under the bar, the way a UIKit tab's content
     // does: the bar's region comes back to the collection as its top inset, rows scroll
     // beneath the bar, and the bar can hide and reveal from that scroll. Sections apply
     // the 80 pt HIG side insets; a rail's trailing peek runs out to the screen edge.
-    .ignoresSafeArea()
+    // Sidebar: the host keeps the safe area so the hero title and the first cards
+    // sit clear of the open sidebar.
+    .ignoresSafeArea(edges: TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar ? [] : .all)
   }
 
   /// Continue Watching: five 16:9 stills across (HIG 5-column, 320 at 1920). Titles
