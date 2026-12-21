@@ -196,9 +196,12 @@ public enum HomeHeroWarmup {
   /// - Parameter backdropSize: the size the backdrop is decoded to where it is drawn
   ///   (must match the display request; `.zero` is full resolution and should be rare);
   ///   `nil` while that size is not known yet: logos only, at ``Artwork/logoDecodeSize``.
-  public static func warm(_ features: [HomeHeroFeature], around index: Int, backdropSize: CGSize?) {
+  /// - Parameter active: the hero is on screen. Off-screen (another tab, receded,
+  ///   a pushed page) skips the decode so Home rows keep the memory budget.
+  public static func warm(_ features: [HomeHeroFeature], around index: Int, backdropSize: CGSize?,
+                          active: Bool = true) {
     let count = features.count
-    guard count > 1 else { return }
+    guard active, count > 1 else { return }
     var seen = Set<Int>()
     for offset in [0] + offsets {
       let at = ((index + offset) % count + count) % count

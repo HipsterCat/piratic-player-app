@@ -52,12 +52,33 @@ final class ArtworkPipelineTests: XCTestCase {
     XCTAssertEqual(Artwork.pixelSize(forPoints: .zero), .zero)
   }
 
+  func testBucketedSizeRoundsWidthUpToEightyPointSteps() {
+    XCTAssertEqual(Artwork.bucketedSize(.zero), .zero)
+    XCTAssertEqual(Artwork.bucketedSize(CGSize(width: 256, height: 384)),
+                   CGSize(width: 320, height: 480))
+    XCTAssertEqual(Artwork.bucketedSize(CGSize(width: 320, height: 480)),
+                   CGSize(width: 320, height: 480))
+    XCTAssertEqual(Artwork.bucketedSize(CGSize(width: 260, height: 390)),
+                   CGSize(width: 320, height: 480))
+    XCTAssertEqual(Artwork.bucketedSize(Artwork.logoDecodeSize, mode: .logo),
+                   Artwork.logoDecodeSize)
+  }
+
+  func testNearbyPosterWidthsShareAPixelDecode() {
+    Artwork.cacheDisplayScale(2)
+    let a = Artwork.pixelSize(forPoints: CGSize(width: 256, height: 384))
+    let b = Artwork.pixelSize(forPoints: CGSize(width: 260, height: 390))
+    let c = Artwork.pixelSize(forPoints: CGSize(width: 286, height: 429))
+    XCTAssertEqual(a, b)
+    XCTAssertEqual(b, c)
+  }
+
   func testPixelSizeScalesPoints() {
     Artwork.cacheDisplayScale(2)
-    let points = CGSize(width: 100, height: 50)
+    let points = CGSize(width: 160, height: 80)
     let pixels = Artwork.pixelSize(forPoints: points)
-    XCTAssertEqual(pixels.width, 200, accuracy: 0.01)
-    XCTAssertEqual(pixels.height, 100, accuracy: 0.01)
+    XCTAssertEqual(pixels.width, 320, accuracy: 0.01)
+    XCTAssertEqual(pixels.height, 160, accuracy: 0.01)
   }
 
   @MainActor
@@ -76,13 +97,13 @@ final class ArtworkPipelineTests: XCTestCase {
 
   func testPixelSizeUsesCachedScaleNotTraitCollection() {
     Artwork.cacheDisplayScale(3)
-    let pixels = Artwork.pixelSize(forPoints: CGSize(width: 10, height: 10))
+    let pixels = Artwork.pixelSize(forPoints: CGSize(width: 80, height: 80))
 #if os(macOS)
     // Signpost size follows the request (KP-14 floor 2), not the signpost cache.
-    XCTAssertGreaterThanOrEqual(pixels.width, 20)
+    XCTAssertGreaterThanOrEqual(pixels.width, 160)
     XCTAssertEqual(Artwork.displayScale, 3, accuracy: 0.01)
 #else
-    XCTAssertEqual(pixels.width, 30, accuracy: 0.01)
+    XCTAssertEqual(pixels.width, 240, accuracy: 0.01)
     XCTAssertEqual(Artwork.displayScale, 3, accuracy: 0.01)
 #endif
   }

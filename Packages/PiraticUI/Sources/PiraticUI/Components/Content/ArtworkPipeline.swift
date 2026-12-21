@@ -331,6 +331,23 @@ public enum Artwork {
     mode == .fit || mode == .logo ? 1280 : 1920
   }
 
+  /// Decode-width step, in points. Nearby display sizes share one Nuke memory entry
+  /// instead of one bitmap per measured cell (Silo / strimr Home rows: many unique
+  /// widths → one decoded copy per bucket). Round **up** so a tile is never asked
+  /// for fewer pixels than it draws, including the focused envelope.
+  public static let decodeWidthStep: CGFloat = 80
+
+  /// The box Nuke will actually decode `size` to. `.zero` and ``ResizeMode/logo``
+  /// stay as given — logos share ``logoDecodeSize``, and a full-resolution request
+  /// is still a full-resolution request.
+  public static func bucketedSize(_ size: CGSize, mode: ResizeMode = .fill) -> CGSize {
+    guard size.width > 0, size.height > 0, mode != .logo else { return size }
+    let width = (size.width / decodeWidthStep).rounded(.up) * decodeWidthStep
+    guard width != size.width else { return size }
+    let scale = width / size.width
+    return CGSize(width: width, height: (size.height * scale).rounded())
+  }
+
   /// - Parameter size: the box this art is going into, in points. Artwork is decoded
   ///   down to it, and the size is part of the cache key — the same still in a rail and
   ///   in a grid is a different decode, and handing one out for the other is either
@@ -347,6 +364,7 @@ public enum Artwork {
     // A still marked as a spoiler (`EpisodeSpoilers.blurred`): the same file, blurred after
     // the resize. The mark leaves the URL here, so the download and disk cache are shared.
     let (plain, spoiler) = EpisodeSpoilers.unmarked(url)
+    let size = bucketedSize(size, mode: mode)
     let url = WorkerArtwork.daily(WideArtwork.sized(plain, forPoints: size))
     let blur: [any ImageProcessing] = spoiler ? [ImageProcessors.GaussianBlur(radius: 24)] : []
     guard size != .zero else { return ImageRequest(url: url, processors: blur) }
@@ -676,6 +694,7 @@ public enum Artwork {
   private static let seen = Mutex<[URL: Set<SeenVariant>]>([:])
 
   private static func noteSeen(_ url: URL, size: CGSize, mode: ResizeMode) {
+    let size = bucketedSize(size, mode: mode)
     seen.withLock { _ = $0[url, default: []].insert(SeenVariant(size: size, mode: mode)) }
   }
 
@@ -683,8 +702,10 @@ public enum Artwork {
 
   /// Drawn box in points → pixels the pipeline will actually decode. `.zero` means
   /// full source resolution (no downsample). Caps at ``maxDecodePixels(for:)``.
+  /// Uses ``bucketedSize(_:mode:)`` so signposts match the request that is cached.
   public static func pixelSize(forPoints size: CGSize, mode: ResizeMode = .fill) -> CGSize {
     guard size != .zero else { return .zero }
+    let size = bucketedSize(size, mode: mode)
     let target = macOSPixelSize(forPoints: size)
     let box = cappedSize(target.size, unit: target.unit, mode: mode)
     return pixelDimensions(box, unit: target.unit)

@@ -950,6 +950,17 @@ public final class TVPageCollectionViewController: UIViewController {
   private func applyGivenSections(status: TVPageStatus, animated: Bool) {
     tailColumns = [:]
     let newSections = givenSections.map { withLoadingTail($0).uniquedItems() }
+    if TVPageSection.onlyHeroContentChanged(from: sections, to: newSections) {
+      // A logo, tint or Play label on the banner must not rebuild every Home row.
+      replaceItems(with: newSections)
+      updateHero()
+      if status != self.status {
+        self.status = status
+        applyStatus()
+      }
+      focusFirstPosterIfNeeded()
+      return
+    }
     let sectionsChanged = newSections != sections
     if sectionsChanged {
       // The scores row is the one diff worth animating: a source arrives after the
@@ -1012,6 +1023,21 @@ public final class TVPageCollectionViewController: UIViewController {
       applyStatus()
     }
     focusFirstPosterIfNeeded()
+  }
+
+  /// Swap the page's item table without a snapshot. Used when only the hero cell
+  /// changed: `updateHero()` redraws it, and a snapshot would rebuild every Home row.
+  private func replaceItems(with newSections: [TVPageSection]) {
+    var nextItems: [TVPageItemID: TVPageItem] = [:]
+    nextItems.reserveCapacity(newSections.reduce(0) { $0 + $1.items.count })
+    for section in newSections {
+      for (index, item) in section.items.enumerated() {
+        nextItems[section.itemID(at: index)] = item
+      }
+    }
+    sections = newSections
+    sectionsByID = Dictionary(uniqueKeysWithValues: newSections.map { ($0.id, $0) })
+    itemsByID = nextItems
   }
 
   /// The engine scrolled the page for the focus move under way (it reported a target).

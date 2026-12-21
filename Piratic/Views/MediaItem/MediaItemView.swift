@@ -269,6 +269,12 @@ struct MediaItemView: View {
   /// Bound by the hero's controls and read by nothing in this body. `.defaultFocus`
   /// takes the binding, not the value, so hero focus moves re-render the hero alone.
   @FocusState private var focus: MediaItemFocusTarget?
+#if os(tvOS)
+  /// Page-level `.defaultFocus` runs once. After that, dismissing the player must
+  /// leave UIKit's restoration (the episode that was playing, or Play) in place —
+  /// `.userInitiated` on every evaluation steals focus back to Play.
+  @State private var didSeedEntryFocus = false
+#endif
   /// Content minY in the page scroll. 0 is the hero. Menu uses it to decide
   /// between returning there and leaving the page.
   @State private var pageScrollMinY: CGFloat = 0
@@ -1189,10 +1195,16 @@ struct MediaItemView: View {
   private var details: some View {
     if paintsPage {
       scrollDetails
-        // `.userInitiated`: the default `.automatic` is only a hint, and tvOS otherwise
-        // takes the topmost focusable element. The hero also names the same control in
-        // its `.task` — Follow when it leads, else Play.
-        .defaultFocus($focus, entryFocus, priority: .userInitiated)
+        // `.userInitiated` only for the first landing: the default `.automatic` is a
+        // hint, and tvOS otherwise takes the topmost focusable element. After that
+        // seed, keep `.automatic` so dismissing the player can restore a UIKit
+        // episode (or Play) instead of yanking back to the hero.
+        .defaultFocus($focus, entryFocus, priority: entryFocusPriority)
+#if os(tvOS)
+        .onChange(of: focus) { _, target in
+          if target != nil { didSeedEntryFocus = true }
+        }
+#endif
     } else {
 #if os(tvOS)
       // The failure is drawn over this (the overlay above); a spinner under it showed
@@ -1214,6 +1226,14 @@ struct MediaItemView: View {
       awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
       canFollow: true
     ))
+  }
+
+  private var entryFocusPriority: DefaultFocusEvaluationPriority {
+#if os(tvOS)
+    didSeedEntryFocus ? .automatic : .userInitiated
+#else
+    .userInitiated
+#endif
   }
 
   /// One native vertical scroll: the hero and the sections below are one view and focus

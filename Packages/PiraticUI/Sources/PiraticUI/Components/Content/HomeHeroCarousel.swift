@@ -513,7 +513,11 @@ public struct HomeHeroCarousel: View {
     // multiple times per frame`, Sasha's device log 2026-11-22: `move to 0:0` on each).
     // A turn cut off by the push still is put back, whatever phase it last reported.
     .onChange(of: isActive) {
-      if !isActive { didWarmPlay = false }
+      if !isActive {
+        didWarmPlay = false
+      } else if isVisibleInPage {
+        HomeHeroWarmup.warm(features, around: current.index, backdropSize: warmupBackdropSize)
+      }
       guard !isOnCurrentPage else { return }
       move(to: current, animated: false)
     }
@@ -552,10 +556,12 @@ public struct HomeHeroCarousel: View {
       wordsIndex = currentIndex
     }
     .onChange(of: current.index) { _, index in
-      HomeHeroWarmup.warm(features, around: index, backdropSize: warmupBackdropSize)
+      HomeHeroWarmup.warm(features, around: index, backdropSize: warmupBackdropSize,
+                          active: isActive && isVisibleInPage)
     }
     .onChange(of: features.map(\.card.id), initial: true) {
-      HomeHeroWarmup.warm(features, around: current.index, backdropSize: warmupBackdropSize)
+      HomeHeroWarmup.warm(features, around: current.index, backdropSize: warmupBackdropSize,
+                          active: isActive && isVisibleInPage)
     }
     .onChange(of: features.count) { _, count in
       // The banner set is topped up or trimmed: keep a title that still exists.
