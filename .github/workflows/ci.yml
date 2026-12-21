@@ -59,8 +59,9 @@ on:
         options: [auto, hosted]
 
 concurrency:
-  # The nightly full run has its own group: a push to main must not replace it.
-  group: ${{ github.workflow }}-macos26-v3-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
+  # The nightly full run and each manual run have their own group: a push to main must not
+  # replace them (a pending dispatch on main was cancelled by the next push).
+  group: ${{ github.workflow }}-macos26-v3-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || github.ref }}
   # main: a running run always finishes (a run is ~1 h and main gets a push
   # every ~20 min, so cancelling would mean no main run ever completes).
   # GitHub keeps one *pending* run per group and replaces it with the newest
