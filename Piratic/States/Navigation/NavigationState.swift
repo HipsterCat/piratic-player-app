@@ -399,6 +399,44 @@ final class NavigationState {
   }
 #endif
 
+  /// Leaves the player and keeps the page it was opened from.
+  ///
+  /// SwiftUI `dismiss` from the player is the nearest presentation, not "pop one route".
+  /// On tvOS `.sidebarAdaptable` the title and the player sit in one overlay above the
+  /// sidebar place: `dismiss()` takes that overlay down, and the viewer lands on the
+  /// place's root (Subscriptions, Home, Search…) even though Play was pressed on the
+  /// title. Picture in Picture and the end of an episode both went through that
+  /// `dismiss`. The bound path is the stack — drop only trailing player routes so the
+  /// title stays. iOS / visionOS present the player over the app (`presentedPlayer`).
+  func dismissPlayer() {
+#if os(iOS) || os(visionOS)
+    presentedPlayer = nil
+#else
+    popTrailingPlayerRoutes(from: selectedTab)
+#endif
+  }
+
+  /// Drops player routes from the end of `tab`'s stack. Anything under them stays.
+  func popTrailingPlayerRoutes(from tab: NavigationTabs) {
+    var routes = self[path: tab]
+    guard routes.last?.isPlayerRoute == true else { return }
+    while let last = routes.last, last.isPlayerRoute { routes.removeLast() }
+    self[path: tab] = routes
+#if os(tvOS)
+    // `TabView` re-applies the current tab when a covering player leaves. That write
+    // is not a second click on the sidebar row — swallowing it keeps the title.
+    ignoreReselectUntil = Date().addingTimeInterval(Self.playerLeaveReselectGrace)
+#endif
+  }
+
+#if os(tvOS)
+  /// Until this moment, `reselect` is a no-op. Leaving the player (PiP, the end of an
+  /// episode) on the sidebar overlay re-applies the current tab, and that used to
+  /// `popToRoot` the title the player was sitting on.
+  private var ignoreReselectUntil: Date?
+  private static let playerLeaveReselectGrace: TimeInterval = 1
+#endif
+
   /// Clears the selected tab's stack so a second click on the same tab
   /// returns to that tab's root (Apple Music / Apple TV behaviour).
   func popToRoot(for tab: NavigationTabs) {
@@ -416,6 +454,10 @@ final class NavigationState {
   /// The shown section chosen again — its tab, its sidebar row: back to its root, and at
   /// the root to the top of the page, as Apple's tab bars do (Sasha, 2026-10-31).
   func reselect(_ tab: NavigationTabs) {
+#if os(tvOS)
+    if let until = ignoreReselectUntil, Date() < until { return }
+    ignoreReselectUntil = nil
+#endif
     if let keyPath = Self.routes(for: tab), !self[keyPath: keyPath].isEmpty {
       popToRoot(for: tab)
     } else {
