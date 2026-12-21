@@ -66,7 +66,11 @@ public extension TVUIKitContextMenuBuilder {
     }
     guard let lifted = liftedCards.object(forKey: cell) else { return nil }
     // The picture stands in for the cell from here on; the cell itself would show through
-    // in its unfocused look (smaller art, dimmed caption a few points higher).
+    // in its unfocused look (smaller art, dimmed caption a few points higher). UIKit asks
+    // twice: the alpha to come back to is the one from before the first ask.
+    if lifted.restingAlpha == nil {
+      lifted.restingAlpha = cell.contentView.alpha
+    }
     cell.contentView.alpha = 0
     return lifted.preview(in: cell)
   }
@@ -103,11 +107,15 @@ public extension TVUIKitContextMenuBuilder {
   }
 
   /// Shows the cells hidden under a menu again; from `TVContextMenuHandoff.menuWillEnd`, as the
-  /// menu starts to close.
+  /// menu starts to close. Each comes back at the alpha it had before it was hidden — a tile
+  /// a rail dims (a season that is not the selected one) stays dimmed — and only the cells
+  /// that were hidden: a card pressed without a menu is drawn (`cardPressBegan`) but never
+  /// hidden, and 1 written over its alpha lit it at full brightness.
   @MainActor
   static func menuDidEnd() {
     for cell in liftedCards.keyEnumerator().allObjects.compactMap({ $0 as? UICollectionViewCell }) {
-      cell.contentView.alpha = 1
+      guard let resting = liftedCards.object(forKey: cell)?.restingAlpha else { continue }
+      cell.contentView.alpha = resting
     }
     liftedCards.removeAllObjects()
   }
@@ -127,6 +135,8 @@ private final class LiftedCard {
   private static let systemLiftMaxScale: CGFloat = 1.2
 
   let picture: UIView
+  /// The cell's `contentView.alpha` before it was hidden under the menu; nil while it is not.
+  var restingAlpha: CGFloat?
   /// The picture's frame in the cell, and the art's rounded rect inside the picture.
   let frame: CGRect
   let art: UIBezierPath
