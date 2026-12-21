@@ -117,6 +117,7 @@ final class PlaybackSkipTests: XCTestCase {
 
   func testSeekDiscontinuityIgnoresPlaybackTicksAndCatchesScrubs() {
     XCTAssertFalse(PlaybackSkip.isSeekDiscontinuity(from: 60, to: 60.25, rate: 1))
+    XCTAssertFalse(PlaybackSkip.isSeekDiscontinuity(from: 60, to: 61.5, rate: 1))
     XCTAssertFalse(PlaybackSkip.isSeekDiscontinuity(from: 60, to: 62, rate: 8))
     XCTAssertTrue(PlaybackSkip.isSeekDiscontinuity(from: 60, to: 90, rate: 1))
     XCTAssertTrue(PlaybackSkip.isSeekDiscontinuity(from: 90, to: 10, rate: 1))

@@ -181,11 +181,13 @@ enum PlaybackSkip {
     armed && (isPaused || isDiscontinuity)
   }
 
-  /// Playhead jumped further than a periodic tick at `rate` can explain — a seek, not playback.
+  /// Playhead jumped further than a late periodic tick at `rate` can explain — a seek.
+  /// The observer is asked every `interval`, but delivery can lag a second or two; that
+  /// is not a scrub. Confirmed seeks also arrive via `AVPlayerItem.timeJumpedNotification`.
   static func isSeekDiscontinuity(from previous: Double, to current: Double, rate: Float,
                                   interval: Double = 0.25) -> Bool {
     let expected = Double(rate) * interval
-    let slop = max(1.25, abs(expected) + 0.8)
+    let slop = max(3.0, abs(expected) * 3 + 1.5)
     return abs(current - previous) > slop
   }
 

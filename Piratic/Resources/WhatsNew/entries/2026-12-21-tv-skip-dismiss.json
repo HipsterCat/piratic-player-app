@@ -3,9 +3,9 @@
   "kind": "improved",
   "platforms": ["tv"],
   "ru": [
-    "«Пропустить» больше не срабатывает само — системная кнопка, ждать нажатия, как на iPhone"
+    "«Пропустить» по умолчанию ждёт нажатия — системная кнопка, как на iPhone"
   ],
   "en": [
-    "Skip no longer starts on its own — Apple's own button, waiting for a press like on iPhone"
+    "Skip waits for a press by default — Apple's own button, like on iPhone"
   ]
 }
