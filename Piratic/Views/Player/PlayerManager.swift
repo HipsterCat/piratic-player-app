@@ -1489,7 +1489,27 @@ class PlayerManager: ObservableObject {
     let position = player.currentTime().seconds
     Logger.app.info("stream failed mid-play; reloading at \(position.isFinite ? Int(position) : -1)s")
     if position.isFinite, position > 0 { recoveryResumeTime = position }
-    reload()
+    // The usual cause is a long stay in the background, and the master fetched again may be
+    // a re-upload of the audio: the rows are read again first, or its renditions get the old
+    // upload's names (Dexter: Resurrection S2E8, 2026-12-21). One series read; any failure
+    // reloads with the rows it has.
+    guard let episode = playItem as? Episode, episode.mediaId != nil else {
+      reload()
+      return true
+    }
+    let generation = selectionGeneration
+    playbackState = .preparing
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      let fresh = await self.currentEpisodeRow(episode)
+      guard generation == self.selectionGeneration else { return }
+      if var fresh {
+        fresh.files = episode.files
+        self.playItem = fresh
+        self.configureSubtitles()
+      }
+      self.reload()
+    }
     return true
   }
 

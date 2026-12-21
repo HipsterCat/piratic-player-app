@@ -177,7 +177,9 @@ enum HLSAudioLabeler {
     var paired = AudioRenditions.pairing(renditions, apiTracks: tracks, naming: .asDelivered)
     if AudioRenditions.numbersContradictLanguage(renditions, apiTracks: tracks) {
       let own = AudioRenditions.ownRows(of: renditions)
-      // The CDN's names say nothing of channels; `CHANNELS="6"` does, or «5.1» goes.
+      // The CDN's names say nothing of channels. kino.pub's masters carry no `CHANNELS`
+      // today (docs/providers/kinopub/hls.md), so «5.1» is lost on this fallback unless one
+      // ever does; the rows read again with the links (`PlayerManager`) keep it.
       var channelsByName: [String: Int] = [:]
       for index in audio {
         let attrs = attributes(in: lines[index])
