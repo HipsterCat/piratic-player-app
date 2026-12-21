@@ -232,19 +232,13 @@ class PlayerManager: ObservableObject {
   /// variant fetch as *nothing* — no failure, no log line — so without a timeout a hung
   /// load is an infinite spinner with no way out and no answer for the viewer.
   private var prepareWatchdog: Task<Void, Never>?
-  /// Longer than the master loader's own request timeout, so a real failure lands first.
-  /// The last link in `sourceChain` gets this long.
-  private static let prepareTimeout: TimeInterval = 25
-  /// How long a link with a backup behind it may take to become ready before the next one
-  /// is tried — filmax's `START_TIMEOUT_MS`. A blocked host answers nothing, and the system
-  /// works through its addresses with a long connect timeout each, so its error comes late;
-  /// a working CDN is ready well within this.
-  private static let backupStartTimeout: TimeInterval = 8
-  /// The progressive MP4 fallback is slower to open than any HLS link: AVFoundation reads
-  /// its header in ~1 MB range requests and the CDN answers each with a fresh 302. Measured
-  /// on Sasha's Mac, 2026-11-29: 11–13 s to `readyToPlay` for 480p–1080p, every dub inside.
-  /// With 8 s it never won and the viewer landed on `hls`, which has one dub.
-  private static let progressiveStartTimeout: TimeInterval = 20
+  /// Arms after `play()`, waiting for the picture to move. `readyToPlay` is not enough:
+  /// a host can accept TCP and never deliver a frame.
+  private var firstFrameWatchdog: Task<Void, Never>?
+  /// Set the moment `timeControlStatus` becomes `.playing` for this item.
+  private var sawFirstFrame = false
+  /// Sources already tried this start, so a silent host does not loop Filmix → kino.pub → Filmix.
+  private var triedAlternativeIDs: Set<String> = []
   /// Set while the stream is prepared before any player screen shows it — the card's
   /// spinner (`PlaybackLauncher`). Ready then means ready and positioned, not playing:
   /// `releaseHold` starts it once the screen is up.
@@ -271,7 +265,10 @@ class PlayerManager: ObservableObject {
   func releaseHold() {
     guard holdsAtReady else { return }
     holdsAtReady = false
-    if playbackState == .ready { player.play() }
+    if playbackState == .ready {
+      player.play()
+      armFirstFrameWatchdog()
+    }
   }
 
   /// Every link this item can be played from, in order (`BestVideoQualityFinder.deliveryChain`):
@@ -958,6 +955,11 @@ class PlayerManager: ObservableObject {
             LampacPlaybackHistory.shared.record(.played, key: video.sourceKey)
           }
           self.firstPlayObservation = nil
+          self.sawFirstFrame = true
+          self.firstFrameWatchdog?.cancel()
+          self.firstFrameWatchdog = nil
+          StreamHostHealth.noteSuccess(self.fileURL)
+          self.recordPlayedSource()
           self.donatePlayIfNew()
           Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s")
         case .waitingToPlayAtSpecifiedRate:
@@ -977,7 +979,6 @@ class PlayerManager: ObservableObject {
         case .readyToPlay:
           self.prepareWatchdog?.cancel()
           Logger.app.notice("play timing: item \(self.playItem.id) ready after \(self.prepareElapsed, privacy: .public)s link=\(self.sourceIndex + 1) host=\(self.fileURL?.host ?? "-", privacy: .public) kind=\(self.fileURL?.pathExtension ?? "-", privacy: .public) resume=\(Int(self.pendingResumeTime ?? 0)) held=\(self.holdsAtReady)")
-          StreamHostHealth.noteSuccess(self.fileURL)
           self.externalOption = nil
           self.sourceStatus = nil
           self.playbackState = .ready
@@ -987,7 +988,11 @@ class PlayerManager: ObservableObject {
           self.applyPendingSeekIfPossible()
           // Prepared behind a card's spinner (`PlaybackLauncher`): it starts when the
           // player screen takes it (`releaseHold`), not while nothing shows it.
-          if !self.holdsAtReady { self.player.play() }
+          // First-frame is a separate watchdog: ready is not a picture.
+          if !self.holdsAtReady {
+            self.player.play()
+            self.armFirstFrameWatchdog()
+          }
           // Runtime known now: the skip-times sources fit their times to it.
           self.loadSkipSegments(on: item)
 #if os(tvOS)
@@ -1072,6 +1077,9 @@ class PlayerManager: ObservableObject {
   /// alert's «Смотреть онлайн» and «Удалить загрузку».
   @MainActor
   private func fail(_ message: String) {
+    // A copy on disk that would not open is not a stalled host: offer Watch Online, do
+    // not silently start Filmix.
+    if fileURL?.isFileURL != true, tryNextAlternative(reason: message) { return }
     sourceStatus = nil
     if let source = fileURL, source.isFileURL {
       Logger.app.error("download failed to play item=\(self.playItem.id): \(message, privacy: .public)")
@@ -1231,6 +1239,8 @@ class PlayerManager: ObservableObject {
     youtubeStallTask?.cancel()
     youtubeStallTask = nil
     prepareWatchdog?.cancel()
+    firstFrameWatchdog?.cancel()
+    firstFrameWatchdog = nil
     let key = video.sourceKey
     let position = player.currentTime().seconds
     if position.isFinite, position > 1 { recoveryResumeTime = position }
@@ -1299,8 +1309,8 @@ class PlayerManager: ObservableObject {
   }
 
   /// Starts the watchdog for the link about to load. With a backup behind it an HLS link
-  /// gets `backupStartTimeout` and the MP4 `progressiveStartTimeout`; the last link the
-  /// full `prepareTimeout`. AVFoundation reports a
+  /// gets `PlaybackStartup.backupReady` and the MP4 `progressiveReady`; the last link the
+  /// full `lastLinkReady`. AVFoundation reports a
   /// hung master or variant fetch as nothing at all, so without it a blocked host is an
   /// endless spinner.
   @MainActor
@@ -1308,8 +1318,9 @@ class PlayerManager: ObservableObject {
     prepareWatchdog?.cancel()
     // On the fresh set of links every link gets the full time: the quick hand-over already
     // ran the whole chain dry once, so a slow link now is better than another round of it.
-    let timeout = !hasBackup || didRefreshLinks ? Self.prepareTimeout
-      : progressive ? Self.progressiveStartTimeout : Self.backupStartTimeout
+    let lastChance = !hasBackup || didRefreshLinks
+    let timeout = PlaybackStartup.readyTimeout(hasBackup: hasBackup, progressive: progressive,
+                                               lastChance: lastChance)
     prepareWatchdog = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(timeout))
       // Time spent away from the app is not the link's fault: in the background (or behind
@@ -1329,9 +1340,9 @@ class PlayerManager: ObservableObject {
       // resume seek adds a segment more; past 8 s it used to be dropped for the MP4, and
       // the host was demoted for 15 min, so every episode after it opened on the MP4 too
       // (Sasha, 2026-12-10: «по 20 сек жду»). It gets the full time instead.
-      if timeout < Self.prepareTimeout, self.currentItemAnswered {
+      if timeout < PlaybackStartup.lastLinkReady, self.currentItemAnswered {
         Logger.app.notice("Prepare watchdog: item \(self.playItem.id) slow but answering after \(Int(timeout))s; waiting on")
-        try? await Task.sleep(for: .seconds(Self.prepareTimeout - timeout))
+        try? await Task.sleep(for: .seconds(PlaybackStartup.lastLinkReady - timeout))
         guard !Task.isCancelled, self.playbackState == .preparing else { return }
       }
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
@@ -1341,6 +1352,70 @@ class PlayerManager: ObservableObject {
       if self.refreshLinksOnce(reason: "all links timed out") { return }
       if self.tryOtherServerOnce(reason: "fresh links timed out") { return }
       self.fail("The stream took too long to respond".localized)
+    }
+  }
+
+  /// After `play()`, wait for the picture. Ready-to-play is cancelled separately; this
+  /// is the silent-host case (TCP up, no frame). Not armed while `holdsAtReady`.
+  @MainActor
+  private func armFirstFrameWatchdog() {
+    firstFrameWatchdog?.cancel()
+    // YouTube trailers have their own stall recovery (`watchYouTubeStall`); a 10s
+    // first-frame cut would fail them while googlevideo is still waiting.
+    guard !sawFirstFrame, !holdsAtReady, watchMode != .live, !isYouTubeTrailerStream else { return }
+    let timeout = PlaybackStartup.firstFrame
+    firstFrameWatchdog = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(timeout))
+      while !Task.isCancelled, !Self.appIsActive {
+        await Self.waitUntilAppIsActive()
+        try? await Task.sleep(for: .seconds(timeout))
+      }
+      guard !Task.isCancelled, let self, !self.sawFirstFrame else { return }
+      Logger.app.error("First-frame watchdog fired: item \(self.playItem.id) silent for \(Int(timeout))s")
+      // Still "never started": the item may already be `.ready` with a black screen.
+      self.playbackState = .preparing
+      if self.handleLampacStartup(error: nil, status: nil, message: "The stream took too long to respond".localized) { return }
+      if self.tryNextSource(reason: "no first frame in \(Int(timeout))s") { return }
+      if self.tryNextAlternative(reason: "no first frame in \(Int(timeout))s") { return }
+      self.fail("The stream took too long to respond".localized)
+    }
+  }
+
+  /// The «Выберите версию» id of what is playing, so a stall can skip it and try another.
+  private var currentAlternativeID: String {
+    if let video = playItem as? ExternalVideo {
+      return VersionSourceMemory.id(forSourceKey: video.sourceKey) ?? VersionSourceMemory.kinoPub
+    }
+    return VersionSourceMemory.kinoPub
+  }
+
+  /// Another source for a start that never showed a frame. Mid-play does not come here.
+  @MainActor
+  private func tryNextAlternative(reason: String) -> Bool {
+    guard PlaybackStartup.shouldFallbackToNextCandidate(
+      isPreparing: playbackState == .preparing, sawFirstFrame: sawFirstFrame
+    ), playsTitle else { return false }
+    triedAlternativeIDs.insert(currentAlternativeID)
+    let candidates = failureAlternatives
+    guard let nextID = PlaybackStartup.nextCandidate(tried: triedAlternativeIDs, among: candidates.map(\.id)),
+          let alternative = candidates.first(where: { $0.id == nextID }) else { return false }
+    Logger.app.notice(
+      "startup stall: \(reason, privacy: .public); trying \(alternative.id, privacy: .public) instead of \(self.currentAlternativeID, privacy: .public)"
+    )
+    playAlternative(alternative)
+    return true
+  }
+
+  /// Continue and the next episode open the copy that actually played, not only the picker.
+  private func recordPlayedSource() {
+    guard playsTitle else { return }
+    let titleID = (playItem as? ExternalVideo)?.titleID ?? playItem.metadata.id
+    guard titleID != 0 else { return }
+    if let video = playItem as? ExternalVideo,
+       let id = VersionSourceMemory.id(forSourceKey: video.sourceKey) {
+      VersionSourceMemory.record(id, for: titleID)
+    } else {
+      VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID)
     }
   }
 
@@ -1492,6 +1567,9 @@ class PlayerManager: ObservableObject {
     sourceIndex = 0
     lastSilentRecovery = nil
     recoveryResumeTime = nil
+    sawFirstFrame = false
+    firstFrameWatchdog?.cancel()
+    firstFrameWatchdog = nil
     didPreparePlayback = false
     didFetchWatchMark = false
     recordedAudioSignature = nil
@@ -1583,6 +1661,8 @@ class PlayerManager: ObservableObject {
     alternativeTask = nil
     prepareWatchdog?.cancel()
     prepareWatchdog = nil
+    firstFrameWatchdog?.cancel()
+    firstFrameWatchdog = nil
 #if os(tvOS)
     pendingNextEpisode = nil
 #endif
@@ -1635,17 +1715,18 @@ class PlayerManager: ObservableObject {
   /// The failure alert's pick being resolved; the player's teardown cancels it.
   private var alternativeTask: Task<Void, Never>?
 
-  /// The viewer picked another source in the failure alert: the same film or episode from
-  /// there, in this player, from where this one was (or meant to start). Nothing switches
-  /// on its own (Sasha, 2026-12-11).
+  /// Another source for the same film or episode, in this player. The failure alert
+  /// calls this from a tap; a start that never showed a frame calls it itself.
   @MainActor
   func playAlternative(_ alternative: PlaybackAlternatives.Alternative) {
     let current = player.currentTime().seconds
     let position = current.isFinite && current > 5 ? current : (preSeekedResumeTime ?? 0)
     let failedItemID = playItem.id
     let generation = selectionGeneration
+    triedAlternativeIDs.insert(currentAlternativeID)
+    triedAlternativeIDs.insert(alternative.id)
     playbackState = .preparing
-    Logger.app.info("failure alert: \(alternative.id, privacy: .public) instead of item \(failedItemID)")
+    Logger.app.info("other source: \(alternative.id, privacy: .public) instead of item \(failedItemID)")
     alternativeTask?.cancel()
     alternativeTask = Task { @MainActor [weak self] in
       let outcome = await alternative.resolve()
@@ -1658,7 +1739,7 @@ class PlayerManager: ObservableObject {
         // After `retarget`, which clears it; its preparation runs on a later turn.
         if position > 5 { self.startsAt = position }
       case let .failed(message):
-        self.playbackState = .failed(message)
+        self.fail(message)
       }
     }
   }
@@ -1668,6 +1749,8 @@ class PlayerManager: ObservableObject {
   @MainActor
   func retryAfterFailure() {
     externalOption = nil
+    triedAlternativeIDs = []
+    sawFirstFrame = false
     // «Попробовать снова» with the same signed links only repeats a refused answer: an
     // episode asks kino.pub for fresh ones first.
     didRefreshLinks = false
@@ -1808,6 +1891,10 @@ class PlayerManager: ObservableObject {
         if !reportedFinished { watchMeter.addFinished() }
         markFinished()
       }
+      if let video = externalTitle, case .title(let season, let episode) = video.content,
+         season != nil, episode != nil, continueRememberedSource() {
+        return
+      }
       onPlaybackEnded?(.dismiss)
       return
     }
@@ -1833,6 +1920,28 @@ class PlayerManager: ObservableObject {
       return .dismiss
     }
     return action
+  }
+
+  /// Next official episode of a series, in the source last picked. Films, Settings off,
+  /// and a missing next episode dismiss. kino.pub's own stream uses `PlaybackEnd`.
+  @MainActor
+  private func continueRememberedSource() -> Bool {
+    guard PlaybackPreferences.policy.autoPlayNextEpisode else { return false }
+    let finished = playItem
+    let generation = selectionGeneration
+    playbackState = .preparing
+    alternativeTask?.cancel()
+    alternativeTask = Task { @MainActor [weak self] in
+      let outcome = await PlaybackAlternatives.shared.nextEpisode(after: finished)
+      guard let self, generation == self.selectionGeneration else { return }
+      guard case let .play(item, mode) = outcome else {
+        self.onPlaybackEnded?(.dismiss)
+        return
+      }
+      self.triedAlternativeIDs = []
+      self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan)
+    }
+    return true
   }
 
   /// A downloaded episode as the series' own `Episode`, for what follows it.

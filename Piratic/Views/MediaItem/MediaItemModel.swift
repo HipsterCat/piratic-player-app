@@ -1472,10 +1472,12 @@ class MediaItemModel: ObservableObject {
     let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
     let defaults = UserDefaults.standard
     if let eid, let picked = files.first(where: { $0.eid == eid }) {
+      VersionSourceMemory.recordVoice(String(picked.translate), for: mediaItem.id)
       defaults.set(picked.translate, forKey: Self.soap4meTranslateKey)
       defaults.set(picked.quality, forKey: Self.soap4meQualityKey)
     }
-    let translate = defaults.object(forKey: Self.soap4meTranslateKey) as? Int
+    let translate = VersionSourceMemory.voice(for: mediaItem.id).flatMap(Int.init)
+      ?? defaults.object(forKey: Self.soap4meTranslateKey) as? Int
     let quality = defaults.object(forKey: Self.soap4meQualityKey) as? Int
     let playback: Soap4mePlayback
     if Soap4meAccount.shared.isSignedIn {
@@ -1569,14 +1571,17 @@ class MediaItemModel: ObservableObject {
     guard canPlayFromSoap4me else { return nil }
     let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
     let defaults = UserDefaults.standard
-    return Soap4meSource.pick(files, translate: defaults.object(forKey: Self.soap4meTranslateKey) as? Int,
+    let translate = VersionSourceMemory.voice(for: mediaItem.id).flatMap(Int.init)
+      ?? defaults.object(forKey: Self.soap4meTranslateKey) as? Int
+    return Soap4meSource.pick(files, translate: translate,
                               quality: defaults.object(forKey: Self.soap4meQualityKey) as? Int)
   }
 
   /// The voice `filmixPlay` opens without a pick: the remembered one, else the first.
   func filmixDefaultVoice(season: Int? = nil, episode: Int? = nil) -> String? {
     let files = filmixFiles(season: season, episode: episode)
-    let wanted = UserDefaults.standard.string(forKey: Self.filmixVoiceKey)
+    let wanted = VersionSourceMemory.voice(for: mediaItem.id)
+      ?? UserDefaults.standard.string(forKey: Self.filmixVoiceKey)
     return (files.first { FilmixFile.voiceKey($0.translation) == wanted } ?? files.first)?.displayName
   }
 
@@ -1687,7 +1692,11 @@ class MediaItemModel: ObservableObject {
   func filmixPlay(season: Int? = nil, episode: Int? = nil, translation: String? = nil) async -> FilmixPlayOutcome {
     guard let id = filmixPost?.id else { return FilmixPlayOutcome() }
     let defaults = UserDefaults.standard
-    if let translation { defaults.set(FilmixFile.voiceKey(translation), forKey: Self.filmixVoiceKey) }
+    if let translation {
+      let key = FilmixFile.voiceKey(translation)
+      VersionSourceMemory.recordVoice(key, for: mediaItem.id)
+      defaults.set(key, forKey: Self.filmixVoiceKey)
+    }
     // The limit that goes with the token the links are asked with (a sign-in may finish meanwhile).
     let limit = FilmixAccount.shared.qualityLimit
     guard let fresh = try? await FilmixClient.post(id: id, token: FilmixAccount.storedToken,
@@ -1695,7 +1704,9 @@ class MediaItemModel: ObservableObject {
     filmixPost = fresh
     // Only files this account may play: above the limit Filmix serves a placeholder.
     let files = filmixFiles(season: season, episode: episode).filter { $0.best(upTo: limit) != nil }
-    let wanted = translation.map(FilmixFile.voiceKey) ?? defaults.string(forKey: Self.filmixVoiceKey)
+    let wanted = translation.map(FilmixFile.voiceKey)
+      ?? VersionSourceMemory.voice(for: mediaItem.id)
+      ?? defaults.string(forKey: Self.filmixVoiceKey)
     guard let first = files.first(where: { FilmixFile.voiceKey($0.translation) == wanted }) ?? files.first else {
       return FilmixPlayOutcome()
     }
@@ -2002,7 +2013,7 @@ class MediaItemModel: ObservableObject {
       guard !Task.isCancelled else { return nil }
       let candidate = candidates[index]
       progress(candidate.name)
-      guard let found = await lampacStream(candidate, server: server, year: year, season: season, episode: episode),
+      guard let found = await lampacStream(candidate, server: server, titleID: id, year: year, season: season, episode: episode),
             !Task.isCancelled else {
         guard !Task.isCancelled else { return nil }
         LampacPlaybackHistory.shared.record(.failed, key: candidate.playbackKey(id, season: season, episode: episode))
@@ -2013,7 +2024,10 @@ class MediaItemModel: ObservableObject {
         await lampacVideo(remaining, server: server, id: id, title: title, year: year,
                           season: season, episode: episode, progress: report)
       }
-      if let voice = found.voice { UserDefaults.standard.set(voice, forKey: Self.lampacVoiceKey) }
+      if let voice = found.voice {
+        VersionSourceMemory.recordVoice(voice, for: id)
+        UserDefaults.standard.set(voice, forKey: Self.lampacVoiceKey)
+      }
       var name = "\(candidate.name)"
       if let voice = found.voice { name += " · \(voice)" }
       if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + name }
@@ -2028,9 +2042,10 @@ class MediaItemModel: ObservableObject {
 
   /// Walks one source's pages to a stream: the closest match when it isn't sure, the season,
   /// the remembered voice when offered, then the film's or the episode's file.
-  private static func lampacStream(_ balancer: LampacBalancer, server: LampacServer, year: Int,
+  private static func lampacStream(_ balancer: LampacBalancer, server: LampacServer, titleID: Int, year: Int,
                                    season: Int?, episode: Int?) async -> (url: URL, voice: String?)? {
-    let wantedVoice = UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
+    let wantedVoice = VersionSourceMemory.voice(for: titleID)
+      ?? UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
     var url = balancer.url
     var switchedVoice = false
     for _ in 0..<5 {

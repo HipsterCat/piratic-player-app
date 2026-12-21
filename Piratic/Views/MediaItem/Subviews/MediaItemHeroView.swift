@@ -5715,6 +5715,15 @@ struct WhereToWatchTVSheet: View {
     return rows.first { MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
   }
 
+  /// Every focusable row, in paint order. Used to keep focus put while offers stream in.
+  private var rowIDs: [String] {
+    var ids: [String] = []
+    if kinoPubCatalogID != nil { ids.append(Self.kinoPubID) }
+    ids.append(contentsOf: rows.map(\.id))
+    if needsClose { ids.append(Self.closeID) }
+    return ids
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       Text(verbatim: WhereToWatchPreferences.headerTitle(country))
@@ -5793,11 +5802,11 @@ struct WhereToWatchTVSheet: View {
     }
     .padding(40)
     .tvHeroSheet()
-    .defaultFocus($focusedID, firstID, priority: .userInitiated)
-    .onAppear { focusedID = firstID }
-    .onChange(of: firstID) { old, new in
-      // The list came in while the sheet was up: focus onto its first row.
-      if focusedID == nil || focusedID == old { focusedID = new }
+    .defaultFocus($focusedID, TVListFocus.anchored(focusedID, in: rowIDs))
+    .onAppear { if focusedID == nil { focusedID = firstID } }
+    .onChange(of: rowIDs) { _, ids in
+      // More providers arriving must not yank focus back to the first row.
+      focusedID = TVListFocus.anchored(focusedID, in: ids)
     }
     .onExitCommand { dismiss() }
   }
