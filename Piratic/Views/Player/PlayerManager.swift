@@ -2843,6 +2843,11 @@ extension PlayerManager {
     guard !scopes.isEmpty,
           let signature = audioSignature(for: option, in: group),
           signature != recordedAudioSignature else { return }
+    // A stand-in the episode opened with because the remembered studio was missing is not
+    // a habit: counted as a play, it ranked level with the real dub and, being newer, ahead
+    // of it (Dexter: Resurrection S2E8, 2026-12-21). The viewer's own pick of it still
+    // counts — `viewerPicked` writes that one.
+    if plan.decision.audioReason == .rememberedLanguage, audioPicks.latestPick == nil { return }
     recordedAudioSignature = signature
     trackPreferences.recordAudio(signature, in: scopes)
   }

@@ -69,6 +69,14 @@ already sorts by (`AudioTracks.sortKey`).
 the next entry down does — that is the top-1 / top-2 / top-3 fallback. Only when no remembered dub
 is on the menu does the ladder decide.
 
+**prd** — **When no remembered dub is on the menu, the ladder starts from the remembered dub's
+language**, ahead of the settings and the system's list (`AudioSelectionReason.rememberedLanguage`).
+A fresh episode often arrives before the studio the viewer follows has dubbed it; another Russian
+track is still what they watch, not the original of an English-language device (Sasha, 2026-12-21:
+Dexter: Resurrection S2E8 without NewStudio opened in English, subtitles off, on an Apple TV set up
+in English). Such a stand-in is **not counted as a play** — only a pick of it is — so it never
+ranks level with the real dub and, being newer, ahead of it.
+
 **prd** — **A dub that was never on offer before beats a weak habit.** When a menu contains a dub
 this scope has never seen, and it outranks the remembered leader on the ladder, and that leader's
 weight is under `TrackPreferenceLedger.confidentWeight` (3), the new dub wins. This is the

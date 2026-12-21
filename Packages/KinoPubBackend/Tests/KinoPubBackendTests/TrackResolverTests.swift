@@ -153,8 +153,46 @@ final class TrackResolverTests: XCTestCase {
     let decision = decide([novafilm, englishOriginal],
                           ledgers: titleScope(establishedLedger()))
     XCTAssertEqual(decision.audio, novafilm)
-    XCTAssertEqual(decision.audioReason, .ladder)
+    XCTAssertEqual(decision.audioReason, .rememberedLanguage)
     XCTAssertNil(decision.audioScope)
+  }
+
+  /// Dexter: Resurrection S2E8 on an Apple TV set up in English (Sasha, 2026-12-21): the
+  /// season's NewStudio was not dubbed yet and every row came with no type. The remembered
+  /// dub's language leads, not the system's — and with Russian audio the English subtitles
+  /// still come up, the audio being foreign to an English system.
+  func testMissingStudioKeepsTheRememberedLanguageOverTheSystemOne() {
+    var ledger = TrackPreferenceLedger()
+    ledger.recordAudio(audio("ru", 2, "NewStudio").signature, at: day(1), weight: 1, picked: true)
+    let rezka = AudioTrackInfo(lang: "rus", typeId: nil, typeTitle: nil, typeShortTitle: nil,
+                               authorTitle: "Rezka", channels: 2, codec: "aac", index: 1,
+                               isAudioDescription: false)
+    let eighteen = AudioTrackInfo(lang: "rus", typeId: nil, typeTitle: nil, typeShortTitle: nil,
+                                  authorTitle: "18+", channels: 2, codec: "aac", index: 2,
+                                  isAudioDescription: false)
+    let english = AudioTrackInfo(lang: "eng", typeId: nil, typeTitle: nil, typeShortTitle: nil,
+                                 authorTitle: nil, channels: 6, codec: "aac", index: 3,
+                                 isAudioDescription: false)
+    let decision = TrackResolver.resolve(audio: [rezka, eighteen, english],
+                                         subtitles: subtitleTracks(["ru", "en"]),
+                                         ledgers: [ScopedLedger(scope: .season(titleID: seriesID, season: 2),
+                                                                ledger: ledger)],
+                                         settings: .default,
+                                         systemLanguages: ["en"])
+    XCTAssertEqual(decision.audio?.languageKey, "ru")
+    XCTAssertEqual(decision.audioReason, .rememberedLanguage)
+    XCTAssertEqual(decision.subtitle?.lang, "en")
+    XCTAssertEqual(decision.subtitleReason, .foreignAudio)
+  }
+
+  func testWithNoHistoryTheSystemLanguageStillLeads() {
+    let decision = TrackResolver.resolve(audio: [audio("ru", 1, "Мосфильм"), englishOriginal],
+                                         subtitles: [],
+                                         ledgers: [],
+                                         settings: .default,
+                                         systemLanguages: ["en"])
+    XCTAssertEqual(decision.audio, englishOriginal)
+    XCTAssertEqual(decision.audioReason, .ladder)
   }
 
   /// The point of weighting by episodes watched: twenty episodes of Сыендук are not
