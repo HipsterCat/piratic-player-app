@@ -620,7 +620,8 @@ struct DetailFixtureRoot: View {
         Tab(value: 0) { stack } label: { Text("Watch Now") }
         Tab(value: 1) { Color.clear } label: { Text("Movies") }
       }
-      .tabViewStyle(.tabBarOnly)
+      // Settings › Navigation: the sidebar the shipped app shows (`tvSidebar`) or the bar.
+      .modifier(FixtureTabStyle())
       .pageBackdropStage(front: Route.backdropFront(of: path), live: Route.backdropKeys(in: path))
     } else {
       stack
@@ -1204,6 +1205,21 @@ enum DetailFixtureArt {
       (label as NSString).draw(with: box, options: [.usesLineFragmentOrigin], attributes: attributes, context: nil)
     }
 #endif
+  }
+}
+#endif
+
+#if os(tvOS)
+/// The fixture's tabs in the style Settings › Navigation picks (`TVNavigationStyle`): the
+/// sidebar the shipped app shows (`TabsNavigationView.tvSidebar`) or the top bar.
+private struct FixtureTabStyle: ViewModifier {
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if UserDefaults.standard.string(forKey: TVNavigationStyle.storageKey) == TVNavigationStyle.sidebar.rawValue {
+      content.tabViewStyle(.sidebarAdaptable)
+    } else {
+      content.tabViewStyle(.tabBarOnly)
+    }
   }
 }
 #endif

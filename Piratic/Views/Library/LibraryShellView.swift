@@ -380,11 +380,11 @@ struct LibraryShellView: View {
                                       openURL: { openURL($0) })
       },
       onRetry: { Task { await catalog.refresh() } },
+      // Sort and Type sit in the header; entry focus is the first poster.
+      prefersFirstPosterFocus: true,
       // First Menu from a grid row below the top returns there; at the top it
       // passes through to the sidebar (`onExitCommand` on the detail column).
       returnsToTopOnMenu: true,
-      // Sort and Type sit in the header; entry focus is the first poster.
-      prefersFirstPosterFocus: true,
       // Another section is another list: it opens at its top.
       contentID: model.selection.persistenceID
     )
