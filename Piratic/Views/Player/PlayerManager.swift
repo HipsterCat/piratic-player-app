@@ -163,8 +163,6 @@ class PlayerManager: ObservableObject {
 #if os(tvOS)
   /// AVKit's Skip action, kept so its ring or countdown title can be redrawn in place.
   var skipAction: UIAction?
-  /// Dismiss (X) or Watch Credits, next to Skip.
-  var skipDismissAction: UIAction?
   /// AVKit only presents Skip while the transport bar is down. Starts `true` so
   /// auto-Skip cannot fire before the first visibility callback.
   var transportBarVisible = true

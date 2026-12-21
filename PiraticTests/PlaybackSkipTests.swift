@@ -8,9 +8,6 @@
 import XCTest
 import PiraticMetadata
 @testable import Piratic
-#if os(tvOS)
-import SwiftUI
-#endif
 
 final class PlaybackSkipTests: XCTestCase {
 
@@ -147,50 +144,13 @@ final class PlaybackSkipTests: XCTestCase {
 
 #if os(tvOS)
   @MainActor
-  func testTVSkipImageIsPlainUnlessARingCountdownIsRunning() {
-    let appleArmed = PlaybackSkip.tvSkipImage(style: .apple, counting: true, left: 1, symbolName: "forward.fill")
-    let plain = PlaybackSkip.tvSkipImage(style: .apple, counting: false, left: 1, symbolName: "forward.fill")
+  func testTVSkipImageIsNilUnlessARingCountdownIsRunning() {
+    XCTAssertNil(PlaybackSkip.tvSkipImage(style: .apple, counting: true, left: 1, symbolName: "forward.fill"))
+    XCTAssertNil(PlaybackSkip.tvSkipImage(style: .apple, counting: false, left: 1, symbolName: "forward.fill"))
+    XCTAssertNil(PlaybackSkip.tvSkipImage(style: .countdown, counting: true, left: 0.4, symbolName: "forward.fill"))
+    XCTAssertNil(PlaybackSkip.tvSkipImage(style: .ring, counting: false, left: 1, symbolName: "forward.fill"))
     let ring = PlaybackSkip.tvSkipImage(style: .ring, counting: true, left: 0.5, symbolName: "forward.fill")
-    XCTAssertEqual(appleArmed?.size, plain?.size)
     XCTAssertEqual(ring?.size, CGSize(width: SkipCountdownGlyph.side, height: SkipCountdownGlyph.side))
-    XCTAssertNotEqual(plain?.size, ring?.size)
-  }
-
-  @MainActor
-  func testTVSkipOverlayChromeSnapshots() throws {
-    let dir = URL(fileURLWithPath: "/opt/cursor/artifacts")
-    let save = FileManager.default.fileExists(atPath: dir.path)
-    for focus in TVSkipOverlayChrome.Focus.allCases {
-      let root = ZStack {
-        Color.black
-        VStack {
-          Spacer()
-          HStack {
-            Spacer()
-            TVSkipOverlayChrome(focus: focus)
-              .padding(80)
-          }
-        }
-      }
-      .frame(width: 1920, height: 1080)
-      let host = UIHostingController(rootView: root)
-      host.view.bounds = CGRect(x: 0, y: 0, width: 1920, height: 1080)
-      host.view.backgroundColor = .black
-      let window = UIWindow(frame: host.view.bounds)
-      window.rootViewController = host
-      window.makeKeyAndVisible()
-      host.view.setNeedsLayout()
-      host.view.layoutIfNeeded()
-      let format = UIGraphicsImageRendererFormat()
-      format.scale = 1
-      let image = UIGraphicsImageRenderer(bounds: host.view.bounds, format: format).image { _ in
-        host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
-      }
-      XCTAssertGreaterThan(image.size.width, 0, focus.rawValue)
-      if save, let data = image.pngData() {
-        try data.write(to: dir.appendingPathComponent("tv-skip-overlay-\(focus.rawValue).png"))
-      }
-    }
   }
 #endif
 

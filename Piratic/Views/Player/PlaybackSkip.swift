@@ -5,15 +5,16 @@
 //  «Skip Intro», «Skip Recap», «Skip Credits» in the player, from SkipDB and TheIntroDB
 //  (`MetadataService.skipSegments`, Sasha 2026-11-09).
 //
-//  tvOS draws the buttons themselves: `AVPlayerViewController.contextualActions` is the
-//  system pair in the lower trailing corner that Apple's own apps use for Skip Intro.
-//  Skip and dismiss (X, or Watch Credits) sit side by side; the array is emptied after
-//  the segment. iOS and macOS have no such API yet and draw `SkipChipOverlay`.
+//  tvOS draws Skip itself: `AVPlayerViewController.contextualActions` is Apple's own
+//  button in the lower trailing corner (Skip Intro in the TV app). One text action, the
+//  same «Пропустить» as iOS / macOS; no extra X — swipe or Menu brings the transport bar
+//  and Skip leaves with it. The array is emptied after the segment. iOS and macOS have
+//  no such API yet and draw `SkipChipOverlay` (Skip plus dismiss).
 //
 //  One label, «Пропустить», whatever is skipped: per-kind titles were long and the button
 //  changed width (Sasha, 2026-11-10). Every platform waits for a press unless Settings
 //  asks the button to take itself (`SkipAutoStyle`, default `.apple` — no auto-skip).
-//  A pause or seek cancels an armed countdown; the buttons stay until Skip or dismiss.
+//  A pause or seek cancels an armed countdown; Skip stays until a press or the segment ends.
 //
 
 import AVKit
@@ -23,7 +24,6 @@ import PiraticMedia
 import PiraticMetadata
 import PiraticUI
 import OSLog
-import SwiftUI
 
 /// Which skip to offer at a moment of the stream. Pure, so the rule is tested apart.
 enum PlaybackSkip {
@@ -900,14 +900,13 @@ extension PlayerManager {
   }
 #endif
 
-  /// tvOS: AVKit's own buttons (`contextualActions`), which it animates in and out. iOS and
+  /// tvOS: AVKit's own Skip (`contextualActions`), which it animates in and out. iOS and
   /// the Mac draw `SkipChipOverlay` from `skipOffer`.
   private func showSkip(_ offer: PlaybackSkip.Offer?) {
 #if os(tvOS)
     MainActor.assumeIsolated {
       guard let offer else {
         skipAction = nil
-        skipDismissAction = nil
         playerViewController?.contextualActions = []
         return
       }
@@ -925,28 +924,15 @@ extension PlayerManager {
         self?.performSkip()
       }
       skip.accessibilityLabel = PlaybackSkip.accessibilityTitle(for: offer.kind)
-      let dismiss = Self.makeSkipDismissAction { [weak self] in self?.dismissSkip() }
       skipAction = skip
-      skipDismissAction = dismiss
       // AVKit only presents contextual actions while the transport bar is hidden;
       // keep the array empty while chrome or a menu would hide Skip anyway.
-      playerViewController?.contextualActions = skipCountdownSuspended ? [] : [skip, dismiss]
+      playerViewController?.contextualActions = skipCountdownSuspended ? [] : [skip]
     }
 #endif
   }
 
 #if os(tvOS)
-  private static func makeSkipDismissAction(handler: @escaping () -> Void) -> UIAction {
-    let cancel = SkipChipPreferences.cancel
-    let action = UIAction(
-      title: cancel == .watchCredits ? "Player_WatchCredits".localized : "",
-      image: cancel == .dismiss ? UIImage(systemName: "xmark") : nil,
-      identifier: UIAction.Identifier("player.skip.cancel")
-    ) { _ in handler() }
-    action.accessibilityLabel = "Player_SkipDismiss".localized
-    return action
-  }
-
   /// Ring or countdown title in place — replacing `contextualActions` would animate Skip in again.
   private func refreshSkipActionAppearance() {
     MainActor.assumeIsolated {
@@ -966,14 +952,14 @@ extension PlayerManager {
 
 #if os(tvOS)
 extension PlaybackSkip {
-  /// Clean skip symbol unless an automatic countdown is running and the style uses a ring.
-  /// The old always-on circle looked like a progress ring even when nothing was counting.
+  /// Text-only Skip, the same label as iOS / macOS. A draining ring is the image only
+  /// while an automatic countdown is running and the chosen style uses one.
   @MainActor
   static func tvSkipImage(style: SkipAutoStyle, counting: Bool, left: Double, symbolName: String) -> UIImage? {
     if counting, style.usesCountdownRing {
       return SkipCountdownGlyph.image(left: left, symbolName: symbolName)
     }
-    return UIImage(systemName: symbolName)
+    return nil
   }
 }
 
@@ -1021,79 +1007,6 @@ enum SkipCountdownGlyph {
 
   private static var cache: [String: UIImage] = [:]
 }
-
-/// Skip + dismiss as two system buttons. The player uses `contextualActions`; this pairing
-/// is for previews and snapshots so the row can be reviewed without a stream.
-struct TVSkipOverlayChrome: View {
-  enum Focus: String, CaseIterable {
-    case none, skip, dismiss
-  }
-
-  var focus: Focus = .none
-  var skipTitle: String = PlaybackSkip.title
-
-  var body: some View {
-    HStack(spacing: 16) {
-      Button(action: {}) {
-        Label(skipTitle, systemImage: "forward.fill")
-      }
-      .modifier(TVSkipFocusStyle(prominent: focus == .skip))
-      .accessibilityIdentifier("player.skip")
-
-      Button(action: {}) {
-        Image(systemName: "xmark")
-          .font(.headline.weight(.semibold))
-          .frame(minWidth: 44, minHeight: 44)
-      }
-      .modifier(TVSkipFocusStyle(prominent: focus == .dismiss))
-      .accessibilityLabel("Player_SkipDismiss".localized)
-      .accessibilityIdentifier("player.skip.cancel")
-    }
-    .environment(\.colorScheme, .dark)
-  }
-}
-
-private struct TVSkipFocusStyle: ViewModifier {
-  var prominent: Bool
-
-  func body(content: Content) -> some View {
-    if prominent {
-      content.buttonStyle(.borderedProminent)
-    } else {
-      content.buttonStyle(.bordered)
-    }
-  }
-}
-
-#if DEBUG
-#Preview("Skip overlay · idle") {
-  tvSkipOverlayPreview(focus: .none)
-}
-
-#Preview("Skip overlay · Skip focused") {
-  tvSkipOverlayPreview(focus: .skip)
-}
-
-#Preview("Skip overlay · Dismiss focused") {
-  tvSkipOverlayPreview(focus: .dismiss)
-}
-
-private func tvSkipOverlayPreview(focus: TVSkipOverlayChrome.Focus) -> some View {
-  ZStack {
-    Color.black
-    VStack {
-      Spacer()
-      HStack {
-        Spacer()
-        TVSkipOverlayChrome(focus: focus)
-          .padding(80)
-      }
-    }
-  }
-  .frame(minWidth: 1920, minHeight: 1080)
-  .ignoresSafeArea()
-}
-#endif
 #endif
 
 /// Tells our worker that IntroDB or AniSkip knows a part of this episode SkipDB has not

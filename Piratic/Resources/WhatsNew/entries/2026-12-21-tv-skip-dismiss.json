@@ -3,9 +3,9 @@
   "kind": "improved",
   "platforms": ["tv"],
   "ru": [
-    "«Пропустить» больше не срабатывает само, рядом крестик — закрыть подсказку"
+    "«Пропустить» больше не срабатывает само — системная кнопка, ждать нажатия, как на iPhone"
   ],
   "en": [
-    "Skip no longer starts on its own, and an X next to it dismisses the prompt"
+    "Skip no longer starts on its own — Apple's own button, waiting for a press like on iPhone"
   ]
 }
