@@ -18,9 +18,11 @@ struct AccessTokenPlugin: APIClientPlugin {
   func prepare(_ request: URLRequest) -> URLRequest {
     var request = request
 
-    if let token: AccessToken = accessTokenService.token() {
-      let authValue = "Bearer " + token.accessToken
-      request.addValue(authValue, forHTTPHeaderField: "Authorization")
+    // Sign-out's `device/unlink` carries the token that is about to be cleared;
+    // do not add a second Authorization header, and do not replace a caller-set one.
+    if request.value(forHTTPHeaderField: "Authorization") == nil,
+       let token: AccessToken = accessTokenService.token() {
+      request.addValue("Bearer " + token.accessToken, forHTTPHeaderField: "Authorization")
     }
 
     return request

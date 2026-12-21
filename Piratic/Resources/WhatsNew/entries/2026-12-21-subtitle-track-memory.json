@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "ru": [
+    "Выбранные субтитры запоминаются, даже если у дорожки нет кода языка или это принудительные"
+  ],
+  "en": [
+    "The subtitle you picked is remembered even with no language code, including forced tracks"
+  ]
+}

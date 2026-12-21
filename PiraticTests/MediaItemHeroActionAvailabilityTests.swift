@@ -1,6 +1,7 @@
 import XCTest
 @testable import Piratic
 import PiraticMetadata
+import PiraticUI
 
 /// Regression: focus must never disable secondary hero actions.
 /// Doing that left Trailer/Bookmark/More dim and broke bookmark Menus.
@@ -42,6 +43,41 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     _ = names
     // Call sites must not need a focus value to decide Menu availability.
     XCTAssertTrue(MediaItemHeroActionAvailability.isInteractable(isLoading: false))
+  }
+
+  /// Plot stays a paragraph until Play has landed. Unlocking it earlier makes it
+  /// the topmost focusable and steals open.
+  func testPlotStaysOutOfTheChainUntilEntryLands() {
+    XCTAssertFalse(MediaItemHeroFocusPolicy.plotAllowsFocus(entryLanded: false))
+    XCTAssertTrue(MediaItemHeroFocusPolicy.plotAllowsFocus(entryLanded: true))
+  }
+
+  /// A plot Button inserted above Play (async plot/ratings) must not keep focus.
+  /// A later Up from Play is a real move (`suppressInsertedPlot == false`).
+  func testInsertedPlotFocusIsReturnedToTheAction() {
+    XCTAssertTrue(MediaItemHeroFocusPolicy.shouldReturnFocusFromPlot(
+      previous: .play, suppressInsertedPlot: true))
+    XCTAssertFalse(MediaItemHeroFocusPolicy.shouldReturnFocusFromPlot(
+      previous: .play, suppressInsertedPlot: false))
+    XCTAssertFalse(MediaItemHeroFocusPolicy.shouldReturnFocusFromPlot(
+      previous: nil, suppressInsertedPlot: true))
+  }
+
+  /// After Play has landed, `defaultFocus` must not run as `.userInitiated` or a
+  /// ratings/trailer refresh steals from More and rebuilds the `…` Menu.
+  func testEntryDefaultFocusIsAutomaticAfterLanding() {
+    XCTAssertTrue(MediaItemHeroFocusPolicy.entryDefaultFocusIsUserInitiated(hasLanded: false))
+    XCTAssertFalse(MediaItemHeroFocusPolicy.entryDefaultFocusIsUserInitiated(hasLanded: true))
+  }
+
+  /// Trailer arriving later is an insert, not a new Play identity.
+  func testInsertingTrailerKeepsPlayAndMoreIdentity() {
+    let rest: [MediaActionID] = [.play, .bookmark, .more]
+    let next = MediaItemHeroFocusPolicy.actionIDs(rest, insertingTrailer: true)
+    XCTAssertEqual(next.first, .play)
+    XCTAssertEqual(next.last, .more)
+    XCTAssertEqual(next, [.play, .trailer, .bookmark, .more])
+    XCTAssertEqual(MediaItemHeroFocusPolicy.actionIDs(next, insertingTrailer: true), next)
   }
 }
 

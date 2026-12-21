@@ -170,6 +170,123 @@ final class SectionStateTests: XCTestCase {
   }
 }
 
+#if DEBUG
+/// Leaving the player (Menu, Picture in Picture, the end of an episode) must keep the
+/// title it was opened from — on every sidebar place, not only Home.
+@MainActor
+final class PlayerDismissalNavigationTests: XCTestCase {
+
+  private var item: MediaItem { DetailFixture.seasonStrip.makeItem() }
+  private var details: Route { .detailsById(item.id) }
+  private func player() -> Route { .player(item, token: UUID()) }
+
+  /// The places the tvOS sidebar can open a title from (Subscriptions, Home, Search…).
+  private let places: [NavigationTabs] = [
+    .watchlist, .home, .search, .library, .recentlyWatched, .catalog, .series, .bookmarks,
+  ]
+
+  func testPopTrailingPlayerRoutesLeavesTheTitleOnEveryPlace() {
+    for tab in places {
+      let navigation = NavigationState()
+      navigation.selectedTab = tab
+      let player = player()
+      navigation.path(for: tab).wrappedValue = [details, player]
+      navigation.popTrailingPlayerRoutes(from: tab)
+      XCTAssertEqual(navigation.path(for: tab).wrappedValue, [details], "\(tab)")
+    }
+  }
+
+  /// Play from a card, no title in between: leaving the player is back at the place's root.
+  func testPopTrailingPlayerRoutesFromACardLeavesThePlaceRoot() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .watchlist).wrappedValue = [player()]
+    navigation.popTrailingPlayerRoutes(from: .watchlist)
+    XCTAssertTrue(navigation.watchlistRoutes.isEmpty)
+  }
+
+  /// A title open on another place is not the player leaving.
+  func testPopTrailingPlayerRoutesDoesNotTouchAnotherPlace() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .home).wrappedValue = [.detailsById(1)]
+    navigation.path(for: .watchlist).wrappedValue = [details, player()]
+    navigation.popTrailingPlayerRoutes(from: .watchlist)
+    XCTAssertEqual(navigation.mainRoutes, [.detailsById(1)])
+    XCTAssertEqual(navigation.watchlistRoutes, [details])
+  }
+
+  /// Nothing to drop: a title-only stack is left alone.
+  func testPopTrailingPlayerRoutesNoopsWithoutAPlayer() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .home
+    navigation.path(for: .home).wrappedValue = [details]
+    navigation.popTrailingPlayerRoutes(from: .home)
+    XCTAssertEqual(navigation.mainRoutes, [details])
+  }
+
+#if !os(iOS) && !os(visionOS)
+  /// Info tab *Go to Show*: the player comes off, the title under it stays, a different
+  /// title takes the player's place (`PlayerView.goToTitle`).
+  func testLeavingPlayerForAnotherTitleKeepsThePageUnderIt() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .home
+    navigation.path(for: .home).wrappedValue = [.detailsById(1), player()]
+    navigation.dismissPlayer()
+    var routes = navigation.mainRoutes
+    if routes.last?.detailsItemID != 2 {
+      routes.append(.detailsById(2))
+    }
+    navigation.path(for: .home).wrappedValue = routes
+    XCTAssertEqual(navigation.mainRoutes.map(\.detailsItemID), [1, 2])
+  }
+#endif
+
+#if os(iOS) || os(visionOS)
+  func testDismissPlayerClearsThePresentedPlayerAndKeepsTheTitle() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .watchlist).wrappedValue = [details]
+    let route = player()
+    navigation.presentPlayer(route)
+    navigation.dismissPlayer()
+    XCTAssertNil(navigation.presentedPlayer)
+    XCTAssertEqual(navigation.watchlistRoutes, [details])
+  }
+#else
+  func testDismissPlayerPopsOnlyThePlayerOnTheSelectedPlace() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .watchlist).wrappedValue = [details, player()]
+    navigation.dismissPlayer()
+    XCTAssertEqual(navigation.watchlistRoutes, [details])
+  }
+#endif
+
+#if os(tvOS)
+  /// After Picture in Picture or the end of an episode, `TabView` re-applies the current
+  /// sidebar row. That is not a second click — the title the player sat on stays.
+  func testReselectAfterDismissingPlayerKeepsTheTitle() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .watchlist).wrappedValue = [details, player()]
+    navigation.dismissPlayer()
+    navigation.reselect(.watchlist)
+    XCTAssertEqual(navigation.watchlistRoutes, [details])
+  }
+
+  /// A real second click on the place still returns to its root.
+  func testReselectStillPopsWhenThePlayerIsNotLeaving() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .watchlist).wrappedValue = [details]
+    navigation.reselect(.watchlist)
+    XCTAssertTrue(navigation.watchlistRoutes.isEmpty)
+  }
+#endif
+}
+#endif
+
 #if os(iOS) && DEBUG
 /// iPhone/iPad: a player goes up over the app (`PresentedPlayerHost`), never onto a section's
 /// stack, so the tab bar and the page stay under it (Sasha, 2026-12-14).

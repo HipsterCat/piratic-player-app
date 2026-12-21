@@ -12,8 +12,11 @@ import KinoPubBackend
 /// другие источники»): the viewer picks one, and it plays in the same player.
 ///
 /// A start that never showed a frame is the exception: the player walks these candidates
-/// itself (`PlaybackStartup.shouldFallbackToNextCandidate`). The same register also
-/// answers the next episode of a series in the source last picked (`nextEpisode`).
+/// itself (`PlaybackStartup.shouldFallbackToNextCandidate`). A playable stub clip
+/// (Flex-style 10 s error video of a full movie) is the same failed start. A pick
+/// from the alert or «Где смотреть» mid-play keeps the playhead
+/// (`PlaybackStartup.clampedPosition`). The same register also answers the next
+/// episode of a series in the source last picked (`nextEpisode`).
 ///
 /// The detail page knows what each source has (the rows of «Выберите версию»), the player
 /// only the item that failed: the page registers its title here and the player asks by the

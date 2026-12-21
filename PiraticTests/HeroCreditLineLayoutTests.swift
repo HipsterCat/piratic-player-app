@@ -1,0 +1,85 @@
+//
+//  HeroCreditLineLayoutTests.swift
+//  PiraticTests
+//
+//  The title page's «В ролях» line wraps whole names rather than clipping the last one
+//  with «…». tvOS used to force one line at the 640 pt people column (Sasha, 2026-12-17);
+//  wrapping matches iPad and Mac (Sasha, 2026-12-21).
+//
+//  `PIRATIC_SNAPSHOT_DIR=/some/dir` also writes each rendering there as a PNG to look at.
+//
+
+import SwiftUI
+import XCTest
+@testable import Piratic
+@testable import PiraticUI
+
+@MainActor
+final class HeroCreditLineLayoutTests: XCTestCase {
+
+  /// Three long surnames that overflow the people column on every platform's type size.
+  private let names = "Антон Пампушный, Максим Щеголев, Алексей Маклаков"
+  private let role = "В ролях"
+
+  /// tvOS's fixed 640 pt column; elsewhere the Mac/iPad 360 pt cap.
+  private var columnWidth: CGFloat {
+#if os(tvOS)
+    MediaItemHeroView.tvCreditsColumnWidth
+#else
+    MediaItemHeroView.creditsColumnMaxWidth
+#endif
+  }
+
+  /// The hero still names up to three leads — wrapping does not drop the third.
+  func testHeroNamesUpToThreeLeads() {
+    XCTAssertEqual(MediaItemHeroView.creditNameLimit, 3)
+  }
+
+  func testLongLeadNamesWrapInsideThePeopleColumn() throws {
+    let wrapping = try render(wrappingLine, width: columnWidth, name: "credits-wrap")
+    let truncated = try render(truncatedLine, width: columnWidth, name: "credits-trunc")
+    XCTAssertLessThanOrEqual(wrapping.width, columnWidth + 0.5,
+                             "wrapping names ran past the people column")
+    XCTAssertGreaterThan(wrapping.height, truncated.height + 4,
+                         "three long names must wrap, not sit on one clipped line")
+  }
+
+  /// The production modifier: wrap at the column, take as many lines as the names need.
+  private var wrappingLine: some View {
+    Text(verbatim: role + " " + names)
+      .font(TypeScale.detailBody)
+      .modifier(HeroCreditLineWrapping())
+      .multilineTextAlignment(.leading)
+      .frame(width: columnWidth, alignment: .leading)
+  }
+
+  /// What tvOS used to draw: one line ending in «…».
+  private var truncatedLine: some View {
+    Text(verbatim: role + " " + names)
+      .font(TypeScale.detailBody)
+      .lineLimit(1)
+      .truncationMode(.tail)
+      .multilineTextAlignment(.leading)
+      .frame(width: columnWidth, alignment: .leading)
+  }
+
+  private func render(_ view: some View, width: CGFloat, name: String) throws -> CGSize {
+    let content = view
+      .environment(\.colorScheme, .dark)
+      .foregroundStyle(Color.Piratic.text)
+      .background(Color.black)
+    let renderer = ImageRenderer(content: content)
+    renderer.proposedSize = ProposedViewSize(width: width, height: nil)
+    renderer.scale = 2
+    let image = try XCTUnwrap(renderer.cgImage, "nothing rendered at \(width) pt")
+    if let dir = ProcessInfo.processInfo.environment["PIRATIC_SNAPSHOT_DIR"] {
+      let url = URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(Int(width)).png")
+      if let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
+        CGImageDestinationAddImage(destination, image, nil)
+        CGImageDestinationFinalize(destination)
+      }
+    }
+    return CGSize(width: CGFloat(image.width) / renderer.scale,
+                  height: CGFloat(image.height) / renderer.scale)
+  }
+}

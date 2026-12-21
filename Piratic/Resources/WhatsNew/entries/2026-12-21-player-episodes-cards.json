@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "Во вкладке «Серии» плеера те же кадры и иконка Play, что на карточках сезона"
+  ],
+  "en": [
+    "The player's Episodes tab now uses the same stills and Play icon as the season cards"
+  ]
+}

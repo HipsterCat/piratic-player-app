@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "ru": ["Если источник отдал короткую заглушку вместо фильма, плеер сам перейдёт на следующий"],
+  "en": ["If a source plays a short error clip instead of the film, the player tries the next one"]
+}

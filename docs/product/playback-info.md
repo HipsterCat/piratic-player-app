@@ -141,13 +141,18 @@ surface and get no substitute.
   until the remote has been in the rail; after that, on the tile it left from. (Sasha, 2026-10-21.) The rail opens parked
   on the episode playing and Down from the tab lands on it. Select plays that episode in place. A
   film has no Season tab. (Sasha, 2026-10-20; replaces the 2026-10-15 Episodes tab before Up Next.)
-- **prd** — The episode playing is marked by a ring: 6 pt off the still at rest, on its edge
-  while focused (`TVMediaItemContentView.focusedFrameGuide`), in Increase Contrast too. Its
-  runtime replaces the bar. No dimming (off 2026-10-21; the overlay keeps it for later). The
-  ring is the system's stroke (`UIBackgroundConfiguration.strokeOutset`, concentric). **Apple API
-  limitation:** it cannot ride the still's own layers — the system's image stack clips to the
-  still and overscans in focus — so the press-down scale does not move it; the still's corner
-  radius is measured, TVUIKit exposes none.
+- **prd** — The episode playing is marked by a ring: 6 pt off the still at rest. Focused, the
+  ring is not drawn — the system focus effect (including Increase Focus Visibility) is the one
+  outline, with the still's own corners. Guessing the focus zoom to hug a second ring produced
+  two white borders with different radii (Sasha, 2026-12-21). Its runtime replaces the bar. No
+  dimming (off 2026-10-21; the overlay keeps it for later). The ring is the system's stroke
+  (`UIBackgroundConfiguration.strokeOutset`, concentric). **Apple API limitation:** it cannot
+  ride the still's own layers — the system's image stack clips to the still and overscans in
+  focus — so the press-down scale does not move it; the still's corner radius is measured,
+  TVUIKit exposes none.
+- **prd** — Episode tiles are the title page's season cards: worker / TMDB stills
+  (`TitleImageRoute.episodeStill`) with kino.pub's frame as the 404 rung, the centre Play on
+  a focused playable tile, the same caption / badge / progress chrome (`TVUIKitMediaItem.episodeRail`).
 - Watched and part-watched on these tiles are this device's progress over the payload
   (`ViewerStateReading`): the series snapshot is the one cached when the player opened, so after
   auto-play went through episodes 2–4 it still said only episode 1. The tab is built for every

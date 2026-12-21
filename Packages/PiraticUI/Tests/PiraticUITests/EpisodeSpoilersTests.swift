@@ -179,6 +179,31 @@ final class EpisodeSpoilersTests: XCTestCase {
                    marked)
   }
 
+  func testMarkedStillsBlursBothRungsForAnAheadEpisode() {
+    let saved = UserDefaults.standard.object(forKey: EpisodeSpoilers.blurPreviewsKey)
+    defer { restore(EpisodeSpoilers.blurPreviewsKey, saved) }
+    UserDefaults.standard.set(true, forKey: EpisodeSpoilers.blurPreviewsKey)
+
+    let unique = URL(string: "https://proxy.test/img/thumbnail/by/kinopub/1?s=1&e=1&w=600")!
+    let kinopub = URL(string: "https://m.staticpop.net/thumb/1.jpg")!
+    let marked = EpisodeSpoilers.markedStills(of: Self.episode(), unique: unique, kinopub: kinopub)
+    XCTAssertEqual(marked.primary?.fragment, EpisodeSpoilers.fragment)
+    XCTAssertEqual(marked.fallback?.fragment, EpisodeSpoilers.fragment)
+    XCTAssertNotEqual(marked.primary, marked.fallback)
+
+    let started = EpisodeSpoilers.markedStills(
+      of: Self.episode(time: 400), unique: unique, kinopub: kinopub)
+    XCTAssertNil(started.primary?.fragment)
+    XCTAssertNil(started.fallback?.fragment)
+  }
+
+  func testMarkedStillsFallsBackToKinoPubWhenThereIsNoUniqueStill() {
+    let kinopub = URL(string: "https://m.staticpop.net/thumb/1.jpg")!
+    let marked = EpisodeSpoilers.markedStills(of: Self.episode(), unique: nil, kinopub: kinopub)
+    XCTAssertEqual(marked.primary, kinopub)
+    XCTAssertNil(marked.fallback)
+  }
+
   func testMediaCardEpisodeDropsTheNameWhenTitlesAreHidden() {
     let saved = UserDefaults.standard.object(forKey: EpisodeSpoilers.hideTitlesKey)
     defer { restore(EpisodeSpoilers.hideTitlesKey, saved) }
