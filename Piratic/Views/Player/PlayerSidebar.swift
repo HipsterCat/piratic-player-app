@@ -849,7 +849,7 @@ private struct PlayerSidebarHost: ViewModifier {
           let resolved = try await MediaCardMenuCoordinator.resolve(card, using: service)
           // A later click (or the film moving on) wins over a slow resolve.
           guard model.isLatestPick(pick) else { return }
-          PlaybackWindowState.shared.show(item: resolved.playable, mode: .media, from: navigationState)
+          PlaybackWindowState.shared.show(item: resolved.playable, mode: resolved.playable.titleWatchMode, from: navigationState)
         } catch {
           guard model.isLatestPick(pick), !(error is CancellationError) else { return }
           Logger.app.error("Player sidebar: could not open \(card.itemID) — \(error.localizedDescription, privacy: .public)")

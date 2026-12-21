@@ -259,7 +259,7 @@ class MediaItemModel: ObservableObject {
       if externalMetadata.cast != oldValue.cast || externalMetadata.crew != oldValue.crew {
         cachedCast = nil
       }
-      if externalMetadata.soap4meID != oldValue.soap4meID { loadSoap4meFiles() }
+      if externalMetadata.soap4meID != oldValue.soap4meID, !playsWithoutPage { loadSoap4meFiles() }
       // The worker title's ids ride on every copy the page draws (sources never carry them).
       if externalMetadata.catalogIDs.isEmpty, !catalogIDs.isEmpty { externalMetadata.catalogIDs = catalogIDs }
       if externalMetadata.catalogRejected.isEmpty, !catalogRejected.isEmpty { externalMetadata.catalogRejected = catalogRejected }
@@ -431,7 +431,7 @@ class MediaItemModel: ObservableObject {
   private var libraryState: MediaLibraryStore
   private var identity: MediaIdentity? {
     didSet {
-      if identity?.filmixKey != oldValue?.filmixKey {
+      if identity?.filmixKey != oldValue?.filmixKey, !playsWithoutPage {
         loadFilmix()
         loadLampac()
         loadOnlineEpisodes()
@@ -1642,19 +1642,25 @@ class MediaItemModel: ObservableObject {
   /// Only explicit playback uses the saved account token. A miss leaves `filmixPost` nil.
   private func loadFilmix() {
     filmixPost = nil
-    guard DetailsEnrichmentPreferences.metadataFetchingEnabled, let identity, identity.year > 0,
-          let base = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)) else { return }
+    guard let identity else { return }
     let key = identity.filmixKey
     Task { @MainActor [weak self] in
-      guard let entry = await FilmixClient.lookup(
-        base: base, imdb: identity.imdb, kinopoisk: identity.kinopoisk,
-        nameRu: identity.title, nameOriginal: identity.originalTitle, year: identity.year,
-        isSeries: identity.isSeries, runtime: identity.runtimeMinutes) else { return }
-      let post = try? await FilmixClient.post(id: entry.id, token: nil,
-                                              deviceID: FilmixAccount.deviceID)
-      guard let self, self.identity?.filmixKey == key, let post, !post.isEmpty else { return }
+      let post = await Self.findFilmix(identity)
+      guard let self, self.identity?.filmixKey == key, let post else { return }
       self.filmixPost = post
     }
+  }
+
+  private static func findFilmix(_ identity: MediaIdentity) async -> FilmixPost? {
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled, identity.year > 0,
+          let base = workerBase,
+          let entry = await FilmixClient.lookup(
+            base: base, imdb: identity.imdb, kinopoisk: identity.kinopoisk,
+            nameRu: identity.title, nameOriginal: identity.originalTitle, year: identity.year,
+            isSeries: identity.isSeries, runtime: identity.runtimeMinutes),
+          let post = try? await FilmixClient.post(id: entry.id, token: nil, deviceID: FilmixAccount.deviceID),
+          !post.isEmpty else { return nil }
+    return post
   }
 
   /// The voices Filmix offers for a film, or an episode (TMDB / TVmaze numbering), Russian
@@ -1765,16 +1771,21 @@ class MediaItemModel: ObservableObject {
   /// Asks the worker which episodes VK Видео and Rutube have, found in the series' playlists.
   func loadOnlineEpisodes() {
     onlineEpisodes = nil
-    guard let identity, identity.isSeries, let base = Self.workerBase else { return }
+    guard let identity, identity.isSeries else { return }
     let key = identity.filmixKey
-    let title = identity.title
-    let original = identity.originalTitle == identity.title ? nil : identity.originalTitle
-    let year = identity.year > 0 ? identity.year : nil
     Task { @MainActor [weak self] in
-      let found = await OnlineVideoClient.episodes(base: base, title: title, original: original, year: year)
+      let found = await Self.findOnlineEpisodes(identity)
       guard let self, self.identity?.filmixKey == key else { return }
       self.onlineEpisodes = found
     }
+  }
+
+  private static func findOnlineEpisodes(_ identity: MediaIdentity) async -> OnlineEpisodes? {
+    guard let base = workerBase else { return nil }
+    return await OnlineVideoClient.episodes(
+      base: base, title: identity.title,
+      original: identity.originalTitle == identity.title ? nil : identity.originalTitle,
+      year: identity.year > 0 ? identity.year : nil)
   }
 
   /// Whether VK Видео can be asked from this build (its web client's keys come only to a
@@ -1819,11 +1830,7 @@ class MediaItemModel: ObservableObject {
     lampacPickerOpen = false
     guard let server = LampacAccount.storedServer, let identity, identity.year > 0 else { return }
     let key = identity.filmixKey
-    let tmdbID = identity.linkedTMDB.flatMap { $0.split(separator: "/").last.flatMap { Int($0) } }
-    let query = LampacQuery(kinopoiskID: identity.kinopoisk, imdbID: identity.imdb, tmdbID: tmdbID,
-                            title: identity.title, originalTitle: identity.originalTitle,
-                            year: identity.year, isSeries: identity.isSeries,
-                            originalLanguage: identity.isAnime ? "ja" : nil)
+    let query = Self.lampacQuery(identity)
     lampacSearching = true
     Task { @MainActor [weak self] in
       // Sources come in as Lampac's check finds them, each with its checked quality.
@@ -1837,6 +1844,14 @@ class MediaItemModel: ObservableObject {
       self.lampacSearching = false
       await self.checkLampacOffers(server: server, key: key)
     }
+  }
+
+  private static func lampacQuery(_ identity: MediaIdentity) -> LampacQuery {
+    LampacQuery(kinopoiskID: identity.kinopoisk, imdbID: identity.imdb,
+                tmdbID: identity.linkedTMDB.flatMap { $0.split(separator: "/").last.flatMap { Int($0) } },
+                title: identity.title, originalTitle: identity.originalTitle,
+                year: identity.year, isSeries: identity.isSeries,
+                originalLanguage: identity.isAnime ? "ja" : nil)
   }
 
   /// Lampac lists Rutube, VK Видео and AniLiberty for every film; a service has it only when a
@@ -2108,6 +2123,115 @@ class MediaItemModel: ObservableObject {
       if let stream = file.stream { options.append(stream) }
     }
     return lampacStreamURL(options).map(server.playable)
+  }
+
+  // MARK: A card's Play, without a page
+
+  /// This model has no page: it was made to play one source (`RememberedSourcePlayback`),
+  /// so knowing the title's ids does not send it asking every other one.
+  private var playsWithoutPage = false
+  private var lampacSearch: Task<Void, Never>?
+
+  /// Finds this title in one source and nothing else. `kinoSeason`: the kino.pub season
+  /// block of the episode to play, whose official numbers the sources go by.
+  func prepareToPlay(from sourceID: String, kinoSeason: Int?) async {
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
+    playsWithoutPage = true
+    usesTitleCard = false
+    var asking = MediaIdentity(mediaItem: mediaItem)
+    if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) { asking = linked }
+    identity = asking
+    async let copy: Void = findCopy(on: sourceID, identity: asking)
+    if let kinoSeason { await loadOfficialNumbers(asking, sourceID: sourceID, kinoSeason: kinoSeason) }
+    await copy
+    if sourceID == "soap4me", canPlayFromSoap4me, let sid = externalMetadata.soap4meID {
+      soap4meFiles = await metadataService.soap4meFiles(sid: sid)
+    }
+  }
+
+  private func loadOfficialNumbers(_ identity: MediaIdentity, sourceID: String, kinoSeason: Int) async {
+    // soap4.me's id for the series comes with its scores.
+    let sources: Set<MetadataSourceID> = sourceID == "soap4me" ? [.tmdb, .soap4me] : [.tmdb]
+    var asking = identity
+    var found = await metadataService.metadata(for: asking, only: sources, excluding: [], base: nil)
+    // TMDB does not know this IMDb id; the worker may hold the TMDB id itself.
+    if found.tmdbId == nil, asking.linkedTMDB == nil,
+       let linked = await metadataService.linkedIdentity(for: asking), linked.linkedTMDB != nil {
+      asking = linked
+      self.identity = linked
+      found = await metadataService.metadata(for: linked, only: sources, excluding: [], base: nil)
+    }
+    externalMetadata = found
+    externalMetadataLoaded = true
+    await ensureSeasonSchedule(kinoSeason)
+  }
+
+  private func findCopy(on sourceID: String, identity: MediaIdentity) async {
+    switch sourceID {
+    case "soap4me":
+      // A series is found by its id (`loadOfficialNumbers`), a film through the owner's
+      // worker by the title's ids; the viewer's own account wants soap4.me's film id.
+      guard !identity.isSeries, Soap4meAccount.shared.isSignedIn else { return }
+      watchOffers = await metadataService.whereToWatch?
+        .offers(watchQuery(externalMetadata, identity: identity, country: requestedWatchCountry))
+    case "filmix":
+      filmixPost = await Self.findFilmix(identity)
+      if filmixPost == nil { await findLampacCopy(on: sourceID, identity: identity) }
+    case "vkvideo", "rutube":
+      if identity.isSeries {
+        onlineEpisodes = await Self.findOnlineEpisodes(identity)
+      } else {
+        await findLampacCopy(on: sourceID, identity: identity)
+        if let server = LampacAccount.storedServer { await checkLampacOffers(server: server, key: identity.filmixKey) }
+      }
+    default:
+      await findLampacCopy(on: sourceID, identity: identity)
+    }
+  }
+
+  /// Lampac names its sources one by one as it checks them: no need to wait past ours.
+  private func findLampacCopy(on service: String, identity: MediaIdentity) async {
+    guard let server = LampacAccount.storedServer, identity.year > 0 else { return }
+    let search = Task { @MainActor [weak self] in
+      _ = try? await LampacClient.liveBalancers(for: Self.lampacQuery(identity), server: server) { [weak self] found in
+        guard let self else { return }
+        self.lampacBalancers = Self.lampacOrdered(found.filter { VersionSourceMemory.lampacServiceID($0.id) == service })
+        if !self.lampacBalancers.isEmpty { self.lampacSearch?.cancel() }
+      }
+    }
+    lampacSearch = search
+    await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+  }
+
+  /// The film or episode (official numbering) from the source `prepareToPlay` found it in.
+  func playCopy(from sourceID: String, season: Int? = nil, episode: Int? = nil) async -> ExternalVideo? {
+#if DEBUG
+    if let stream = DebugLaunch.fixtureSourceStream {
+      return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: sourceID,
+                                   streamURL: stream, userAgent: nil, sourceKey: "\(sourceID)-fixture"),
+                     season: season, episode: episode)
+    }
+#endif
+    if sourceID == "soap4me" {
+      guard let season, let episode else { return await soap4mePlayMovie() }
+      // Only the episode soap4.me has, never another one.
+      guard soap4meDefaultFile(season: season, episode: episode) != nil else { return nil }
+      return await soap4mePlay(season: season, episode: episode)
+    }
+    if sourceID == "filmix", filmixPost != nil {
+      return await filmixPlay(season: season, episode: episode).video
+    }
+    if let season, let episode, onlineEpisodes != nil {
+      return await onlinePlay(service: sourceID, season: season, episode: episode)
+    }
+    if sourceID == "vkvideo" || sourceID == "rutube" {
+      guard season == nil, let offer = lampacOffers[sourceID] else { return nil }
+      return await lampacPlay(offer: offer)
+    }
+    for balancer in lampacBalancers.prefix(3) {
+      if let video = await lampacPlay(balancer: balancer, season: season, episode: episode) { return video }
+    }
+    return nil
   }
 
   private static let lampacVoiceKey = "lampacVoice"

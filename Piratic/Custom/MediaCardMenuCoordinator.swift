@@ -215,7 +215,10 @@ final class MediaCardMenuCoordinator: ObservableObject {
       do {
         let playable = try await lookup.value
         guard canPresent() else { return }
-        navigation.push(.player(playable, token: ticket))
+        // Another source's copy opens at once, as from the title page: the launcher only
+        // prepares kino.pub's streams.
+        if playable is ExternalVideo { launcher.endResolving(ticket, keepsLookup: true) }
+        navigation.push(.titlePlayer(playable, token: ticket))
       } catch {
         guard canPresent() else { return }
         launcher.endResolving(ticket)
@@ -226,9 +229,29 @@ final class MediaCardMenuCoordinator: ObservableObject {
 
   /// **What Play on a card plays** — the title's details, its seasons stamped, cached for
   /// the player, and the episode the card points at (or the title's next one). One answer
-  /// for every surface that plays a card: Home, and the player's own Up Next tab.
+  /// for every surface that plays a card: Home, and the player's own Up Next tab. In the
+  /// source the title was last watched from (`RememberedSourcePlayback`), else kino.pub's.
   static func resolve(_ card: MediaCard, using contentService: VideoContentService,
                       preferCachedTitle: Bool = false)
+    async throws -> (item: MediaItem, playable: any PlayableItem & Sendable) {
+    let own: (item: MediaItem, playable: any PlayableItem & Sendable)
+    do {
+      own = try await resolveOnKinoPub(card, using: contentService, preferCachedTitle: preferCachedTitle)
+    } catch {
+      // kino.pub is down; the source the title goes on in may well not be.
+      guard !(error is CancellationError), !Task.isCancelled,
+            let kept = AppContext.shared.localProgressStore.snapshot(for: card.itemID),
+            let copy = await RememberedSourcePlayback.copy(of: kept, playing: playable(from: kept, preferring: card),
+                                                           using: contentService) else { throw error }
+      return (kept, copy)
+    }
+    let copy = await RememberedSourcePlayback.copy(of: own.item, playing: own.playable, using: contentService)
+    try Task.checkCancellation()
+    return copy.map { (own.item, $0) } ?? own
+  }
+
+  private static func resolveOnKinoPub(_ card: MediaCard, using contentService: VideoContentService,
+                                       preferCachedTitle: Bool)
     async throws -> (item: MediaItem, playable: any PlayableItem & Sendable) {
     if preferCachedTitle, let (item, season, episode) = cachedBannerEpisode(card) {
       var playable = episode.stamped(season: season.number, mediaId: item.id,

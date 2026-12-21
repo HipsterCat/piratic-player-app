@@ -553,7 +553,7 @@ private struct TVVideoPlayer: UIViewControllerRepresentable {
       let next = PlaybackSession.shared.play(
         item: item,
         // A channel from the live player's Channels tab plays live, as the TV grid plays it.
-        mode: item is TVChannel ? .live : .media,
+        mode: item is TVChannel ? .live : item.titleWatchMode,
         downloadedFilesDatabase: context.downloadedFilesDatabase,
         actionsService: context.actionsService
       )
@@ -694,7 +694,7 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
       let context = AppContext.shared
       let next = PlaybackSession.shared.play(
         item: item,
-        mode: .media,
+        mode: item.titleWatchMode,
         downloadedFilesDatabase: context.downloadedFilesDatabase,
         actionsService: context.actionsService
       )
@@ -2134,8 +2134,8 @@ enum PlayerExit {
 
 #if DEBUG
 /// UI tests only (`-ui-testing`): what the player is doing, as the label of an invisible
-/// element — `piratic.player.probe`, «ready playing 12 e2x4 skip:credits» (state, rate,
-/// whole seconds, season × episode, the Skip on offer).
+/// element — `piratic.player.probe`, «ready playing 12 e2x4 skip:credits src:soap4me» (state, rate,
+/// whole seconds, season × episode, the Skip on offer, the source when not Кинопаб).
 /// AVKit's own controls expose no playback state to XCUITest on tvOS, and the HLS and
 /// smoke tests must tell «the picture moves» from «a spinner forever».
 private struct PlaybackProbe: View {
@@ -2178,7 +2178,9 @@ private struct PlaybackProbe: View {
     let metadata = manager.playItem.metadata
     let episode = metadata.video.map { " e\(metadata.season ?? 0)x\($0)" } ?? ""
     let skip = manager.skipOffer.map { " skip:\($0.kind.rawValue)" } ?? ""
-    return base + episode + skip
+    let source = (manager.playItem as? ExternalVideo)
+      .flatMap { VersionSourceMemory.id(forSourceKey: $0.sourceKey) }.map { " src:\($0)" } ?? ""
+    return base + episode + skip + source
   }
 }
 #endif

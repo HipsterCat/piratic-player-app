@@ -684,6 +684,15 @@ struct DetailFixtureRoot: View {
     }
     .task {
       guard path.isEmpty, let start = DetailFixture.launched else { return }
+      // `-PIRATICFixtureCard YES`: Play on the title's card, by the card's own road.
+      if DebugLaunch.fixtureCard {
+        let item = start.makeItem()
+        if let source = DebugLaunch.fixtureSource { VersionSourceStore.shared.record(source, for: item.id) }
+        // A card plays only in an active app.
+        try? await Task.sleep(for: .seconds(2))
+        MediaCardMenuCoordinator(appContext: appContext).play(MediaCard(item), navigation: navigationState)
+        return
+      }
       // `-PIRATICFixtureOpenByID YES`: as a Continue Watching card opens a title — by id,
       // with the card in the store's Continue row and no copy of the details. With
       // `-PIRATICFailDetails 502` that is the page when Кинопаб is down.
