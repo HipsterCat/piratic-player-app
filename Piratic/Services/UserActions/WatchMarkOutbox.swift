@@ -6,7 +6,9 @@
 //  position the server did not take is sent again instead of lost (scout findings
 //  #46/#49). The player used to fire each mark and only log a failure: a dropped
 //  connection, a sleeping Wi-Fi or the app quitting mid-request lost the last minutes
-//  of progress on every other device.
+//  of progress on every other device. The end-of-play mark is the same call (kino.pub
+//  derives watched from the last position), so it uses this queue too — not
+//  `TrackerOutbox`, which is for Simkl / Shikimori / AniList / Trakt / WeTrakr.
 //
 //  One pending mark per item (title + season + video); a newer position replaces an
 //  older one. The file is written before the request goes out, so a mark survives the
@@ -70,6 +72,8 @@ actor WatchMarkOutbox {
   var pendingMarks: [Mark] { pending.values.sorted { $0.queuedAt < $1.queuedAt } }
 
   /// Queues `time` for the item (replacing an older pending position) and sends it.
+  /// The player's end-of-play mark is this too: kino.pub derives watched from the
+  /// last `marktime`, so a finish is a position at the duration, not a separate API.
   func send(id: Int, time: Int, video: Int?, season: Int?,
             using service: UserActionsService, now: Date = Date()) async {
     // A newer position for an item still backing off keeps its back-off: playback marks

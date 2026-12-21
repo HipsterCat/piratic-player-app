@@ -170,6 +170,9 @@ class PlayerManager: ObservableObject {
   private var didPreparePlayback = false
   /// Playback position of the last successful `/v1/watching/marktime` tick.
   private var lastServerMarkPosition: TimeInterval = 0
+  /// kino.pub `marktime` calls of this manager, in order: a 30 s tick queued before the
+  /// end must not land after it (the server would unwatch the title from the older play head).
+  private var watchMarkChain: Task<Void, Never>?
   /// The same for an external video's provider (`reportExternalProgress`), kept apart: a
   /// film or an episode kino.pub carries is reported to both on their own cadence.
   private var lastExternalMarkPosition: TimeInterval = 0
@@ -2152,19 +2155,9 @@ class PlayerManager: ObservableObject {
     guard due else { return }
     lastServerMarkPosition = time
 
-    // Everything the request needs is read out here rather than off `self` inside the
-    // task: the last mark of all is sent from `tearDownForReplacement`, moments before
-    // this manager is released, and an `unowned self` reaching into a freed player is a
-    // crash on the way out of a film.
-    let service = actionsService
-    let id = playItem.metadata.id
-    let video = playItem.metadata.video
-    let season = playItem.metadata.season
-    // Through the outbox: a mark the server does not take is kept and sent again
-    // (WatchMarkOutbox), instead of logged and lost.
-    Task.detached(priority: .utility) {
-      await WatchMarkOutbox.shared.send(id: id, time: Int(time), video: video, season: season, using: service)
-    }
+    enqueueWatchMark(id: playItem.metadata.id, time: Int(time),
+                     video: playItem.metadata.video, season: playItem.metadata.season,
+                     using: actionsService)
   }
 
   /// Pause, or the app leaving: the current position to the server now (same rules as
@@ -2244,22 +2237,28 @@ class PlayerManager: ObservableObject {
       season: playItem.metadata.season,
       episode: playItem.metadata.video
     )
-    let service = actionsService
     let id = playItem.metadata.id
     let video = playItem.metadata.video
     let season = playItem.metadata.season
     // Simkl, Shikimori, AniList (queued), Trakt and WeTrakr (the scrobble's end).
     let isSeries = season != nil
     Task { await TrackerSync.markWatched(kinopubID: id, season: season, episode: video, isSeries: isSeries) }
-    Task.detached(priority: .utility) {
-      do {
-        try await service.markWatch(id: id,
-                                    time: Int(duration),
-                                    video: video,
-                                    season: season)
-      } catch {
-        Logger.app.error("Failed to mark finished: \(error)")
-      }
+    // Same outbox as the 30 s ticks: a finish the server does not take is kept and
+    // sent again, and it replaces a pending earlier position for this item.
+    enqueueWatchMark(id: id, time: Int(duration), video: video, season: season,
+                     using: actionsService)
+  }
+
+  /// Through `WatchMarkOutbox`, in call order. Values are read out before the task: the
+  /// last mark is sent from `tearDownForReplacement`, moments before this manager is
+  /// released, and an `unowned self` reaching into a freed player is a crash on the way
+  /// out of a film.
+  private func enqueueWatchMark(id: Int, time: Int, video: Int?, season: Int?,
+                                using service: UserActionsService) {
+    let previous = watchMarkChain
+    watchMarkChain = Task.detached(priority: .utility) {
+      await previous?.value
+      await WatchMarkOutbox.shared.send(id: id, time: time, video: video, season: season, using: service)
     }
   }
 
