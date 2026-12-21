@@ -221,12 +221,11 @@ public enum TVContextMenuHandoff {
 
   /// From `collectionView(_:willEndContextMenuInteraction:animator:)`.
   public static func menuWillEnd(animator: (any UIContextMenuInteractionAnimating)?) {
-    // The cell lifted as a picture comes back once the picture has landed on it.
-    if let animator {
-      animator.addCompletion { TVUIKitContextMenuBuilder.menuDidEnd() }
-    } else {
-      TVUIKitContextMenuBuilder.menuDidEnd()
-    }
+    // The cell lifted as a picture comes back as the menu starts to go, not once it has gone.
+    // UIKit lands no picture on the cell's spot, whether a row was picked or Menu closed it
+    // (tvOS 27.3): waiting for the animator left the slot empty for that half second —
+    // «Перейти к деталям» blanked the card's poster before the page came (Sasha, 2026-12-21).
+    TVUIKitContextMenuBuilder.menuDidEnd()
     guard let work = pending else { return }
     pending = nil
     guard let animator else {
