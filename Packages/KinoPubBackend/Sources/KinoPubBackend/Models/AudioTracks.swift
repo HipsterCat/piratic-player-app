@@ -423,6 +423,19 @@ public enum AudioTracks {
   ///   AC-3 rows: two «Русский ∙ 5.1» otherwise).
   /// Whatever still reads the same is numbered «∙ 2», as HLS needs distinct names.
   public static func menuLabels(_ tracks: [AudioTrackInfo]) -> [String] {
+    menuLabelsInCurrentLanguage(tracks)
+  }
+
+  /// `menuLabels` in another UI language — «en», «ru» — for the HLS localized rendition
+  /// names dictionary (`HLSAudioLabeler`): AVKit shows a rendition's own `NAME=` only when
+  /// its language is the UI's, and names every other one by its language alone («Russian»
+  /// ×3 on an English iPad, Sasha 2026-12-21), unless the playlist gives its name in the
+  /// UI's language too. Same rules, words from that language's strings.
+  public static func menuLabels(_ tracks: [AudioTrackInfo], inLanguage language: String) -> [String] {
+    LabelLanguage.$code.withValue(language) { menuLabelsInCurrentLanguage(tracks) }
+  }
+
+  private static func menuLabelsInCurrentLanguage(_ tracks: [AudioTrackInfo]) -> [String] {
     let bases = tracks.map(baseLabel)
     let withLayout: [String] = tracks.indices.map { index in
       let track = tracks[index]
@@ -433,7 +446,7 @@ public enum AudioTracks {
       }
       guard hasMultichannelTwin else { return base }
       let word: String.LocalizationValue = track.channels == 1 ? "Mono" : "Stereo"
-      return "\(base) ∙ \(String(localized: word, bundle: .module))"
+      return "\(base) ∙ \(String(localized: word, bundle: LabelLanguage.bundle))"
     }
     let labels: [String] = tracks.indices.map { index in
       let label = withLayout[index]
@@ -497,7 +510,7 @@ public enum AudioTracks {
                                         typeShortTitle: String?) -> String? {
     let rank = kindRank(typeId: typeId, typeTitle: typeTitle, typeShortTitle: typeShortTitle)
     if let key = kindLocalizationKey(rank) {
-      return String(localized: key, bundle: .module)
+      return String(localized: key, bundle: LabelLanguage.bundle)
     }
     if let typeTitle, !typeTitle.isEmpty { return typeTitle }
     if let typeShortTitle, !typeShortTitle.isEmpty { return typeShortTitle }
@@ -508,7 +521,7 @@ public enum AudioTracks {
   /// rank, not the API row it came from.
   public static func localizedKindLabel(rank: Int) -> String? {
     guard let key = kindLocalizationKey(rank) else { return nil }
-    return String(localized: key, bundle: .module)
+    return String(localized: key, bundle: LabelLanguage.bundle)
   }
 
   private static func kindLocalizationKey(_ rank: Int) -> String.LocalizationValue? {
@@ -630,5 +643,24 @@ public enum AudioTracks {
   private static func containsToken(_ text: String, _ token: String) -> Bool {
     text.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
       .contains { $0 == token }
+  }
+}
+
+/// The UI language audio labels are being written in, when it is not the app's own
+/// (`AudioTracks.menuLabels(_:inLanguage:)`). Task-local, so a label built for the
+/// dictionary never leaks into the app's own text.
+enum LabelLanguage {
+  @TaskLocal static var code: String?
+
+  /// That language's strings, else the app's.
+  static var bundle: Bundle {
+    guard let code, let path = Bundle.module.path(forResource: code, ofType: "lproj"),
+          let localized = Bundle(path: path) else { return .module }
+    return localized
+  }
+
+  /// That language's locale for language names, else the current one.
+  static var locale: Locale {
+    code.map { Locale(identifier: $0) } ?? .current
   }
 }

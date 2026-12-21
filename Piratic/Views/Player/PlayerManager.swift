@@ -196,6 +196,8 @@ class PlayerManager: ObservableObject {
   private static let serverMarkInterval: TimeInterval = 30
   /// Held strongly: `AVAssetResourceLoader` only keeps a weak reference to its delegate.
   private var masterLoader: HLSMasterResourceLoader?
+  /// Set while `currentEpisodeRow` reads the episode's audio rows again before a reload.
+  private var isRereadingRows = false
   /// Set once a stream failed through the master rewrite; this session plays the plain
   /// URL from then on (`fallBackWithoutMasterRewrite`).
   private var bypassesMasterRewrite = false
@@ -1041,6 +1043,9 @@ class PlayerManager: ObservableObject {
     let logged = "\(event?.errorDomain ?? "-")/\(event?.errorStatusCode ?? 0)"
     let host = event?.uri.flatMap { URL(string: $0)?.host } ?? "-"
     let comment = event?.errorComment ?? ""
+    // The rows are being read again before a reload already decided on: a second report
+    // of the same failure must not walk links, drop our names or raise the alert meanwhile.
+    if isRereadingRows { return }
     let state = String(describing: playbackState)
     Logger.app.error(
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
@@ -1843,8 +1848,19 @@ class PlayerManager: ObservableObject {
   /// one playing; also cached for the series, so what auto-play reads next is current.
   /// `nil` for a film, or when the read fails (the old rows stay).
   private func currentEpisodeRow(_ episode: Episode?) async -> Episode? {
-    guard let episode, let seriesID = episode.mediaId, let season = episode.seasonNumber,
-          let series = try? await contentService.fetchDetails(for: String(seriesID), excludeLinks: true).item,
+    isRereadingRows = true
+    defer { isRereadingRows = false }
+    guard let episode, let seriesID = episode.mediaId else { return nil }
+    let service = contentService
+    // At most a few seconds: the reload waits on it, and the old rows still play.
+    let series = await withTaskGroup(of: MediaItem?.self) { group -> MediaItem? in
+      group.addTask { try? await service.fetchDetails(for: String(seriesID), excludeLinks: true).item }
+      group.addTask { try? await Task.sleep(for: .seconds(4)); return nil }
+      let first = await group.next() ?? nil
+      group.cancelAll()
+      return first
+    }
+    guard let season = episode.seasonNumber, let series,
           let row = series.seasons?.first(where: { $0.number == season })?
             .episodes.first(where: { $0.number == episode.number })
     else { return nil }
@@ -4203,7 +4219,11 @@ enum RenditionNames {
 
   static func load(_ group: AVMediaSelectionGroup) async {
     for option in group.options {
-      let item = option.commonMetadata.first { $0.commonKey == .commonKeyTitle }
+      // With the localized names dictionary (`HLSRenditionNames`) an option carries a title
+      // per language before its own NAME, which comes last and untagged (probed 2026-12-21).
+      // The NAME is what pairing and memory read: a translation first would match no label.
+      let titles = option.commonMetadata.filter { $0.commonKey == .commonKeyTitle }
+      let item = titles.first { $0.extendedLanguageTag == nil && $0.locale == nil } ?? titles.last
       let title = try? await item?.load(.stringValue)?
         .trimmingCharacters(in: .whitespacesAndNewlines)
       guard let title, !title.isEmpty else { continue }

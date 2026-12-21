@@ -166,6 +166,20 @@ final class AudioTracksTests: XCTestCase {
   }
 
   /// The relabelled menu reads back to its API rows — what selection and the pick ledger need.
+  /// The localized rendition names dictionary needs every label in each UI language,
+  /// whatever the app's own language is.
+  func testMenuLabelsInAGivenLanguage() {
+    let tracks = [AudioTrackInfo(lang: "rus", typeId: 2, typeTitle: "Многоголосый", authorTitle: "Rezka", channels: 2),
+                  AudioTrackInfo(lang: "eng", typeId: 6, typeTitle: "Оригинал", channels: 6, index: 1)]
+    XCTAssertEqual(AudioTracks.menuLabels(tracks, inLanguage: "en"),
+                   ["Russian ∙ Multi-voice, Rezka", "English ∙ Original ∙ 5.1"])
+    let russian = AudioTracks.menuLabels(tracks, inLanguage: "ru")
+    XCTAssertTrue(russian[0].hasPrefix("Русский ∙ "), russian[0])
+    XCTAssertTrue(russian[0].hasSuffix(", Rezka"), russian[0])
+    XCTAssertTrue(russian[1].hasPrefix("Английский ∙ "), russian[1])
+    XCTAssertNil(LabelLanguage.code, "the language does not leak out")
+  }
+
   func testMenuLabelsPairBack() {
     struct Rendition: AudioRendition {
       let renditionName: String

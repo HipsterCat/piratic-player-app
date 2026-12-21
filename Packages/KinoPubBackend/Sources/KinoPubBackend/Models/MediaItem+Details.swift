@@ -385,12 +385,13 @@ public enum LanguageNames {
     let key = code.lowercased().trimmingCharacters(in: .whitespaces)
     guard !key.isEmpty else { return "" }
     if key == machineTranslatedRussian {
-      return String(localized: "Russian (AI)", bundle: .module)
+      return String(localized: "Russian (AI)", bundle: LabelLanguage.bundle)
     }
 
     let lookup = aliases[key] ?? key
-    if let localized = Locale.current.localizedString(forLanguageCode: lookup)
-        ?? Locale.current.localizedString(forLanguageCode: key),
+    let locale = LabelLanguage.locale
+    if let localized = locale.localizedString(forLanguageCode: lookup)
+        ?? locale.localizedString(forLanguageCode: key),
        localized.lowercased() != lookup,
        localized.lowercased() != key {
       return sentenceCased(localized)

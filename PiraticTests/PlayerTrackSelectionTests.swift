@@ -560,6 +560,32 @@ final class HLSAudioLabelerTests: XCTestCase {
     XCTAssertEqual(result.rows, apiTracks)
   }
 
+  /// Every NAME gets its label in English and Russian for the localized rendition names
+  /// dictionary, and AVFoundation then names a Russian dub with its studio on an English
+  /// system too (draft-pantos-hls-rfc8216bis Appendix E; three bare «Russian» rows on
+  /// Sasha's iPad, 2026-12-21).
+  func testLocalizedRenditionNamesShowStudiosInEveryLanguage() async throws {
+    let result = try XCTUnwrap(HLSAudioLabeler.renamingAudioRows(master(), tracks: apiTracks))
+    let labels = AudioTracks.menuLabels(apiTracks)
+    XCTAssertEqual(Set(result.localizedNames.keys), Set(labels))
+    XCTAssertEqual(result.localizedNames[labels[0]]?["en"], AudioTracks.menuLabels(apiTracks, inLanguage: "en")[0])
+
+    let names = HLSRenditionNames(names: result.localizedNames)
+    let loader = StaticMasterLoader(master: HLSAudioLabeler.absolutized(names.augment(result.playlist), baseURL: base),
+                                    extra: [HLSRenditionNames.host: names.json])
+    let asset = AVURLAsset(url: URL(string: "piratic-test://cdn.example.com/master.m3u8")!)
+    asset.resourceLoader.setDelegate(loader, queue: DispatchQueue(label: "test.names"))
+    let group = try XCTUnwrap(try await asset.loadMediaSelectionGroup(for: .audible))
+    let english = AudioTracks.menuLabels(apiTracks, inLanguage: "en")
+    let shown = Set(group.options.map { $0.displayName(with: Locale(identifier: "en_US")) })
+    XCTAssertTrue(shown.contains(english[0]), "\(shown)")
+    XCTAssertTrue(shown.contains(english[1]), "\(shown)")
+    await RenditionNames.load(group)
+    XCTAssertEqual(Set(group.options.compactMap { RenditionNames.name(of: $0) }), Set(labels),
+                   "the NAME, not a translation, is what pairing reads")
+    _ = loader
+  }
+
   /// A rendition no API row pairs with: the master stays the CDN's, not half-renamed.
   func testRenamingAudioIsAllOrNothing() {
     XCTAssertNil(HLSAudioLabeler.renamingAudio(master(), tracks: Array(apiTracks.prefix(3))))
@@ -920,9 +946,21 @@ final class ExternalVideoFallbackTests: XCTestCase {
 /// Serves one master from memory for `testTheSystemMenuShowsOurNamesInTheUILanguage`.
 private final class StaticMasterLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
   let master: Data
-  init(master: String) { self.master = Data(master.utf8) }
+  /// Other answers by host — the rendition names JSON.
+  let extra: [String: Data]
+  init(master: String, extra: [String: Data] = [:]) {
+    self.master = Data(master.utf8)
+    self.extra = extra
+  }
   func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
                       shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
+    if let host = loadingRequest.request.url?.host(), let body = extra[host] {
+      loadingRequest.contentInformationRequest?.contentType = "public.json"
+      loadingRequest.contentInformationRequest?.contentLength = Int64(body.count)
+      loadingRequest.dataRequest?.respond(with: body)
+      loadingRequest.finishLoading()
+      return true
+    }
     loadingRequest.contentInformationRequest?.contentType = "public.m3u8-playlist"
     loadingRequest.contentInformationRequest?.contentLength = Int64(master.count)
     loadingRequest.dataRequest?.respond(with: master)
