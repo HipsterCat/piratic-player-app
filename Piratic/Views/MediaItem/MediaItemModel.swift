@@ -2205,6 +2205,13 @@ class MediaItemModel: ObservableObject {
 
   /// The film or episode (official numbering) from the source `prepareToPlay` found it in.
   func playCopy(from sourceID: String, season: Int? = nil, episode: Int? = nil) async -> ExternalVideo? {
+#if DEBUG
+    if let stream = DebugLaunch.fixtureSourceStream {
+      return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: sourceID,
+                                   streamURL: stream, userAgent: nil, sourceKey: "\(sourceID)-fixture"),
+                     season: season, episode: episode)
+    }
+#endif
     if sourceID == "soap4me" {
       guard let season, let episode else { return await soap4mePlayMovie() }
       // Only the episode soap4.me has, never another one.

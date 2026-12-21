@@ -69,4 +69,58 @@ final class PlaybackHLSUITests: XCTestCase {
     }
     XCTFail("\(stream) did not play within 45 s; player said «\(last)»")
   }
+
+  // MARK: - A card's Play (`RememberedSourcePlayback`)
+
+  /// The film goes on in the source it was last watched from, on the next launch too.
+  func testCardGoesOnInTheRememberedSource() throws {
+    try playCard("film", remembering: "soap4me", sourceAnswers: true, expecting: "soap4me")
+    try playCard("film", remembering: nil, sourceAnswers: true, expecting: "soap4me")
+  }
+
+  func testEpisodeCardGoesOnInTheRememberedSource() throws {
+    try playCard("awaiting", remembering: "soap4me", sourceAnswers: true, expecting: "soap4me")
+  }
+
+  /// A source with nothing here (signed out) leaves the card to Кинопаб, and stays the pick.
+  func testCardPlaysKinoPubWhenTheSourceHasNothing() throws {
+    try playCard("film", remembering: "soap4me", sourceAnswers: false, expecting: nil)
+    try playCard("film", remembering: nil, sourceAnswers: true, expecting: "soap4me")
+  }
+
+  func testCardStaysOnKinoPubWhenItWasLast() throws {
+    try playCard("film", remembering: "kinopub", sourceAnswers: true, expecting: nil)
+  }
+
+  private func playCard(_ fixture: String, remembering source: String?, sourceAnswers: Bool,
+                        expecting expected: String?) throws {
+    let stream = Self.streams["basic-ts"]!
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
+                            "-PIRATICDetailFixture", fixture,
+                            "-PIRATICFixtureRealPlayer", "YES",
+                            "-PIRATICFixtureStream", stream,
+                            "-PIRATICFixtureCard", "YES",
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    if let source { app.launchArguments += ["-PIRATICFixtureSource", source] }
+    if sourceAnswers { app.launchArguments += ["-PIRATICFixtureSourceStream", stream] }
+    app.launch()
+    defer { app.terminate() }
+    let probe = app.staticTexts["piratic.player.probe"]
+    XCTAssertTrue(probe.waitForExistence(timeout: 45), "the card never opened the player")
+    let deadline = Date().addingTimeInterval(45)
+    var last = ""
+    while Date() < deadline {
+      last = probe.label
+      XCTAssertFalse(last.hasPrefix("failed"), last)
+      let parts = last.split(separator: " ").map(String.init)
+      if parts.count >= 3, parts[0] == "ready", parts[1] == "playing", (Int(parts[2]) ?? 0) >= 3 {
+        let played = parts.first { $0.hasPrefix("src:") }.map { String($0.dropFirst(4)) }
+        XCTAssertEqual(played, expected, last)
+        return
+      }
+      Thread.sleep(forTimeInterval: 1)
+    }
+    XCTFail("the card's video did not play within 45 s; player said «\(last)»")
+  }
 }

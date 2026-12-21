@@ -163,6 +163,36 @@ public enum DebugLaunch {
 #endif
   }
 
+  /// `-PIRATICFixtureCard YES`: the detail fixture presses Play on its title's card, the way
+  /// a Continue Watching card does, instead of opening the page.
+  public static var fixtureCard: Bool {
+#if DEBUG
+    UserDefaults.standard.bool(forKey: "PIRATICFixtureCard")
+#else
+    false
+#endif
+  }
+
+  /// `-PIRATICFixtureSource <source>`: the source the fixture's title was last watched from,
+  /// remembered before the card is pressed. Without it, what earlier launches remembered.
+  public static var fixtureSource: String? {
+#if DEBUG
+    UserDefaults.standard.string(forKey: "PIRATICFixtureSource")
+#else
+    nil
+#endif
+  }
+
+  /// `-PIRATICFixtureSourceStream <url>`: what every other source (soap4.me, Filmix…) answers
+  /// with; their real lookups need the viewer's accounts.
+  public static var fixtureSourceStream: URL? {
+#if DEBUG
+    UserDefaults.standard.string(forKey: "PIRATICFixtureSourceStream").flatMap(URL.init(string:))
+#else
+    nil
+#endif
+  }
+
   /// `-PIRATICFixtureCreditsAt <seconds>`: the real player takes closing credits from that
   /// second to the stream's end as its skip times, asking no source — the credits' Skip on a
   /// fixture's sample stream, under the remote (`PlaybackSkip`, Sasha 2026-12-21).
