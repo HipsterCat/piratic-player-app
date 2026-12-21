@@ -2935,7 +2935,7 @@ struct MediaItemView: View {
       return showExternalPlayer(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
                                               name: video.name, streamURL: stream.masterURL,
                                               userAgent: stream.userAgent, sourceKey: video.key,
-                                              pageURL: video.webURL))
+                                              isHLS: stream.isHLS, pageURL: video.webURL))
     }
 #if os(tvOS)
     if let url = video.appURL { openURL(url) }
