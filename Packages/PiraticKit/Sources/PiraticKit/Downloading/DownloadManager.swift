@@ -213,7 +213,10 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
       Logger.kit.error("[DOWNLOAD] HTTP \(status) for \(sourceURL) — discarding error body")
       try? FileManager.default.removeItem(at: location)
       let taskID = downloadTask.taskIdentifier
-      DispatchQueue.main.async { self.keepAfterBadAnswer(sourceURL, status: status, taskID: taskID) }
+      let retryAfter = Self.retryAfter(http.value(forHTTPHeaderField: "Retry-After"))
+      DispatchQueue.main.async {
+        self.keepAfterBadAnswer(sourceURL, status: status, taskID: taskID, retryAfter: retryAfter)
+      }
       return
     }
     // Only reject when we can actually read a (small) size — a real video is many MB, so anything
@@ -300,14 +303,19 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   /// resume deep into the file, and were reported «Не удалось загрузить». Those start over
   /// on their own after a pause (`serverErrorRetryDelay`); only when the retries run out
   /// does the download stop, paused, with the failure reported.
-  func keepAfterBadAnswer(_ url: URL, status: Int? = nil, taskID: Int? = nil) {
+  /// `retryAfter`: the server's own `Retry-After` on a 429 / 503, which replaces the
+  /// fixed pause (the kino.pub downloaders niazlv/kinopub-downloader and yt-dlp-kinopub
+  /// honour it too, 2026-12-21), capped at `maxRetryAfter`.
+  func keepAfterBadAnswer(_ url: URL, status: Int? = nil, taskID: Int? = nil,
+                          retryAfter: TimeInterval? = nil) {
     guard let download = activeDownloads[url] else { return }
     // The viewer paused and resumed while this answer was on its way: it belongs to a task
     // the download no longer runs, and must not detach the new one.
     if let taskID, let current = download.task, current.taskIdentifier != taskID { return }
     download.updateProgress(0)
     let attempt = serverErrorRetries[url, default: 0]
-    if let status, let delay = Self.serverErrorRetryDelay(status: status, attempt: attempt) {
+    if let status, var delay = Self.serverErrorRetryDelay(status: status, attempt: attempt) {
+      if let retryAfter, [429, 503].contains(status) { delay = min(retryAfter, Self.maxRetryAfter) }
       serverErrorRetries[url] = attempt + 1
       Logger.kit.info("[DOWNLOAD] HTTP \(status): retry \(attempt + 1) in \(Int(delay)) s for \(url)")
       download.awaitingRetry()
@@ -385,6 +393,23 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     guard [408, 429, 500, 502, 503, 504].contains(status) else { return nil }
     let delays: [TimeInterval] = [5, 30, 120]
     return attempt < delays.count ? delays[attempt] : nil
+  }
+
+  /// The longest server-asked pause a download waits out before its retry.
+  nonisolated static var maxRetryAfter: TimeInterval { 10 * 60 }
+
+  /// A `Retry-After` value in seconds: a number, or an HTTP date from now. Nil when it is
+  /// absent, malformed or already past.
+  nonisolated static func retryAfter(_ value: String?, now: Date = Date()) -> TimeInterval? {
+    guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
+    if let seconds = TimeInterval(value) { return seconds > 0 ? seconds : nil }
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(identifier: "GMT")
+    formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+    guard let date = formatter.date(from: value) else { return nil }
+    let wait = date.timeIntervalSince(now)
+    return wait > 0 ? wait : nil
   }
 
   /// The wait before continuing a broken transfer from its resume data, attempt
