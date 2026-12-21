@@ -9,6 +9,7 @@ import PiraticUI
 import AVFoundation
 import PiraticLogging
 import OSLog
+import os
 #if os(tvOS)
 import AVKit
 import UIKit
@@ -196,8 +197,9 @@ class PlayerManager: ObservableObject {
   private static let serverMarkInterval: TimeInterval = 30
   /// Held strongly: `AVAssetResourceLoader` only keeps a weak reference to its delegate.
   private var masterLoader: HLSMasterResourceLoader?
-  /// Set while `currentEpisodeRow` reads the episode's audio rows again before a reload.
-  private var isRereadingRows = false
+  /// The `selectionGeneration` whose audio rows are being read again before a reload
+  /// already decided on; set before the read starts, so no second report slips in.
+  private var rereadingRowsGeneration: Int?
   /// Set once a stream failed through the master rewrite; this session plays the plain
   /// URL from then on (`fallBackWithoutMasterRewrite`).
   private var bypassesMasterRewrite = false
@@ -1045,7 +1047,7 @@ class PlayerManager: ObservableObject {
     let comment = event?.errorComment ?? ""
     // The rows are being read again before a reload already decided on: a second report
     // of the same failure must not walk links, drop our names or raise the alert meanwhile.
-    if isRereadingRows { return }
+    if let rereading = rereadingRowsGeneration, rereading == selectionGeneration { return }
     let state = String(describing: playbackState)
     Logger.app.error(
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
@@ -1504,9 +1506,11 @@ class PlayerManager: ObservableObject {
     }
     let generation = selectionGeneration
     playbackState = .preparing
+    rereadingRowsGeneration = generation
     Task { @MainActor [weak self] in
       guard let self else { return }
       let fresh = await self.currentEpisodeRow(episode)
+      self.endRowsReread(generation)
       guard generation == self.selectionGeneration else { return }
       if var fresh {
         fresh.files = episode.files
@@ -1812,6 +1816,7 @@ class PlayerManager: ObservableObject {
     let generation = selectionGeneration
     Logger.app.notice("stream links refetch video=\(videoID) (\(reason, privacy: .public)) host=\(self.fileURL?.host ?? "-", privacy: .public); fetching fresh links")
     playbackState = .preparing
+    if episode != nil { rereadingRowsGeneration = generation }
     Task { @MainActor [weak self] in
       let resolver = MediaLinksResolver.shared
       resolver.invalidate(videoID)
@@ -1823,6 +1828,7 @@ class PlayerManager: ObservableObject {
       async let freshEpisode = self.currentEpisodeRow(episode)
       let links = await resolver.links(forMediaId: videoID, using: self.contentService)
       let fresh = await freshEpisode
+      self.endRowsReread(generation)
       guard generation == self.selectionGeneration else { return }
       guard let links, links.files.hasPlayableURLs else {
         self.fail("Couldn't Load".localized)
@@ -1848,17 +1854,22 @@ class PlayerManager: ObservableObject {
   /// one playing; also cached for the series, so what auto-play reads next is current.
   /// `nil` for a film, or when the read fails (the old rows stay).
   private func currentEpisodeRow(_ episode: Episode?) async -> Episode? {
-    isRereadingRows = true
-    defer { isRereadingRows = false }
     guard let episode, let seriesID = episode.mediaId else { return nil }
     let service = contentService
-    // At most a few seconds: the reload waits on it, and the old rows still play.
-    let series = await withTaskGroup(of: MediaItem?.self) { group -> MediaItem? in
-      group.addTask { try? await service.fetchDetails(for: String(seriesID), excludeLinks: true).item }
-      group.addTask { try? await Task.sleep(for: .seconds(4)); return nil }
-      let first = await group.next() ?? nil
-      group.cancelAll()
-      return first
+    // At most a few seconds: the reload waits on it, and the old rows still play. Whichever
+    // comes first — a task group would wait for the read anyway, as it ignores cancelling.
+    let series = await withCheckedContinuation { (done: CheckedContinuation<MediaItem?, Never>) in
+      let resumed = OSAllocatedUnfairLock(initialState: false)
+      let finish: @Sendable (MediaItem?) -> Void = { item in
+        if resumed.withLock({ was in defer { was = true }; return !was }) { done.resume(returning: item) }
+      }
+      Task(priority: .userInitiated) {
+        finish(try? await service.fetchDetails(for: String(seriesID), excludeLinks: true).item)
+      }
+      Task {
+        try? await Task.sleep(for: .seconds(4))
+        finish(nil)
+      }
     }
     guard let season = episode.seasonNumber, let series,
           let row = series.seasons?.first(where: { $0.number == season })?
@@ -1868,6 +1879,10 @@ class PlayerManager: ObservableObject {
     var fresh = row.stamped(season: season, mediaId: seriesID, seriesTitle: episode.seriesTitle ?? series.localizedTitle)
     if fresh.subtitles.isEmpty { fresh.subtitles = episode.subtitles }
     return fresh
+  }
+
+  private func endRowsReread(_ generation: Int) {
+    if rereadingRowsGeneration == generation { rereadingRowsGeneration = nil }
   }
 
   /// Fresh links from the usual server failed too: the same episode from kino.pub's other
@@ -4220,7 +4235,8 @@ enum RenditionNames {
   static func load(_ group: AVMediaSelectionGroup) async {
     for option in group.options {
       // With the localized names dictionary (`HLSRenditionNames`) an option carries a title
-      // per language before its own NAME, which comes last and untagged (probed 2026-12-21).
+      // per language before its own NAME, which comes last (tagged with the rendition's language in
+      // the probe of 2026-12-21, so an untagged title is taken only if there is one).
       // The NAME is what pairing and memory read: a translation first would match no label.
       let titles = option.commonMetadata.filter { $0.commonKey == .commonKeyTitle }
       let item = titles.first { $0.extendedLanguageTag == nil && $0.locale == nil } ?? titles.last
