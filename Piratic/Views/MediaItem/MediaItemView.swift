@@ -99,7 +99,7 @@ enum TVFocusProbe {
   /// view on the window), and an over-full-screen cover is inside that view but its
   /// controller is presented. A rail cell is neither.
   @MainActor private static func isOverlay(_ item: UIFocusItem) -> Bool {
-    guard let view = item as? UIView, let window = view.window else { return false }
+    guard let view = hostView(of: item), let window = view.window else { return false }
     if let root = window.rootViewController?.view, !view.isDescendant(of: root) {
       return true
     }
@@ -114,6 +114,21 @@ enum TVFocusProbe {
       responder = current.next
     }
     return false
+  }
+
+  /// The view a focus item lives in. A SwiftUI control hands the focus system a responder
+  /// item of its own (`UIKitFocusableViewResponderItem`), not a view: read as no view, a
+  /// button in «Где смотреть» or the version picker was not an overlay, and the picture
+  /// faded behind the card a moment after it opened (Sasha, 2026-12-21). Its parent
+  /// environment is the hosting view that draws it.
+  @MainActor private static func hostView(of item: UIFocusItem) -> UIView? {
+    var environment: (any UIFocusEnvironment)? = item
+    while let current = environment {
+      if let view = current as? UIView { return view }
+      if let controller = current as? UIViewController { return controller.viewIfLoaded }
+      environment = current.parentFocusEnvironment
+    }
+    return nil
   }
 
   @MainActor private static func controllerIsPresented(_ controller: UIViewController) -> Bool {

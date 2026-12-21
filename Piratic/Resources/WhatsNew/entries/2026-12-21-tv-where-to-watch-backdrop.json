@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "Картинка фильма или сериала больше не гаснет за карточкой «Где смотреть» и выбором версии"
+  ],
+  "en": [
+    "A title's picture no longer fades out behind the Where to Watch card and the version picker"
+  ]
+}
