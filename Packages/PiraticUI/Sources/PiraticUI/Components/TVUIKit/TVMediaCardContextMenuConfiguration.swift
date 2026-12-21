@@ -102,8 +102,8 @@ public extension TVUIKitContextMenuBuilder {
     }
   }
 
-  /// Shows the cells hidden under a menu again; from `TVContextMenuHandoff.menuWillEnd`, after
-  /// the dismissal animation (or at once without one).
+  /// Shows the cells hidden under a menu again; from `TVContextMenuHandoff.menuWillEnd`, as the
+  /// menu starts to close.
   @MainActor
   static func menuDidEnd() {
     for cell in liftedCards.keyEnumerator().allObjects.compactMap({ $0 as? UICollectionViewCell }) {
