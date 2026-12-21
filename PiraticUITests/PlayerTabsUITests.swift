@@ -252,9 +252,7 @@ final class PlayerTabsUITests: XCTestCase {
     // AVKit's contextual Skip is not in the app's accessibility tree: the probe says it.
     let probe = app.staticTexts["piratic.player.probe"]
     XCTAssertTrue(probe.waitForExistence(timeout: 60), "the player never opened")
-    let shown = NSPredicate(format: "label CONTAINS 'skip:credits'")
-    expectation(for: shown, evaluatedWith: probe)
-    waitForExpectations(timeout: 90)
+    XCTAssertTrue(waitFor(90) { probe.label.contains("skip:credits") }, "no Skip on the credits: \(probe.label)")
     let episode = probe.label.split(separator: " ").first { $0.hasPrefix("e") && $0.contains("x") }
     try shoot("credits-skip-0-shown")
     // Well past any countdown: still offered, still this episode.
@@ -263,10 +261,19 @@ final class PlayerTabsUITests: XCTestCase {
     XCTAssertTrue(episode.map { probe.label.contains($0) } ?? false, "the episode changed by itself: \(probe.label)")
     try shoot("credits-skip-1-waits")
     XCUIRemote.shared.press(.select)
-    let moved = NSPredicate(format: "NOT (label CONTAINS %@)", String(episode ?? "?"))
-    expectation(for: moved, evaluatedWith: probe)
-    waitForExpectations(timeout: 30)
+    let playing = String(episode ?? "?")
+    XCTAssertTrue(waitFor(30) { !probe.label.contains(playing) }, "Skip did not move on: \(probe.label)")
     try shoot("credits-skip-2-next-episode")
+  }
+
+  /// Polls once a second (an XCTest expectation on `self` trips Swift 6 sendability).
+  private func waitFor(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(seconds)
+    while Date() < deadline {
+      if condition() { return true }
+      Thread.sleep(forTimeInterval: 1)
+    }
+    return condition()
   }
 
   private func press(_ button: XCUIRemote.Button) {
