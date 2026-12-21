@@ -353,7 +353,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       // LazyHStack: only on-screen cards decode (Home CW can be 20+ wide stills).
       // Width from `ShelfMetrics`; `scrollClipDisabled` keeps focus lift visible.
       LazyHStack(alignment: .top, spacing: metrics.gutter) {
-        ForEach(cards) { card in
+        ForEach(cards, id: \.id) { card in
           cardLink(card)
             .keyboardFocusCard(card.id) { open(card) }
             .mediaZoomSource(id: "media-\(card.itemID)")

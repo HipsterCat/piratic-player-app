@@ -32,6 +32,8 @@ public struct MediaCardCaptionStat: Hashable, Codable, Sendable {
 /// Everything a poster card needs to draw itself, so rows can be built from any
 /// endpoint's payload rather than only from a full `MediaItem`.
 public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
+  /// Shelf / `ForEach` identity. Progress, captions and artwork URLs must not be
+  /// folded in: a refresh that only updates those would tear the focused tile down.
   public let id: Int
   public let posterURL: String
   let catalogTitle: String

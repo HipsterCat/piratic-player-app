@@ -218,6 +218,35 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     }
   }
 
+  private final class RecordingURLSession: URLSessionProtocol {
+    typealias Handler = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    private struct State {
+      var handler: Handler?
+      var requestCount = 0
+      var lastRequest: URLRequest?
+    }
+    private let state = Mutex(State())
+
+    var handler: Handler? {
+      get { state.withLock { $0.handler } }
+      set { state.withLock { $0.handler = newValue } }
+    }
+    var requestCount: Int { state.withLock { $0.requestCount } }
+    var lastRequest: URLRequest? { state.withLock { $0.lastRequest } }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+      let handler = state.withLock { state in
+        state.lastRequest = request
+        state.requestCount += 1
+        return state.handler
+      }
+      if let handler {
+        return try await handler(request)
+      }
+      throw URLError(.badServerResponse)
+    }
+  }
+
   /// Controls `AuthModel`'s polling sleep ticks deterministically so a test can drive the
   /// real `await model.run()` loop step-by-step like a human switching between KinoPub and Safari.
   @MainActor
@@ -851,6 +880,90 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(request.parameters?["supportHevc"] as? Int, 1)
     XCTAssertEqual(request.parameters?["supportSsl"] as? Int, 1)
     XCTAssertEqual(request.parameters?["mixedPlaylist"] as? Int, 1)
+  }
+
+  // MARK: - 7b. device/unlink on sign-out
+
+  func testDeviceUnlinkPostsBearerAndSwallowsOfflineErrors() async {
+    let session = RecordingURLSession()
+    session.handler = { request in
+      throw URLError(.notConnectedToInternet)
+    }
+    let keychain = KeychainStorageImpl(synchronizableStore: InMemoryKeychainStore(),
+                                       localStore: InMemoryKeychainStore())
+    let tokenService = AccessTokenServiceImpl(storage: keychain)
+    let authService = AuthorizationServiceImpl(
+      apiClient: APIClient(baseUrl: "https://api.example.com", session: session),
+      configuration: StubConfiguration(),
+      accessTokenService: tokenService
+    )
+
+    await authService.scheduleDeviceUnlink(accessToken: "tok-keep").value
+    XCTAssertEqual(session.requestCount, 1)
+    XCTAssertEqual(session.lastRequest?.url?.path, "/v1/device/unlink")
+    XCTAssertEqual(session.lastRequest?.httpMethod, "POST")
+    XCTAssertEqual(session.lastRequest?.value(forHTTPHeaderField: "Authorization"), "Bearer tok-keep")
+  }
+
+  func testLogoutClearsTheTokenWithoutWaitingForUnlink() async {
+    let session = RecordingURLSession()
+    session.handler = { request in
+      try await Task.sleep(for: .seconds(2))
+      let response = HTTPURLResponse(
+        url: request.url ?? URL(string: "https://api.example.com/v1/device/unlink")!,
+        statusCode: 200, httpVersion: nil, headerFields: nil
+      )!
+      return (#"{"status":200}"#.data(using: .utf8)!, response)
+    }
+    let keychain = KeychainStorageImpl(synchronizableStore: InMemoryKeychainStore(),
+                                       localStore: InMemoryKeychainStore())
+    let tokenService = AccessTokenServiceImpl(storage: keychain)
+    tokenService.set(token: AccessToken(accessToken: "access-live", refreshToken: "refresh-live",
+                                        expiresIn: 3600))
+    let authService = AuthorizationServiceImpl(
+      apiClient: APIClient(baseUrl: "https://api.example.com", session: session),
+      configuration: StubConfiguration(),
+      accessTokenService: tokenService
+    )
+
+    let started = Date()
+    authService.logout(userInitiated: false)
+    XCTAssertLessThan(Date().timeIntervalSince(started), 1,
+                      "local sign-out must not wait for device/unlink")
+    let cleared: AccessToken? = tokenService.token()
+    XCTAssertNil(cleared)
+  }
+
+    func testLogoutSchedulesUnlinkWithTheTokenItIsAboutToClear() async throws {
+    let session = RecordingURLSession()
+    session.handler = { request in
+      let response = HTTPURLResponse(
+        url: request.url ?? URL(string: "https://api.example.com/v1/device/unlink")!,
+        statusCode: 200, httpVersion: nil, headerFields: nil
+      )!
+      return (#"{"status":200}"#.data(using: .utf8)!, response)
+    }
+    let keychain = KeychainStorageImpl(synchronizableStore: InMemoryKeychainStore(),
+                                       localStore: InMemoryKeychainStore())
+    let tokenService = AccessTokenServiceImpl(storage: keychain)
+    tokenService.set(token: AccessToken(accessToken: "access-live", refreshToken: "refresh-live",
+                                        expiresIn: 3600))
+    let authService = AuthorizationServiceImpl(
+      apiClient: APIClient(baseUrl: "https://api.example.com", session: session),
+      configuration: StubConfiguration(),
+      accessTokenService: tokenService
+    )
+
+    authService.logout(userInitiated: false)
+    let cleared: AccessToken? = tokenService.token()
+    XCTAssertNil(cleared)
+
+    for _ in 0..<50 where session.requestCount == 0 {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(session.lastRequest?.url?.path, "/v1/device/unlink")
+    XCTAssertEqual(session.lastRequest?.value(forHTTPHeaderField: "Authorization"),
+                   "Bearer access-live")
   }
 
   // MARK: - 8. End-to-End Human Journey Scenarios

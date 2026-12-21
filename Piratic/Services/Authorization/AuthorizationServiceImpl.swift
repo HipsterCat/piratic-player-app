@@ -118,6 +118,11 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
 
   @MainActor
   func logout(userInitiated: Bool) {
+    // Capture the token first: `device/unlink` must still authenticate after we
+    // wipe Keychain. Fire-and-forget so a dead network never holds local sign-out.
+    if let token: AccessToken = accessTokenService.token() {
+      scheduleDeviceUnlink(accessToken: token.accessToken)
+    }
     accessTokenService.clear(userInitiated: userInitiated)
     // The device record belonged to the account we just left — the next activation has
     // to register its identity and streaming profile from scratch.
@@ -136,6 +141,19 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
     KinoPubKeptLibrary.shared.accountLeft(userInitiated: userInitiated)
     // Do NOT clear ResponseCache — we only cache immutable reference lists
     // (genres/countries). Those never change per account on kino.pub.
+  }
+
+  /// Best-effort `POST /v1/device/unlink` for the token that is about to die.
+  /// Tests await the returned task; sign-out itself never does.
+  @discardableResult
+  func scheduleDeviceUnlink(accessToken: String) -> Task<Void, Never> {
+    let client = apiClient
+    return Task.detached(priority: .utility) {
+      _ = try? await client.performRequest(
+        with: UnlinkDeviceRequest(accessToken: accessToken),
+        decodingType: EmptyResponseData.self
+      )
+    }
   }
 
   /// Synchronous on purpose: a deferred clear ran *after* the caller had already saved

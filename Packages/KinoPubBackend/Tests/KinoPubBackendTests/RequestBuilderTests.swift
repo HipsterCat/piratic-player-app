@@ -71,6 +71,16 @@ class RequestBuilderTests: XCTestCase {
                        "application/x-www-form-urlencoded")
     }
 
+    func testUnlinkDeviceRequestPostsToDeviceUnlinkWithBearer() {
+        let request = requestBuilder.build(with: UnlinkDeviceRequest(accessToken: "tok-1"))
+
+        XCTAssertEqual(request?.url, URL(string: "https://api.example.com/v1/device/unlink"))
+        XCTAssertEqual(request?.httpMethod, "POST")
+        XCTAssertNil(request?.httpBody)
+        XCTAssertEqual(request?.value(forHTTPHeaderField: "Authorization"), "Bearer tok-1")
+        XCTAssertFalse(UnlinkDeviceRequest().isRepeatable)
+    }
+
     /// Query-param POSTs carry no body, so they must not claim to.
     func testBuildRequest_WithForcedGetParams_SetsNoContentType() {
         let request = requestBuilder.build(with: RemoveDeviceRequest(id: 42))

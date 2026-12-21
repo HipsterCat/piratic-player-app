@@ -25,10 +25,13 @@ How the title page is built and why. The short rules are in [AGENTS.md](../../AG
   wrapper takes the focus and Select never presses the button, so the popup never opens (Sasha,
   2026-10-01). `.card` is for fact containers — it draws a platter at rest and read as a second
   focus next to Play.
-- **Play is the entry focus, by name.** `defaultFocus(priority: .userInitiated)`, and the hero
-  claims Play (or Follow-primary) in `onAppear` / `.task`. The synopsis stays out of the focus
-  chain until that entry lands — otherwise it is the topmost focusable and steals open, blinking
-  Play when focus is corrected. Down from the synopsis returns to Play via separate
+- **Play is the entry focus, by name.** `defaultFocus(priority: .userInitiated)` on the first
+  landing only; after Play (or Follow-primary) has held focus the priority is `.automatic`,
+  or a later body pass steals from More back to Play and rebuilds an open `…` Menu. The
+  synopsis stays out of the focus chain until that entry lands — otherwise it is the topmost
+  focusable and steals open. Unlocking it (or inserting it when plot/ratings/trailer arrive)
+  puts a Button above Play; if focus jumps there, the hero returns it to the action — a later
+  Up from Play is a real move and stands. Down from the synopsis returns to Play via separate
   `.focusSection()`s on the plot column and the action row — **never** by `.disabled`-ing
   Trailer / Bookmark / More to steer the remote. That left those controls dim forever whenever
   `@FocusState` lagged the visual focus, and a disabled `Menu` cannot open bookmarks

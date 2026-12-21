@@ -188,21 +188,32 @@ public final class TVUIKitMediaCollectionController: UIViewController {
   /// representations of that title, including a wide cover.
   private func reloadVisibleCovers(titleID: Int? = nil) {
     guard isViewLoaded, titleID != nil || !isLandscape else { return }
+    reconfigureVisibleCards(titleID: titleID)
+  }
+
+  /// Paint the current `cards` into the cells that are on screen. Off-screen tiles
+  /// pick the new card up when they are dequeued — no `reloadData`, so focus stays.
+  private func reconfigureVisibleCards(titleID: Int? = nil) {
+    guard isViewLoaded else { return }
     for path in collectionView.indexPathsForVisibleItems {
-      guard cards.indices.contains(path.item) else { continue }
-      let card = cards[path.item]
-      if let titleID, card.itemID != titleID { continue }
-      let visibleCell = collectionView.cellForItem(at: path)
-      if let cell = visibleCell as? TVUIKitMediaItemCell {
-        cell.configure(TVUIKitMediaItem(card: card).focusingStill(of: card, images: titleImageRoute))
-        continue
-      }
-      guard let cell = visibleCell as? TVUIKitPosterCell else { continue }
-      let layoutWidth = collectionView.layoutAttributesForItem(at: path)?.size.width ?? cell.bounds.width
-      let width = layoutWidth > 1 ? layoutWidth : max(tileSize.width, ShelfMetrics.tvCardWidth)
-      let size = CGSize(width: width, height: width / CardAspect.poster.ratio)
-      cell.configure(card: card, size: size)
+      configureCell(collectionView.cellForItem(at: path), at: path, titleID: titleID)
     }
+  }
+
+  private func configureCell(_ visibleCell: UICollectionViewCell?, at path: IndexPath,
+                             titleID: Int? = nil) {
+    guard cards.indices.contains(path.item) else { return }
+    let card = cards[path.item]
+    if let titleID, card.itemID != titleID { return }
+    if let cell = visibleCell as? TVUIKitMediaItemCell {
+      cell.configure(TVUIKitMediaItem(card: card).focusingStill(of: card, images: titleImageRoute))
+      return
+    }
+    guard let cell = visibleCell as? TVUIKitPosterCell else { return }
+    let layoutWidth = collectionView.layoutAttributesForItem(at: path)?.size.width ?? cell.bounds.width
+    let width = layoutWidth > 1 ? layoutWidth : max(tileSize.width, ShelfMetrics.tvCardWidth)
+    let size = CGSize(width: width, height: width / CardAspect.poster.ratio)
+    cell.configure(card: card, size: size)
   }
 
   public override func viewDidAppear(_ animated: Bool) {
@@ -257,9 +268,10 @@ public final class TVUIKitMediaCollectionController: UIViewController {
       leadingInset: resolvedInset
     )
 
-    let cardsChanged = self.cards.map(\.id) != cards.map(\.id)
-      || self.cards.map(\.progress) != cards.map(\.progress)
-      || self.cards.map(\.isWatched) != cards.map(\.isWatched)
+    let previousIDs = ShelfTileIdentity.tileIDs(of: self.cards)
+    let nextIDs = ShelfTileIdentity.tileIDs(of: cards)
+    let identitiesChanged = previousIDs != nextIDs
+    let contentChanged = !identitiesChanged && self.cards != cards
     let layoutChanged = abs(self.containerWidth - width) > 0.5
       || self.axis != axis
       || isLandscape != landscape
@@ -309,7 +321,9 @@ public final class TVUIKitMediaCollectionController: UIViewController {
     // bare class name and the rails are indistinguishable.
     collectionView.accessibilityIdentifier = sectionName
 
-    if cardsChanged || layoutChanged {
+    if ShelfTileIdentity.shouldReloadData(
+      previousIDs: previousIDs, nextIDs: nextIDs, layoutChanged: layoutChanged
+    ) {
       collectionView.reloadData()
       if prefersInitialFocus {
         didClaimInitialFocus = false
@@ -317,6 +331,10 @@ public final class TVUIKitMediaCollectionController: UIViewController {
         initialFocusClaimTask?.cancel()
         initialFocusClaimTask = nil
       }
+    } else if contentChanged {
+      // Same tiles, new progress / caption / artwork: keep the cells (and focus)
+      // and paint the new card into the ones on screen.
+      reconfigureVisibleCards()
     }
     if DebugLaunch.focusFirstPoster {
       collectionView.remembersLastFocusedIndexPath = false

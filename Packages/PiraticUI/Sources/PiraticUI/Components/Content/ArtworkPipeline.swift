@@ -367,7 +367,11 @@ public enum Artwork {
     let size = bucketedSize(size, mode: mode)
     let url = WorkerArtwork.daily(WideArtwork.sized(plain, forPoints: size))
     let blur: [any ImageProcessing] = spoiler ? [ImageProcessors.GaussianBlur(radius: 24)] : []
-    guard size != .zero else { return ImageRequest(url: url, processors: blur) }
+    // After resize (and after a logo lift): HDR / Display P3 → 8-bit sRGB. Disk
+    // still holds original bytes; memory holds the 8-bit raster. `.zero` is the
+    // full file, so it needs the same conversion as a bucketed poster.
+    let srgb: [any ImageProcessing] = [ArtworkSRGBProcessor()]
+    guard size != .zero else { return ImageRequest(url: url, processors: srgb + blur) }
     // Nuke's `unit: .points` multiplies by `Screen.scale`. On iOS/tvOS that is the
     // display scale; on **macOS Nuke hardcodes scale to 1** (see Nuke `Graphics.swift`
     // `enum Screen`). Passing card point sizes with `.points` therefore decoded 1×
@@ -391,7 +395,7 @@ public enum Artwork {
       processors = [ImageProcessors.Resize(size: box, unit: unit, contentMode: .aspectFit, crop: false),
                     LogoContrastProcessor()]
     }
-    var request = ImageRequest(url: url, processors: processors + blur)
+    var request = ImageRequest(url: url, processors: processors + srgb + blur)
     let pixels = pixelDimensions(box, unit: unit)
     let maxPixel = max(pixels.width, pixels.height)
     if maxPixel > 0 {
@@ -1214,9 +1218,11 @@ private struct TopAlignedFillProcessor: ImageProcessing, Sendable {
                       width: src.width * scale,
                       height: src.height * scale)
     // Opaque → Metal-friendly BGRA, not RGBA (CVPixelBufferCreate -6680 on Duo).
+    // `.standard` is 8-bit sRGB, not the display's HDR / P3 working space.
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
     format.opaque = true
+    format.preferredRange = .standard
     return UIGraphicsImageRenderer(size: target, format: format).image { ctx in
       UIColor.black.setFill()
       ctx.fill(CGRect(origin: .zero, size: target))
