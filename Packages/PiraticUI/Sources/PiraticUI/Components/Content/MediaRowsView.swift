@@ -9,7 +9,7 @@ import PiraticLogging
 import PiraticMetadata
 
 /// One titled, horizontally scrolling row of cards.
-public struct MediaRow: Identifiable {
+public struct MediaRow: Identifiable, Equatable {
   public let id: String
   public let title: String
   /// Sits beside the title in secondary type — how many items the row stands for.
@@ -24,6 +24,15 @@ public struct MediaRow: Identifiable {
   /// once, skeleton tiles under each title, instead of an empty page under the hero
   /// (Sasha, 2026-12-04).
   public let isPlaceholder: Bool
+
+  /// Closures are rebuilt every assemble; identity is the row's cards and title.
+  public static func == (lhs: MediaRow, rhs: MediaRow) -> Bool {
+    lhs.id == rhs.id
+      && lhs.title == rhs.title
+      && lhs.count == rhs.count
+      && lhs.cards == rhs.cards
+      && lhs.isPlaceholder == rhs.isPlaceholder
+  }
 
   public init(id: String,
               title: String,
@@ -366,7 +375,8 @@ public struct MediaRowsView: View {
     }
 
     ForEach(rows) { row in
-      section(for: row)
+      isolatedRow(row)
+        .equatable()
     }
 
     // Not under the hero's skeleton on an empty page: there are no sections yet.
@@ -531,8 +541,9 @@ public struct MediaRowsView: View {
 
   // MARK: - Catalog rows
 
-  @ViewBuilder
-  private func section(for row: MediaRow) -> some View {
+  /// Hero artwork / tint / carousel index re-run this page's body. The shelf is its
+  /// own equatable view so those updates do not rebuild every Home row.
+  private func isolatedRow(_ row: MediaRow) -> IsolatedHomeRow {
 #if os(tvOS)
     let allowsFocus = !(DebugLaunch.focusFirstPoster
       && (row.id == "continue-watching" || row.cards.first?.isLandscape == true))
@@ -541,29 +552,77 @@ public struct MediaRowsView: View {
     let allowsFocus = true
     let prefersInitialFocus = false
 #endif
-    MediaPosterShelf(
-      title: row.title,
-      count: row.count,
-      cards: row.cards,
-      destination: row.destination,
-      onOpen: row.onOpen,
-      navigationLinkProvider: navigationLinkProvider,
-      onPlay: onPlay,
-      contextMenuProvider: { card in
-        contextMenuProvider?(card, .shelf) ?? []
-      },
-      caption: Self.cardCaption,
-      focusedCard: $focusedCard,
-      focusKey: { CardKey(row: row.id, card: $0.id) },
-      onNearEnd: onLoadMore.map { report in { card in report(row, card) } },
+    return IsolatedHomeRow(
+      row: row,
       pagination: paginationProvider?(row) ?? .idle,
-      onRetryPagination: onRetryPagination.map { retry in { retry(row) } },
+      containerWidth: containerWidth,
+      typeSize: typeSize,
+      focusedCardValue: focusedCard,
+      focusedCard: $focusedCard,
       allowsFocus: allowsFocus,
       prefersInitialFocus: prefersInitialFocus,
-      isPlaceholder: row.isPlaceholder
+      navigationLinkProvider: navigationLinkProvider,
+      onPlay: onPlay,
+      contextMenuProvider: contextMenuProvider,
+      onLoadMore: onLoadMore,
+      onRetryPagination: onRetryPagination,
+      onRowAppear: onRowAppear
     )
-    .id(row.id)
-    .onAppear { if !row.isPlaceholder { onRowAppear?(row) } }
+  }
+
+  /// One Home shelf. Equatable so a hero artwork / tint / carousel turn — which
+  /// re-runs `MediaRowsView.body` — does not rebuild every rail below it.
+  private struct IsolatedHomeRow: View, Equatable {
+    let row: MediaRow
+    let pagination: PaginationState
+    let containerWidth: CGFloat
+    let typeSize: DynamicTypeSize
+    let focusedCardValue: CardKey?
+    @FocusState.Binding var focusedCard: CardKey?
+    let allowsFocus: Bool
+    let prefersInitialFocus: Bool
+    let navigationLinkProvider: (MediaCard) -> any Hashable
+    let onPlay: ((MediaCard) -> Void)?
+    let contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])?
+    let onLoadMore: ((MediaRow, MediaCard) -> Void)?
+    let onRetryPagination: ((MediaRow) -> Void)?
+    let onRowAppear: ((MediaRow) -> Void)?
+
+    nonisolated static func == (lhs: IsolatedHomeRow, rhs: IsolatedHomeRow) -> Bool {
+      lhs.row == rhs.row
+        && lhs.pagination == rhs.pagination
+        && lhs.containerWidth == rhs.containerWidth
+        && lhs.typeSize == rhs.typeSize
+        && lhs.focusedCardValue == rhs.focusedCardValue
+        && lhs.allowsFocus == rhs.allowsFocus
+        && lhs.prefersInitialFocus == rhs.prefersInitialFocus
+    }
+
+    var body: some View {
+      MediaPosterShelf(
+        title: row.title,
+        count: row.count,
+        cards: row.cards,
+        destination: row.destination,
+        onOpen: row.onOpen,
+        navigationLinkProvider: navigationLinkProvider,
+        onPlay: onPlay,
+        contextMenuProvider: { card in
+          contextMenuProvider?(card, .shelf) ?? []
+        },
+        caption: MediaRowsView.cardCaption,
+        focusedCard: $focusedCard,
+        focusKey: { CardKey(row: row.id, card: $0.id) },
+        onNearEnd: onLoadMore.map { report in { card in report(row, card) } },
+        pagination: pagination,
+        onRetryPagination: onRetryPagination.map { retry in { retry(row) } },
+        allowsFocus: allowsFocus,
+        prefersInitialFocus: prefersInitialFocus,
+        isPlaceholder: row.isPlaceholder
+      )
+      .id(row.id)
+      .onAppear { if !row.isPlaceholder { onRowAppear?(row) } }
+    }
   }
 
   // MARK: - Metrics

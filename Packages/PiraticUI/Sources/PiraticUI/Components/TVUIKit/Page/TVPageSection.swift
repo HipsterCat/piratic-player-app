@@ -736,6 +736,23 @@ public struct TVPageSection: Identifiable, Hashable {
                          caption: .never, headerActions: [], items: (0..<tiles).map(TVPageItem.placeholder))
   }
 
+  /// True when `new` is the same page as `old` except the hero cell's content (a
+  /// logo landed, Play became Replay, a bookmark filled). The collection snapshot
+  /// can stay; `TVPageHeroCarousel.update` redraws the cell.
+  public static func onlyHeroContentChanged(from old: [TVPageSection], to new: [TVPageSection]) -> Bool {
+    guard old.count == new.count, old.count > 0 else { return false }
+    var heroChanged = false
+    for (previous, next) in zip(old, new) {
+      if previous.id != next.id || previous.kind != next.kind { return false }
+      if previous.kind == .hero {
+        if previous != next { heroChanged = true }
+        continue
+      }
+      if previous != next { return false }
+    }
+    return heroChanged
+  }
+
   /// Trailing header chips without rebuilding the section's items.
   public func withHeaderActions(_ actions: [TVPageChip]) -> TVPageSection {
     TVPageSection(id: id, title: title, count: count, kind: kind, flow: flow, columns: columns,

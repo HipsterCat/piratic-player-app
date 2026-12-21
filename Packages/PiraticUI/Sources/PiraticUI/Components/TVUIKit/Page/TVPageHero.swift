@@ -59,7 +59,10 @@ final class TVPageHeroCarousel {
     didSet {
       guard isPageVisible != oldValue else { return }
       // Back on screen, the title on it gets its whole dwell again.
-      if isPageVisible { cell?.restartDwell() }
+      if isPageVisible {
+        cell?.restartDwell()
+        if stage == .hero { warmNeighbours() }
+      }
       cell?.updateTimer()
       updateVideo()
     }
@@ -179,6 +182,7 @@ final class TVPageHeroCarousel {
   /// The title before and the two after, logo and picture, decoded at the backdrop's
   /// size before a turn asks for them (Sasha, 2026-11-10).
   private func warmNeighbours() {
+    guard isPageVisible, stage == .hero else { return }
     let size = backdrop?.bounds.size ?? .zero
     HomeHeroWarmup.warm(features, around: index,
                         backdropSize: size.width > 0 && size.height > 0 ? size : nil)
