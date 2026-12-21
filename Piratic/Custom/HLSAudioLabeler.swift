@@ -157,17 +157,34 @@ enum HLSAudioLabeler {
   /// sees a menu that is half ours and half the CDN's. Measured on Sasha's Mac (2026-12-15,
   /// 15 KB master, 5 dubs × 4 groups): ~1 ms.
   static func renamingAudio(_ playlist: String, tracks: [AudioTrackInfo]) -> String? {
+    renamingAudioRows(playlist, tracks: tracks)?.playlist
+  }
+
+  /// `renamingAudio`, and the rows the names were made from: the API's, or — when this
+  /// master's numbers name rows in other languages (`AudioRenditions.numbersContradictLanguage`)
+  /// — the rows its own `NN. Kind. Studio (LANG)` names describe. kino.pub re-uploads a
+  /// fresh episode's audio, and a links refresh brings the new master while the rows stay
+  /// the old ones: the English original was named «Russian ∙ 18+» (Sasha's iPad,
+  /// 2026-12-21, Dexter: Resurrection S2E8, after the stream reloaded from the background).
+  static func renamingAudioRows(_ playlist: String,
+                                tracks: [AudioTrackInfo]) -> (playlist: String, rows: [AudioTrackInfo])? {
     guard !tracks.isEmpty else { return nil }
     var lines = playlist.components(separatedBy: "\n")
     let audio = lines.indices.filter { isMedia(lines[$0], type: "AUDIO") }
     guard !audio.isEmpty else { return nil }
     let renditions = audio.map { ManifestAudioRendition(attributes(in: lines[$0])) }
-    let paired = AudioRenditions.pairing(renditions, apiTracks: tracks, naming: .asDelivered)
-    let menu = AudioTracks.menuLabels(tracks)
+    var rows = tracks
+    var paired = AudioRenditions.pairing(renditions, apiTracks: tracks, naming: .asDelivered)
+    if AudioRenditions.numbersContradictLanguage(renditions, apiTracks: tracks) {
+      let own = AudioRenditions.ownRows(of: renditions)
+      rows = own.menu
+      paired = own.rows
+    }
+    let menu = AudioTracks.menuLabels(rows)
     var names: [String] = []
     names.reserveCapacity(audio.count)
     for track in paired {
-      guard let track, let position = tracks.firstIndex(of: track) else { return nil }
+      guard let track, let position = rows.firstIndex(of: track) else { return nil }
       names.append(menu[position])
     }
     for (index, line) in zip(audio, names) {
@@ -177,7 +194,7 @@ enum HLSAudioLabeler {
       renamed = renamed.replacingOccurrences(of: "AUTOSELECT=YES", with: "AUTOSELECT=NO")
       lines[index] = renamed
     }
-    return lines.joined(separator: "\n")
+    return (lines.joined(separator: "\n"), rows)
   }
 
   /// The subtitle half of the light rewrite: each subtitle rendition named and tagged by
@@ -442,6 +459,13 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
   var audioRelabeled: Bool { renamed.withLock { $0 } }
 
   private let renamed = Mutex(false)
+
+  /// The rows the audio names were made from, when they went through: the API's, or the
+  /// master's own when those were another upload's (`HLSAudioLabeler.renamingAudioRows`).
+  /// The player pairs and remembers by these.
+  var audioNamedRows: [AudioTrackInfo]? { namedRows.withLock { $0 } }
+
+  private let namedRows = Mutex<[AudioTrackInfo]?>(nil)
   /// Subtitles from OpenSubtitles / SubDL / SubSource for languages the master lacks; their
   /// playlists and segments are answered by this loader too.
   private let subtitles: ExternalSubtitleInjection?
@@ -549,12 +573,15 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     case .none:
       return Data(HLSAudioLabeler.absolutized(text, baseURL: remote).utf8)
     case .names:
-      let renamed = HLSAudioLabeler.renamingAudio(text, tracks: tracks)
-      self.renamed.withLock { $0 = renamed != nil }
-      if renamed == nil {
+      let result = HLSAudioLabeler.renamingAudioRows(text, tracks: tracks)
+      self.renamed.withLock { $0 = result != nil }
+      self.namedRows.withLock { $0 = result?.rows }
+      if result == nil {
         Logger.app.info("tracks · audio names left as delivered: not every rendition pairs with an API row")
+      } else if result?.rows != tracks {
+        Logger.app.notice("tracks · audio rows from the master's own names: the API's rows are another upload's")
       }
-      let named = renamed ?? text
+      let named = result?.playlist ?? text
       let subtitled = HLSAudioLabeler.renamingSubtitles(named) ?? named
       return Data(HLSAudioLabeler.absolutized(subtitled, baseURL: remote).utf8)
     case .full:

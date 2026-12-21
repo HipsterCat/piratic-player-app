@@ -2018,6 +2018,9 @@ class PlayerManager: ObservableObject {
   /// back from the bare rendition names it was not, and an English entry lower in the
   /// title's memory matched instead (Sasha, 2026-12-17, Dexter offline in English).
   private var apiAudioTracks: [AudioTrackInfo] {
+    // The rows the menu was named from: the master's own when the API's belong to another
+    // upload of this episode's audio (`HLSMasterResourceLoader.audioNamedRows`).
+    if isMasterRelabeled, let named = masterLoader?.audioNamedRows { return named }
     let own = playItem.audioTracks
     guard own.isEmpty, let download = playItem as? DownloadMeta else { return own }
     if let cached = downloadAudioRows { return cached }

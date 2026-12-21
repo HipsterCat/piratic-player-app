@@ -100,12 +100,7 @@ public enum AudioRenditions {
       // 18+ - English» (Sasha's iPad, 2026-12-21, Dexter: Resurrection S2E8). One such
       // contradiction means the numbers are someone else's, so none of them is trusted
       // and the whole master pairs by language.
-      let numbersContradictLanguage = zip(renditions, paired).contains { rendition, track in
-        guard let track else { return false }
-        let delivered = SubtitleTracks.languageKey(rendition.renditionLanguageCode)
-        return !delivered.isEmpty && !track.languageKey.isEmpty && delivered != track.languageKey
-      }
-      if numbersContradictLanguage {
+      if numbersContradictLanguage(renditions, numbered: paired) {
         paired = Array(repeating: nil, count: renditions.count)
       }
       var remaining = apiTracks.filter { track in !paired.contains { $0 == track } }
@@ -118,6 +113,44 @@ public enum AudioRenditions {
       }
       return paired
     }
+  }
+
+  /// **The API's rows are not this master's.** A rendition's number names a row in another
+  /// language: kino.pub re-uploaded the episode's audio after the rows were fetched (the
+  /// links are refreshed on their own, the rows are not), or numbered it its own way. The
+  /// master's own names are then the truth about kind and studio.
+  public static func numbersContradictLanguage<R: AudioRendition>(_ renditions: [R],
+                                                                  apiTracks: [AudioTrackInfo]) -> Bool {
+    let numbered = renditions.map { rendition -> AudioTrackInfo? in
+      guard let number = sourceIndex(in: rendition.renditionName) else { return nil }
+      return apiTracks.first { $0.index == number }
+    }
+    return numbersContradictLanguage(renditions, numbered: numbered)
+  }
+
+  private static func numbersContradictLanguage<R: AudioRendition>(_ renditions: [R],
+                                                                   numbered: [AudioTrackInfo?]) -> Bool {
+    zip(renditions, numbered).contains { rendition, track in
+      guard let track else { return false }
+      let delivered = SubtitleTracks.languageKey(rendition.renditionLanguageCode)
+      return !delivered.isEmpty && !track.languageKey.isEmpty && delivered != track.languageKey
+    }
+  }
+
+  /// The rows a master's own names describe, one per distinct name — the CDN repeats each
+  /// rendition once per video quality, and every copy is one dub. `rows[i]` is rendition
+  /// `i`'s row. What names the menu when the API's rows are stale
+  /// (`numbersContradictLanguage`): kind and studio read back from `NN. Kind. Studio (LANG)`.
+  public static func ownRows<R: AudioRendition>(of renditions: [R]) -> (menu: [AudioTrackInfo], rows: [AudioTrackInfo]) {
+    var firstByName: [String: Int] = [:]
+    var distinct: [R] = []
+    for rendition in renditions where firstByName[rendition.renditionName] == nil {
+      firstByName[rendition.renditionName] = distinct.count
+      distinct.append(rendition)
+    }
+    let menu = AudioRenditions.menu(from: distinct.map { $0 as any AudioRendition })
+    let rows = renditions.map { menu[firstByName[$0.renditionName]!] }
+    return (menu, rows)
   }
 
   /// The rendition carrying `track`.

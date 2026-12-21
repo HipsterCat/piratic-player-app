@@ -531,6 +531,31 @@ final class HLSAudioLabelerTests: XCTestCase {
     _ = loader
   }
 
+  /// Dexter: Resurrection S2E8 (2026-12-21): kino.pub re-uploaded the audio, a links
+  /// refresh brought the new master, and the rows were still the old upload's — the
+  /// English «04.» renamed «Russian ∙ 18+». A number naming a row in another language
+  /// means the rows are stale: the names, and the rows the player pairs by, come from the
+  /// master's own `NN. Kind. Studio (LANG)`.
+  func testStaleRowsGiveWayToTheMastersOwnNames() throws {
+    let stale = [track(lang: "rus", typeId: 2, author: "Rezka", index: 1),
+                 track(lang: "rus", typeId: 2, author: "18+", index: 2),
+                 track(lang: "rus", typeId: 2, author: "Old", index: 3),
+                 track(lang: "rus", typeId: 2, author: "Older", index: 4)]
+    let result = try XCTUnwrap(HLSAudioLabeler.renamingAudioRows(master(), tracks: stale))
+    XCTAssertEqual(result.rows.count, 4, "one row per dub, not per quality copy")
+    XCTAssertEqual(result.rows.map(\.lang), ["rus", "rus", "rus", "eng"])
+    XCTAssertEqual(result.rows.map(\.authorTitle), ["Rezka", "Rezka 18+", "AlphaProject", nil])
+    let names = audioLines(in: result.playlist).compactMap { attribute("NAME", in: $0) }
+    let labels = AudioTracks.menuLabels(result.rows)
+    XCTAssertEqual(names, labels + labels + labels)
+    XCTAssertFalse(labels[3].contains("Rezka"))
+  }
+
+  func testCurrentRowsStillName() throws {
+    let result = try XCTUnwrap(HLSAudioLabeler.renamingAudioRows(master(), tracks: apiTracks))
+    XCTAssertEqual(result.rows, apiTracks)
+  }
+
   /// A rendition no API row pairs with: the master stays the CDN's, not half-renamed.
   func testRenamingAudioIsAllOrNothing() {
     XCTAssertNil(HLSAudioLabeler.renamingAudio(master(), tracks: Array(apiTracks.prefix(3))))
