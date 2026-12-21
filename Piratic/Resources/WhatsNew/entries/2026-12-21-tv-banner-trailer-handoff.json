@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "kind": "improved",
+  "platforms": ["tv"],
+  "ru": [
+    "Трейлер с баннера продолжается на странице фильма и ставится на паузу в боковом меню"
+  ],
+  "en": [
+    "The Home banner trailer continues on the title page and pauses in the sidebar or a sheet"
+  ]
+}

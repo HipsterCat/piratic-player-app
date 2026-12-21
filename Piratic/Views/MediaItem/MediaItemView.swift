@@ -74,12 +74,11 @@ enum TVFocusProbe {
     focusedItem == nil
   }
 
-  /// Focus sits in a menu, context menu, alert, sheet or cover laid over the page.
+  /// Focus sits in a menu, context menu, alert, sheet, cover or the tvOS sidebar.
   /// Those take `@FocusState` off the hero without moving into the sections, and the
   /// backdrop fades when that is read as the details (Sasha, 2026-10-25).
   @MainActor static var focusedItemIsOverlay: Bool {
-    guard let item = focusedItem else { return false }
-    return isOverlay(item)
+    TVAmbientFocus.isOverlayActive
   }
 
   @MainActor private static var focusedItem: UIFocusItem? {
@@ -367,6 +366,11 @@ struct MediaItemView: View {
       .task(id: itemModel.pageContentReady ? "\(itemModel.mediaItemId)-\(trailerRevision)" : nil) {
         guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.pageContentReady else { return }
         let item = itemModel.mediaItem
+        trailer.surface = .details
+        trailer.displayTitle = item.title
+        // Same title already playing on the Home banner: take the live player now,
+        // skip the lead-in, no restart (Apple TV banner → Details).
+        if trailer.adoptLiveIfPossible(itemID: item.id) { return }
         let start = ContinuousClock.now
 #if os(iOS) || os(visionOS)
         // Autoplay held (Low Power, previews off, Low Data): no TVOE lookup for a preview
@@ -384,10 +388,11 @@ struct MediaItemView: View {
           resolved = await HeroTrailerSource.stream(kinopubID: item.id, kinopubTrailer: item.trailerURL,
                                                     metadata: appContext.metadataService)
         }
+        if let resolved, trailer.adoptLiveIfPossible(itemID: item.id, url: resolved.url) { return }
         try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
         guard let resolved, !Task.isCancelled else { return }
-        trailer.displayTitle = item.title
-        trailer.start(url: resolved.url, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
+        if AmbientTrailerURL.isExpired(resolved.url) { return }
+        trailer.start(url: resolved.url, itemID: item.id, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
       }
       .task(id: itemModel.pageContentReady ? "\(itemModel.mediaItemId)-\(trailerRevision)" : nil) {
         guard itemModel.pageContentReady else { return }

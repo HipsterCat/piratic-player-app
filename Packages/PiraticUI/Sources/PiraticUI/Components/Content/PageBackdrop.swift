@@ -510,7 +510,7 @@ private struct PageBackdropLayer: View {
       if let video {
         TrailerVideoLayer(player: video, onShowing: { videoShowing = $0 })
           .opacity(videoShowing && !inDetails ? 1 : 0)
-          .animation(.easeInOut(duration: 0.6), value: videoShowing)
+          .animation(.easeInOut(duration: AmbientTrailerChrome.fadeInDuration), value: videoShowing)
           .transition(.opacity)
       }
 

@@ -10,6 +10,9 @@ import Combine
 #if os(iOS) || os(visionOS)
 import Network
 #endif
+#if os(tvOS)
+import UIKit
+#endif
 import PiraticUI
 import KinoPubBackend
 import PiraticMedia
@@ -37,11 +40,23 @@ final class TrailerPreviewModel: ObservableObject {
   var displayTitle: String = ""
 
   /// **One trailer player in the app.** The title page and every Home hero each have a
-  /// model, but only the one that started last keeps an `AVPlayer`: starting takes it
-  /// from whoever had it (`yieldPlayer`), and that one takes it back, from the frame it
-  /// was on, once it is on screen again (`reclaimIfYielded`). A stack of cached title
-  /// pages and the Home hero under them never decode or buffer side by side.
+  /// model, but only the one that started last owns playback (`holder`). Pushing the
+  /// same title from the Home banner into Details *adopts* the live `AVPlayer` and its
+  /// item — no stop, no new buffer, no blink (`adoptLiveIfPossible`). The other model
+  /// stays a passenger so its layer can keep drawing through the push. A stack of
+  /// cached title pages never decodes side by side.
   private static weak var holder: TrailerPreviewModel?
+  /// The surface that still draws the player after handing ownership away.
+  private static weak var passenger: TrailerPreviewModel?
+  /// Who should own the live player (`AmbientTrailerHandoff`).
+  static var handoff = AmbientTrailerHandoff()
+  /// Home banner vs title page — the handoff machine's surface.
+  var surface: AmbientTrailerSurface = .details
+  /// The title this player is for; handoff matches on it even before the URL resolves.
+  private(set) var itemID: Int?
+  private var holdTask: Task<Void, Never>?
+  /// Another surface owns playback; this one may still show the same player on its layer.
+  private var isPassenger = false
   /// What this model was playing when another took the player.
   private var yieldedURL: URL?
   private var yieldedTime: CMTime?
@@ -82,8 +97,13 @@ final class TrailerPreviewModel: ObservableObject {
 #endif
   }
 
-  /// Plays or pauses to match the gates above.
+  /// Plays or pauses to match the gates above. Only the holder touches rate: a
+  /// passenger's disappear / overlay must not pause the live player it handed off.
   private func applyPlayback() {
+    guard Self.holder === self else {
+      if player == nil, !isPassenger { reclaimIfYielded() }
+      return
+    }
     guard let player else {
       reclaimIfYielded()
       return
@@ -169,7 +189,7 @@ final class TrailerPreviewModel: ObservableObject {
   }
 #endif
 
-  /// Another model started a trailer: let go of the player, remembering the frame.
+  /// Another model started a *different* trailer: let go of the player, remembering the frame.
   private func yieldPlayer() {
     guard let player, let startedURL else { return }
     yieldedURL = startedURL
@@ -180,9 +200,77 @@ final class TrailerPreviewModel: ObservableObject {
     self.startedURL = nil
   }
 
-  /// Back on screen after another model took the player: the same trailer again, from
-  /// where it was left.
+  /// The live player moves to another surface without stopping. This model keeps the
+  /// published player so its layer stays up through a push, but it no longer owns rate.
+  /// Holder stays until `adopt(from:)` takes it — nilling it here left Details with
+  /// nobody to adopt from and a 3 s lead-in restart.
+  func becomePassenger() {
+    guard player != nil else { return }
+    isPassenger = true
+    Self.passenger = self
+  }
+
+  /// Take the live `AVPlayer` (and its item) from whoever holds it, if it is this title.
+  /// Used when Details opens from the Home banner, and when Home comes back.
+  @discardableResult
+  func adoptLiveIfPossible(itemID: Int, url: URL? = nil) -> Bool {
+    if let other = liveSource(otherThan: self), matches(other, itemID: itemID, url: url) {
+      adopt(from: other)
+      return true
+    }
+    if self.itemID == itemID, self.player != nil {
+      isPassenger = false
+      Self.holder = self
+      applyPlayback()
+      return true
+    }
+    return false
+  }
+
+  private func liveSource(otherThan selfModel: TrailerPreviewModel) -> TrailerPreviewModel? {
+    if let holder = Self.holder, holder !== selfModel, holder.player != nil { return holder }
+    if let passenger = Self.passenger, passenger !== selfModel, passenger.player != nil { return passenger }
+    return nil
+  }
+
+  private func matches(_ other: TrailerPreviewModel, itemID: Int, url: URL?) -> Bool {
+    let sameItem = other.itemID == itemID || self.itemID == itemID
+    let sameURL = url.map { other.startedURL == $0 } ?? (other.itemID == itemID)
+    return sameItem || sameURL
+  }
+
+  private func adopt(from other: TrailerPreviewModel) {
+    holdTask?.cancel()
+    holdTask = nil
+    if player != nil, player !== other.player {
+      teardown()
+    }
+    player = other.player
+    startedURL = other.startedURL
+    itemID = other.itemID ?? itemID
+    isReady = other.isReady
+    isLoaded = other.isLoaded
+    isMuted = other.isMuted
+    hasSound = other.hasSound
+    isActive = true
+    isSuspended = false
+    isPassenger = false
+    yieldedURL = nil
+    yieldedTime = nil
+    other.becomePassenger()
+    Self.holder = self
+    if let itemID, let startedURL {
+      _ = Self.handoff.claim(surface, identity: AmbientTrailerIdentity(itemID: itemID, url: startedURL),
+                             urlExpired: false)
+    }
+    attachItemObservers()
+    applyPlayback()
+  }
+
+  /// Back on screen after another model took the player: adopt it live when it is still
+  /// this title, otherwise start the same URL from where it was left.
   private func reclaimIfYielded() {
+    if let itemID, adoptLiveIfPossible(itemID: itemID) { return }
     guard let url = yieldedURL, canPlay else { return }
 #if !os(tvOS)
     guard !isHeld else { return }
@@ -192,7 +280,7 @@ final class TrailerPreviewModel: ObservableObject {
     yieldedTime = nil
     let wasPlaying = yieldedIsResume
     yieldedIsResume = false
-    start(url: url, resumeAt: time, isResume: wasPlaying)
+    start(url: url, itemID: itemID, resumeAt: time, isResume: wasPlaying)
   }
 
   /// Plays the trailer muted behind the artwork. A repeat call for the URL already
@@ -200,8 +288,21 @@ final class TrailerPreviewModel: ObservableObject {
   /// `resumeAt`: the frame it shows first (a trailer taken back from another model).
   /// `hasSound`: nil keeps what the trailer had (a held or reclaimed one coming back).
   /// `isResume`: `resumeAt` is where it was left, kept as is and read for no logo.
-  func start(url: URL, hasSound: Bool? = nil, resumeAt: CMTime? = nil, isResume: Bool = false) {
+  func start(url: URL, itemID: Int? = nil, hasSound: Bool? = nil, resumeAt: CMTime? = nil, isResume: Bool = false) {
+    if let itemID { self.itemID = itemID }
+    if AmbientTrailerURL.isExpired(url) {
+      teardown()
+      return
+    }
     if let hasSound, self.hasSound != hasSound { self.hasSound = hasSound }
+    // Same live player, same stream: take it without rebuilding (banner → Details).
+    if let itemID, adoptLiveIfPossible(itemID: itemID, url: url) { return }
+    if startedURL == url, player != nil {
+      isPassenger = false
+      Self.holder = self
+      applyPlayback()
+      return
+    }
     // A position in the first second is not restored (`pendingSeek`): that is a fresh start.
     let isResume = isResume && (resumeAt.map { $0.isValid && $0.seconds > 1 } ?? false)
     // A fresh preview: past TVOE's logo, the source's card, and what an earlier preview of
@@ -231,6 +332,11 @@ final class TrailerPreviewModel: ObservableObject {
     pendingSeek = resumeAt.flatMap { $0.isValid && $0.seconds > 1 ? $0 : nil }
     if let other = Self.holder, other !== self { other.yieldPlayer() }
     Self.holder = self
+    isPassenger = false
+    if let itemID {
+      _ = Self.handoff.claim(surface, identity: AmbientTrailerIdentity(itemID: itemID, url: url),
+                             urlExpired: false)
+    }
 
 #if os(iOS) || os(visionOS)
     // `.ambient` before the first frame: a muted player under `.playback` (what the app
@@ -239,10 +345,9 @@ final class TrailerPreviewModel: ObservableObject {
     PlaybackAudioSession.prepareAmbientPreview()
 #endif
     let item = AVPlayerItem(url: url)
-    // Behind a title, not a film: at most 1080p and ~8 Mbit/s, whatever the ladder offers
-    // (the kinopub-tvos teardown's ceiling, scout #100).
-    item.preferredMaximumResolution = CGSize(width: 1920, height: 1080)
-    item.preferredPeakBitRate = 8_000_000
+    // Behind a title, not a film: at most 1080p and ~8 Mbit/s (`AmbientTrailerChrome`).
+    item.preferredMaximumResolution = AmbientTrailerChrome.maximumResolution
+    item.preferredPeakBitRate = AmbientTrailerChrome.peakBitRate
     // A ladder whose 1080p rung declares less than its 720p one (TVOE) settles on 720p
     // for good: the cap leaves the sharpest rung on top.
     HLSLadderCap.apply(to: item, url: url)
@@ -250,6 +355,8 @@ final class TrailerPreviewModel: ObservableObject {
     // generated ones among them) assume English speech and run over the artwork (Sasha,
     // 2026-12-10). Criteria off before the item is handed over, as the film player does;
     // the legible group left empty once it loads. Full screen still offers them in AVKit.
+    // Ambient preview never copies `preferredDisplayCriteria` onto the screen — that
+    // HDMI resync blacks Apple TV for a beat (`AmbientTrailerChrome`).
     let player = AVPlayer()
     player.appliesMediaSelectionCriteriaAutomatically = false
     player.isMuted = true
@@ -281,30 +388,37 @@ final class TrailerPreviewModel: ObservableObject {
     // The artwork comes back at the end rather than the trailer looping.
     player.actionAtItemEnd = .pause
     self.player = player
+    attachItemObservers()
+  }
 
-    // Observed on the item: `\.currentItem?.status` through the player is a key path
-    // through an optional and does not reliably deliver.
-    // A late event from an item torn down since (yield, restart) must not touch the
-    // player that replaced it.
-    let itemID = ObjectIdentifier(item)
+  /// Observed on the item: `\.currentItem?.status` through the player is a key path
+  /// through an optional and does not reliably deliver. Re-attached after a live
+  /// handoff so the new owner sees end / failure.
+  private func attachItemObservers() {
+    statusObservation?.invalidate()
+    statusObservation = nil
+    if let endObserver {
+      NotificationCenter.default.removeObserver(endObserver)
+      self.endObserver = nil
+    }
+    guard let item = player?.currentItem else { return }
+    let observed = ObjectIdentifier(item)
     statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
       let status = item.status
       Task { @MainActor in
-        guard let self, self.isCurrent(itemID) else { return }
+        guard let self, self.isCurrent(observed), Self.holder === self else { return }
         self.handle(status: status)
       }
     }
-
     endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime,
                                                         object: item,
                                                         queue: .main) { [weak self] _ in
       Task { @MainActor in
-        guard let self, self.isCurrent(itemID) else { return }
+        guard let self, self.isCurrent(observed), Self.holder === self else { return }
         if self.isFullScreen {
           self.endedWhileFullScreen = true
         } else {
 #if os(iOS) || os(visionOS)
-          // Heard inline (iPad's speaker): hand the sound back so the music resumes.
           if !self.isMuted { PlaybackAudioSession.deactivate() }
 #endif
           self.teardown()
@@ -323,7 +437,36 @@ final class TrailerPreviewModel: ObservableObject {
     applyPlayback()
   }
 
+  /// Slide exit: pause, keep the current frame, drop the player after ~1 s unless
+  /// this title is claimed again (`AmbientTrailerChrome.slideHoldDuration`).
+  func pauseAndHold() {
+    player?.pause()
+    isActive = false
+    holdTask?.cancel()
+    let command = Self.handoff.release(surface, reason: .slideExit)
+    guard case .pauseAndHold(let generation) = command else { return }
+    let itemID = self.itemID
+    holdTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(AmbientTrailerChrome.slideHoldDuration))
+      guard !Task.isCancelled, let self else { return }
+      let elapsed = Self.handoff.holdElapsed(generation)
+      guard case .teardownHold = elapsed, self.itemID == itemID, Self.holder === self || self.player != nil else { return }
+      if Self.holder === self { self.teardown() }
+    }
+  }
+
+  /// Cancel a slide-exit hold and play again (the user turned back onto this title).
+  func cancelHoldAndResume() {
+    holdTask?.cancel()
+    holdTask = nil
+    isActive = true
+    isPassenger = false
+    Self.holder = self
+    applyPlayback()
+  }
+
   private func handle(status: AVPlayerItem.Status) {
+    guard Self.holder === self else { return }
     switch status {
     case .readyToPlay:
       if let time = pendingSeek, let player {
@@ -398,7 +541,16 @@ final class TrailerPreviewModel: ObservableObject {
 
   /// The page left the screen / came back. Unlike `stop`, the trailer resumes where it
   /// was: the page kept in its section (`MediaItemModelCache`) comes back as it was.
+  /// On a pop back to the Home banner, the passenger (Home) takes the live player
+  /// without a pause.
   func setSuspended(_ suspended: Bool) {
+    if suspended, !isPassenger,
+       let passenger = Self.passenger, passenger !== self,
+       passenger.player === player || passenger.itemID == itemID {
+      passenger.adopt(from: self)
+      isSuspended = true
+      return
+    }
     guard isSuspended != suspended else { return }
     isSuspended = suspended
     applyPlayback()
@@ -447,13 +599,21 @@ final class TrailerPreviewModel: ObservableObject {
   }
 
   private func teardown() {
-    if Self.holder === self { Self.holder = nil }
+    holdTask?.cancel()
+    holdTask = nil
+    let shared = Self.holder !== self && Self.holder?.player === player && player != nil
+    if Self.holder === self {
+      Self.holder = nil
+      _ = Self.handoff.release(surface, reason: .stop)
+    }
+    if Self.passenger === self { Self.passenger = nil }
     pendingSeek = nil
-    player?.pause()
+    if !shared { player?.pause() }
     isReady = false
     isLoaded = false
     isMuted = true
     endedWhileFullScreen = false
+    isPassenger = false
     statusObservation?.invalidate()
     statusObservation = nil
 #if os(macOS)
@@ -1161,8 +1321,11 @@ struct MediaItemHeroView: View {
         backdropStage?.setVideo(trailer.isReady ? trailer.player : nil,
                                 for: Route.backdropKey(itemID: mediaItem.id))
       }
-      .onChange(of: inDetails, initial: true) { _, inDetails in
-        trailer.setActive(!inDetails)
+      .onChange(of: inDetails, initial: true) { _, _ in
+        applyAmbientPlaybackGate()
+      }
+      .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { _ in
+        applyAmbientPlaybackGate()
       }
 #endif
   }
@@ -1192,6 +1355,13 @@ struct MediaItemHeroView: View {
   /// menu, alert or cover holds focus. Those take `@FocusState` off the row without
   /// moving into the sections, and treating them as the details faded the picture
   /// out from behind the menu (Sasha, 2026-10-25).
+  /// Pause when focus is in a sheet / sidebar, without the scrolled-down wash
+  /// (`pageBackdropDetails` stays off). Play only with focus on the hero and no overlay.
+  private func applyAmbientPlaybackGate() {
+    let overlay = TVAmbientFocus.isOverlayActive
+    trailer.setActive(!inDetails && !overlay)
+  }
+
   private func noteFocusLeftHero() {
     Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(120))
