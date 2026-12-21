@@ -219,8 +219,10 @@ public enum TVContextMenuHandoff {
     }
   }
 
-  /// From `collectionView(_:willEndContextMenuInteraction:animator:)`.
-  public static func menuWillEnd(animator: (any UIContextMenuInteractionAnimating)?) {
+  /// From `collectionView(_:willEndContextMenuInteraction:animator:)`; `view` is that
+  /// collection view.
+  public static func menuWillEnd(animator: (any UIContextMenuInteractionAnimating)?,
+                                 in view: UIView? = nil) {
     // The cell lifted as a picture comes back as the menu starts to go, not once it has gone.
     // UIKit lands no picture on the cell's spot, whether a row was picked or Menu closed it
     // (tvOS 27.3): waiting for the animator left the slot empty for that half second —
@@ -229,10 +231,45 @@ public enum TVContextMenuHandoff {
     guard let work = pending else { return }
     pending = nil
     guard let animator else {
+      runOnceFocused(work, in: view)
+      return
+    }
+    animator.addCompletion { [weak view] in runOnceFocused(work, in: view) }
+  }
+
+  /// The menu has gone, but focus is not back on the card yet: UIKit puts it there with
+  /// the next focus update, a moment after the closing animation. Work that presents a
+  /// cover — an episode's «Инфо» from its menu — has to wait for it. Presented while
+  /// nothing had focus, the cover gave UIKit nothing to restore when it closed, and the
+  /// page's default focus took over: the hero's Play, the page scrolled to the top
+  /// (Sasha, 2026-12-21). Waits for the focus update, whichever item it lands on.
+  private static func runOnceFocused(_ work: @escaping () -> Void, in view: UIView?) {
+    guard let view, let system = UIFocusSystem.focusSystem(for: view),
+          system.focusedItem == nil else {
       work()
       return
     }
-    animator.addCompletion(work)
+    // A newer menu's row replaces one still waiting; that one runs now.
+    runAwaitingFocus()
+    awaitingFocus = work
+    focusObserver = NotificationCenter.default.addObserver(
+      forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main
+    ) { _ in
+      MainActor.assumeIsolated { runAwaitingFocus() }
+    }
+  }
+
+  private static var awaitingFocus: (() -> Void)?
+  private static var focusObserver: NSObjectProtocol?
+
+  private static func runAwaitingFocus() {
+    if let focusObserver {
+      NotificationCenter.default.removeObserver(focusObserver)
+    }
+    focusObserver = nil
+    guard let work = awaitingFocus else { return }
+    awaitingFocus = nil
+    work()
   }
 
   private static func runPending() {

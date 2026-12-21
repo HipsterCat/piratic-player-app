@@ -2026,7 +2026,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     willEndContextMenuInteraction configuration: UIContextMenuConfiguration,
     animator: (any UIContextMenuInteractionAnimating)?
   ) {
-    TVContextMenuHandoff.menuWillEnd(animator: animator)
+    TVContextMenuHandoff.menuWillEnd(animator: animator, in: collectionView)
     let reset: () -> Void = { [weak self] in self?.resetStrandedFocusAppearance() }
     if let animator {
       animator.addCompletion(reset)
