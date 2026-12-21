@@ -60,7 +60,8 @@ final class PlaybackHLSUITests: XCTestCase {
       last = probe.label
       XCTAssertFalse(last.hasPrefix("failed"), "\(stream): \(last)")
       let parts = last.split(separator: " ")
-      if parts.count == 3, parts[0] == "ready", parts[1] == "playing",
+      // The probe may say more after the seconds: the episode, a Skip, the source.
+      if parts.count >= 3, parts[0] == "ready", parts[1] == "playing",
          let seconds = Int(parts[2]), seconds >= 3 {
         XCTAssertEqual(app.state, .runningForeground)
         return
