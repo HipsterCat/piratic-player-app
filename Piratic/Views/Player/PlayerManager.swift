@@ -235,6 +235,14 @@ class PlayerManager: ObservableObject {
   /// Arms after `play()`, waiting for the picture to move. `readyToPlay` is not enough:
   /// a host can accept TCP and never deliver a frame.
   private var firstFrameWatchdog: Task<Void, Never>?
+  /// Duration of the item being prepared: a Flex-style stub is a 5–20 s clip that
+  /// becomes numeric only after the playlists (or the MP4 header) are read.
+  private var durationObservation: NSKeyValueObservation?
+  /// The resume this start meant to open at, kept through a stub-clip fallback so the
+  /// next source does not inherit the stub's playhead.
+  private var intendedResumeTime: TimeInterval?
+  /// Stub check already ran for this `AVPlayerItem` (duration can fire more than once).
+  private var stubCheckedItem: ObjectIdentifier?
   /// Set the moment `timeControlStatus` becomes `.playing` for this item.
   private var sawFirstFrame = false
   /// Sources already tried this start, so a silent host does not loop Filmix → kino.pub → Filmix.
@@ -719,6 +727,7 @@ class PlayerManager: ObservableObject {
     // (probe on Sasha's Mac 2026-12-10: 8.5 s → 6.5 s to the first frame at 30:00).
     // Not exact: it lands on the segment's start, a few seconds before the mark.
     if let resume = pendingResumeTime, resume > 0 {
+      intendedResumeTime = resume
       Self.queueSeekBeforeReady(item, to: resume)
       preSeekedResumeTime = resume
     } else {
@@ -941,6 +950,14 @@ class PlayerManager: ObservableObject {
   /// when it dies, either before the first frame or mid-stream.
   private func observePlaybackState(of item: AVPlayerItem) {
     playbackState = .preparing
+    stubCheckedItem = nil
+    durationObservation?.invalidate()
+    durationObservation = item.observe(\.duration, options: [.new]) { @Sendable [weak self] item, _ in
+      DispatchQueue.main.async {
+        guard let self, item === self.player.currentItem else { return }
+        _ = self.rejectStubClipIfNeeded(of: item)
+      }
+    }
     // The moment the picture moves, once per item: what the viewer waited, all in.
     firstPlayObservation = player.observe(\.timeControlStatus, options: [.new]) { @Sendable [weak self] player, _ in
       let status = player.timeControlStatus
@@ -951,6 +968,7 @@ class PlayerManager: ObservableObject {
           self.youtubeStallTask?.cancel()
           self.youtubeStallTask = nil
           guard self.firstPlayObservation != nil else { return }
+          if self.rejectStubClipIfNeeded(of: item) { return }
           if let video = self.lampacVideo {
             LampacPlaybackHistory.shared.record(.played, key: video.sourceKey)
           }
@@ -979,6 +997,10 @@ class PlayerManager: ObservableObject {
         case .readyToPlay:
           self.prepareWatchdog?.cancel()
           Logger.app.notice("play timing: item \(self.playItem.id) ready after \(self.prepareElapsed, privacy: .public)s link=\(self.sourceIndex + 1) host=\(self.fileURL?.host ?? "-", privacy: .public) kind=\(self.fileURL?.pathExtension ?? "-", privacy: .public) resume=\(Int(self.pendingResumeTime ?? 0)) held=\(self.holdsAtReady)")
+          // A Flex-style stub is a playable 10 s clip of a two-hour film: treat it as a
+          // failed start *before* seeking (a seek to 30:00 on a 10 s clip lands at the
+          // end and looks watched) and before recording the source as the one that played.
+          if self.rejectStubClipIfNeeded(of: item) { return }
           self.externalOption = nil
           self.sourceStatus = nil
           self.playbackState = .ready
@@ -1389,11 +1411,12 @@ class PlayerManager: ObservableObject {
     return VersionSourceMemory.kinoPub
   }
 
-  /// Another source for a start that never showed a frame. Mid-play does not come here.
+  /// Another source for a start that never showed a frame, or for a stub clip that is
+  /// not the title. Mid-play of the real work does not come here.
   @MainActor
-  private func tryNextAlternative(reason: String) -> Bool {
+  private func tryNextAlternative(reason: String, isStubClip: Bool = false) -> Bool {
     guard PlaybackStartup.shouldFallbackToNextCandidate(
-      isPreparing: playbackState == .preparing, sawFirstFrame: sawFirstFrame
+      isPreparing: playbackState == .preparing, sawFirstFrame: sawFirstFrame, isStubClip: isStubClip
     ), playsTitle else { return false }
     triedAlternativeIDs.insert(currentAlternativeID)
     let candidates = failureAlternatives
@@ -1402,7 +1425,52 @@ class PlayerManager: ObservableObject {
     Logger.app.notice(
       "startup stall: \(reason, privacy: .public); trying \(alternative.id, privacy: .public) instead of \(self.currentAlternativeID, privacy: .public)"
     )
-    playAlternative(alternative)
+    // A stub's playhead is not the film's: keep the resume this start meant to open at.
+    let keep = isStubClip ? (intendedResumeTime ?? recoveryResumeTime) : nil
+    playAlternative(alternative, at: keep)
+    return true
+  }
+
+  /// A playable HTTP 200 whose duration is a tiny error clip (Flex and similar), not the
+  /// movie or episode. Duration not yet numeric: wait. Trailers, live, and unknown or
+  /// short expected runtimes are left alone.
+  @MainActor
+  private func rejectStubClipIfNeeded(of item: AVPlayerItem) -> Bool {
+    let token = ObjectIdentifier(item)
+    guard stubCheckedItem != token else { return false }
+    // Duration can tick in while the playlists load; only the ready item's length counts.
+    guard item.status == .readyToPlay else { return false }
+    let duration = item.duration
+    guard duration.isNumeric, !duration.isIndefinite else { return false }
+    let loaded = duration.seconds
+    guard loaded.isFinite, loaded > 0 else { return false }
+    stubCheckedItem = token
+    let isTrailer = watchMode == .trailer && externalTitle == nil
+    let isLive = watchMode == .live
+    let expected = PlaybackStartup.expectedRuntime(of: playItem)
+    guard PlaybackStartup.isStubClip(
+      loadedSeconds: loaded, expectedSeconds: expected, isTrailer: isTrailer, isLive: isLive
+    ) else { return false }
+    Logger.app.error(
+      "stub clip: item \(self.playItem.id) loaded \(Int(loaded))s expected \(Int(expected ?? 0))s host=\(self.fileURL?.host ?? "-", privacy: .public)"
+    )
+    StreamHostHealth.noteFailure(fileURL)
+    firstFrameWatchdog?.cancel()
+    firstFrameWatchdog = nil
+    firstPlayObservation?.invalidate()
+    firstPlayObservation = nil
+    sawFirstFrame = false
+    playbackState = .preparing
+    if let keep = intendedResumeTime ?? pendingResumeTime ?? preSeekedResumeTime, keep > 0 {
+      recoveryResumeTime = keep
+    }
+    if fileURL?.isFileURL == true {
+      fail("Couldn't Load".localized)
+      return true
+    }
+    if tryNextSource(reason: "stub clip \(Int(loaded))s") { return true }
+    if tryNextAlternative(reason: "stub clip \(Int(loaded))s", isStubClip: true) { return true }
+    fail("Couldn't Load".localized)
     return true
   }
 
@@ -1542,7 +1610,8 @@ class PlayerManager: ObservableObject {
   func retarget(playItem: any PlayableItem,
                 watchMode: WatchMode,
                 trackProfile: TitleTrackProfile,
-                plan: PlaybackPlan) {
+                plan: PlaybackPlan,
+                resumeAt: TimeInterval? = nil) {
     finalizeCurrentPlayback(clearItem: false)
     // The guide followed the previous channel; the next item starts from nothing.
     liveGuideTask?.cancel()
@@ -1555,7 +1624,8 @@ class PlayerManager: ObservableObject {
     self.trackProfile = trackProfile
     self.plan = plan
     startsFromBeginning = false
-    startsAt = nil
+    startsAt = resumeAt
+    intendedResumeTime = (resumeAt ?? 0) > 0 ? resumeAt : nil
     reportedFinished = false
     bypassesMasterRewrite = false
     didReResolveYouTube = false
@@ -1628,6 +1698,9 @@ class PlayerManager: ObservableObject {
     youtubeStallTask = nil
     firstPlayObservation?.invalidate()
     firstPlayObservation = nil
+    durationObservation?.invalidate()
+    durationObservation = nil
+    stubCheckedItem = nil
     statusObservation?.invalidate()
     statusObservation = nil
     seekObservation?.invalidate()
@@ -1716,17 +1789,27 @@ class PlayerManager: ObservableObject {
   private var alternativeTask: Task<Void, Never>?
 
   /// Another source for the same film or episode, in this player. The failure alert
-  /// calls this from a tap; a start that never showed a frame calls it itself.
+  /// calls this from a tap; a start that never showed a frame calls it itself; a
+  /// mid-play pick from «Где смотреть» / the version list keeps `at` (or the current
+  /// playhead) so the new stream opens in the same place.
   @MainActor
-  func playAlternative(_ alternative: PlaybackAlternatives.Alternative) {
+  func playAlternative(_ alternative: PlaybackAlternatives.Alternative, at position: TimeInterval? = nil) {
     let current = player.currentTime().seconds
-    let position = current.isFinite && current > 5 ? current : (preSeekedResumeTime ?? 0)
+    let captured: TimeInterval
+    if let position, position.isFinite, position > 0 {
+      captured = position
+    } else if current.isFinite, current > 0 {
+      captured = current
+    } else {
+      captured = intendedResumeTime ?? preSeekedResumeTime ?? pendingResumeTime ?? 0
+    }
+    let resume = PlaybackStartup.clampedPosition(captured, durationSeconds: nil)
     let failedItemID = playItem.id
     let generation = selectionGeneration
     triedAlternativeIDs.insert(currentAlternativeID)
     triedAlternativeIDs.insert(alternative.id)
     playbackState = .preparing
-    Logger.app.info("other source: \(alternative.id, privacy: .public) instead of item \(failedItemID)")
+    Logger.app.info("other source: \(alternative.id, privacy: .public) instead of item \(failedItemID) at \(Int(resume))s")
     alternativeTask?.cancel()
     alternativeTask = Task { @MainActor [weak self] in
       let outcome = await alternative.resolve()
@@ -1735,9 +1818,8 @@ class PlayerManager: ObservableObject {
             self.playbackState == .preparing else { return }
       switch outcome {
       case let .play(item, mode):
-        self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan)
-        // After `retarget`, which clears it; its preparation runs on a later turn.
-        if position > 5 { self.startsAt = position }
+        self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan,
+                      resumeAt: resume > 0 ? resume : nil)
       case let .failed(message):
         self.fail(message)
       }
@@ -2586,16 +2668,19 @@ class PlayerManager: ObservableObject {
 
   private func applyPendingSeekIfPossible() {
     guard let time = pendingResumeTime else { return }
+    let duration = player.currentItem?.duration
+    let durationSeconds = duration?.isNumeric == true ? duration?.seconds : nil
+    let clamped = PlaybackStartup.clampedPosition(time, durationSeconds: durationSeconds)
     // Already where it opened (`queueSeekBeforeReady`): a second, exact seek would refetch
     // the segment for a few seconds' difference.
-    if let queued = preSeekedResumeTime, queued == time,
+    if let queued = preSeekedResumeTime, queued == time || queued == clamped,
        let current = player.currentItem?.currentTime().seconds, current.isFinite,
-       abs(current - time) < 15 {
+       abs(current - clamped) < 15 {
       pendingResumeTime = nil
       preSeekedResumeTime = nil
       return
     }
-    let seekTime = CMTime(seconds: time, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
+    let seekTime = CMTime(seconds: clamped, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
     if player.currentItem?.status == .readyToPlay {
       player.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
       pendingResumeTime = nil
