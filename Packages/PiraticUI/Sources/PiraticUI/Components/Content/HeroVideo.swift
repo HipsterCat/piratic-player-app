@@ -65,18 +65,53 @@ public extension EnvironmentValues {
 public struct TrailerVideoLayer {
   let player: AVPlayer
   var gravity: AVLayerVideoGravity
+  var coveredLeading: CGFloat
   var onShowing: (@MainActor (Bool) -> Void)?
 
+  /// `coveredLeading`: how much of the box's leading side lies under the iPad's sidebar
+  /// (`PageMargins.leadingOverlay`); the video fills and centres on the rest
+  /// (`HeroVideoBox`).
+  ///
   /// `onShowing`: whether a frame of the video is actually on screen — drawn
   /// (`isReadyForDisplay`) and past the letterbox wait — reported on the main queue each
   /// time it changes, and once on the first update. What the video replaces (a still, a
   /// poster) goes only then: hidden on the model's readiness alone, it left an empty
   /// background for a moment before the first frame (2026-12-14).
   public init(player: AVPlayer, gravity: AVLayerVideoGravity = .resizeAspectFill,
+              coveredLeading: CGFloat = 0,
               onShowing: (@MainActor (Bool) -> Void)? = nil) {
     self.player = player
     self.gravity = gravity
+    self.coveredLeading = coveredLeading
     self.onShowing = onShowing
+  }
+}
+
+/// Where a hero's video goes when the iPad's sidebar lies over the hero's leading side.
+/// Filling the whole hero, sidebar included, it was scaled up for room nobody sees and
+/// centred half a sidebar left of the visible part (Sasha, 2026-12-22). It fills the
+/// visible part instead, centred there; what that crops off its sides runs on under the
+/// sidebar's glass, and the title's still shows there past the video's own edge.
+enum HeroVideoBox {
+  /// `picture`: the video's picture size, zero while unknown (the visible part alone).
+  static func frame(in size: CGSize, coveredLeading: CGFloat, picture: CGSize) -> CGRect {
+    let visible = size.width - coveredLeading
+    guard coveredLeading > 0, visible > 0 else { return CGRect(origin: .zero, size: size) }
+    // As wide as the picture is at the scale that fills the visible part — never wider,
+    // which would scale it up again — and no further than the hero's own leading edge.
+    let filled = picture.height > 0 ? size.height * picture.width / picture.height : 0
+    let width = min(max(filled, visible), visible + coveredLeading * 2)
+    return CGRect(x: coveredLeading + (visible - width) / 2, y: 0, width: width, height: size.height)
+  }
+
+  /// Where the video's leading edge fades in, as shares of the hero's width: from its own
+  /// edge to the sidebar's, all of it under the glass. Nil when the edge is not there —
+  /// no sidebar, a video reaching the hero's edge, or one starting at the sidebar's.
+  static func edgeFade(video: CGRect, width: CGFloat,
+                       coveredLeading: CGFloat) -> (clear: CGFloat, opaque: CGFloat)? {
+    guard coveredLeading > 0, width > coveredLeading,
+          video.minX > 0, coveredLeading - video.minX > 2 else { return nil }
+    return (video.minX / width, coveredLeading / width)
   }
 }
 
@@ -105,6 +140,7 @@ extension TrailerVideoLayer: NSViewRepresentable {
     if view.video.player !== player { view.video.player = player }
     if view.video.videoGravity != gravity { view.video.videoGravity = gravity }
     view.update(player: player, gravity: gravity)
+    view.coveredLeading = coveredLeading
     view.showing.onShowing = onShowing
     view.reportShowing()
   }
@@ -117,6 +153,9 @@ public final class TrailerCropHostView: NSView {
   private(set) var video: TrailerLayerHostView
   private let crop = TrailerCropState()
   let showing = TrailerShowingReporter()
+  var coveredLeading: CGFloat = 0 {
+    didSet { if coveredLeading != oldValue { needsLayout = true } }
+  }
   /// The view AVKit gave back after its full screen, kept on top until its fresh
   /// replacement draws a frame.
   private var returned: TrailerLayerHostView?
@@ -236,7 +275,7 @@ public final class TrailerCropHostView: NSView {
   }
 
   private func layoutVideo() {
-    let frame = crop.videoFrame(in: bounds.size)
+    let frame = crop.videoFrame(in: bounds.size, coveredLeading: coveredLeading)
     // Away in AVKit's full screen: its frame is AVKit's.
     for view in [video, returned].compactMap({ $0 })
     where view.superview === self && view.frame != frame {
@@ -402,6 +441,7 @@ extension TrailerVideoLayer: UIViewRepresentable {
     if video.playerLayer.player !== player { video.playerLayer.player = player }
     if video.playerLayer.videoGravity != gravity { video.playerLayer.videoGravity = gravity }
     view.update(player: player, gravity: gravity)
+    view.coveredLeading = coveredLeading
     view.showing.onShowing = onShowing
     view.reportShowing()
   }
@@ -414,6 +454,9 @@ public final class TrailerCropHostView: UIView {
   let video: TrailerLayerHostView
   private let crop = TrailerCropState()
   let showing = TrailerShowingReporter()
+  var coveredLeading: CGFloat = 0 {
+    didSet { if coveredLeading != oldValue { setNeedsLayout() } }
+  }
 
   init(video: TrailerLayerHostView, player: AVPlayer, gravity: AVLayerVideoGravity) {
     self.video = video
@@ -421,7 +464,11 @@ public final class TrailerCropHostView: UIView {
     clipsToBounds = true
     isUserInteractionEnabled = false
     addSubview(video)
-    video.readiness.onChange = { [weak self] in self?.reportShowing() }
+    video.readiness.onChange = { [weak self] in
+      // The picture's size is known by its first frame.
+      self?.layoutVideo()
+      self?.reportShowing()
+    }
     crop.onChange = { [weak self] animated in self?.apply(animated: animated) }
     crop.update(player: player, gravity: gravity)
   }
@@ -455,8 +502,37 @@ public final class TrailerCropHostView: UIView {
     layoutVideo()
   }
 
+  /// Under the sidebar the video dissolves into the title's still: its own edge there
+  /// read through the glass as a vertical step on a dark shot over a light still.
+  private var edgeFade: CAGradientLayer?
+
+  private func fadeEdge(of frame: CGRect) {
+    let locations = HeroVideoBox.edgeFade(video: frame, width: bounds.width, coveredLeading: coveredLeading)
+    guard let locations else {
+      if edgeFade != nil {
+        edgeFade = nil
+        layer.mask = nil
+      }
+      return
+    }
+    let fade = edgeFade ?? CAGradientLayer()
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    fade.frame = bounds
+    fade.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
+    fade.startPoint = CGPoint(x: 0, y: 0.5)
+    fade.endPoint = CGPoint(x: 1, y: 0.5)
+    fade.locations = [NSNumber(value: Double(locations.clear)), NSNumber(value: Double(locations.opaque))]
+    CATransaction.commit()
+    if edgeFade == nil {
+      edgeFade = fade
+      layer.mask = fade
+    }
+  }
+
   private func layoutVideo() {
-    let frame = crop.videoFrame(in: bounds.size)
+    let frame = crop.videoFrame(in: bounds.size, coveredLeading: coveredLeading)
+    fadeEdge(of: frame)
     guard video.frame != frame else { return }
     // Never animated: grown from its empty frame under an animation, the video flew in
     // from a corner (Sasha, 2026-12-09).
@@ -580,6 +656,18 @@ final class TrailerCropState {
     } else if gravityChanged {
       onChange?(false)
     }
+  }
+
+  /// Beside a sidebar (`coveredLeading`), the frame in `HeroVideoBox`'s box.
+  func videoFrame(in size: CGSize, coveredLeading: CGFloat) -> CGRect {
+    guard gravity == .resizeAspectFill, coveredLeading > 0 else { return videoFrame(in: size) }
+    var picture = player?.currentItem?.presentationSize ?? .zero
+    if let rect = detector?.crop?.rect {
+      // Without its burned-in bars: what the crop makes fill the box.
+      picture = CGSize(width: picture.width * rect.width, height: picture.height * rect.height)
+    }
+    let box = HeroVideoBox.frame(in: size, coveredLeading: coveredLeading, picture: picture)
+    return videoFrame(in: box.size).offsetBy(dx: box.minX, dy: box.minY)
   }
 
   func videoFrame(in size: CGSize) -> CGRect {
