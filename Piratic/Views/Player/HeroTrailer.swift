@@ -29,8 +29,10 @@ enum HeroTrailerSource {
   /// kino.pub's own trailer (Sasha, 2026-12-10: Apple ≈ kino.pub, both often not Russian).
   static func stream(kinopubID: Int, kinopubTrailer: URL?, metadata: MetadataService) async -> HeroTrailerStream? {
     if kinopubID > 0, let client = metadata.tvoeTrailers,
-       let best = await client.heroTrailers(kinopub: kinopubID).first {
-      return HeroTrailerStream(best)
+       let options = await client.trailerOptions(kinopub: kinopubID) {
+      // Turned off by hand (the hero's «…» › Trailer): not kino.pub's either.
+      if options.choice == .off { return nil }
+      if let best = options.play.first { return HeroTrailerStream(best) }
     }
     return kinopubTrailer.map { HeroTrailerStream(url: $0) }
   }
@@ -138,6 +140,7 @@ final class HomeHeroTrailer: HeroVideoSource {
   static let patience: Swift.Duration = .seconds(8)
 
   init() {
+    model.surface = .home
     model.$player.combineLatest(model.$isReady, model.$isExpanded)
       .sink { [weak self] _ in
         // `@Published` sends before it sets: read the model on the next turn.
@@ -155,8 +158,10 @@ final class HomeHeroTrailer: HeroVideoSource {
       // The hero's own view is what is full screen, and keeps AVKit's placeholder.
       guard id == wantedID || model.isExpanded else { return nil }
 #else
-      guard !model.isExpanded, id == wantedID else { return nil }
+      guard !model.isExpanded else { return nil }
 #endif
+      // Keep the layer while paused (overlay, focus, slide-exit hold) so the frame
+      // stays up; `wantedID` only gates starting a different title.
       return HeroVideoPlayback(cardID: id, player: player)
     }()
     if playing != shown { playing = shown }
@@ -178,7 +183,12 @@ final class HomeHeroTrailer: HeroVideoSource {
   }
 
   func want(_ cardID: Int?) {
+    want(cardID, reason: cardID == nil ? .unfocusedOrScrolled : .settled)
+  }
+
+  func want(_ cardID: Int?, reason: AmbientTrailerWantReason) {
     guard cardID != wantedID else { return }
+    let previous = wantedID
     wantedID = cardID
     // Expanded, the trailer is what someone chose to watch: the banner under it changes
     // nothing until it comes back.
@@ -186,20 +196,35 @@ final class HomeHeroTrailer: HeroVideoSource {
     leadIn?.cancel()
     leadIn = nil
     guard let cardID else {
-      // Scrolled away, a page pushed over, a turn begun: paused where it is.
-      model.setActive(false)
+      switch reason {
+      case .pageCovered:
+        // Details will adopt the live player. Keep it running.
+        model.becomePassenger()
+      case .slideExit:
+        model.pauseAndHold()
+      case .overlay, .unfocusedOrScrolled, .settled:
+        model.setActive(false)
+      }
       if holdingID != loadedID { holdingID = nil }
       refresh()
       return
     }
-    // The same title again: resumed where it was — paused, or taken back from a title
-    // page that had the player meanwhile (`hasYielded`).
+    // The same title again: resumed where it was — paused, taken back from Details,
+    // or a slide-exit hold that has not elapsed.
     if cardID == loadedID, model.currentURL != nil || model.player != nil || model.hasYielded {
+      if !model.adoptLiveIfPossible(itemID: cardID) {
+        model.cancelHoldAndResume()
+      }
       model.setActive(true)
       refresh()
       return
     }
-    model.stop()
+    // Another title: pause-and-hold the leaving frame rather than fading a live layer.
+    if previous != nil || reason == .slideExit {
+      model.pauseAndHold()
+    } else if model.player != nil {
+      model.stop()
+    }
     loadedID = nil
     holdingID = nil
     refresh()
@@ -222,13 +247,18 @@ final class HomeHeroTrailer: HeroVideoSource {
         if self.holdingID == cardID { self.holdingID = nil }
         return
       }
+      if AmbientTrailerURL.isExpired(url.url) {
+        self.leadIn = nil
+        if self.holdingID == cardID { self.holdingID = nil }
+        return
+      }
       try? await Task.sleep(until: start + Self.leadInDelay)
       guard !Task.isCancelled, self.wantedID == cardID else { return }
       self.leadIn = nil
       self.loadedID = cardID
       self.model.displayTitle = self.titleFor(cardID)
       self.model.setActive(true)
-      self.model.start(url: url.url, hasSound: url.hasSound, resumeAt: url.startAt)
+      self.model.start(url: url.url, itemID: cardID, hasSound: url.hasSound, resumeAt: url.startAt)
       self.refresh()
     }
   }

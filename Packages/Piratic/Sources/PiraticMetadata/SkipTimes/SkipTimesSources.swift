@@ -35,7 +35,8 @@ public final class SkipDBSource: MetadataSource, Sendable {
     guard isConfigured else { throw MetadataError.notConfigured }
     guard let url = Self.url(identity: identity, season: season, episode: episode, durationMs: durationMs)
     else { return nil }
-    let entry = await cache.deduped(key: "skipdb/\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true) { [session] in
+    let entry = await cache.deduped(key: "skipdb/\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true,
+                                     staleBudget: SkipTimes.staleBudget) { [session] in
       await SkipTimes.get(url, session: session)
     }
     guard let entry, !entry.isNegative,
@@ -103,7 +104,8 @@ public final class TheIntroDBSource: MetadataSource, Sendable {
     guard isConfigured else { throw MetadataError.notConfigured }
     guard let url = Self.url(identity: identity, season: season, episode: episode, durationMs: durationMs)
     else { return nil }
-    let entry = await cache.deduped(key: "theintrodb/\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true) { [session] in
+    let entry = await cache.deduped(key: "theintrodb/\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true,
+                                     staleBudget: SkipTimes.staleBudget) { [session] in
       await SkipTimes.get(url, session: session)
     }
     guard let entry, !entry.isNegative,
@@ -176,7 +178,8 @@ public final class IntroDBAppSource: MetadataSource, Sendable {
                        durationMs: Int?) async throws -> SkipSegments? {
     guard isConfigured else { throw MetadataError.notConfigured }
     guard let url = Self.url(identity: identity, season: season, episode: episode) else { return nil }
-    let entry = await cache.deduped(key: "introdbapp/\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true) { [session] in
+    let entry = await cache.deduped(key: "introdbapp/\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true,
+                                     staleBudget: SkipTimes.staleBudget) { [session] in
       await SkipTimes.get(url, session: session)
     }
     guard let entry, !entry.isNegative,
@@ -218,11 +221,14 @@ public final class IntroDBAppSource: MetadataSource, Sendable {
 }
 
 enum SkipTimes {
-  /// Times change rarely once approved; a day keeps one episode to one call a day. Past it
-  /// the copy on disk is served at once and refreshed behind it (`serveStale`), so a source
-  /// that is down or slow never holds an episode the app has already asked about
-  /// (Sasha, 2026-12-13: a backup for when they do not answer).
-  static let ttl: TimeInterval = 60 * 60 * 24
+  /// Times change rarely once approved, but a new episode gets its first ones in the days
+  /// after it airs: six hours keeps one episode to a few calls a day and lets a later
+  /// sitting see what was added. Past it the source is asked again and waited for up to
+  /// `staleBudget`; the copy on disk answers only when the source is slow or down
+  /// (Sasha, 2026-12-13: a backup for when they do not answer). Serving the copy at once
+  /// kept an episode started before its credits were timed without them (2026-12-21).
+  static let ttl: TimeInterval = 60 * 60 * 6
+  static let staleBudget: Duration = .seconds(4)
 
   static var decoder: JSONDecoder {
     let decoder = JSONDecoder()

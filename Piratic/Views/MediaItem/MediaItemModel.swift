@@ -60,6 +60,47 @@ extension LampacBalancer {
   }
 }
 
+/// What the «Где смотреть» popup lists, as its answers come in: the world's services, whether
+/// they are still asked, VK Видео's and Rutube's live search. Its own observable, read only
+/// inside the popup, so an answer redraws the popup alone — never the page or banner that
+/// holds it (Sasha 2026-12-20: the title page «прыгает» under the popup as answers arrive).
+@MainActor
+@Observable
+final class WhereToWatchFeed {
+  /// The world's services; nil while first asked.
+  var offers: [WatchOffer]?
+  var loading = false
+  /// VK Видео's and Rutube's live search, by offer id.
+  var online: [String: OnlineSearchState] = [:]
+  /// Offer ids Lampac found the film on (`MediaItemModel.lampacOffers`).
+  var lampacFound: Set<String> = []
+  /// Filmix and the viewer's Lampac server have this title: «В Пиратике» lists them as the
+  /// page's row does (Sasha 2026-12-22: «почему тут разные списки?»).
+  var filmixVoices: [FilmixVoice] = []
+  var lampac = false
+  /// The voice picked on the popup's Filmix row, read once by the play that follows.
+  var filmixPick: String?
+
+  var filmix: Bool { !filmixVoices.isEmpty }
+
+  /// The live search as the popup shows it: a film Lampac found on VK Видео or Rutube counts
+  /// as found when the worker's own search missed it.
+  var onlineStates: [String: OnlineSearchState] {
+    var states = online
+    for id in WhereToWatchPreferences.onlineProviders where lampacFound.contains(id) {
+      if case .found? = states[id] { continue }
+      states[id] = .found(nil, nil)
+    }
+    return states
+  }
+}
+
+/// One of Filmix's voices of a film: its name as shown, and Filmix's own label it plays by.
+struct FilmixVoice: Hashable {
+  let name: String
+  let translation: String
+}
+
 /// What one Lampac source has for the film or an episode, for «Выберите версию».
 struct LampacSourceFacts: Equatable {
   enum State: Equatable { case checking, found, missing, noAnswer }
@@ -68,6 +109,8 @@ struct LampacSourceFacts: Equatable {
   /// The dubs' own names («LostFilm», «ColdFilm»), in the source's order.
   var voiceNames: [String] = []
   var subtitles = false
+  /// The files behind `subtitles`, for another source's video (`SubtitlePool`).
+  var subtitleFiles: [Subtitle] = []
   var quality: String?
   /// The source's seasons (numbers), and how many episodes the asked season has.
   var seasons: [Int] = []
@@ -232,7 +275,7 @@ class MediaItemModel: ObservableObject {
       if externalMetadata.cast != oldValue.cast || externalMetadata.crew != oldValue.crew {
         cachedCast = nil
       }
-      if externalMetadata.soap4meID != oldValue.soap4meID { loadSoap4meFiles() }
+      if externalMetadata.soap4meID != oldValue.soap4meID, !playsWithoutPage { loadSoap4meFiles() }
       // The worker title's ids ride on every copy the page draws (sources never carry them).
       if externalMetadata.catalogIDs.isEmpty, !catalogIDs.isEmpty { externalMetadata.catalogIDs = catalogIDs }
       if externalMetadata.catalogRejected.isEmpty, !catalogRejected.isEmpty { externalMetadata.catalogRejected = catalogRejected }
@@ -285,17 +328,34 @@ class MediaItemModel: ObservableObject {
   @Published public private(set) var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
   /// What Filmix plays of this title (its voices; links are asked again at play time), nil
   /// while unknown or when Filmix does not carry it surely.
-  @Published public private(set) var filmixPost: FilmixPost?
+  @Published public private(set) var filmixPost: FilmixPost? {
+    didSet {
+      let voices = filmixFiles().map { FilmixVoice(name: $0.displayName, translation: $0.translation) }
+      if whereToWatchFeed.filmixVoices != voices { whereToWatchFeed.filmixVoices = voices }
+    }
+  }
   /// The sources the viewer's own Lampac server lists for this title (Rezka's voices through
   /// phantom, Collaps, Kodik…), best first; empty without a server or while unknown.
-  @Published public private(set) var lampacBalancers: [LampacBalancer] = []
+  @Published public private(set) var lampacBalancers: [LampacBalancer] = [] {
+    didSet {
+      let has = !lampacFilmBalancers.isEmpty
+      if whereToWatchFeed.lampac != has { whereToWatchFeed.lampac = has }
+    }
+  }
   @Published private(set) var lampacStatus: String?
   /// «Где смотреть» services Lampac found this film on, by offer id (`rutube`, `vkvideo`,
   /// `anilibria`): their cards play that video here instead of searching the site.
-  @Published public private(set) var lampacOffers: [String: LampacOffer] = [:]
+  @Published public private(set) var lampacOffers: [String: LampacOffer] = [:] {
+    didSet {
+      let found = Set(lampacOffers.keys)
+      if whereToWatchFeed.lampacFound != found { whereToWatchFeed.lampacFound = found }
+    }
+  }
   /// What each Lampac source has for the film or the episode Play opens, asked when
   /// «Выберите версию» opens (`probeLampac`), by `LampacBalancer.playbackKey`.
   @Published private(set) var lampacFacts: [String: LampacSourceFacts] = [:]
+  /// The server that gave them.
+  private var lampacFactsServer: LampacServer?
   /// Lampac is still checking which of its sources have the title.
   @Published private(set) var lampacSearching = false
   /// The series' episodes on VK Видео and Rutube, from its playlists (worker
@@ -360,14 +420,16 @@ class MediaItemModel: ObservableObject {
   /// place (Sasha 2026-12-20: the popup's own pick «забывает в одном месте а в другом помнит»).
   var requestedWatchCountry: String { WhereToWatchPreferences.country }
 
-  /// The «Где смотреть» popup's services: the whole world, which it lays out by the chosen
-  /// country (Sasha 2026-12-20). Asked as it first opens; nil until then.
-  @Published private(set) var worldWatchOffers: [WatchOffer]?
-  @Published private(set) var worldWatchLoading = false
+  /// What the «Где смотреть» popup shows: the whole world's services, laid out by the chosen
+  /// country (Sasha 2026-12-20), and VK Видео's and Rutube's live search. Its own observable,
+  /// not `@Published` here: read only inside the popup, so its answers redraw the popup and
+  /// never the page under it (Sasha 2026-12-20: the page «прыгает» under the popup).
+  let whereToWatchFeed = WhereToWatchFeed()
   /// The page load the world was asked for.
-  private var worldWatchGeneration: Int?
-  /// VK Видео's and Rutube's live search for the popup (`OnlineSearch`), asked once a title.
-  @Published private(set) var onlineSearch: [String: OnlineSearchState] = [:]
+  /// The page load and Kinopoisk id the popup's world list was asked with: a Kinopoisk id that
+  /// comes later asks again (its own services, «Кино1ТВ», come only with it).
+  private var worldWatchAsked: String?
+  /// The title VK Видео and Rutube were searched for, once a title.
   private var onlineSearchKey: String?
 
   /// Season number → episode schedules from TMDB. Loaded on demand per season.
@@ -399,7 +461,7 @@ class MediaItemModel: ObservableObject {
   private var libraryState: MediaLibraryStore
   private var identity: MediaIdentity? {
     didSet {
-      if identity?.filmixKey != oldValue?.filmixKey {
+      if identity?.filmixKey != oldValue?.filmixKey, !playsWithoutPage {
         loadFilmix()
         loadLampac()
         loadOnlineEpisodes()
@@ -791,7 +853,13 @@ class MediaItemModel: ObservableObject {
     if var knownItem {
       if external == nil { AppContext.shared.localProgressStore.layFinishedEpisodes(over: &knownItem) }
       self.mediaItem = knownItem
-      if external == nil { AppContext.shared.localProgressStore.cacheItem(knownItem) }
+      // A series' thin card never replaces its full copy of this session: `seedFromKeptCopy`
+      // paints the seasons from it.
+      if external == nil {
+        let store = AppContext.shared.localProgressStore
+        let keptSeasons = store.snapshot(for: knownItem.id)?.seasons?.count ?? 0
+        if keptSeasons <= (knownItem.seasons?.count ?? 0) { store.cacheItem(knownItem) }
+      }
       // Follow is a series' alone; a film has bookmarks (user's call, 2026-10-03).
       let reported = ViewerState(reportedBy: knownItem)
       if let serverFollowing = reported.isFollowing {
@@ -904,6 +972,11 @@ class MediaItemModel: ObservableObject {
   }
 
   func fetchData(keepingFailure: Bool = false) {
+    // What the last visit left on the page stays while it is asked again.
+    let reopened = reopenedFromMemory
+    reopenedFromMemory = false
+    let shelvesKept = shelvesFromMemory
+    shelvesFromMemory = false
     if !keepingFailure {
       loadFailed = false
       loadError = nil
@@ -913,19 +986,21 @@ class MediaItemModel: ObservableObject {
 #else
     let keepFixtureMetadata = false
 #endif
-    if !keepFixtureMetadata {
+    if !keepFixtureMetadata, !reopened {
       externalMetadataLoaded = false
     }
-    moreFromDirector = []
-    moreWithActor = []
-    moreFromDirectorLoaded = false
-    moreWithActorLoaded = false
-    collectionShelves = []
-    moreInGenre = []
-    moreInGenreTitle = nil
-    moreInGenreGenreIDs = []
-    similarLoaded = false
-    collectionsLoaded = false
+    if !shelvesKept {
+      moreFromDirector = []
+      moreWithActor = []
+      moreFromDirectorLoaded = false
+      moreWithActorLoaded = false
+      collectionShelves = []
+      moreInGenre = []
+      moreInGenreTitle = nil
+      moreInGenreGenreIDs = []
+      similarLoaded = false
+      collectionsLoaded = false
+    }
     if let external {
       applyBookmarkState()
       followBookmarkFolders()
@@ -1003,11 +1078,13 @@ class MediaItemModel: ObservableObject {
         // off as soon as we have them, in parallel with TMDB enrichment. The
         // collections only need the id, but they run here too so the genre floor
         // below them sees whether they found anything.
-        Task {
-          await loadCollectionShelves()
-          await ensureSomethingRelated()
+        if !shelvesKept {
+          Task {
+            await loadCollectionShelves()
+            await ensureSomethingRelated()
+          }
+          Task { await loadPeopleShelves() }
         }
-        Task { await loadPeopleShelves() }
         Task { await loadOtherCopies() }
         await loadExternalMetadataAfterKinopub()
         // Settled once the external metadata has answered too, and only after the update
@@ -1038,6 +1115,7 @@ class MediaItemModel: ObservableObject {
         collectionsLoaded = true
       }
     }
+    guard !shelvesKept else { return }
     Task {
       await loadSimilar()
       // Whichever query answers last is the one that fires the floor — every one of
@@ -1411,19 +1489,23 @@ class MediaItemModel: ObservableObject {
     do {
       return try await play(client)
     } catch Soap4meAccountClient.Failure.signedOut {
-      Soap4meAccount.shared.expire()
+      Soap4meAccount.shared.expire(token: client.session.token)
       return nil
     } catch {
       return nil
     }
   }
 
+  /// The episode list being fetched, for who can't take «not there yet» for «not there».
+  private var soap4meFilesLoad: Task<Void, Never>?
+
   private func loadSoap4meFiles() {
     guard canPlayFromSoap4me, let sid = externalMetadata.soap4meID else {
+      soap4meFilesLoad = nil
       soap4meFiles = [:]
       return
     }
-    Task { @MainActor [metadataService] in
+    soap4meFilesLoad = Task { @MainActor [metadataService] in
       let files = await metadataService.soap4meFiles(sid: sid)
       guard externalMetadata.soap4meID == sid else { return }
       soap4meFiles = files
@@ -1440,35 +1522,112 @@ class MediaItemModel: ObservableObject {
     let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
     let defaults = UserDefaults.standard
     if let eid, let picked = files.first(where: { $0.eid == eid }) {
+      VersionSourceMemory.recordVoice(String(picked.translate), for: mediaItem.id)
       defaults.set(picked.translate, forKey: Self.soap4meTranslateKey)
       defaults.set(picked.quality, forKey: Self.soap4meQualityKey)
     }
-    let translate = defaults.object(forKey: Self.soap4meTranslateKey) as? Int
-    let quality = defaults.object(forKey: Self.soap4meQualityKey) as? Int
-    let playback: Soap4mePlayback
-    if Soap4meAccount.shared.isSignedIn {
-      // The viewer's own account, straight from the device: its subscription, its progress.
-      guard let own = await soap4meOwnPlay({
-        try await $0.playback(sid: sid, season: season, episode: episode, eid: eid, translate: translate, quality: quality)
-      }) else { return nil }
-      playback = own
-    } else {
-      let chosen = eid ?? Soap4meSource.pick(files, translate: translate, quality: quality)?.eid
-      guard let token = WorkerImageAdminTokenStore.token,
-            let viaWorker = await metadataService.soap4mePlayback(sid: sid, season: season, episode: episode,
-                                                                  eid: chosen, adminToken: token) else { return nil }
-      playback = viaWorker
-    }
+    guard let playback = await soap4mePlayback(sid: sid, season: season, episode: episode, eid: eid) else { return nil }
     let number = String(format: "S%02dE%02d", season, episode)
     let name = playback.title.map { "\(number) \($0)" } ?? number
     return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
                                  streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-\(playback.eid)",
-                                 isHLS: false,
+                                 isHLS: Self.isPlaylist(playback.streamURL),
                                  resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
                                  progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
                                                                         eid: playback.eid),
                                  pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)),
                    season: season, episode: episode)
+  }
+
+  /// soap4.me hands out films as HLS and episodes as MP4, or the other way round; only the
+  /// link says which.
+  nonisolated static func isPlaylist(_ url: URL) -> Bool {
+    url.path.lowercased().contains(".m3u8")
+  }
+
+  /// The episode a series' soap4.me row opens (official numbering): the one Кинопаб's Play
+  /// would. A series Кинопаб does not have goes on from what was last watched here, from
+  /// soap4.me's own list.
+  func soap4meEpisodeToPlay() async -> (season: Int, episode: Int)? {
+    if let schedule = primaryEpisodeSchedule { return (schedule.seasonNumber, schedule.episodeNumber) }
+    guard isExternal else { return nil }
+    await soap4meFilesLoad?.value
+    return Self.episodeToPlay(in: soap4meFiles.filter { !$0.value.isEmpty }.map(\.key),
+                              last: ExternalTitleProgress.last(titleID: mediaItem.id))
+  }
+
+  /// The last watched episode while it is unfinished, else the next one there is; the first
+  /// when nothing was watched. Specials (season 0) only while in them.
+  nonisolated static func episodeToPlay(in keys: [String], last: ExternalTitleProgress.Last?)
+    -> (season: Int, episode: Int)? {
+    let all = keys.compactMap { key -> (season: Int, episode: Int)? in
+      let parts = key.split(separator: "x").compactMap { Int($0) }
+      return parts.count == 2 ? (parts[0], parts[1]) : nil
+    }.sorted { ($0.season, $0.episode) < ($1.season, $1.episode) }
+    let first = all.first { $0.season > 0 } ?? all.first
+    guard let last else { return first }
+    if !last.isFinished, all.contains(where: { $0 == (last.season, last.episode) }) {
+      return (last.season, last.episode)
+    }
+    return all.first { $0 > (last.season, last.episode) } ?? first
+  }
+
+  /// What soap4.me answers for the episode: the stream, its files, its subtitles.
+  private func soap4mePlayback(sid: Int, season: Int, episode: Int, eid: Int?) async -> Soap4mePlayback? {
+    let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
+    let defaults = UserDefaults.standard
+    let translate = VersionSourceMemory.voice(for: mediaItem.id).flatMap(Int.init)
+      ?? defaults.object(forKey: Self.soap4meTranslateKey) as? Int
+    let quality = defaults.object(forKey: Self.soap4meQualityKey) as? Int
+    if Soap4meAccount.shared.isSignedIn {
+      // The viewer's own account, straight from the device: its subscription, its progress.
+      return await soap4meOwnPlay {
+        try await $0.playback(sid: sid, season: season, episode: episode, eid: eid, translate: translate, quality: quality)
+      }
+    }
+    let chosen = eid ?? Soap4meSource.pick(files, translate: translate, quality: quality)?.eid
+    guard let token = WorkerImageAdminTokenStore.token else { return nil }
+    return await metadataService.soap4mePlayback(sid: sid, season: season, episode: episode,
+                                                 eid: chosen, adminToken: token)
+  }
+
+  /// Whether this model has found soap4.me's copy, so its subtitles can be asked for.
+  var knowsSoap4meCopy: Bool {
+    mediaItem.isSeriesTitle ? externalMetadata.soap4meID != nil : watchOffers != nil
+  }
+
+  /// soap4.me's subtitle files for the film or the episode (official numbering), for
+  /// another source's video (`SubtitlePool`).
+  func soap4meSubtitleFiles(season: Int?, episode: Int?) async -> [Subtitle] {
+    guard mediaItem.isSeriesTitle else { return Self.subtitles(await soap4meMoviePlayback()?.subtitles ?? []) }
+    await soap4meFilesLoad?.value
+    // Only the episode soap4.me has, never another one.
+    guard let season, let episode, let sid = externalMetadata.soap4meID,
+          soap4meDefaultFile(season: season, episode: episode) != nil else { return [] }
+    return Self.subtitles(await soap4mePlayback(sid: sid, season: season, episode: episode, eid: nil)?.subtitles ?? [])
+  }
+
+  /// The files Lampac's sources showed for the film or the episode while the version list
+  /// was open: walking every source's pages for them alone would cost dozens of requests.
+  /// Nothing from a server the viewer has since disconnected or replaced.
+  func lampacSubtitleFiles(season: Int?, episode: Int?, excluding sourceKey: String?) -> [PooledSubtitle] {
+    guard let server = lampacFactsServer, server == LampacAccount.storedServer else { return [] }
+    return lampacBalancers.flatMap { balancer -> [PooledSubtitle] in
+      let key = balancer.playbackKey(mediaItem.id, season: season, episode: episode)
+      guard key != sourceKey, let facts = lampacFacts[key] else { return [] }
+      return facts.subtitleFiles.map { PooledSubtitle(sourceID: balancer.id, sourceName: balancer.name, file: $0) }
+    }
+  }
+
+  /// Lampac's subtitle files in kino.pub's shape. Signs-only files are left out: nothing in
+  /// the shape says so, and one would pass for the whole dialogue. Captions for the hard of
+  /// hearing go last for the same reason: a plain file of the language is met first.
+  static func subtitles(_ files: [LampacSubtitle]) -> [Subtitle] {
+    var seen = Set<URL>()
+    return (files.filter { !$0.isCaptions } + files.filter(\.isCaptions)).compactMap { file in
+      guard !file.isForced, let language = file.language, seen.insert(file.url).inserted else { return nil }
+      return Subtitle(lang: language, shift: 0, embed: false, url: file.url.absoluteString)
+    }
   }
 
   /// Whether «Где смотреть»'s soap4.me card plays this film here: soap4.me carries it (its
@@ -1485,36 +1644,46 @@ class MediaItemModel: ObservableObject {
     return KinoPubWatchEntry(route: linkProvider.player(for: target), item: target)
   }
 
+  /// Whether the popup's row of a service plays the title in our player here: soap4.me where
+  /// this device may, Filmix and Lampac where they have it.
+  func playsInPiratic(_ offer: WatchOffer) -> Bool {
+    switch offer.provider.id {
+    case WatchOffer.filmix.provider.id: !filmixFiles().isEmpty
+    case WatchOffer.lampac.provider.id: !lampacFilmBalancers.isEmpty
+    default: playsSoap4meInApp(offer)
+    }
+  }
+
   func playsSoap4meInApp(_ offer: WatchOffer) -> Bool {
     guard offer.provider.id == "soap4me" else { return false }
     // A series plays its episode from soap4.me where this device may (Sasha 2026-12-15: the
     // card opened soap4.me's description and «Войдите…» on the owner's own iPhone).
-    if mediaItem.isSeries { return canPlayFromSoap4me }
+    if mediaItem.isSeriesTitle { return canPlayFromSoap4me }
     return WorkerImageAdminTokenStore.isConfigured || (Soap4meAccount.shared.isSignedIn && offer.soap4meMovieID != nil)
   }
 
   /// The film from soap4.me as a video our player opens: from where soap4.me says the viewer
   /// stopped, its progress going back there (Sasha, 2026-11-30: «делаем всё … внутри»).
   func soap4mePlayMovie() async -> ExternalVideo? {
-    guard !mediaItem.isSeries else { return nil }
-    let playback: Soap4meMoviePlayback
-    if Soap4meAccount.shared.isSignedIn,
-       let id = watchOffers?.first(where: { $0.provider.id == "soap4me" })?.soap4meMovieID {
-      // The viewer's own account, by soap4.me's id on «Где смотреть»'s card.
-      guard let own = await soap4meOwnPlay({ try await $0.moviePlayback(id: id) }) else { return nil }
-      playback = own
-    } else {
-      guard let token = WorkerImageAdminTokenStore.token,
-            let viaWorker = await metadataService.soap4meMoviePlayback(imdb: identity?.imdb, kp: identity?.kinopoisk,
-                                                                      adminToken: token) else { return nil }
-      playback = viaWorker
-    }
+    guard let playback = await soap4meMoviePlayback() else { return nil }
     return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: "soap4.me",
                                  streamURL: playback.streamURL, userAgent: nil,
                                  sourceKey: "soap4me-movie-\(playback.id)",
-                                 isHLS: false, resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
+                                 isHLS: Self.isPlaylist(playback.streamURL),
+                                 resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
                                  progressKey: Soap4meSource.movieProgressKey(id: playback.id),
                                  pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)))
+  }
+
+  private func soap4meMoviePlayback() async -> Soap4meMoviePlayback? {
+    guard !mediaItem.isSeriesTitle else { return nil }
+    if Soap4meAccount.shared.isSignedIn,
+       let id = watchOffers?.first(where: { $0.provider.id == "soap4me" })?.soap4meMovieID {
+      // The viewer's own account, by soap4.me's id on «Где смотреть»'s card.
+      return await soap4meOwnPlay { try await $0.moviePlayback(id: id) }
+    }
+    guard let token = WorkerImageAdminTokenStore.token else { return nil }
+    return await metadataService.soap4meMoviePlayback(imdb: identity?.imdb, kp: identity?.kinopoisk, adminToken: token)
   }
 
   /// The show's page on soap4.me, as its score links it: what the player's Share hands out
@@ -1537,14 +1706,17 @@ class MediaItemModel: ObservableObject {
     guard canPlayFromSoap4me else { return nil }
     let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
     let defaults = UserDefaults.standard
-    return Soap4meSource.pick(files, translate: defaults.object(forKey: Self.soap4meTranslateKey) as? Int,
+    let translate = VersionSourceMemory.voice(for: mediaItem.id).flatMap(Int.init)
+      ?? defaults.object(forKey: Self.soap4meTranslateKey) as? Int
+    return Soap4meSource.pick(files, translate: translate,
                               quality: defaults.object(forKey: Self.soap4meQualityKey) as? Int)
   }
 
   /// The voice `filmixPlay` opens without a pick: the remembered one, else the first.
   func filmixDefaultVoice(season: Int? = nil, episode: Int? = nil) -> String? {
     let files = filmixFiles(season: season, episode: episode)
-    let wanted = UserDefaults.standard.string(forKey: Self.filmixVoiceKey)
+    let wanted = VersionSourceMemory.voice(for: mediaItem.id)
+      ?? UserDefaults.standard.string(forKey: Self.filmixVoiceKey)
     return (files.first { FilmixFile.voiceKey($0.translation) == wanted } ?? files.first)?.displayName
   }
 
@@ -1605,19 +1777,25 @@ class MediaItemModel: ObservableObject {
   /// Only explicit playback uses the saved account token. A miss leaves `filmixPost` nil.
   private func loadFilmix() {
     filmixPost = nil
-    guard DetailsEnrichmentPreferences.metadataFetchingEnabled, let identity, identity.year > 0,
-          let base = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)) else { return }
+    guard let identity else { return }
     let key = identity.filmixKey
     Task { @MainActor [weak self] in
-      guard let entry = await FilmixClient.lookup(
-        base: base, imdb: identity.imdb, kinopoisk: identity.kinopoisk,
-        nameRu: identity.title, nameOriginal: identity.originalTitle, year: identity.year,
-        isSeries: identity.isSeries, runtime: identity.runtimeMinutes) else { return }
-      let post = try? await FilmixClient.post(id: entry.id, token: nil,
-                                              deviceID: FilmixAccount.deviceID)
-      guard let self, self.identity?.filmixKey == key, let post, !post.isEmpty else { return }
+      let post = await Self.findFilmix(identity)
+      guard let self, self.identity?.filmixKey == key, let post else { return }
       self.filmixPost = post
     }
+  }
+
+  private static func findFilmix(_ identity: MediaIdentity) async -> FilmixPost? {
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled, identity.year > 0,
+          let base = workerBase,
+          let entry = await FilmixClient.lookup(
+            base: base, imdb: identity.imdb, kinopoisk: identity.kinopoisk,
+            nameRu: identity.title, nameOriginal: identity.originalTitle, year: identity.year,
+            isSeries: identity.isSeries, runtime: identity.runtimeMinutes),
+          let post = try? await FilmixClient.post(id: entry.id, token: nil, deviceID: FilmixAccount.deviceID),
+          !post.isEmpty else { return nil }
+    return post
   }
 
   /// The voices Filmix offers for a film, or an episode (TMDB / TVmaze numbering), Russian
@@ -1655,7 +1833,11 @@ class MediaItemModel: ObservableObject {
   func filmixPlay(season: Int? = nil, episode: Int? = nil, translation: String? = nil) async -> FilmixPlayOutcome {
     guard let id = filmixPost?.id else { return FilmixPlayOutcome() }
     let defaults = UserDefaults.standard
-    if let translation { defaults.set(FilmixFile.voiceKey(translation), forKey: Self.filmixVoiceKey) }
+    if let translation {
+      let key = FilmixFile.voiceKey(translation)
+      VersionSourceMemory.recordVoice(key, for: mediaItem.id)
+      defaults.set(key, forKey: Self.filmixVoiceKey)
+    }
     // The limit that goes with the token the links are asked with (a sign-in may finish meanwhile).
     let limit = FilmixAccount.shared.qualityLimit
     guard let fresh = try? await FilmixClient.post(id: id, token: FilmixAccount.storedToken,
@@ -1663,7 +1845,9 @@ class MediaItemModel: ObservableObject {
     filmixPost = fresh
     // Only files this account may play: above the limit Filmix serves a placeholder.
     let files = filmixFiles(season: season, episode: episode).filter { $0.best(upTo: limit) != nil }
-    let wanted = translation.map(FilmixFile.voiceKey) ?? defaults.string(forKey: Self.filmixVoiceKey)
+    let wanted = translation.map(FilmixFile.voiceKey)
+      ?? VersionSourceMemory.voice(for: mediaItem.id)
+      ?? defaults.string(forKey: Self.filmixVoiceKey)
     guard let first = files.first(where: { FilmixFile.voiceKey($0.translation) == wanted }) ?? files.first else {
       return FilmixPlayOutcome()
     }
@@ -1722,16 +1906,21 @@ class MediaItemModel: ObservableObject {
   /// Asks the worker which episodes VK Видео and Rutube have, found in the series' playlists.
   func loadOnlineEpisodes() {
     onlineEpisodes = nil
-    guard let identity, identity.isSeries, let base = Self.workerBase else { return }
+    guard let identity, identity.isSeries else { return }
     let key = identity.filmixKey
-    let title = identity.title
-    let original = identity.originalTitle == identity.title ? nil : identity.originalTitle
-    let year = identity.year > 0 ? identity.year : nil
     Task { @MainActor [weak self] in
-      let found = await OnlineVideoClient.episodes(base: base, title: title, original: original, year: year)
+      let found = await Self.findOnlineEpisodes(identity)
       guard let self, self.identity?.filmixKey == key else { return }
       self.onlineEpisodes = found
     }
+  }
+
+  private static func findOnlineEpisodes(_ identity: MediaIdentity) async -> OnlineEpisodes? {
+    guard let base = workerBase else { return nil }
+    return await OnlineVideoClient.episodes(
+      base: base, title: identity.title,
+      original: identity.originalTitle == identity.title ? nil : identity.originalTitle,
+      year: identity.year > 0 ? identity.year : nil)
   }
 
   /// Whether VK Видео can be asked from this build (its web client's keys come only to a
@@ -1773,14 +1962,11 @@ class MediaItemModel: ObservableObject {
     lampacBalancers = []
     lampacOffers = [:]
     lampacFacts = [:]
+    lampacFactsServer = nil
     lampacPickerOpen = false
     guard let server = LampacAccount.storedServer, let identity, identity.year > 0 else { return }
     let key = identity.filmixKey
-    let tmdbID = identity.linkedTMDB.flatMap { $0.split(separator: "/").last.flatMap { Int($0) } }
-    let query = LampacQuery(kinopoiskID: identity.kinopoisk, imdbID: identity.imdb, tmdbID: tmdbID,
-                            title: identity.title, originalTitle: identity.originalTitle,
-                            year: identity.year, isSeries: identity.isSeries,
-                            originalLanguage: identity.isAnime ? "ja" : nil)
+    let query = Self.lampacQuery(identity)
     lampacSearching = true
     Task { @MainActor [weak self] in
       // Sources come in as Lampac's check finds them, each with its checked quality.
@@ -1794,6 +1980,14 @@ class MediaItemModel: ObservableObject {
       self.lampacSearching = false
       await self.checkLampacOffers(server: server, key: key)
     }
+  }
+
+  private static func lampacQuery(_ identity: MediaIdentity) -> LampacQuery {
+    LampacQuery(kinopoiskID: identity.kinopoisk, imdbID: identity.imdb,
+                tmdbID: identity.linkedTMDB.flatMap { $0.split(separator: "/").last.flatMap { Int($0) } },
+                title: identity.title, originalTitle: identity.originalTitle,
+                year: identity.year, isSeries: identity.isSeries,
+                originalLanguage: identity.isAnime ? "ja" : nil)
   }
 
   /// Lampac lists Rutube, VK Видео and AniLiberty for every film; a service has it only when a
@@ -1844,6 +2038,7 @@ class MediaItemModel: ObservableObject {
         let facts = await Self.lampacFacts(balancer, server: server, year: year, season: season, episode: episode)
         guard let self, self.identity?.filmixKey == key else { return }
         self.lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = facts
+        self.lampacFactsServer = server
       }
     }
   }
@@ -1887,6 +2082,7 @@ class MediaItemModel: ObservableObject {
           .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
         return LampacSourceFacts(state: .found, voices: max(voices.count, named.count), voiceNames: names,
                                  subtitles: pool.contains { !$0.subtitles.isEmpty },
+                                 subtitleFiles: Self.subtitles(pool.flatMap(\.subtitles)),
                                  quality: quality.map { $0 == "2160p" ? "4K" : $0 },
                                  seasons: seasonNumbers, episodes: episodeCount)
       }
@@ -1897,12 +2093,13 @@ class MediaItemModel: ObservableObject {
   /// The film a «Где смотреть» card found through Lampac, in our player.
   func lampacPlay(offer: LampacOffer) async -> ExternalVideo? {
     guard let server = LampacAccount.storedServer,
-          let url = await Self.lampacPlayable(offer.file, server: server) else { return nil }
+          let (url, subtitles) = await Self.lampacPlayable(offer.file, server: server) else { return nil }
     let path = url.path.lowercased()
     return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: offer.balancer.name,
                                  streamURL: url, userAgent: nil,
                                  sourceKey: offer.balancer.playbackKey(mediaItem.id),
-                                 isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), pageURL: nil))
+                                 isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), pageURL: nil,
+                                 subtitleFiles: Self.subtitles(subtitles)))
   }
 
   /// «Где смотреть» with the services Lampac found turned from a search into a free card.
@@ -1970,7 +2167,7 @@ class MediaItemModel: ObservableObject {
       guard !Task.isCancelled else { return nil }
       let candidate = candidates[index]
       progress(candidate.name)
-      guard let found = await lampacStream(candidate, server: server, year: year, season: season, episode: episode),
+      guard let found = await lampacStream(candidate, server: server, titleID: id, year: year, season: season, episode: episode),
             !Task.isCancelled else {
         guard !Task.isCancelled else { return nil }
         LampacPlaybackHistory.shared.record(.failed, key: candidate.playbackKey(id, season: season, episode: episode))
@@ -1981,24 +2178,31 @@ class MediaItemModel: ObservableObject {
         await lampacVideo(remaining, server: server, id: id, title: title, year: year,
                           season: season, episode: episode, progress: report)
       }
-      if let voice = found.voice { UserDefaults.standard.set(voice, forKey: Self.lampacVoiceKey) }
+      // «Не требуется» / «По умолчанию» is no voice: not shown, and not remembered over a real one.
+      let voice = found.voice.flatMap { LampacVoiceLabel.isPlaceholder($0) ? nil : $0 }
+      if let voice {
+        VersionSourceMemory.recordVoice(voice, for: id)
+        UserDefaults.standard.set(voice, forKey: Self.lampacVoiceKey)
+      }
       var name = "\(candidate.name)"
-      if let voice = found.voice { name += " · \(voice)" }
+      if let voice { name += " · \(voice)" }
       if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + name }
       let path = found.url.path.lowercased()
       return ExternalVideo(titleID: id, titleName: title, name: name,
                            streamURL: found.url, userAgent: nil,
                            sourceKey: candidate.playbackKey(id, season: season, episode: episode),
-                           isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), fallback: fallback)
+                           isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), fallback: fallback,
+                           subtitleFiles: subtitles(found.subtitles))
     }
     return nil
   }
 
   /// Walks one source's pages to a stream: the closest match when it isn't sure, the season,
   /// the remembered voice when offered, then the film's or the episode's file.
-  private static func lampacStream(_ balancer: LampacBalancer, server: LampacServer, year: Int,
-                                   season: Int?, episode: Int?) async -> (url: URL, voice: String?)? {
-    let wantedVoice = UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
+  private static func lampacStream(_ balancer: LampacBalancer, server: LampacServer, titleID: Int, year: Int,
+                                   season: Int?, episode: Int?) async -> (url: URL, voice: String?, subtitles: [LampacSubtitle])? {
+    let wantedVoice = VersionSourceMemory.voice(for: titleID)
+      ?? UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
     var url = balancer.url
     var switchedVoice = false
     for _ in 0..<5 {
@@ -2025,13 +2229,13 @@ class MediaItemModel: ObservableObject {
         // A voice row on a film's page names its voice in `label`.
         let ordered = pool.filter { wantedVoice != nil && ($0.label == wantedVoice || $0.voiceName == wantedVoice) }
           + pool.filter { !(wantedVoice != nil && ($0.label == wantedVoice || $0.voiceName == wantedVoice)) }
-        var dash: (URL, String?)?
+        var dash: (URL, String?, [LampacSubtitle])?
         for file in ordered.prefix(3) {
           guard !Task.isCancelled else { return nil }
-          if let stream = await lampacPlayable(file, server: server) {
+          if let (stream, subtitles) = await lampacPlayable(file, server: server) {
             let voice = episode == nil ? (file.label ?? activeVoice) : (activeVoice ?? file.voiceName)
-            if stream.pathExtension.lowercased() != "mpd" { return (stream, voice) }
-            if dash == nil { dash = (stream, voice) }
+            if stream.pathExtension.lowercased() != "mpd" { return (stream, voice, subtitles) }
+            if dash == nil { dash = (stream, voice, subtitles) }
           }
         }
         return dash
@@ -2047,8 +2251,9 @@ class MediaItemModel: ObservableObject {
     return streams.first { $0.pathExtension.lowercased() != "mpd" } ?? streams.first
   }
 
-  private static func lampacPlayable(_ file: LampacFile, server: LampacServer) async -> URL? {
+  private static func lampacPlayable(_ file: LampacFile, server: LampacServer) async -> (URL, [LampacSubtitle])? {
     var options: [URL] = []
+    var subtitles = file.subtitles
     switch file.method {
     case .link:
       return nil
@@ -2057,10 +2262,120 @@ class MediaItemModel: ObservableObject {
     case .call:
       if let resolved = try? await LampacClient.resolve(file, server: server), resolved.method == .play {
         options = resolved.qualities.map(\.url) + [resolved.url]
+        subtitles = resolved.subtitles
       }
       if let stream = file.stream { options.append(stream) }
     }
-    return lampacStreamURL(options).map(server.playable)
+    return lampacStreamURL(options).map { (server.playable($0), subtitles) }
+  }
+
+  // MARK: A card's Play, without a page
+
+  /// This model has no page: it was made to play one source (`RememberedSourcePlayback`),
+  /// so knowing the title's ids does not send it asking every other one.
+  private var playsWithoutPage = false
+  private var lampacSearch: Task<Void, Never>?
+
+  /// Finds this title in one source and nothing else. `kinoSeason`: the kino.pub season
+  /// block of the episode to play, whose official numbers the sources go by.
+  func prepareToPlay(from sourceID: String, kinoSeason: Int?) async {
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
+    playsWithoutPage = true
+    usesTitleCard = false
+    var asking = MediaIdentity(mediaItem: mediaItem)
+    if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) { asking = linked }
+    identity = asking
+    async let copy: Void = findCopy(on: sourceID, identity: asking)
+    if let kinoSeason { await loadOfficialNumbers(asking, sourceID: sourceID, kinoSeason: kinoSeason) }
+    await copy
+    if sourceID == "soap4me", canPlayFromSoap4me, let sid = externalMetadata.soap4meID {
+      soap4meFiles = await metadataService.soap4meFiles(sid: sid)
+    }
+  }
+
+  private func loadOfficialNumbers(_ identity: MediaIdentity, sourceID: String, kinoSeason: Int) async {
+    // soap4.me's id for the series comes with its scores.
+    let sources: Set<MetadataSourceID> = sourceID == "soap4me" ? [.tmdb, .soap4me] : [.tmdb]
+    var asking = identity
+    var found = await metadataService.metadata(for: asking, only: sources, excluding: [], base: nil)
+    // TMDB does not know this IMDb id; the worker may hold the TMDB id itself.
+    if found.tmdbId == nil, asking.linkedTMDB == nil,
+       let linked = await metadataService.linkedIdentity(for: asking), linked.linkedTMDB != nil {
+      asking = linked
+      self.identity = linked
+      found = await metadataService.metadata(for: linked, only: sources, excluding: [], base: nil)
+    }
+    externalMetadata = found
+    externalMetadataLoaded = true
+    await ensureSeasonSchedule(kinoSeason)
+  }
+
+  private func findCopy(on sourceID: String, identity: MediaIdentity) async {
+    switch sourceID {
+    case "soap4me":
+      // A series is found by its id (`loadOfficialNumbers`), a film through the owner's
+      // worker by the title's ids; the viewer's own account wants soap4.me's film id.
+      guard !identity.isSeries, Soap4meAccount.shared.isSignedIn else { return }
+      watchOffers = await metadataService.whereToWatch?
+        .offers(watchQuery(externalMetadata, identity: identity, country: requestedWatchCountry))
+    case "filmix":
+      filmixPost = await Self.findFilmix(identity)
+      if filmixPost == nil { await findLampacCopy(on: sourceID, identity: identity) }
+    case "vkvideo", "rutube":
+      if identity.isSeries {
+        onlineEpisodes = await Self.findOnlineEpisodes(identity)
+      } else {
+        await findLampacCopy(on: sourceID, identity: identity)
+        if let server = LampacAccount.storedServer { await checkLampacOffers(server: server, key: identity.filmixKey) }
+      }
+    default:
+      await findLampacCopy(on: sourceID, identity: identity)
+    }
+  }
+
+  /// Lampac names its sources one by one as it checks them: no need to wait past ours.
+  private func findLampacCopy(on service: String, identity: MediaIdentity) async {
+    guard let server = LampacAccount.storedServer, identity.year > 0 else { return }
+    let search = Task { @MainActor [weak self] in
+      _ = try? await LampacClient.liveBalancers(for: Self.lampacQuery(identity), server: server) { [weak self] found in
+        guard let self else { return }
+        self.lampacBalancers = Self.lampacOrdered(found.filter { VersionSourceMemory.lampacServiceID($0.id) == service })
+        if !self.lampacBalancers.isEmpty { self.lampacSearch?.cancel() }
+      }
+    }
+    lampacSearch = search
+    await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+  }
+
+  /// The film or episode (official numbering) from the source `prepareToPlay` found it in.
+  func playCopy(from sourceID: String, season: Int? = nil, episode: Int? = nil) async -> ExternalVideo? {
+#if DEBUG
+    if let stream = DebugLaunch.fixtureSourceStream {
+      return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: sourceID,
+                                   streamURL: stream, userAgent: nil, sourceKey: "\(sourceID)-fixture"),
+                     season: season, episode: episode)
+    }
+#endif
+    if sourceID == "soap4me" {
+      guard let season, let episode else { return await soap4mePlayMovie() }
+      // Only the episode soap4.me has, never another one.
+      guard soap4meDefaultFile(season: season, episode: episode) != nil else { return nil }
+      return await soap4mePlay(season: season, episode: episode)
+    }
+    if sourceID == "filmix", filmixPost != nil {
+      return await filmixPlay(season: season, episode: episode).video
+    }
+    if let season, let episode, onlineEpisodes != nil {
+      return await onlinePlay(service: sourceID, season: season, episode: episode)
+    }
+    if sourceID == "vkvideo" || sourceID == "rutube" {
+      guard season == nil, let offer = lampacOffers[sourceID] else { return nil }
+      return await lampacPlay(offer: offer)
+    }
+    for balancer in lampacBalancers.prefix(3) {
+      if let video = await lampacPlay(balancer: balancer, season: season, episode: episode) { return video }
+    }
+    return nil
   }
 
   private static let lampacVoiceKey = "lampacVoice"
@@ -2133,7 +2448,7 @@ class MediaItemModel: ObservableObject {
         "TMDB episode groups kinopub=\(self.mediaItemId) seasons=\(toFetch.sorted()) eps=\(fresh.count)"
       )
       loadedOfficialSeasonNumbers.formUnion(toFetch)
-      officialEpisodes = Self.mergingOfficialEpisodes(officialEpisodes, fresh)
+      officialEpisodes = mergingOfficialEpisodes(officialEpisodes, fresh)
       didLoadEpisodeGrid = true
       applyEpisodeGridLabels(officialEpisodes)
       return
@@ -2146,7 +2461,7 @@ class MediaItemModel: ObservableObject {
     // Nothing came (a failed fetch reads the same as an empty season): not recorded as
     // loaded, so the next ask for it (a rail drawn again) fetches it again.
     if !fresh.isEmpty || external == nil { loadedOfficialSeasonNumbers.formUnion(toFetch) }
-    officialEpisodes = Self.mergingOfficialEpisodes(officialEpisodes, fresh)
+    officialEpisodes = mergingOfficialEpisodes(officialEpisodes, fresh)
     didLoadEpisodeGrid = true
     applyEpisodeGridLabels(officialEpisodes)
     // A page built from TMDB has no Kinopub load to settle the grid: its first season does.
@@ -2174,7 +2489,7 @@ class MediaItemModel: ObservableObject {
     }
     guard !fresh.isEmpty else { return }
     loadedOfficialSeasonNumbers.insert(seasonNumber)
-    officialEpisodes = Self.mergingOfficialEpisodes(officialEpisodes, fresh)
+    officialEpisodes = mergingOfficialEpisodes(officialEpisodes, fresh)
     applyEpisodeGridLabels(officialEpisodes)
   }
 
@@ -2232,9 +2547,13 @@ class MediaItemModel: ObservableObject {
     )
   }
 
-  private static func mergingOfficialEpisodes(_ existing: [EpisodeSchedule],
-                                              _ fresh: [EpisodeSchedule]) -> [EpisodeSchedule] {
+  private func mergingOfficialEpisodes(_ existing: [EpisodeSchedule],
+                                       _ fresh: [EpisodeSchedule]) -> [EpisodeSchedule] {
     guard !existing.isEmpty else { return fresh }
+    if replacesOfficialSeasons {
+      let seasons = Set(fresh.map(\.seasonNumber))
+      return existing.filter { !seasons.contains($0.seasonNumber) } + fresh
+    }
     func key(_ episode: EpisodeSchedule) -> String {
       "\(episode.seasonNumber):\(episode.episodeNumber):\(episode.name ?? "")"
     }
@@ -2304,11 +2623,16 @@ class MediaItemModel: ObservableObject {
     if mediaItem.presentation.showsSetlist, let query = concertMusicQuery {
       await metadataService.concertMusic?.forget(query)
     }
-    seasonSchedules = [:]
-    officialEpisodes = []
-    seasonLabels = [:]
+    // The episodes on the rail stay while they are asked again, and every season the page
+    // had loaded is asked again after the reload. They used to be wiped here and only the
+    // season Play opens came back (none at all on a TMDB-only page): after Change Images the
+    // rail stood with bare «1 серия» cards, no stills or names, until the page was opened
+    // anew (Sasha 2026-12-21).
+    let reloadSeasons = loadedOfficialSeasonNumbers
+    let previousTMDB = externalMetadata.tmdbId
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
+    replacesOfficialSeasons = true
     localCacheEpoch += 1
     // What the page shows stays while it is asked again: the first, TMDB-only step of the
     // reload used to wipe every score but IMDb and TMDB and draw them anew (Sasha 2026-12-06,
@@ -2316,21 +2640,197 @@ class MediaItemModel: ObservableObject {
     refreshingFrom = externalMetadata
     await loadExternalMetadata()
     refreshingFrom = nil
+    // A relink to another TMDB title (Title IDs): nothing of the old title's episodes stays.
+    if let previousTMDB, let now = externalMetadata.tmdbId, now != previousTMDB {
+      let refreshed = loadedOfficialSeasonNumbers
+      officialEpisodes = officialEpisodes.filter { refreshed.contains($0.seasonNumber) }
+      applyEpisodeGridLabels(officialEpisodes)
+    }
+    for season in reloadSeasons.sorted() where !loadedOfficialSeasonNumbers.contains(season) {
+      await ensureOfficialSeasonSchedule(season)
+    }
+    replacesOfficialSeasons = false
   }
 
-  /// The page's metadata before a reload (`resetLocalCache`), while that reload runs.
+  /// During ``resetLocalCache``: a season asked again replaces the copy already on the rail
+  /// whole, rather than merging by name (a renamed episode would be there twice).
+  private var replacesOfficialSeasons = false
+
+  /// The page's metadata before a reload (`resetLocalCache`) or from the last visit
+  /// (`reopenFromMemory`), until the full answer replaces it.
   private var refreshingFrom: TitleMetadata?
+
+  /// `refreshingFrom` when it is about the same title as `meta`: a relink to another TMDB
+  /// title keeps nothing of the old one (its episode groups and seasons would stand in for
+  /// the new match's).
+  private func previousCopy(for meta: TitleMetadata) -> TitleMetadata? {
+    guard let previous = refreshingFrom,
+          meta.tmdbId == nil || previous.tmdbId == nil || meta.tmdbId == previous.tmdbId else { return nil }
+    return previous
+  }
 
   /// A reload's partial step with what the page already showed under it, so scores and
   /// sections update in place rather than vanish and come back.
   private func interim(_ meta: TitleMetadata) -> TitleMetadata {
-    // A relink to another TMDB title keeps nothing of the old one (its episode groups and
-    // seasons would stand in for the new match's).
-    guard let previous = refreshingFrom,
-          meta.tmdbId == nil || previous.tmdbId == nil || meta.tmdbId == previous.tmdbId else { return meta }
+    guard var previous = previousCopy(for: meta) else { return meta }
     var meta = meta
+    // The people as they stood, whole: matching two copies of one cast by name on every
+    // step costs time and changes nothing.
+    if !previous.cast.isEmpty { meta.cast = previous.cast }
+    if !previous.crew.isEmpty { meta.crew = previous.crew }
+    previous.cast = []
+    previous.crew = []
+    // These two add up instead of filling: a source that answered again speaks for itself.
+    let logged = Set(meta.debugLog.map(\.source))
+    previous.debugLog.removeAll { logged.contains($0.source) }
+    let answered = Set(meta.fragments.map(\.source))
+    previous.fragments.removeAll { answered.contains($0.source) }
     meta.merge(previous)
     return meta
+  }
+
+  /// The full answer, with the last copy's part of every source that failed or timed out
+  /// this time: a score already on the page does not leave because its site was slow.
+  private func settled(_ meta: TitleMetadata) -> TitleMetadata {
+    defer { refreshingFrom = nil }
+    guard let previous = previousCopy(for: meta) else { return meta }
+    var meta = meta
+    for (source, part) in previous.parts.sorted(by: { $0.key.rawValue < $1.key.rawValue })
+    where meta.parts[source] == nil {
+      meta.merge(part)
+      meta.parts[source] = part
+    }
+    return meta
+  }
+
+  // MARK: - The last visit
+
+  /// The page opened on its last visit's copy: its scores do not count up from zero again.
+  private(set) var wasReopened = false
+  /// Set by `reopenFromMemory`, read once by `fetchData`.
+  private var reopenedFromMemory = false
+  private var shelvesFromMemory = false
+  private var keepsSourceTrailers = false
+  /// When what this page took from a recent visit without asking again was first kept: its
+  /// age goes on through every reopening.
+  private var recentPartsKeptAt: Date?
+
+  /// Sources asked for this page now: a copy made with other ones (a source switched off in
+  /// Settings since) is not drawn.
+  private var memoryContext: TitlePageCopy.Context {
+    .init(sources: DetailsEnrichmentPreferences.metadataFetchingEnabled ? metadataService.configuredSourceIDs : [],
+          usesTitleCard: usesTitleCard)
+  }
+
+  /// Keeps what the page shows for the next visit (`TitlePageMemory`): once its metadata is
+  /// whole, and when the page leaves its stack.
+  func remember() {
+    guard externalMetadata.tmdbId != nil, !externalMetadata.parts.isEmpty else { return }
+    var copy = TitlePageCopy(context: memoryContext, metadata: externalMetadata)
+    if let recentPartsKeptAt { copy.keptAt = recentPartsKeptAt }
+    copy.catalogIDs = catalogIDs
+    copy.catalogRejected = catalogRejected
+    copy.officialEpisodes = officialEpisodes
+    copy.officialSeasons = loadedOfficialSeasonNumbers
+    copy.seasonLabels = seasonLabels
+    copy.seasonSchedules = seasonSchedules
+    copy.episodeGridSettled = episodeGridSettled
+    copy.sourceTrailers = sourceTrailers
+    copy.videoCandidates = videoCandidates
+    copy.videoChecked = videoChecked
+    copy.videoAvailable = videoAvailable
+    copy.videoTVOE = videoTVOE
+    copy.characters = characters
+    copy.concertMusic = concertMusic
+    copy.concertMusicSettled = concertMusicSettled
+    copy.albumRating = appliedAlbumRating
+    copy.skipPreview = skipPreview
+    copy.watchOffers = watchOffers
+    copy.watchOffersAsked = watchOffersAsked
+    copy.watchCountry = watchCountry
+    copy.kinoPubCatalogID = kinoPubCatalogID
+    copy.soap4meFiles = soap4meFiles
+    copy.likeCount = likeCount
+    copy.dislikeCount = dislikeCount
+    // Whole only: a shelf that failed or was still out is asked again on the next visit.
+    if external == nil, itemLoaded, !kinopubDetailsMissing, similarLoaded, collectionsLoaded,
+       moreFromDirectorLoaded, moreWithActorLoaded, !relatedRows.isEmpty {
+      copy.shelves = .init(similar: similarItems, director: moreFromDirector, actor: moreWithActor,
+                           collections: collectionShelves, awards: collectionAwards,
+                           genre: moreInGenre, genreTitle: moreInGenreTitle, genreIDs: moreInGenreGenreIDs)
+    }
+    TitlePageMemory.shared.keep(copy, id: mediaItemId)
+  }
+
+  /// A title opened again: the page draws what the last visit had from its first frame,
+  /// and the sources, asked again as always, update it in place (Sasha, 2026-12-23: «каждый
+  /// раз оценки заново появляются хотя только что же их получал»). Each source's answer was
+  /// cached all along, but a new page started empty and drew them only at its early step,
+  /// two seconds in, or once the slowest source was done.
+  ///
+  /// Called right after the model is made for a page, before anything observes it.
+  func reopenFromMemory(now: Date = Date()) {
+    guard let copy = TitlePageMemory.shared.copy(id: mediaItemId), copy.context == memoryContext else { return }
+    catalogIDs = copy.catalogIDs
+    catalogRejected = copy.catalogRejected
+    if let external {
+      showExternalTitle(copy.metadata, external: external, imdb: copy.metadata.linkedIMDb)
+    } else {
+      externalMetadata = copy.metadata
+      seedFromKeptCopy()
+      likeCount = copy.likeCount
+      dislikeCount = copy.dislikeCount
+    }
+    refreshingFrom = copy.metadata
+    externalMetadataLoaded = true
+    reopenedFromMemory = true
+    wasReopened = !copy.metadata.externalRatings.isEmpty
+    Logger.metadata.info("title reopened kinopub=\(self.mediaItemId) scores=\(copy.metadata.externalRatings.count) age=\(Int(now.timeIntervalSince(copy.keptAt))) s")
+    // The rest is not asked of every source again by itself, or changes with the day (a new
+    // episode, a service that dropped the title): only from a recent visit.
+    guard now.timeIntervalSince(copy.keptAt) < TitlePageMemory.recent else { return }
+    recentPartsKeptAt = copy.keptAt
+    officialEpisodes = copy.officialEpisodes
+    loadedOfficialSeasonNumbers = copy.officialSeasons
+    seasonLabels = copy.seasonLabels
+    seasonSchedules = copy.seasonSchedules
+    episodeGridSettled = copy.episodeGridSettled
+    sourceTrailers = copy.sourceTrailers
+    keepsSourceTrailers = true
+    videoCandidates = copy.videoCandidates
+    videoChecked = copy.videoChecked
+    videoAvailable = copy.videoAvailable
+    videoTVOE = copy.videoTVOE
+    publishTitlePageVideos()
+    characters = copy.characters
+    concertMusic = copy.concertMusic
+    concertMusicSettled = copy.concertMusicSettled
+    appliedAlbumRating = copy.albumRating
+    skipPreview = copy.skipPreview
+    kinoPubCatalogID = copy.kinoPubCatalogID
+    soap4meFiles = copy.soap4meFiles
+    if copy.watchCountry == requestedWatchCountry, WhereToWatchPreferences.isEnabled || external != nil {
+      watchOffersAsked = copy.watchOffersAsked
+      watchCountry = copy.watchCountry
+      watchOffers = copy.watchOffers
+      // The services hidden in Settings since then.
+      if watchOffersAsked != nil { watchOffers = composedWatchOffers() }
+    }
+    if let shelves = copy.shelves {
+      similarItems = shelves.similar
+      moreFromDirector = shelves.director
+      moreWithActor = shelves.actor
+      collectionShelves = shelves.collections
+      collectionAwards = shelves.awards
+      moreInGenre = shelves.genre
+      moreInGenreTitle = shelves.genreTitle
+      moreInGenreGenreIDs = shelves.genreIDs
+      similarLoaded = true
+      collectionsLoaded = true
+      moreFromDirectorLoaded = true
+      moreWithActorLoaded = true
+      shelvesFromMemory = true
+    }
   }
 
   @MainActor
@@ -2415,7 +2915,10 @@ class MediaItemModel: ObservableObject {
   private func loadExternalMetadata(aheadOfKinopub: Bool = false) async {
     metadataLoadGeneration += 1
     let generation = metadataLoadGeneration
-    sourceTrailers = []
+    // A reopened page keeps the last visit's until the characters answer again: without
+    // them the rail's candidates would change, and its cards would go and come back.
+    if !keepsSourceTrailers { sourceTrailers = [] }
+    keepsSourceTrailers = false
     earlyMetadata = nil
     let started = ContinuousClock().now
     defer {
@@ -2453,7 +2956,7 @@ class MediaItemModel: ObservableObject {
     if !skipPreviewWaitsForGrid, !aheadOfKinopub || knowsKinopubShape {
       Task { [weak self] in await self?.loadSkipPreview(generation: generation) }
     }
-    let meta: TitleMetadata
+    var meta: TitleMetadata
     if usesTitleCard {
       Logger.metadata.info("title card fetch kinopub=\(self.mediaItemId)")
       meta = await metadataService.titleCardMetadata(for: identity)
@@ -2491,15 +2994,17 @@ class MediaItemModel: ObservableObject {
     // When the page was drawn from the early step: the stragglers after it held nothing.
     let drawnMilliseconds = early == nil ? nil : earlyDrawnMilliseconds
     earlyMetadata = nil
+    meta = settled(meta)
     externalMetadata = withConcertRatings(meta)
+    remember()
     // Drawn early already: only what the late sources changed is asked again.
     if early == nil || early?.trailers != meta.trailers {
-      Task { [weak self] in await self?.checkTitlePageVideos(meta, generation: generation) }
+      Task { [weak self, meta] in await self?.checkTitlePageVideos(meta, generation: generation) }
     }
     if early == nil || early?.tmdbId != meta.tmdbId {
-      Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
+      Task { [weak self, meta] in await self?.loadWatchOffers(meta, generation: generation) }
     }
-    Task { [weak self] in await self?.loadCharacters(meta, generation: generation) }
+    Task { [weak self, meta] in await self?.loadCharacters(meta, generation: generation) }
     externalMetadataLoaded = true
     var times = metadataPathMilliseconds
     times[usesTitleCard] = MetadataTiming.milliseconds(since: started)
@@ -2582,11 +3087,12 @@ class MediaItemModel: ObservableObject {
     var early = early
     identity = asking
     if (mediaItem.imdb ?? 0) <= 0 { early.linkedIMDb = asking.imdb }
+    early = interim(early)
     earlyMetadata = early
-    externalMetadata = withConcertRatings(interim(early))
+    externalMetadata = withConcertRatings(early)
     externalMetadataLoaded = true
-    Task { [weak self] in await self?.checkTitlePageVideos(early, generation: generation) }
-    Task { [weak self] in await self?.loadWatchOffers(early, generation: generation) }
+    Task { [weak self, early] in await self?.checkTitlePageVideos(early, generation: generation) }
+    Task { [weak self, early] in await self?.loadWatchOffers(early, generation: generation) }
     let prefer = mediaItem.primaryEpisode?.season.number ?? mediaItem.seasons?.first?.number
     if let prefer {
       Task { [weak self] in await self?.ensureSeasonSchedule(prefer) }
@@ -2632,30 +3138,41 @@ class MediaItemModel: ObservableObject {
 
   private func loadWorldWatchOffers() {
     let generation = metadataLoadGeneration
-    guard worldWatchGeneration != generation, !isUnreleased,
-          let client = metadataService.whereToWatch, let identity else { return }
-    worldWatchGeneration = generation
+    guard !isUnreleased, let client = metadataService.whereToWatch, let identity else { return }
+    let asked = "\(generation)|\(identity.kinopoisk ?? 0)"
+    guard worldWatchAsked != asked else { return }
+    worldWatchAsked = asked
     let world = WhereToWatchPreferences.allCountries
     let country = WhereToWatchPreferences.country
     var query = watchQuery(externalMetadata, identity: identity, country: world)
     // The chosen country's services lead the worker's order too.
     query.near = country == world ? WhereToWatchPreferences.near(for: world) : country
-    worldWatchLoading = true
-    // VK Видео's and Rutube's searches need only the title: there at once, not after the
-    // services (a title the worker has not cached yet takes it ~40 s).
-    if worldWatchOffers == nil {
-      let seed = watchSearchOffers(country: world)
-      if !seed.isEmpty { worldWatchOffers = seed }
+    let feed = whereToWatchFeed
+    // The page's row already holds the whole world's answer (Settings: «Весь мир»): the popup
+    // lists exactly that, at once, never asks it again (Sasha 2026-12-22: «почему тут разные
+    // списки?»).
+    if watchCountry == world, watchOffersAsked?.country == world, let offers = watchOffers {
+      feed.offers = offers
+      feed.loading = false
+      return
+    }
+    feed.loading = true
+    // What the page already has stands while the world is asked: its services and VK Видео's
+    // and Rutube's searches (a title the worker has not cached yet takes ~40 s).
+    if feed.offers == nil {
+      let seed = watchOffers ?? watchSearchOffers(country: world)
+      if !seed.isEmpty { feed.offers = seed }
     }
     Task { [weak self] in
       await client.refreshServices()
       let found = await client.offers(query)
-      guard let self, generation == self.metadataLoadGeneration else { return }
-      self.worldWatchLoading = false
+      // A later ask (the Kinopoisk id came) answers instead.
+      guard let self, generation == self.metadataLoadGeneration, self.worldWatchAsked == asked else { return }
+      feed.loading = false
       var offers = self.withServicePages(found ?? [], query: query, series: identity.isSeries)
       let known = Set(offers.map(\.provider.id))
       offers += self.watchSearchOffers(country: world).filter { !known.contains($0.provider.id) }
-      self.worldWatchOffers = WhereToWatchPreferences.ordered(offers.excluding(WhereToWatchPreferences.hiddenProviders))
+      feed.offers = WhereToWatchPreferences.ordered(offers.excluding(WhereToWatchPreferences.hiddenProviders))
     }
   }
 
@@ -2666,7 +3183,7 @@ class MediaItemModel: ObservableObject {
     let key = "\(identity.isSeries)|\(title)|\(identity.year)"
     guard onlineSearchKey != key else { return }
     onlineSearchKey = key
-    onlineSearch = OnlineSearch.checking
+    whereToWatchFeed.online = OnlineSearch.checking
     let original = identity.originalTitle.isEmpty ? nil : identity.originalTitle
     let year = identity.year > 0 ? identity.year : nil
     let runtime = identity.runtimeMinutes ?? externalMetadata.runtime
@@ -2674,19 +3191,8 @@ class MediaItemModel: ObservableObject {
       let states = await OnlineSearch.states(series: identity.isSeries, title: title, original: original,
                                              year: year, runtime: runtime)
       guard let self, self.onlineSearchKey == key else { return }
-      self.onlineSearch = states
+      self.whereToWatchFeed.online = states
     }
-  }
-
-  /// The live search as the popup shows it: a film Lampac found on VK Видео or Rutube counts
-  /// as found when the worker's own search missed it.
-  var onlineSearchStates: [String: OnlineSearchState] {
-    var states = onlineSearch
-    for id in WhereToWatchPreferences.onlineProviders where lampacOffers[id] != nil {
-      if case .found? = states[id] { continue }
-      states[id] = .found(nil, nil)
-    }
-    return states
   }
 
   /// Rutube and VK Видео: a search for the title in Russian, last (Sasha, 2026-11-29). Not on
@@ -2781,7 +3287,7 @@ class MediaItemModel: ObservableObject {
       let query = CharactersQuery(kinopub: mediaItemId,
                                   imdb: identity?.imdb ?? meta.linkedIMDb,
                                   mal: meta.malID ?? identity?.mal,
-                                  isSeries: mediaItem.isSeries)
+                                  isSeries: mediaItem.isSeriesTitle)
       let answer = await client.answer(query)
       found = answer?.characters ?? []
       trailers = answer?.trailers ?? []
@@ -2836,7 +3342,11 @@ class MediaItemModel: ObservableObject {
     }
     // A page opened by its id alone knew no names or year: the sources after TMDB (and
     // «Где смотреть») are asked by TMDB's.
-    if asking.title.isEmpty || asking.year <= 0 {
+    // So does one opened by its Russian name alone: TMDB's original name finds it where only
+    // that one is known (Filmix had «Самый лучший босс» only as «El buen patrón», 2026-12-22).
+    let learnedOriginal = !mediaItem.originalTitle.isEmpty && mediaItem.originalTitle != mediaItem.localizedTitle
+      && (asking.originalTitle.isEmpty || asking.originalTitle == asking.title)
+    if asking.title.isEmpty || asking.year <= 0 || learnedOriginal {
       asking = asking.withNames(title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
                                 year: mediaItem.year)
       self.identity = asking
@@ -2852,7 +3362,8 @@ class MediaItemModel: ObservableObject {
     } else if watchOffers != nil {
       watchOffers = nil
     }
-    Task { [weak self] in await self?.checkTitlePageVideos(tmdb, generation: generation) }
+    let tmdbShown = interim(tmdb)
+    Task { [weak self] in await self?.checkTitlePageVideos(tmdbShown, generation: generation) }
     // «Главы и сегменты» are asked by the IMDb id, so they need no Кинопаб: soap4.me, Filmix
     // and Lampac play the title with the same skips. Without this they said «Загрузка…»
     // for good (Sasha, 2026-12-16). A title not out yet has no markup: settled at once.
@@ -2879,24 +3390,21 @@ class MediaItemModel: ObservableObject {
     )
     guard generation == metadataLoadGeneration else { return }
     all.linkedIMDb = all.linkedIMDb ?? asking.imdb
+    all = settled(all)
     showExternalTitle(all, external: external, imdb: asking.imdb)
-    // Kinopoisk's id comes only with this step (its score by IMDb, Wikidata, MyShows): the
-    // sources that go by it were asked without it, so the page had Kinopoisk's score and none
-    // of its reviews, no Okko or Иви, and «Где смотреть» without Kinopoisk's own list (Sasha,
-    // 2026-12-19). Asked again with it, over what is shown.
+    remember()
+    // Kinopoisk's id comes only with this step (its score by IMDb, Wikidata, MyShows). The
+    // worker's ratings call already asked Okko, Иви and Яндекс with the id it found; the page
+    // does not ask its sources a second time (Sasha 2026-12-20: «повтор не нужен»).
+    // Kinopoisk's reviews load when the ratings and reviews page opens. «Где смотреть» takes
+    // Kinopoisk's own list with the id.
     if !unreleased, (asking.kinopoisk ?? 0) <= 0, let kinopoisk = all.kinopoiskID, kinopoisk > 0 {
       asking = asking.withKinopoisk(kinopoisk)
       self.identity = asking
-      let again = ExternalTitle.kinopoiskSources(missingFrom: all).subtracting(skipped)
       let shown = all
       Task { [weak self] in await self?.loadWatchOffers(shown, generation: generation) }
-      if !again.isEmpty {
-        var byKinopoisk = await metadataService.metadata(for: asking, only: again, excluding: [], base: all)
-        guard generation == metadataLoadGeneration else { return }
-        byKinopoisk.linkedIMDb = byKinopoisk.linkedIMDb ?? asking.imdb
-        all = byKinopoisk
-        showExternalTitle(all, external: external, imdb: asking.imdb)
-      }
+      // The popup's world list, if it was asked already, takes Kinopoisk's services too.
+      if worldWatchAsked != nil { loadWorldWatchOffers() }
     }
     if all.trailers != tmdb.trailers {
       Task { [weak self] in await self?.checkTitlePageVideos(all, generation: generation) }
@@ -2966,6 +3474,10 @@ class MediaItemModel: ObservableObject {
       if !seed.isEmpty { watchOffers = seed; watchCountry = country }
     }
     watchOffersLoading = true
+#if !os(tvOS)
+    // VK Видео's and Rutube's cards say what the search found, as the popup's rows do.
+    searchOnline()
+#endif
     async let services: Void = client.refreshServices()
     let found = await client.offers(query)
     _ = await services
@@ -2979,11 +3491,16 @@ class MediaItemModel: ObservableObject {
       return
     }
     watchOffers = offers
+    // The row asked the whole world: the popup lists the same answer.
+    if country == WhereToWatchPreferences.allCountries, whereToWatchFeed.offers != nil {
+      whereToWatchFeed.offers = offers
+      whereToWatchFeed.loading = false
+    }
   }
 
   /// The worker's answer «Где смотреть» was last built from: built again when the page's scores
   /// or the title's ids change (a Wink score that comes later still lists Wink).
-  private struct WatchOffersAsked {
+  struct WatchOffersAsked {
     let offers: [WatchOffer]
     let query: WatchQuery
     let series: Bool
@@ -4496,6 +5013,12 @@ extension MediaIdentity {
 
 // MARK: - A title kino.pub does not have
 
+extension MediaItem {
+  /// Whether this is a series, on a page Кинопаб has nothing for too: `isSeries` goes by the
+  /// seasons Кинопаб sent, and a stand-in item has none.
+  var isSeriesTitle: Bool { ExternalTitle(itemID: id)?.isSeries ?? isSeries }
+}
+
 /// A title opened from its TMDB id alone: «Недоступно» in an actor's filmography (Sasha,
 /// 2026-11-29: «можем открывать полностью тайтлы которые недоступны на кинопабе»). The page
 /// is the usual one, drawn from TMDB and the sources after it; Play is «Где смотреть».
@@ -4577,29 +5100,15 @@ struct ExternalTitle: Hashable, Sendable {
   /// TMDB's page of the title, for Play on one not out yet and for «Перейти в».
   var tmdbPageURL: URL? { URL(string: "https://www.themoviedb.org/\(tmdbKey)") }
 
-  /// Sources not asked for such a title: skip times and soap4.me's and Plex's files are for
-  /// playing, AniLibria's releases for playing anime (kino.pub's files, never here).
+  /// Sources not asked for such a title: skip times and Plex's files are for playing, AniLibria's releases for playing anime (kino.pub's files, never here).
   static let unaskedSources: Set<MetadataSourceID> = [
-    .skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria, .soap4me, .plex,
+    .skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria, .plex,
   ]
-
-  /// The sources that find a title by its Kinopoisk id, to ask again once a title kino.pub
-  /// does not have learns it: Kinopoisk's reviews, Okko and Иви (by that id only) always;
-  /// Яндекс, Wink, KION and Амедиатека (which also try IMDb or the name) when they found nothing.
-  static func kinopoiskSources(missingFrom meta: TitleMetadata) -> Set<MetadataSourceID> {
-    var sources: Set<MetadataSourceID> = [.kinopoiskProxy, .okko, .ivi]
-    let rated = Set(meta.externalRatings.map(\.kind))
-    let byName: [(MetadataSourceID, ExternalRating.Kind)] = [
-      (.yandex, .yandex), (.wink, .wink), (.kion, .kion), (.amediateka, .amediateka),
-    ]
-    for (source, kind) in byName where !rated.contains(kind) { sources.insert(source) }
-    return sources
-  }
 
   /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
   /// it, and those that find a title by its name matched the wrong film.
   static let unreleasedUnaskedSources: Set<MetadataSourceID> = [
-    .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .wetrakr, .myAnimeList,
+    .soap4me, .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .wetrakr, .myAnimeList,
     .kinopoiskLive, .criticsLive, .advisory,
   ]
 
@@ -4941,3 +5450,96 @@ enum TitlePagePrefetch {
   }
 }
 #endif
+
+// MARK: - TitlePageMemory
+
+/// What a title page showed when it was last left, whole enough to draw it again at once.
+struct TitlePageCopy {
+  struct Context: Equatable {
+    let sources: Set<MetadataSourceID>
+    let usesTitleCard: Bool
+  }
+
+  struct Shelves {
+    let similar: [MediaItem]
+    let director: [MediaItem]
+    let actor: [MediaItem]
+    let collections: [MediaItemModel.CollectionShelf]
+    let awards: [Award]
+    let genre: [MediaItem]
+    let genreTitle: String?
+    let genreIDs: [Int]
+  }
+
+  let context: Context
+  let metadata: TitleMetadata
+  var keptAt = Date()
+  var catalogIDs: [String: String] = [:]
+  var catalogRejected: Set<String> = []
+  var officialEpisodes: [EpisodeSchedule] = []
+  var officialSeasons = Set<Int>()
+  var seasonLabels: [Int: Int] = [:]
+  var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
+  var episodeGridSettled = false
+  var sourceTrailers: [TrailerRef] = []
+  var videoCandidates: [TrailerRef] = []
+  var videoChecked = 0
+  var videoAvailable: [TrailerRef] = []
+  var videoTVOE: [TrailerRef] = []
+  var characters: [TitleCharacter] = []
+  var concertMusic: ConcertMusic?
+  var concertMusicSettled = false
+  var albumRating: ExternalRating?
+  var skipPreview: SkipSegmentsPreview?
+  var watchOffers: [WatchOffer]?
+  var watchOffersAsked: MediaItemModel.WatchOffersAsked?
+  var watchCountry = ""
+  var kinoPubCatalogID: Int?
+  var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
+  var likeCount = 0
+  var dislikeCount = 0
+  var shelves: Shelves?
+
+  init(context: Context, metadata: TitleMetadata) {
+    self.context = context
+    self.metadata = metadata
+  }
+}
+
+/// The last titles' pages of this session, in memory only: the answers themselves are on
+/// disk in `MetadataCache`, this is the page already put together from them.
+@MainActor
+final class TitlePageMemory {
+  static let shared = TitlePageMemory()
+
+  /// How long what is not refreshed on every visit (shelves, episode dates) is reused.
+  static let recent: TimeInterval = 15 * 60
+  static let limit = 24
+
+  private var copies: [Int: TitlePageCopy] = [:]
+  /// Oldest first.
+  private var order: [Int] = []
+
+  init() {
+#if canImport(UIKit)
+    NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification,
+                                           object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.clear() }
+    }
+#endif
+  }
+
+  func copy(id: Int) -> TitlePageCopy? { copies[id] }
+
+  func keep(_ copy: TitlePageCopy, id: Int) {
+    copies[id] = copy
+    order.removeAll { $0 == id }
+    order.append(id)
+    if order.count > Self.limit { copies[order.removeFirst()] = nil }
+  }
+
+  func clear() {
+    copies = [:]
+    order = []
+  }
+}

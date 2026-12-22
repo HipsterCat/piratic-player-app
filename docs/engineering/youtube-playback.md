@@ -6,10 +6,10 @@ every platform, quick to start, with a glass Play + spinner on the card while it
 later a circular progress like the App Store's downloads. This note compares the ways to get
 a YouTube video into `AVPlayer` and records what the prototype does.
 
-Prototype: `FeatureFlag.youTubeInAppPlayer` (Settings › Diagnostics, off by default).
+On by default (`FeatureFlag.youTubeInAppPlayer`; Settings › Diagnostics).
 `YouTubeStreamResolver` (PiraticMetadata) → `ExternalVideo` (KinoPubBackend, a
 `PlayableItem`) → `Route.trailerPlayer` / the Mac player window → `PlayerManager` trailer mode
-→ `HLSMasterResourceLoader` with `YouTubeHLSMaster.filtered`. A failure or 10 s without an
+→ `HLSMasterResourceLoader` with `YouTubeHLSMaster.playable`. A failure or 10 s without an
 answer opens YouTube as before.
 
 ## What the reference apps do (checked in their sources, 2026-11-29)
@@ -38,25 +38,32 @@ AVPlayer cannot play DASH or YouTube's SABR; it can play YouTube's own HLS maste
 why the VISIONOS client is the one that matters: it is the only token-free client that
 still gets an HLS master for ordinary uploads.
 
-## Resolving (what the prototype does)
+## Resolving
 
-1. `GET https://www.youtube.com/watch?v=<id>&bpctr=9999999999&has_verified=1` with the
-   consent cookie `SOCS=CAI` and a Safari UA → `VISITOR_DATA` from `ytcfg`. Without it the
-   player call answers `LOGIN_REQUIRED` («confirm you're not a bot») for public videos. Once
-   per app run.
-2. `POST https://www.youtube.com/youtubei/v1/player` as `VISIONOS 1.02` (client 101) with
-   `X-Goog-Visitor-Id` → `streamingData.hlsManifestUrl`, `expiresInSeconds` (~6 h).
-3. If that has no HLS: the `IOS` client on `youtubei.googleapis.com`.
-4. The master goes through `HLSMasterResourceLoader` (`piratic-hls://`) and
-   `YouTubeHLSMaster.filtered`: H.264 (`avc1`) variants ≤ 1080p, `EXT-X-MEDIA` audio kept,
-   URIs absolute. Variants and segments go straight to googlevideo with the client's
-   User-Agent (`AVURLAssetHTTPUserAgentKey`). SmartTube reports that the UA matters and that
-   `AVURLAssetHTTPHeaderFieldsKey` did not carry it reliably, so it proxies variant playlists
-   through its loader too (`YTHLSProxyLoader`); if segments 403, do the same.
+1. The **iOS** client is asked at once (no watch-page session). A slow seed used to spend
+   the card's 10 s (`TrailersRailView.resolveDeadline`) before this client ran, so the
+   press fell back to the YouTube app.
+2. In parallel, `GET https://www.youtube.com/watch?v=<id>&bpctr=9999999999&has_verified=1`
+   with the consent cookie `SOCS=CAI` and a Safari UA → `VISITOR_DATA` from `ytcfg` (or
+   `visitorData`). Without it the visionOS player call answers `LOGIN_REQUIRED` for public
+   videos. `responseContext.visitorData` on any player answer also seeds the session.
+3. Then `POST https://www.youtube.com/youtubei/v1/player` as `VISIONOS 1.02` (client 101)
+   and `WEB` with the Safari UA, raced. HLS from either wins over a muxed iOS file.
+4. If none of those have HLS: `WEB_EMBEDDED_PLAYER`, then `MWEB`. A client that returns
+   only `formats[]` with a plain URL (itag 18 / 22) is a muxed progressive fallback.
+5. The master goes through `HLSMasterResourceLoader` (`piratic-hls://`) and
+   `YouTubeHLSMaster.playable`: H.264 (`avc1`) variants ≤ 1080p, `EXT-X-MEDIA` audio and
+   subtitles kept, URIs absolute. If nothing is ≤ 1080p, any H.264 variant is kept rather
+   than the VP9 original. Variants and segments go straight to googlevideo with the
+   client's User-Agent (`AVURLAssetHTTPUserAgentKey`).
 
-Resolved streams are cached per video until 60 s before expiry; concurrent asks share one
-request, so a hover/focus prefetch (`YouTubeStreamResolver.prefetch`) and the press that
-follows cost one resolve.
+Resolved streams are cached per video until **120 s** before expiry (`YouTubeStream.freshnessMargin`,
+the Unwatched margin: AVPlayer hangs on a 403 instead of failing the item). Concurrent asks
+share one request, so a hover/focus prefetch (`YouTubeStreamResolver.prefetch`) and the press
+that follows cost one resolve. `PlayerManager` also parses `/expire/<ts>/` (and `expire=`)
+on the URL itself: a stream that will die in under two minutes is resolved again before
+the first request, and a player waiting with a new 403/410 in `errorLog()` for ~8 s is
+resolved again once (Unwatched `bd3d39a6` / `c2ffe396`).
 
 **Not verified yet:** the network probe on Sasha's Mac was blocked by its automatic safety
 check (the script poses as YouTube's clients). Whether VISIONOS still answers from his network,

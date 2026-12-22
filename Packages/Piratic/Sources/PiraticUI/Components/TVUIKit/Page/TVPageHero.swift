@@ -59,11 +59,18 @@ final class TVPageHeroCarousel {
     didSet {
       guard isPageVisible != oldValue else { return }
       // Back on screen, the title on it gets its whole dwell again.
-      if isPageVisible { cell?.restartDwell() }
+      if isPageVisible {
+        cell?.restartDwell()
+        if stage == .hero { warmNeighbours() }
+      }
       cell?.updateTimer()
       updateVideo()
     }
   }
+
+  /// Actual downward scroll of the page, in points, 0 at rest. Overlay / sidebar
+  /// must not write this — `TVPageCollectionViewController` freezes it then.
+  var scrollOffset: CGFloat = 0
 
   /// The banner's trailer, as on the Mac and the iPad (Sasha, 2026-12-17): the settled
   /// title's, muted, over its picture after a short beat, holding the title until it
@@ -116,13 +123,29 @@ final class TVPageHeroCarousel {
   }
 
   /// Tells the source which title may play: the settled one, picture presented, the
-  /// page at its top and in front. Anything else pauses it where it is.
+  /// page at its top and in front. Pause follows focus (sidebar, sheet, down the page);
+  /// the scroll-down wash follows only `scrollOffset`.
   func updateVideo() {
     // A page with no hero never speaks for the source: a person or collection page under
     // the same environment would pause Home's trailer.
     guard let video, hero != nil else { return }
-    let settled = isPageVisible && stage == .hero && backdrop?.isWaitingForTurn != true
-    video.want(settled ? current?.card.id : nil)
+    let turning = backdrop?.isWaitingForTurn == true
+    let overlay = TVAmbientFocus.isOverlayActive
+    let heroFocused = TVAmbientFocus.isHeroFocused(in: cell)
+    let input = AmbientTrailerFocusInput(heroFocused: heroFocused, overlayActive: overlay,
+                                         scrollOffset: scrollOffset, pageVisible: isPageVisible,
+                                         turning: turning)
+    let policy = AmbientTrailerFocusPolicy(input: input)
+    let reason: AmbientTrailerWantReason = {
+      switch policy.release {
+      case .pageCovered: return .pageCovered
+      case .overlay: return .overlay
+      case .slideExit: return .slideExit
+      case .scrolledDown, .focusLost: return .unfocusedOrScrolled
+      default: return .settled
+      }
+    }()
+    video.want(policy.shouldPlay ? current?.card.id : nil, reason: reason)
   }
 
   /// The source's `playing` / `holdingID` moved: the picture shows the video or not,
@@ -179,6 +202,7 @@ final class TVPageHeroCarousel {
   /// The title before and the two after, logo and picture, decoded at the backdrop's
   /// size before a turn asks for them (Sasha, 2026-11-10).
   private func warmNeighbours() {
+    guard isPageVisible, stage == .hero else { return }
     let size = backdrop?.bounds.size ?? .zero
     HomeHeroWarmup.warm(features, around: index,
                         backdropSize: size.width > 0 && size.height > 0 ? size : nil)
@@ -203,8 +227,8 @@ final class TVPageHeroCarousel {
       return
     }
     let turned = index
-    // The leaving title's trailer stops with the turn, not after it.
-    video?.want(nil)
+    // Pause-and-hold the leaving frame; the next still crossfades on top of it.
+    video?.want(nil, reason: .slideExit)
     backdrop.show(current, next: next) { [weak self] in
       guard let self, self.index == turned else { return }
       self.cell?.render(direction: direction)
@@ -294,6 +318,9 @@ final class TVPageHeroBackdropView: UIView {
   private var videoBox: UIView?
   private var videoHost: TrailerCropHostView?
   private var videoCardID: Int?
+  /// Still fading in over a parked (paused) trailer during a slide turn.
+  private var incomingStill: UIImageView?
+  private var videoParkGeneration = 0
   private let texture = UIImageView()
   private let dim = UIView()
   private let fade = CAGradientLayer()
@@ -409,8 +436,9 @@ final class TVPageHeroBackdropView: UIView {
       pending = (feature, next, turned ?? waiting)
       return
     }
-    // Another title: its predecessor's trailer goes with the turn.
-    if feature?.card.id != videoCardID { showVideo(nil) }
+    // Another title: park the leaving trailer (paused frame stays opaque) so the
+    // next still can crossfade on top. Fading a live video layer dropped frames.
+    if feature?.card.id != videoCardID { parkVideo() }
     if let feature, feature.card.id == shownID, loadTask != nil {
       if let turned { self.turned = turned }
       return
@@ -500,9 +528,29 @@ final class TVPageHeroBackdropView: UIView {
           if !self.pageIsDark { self.stageView.backgroundColor = .black }
         }
       }
-      UIView.transition(with: front, duration: 0.22,
-                        options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]) {
-        self.front.image = image
+      if let videoBox, let image, shownID != videoCardID {
+        // Next still on top of the paused trailer frame — never fade the live layer.
+        dropIncomingStill()
+        let incoming = UIImageView(image: image)
+        incoming.contentMode = .scaleAspectFill
+        incoming.clipsToBounds = true
+        incoming.frame = stageView.bounds
+        incoming.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        incoming.alpha = 0
+        stageView.insertSubview(incoming, aboveSubview: videoBox)
+        incomingStill = incoming
+        UIView.animate(withDuration: 0.22, delay: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction]) {
+          incoming.alpha = 1
+        } completion: { _ in
+          self.front.image = image
+          self.updateEmptiness()
+        }
+      } else {
+        UIView.transition(with: front, duration: 0.22,
+                          options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]) {
+          self.front.image = image
+        }
       }
       if image == nil { updateEmptiness() }
     }
@@ -514,11 +562,17 @@ final class TVPageHeroBackdropView: UIView {
   /// picture stays under it throughout, so nothing blinks to black.
   func showVideo(_ playback: HeroVideoPlayback?) {
     guard let playback, playback.cardID == shownID else {
-      removeVideo()
+      // Overlay / focus loss: keep the paused frame. Slide turns call `parkVideo()`
+      // from `show(_:)`. A finished trailer (no playback) with no player is dropped.
       return
     }
-    if videoCardID == playback.cardID, videoHost?.video.playerLayer.player === playback.player { return }
-    removeVideo()
+    videoParkGeneration += 1
+    dropIncomingStill()
+    if videoCardID == playback.cardID, videoHost?.video.playerLayer.player === playback.player {
+      videoBox?.alpha = 1
+      return
+    }
+    removeVideoImmediately()
     let box = UIView(frame: stageView.bounds)
     box.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     box.isUserInteractionEnabled = false
@@ -529,9 +583,10 @@ final class TVPageHeroBackdropView: UIView {
     host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     box.addSubview(host)
     stageView.insertSubview(box, aboveSubview: front)
+    let fade = UIAccessibility.isReduceMotionEnabled ? 0 : AmbientTrailerChrome.fadeInDuration
     host.showing.onShowing = { [weak box] shown in
       guard let box else { return }
-      UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.5, delay: 0,
+      UIView.animate(withDuration: shown ? fade : 0, delay: 0,
                      options: [.beginFromCurrentState, .allowUserInteraction]) {
         box.alpha = shown ? 1 : 0
       }
@@ -542,20 +597,40 @@ final class TVPageHeroBackdropView: UIView {
     videoCardID = playback.cardID
   }
 
-  private func removeVideo() {
+  /// Pause-and-hold: keep the current video frame opaque while the next still
+  /// crossfades on top. Release after `slideHoldDuration` unless a newer park
+  /// cancelled it (the user turned back).
+  func parkVideo() {
+    guard videoBox != nil else { return }
+    videoParkGeneration += 1
+    let generation = videoParkGeneration
+    let duration = UIAccessibility.isReduceMotionEnabled ? 0 : AmbientTrailerChrome.slideHoldDuration
+    DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
+      guard let self, self.videoParkGeneration == generation else { return }
+      self.removeVideoImmediately()
+      self.dropIncomingStill()
+    }
+  }
+
+  private func removeVideoImmediately() {
     guard let box = videoBox else { return }
     let host = videoHost
     videoBox = nil
     videoHost = nil
     videoCardID = nil
     host?.showing.onShowing = nil
-    UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.35, delay: 0,
-                   options: [.beginFromCurrentState, .allowUserInteraction]) {
-      box.alpha = 0
-    } completion: { _ in
-      box.removeFromSuperview()
-      host?.video.playerLayer.player = nil
-    }
+    box.layer.removeAllAnimations()
+    box.removeFromSuperview()
+    host?.video.playerLayer.player = nil
+  }
+
+  private func dropIncomingStill() {
+    incomingStill?.removeFromSuperview()
+    incomingStill = nil
+  }
+
+  private func removeVideo() {
+    removeVideoImmediately()
   }
 
   /// Follows the page's scroll frame by frame, never animated on its own.
@@ -591,6 +666,9 @@ final class TVPageHeroCell: UICollectionViewCell {
   private let overview = UILabel()
   private let buttons = UIStackView()
   private let playButton = UIButton(type: .system)
+  /// Play's image becomes the system spinner while this title's stream is resolving
+  /// (`PlayLaunchingState`). The configuration swap keeps the button focused.
+  private var launchingObserver: NSObjectProtocol?
   private let bookmarkButton = TVPageMenuButton(configuration: .glass())
   private let detailsButton = UIButton(type: .system)
   private let nextButton = UIButton(type: .system)
@@ -814,6 +892,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     trailingRoom.constant = -sideInset
     self.carousel = carousel
     if carousel.cell !== self { carousel.cell = self } else { render(direction: 0) }
+    observePlayLaunching()
     updateTimer()
   }
 
@@ -852,6 +931,7 @@ final class TVPageHeroCell: UICollectionViewCell {
       focusFailObserver = nil
       if let focusUpdateObserver { NotificationCenter.default.removeObserver(focusUpdateObserver) }
       focusUpdateObserver = nil
+      stopObservingPlayLaunching()
     } else if focusFailObserver == nil {
       // A sheet over the page (What's New, an alert) takes focus into its own
       // presentation, and focus coming back is how it ends: the timer is re-read on
@@ -859,7 +939,10 @@ final class TVPageHeroCell: UICollectionViewCell {
       focusUpdateObserver = NotificationCenter.default.addObserver(
         forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main
       ) { [weak self] _ in
-        MainActor.assumeIsolated { self?.updateTimer() }
+        MainActor.assumeIsolated {
+          self?.updateTimer()
+          self?.carousel?.updateVideo()
+        }
       }
       // Read here, on the main actor: the key is main-actor isolated in the SDK and the
       // observer block is not.
@@ -1122,6 +1205,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     playButton.accessibilityIdentifier = "piratic.hero.play"
     playButton.addAction(UIAction { [weak self] _ in
       guard let self, let feature = self.shownFeature else { return }
+      guard !PlayLaunchingState.shared.isLaunching(id: feature.card.id) else { return }
       self.onPlay?(feature)
     }, for: .primaryActionTriggered)
 
@@ -1251,10 +1335,38 @@ final class TVPageHeroCell: UICollectionViewCell {
     if playButton.configuration?.title != title { playButton.configuration?.title = title }
     playButton.accessibilityLabel = play?.accessibilityLabel ?? appliedLabels?.play
     let glyph = play?.systemImage ?? "play.fill"
-    guard glyph != playGlyph || play?.progress != playProgress || paintedPlayFont == nil else { return }
-    playGlyph = glyph
-    playProgress = play?.progress
-    paintPlayImage()
+    if glyph != playGlyph || play?.progress != playProgress || paintedPlayFont == nil {
+      playGlyph = glyph
+      playProgress = play?.progress
+      paintPlayImage()
+    }
+    applyPlayLaunching()
+  }
+
+  private func applyPlayLaunching() {
+    let launching = shownFeature.map { PlayLaunchingState.shared.isLaunching(id: $0.card.id) } ?? false
+    guard playButton.configuration?.showsActivityIndicator != launching else { return }
+    var config = playButton.configuration
+    config?.showsActivityIndicator = launching
+    playButton.configuration = config
+  }
+
+  private func observePlayLaunching() {
+    if launchingObserver == nil {
+      launchingObserver = NotificationCenter.default.addObserver(
+        forName: PlayLaunchingState.didChange, object: nil, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.applyPlayLaunching() }
+      }
+    }
+    applyPlayLaunching()
+  }
+
+  private func stopObservingPlayLaunching() {
+    if let launchingObserver {
+      NotificationCenter.default.removeObserver(launchingObserver)
+      self.launchingObserver = nil
+    }
   }
 
   private func paintPlayImage() {

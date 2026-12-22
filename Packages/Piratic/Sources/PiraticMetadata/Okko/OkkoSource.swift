@@ -109,7 +109,8 @@ extension OkkoSource: RatingsBundleMember {
 
   public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
     var meta = TitleMetadata()
-    guard let kp = identity.kinopoisk, kp > 0 else { return meta }
+    // Without a Kinopoisk id of its own (TMDB only) the worker found one by IMDb and asked Okko.
+    guard (identity.kinopoisk ?? 0) > 0 || bundle.outcome("okko") != nil else { return meta }
     meta.attribution.insert(.okko)
     let okko = bundle.decoded(OkkoTitleDTO.self, key: "okko", source: .okko, endpoint: "okko",
                               miss: "Okko does not carry this title.", accept: { $0.alias != nil })

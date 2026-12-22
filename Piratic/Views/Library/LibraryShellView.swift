@@ -380,13 +380,17 @@ struct LibraryShellView: View {
                                       openURL: { openURL($0) })
       },
       onRetry: { Task { await catalog.refresh() } },
+      // Sort and Type sit in the header; entry focus is the first poster.
+      prefersFirstPosterFocus: true,
       // First Menu from a grid row below the top returns there; at the top it
       // passes through to the sidebar (`onExitCommand` on the detail column).
       returnsToTopOnMenu: true,
       // Another section is another list: it opens at its top.
       contentID: model.selection.persistenceID
     )
-    .ignoresSafeArea(.container, edges: [.vertical, .trailing])
+    // Keep the top safe area: the section title sat under the tab / sidebar
+    // when this ignored the vertical edges. Bottom and trailing still bleed.
+    .ignoresSafeArea(.container, edges: [.bottom, .trailing])
   }
 
   /// The page of a TMDB title (no Кинопаб card): the device's own bookmark's stand-in item.

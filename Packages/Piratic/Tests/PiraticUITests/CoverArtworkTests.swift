@@ -248,4 +248,22 @@ final class WorkerWideCardTests: XCTestCase {
     XCTAssertTrue(artwork.queryItems?.contains(URLQueryItem(name: "lang", value: "ru")) == true)
     XCTAssertTrue(artwork.queryItems?.contains(URLQueryItem(name: "imdb", value: "tt0009042")) == true)
   }
+
+  func testAPlainFilmKeepsItsCoverUnderThePointer() {
+    let card = MediaCard(id: 1, posterURL: medium, title: "Film", landscapeImageURL: wide,
+                         hoverStillURL: "https://m.staticpop.net/thumb/0/1/hash/still.jpg",
+                         itemID: 1, video: 1)
+    let route = TitleImageRoute(baseURL: URL(string: "https://images.example"))
+    XCTAssertNil(card.pointerArtwork(images: route, points: 320, scale: 2))
+  }
+
+  func testAMultiVersionFilmMaySwapToTheOfferedStill() {
+    let still = "https://m.staticpop.net/thumb/0/1/hash/imax.jpg"
+    let card = MediaCard(id: 1, posterURL: medium, title: "Film", landscapeImageURL: wide,
+                         offeredName: "IMAX", hoverStillURL: still,
+                         itemID: 1, video: 2)
+    let route = TitleImageRoute(baseURL: URL(string: "https://images.example"))
+    XCTAssertEqual(card.pointerArtwork(images: route, points: 320, scale: 2)?.primary.absoluteString,
+                   still)
+  }
 }

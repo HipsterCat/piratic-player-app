@@ -244,7 +244,7 @@ extension TVUIKitPersonCollectionController: UICollectionViewDataSource, UIColle
     willEndContextMenuInteraction configuration: UIContextMenuConfiguration,
     animator: (any UIContextMenuInteractionAnimating)?
   ) {
-    TVContextMenuHandoff.menuWillEnd(animator: animator)
+    TVContextMenuHandoff.menuWillEnd(animator: animator, in: collectionView)
   }
 }
 

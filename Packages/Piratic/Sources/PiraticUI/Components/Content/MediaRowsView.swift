@@ -9,7 +9,7 @@ import PiraticLogging
 import PiraticMetadata
 
 /// One titled, horizontally scrolling row of cards.
-public struct MediaRow: Identifiable {
+public struct MediaRow: Identifiable, Equatable {
   public let id: String
   public let title: String
   /// Sits beside the title in secondary type — how many items the row stands for.
@@ -24,6 +24,15 @@ public struct MediaRow: Identifiable {
   /// once, skeleton tiles under each title, instead of an empty page under the hero
   /// (Sasha, 2026-12-04).
   public let isPlaceholder: Bool
+
+  /// Closures are rebuilt every assemble; identity is the row's cards and title.
+  public static func == (lhs: MediaRow, rhs: MediaRow) -> Bool {
+    lhs.id == rhs.id
+      && lhs.title == rhs.title
+      && lhs.count == rhs.count
+      && lhs.cards == rhs.cards
+      && lhs.isPlaceholder == rhs.isPlaceholder
+  }
 
   public init(id: String,
               title: String,
@@ -48,6 +57,64 @@ public struct MediaRow: Identifiable {
              destination: destination, onOpen: action, isPlaceholder: isPlaceholder)
   }
 }
+
+/// A row of cards that are places, not titles: the streaming services at the foot of
+/// Movies and Series.
+public struct MediaTileRow {
+  public struct Tile: Identifiable {
+    public let id: String
+    public let title: String
+    /// The card's picture in `Media.xcassets`, 16:9.
+    public let artwork: String
+    public let destination: any Hashable
+
+    public init(id: String, title: String, artwork: String, destination: any Hashable) {
+      self.id = id
+      self.title = title
+      self.artwork = artwork
+      self.destination = destination
+    }
+  }
+
+  public let title: String
+  public let tiles: [Tile]
+  /// Opens a tile for the keyboard (Mac); a click or tap follows the tile's own link.
+  public let onOpen: (Tile) -> Void
+
+  public init(title: String, tiles: [Tile], onOpen: @escaping (Tile) -> Void) {
+    self.title = title
+    self.tiles = tiles
+    self.onOpen = onOpen
+  }
+}
+
+#if !os(tvOS)
+/// `MediaTileRow` as a shelf: the shelves' header, then collection cards with their own art.
+private struct MediaTileShelf: View {
+  let row: MediaTileRow
+  let containerWidth: CGFloat
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    let metrics = ShelfMetrics.landscape(width: containerWidth, typeSize: typeSize)
+    VStack(alignment: .leading, spacing: Metrics.sectionHeaderSpacing) {
+      SectionHeader(title: row.title)
+        .pageMarginPadding(fallback: metrics.inset)
+      BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
+        ForEach(row.tiles) { tile in
+          NavigationLink(value: tile.destination) {
+            CollectionTile(title: tile.title, total: nil, posters: [], cover: .art(Image.piraticUI(tile.artwork)))
+          }
+          .railCardInnerControl()
+          .buttonStyle(MediaCardButtonStyle())
+          .keyboardFocusCard(tile.id) { row.onOpen(tile) }
+          .frame(width: metrics.cardWidth(in: containerWidth))
+        }
+      }
+    }
+  }
+}
+#endif
 
 /// The home layout: optional contained banner shelf, then stacked rows of artwork.
 public struct MediaRowsView: View {
@@ -96,6 +163,8 @@ public struct MediaRowsView: View {
   /// Drawn on the page margin between the hero (or banner) and the first row: Home's
   /// «connect a source» card while no source is.
   private let header: AnyView?
+  /// Under the last shelf: the streaming services' cards.
+  private let footer: MediaTileRow?
 
   /// Identifies one card in one row. The same item can sit in two rows — Continue
   /// Watching and Hot Series both — so the card's own id is not unique enough to
@@ -160,7 +229,8 @@ public struct MediaRowsView: View {
               onLoadMoreSections: (() -> Void)? = nil,
               onSectionsFootVisible: ((Bool) -> Void)? = nil,
               contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])? = nil,
-              header: AnyView? = nil) {
+              header: AnyView? = nil,
+              footer: MediaTileRow? = nil) {
     self.rows = rows
     self.bannerCards = bannerCards
     self.hero = hero
@@ -183,6 +253,7 @@ public struct MediaRowsView: View {
     self.onSectionsFootVisible = onSectionsFootVisible
     self.contextMenuProvider = contextMenuProvider
     self.header = header
+    self.footer = footer
   }
 
   public var body: some View {
@@ -366,7 +437,8 @@ public struct MediaRowsView: View {
     }
 
     ForEach(rows) { row in
-      section(for: row)
+      isolatedRow(row)
+        .equatable()
     }
 
     // Not under the hero's skeleton on an empty page: there are no sections yet.
@@ -395,6 +467,10 @@ public struct MediaRowsView: View {
           if let onSectionsFootVisible { onSectionsFootVisible(true) } else { onLoadMoreSections?() }
         }
         .onDisappear { onSectionsFootVisible?(false) }
+    }
+
+    if let footer {
+      MediaTileShelf(row: footer, containerWidth: containerWidth)
     }
 #endif
   }
@@ -531,8 +607,9 @@ public struct MediaRowsView: View {
 
   // MARK: - Catalog rows
 
-  @ViewBuilder
-  private func section(for row: MediaRow) -> some View {
+  /// Hero artwork / tint / carousel index re-run this page's body. The shelf is its
+  /// own equatable view so those updates do not rebuild every Home row.
+  private func isolatedRow(_ row: MediaRow) -> IsolatedHomeRow {
 #if os(tvOS)
     let allowsFocus = !(DebugLaunch.focusFirstPoster
       && (row.id == "continue-watching" || row.cards.first?.isLandscape == true))
@@ -541,29 +618,77 @@ public struct MediaRowsView: View {
     let allowsFocus = true
     let prefersInitialFocus = false
 #endif
-    MediaPosterShelf(
-      title: row.title,
-      count: row.count,
-      cards: row.cards,
-      destination: row.destination,
-      onOpen: row.onOpen,
-      navigationLinkProvider: navigationLinkProvider,
-      onPlay: onPlay,
-      contextMenuProvider: { card in
-        contextMenuProvider?(card, .shelf) ?? []
-      },
-      caption: Self.cardCaption,
-      focusedCard: $focusedCard,
-      focusKey: { CardKey(row: row.id, card: $0.id) },
-      onNearEnd: onLoadMore.map { report in { card in report(row, card) } },
+    return IsolatedHomeRow(
+      row: row,
       pagination: paginationProvider?(row) ?? .idle,
-      onRetryPagination: onRetryPagination.map { retry in { retry(row) } },
+      containerWidth: containerWidth,
+      typeSize: typeSize,
+      focusedCardValue: focusedCard,
+      focusedCard: $focusedCard,
       allowsFocus: allowsFocus,
       prefersInitialFocus: prefersInitialFocus,
-      isPlaceholder: row.isPlaceholder
+      navigationLinkProvider: navigationLinkProvider,
+      onPlay: onPlay,
+      contextMenuProvider: contextMenuProvider,
+      onLoadMore: onLoadMore,
+      onRetryPagination: onRetryPagination,
+      onRowAppear: onRowAppear
     )
-    .id(row.id)
-    .onAppear { if !row.isPlaceholder { onRowAppear?(row) } }
+  }
+
+  /// One Home shelf. Equatable so a hero artwork / tint / carousel turn — which
+  /// re-runs `MediaRowsView.body` — does not rebuild every rail below it.
+  private struct IsolatedHomeRow: View, Equatable {
+    let row: MediaRow
+    let pagination: PaginationState
+    let containerWidth: CGFloat
+    let typeSize: DynamicTypeSize
+    let focusedCardValue: CardKey?
+    @FocusState.Binding var focusedCard: CardKey?
+    let allowsFocus: Bool
+    let prefersInitialFocus: Bool
+    let navigationLinkProvider: (MediaCard) -> any Hashable
+    let onPlay: ((MediaCard) -> Void)?
+    let contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])?
+    let onLoadMore: ((MediaRow, MediaCard) -> Void)?
+    let onRetryPagination: ((MediaRow) -> Void)?
+    let onRowAppear: ((MediaRow) -> Void)?
+
+    nonisolated static func == (lhs: IsolatedHomeRow, rhs: IsolatedHomeRow) -> Bool {
+      lhs.row == rhs.row
+        && lhs.pagination == rhs.pagination
+        && lhs.containerWidth == rhs.containerWidth
+        && lhs.typeSize == rhs.typeSize
+        && lhs.focusedCardValue == rhs.focusedCardValue
+        && lhs.allowsFocus == rhs.allowsFocus
+        && lhs.prefersInitialFocus == rhs.prefersInitialFocus
+    }
+
+    var body: some View {
+      MediaPosterShelf(
+        title: row.title,
+        count: row.count,
+        cards: row.cards,
+        destination: row.destination,
+        onOpen: row.onOpen,
+        navigationLinkProvider: navigationLinkProvider,
+        onPlay: onPlay,
+        contextMenuProvider: { card in
+          contextMenuProvider?(card, .shelf) ?? []
+        },
+        caption: MediaRowsView.cardCaption,
+        focusedCard: $focusedCard,
+        focusKey: { CardKey(row: row.id, card: $0.id) },
+        onNearEnd: onLoadMore.map { report in { card in report(row, card) } },
+        pagination: pagination,
+        onRetryPagination: onRetryPagination.map { retry in { retry(row) } },
+        allowsFocus: allowsFocus,
+        prefersInitialFocus: prefersInitialFocus,
+        isPlaceholder: row.isPlaceholder
+      )
+      .id(row.id)
+      .onAppear { if !row.isPlaceholder { onRowAppear?(row) } }
+    }
   }
 
   // MARK: - Metrics

@@ -42,6 +42,12 @@ public struct ReviewPager: Sendable {
     self.myShows = myShows
   }
 
+  /// Kinopoisk's first page with its counts (`ReviewsSummary`, total), for a ratings page that
+  /// opens without them.
+  public func kinopoiskFirstPage(filmID: Int) async -> TitleMetadata {
+    await kinopoisk.reviewsPart(filmId: filmID)
+  }
+
   public func page(_ feed: Feed, cursor: Int) async throws -> ReviewPage {
     switch feed {
     case .kinopoisk(let filmID):

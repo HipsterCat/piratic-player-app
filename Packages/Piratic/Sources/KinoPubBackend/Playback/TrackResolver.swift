@@ -105,6 +105,12 @@ public enum AudioSelectionReason: String, Equatable, Sendable {
   /// A dub that had never been offered before outranked a habit still under
   /// `TrackPreferenceLedger.confidentWeight`.
   case newBetterDub
+  /// No remembered dub was on this menu, so the ladder ran with the remembered dub's
+  /// language ahead of the settings and the system's: the studio the viewer follows has
+  /// not dubbed a fresh episode yet, and another Russian track is still what they watch —
+  /// not the system language's original (Sasha, 2026-12-21: Dexter: Resurrection S2E8
+  /// came without NewStudio and opened in English, subtitles off, on an English Apple TV).
+  case rememberedLanguage
   /// No usable history: DUB → MVO → DVO → VO → AVO → Orig within the preferred languages.
   case ladder
   /// The anime toggle, or the dub floor, sent us to the original.
@@ -222,8 +228,31 @@ public enum TrackResolver {
     }
 
     if available.count == 1 { return (available[0], .onlyOption, nil) }
+    if let remembered = rememberedLanguage(in: ledgers),
+       available.contains(where: { $0.languageKey == remembered }) {
+      let ordered = [remembered] + languages.filter { $0 != remembered }
+      if let pick = ladderChoice(available: available,
+                                 languages: ordered,
+                                 settings: settings,
+                                 profile: profile) {
+        // The anime toggle and the dub floor still have their say.
+        let reason: AudioSelectionReason = pick.reason == .ladder ? .rememberedLanguage : pick.reason
+        return (pick.track, reason, nil)
+      }
+    }
     if let ladderPick { return (ladderPick.track, ladderPick.reason, nil) }
     return (AudioTracks.sort(available, preferredLanguages: languages).first, .ladder, nil)
+  }
+
+  /// The language of the strongest remembered dub, most specific scope first — what the
+  /// viewer listens to here even when the studio they follow is missing from this menu.
+  private static func rememberedLanguage(in ledgers: [ScopedLedger]) -> String? {
+    for scoped in ledgers {
+      if let leader = scoped.ledger.audioLadder.first, !leader.signature.languageKey.isEmpty {
+        return leader.signature.languageKey
+      }
+    }
+    return nil
   }
 
   /// The no-history answer: the anime original, else the preferred languages in order

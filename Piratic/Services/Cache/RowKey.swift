@@ -53,7 +53,8 @@ enum RowKey: Hashable, Codable {
     case .watchlist, .unfinishedSerials: return 120
     // TMDB's weekly trending moves slowly, and each refresh is nine kino.pub detail
     // requests (`HomeCatalog.fetchTrendingHeroItems`).
-    case .homeSection(let id) where id == "hero-tmdb-trending": return 3 * 60 * 60
+    // A kind page's hero is the same: a chart, then a kino.pub request a title.
+    case .homeSection(let id) where id == "hero-tmdb-trending" || id.hasPrefix("hero-now-"): return 3 * 60 * 60
     case .shortcut, .collections, .homeSection: return 15 * 60
     case .folder, .allBookmarks: return 10 * 60
     }

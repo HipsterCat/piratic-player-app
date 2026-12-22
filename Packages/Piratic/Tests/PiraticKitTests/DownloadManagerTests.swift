@@ -225,6 +225,23 @@ final class DownloadManagerTests: XCTestCase {
     XCTAssertNil(DownloadManager<TestMeta>.serverErrorRetryDelay(status: 404, attempt: 0))
   }
 
+  /// `Retry-After` on a 429 replaces the fixed pause: seconds or an HTTP date, nothing
+  /// for a past date or junk (2026-12-21).
+  func testRetryAfterIsRead() {
+    let now = Date(timeIntervalSince1970: 1_797_800_000)
+    XCTAssertEqual(DownloadManager<TestMeta>.retryAfter("120", now: now), 120)
+    XCTAssertNil(DownloadManager<TestMeta>.retryAfter("0", now: now))
+    XCTAssertNil(DownloadManager<TestMeta>.retryAfter("soon", now: now))
+    XCTAssertNil(DownloadManager<TestMeta>.retryAfter(nil, now: now))
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(identifier: "GMT")
+    formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+    let date = formatter.string(from: now.addingTimeInterval(90))
+    XCTAssertEqual(DownloadManager<TestMeta>.retryAfter(date, now: now), 90)
+    XCTAssertNil(DownloadManager<TestMeta>.retryAfter(formatter.string(from: now.addingTimeInterval(-5)), now: now))
+  }
+
   func testFinishingADownloadRecordsNothingWhenSavingFails() async {
     registerDownload()
     fileSaverMock.shouldThrowError = true

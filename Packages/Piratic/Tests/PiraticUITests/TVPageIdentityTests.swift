@@ -19,6 +19,23 @@ final class TVPageIdentityTests: XCTestCase {
     XCTAssertEqual(stills.itemID(at: 0).registration, .still)
   }
 
+  /// Progress and artwork on a refresh must not mint a new cell. Focus stays on
+  /// the same lockup; the cell is reconfigured in place.
+  func testACardsIdentityIgnoresProgressAndArtwork() {
+    let rest = TVPageSection.posters(
+      id: "home.hot", title: nil, flow: .rail,
+      cards: [MediaCard(id: 42, posterURL: "https://a.example/p.jpg", title: "Silo",
+                        progress: 0.1)]
+    )
+    let refreshed = TVPageSection.posters(
+      id: "home.hot", title: nil, flow: .rail,
+      cards: [MediaCard(id: 42, posterURL: "https://b.example/p.jpg", title: "Silo",
+                        progress: 0.8)]
+    )
+    XCTAssertEqual(rest.itemID(at: 0), refreshed.itemID(at: 0))
+    XCTAssertEqual(rest.itemID(at: 0).item, "card.42")
+  }
+
   /// Words can change under the same cover; the cell class cannot. Reconfigure is
   /// safe only while the registration stays put.
   func testAPostersRegistrationStaysPutWhenOnlyItsWordsChange() {
@@ -112,6 +129,26 @@ final class TVPageIdentityTests: XCTestCase {
                              unwatchedEpisodes: 5)
     XCTAssertEqual(TVPageLockupPosterCell.posterSubtitle(for: followed, caption: .always),
                    EpisodesLeftText(5)?.formatted())
+  }
+
+  /// A logo (or Play label) landing on the banner must not look like a new Home page.
+  func testOnlyHeroContentChangedSkipsTheRowsBelow() {
+    let labels = TVPageHero.Labels(play: "Play", details: "Info", bookmark: "Bookmarks", next: "Next")
+    let first = TVPageHero(features: [TVPageFeature(card: card(1))], labels: labels)
+    let next = TVPageHero(
+      features: [TVPageFeature(card: card(1), logoURL: URL(string: "https://w.test/logo.png"))],
+      labels: labels
+    )
+    let posters = TVPageSection.posters(id: "hot", title: "Hot", cards: [card(2)])
+    let old = [TVPageSection.hero(id: "hero", first), posters]
+    let updatedHero = [TVPageSection.hero(id: "hero", next), posters]
+    XCTAssertTrue(TVPageSection.onlyHeroContentChanged(from: old, to: updatedHero))
+    XCTAssertFalse(TVPageSection.onlyHeroContentChanged(from: old, to: old))
+    let updatedRow = [
+      TVPageSection.hero(id: "hero", next),
+      TVPageSection.posters(id: "hot", title: "Hot", cards: [card(3)])
+    ]
+    XCTAssertFalse(TVPageSection.onlyHeroContentChanged(from: old, to: updatedRow))
   }
 }
 #endif

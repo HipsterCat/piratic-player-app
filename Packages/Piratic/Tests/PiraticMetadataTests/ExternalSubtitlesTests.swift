@@ -3,6 +3,25 @@ import XCTest
 
 final class ExternalSubtitlesTests: XCTestCase {
 
+  func testLampacLabelsNameTheirLanguage() throws {
+    let url = try XCTUnwrap(URL(string: "https://x/s.srt"))
+    func label(_ text: String) -> LampacSubtitle { LampacSubtitle(label: text, url: url) }
+    XCTAssertEqual(label("Русские (полные)").language, "ru")
+    XCTAssertEqual(label("English SDH").language, "en")
+    XCTAssertEqual(label("Українська").language, "uk")
+    XCTAssertEqual(label("rus").language, "ru")
+    XCTAssertNil(label("Субтитры 1").language)
+    XCTAssertTrue(label("Русские форсированные").isForced)
+    XCTAssertTrue(label("English SDH").isCaptions)
+    XCTAssertFalse(label("Русские (полные)").isCaptions)
+  }
+
+  func testShiftMovesEveryCue() {
+    let vtt = SubtitleText.webVTT(from: "1\n00:00:01,000 --> 00:00:03,000\nHi\n", shift: -2)
+    XCTAssertEqual(vtt?.contains("00:00:00.000 --> 00:00:01.000\nHi"), true)
+    XCTAssertNil(SubtitleText.webVTT(from: "1\n00:00:01,000 --> 00:00:03,000\nHi\n", shift: -5))
+  }
+
   func testQueryNormalizesImdb() {
     XCTAssertEqual(ExternalSubtitleQuery(imdb: "111161", language: "RU").imdb, "tt0111161")
     XCTAssertEqual(ExternalSubtitleQuery(imdb: "tt0111161", language: "ru").imdbNumber, "111161")
@@ -121,6 +140,24 @@ final class ExternalSubtitlesTests: XCTestCase {
       [make(.openSubtitles, exact: false, dl: 999), make(.subSource, exact: true), make(.subDL, exact: true, hi: true)],
       order: [.openSubtitles, .subDL, .subSource])
     XCTAssertEqual(ranked.map(\.provider), [.subSource, .subDL, .openSubtitles])
+  }
+
+  func testAnotherCutsReleaseComesAfterTheOrdinaryOne() {
+    func make(_ handle: String, _ release: String, _ downloads: Int) -> ExternalSubtitleCandidate {
+      ExternalSubtitleCandidate(provider: .openSubtitles, handle: handle, language: "en", release: release,
+                                hearingImpaired: false, downloads: downloads, isExactEpisode: true)
+    }
+    let ranked = ExternalSubtitleSources.rank(
+      [make("dc", "Alien.1979.Director's.Cut.1080p", 900), make("plain", "Alien", 100),
+       make("dc2", "Alien.1979.REMASTERED.DC.1080p", 50), make("theatrical", "[Theatrical] Blu-ray 1080p", 10)],
+      order: [.openSubtitles])
+    XCTAssertEqual(ranked.map(\.handle), ["theatrical", "plain", "dc", "dc2"])
+    // No other cut among them: the name decides nothing.
+    let single = ExternalSubtitleSources.rank(
+      [make("theatrical", "Heat.Theatrical", 1), make("plain", "Heat", 5)], order: [.openSubtitles])
+    XCTAssertEqual(single.map(\.handle), ["plain", "theatrical"])
+    XCTAssertTrue(ExternalSubtitleSources.namesAnotherCut("Aliens.1986.Special.Edition.720p"))
+    XCTAssertFalse(ExternalSubtitleSources.namesAnotherCut("Alien.1979.Theatrical.1080p"))
   }
 
   /// A zip with stored (uncompressed) entries.

@@ -12,6 +12,8 @@
 //  our own scheme. AVPlayer asks for that playlist, and for its one WebVTT segment, only
 //  when the rendition is selected — so the counted download (OpenSubtitles: 5 or 20 a day)
 //  happens only for a track the viewer actually shows, never for every title opened.
+//  The playlist is answered from memory; the segment is a redirect to `LoopbackFile`,
+//  because AVPlayer refuses a media segment handed to it as data.
 //
 //  The search runs while the master is fetched and is waited for `searchDeadline` at most:
 //  a slow service costs that much of the first frame, then the stream opens without it.
@@ -108,16 +110,18 @@ private actor ExternalSubtitleCache {
     found[query] = candidate
   }
 
-  func text(for offer: ExternalSubtitleInjection.Offer) -> String? { texts[Self.key(offer)] }
+  func text(for candidate: ExternalSubtitleCandidate, query: ExternalSubtitleQuery) -> String? {
+    texts[Self.key(candidate, query)]
+  }
 
-  func store(text: String, for offer: ExternalSubtitleInjection.Offer) {
+  func store(text: String, for candidate: ExternalSubtitleCandidate, query: ExternalSubtitleQuery) {
     if texts.count > 20 { texts.removeAll() }
-    texts[Self.key(offer)] = text
+    texts[Self.key(candidate, query)] = text
   }
 
   /// A season pack is one handle for every episode; the file picked from it is not.
-  private static func key(_ offer: ExternalSubtitleInjection.Offer) -> String {
-    "\(offer.candidate.provider.rawValue):\(offer.candidate.handle):\(offer.query.season ?? 0):\(offer.query.episode ?? 0)"
+  private static func key(_ candidate: ExternalSubtitleCandidate, _ query: ExternalSubtitleQuery) -> String {
+    "\(candidate.provider.rawValue):\(candidate.handle):\(query.season ?? 0):\(query.episode ?? 0)"
   }
 }
 
@@ -127,13 +131,52 @@ final class ExternalSubtitleInjection: Sendable {
 
   static let host = "external-subtitles.piratic.invalid"
   static let searchDeadline: Double = 4
+  /// How long choosing waits for the stream's length, and a shown track for its timing.
+  private static let probeDeadline: Double = 1.5
+  private static let timingDeadline: Double = 8
 
+  /// One language's subtitles and where they come from.
   struct Offer: Sendable {
-    let query: ExternalSubtitleQuery
-    let candidate: ExternalSubtitleCandidate
+    let language: String
+    let origin: Origin
+
+    enum Origin: Sendable {
+      /// OpenSubtitles, SubDL, SubSource: found by search, a counted download.
+      case service(ExternalSubtitleQuery, ExternalSubtitleCandidate)
+      /// Another connected playback source's own file (`SubtitlePool`).
+      case source(PooledSubtitle)
+    }
+
+    var sourceName: String {
+      switch origin {
+      case let .service(_, candidate): candidate.provider.displayName
+      case let .source(pooled): pooled.sourceName
+      }
+    }
+
+    /// The text and how far its lines are moved, seconds.
+    func load() async throws -> (text: String, shift: Double) {
+      switch origin {
+      case let .service(query, candidate):
+        if let kept = await ExternalSubtitleCache.shared.text(for: candidate, query: query) { return (kept, 0) }
+        let text = try await ExternalSubtitlesAccess.sources.download(candidate, for: query)
+        await ExternalSubtitleCache.shared.store(text: text, for: candidate, query: query)
+        return (text, 0)
+      case let .source(pooled):
+        guard let url = URL(string: pooled.file.url.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+          throw ExternalSubtitleError.noFile
+        }
+        let (data, response) = try await URLSession.shared.data(from: url)
+        if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
+          throw ExternalSubtitleError.httpStatus(status)
+        }
+        guard let text = SubtitleText.decode(data, language: language) else { throw ExternalSubtitleError.noFile }
+        return (text, Double(pooled.file.shift) / 1000)
+      }
+    }
   }
 
-  private struct Timing: Sendable {
+  struct Timing: Sendable {
     var duration: Double
     var mpegts: Int
   }
@@ -143,83 +186,196 @@ final class ExternalSubtitleInjection: Sendable {
   private let fallbackDuration: Double?
   private let token = UUID().uuidString.lowercased()
   private let search: Task<[Offer], Never>
-  private let timing = Mutex<Timing?>(nil)
+  /// Other playback sources' files (`SubtitlePool`), asked once: at the start, or — for
+  /// kino.pub's own stream, which mostly lacks nothing — when the master turns out to miss
+  /// a language.
+  private let pool: @Sendable () async -> [PooledSubtitle]
+  private let poolTask = Mutex<(task: Task<[PooledSubtitle], Never>, asked: ContinuousClock.Instant)?>(nil)
+  private let searchStarted = ContinuousClock.now
+  /// The stream's length and first timestamp, read beside the choosing. A read slower than
+  /// `probeDeadline` still times the lines when a track is shown.
+  private let probe = Mutex<Task<Timing?, Never>?>(nil)
+  /// The segments being handed out over loopback, kept as long as the stream plays.
+  private let served = Mutex<[LoopbackFile]>([])
   private let offers = Mutex<[String: Offer]>([:])
+  /// The other sources' files for a language, for when the offered one doesn't open.
+  private let spares = Mutex<[String: [Offer]]>([:])
   private let vttTasks = Mutex<[String: Task<Data, Never>]>([:])
 
   /// Starts searching straight away, in parallel with the master fetch.
-  init(languages: [String], fallbackDuration: Double?,
+  init(languages: [String], fallbackDuration: Double?, asksPoolAtOnce: Bool = false,
+       pool: @escaping @Sendable () async -> [PooledSubtitle] = { [] },
        target: @escaping @Sendable () async -> ExternalSubtitleTarget?) {
     self.languages = languages
     self.fallbackDuration = fallbackDuration
+    self.pool = pool
     let enabled = ExternalSubtitlesAccess.enabled
+    let searched = languages.prefix(ExternalSubtitlesAccess.languageCount)
     search = Task {
+      guard !enabled.isEmpty else { return [] }
       guard let target = await target() else {
         Logger.app.info("external subtitles: no IMDb id, nothing to ask")
         return []
       }
-      return await withTaskGroup(of: Offer?.self) { group in
-        for language in languages {
-          group.addTask {
-            let query = ExternalSubtitleQuery(imdb: target.imdb, season: target.season,
-                                              episode: target.episode, language: language)
-            if let cached = await ExternalSubtitleCache.shared.candidate(for: query, enabled: enabled) {
-              return Offer(query: query, candidate: cached)
-            }
-            guard let best = await ExternalSubtitlesAccess.sources.best(for: query, enabled: enabled) else {
-              return nil
-            }
-            if !Task.isCancelled { await ExternalSubtitleCache.shared.store(best, for: query) }
-            return Offer(query: query, candidate: best)
-          }
-        }
-        var found: [Offer] = []
-        for await offer in group { if let offer { found.append(offer) } }
-        return found
-      }
+      return await Self.search(Array(searched), target: target, enabled: enabled)
     }
+    if asksPoolAtOnce { _ = askPool() }
   }
 
   deinit {
     search.cancel()
+    poolTask.withLock { $0?.task.cancel() }
+    probe.withLock { $0?.cancel() }
   }
 
-  /// The master with a rendition added for every wanted language it lacks and a service
-  /// has. Anything that goes wrong leaves the master as it was.
+  /// The services' best find for each language.
+  static func search(_ languages: [String], target: ExternalSubtitleTarget,
+                     enabled: Set<ExternalSubtitleProviderID>) async -> [Offer] {
+    await withTaskGroup(of: Offer?.self) { group in
+      for language in languages {
+        group.addTask {
+          let query = ExternalSubtitleQuery(imdb: target.imdb, season: target.season,
+                                            episode: target.episode, language: language)
+          if let cached = await ExternalSubtitleCache.shared.candidate(for: query, enabled: enabled) {
+            return Offer(language: language, origin: .service(query, cached))
+          }
+          guard let best = await ExternalSubtitlesAccess.sources.best(for: query, enabled: enabled) else {
+            return nil
+          }
+          if !Task.isCancelled { await ExternalSubtitleCache.shared.store(best, for: query) }
+          return Offer(language: language, origin: .service(query, best))
+        }
+      }
+      var found: [Offer] = []
+      for await offer in group { if let offer { found.append(offer) } }
+      return found
+    }
+  }
+
+  /// A service's find as a file on disk, for a video whose subtitles must be in place before
+  /// it opens (`SidecarSubtitleComposition`). The download is counted, so the file stays in
+  /// Caches and the same film opened again downloads nothing.
+  static func file(of offer: Offer) async -> Subtitle? {
+    guard case let .service(query, candidate) = offer.origin else { return nil }
+    let language = offer.language
+    let name = "service-" + SidecarSubtitleComposition.stableName(
+      "\(candidate.provider.rawValue):\(candidate.handle):\(query.season ?? 0):\(query.episode ?? 0)") + ".srt"
+    let file = SidecarSubtitleComposition.folder.appendingPathComponent(name)
+    let subtitle = Subtitle(lang: language, shift: 0, embed: false, url: file.absoluteString)
+    if FileManager.default.fileExists(atPath: file.path) {
+      Logger.app.info("external subtitles: \(language, privacy: .public) from \(offer.sourceName, privacy: .public), kept")
+      return subtitle
+    }
+    do {
+      let text = try await offer.load().text
+      try Data(text.utf8).write(to: file, options: .atomic)
+      Logger.app.info("external subtitles: \(language, privacy: .public) from \(offer.sourceName, privacy: .public)")
+      return subtitle
+    } catch {
+      Logger.app.error("external subtitles: \(offer.sourceName, privacy: .public) \(logCode(error), privacy: .public)")
+      return nil
+    }
+  }
+
+  /// The code only: the error's text carries the file's signed link.
+  private static func logCode(_ error: any Error) -> String {
+    (error as? ExternalSubtitleError).map { "\($0)" } ?? "\((error as NSError).domain) \((error as NSError).code)"
+  }
+
+  private func askPool() -> (task: Task<[PooledSubtitle], Never>, asked: ContinuousClock.Instant) {
+    poolTask.withLock { running in
+      if let running { return running }
+      let made = (task: Task { [pool] in await pool() }, asked: ContinuousClock.now)
+      running = made
+      return made
+    }
+  }
+
+  /// What is left of `seconds` counted from `start`: the pool, the search and the master run
+  /// side by side, so their waits must not add up. Never quite zero, so an answer already
+  /// there is still taken.
+  static func remaining(of seconds: Double, since start: ContinuousClock.Instant) -> Double {
+    max(0.05, seconds - start.duration(to: .now) / .seconds(1))
+  }
+
+  /// The language of a rendition, as a language key: its `LANGUAGE`, else the code its name
+  /// opens with — VeoVeo's masters say only «RUS #02», «ENG #07».
+  static func languageKey(of rendition: HLSManifest.Rendition) -> String? {
+    if let language = rendition.language, LanguageNames.isStandardCode(language) {
+      return SubtitleTracks.languageKey(language)
+    }
+    let code = String((rendition.name ?? "").prefix { $0.isLetter })
+    if LanguageNames.isStandardCode(code) { return SubtitleTracks.languageKey(code) }
+    return rendition.language.map(SubtitleTracks.languageKey)
+  }
+
+  /// The master with a rendition added for every wanted language it lacks and another
+  /// source or a service has. Anything that goes wrong leaves the master as it was.
   func augment(_ master: String, baseURL: URL, session: URLSession) async -> String {
     let present = Set(HLSManifestParser.parse(master).renditions
       .filter { $0.type == "SUBTITLES" }
-      .compactMap(\.language)
-      .map(SubtitleTracks.languageKey))
+      .compactMap(Self.languageKey(of:)))
     let missing = languages.filter { !present.contains($0) }
     guard !missing.isEmpty else {
       search.cancel()
+      poolTask.withLock { $0?.task.cancel() }
       return master
     }
-    guard let found = await Self.value(of: search, within: Self.searchDeadline) else {
+    let probing = Task { await Self.probeTiming(master: master, baseURL: baseURL, session: session) }
+    let probeStarted = ContinuousClock.now
+    probe.withLock { $0 = probing }
+    let asked = askPool()
+    let pooled = await Self.value(of: asked.task,
+                                  within: Self.remaining(of: SubtitlePool.deadline, since: asked.asked)) ?? []
+    // Read before choosing: a file is only right for a video as long as its own.
+    var runtime: TimeInterval?
+    if pooled.contains(where: { $0.runtime != nil }) {
+      let read = await Self.value(of: probing, within: Self.remaining(of: Self.probeDeadline, since: probeStarted)) ?? nil
+      runtime = read?.duration
+    }
+    var usable = SubtitlePool.pick(missing, from: pooled, runtime: runtime)
+      .map { Offer(language: $0.language, origin: .source($0.subtitle)) }
+    let left = missing.filter { language in !usable.contains { $0.language == language } }
+    // The search runs on when nothing is left: its find stands in for a file that fails.
+    if !left.isEmpty, let found = await Self.value(
+      of: search, within: Self.remaining(of: Self.searchDeadline, since: searchStarted)) {
+      usable += left.compactMap { language in found.first { $0.language == language } }
+    } else if !left.isEmpty {
       Logger.app.info("external subtitles: search ran past \(Self.searchDeadline)s, opening without")
-      return master
     }
-    let usable = missing.compactMap { language in found.first { $0.query.language == language } }
     guard !usable.isEmpty else {
       Logger.app.info("external subtitles: none found for \(missing.joined(separator: ","), privacy: .public)")
       return master
     }
     offers.withLock { stored in
-      for offer in usable { stored[offer.query.language] = offer }
+      for offer in usable { stored[offer.language] = offer }
     }
-    timing.withLock { $0 = nil }
-    let probed = await Self.probeTiming(master: master, baseURL: baseURL, session: session)
-    timing.withLock { $0 = Timing(duration: probed?.duration ?? fallbackDuration ?? 4 * 3600,
-                                  mpegts: probed?.mpegts ?? 0) }
-    let names = usable.map { "\($0.query.language)←\($0.candidate.provider.displayName)" }.joined(separator: ",")
+    for offer in usable {
+      guard case let .source(first) = offer.origin else { continue }
+      let others = Self.spares(offer.language, after: first, in: pooled, runtime: runtime)
+      spares.withLock { $0[offer.language] = others }
+    }
+    let names = usable.map { "\($0.language)←\($0.sourceName)" }.joined(separator: ",")
     Logger.app.info("external subtitles: offering \(names, privacy: .public)")
-    return Self.inject(usable.map { ($0.query.language, renditionName(for: $0)) }, into: master, token: token)
+    return Self.inject(usable.map { ($0.language, renditionName(for: $0)) }, into: master, token: token)
+  }
+
+  /// The sources after `first` that have the language, in their order, one file each.
+  private static func spares(_ language: String, after first: PooledSubtitle, in pooled: [PooledSubtitle],
+                             runtime: TimeInterval?) -> [Offer] {
+    var tried: Set<String> = [first.sourceID]
+    var found: [Offer] = []
+    while let next = SubtitlePool.pick([language], from: pooled.filter { !tried.contains($0.sourceID) },
+                                       runtime: runtime).first?.subtitle {
+      tried.insert(next.sourceID)
+      found.append(Offer(language: language, origin: .source(next)))
+    }
+    return found
   }
 
   private func renditionName(for offer: Offer) -> String {
-    let language = LanguageNames.name(for: offer.query.language)
-    return "\(language.isEmpty ? offer.query.language : language) · \(offer.candidate.provider.displayName)"
+    let language = LanguageNames.name(for: offer.language)
+    return "\(language.isEmpty ? offer.language : language) · \(offer.sourceName)"
   }
 
   // MARK: Master text
@@ -242,7 +398,9 @@ final class ExternalSubtitleInjection: Sendable {
     var media: [String] = []
     for group in groups {
       for rendition in renditions {
-        let name = rendition.name.replacingOccurrences(of: "\"", with: "'")
+        // A source's own name: it must stay one attribute on one line.
+        let name = rendition.name.components(separatedBy: .newlines).joined(separator: " ")
+          .replacingOccurrences(of: "\"", with: "'")
         let uri = "\(HLSMasterResourceLoader.scheme)://\(host)/\(token)/\(rendition.language).m3u8"
         media.append("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"\(group)\",NAME=\"\(name)\",LANGUAGE=\"\(rendition.language)\",AUTOSELECT=YES,DEFAULT=NO,FORCED=NO,URI=\"\(uri)\"")
       }
@@ -266,12 +424,34 @@ final class ExternalSubtitleInjection: Sendable {
     url.host() == Self.host && url.pathComponents.dropFirst().first == token
   }
 
+  /// Where AVPlayer reads the WebVTT segment `url` names; nil for a playlist, which
+  /// `response(for:)` answers. A segment must come from a real URL: handed over as data it
+  /// fails the whole stream («custom url not redirect», CoreMediaErrorDomain -12881, seen
+  /// on Sasha's Mac 2026-12-22). A new address each time: iOS closes an app's listening
+  /// sockets while it sleeps.
+  func segment(for url: URL) async -> URL? {
+    guard url.pathExtension == "vtt" else { return nil }
+    let file = LoopbackFile(body: await response(for: url).data, contentType: "text/vtt; charset=utf-8",
+                            name: url.lastPathComponent)
+    guard let address = await file.start() else {
+      Logger.app.error("external subtitles: no loopback address for the segment")
+      return nil
+    }
+    served.withLock { $0.append(file) }
+    return address
+  }
+
+  private func streamTiming() async -> Timing? {
+    guard let probing = probe.withLock({ $0 }) else { return nil }
+    return await Self.value(of: probing, within: Self.timingDeadline) ?? nil
+  }
+
   /// The playlist or the WebVTT segment for one of our renditions.
   func response(for url: URL) async -> (data: Data, contentType: String) {
     let file = url.lastPathComponent
     let language = (file as NSString).deletingPathExtension
     if file.hasSuffix(".m3u8") {
-      let timing = timing.withLock { $0 } ?? Timing(duration: fallbackDuration ?? 4 * 3600, mpegts: 0)
+      let timing = await streamTiming() ?? Timing(duration: fallbackDuration ?? 4 * 3600, mpegts: 0)
       let segment = "\(HLSMasterResourceLoader.scheme)://\(Self.host)/\(token)/\(language).vtt"
       let playlist = """
       #EXTM3U
@@ -290,30 +470,26 @@ final class ExternalSubtitleInjection: Sendable {
   }
 
   /// Downloaded once per rendition, however many times AVPlayer asks. A failure is an
-  /// empty WebVTT: the track stays silent rather than failing the whole stream.
+  /// empty WebVTT: the track stays silent rather than failing the whole stream. A playback
+  /// source's file that doesn't open gives way to the next source's, then to a service's.
   private func vtt(for language: String) async -> Data {
     let task = vttTasks.withLock { tasks -> Task<Data, Never> in
       if let running = tasks[language] { return running }
       let offer = offers.withLock { $0[language] }
-      let mpegts = timing.withLock { $0?.mpegts } ?? 0
-      let made = Task { () -> Data in
+      let spare = spares.withLock { $0[language] } ?? []
+      let probing = probe.withLock { $0 }
+      let made = Task { [search] () -> Data in
         guard let offer else { return Data("WEBVTT\n".utf8) }
-        do {
-          var text = await ExternalSubtitleCache.shared.text(for: offer)
-          if text == nil {
-            text = try await ExternalSubtitlesAccess.sources.download(offer.candidate, for: offer.query)
-            if let text { await ExternalSubtitleCache.shared.store(text: text, for: offer) }
-          }
-          guard let text, let vtt = SubtitleText.webVTT(from: text, mpegts: mpegts) else {
-            Logger.app.error("external subtitles: \(offer.candidate.provider.displayName, privacy: .public) file has no cues")
-            return Data("WEBVTT\n".utf8)
-          }
-          Logger.app.info("external subtitles: \(language, privacy: .public) from \(offer.candidate.provider.displayName, privacy: .public) · \(offer.candidate.release, privacy: .public)")
-          return Data(vtt.utf8)
-        } catch {
-          Logger.app.error("external subtitles: download failed (\(String(describing: error), privacy: .public))")
-          return Data("WEBVTT\n".utf8)
+        var timing: Timing?
+        if let probing { timing = await Self.value(of: probing, within: Self.timingDeadline) ?? nil }
+        let mpegts = timing?.mpegts ?? 0
+        let duration = timing?.duration
+        for next in [offer] + spare {
+          if let data = await Self.webVTT(of: next, mpegts: mpegts, duration: duration) { return data }
         }
+        if case .source = offer.origin, let found = await search.value.first(where: { $0.language == language }),
+           let data = await Self.webVTT(of: found, mpegts: mpegts, duration: duration) { return data }
+        return Data("WEBVTT\n".utf8)
       }
       tasks[language] = made
       return made
@@ -321,16 +497,36 @@ final class ExternalSubtitleInjection: Sendable {
     return await task.value
   }
 
+  private static func webVTT(of offer: Offer, mpegts: Int, duration: Double?) async -> Data? {
+    do {
+      let (text, shift) = try await offer.load()
+      if let duration, !SidecarSubtitleComposition.fits(
+        SubtitleCueParser.parse(text, shiftMilliseconds: Int(shift * 1000)), duration: duration) {
+        Logger.app.info("external subtitles: \(offer.sourceName, privacy: .public) file runs past the video, another cut's")
+        return nil
+      }
+      guard let vtt = SubtitleText.webVTT(from: text, mpegts: mpegts, shift: shift) else {
+        Logger.app.error("external subtitles: \(offer.sourceName, privacy: .public) file has no cues")
+        return nil
+      }
+      Logger.app.info("external subtitles: \(offer.language, privacy: .public) from \(offer.sourceName, privacy: .public)")
+      return Data(vtt.utf8)
+    } catch {
+      Logger.app.error("external subtitles: \(offer.sourceName, privacy: .public) download failed (\(logCode(error), privacy: .public))")
+      return nil
+    }
+  }
+
   // MARK: Stream timing
 
   /// The stream's length (the first variant's segments added up) and, for MPEG-TS, the
   /// first video timestamp, which cue 00:00 is laid on — a TS stream rarely starts at 0.
-  static func probeTiming(master: String, baseURL: URL, session: URLSession) async -> (duration: Double, mpegts: Int)? {
+  static func probeTiming(master: String, baseURL: URL, session: URLSession) async -> Timing? {
     let lines = master.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
     guard let infIndex = lines.firstIndex(where: { $0.hasPrefix("#EXT-X-STREAM-INF:") }),
           let variantLine = lines[(infIndex + 1)...].first(where: { !$0.isEmpty && !$0.hasPrefix("#") }),
           let variantURL = URL(string: variantLine, relativeTo: baseURL)?.absoluteURL,
-          let (data, _) = try? await session.data(from: variantURL),
+          let (data, response) = try? await session.data(from: variantURL),
           let playlist = String(data: data, encoding: .utf8) else { return nil }
     let media = playlist.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
     let duration = media.reduce(0.0) { sum, line in
@@ -342,14 +538,17 @@ final class ExternalSubtitleInjection: Sendable {
     // fMP4 (EXT-X-MAP) carries its own timeline from zero here; TS is probed.
     guard !media.contains(where: { $0.hasPrefix("#EXT-X-MAP") }),
           let first = media.first(where: { !$0.isEmpty && !$0.hasPrefix("#") }),
-          let segmentURL = URL(string: first, relativeTo: variantURL)?.absoluteURL else {
-      return (duration, 0)
+          // Segments are relative to where a redirected playlist came from.
+          let segmentURL = URL(string: first, relativeTo: response.url ?? variantURL)?.absoluteURL else {
+      return Timing(duration: duration, mpegts: 0)
     }
     var request = URLRequest(url: segmentURL)
     request.setValue("bytes=0-37599", forHTTPHeaderField: "Range")
     request.timeoutInterval = 5
-    guard let (head, _) = try? await session.data(for: request) else { return (duration, 0) }
-    return (duration, firstVideoPTS(in: head) ?? 0)
+    guard let (head, _) = try? await session.data(for: request) else {
+      return Timing(duration: duration, mpegts: 0)
+    }
+    return Timing(duration: duration, mpegts: firstVideoPTS(in: head) ?? 0)
   }
 
   /// The first PES timestamp of a video stream in MPEG-TS packets.
@@ -382,7 +581,7 @@ final class ExternalSubtitleInjection: Sendable {
   /// value ignores cancellation, so a task group would wait for it anyway: a continuation
   /// resumed once by whoever is first does not. The search keeps running and its result
   /// stays cached for the next open.
-  private static func value<T: Sendable>(of task: Task<T, Never>, within seconds: Double) async -> T? {
+  static func value<T: Sendable>(of task: Task<T, Never>, within seconds: Double) async -> T? {
     let once = FirstAnswer<T?>()
     return await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
       once.install(continuation)
@@ -396,7 +595,7 @@ final class ExternalSubtitleInjection: Sendable {
 }
 
 /// Resumes a continuation once, with whichever answer comes first.
-private final class FirstAnswer<T: Sendable>: Sendable {
+final class FirstAnswer<T: Sendable>: Sendable {
   private let state = Mutex<CheckedContinuation<T, Never>?>(nil)
 
   func install(_ continuation: CheckedContinuation<T, Never>) {
@@ -416,18 +615,29 @@ private final class FirstAnswer<T: Sendable>: Sendable {
 
 extension PlayerManager {
 
-  /// A search for the viewer's subtitle languages, when a service is connected and this is
-  /// a kino.pub film or episode. Nil otherwise: the master goes through untouched.
+  /// The viewer's subtitle languages looked for outside the stream that plays: at the other
+  /// connected sources, then at the subtitle services. Nil when there is nobody to ask: the
+  /// master goes through untouched. `own`: files the playing source keeps itself (Lampac).
   @MainActor
-  func makeExternalSubtitleInjection() -> ExternalSubtitleInjection? {
-    guard watchMode == .media, ExternalSubtitlesAccess.isConfigured, !(playItem is ExternalVideo) else { return nil }
-    let languages = Array(PlaybackLanguageList.languages(.subtitles)
-      .map(SubtitleTracks.languageKey)
-      .filter { !$0.isEmpty }
-      .prefix(ExternalSubtitlesAccess.languageCount))
+  func makeExternalSubtitleInjection(own: [Subtitle] = [], ownName: String = "") -> ExternalSubtitleInjection? {
+    guard playsTitle else { return nil }
+    let asksPool = SubtitlePool.canAsk(for: playItem)
+    guard asksPool || ExternalSubtitlesAccess.isConfigured else { return nil }
+    // kino.pub's own stream waits for other sources only over the first language (and what
+    // the services were always asked for): a missing third one is not worth a slower start.
+    let count = playItem is ExternalVideo ? SubtitlePool.languageCount
+      : ExternalSubtitlesAccess.isConfigured ? ExternalSubtitlesAccess.languageCount : 1
+    let languages = Array(SubtitlePool.languages.prefix(count))
     guard !languages.isEmpty else { return nil }
     let duration = (playItem as? Episode).map { Double($0.duration) }.flatMap { $0 > 0 ? $0 : nil }
-    return ExternalSubtitleInjection(languages: languages, fallbackDuration: duration) { [weak self] in
+    let item = playItem
+    let service = contentService
+    let beside = own.map { PooledSubtitle(sourceID: "own", sourceName: ownName, file: $0) }
+    return ExternalSubtitleInjection(languages: languages, fallbackDuration: duration,
+                                     asksPoolAtOnce: item is ExternalVideo, pool: { @MainActor in
+      guard asksPool else { return beside }
+      return beside + (await SubtitlePool.shared.files(for: item, using: service))
+    }) { [weak self] in
       await self?.externalSubtitleTarget()
     }
   }
@@ -435,11 +645,11 @@ extension PlayerManager {
   /// The title behind what plays, filled from one light details call when the item is thin
   /// (Continue Watching, search) — the same one skip times make, which the cache answers.
   @MainActor
-  private func externalSubtitleTarget() async -> ExternalSubtitleTarget? {
+  func externalSubtitleTarget() async -> ExternalSubtitleTarget? {
     let playing = playItem
     let id = playing.metadata.id
-    var title = (playing as? MediaItem) ?? AppContext.shared.localProgressStore.snapshot(for: id)
-    if (title?.imdb ?? 0) <= 0 {
+    var title = (playing as? MediaItem) ?? (playing as? ExternalVideo)?.title ?? AppContext.shared.localProgressStore.snapshot(for: id)
+    if (title?.imdb ?? 0) <= 0, id > 0 {
       title = try? await contentService.fetchDetails(for: String(id), excludeLinks: true).item
     }
     guard let enrichment = PlaybackMediaContext.enrichment(playing: playing, title: title, isTrailer: false) else {
@@ -466,9 +676,17 @@ enum SidecarSubtitleComposition {
   /// The composition, or nil to play `remote` as it is (nothing usable, or the file isn't
   /// one picture and one sound). Subtitle files that don't answer within `deadline` are
   /// left out rather than holding the first frame.
-  static func asset(remote: AVURLAsset, subtitles: [Subtitle],
+  ///
+  /// `languages` the file's own subtitles leave out are looked for in `pool`, the other
+  /// connected sources' files (`SubtitlePool`); the first of them, when nobody has it, in
+  /// `service`, the subtitle services' answer. Only the first and only when it will be
+  /// shown: here a file is downloaded before the picture, and downloads are counted. The
+  /// search runs meanwhile; the download starts once nobody else has the language.
+  static func asset(remote: AVURLAsset, subtitles own: [Subtitle], languages: [String] = [],
+                    pool: Task<[PooledSubtitle], Never>? = nil,
+                    service: (@Sendable () -> Task<ExternalSubtitleInjection.Offer?, Never>)? = nil,
                     deadline: Swift.Duration = .seconds(4)) async -> AVAsset? {
-    guard !subtitles.isEmpty,
+    guard !own.isEmpty || pool != nil || service != nil,
           let duration = try? await remote.load(.duration), duration.isNumeric, duration.seconds > 0,
           let tracks = try? await remote.load(.tracks) else { return nil }
     let audio = tracks.filter { $0.mediaType == .audio }
@@ -476,10 +694,45 @@ enum SidecarSubtitleComposition {
       Logger.app.info("Sidecar subtitles: \(audio.count) sound tracks, playing the file as it is")
       return nil
     }
+    // Asked only now: a file that can't take subtitles costs no search.
+    let search = service?()
+    // Text the file carries inside stays: a composition holds only what is put in it.
+    let inside = tracks.filter { $0.mediaType == .subtitle || $0.mediaType == .text || $0.mediaType == .closedCaption }
+    var subtitles = own
+    if pool != nil || service != nil {
+      var present = Set(own.map { SubtitleTracks.languageKey($0.lang) })
+      for track in inside {
+        // Signs only: the language still lacks its dialogue.
+        let characteristics = (try? await track.load(.mediaCharacteristics)) ?? []
+        if characteristics.contains(.containsOnlyForcedSubtitles) { continue }
+        var tag = try? await track.load(.extendedLanguageTag)
+        if tag == nil { tag = try? await track.load(.languageCode) }
+        if let tag {
+          present.insert(SubtitleTracks.languageKey(tag))
+        }
+      }
+      var files: [PooledSubtitle] = []
+      if let pool { files = await ExternalSubtitleInjection.value(of: pool, within: SubtitlePool.deadline) ?? [] }
+      let picked = SubtitlePool.pick(languages.filter { !present.contains($0) }, from: files, runtime: duration.seconds)
+      let names = picked.map { "\($0.language)←\($0.subtitle.sourceID)" }.joined(separator: ",")
+      Logger.app.info("Sidecar subtitles: from other sources \(names.isEmpty ? "none" : names, privacy: .public)")
+      subtitles += picked.map(\.subtitle.file)
+      if let search, let first = languages.first, !present.contains(first), !picked.contains(where: { $0.language == first }),
+         let file = await ExternalSubtitleInjection.value(of: Task {
+           guard let offer = await search.value else {
+             Logger.app.info("external subtitles: none found for \(first, privacy: .public)")
+             return Subtitle?.none
+           }
+           return await ExternalSubtitleInjection.file(of: offer)
+         }, within: serviceDeadline) ?? nil {
+        subtitles.append(file)
+      }
+    }
+    guard !subtitles.isEmpty else { return nil }
     // nil from the group is the deadline; a file that failed answers with no URL.
     let files = await withTaskGroup(of: (Int, URL?)?.self) { group in
       for (index, subtitle) in subtitles.enumerated() {
-        group.addTask { (index, await movie(for: subtitle)) }
+        group.addTask { (index, await movie(for: subtitle, duration: duration.seconds)) }
       }
       group.addTask {
         try? await Task.sleep(for: deadline)
@@ -515,6 +768,16 @@ enum SidecarSubtitleComposition {
       Logger.app.error("Sidecar subtitles: picture/sound not joined: \(error.localizedDescription, privacy: .public)")
       return nil
     }
+    for track in inside {
+      guard let added = composition.addMutableTrack(withMediaType: track.mediaType,
+                                                    preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+      guard (try? added.insertTimeRange(range, of: track, at: .zero)) != nil else {
+        composition.removeTrack(added)
+        continue
+      }
+      added.languageCode = try? await track.load(.languageCode)
+      added.extendedLanguageTag = try? await track.load(.extendedLanguageTag)
+    }
     for (index, file) in files {
       let source = AVURLAsset(url: file)
       guard let text = try? await source.load(.tracks).first,
@@ -533,25 +796,46 @@ enum SidecarSubtitleComposition {
 
   // MARK: The text file
 
-  /// The SRT as a QuickTime file with one 3GPP text track, kept in Caches by the SRT's
-  /// address (the same episode opened again writes nothing).
-  private static func movie(for subtitle: Subtitle) async -> URL? {
-    guard let url = URL(string: subtitle.url) else { return nil }
+  /// Lines past the video's end mean a longer cut: all a file without its own video's
+  /// runtime (soap4.me, Lampac, the services) says about it.
+  static func fits(_ cues: [SubtitleCue], duration: Double) -> Bool {
+    (cues.map(\.end).max() ?? 0) <= duration + 10
+  }
+
+  /// How much longer the start waits for a service's file, whose search began with the play.
+  static let serviceDeadline: Double = 5
+
+  static var folder: URL {
     let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
       .appendingPathComponent("SidecarSubtitles", isDirectory: true)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    // A stable name from the address's own bytes (`hashValue` changes every launch).
-    let stable = subtitle.url.utf8.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1)) &* 1099511628211 }
-    let file = folder.appendingPathComponent("\(String(stable, radix: 36))-\(subtitle.shift).mov")
+    return folder
+  }
+
+  /// A stable name from the text's own bytes (`hashValue` changes every launch).
+  static func stableName(_ text: String) -> String {
+    String(text.utf8.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1)) &* 1099511628211 }, radix: 36)
+  }
+
+  /// The SRT as a QuickTime file with one 3GPP text track, kept in Caches by the SRT's
+  /// address (the same episode opened again writes nothing).
+  private static func movie(for subtitle: Subtitle, duration: Double) async -> URL? {
+    let address = subtitle.url.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !address.isEmpty, let url = URL(string: address) else { return nil }
+    let file = folder.appendingPathComponent("\(stableName(subtitle.url))-\(subtitle.shift).mov")
     if FileManager.default.fileExists(atPath: file.path) { return file }
     guard let (data, response) = try? await URLSession.shared.data(from: url),
           (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-          let content = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251)
+          let content = SubtitleText.decode(data, language: SubtitleTracks.languageKey(subtitle.lang))
     else { return nil }
     let cues = SubtitleCueParser.parse(content, shiftMilliseconds: subtitle.shift)
       .filter { $0.end > $0.start && !$0.displayText.isEmpty }
       .sorted { $0.start < $1.start }
     guard !cues.isEmpty, !Task.isCancelled else { return nil }
+    guard fits(cues, duration: duration) else {
+      Logger.app.info("Sidecar subtitles: a file runs past the video, another cut's")
+      return nil
+    }
     let temporary = folder.appendingPathComponent(UUID().uuidString + ".mov")
     guard await write(cues, language: SubtitleTracks.languageKey(subtitle.lang), to: temporary) else {
       try? FileManager.default.removeItem(at: temporary)
@@ -572,18 +856,23 @@ enum SidecarSubtitleComposition {
     guard writer.startWriting() else { return false }
     writer.startSession(atSourceTime: .zero)
     var at: TimeInterval = 0
+    var samples: [CMSampleBuffer] = []
     for cue in cues {
       // A cue overlapping the previous one starts where that one ended.
       let start = max(cue.start, at)
       guard cue.end > start else { continue }
       // The gap is an empty sample: a 3GPP text track is continuous.
       if start > at, let gap = sample("", from: at, to: start, format: format) {
-        guard await append(gap, to: input) else { return false }
+        samples.append(gap)
       }
       if let text = sample(cue.displayText, from: start, to: cue.end, format: format) {
-        guard await append(text, to: input) else { return false }
+        samples.append(text)
       }
       at = cue.end
+    }
+    guard await append(samples, to: input) else {
+      writer.cancelWriting()
+      return false
     }
     input.markAsFinished()
     writer.endSession(atSourceTime: CMTime(seconds: at, preferredTimescale: 1000))
@@ -591,11 +880,30 @@ enum SidecarSubtitleComposition {
     return writer.status == .completed
   }
 
-  private static func append(_ sample: CMSampleBuffer, to input: AVAssetWriterInput) async -> Bool {
-    while !input.isReadyForMoreMediaData {
-      try? await Task.sleep(for: .milliseconds(5))
+  /// Fed as the writer asks for more. Polling it cost seconds on a film's 1 900 lines, and
+  /// the film opened without the subtitles it had just downloaded (Sasha's Mac, 2026-12-22).
+  private static func append(_ samples: [CMSampleBuffer], to input: AVAssetWriterInput) async -> Bool {
+    nonisolated(unsafe) let input = input
+    nonisolated(unsafe) var rest = samples[...]
+    nonisolated(unsafe) var done = false
+    return await withCheckedContinuation { continuation in
+      // Everything below runs on this one serial queue.
+      input.requestMediaDataWhenReady(on: DispatchQueue(label: "piratic.sidecar-subtitles")) {
+        guard !done else { return }
+        while input.isReadyForMoreMediaData {
+          guard let next = rest.popFirst() else {
+            done = true
+            continuation.resume(returning: true)
+            return
+          }
+          guard input.append(next) else {
+            done = true
+            continuation.resume(returning: false)
+            return
+          }
+        }
+      }
     }
-    return input.append(sample)
   }
 
   /// White text, no box, bottom-centred: the system player restyles it from the viewer's
@@ -639,8 +947,11 @@ enum SidecarSubtitleComposition {
           let block,
           CMBlockBufferReplaceDataBytes(with: &bytes, blockBuffer: block, offsetIntoDestination: 0,
                                         dataLength: bytes.count) == noErr else { return nil }
-    var timing = CMSampleTimingInfo(duration: CMTime(seconds: end - start, preferredTimescale: 1000),
-                                    presentationTimeStamp: CMTime(seconds: start, preferredTimescale: 1000),
+    // Whole milliseconds, the length as the difference of the two: `end - start` in seconds
+    // turned a 1 ms gap into nothing, and one empty sample failed the whole file.
+    let first = CMTimeValue((start * 1000).rounded()), last = CMTimeValue((end * 1000).rounded())
+    var timing = CMSampleTimingInfo(duration: CMTime(value: last - first, timescale: 1000),
+                                    presentationTimeStamp: CMTime(value: first, timescale: 1000),
                                     decodeTimeStamp: .invalid)
     var size = bytes.count
     var sample: CMSampleBuffer?

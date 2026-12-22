@@ -5,7 +5,8 @@
 //  One place every screen asks about downloads: what is in flight (HLS `.movpkg` on
 //  iPhone and iPad, mp4 everywhere else and as their fallback), what is on disk, and the
 //  controls the Apple TV app's Activity window has — pause and continue one, pause all,
-//  and Simultaneous Downloads (off: one at a time, the rest wait their turn).
+//  and Simultaneous Downloads (off: one at a time; on: as many as kino.pub's CDN takes,
+//  `DownloadConcurrencyGate`; the rest wait their turn).
 //
 //  Before this the Downloads screen read only the mp4 manager, so a film downloaded as
 //  HLS on an iPhone never showed up in it, and each caller picked an engine on its own.
@@ -201,11 +202,6 @@ final class DownloadsCenter: ObservableObject {
     didSet {
       guard simultaneous != oldValue else { return }
       UserDefaults.standard.set(simultaneous, forKey: Self.simultaneousKey)
-      if simultaneous {
-        let waiting = queued
-        queued = []
-        for id in waiting { activities.first(where: { $0.id == id }).map(resumeNow) }
-      }
       rebalance()
     }
   }
@@ -242,7 +238,20 @@ final class DownloadsCenter: ObservableObject {
     let since: Date
   }
 
-  /// Downloads held back by Simultaneous Downloads being off, in the order they wait.
+  /// How many may run with Simultaneous Downloads on: 2, halved by kino.pub's 429s and
+  /// back one step per two quiet minutes (`DownloadConcurrencyGate`). A whole season
+  /// asked at once used to start every episode together.
+  private var gate = DownloadConcurrencyGate()
+  /// Downloads that were waiting out a 429 at the last rebuild, so each 429 counts once.
+  private var retryingIDs: Set<String> = []
+
+  /// How many downloads run at once now.
+  var runLimit: Int { simultaneous ? gate.limit : 1 }
+
+  private var activeCount: Int { activities.filter(\.isActive).count }
+
+  /// Downloads waiting for a free slot (Simultaneous Downloads off, or the limit reached),
+  /// in the order they wait.
   private var queued: [String] {
     didSet { UserDefaults.standard.set(queued, forKey: Self.queuedKey) }
   }
@@ -477,7 +486,7 @@ final class DownloadsCenter: ObservableObject {
     if estimatedBytes > 0 {
       reservations[HLSDownloadKey.make(for: meta)] = Reservation(bytes: estimatedBytes, since: Date())
     }
-    let waits = !simultaneous && isAnyActive
+    let waits = activeCount >= runLimit
     // Its pictures now, while the network is here (`DownloadArtworkKeeper`).
     DownloadArtworkKeeper.keep(meta)
     return Task { @MainActor in
@@ -523,7 +532,7 @@ final class DownloadsCenter: ObservableObject {
       var meta = download.metadata
       meta.files = [file]
       let ready = await SubtitleSidecarStore.localize(meta)
-      let waits = !simultaneous && isAnyActive
+      let waits = activeCount >= runLimit
       // The stream first, the file dropped only once it has started. Dropping it first
       // lost the download whenever HLS refused, or — by hand — brought it back as an
       // mp4 with «Не удалось загрузить» posted, at every launch («Раскопки» 1×10,
@@ -584,7 +593,7 @@ final class DownloadsCenter: ObservableObject {
       retry(activity)
       return
     }
-    if !simultaneous, activities.contains(where: { $0.isActive && $0.id != activity.id }) {
+    if activities.filter({ $0.isActive && $0.id != activity.id }).count >= runLimit {
       queued.removeAll { $0 == activity.id }
       queued.insert(activity.id, at: 0)
       changes.send()
@@ -633,15 +642,12 @@ final class DownloadsCenter: ObservableObject {
     changes.send()
   }
 
-  /// «Resume Downloads»: everything paused continues (one at a time when that is the rule).
+  /// «Resume Downloads»: everything paused lines up and continues as slots free.
   func resumeAll() {
     for activity in activities where activity.phase == .paused || activity.phase == .queued {
-      if simultaneous {
-        resumeNow(activity)
-      } else if !queued.contains(activity.id) {
-        queued.append(activity.id)
-      }
+      if !queued.contains(activity.id) { queued.append(activity.id) }
     }
+    rebalance()
     changes.send()
   }
 
@@ -781,6 +787,13 @@ final class DownloadsCenter: ObservableObject {
       let r = (order[rhs.id] ?? -1, rhs.meta.localizedTitle, rhs.meta.metadata.season ?? 0, rhs.meta.metadata.video ?? 0)
       return l < r
     }
+    // Each download newly waiting out a 429 narrows how many run at once.
+    let retrying = Set(rows.filter { $0.phase == .retrying }.map(\.id))
+    for id in retrying.subtracting(retryingIDs) {
+      gate.penalize()
+      Logger.app.info("[DOWNLOADS] 429 for \(id): \(self.gate.limit) at once now")
+    }
+    retryingIDs = retrying
     let finishedSomething = rows.count < activities.count
     if rows != activities { activities = rows }
     // Forget waiting ids whose download is gone (finished, cancelled elsewhere).
@@ -814,13 +827,18 @@ final class DownloadsCenter: ObservableObject {
     }
   }
 
-  /// Simultaneous Downloads off: one runs, the rest wait; when it ends the next starts —
-  /// also in the background, where a finished task wakes the app.
+  /// At most `runLimit` run (one with Simultaneous Downloads off); the rest wait, and
+  /// each that ends lets the next start — also in the background, where a finished task
+  /// wakes the app. One waiting out a 429 keeps its slot and is never paused here.
   private func rebalance() {
-    guard !simultaneous else { return }
+    if gate.recover() { Logger.app.info("[DOWNLOADS] no 429 lately: \(self.gate.limit) at once now") }
+    let limit = runLimit
     let running = activities.filter(\.isActive)
-    if running.count > 1 {
-      for extra in running.dropFirst() {
+    if running.count > limit {
+      let retrying = running.filter { $0.phase == .retrying }
+      let extras = running.filter { $0.phase == .downloading }.dropFirst(max(0, limit - retrying.count))
+      guard !extras.isEmpty else { return }
+      for extra in extras.reversed() {
         switch extra.engine {
         case .stream(let key): hlsManager.pauseDownload(key: key)
         case .file(let url): downloadManager.activeDownloads[url]?.pause()
@@ -828,10 +846,12 @@ final class DownloadsCenter: ObservableObject {
         if !queued.contains(extra.id) { queued.insert(extra.id, at: 0) }
       }
       changes.send()
-    } else if running.isEmpty, let next = queued.first,
-              let activity = activities.first(where: { $0.id == next }) {
-      queued.removeFirst()
-      resumeNow(activity)
+    } else if running.count < limit {
+      for next in queued.prefix(limit - running.count) {
+        guard let activity = activities.first(where: { $0.id == next }) else { continue }
+        queued.removeAll { $0 == next }
+        resumeNow(activity)
+      }
     }
   }
 }

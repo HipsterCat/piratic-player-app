@@ -53,10 +53,16 @@ on:
         description: Platforms to compile and test (ios tvos mac vision)
         type: string
         default: ios tvos mac vision
+      runner:
+        description: auto (Sasha's Mac when MAC_RUNNER=self), hosted (macos-26 arm64, Xcode 26.6, as nightly and TestFlight) or hosted-intel (macos-26-intel, same image on x64, when GitHub has no arm64 Macs)
+        type: choice
+        default: auto
+        options: [auto, hosted, hosted-intel]
 
 concurrency:
-  # The nightly full run has its own group: a push to main must not replace it.
-  group: ${{ github.workflow }}-macos26-v3-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
+  # The nightly full run and each manual run have their own group: a push to main must not
+  # replace them (a pending dispatch on main was cancelled by the next push).
+  group: ${{ github.workflow }}-macos26-v3-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || github.ref }}
   # main: a running run always finishes (a run is ~1 h and main gets a push
   # every ~20 min, so cancelling would mean no main run ever completes).
   # GitHub keeps one *pending* run per group and replaces it with the newest
@@ -164,7 +170,7 @@ jobs:
     # builds with), so 26.6-only breakage shows up there. Fork PRs are sent to macos-26 here,
     # but a fork can edit its own copy of this file: the real guard is the repo setting that
     # makes every outside contributor's workflow run wait for approval (public repo).
-    runs-on: ${{ (vars.MAC_RUNNER == 'self' && github.event_name != 'schedule' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","macOS","piratic-mac"]') || 'macos-26' }}
+    runs-on: ${{ (vars.MAC_RUNNER == 'self' && github.event_name != 'schedule' && inputs.runner != 'hosted' && inputs.runner != 'hosted-intel' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","macOS","piratic-mac"]') || inputs.runner == 'hosted-intel' && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 150
     # Write only for the screenshot / focus-log refs below.
     permissions:
@@ -495,6 +501,14 @@ jobs:
             # The main thread's call graph: from its header to the next thread.
             # The first thread in the call graph is the main thread.
             sed -n '/Call graph:/,$p' "$s" | head -260
+            echo "::endgroup::"
+            # Our own frames anywhere in the main thread's graph, deepest sample counts first:
+            # the view or model that keeps the update going sits below the 260 lines above.
+            echo "::group::$s — our frames on the main thread"
+            awk '/Call graph:/{on=1} on && /^ *[0-9]+ Thread_/{n++} n>1{exit} on' "$s" \
+              | grep -E "\(in Piratic[A-Za-z.]*\)|\(in KinoPub|\(in PiraticUI" \
+              | grep -v -e "PiraticApp.swift" -e "<compiler-generated>" \
+              | sed -E 's/^[ +!:|]*//' | sort -t' ' -k1,1nr | awk '!seen[$0]++' | head -60
             echo "::endgroup::"
             echo "::group::$s — Sort by top of stack"
             sed -n '/Sort by top of stack/,/Binary Images/p' "$s" | head -60

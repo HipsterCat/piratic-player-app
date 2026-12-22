@@ -46,10 +46,10 @@ Only what the title's card already holds; nothing is fetched for Spotlight. `con
 = the line under the name in both the row and its preview (2026-12-16, Sasha: the synopsis is
 secondary, a search wants kind, genre, length, rating and status; compare Apple TV's
 «Drama · 2022 · 4 Seasons», Konsensus' «Dec 18 • 2 hr 32 min • Watchlist»): «Сериал · Комедия ·
-2025 · 2 сезона · 2 сезон, 8 серия · Отслеживаю» — kind (said once with «Мультсериал»), genre,
+2025 · 2 сезона · 2 сезон, 8 серия · Вы подписаны» — kind (said once with «Мультсериал»), genre,
 `yearLabel`, `bannerDurationText` (seasons, one season's episodes, a film's runtime), then
 Continue Watching's episode or «Ещё 32м», a followed series' new episodes, «Просмотрено»,
-and «Отслеживаю» / «В закладках». The display representation's subtitle is the same line
+and «Вы подписаны» / «В закладках». The display representation's subtitle is the same line
 (Spotlight does not print it; Shortcuts does). No synopsis. `genre`, `duration` (films), `rating` (IMDb, else KP,
 as 0…5) + `ratingDescription` «IMDb 7,8 · КП 8,1». A title is rewritten only when
 `TitleEntity.indexSignature` (FNV-1a of every written field) changes, so a card that later

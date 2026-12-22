@@ -219,21 +219,57 @@ public enum TVContextMenuHandoff {
     }
   }
 
-  /// From `collectionView(_:willEndContextMenuInteraction:animator:)`.
-  public static func menuWillEnd(animator: (any UIContextMenuInteractionAnimating)?) {
-    // The cell lifted as a picture comes back once the picture has landed on it.
-    if let animator {
-      animator.addCompletion { TVUIKitContextMenuBuilder.menuDidEnd() }
-    } else {
-      TVUIKitContextMenuBuilder.menuDidEnd()
-    }
+  /// From `collectionView(_:willEndContextMenuInteraction:animator:)`; `view` is that
+  /// collection view.
+  public static func menuWillEnd(animator: (any UIContextMenuInteractionAnimating)?,
+                                 in view: UIView? = nil) {
+    // The cell lifted as a picture comes back as the menu starts to go, not once it has gone.
+    // UIKit lands no picture on the cell's spot, whether a row was picked or Menu closed it
+    // (tvOS 27.3): waiting for the animator left the slot empty for that half second —
+    // «Перейти к деталям» blanked the card's poster before the page came (Sasha, 2026-12-21).
+    TVUIKitContextMenuBuilder.menuDidEnd()
     guard let work = pending else { return }
     pending = nil
     guard let animator else {
+      runOnceFocused(work, in: view)
+      return
+    }
+    animator.addCompletion { [weak view] in runOnceFocused(work, in: view) }
+  }
+
+  /// The menu has gone, but focus is not back on the card yet: UIKit puts it there with
+  /// the next focus update, a moment after the closing animation. Work that presents a
+  /// cover — an episode's «Инфо» from its menu — has to wait for it. Presented while
+  /// nothing had focus, the cover gave UIKit nothing to restore when it closed, and the
+  /// page's default focus took over: the hero's Play, the page scrolled to the top
+  /// (Sasha, 2026-12-21). Waits for the focus update, whichever item it lands on.
+  private static func runOnceFocused(_ work: @escaping () -> Void, in view: UIView?) {
+    guard let view, let system = UIFocusSystem.focusSystem(for: view),
+          system.focusedItem == nil else {
       work()
       return
     }
-    animator.addCompletion(work)
+    // A newer menu's row replaces one still waiting; that one runs now.
+    runAwaitingFocus()
+    awaitingFocus = work
+    focusObserver = NotificationCenter.default.addObserver(
+      forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main
+    ) { _ in
+      MainActor.assumeIsolated { runAwaitingFocus() }
+    }
+  }
+
+  private static var awaitingFocus: (() -> Void)?
+  private static var focusObserver: NSObjectProtocol?
+
+  private static func runAwaitingFocus() {
+    if let focusObserver {
+      NotificationCenter.default.removeObserver(focusObserver)
+    }
+    focusObserver = nil
+    guard let work = awaitingFocus else { return }
+    awaitingFocus = nil
+    work()
   }
 
   private static func runPending() {
@@ -246,15 +282,8 @@ public enum TVContextMenuHandoff {
 public enum TVUIKitContextMenuBuilder {
   @MainActor
   public static func menu(from entries: [MediaCardContextEntry]) -> UIMenu {
-    var children: [UIMenuElement] = []
-    var pending: [UIMenuElement] = []
-
-    func flush() {
-      if !pending.isEmpty {
-        children.append(contentsOf: pending)
-        pending.removeAll()
-      }
-    }
+    // One inline menu per group: the system draws the separators between them.
+    var groups: [[UIMenuElement]] = [[]]
 
     // No row of small buttons on tvOS: a quick row's actions are plain rows.
     for entry in entries.flatMap(\.flattened) {
@@ -262,12 +291,7 @@ public enum TVUIKitContextMenuBuilder {
       case .quickRow:
         break
       case .divider:
-        flush()
-        if !children.isEmpty {
-          // UIMenu separators between groups via nested menus.
-          let group = UIMenu(title: "", options: .displayInline, children: children)
-          children = [group]
-        }
+        groups.append([])
       case .action(let action) where action.shareURL != nil:
         break  // No Share on tvOS.
       case .action(let action):
@@ -279,9 +303,8 @@ public enum TVUIKitContextMenuBuilder {
         ) { _ in
           TVContextMenuHandoff.afterMenuCloses(action.handler)
         }
-        pending.append(uiAction)
+        groups[groups.count - 1].append(uiAction)
       case .submenu(_, let title, let systemImage, let submenuChildren, let footer):
-        flush()
         var nested: [UIMenuElement] = submenuChildren.map { child in
           UIAction(
             title: child.title,
@@ -301,15 +324,18 @@ public enum TVUIKitContextMenuBuilder {
             }
           ))
         }
-        children.append(UIMenu(
+        groups[groups.count - 1].append(UIMenu(
           title: title,
           image: UIImage(systemName: systemImage),
           children: nested
         ))
       }
     }
-    flush()
-    return UIMenu(title: "", children: children)
+    let filled = groups.filter { !$0.isEmpty }
+    guard filled.count > 1 else { return UIMenu(title: "", children: filled.first ?? []) }
+    return UIMenu(title: "", children: filled.map {
+      UIMenu(title: "", options: .displayInline, children: $0)
+    })
   }
 }
 #endif

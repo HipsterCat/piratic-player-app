@@ -1,6 +1,7 @@
 import XCTest
 @testable import Piratic
 import PiraticMetadata
+import PiraticUI
 
 /// Regression: focus must never disable secondary hero actions.
 /// Doing that left Trailer/Bookmark/More dim and broke bookmark Menus.
@@ -43,6 +44,41 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     // Call sites must not need a focus value to decide Menu availability.
     XCTAssertTrue(MediaItemHeroActionAvailability.isInteractable(isLoading: false))
   }
+
+  /// Plot stays a paragraph until Play has landed. Unlocking it earlier makes it
+  /// the topmost focusable and steals open.
+  func testPlotStaysOutOfTheChainUntilEntryLands() {
+    XCTAssertFalse(MediaItemHeroFocusPolicy.plotAllowsFocus(entryLanded: false))
+    XCTAssertTrue(MediaItemHeroFocusPolicy.plotAllowsFocus(entryLanded: true))
+  }
+
+  /// A plot Button inserted above Play (async plot/ratings) must not keep focus.
+  /// A later Up from Play is a real move (`suppressInsertedPlot == false`).
+  func testInsertedPlotFocusIsReturnedToTheAction() {
+    XCTAssertTrue(MediaItemHeroFocusPolicy.shouldReturnFocusFromPlot(
+      previous: .play, suppressInsertedPlot: true))
+    XCTAssertFalse(MediaItemHeroFocusPolicy.shouldReturnFocusFromPlot(
+      previous: .play, suppressInsertedPlot: false))
+    XCTAssertFalse(MediaItemHeroFocusPolicy.shouldReturnFocusFromPlot(
+      previous: nil, suppressInsertedPlot: true))
+  }
+
+  /// After Play has landed, `defaultFocus` must not run as `.userInitiated` or a
+  /// ratings/trailer refresh steals from More and rebuilds the `…` Menu.
+  func testEntryDefaultFocusIsAutomaticAfterLanding() {
+    XCTAssertTrue(MediaItemHeroFocusPolicy.entryDefaultFocusIsUserInitiated(hasLanded: false))
+    XCTAssertFalse(MediaItemHeroFocusPolicy.entryDefaultFocusIsUserInitiated(hasLanded: true))
+  }
+
+  /// Trailer arriving later is an insert, not a new Play identity.
+  func testInsertingTrailerKeepsPlayAndMoreIdentity() {
+    let rest: [MediaActionID] = [.play, .bookmark, .more]
+    let next = MediaItemHeroFocusPolicy.actionIDs(rest, insertingTrailer: true)
+    XCTAssertEqual(next.first, .play)
+    XCTAssertEqual(next.last, .more)
+    XCTAssertEqual(next, [.play, .trailer, .bookmark, .more])
+    XCTAssertEqual(MediaItemHeroFocusPolicy.actionIDs(next, insertingTrailer: true), next)
+  }
 }
 
 /// Title IDs rows: pasted links and stray prefixes become the stored id (Sasha 2026-12-06).
@@ -74,6 +110,25 @@ final class TitleIDInputTests: XCTestCase {
   }
 
 #if !os(tvOS)
+  /// Title IDs rows say what is behind an id: the page's own title without the site's name.
+  func testPageTitlesLoseTheSiteName() {
+    let cases: [(String, String, String?)] = [
+      ("Spider-Man: Brand New Day | Rotten Tomatoes", "www.rottentomatoes.com", "Spider-Man: Brand New Day"),
+      ("\u{200E}Spider-Man: Brand New Day (2026) directed by X • Reviews, film + cast • Letterboxd",
+       "letterboxd.com", "Spider-Man: Brand New Day (2026) directed by X"),
+      ("Spider-Man: Brand New Day Reviews - Metacritic", "www.metacritic.com", "Spider-Man: Brand New Day Reviews"),
+      ("Метод Фрейда (сериал, 2012) — Okko", "okko.tv", "Метод Фрейда (сериал, 2012)"),
+      ("Spider-Man - Brand New Day", "example.com", "Spider-Man - Brand New Day"),
+      ("Вы не робот?", "www.kinopoisk.ru", nil),
+      ("Just a moment...", "trakt.tv", nil),
+    ]
+    for (raw, host, expected) in cases {
+      XCTAssertEqual(PageTitles.cleaned(raw, host: host), expected, raw)
+    }
+  }
+#endif
+
+#if !os(tvOS)
   /// «Перейти в» links every id the worker's title holds; an old «film/slug» still makes one link.
   func testCatalogIDsBecomeGoToLinks() {
     let links = TitleLinks.catalogLinks(["letterboxd": "film/trust-me-im-a-doctor", "kinopoisk": "13889733",
@@ -85,6 +140,33 @@ final class TitleIDInputTests: XCTestCase {
     XCTAssertEqual(byName["Metacritic"], "https://www.metacritic.com/movie/trust-me-im-a-doctor/")
     XCTAssertEqual(byName["Must"], "https://mustapp.com/p/30654109")
     XCTAssertEqual(links.count, 4, "Яндекс has no page by its id")
+  }
+
+  /// An episode's «Перейти в» opens the episode (Rotten Tomatoes, Plex) or its season
+  /// (Metacritic), not the series (Sasha, 2026-12-23).
+  func testEpisodeGoToOpensTheEpisode() {
+    var metadata = TitleMetadata()
+    metadata.catalogIDs = ["rottentomatoes": "tv/frisco_king", "plex_slug": "frisco-king"]
+    metadata.externalLinks = [
+      ExternalLink(site: .metacritic, url: URL(string: "https://www.metacritic.com/tv/frisco-king/")!),
+      ExternalLink(site: .douban, url: URL(string: "https://movie.douban.com/subject/1/")!),
+    ]
+    func pages(_ links: [SeasonLinks.Link]) -> [String: String] {
+      Dictionary(uniqueKeysWithValues: links.map { ($0.name, $0.url.absoluteString) })
+    }
+    let episode = pages(EpisodeLinks.links(season: 1, episode: 2, metadata: metadata, imdbID: nil))
+    XCTAssertEqual(episode["Rotten Tomatoes"], "https://www.rottentomatoes.com/tv/frisco_king/s01/e02")
+    XCTAssertEqual(episode["Metacritic"], "https://www.metacritic.com/tv/frisco-king/season-1/")
+    XCTAssertEqual(episode["Plex"], "https://watch.plex.tv/show/frisco-king/season/1/episode/2")
+    XCTAssertEqual(episode["Douban"], "https://movie.douban.com/subject/1/")
+
+    let season = pages(SeasonLinks.links(season: 12, metadata: metadata, imdbID: nil))
+    XCTAssertEqual(season["Rotten Tomatoes"], "https://www.rottentomatoes.com/tv/frisco_king/s12")
+    XCTAssertEqual(season["Metacritic"], "https://www.metacritic.com/tv/frisco-king/season-12/")
+    XCTAssertEqual(season["Plex"], "https://watch.plex.tv/show/frisco-king/season/12")
+
+    let special = pages(EpisodeLinks.links(season: 0, episode: 1, metadata: metadata, imdbID: nil))
+    XCTAssertEqual(special["Metacritic"], "https://www.metacritic.com/tv/frisco-king/")
   }
 #endif
 }

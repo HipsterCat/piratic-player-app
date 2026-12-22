@@ -214,10 +214,17 @@ struct MediaItemTVPage: View {
       }
       guard track.id.hasPrefix(MediaItemTVSections.ID.watchPrefix) else { break }
       let id = String(track.id.dropFirst(MediaItemTVSections.ID.watchPrefix.count))
-      // soap4.me's film plays in our player, on a device allowed to (Sasha, 2026-11-30).
+      // soap4.me's film or episode plays in our player, on a device allowed to (Sasha, 2026-11-30).
       if let offer = model.watchOffers?.first(where: { $0.provider.id == id }), model.playsSoap4meInApp(offer) {
         Task { @MainActor in
-          if let video = await model.soap4mePlayMovie() {
+          let video: ExternalVideo?
+          if model.mediaItem.isSeriesTitle {
+            guard let (season, episode) = await model.soap4meEpisodeToPlay() else { return }
+            video = await model.playCopy(from: "soap4me", season: season, episode: episode)
+          } else {
+            video = await model.soap4mePlayMovie()
+          }
+          if let video {
             mediaNavigation?(model.linkProvider.trailerPlayer(for: video))
           }
         }

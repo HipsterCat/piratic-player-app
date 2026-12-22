@@ -43,8 +43,13 @@ enum Route: Hashable {
   case shortcutShelf(MediaShortcut, LibraryFilter, title: String)
   /// A TMDB list row of the guest pages (no source) opened as its own paginated grid:
   /// `path` is the list (`trending/all/week`, `discover/tv?…`), `coming` keeps only what
-  /// is still to come (`HomeCatalog.guestShown`).
-  case tmdbList(path: String, title: String, coming: Bool)
+  /// is still to come (`HomeCatalog.guestShown`). `fromRow`: a row's «see all», which opens
+  /// in the row's order whatever Sort was last picked elsewhere (Sasha, 2026-12-23).
+  case tmdbList(path: String, title: String, coming: Bool, fromRow: Bool = false)
+  /// A guest «Подборки» subcategory (TMDB › Франшизы, Trakt › Популярные…) on iPad, by its id.
+  case guestCollections(String)
+  /// This device's own bookmarks, pushed from the guest Library.
+  case localBookmarks
   /// Continue Watching past the row's cap, same ranking, its own page.
   case continueWatching
   /// The Library's «Недосмотрено» (iPhone): kino.pub's unfinished series and films, with
@@ -157,10 +162,16 @@ enum Route: Hashable {
       hasher.combine(shortcut)
       hasher.combine(filter)
       hasher.combine(title)
-    case .tmdbList(let path, _, let coming):
+    case .tmdbList(let path, _, let coming, let fromRow):
       hasher.combine(25)
       hasher.combine(path)
       hasher.combine(coming)
+      hasher.combine(fromRow)
+    case .localBookmarks:
+      hasher.combine(28)
+    case .guestCollections(let id):
+      hasher.combine(27)
+      hasher.combine(id)
     case .continueWatching:
       hasher.combine(15)
     case .unfinished:
@@ -224,14 +235,16 @@ enum Route: Hashable {
       return a == b && atitle == btitle
     case (.shortcutShelf(let a, let af, let atitle), .shortcutShelf(let b, let bf, let btitle)):
       return a == b && af == bf && atitle == btitle
-    case (.tmdbList(let a, _, let ac), .tmdbList(let b, _, let bc)):
-      return a == b && ac == bc
+    case (.tmdbList(let a, _, let ac, let ar), .tmdbList(let b, _, let bc, let br)):
+      return a == b && ac == bc && ar == br
+    case (.guestCollections(let a), .guestCollections(let b)):
+      return a == b
     case (.watchlist, .watchlist):
       return true
     case (.bookmarkFolders(let a), .bookmarkFolders(let b)):
       return a == b
     case (.continueWatching, .continueWatching), (.unfinished, .unfinished),
-         (.downloads, .downloads):
+         (.downloads, .downloads), (.localBookmarks, .localBookmarks):
       return true
     case (.downloadedSeries(let a), .downloadedSeries(let b)):
       return a == b

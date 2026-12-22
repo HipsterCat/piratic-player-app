@@ -64,6 +64,51 @@ enum MediaItemFocusTarget: Hashable {
   }
 }
 
+/// tvOS Details hero: when the plot may take focus, and when Play's `defaultFocus`
+/// is allowed to run as `.userInitiated`.
+///
+/// Two real bugs share this policy. (1) Inserting a plot Button *above* Play when
+/// the plot/ratings/trailer arrive — or swapping Text→Button because Play already
+/// landed — makes tvOS jump to the synopsis. Suppress that jump; a later Up from
+/// Play is a real move and must stand. (2) `.userInitiated` `defaultFocus` on every
+/// body pass steals from More back to Play and rebuilds an open `Menu`.
+enum MediaItemHeroFocusPolicy {
+  /// Plot is in the chain once Play (or Follow-primary) has landed, so Up reaches it.
+  static func plotAllowsFocus(entryLanded: Bool) -> Bool {
+    entryLanded
+  }
+
+  /// A newly inserted / newly unlocked plot Button stole focus from an action.
+  /// Bounce back. A later Up from Play (`suppressInsertedPlot == false`) is kept.
+  static func shouldReturnFocusFromPlot(
+    previous: MediaItemFocusTarget?,
+    suppressInsertedPlot: Bool
+  ) -> Bool {
+    suppressInsertedPlot && (previous?.isActionControl ?? false)
+  }
+
+  /// First landing needs `.userInitiated` so tvOS does not take the topmost view.
+  /// After that, `.automatic` so a refresh cannot yank focus off More / Trailer.
+  static func entryDefaultFocusIsUserInitiated(hasLanded: Bool) -> Bool {
+    !hasLanded
+  }
+
+  static func entryDefaultFocusPriority(hasLanded: Bool) -> DefaultFocusEvaluationPriority {
+    entryDefaultFocusIsUserInitiated(hasLanded: hasLanded) ? .userInitiated : .automatic
+  }
+
+  /// Trailer readiness, ratings and plot text are not part of the action-row identity.
+  static func actionIDs(_ ids: [MediaActionID], insertingTrailer: Bool) -> [MediaActionID] {
+    guard insertingTrailer, !ids.contains(.trailer) else { return ids }
+    if let play = ids.firstIndex(of: .play) {
+      var next = ids
+      next.insert(.trailer, at: play + 1)
+      return next
+    }
+    return ids + [.trailer]
+  }
+}
+
 #if os(tvOS)
 /// The focus engine's own answer to "is anything focused?". SwiftUI's `@FocusState`
 /// only knows the controls bound to it, so `nil` there can mean "a rail card below has
@@ -74,12 +119,11 @@ enum TVFocusProbe {
     focusedItem == nil
   }
 
-  /// Focus sits in a menu, context menu, alert, sheet or cover laid over the page.
+  /// Focus sits in a menu, context menu, alert, sheet, cover or the tvOS sidebar.
   /// Those take `@FocusState` off the hero without moving into the sections, and the
   /// backdrop fades when that is read as the details (Sasha, 2026-10-25).
   @MainActor static var focusedItemIsOverlay: Bool {
-    guard let item = focusedItem else { return false }
-    return isOverlay(item)
+    TVAmbientFocus.isOverlayActive
   }
 
   @MainActor private static var focusedItem: UIFocusItem? {
@@ -99,7 +143,7 @@ enum TVFocusProbe {
   /// view on the window), and an over-full-screen cover is inside that view but its
   /// controller is presented. A rail cell is neither.
   @MainActor private static func isOverlay(_ item: UIFocusItem) -> Bool {
-    guard let view = item as? UIView, let window = view.window else { return false }
+    guard let view = hostView(of: item), let window = view.window else { return false }
     if let root = window.rootViewController?.view, !view.isDescendant(of: root) {
       return true
     }
@@ -114,6 +158,21 @@ enum TVFocusProbe {
       responder = current.next
     }
     return false
+  }
+
+  /// The view a focus item lives in. A SwiftUI control hands the focus system a responder
+  /// item of its own (`UIKitFocusableViewResponderItem`), not a view: read as no view, a
+  /// button in «Где смотреть» or the version picker was not an overlay, and the picture
+  /// faded behind the card a moment after it opened (Sasha, 2026-12-21). Its parent
+  /// environment is the hosting view that draws it.
+  @MainActor private static func hostView(of item: UIFocusItem) -> UIView? {
+    var environment: (any UIFocusEnvironment)? = item
+    while let current = environment {
+      if let view = current as? UIView { return view }
+      if let controller = current as? UIViewController { return controller.viewIfLoaded }
+      environment = current.parentFocusEnvironment
+    }
+    return nil
   }
 
   @MainActor private static func controllerIsPresented(_ controller: UIViewController) -> Bool {
@@ -132,6 +191,8 @@ enum TVFocusProbe {
     let name = NSStringFromClass(type(of: view))
     return name.contains("ContextMenu") || name.contains("AlertController")
       || name.contains("Keyboard") || name.contains("UIKB")
+      || name.contains("MenuContainer") || name.contains("UIFocusableMenu")
+      || name.contains("_UIHostedMenu") || name.contains("PlatterMenu")
   }
 }
 #endif
@@ -198,6 +259,7 @@ final class MediaItemHeroPhase {
 struct MediaItemView: View {
 #if DEBUG && !os(tvOS)
   @MainActor private static var debugOpenedRatings = false
+  @MainActor private static var debugPlayedFilmix = false
 #endif
 
   @Environment(ErrorHandler.self) var errorHandler
@@ -211,6 +273,10 @@ struct MediaItemView: View {
   @State private var imagePickerTarget: TitleImagePickerTarget?
   /// The Title IDs form, while open.
   @State private var idsTarget: TitleImagePickerTarget?
+  /// The title's trailers and the hand choice, for the admin «Trailer ›» menu.
+  @State private var trailerOptions: TrailerOptions?
+  /// Bumped after a trailer was chosen: the hero asks the worker again.
+  @State private var trailerRevision = 0
   /// A series' Download: the seasons → episodes sheet (`DownloadEpisodesSheet`).
   @State private var showsDownloadSheet = false
   /// «Новая папка» from the «…» menu's «Добавить в папку…».
@@ -250,6 +316,12 @@ struct MediaItemView: View {
   /// Bound by the hero's controls and read by nothing in this body. `.defaultFocus`
   /// takes the binding, not the value, so hero focus moves re-render the hero alone.
   @FocusState private var focus: MediaItemFocusTarget?
+#if os(tvOS)
+  /// Page-level `.defaultFocus` runs once. After that, dismissing the player must
+  /// leave UIKit's restoration (the episode that was playing, or Play) in place —
+  /// `.userInitiated` on every evaluation steals focus back to Play.
+  @State private var didSeedEntryFocus = false
+#endif
   /// Content minY in the page scroll. 0 is the hero. Menu uses it to decide
   /// between returning there and leaving the page.
   @State private var pageScrollMinY: CGFloat = 0
@@ -345,9 +417,14 @@ struct MediaItemView: View {
       //   hero. Muted: Apple TV has no speaker button on the hero.
       // TVOE's HLS first (Sasha, 2026-12-02), kino.pub's own trailer when TVOE has none
       // (`HeroTrailerSource`).
-      .task(id: itemModel.pageContentReady ? itemModel.mediaItemId : nil) {
+      .task(id: itemModel.pageContentReady ? "\(itemModel.mediaItemId)-\(trailerRevision)" : nil) {
         guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.pageContentReady else { return }
         let item = itemModel.mediaItem
+        trailer.surface = .details
+        trailer.displayTitle = item.title
+        // Same title already playing on the Home banner: take the live player now,
+        // skip the lead-in, no restart (Apple TV banner → Details).
+        if trailer.adoptLiveIfPossible(itemID: item.id) { return }
         let start = ContinuousClock.now
 #if os(iOS) || os(visionOS)
         // Autoplay held (Low Power, previews off, Low Data): no TVOE lookup for a preview
@@ -365,10 +442,15 @@ struct MediaItemView: View {
           resolved = await HeroTrailerSource.stream(kinopubID: item.id, kinopubTrailer: item.trailerURL,
                                                     metadata: appContext.metadataService)
         }
+        if let resolved, trailer.adoptLiveIfPossible(itemID: item.id, url: resolved.url) { return }
         try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
         guard let resolved, !Task.isCancelled else { return }
-        trailer.displayTitle = item.title
-        trailer.start(url: resolved.url, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
+        if AmbientTrailerURL.isExpired(resolved.url) { return }
+        trailer.start(url: resolved.url, itemID: item.id, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
+      }
+      .task(id: itemModel.pageContentReady ? "\(itemModel.mediaItemId)-\(trailerRevision)" : nil) {
+        guard itemModel.pageContentReady else { return }
+        await loadTrailerOptions()
       }
       // `trailer.setActive` lives on `MediaItemHeroView`'s own `onChange` — see
       // `MediaItemHeroPhase` — so this page never reads `heroPhase.isHeroOnScreen`.
@@ -696,6 +778,15 @@ struct MediaItemView: View {
                             likeCount: itemModel.likeCount, dislikeCount: itemModel.dislikeCount,
                             tab: tab)))
       }
+      // `-PIRATICPlayFilmix YES` (with `-PIRATICOpenTMDB …`): Filmix's copy plays by itself
+      // once found. It needs no account, so another source's subtitles can be checked signed out.
+      .task(id: itemModel.filmixPost?.id) {
+        guard UserDefaults.standard.bool(forKey: "PIRATICPlayFilmix"), !Self.debugPlayedFilmix,
+              itemModel.filmixPost != nil, !itemModel.mediaItem.isSeries else { return }
+        Self.debugPlayedFilmix = true
+        guard let video = await itemModel.filmixPlay(translation: nil).video else { return }
+        showExternalPlayer(video)
+      }
 #endif
       .task {
         relatedRowsMenu.bind(errorHandler: errorHandler)
@@ -703,8 +794,12 @@ struct MediaItemView: View {
       }
       // The player's failure alert offers this page's other sources (`PlaybackAlternatives`).
       .task(id: itemModel.mediaItem.id) {
+        SubtitlePool.shared.attach(itemModel)
         PlaybackAlternatives.shared.register(titleID: itemModel.mediaItem.id) { failed in
           playbackAlternatives(for: failed)
+        }
+        PlaybackAlternatives.shared.registerContinuation(titleID: itemModel.mediaItem.id) { finished in
+          await nextEpisodeFromRememberedSource(after: finished)
         }
       }
       .mediaCardNewFolderAlert(relatedRowsMenu)
@@ -748,8 +843,32 @@ struct MediaItemView: View {
       onChangeImages: { imagePickerTarget = target },
       onEditIDs: { idsTarget = target },
       onArtworkChanged: { await itemModel.resetLocalCache() },
-      report: { itemModel.hudToast = $0 }
+      report: { itemModel.hudToast = $0 },
+      trailers: trailerOptions,
+      onTrailerChanged: { await trailerChosen() }
     )
+  }
+
+  /// The admin menu's trailers: the same answer the hero's own ask keeps (one request).
+  private func loadTrailerOptions() async {
+    guard WorkerImageAdminTokenStore.isConfigured, let client = appContext.metadataService.tvoeTrailers else { return }
+    let id = itemModel.mediaItemId
+    let options = if let external = ExternalTitle(itemID: id) {
+      await client.trailerOptions(tmdb: external.tmdbKey)
+    } else {
+      await client.trailerOptions(kinopub: id)
+    }
+    guard !Task.isCancelled, id == itemModel.mediaItemId else { return }
+    trailerOptions = options
+  }
+
+  /// A trailer was chosen in «Trailer ›»: forget the kept answer, drop the playing one, ask again.
+  private func trailerChosen() async {
+    let id = itemModel.mediaItemId
+    await appContext.metadataService.tvoeTrailers?.forgetTrailers(
+      kinopub: id > 0 ? id : nil, tmdb: ExternalTitle(itemID: id)?.tmdbKey)
+    trailer.stop()
+    trailerRevision += 1
   }
 
 #if !os(tvOS)
@@ -920,7 +1039,8 @@ struct MediaItemView: View {
       }
 #endif
       if fillsOverflowMenu {
-        filmixMenu
+        // No «Смотреть на Filmix» in «…»: Filmix is in «Где смотреть» (the row and Play's
+        // popup, a row per voice) (Sasha 2026-12-22: «нахуя … если это в кнопке есть»).
         lampacMenu
         if let imageAdminActions {
           TitleImageAdminMenuItems(actions: imageAdminActions)
@@ -1043,7 +1163,6 @@ struct MediaItemView: View {
           Label("Go To", systemImage: "arrow.up.forward")
         }
       }
-      filmixMenu
       lampacMenu
       // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
       // worker keeps this title's picks by it (Sasha, 2026-12-04: «куда пропали кнопки сменить
@@ -1065,29 +1184,6 @@ struct MediaItemView: View {
     .menuIndicator(.hidden)
     .help("More")
 #endif
-  }
-
-  /// «Смотреть на Filmix» for a film Filmix carries surely: one voice plays at once, more
-  /// open a submenu (Russian first). Series play from the episode menus instead.
-  @ViewBuilder
-  private var filmixMenu: some View {
-    let files = itemModel.filmixFiles()
-    if !files.isEmpty {
-      if files.count == 1 {
-        Button { playFromFilmix(translation: nil) } label: {
-          Label("MediaItem_FilmixPlay", systemImage: "play.tv")
-        }
-      } else {
-        Menu {
-          ForEach(Array(files.enumerated()), id: \.offset) { _, file in
-            Button(file.displayName) { playFromFilmix(translation: file.translation) }
-          }
-        } label: {
-          Label("MediaItem_FilmixPlay", systemImage: "play.tv")
-        }
-      }
-      Divider()
-    }
   }
 
   /// «Смотреть через Lampac» for a film the viewer's Lampac server has sources for: «Любой
@@ -1142,10 +1238,16 @@ struct MediaItemView: View {
   private var details: some View {
     if paintsPage {
       scrollDetails
-        // `.userInitiated`: the default `.automatic` is only a hint, and tvOS otherwise
-        // takes the topmost focusable element. The hero also names the same control in
-        // its `.task` — Follow when it leads, else Play.
-        .defaultFocus($focus, entryFocus, priority: .userInitiated)
+        // `.userInitiated` only for the first landing: the default `.automatic` is a
+        // hint, and tvOS otherwise takes the topmost focusable element. After that
+        // seed, keep `.automatic` so dismissing the player can restore a UIKit
+        // episode (or Play) instead of yanking back to the hero.
+        .defaultFocus($focus, entryFocus, priority: entryFocusPriority)
+#if os(tvOS)
+        .onChange(of: focus) { _, target in
+          if target != nil { didSeedEntryFocus = true }
+        }
+#endif
     } else {
 #if os(tvOS)
       // The failure is drawn over this (the overlay above); a spinner under it showed
@@ -1167,6 +1269,14 @@ struct MediaItemView: View {
       awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
       canFollow: true
     ))
+  }
+
+  private var entryFocusPriority: DefaultFocusEvaluationPriority {
+#if os(tvOS)
+    MediaItemHeroFocusPolicy.entryDefaultFocusPriority(hasLanded: didSeedEntryFocus)
+#else
+    .userInitiated
+#endif
   }
 
   /// One native vertical scroll: the hero and the sections below are one view and focus
@@ -1250,11 +1360,9 @@ struct MediaItemView: View {
                             watchCountry: itemModel.watchCountry,
                             kinoPubCatalogID: itemModel.kinoPubCatalogID,
                             kinoPubConnected: authState.userState == .authorized,
-                            worldWatchOffers: itemModel.worldWatchOffers,
-                            worldWatchLoading: itemModel.worldWatchLoading,
-                            onlineSearch: itemModel.onlineSearchStates,
+                            whereToWatchFeed: itemModel.whereToWatchFeed,
                             prepareWhereToWatch: { [itemModel] in itemModel.prepareWhereToWatch() },
-                            whereToWatchPlaysInApp: { [itemModel] in itemModel.playsSoap4meInApp($0) },
+                            whereToWatchPlaysInApp: { [itemModel] in itemModel.playsInPiratic($0) },
                             whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
                             openKinoPub: openKinoPub,
                             isUnreleasedTitle: itemModel.isUnreleased,
@@ -1395,6 +1503,7 @@ struct MediaItemView: View {
       // Where the page was, kept by its model: coming back to the section finds it
       // there (`MediaItemModelCache`).
       .environment(\.scrollMemory, itemModel.scrollMemory)
+      .environment(\.scoresDrawnSettled, itemModel.wasReopened)
       .remembersScroll()
 #endif
 #if os(tvOS)
@@ -1719,6 +1828,30 @@ struct MediaItemView: View {
     return versionSources(for: (episode.season, episode.episode)).filter { !$0.opensOutside }
   }
 
+#if !os(tvOS)
+  /// kino.pub's own copy of that episode, when «Где смотреть» was opened from the Info of an
+  /// episode it has: the list then names every source, not only the others.
+  private var whereToWatchEpisodeOnKinoPub: EpisodeOnKinoPub? {
+    var signedIn = authState.userState == .authorized
+#if DEBUG
+    // The fixture pages stand for a signed-in viewer.
+    signedIn = signedIn || DetailFixture.isActive
+#endif
+    guard let numbers = whereToWatchEpisode, signedIn,
+          let episode = itemModel.kinoPubEpisode(season: numbers.season, episode: numbers.episode),
+          EpisodePlayability.onService(fileCount: episode.files.count, durationSeconds: episode.duration)
+    else { return nil }
+    let badges = EpisodePlaybackBadges(episode: episode)
+    var facts = TitlePlaybackFacts(sourceQuality: nil, captions: badges.captions)
+    facts.quality = badges.quality
+    facts.languages = badges.languages
+    facts.voicing = badges.voicing
+    return EpisodeOnKinoPub(item: episode, facts: facts, titleID: itemModel.mediaItem.id) { [navigationState] in
+      navigationState.push(.player(episode, token: UUID()))
+    }
+  }
+#endif
+
   /// kino.pub's row in «Где смотреть»: its page signed in, the sign-in otherwise.
   private var openKinoPub: (Int) -> Void {
     { [navigationState, authState] id in
@@ -1828,14 +1961,13 @@ struct MediaItemView: View {
 #if !os(tvOS)
         .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
                                     title: whereToWatchSubtitle,
-                                    offers: itemModel.worldWatchOffers,
-                                    loading: itemModel.worldWatchLoading,
+                                    feed: itemModel.whereToWatchFeed,
                                     kinoPubCatalogID: itemModel.kinoPubCatalogID,
                                     kinoPubConnected: authState.userState == .authorized,
                                     openKinoPub: openKinoPub,
-                                    online: itemModel.onlineSearchStates,
                                     episodeFeed: whereToWatchEpisode == nil || itemModel.isExternal
                                       ? nil : episodeSourcesFeed,
+                                    episodeOnKinoPub: whereToWatchEpisodeOnKinoPub,
                                     willOpen: { [itemModel] in itemModel.prepareWhereToWatch() }))
         // The popup's list follows the page, as «Выберите версию»'s does.
         .onChange(of: VersionSource.key(whereToWatchEpisodeSources), initial: true) { _, _ in
@@ -1985,7 +2117,8 @@ struct MediaItemView: View {
                                      await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
                                        await itemModel.lampacPlay(balancer: nil)
                                      }
-                                   })
+                                   },
+                                   feed: itemModel.whereToWatchFeed)
         .id(Self.whereToWatchAnchor)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
@@ -2296,23 +2429,6 @@ struct MediaItemView: View {
     }
   }
 
-  /// A film from Filmix in our player (trailer mode), or a toast when Filmix gives nothing.
-  private func playFromFilmix(translation: String?) {
-    Task { @MainActor in
-      let outcome = await itemModel.filmixPlay(translation: translation)
-      guard let video = outcome.video else {
-        errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
-        return
-      }
-#if os(macOS)
-      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
-      openWindowForSoap4me(id: PlaybackWindowState.windowID)
-#else
-      navigationState.push(.trailerPlayer(video, token: UUID()))
-#endif
-    }
-  }
-
   // MARK: Other sources as versions
 
   /// The other sources of what Play opens — the film, or the episode Play would start —
@@ -2335,6 +2451,16 @@ struct MediaItemView: View {
   private func versionSources(for numbers: (season: Int, episode: Int)?) -> [VersionSource] {
     guard !itemModel.isExternal else { return [] }
     var sources: [VersionSource] = []
+#if DEBUG
+    // `-PIRATICFixtureSource soap4me -PIRATICFixtureSourceStream <url>`: that source has it.
+    if let id = DebugLaunch.fixtureSource, DebugLaunch.fixtureSourceStream != nil {
+      return [VersionSource(id: id, name: id, play: { [itemModel] in
+        playSource(failure: id) {
+          await itemModel.playCopy(from: id, season: numbers?.season, episode: numbers?.episode)
+        }
+      })]
+    }
+#endif
     if let numbers {
       if let file = itemModel.soap4meDefaultFile(season: numbers.season, episode: numbers.episode) {
         // What the episode has on soap4.me (Sasha 2026-12-14: «по соап4ме озвучки не
@@ -2438,11 +2564,12 @@ struct MediaItemView: View {
         else { continue }
         sources.remove(at: own)
       }
-      // One dub: the studio is the row's name, the source under it (Sasha 2026-12-15).
-      let studio = Self.lampacSoleStudio(found, balancer: balancer)
+      // The row's name is always the service, a dub's studio is in its line (Sasha 2026-12-23:
+      // «колдфилм это студия озвучки как раз а vibix видимо сервис»).
       let row = VersionSource(
-        id: service, name: studio ?? Self.lampacRowName(balancer),
-        facts: Self.lampacRowFacts(balancer, found, studio: studio),
+        id: service, name: Self.lampacRowName(balancer),
+        facts: Self.lampacRowFacts(balancer, found,
+                                   originalLanguage: itemModel.externalMetadata.titleLanguages.originalKey),
         detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
         status: found == nil || found?.state == .checking ? .checking
           : (found?.state == .missing || found?.state == .noAnswer) ? .missing : .ready,
@@ -2506,7 +2633,7 @@ struct MediaItemView: View {
             !offer.isSearchLink, let url = offer.url else { continue }
       sources.append(VersionSource(
         id: id, name: offer.provider.name,
-        detail: String(format: String(localized: "VersionPicker_OpensIn"), WatchOfferText.line(offer)),
+        detail: WatchOfferText.line(offer),
         opensOutside: true,
         logo: offer.provider.logo,
         play: { openURL(url) }))
@@ -2516,15 +2643,13 @@ struct MediaItemView: View {
 
   /// Quality (Lampac's check, else the source's files), voices with the sound glyph, CC.
   private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?,
-                                     studio: String?) -> TitlePlaybackFacts? {
+                                     originalLanguage: String?) -> TitlePlaybackFacts? {
     guard found?.state != .missing, found?.state != .noAnswer else { return nil }
     // No quality before the source has shown it has the film or episode.
     guard let found, found.state == .found else { return nil }
     let quality = found.quality.map(Self.qualityMark)
     var facts = TitlePlaybackFacts(sourceQuality: quality, captions: found.subtitles)
-    if studio != nil {
-      facts.languages = [String(format: String(localized: "VersionPicker_ViaSource"), lampacRowName(balancer))]
-    } else if let line = lampacStudiosLine(found, balancer: balancer) {
+    if let line = lampacStudiosLine(found, balancer: balancer, originalLanguage: originalLanguage) {
       facts.languages = [line]
     }
     return facts.isEmpty ? nil : facts
@@ -2534,7 +2659,8 @@ struct MediaItemView: View {
   /// Lampa shows them the same way, in its «Перевод» list inside each source. Kept short:
   /// the line never wraps («Дублированный (Русский) Bravo Records Georgia, …» pushed the
   /// whole list off the panel's edge).
-  static func lampacStudiosLine(_ found: LampacSourceFacts, balancer: LampacBalancer) -> String? {
+  static func lampacStudiosLine(_ found: LampacSourceFacts, balancer: LampacBalancer,
+                                originalLanguage: String? = nil) -> String? {
     guard !found.voiceNames.isEmpty else {
       return found.voices > 0 ? String(format: String(localized: "VersionPicker_Voices"), found.voices) : nil
     }
@@ -2543,7 +2669,15 @@ struct MediaItemView: View {
     // are no dub to list.
     let own = [balancer.name, lampacRowName(balancer)].map(letters)
     var seen = Set<String>()
-    let names = found.voiceNames.map(shortVoiceName).filter { name in
+    // «Рус. Оригинальный» is the sound's language, «Рус» as on Кинопаб's row; «Не требуется»
+    // and «По умолчанию» name nothing (Sasha 2026-12-23).
+    let labels = found.voiceNames.compactMap { raw -> String? in
+      if let language = LampacVoiceLabel.originalLanguage(raw, titleOriginal: originalLanguage) {
+        return languageShortName(language)
+      }
+      return LampacVoiceLabel.isPlaceholder(raw) ? nil : shortVoiceName(raw)
+    }
+    let names = labels.filter { name in
       isReadableVoiceName(name) && !own.contains(letters(name)) && seen.insert(name.lowercased()).inserted
     }
     guard let first = names.first else { return nil }
@@ -2569,21 +2703,6 @@ struct MediaItemView: View {
     return short.count > 22 ? String(short.prefix(21)).trimmingCharacters(in: .whitespaces) + "…" : short
   }
 
-  /// The one dub a source has, to name its row by: Vibix with only ColdFilm is «ColdFilm».
-  /// Not when the «dub» is only a kind of dub, the source's own name, or a file label in
-  /// another script (Geosaitebi named its file after a film, in Georgian).
-  static func lampacSoleStudio(_ found: LampacSourceFacts?, balancer: LampacBalancer) -> String? {
-    guard let found, found.state == .found, found.voiceNames.count == 1, found.voices <= 1,
-          let raw = found.voiceNames.first else { return nil }
-    let name = shortVoiceName(raw)
-    let words = raw.lowercased().split { !$0.isLetter }.map(String.init)
-    guard name.count > 1, isReadableVoiceName(name),
-          !words.allSatisfy({ genericVoiceWords.contains($0) }),
-          letters(name) != letters(balancer.name), letters(name) != letters(lampacRowName(balancer))
-    else { return nil }
-    return name
-  }
-
   private static func letters(_ text: String) -> String { text.lowercased().filter(\.isLetter) }
 
   /// Latin or Cyrillic letters only: a file label in Georgian or another script is no studio.
@@ -2593,7 +2712,7 @@ struct MediaItemView: View {
 
   /// Words that say what kind of dub it is, not whose.
   private static let genericVoiceWords: Set<String> = [
-    "оригинал", "оригинальный", "original", "русский", "russian", "english", "английский", "по", "умолчанию",
+    "оригинал", "оригинальный", "ориг", "original", "русский", "рус", "rus", "russian", "англ", "eng", "english", "английский", "по", "умолчанию",
     "default", "озвучка", "дубляж", "дублированный", "дублирование", "многоголосый", "одноголосый",
     "двухголосый", "закадровый", "профессиональный", "любительский", "авторский", "субтитры", "украинский",
   ]
@@ -2655,14 +2774,7 @@ struct MediaItemView: View {
   /// A Lampac module as the service whose mark it shows (PiraticUI watch/{id}); any other
   /// module's mark is watch/{module id} (phantom, collaps, veoveo…), its initial until drawn.
   private static func lampacServiceID(_ module: String) -> String {
-    switch module {
-    case "rezka", "hdrezka", "pizdatoehd": "hdrezka"
-    case "aniliberty", "anilibria": "anilibria"
-    case "rutubemovie": "rutube"
-    case "vkmovie": "vkvideo"
-    case _ where allohaModules.contains(module): "alloha"
-    default: module
-    }
+    VersionSourceMemory.lampacServiceID(module)
   }
 
   /// «Выберите версию» opened: ask each Lampac source what it has for what Play opens.
@@ -2728,15 +2840,40 @@ struct MediaItemView: View {
   /// `sourceKey` (`filmix-…`, `soap4me…`, `lampac-{module}-…`, `online-vk-…`, `online-rutube-…`).
   private func sourceID(of video: ExternalVideo) -> String? {
     let key = video.sourceKey
-    if key.hasPrefix("filmix") { return "filmix" }
-    if key.hasPrefix("soap4me") { return "soap4me" }
-    if key.hasPrefix("online-vk") { return "vkvideo" }
-    if key.hasPrefix("online-rutube") { return "rutube" }
     if key.hasPrefix("lampac-") {
       let module = itemModel.lampacBalancers.map(\.id).filter { key.hasPrefix("lampac-\($0)-") }.max { $0.count < $1.count }
-      return module.map(Self.lampacServiceID)
+      if let module { return Self.lampacServiceID(module) }
     }
-    return nil
+    return VersionSourceMemory.id(forSourceKey: key)
+  }
+
+  /// Next official episode in the source last picked (and its voice), for auto-play.
+  private func nextEpisodeFromRememberedSource(after item: any PlayableItem) async -> PlaybackAlternatives.Outcome? {
+    let found = PlaybackAlternatives.numbers(of: item)
+    guard found.isTitle, let season = found.season, let episode = found.episode else { return nil }
+    let official: (season: Int, episode: Int)
+    if item is ExternalVideo {
+      official = (season, episode)
+    } else {
+      guard let mapped = itemModel.officialNumbers(kinoSeason: season, episode: episode) else { return nil }
+      official = mapped
+    }
+    guard let next = OfficialEpisodeAdvance.next(
+      afterSeason: official.season, episode: official.episode,
+      schedule: itemModel.officialEpisodes,
+      policy: PlaybackPreferences.policy
+    ) else { return nil }
+    let titleID = itemModel.mediaItem.id
+    let sourceID = VersionSourceMemory.last(for: titleID)
+    if sourceID == nil || sourceID == VersionSourceMemory.kinoPub {
+      guard let kinoPub = itemModel.kinoPubEpisode(season: next.season, episode: next.episode) else { return nil }
+      return .play(kinoPub, .media)
+    }
+    let sources = versionSources(for: (next.season, next.episode))
+    guard let source = sources.first(where: { $0.id == sourceID }), let resolve = source.resolve else {
+      return nil
+    }
+    return await resolve()
   }
 
   /// kino.pub's own film or episode (official numbering), when this page has it to play.
@@ -2816,11 +2953,25 @@ struct MediaItemView: View {
   /// A service's card or «Где смотреть» row that plays here: a Lampac source, else soap4.me's
   /// series or film.
   private func playServiceInApp(_ offer: WatchOffer) async {
-    if let found = itemModel.lampacOffers[offer.provider.id] {
+    if offer.provider.id == WatchOffer.filmix.provider.id {
+      // The popup's voice row says which; the row and the card play the remembered one.
+      let pick = itemModel.whereToWatchFeed.filmixPick
+      itemModel.whereToWatchFeed.filmixPick = nil
+      let outcome = await itemModel.filmixPlay(translation: pick)
+      guard let video = outcome.video else {
+        errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
+        return
+      }
+      showExternalPlayer(video)
+    } else if offer.provider.id == WatchOffer.lampac.provider.id {
+      await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
+        await itemModel.lampacPlay(balancer: nil)
+      }
+    } else if let found = itemModel.lampacOffers[offer.provider.id] {
       await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
         await itemModel.lampacPlay(offer: found)
       }
-    } else if itemModel.mediaItem.isSeries {
+    } else if itemModel.mediaItem.isSeriesTitle {
       await playSoap4meSeries()
     } else {
       await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
@@ -2830,12 +2981,10 @@ struct MediaItemView: View {
   }
 
   private func playSoap4meSeries() async {
-    guard let schedule = itemModel.primaryEpisodeSchedule else {
+    guard let (season, episode) = await itemModel.soap4meEpisodeToPlay() else {
       errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
       return
     }
-    let season = schedule.seasonNumber
-    let episode = schedule.episodeNumber
     guard itemModel.soap4meDefaultFile(season: season, episode: episode) != nil else {
       errorHandler.setMessage(String(format: String(localized: "MediaItem_Soap4meNoEpisode"), season, episode))
       return
@@ -2872,7 +3021,7 @@ struct MediaItemView: View {
       return showExternalPlayer(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
                                               name: video.name, streamURL: stream.masterURL,
                                               userAgent: stream.userAgent, sourceKey: video.key,
-                                              pageURL: video.webURL))
+                                              isHLS: stream.isHLS, pageURL: video.webURL))
     }
 #if os(tvOS)
     if let url = video.appURL { openURL(url) }

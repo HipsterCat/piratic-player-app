@@ -111,7 +111,8 @@ struct SkipChipOverlay: View {
       skipLabel
         .font(.headline)
         .padding(.horizontal, 6)
-        .modifier(SkipProgressDecoration(style: style, fractionLeft: manager.skipCountdownLeft))
+        .modifier(SkipProgressDecoration(style: style, fractionLeft: manager.skipCountdownLeft,
+                                         active: manager.skipCountdownActive))
     }
     .modifier(SkipGlassProminence(prominent: cancel.skipIsProminent))
     // macOS glass draws a rounded rectangle by default; iOS is a capsule already.
@@ -148,12 +149,15 @@ struct SkipChipOverlay: View {
   private var skipLabel: some View {
     switch style {
     case .countdown:
-      Label(PlaybackSkip.countdownLabel(countdownLeft: manager.skipCountdownLeft, delay: delay),
+      Label(PlaybackSkip.skipTitle(style: style, counting: manager.skipCountdownActive,
+                                   countdownLeft: manager.skipCountdownLeft, delay: delay),
             systemImage: skipSymbolName)
     case .ring:
       HStack(spacing: 8) {
-        CircularProgressRing(progress: manager.skipCountdownLeft, color: .white, track: .white.opacity(0.28))
-          .frame(width: 18, height: 18)
+        if manager.skipCountdownActive {
+          CircularProgressRing(progress: manager.skipCountdownLeft, color: .white, track: .white.opacity(0.28))
+            .frame(width: 18, height: 18)
+        }
         Label(PlaybackSkip.title, systemImage: skipSymbolName)
       }
     default:
@@ -176,7 +180,9 @@ struct SkipChipOverlay: View {
           Text(ahead.title)
             .font(.headline)
             .lineLimit(2)
-          SkipProgressBar(fractionElapsed: 1 - manager.skipCountdownLeft)
+          if manager.skipCountdownActive {
+            SkipProgressBar(fractionElapsed: 1 - manager.skipCountdownLeft)
+          }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -204,8 +210,10 @@ struct SkipChipOverlay: View {
         .font(.title3.weight(.semibold))
         .foregroundStyle(.white)
         .lineLimit(3)
-      SkipProgressBar(fractionElapsed: 1 - manager.skipCountdownLeft)
-        .frame(maxWidth: 280)
+      if manager.skipCountdownActive {
+        SkipProgressBar(fractionElapsed: 1 - manager.skipCountdownLeft)
+          .frame(maxWidth: 280)
+      }
     }
     .padding(28)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -511,11 +519,12 @@ private struct SkipProgressDecoration: ViewModifier {
   let style: SkipAutoStyle
   /// 1 is a full countdown still to run, 0 is the moment it skips.
   let fractionLeft: Double
+  var active: Bool = true
 
   func body(content: Content) -> some View {
     content
       .background(alignment: .leading) {
-        if style == .fill {
+        if style == .fill, active {
           GeometryReader { geo in
             Color.white.opacity(0.5)
               .frame(width: max(0, geo.size.width * fractionLeft))
@@ -523,7 +532,7 @@ private struct SkipProgressDecoration: ViewModifier {
         }
       }
       .overlay(alignment: .bottom) {
-        if style == .stroke {
+        if style == .stroke, active {
           GeometryReader { geo in
             VStack(spacing: 0) {
               Spacer(minLength: 0)
@@ -570,10 +579,14 @@ extension PlayerManager {
     let series = AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id)
     if skipOffer?.kind == .credits,
        case .playNext(let next) = endAction() {
-      let title = EpisodeText(season: next.seasonNumber, number: next.number, name: next.title)
-        .text(for: .continueWatchingCard)
-      let still = next.thumbnail.isEmpty ? nil : URL(string: next.thumbnail)
-      return SkipAheadContent(title: title, artworkURL: still ?? series?.skipPosterURL)
+      let copy = EpisodeSpoilers.upNext(
+        episode: next,
+        name: next.title,
+        episodeStill: next.thumbnail,
+        seriesArtwork: series?.skipPosterURL?.absoluteString,
+        seasonCount: nil,
+        seriesTitle: next.seriesTitle)
+      return SkipAheadContent(title: copy.caption, artworkURL: copy.imageURL)
     }
     let title = displayTitle ?? PlaybackSkip.title
     if let episode = playItem as? Episode, !episode.thumbnail.isEmpty, let url = URL(string: episode.thumbnail) {

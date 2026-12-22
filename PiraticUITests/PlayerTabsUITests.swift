@@ -63,6 +63,9 @@ final class PlayerTabsUITests: XCTestCase {
       press(.right)
       try shoot("player-midseason-\(style)")
       press(.down)
+      let playGlyph = app.otherElements["piratic.rail.playGlyph"].firstMatch
+      XCTAssertTrue(playGlyph.waitForExistence(timeout: 5),
+                    "\(style): focused episode tile has no centre Play")
       try shoot("player-midseason-\(style)-focused")
       app.terminate()
     }
@@ -181,6 +184,99 @@ final class PlayerTabsUITests: XCTestCase {
     XCTAssertFalse(app.collectionViews["AVInfoMenuCollection"].exists, "the player's strip is still up")
     XCTAssertTrue(app.buttons.matching(identifier: "piratic.hero.play").firstMatch.waitForExistence(timeout: 5),
                   "the title page never came")
+  }
+
+  /// Sidebar navigation (Settings › Navigation): Left while the film plays is AVKit's —
+  /// back 10 s / scrubbing — never a way out into the app's sidebar over the picture
+  /// (Sasha, 2026-12-21). Menu still leaves the player.
+  func testLeftInThePlayerDoesNotOpenTheSidebar() throws {
+    app = XCUIApplication()
+    app.launchArguments += ["-ui-testing",
+                            "-PIRATICDetailFixture", "film",
+                            "-PIRATICFixtureRealPlayer", "YES",
+                            "-PIRATICFixtureInTabs", "YES",
+                            "-tvNavigationStyle", "sidebar",
+                            "-PIRATICForceColorScheme", "dark",
+                            "-AppleLanguages", "(ru)",
+                            "-AppleLocale", "ru_RU"]
+    app.launch()
+    let play = app.buttons.matching(identifier: "piratic.hero.play").firstMatch
+    XCTAssertTrue(play.waitForExistence(timeout: 30), "the fixture page never painted")
+    Thread.sleep(forTimeInterval: 2)
+    try shoot("sidebar-0-page")
+    // The sidebar may hold focus at launch: over to the page, onto Play.
+    for _ in 0..<4 where !play.hasFocus {
+      XCUIRemote.shared.press(.right)
+      Thread.sleep(forTimeInterval: 1)
+    }
+    XCTAssertTrue(play.hasFocus, "Play never took focus\n\(app.debugDescription)")
+    XCUIRemote.shared.press(.select)
+    Thread.sleep(forTimeInterval: 10)
+    XCTAssertFalse(play.exists && play.isHittable, "the player never opened")
+    try shoot("sidebar-1-player")
+    let sidebarRow = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label IN %@", ["Watch Now", "Главное"])).firstMatch
+    for step in 0..<3 {
+      XCUIRemote.shared.press(.left)
+      Thread.sleep(forTimeInterval: 1.5)
+      try shoot("sidebar-2-after-left-\(step)")
+      XCTAssertFalse(sidebarRow.exists && (sidebarRow.hasFocus || sidebarRow.isHittable),
+                     "Left \(step + 1) opened the sidebar over the player\n\(app.debugDescription)")
+    }
+    // Menu: the controls away first if they are up, then the player itself.
+    XCUIRemote.shared.press(.menu)
+    Thread.sleep(forTimeInterval: 1.5)
+    if !play.exists {
+      XCUIRemote.shared.press(.menu)
+    }
+    XCTAssertTrue(play.waitForExistence(timeout: 8), "Menu did not leave the player")
+    try shoot("sidebar-3-after-menu")
+  }
+
+  /// Closing credits on an episode with one after it (`-PIRATICFixtureCreditsAt`): Skip
+  /// shows and waits — no countdown, no Up Next panel switching by itself — and a press
+  /// goes to the next episode (Sasha, 2026-12-21, Dexter: Resurrection 2x07 on Apple TV).
+  func testClosingCreditsShowSkipThatWaitsForAPress() throws {
+    app = XCUIApplication()
+    app.launchArguments += ["-ui-testing",
+                            "-PIRATICDetailFixture", "seasonStrip",
+                            "-PIRATICFixtureRealPlayer", "YES",
+                            "-PIRATICFixtureCreditsAt", "15",
+                            "-PIRATICMuted", "YES",
+                            "-PIRATICForceColorScheme", "dark",
+                            "-AppleLanguages", "(ru)",
+                            "-AppleLocale", "ru_RU"]
+    app.launch()
+    let play = app.buttons.matching(identifier: "piratic.hero.play").firstMatch
+    XCTAssertTrue(play.waitForExistence(timeout: 30), "the fixture page never painted")
+    Thread.sleep(forTimeInterval: 2)
+    XCUIRemote.shared.press(.select)
+
+    // AVKit's contextual Skip is not in the app's accessibility tree: the probe says it.
+    let probe = app.staticTexts["piratic.player.probe"]
+    XCTAssertTrue(probe.waitForExistence(timeout: 60), "the player never opened")
+    XCTAssertTrue(waitFor(90) { probe.label.contains("skip:credits") }, "no Skip on the credits: \(probe.label)")
+    let episode = probe.label.split(separator: " ").first { $0.hasPrefix("e") && $0.contains("x") }
+    try shoot("credits-skip-0-shown")
+    // Well past any countdown: still offered, still this episode.
+    Thread.sleep(forTimeInterval: 12)
+    XCTAssertTrue(probe.label.contains("skip:credits"), "Skip went away by itself: \(probe.label)")
+    XCTAssertTrue(episode.map { probe.label.contains($0) } ?? false, "the episode changed by itself: \(probe.label)")
+    try shoot("credits-skip-1-waits")
+    XCUIRemote.shared.press(.select)
+    let playing = String(episode ?? "?")
+    XCTAssertTrue(waitFor(30) { !probe.label.contains(playing) }, "Skip did not move on: \(probe.label)")
+    try shoot("credits-skip-2-next-episode")
+  }
+
+  /// Polls once a second (an XCTest expectation on `self` trips Swift 6 sendability).
+  private func waitFor(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(seconds)
+    while Date() < deadline {
+      if condition() { return true }
+      Thread.sleep(forTimeInterval: 1)
+    }
+    return condition()
   }
 
   private func press(_ button: XCUIRemote.Button) {

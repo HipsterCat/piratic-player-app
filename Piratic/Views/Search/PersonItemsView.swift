@@ -371,19 +371,7 @@ struct PersonItemsView: View {
           .onAppear { catalog.loadMoreContent(after: kinopubItem) }
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
-      .modifier(MediaCardContextMenuModifier(
-        isEnabled: true,
-        entriesProvider: {
-          MediaCardContextMenus.entries(
-            for: kinopubItem,
-            menu: cardMenu,
-            pushRoute: { navigationState.push($0) },
-            openURL: { openURL($0) }
-          )
-        },
-        previewCard: card,
-        previewSurface: .shelf
-      ))
+      .modifier(timelineMenu(card))
     } else if card.id > 0, card.unavailableNotice == nil {
       // On kino.pub by its TMDB id, not on a loaded listing page: its page opens by id.
       NavigationLink(value: Route.detailsById(card.itemID)) {
@@ -391,6 +379,7 @@ struct PersonItemsView: View {
           .onAppear { loadMoreNearEnd(card) }
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
+      .modifier(timelineMenu(card))
     } else if let external = PersonFilmography.externalItem(forCardID: card.id, credits: personMetadata.credits) {
       // Not on kino.pub: its page from TMDB, Play is «Где смотреть».
       NavigationLink(value: Route.details(external)) {
@@ -398,10 +387,22 @@ struct PersonItemsView: View {
           .onAppear { loadMoreNearEnd(card) }
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
+      .modifier(timelineMenu(card))
     } else {
       timelineLabel(card, listRow: listRow)
         .onAppear { loadMoreNearEnd(card) }
     }
+  }
+
+  /// Every filmography poster gets the card menu other grids give it, whichever way it
+  /// opens (Sasha 2026-12-21: one poster had a menu, the next none).
+  private func timelineMenu(_ card: MediaCard) -> MediaCardContextMenuModifier {
+    MediaCardContextMenuModifier(
+      isEnabled: true,
+      entriesProvider: { timelineMenuEntries(card) },
+      previewCard: card,
+      previewSurface: .shelf
+    )
   }
 
   /// A card that is not a listing row still pages the listing on when it nears the end.
@@ -426,6 +427,39 @@ struct PersonItemsView: View {
     }
   }
 #endif
+
+  /// The card menu for a filmography card: a loaded kino.pub listing row, a kino.pub title
+  /// known by id, or a TMDB-only title (the menu the search and guest grids give it).
+  private func timelineMenuEntries(_ card: MediaCard) -> [MediaCardContextEntry] {
+    if let item = catalog.items.first(where: { $0.id == card.itemID }) {
+      return MediaCardContextMenus.entries(
+        for: item,
+        menu: cardMenu,
+        pushRoute: { navigationState.push($0) },
+        openURL: { openURL($0) }
+      )
+    }
+    if card.id > 0, card.unavailableNotice == nil {
+      return MediaCardContextMenus.entries(
+        for: card,
+        surface: .shelf,
+        menu: cardMenu,
+        pushRoute: { navigationState.push($0) },
+        openURL: { openURL($0) }
+      )
+    }
+    if let external = PersonFilmography.externalItem(forCardID: card.id,
+                                                    credits: personMetadata.credits) {
+      return MediaCardContextMenus.externalEntries(
+        for: card,
+        menu: cardMenu,
+        onGoToTitle: { navigationState.push(.details(external)) },
+        openURL: { openURL($0) },
+        pushRoute: { navigationState.push($0) }
+      )
+    }
+    return []
+  }
 
 #if os(tvOS)
   private var tvCatalog: some View {
@@ -463,16 +497,7 @@ struct PersonItemsView: View {
         guard section.id == "credits", let last = catalog.items.last else { return }
         catalog.loadMoreContent(after: last)
       },
-      contextMenuProvider: { card in
-        guard card.unavailableNotice == nil else { return [] }
-        return MediaCardContextMenus.entries(
-          for: card,
-          surface: .shelf,
-          menu: cardMenu,
-          pushRoute: { navigationState.push($0) },
-          openURL: { openURL($0) }
-        )
-      },
+      contextMenuProvider: { card in timelineMenuEntries(card) },
       onRetry: { Task { await catalog.refresh() } },
       prefersFirstPosterFocus: true
     )

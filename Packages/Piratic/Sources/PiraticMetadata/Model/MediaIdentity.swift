@@ -76,7 +76,8 @@ public struct MediaIdentity: Hashable, Sendable {
       imdb: imdb,
       kinopoisk: kinopoisk,
       title: self.title.isEmpty ? title : self.title,
-      originalTitle: self.originalTitle.isEmpty ? originalTitle : self.originalTitle,
+      // A name that only repeats the title is no original: the one learned replaces it.
+      originalTitle: self.originalTitle.isEmpty || self.originalTitle == self.title ? originalTitle : self.originalTitle,
       year: self.year > 0 ? self.year : year,
       isSeries: isSeries,
       runtimeMinutes: runtimeMinutes,

@@ -132,6 +132,38 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     XCTAssertEqual(toggle.systemImage, MediaCardContextMenus.unwatchedGlyph)
   }
 
+  /// One order for every card, on Кинопаб or not, with a divider between groups (Sasha,
+  /// 2026-12-22: «не очень логично расположено»; the dividers were never drawn).
+  func testCardMenuGroupsComeInOneOrder() {
+    let entries = MediaCardContextMenus.entries(
+      for: seriesCard(),
+      onPlay: {},
+      onDownload: {},
+      onPlayTrailer: {},
+      onGoToTitle: {},
+      onOpenInNewWindow: {},
+      onToggleWatchlist: {},
+      onQuickToggleBookmark: {},
+      onToggleWatched: {},
+      shareURL: URL(string: "https://example.com/title"),
+      onHide: {},
+      onChangeImages: {},
+      showsImageURLs: false
+    )
+    let groups = entries.split { if case .divider = $0 { return true } else { return false } }
+      .map { $0.flatMap(\.flattened).map(\.id) }
+    let go = ["go-to-title", "open-in-new-window", "share"]
+    let save = MediaCardContextEntry.quickBookmarkID
+#if os(iOS) || os(visionOS)
+    XCTAssertEqual(groups, [["download", save, "play-trailer"], ["play"], ["toggle-watchlist", "toggle-watched"], go,
+                            ["hide"], ["change-images"]])
+#else
+    XCTAssertEqual(groups, [["play"], ["download", save, "toggle-watchlist", "toggle-watched"], go,
+                            ["hide"], ["change-images"]])
+#endif
+    XCTAssertEqual(Set(entries.map(\.id)).count, entries.count, "duplicate ids")
+  }
+
   func testExplicitNewWindowActionIsWired() {
     var opened = false
     let entries = MediaCardContextMenus.entries(

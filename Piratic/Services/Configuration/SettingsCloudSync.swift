@@ -16,8 +16,9 @@
 //  in this device's Keychain and do not travel), not things that are about the device
 //  (stream quality, appearance, downloads).
 //
-//  What the app remembers per title (dub and subtitle picks) travels too, through
-//  `TrackPreferenceStore`, under the same switch.
+//  What the app remembers per title travels too, under the same switch: dub and subtitle
+//  picks through `TrackPreferenceStore`, the source it was watched from through
+//  `VersionSourceStore`.
 //
 
 import Foundation
@@ -232,6 +233,7 @@ final class SettingsCloudSync {
     isEnabled = enabled
     defaults.set(enabled, forKey: CloudDevice.syncEnabledKey)
     TrackPreferenceStore.shared.setCloudSyncEnabled(enabled)
+    VersionSourceStore.shared.setCloudSyncEnabled(enabled)
     LocalBookmarkStore.shared.setCloudSyncEnabled(enabled)
     LocalFollowStore.shared.setCloudSyncEnabled(enabled)
     WatchProgressCloudSync.shared.setEnabled(enabled)
@@ -268,10 +270,10 @@ final class SettingsCloudSync {
     guard isEnabled else { return }
     pendingLocalSync?.cancel()
     pendingLocalSync = nil
-    guard FileManager.default.ubiquityIdentityToken != nil else {
-      if problem != .noAccount { problem = .noAccount }
-      return
-    }
+    // No `ubiquityIdentityToken` gate: that token belongs to iCloud documents (this app
+    // has no container), and Sasha's Apple TV never got past it — not one iCloudSync key in
+    // its defaults, so «Субтитры: всегда» set on the Mac never reached it (2026-12-21). The
+    // key-value store needs no documents, and without an account it keeps values locally.
     if problem == .noAccount { problem = nil }
 
     let local = savedSettings()

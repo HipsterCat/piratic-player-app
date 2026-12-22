@@ -60,4 +60,54 @@ final class MetadataCacheStaleTests: XCTestCase {
     }
     XCTAssertEqual(served.map { String(decoding: $0.payload, as: UTF8.self) }, "new")
   }
+
+  // Skip times (Sasha 2026-12-21): an empty answer kept from before a new episode's credits
+  // were timed must not win over the fresh one that comes in time.
+  func testStaleBudgetPrefersAFreshAnswerThatComesInTime() async {
+    let cache = temporaryCache()
+    let old = MetadataCache.Entry(storedAt: Date(timeIntervalSinceNow: -7200), payload: Data("old".utf8))
+    await cache.store(old, for: "k")
+
+    let served = await cache.deduped(key: "k", ttl: 60, serveStale: true, staleBudget: .seconds(2)) {
+      try? await Task.sleep(for: .milliseconds(50))
+      return MetadataCache.Entry(payload: Data("new".utf8))
+    }
+    XCTAssertEqual(served.map { String(decoding: $0.payload, as: UTF8.self) }, "new")
+  }
+
+  func testStaleBudgetFallsBackToTheOldCopyWhenTheSourceIsLate() async throws {
+    let cache = temporaryCache()
+    let old = MetadataCache.Entry(storedAt: Date(timeIntervalSinceNow: -7200), payload: Data("old".utf8))
+    await cache.store(old, for: "k")
+
+    let started = ContinuousClock.now
+    let served = await cache.deduped(key: "k", ttl: 60, serveStale: true, staleBudget: .milliseconds(100)) {
+      try? await Task.sleep(for: .milliseconds(500))
+      return MetadataCache.Entry(payload: Data("new".utf8))
+    }
+    XCTAssertEqual(served.map { String(decoding: $0.payload, as: UTF8.self) }, "old")
+    XCTAssertLessThan(ContinuousClock.now - started, .milliseconds(450))
+
+    // The late answer still lands for the next look.
+    var refreshed: String?
+    for _ in 0..<50 {
+      if let entry = await cache.entry(for: "k", ttl: 60) {
+        refreshed = String(decoding: entry.payload, as: UTF8.self)
+        break
+      }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(refreshed, "new")
+  }
+
+  func testStaleBudgetKeepsTheHitOverAFreshMiss() async {
+    let cache = temporaryCache()
+    let old = MetadataCache.Entry(storedAt: Date(timeIntervalSinceNow: -7200), payload: Data("old".utf8))
+    await cache.store(old, for: "k")
+
+    let served = await cache.deduped(key: "k", ttl: 60, serveStale: true, staleBudget: .seconds(2)) {
+      MetadataCache.Entry(payload: Data(), isNegative: true)
+    }
+    XCTAssertEqual(served.map { String(decoding: $0.payload, as: UTF8.self) }, "old")
+  }
 }

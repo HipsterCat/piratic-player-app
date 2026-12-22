@@ -116,6 +116,10 @@ struct PiraticApp: App {
       _ = AppLanguage.shared
       // Before the first screen reads a setting another device changed meanwhile.
       SettingsCloudSync.shared.start()
+      // Card menus read follows off the main actor (`LocalFollowStore.isFollowed`), which
+      // knows nothing until the store loads: tvOS offered «Подписаться» on a followed
+      // series after a relaunch, and the press unfollowed it.
+      _ = LocalFollowStore.shared
       // Trailer previews report where their picture starts past a logo; kept and shared.
       TrailerIntroMemory.start { AppContext.shared.metadataService.tvoeTrailers }
     }
@@ -391,10 +395,21 @@ struct PiraticApp: App {
         // Year 0: opened as a credit with no day is (`ExternalTitle.undatedHints`).
         if parts.count > 1, Int(parts[1]) == 0 { ExternalTitle.noteRelease(itemID: title.itemID, day: nil) }
         navigation.selectBrowseTab(.home)
-        navigation.mainRoutes = [.details(title.item(title: parts.count > 2 ? parts[2] : "",
-                                                     originalTitle: nil,
-                                                     year: parts.count > 1 ? Int(parts[1]) : nil,
-                                                     posterURL: nil))]
+        let route = Route.details(title.item(title: parts.count > 2 ? parts[2] : "",
+                                             originalTitle: nil,
+                                             year: parts.count > 1 ? Int(parts[1]) : nil,
+                                             posterURL: nil))
+        navigation.mainRoutes = [route]
+        // `-PIRATICReopenAfter <seconds>`: back to Home after that long and in again two
+        // seconds later, to see what a reopened page draws first (`TitlePageMemory`).
+        let reopenAfter = UserDefaults.standard.double(forKey: "PIRATICReopenAfter")
+        guard reopenAfter > 0 else { return }
+        try? await Task.sleep(for: .seconds(reopenAfter))
+        // As Back does: the page's model is let go too, else the same one is shown again.
+        navigation.popToRoot(for: .home)
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled else { return }
+        navigation.mainRoutes = [route]
       }
       // `-PIRATICOpenPerson "1454400|Ella Stiller|<photo URL>"`: a person page as a cast
       // rail opens it (TMDB id, name, the rail's face). Signed out too: TMDB and the worker
@@ -539,6 +554,27 @@ struct PiraticApp: App {
         } catch {
           Logger.app.error("PIRATICPlayEpisode: \(error)")
         }
+      }
+      // `-PIRATICPlayCard <item>`: what Play on the title's card opens, by the card's own
+      // answer (`MediaCardMenuCoordinator.resolve`): the source it was last watched from
+      // included. `-PIRATICLastSource soap4me` stands in for that source.
+      .task(id: authState.userState) {
+        guard authState.userState == .authorized,
+              let id = Int(UserDefaults.standard.string(forKey: "PIRATICPlayCard") ?? "") else { return }
+        do {
+          let service = AppContext.shared.contentService
+          let item = try await service.fetchDetails(for: "\(id)").item
+          let playable = try await MediaCardMenuCoordinator.resolve(MediaCard(item), using: service).playable
+          navigation.push(.titlePlayer(playable, token: UUID()))
+        } catch {
+          Logger.app.error("PIRATICPlayCard: \(error)")
+        }
+      }
+      // `-PIRATICSubtitleTiming <item>`: kino.pub's subtitles against soap4.me's, in the log.
+      .task(id: authState.userState) {
+        guard authState.userState == .authorized,
+              let id = Int(UserDefaults.standard.string(forKey: "PIRATICSubtitleTiming") ?? "") else { return }
+        await SubtitlePool.shared.logTiming(itemID: id, using: AppContext.shared.contentService)
       }
       // `-PIRATICPlayChannel <id>`: straight into the live player on one TV channel — for
       // screenshots of the live controls without walking the TV page.

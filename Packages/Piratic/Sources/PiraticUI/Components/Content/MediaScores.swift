@@ -333,7 +333,7 @@ public struct MediaScoreItem: Identifiable, Hashable, Sendable {
     }
 
     if let v = self.votes, v > 0 {
-      self.votesCompact = CompactCountFormat.string(v)
+      self.votesCompact = CompactCountFormat.string(v) + (source.countsInBands ? "+" : "")
     } else {
       self.votesCompact = nil
     }
@@ -592,6 +592,15 @@ extension MediaScoreLogo.Source {
       return true
     default:
       return false
+    }
+  }
+
+  /// Rotten Tomatoes counts its audience only in bands («100+ Ratings», «1,000+»): the number
+  /// is a floor, written with «+» as the site does (Sasha 2026-12-20).
+  public var countsInBands: Bool {
+    switch self {
+    case .rottenTomatoesAudienceVerified, .rottenTomatoesAudienceUpright, .rottenTomatoesAudienceSpilled: true
+    default: false
     }
   }
 

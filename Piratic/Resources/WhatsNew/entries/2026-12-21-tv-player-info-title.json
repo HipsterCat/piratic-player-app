@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "Во вкладке Инфо у фильма теперь его название и та же обложка, что в приложении"
+  ],
+  "en": [
+    "The player Info tab now shows the movie title and the same poster as the rest of the app"
+  ]
+}

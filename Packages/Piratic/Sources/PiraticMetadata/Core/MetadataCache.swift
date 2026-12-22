@@ -197,21 +197,37 @@ public actor MetadataCache {
   /// background to replace it for the next look, so a score or review list we already
   /// hold never makes the page wait on its source again (Sasha, 2026-12-05: yandex, ivi,
   /// myShows, tvmaze held title pages 7–9 s). Only a key never fetched waits.
+  ///
+  /// `staleBudget`: with `serveStale`, the refresh is waited for this long first and its
+  /// answer wins when it comes in time; the old copy is the fallback for a source that is
+  /// slow or down. For answers that are read once and acted on, where an old copy is the
+  /// wrong answer rather than a slightly old one: skip times of a new episode, asked when
+  /// nobody had timed its credits yet, kept the player from offering them days later
+  /// (Dexter: Resurrection 2x07, Sasha 2026-12-21).
   public func deduped(key: String, ttl: TimeInterval, serveStale: Bool = false,
+                      staleBudget: Duration? = nil,
                       produce: @escaping @Sendable () async -> Entry?) async -> Entry? {
     if let cached = entry(for: key, ttl: ttl) {
       return cached
     }
     if serveStale, let stale = entry(for: key, ttl: .infinity) {
-      if inflight[key] == nil {
+      let refresh: Task<Entry?, Never>
+      if let running = inflight[key] {
+        refresh = running
+      } else {
         let task = Task<Entry?, Never> { await produce() }
         inflight[key] = task
         Task { [weak self] in
           let result = await task.value
           await self?.finishRefresh(key: key, result: result, replacing: stale)
         }
+        refresh = task
       }
-      return stale
+      guard let staleBudget,
+            let fresh = await Self.value(of: refresh, within: staleBudget),
+            !(fresh.isNegative && !stale.isNegative)
+      else { return stale }
+      return fresh
     }
     if let existing = inflight[key] {
       return await existing.value
@@ -226,6 +242,37 @@ public actor MetadataCache {
       store(result, for: key)
     }
     return result
+  }
+
+  /// The task's answer if it comes within `budget`; nil when it fails or is late. The task
+  /// itself runs on either way.
+  static func value(of task: Task<Entry?, Never>, within budget: Duration) async -> Entry? {
+    let once = FirstAnswer()
+    return await withCheckedContinuation { continuation in
+      once.set(continuation)
+      Task { once.resume(await task.value) }
+      Task {
+        try? await Task.sleep(for: budget)
+        once.resume(nil)
+      }
+    }
+  }
+
+  /// Resumes a continuation once: the first of the answer and the deadline wins.
+  private final class FirstAnswer: Sendable {
+    private let continuation = Mutex<CheckedContinuation<Entry?, Never>?>(nil)
+
+    func set(_ value: CheckedContinuation<Entry?, Never>) {
+      continuation.withLock { $0 = value }
+    }
+
+    func resume(_ entry: Entry?) {
+      let waiting = continuation.withLock { stored -> CheckedContinuation<Entry?, Never>? in
+        defer { stored = nil }
+        return stored
+      }
+      waiting?.resume(returning: entry)
+    }
   }
 
   /// A background refresh's answer: stored unless it failed, or is a miss over a hit.

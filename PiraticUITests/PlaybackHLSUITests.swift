@@ -60,7 +60,8 @@ final class PlaybackHLSUITests: XCTestCase {
       last = probe.label
       XCTAssertFalse(last.hasPrefix("failed"), "\(stream): \(last)")
       let parts = last.split(separator: " ")
-      if parts.count == 3, parts[0] == "ready", parts[1] == "playing",
+      // The probe may say more after the seconds: the episode, a Skip, the source.
+      if parts.count >= 3, parts[0] == "ready", parts[1] == "playing",
          let seconds = Int(parts[2]), seconds >= 3 {
         XCTAssertEqual(app.state, .runningForeground)
         return
@@ -68,5 +69,102 @@ final class PlaybackHLSUITests: XCTestCase {
       Thread.sleep(forTimeInterval: 1)
     }
     XCTFail("\(stream) did not play within 45 s; player said «\(last)»")
+  }
+
+  // MARK: - A card's Play (`RememberedSourcePlayback`)
+
+  /// The film goes on in the source it was last watched from, on the next launch too.
+  func testCardGoesOnInTheRememberedSource() throws {
+    try playCard("film", remembering: "soap4me", sourceAnswers: true, expecting: "soap4me")
+    try playCard("film", remembering: nil, sourceAnswers: true, expecting: "soap4me")
+  }
+
+  func testEpisodeCardGoesOnInTheRememberedSource() throws {
+    try playCard("awaiting", remembering: "soap4me", sourceAnswers: true, expecting: "soap4me")
+  }
+
+  /// A source with nothing here (signed out) leaves the card to Кинопаб, and stays the pick.
+  func testCardPlaysKinoPubWhenTheSourceHasNothing() throws {
+    try playCard("film", remembering: "soap4me", sourceAnswers: false, expecting: nil)
+    try playCard("film", remembering: nil, sourceAnswers: true, expecting: "soap4me")
+  }
+
+  func testCardStaysOnKinoPubWhenItWasLast() throws {
+    try playCard("film", remembering: "kinopub", sourceAnswers: true, expecting: nil)
+  }
+
+  private func playCard(_ fixture: String, remembering source: String?, sourceAnswers: Bool,
+                        expecting expected: String?) throws {
+    let stream = Self.streams["basic-ts"]!
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
+                            "-PIRATICDetailFixture", fixture,
+                            "-PIRATICFixtureRealPlayer", "YES",
+                            "-PIRATICFixtureStream", stream,
+                            "-PIRATICFixtureCard", "YES",
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    if let source { app.launchArguments += ["-PIRATICFixtureSource", source] }
+    if sourceAnswers { app.launchArguments += ["-PIRATICFixtureSourceStream", stream] }
+    app.launch()
+    defer { app.terminate() }
+    try expectPlaying(app, source: expected)
+  }
+
+#if os(iOS)
+  // MARK: - An episode's Info › «Где смотреть»
+
+  func testEpisodeInfoPlaysAnotherSource() throws {
+    try playFromEpisodeInfo("soap4me", expecting: "soap4me")
+  }
+
+  func testEpisodeInfoPlaysKinoPub() throws {
+    try playFromEpisodeInfo("kinopub", expecting: nil)
+  }
+
+  private func playFromEpisodeInfo(_ row: String, expecting expected: String?) throws {
+    let stream = Self.streams["basic-ts"]!
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
+                            "-PIRATICDetailFixture", "awaiting",
+                            "-PIRATICFixtureRealPlayer", "YES",
+                            "-PIRATICFixtureStream", stream,
+                            "-PIRATICFixtureSource", "soap4me",
+                            "-PIRATICFixtureSourceStream", stream,
+                            "-PIRATICOpenEpisodeInfo", "1",
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    defer { app.terminate() }
+    let whereToWatch = app.buttons["piratic.episodeInfo.whereToWatch"]
+    XCTAssertTrue(whereToWatch.waitForExistence(timeout: 45), "the episode's Info has no «Где смотреть»")
+    whereToWatch.tap()
+    let source = app.buttons["piratic.source.\(row)"]
+    XCTAssertTrue(source.waitForExistence(timeout: 15), "«Где смотреть» does not list \(row)")
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "episode-sources-\(row)"
+    shot.lifetime = .keepAlways
+    add(shot)
+    source.tap()
+    try expectPlaying(app, source: expected)
+  }
+#endif
+
+  /// The player opened and its clock is past 3 s, on `expected` (nil: Кинопаб's own file).
+  private func expectPlaying(_ app: XCUIApplication, source expected: String?) throws {
+    let probe = app.staticTexts["piratic.player.probe"]
+    XCTAssertTrue(probe.waitForExistence(timeout: 45), "the player never opened")
+    let deadline = Date().addingTimeInterval(45)
+    var last = ""
+    while Date() < deadline {
+      last = probe.label
+      XCTAssertFalse(last.hasPrefix("failed"), last)
+      let parts = last.split(separator: " ").map(String.init)
+      if parts.count >= 3, parts[0] == "ready", parts[1] == "playing", (Int(parts[2]) ?? 0) >= 3 {
+        let played = parts.first { $0.hasPrefix("src:") }.map { String($0.dropFirst(4)) }
+        XCTAssertEqual(played, expected, last)
+        return
+      }
+      Thread.sleep(forTimeInterval: 1)
+    }
+    XCTFail("the video did not play within 45 s; player said «\(last)»")
   }
 }

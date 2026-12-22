@@ -3,7 +3,8 @@ import PiraticLogging
 import OSLog
 
 /// A YouTube video as AVPlayer can open it: an HLS master on `manifest.googlevideo.com`,
-/// and the User-Agent its segments expect.
+/// or a muxed progressive file when no client returned HLS, and the User-Agent its
+/// segments expect.
 public struct YouTubeStream: Sendable, Hashable {
   public let videoID: String
   public let masterURL: URL
@@ -14,8 +15,32 @@ public struct YouTubeStream: Sendable, Hashable {
   public let client: String
   /// googlevideo URLs are signed for a few hours and for the address that asked.
   public let expiresAt: Date
+  /// False for a muxed progressive file (itag 18 / 22): the player opens it as is.
+  public let isHLS: Bool
 
-  public var isFresh: Bool { expiresAt.timeIntervalSinceNow > 60 }
+  /// AVPlayer hangs on a URL that dies in the next two minutes instead of failing the
+  /// item (Unwatched `bd3d39a6`). Re-resolve before handing it over.
+  public static let freshnessMargin: TimeInterval = 120
+
+  public var isFresh: Bool { expiresAt.timeIntervalSinceNow > Self.freshnessMargin }
+
+  /// `/expire/<ts>/` in an HLS path, `expire=` in a progressive URL's query.
+  public static func expiry(in url: URL) -> Date? {
+    let path = url.pathComponents
+    if let index = path.firstIndex(of: "expire"), path.indices.contains(index + 1),
+       let stamp = TimeInterval(path[index + 1]) {
+      return Date(timeIntervalSince1970: stamp)
+    }
+    let stamp = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+      .queryItems?.first(where: { $0.name == "expire" })?.value
+    return stamp.flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:))
+  }
+
+  /// True when the URL is already past, or dies within `freshnessMargin`.
+  public static func needsRefresh(_ url: URL) -> Bool {
+    guard let expiry = expiry(in: url) else { return false }
+    return expiry.timeIntervalSinceNow < freshnessMargin
+  }
 }
 
 public enum YouTubeStreamError: Error, Sendable, Equatable {
@@ -30,11 +55,12 @@ public enum YouTubeStreamError: Error, Sendable, Equatable {
 ///
 /// **How** (ported from SmartTubeIOS `InnerTubeAPI+Player.fetchPlayerInfoVisionOS` /
 /// `seedVisionOSSession`, which mirror yt-dlp's `visionos` client; Unwatched ships the
-/// same layer): load the watch page once for an anonymous session (`visitorData` +
-/// cookies), then ask `youtubei/v1/player` as YouTube's visionOS app. That client gets
-/// `streamingData.hlsManifestUrl` with H.264 variants up to 1080p and separate audio
-/// renditions — the one combination tvOS can play without composing streams. The iOS
-/// client is asked next; it still returns HLS for many videos.
+/// same layer): the iOS client is asked at once (no watch-page session), the watch page
+/// is loaded in parallel for an anonymous session (`visitorData` + cookies), then
+/// `youtubei/v1/player` as YouTube's visionOS app and the Safari WEB client race. Those
+/// clients get `streamingData.hlsManifestUrl` with H.264 variants up to 1080p and
+/// separate audio renditions — the one combination tvOS can play without composing
+/// streams. A muxed progressive file is the fallback when every client withholds HLS.
 ///
 /// **Limits:** client names and versions are YouTube's private API and move; when this
 /// starts answering `noStream`, compare `InnerTubeClients.swift` in SmartTubeIOS or
@@ -114,7 +140,7 @@ public actor YouTubeStreamResolver {
     func note(_ outcome: Outcome, _ client: Client) -> YouTubeStream? {
       switch outcome {
       case .stream(let stream):
-        Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) HLS in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+        Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) \(stream.isHLS ? "HLS" : "muxed") in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
         return stream
       case .unplayable(let error):
         Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) → \(String(describing: error), privacy: .public)")
@@ -127,20 +153,25 @@ public actor YouTubeStreamResolver {
       return nil
     }
 
-    // The first two clients race: whichever has HLS for this video wins, and a client
-    // without it no longer delays the one that has.
-    let leaders = Array(Client.order.prefix(2))
-    if leaders.contains(where: \.needsSession), visitorData == nil { await seedSession(videoID: videoID) }
-    // Outcomes come back in arrival order and are noted after the group: `note` writes
-    // `firstUnplayable`, which the group's closure may not capture under region isolation.
+    // iOS needs no watch-page session: start it at once so a slow or failed seed cannot
+    // spend the card's 10 s (`TrailersRailView.resolveDeadline`) before a client that
+    // would have answered is asked. VISIONOS / WEB_SAFARI still race after the seed.
     let raced = await withTaskGroup(of: (Client, Outcome).self) { group -> [(Client, Outcome)] in
-      for client in leaders {
+      for client in Client.immediate {
+        group.addTask { (client, await self.attempt(videoID, client: client)) }
+      }
+      if Client.sessionLeaders.contains(where: \.needsSession), visitorData == nil {
+        await seedSession(videoID: videoID)
+      }
+      for client in Client.sessionLeaders {
         group.addTask { (client, await self.attempt(videoID, client: client)) }
       }
       var arrived: [(Client, Outcome)] = []
       for await result in group {
         arrived.append(result)
-        if case .stream = result.1 {
+        // HLS is the one tvOS plays well; a muxed 360p must not cancel a client that
+        // still might return a master.
+        if case .stream(let stream) = result.1, stream.isHLS {
           group.cancelAll()
           break
         }
@@ -148,20 +179,24 @@ public actor YouTubeStreamResolver {
       return arrived
     }
     var loginRequired = false
+    var muxed: YouTubeStream?
     for (client, outcome) in raced {
       if case .loginRequired = outcome { loginRequired = true }
-      if let stream = note(outcome, client) { return stream }
+      guard let stream = note(outcome, client) else { continue }
+      if stream.isHLS { return stream }
+      if muxed == nil { muxed = stream }
     }
+    if let muxed { return muxed }
 
     // LOGIN_REQUIRED on a public video is a stale anonymous session: seed again once.
     if loginRequired {
       await seedSession(videoID: videoID)
-      for client in leaders where client.needsSession {
+      for client in Client.sessionLeaders {
         if let stream = note(await attempt(videoID, client: client), client) { return stream }
       }
     }
 
-    for client in Client.order.dropFirst(2) {
+    for client in Client.remainder {
       if client.needsSession, visitorData == nil { await seedSession(videoID: videoID) }
       if let stream = note(await attempt(videoID, client: client), client) { return stream }
     }
@@ -172,6 +207,10 @@ public actor YouTubeStreamResolver {
   private func attempt(_ videoID: String, client: Client) async -> Outcome {
     do {
       let json = try await player(videoID: videoID, client: client)
+      if visitorData == nil, let seeded = Self.visitorData(fromPlayer: json) {
+        visitorData = seeded
+        seededAt = Date()
+      }
       switch Self.parse(json, videoID: videoID, client: client) {
       case .success(let stream): return .stream(stream)
       case .failure(let error):
@@ -208,11 +247,23 @@ public actor YouTubeStreamResolver {
   }
 
   static func visitorData(in html: String) -> String? {
-    guard let range = html.range(of: #""VISITOR_DATA":"([^"]+)""#, options: .regularExpression) else {
+    quotedValue("VISITOR_DATA", in: html) ?? quotedValue("visitorData", in: html)
+  }
+
+  /// `responseContext.visitorData` on a player answer — enough to retry VISIONOS when
+  /// the watch page did not yield `VISITOR_DATA` (SmartTubeIOS `InnerTubeAPI+Player`).
+  static func visitorData(fromPlayer json: [String: Any]) -> String? {
+    let context = json["responseContext"] as? [String: Any]
+    let value = context?["visitorData"] as? String
+    guard let value, !value.isEmpty else { return nil }
+    return value
+  }
+
+  static func quotedValue(_ key: String, in text: String) -> String? {
+    guard let range = text.range(of: "\"\(key)\":\"([^\"]+)\"", options: .regularExpression) else {
       return nil
     }
-    let match = html[range]
-    return match.split(separator: "\"").dropFirst(2).first.map(String.init)
+    return text[range].split(separator: "\"").dropFirst(2).first.map(String.init)
   }
 
   private func player(videoID: String, client: Client) async throws -> [String: Any] {
@@ -262,13 +313,34 @@ public actor YouTubeStreamResolver {
     guard status == "OK" else {
       return .failure(.unplayable("\(status): \(playability?["reason"] as? String ?? "-")"))
     }
-    guard let streaming = json["streamingData"] as? [String: Any],
-          let master = (streaming["hlsManifestUrl"] as? String).flatMap(URL.init(string:)) else {
+    let streaming = json["streamingData"] as? [String: Any]
+    let hls = (streaming?["hlsManifestUrl"] as? String).flatMap(URL.init(string:))
+    let muxed = streaming.flatMap(muxedURL(in:))
+    guard let url = hls ?? muxed else {
       return .failure(.noStream)
     }
-    let lifetime = (streaming["expiresInSeconds"] as? String).flatMap(TimeInterval.init) ?? 6 * 3600
-    return .success(YouTubeStream(videoID: videoID, masterURL: master, userAgent: client.userAgent,
-                                  client: client.name, expiresAt: Date(timeIntervalSinceNow: lifetime)))
+    let stated = (streaming?["expiresInSeconds"] as? String).flatMap(TimeInterval.init) ?? 6 * 3600
+    let fromURL = expiryLifetime(of: url) ?? stated
+    let lifetime = min(stated, max(0, fromURL))
+    return .success(YouTubeStream(videoID: videoID, masterURL: url, userAgent: client.userAgent,
+                                  client: client.name, expiresAt: Date(timeIntervalSinceNow: lifetime),
+                                  isHLS: hls != nil))
+  }
+
+  /// A combined progressive file (itag 18 / 22, or any `formats[]` row with a plain URL).
+  /// HLS is preferred when both exist; this is what still plays when every client withholds
+  /// `hlsManifestUrl`.
+  static func muxedURL(in streaming: [String: Any]) -> URL? {
+    let formats = streaming["formats"] as? [[String: Any]] ?? []
+    let playable: [(height: Int, url: URL)] = formats.compactMap { format in
+      guard let url = (format["url"] as? String).flatMap(URL.init(string:)) else { return nil }
+      return (format["height"] as? Int ?? 0, url)
+    }
+    return playable.max(by: { $0.height < $1.height })?.url
+  }
+
+  static func expiryLifetime(of url: URL) -> TimeInterval? {
+    YouTubeStream.expiry(in: url)?.timeIntervalSinceNow
   }
 
   // MARK: - Clients
@@ -299,13 +371,13 @@ public actor YouTubeStreamResolver {
     }()
 
     static let iOS: Client = {
-      let ua = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)"
+      let ua = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
       return Client(name: "IOS", nameID: "5", version: "21.26.4", userAgent: ua,
-                    endpoint: "https://youtubei.googleapis.com/youtubei/v1/player",
+                    endpoint: "https://www.youtube.com/youtubei/v1/player",
                     needsSession: false,
                     context: ["clientName": "IOS", "clientVersion": "21.26.4",
                               "deviceMake": "Apple", "deviceModel": "iPhone16,2",
-                              "osName": "iPhone", "osVersion": "18.1.0.22B83",
+                              "userAgent": ua, "osName": "iPhone", "osVersion": "18.3.2.22D82",
                               "hl": "ru", "gl": "US"])
     }()
 
@@ -346,7 +418,13 @@ public actor YouTubeStreamResolver {
                               "userAgent": ua, "hl": "ru", "gl": "US"])
     }()
 
-    static let order: [Client] = [.visionOS, .webSafari, .webEmbedded, .mobileWeb, .iOS]
+    /// No watch-page cookie; asked in parallel with the seed so a stalled session cannot
+    /// spend the card's deadline.
+    static let immediate: [Client] = [.iOS]
+    /// Need `visitorData`; raced once the watch page (or a player `responseContext`) has it.
+    static let sessionLeaders: [Client] = [.visionOS, .webSafari]
+    static let remainder: [Client] = [.webEmbedded, .mobileWeb]
+    static let order: [Client] = immediate + sessionLeaders + remainder
   }
 }
 
@@ -358,6 +436,15 @@ public actor YouTubeStreamResolver {
 /// ABR and the `EXT-X-MEDIA` audio renditions. Relative URIs are made absolute, because the
 /// filtered master is served from a custom scheme.
 public enum YouTubeHLSMaster {
+
+  /// H.264 up to 1080p when that ladder exists; otherwise any H.264 variant, so a
+  /// 1440p-only master still plays on tvOS instead of the VP9 original.
+  public static func playable(_ manifest: String, baseURL: URL) -> String {
+    let hd = filtered(manifest, baseURL: baseURL)
+    if hasVariants(hd) { return hd }
+    let avc = filtered(manifest, baseURL: baseURL, maximumHeight: .max)
+    return hasVariants(avc) ? avc : manifest
+  }
 
   public static func filtered(_ manifest: String, baseURL: URL,
                               maximumHeight: Int = 1080, codec: String = "avc1") -> String {

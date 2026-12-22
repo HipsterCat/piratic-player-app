@@ -906,7 +906,8 @@ final class TrackerOutbox {
 /// 2026-12-18), through `TrackerOutbox`. Trakt and WeTrakr learn it from the scrobble's end
 /// (`TrackerScrobbler.finished`). Ids come from our worker's title (`/v1/title?any=kinopub:{id}`:
 /// imdb, tmdb, mal…), so Shikimori and AniList mark only what the anime route has matched to a
-/// MyAnimeList id. kino.pub's own mark is never held up.
+/// MyAnimeList id. kino.pub's own `marktime` (ticks and the end) goes through
+/// `WatchMarkOutbox`, not this queue, so a tracker outage never holds it up.
 @MainActor
 enum TrackerSync {
   private static let seasons = AnimeSeasonIDs()

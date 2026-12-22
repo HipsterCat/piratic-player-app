@@ -157,18 +157,67 @@ enum HLSAudioLabeler {
   /// sees a menu that is half ours and half the CDN's. Measured on Sasha's Mac (2026-12-15,
   /// 15 KB master, 5 dubs × 4 groups): ~1 ms.
   static func renamingAudio(_ playlist: String, tracks: [AudioTrackInfo]) -> String? {
+    renamingAudioRows(playlist, tracks: tracks)?.playlist
+  }
+
+  /// `renamingAudio`, and the rows the names were made from: the API's, or — when this
+  /// master's numbers name rows in other languages (`AudioRenditions.numbersContradictLanguage`)
+  /// — the rows its own `NN. Kind. Studio (LANG)` names describe. kino.pub re-uploads a
+  /// fresh episode's audio, and a links refresh brings the new master while the rows stay
+  /// the old ones: the English original was named «Russian ∙ 18+» (Sasha's iPad,
+  /// 2026-12-21, Dexter: Resurrection S2E8, after the stream reloaded from the background).
+  static func renamingAudioRows(_ playlist: String,
+                                tracks: [AudioTrackInfo])
+  -> (playlist: String, rows: [AudioTrackInfo], localizedNames: [String: [String: String]])? {
     guard !tracks.isEmpty else { return nil }
     var lines = playlist.components(separatedBy: "\n")
     let audio = lines.indices.filter { isMedia(lines[$0], type: "AUDIO") }
     guard !audio.isEmpty else { return nil }
     let renditions = audio.map { ManifestAudioRendition(attributes(in: lines[$0])) }
-    let paired = AudioRenditions.pairing(renditions, apiTracks: tracks, naming: .asDelivered)
-    let menu = AudioTracks.menuLabels(tracks)
+    var rows = tracks
+    var paired = AudioRenditions.pairing(renditions, apiTracks: tracks, naming: .asDelivered)
+    if AudioRenditions.numbersContradictLanguage(renditions, apiTracks: tracks) {
+      let own = AudioRenditions.ownRows(of: renditions)
+      // The CDN's names say nothing of channels. kino.pub's masters carry no `CHANNELS`
+      // today (docs/providers/kinopub/hls.md), so «5.1» is lost on this fallback unless one
+      // ever does; the rows read again with the links (`PlayerManager`) keep it.
+      var channelsByName: [String: Int] = [:]
+      for index in audio {
+        let attrs = attributes(in: lines[index])
+        if let name = attrs["NAME"], let count = attrs["CHANNELS"].flatMap({ Int($0.prefix(while: \.isNumber)) }) {
+          channelsByName[name] = channelsByName[name] ?? count
+        }
+      }
+      let withChannels = { (row: AudioTrackInfo, name: String) -> AudioTrackInfo in
+        guard let count = channelsByName[name], count != row.channels else { return row }
+        return AudioTrackInfo(lang: row.lang, typeId: row.typeId, typeTitle: row.typeTitle,
+                              typeShortTitle: row.typeShortTitle, authorTitle: row.authorTitle,
+                              channels: count, codec: row.codec, index: row.index,
+                              isAudioDescription: row.isAudioDescription)
+      }
+      var fixed: [Int: AudioTrackInfo] = [:]
+      for (rendition, row) in zip(renditions, own.rows) where fixed[row.index] == nil {
+        fixed[row.index] = withChannels(row, rendition.renditionName)
+      }
+      rows = own.menu.map { fixed[$0.index] ?? $0 }
+      paired = own.rows.map { fixed[$0.index] ?? $0 }
+    }
+    let menu = AudioTracks.menuLabels(rows)
     var names: [String] = []
     names.reserveCapacity(audio.count)
     for track in paired {
-      guard let track, let position = tracks.firstIndex(of: track) else { return nil }
+      guard let track, let position = rows.firstIndex(of: track) else { return nil }
       names.append(menu[position])
+    }
+    // Every label in each UI language the app speaks, keyed by the NAME it goes with
+    // (`HLSRenditionNames`): AVKit shows a rendition's NAME only when its language is the
+    // UI's — three bare «Russian» rows on an English iPad (Sasha, 2026-12-21).
+    var localized: [String: [String: String]] = [:]
+    for language in HLSRenditionNames.languages {
+      let inLanguage = AudioTracks.menuLabels(rows, inLanguage: language)
+      for (position, name) in menu.enumerated() {
+        localized[name, default: [:]][language] = inLanguage[position]
+      }
     }
     for (index, line) in zip(audio, names) {
       var renamed = setDefault(replaceName(in: lines[index], with: line), isDefault: false)
@@ -177,7 +226,7 @@ enum HLSAudioLabeler {
       renamed = renamed.replacingOccurrences(of: "AUTOSELECT=YES", with: "AUTOSELECT=NO")
       lines[index] = renamed
     }
-    return lines.joined(separator: "\n")
+    return (lines.joined(separator: "\n"), rows, localized)
   }
 
   /// The subtitle half of the light rewrite: each subtitle rendition named and tagged by
@@ -442,6 +491,17 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
   var audioRelabeled: Bool { renamed.withLock { $0 } }
 
   private let renamed = Mutex(false)
+
+  /// The rows the audio names were made from, when they went through: the API's, or the
+  /// master's own when those were another upload's (`HLSAudioLabeler.renamingAudioRows`).
+  /// The player pairs and remembers by these.
+  var audioNamedRows: [AudioTrackInfo]? { namedRows.withLock { $0 } }
+
+  private let namedRows = Mutex<[AudioTrackInfo]?>(nil)
+  /// The localized rendition names dictionary the master points at, answered from memory:
+  /// one that fails to load takes the whole audio group down with it (-1100, probed on
+  /// Sasha's Mac 2026-12-21).
+  private let renditionNames = Mutex<HLSRenditionNames?>(nil)
   /// Subtitles from OpenSubtitles / SubDL / SubSource for languages the master lacks; their
   /// playlists and segments are answered by this loader too.
   private let subtitles: ExternalSubtitleInjection?
@@ -454,7 +514,7 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
 
   init(remote: URL, tracks: [AudioTrackInfo], userAgent: String? = nil,
        relabel: Relabel = .none, subtitles: ExternalSubtitleInjection? = nil,
-       chapters: HLSChapters? = nil,
+       chapters: HLSChapters? = nil, httpHeaders: [String: String] = [:],
        transform: (@Sendable (String, URL) -> String)? = nil) {
     self.remote = remote
     self.chapters = chapters
@@ -468,6 +528,7 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     // An overall cap too: a CDN that answers and then trickles never trips the
     // per-request (inactivity) timeout, and the fetch outlives the prepare watchdog.
     configuration.timeoutIntervalForResource = 30
+    if !httpHeaders.isEmpty { configuration.httpAdditionalHeaders = httpHeaders }
     self.session = URLSession(configuration: configuration)
   }
 
@@ -492,7 +553,24 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
       Logger.app.debug("HLS chapters served: \(chapters.chapters.count)")
       return
     }
+    if let url = request.request.url, url.host() == HLSRenditionNames.host {
+      let names = renditionNames.withLock { $0 }
+      Self.respond(request, with: names?.json ?? Data("{}".utf8), contentType: "public.json")
+      return
+    }
     if let subtitles, let url = request.request.url, subtitles.handles(url) {
+      if url.pathExtension == "vtt" {
+        // AVPlayer takes a segment only from a real URL.
+        guard let segment = await subtitles.segment(for: url) else {
+          request.finishLoading(with: URLError(.cannotConnectToHost))
+          return
+        }
+        request.redirect = URLRequest(url: segment)
+        request.response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1",
+                                           headerFields: ["Location": segment.absoluteString])
+        request.finishLoading()
+        return
+      }
       let (body, type) = await subtitles.response(for: url)
       Self.respond(request, with: body, contentType: type)
       return
@@ -507,9 +585,17 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
         throw URLError(.badServerResponse)
       }
-      var body = relabeledIfPossible(data)
+      // Lampac's links answer with a redirect: what the playlist names is relative to where
+      // it came from.
+      let base = response.url ?? remote
+      var body = relabeledIfPossible(data, base: base)
+      // A source may give one quality's playlist and no master (Lampac): it gets a master of
+      // its own, because subtitles can only be listed in one.
+      if subtitles != nil, let text = String(data: data, encoding: .utf8), HLSMasterResourceLoader.isMediaPlaylist(text) {
+        body = Data(HLSMasterResourceLoader.master(around: remote).utf8)
+      }
       if let subtitles, let text = String(data: body, encoding: .utf8), text.contains("#EXT-X-STREAM-INF") {
-        body = Data(await subtitles.augment(text, baseURL: remote, session: session).utf8)
+        body = Data(await subtitles.augment(text, baseURL: base, session: session).utf8)
       }
       if let chapters, let text = String(data: body, encoding: .utf8), text.contains("#EXT-X-STREAM-INF") {
         body = Data(chapters.augment(text).utf8)
@@ -539,27 +625,44 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     failure.withLock { $0 = reason }
   }
 
-  private func relabeledIfPossible(_ data: Data) -> Data {
+  static func isMediaPlaylist(_ text: String) -> Bool {
+    text.contains("#EXTM3U") && text.contains("#EXTINF:") && !text.contains("#EXT-X-STREAM-INF")
+  }
+
+  /// A one-variant master. The bandwidth is a formality: there is nothing to switch to.
+  static func master(around playlist: URL) -> String {
+    "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000\n\(playlist.absoluteString)\n"
+  }
+
+  private func relabeledIfPossible(_ data: Data, base: URL) -> Data {
     // No API tracks is not a pass-through: the per-quality group collapse below is
     // what keeps the system Audio picker from listing every track three times.
     guard let text = String(data: data, encoding: .utf8),
           text.contains("#EXTM3U") else { return data }
-    if let transform { return Data(transform(text, remote).utf8) }
+    if let transform { return Data(transform(text, base).utf8) }
     switch relabel {
     case .none:
-      return Data(HLSAudioLabeler.absolutized(text, baseURL: remote).utf8)
+      return Data(HLSAudioLabeler.absolutized(text, baseURL: base).utf8)
     case .names:
-      let renamed = HLSAudioLabeler.renamingAudio(text, tracks: tracks)
-      self.renamed.withLock { $0 = renamed != nil }
-      if renamed == nil {
+      let result = HLSAudioLabeler.renamingAudioRows(text, tracks: tracks)
+      self.renamed.withLock { $0 = result != nil }
+      self.namedRows.withLock { $0 = result?.rows }
+      if result == nil {
         Logger.app.info("tracks · audio names left as delivered: not every rendition pairs with an API row")
+      } else if result?.rows != tracks {
+        Logger.app.notice("tracks · audio rows from the master's own names: the API's rows are another upload's")
       }
-      let named = renamed ?? text
+      var named = result?.playlist ?? text
+      if let localized = result?.localizedNames, !localized.isEmpty {
+        let names = HLSRenditionNames(names: localized)
+        renditionNames.withLock { $0 = names }
+        named = names.augment(named)
+      }
       let subtitled = HLSAudioLabeler.renamingSubtitles(named) ?? named
-      return Data(HLSAudioLabeler.absolutized(subtitled, baseURL: remote).utf8)
+      return Data(HLSAudioLabeler.absolutized(subtitled, baseURL: base).utf8)
     case .full:
       self.renamed.withLock { $0 = true }
-      return Data(HLSAudioLabeler.rewrite(text, baseURL: remote, tracks: tracks).utf8)
+      return Data(HLSAudioLabeler.rewrite(text, baseURL: base, tracks: tracks).utf8)
     }
   }
 
@@ -682,5 +785,37 @@ struct HLSChapters: Sendable {
       case startTime = "start-time"
       case titles, images
     }
+  }
+}
+
+/// **Rendition names in each UI language** — the HLS localized rendition names dictionary
+/// (draft-pantos-hls-rfc8216bis, Appendix E.1): `#EXT-X-SESSION-DATA` with DATA-ID
+/// `_hls.localized-rendition-names` pointing at JSON `{NAME: {language: name}}`. AVKit
+/// otherwise names a rendition in another language than the UI's by its language alone,
+/// so every Russian dub read «Russian» on an English iPad (Sasha, 2026-12-21). Probed on
+/// macOS 27.4, iOS 27.3, tvOS 27.3 and 26.5: with it, «Russian ∙ Rezka», «Russian ∙ 18+».
+/// The system still adds its own «AD» (Appendix E.3).
+struct HLSRenditionNames: Sendable {
+  static let dataID = "_hls.localized-rendition-names"
+  static let host = "rendition-names"
+  /// The languages the app's own strings are in.
+  static let languages = ["en", "ru"]
+
+  let names: [String: [String: String]]
+  private let token = UUID().uuidString
+
+  var url: URL { URL(string: "\(HLSMasterResourceLoader.scheme)://\(Self.host)/\(token).json")! }
+
+  /// The master with the dictionary line after `#EXTM3U`; one of the master's own stays.
+  func augment(_ master: String) -> String {
+    guard !master.contains(Self.dataID) else { return master }
+    var lines = master.components(separatedBy: "\n")
+    guard let head = lines.firstIndex(where: { $0.hasPrefix("#EXTM3U") }) else { return master }
+    lines.insert("#EXT-X-SESSION-DATA:DATA-ID=\"\(Self.dataID)\",URI=\"\(url.absoluteString)\"", at: head + 1)
+    return lines.joined(separator: "\n")
+  }
+
+  var json: Data {
+    (try? JSONSerialization.data(withJSONObject: names, options: [.sortedKeys])) ?? Data("{}".utf8)
   }
 }

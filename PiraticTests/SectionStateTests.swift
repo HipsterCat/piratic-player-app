@@ -9,6 +9,7 @@
 import XCTest
 import KinoPubBackend
 import PiraticMedia
+import PiraticMetadata
 import PiraticUI
 @testable import Piratic
 
@@ -126,6 +127,106 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(navigation.mainRoutes.count, 1)
   }
 
+  // MARK: - A title opened again
+
+  /// A source whose answer the test changes between visits.
+  private final class StubSource: MetadataSource, @unchecked Sendable {
+    let id: MetadataSourceID
+    let isConfigured = true
+    private let lock = NSLock()
+    private var answer: TitleMetadata?
+    private var delay: Double = 0
+
+    init(_ id: MetadataSourceID, _ answer: TitleMetadata) {
+      self.id = id
+      self.answer = answer
+    }
+
+    /// `nil`: the source fails.
+    func set(_ answer: TitleMetadata?, delay: Double = 0) {
+      lock.withLock { self.answer = answer; self.delay = delay }
+    }
+
+    func titleMetadata(for identity: MediaIdentity) async throws -> TitleMetadata? {
+      let (answer, delay) = lock.withLock { (self.answer, self.delay) }
+      if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+      guard let answer else { throw URLError(.timedOut) }
+      return answer
+    }
+  }
+
+  private func scores(_ kind: ExternalRating.Kind, _ value: Double) -> TitleMetadata {
+    var part = TitleMetadata()
+    part.externalRatings = [ExternalRating(kind: kind, value: value, votes: 100)]
+    return part
+  }
+
+  private func waitUntil(_ condition: () -> Bool) async throws {
+    for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(25)) }
+    XCTAssertTrue(condition())
+  }
+
+  /// Closed and opened again, a title has its scores before anything is asked; the sources
+  /// answering again change them in place, and one that fails does not take its score away.
+  func testAReopenedTitleKeepsItsScores() async throws {
+    TitlePageMemory.shared.clear()
+    defer { TitlePageMemory.shared.clear() }
+    let external = ExternalTitle(tmdbID: 990_077, isSeries: true)
+    var card = TitleMetadata()
+    card.tmdbId = external.tmdbID
+    card.overview = "Plot"
+    // Out already: a title with no status, day or year is «only announced», and then no
+    // source that rates it is asked.
+    card.status = "Ended"
+    let tmdb = StubSource(.tmdb, card)
+    let trakt = StubSource(.trakt, scores(.trakt, 7))
+    let must = StubSource(.must, scores(.must, 6))
+    let service = MetadataService(sources: [tmdb, trakt, must])
+    let make: () -> MediaItemModel = {
+      let model = MediaItemModel(mediaItemId: external.itemID, itemsService: VideoContentServiceMock(),
+                                 downloadManager: AppContext.shared.downloadManager,
+                                 linkProvider: AppRoutesLinkProvider(),
+                                 errorHandler: ErrorHandler(), metadataService: service)
+      model.reopenFromMemory()
+      return model
+    }
+    func value(_ model: MediaItemModel, _ kind: ExternalRating.Kind) -> Double? {
+      model.externalMetadata.externalRatings.first { $0.kind == kind }?.value
+    }
+
+    let first = make()
+    XCTAssertTrue(first.externalMetadata.externalRatings.isEmpty)
+    first.fetchData()
+    try await waitUntil { TitlePageMemory.shared.copy(id: external.itemID) != nil }
+    XCTAssertEqual(value(first, .trakt), 7)
+
+    trakt.set(scores(.trakt, 8), delay: 0.3)
+    must.set(nil)
+    let again = make()
+    XCTAssertEqual(value(again, .trakt), 7, "drawn before anything is asked")
+    XCTAssertEqual(value(again, .must), 6)
+    XCTAssertEqual(again.mediaItem.plot, "Plot")
+    var blinked = false
+    let watch = again.$externalMetadata.sink { if $0.externalRatings.count < 2 { blinked = true } }
+    again.fetchData()
+    XCTAssertTrue(again.externalMetadataLoaded)
+    try await waitUntil { value(again, .trakt) == 8 }
+    XCTAssertEqual(value(again, .must), 6, "a source that failed keeps its last score")
+    XCTAssertFalse(blinked)
+    watch.cancel()
+  }
+
+  /// The memory holds the last titles only.
+  func testTitlePageMemoryIsBounded() {
+    let memory = TitlePageMemory()
+    let context = TitlePageCopy.Context(sources: [], usesTitleCard: false)
+    for id in 0...TitlePageMemory.limit {
+      memory.keep(TitlePageCopy(context: context, metadata: TitleMetadata()), id: id)
+    }
+    XCTAssertNil(memory.copy(id: 0))
+    XCTAssertNotNil(memory.copy(id: TitlePageMemory.limit))
+  }
+
   // MARK: - Watched marks
 
   private func markedSeries(id: Int) throws -> MediaItem {
@@ -169,6 +270,123 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(model.mediaItem.seasons?[0].episodes.map(\.isWatched), [true, false, false])
   }
 }
+
+#if DEBUG
+/// Leaving the player (Menu, Picture in Picture, the end of an episode) must keep the
+/// title it was opened from — on every sidebar place, not only Home.
+@MainActor
+final class PlayerDismissalNavigationTests: XCTestCase {
+
+  private var item: MediaItem { DetailFixture.seasonStrip.makeItem() }
+  private var details: Route { .detailsById(item.id) }
+  private func player() -> Route { .player(item, token: UUID()) }
+
+  /// The places the tvOS sidebar can open a title from (Subscriptions, Home, Search…).
+  private let places: [NavigationTabs] = [
+    .watchlist, .home, .search, .library, .recentlyWatched, .catalog, .series, .bookmarks,
+  ]
+
+  func testPopTrailingPlayerRoutesLeavesTheTitleOnEveryPlace() {
+    for tab in places {
+      let navigation = NavigationState()
+      navigation.selectedTab = tab
+      let player = player()
+      navigation.path(for: tab).wrappedValue = [details, player]
+      navigation.popTrailingPlayerRoutes(from: tab)
+      XCTAssertEqual(navigation.path(for: tab).wrappedValue, [details], "\(tab)")
+    }
+  }
+
+  /// Play from a card, no title in between: leaving the player is back at the place's root.
+  func testPopTrailingPlayerRoutesFromACardLeavesThePlaceRoot() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .watchlist).wrappedValue = [player()]
+    navigation.popTrailingPlayerRoutes(from: .watchlist)
+    XCTAssertTrue(navigation.watchlistRoutes.isEmpty)
+  }
+
+  /// A title open on another place is not the player leaving.
+  func testPopTrailingPlayerRoutesDoesNotTouchAnotherPlace() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .home).wrappedValue = [.detailsById(1)]
+    navigation.path(for: .watchlist).wrappedValue = [details, player()]
+    navigation.popTrailingPlayerRoutes(from: .watchlist)
+    XCTAssertEqual(navigation.mainRoutes, [.detailsById(1)])
+    XCTAssertEqual(navigation.watchlistRoutes, [details])
+  }
+
+  /// Nothing to drop: a title-only stack is left alone.
+  func testPopTrailingPlayerRoutesNoopsWithoutAPlayer() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .home
+    navigation.path(for: .home).wrappedValue = [details]
+    navigation.popTrailingPlayerRoutes(from: .home)
+    XCTAssertEqual(navigation.mainRoutes, [details])
+  }
+
+#if !os(iOS) && !os(visionOS)
+  /// Info tab *Go to Show*: the player comes off, the title under it stays, a different
+  /// title takes the player's place (`PlayerView.goToTitle`).
+  func testLeavingPlayerForAnotherTitleKeepsThePageUnderIt() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .home
+    navigation.path(for: .home).wrappedValue = [.detailsById(1), player()]
+    navigation.dismissPlayer()
+    var routes = navigation.mainRoutes
+    if routes.last?.detailsItemID != 2 {
+      routes.append(.detailsById(2))
+    }
+    navigation.path(for: .home).wrappedValue = routes
+    XCTAssertEqual(navigation.mainRoutes.map(\.detailsItemID), [1, 2])
+  }
+#endif
+
+#if os(iOS) || os(visionOS)
+  func testDismissPlayerClearsThePresentedPlayerAndKeepsTheTitle() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .watchlist).wrappedValue = [details]
+    let route = player()
+    navigation.presentPlayer(route)
+    navigation.dismissPlayer()
+    XCTAssertNil(navigation.presentedPlayer)
+    XCTAssertEqual(navigation.watchlistRoutes, [details])
+  }
+#else
+  func testDismissPlayerPopsOnlyThePlayerOnTheSelectedPlace() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .watchlist).wrappedValue = [details, player()]
+    navigation.dismissPlayer()
+    XCTAssertEqual(navigation.watchlistRoutes, [details])
+  }
+#endif
+
+#if os(tvOS)
+  /// After Picture in Picture or the end of an episode, `TabView` re-applies the current
+  /// sidebar row. That is not a second click — the title the player sat on stays.
+  func testReselectAfterDismissingPlayerKeepsTheTitle() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .watchlist).wrappedValue = [details, player()]
+    navigation.dismissPlayer()
+    navigation.reselect(.watchlist)
+    XCTAssertEqual(navigation.watchlistRoutes, [details])
+  }
+
+  /// A real second click on the place still returns to its root.
+  func testReselectStillPopsWhenThePlayerIsNotLeaving() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .watchlist
+    navigation.path(for: .watchlist).wrappedValue = [details]
+    navigation.reselect(.watchlist)
+    XCTAssertTrue(navigation.watchlistRoutes.isEmpty)
+  }
+#endif
+}
+#endif
 
 #if os(iOS) && DEBUG
 /// iPhone/iPad: a player goes up over the app (`PresentedPlayerHost`), never onto a section's

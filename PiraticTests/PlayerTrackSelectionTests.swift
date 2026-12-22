@@ -17,6 +17,7 @@ import AVFoundation
 import KinoPubBackend
 import PiraticKit
 import PiraticMedia
+import PiraticMetadata
 // The app target's module is `KinoPub` — see `PlaybackPreflightTests`.
 @testable import Piratic
 
@@ -118,6 +119,28 @@ final class PlayerTrackSelectionTests: XCTestCase {
                          in: preflight.scopes(for: stub, profile: TitleTrackProfile()),
                          picked: true)
     XCTAssertEqual(manager(for: stub).primaryTrack?.lang, "eng")
+  }
+
+  /// A forced track with no ISO language — common on Russian / third-party releases —
+  /// still has to be the one the next episode opens with.
+  func testARememberedLanguageLessForcedTrackOpensOnTheNextEpisode() throws {
+    func unnamed(_ episode: Int) -> StubItem {
+      StubItem(id: 7,
+               metadata: WatchingMetadata(id: 7, video: episode, season: 1),
+               subtitles: [
+                 Subtitle(lang: "", shift: 0, embed: false,
+                          url: "https://e.x/Show.S01E\(String(format: "%02d", episode)).srt"),
+                 Subtitle(lang: "", shift: 0, embed: false,
+                          url: "https://e.x/Show.S01E\(String(format: "%02d", episode)).forced.srt")
+               ])
+    }
+    let first = unnamed(1)
+    let forced = try XCTUnwrap(SubtitleSelector.tracks(in: first.subtitles).first { $0.isForced })
+    store.recordSubtitle(SubtitleChoiceSignature(forced),
+                         in: preflight.scopes(for: first, profile: TitleTrackProfile()),
+                         picked: true)
+    XCTAssertEqual(manager(for: unnamed(2)).primaryTrack?.url,
+                   "https://e.x/Show.S01E02.forced.srt")
   }
 
   /// "Off" is a choice like any other — the next episode has to honour it.
@@ -531,6 +554,62 @@ final class HLSAudioLabelerTests: XCTestCase {
     _ = loader
   }
 
+  /// Dexter: Resurrection S2E8 (2026-12-21): kino.pub re-uploaded the audio, a links
+  /// refresh brought the new master, and the rows were still the old upload's — the
+  /// English «04.» renamed «Russian ∙ 18+». A number naming a row in another language
+  /// means the rows are stale: the names, and the rows the player pairs by, come from the
+  /// master's own `NN. Kind. Studio (LANG)`.
+  func testStaleRowsGiveWayToTheMastersOwnNames() throws {
+    let stale = [track(lang: "rus", typeId: 2, author: "Rezka", index: 1),
+                 track(lang: "rus", typeId: 2, author: "18+", index: 2),
+                 track(lang: "rus", typeId: 2, author: "Old", index: 3),
+                 track(lang: "rus", typeId: 2, author: "Older", index: 4)]
+    let result = try XCTUnwrap(HLSAudioLabeler.renamingAudioRows(master(), tracks: stale))
+    XCTAssertEqual(result.rows.count, 4, "one row per dub, not per quality copy")
+    XCTAssertEqual(result.rows.map(\.lang), ["rus", "rus", "rus", "eng"])
+    XCTAssertEqual(result.rows.map(\.authorTitle), ["Rezka", "Rezka 18+", "AlphaProject", nil])
+    let names = audioLines(in: result.playlist).compactMap { attribute("NAME", in: $0) }
+    let labels = AudioTracks.menuLabels(result.rows)
+    XCTAssertEqual(names, labels + labels + labels)
+    XCTAssertFalse(labels[3].contains("Rezka"))
+
+    let surround = master().replacingOccurrences(of: "NAME=\"04. Оригинал (ENG)\",", with: "NAME=\"04. Оригинал (ENG)\",CHANNELS=\"6\",")
+    let withChannels = try XCTUnwrap(HLSAudioLabeler.renamingAudioRows(surround, tracks: stale))
+    XCTAssertEqual(withChannels.rows[3].channels, 6, "«5.1» kept from CHANNELS")
+  }
+
+  func testCurrentRowsStillName() throws {
+    let result = try XCTUnwrap(HLSAudioLabeler.renamingAudioRows(master(), tracks: apiTracks))
+    XCTAssertEqual(result.rows, apiTracks)
+  }
+
+  /// Every NAME gets its label in English and Russian for the localized rendition names
+  /// dictionary, and AVFoundation then names a Russian dub with its studio on an English
+  /// system too (draft-pantos-hls-rfc8216bis Appendix E; three bare «Russian» rows on
+  /// Sasha's iPad, 2026-12-21).
+  func testLocalizedRenditionNamesShowStudiosInEveryLanguage() async throws {
+    let result = try XCTUnwrap(HLSAudioLabeler.renamingAudioRows(master(), tracks: apiTracks))
+    let labels = AudioTracks.menuLabels(apiTracks)
+    XCTAssertEqual(Set(result.localizedNames.keys), Set(labels))
+    XCTAssertEqual(result.localizedNames[labels[0]]?["en"], AudioTracks.menuLabels(apiTracks, inLanguage: "en")[0])
+
+    let names = HLSRenditionNames(names: result.localizedNames)
+    let loader = StaticMasterLoader(master: HLSAudioLabeler.absolutized(names.augment(result.playlist), baseURL: base),
+                                    extra: [HLSRenditionNames.host: names.json])
+    let asset = AVURLAsset(url: URL(string: "piratic-test://cdn.example.com/master.m3u8")!)
+    asset.resourceLoader.setDelegate(loader, queue: DispatchQueue(label: "test.names"))
+    let audible = try await asset.loadMediaSelectionGroup(for: .audible)
+    let group = try XCTUnwrap(audible)
+    let english = AudioTracks.menuLabels(apiTracks, inLanguage: "en")
+    let shown = Set(group.options.map { $0.displayName(with: Locale(identifier: "en_US")) })
+    XCTAssertTrue(shown.contains(english[0]), "\(shown)")
+    XCTAssertTrue(shown.contains(english[1]), "\(shown)")
+    await RenditionNames.load(group)
+    XCTAssertEqual(Set(group.options.compactMap { RenditionNames.name(of: $0) }), Set(labels),
+                   "the NAME, not a translation, is what pairing reads")
+    _ = loader
+  }
+
   /// A rendition no API row pairs with: the master stays the CDN's, not half-renamed.
   func testRenamingAudioIsAllOrNothing() {
     XCTAssertNil(HLSAudioLabeler.renamingAudio(master(), tracks: Array(apiTracks.prefix(3))))
@@ -854,8 +933,13 @@ final class ExternalVideoFallbackTests: XCTestCase {
     ExternalTitleProgress.record(video, position: 2300, duration: 2400, defaults: defaults)
     XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults), "Nearly watched starts over")
     ExternalTitleProgress.record(video, position: 700, duration: 2400, defaults: defaults)
+    XCTAssertEqual(ExternalTitleProgress.last(titleID: video.titleID, defaults: defaults),
+                   .init(season: 2, episode: 4, isFinished: false))
     ExternalTitleProgress.finish(video, defaults: defaults)
     XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults))
+    XCTAssertEqual(ExternalTitleProgress.last(titleID: video.titleID, defaults: defaults),
+                   .init(season: 2, episode: 4, isFinished: true))
+    XCTAssertNil(ExternalTitleProgress.last(titleID: 1, defaults: defaults))
   }
 
   /// soap4.me's SRT beside a remote MP4 becomes a subtitle option of the composition.
@@ -875,6 +959,192 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertTrue(group.options.contains { $0.extendedLanguageTag == "en" }, "\(group.options.map(\.displayName))")
   }
 
+  func testAFilmsWorthOfLinesIsJoinedInTime() async throws {
+    let remote = AVURLAsset(url: try XCTUnwrap(URL(string:
+      "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4")))
+    guard (try? await remote.load(.duration)) != nil else { throw XCTSkip("sample video unreachable") }
+    // 1 900 lines, 5 ms each: what a film's file holds, inside the sample's ten seconds.
+    let lines = (0..<1900).map { (index: Int) -> String in
+      let start = index * 5, end = start + 4
+      return String(format: "%d\n00:00:%02d,%03d --> 00:00:%02d,%03d\nLine %d\n", index + 1,
+                    start / 1000, start % 1000, end / 1000, end % 1000, index)
+    }.joined(separator: "\n")
+    let srt = FileManager.default.temporaryDirectory.appendingPathComponent("film-\(UUID().uuidString).srt")
+    try lines.write(to: srt, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: srt) }
+    let started = ContinuousClock.now
+    let joined = await SidecarSubtitleComposition.asset(
+      remote: remote, subtitles: [Subtitle(lang: "eng", shift: 0, embed: false, url: srt.absoluteString)])
+    XCTAssertNotNil(joined)
+    XCTAssertLessThan(started.duration(to: .now), .seconds(3))
+  }
+
+  func testLinesPastTheEndAreAnotherCuts() {
+    let cues = SubtitleCueParser.parse("1\n01:00:00,000 --> 01:00:02,000\nLate\n", shiftMilliseconds: 0)
+    XCTAssertTrue(SidecarSubtitleComposition.fits(cues, duration: 3600))
+    XCTAssertFalse(SidecarSubtitleComposition.fits(cues, duration: 3000))
+  }
+
+  // MARK: Other sources' subtitles (`SubtitlePool`)
+
+  private func pooled(_ source: String, _ lang: String, _ file: String, runtime: TimeInterval? = nil) -> PooledSubtitle {
+    PooledSubtitle(sourceID: source, sourceName: source,
+                   file: Subtitle(lang: lang, shift: 0, embed: false, url: "https://x/\(file).srt"), runtime: runtime)
+  }
+
+  func testPoolPicksEachLanguageFromTheFirstSourceThatHasIt() {
+    let files = [pooled("kinopub", "rus", "a.forced"), pooled("kinopub", "eng", "a.eng"),
+                 pooled("soap4me", "ru", "b.rus"), pooled("soap4me", "en", "b.eng")]
+    let picked = SubtitlePool.pick(["ru", "en", "fr"], from: files, runtime: 2400)
+    XCTAssertEqual(picked.map(\.language), ["ru", "en"])
+    XCTAssertEqual(picked.map(\.subtitle.sourceID), ["soap4me", "kinopub"], "Signs only never stand in for dialogue")
+  }
+
+  func testPoolLeavesOutAnotherCutsSubtitles() {
+    let file = pooled("kinopub", "eng", "a", runtime: 2400)
+    XCTAssertEqual(SubtitlePool.pick(["en"], from: [file], runtime: 2401.5).count, 1)
+    XCTAssertTrue(SubtitlePool.pick(["en"], from: [file], runtime: 2431).isEmpty, "Half a minute of ads in front")
+    XCTAssertEqual(SubtitlePool.pick(["en"], from: [file], runtime: nil).count, 1)
+  }
+
+  func testLampacFilesPutCaptionsAfterDialogueAndSkipSigns() throws {
+    func file(_ label: String, _ name: String) throws -> LampacSubtitle {
+      LampacSubtitle(label: label, url: try XCTUnwrap(URL(string: "https://x/\(name).srt")))
+    }
+    let files = try [file("Русские форсированные", "f"), file("English SDH", "s"), file("English", "e"),
+                     file("Русские", "r"), file("English", "e")]
+    XCTAssertEqual(MediaItemModel.subtitles(files).map(\.url), ["https://x/e.srt", "https://x/r.srt", "https://x/s.srt"])
+  }
+
+  func testMasterGetsTheLanguageItLacksFromAnotherSource() async throws {
+    let srt = FileManager.default.temporaryDirectory.appendingPathComponent("pool-\(UUID().uuidString).srt")
+    try "1\n00:00:01,000 --> 00:00:03,000\nПривет\n".write(to: srt, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: srt) }
+    let file = PooledSubtitle(sourceID: "kinopub", sourceName: "Кинопаб",
+                              file: Subtitle(lang: "rus", shift: 500, embed: false, url: srt.absoluteString))
+    // The first source's file is gone: the next one's stands in for it. Its name can't break the line.
+    let gone = PooledSubtitle(sourceID: "lampac", sourceName: "Кинопаб\n#EXT-X-ENDLIST",
+                              file: Subtitle(lang: "rus", shift: 0, embed: false, url: srt.absoluteString + ".gone"))
+    let injection = ExternalSubtitleInjection(languages: ["en", "ru"], fallbackDuration: 60, asksPoolAtOnce: true,
+                                              pool: { [gone, file] }, target: { nil })
+    let master = """
+    #EXTM3U
+    #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="English",LANGUAGE="en",URI="https://x.invalid/en.m3u8"
+    #EXT-X-STREAM-INF:BANDWIDTH=1000,SUBTITLES="s"
+    file:///nowhere/v.m3u8
+    """
+    let base = try XCTUnwrap(URL(string: "file:///nowhere/master.m3u8"))
+    let augmented = await injection.augment(master, baseURL: base, session: .shared)
+    let added = try XCTUnwrap(augmented.components(separatedBy: "\n").first { $0.contains("LANGUAGE=\"ru\"") })
+    XCTAssertTrue(added.contains("Кинопаб #EXT-X-ENDLIST"))
+    let uri = try XCTUnwrap(ExternalSubtitleInjection.attribute("URI", in: added).flatMap(URL.init(string:)))
+    XCTAssertTrue(injection.handles(uri))
+    let segment = try XCTUnwrap(URL(string: uri.absoluteString.replacingOccurrences(of: ".m3u8", with: ".vtt")))
+    let (body, _) = await injection.response(for: segment)
+    let text = String(decoding: body, as: UTF8.self)
+    XCTAssertTrue(text.contains("00:00:01.500 --> 00:00:03.500\nПривет"), text)
+  }
+
+  /// AVPlayer takes a segment only from a real URL: over loopback, and only at its own path.
+  func testTheSubtitleSegmentIsServedOverLoopback() async throws {
+    let body = Data("WEBVTT\n\n00:01.000 --> 00:02.000\nПривет\n".utf8)
+    let file = LoopbackFile(body: body, contentType: "text/vtt", name: "ru.vtt")
+    let started = await file.start()
+    let url = try XCTUnwrap(started)
+    XCTAssertEqual(url.host(), "127.0.0.1")
+    let (data, response) = try await URLSession.shared.data(from: url)
+    XCTAssertEqual(data, body)
+    XCTAssertEqual((response as? HTTPURLResponse)?.mimeType, "text/vtt")
+    let other = try XCTUnwrap(URL(string: "/ru.vtt", relativeTo: url))
+    let (_, refused) = try await URLSession.shared.data(from: other)
+    XCTAssertEqual((refused as? HTTPURLResponse)?.statusCode, 404)
+  }
+
+  /// Another source's subtitles on an HLS stream: the track is listed, selecting it shows its
+  /// lines at their time, and the stream does not fail. Needs the network (Apple's sample
+  /// stream); skipped without it.
+  @MainActor
+  func testAnotherSourcesSubtitlesPlayOnHLS() async throws {
+    let remote = try XCTUnwrap(URL(string:
+      "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8"))
+    guard (try? await URLSession.shared.data(from: remote)) != nil else { throw XCTSkip("No network") }
+    let srt = FileManager.default.temporaryDirectory.appendingPathComponent("hls-\(UUID().uuidString).srt")
+    try "1\n00:00:02,000 --> 00:00:06,000\nПривет\n".write(to: srt, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: srt) }
+    let offered = PooledSubtitle(sourceID: "soap4me", sourceName: "soap4.me",
+                                 file: Subtitle(lang: "rus", shift: 0, embed: false, url: srt.absoluteString))
+    let injection = ExternalSubtitleInjection(languages: ["ru"], fallbackDuration: nil, asksPoolAtOnce: true,
+                                              pool: { [offered] }, target: { nil })
+    let loader = HLSMasterResourceLoader(remote: remote, tracks: [], subtitles: injection)
+    let asset = AVURLAsset(url: try XCTUnwrap(HLSMasterResourceLoader.maskedURL(for: remote)))
+    asset.resourceLoader.setDelegate(loader, queue: DispatchQueue(label: "test.loader"))
+    let item = AVPlayerItem(asset: asset)
+    let lines = CueCollector()
+    let output = AVPlayerItemLegibleOutput()
+    output.setDelegate(lines, queue: .main)
+    item.add(output)
+    let loaded = try await asset.loadMediaSelectionGroup(for: .legible)
+    let group = try XCTUnwrap(loaded)
+    let option = try XCTUnwrap(group.options.first { $0.extendedLanguageTag == "ru" })
+    item.select(option, in: group)
+    let player = AVPlayer(playerItem: item)
+    player.isMuted = true
+    player.play()
+    defer { player.replaceCurrentItem(with: nil) }
+    for _ in 0..<300 where lines.first == nil && item.status != .failed {
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    XCTAssertNil(item.error)
+    let shown = try XCTUnwrap(lines.first, "No line in 30 s: \(String(describing: item.errorLog()?.events.last?.errorComment))")
+    XCTAssertEqual(shown.text, "Привет")
+    XCTAssertEqual(shown.time, 2, accuracy: 0.5)
+  }
+
+  /// VeoVeo's masters name the language only in the rendition's name.
+  func testARenditionsLanguageIsReadFromItsName() {
+    func key(_ name: String?, _ language: String?) -> String? {
+      ExternalSubtitleInjection.languageKey(of: HLSManifest.Rendition(
+        type: "SUBTITLES", name: name, language: language, channels: nil, isDefault: false, forced: false))
+    }
+    XCTAssertEqual(key("RUS #02", nil), "ru")
+    XCTAssertEqual(key("ENG #07", ""), "en")
+    XCTAssertEqual(key("RUS #02", "eng"), "en")
+    XCTAssertNil(key("#02", nil))
+  }
+
+  /// A series Кинопаб does not have goes on in soap4.me from what was watched last.
+  func testTheSoap4meEpisodeAfterTheLastWatched() {
+    let keys = ["1x10", "1x2", "1x1", "0x1", "2x1"]
+    func next(_ last: ExternalTitleProgress.Last?) -> String? {
+      MediaItemModel.episodeToPlay(in: keys, last: last).map { "\($0.season)x\($0.episode)" }
+    }
+    XCTAssertEqual(next(nil), "1x1")
+    XCTAssertEqual(next(.init(season: 1, episode: 2, isFinished: false)), "1x2")
+    XCTAssertEqual(next(.init(season: 1, episode: 2, isFinished: true)), "1x10")
+    XCTAssertEqual(next(.init(season: 1, episode: 10, isFinished: true)), "2x1")
+    XCTAssertEqual(next(.init(season: 2, episode: 1, isFinished: true)), "1x1")
+  }
+
+  /// Black Sails without Кинопаб: a stand-in item has no seasons and is a series still.
+  func testAStandInKnowsItIsASeries() {
+    func standIn(_ isSeries: Bool) -> MediaItem {
+      ExternalTitle(tmdbID: 47665, isSeries: isSeries).item(
+        title: "Чёрные паруса", originalTitle: "Black Sails", year: 2014, posterURL: nil)
+    }
+    XCTAssertFalse(standIn(true).isSeries)
+    XCTAssertTrue(standIn(true).isSeriesTitle)
+    XCTAssertFalse(standIn(false).isSeriesTitle)
+  }
+
+  func testABarePlaylistGetsAMaster() throws {
+    let media = "#EXTM3U\n#EXTINF:6,\nseg.ts\n#EXT-X-ENDLIST\n"
+    XCTAssertTrue(HLSMasterResourceLoader.isMediaPlaylist(media))
+    let master = HLSMasterResourceLoader.master(around: try XCTUnwrap(URL(string: "https://x/v.m3u8")))
+    XCTAssertFalse(HLSMasterResourceLoader.isMediaPlaylist(master))
+    XCTAssertTrue(ExternalSubtitleInjection.inject([("ru", "Русский")], into: master, token: "t")
+      .contains("BANDWIDTH=5000000,SUBTITLES="))
+  }
+
   /// A trailer stays a trailer: nothing decided, nothing skipped, nothing marked.
   func testTrailerIsNotTheTitle() {
     let trailer = ExternalVideo(titleID: 7, titleName: "Show", name: "Trailer",
@@ -888,12 +1158,35 @@ final class ExternalVideoFallbackTests: XCTestCase {
   }
 }
 
+/// The first subtitle line shown and when, for `testAnotherSourcesSubtitlesPlayOnHLS`.
+private final class CueCollector: NSObject, AVPlayerItemLegibleOutputPushDelegate, @unchecked Sendable {
+  var first: (text: String, time: Double)?
+
+  func legibleOutput(_ output: AVPlayerItemLegibleOutput, didOutputAttributedStrings strings: [NSAttributedString],
+                     nativeSampleBuffers nativeSamples: [Any], forItemTime itemTime: CMTime) {
+    guard first == nil, let text = strings.first?.string, !text.isEmpty else { return }
+    first = (text, itemTime.seconds)
+  }
+}
+
 /// Serves one master from memory for `testTheSystemMenuShowsOurNamesInTheUILanguage`.
 private final class StaticMasterLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
   let master: Data
-  init(master: String) { self.master = Data(master.utf8) }
+  /// Other answers by host — the rendition names JSON.
+  let extra: [String: Data]
+  init(master: String, extra: [String: Data] = [:]) {
+    self.master = Data(master.utf8)
+    self.extra = extra
+  }
   func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
                       shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
+    if let host = loadingRequest.request.url?.host(), let body = extra[host] {
+      loadingRequest.contentInformationRequest?.contentType = "public.json"
+      loadingRequest.contentInformationRequest?.contentLength = Int64(body.count)
+      loadingRequest.dataRequest?.respond(with: body)
+      loadingRequest.finishLoading()
+      return true
+    }
     loadingRequest.contentInformationRequest?.contentType = "public.m3u8-playlist"
     loadingRequest.contentInformationRequest?.contentLength = Int64(master.count)
     loadingRequest.dataRequest?.respond(with: master)

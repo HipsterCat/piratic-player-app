@@ -116,5 +116,73 @@ final class TVUIKitMediaItemStatusTests: XCTestCase {
     let item = TVUIKitMediaItem(card: card)
     XCTAssertEqual(item.focusGlyph, .play)
   }
+
+  func testContinueWatchingShowsTheTitleAtRestAndTheEpisodeOnFocus() {
+    var card = MediaCard(id: 1, posterURL: "", title: "Сериал",
+                         landscapeImageURL: "https://example.com/w.jpg",
+                         overlayLabel: "S2 E7: Игра началась",
+                         video: 7, season: 2, isSeries: true, primaryAction: .play)
+    card.overlayNamesVideo = true
+    card.continuePeekHint = "Недосмотрено"
+    let item = TVUIKitMediaItem(card: card)
+    XCTAssertEqual(item.caption, "Сериал")
+    XCTAssertEqual(item.focusedCaption, "S2 E7: Игра началась")
+  }
+
+  func testContinueWatchingFilmShowsTheTitleNotTheUnfinishedReason() {
+    var card = MediaCard(id: 1, posterURL: "", title: "Фильм",
+                         landscapeImageURL: "https://example.com/w.jpg",
+                         overlayLabel: "Left unfinished",
+                         video: 1, primaryAction: .play)
+    card.continuePeekHint = "Left unfinished"
+    let item = TVUIKitMediaItem(card: card)
+    XCTAssertEqual(item.caption, "Фильм")
+    XCTAssertNil(item.focusedCaption)
+  }
+
+  func testContinueWatchingVersionedFilmShowsTheVersionOnFocus() {
+    var card = MediaCard(id: 1, posterURL: "", title: "Spider-Man",
+                         landscapeImageURL: "https://example.com/w.jpg",
+                         overlayLabel: "IMAX", offeredName: "IMAX",
+                         video: 2, primaryAction: .play)
+    card.overlayNamesVideo = true
+    card.continuePeekHint = "Недосмотрено"
+    let item = TVUIKitMediaItem(card: card)
+    XCTAssertEqual(item.caption, "Spider-Man")
+    XCTAssertEqual(item.focusedCaption, "IMAX")
+  }
+}
+
+final class TVUIKitEpisodeRailItemTests: XCTestCase {
+  func testEpisodeRailKeepsWorkerStillKinoPubFallbackAndPlayGlyph() {
+    let unique = URL(string: "https://proxy.test/img/thumbnail/by/kinopub/50?w=600&s=1&e=1")!
+    let kinopub = URL(string: "https://m.staticpop.net/thumb/101.jpg")!
+    let backdrop = URL(string: "https://example.com/backdrop.jpg")!
+    let item = TVUIKitMediaItem.episodeRail(
+      id: 101,
+      uniqueStill: unique,
+      kinopubStill: kinopub,
+      backdrop: backdrop,
+      caption: "1. Pilot",
+      status: .ready,
+      timeLabel: "42m",
+      focusGlyph: .play,
+      isNowPlaying: true)
+    XCTAssertEqual(item.imageURL, unique)
+    XCTAssertEqual(item.fallbackImageURL, kinopub)
+    XCTAssertEqual(item.backdropImageURL, backdrop)
+    XCTAssertEqual(item.focusGlyph, .play)
+    XCTAssertEqual(item.symbol, "play.rectangle.on.rectangle")
+    XCTAssertTrue(item.isNowPlaying)
+    XCTAssertEqual(item.caption, "1. Pilot")
+  }
+
+  func testNowPlayingRingIsOnlyAtRest() {
+    XCTAssertTrue(TVUIKitNowPlayingChrome.drawsRing(isNowPlaying: true, isFocused: false))
+    XCTAssertFalse(TVUIKitNowPlayingChrome.drawsRing(isNowPlaying: true, isFocused: true),
+                   "focused, the system halo is the one outline")
+    XCTAssertFalse(TVUIKitNowPlayingChrome.drawsRing(isNowPlaying: false, isFocused: false))
+    XCTAssertFalse(TVUIKitNowPlayingChrome.drawsRing(isNowPlaying: false, isFocused: true))
+  }
 }
 #endif

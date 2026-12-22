@@ -153,8 +153,73 @@ final class TrackResolverTests: XCTestCase {
     let decision = decide([novafilm, englishOriginal],
                           ledgers: titleScope(establishedLedger()))
     XCTAssertEqual(decision.audio, novafilm)
-    XCTAssertEqual(decision.audioReason, .ladder)
+    XCTAssertEqual(decision.audioReason, .rememberedLanguage)
     XCTAssertNil(decision.audioScope)
+  }
+
+  /// Dexter: Resurrection S2E8 on an Apple TV set up in English (Sasha, 2026-12-21): the
+  /// season's NewStudio was not dubbed yet and every row came with no type. The remembered
+  /// dub's language leads, not the system's — and with Russian audio the English subtitles
+  /// still come up, the audio being foreign to an English system.
+  func testMissingStudioKeepsTheRememberedLanguageOverTheSystemOne() {
+    var ledger = TrackPreferenceLedger()
+    ledger.recordAudio(audio("ru", 2, "NewStudio").signature, at: day(1), weight: 1, picked: true)
+    let rezka = AudioTrackInfo(lang: "rus", typeId: nil, typeTitle: nil, typeShortTitle: nil,
+                               authorTitle: "Rezka", channels: 2, codec: "aac", index: 1,
+                               isAudioDescription: false)
+    let eighteen = AudioTrackInfo(lang: "rus", typeId: nil, typeTitle: nil, typeShortTitle: nil,
+                                  authorTitle: "18+", channels: 2, codec: "aac", index: 2,
+                                  isAudioDescription: false)
+    let english = AudioTrackInfo(lang: "eng", typeId: nil, typeTitle: nil, typeShortTitle: nil,
+                                 authorTitle: nil, channels: 6, codec: "aac", index: 3,
+                                 isAudioDescription: false)
+    let decision = TrackResolver.resolve(audio: [rezka, eighteen, english],
+                                         subtitles: subtitleTracks(["ru", "en"]),
+                                         ledgers: [ScopedLedger(scope: .season(titleID: seriesID, season: 2),
+                                                                ledger: ledger)],
+                                         settings: .default,
+                                         systemLanguages: ["en"])
+    XCTAssertEqual(decision.audio?.languageKey, "ru")
+    XCTAssertEqual(decision.audioReason, .rememberedLanguage)
+    XCTAssertEqual(decision.subtitle?.lang, "en")
+    XCTAssertEqual(decision.subtitleReason, .foreignAudio)
+  }
+
+  /// What the Apple TV's season ledger held after S2E8: NewStudio from E7, then the English
+  /// stand-in as a play — newer, same weight, so it led. The one-time clean-up drops it.
+  func testLanguageStandInPlayIsDropped() {
+    var ledger = TrackPreferenceLedger()
+    let newStudio = audio("ru", 2, "NewStudio")
+    let english = AudioTrackInfo(lang: "eng", channels: 6)
+    ledger.recordAudio(newStudio.signature, at: day(1))
+    ledger.recordAudio(english.signature, at: day(2))
+    XCTAssertEqual(ledger.audioLadder.first?.signature, english.signature, "the bug: English led")
+    let cleaned = ledger.droppingLanguageStandIns()
+    XCTAssertEqual(cleaned.audio.map(\.signature), [newStudio.signature])
+
+    let next = TrackResolver.resolve(audio: [newStudio, english], subtitles: [],
+                                     ledgers: [ScopedLedger(scope: .season(titleID: seriesID, season: 2),
+                                                            ledger: cleaned)],
+                                     systemLanguages: ["en"])
+    XCTAssertEqual(next.audio, newStudio)
+  }
+
+  func testPickedOrRepeatedOtherLanguageIsKept() {
+    var ledger = TrackPreferenceLedger()
+    ledger.recordAudio(audio("ru", 2, "NewStudio").signature, at: day(1))
+    ledger.recordAudio(englishOriginal.signature, at: day(2), picked: true)
+    ledger.recordAudio(audio("de", 1, "Studio").signature, at: day(3), weight: 2)
+    XCTAssertEqual(ledger.droppingLanguageStandIns(), ledger)
+  }
+
+  func testWithNoHistoryTheSystemLanguageStillLeads() {
+    let decision = TrackResolver.resolve(audio: [audio("ru", 1, "Мосфильм"), englishOriginal],
+                                         subtitles: [],
+                                         ledgers: [],
+                                         settings: .default,
+                                         systemLanguages: ["en"])
+    XCTAssertEqual(decision.audio, englishOriginal)
+    XCTAssertEqual(decision.audioReason, .ladder)
   }
 
   /// The point of weighting by episodes watched: twenty episodes of Сыендук are not
@@ -516,6 +581,21 @@ final class TrackResolverTests: XCTestCase {
     XCTAssertNil(decision.subtitle, "forced tracks carry signage only")
   }
 
+  func testARememberedForcedTrackOpensForced() {
+    let tracks = SubtitleTracks.catalog([
+      subtitle("en", url: "https://cdn/en.forced.srt"),
+      subtitle("en", url: "https://cdn/en.srt")
+    ])
+    var ledger = TrackPreferenceLedger()
+    ledger.recordSubtitle(SubtitleChoiceSignature(tracks[0]), at: day(3), picked: true)
+
+    let decision = decide([englishOriginal],
+                          subtitles: tracks,
+                          ledgers: titleScope(ledger))
+    XCTAssertEqual(decision.subtitle?.url, "https://cdn/en.forced.srt")
+    XCTAssertEqual(decision.subtitleReason, .remembered)
+  }
+
   // MARK: - Subtitles follow the system, then the same ladder audio does
 
   private var subtitlesOn: PlaybackLanguagePreferences {
@@ -676,7 +756,8 @@ final class TrackResolverTests: XCTestCase {
     ledger.noteMenu([syenduk, mosfilmDub])
 
     let decision = decide([mosfilmDub, kurajMVO], ledgers: titleScope(ledger))
-    XCTAssertEqual(decision.audioReason, .ladder)
+    // Not `.remembered`: the language only orders the ladder, it picks no dub by itself.
+    XCTAssertEqual(decision.audioReason, .rememberedLanguage)
     XCTAssertEqual(decision.audio, mosfilmDub)
   }
 

@@ -219,6 +219,10 @@ public final class CatalogTitlesClient: Sendable {
     /// where it is watched, logo or not, series facts. Nil from TMDB's own rows.
     public var row: CatalogRow? = nil
 
+    /// Whether there is a poster to draw. Our rows carry no image paths, only the fact
+    /// (`has_poster`); a row that does not say is taken to have one.
+    public var hasPoster: Bool { posterPath != nil || (row.map { $0.hasPoster ?? true } ?? false) }
+
     /// The same title under another name (the English one where TMDB has no Russian).
     func renamed(_ name: String) -> ListTitle {
       var copy = ListTitle(tmdbID: tmdbID, isSeries: isSeries, title: name, originalTitle: originalTitle,
@@ -244,6 +248,13 @@ public final class CatalogTitlesClient: Sendable {
     public func isReleased(today: Date = Date()) -> Bool {
       guard let releaseDay else { return false }
       return releaseDay <= Self.dayFormatter.string(from: today)
+    }
+
+    /// Out to be watched at home, not only in cinemas. Where our row does not say, a film
+    /// three months after its premiere, a series once it airs.
+    public func isDigital(today: Date = Date()) -> Bool {
+      if let digital = row?.digital { return digital }
+      return isReleased(today: isSeries ? today : today.addingTimeInterval(-90 * 86_400))
     }
 
     private static let dayFormatter: DateFormatter = {
@@ -298,11 +309,12 @@ public final class CatalogTitlesClient: Sendable {
       request.queryItems = [URLQueryItem(name: "language", value: language)] + asked
       guard let url = request.url else { return nil }
       let suffix = language == "ru-RU" ? "" : "/\(language)"
-      // "#2" on the worker's own lists: pages kept before they carried `item_count` /
-      // `watchers` / `views` would leave the collection cards without counts for six hours.
-      let version = route.hasPrefix("v1/lists/") ? "#2" : ""
+      // A page kept from an earlier version lacks what its rows gained since (`digital`,
+      // `item_count`) for six hours: a new number asks again.
+      let version = "#3"
       let entry = await cache.deduped(key: "3/\(path)/\(page)/\(query ?? "")\(suffix)\(version)", ttl: ttl) { [client] in
-        (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+        // This cache decides how long a page lives; URLSession's own copy would add its hours.
+        (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
       }
       return entry?.payload
     }
@@ -396,13 +408,18 @@ public final class CatalogTitlesClient: Sendable {
     public let runtime: Int?
     public let ratings: [String: Rating]
     public let hasLogo: Bool
+    /// A film out to be watched at home, not only in cinemas (piratic-watch src/digital.js), or
+    /// a series that has aired; nil from a list kept since before the worker said so.
+    public let digital: Bool?
+    /// Nil from a worker that does not say, or could not ask TMDB.
+    public let hasPoster: Bool?
     /// TMDB trailers; nil when TMDB has no record of the title.
     public let trailers: Int?
     public let series: Series?
 
     enum CodingKeys: String, CodingKey {
-      case id, ids, sources, genres, countries, age, runtime, ratings, trailers
-      case hasLogo = "has_logo", series = "tv"
+      case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital
+      case hasLogo = "has_logo", hasPoster = "has_poster", series = "tv"
     }
 
     private struct Source: Decodable {
@@ -429,6 +446,8 @@ public final class CatalogTitlesClient: Sendable {
       runtime = try? c.decodeIfPresent(Int.self, forKey: .runtime)
       ratings = (try? c.decodeIfPresent([String: Rating].self, forKey: .ratings)) ?? [:]
       hasLogo = (try? c.decodeIfPresent(Bool.self, forKey: .hasLogo)) ?? false
+      digital = try? c.decodeIfPresent(Bool.self, forKey: .digital)
+      hasPoster = try? c.decodeIfPresent(Bool.self, forKey: .hasPoster)
       trailers = try? c.decodeIfPresent(Int.self, forKey: .trailers)
       series = try? c.decodeIfPresent(Series.self, forKey: .series)
     }

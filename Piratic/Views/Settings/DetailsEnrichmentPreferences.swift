@@ -8,6 +8,7 @@
 
 import Foundation
 import Observation
+import PiraticMedia
 import PiraticMetadata
 import PiraticUI
 
@@ -299,11 +300,12 @@ enum WhereToWatchPreferences {
 
   /// Services our own player plays (soap4.me, through the worker): first on the block, their
   /// card leads to signing in here, not to their site (Sasha, 2026-11-29/30).
-  static let inAppProviders: Set<String> = ["soap4me", "filmix"]
+  static let inAppProviders: Set<String> = ["soap4me", "filmix", "lampac"]
 
   /// The block's order (Sasha, 2026-11-30: «в начало такое надо … как и бесплатные»): what plays
   /// in Piratic, then free and with ads, then the rest as the worker ranked them, searches last.
   static func ordered(_ offers: [WatchOffer]) -> [WatchOffer] {
+    let offers = mergingBrands(offers)
     func rank(_ offer: WatchOffer) -> Int {
       if inAppProviders.contains(offer.provider.id) { return 0 }
       if offer.kinds.first == .free || offer.kinds.first == .ads { return 1 }
@@ -313,6 +315,31 @@ enum WhereToWatchPreferences {
     return offers.enumerated()
       .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
       .map(\.element)
+  }
+
+  /// One service under two names: Kinopoisk lists a channel's paid cinema as «Кино1ТВ · Первый
+  /// канал» beside the channel's own free «Первый канал» (Sasha 2026-12-22: «это одно и то
+  /// же»). The «… · Name» row folds into «Name»: one row, its ways in joined (free first), the
+  /// channel's own link, the logo whichever has one.
+  static func mergingBrands(_ offers: [WatchOffer]) -> [WatchOffer] {
+    var result = offers
+    for offer in offers {
+      guard let dot = offer.provider.name.range(of: " · ") else { continue }
+      let brand = String(offer.provider.name[dot.upperBound...])
+      guard let target = result.firstIndex(where: { $0.provider.name == brand }) else { continue }
+      let base = result[target]
+      let kinds = base.kinds + offer.kinds.filter { !base.kinds.contains($0) }
+      let countries = base.countries + offer.countries.filter { !base.countries.contains($0) }
+      result[target] = WatchOffer(provider: WatchProvider(id: base.provider.id, name: base.provider.name,
+                                                          logo: base.provider.logo ?? offer.provider.logo),
+                                  kinds: kinds, countries: countries, price: base.price ?? offer.price,
+                                  url: base.url ?? offer.url, tvos: base.tvos ?? offer.tvos)
+    }
+    return result.filter { offer in
+      guard let dot = offer.provider.name.range(of: " · ") else { return true }
+      let brand = String(offer.provider.name[dot.upperBound...])
+      return !offers.contains { $0.provider.name == brand }
+    }
   }
 
   static var country: String {
@@ -336,20 +363,18 @@ enum WhereToWatchPreferences {
 
   /// «Все страны» first, Russia next, then every country by its name in the viewer's language.
   static var countryOptions: [(code: String, name: String)] {
-    let locale = Locale.current
     let named = Locale.Region.isoRegions
       .map(\.identifier)
       .filter { $0.count == 2 && $0.allSatisfy(\.isLetter) && $0 != defaultCountry }
-      .compactMap { code in locale.localizedString(forRegionCode: code).map { (code: code, name: $0) } }
+      .map { (code: $0, name: countryName($0)) }
+      .filter { $0.name != $0.code }
       .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     return [(allCountries, countryName(allCountries)), (defaultCountry, countryName(defaultCountry))] + named
   }
 
   static func countryName(_ code: String) -> String {
     if code == allCountries { return "Settings_WhereToWatch_AllCountries".localized }
-    let russian = Bundle.main.preferredLocalizations.first?.hasPrefix("ru") == true
-    if let short = (russian ? russianShort : englishShort)[code] { return short }
-    return Locale.current.localizedString(forRegionCode: code) ?? code
+    return CountryName.name(forCode: code)
   }
 
   /// 🇷🇺 from RU (regional indicator letters); 🌍 for the whole world.
@@ -359,15 +384,6 @@ enum WhereToWatchPreferences {
       UnicodeScalar(127397 + $0.value)
     }))
   }
-
-  /// The names people say, as kino.pub's country line has them: «США», not «Соединенные Штаты
-  /// Америки» (Sasha, 2026-11-29).
-  private static let russianShort: [String: String] = [
-    "US": "США", "GB": "Великобритания", "AE": "ОАЭ", "KR": "Южная Корея", "KP": "Северная Корея",
-    "CZ": "Чехия", "MK": "Северная Македония", "BA": "Босния и Герцеговина", "VA": "Ватикан",
-    "HK": "Гонконг", "MO": "Макао", "TW": "Тайвань", "MD": "Молдова",
-  ]
-  private static let englishShort: [String: String] = ["US": "USA", "GB": "UK", "AE": "UAE"]
 
   // MARK: Header and its menu (Sasha, 2026-11-29: «Где смотреть в России ⌄ … Россия… США…
   // Весь мир… Настроить…»)
@@ -403,6 +419,7 @@ enum WhereToWatchPreferences {
     "DK": "в Дании", "GR": "в Греции", "ME": "в Черногории", "ID": "в Индонезии", "VN": "во Вьетнаме",
     "SG": "в Сингапуре", "EG": "в Египте", "SA": "в Саудовской Аравии", "QA": "в Катаре", "AR": "в Аргентине",
     "HU": "в Венгрии", "RO": "в Румынии", "BG": "в Болгарии", "HR": "в Хорватии", "MN": "в Монголии",
+    "ZA": "в ЮАР",
   ]
 
   /// The country the device is set to (Settings › General › Language & Region).

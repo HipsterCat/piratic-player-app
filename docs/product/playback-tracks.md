@@ -69,6 +69,14 @@ already sorts by (`AudioTracks.sortKey`).
 the next entry down does — that is the top-1 / top-2 / top-3 fallback. Only when no remembered dub
 is on the menu does the ladder decide.
 
+**prd** — **When no remembered dub is on the menu, the ladder starts from the remembered dub's
+language**, ahead of the settings and the system's list (`AudioSelectionReason.rememberedLanguage`).
+A fresh episode often arrives before the studio the viewer follows has dubbed it; another Russian
+track is still what they watch, not the original of an English-language device (Sasha, 2026-12-21:
+Dexter: Resurrection S2E8 without NewStudio opened in English, subtitles off, on an Apple TV set up
+in English). Such a stand-in is **not counted as a play** — only a pick of it is — so it never
+ranks level with the real dub and, being newer, ahead of it.
+
 **prd** — **A dub that was never on offer before beats a weak habit.** When a menu contains a dub
 this scope has never seen, and it outranks the remembered leader on the ladder, and that leader's
 weight is under `TrackPreferenceLedger.confidentWeight` (3), the new dub wins. This is the
@@ -164,6 +172,42 @@ it rather than silently accumulating it. The same for audio, once a language kee
 
 **idea** — With English audio and no subtitle track at all, Apple's own generated captions (26/27+)
 are the honest filler. **English only** — the quality on other languages does not carry the feature.
+
+## Other sources (Filmix, soap4.me, Lampac)
+
+**prd** — The source last played for a title is remembered (`VersionSourceMemory`) and used for
+Continue and for the next episode — on the title page and on every card's Play (Sasha,
+2026-12-22: «карточки в продолжить должны помнить источник»). A card asks only that one source
+(`RememberedSourcePlayback`, at most 10 s) and plays kino.pub when it gives nothing; a downloaded
+copy still plays from the device.
+
+**prd** — The memory follows the viewer to their other devices through iCloud, under the settings
+sync switch: the latest pick wins, wherever it was made. A device signed out of the source plays
+kino.pub (soap4.me, Filmix and sakh.tv sign-ins travel by iCloud Keychain, kino.pub's does not). A source that only stood in for one that failed does not
+replace the viewer's pick.
+
+Mid-play a dead stream still offers other sources in the
+alert and does not switch by itself. A start that never shows a picture (`PlaybackStartup`)
+walks the next candidate on its own.
+
+**prd** — Voice-over on those sources is per title, with the old app-wide keys as fallback so
+a first play of a new series still has a guess. kino.pub HLS dubs and subtitles stay on
+`TrackPreferenceStore` (season / title / anime), including when the next episode auto-plays.
+
+**prd** — **Subtitles are shared between sources** (Sasha, 2026-12-22: «забирать лучшее ото всех..
+на всех.. если подключен у человека»). A language the playing stream lacks comes from any other
+connected source that keeps a file for the same film or episode: the source's own files, then
+kino.pub, soap4.me, Lampac's sources seen on the title page, then OpenSubtitles / SubDL /
+SubSource. On HLS the added track's playlist comes from memory and its one segment from a
+loopback address (`LoopbackFile`): AVPlayer fails the stream on a segment given as data. A service's file is downloaded when the viewer picks the track; an MP4 needs it
+before it opens, so there only the first subtitle language is asked for, only with subtitles set to
+«always», and the file is kept (downloads are counted). A file is timed to its source's cut, so one whose video runs a
+different length is not offered (`SubtitlePool.runtimeTolerance`); a service's file named after
+another cut (Director's Cut, Extended…) comes last, and one named Theatrical first when the film has both. An MP4 with several sound
+tracks can't take any (`SidecarSubtitleComposition`). A copy with extra footage before
+the film shifts every line: Filmix's «Alien» opens with about 44 s of disc logos, so any service's
+file runs 43.6 s early there (measured 2026-12-22); nothing corrects that yet. kino.pub's own stream asks others only over
+the viewer's first subtitle language, to keep its start fast.
 
 ## Open
 

@@ -367,6 +367,11 @@ struct SeasonsRailView: View {
   /// doesn't yank the selected tab back mid-jump.
   @State private var isScrollingFromTab = false
   @State private var showsEpisodeInfo = false
+#if !os(tvOS)
+  /// «Где смотреть» pressed in an episode's Info: opened once the Info popup is gone (on
+  /// iPhone and iPad both are sheets, and the second one asked for meanwhile never comes).
+  @State private var findsElsewhereAfterInfo: EpisodeInfoContent?
+#endif
   /// The popup's name for VoiceOver; the bar shows the tabs.
   @State private var episodeInfoTitle = ""
   /// The episode's Info. Nil for a season's: that popup has no «Серия» tab.
@@ -1051,6 +1056,12 @@ struct SeasonsRailView: View {
       .mediaCardNewFolderAlert(cardMenu)
       .infoPopup(Text(episodeInfoTitle),
                  isPresented: $showsEpisodeInfo,
+                 onDismiss: {
+                   guard let content = findsElsewhereAfterInfo else { return }
+                   findsElsewhereAfterInfo = nil
+                   guard let season = content.tmdbSeason, let episode = content.tmdbEpisode else { return }
+                   onFindElsewhere?(season, episode)
+                 },
                  header: infoHeader,
                  menu: AnyView(infoLinksMenu),
                  refreshKey: infoPopupKey) {
@@ -1369,6 +1380,13 @@ struct SeasonsRailView: View {
     case "series": infoTab = .series
     default: break
     }
+#if !os(tvOS)
+    // `-PIRATICOpenEpisodeWhereToWatch YES`: then its «Где смотреть», as if pressed.
+    if UserDefaults.standard.bool(forKey: "PIRATICOpenEpisodeWhereToWatch") {
+      try? await Task.sleep(for: .seconds(4))
+      if let content = episodeInfoContent { whereToWatchAction(content)?() }
+    }
+#endif
   }
 
 #endif
@@ -1526,8 +1544,27 @@ struct SeasonsRailView: View {
     case .season:
       if let infoSeason { SeasonInfoPopupContent(info: withCurrentScores(infoSeason)) }
     case .episode:
-      if let content = episodeInfoContent { EpisodeInfoPopupContent(content: content) }
+      if let content = episodeInfoContent {
+        EpisodeInfoPopupContent(content: content, onWhereToWatch: whereToWatchAction(content))
+      }
     }
+  }
+
+  /// The Info's «Где смотреть»: this episode's other sources (Sasha 2026-12-22: «как серию
+  /// посмотреть на другом источнике? В информации хотя бы»). Only an episode that is out,
+  /// and matched to TMDB's list: the other sources are asked by its numbers. Nil on tvOS,
+  /// where the popup it opens does not exist.
+  private func whereToWatchAction(_ content: EpisodeInfoContent) -> (() -> Void)? {
+#if os(tvOS)
+    return nil
+#else
+    guard onFindElsewhere != nil, content.isOut,
+          content.tmdbSeason != nil, content.tmdbEpisode != nil else { return nil }
+    return {
+      findsElsewhereAfterInfo = content
+      showsEpisodeInfo = false
+    }
+#endif
   }
 
   /// A season's Info: «Сериал | Сезон», on «Сезон».
@@ -1681,6 +1718,7 @@ struct SeasonsRailView: View {
     episodeInfoContent?.applyStoredScores(schedule)
     episodeInfoContent?.tmdbSeason = schedule.seasonNumber
     episodeInfoContent?.tmdbEpisode = schedule.episodeNumber
+    episodeInfoContent?.isOut = MissingEpisodeAirState(airDate: schedule.airDate).isAired || soap4meHas(schedule)
     infoSeason = infoSeason(for: season, number: seasonNumber)
     infoTab = .episode
     showsEpisodeInfo = true
@@ -1693,6 +1731,7 @@ struct SeasonsRailView: View {
   /// name did not fit the bar).
   private func presentEpisodeInfo(episode: Episode, season: Season, schedule: EpisodeSchedule?) {
     let matchedToGrid = schedule != nil
+    let isOut = !Self.clocksOut(episode, schedule)
     let schedule = Self.enrichedSchedule(schedule, from: officialEpisodes,
                                          fallbackSeason: KinoPubMediaMapping.seasonNumber(season),
                                          fallbackEpisode: episode.number)
@@ -1753,6 +1792,7 @@ struct SeasonsRailView: View {
     )
     episodeInfoContent?.applyStoredScores(schedule)
     episodeInfoContent?.blursStills = blursStill
+    episodeInfoContent?.isOut = isOut
     let tmdbSeason = schedule?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season)
     let tmdbEpisode = schedule?.episodeNumber ?? episode.number
     if matchedToGrid {
@@ -2205,7 +2245,8 @@ struct SeasonsRailView: View {
       let schedule = railSchedule(schedule, for: episode, in: season)
       let card = card(for: episode, in: season, schedule: schedule)
       let base = TVUIKitMediaItem(card: card)
-      let title = Self.displayTitle(episode: episode, schedule: schedule)
+      let title = EpisodeSpoilers.hidesTitle(of: episode)
+        ? "" : Self.displayTitle(episode: episode, schedule: schedule)
       let isFinale = schedule?.isSeasonFinale == true
       let finaleMark = isFinale ? "MediaItem_SeasonFinale".localized : nil
       // One line: «7. Name» / «7 серия». Do not park the number in secondaryText —
@@ -2232,18 +2273,19 @@ struct SeasonsRailView: View {
       let finaleBadge = isFinale && !statusOwnsBadge
         ? "MediaItem_SeasonFinale".localized : nil
       // Primary art is unique still only — never series backdrop (that skipped the
-      // iconic → backdrop → unique ladder, Sasha 2026-11-14).
-      return TVUIKitMediaItem(id: entry.id,
-                              imageURL: unique,
-                              tint: UIColor.secondaryLabel,
-                              symbol: "play.rectangle.on.rectangle",
-                              caption: caption,
-                              status: status,
-                              timeLabel: base.timeLabel,
-                              badgeText: base.badgeText ?? finaleBadge,
-                              focusGlyph: playable ? .play : waitingGlyph(for: entry),
-                              backdropImageURL: seriesBackdropURL,
-                              fallbackImageURL: kinopub)
+      // iconic → backdrop → unique ladder, Sasha 2026-11-14). Settings › Spoilers
+      // marks both rungs the same way the player's Episodes tab does.
+      let marked = EpisodeSpoilers.markedStills(of: episode, unique: unique, kinopub: kinopub)
+      return .episodeRail(
+        id: entry.id,
+        uniqueStill: marked.primary,
+        kinopubStill: marked.fallback,
+        backdrop: seriesBackdropURL,
+        caption: caption,
+        status: status,
+        timeLabel: base.timeLabel,
+        badgeText: base.badgeText ?? finaleBadge,
+        focusGlyph: playable ? .play : waitingGlyph(for: entry))
 
     case .unavailable(_, let schedule):
       // An episode kino.pub has not uploaded must not read differently from one it has —
@@ -2251,20 +2293,24 @@ struct SeasonsRailView: View {
       // the lock once it has aired. Never both (Sasha, 2026-10-04).
       let status: TVUIKitMediaItemStatus = MissingEpisodeAirState(airDate: schedule.airDate)
         .badgeText.map { .upcoming($0) } ?? .locked
-      return TVUIKitMediaItem(id: entry.id,
-                              imageURL: schedule.still ?? seriesBackdropURL,
-                              // EpisodeText drops a name that is only the number («Серия 3»),
-                              // the same rule as a kino.pub episode.
-                              caption: [EpisodeText(season: nil, number: schedule.episodeNumber,
-                                                    name: schedule.name)
-                                          .text(for: .episodeTile),
-                                        schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
-                                .compactMap { $0 }.joined(separator: " · "),
-                              status: status,
-                              timeLabel: schedule.runtime.flatMap {
-                                (1...1_000).contains($0) ? RuntimeText(seconds: $0 * 60).text(for: .timeBadge) : nil
-                              },
-                              focusGlyph: waitingGlyph(for: entry))
+      // Same factory as a playable episode and the player's Episodes tab: unique still,
+      // series backdrop as the last rung — never as the primary (that skipped the iconic
+      // plate, Sasha 2026-11-14).
+      return .episodeRail(
+        id: entry.id,
+        uniqueStill: schedule.still,
+        kinopubStill: nil,
+        backdrop: seriesBackdropURL,
+        caption: [EpisodeText(season: nil, number: schedule.episodeNumber,
+                              name: schedule.name)
+                    .text(for: .episodeTile),
+                  schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
+          .compactMap { $0 }.joined(separator: " · "),
+        status: status,
+        timeLabel: schedule.runtime.flatMap {
+          (1...1_000).contains($0) ? RuntimeText(seconds: $0 * 60).text(for: .timeBadge) : nil
+        },
+        focusGlyph: waitingGlyph(for: entry))
 
     case .missingSeasons(let from, let to, let episodes, _, _):
       // Same strings `MissingSeasonsCard` prints on the other platforms — the tile
@@ -3154,8 +3200,8 @@ struct SeasonsRailView: View {
       return schedule
     }.first
     if let goTo = episodeGoToEntry(season: row?.seasonNumber, episode: row?.episodeNumber) {
-      // After Info, before the DEBUG picture rows.
-      let at = entries.firstIndex { $0.id.hasPrefix("debug-") } ?? entries.endIndex
+      // Right after Info, in its group.
+      let at = entries.firstIndex { $0.id == "info" }.map { $0 + 1 } ?? entries.endIndex
       entries.insert(goTo, at: at)
     }
 #if !os(tvOS)
@@ -3264,9 +3310,9 @@ struct SeasonsRailView: View {
   }
 
 #if os(tvOS)
-  private static func tileStatus(base: TVUIKitMediaItemStatus,
-                                 episode: Episode,
-                                 schedule: EpisodeSchedule?) -> TVUIKitMediaItemStatus {
+  static func tileStatus(base: TVUIKitMediaItemStatus,
+                         episode: Episode,
+                         schedule: EpisodeSchedule?) -> TVUIKitMediaItemStatus {
     if clocksOut(episode, schedule) {
       return schedule?.airDate.map { .upcoming(airDateLabel($0, context: .beginningOfSentence)) } ?? .unavailable
     }
@@ -3792,6 +3838,8 @@ struct EpisodeInfoContent: Equatable {
   /// The episode in TMDB's numbering, for its pages elsewhere in the bar's «…».
   var tmdbSeason: Int? = nil
   var tmdbEpisode: Int? = nil
+  /// On kino.pub or already aired: there is something to look for on other sources.
+  var isOut = false
   /// The name in the original, after the numbers: «1 сезон, 6 серия · Pilot».
   var originalName: String? = nil
   /// The rail card's own caption: «4 окт.», «вчера», «4 окт. · Финал сезона».
@@ -4015,6 +4063,8 @@ struct EpisodePlaybackBadges: Equatable {
 /// subtitles and picture (Sasha, 2026-11-29).
 struct EpisodeInfoPopupContent: View {
   let content: EpisodeInfoContent
+  /// Opens the episode's «Где смотреть». Nil: no button.
+  var onWhereToWatch: (() -> Void)? = nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
@@ -4026,6 +4076,18 @@ struct EpisodeInfoPopupContent: View {
       }
 
       scoresAndBadges
+
+#if !os(tvOS)
+      if let onWhereToWatch {
+        Button(action: onWhereToWatch) {
+          Label("MediaItem_WhereToWatch".localized, systemImage: "magnifyingglass")
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .accessibilityIdentifier("piratic.episodeInfo.whereToWatch")
+      }
+#endif
 
       if !content.stills.isEmpty {
         EpisodeFramesRow(stills: content.stills,
@@ -4791,7 +4853,7 @@ private struct SeasonRailCard: View {
 }
 
 /// A season's pages elsewhere, for «Открыть в»: straight to the season where the site has
-/// a page for one (TMDB, IMDb, Trakt), else the series' page.
+/// a page for one (TMDB, IMDb, Trakt, Rotten Tomatoes, Metacritic, Plex), else the series' page.
 enum SeasonLinks {
   struct Link: Identifiable, Equatable {
     let name: String
@@ -4818,11 +4880,38 @@ enum SeasonLinks {
     if let kinopoisk = metadata.kinopoiskID {
       add(ExternalLink.Site.kinopoisk.name, kinopoiskPageURL(kinopoisk, "episodes/")?.absoluteString)
     }
+    // Season 0 is «Specials»: these sites number no such season, the series' page then.
+    if number > 0 {
+      if let page = seriesPage("rottentomatoes", .rottenTomatoes, metadata) {
+        add(ExternalLink.Site.rottenTomatoes.name, page + "/s\(twoDigits(number))")
+      }
+      if let page = seriesPage("metacritic", .metacritic, metadata) {
+        add(ExternalLink.Site.metacritic.name, page + "/season-\(number)/")
+      }
+      if let page = seriesPage("plex_slug", .plex, metadata) {
+        add(ExternalLink.Site.plex.name, page + "/season/\(number)")
+      }
+    }
     for link in metadata.externalLinks {
       add(link.site.name, link.url.absoluteString)
     }
     return links
   }
+
+  /// The series' own page on a site whose season and episode addresses are built from their
+  /// numbers, with no slash, season or query after it: the title's id (Title IDs, typed by
+  /// hand too) first, else the metadata's link.
+  static func seriesPage(_ key: String, _ site: ExternalLink.Site, _ metadata: TitleMetadata) -> String? {
+    let known = TitleLinks.catalogLinks(metadata.catalogIDs.filter { $0.key == key }, isSeries: true).first?.1
+      ?? metadata.externalLinks.first { $0.site == site }?.url
+    guard let known, let scheme = known.scheme, let host = known.host() else { return nil }
+    let path = known.path().split(separator: "/")
+    // «tv/frisco_king», «show/breaking-bad»; a film's page has no seasons.
+    guard path.count >= 2, path[0] == "tv" || path[0] == "show" else { return nil }
+    return "\(scheme)://\(host)/\(path[0])/\(path[1])"
+  }
+
+  static func twoDigits(_ number: Int) -> String { String(format: "%02d", number) }
 }
 
 /// A title's pages elsewhere, for «Перейти в» in its «…» menu: TMDB, IMDb, Trakt,
@@ -4946,7 +5035,9 @@ enum TitleLinks {
 }
 
 /// An episode's pages elsewhere, for «Перейти в»: the episode itself where the site has a
-/// page for one (TMDB, TVmaze, Trakt), else the season's, else the series'. TMDB numbering.
+/// page for one (TMDB, TVmaze, Trakt, Rotten Tomatoes, Plex), else the season's, else the
+/// series'. TMDB numbering. Metacritic's episode address holds the episode's name, which we do
+/// not keep: its season's page (Sasha, 2026-12-23).
 enum EpisodeLinks {
   /// - Parameters:
   ///   - imdbEpisode: the episode's own «tt…» (`EpisodeSchedule.imdbID`), its IMDb page.
@@ -4978,6 +5069,15 @@ enum EpisodeLinks {
       add(ExternalLink.Site.trakt.name, trakt.appendingPathComponent("seasons/\(season)/episodes/\(episode)"))
     }
     add(ExternalLink.Site.myShows.name, myShows)
+    if season > 0 {
+      if let page = SeasonLinks.seriesPage("rottentomatoes", .rottenTomatoes, metadata) {
+        add(ExternalLink.Site.rottenTomatoes.name,
+            URL(string: "\(page)/s\(SeasonLinks.twoDigits(season))/e\(SeasonLinks.twoDigits(episode))"))
+      }
+      if let page = SeasonLinks.seriesPage("plex_slug", .plex, metadata) {
+        add(ExternalLink.Site.plex.name, URL(string: "\(page)/season/\(season)/episode/\(episode)"))
+      }
+    }
     // Everything else has no page per episode: the season's or the series'.
     for link in SeasonLinks.links(season: season, metadata: metadata, imdbID: imdbID) {
       add(link.name, link.url)
@@ -5087,7 +5187,8 @@ struct VersionsRailView: View {
       status: status,
       timeLabel: variant.duration >= 60
         ? RuntimeText(seconds: variant.duration).text(for: .timeBadge)
-        : nil
+        : nil,
+      focusGlyph: .play
     )
   }
 #else
@@ -5247,18 +5348,42 @@ struct TrailersRailView: View {
   }
 
   private func caption(for entry: Entry) -> String {
+    let name: String
     switch entry {
     case .kinopub:
-      return "Trailer".localized
+      name = "Trailer".localized
     case .external(let video):
       // Played here, it no longer leaves the app: no arrow (Sasha, 2026-11-30).
       let prefix = playsInApp(video) ? "" : Self.leavesAppPrefix
-      if let name = video.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-        return prefix + name
+      if let title = video.name?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+        name = prefix + title
+      } else {
+        name = prefix + video.type
       }
-      return prefix + video.type
+    }
+#if os(tvOS)
+    // One line on tvOS: kino.pub and TVOE both play here, so the source is what
+    // tells two trailer cards apart.
+    if let source = tvCaptionSource(of: entry) {
+      return "\(name) \(source)"
+    }
+#endif
+    return name
+  }
+
+#if os(tvOS)
+  /// «Кинопаб» / «TVOE» on the rail caption. YouTube keeps the video's own name.
+  private func tvCaptionSource(of entry: Entry) -> String? {
+    switch entry {
+    case .kinopub:
+      return "MediaItem_VideoSourceKinopub".localized
+    case .external(let video) where video.site.caseInsensitiveCompare(TrailerRef.tvoeSite) == .orderedSame:
+      return video.site
+    case .external:
+      return nil
     }
   }
+#endif
 
   /// Written into the title of a video that opens outside the app, the way an episode's
   /// number is written into its title (Sasha, 2026-11-05).
@@ -5316,7 +5441,7 @@ struct TrailersRailView: View {
       play(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
                          name: video.name, streamURL: stream.masterURL,
                          userAgent: stream.userAgent, sourceKey: video.key,
-                         pageURL: video.webURL))
+                         isHLS: stream.isHLS, pageURL: video.webURL))
     }
   }
 

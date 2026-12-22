@@ -22,12 +22,18 @@ struct SectionsSettingsView: View {
 
 /// The sections of Settings › Sidebar (Mac, iPad) / Tabs (iPhone) under the places: the
 /// tabs' order where there is no sidebar, Home's filters, Continue Watching, and the
-/// Home, Movies and Series sections.
+/// sections of every page (`SectionList`).
 struct SectionsSettingsSections: View {
   /// iPhone and visionOS: the tab bar's order. Where there is a sidebar its ticks are the
   /// places above, so the tabs' list would say the same twice.
   var showsTabs = true
   @ObservedObject private var store = SectionVisibilityStore.shared
+  @ObservedObject private var lists = ServiceListStore.shared
+  @EnvironmentObject private var authState: AuthState
+#if os(macOS)
+  /// The page whose sections the table shows.
+  @State private var shownList = SectionList.movies
+#endif
   @AppStorage(ContinueWatchingPreferences.weeksKey)
   private var continueWatchingWeeks = ContinueWatchingOrder.Rules.defaultWeeks
   @AppStorage(ContinueWatchingPreferences.includesBookmarksKey)
@@ -39,42 +45,19 @@ struct SectionsSettingsSections: View {
   private var phoneSectionRemembers = false
 #endif
 
+  private var isGuest: Bool { authState.phase != .signedIn }
+
   var body: some View {
     Group {
+#if !os(macOS)
       if showsTabs {
-      Section {
-        ForEach(Array(store.orderedBrowseTabs.enumerated()), id: \.element.id) { idx, spec in
-          HStack {
-            Toggle(spec.titleKey, isOn: tabBinding(for: spec))
-              .disabled(!spec.canHide)
-            Button {
-                store.moveTabUp(id: spec.id)
-              } label: {
-                Image(systemName: "arrow.up")
-              }
-              .buttonStyle(.borderless)
-              // Kept, invisible, on the first row so every switch lines up.
-              .opacity(idx > 0 ? 1 : 0)
-              .disabled(!(idx > 0))
-            Button {
-                store.moveTabDown(id: spec.id)
-              } label: {
-                Image(systemName: "arrow.down")
-              }
-              .buttonStyle(.borderless)
-              .opacity(idx < store.orderedBrowseTabs.count - 1 ? 1 : 0)
-              .disabled(!(idx < store.orderedBrowseTabs.count - 1))
-          }
+        Section {
+          listLink(.tabs)
+        } footer: {
+          Text("Settings_Sections_TabsFooter")
         }
-        .onMove { indices, newOffset in
-          store.moveTabs(fromOffsets: indices, toOffset: newOffset)
-        }
-      } header: {
-        Text("Settings_Tabs")
-      } footer: {
-        Text("Settings_Sections_TabsFooter")
       }
-      }
+#endif
 
       Section("Settings_Sections_HomeFilters") {
         Toggle("Settings_Sections_NoConcerts", isOn: $store.excludeConcertsOnHome)
@@ -106,149 +89,80 @@ struct SectionsSettingsSections: View {
       .onChange(of: continueWatchingWeeks) { _, weeks in ContinueWatchingPreferences.setWeeks(weeks) }
       .onChange(of: continueWatchingBookmarks) { _, isOn in ContinueWatchingPreferences.setIncludesBookmarks(isOn) }
 
-      Section {
-        ForEach(Array(store.orderedHomeSections.enumerated()), id: \.element.id) { idx, section in
-          HStack {
-            Toggle(isOn: homeSectionBinding(for: section)) {
-              Text(section.title)
-            }
-            Button {
-                store.moveHomeSectionUp(id: section.id)
-              } label: {
-                Image(systemName: "arrow.up")
-              }
-              .buttonStyle(.borderless)
-              // Kept, invisible, on the first row so every switch lines up.
-              .opacity(idx > 0 ? 1 : 0)
-              .disabled(!(idx > 0))
-            Button {
-                store.moveHomeSectionDown(id: section.id)
-              } label: {
-                Image(systemName: "arrow.down")
-              }
-              .buttonStyle(.borderless)
-              .opacity(idx < store.orderedHomeSections.count - 1 ? 1 : 0)
-              .disabled(!(idx < store.orderedHomeSections.count - 1))
+      if !isGuest {
+        Section {
+          Picker("Service_Source", selection: $lists.replacesKinopub) {
+            Text("Service_SourceKinopub").tag(false)
+            Text(verbatim: "TMDB, MyAnimeList, TheTVDB").tag(true)
           }
+        } footer: {
+          Text("Service_SourceFooter")
         }
-        .onMove { indices, newOffset in
-          store.moveHomeSections(fromOffsets: indices, toOffset: newOffset)
-        }
-      } header: {
-        Text("Settings_Sections_Home")
       }
 
-      Section {
-        ForEach(Array(store.orderedMovieSections.enumerated()), id: \.element.id) { idx, section in
-          HStack {
-            Toggle(isOn: movieSectionBinding(for: section)) {
-              Text(section.title)
-            }
-            Button {
-                store.moveMovieSectionUp(id: section.id)
-              } label: {
-                Image(systemName: "arrow.up")
-              }
-              .buttonStyle(.borderless)
-              // Kept, invisible, on the first row so every switch lines up.
-              .opacity(idx > 0 ? 1 : 0)
-              .disabled(!(idx > 0))
-            Button {
-                store.moveMovieSectionDown(id: section.id)
-              } label: {
-                Image(systemName: "arrow.down")
-              }
-              .buttonStyle(.borderless)
-              .opacity(idx < store.orderedMovieSections.count - 1 ? 1 : 0)
-              .disabled(!(idx < store.orderedMovieSections.count - 1))
-          }
+      if isGuest {
+        Section {
+          Toggle("Service_DigitalOnly", isOn: $lists.digitalOnly)
+        } footer: {
+          Text("Service_DigitalOnlyFooter")
         }
-        .onMove { indices, newOffset in
-          store.moveMovieSections(fromOffsets: indices, toOffset: newOffset)
-        }
-      } header: {
-        Text("Settings_Sections_Movies")
       }
 
-      Section {
-        ForEach(Array(store.orderedSeriesSections.enumerated()), id: \.element.id) { idx, section in
-          HStack {
-            Toggle(isOn: seriesSectionBinding(for: section)) {
-              Text(section.title)
-            }
-            Button {
-                store.moveSeriesSectionUp(id: section.id)
-              } label: {
-                Image(systemName: "arrow.up")
-              }
-              .buttonStyle(.borderless)
-              // Kept, invisible, on the first row so every switch lines up.
-              .opacity(idx > 0 ? 1 : 0)
-              .disabled(!(idx > 0))
-            Button {
-                store.moveSeriesSectionDown(id: section.id)
-              } label: {
-                Image(systemName: "arrow.down")
-              }
-              .buttonStyle(.borderless)
-              .opacity(idx < store.orderedSeriesSections.count - 1 ? 1 : 0)
-              .disabled(!(idx < store.orderedSeriesSections.count - 1))
-          }
-        }
-        .onMove { indices, newOffset in
-          store.moveSeriesSections(fromOffsets: indices, toOffset: newOffset)
-        }
-      } header: {
-        Text("Settings_Sections_Series")
-      } footer: {
-#if os(macOS)
-        // System Settings: the pane's button under its last group, not a row of its own.
-        SettingsGroupFooter {
-          EmptyView()
-        } buttons: {
-          Button("Settings_Sections_Reset", role: .destructive) {
-            store.resetToDefaults()
-          }
-        }
-#endif
-      }
+      pageListsSection
 
 #if !os(macOS)
       Section {
-        Button("Settings_Sections_Reset", role: .destructive) {
-          store.resetToDefaults()
-        }
+        Button("Settings_Sections_Reset", role: .destructive, action: reset)
       }
 #endif
     }
   }
 
-  private func tabBinding(for spec: BrowseTabSpec) -> Binding<Bool> {
-    Binding(
-      get: { store.isTabVisible(spec.tab) },
-      set: { store.setTabVisible($0, id: spec.id) }
-    )
+#if os(macOS)
+  /// One page's sections at a time, in the table System Settings has for such lists.
+  @ViewBuilder
+  private var pageListsSection: some View {
+    let pages = SectionList.pages(isGuest: isGuest)
+    let page = pages.contains(shownList) ? shownList : pages.first { $0.title == shownList.title } ?? pages[0]
+    Section("Settings_List_Pages") {
+      Picker("Settings_List_Page", selection: Binding(get: { page }, set: { shownList = $0 })) {
+        ForEach(pages, id: \.self) { Text(verbatim: $0.title).tag($0) }
+      }
+    }
+    Section {
+      SectionListTable(list: page)
+        .listRowInsets(EdgeInsets())
+    } footer: {
+      // System Settings: the pane's button under its last group, not a row of its own.
+      SettingsGroupFooter {
+        Text("Settings_List_Footer")
+      } buttons: {
+        Button("Settings_Sections_Reset", action: reset)
+      }
+    }
+  }
+#else
+  /// A row per page; its sections are edited on their own page (`SectionListEditor`).
+  private var pageListsSection: some View {
+    Section("Settings_List_Pages") {
+      ForEach(SectionList.pages(isGuest: isGuest), id: \.self) { listLink($0) }
+    }
   }
 
-  private func homeSectionBinding(for section: HomeSectionMeta) -> Binding<Bool> {
-    Binding(
-      get: { store.isHomeSectionVisible(section.id) },
-      set: { store.setHomeSectionVisible($0, id: section.id) }
-    )
+  private func listLink(_ list: SectionList) -> some View {
+    NavigationLink(value: SettingsDetailRoute.sectionList(list)) {
+      LabeledContent {
+        Text("Settings_List_Count \(list.shown.count) \(list.items.count)")
+      } label: {
+        Text(verbatim: list.title)
+      }
+    }
   }
+#endif
 
-  private func movieSectionBinding(for section: HomeSectionMeta) -> Binding<Bool> {
-    Binding(
-      get: { store.isMovieSectionVisible(section.id) },
-      set: { store.setMovieSectionVisible($0, id: section.id) }
-    )
-  }
-
-  private func seriesSectionBinding(for section: HomeSectionMeta) -> Binding<Bool> {
-    Binding(
-      get: { store.isSeriesSectionVisible(section.id) },
-      set: { store.setSeriesSectionVisible($0, id: section.id) }
-    )
+  private func reset() {
+    store.resetToDefaults()
+    lists.resetToDefaults()
   }
 }
 

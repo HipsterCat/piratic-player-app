@@ -208,6 +208,22 @@ final class AudioRenditionsTests: XCTestCase {
     XCTAssertEqual(menu.map(\.authorTitle), [nil, nil, nil], "(RUS) is a language, not a studio")
   }
 
+  /// Dexter: Resurrection S2E8 (2026-12-21): untyped rows Rezka, 18+, English, and a
+  /// master whose numbers were not the API's — the English rendition said «Track 2», which
+  /// is Russian «18+», and the menu read «Russian ∙ 18+ - English». A number that names a
+  /// row in another language voids the numbers; the master pairs by language instead.
+  func testNumbersThatContradictTheLanguageAreNotTrusted() {
+    let rezkaRow = AudioTrackInfo(lang: "rus", authorTitle: "Rezka", index: 1)
+    let eighteenRow = AudioTrackInfo(lang: "rus", authorTitle: "18+", index: 2)
+    let englishRow = AudioTrackInfo(lang: "eng", channels: 6, index: 3)
+    let renditions = [Rendition(renditionName: "Track 0 (RUS)"),
+                      Rendition(renditionName: "Track 1 (RUS)"),
+                      Rendition(renditionName: "Track 2 (ENG)", renditionLanguageCode: "en")]
+    let paired = AudioRenditions.pairing(renditions, apiTracks: [rezkaRow, eighteenRow, englishRow],
+                                         naming: .asDelivered)
+    XCTAssertEqual(paired, [rezkaRow, eighteenRow, englishRow])
+  }
+
   /// No numbers to go by: same-language dubs are listed in the same order on both sides,
   /// so the API's `index` order is the pairing — each row taken once.
   func testUnnumberedNamesPairByLanguageInListingOrder() {

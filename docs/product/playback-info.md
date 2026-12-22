@@ -74,8 +74,16 @@ CC» in a trailer's Info tab is what AVKit reads off the trailer *stream*; no `e
 identifier sets or hides a runtime or those badges. Not probed beyond that — re-check
 `AVPlayerItem`'s presentation options on the next SDK before calling it settled.
 
-**idea — A version of a film says which.** One of a multi-version film's editions (24/48 fps)
-carries its name as the subtitle.
+**prd — A film edition does not replace the movie title.** One of a multi-version film's
+editions (24/48 fps) keeps its name on the entity and as `PlayerInfo.subtitle` for iOS /
+macOS Now Playing. On tvOS it is **not** sent as `iTunesMetadataTrackSubTitle`: the Info
+tab's heading is the subtitle when there is one, so "48 fps" became the headline of
+«Надежда» (Sasha, 2026-12-21). Same adapter as a trailer.
+
+**prd — Info tab poster is the app's cover.** Movies use the same worker poster route as
+cards and Details (user-picked / TMDB / Kinopoisk inside the worker, kino.pub as the
+outage fallback), decoded through `Artwork` so a cover already on screen is stamped at
+once. An episode is still its own still.
 
 **idea — Nothing empty is sent.** An empty line reserves the space in the panel. Kept from the old
 panel.
@@ -84,8 +92,8 @@ panel.
 
 | Playing | Title | Subtitle | Description | Genre | Artwork |
 | --- | --- | --- | --- | --- | --- |
-| Film | film | — | film | film's primary | poster → backdrop |
-| Film edition | film | edition name | film | film's primary | poster → backdrop |
+| Film | film | — | film | film's primary | worker poster → kino.pub |
+| Film edition | film | edition name (not sent on tvOS Info) | film | film's primary | worker poster → kino.pub |
 | Episode | show | SN, EM: name (media-text.md) | episode → season → show | show's primary | still → season poster → show poster |
 | Trailer | film/show | — | film/show | film/show's primary | trailer frame → film poster |
 | Concert | concert | — | concert | first music genre | poster |
@@ -141,13 +149,18 @@ surface and get no substitute.
   until the remote has been in the rail; after that, on the tile it left from. (Sasha, 2026-10-21.) The rail opens parked
   on the episode playing and Down from the tab lands on it. Select plays that episode in place. A
   film has no Season tab. (Sasha, 2026-10-20; replaces the 2026-10-15 Episodes tab before Up Next.)
-- **prd** — The episode playing is marked by a ring: 6 pt off the still at rest, on its edge
-  while focused (`TVMediaItemContentView.focusedFrameGuide`), in Increase Contrast too. Its
-  runtime replaces the bar. No dimming (off 2026-10-21; the overlay keeps it for later). The
-  ring is the system's stroke (`UIBackgroundConfiguration.strokeOutset`, concentric). **Apple API
-  limitation:** it cannot ride the still's own layers — the system's image stack clips to the
-  still and overscans in focus — so the press-down scale does not move it; the still's corner
-  radius is measured, TVUIKit exposes none.
+- **prd** — The episode playing is marked by a ring: 6 pt off the still at rest. Focused, the
+  ring is not drawn — the system focus effect (including Increase Focus Visibility) is the one
+  outline, with the still's own corners. Guessing the focus zoom to hug a second ring produced
+  two white borders with different radii (Sasha, 2026-12-21). Its runtime replaces the bar. No
+  dimming (off 2026-10-21; the overlay keeps it for later). The ring is the system's stroke
+  (`UIBackgroundConfiguration.strokeOutset`, concentric). **Apple API limitation:** it cannot
+  ride the still's own layers — the system's image stack clips to the still and overscans in
+  focus — so the press-down scale does not move it; the still's corner radius is measured,
+  TVUIKit exposes none.
+- **prd** — Episode tiles are the title page's season cards: worker / TMDB stills
+  (`TitleImageRoute.episodeStill`) with kino.pub's frame as the 404 rung, the centre Play on
+  a focused playable tile, the same caption / badge / progress chrome (`TVUIKitMediaItem.episodeRail`).
 - Watched and part-watched on these tiles are this device's progress over the payload
   (`ViewerStateReading`): the series snapshot is the one cached when the player opened, so after
   auto-play went through episodes 2–4 it still said only episode 1. The tab is built for every
@@ -166,6 +179,11 @@ surface and get no substitute.
 - The episode tile's name and frame are the media model's, the same as the Info tab's: kino.pub's,
   then TMDB's once it answers; «Эпизод 3» never shows as a name. The frame is kino.pub's when it has
   one (full-size, the file that plays), TMDB's otherwise (`MediaPrecedence` `.still`).
+- **prd** — Settings › Details › Spoilers applies here too (`EpisodeSpoilers`, the same
+  Hide titles / Blur previews switches as the episode rail). An unwatched next episode
+  keeps its name off the tile («S2 E4» / «2 сезон, 4 серия» only) and does not show its
+  still — including on hover and on focus. The skip banner and the tvOS `AVContentProposal`
+  follow the same copy. A started or watched episode is unchanged.
 - Selecting a tile plays it in place — a Continue Watching card through the same resolution Home's
   Play uses (`MediaCardMenuCoordinator.resolve`). **Apple API limitation:** nothing native
 fills a tab with next-episode cards; AVKit draws only the tab strip (`customInfoViewControllers`),

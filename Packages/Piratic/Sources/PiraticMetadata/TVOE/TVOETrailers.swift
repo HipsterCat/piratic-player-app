@@ -53,22 +53,62 @@ public final class TVOETrailersClient: Sendable {
   }
 
   private func heroTrailers(query: URLQueryItem, cacheKey: String) async -> [HeroTrailerRef] {
+    await answer(query: query, cacheKey: cacheKey).map { Self.refs($0.trailers) } ?? []
+  }
+
+  /// Every trailer of a title for the hero's «Трейлер ›» menu, and the one chosen by hand
+  /// (`/v1/trailers` `all` and `choice`, Sasha 2026-12-20). Nil when the worker is away.
+  public func trailerOptions(kinopub: Int) async -> TrailerOptions? {
+    guard kinopub > 0 else { return nil }
+    return await options(query: URLQueryItem(name: "kinopub", value: String(kinopub)), cacheKey: "hero-trailers/\(kinopub)")
+  }
+
+  public func trailerOptions(tmdb key: String) async -> TrailerOptions? {
+    guard !key.isEmpty else { return nil }
+    return await options(query: URLQueryItem(name: "tmdb", value: key), cacheKey: "hero-trailers/tmdb/\(key)")
+  }
+
+  /// Forgets the kept answers of a title after its trailer was chosen, so heroes ask again.
+  public func forgetTrailers(kinopub: Int?, tmdb key: String?) async {
+    if let kinopub, kinopub > 0 { await cache.remove(key: "hero-trailers/\(kinopub)") }
+    if let key, !key.isEmpty { await cache.remove(key: "hero-trailers/tmdb/\(key)") }
+  }
+
+  private func options(query: URLQueryItem, cacheKey: String) async -> TrailerOptions? {
+    guard let body = await answer(query: query, cacheKey: cacheKey) else { return nil }
+    let choice: TrailerChoice = if body.choice?.off == true {
+      .off
+    } else if let link = body.choice?.url.flatMap(URL.init(string:)) {
+      .trailer(link, source: body.choice?.source ?? "")
+    } else {
+      .automatic
+    }
+    return TrailerOptions(play: Self.refs(body.trailers), all: Self.refs(body.all ?? body.trailers), choice: choice)
+  }
+
+  private func answer(query: URLQueryItem, cacheKey: String) async -> HeroTrailersDTO? {
     guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: "v1/trailers"),
-                                         resolvingAgainstBaseURL: false) else { return [] }
+                                         resolvingAgainstBaseURL: false) else { return nil }
     components.queryItems = [query]
-    guard let url = components.url else { return [] }
+    guard let url = components.url else { return nil }
+    // Past URLCache: the worker's hour of max-age would hide a trailer just chosen by hand.
     let entry = await cache.deduped(key: cacheKey, ttl: Self.iviTTL) { [client] in
-      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+      (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
     }
-    guard let entry, let body = try? client.decode(HeroTrailersDTO.self, from: entry.payload) else { return [] }
+    guard let entry else { return nil }
+    return try? client.decode(HeroTrailersDTO.self, from: entry.payload)
+  }
+
+  private static func refs(_ trailers: [HeroTrailersDTO.Trailer]) -> [HeroTrailerRef] {
     let now = Date()
-    return body.trailers.compactMap { trailer in
+    return trailers.compactMap { trailer in
       guard let link = trailer.url.flatMap(URL.init(string:)), link.scheme == "https" else { return nil }
       let expires = trailer.expires.map { Date(timeIntervalSince1970: $0) }
       if let expires, expires <= now { return nil }
       return HeroTrailerRef(source: trailer.source ?? "", url: link, hasSound: trailer.sound ?? true,
-                            startSeconds: trailer.start ?? 0, expires: expires, language: trailer.language)
+                            startSeconds: trailer.start ?? 0, expires: expires, language: trailer.language,
+                            name: trailer.name)
     }
   }
 
@@ -165,6 +205,26 @@ public struct HeroTrailerRef: Sendable, Hashable {
   public let startSeconds: Double
   public let expires: Date?
   public let language: String?
+  /// The source's own name for it («Frisco King Season 1», «Official Teaser»), when it has one.
+  public var name: String? = nil
+}
+
+/// Which trailer a title's heroes play, as chosen by hand (`POST /admin/kinopub/{id}/trailer`).
+public enum TrailerChoice: Sendable, Hashable {
+  /// The worker's own order.
+  case automatic
+  /// No trailer at all: the hero keeps its picture.
+  case off
+  case trailer(URL, source: String)
+}
+
+/// A title's trailers for the «Трейлер ›» menu and the hand choice among them.
+public struct TrailerOptions: Sendable, Hashable {
+  /// What heroes play, best (or the chosen one) first; empty when turned off.
+  public let play: [HeroTrailerRef]
+  /// Every trailer the worker found, for the menu.
+  public let all: [HeroTrailerRef]
+  public let choice: TrailerChoice
 }
 
 /// `{ trailers: [{ source, url, sound, start, expires, language, name }] }`, each field lenient.
@@ -176,8 +236,9 @@ struct HeroTrailersDTO: Decodable {
     let start: Double?
     let expires: Double?
     let language: String?
+    let name: String?
 
-    private enum CodingKeys: String, CodingKey { case source, url, sound, start, expires, language }
+    private enum CodingKeys: String, CodingKey { case source, url, sound, start, expires, language, name }
 
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -187,9 +248,27 @@ struct HeroTrailersDTO: Decodable {
       start = try? c.decodeIfPresent(Double.self, forKey: .start)
       expires = try? c.decodeIfPresent(Double.self, forKey: .expires)
       language = try? c.decodeIfPresent(String.self, forKey: .language)
+      name = try? c.decodeIfPresent(String.self, forKey: .name)
     }
   }
+  struct Choice: Decodable {
+    let url: String?
+    let source: String?
+    let off: Bool?
+  }
   let trailers: [Trailer]
+  /// Every trailer, the chosen-off ones too (absent from older workers).
+  let all: [Trailer]?
+  let choice: Choice?
+
+  private enum CodingKeys: String, CodingKey { case trailers, all, choice }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    trailers = try c.decode([Trailer].self, forKey: .trailers)
+    all = try? c.decodeIfPresent([Trailer].self, forKey: .all)
+    choice = try? c.decodeIfPresent(Choice.self, forKey: .choice)
+  }
 }
 
 /// One ivi trailer for a hero: ivi's background cut has no sound track at all, so the hero

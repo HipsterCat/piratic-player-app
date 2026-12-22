@@ -417,6 +417,8 @@ Logo-first presentation (`TitleLogoPresentationPolicy.whenResolved`) and `TitleL
 
 Remeasure after this change: `artwork.request` end should show `px1280×…` / `px1920×…` rather than `full`, `tier=memory` on a neighbour hero turn, and `XCTMemoryMetric` on `testHomeHeroTurn` / `testTitleOpenFromHome` should drop on tvOS 4K (a 1920×1080×4 backdrop is ~8 MB vs a 4K original ~33 MB). Season-rail cells should no longer log `full` on first appear.
 
+**Poster / still decode width is bucketed.** `Artwork.bucketedSize` rounds the request width **up** to 80 pt steps (and scales height with it) before Nuke’s Resize processors, so nearby cell measurements share one memory entry. A rest poster at 256 pt, a neighbour at 260, and the focused envelope at ~286 all decode at 320 pt. `.zero` (full resolution) and ``ResizeMode/logo`` (``logoDecodeSize``) are not bucketed. tvOS Home already pauses the hero timer and trailer when the page is off-screen; neighbour warmup now skips too while receded or covered.
+
 ## 10. Cache eviction
 
 What was already true (Nuke defaults + our limits, before this slice):

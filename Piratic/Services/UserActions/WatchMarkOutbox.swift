@@ -6,14 +6,18 @@
 //  position the server did not take is sent again instead of lost (scout findings
 //  #46/#49). The player used to fire each mark and only log a failure: a dropped
 //  connection, a sleeping Wi-Fi or the app quitting mid-request lost the last minutes
-//  of progress on every other device.
+//  of progress on every other device. The end-of-play mark is the same call (kino.pub
+//  derives watched from the last position), so it uses this queue too — not
+//  `TrackerOutbox`, which is for Simkl / Shikimori / AniList / Trakt / WeTrakr.
 //
 //  One pending mark per item (title + season + video); a newer position replaces an
 //  older one. The file is written before the request goes out, so a mark survives the
-//  app being killed and is sent at the next launch or return to the foreground.
+//  app being killed and is sent at the next launch, on return to the foreground, or
+//  the moment `NWPathMonitor` sees the path become `.satisfied` again.
 //
 
 import Foundation
+import Network
 import OSLog
 import PiraticLogging
 
@@ -70,6 +74,8 @@ actor WatchMarkOutbox {
   var pendingMarks: [Mark] { pending.values.sorted { $0.queuedAt < $1.queuedAt } }
 
   /// Queues `time` for the item (replacing an older pending position) and sends it.
+  /// The player's end-of-play mark is this too: kino.pub derives watched from the
+  /// last `marktime`, so a finish is a position at the duration, not a separate API.
   func send(id: Int, time: Int, video: Int?, season: Int?,
             using service: UserActionsService, now: Date = Date()) async {
     // A newer position for an item still backing off keeps its back-off: playback marks
@@ -88,8 +94,17 @@ actor WatchMarkOutbox {
     if pending[mark.key] == nil, drain == drains { await flush(using: service, now: now) }
   }
 
+  /// The path just became usable: pending marks go out now, including ones still in
+  /// back-off from the outage that queued them. A later failure starts a new back-off.
+  func handlePathBecameSatisfied(using service: UserActionsService, now: Date = Date()) async {
+    guard !pending.isEmpty else { return }
+    for key in pending.keys { pending[key]?.notBefore = nil }
+    save()
+    await flush(using: service, now: now)
+  }
+
   /// Sends every pending mark, oldest first. Called at launch, on return to the
-  /// foreground and after a mark goes through.
+  /// foreground, when the network path becomes satisfied, and after a mark goes through.
   func flush(using service: UserActionsService, now: Date = Date()) async {
     guard !flushing else { return }
     flushing = true
@@ -184,5 +199,46 @@ actor WatchMarkOutbox {
     guard let data = try? Data(contentsOf: url),
           let marks = try? JSONDecoder().decode([Mark].self, from: data) else { return [:] }
     return Dictionary(marks.map { ($0.key, $0) }, uniquingKeysWith: { a, b in a.queuedAt > b.queuedAt ? a : b })
+  }
+}
+
+/// `NWPathMonitor` for the watch-mark outbox: a path that flips to `.satisfied`
+/// flushes queued marks instead of waiting for the next launch or foreground.
+enum WatchMarkNetworkRecovery {
+  private static let watch = PathWatch()
+
+  /// Starts once. Later calls are ignored. The first path callback only records
+  /// status — launch / foreground already flush.
+  static func start(_ onSatisfied: @escaping @Sendable () -> Void) {
+    watch.start(onSatisfied)
+  }
+
+  private final class PathWatch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var monitor: NWPathMonitor?
+    private var lastSatisfied: Bool?
+
+    func start(_ onSatisfied: @escaping @Sendable () -> Void) {
+      let created = NWPathMonitor()
+      created.pathUpdateHandler = { [weak self] path in
+        guard let self else { return }
+        let satisfied = path.status == .satisfied
+        let shouldFlush = self.lock.withLock { () -> Bool in
+          let previous = self.lastSatisfied
+          self.lastSatisfied = satisfied
+          return satisfied && previous == false
+        }
+        if shouldFlush { onSatisfied() }
+      }
+      lock.lock()
+      if monitor != nil {
+        lock.unlock()
+        created.cancel()
+        return
+      }
+      monitor = created
+      lock.unlock()
+      created.start(queue: DispatchQueue(label: "piratic.watch-mark-outbox.path"))
+    }
   }
 }

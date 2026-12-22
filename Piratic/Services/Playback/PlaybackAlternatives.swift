@@ -7,9 +7,16 @@ import Foundation
 import KinoPubBackend
 
 /// Other sources for a film or an episode that failed to play, offered as buttons in the
-/// player's «Не удалось загрузить» alert. Nothing switches by itself (Sasha, 2026-12-11:
-/// «переключение … ужасно будет работать … надо предлагать человеку при ошибке другие
-/// источники»): the viewer picks one, and it plays in the same player.
+/// player's «Не удалось загрузить» alert. Mid-play, nothing switches by itself (Sasha,
+/// 2026-12-11: «переключение … ужасно будет работать … надо предлагать человеку при ошибке
+/// другие источники»): the viewer picks one, and it plays in the same player.
+///
+/// A start that never showed a frame is the exception: the player walks these candidates
+/// itself (`PlaybackStartup.shouldFallbackToNextCandidate`). A playable stub clip
+/// (Flex-style 10 s error video of a full movie) is the same failed start. A pick
+/// from the alert or «Где смотреть» mid-play keeps the playhead
+/// (`PlaybackStartup.clampedPosition`). The same register also answers the next
+/// episode of a series in the source last picked (`nextEpisode`).
 ///
 /// The detail page knows what each source has (the rows of «Выберите версию»), the player
 /// only the item that failed: the page registers its title here and the player asks by the
@@ -39,7 +46,18 @@ final class PlaybackAlternatives {
   /// (on iPhone the player is pushed over it, so the page is off screen then), and only the
   /// last few are kept: each holds its page's model.
   private var providers: [(titleID: Int, provider: @MainActor (any PlayableItem) -> [Alternative])] = []
+  /// Same pages, for the next official episode in the source the viewer last picked.
+  private var continuations: [(titleID: Int, advance: @MainActor (any PlayableItem) async -> Outcome?)] = []
   private static let kept = 3
+  /// What a card started with no page behind it (`RememberedSourcePlayback`): the last one
+  /// only. A page of the same title knows more sources and goes first.
+  private var card: (titleID: Int, provider: @MainActor (any PlayableItem) -> [Alternative],
+                     advance: @MainActor (any PlayableItem) async -> Outcome?)?
+
+  func setCard(titleID: Int, provider: @escaping @MainActor (any PlayableItem) -> [Alternative],
+               advance: @escaping @MainActor (any PlayableItem) async -> Outcome?) {
+    card = (titleID, provider, advance)
+  }
 
   /// The page of `titleID` offers these; a later page of the same title replaces them.
   func register(titleID: Int, provider: @escaping @MainActor (any PlayableItem) -> [Alternative]) {
@@ -49,10 +67,31 @@ final class PlaybackAlternatives {
     if providers.count > Self.kept { providers.removeFirst(providers.count - Self.kept) }
   }
 
+  /// What the next episode of this title should play, in the remembered source.
+  func registerContinuation(titleID: Int,
+                            advance: @escaping @MainActor (any PlayableItem) async -> Outcome?) {
+    guard titleID != 0 else { return }
+    continuations.removeAll { $0.titleID == titleID }
+    continuations.append((titleID, advance))
+    if continuations.count > Self.kept {
+      continuations.removeFirst(continuations.count - Self.kept)
+    }
+  }
+
   func alternatives(for item: any PlayableItem) -> [Alternative] {
     let titleID = (item as? ExternalVideo)?.titleID ?? item.metadata.id
-    let provider = providers.last { $0.titleID == titleID }?.provider
-    return Array((provider?(item) ?? []).prefix(Self.limit))
+    var found = providers.last { $0.titleID == titleID }?.provider(item) ?? []
+    if found.isEmpty, let card, card.titleID == titleID { found = card.provider(item) }
+    return Array(found.prefix(Self.limit))
+  }
+
+  /// The next official episode of `item`'s series, from the source last picked on the
+  /// title page. Nil when Settings say stop, there is no next, or the page is gone.
+  func nextEpisode(after item: any PlayableItem) async -> Outcome? {
+    let titleID = (item as? ExternalVideo)?.titleID ?? item.metadata.id
+    if let outcome = await continuations.last(where: { $0.titleID == titleID })?.advance(item) { return outcome }
+    guard let card, card.titleID == titleID else { return nil }
+    return await card.advance(item)
   }
 
   /// The season and episode of what failed, official numbering for another source's video,

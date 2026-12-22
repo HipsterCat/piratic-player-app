@@ -9,6 +9,7 @@ import PiraticUI
 import AVFoundation
 import PiraticLogging
 import OSLog
+import os
 #if os(tvOS)
 import AVKit
 import UIKit
@@ -115,6 +116,8 @@ class PlayerManager: ObservableObject {
   private var leavingObserver: NSObjectProtocol?
   /// A YouTube stream that failed is resolved afresh once (`reResolveYouTubeOnce`).
   private var didReResolveYouTube = false
+  /// AVPlayer waiting on a refused googlevideo URL (`watchYouTubeStall`).
+  private var youtubeStallTask: Task<Void, Never>?
   /// Set once this item's links were fetched afresh after the CDN refused them.
   private var didRefreshLinks = false
   /// Links from kino.pub's other server were tried for this item (`tryOtherServerOnce`).
@@ -135,15 +138,19 @@ class PlayerManager: ObservableObject {
   @Published private(set) var playerChapters: [HLSChapters.Chapter] = []
   /// The skip just taken, until the clock has passed it.
   var skippedOffer: PlaybackSkip.Offer?
-  /// Share of the countdown left before the skip takes itself, 1 → 0 (`PlaybackSkip.countdown`).
+  /// Share of the countdown left before the skip takes itself, 1 → 0.
   @Published var skipCountdownLeft: Double = 1
-  /// The stream time the offer on screen appeared at: the countdown runs on playback, so a
-  /// pause holds it. tvOS. iOS and the Mac count `skipCountdownElapsed` instead.
+  /// An automatic skip is counting down (style auto-skips and it has not been cancelled).
+  @Published var skipCountdownActive = false
+  /// The stream time the offer on screen appeared at. Nil once auto-skip is cancelled
+  /// (a pause or seek) or the kind was already skipped in this stream.
   var skipOfferShownAt: Double?
   /// Playback time already counted toward an automatic skip. Hidden chrome and an open
   /// menu do not add to it — the skip must not fire while the chip is off screen.
   var skipCountdownElapsed: Double = 0
   var skipCountdownAnchor: Double?
+  /// Last playhead the skip clock saw: a jump from here is a seek, which cancels auto-skip.
+  var skipLastTickSeconds: Double?
   /// Paused while Skip would not be on screen (chrome / transport menus). iOS and
   /// macOS set this from `PlayerChromeMonitor`; tvOS from the transport-bar
   /// delegate plus a menu poll (`refreshTVSkipGate`).
@@ -153,8 +160,11 @@ class PlayerManager: ObservableObject {
   /// Kinds already skipped in this stream: going back into one shows the button again,
   /// but it does not take itself a second time.
   var skippedKinds: Set<SkipSegments.Kind> = []
+  /// Pause cancels an armed auto-skip; buffering (`waitingToPlay`) does not.
+  var skipRateObservation: NSKeyValueObservation?
+  var skipTimeJumpedObserver: NSObjectProtocol?
 #if os(tvOS)
-  /// AVKit's button, kept so its ring can be redrawn in place.
+  /// AVKit's Skip action, kept so its ring or countdown title can be redrawn in place.
   var skipAction: UIAction?
   /// AVKit only presents Skip while the transport bar is down. Starts `true` so
   /// auto-Skip cannot fire before the first visibility callback.
@@ -170,6 +180,9 @@ class PlayerManager: ObservableObject {
   private var didPreparePlayback = false
   /// Playback position of the last successful `/v1/watching/marktime` tick.
   private var lastServerMarkPosition: TimeInterval = 0
+  /// kino.pub `marktime` calls of this manager, in order: a 30 s tick queued before the
+  /// end must not land after it (the server would unwatch the title from the older play head).
+  private var watchMarkChain: Task<Void, Never>?
   /// The same for an external video's provider (`reportExternalProgress`), kept apart: a
   /// film or an episode kino.pub carries is reported to both on their own cadence.
   private var lastExternalMarkPosition: TimeInterval = 0
@@ -184,9 +197,14 @@ class PlayerManager: ObservableObject {
   private static let serverMarkInterval: TimeInterval = 30
   /// Held strongly: `AVAssetResourceLoader` only keeps a weak reference to its delegate.
   private var masterLoader: HLSMasterResourceLoader?
+  /// The `selectionGeneration` whose audio rows are being read again before a reload
+  /// already decided on; set before the read starts, so no second report slips in.
+  private var rereadingRowsGeneration: Int?
   /// Set once a stream failed through the master rewrite; this session plays the plain
   /// URL from then on (`fallBackWithoutMasterRewrite`).
   private var bypassesMasterRewrite = false
+  /// The MP4 playing has subtitle files joined to it (`SidecarSubtitleComposition`).
+  private var joinsSubtitles = false
 #if os(iOS) || os(visionOS)
   /// Route changes while a master plays through our loader: AirPlay video needs the plain
   /// URL (`airPlayNeedsPlainMaster`).
@@ -220,19 +238,21 @@ class PlayerManager: ObservableObject {
   /// variant fetch as *nothing* — no failure, no log line — so without a timeout a hung
   /// load is an infinite spinner with no way out and no answer for the viewer.
   private var prepareWatchdog: Task<Void, Never>?
-  /// Longer than the master loader's own request timeout, so a real failure lands first.
-  /// The last link in `sourceChain` gets this long.
-  private static let prepareTimeout: TimeInterval = 25
-  /// How long a link with a backup behind it may take to become ready before the next one
-  /// is tried — filmax's `START_TIMEOUT_MS`. A blocked host answers nothing, and the system
-  /// works through its addresses with a long connect timeout each, so its error comes late;
-  /// a working CDN is ready well within this.
-  private static let backupStartTimeout: TimeInterval = 8
-  /// The progressive MP4 fallback is slower to open than any HLS link: AVFoundation reads
-  /// its header in ~1 MB range requests and the CDN answers each with a fresh 302. Measured
-  /// on Sasha's Mac, 2026-11-29: 11–13 s to `readyToPlay` for 480p–1080p, every dub inside.
-  /// With 8 s it never won and the viewer landed on `hls`, which has one dub.
-  private static let progressiveStartTimeout: TimeInterval = 20
+  /// Arms after `play()`, waiting for the picture to move. `readyToPlay` is not enough:
+  /// a host can accept TCP and never deliver a frame.
+  private var firstFrameWatchdog: Task<Void, Never>?
+  /// Duration of the item being prepared: a Flex-style stub is a 5–20 s clip that
+  /// becomes numeric only after the playlists (or the MP4 header) are read.
+  private var durationObservation: NSKeyValueObservation?
+  /// The resume this start meant to open at, kept through a stub-clip fallback so the
+  /// next source does not inherit the stub's playhead.
+  private var intendedResumeTime: TimeInterval?
+  /// Stub check already ran for this `AVPlayerItem` (duration can fire more than once).
+  private var stubCheckedItem: ObjectIdentifier?
+  /// Set the moment `timeControlStatus` becomes `.playing` for this item.
+  private var sawFirstFrame = false
+  /// Sources already tried this start, so a silent host does not loop Filmix → kino.pub → Filmix.
+  private var triedAlternativeIDs: Set<String> = []
   /// Set while the stream is prepared before any player screen shows it — the card's
   /// spinner (`PlaybackLauncher`). Ready then means ready and positioned, not playing:
   /// `releaseHold` starts it once the screen is up.
@@ -259,7 +279,10 @@ class PlayerManager: ObservableObject {
   func releaseHold() {
     guard holdsAtReady else { return }
     holdsAtReady = false
-    if playbackState == .ready { player.play() }
+    if playbackState == .ready {
+      player.play()
+      armFirstFrameWatchdog()
+    }
   }
 
   /// Every link this item can be played from, in order (`BestVideoQualityFinder.deliveryChain`):
@@ -328,6 +351,9 @@ class PlayerManager: ObservableObject {
   /// The candidate the artwork above was asked for, so a re-stamp only downloads again
   /// when it now has a better one.
   private var externalMetadataArtworkURL: URL?
+  /// The best picture a download was already started for: a later stamp with the same one
+  /// must not start a second.
+  private var externalMetadataArtworkRequested: URL?
   private var metadataEnrichmentTask: Task<Void, Never>?
 #endif
 #if os(tvOS)
@@ -364,7 +390,11 @@ class PlayerManager: ObservableObject {
   /// then the custom tabs wait, so AVKit builds the strip once, with Info in it.
   private var hasStampedInfo = false
   /// TMDB's episodes of the season playing, once asked (`loadEpisodesSchedule`).
+  /// Holes — official episodes kino.pub has not uploaded — stand in the rail.
   private var episodesSchedule: [EpisodeSchedule]?
+  /// Official rows keyed by kino.pub episode number, so the player's Episodes tab
+  /// uses the same stills and names as the title page's season rail.
+  private var episodesMatchedSchedule: [Int: EpisodeSchedule] = [:]
   private var episodesScheduleAsked = false
   /// The model's facts per upcoming episode once the enrichment sources answered.
   private var upNextEnriched: [Int: MediaContext] = [:]
@@ -580,6 +610,7 @@ class PlayerManager: ObservableObject {
         guard generation == selectionGeneration, playbackState == .preparing else { return }
         cardLookup = nil
         playItem = resolved
+        watchMode = resolved.titleWatchMode
         trackProfile = PlaybackSession.trackProfile(for: resolved)
         plan = PlaybackPreflight.shared.plan(for: resolved, profile: trackProfile)
         configureSubtitles()
@@ -612,6 +643,12 @@ class PlayerManager: ObservableObject {
     guard let source = fileURL else {
       Logger.app.error("No playable URL for item \(self.playItem.id) in \(String(describing: self.watchMode)) mode")
       playbackState = .failed("No playable link for this item".localized)
+      return
+    }
+    // A hover-prefetch that sat until the signature was about to die: AVPlayer would
+    // wait forever on the 403 instead of failing. Fresh URLs before the first request.
+    if isYouTubeTrailerStream, YouTubeStream.needsRefresh(source),
+       reResolveYouTubeOnce(message: "Couldn't Load".localized) {
       return
     }
 
@@ -655,12 +692,44 @@ class PlayerManager: ObservableObject {
 #endif
     var playable: AVAsset = asset
     // A source's subtitle files beside its MP4 (soap4.me): joined as the video's own tracks.
-    if let video = externalTitle, !video.isHLS, !video.subtitleFiles.isEmpty {
+    // Languages they leave out come from the other connected sources (`SubtitlePool`).
+    joinsSubtitles = false
+    if let video = externalTitle, !video.isHLS, !bypassesMasterRewrite, !airPlayNeedsPlainMaster {
       let generation = selectionGeneration
-      let joined = await SidecarSubtitleComposition.asset(remote: asset, subtitles: video.subtitleFiles)
+      let own = Set(video.subtitleFiles.map { SubtitleTracks.languageKey($0.lang) })
+      let missing = SubtitlePool.languages.filter { !own.contains($0) }
+      let service = contentService
+      // A composition reads the file without the headers its source wants.
+      let pool: Task<[PooledSubtitle], Never>? = missing.isEmpty || !video.httpHeaders.isEmpty ? nil : Task {
+        await SubtitlePool.shared.files(for: video, using: service)
+      }
+      // A service's file is downloaded before the picture: only the viewer's first language,
+      // and only where Settings say subtitles always open.
+      let first = SubtitlePool.languages.first
+      let wantsServices = pool != nil && ExternalSubtitlesAccess.isConfigured
+        && PlaybackLanguagePreferences.subtitleMode == .always && missing.first == first
+      var fromServices: (@Sendable () -> Task<ExternalSubtitleInjection.Offer?, Never>)?
+      if wantsServices, let first {
+        fromServices = { [weak self] in
+          Task {
+            guard let target = await self?.externalSubtitleTarget() else { return nil }
+            return await ExternalSubtitleInjection.search([first], target: target,
+                                                          enabled: ExternalSubtitlesAccess.enabled).first
+          }
+        }
+      }
+      let joined = await SidecarSubtitleComposition.asset(remote: asset, subtitles: video.subtitleFiles,
+                                                          languages: missing, pool: pool, service: fromServices)
       // Another play started meanwhile: it owns the player now.
       guard generation == selectionGeneration, (playItem as? ExternalVideo)?.sourceKey == video.sourceKey else { return }
-      if let joined { playable = joined }
+      // AirPlay may have been picked while the files were joined.
+      if let joined, !airPlayNeedsPlainMaster {
+        playable = joined
+        joinsSubtitles = true
+#if os(iOS) || os(visionOS)
+        watchForAirPlay()
+#endif
+      }
     }
     let item = AVPlayerItem(asset: playable)
     // Cap adaptive HLS to the user's chosen quality. Harmless for local/trailer playback.
@@ -704,6 +773,7 @@ class PlayerManager: ObservableObject {
     // (probe on Sasha's Mac 2026-12-10: 8.5 s → 6.5 s to the first frame at 30:00).
     // Not exact: it lands on the segment's start, a few seconds before the mark.
     if let resume = pendingResumeTime, resume > 0 {
+      intendedResumeTime = resume
       Self.queueSeekBeforeReady(item, to: resume)
       preSeekedResumeTime = resume
     } else {
@@ -769,7 +839,8 @@ class PlayerManager: ObservableObject {
     }
     // External subtitles ride on the same loader: a connected service routes the master
     // through it even with the relabel off.
-    let wantsSubtitles = !bypassesMasterRewrite && ExternalSubtitlesAccess.isConfigured
+    let wantsSubtitles = !bypassesMasterRewrite
+      && (ExternalSubtitlesAccess.isConfigured || SubtitlePool.canAsk(for: playItem))
     // A concert's songs as chapters ride on it too (`HLSChapters`; tvOS has its own API).
 #if os(tvOS)
     let chapters: HLSChapters? = nil
@@ -836,7 +907,7 @@ class PlayerManager: ObservableObject {
 
   /// AirPlay picked mid-play: the same spot again on the plain URL (`airPlayNeedsPlainMaster`).
   private func reopenPlainForAirPlay() {
-    guard masterLoader != nil, !bypassesMasterRewrite, airPlayNeedsPlainMaster,
+    guard masterLoader != nil || joinsSubtitles, !bypassesMasterRewrite, airPlayNeedsPlainMaster,
           player.currentItem != nil else { return }
     let position = player.currentTime().seconds
     if position.isFinite, position > 0 { recoveryResumeTime = position }
@@ -893,14 +964,31 @@ class PlayerManager: ObservableObject {
     if !video.httpHeaders.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = video.httpHeaders }
     // Lampac can hand out a media playlist directly. Leave its relative segments
     // and redirects to AVPlayer, outside the YouTube codec filter; VK and Rutube too.
-    guard video.isHLS, !video.sourceKey.hasPrefix("lampac-"), !video.sourceKey.hasPrefix("online-"),
+    // A film or an episode goes through the loader only to get other sources' subtitles.
+    if video.isHLS, video.isTitle, !bypassesMasterRewrite, !airPlayNeedsPlainMaster,
+       source.path.lowercased().contains(".m3u8"),
+       let subtitles = makeExternalSubtitleInjection(
+        own: video.subtitleFiles,
+        // An episode's name says nothing about whose file it is.
+        ownName: video.sourceKey.hasPrefix("soap4me") ? "soap4.me" : video.name ?? ""),
+       let masked = HLSMasterResourceLoader.maskedURL(for: source) {
+      let loader = HLSMasterResourceLoader(remote: source, tracks: [], userAgent: video.userAgent,
+                                           subtitles: subtitles, httpHeaders: video.httpHeaders)
+      masterLoader = loader
+#if os(iOS) || os(visionOS)
+      watchForAirPlay()
+#endif
+      let asset = AVURLAsset(url: masked, options: options)
+      asset.resourceLoader.setDelegate(loader, queue: Self.loaderQueue)
+      return asset
+    }
+    guard video.isHLS, !video.isTitle, !video.sourceKey.hasPrefix("lampac-"), !video.sourceKey.hasPrefix("online-"),
           !bypassesMasterRewrite,
           let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
       return AVURLAsset(url: source, options: options)
     }
     let loader = HLSMasterResourceLoader(remote: source, tracks: [], userAgent: video.userAgent) { text, base in
-      let filtered = YouTubeHLSMaster.filtered(text, baseURL: base)
-      return YouTubeHLSMaster.hasVariants(filtered) ? filtered : text
+      YouTubeHLSMaster.playable(text, baseURL: base)
     }
     masterLoader = loader
     let asset = AVURLAsset(url: masked, options: options)
@@ -927,17 +1015,42 @@ class PlayerManager: ObservableObject {
   /// when it dies, either before the first frame or mid-stream.
   private func observePlaybackState(of item: AVPlayerItem) {
     playbackState = .preparing
+    stubCheckedItem = nil
+    durationObservation?.invalidate()
+    durationObservation = item.observe(\.duration, options: [.new]) { @Sendable [weak self] item, _ in
+      DispatchQueue.main.async {
+        guard let self, item === self.player.currentItem else { return }
+        _ = self.rejectStubClipIfNeeded(of: item)
+      }
+    }
     // The moment the picture moves, once per item: what the viewer waited, all in.
     firstPlayObservation = player.observe(\.timeControlStatus, options: [.new]) { @Sendable [weak self] player, _ in
-      guard player.timeControlStatus == .playing else { return }
+      let status = player.timeControlStatus
       DispatchQueue.main.async {
-        guard let self, self.firstPlayObservation != nil, self.player.currentItem === item else { return }
-        if let video = self.lampacVideo {
-          LampacPlaybackHistory.shared.record(.played, key: video.sourceKey)
+        guard let self, self.player.currentItem === item else { return }
+        switch status {
+        case .playing:
+          self.youtubeStallTask?.cancel()
+          self.youtubeStallTask = nil
+          guard self.firstPlayObservation != nil else { return }
+          if self.rejectStubClipIfNeeded(of: item) { return }
+          if let video = self.lampacVideo {
+            LampacPlaybackHistory.shared.record(.played, key: video.sourceKey)
+          }
+          self.firstPlayObservation = nil
+          self.sawFirstFrame = true
+          self.firstFrameWatchdog?.cancel()
+          self.firstFrameWatchdog = nil
+          StreamHostHealth.noteSuccess(self.fileURL)
+          self.recordPlayedSource()
+          self.donatePlayIfNew()
+          Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s")
+        case .waitingToPlayAtSpecifiedRate:
+          self.watchYouTubeStall(of: item)
+        default:
+          self.youtubeStallTask?.cancel()
+          self.youtubeStallTask = nil
         }
-        self.firstPlayObservation = nil
-        self.donatePlayIfNew()
-        Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s")
       }
     }
     statusObservation = item.observe(\.status, options: [.new, .initial]) { @Sendable [weak self] item, _ in
@@ -949,7 +1062,10 @@ class PlayerManager: ObservableObject {
         case .readyToPlay:
           self.prepareWatchdog?.cancel()
           Logger.app.notice("play timing: item \(self.playItem.id) ready after \(self.prepareElapsed, privacy: .public)s link=\(self.sourceIndex + 1) host=\(self.fileURL?.host ?? "-", privacy: .public) kind=\(self.fileURL?.pathExtension ?? "-", privacy: .public) resume=\(Int(self.pendingResumeTime ?? 0)) held=\(self.holdsAtReady)")
-          StreamHostHealth.noteSuccess(self.fileURL)
+          // A Flex-style stub is a playable 10 s clip of a two-hour film: treat it as a
+          // failed start *before* seeking (a seek to 30:00 on a 10 s clip lands at the
+          // end and looks watched) and before recording the source as the one that played.
+          if self.rejectStubClipIfNeeded(of: item) { return }
           self.externalOption = nil
           self.sourceStatus = nil
           self.playbackState = .ready
@@ -959,7 +1075,11 @@ class PlayerManager: ObservableObject {
           self.applyPendingSeekIfPossible()
           // Prepared behind a card's spinner (`PlaybackLauncher`): it starts when the
           // player screen takes it (`releaseHold`), not while nothing shows it.
-          if !self.holdsAtReady { self.player.play() }
+          // First-frame is a separate watchdog: ready is not a picture.
+          if !self.holdsAtReady {
+            self.player.play()
+            self.armFirstFrameWatchdog()
+          }
           // Runtime known now: the skip-times sources fit their times to it.
           self.loadSkipSegments(on: item)
 #if os(tvOS)
@@ -1008,6 +1128,9 @@ class PlayerManager: ObservableObject {
     let logged = "\(event?.errorDomain ?? "-")/\(event?.errorStatusCode ?? 0)"
     let host = event?.uri.flatMap { URL(string: $0)?.host } ?? "-"
     let comment = event?.errorComment ?? ""
+    // The rows are being read again before a reload already decided on: a second report
+    // of the same failure must not walk links, drop our names or raise the alert meanwhile.
+    if let rereading = rereadingRowsGeneration, rereading == selectionGeneration { return }
     let state = String(describing: playbackState)
     Logger.app.error(
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
@@ -1044,6 +1167,9 @@ class PlayerManager: ObservableObject {
   /// alert's «Смотреть онлайн» and «Удалить загрузку».
   @MainActor
   private func fail(_ message: String) {
+    // A copy on disk that would not open is not a stalled host: offer Watch Online, do
+    // not silently start Filmix.
+    if fileURL?.isFileURL != true, tryNextAlternative(reason: message) { return }
     sourceStatus = nil
     if let source = fileURL, source.isFileURL {
       Logger.app.error("download failed to play item=\(self.playItem.id): \(message, privacy: .public)")
@@ -1138,6 +1264,8 @@ class PlayerManager: ObservableObject {
   private func handleLampacStartup(error: NSError?, status: Int?, message: String) -> Bool {
     guard playbackState == .preparing, let video = lampacVideo else { return false }
     guard resolvingFallback == nil else { return true }
+    // The subtitles we added must not cost the source: once more as Lampac gave it.
+    if fallBackWithoutMasterRewrite(reason: message) { return true }
     let incompatible = video.streamURL.pathExtension.lowercased() == "mpd" || Self.incompatibleStream(error)
     LampacPlaybackHistory.shared.record(incompatible ? .incompatible : .failed, key: video.sourceKey)
     let name = video.name ?? "Lampac"
@@ -1191,15 +1319,23 @@ class PlayerManager: ObservableObject {
 
   /// A YouTube master is signed for the address that resolved it and for a few hours: after
   /// a network change (VPN, hotel Wi-Fi) or from a stale cache entry it fails with 403s,
-  /// and reloading the same URL fails again. Once per video: forget the cached stream,
-  /// resolve afresh and play that (scout finding #82).
+  /// and reloading the same URL fails again. AVPlayer often stays in
+  /// `.waitingToPlayAtSpecifiedRate` instead of `.failed` (Unwatched `bd3d39a6` /
+  /// `c2ffe396`), so `watchYouTubeStall` also lands here. Once per video: forget the
+  /// cached stream, resolve afresh and play that (scout finding #82).
   @MainActor
   private func reResolveYouTubeOnce(message: String) -> Bool {
-    guard !didReResolveYouTube,
-          let video = playItem as? ExternalVideo, video.isHLS, video.progressKey == nil,
-          video.streamURL.host?.hasSuffix("googlevideo.com") == true else { return false }
+    guard !didReResolveYouTube, isYouTubeTrailerStream else { return false }
+    guard let video = playItem as? ExternalVideo else { return false }
     didReResolveYouTube = true
+    youtubeStallTask?.cancel()
+    youtubeStallTask = nil
+    prepareWatchdog?.cancel()
+    firstFrameWatchdog?.cancel()
+    firstFrameWatchdog = nil
     let key = video.sourceKey
+    let position = player.currentTime().seconds
+    if position.isFinite, position > 1 { recoveryResumeTime = position }
     Logger.app.info("YouTube \(key, privacy: .public): stream failed in the player, resolving again")
     playbackState = .preparing
     Task { @MainActor [weak self] in
@@ -1212,16 +1348,61 @@ class PlayerManager: ObservableObject {
       }
       self.playItem = ExternalVideo(titleID: video.titleID, titleName: video.titleName, name: video.name,
                                     streamURL: stream.masterURL, userAgent: stream.userAgent,
-                                    sourceKey: key, resumeAt: video.resumeAt, pageURL: video.pageURL)
+                                    sourceKey: key, isHLS: stream.isHLS,
+                                    resumeAt: video.resumeAt, pageURL: video.pageURL)
       self.bypassesMasterRewrite = false
       self.reload()
     }
     return true
   }
 
+  /// A kino.pub trailer this is not: YouTube HLS or a muxed googlevideo file, no soap4.me
+  /// progress key.
+  private var isYouTubeTrailerStream: Bool {
+    guard let video = playItem as? ExternalVideo, video.progressKey == nil else { return false }
+    return video.streamURL.host?.hasSuffix("googlevideo.com") == true
+  }
+
+  /// AVPlayer does not fail the item when googlevideo answers 403/410 — it waits. After
+  /// `stallGrace` still waiting, a new 403/410 in the error log (or a URL that expires
+  /// in under two minutes) is a refused stream: resolve again.
+  private static let youtubeStallGrace: TimeInterval = 8
+
+  @MainActor
+  private func watchYouTubeStall(of item: AVPlayerItem) {
+    guard youtubeStallTask == nil, isYouTubeTrailerStream else { return }
+    let seenEvents = item.errorLog()?.events.count ?? 0
+    youtubeStallTask = Task { @MainActor [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(Self.youtubeStallGrace))
+        guard let self, !Task.isCancelled else { return }
+        guard self.player.currentItem === item,
+              self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else {
+          self.youtubeStallTask = nil
+          return
+        }
+        if self.refetchYouTubeIfRefused(item, ignoringFirst: seenEvents) { return }
+      }
+    }
+  }
+
+  @MainActor
+  private func refetchYouTubeIfRefused(_ item: AVPlayerItem, ignoringFirst seenEvents: Int) -> Bool {
+    guard isYouTubeTrailerStream, let video = playItem as? ExternalVideo else { return false }
+    if YouTubeStream.needsRefresh(video.streamURL) {
+      Logger.app.info("YouTube \(video.sourceKey, privacy: .public): stream URL expired while waiting, resolving again")
+      return reResolveYouTubeOnce(message: Self.failureMessage(for: item))
+    }
+    let refused = item.errorLog()?.events.dropFirst(seenEvents)
+      .contains(where: { [403, 410].contains($0.errorStatusCode) }) ?? false
+    guard refused else { return false }
+    Logger.app.info("YouTube \(video.sourceKey, privacy: .public): stream refused while waiting, resolving again")
+    return reResolveYouTubeOnce(message: Self.failureMessage(for: item))
+  }
+
   /// Starts the watchdog for the link about to load. With a backup behind it an HLS link
-  /// gets `backupStartTimeout` and the MP4 `progressiveStartTimeout`; the last link the
-  /// full `prepareTimeout`. AVFoundation reports a
+  /// gets `PlaybackStartup.backupReady` and the MP4 `progressiveReady`; the last link the
+  /// full `lastLinkReady`. AVFoundation reports a
   /// hung master or variant fetch as nothing at all, so without it a blocked host is an
   /// endless spinner.
   @MainActor
@@ -1229,8 +1410,9 @@ class PlayerManager: ObservableObject {
     prepareWatchdog?.cancel()
     // On the fresh set of links every link gets the full time: the quick hand-over already
     // ran the whole chain dry once, so a slow link now is better than another round of it.
-    let timeout = !hasBackup || didRefreshLinks ? Self.prepareTimeout
-      : progressive ? Self.progressiveStartTimeout : Self.backupStartTimeout
+    let lastChance = !hasBackup || didRefreshLinks
+    let timeout = PlaybackStartup.readyTimeout(hasBackup: hasBackup, progressive: progressive,
+                                               lastChance: lastChance)
     prepareWatchdog = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(timeout))
       // Time spent away from the app is not the link's fault: in the background (or behind
@@ -1250,9 +1432,9 @@ class PlayerManager: ObservableObject {
       // resume seek adds a segment more; past 8 s it used to be dropped for the MP4, and
       // the host was demoted for 15 min, so every episode after it opened on the MP4 too
       // (Sasha, 2026-12-10: «по 20 сек жду»). It gets the full time instead.
-      if timeout < Self.prepareTimeout, self.currentItemAnswered {
+      if timeout < PlaybackStartup.lastLinkReady, self.currentItemAnswered {
         Logger.app.notice("Prepare watchdog: item \(self.playItem.id) slow but answering after \(Int(timeout))s; waiting on")
-        try? await Task.sleep(for: .seconds(Self.prepareTimeout - timeout))
+        try? await Task.sleep(for: .seconds(PlaybackStartup.lastLinkReady - timeout))
         guard !Task.isCancelled, self.playbackState == .preparing else { return }
       }
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
@@ -1263,6 +1445,113 @@ class PlayerManager: ObservableObject {
       if self.tryOtherServerOnce(reason: "fresh links timed out") { return }
       self.fail("The stream took too long to respond".localized)
     }
+  }
+
+  /// After `play()`, wait for the picture. Ready-to-play is cancelled separately; this
+  /// is the silent-host case (TCP up, no frame). Not armed while `holdsAtReady`.
+  @MainActor
+  private func armFirstFrameWatchdog() {
+    firstFrameWatchdog?.cancel()
+    // YouTube trailers have their own stall recovery (`watchYouTubeStall`); a 10s
+    // first-frame cut would fail them while googlevideo is still waiting.
+    guard !sawFirstFrame, !holdsAtReady, watchMode != .live, !isYouTubeTrailerStream else { return }
+    let timeout = PlaybackStartup.firstFrame
+    firstFrameWatchdog = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(timeout))
+      while !Task.isCancelled, !Self.appIsActive {
+        await Self.waitUntilAppIsActive()
+        try? await Task.sleep(for: .seconds(timeout))
+      }
+      guard !Task.isCancelled, let self, !self.sawFirstFrame else { return }
+      Logger.app.error("First-frame watchdog fired: item \(self.playItem.id) silent for \(Int(timeout))s")
+      // Still "never started": the item may already be `.ready` with a black screen.
+      self.playbackState = .preparing
+      if self.handleLampacStartup(error: nil, status: nil, message: "The stream took too long to respond".localized) { return }
+      if self.tryNextSource(reason: "no first frame in \(Int(timeout))s") { return }
+      if self.tryNextAlternative(reason: "no first frame in \(Int(timeout))s") { return }
+      self.fail("The stream took too long to respond".localized)
+    }
+  }
+
+  /// The «Выберите версию» id of what is playing, so a stall can skip it and try another.
+  private var currentAlternativeID: String {
+    if let video = playItem as? ExternalVideo {
+      return VersionSourceMemory.id(forSourceKey: video.sourceKey) ?? VersionSourceMemory.kinoPub
+    }
+    return VersionSourceMemory.kinoPub
+  }
+
+  /// Another source for a start that never showed a frame, or for a stub clip that is
+  /// not the title. Mid-play of the real work does not come here.
+  @MainActor
+  private func tryNextAlternative(reason: String, isStubClip: Bool = false) -> Bool {
+    guard PlaybackStartup.shouldFallbackToNextCandidate(
+      isPreparing: playbackState == .preparing, sawFirstFrame: sawFirstFrame, isStubClip: isStubClip
+    ), playsTitle else { return false }
+    triedAlternativeIDs.insert(currentAlternativeID)
+    let candidates = failureAlternatives
+    guard let nextID = PlaybackStartup.nextCandidate(tried: triedAlternativeIDs, among: candidates.map(\.id)),
+          let alternative = candidates.first(where: { $0.id == nextID }) else { return false }
+    Logger.app.notice(
+      "startup stall: \(reason, privacy: .public); trying \(alternative.id, privacy: .public) instead of \(self.currentAlternativeID, privacy: .public)"
+    )
+    // A stub's playhead is not the film's: keep the resume this start meant to open at.
+    let keep = isStubClip ? (intendedResumeTime ?? recoveryResumeTime) : nil
+    // Nobody picked it: the remembered source stays the title's.
+    VersionSourceStore.shared.noteStandIn(alternative.id, for: (playItem as? ExternalVideo)?.titleID ?? playItem.metadata.id)
+    playAlternative(alternative, at: keep)
+    return true
+  }
+
+  /// A playable HTTP 200 whose duration is a tiny error clip (Flex and similar), not the
+  /// movie or episode. Duration not yet numeric: wait. Trailers, live, and unknown or
+  /// short expected runtimes are left alone.
+  @MainActor
+  private func rejectStubClipIfNeeded(of item: AVPlayerItem) -> Bool {
+    let token = ObjectIdentifier(item)
+    guard stubCheckedItem != token else { return false }
+    // Duration can tick in while the playlists load; only the ready item's length counts.
+    guard item.status == .readyToPlay else { return false }
+    let duration = item.duration
+    guard duration.isNumeric, !duration.isIndefinite else { return false }
+    let loaded = duration.seconds
+    guard loaded.isFinite, loaded > 0 else { return false }
+    stubCheckedItem = token
+    let isTrailer = watchMode == .trailer && externalTitle == nil
+    let isLive = watchMode == .live
+    let expected = PlaybackStartup.expectedRuntime(of: playItem)
+    guard PlaybackStartup.isStubClip(
+      loadedSeconds: loaded, expectedSeconds: expected, isTrailer: isTrailer, isLive: isLive
+    ) else { return false }
+    Logger.app.error(
+      "stub clip: item \(self.playItem.id) loaded \(Int(loaded))s expected \(Int(expected ?? 0))s host=\(self.fileURL?.host ?? "-", privacy: .public)"
+    )
+    StreamHostHealth.noteFailure(fileURL)
+    firstFrameWatchdog?.cancel()
+    firstFrameWatchdog = nil
+    firstPlayObservation?.invalidate()
+    firstPlayObservation = nil
+    sawFirstFrame = false
+    playbackState = .preparing
+    if let keep = intendedResumeTime ?? pendingResumeTime ?? preSeekedResumeTime, keep > 0 {
+      recoveryResumeTime = keep
+    }
+    if fileURL?.isFileURL == true {
+      fail("Couldn't Load".localized)
+      return true
+    }
+    if tryNextSource(reason: "stub clip \(Int(loaded))s") { return true }
+    if tryNextAlternative(reason: "stub clip \(Int(loaded))s", isStubClip: true) { return true }
+    fail("Couldn't Load".localized)
+    return true
+  }
+
+  /// Continue and the next episode open the copy that actually played, not only the picker.
+  private func recordPlayedSource() {
+    guard playsTitle else { return }
+    let titleID = (playItem as? ExternalVideo)?.titleID ?? playItem.metadata.id
+    guard titleID != 0 else { return }
+    VersionSourceStore.shared.recordPlayed(currentAlternativeID, for: titleID)
   }
 
   /// The link being prepared has answered: its playlists (or the MP4's header) were read
@@ -1335,7 +1624,29 @@ class PlayerManager: ObservableObject {
     let position = player.currentTime().seconds
     Logger.app.info("stream failed mid-play; reloading at \(position.isFinite ? Int(position) : -1)s")
     if position.isFinite, position > 0 { recoveryResumeTime = position }
-    reload()
+    // The usual cause is a long stay in the background, and the master fetched again may be
+    // a re-upload of the audio: the rows are read again first, or its renditions get the old
+    // upload's names (Dexter: Resurrection S2E8, 2026-12-21). One series read; any failure
+    // reloads with the rows it has.
+    guard let episode = playItem as? Episode, episode.mediaId != nil else {
+      reload()
+      return true
+    }
+    let generation = selectionGeneration
+    playbackState = .preparing
+    rereadingRowsGeneration = generation
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      let fresh = await self.currentEpisodeRow(episode)
+      self.endRowsReread(generation)
+      guard generation == self.selectionGeneration else { return }
+      if var fresh {
+        fresh.files = episode.files
+        self.playItem = fresh
+        self.configureSubtitles()
+      }
+      self.reload()
+    }
     return true
   }
 
@@ -1388,7 +1699,8 @@ class PlayerManager: ObservableObject {
   func retarget(playItem: any PlayableItem,
                 watchMode: WatchMode,
                 trackProfile: TitleTrackProfile,
-                plan: PlaybackPlan) {
+                plan: PlaybackPlan,
+                resumeAt: TimeInterval? = nil) {
     finalizeCurrentPlayback(clearItem: false)
     // The guide followed the previous channel; the next item starts from nothing.
     liveGuideTask?.cancel()
@@ -1401,9 +1713,11 @@ class PlayerManager: ObservableObject {
     self.trackProfile = trackProfile
     self.plan = plan
     startsFromBeginning = false
-    startsAt = nil
+    startsAt = resumeAt
+    intendedResumeTime = (resumeAt ?? 0) > 0 ? resumeAt : nil
     reportedFinished = false
     bypassesMasterRewrite = false
+    didReResolveYouTube = false
     skipsDownloads = false
     failedDownloadURL = nil
     didRefreshLinks = false
@@ -1412,6 +1726,9 @@ class PlayerManager: ObservableObject {
     sourceIndex = 0
     lastSilentRecovery = nil
     recoveryResumeTime = nil
+    sawFirstFrame = false
+    firstFrameWatchdog?.cancel()
+    firstFrameWatchdog = nil
     didPreparePlayback = false
     didFetchWatchMark = false
     recordedAudioSignature = nil
@@ -1466,11 +1783,19 @@ class PlayerManager: ObservableObject {
       liveGuideTask = nil
     }
     isPictureInPictureActive = false
+    youtubeStallTask?.cancel()
+    youtubeStallTask = nil
+    firstPlayObservation?.invalidate()
+    firstPlayObservation = nil
+    durationObservation?.invalidate()
+    durationObservation = nil
+    stubCheckedItem = nil
     statusObservation?.invalidate()
     statusObservation = nil
     seekObservation?.invalidate()
     seekObservation = nil
     masterLoader = nil
+    joinsSubtitles = false
     cueLoadTasks.forEach { $0.cancel() }
     cueLoadTasks = []
 #if os(iOS) || os(visionOS) || os(tvOS)
@@ -1499,6 +1824,8 @@ class PlayerManager: ObservableObject {
     alternativeTask = nil
     prepareWatchdog?.cancel()
     prepareWatchdog = nil
+    firstFrameWatchdog?.cancel()
+    firstFrameWatchdog = nil
 #if os(tvOS)
     pendingNextEpisode = nil
 #endif
@@ -1532,8 +1859,8 @@ class PlayerManager: ObservableObject {
   /// its own cause.
   @MainActor
   private func fallBackWithoutMasterRewrite(reason: String) -> Bool {
-    guard let loader = masterLoader, !bypassesMasterRewrite else { return false }
-    let cause = loader.lastFailure ?? reason
+    guard masterLoader != nil || joinsSubtitles, !bypassesMasterRewrite else { return false }
+    let cause = masterLoader?.lastFailure ?? reason
     Logger.app.error("tracks · master rewrite failed (\(cause, privacy: .public)); retrying on the plain URL")
     bypassesMasterRewrite = true
     reload()
@@ -1551,17 +1878,28 @@ class PlayerManager: ObservableObject {
   /// The failure alert's pick being resolved; the player's teardown cancels it.
   private var alternativeTask: Task<Void, Never>?
 
-  /// The viewer picked another source in the failure alert: the same film or episode from
-  /// there, in this player, from where this one was (or meant to start). Nothing switches
-  /// on its own (Sasha, 2026-12-11).
+  /// Another source for the same film or episode, in this player. The failure alert
+  /// calls this from a tap; a start that never showed a frame calls it itself; a
+  /// mid-play pick from «Где смотреть» / the version list keeps `at` (or the current
+  /// playhead) so the new stream opens in the same place.
   @MainActor
-  func playAlternative(_ alternative: PlaybackAlternatives.Alternative) {
+  func playAlternative(_ alternative: PlaybackAlternatives.Alternative, at position: TimeInterval? = nil) {
     let current = player.currentTime().seconds
-    let position = current.isFinite && current > 5 ? current : (preSeekedResumeTime ?? 0)
+    let captured: TimeInterval
+    if let position, position.isFinite, position > 0 {
+      captured = position
+    } else if current.isFinite, current > 0 {
+      captured = current
+    } else {
+      captured = intendedResumeTime ?? preSeekedResumeTime ?? pendingResumeTime ?? 0
+    }
+    let resume = PlaybackStartup.clampedPosition(captured, durationSeconds: nil)
     let failedItemID = playItem.id
     let generation = selectionGeneration
+    triedAlternativeIDs.insert(currentAlternativeID)
+    triedAlternativeIDs.insert(alternative.id)
     playbackState = .preparing
-    Logger.app.info("failure alert: \(alternative.id, privacy: .public) instead of item \(failedItemID)")
+    Logger.app.info("other source: \(alternative.id, privacy: .public) instead of item \(failedItemID) at \(Int(resume))s")
     alternativeTask?.cancel()
     alternativeTask = Task { @MainActor [weak self] in
       let outcome = await alternative.resolve()
@@ -1570,11 +1908,10 @@ class PlayerManager: ObservableObject {
             self.playbackState == .preparing else { return }
       switch outcome {
       case let .play(item, mode):
-        self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan)
-        // After `retarget`, which clears it; its preparation runs on a later turn.
-        if position > 5 { self.startsAt = position }
+        self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan,
+                      resumeAt: resume > 0 ? resume : nil)
       case let .failed(message):
-        self.playbackState = .failed(message)
+        self.fail(message)
       }
     }
   }
@@ -1584,6 +1921,8 @@ class PlayerManager: ObservableObject {
   @MainActor
   func retryAfterFailure() {
     externalOption = nil
+    triedAlternativeIDs = []
+    sawFirstFrame = false
     // «Попробовать снова» with the same signed links only repeats a refused answer: an
     // episode asks kino.pub for fresh ones first.
     didRefreshLinks = false
@@ -1620,17 +1959,25 @@ class PlayerManager: ObservableObject {
     let generation = selectionGeneration
     Logger.app.notice("stream links refetch video=\(videoID) (\(reason, privacy: .public)) host=\(self.fileURL?.host ?? "-", privacy: .public); fetching fresh links")
     playbackState = .preparing
+    if episode != nil { rereadingRowsGeneration = generation }
     Task { @MainActor [weak self] in
       let resolver = MediaLinksResolver.shared
       resolver.invalidate(videoID)
       guard let self else { return }
+      // The links bring kino.pub's current master; the audio rows have to be as current,
+      // or a re-upload's renditions get the old upload's names and studios (Dexter:
+      // Resurrection S2E8, 2026-12-21: the English original named «Russian ∙ 18+» after a
+      // reload from the background). One series read, only on this rare path.
+      async let freshEpisode = self.currentEpisodeRow(episode)
       let links = await resolver.links(forMediaId: videoID, using: self.contentService)
+      let fresh = await freshEpisode
+      self.endRowsReread(generation)
       guard generation == self.selectionGeneration else { return }
       guard let links, links.files.hasPlayableURLs else {
         self.fail("Couldn't Load".localized)
         return
       }
-      if var episode {
+      if var episode = fresh ?? episode {
         episode.files = links.files
         if episode.subtitles.isEmpty { episode.subtitles = links.subtitles }
         self.playItem = episode
@@ -1644,6 +1991,41 @@ class PlayerManager: ObservableObject {
       self.reload()
     }
     return true
+  }
+
+  /// This episode as kino.pub lists it now — its audio rows above all — stamped like the
+  /// one playing; also cached for the series, so what auto-play reads next is current.
+  /// `nil` for a film, or when the read fails (the old rows stay).
+  private func currentEpisodeRow(_ episode: Episode?) async -> Episode? {
+    guard let episode, let seriesID = episode.mediaId else { return nil }
+    let service = contentService
+    // At most a few seconds: the reload waits on it, and the old rows still play. Whichever
+    // comes first — a task group would wait for the read anyway, as it ignores cancelling.
+    let series = await withCheckedContinuation { (done: CheckedContinuation<MediaItem?, Never>) in
+      let resumed = OSAllocatedUnfairLock(initialState: false)
+      let finish: @Sendable (MediaItem?) -> Void = { item in
+        if resumed.withLock({ was in defer { was = true }; return !was }) { done.resume(returning: item) }
+      }
+      Task(priority: .userInitiated) {
+        finish(try? await service.fetchDetails(for: String(seriesID), excludeLinks: true).item)
+      }
+      Task {
+        try? await Task.sleep(for: .seconds(4))
+        finish(nil)
+      }
+    }
+    guard let season = episode.seasonNumber, let series,
+          let row = series.seasons?.first(where: { $0.number == season })?
+            .episodes.first(where: { $0.number == episode.number })
+    else { return nil }
+    AppContext.shared.localProgressStore.cacheItem(series)
+    var fresh = row.stamped(season: season, mediaId: seriesID, seriesTitle: episode.seriesTitle ?? series.localizedTitle)
+    if fresh.subtitles.isEmpty { fresh.subtitles = episode.subtitles }
+    return fresh
+  }
+
+  private func endRowsReread(_ generation: Int) {
+    if rereadingRowsGeneration == generation { rereadingRowsGeneration = nil }
   }
 
   /// Fresh links from the usual server failed too: the same episode from kino.pub's other
@@ -1724,6 +2106,10 @@ class PlayerManager: ObservableObject {
         if !reportedFinished { watchMeter.addFinished() }
         markFinished()
       }
+      if let video = externalTitle, case .title(let season, let episode) = video.content,
+         season != nil, episode != nil, continueRememberedSource() {
+        return
+      }
       onPlaybackEnded?(.dismiss)
       return
     }
@@ -1749,6 +2135,28 @@ class PlayerManager: ObservableObject {
       return .dismiss
     }
     return action
+  }
+
+  /// Next official episode of a series, in the source last picked. Films, Settings off,
+  /// and a missing next episode dismiss. kino.pub's own stream uses `PlaybackEnd`.
+  @MainActor
+  private func continueRememberedSource() -> Bool {
+    guard PlaybackPreferences.policy.autoPlayNextEpisode else { return false }
+    let finished = playItem
+    let generation = selectionGeneration
+    playbackState = .preparing
+    alternativeTask?.cancel()
+    alternativeTask = Task { @MainActor [weak self] in
+      let outcome = await PlaybackAlternatives.shared.nextEpisode(after: finished)
+      guard let self, generation == self.selectionGeneration else { return }
+      guard case let .play(item, mode) = outcome else {
+        self.onPlaybackEnded?(.dismiss)
+        return
+      }
+      self.triedAlternativeIDs = []
+      self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan)
+    }
+    return true
   }
 
   /// A downloaded episode as the series' own `Episode`, for what follows it.
@@ -1825,6 +2233,9 @@ class PlayerManager: ObservableObject {
   /// back from the bare rendition names it was not, and an English entry lower in the
   /// title's memory matched instead (Sasha, 2026-12-17, Dexter offline in English).
   private var apiAudioTracks: [AudioTrackInfo] {
+    // The rows the menu was named from: the master's own when the API's belong to another
+    // upload of this episode's audio (`HLSMasterResourceLoader.audioNamedRows`).
+    if isMasterRelabeled, let named = masterLoader?.audioNamedRows { return named }
     let own = playItem.audioTracks
     guard own.isEmpty, let download = playItem as? DownloadMeta else { return own }
     if let cached = downloadAudioRows { return cached }
@@ -2152,19 +2563,9 @@ class PlayerManager: ObservableObject {
     guard due else { return }
     lastServerMarkPosition = time
 
-    // Everything the request needs is read out here rather than off `self` inside the
-    // task: the last mark of all is sent from `tearDownForReplacement`, moments before
-    // this manager is released, and an `unowned self` reaching into a freed player is a
-    // crash on the way out of a film.
-    let service = actionsService
-    let id = playItem.metadata.id
-    let video = playItem.metadata.video
-    let season = playItem.metadata.season
-    // Through the outbox: a mark the server does not take is kept and sent again
-    // (WatchMarkOutbox), instead of logged and lost.
-    Task.detached(priority: .utility) {
-      await WatchMarkOutbox.shared.send(id: id, time: Int(time), video: video, season: season, using: service)
-    }
+    enqueueWatchMark(id: playItem.metadata.id, time: Int(time),
+                     video: playItem.metadata.video, season: playItem.metadata.season,
+                     using: actionsService)
   }
 
   /// Pause, or the app leaving: the current position to the server now (same rules as
@@ -2244,22 +2645,28 @@ class PlayerManager: ObservableObject {
       season: playItem.metadata.season,
       episode: playItem.metadata.video
     )
-    let service = actionsService
     let id = playItem.metadata.id
     let video = playItem.metadata.video
     let season = playItem.metadata.season
     // Simkl, Shikimori, AniList (queued), Trakt and WeTrakr (the scrobble's end).
     let isSeries = season != nil
     Task { await TrackerSync.markWatched(kinopubID: id, season: season, episode: video, isSeries: isSeries) }
-    Task.detached(priority: .utility) {
-      do {
-        try await service.markWatch(id: id,
-                                    time: Int(duration),
-                                    video: video,
-                                    season: season)
-      } catch {
-        Logger.app.error("Failed to mark finished: \(error)")
-      }
+    // Same outbox as the 30 s ticks: a finish the server does not take is kept and
+    // sent again, and it replaces a pending earlier position for this item.
+    enqueueWatchMark(id: id, time: Int(duration), video: video, season: season,
+                     using: actionsService)
+  }
+
+  /// Through `WatchMarkOutbox`, in call order. Values are read out before the task: the
+  /// last mark is sent from `tearDownForReplacement`, moments before this manager is
+  /// released, and an `unowned self` reaching into a freed player is a crash on the way
+  /// out of a film.
+  private func enqueueWatchMark(id: Int, time: Int, video: Int?, season: Int?,
+                                using service: UserActionsService) {
+    let previous = watchMarkChain
+    watchMarkChain = Task.detached(priority: .utility) {
+      await previous?.value
+      await WatchMarkOutbox.shared.send(id: id, time: time, video: video, season: season, using: service)
     }
   }
 
@@ -2397,16 +2804,19 @@ class PlayerManager: ObservableObject {
 
   private func applyPendingSeekIfPossible() {
     guard let time = pendingResumeTime else { return }
+    let duration = player.currentItem?.duration
+    let durationSeconds = duration?.isNumeric == true ? duration?.seconds : nil
+    let clamped = PlaybackStartup.clampedPosition(time, durationSeconds: durationSeconds)
     // Already where it opened (`queueSeekBeforeReady`): a second, exact seek would refetch
     // the segment for a few seconds' difference.
-    if let queued = preSeekedResumeTime, queued == time,
+    if let queued = preSeekedResumeTime, queued == time || queued == clamped,
        let current = player.currentItem?.currentTime().seconds, current.isFinite,
-       abs(current - time) < 15 {
+       abs(current - clamped) < 15 {
       pendingResumeTime = nil
       preSeekedResumeTime = nil
       return
     }
-    let seekTime = CMTime(seconds: time, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
+    let seekTime = CMTime(seconds: clamped, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
     if player.currentItem?.status == .readyToPlay {
       player.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
       pendingResumeTime = nil
@@ -2502,6 +2912,7 @@ extension PlayerManager {
     externalMetadataContext = nil
     externalMetadataArtwork = nil
     externalMetadataArtworkURL = nil
+    externalMetadataArtworkRequested = nil
     // A channel is its name and nothing else. Its id is not a title's id, so asking the
     // title sources (or the progress store) about it would describe some other item.
     if watchMode == .live {
@@ -2575,6 +2986,7 @@ extension PlayerManager {
       return
     }
     externalMetadataContext = context
+    attachCachedArtwork()
     restampExternalMetadata(on: item)
 #if os(tvOS)
     releaseContentTabs()
@@ -2657,37 +3069,56 @@ extension PlayerManager {
       ?? AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id)
   }
 
+  /// The same poster ladder as cards and Details (`PlayerInfoArtwork`). A JPEG or PNG
+  /// already on disk is stamped before the panel draws; anything that has to be
+  /// re-encoded follows from `attachArtworkIfNeeded`, off the main actor.
+  private func attachCachedArtwork() {
+    guard let context = externalMetadataContext else { return }
+    let candidates = PlayerInfoArtwork.candidates(from: context)
+    guard let best = candidates.first else { return }
+    if best != externalMetadataArtworkURL {
+      externalMetadataArtworkURL = best
+      externalMetadataArtwork = nil
+    }
+    guard externalMetadataArtwork == nil,
+          let data = PlayerInfoArtwork.readyData(for: best) else { return }
+    externalMetadataArtwork = PlayerInfo.artworkItem(data)
+  }
+
   /// Downloads the best picture the context offers — and again only when a later stamp
   /// offers a better one, such as TMDB's still for an episode kino.pub had no frame for.
   private func attachArtworkIfNeeded(to item: AVPlayerItem) {
-    guard let candidates = externalMetadataContext?.artworkCandidates,
-          let best = candidates.first,
-          best != externalMetadataArtworkURL else { return }
-    externalMetadataArtworkURL = best
+    guard let context = externalMetadataContext else { return }
+    let candidates = PlayerInfoArtwork.candidates(from: context)
+    guard let best = candidates.first else { return }
+    if best != externalMetadataArtworkURL {
+      externalMetadataArtworkURL = best
+      externalMetadataArtwork = nil
+    }
+    guard externalMetadataArtwork == nil, externalMetadataArtworkRequested != best else { return }
+    externalMetadataArtworkRequested = best
     Task { [weak self] in
       await self?.attachArtwork(from: candidates, to: item)
     }
   }
 
-  /// Walks the candidates until one loads.
+  /// Walks the candidates until one loads, through the artwork pipeline (WebP → JPEG).
   private func attachArtwork(from candidates: [URL], to item: AVPlayerItem) async {
     let wanted = candidates.first
     for url in candidates {
-      do {
-        let (data, _) = try await URLSession.shared.data(from: url)
-        guard !data.isEmpty else { continue }
-        let artwork = PlayerInfo.artworkItem(data)
-        await MainActor.run {
-          // The stream may have been left, or a better picture asked for, meanwhile.
-          guard self.player.currentItem === item,
-                self.externalMetadataArtworkURL == wanted else { return }
-          self.externalMetadataArtwork = artwork
-          self.restampExternalMetadata(on: item)
-        }
-        return
-      } catch {
-        Logger.app.debug("Player artwork skipped: \(error.localizedDescription)")
+      guard let data = await PlayerInfoArtwork.imageData(for: url), !data.isEmpty else {
+        Logger.app.debug("Player artwork skipped: \(url.absoluteString, privacy: .public)")
+        continue
       }
+      let artwork = PlayerInfo.artworkItem(data)
+      await MainActor.run {
+        // The stream may have been left, or a better picture asked for, meanwhile.
+        guard self.player.currentItem === item,
+              self.externalMetadataArtworkURL == wanted else { return }
+        self.externalMetadataArtwork = artwork
+        self.restampExternalMetadata(on: item)
+      }
+      return
     }
   }
 }
@@ -2843,6 +3274,15 @@ extension PlayerManager {
     guard !scopes.isEmpty,
           let signature = audioSignature(for: option, in: group),
           signature != recordedAudioSignature else { return }
+    // A stand-in the episode opened with because the remembered studio was missing is not
+    // a habit: counted as a play, it ranked level with the real dub and, being newer, ahead
+    // of it (Dexter: Resurrection S2E8, 2026-12-21). The viewer's own pick of it still
+    // counts — `viewerPicked` writes that one.
+    if plan.decision.audioReason == .rememberedLanguage, audioPicks.latestPick == nil { return }
+    // Nothing to choose from teaches nothing: a soap4.me copy carries the original alone,
+    // and its plays filed Korean under the kino.pub title, which then opened its own copy
+    // of «Надежда» in Korean over the Russian dubs (Sasha, 2026-12-21).
+    guard group.options.count > 1 else { return }
     recordedAudioSignature = signature
     trackPreferences.recordAudio(signature, in: scopes)
   }
@@ -3165,34 +3605,40 @@ extension PlayerManager {
     pendingNextEpisode = next
     rebuildContentTabs()
 
+    // Credits that run to the end, when the skip times know them, get a Skip that waits for
+    // a press and goes to the next episode; no panel then, so no countdown switches the
+    // episode by itself (Sasha, 2026-12-21; on 2026-11-10 the panel came at their start).
+    // The stream's own end still follows `PlaybackEnd`.
+    guard !closingCreditsKnown else {
+      item.nextContentProposal = nil
+      return
+    }
+
     // The panel appears near the credits (`upNextLeadTime`) — later than the point the
     // episode already counts as watched. An unknown runtime leaves the API default: the
     // very end of the item.
     let duration = Double((playItem as? Episode)?.duration ?? 0)
-    // Credits that run to the end, when the skip times know them: the next episode is
-    // offered as they start, in place of a Skip that jumped to the end (Sasha, 2026-11-10).
-    let creditsStart = skipSegments.flatMap {
-      PlaybackSkip.closingCreditsStart(in: $0, durationSeconds: skipDurationSeconds)
-    }
     let transition: CMTime
-    if let creditsStart {
-      transition = CMTime(seconds: creditsStart, preferredTimescale: 600)
-    } else if duration > 0 {
+    if duration > 0 {
       transition = CMTime(seconds: duration - WatchProgress.upNextLeadTime(forDuration: duration),
                           preferredTimescale: 600)
     } else {
       transition = .indefinite
     }
 
-    let label = EpisodeText(season: next.seasonNumber, number: next.number)
-      .text(for: .continueWatchingCard)
-    var parts = [label, next.seriesTitle].compactMap { $0 }
-    if !next.title.isEmpty { parts.append(next.title) }
-    let title = parts.isEmpty ? next.fixedTitle : parts.joined(separator: " — ")
-    let imageURL = next.thumbnail.isEmpty ? nil : URL(string: next.thumbnail)
+    let copy = EpisodeSpoilers.upNext(
+      episode: next,
+      name: next.title,
+      episodeStill: next.thumbnail,
+      seriesArtwork: titleContext?.posters.wideURL,
+      seasonCount: titleContext?.seasons?.count,
+      seriesTitle: next.seriesTitle)
+    let title = copy.proposalTitle
+    let imageURL = copy.imageURL
 
-    Task { [player] in
+    Task { [weak self, player] in
       // The still rides along when it loads in time; the panel must not wait on it.
+      // Settings › Spoilers: an unwatched next episode has no frame here.
       var image: UIImage?
       if let imageURL,
          let (data, _) = try? await URLSession.shared.data(from: imageURL) {
@@ -3203,10 +3649,18 @@ extension PlayerManager {
                                        previewImage: image)
       // A visible countdown then auto-accept, as the stock kino.pub app behaves.
       proposal.automaticAcceptanceInterval = 10
-      // The stream may have ended (or been replaced) while the still was loading.
-      guard player.currentItem === item else { return }
+      // The stream may have ended (or been replaced) while the still was loading, or the
+      // closing credits may have become known and taken over.
+      guard player.currentItem === item, self?.closingCreditsKnown == false else { return }
       item.nextContentProposal = proposal
     }
+  }
+
+  /// Whether the skip times know credits that close this episode.
+  private var closingCreditsKnown: Bool {
+    skipSegments.flatMap {
+      PlaybackSkip.closingCreditsStart(in: $0, durationSeconds: skipDurationSeconds)
+    } != nil
   }
 }
 
@@ -3261,6 +3715,19 @@ final class PlayerRailTab: UIViewController {
   /// Home's still row (`MainView.stillColumns`) — the same tiles, on the same margin.
   static let openColumns = 4
   static var openSideInset: CGFloat { TVHIGGrid.sideInset }
+
+  /// Pixel width for `/img/thumbnail?w=`, the same density class the tab draws.
+  static func episodeStillPixelWidth(scale: CGFloat) -> Int {
+    let points: Double
+    switch Style.current {
+    case .platter:
+      points = Double(PlayerTabPlatter.tileRun.height * 16 / 9)
+    case .open:
+      points = Double(TVHIGGrid.resolve(columns: openColumns,
+                                        contentWidth: TVHIGGrid.referenceContentWidth).cardWidth)
+    }
+    return TitleImageRoute.episodeStillPixelWidth(points: points, scale: Double(scale))
+  }
 
   private let style: Style
   private let platter = UIHostingController(rootView: AnyView(Color.clear.piraticPlayerGlass(
@@ -3383,6 +3850,7 @@ extension PlayerManager {
       upNextSignature = []
       episodesTab = nil
       upNextTab = nil
+      episodesMatchedSchedule = [:]
       if watchMode == .live {
         rebuildLiveTabs(on: controller)
       } else {
@@ -3507,13 +3975,22 @@ extension PlayerManager {
       let grid = await service.episodeGrid(for: identity, seasons: numbers)
       guard !grid.isEmpty else { return }
       let alignment = KinoEpisodeGrid.alignment(seasons: series.seasons ?? [], official: grid)
-      let holes = alignment.rows(for: kinoSeason.id).compactMap { row -> EpisodeSchedule? in
-        if case .hole(let episode) = row { return KinoEpisodeGrid.schedule(episode) }
-        return nil
+      var holes: [EpisodeSchedule] = []
+      var matched: [Int: EpisodeSchedule] = [:]
+      for row in alignment.rows(for: kinoSeason.id) {
+        switch row {
+        case .matched(let hit):
+          matched[hit.kino.number] = KinoEpisodeGrid.schedule(hit.official)
+        case .hole(let episode):
+          holes.append(KinoEpisodeGrid.schedule(episode))
+        case .extra:
+          break
+        }
       }
       await MainActor.run {
         guard let self else { return }
         self.episodesSchedule = holes
+        self.episodesMatchedSchedule = matched
         self.rebuildContentTabs()
       }
     }
@@ -3545,16 +4022,35 @@ extension PlayerManager {
     guard let list = PlaybackEpisodes(playing: playItem, series: titleContext) else {
       episodesSignature = []
       episodesTab = nil
+      episodesMatchedSchedule = [:]
       return nil
     }
-    let signature = list.signature + (episodesSchedule ?? []).map { "t\($0.episodeNumber)" }
+    let signature = list.signature
+      + (episodesSchedule ?? []).map { "h\($0.episodeNumber)|\($0.still?.absoluteString ?? "")" }
+      + episodesMatchedSchedule.keys.sorted().map { number in
+        let row = episodesMatchedSchedule[number]
+        return "m\(number)|\(row?.still?.absoluteString ?? "")|\(row?.name ?? "")"
+      }
     if signature == episodesSignature, let episodesTab { return episodesTab }
     episodesSignature = signature
 
     let episodes = list.episodeByID
     loadEpisodesSchedule(for: list)
+    let stills: PlaybackEpisodes.StillSource? = {
+      guard let group = list.seasons.first(where: { $0.id == list.selectedSeasonID }) else { return nil }
+      let series = titleContext
+      return PlaybackEpisodes.StillSource(
+        images: metadataService.images,
+        kinopubID: list.seriesID,
+        imdb: series?.imdb,
+        seasonNumber: group.number,
+        pixelWidth: PlayerRailTab.episodeStillPixelWidth(scale: playerViewController?.view.window?.screen.scale ?? 2),
+        backdrop: series.flatMap { MediaItemHeroView.backdropCandidates(for: $0).first })
+    }()
     let tab = Self.railTab(items: list.seasonItems(viewer: AppContext.shared.viewerState,
-                                                   schedule: episodesSchedule ?? []),
+                                                   schedule: episodesSchedule ?? [],
+                                                   matched: episodesMatchedSchedule,
+                                                   stills: stills),
                            entryItemID: list.openingEpisodeID) { [weak self] id in
       guard let episode = episodes[id] else { return }
       self?.onPlay?(episode)
@@ -3603,18 +4099,23 @@ extension PlayerManager {
     var cardByTile: [Int: MediaCard] = [:]
     if let next {
       let name = nextContext?.item.title
-      let base = TVUIKitMediaItem(card: MediaCard(
+      let episodeStill = nextContext?.item.artwork.still?.absoluteString ?? next.thumbnail
+      let copy = EpisodeSpoilers.upNext(
         episode: next,
-        title: name ?? "",
-        stillURL: nextContext?.item.artwork.still?.absoluteString))
+        name: name,
+        episodeStill: episodeStill,
+        seriesArtwork: series?.posters.wideURL,
+        seasonCount: series?.seasons?.count,
+        seriesTitle: next.seriesTitle)
+      let card = MediaCard(episode: next, title: copy.hidesTitle ? "" : (name ?? ""),
+                           stillURL: copy.hidesStill ? nil : episodeStill)
+      let base = TVUIKitMediaItem(card: card)
       items.append(TVUIKitMediaItem(id: next.id,
-                                    imageURL: base.imageURL,
+                                    imageURL: copy.imageURL,
                                     // The next episode may open the next season, so it
-                                    // says which (`MediaSurface.upNextTile`).
-                                    caption: EpisodeText(season: next.seasonNumber,
-                                                         number: next.number, name: name,
-                                                         seasonCount: series?.seasons?.count)
-                                      .text(for: .upNextTile),
+                                    // says which (`MediaSurface.upNextTile`). Hidden
+                                    // titles keep the number («S2 E4») and drop the name.
+                                    caption: copy.caption,
                                     status: base.status,
                                     timeLabel: base.timeLabel,
                                     badgeText: "MediaItem_NextEpisode".localized))
@@ -3942,7 +4443,12 @@ enum RenditionNames {
 
   static func load(_ group: AVMediaSelectionGroup) async {
     for option in group.options {
-      let item = option.commonMetadata.first { $0.commonKey == .commonKeyTitle }
+      // With the localized names dictionary (`HLSRenditionNames`) an option carries a title
+      // per language before its own NAME, which comes last (tagged with the rendition's language in
+      // the probe of 2026-12-21, so an untagged title is taken only if there is one).
+      // The NAME is what pairing and memory read: a translation first would match no label.
+      let titles = option.commonMetadata.filter { $0.commonKey == .commonKeyTitle }
+      let item = titles.first { $0.extendedLanguageTag == nil && $0.locale == nil } ?? titles.last
       let title = try? await item?.load(.stringValue)?
         .trimmingCharacters(in: .whitespacesAndNewlines)
       guard let title, !title.isEmpty else { continue }
@@ -4142,9 +4648,27 @@ enum ExternalTitleProgress {
     defaults.set(all, forKey: key)
   }
 
+  /// Watched to the end: no place to go back to, but still the last one watched.
   static func finish(_ video: ExternalVideo, defaults: UserDefaults = .standard) {
     var all = defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]
-    guard all.removeValue(forKey: id(video)) != nil else { return }
+    guard all[id(video)] != nil else { return }
+    all[id(video)] = [1, 1, Date().timeIntervalSince1970]
     defaults.set(all, forKey: key)
+  }
+
+  struct Last: Equatable {
+    let season: Int
+    let episode: Int
+    let isFinished: Bool
+  }
+
+  /// The series' episode watched last on this device (official numbering).
+  static func last(titleID: Int, defaults: UserDefaults = .standard) -> Last? {
+    let prefix = "\(titleID)-"
+    let rows = (defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]).filter { $0.key.hasPrefix(prefix) }
+    guard let (name, row) = rows.max(by: { ($0.value.last ?? 0) < ($1.value.last ?? 0) }), row.count >= 2 else { return nil }
+    let numbers = name.dropFirst(prefix.count).split(separator: "-").compactMap { Int($0) }
+    guard numbers.count == 2, numbers[1] > 0 else { return nil }
+    return Last(season: numbers[0], episode: numbers[1], isFinished: row[1] > 0 && row[0] / row[1] >= 0.9)
   }
 }

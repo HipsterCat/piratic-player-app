@@ -153,6 +153,52 @@ public struct LampacLink: Sendable, Equatable, Hashable {
 public struct LampacSubtitle: Sendable, Equatable, Hashable {
   public let label: String
   public let url: URL
+
+  public init(label: String, url: URL) {
+    self.label = label
+    self.url = url
+  }
+
+  /// Signs and foreign phrases only («Форсированные», «Forced»).
+  public var isForced: Bool {
+    let text = label.lowercased()
+    return text.contains("forced") || text.contains("форс")
+  }
+
+  /// Captions for the hard of hearing («English SDH», «Русские (CC)»).
+  public var isCaptions: Bool {
+    label.lowercased().split { !$0.isLetter }.contains { ["sdh", "cc"].contains($0) || $0.hasPrefix("глух") || $0.hasPrefix("слабослыш") }
+  }
+
+  /// The label's language, ISO 639-1. Sources write it freely: «Русские», «Русский (полные)»,
+  /// «English SDH», «eng». Nil when it names none we know.
+  public var language: String? {
+    let words = label.lowercased().split { !$0.isLetter }.map(String.init)
+    for word in words {
+      if let code = Self.languages.first(where: { $0.codes.contains(word) || $0.stems.contains(where: word.hasPrefix) })?.id {
+        return code
+      }
+    }
+    return nil
+  }
+
+  private static let languages: [(id: String, codes: Set<String>, stems: [String])] = [
+    ("ru", ["ru", "rus", "рус"], ["русск", "russian"]),
+    ("en", ["en", "eng", "англ"], ["английск", "english"]),
+    ("uk", ["uk", "ua", "ukr", "укр"], ["украин", "україн", "ukrain"]),
+    ("de", ["de", "ger", "deu"], ["немецк", "german", "deutsch"]),
+    ("fr", ["fr", "fre", "fra"], ["французск", "french", "français"]),
+    ("es", ["es", "spa"], ["испанск", "spanish", "español"]),
+    ("it", ["it", "ita"], ["итальянск", "italian"]),
+    ("pt", ["pt", "por"], ["португальск", "portug"]),
+    ("pl", ["pl", "pol"], ["польск", "polish", "polski"]),
+    ("tr", ["tr", "tur"], ["турецк", "turkish"]),
+    ("kk", ["kk", "kaz"], ["казахск", "kazakh"]),
+    ("he", ["he", "heb"], ["иврит", "hebrew"]),
+    ("ja", ["ja", "jpn"], ["японск", "japanese"]),
+    ("ko", ["ko", "kor"], ["корейск", "korean"]),
+    ("zh", ["zh", "chi", "zho"], ["китайск", "chinese"]),
+  ]
 }
 
 /// One playable file: a film in one voice, or an episode.
@@ -416,6 +462,43 @@ public enum LampacClient {
   static func firstNumber(in text: String) -> Int? {
     guard let range = text.range(of: #"\d+"#, options: .regularExpression) else { return nil }
     return Int(text[range])
+  }
+}
+
+/// Reads the voice labels Lampac's sources write where there is no dub to name: Alloha and
+/// HDVB put «Не требуется» on a film already in Russian, others «По умолчанию», Lift
+/// «Рус. Оригинальный» (seen 2026-12-23 on a Russian series).
+public enum LampacVoiceLabel {
+  private static let placeholders: Set<String> = [
+    "не требуется", "перевод не требуется", "без перевода", "по умолчанию", "default", "неизвестно",
+    "unknown", "озвучка", "перевод", "delete",
+  ]
+  private static let notNeeded: Set<String> = ["не требуется", "перевод не требуется", "без перевода"]
+  private static let originalWords: Set<String> = ["оригинал", "оригинальный", "оригинальная", "ориг", "original"]
+  private static let soundWords: Set<String> = ["озвучка", "дорожка", "звук", "язык"]
+  private static let languages = ["рус": "ru", "русский": "ru", "русская": "ru", "rus": "ru", "russian": "ru",
+                                  "англ": "en", "английский": "en", "английская": "en", "eng": "en", "english": "en"]
+
+  private static func split(_ label: String) -> [String] {
+    label.lowercased().split { !$0.isLetter }.map(String.init)
+  }
+
+  /// The label says nothing about who voiced it («Не требуется», «По умолчанию», «Озвучка 2»).
+  public static func isPlaceholder(_ label: String) -> Bool {
+    // «1+1» is a channel: only a label with nothing in it is empty.
+    if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+    return placeholders.contains(split(label).joined(separator: " "))
+  }
+
+  /// The language of the original sound a label stands for: named by it («Рус. Оригинальный»),
+  /// or the title's own (`titleOriginal`) where it says no translation is needed. Nil for a dub.
+  public static func originalLanguage(_ label: String, titleOriginal: String? = nil) -> String? {
+    let words = split(label)
+    if notNeeded.contains(words.joined(separator: " ")) { return titleOriginal }
+    guard words.contains(where: originalWords.contains),
+          words.allSatisfy({ originalWords.contains($0) || soundWords.contains($0) || languages[$0] != nil })
+    else { return nil }
+    return words.lazy.compactMap { languages[$0] }.first
   }
 }
 

@@ -7,7 +7,8 @@
 //  (`/v1/services`, `ServiceCatalog`): every source we can hold an id of (Sasha 2026-12-19:
 //  «позволим мне вводить в поле в идентификаторах все что в теории мы храним»), each with how
 //  it was found. On open it looks again at every page the page's sources point at (the scores'
-//  pages, «Где смотреть», Trakt) and lists them as «Найдено сейчас», to confirm or reject
+//  pages, «Где смотреть», Trakt) and lists them as «Найдено сейчас», each with the title its page
+//  gives itself; a press opens the page, the row menu (long press, right click) confirms or rejects
 //  (Sasha 2026-12-19, Fallout 2006 drew the 2024 series' Rotten Tomatoes: «в попапе
 //  идентификаторов крутить лоадер с поиском… и там я смог бы выбирать… верно ли сматчило»).
 //  Save pins the changed ones through `POST /admin/kinopub/{id}/link` and forgets the rejected
@@ -18,6 +19,9 @@
 import SwiftUI
 import PiraticUI
 import PiraticMetadata
+#if !os(tvOS)
+@preconcurrency import LinkPresentation
+#endif
 
 struct TitleIDsSheet: View {
   let target: TitleImagePickerTarget
@@ -48,6 +52,10 @@ struct TitleIDsSheet: View {
   @State private var pasted = ""
   @State private var pasteError: String?
   @FocusState private var focusedKey: String?
+#if !os(tvOS)
+  @Environment(\.openURL) private var openURL
+  @State private var pageTitles = PageTitles()
+#endif
 
   private enum Phase: Equatable { case loading, loaded, failed(String) }
 
@@ -92,6 +100,9 @@ struct TitleIDsSheet: View {
       .init(key: "kinopoisk_hd", title: String(localized: "Kinopoisk") + " HD", prompt: ""),
       .init(key: "sakhtv", title: "SakhTV", prompt: "show/slug · movie/slug"),
       .init(key: "tvoe_alias", title: "TVOE", prompt: "slug"),
+      // Flex (kinoflex.ru/movie/{slug}): its trailers, pictures and «Где смотреть» row; the
+      // worker guesses the slug from the original name (Sasha 2026-12-20: «где айди флекса»).
+      .init(key: "kinoflex", title: "Flex", prompt: "slug"),
       // Apple TV's own id: its pictures and trailers when Wikidata has none (Sasha, 2026-12-10).
       .init(key: "apple", title: "Apple TV", prompt: "umc.cmc.… · tv.apple.com/…"),
     ]),
@@ -292,6 +303,11 @@ struct TitleIDsSheet: View {
     }
   }
 
+  /// One page a source points at. What the page is about is written in the row — the title
+  /// the page gives itself — so nothing needs opening to judge it; a press opens the page, and
+  /// «Это оно» / «Не то» sit in the row's menu (long press, right click) instead of under every
+  /// row (Sasha 2026-12-21: «тыкать должен типа везде… сделай зажатием… надо писать что
+  /// внутри»).
   @ViewBuilder
   private func candidateRow(_ candidate: TitleIDCandidate) -> some View {
     let key = candidate.source == "shikimori" ? "mal" : candidate.source
@@ -300,48 +316,96 @@ struct TitleIDsSheet: View {
     let pair = "\(candidate.source):\(candidate.value)"
     let rejected = rejections.contains(pair) || (loaded.rejected.contains(pair) && !accepted.contains(pair))
     let chosen = current == candidate.value && !rejected
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .firstTextBaseline) {
+    let content = VStack(alignment: .leading, spacing: 3) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(verbatim: name)
         Spacer(minLength: 8)
         Text(verbatim: candidate.value)
           .font(.callout.monospaced())
           .strikethrough(rejected)
-          .foregroundStyle(rejected ? Color.secondary : Color.primary)
+          .foregroundStyle(.secondary)
           .lineLimit(1)
           .truncationMode(.middle)
+        if chosen {
+          Image(systemName: "checkmark.circle.fill")
+            .foregroundStyle(.tint)
+            .accessibilityLabel(Text("TitleIDs_ThisIsIt"))
+        } else if rejected {
+          Image(systemName: "xmark.circle")
+            .foregroundStyle(.red)
+            .accessibilityLabel(Text("TitleIDs_NotThis"))
+        }
       }
+      pageTitleLine(candidate.url, rejected: rejected)
       Text(verbatim: originText(candidate))
         .font(.caption)
         .foregroundStyle(.secondary)
-#if !os(tvOS)
-      HStack(spacing: 12) {
-        Button {
-          fields[key] = candidate.value
-          rejections.remove(pair)
-          accepted.insert(pair)
-        } label: {
-          Label("TitleIDs_ThisIsIt", systemImage: chosen ? "checkmark.circle.fill" : "checkmark.circle")
-        }
-        .disabled(chosen)
-        Button(role: .destructive) {
-          rejections.insert(pair)
-          accepted.remove(pair)
-          if current == candidate.value { fields[key] = "" }
-        } label: {
-          Label("TitleIDs_NotThis", systemImage: "xmark.circle")
-        }
-        .disabled(rejected)
-        Spacer(minLength: 0)
-        Link(destination: candidate.url) {
-          Image(systemName: "arrow.up.right.square")
-        }
-        .accessibilityLabel(Text(verbatim: candidate.url.absoluteString))
-      }
-      .buttonStyle(.borderless)
-      .font(.callout)
-#endif
     }
+#if os(tvOS)
+    content
+#else
+    Button {
+      openURL(candidate.url)
+    } label: {
+      content.contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .contextMenu {
+      Button {
+        fields[key] = candidate.value
+        rejections.remove(pair)
+        accepted.insert(pair)
+      } label: {
+        Label("TitleIDs_ThisIsIt", systemImage: "checkmark.circle")
+      }
+      .disabled(chosen)
+      Button(role: .destructive) {
+        rejections.insert(pair)
+        accepted.remove(pair)
+        if current == candidate.value { fields[key] = "" }
+      } label: {
+        Label("TitleIDs_NotThis", systemImage: "xmark.circle")
+      }
+      .systemDestructiveTint()
+      .disabled(rejected)
+      Divider()
+      Button {
+        openURL(candidate.url)
+      } label: {
+        Label("TitleIDs_OpenPage", systemImage: "safari")
+      }
+    }
+    .accessibilityAction(named: Text("TitleIDs_ThisIsIt")) {
+      fields[key] = candidate.value
+      rejections.remove(pair)
+      accepted.insert(pair)
+    }
+    .accessibilityAction(named: Text("TitleIDs_NotThis")) {
+      rejections.insert(pair)
+      accepted.remove(pair)
+      if current == candidate.value { fields[key] = "" }
+    }
+#endif
+  }
+
+  /// The title the page gives itself, once read; a placeholder while it is being read, nothing
+  /// when the page would not say (a captcha, a timeout).
+  @ViewBuilder
+  private func pageTitleLine(_ url: URL, rejected: Bool = false, compact: Bool = false) -> some View {
+#if !os(tvOS)
+    if let title = pageTitles.titles[url] {
+      Text(verbatim: title)
+        .font(compact ? .caption : .subheadline)
+        .strikethrough(rejected)
+        .foregroundStyle(rejected ? Color.secondary : Color.primary)
+        .lineLimit(2)
+    } else if !pageTitles.failed.contains(url) {
+      Text(verbatim: "Spider-Man: Brand New Day")
+        .font(compact ? .caption : .subheadline)
+        .redacted(reason: .placeholder)
+        .task { pageTitles.request(url) }
+    }
+#endif
   }
 
   /// «Оценка · Rotten Tomatoes» · «Где смотреть · Okko» · «Trakt», and what the form holds now.
@@ -392,24 +456,11 @@ struct TitleIDsSheet: View {
           if old == namespace.key { tidy(namespace.key) }
         }
         .focused($focusedKey, equals: namespace.key)
-#if !os(tvOS)
-        // «Не то»: the stored id is another title's; forgotten on save and never matched again.
-        if let stored, !forgotten {
-          Button {
-            rejections.insert("\(namespace.key):\(stored.value)")
-            if fields[namespace.key] == stored.value { fields[namespace.key] = "" }
-          } label: {
-            Image(systemName: "xmark.circle")
-          }
-          .buttonStyle(.borderless)
-          .foregroundStyle(.secondary)
-          .accessibilityLabel(Text("TitleIDs_NotThis"))
-        }
-#endif
       }
     } label: {
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: namespace.title)
+        if let page = rowPage(namespace.key) { pageTitleLine(page, rejected: forgotten, compact: true) }
         if forgotten, let stored {
           Text(verbatim: String(localized: "TitleIDs_Rejected") + " " + stored.value)
             .font(.caption)
@@ -421,6 +472,51 @@ struct TitleIDsSheet: View {
         }
       }
     }
+#if !os(tvOS)
+    // «Не то» and the page live in the row's menu (long press, right click), not beside every
+    // field (Sasha 2026-12-21).
+    .contextMenu {
+      if let stored {
+        if forgotten {
+          Button {
+            rejections.remove("\(namespace.key):\(stored.value)")
+            if (fields[namespace.key] ?? "").isEmpty { fields[namespace.key] = stored.value }
+          } label: {
+            Label("TitleIDs_ThisIsIt", systemImage: "checkmark.circle")
+          }
+        } else {
+          Button(role: .destructive) {
+            rejections.insert("\(namespace.key):\(stored.value)")
+            if fields[namespace.key] == stored.value { fields[namespace.key] = "" }
+          } label: {
+            Label("TitleIDs_NotThis", systemImage: "xmark.circle")
+          }
+          .systemDestructiveTint()
+        }
+      }
+      if let page = rowPage(namespace.key) {
+        if stored != nil { Divider() }
+        Button {
+          openURL(page)
+        } label: {
+          Label("TitleIDs_OpenPage", systemImage: "safari")
+        }
+      }
+    }
+#endif
+  }
+
+  /// The page the row's id opens (the worker's table builds it), once the field is left: a
+  /// half-typed id is not asked for.
+  private func rowPage(_ key: String) -> URL? {
+#if os(tvOS)
+    return nil
+#else
+    guard focusedKey != key else { return nil }
+    let value = TitleIDInput.normalized(key, fields[key] ?? "")
+    guard !value.isEmpty else { return nil }
+    return ServiceCatalog.shared.page(key, value: value, series: kind == "show")
+#endif
   }
 
   /// Where a stored id came from, in a few words: «Set by hand», «Fribb», «Wikidata»…, and a
@@ -565,6 +661,7 @@ enum TitleIDInput {
     "trakt_slug": ["shows", "movies"],
     "plex_slug": ["movie", "show"],
     "tvoe_alias": ["p"], // tvoe.live/p/fonari
+    "kinoflex": ["movie"], // kinoflex.ru/movie/friscoking
   ]
 
   static func normalized(_ key: String, _ raw: String) -> String {
@@ -620,3 +717,78 @@ enum TitleIDInput {
     value.range(of: pattern, options: .regularExpression).map { String(value[$0]) }
   }
 }
+
+#if !os(tvOS)
+/// The titles pages give themselves, read with LinkPresentation (the page's `og:title`, else its
+/// `<title>`), so a Title IDs row says what is behind its id. A few at a time, each once per sheet.
+@MainActor @Observable
+final class PageTitles {
+  private(set) var titles: [URL: String] = [:]
+  private(set) var failed: Set<URL> = []
+  @ObservationIgnored private var asked: Set<URL> = []
+  @ObservationIgnored private var queue: [URL] = []
+  @ObservationIgnored private var running = 0
+
+  func request(_ url: URL) {
+    guard asked.insert(url).inserted else { return }
+    queue.append(url)
+    pump()
+  }
+
+  private func pump() {
+    while running < 4, !queue.isEmpty {
+      let url = queue.removeFirst()
+      running += 1
+      Task {
+        let raw = await Self.fetch(url)
+        if let title = raw.flatMap({ Self.cleaned($0, host: url.host() ?? "") }) {
+          titles[url] = title
+        } else {
+          failed.insert(url)
+        }
+        running -= 1
+        pump()
+      }
+    }
+  }
+
+  private static func fetch(_ url: URL) async -> String? {
+    let provider = LPMetadataProvider()
+    provider.timeout = 10
+    provider.shouldFetchSubresources = false
+    let title: String? = await withCheckedContinuation { continuation in
+      provider.startFetchingMetadata(for: url) { metadata, _ in
+        continuation.resume(returning: metadata?.title)
+      }
+    }
+    withExtendedLifetime(provider) {}
+    return title
+  }
+
+  /// «Spider-Man: Brand New Day | Rotten Tomatoes» → «Spider-Man: Brand New Day»: the site's own
+  /// name goes, and a robot check or an error page says nothing about the title.
+  nonisolated static func cleaned(_ raw: String, host: String) -> String? {
+    var title = raw.replacingOccurrences(of: "\u{200E}", with: "")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    let junk = ["вы не робот", "captcha", "just a moment", "attention required", "access denied", "page not found",
+                "404 not found", "страница не найдена", "ошибка 404"]
+    let lower = title.lowercased()
+    guard !title.isEmpty, lower != "ой!", !junk.contains(where: { lower.contains($0) }) else { return nil }
+    // «Title | Site», «Title • Reviews • Letterboxd»: the title comes first.
+    for separator in [" | ", " • "] {
+      if let range = title.range(of: separator) { title = String(title[..<range.lowerBound]) }
+    }
+    // «Title — Okko», «Title - Metacritic»: only a tail that names the site goes.
+    let site = host.split(separator: ".").dropLast().last.map { $0.lowercased() } ?? ""
+    for separator in [" — ", " – ", " - "] {
+      guard let range = title.range(of: separator, options: .backwards) else { continue }
+      let tail = title[range.upperBound...].lowercased()
+      if !site.isEmpty, tail.contains(site) || site.contains(tail.replacingOccurrences(of: " ", with: "")) {
+        title = String(title[..<range.lowerBound])
+      }
+    }
+    title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    return title.isEmpty ? nil : title
+  }
+}
+#endif

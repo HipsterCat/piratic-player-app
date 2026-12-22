@@ -108,7 +108,7 @@ final class TrendingKeysTests: XCTestCase {
              "last_air":"2013-09-29","air_days":["sun"]},
        "has_logo":true,"trailers":2,"colors":{"poster":"111111,222222,333333,444444"}},
       {"id":7,"type":"tv","title":"Только на kino.pub","ids":{},"sources":{"kinopub":{"id":20}}},
-      {"id":8,"type":"movie","title":"Новый фильм","ids":{"tmdb":"movie/777"},"sources":{},"has_logo":false,"trailers":null,"colors":null}
+      {"id":8,"type":"movie","title":"Новый фильм","ids":{"tmdb":"movie/777"},"sources":{},"has_logo":false,"has_poster":false,"trailers":null,"colors":null}
     ]}
     """#
     let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: nil))
@@ -119,6 +119,8 @@ final class TrendingKeysTests: XCTestCase {
     XCTAssertEqual(bad.releaseDay, "2008-01-20")
     XCTAssertEqual(bad.voteAverage, 8.9)
     XCTAssertNil(bad.posterPath)
+    XCTAssertTrue(bad.hasPoster, "a row that does not say has one")
+    XCTAssertFalse(titles[1].hasPoster)
     XCTAssertEqual(bad.pictureColors["poster"], "111111,222222,333333,444444")
     let row = try XCTUnwrap(bad.row)
     XCTAssertEqual(row.id, 48213)
@@ -145,5 +147,20 @@ final class TrendingKeysTests: XCTestCase {
     let old = try JSONDecoder().decode(CatalogTitlesClient.ListEntry.self,
                                        from: Data(#"{"id":"kinopub/1","title":"X","path":"v1/lists/kinopub/1"}"#.utf8))
     XCTAssertEqual(old.preview, [])
+  }
+
+  func testDigitalIsTheRowsWordElseThreeMonthsAfterThePremiere() throws {
+    let json = """
+    {"results":[
+      {"type":"movie","title":"In cinemas","release_date":"2026-12-18","ids":{"tmdb":"movie/1"}},
+      {"type":"movie","title":"Summer","release_date":"2026-06-01","ids":{"tmdb":"movie/2"}},
+      {"type":"movie","title":"Digital","release_date":"2026-12-01","digital":true,"ids":{"tmdb":"movie/3"}},
+      {"type":"movie","title":"Only cinemas","release_date":"2026-06-01","digital":false,"ids":{"tmdb":"movie/4"}},
+      {"type":"tv","title":"Series","release_date":"2026-12-18","ids":{"tmdb":"tv/5"}}
+    ]}
+    """
+    let body = try JSONDecoder().decode(CatalogTitlesClient.RowsBody.self, from: Data(json.utf8))
+    let now = Date(timeIntervalSince1970: 1_798_000_000)  // 2026-12-23
+    XCTAssertEqual(body.results.compactMap(\.listTitle).filter { $0.isDigital(today: now) }.map(\.tmdbID), [2, 3, 5])
   }
 }

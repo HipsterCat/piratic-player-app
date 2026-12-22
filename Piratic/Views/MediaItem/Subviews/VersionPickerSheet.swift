@@ -178,26 +178,6 @@ extension TitlePlaybackFacts {
   }
 }
 
-/// Which row of «Выберите версию» was last picked for a film or series, so «Продолжить»
-/// goes on in that source without asking again (Sasha 2026-12-14: «понятно что хочу
-/// досмотреть»).
-enum VersionSourceMemory {
-  static let kinoPub = "kinopub"
-  private static let key = "versionSourceLast.v1"
-  private static let limit = 200
-
-  static func last(for titleID: Int) -> String? {
-    (UserDefaults.standard.dictionary(forKey: key) as? [String: String])?[String(titleID)]
-  }
-
-  static func record(_ sourceID: String, for titleID: Int) {
-    var stored = (UserDefaults.standard.dictionary(forKey: key) as? [String: String]) ?? [:]
-    stored[String(titleID)] = sourceID
-    if stored.count > limit { stored.removeValue(forKey: stored.keys.first { $0 != String(titleID) } ?? "") }
-    UserDefaults.standard.set(stored, forKey: key)
-  }
-}
-
 /// One row of the sheet: a kino.pub edition, kino.pub's own stream of a film with one
 /// edition or of the episode Play opens, or another source.
 enum VersionPickerEntry: Identifiable {
@@ -288,7 +268,13 @@ struct VersionPickerSheet: View {
   private var content: some View {
 #if !os(tvOS)
     if sourceListLayout && !sources.isEmpty {
+#if os(iOS) || os(visionOS)
+      // The title and the xmark are a navigation bar's: without a stack the sheet had no
+      // header at all (Sasha 2026-12-22, a series on iPad: «меню без шапки»).
+      NavigationStack { sourceList }
+#else
       sourceList
+#endif
     } else {
       versionsBody
     }
@@ -406,8 +392,11 @@ struct VersionPickerSheet: View {
     }
     .padding(40)
     .tvHeroSheet()
-    .defaultFocus($focusedID, entries.first?.id, priority: .userInitiated)
-    .onAppear { focusedID = entries.first?.id }
+    .defaultFocus($focusedID, TVListFocus.anchored(focusedID, in: entries.map(\.id)))
+    .onAppear { if focusedID == nil { focusedID = entries.first?.id } }
+    .onChange(of: entries.map(\.id)) { _, ids in
+      focusedID = TVListFocus.anchored(focusedID, in: ids)
+    }
     .onExitCommand { dismiss() }
   }
 #endif
@@ -474,6 +463,11 @@ struct VersionPickerSheet: View {
         }
       VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry))
       Spacer(minLength: 0)
+      if case .source(let source) = entry, source.opensOutside {
+        Image(systemName: "arrow.up.right")
+          .font(.subheadline.weight(.semibold))
+          .accessibilityLabel(Text("VersionPicker_OpensOutside"))
+      }
       if !sources.isEmpty { mark(of: entry, size: 40) }
     }
     .padding(.vertical, 6)
@@ -749,6 +743,7 @@ struct VersionSourceList: View {
                         detail: source.detail, status: status, opensOutside: source.opensOutside)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("piratic.source.\(source.id)")
         .disabled(status == .missing)
         .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)).combined(with: .scale(scale: 0.96)),
                                 removal: .opacity))
@@ -804,6 +799,7 @@ struct VersionSourceList: View {
                       facts: kinoPubFacts, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
       }
       .buttonStyle(.plain)
+      .accessibilityIdentifier("piratic.source.kinopub")
     }
   }
 }
@@ -871,6 +867,7 @@ private struct SourceListRow: View {
         Image(systemName: "arrow.up.right")
           .font(.subheadline.weight(.semibold))
           .foregroundStyle(.secondary)
+          .accessibilityLabel(Text("VersionPicker_OpensOutside"))
       }
     }
     .opacity(status == .missing ? 0.55 : 1)

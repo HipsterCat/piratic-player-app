@@ -308,18 +308,38 @@ public extension TVUIKitMediaItem {
       case .unavailable, .upcoming, .locked: return nil
       }
     }()
-    let caption = stackedCaption ? card.title : TVUIKitCardText.caption(for: card)
+    // Continue Watching: the title at rest; on focus the episode line or the
+    // version name. Other stills keep the packed overlay caption.
+    let continueWatching = !stackedCaption
+      && (card.continuePeekHint != nil || card.overlayNamesVideo)
+    let caption: String? = {
+      if stackedCaption { return card.title }
+      if continueWatching {
+        let title = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? nil : title
+      }
+      return TVUIKitCardText.caption(for: card)
+    }()
     // Only the worker's wide-cover chain can say which language its picture is in
     // (`directWide` is set exactly then); an episode still never carries the name.
     // Only an episode / version line stands alone: «Bookmarked» without the title
     // would name nothing (`MediaCard.overlayNamesVideo`).
-    let titledArtCaption = stackedCaption || directWide == nil || !card.overlayNamesVideo
+    let titledArtCaption = stackedCaption || continueWatching || directWide == nil || !card.overlayNamesVideo
       ? nil : TVUIKitCardText.caption(for: card, artworkShowsTitle: true)
+    let focusedCaption: String? = {
+      if stackedCaption { return nil }
+      if continueWatching {
+        guard card.overlayNamesVideo else { return nil }
+        let overlay = card.overlayLabel?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return overlay?.isEmpty == false ? overlay : card.offeredName
+      }
+      return card.offeredName
+    }()
     self.init(id: card.id,
               imageURL: URL(string: art),
               caption: caption,
               captionOverTitledArt: titledArtCaption == caption ? nil : titledArtCaption,
-              focusedCaption: stackedCaption ? nil : card.offeredName,
+              focusedCaption: focusedCaption,
               detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : nil,
               status: status,
               timeLabel: stackedCaption ? nil : Self.timeLabel(for: card, status: status),
@@ -345,6 +365,7 @@ public extension TVUIKitMediaItem {
   func focusingStill(of card: MediaCard, images: TitleImageRoute,
                      scale: CGFloat = 2) -> TVUIKitMediaItem {
     guard card.usesStillChrome,
+          !EpisodeSpoilers.hidesPointerStill(of: card),
           let still = card.pointerArtwork(images: images,
                                           points: TVUIKitTileArtwork.wideSize.width,
                                           scale: scale)
@@ -1225,7 +1246,7 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollecti
     willEndContextMenuInteraction configuration: UIContextMenuConfiguration,
     animator: (any UIContextMenuInteractionAnimating)?
   ) {
-    TVContextMenuHandoff.menuWillEnd(animator: animator)
+    TVContextMenuHandoff.menuWillEnd(animator: animator, in: collectionView)
   }
 }
 
@@ -1271,6 +1292,9 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private var hidesCaption = false
   /// The runtime and the bar on the focused tile only (the player's tabs).
   private var overlayOnFocus = false
+  /// The pressed tile's Play becomes the spinner (`PlayLaunchingState`). Kept so reuse
+  /// can drop it; the handler only swaps the overlay glyph, never the cell.
+  private var launchingObserver: NSObjectProtocol?
 
   /// How opaque the tile is. On the content view, not the cell — the layout writes the
   /// cell's own alpha back to 1 whenever it applies attributes — and again after every
@@ -1302,6 +1326,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     self.item = item
     accessibilityIdentifier = item.accessibilityID ?? "piratic.rail.item.\(item.id)"
+    observePlayLaunching()
     if isFocused { loadFocusArtwork(for: item) }
     if !keepsArtwork {
       artwork = nil
@@ -1382,7 +1407,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
 
     overlay.apply(status: item.status, timeLabel: item.timeLabel, isNowPlaying: item.isNowPlaying,
                   showsTime: !overlayOnFocus || state.isFocused)
-    overlay.applyFocusGlyph(item.focusGlyph, focused: state.isFocused)
+    overlay.applyFocusGlyph(displayedFocusGlyph(for: item), focused: state.isFocused)
     config.overlayView = overlay
 
     // **Apple API limitation:** `.liveContent()` is two blurs (a dark one and a pink one),
@@ -1397,55 +1422,38 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       drawnBadge = badge
     }
     contentView.alpha = tileAlpha
-    backgroundConfiguration = item.isNowPlaying ? nowPlayingRing(for: state) : nil
+    backgroundConfiguration = TVUIKitNowPlayingChrome.drawsRing(
+      isNowPlaying: item.isNowPlaying, isFocused: state.isFocused)
+      ? nowPlayingRing() : nil
   }
 
-  /// The ring round the still of the episode on screen. The system draws it: a clear cell
-  /// background framed on the still, with a stroke outside it that
-  /// `UIBackgroundConfiguration.strokeOutset` keeps concentric with the corners.
+  /// The ring round the still of the episode on screen, at rest only. The system draws
+  /// it: a clear cell background with a stroke outside the resting still
+  /// (`UIBackgroundConfiguration.strokeOutset`, concentric with `stillCornerRadius`).
   ///
-  /// At rest it stands `ringGap` off the still. Focused, it hugs the still's focused frame
-  /// (`TVMediaItemContentView.focusedFrameGuide`), in the same animation, so the tile keeps
-  /// saying "playing" while it is the focused one — and under Increase Contrast it lies on
-  /// the system's own border rather than beside it (Sasha, 2026-10-21).
+  /// Focused, it is not drawn. The system focus effect — including Increase Focus
+  /// Visibility's white halo — already outlines the zoomed still with the still's own
+  /// corners. A second ring that guessed the focus zoom (`focusedFrameGuide` inset by
+  /// `guideOverhang`) sat inside that halo with a different radius (Sasha, 2026-12-21).
   ///
-  /// **Apple API limitation:** the ring cannot be part of the still. Focus, parallax and
-  /// the press all happen inside the system's image stack, which clips to the still, and its
-  /// focused layer overscans past the edge (a ring drawn inside the still is cut off in focus,
-  /// probed on tvOS 27.2). TVUIKit also exposes no corner radius: `effectiveRadius` reads 0
-  /// on every view of the stack, so the still's corners are measured (`stillCornerRadius`).
-  private func nowPlayingRing(for state: UICellConfigurationState) -> UIBackgroundConfiguration {
+  /// **Apple API limitation:** the ring cannot ride the still's own layers. Focus,
+  /// parallax and the press all happen inside the system's image stack, which clips to
+  /// the still. TVUIKit exposes no corner radius: `effectiveRadius` reads 0 on every
+  /// view of the stack, so the still's corners are measured (`stillCornerRadius`).
+  private func nowPlayingRing() -> UIBackgroundConfiguration {
     var ring = UIBackgroundConfiguration.clear()
-    let still = bounds
-    var frame = still
-    if state.isFocused, let content = contentView as? TVMediaItemContentView {
-      // The guide runs a little outside the still it frames: 1.5 pt in puts the ring on the
-      // still's edge (tvOS 27.2 shots, 2026-10-21).
-      let focused = content.focusedFrameGuide.layoutFrame.insetBy(dx: Self.guideOverhang,
-                                                                  dy: Self.guideOverhang)
-      if focused.width > 1 { frame = focused }
-    }
-    ring.backgroundInsets = NSDirectionalEdgeInsets(top: frame.minY - still.minY,
-                                                    leading: frame.minX - still.minX,
-                                                    bottom: still.maxY - frame.maxY,
-                                                    trailing: still.maxX - frame.maxX)
-    ring.cornerRadius = state.isFocused ? Self.focusedStillCornerRadius : Self.stillCornerRadius
+    ring.cornerRadius = Self.stillCornerRadius
     ring.strokeColor = .label
-    // The outset is the stroke's outer edge. Focused, the stroke starts under the still's
-    // edge (`guideOverhang`), so it is widened by as much to show the same 4 pt.
-    let width = Self.ringWidth + (state.isFocused ? Self.guideOverhang : 0)
-    ring.strokeWidth = width
-    ring.strokeOutset = width + (state.isFocused ? 0 : Self.ringGap)
+    ring.strokeWidth = Self.ringWidth
+    ring.strokeOutset = Self.ringWidth + Self.ringGap
     return ring
   }
 
   private static let ringWidth: CGFloat = 4
-  private static let guideOverhang: CGFloat = 1.5
   private static let ringGap: CGFloat = 6
-  /// `wideCell()`'s still corners, measured off tvOS 27.2 shots (2026-10-21), at rest and
-  /// focused. TVUIKit exposes no radius (see `nowPlayingRing`).
+  /// `wideCell()`'s still corners, measured off tvOS 27.2 shots (2026-10-21), at rest.
+  /// TVUIKit exposes no radius (see `nowPlayingRing`).
   static let stillCornerRadius: CGFloat = 12
-  private static let focusedStillCornerRadius: CGFloat = 12
 
   /// The system's unfocus animation is what clears the scale and the label shift.
   /// When that animation never runs (a sibling collection, or a SwiftUI focus move
@@ -1462,6 +1470,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       view.subviews.forEach(clear)
     }
     clear(contentView)
+    // The unfocus animation is also what puts `wideCell()` back to its rest look.
+    // Clearing transforms alone left a neighbour still drawn focused.
+    setNeedsUpdateConfiguration()
+    updateConfiguration(using: configurationState)
   }
 
   override func didUpdateFocus(in context: UIFocusUpdateContext,
@@ -1738,6 +1750,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
 
   override func prepareForReuse() {
     super.prepareForReuse()
+    stopObservingPlayLaunching()
+    overlay.applyFocusGlyph(nil, focused: false)
     imageTask?.cancel()
     imageTask = nil
     focusTask?.cancel()
@@ -1767,6 +1781,40 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// rail and an entry item keep the remote with. Answering `cellAllowsFocus` alone
   /// skipped it, so neither ever ran (found 2026-10-20).
   override var canBecomeFocused: Bool { cellAllowsFocus && super.canBecomeFocused }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window == nil { stopObservingPlayLaunching() }
+  }
+
+  /// Only this tile's overlay glyph: rebuilding the cell (or the items array) would
+  /// drop the system's focus scale.
+  private func displayedFocusGlyph(for item: TVUIKitMediaItem) -> LandscapePlayGlyph? {
+    PlayLaunchingState.shared.focusGlyph(item.focusGlyph, forID: item.id)
+  }
+
+  private func applyLaunchingGlyph() {
+    guard let item else { return }
+    overlay.applyFocusGlyph(displayedFocusGlyph(for: item), focused: isFocused)
+  }
+
+  private func observePlayLaunching() {
+    if launchingObserver == nil {
+      launchingObserver = NotificationCenter.default.addObserver(
+        forName: PlayLaunchingState.didChange, object: nil, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.applyLaunchingGlyph() }
+      }
+    }
+    applyLaunchingGlyph()
+  }
+
+  private func stopObservingPlayLaunching() {
+    if let launchingObserver {
+      NotificationCenter.default.removeObserver(launchingObserver)
+      self.launchingObserver = nil
+    }
+  }
 }
 
 // MARK: - Overlay
@@ -1823,7 +1871,7 @@ final class TVUIKitMediaItemOverlayView: UIView {
   private var centerGlassGlyphKind: LandscapePlayGlyph? = .play
   private let centerYouTube = UIImageView(image: UIImage(named: "youtube-play", in: .module, with: nil))
   /// In the glass circle instead of the Play while the tile's stream is resolved (`.loading`).
-  private let centerSpinner = UIActivityIndicatorView(style: .medium)
+  private let centerSpinner = UIActivityIndicatorView(style: .large)
   /// Glass circle diameter as a share of the still's height — the Mac card's 38 pt on a
   /// ~170 pt still.
   private static let centerGlassFraction: CGFloat = 0.35

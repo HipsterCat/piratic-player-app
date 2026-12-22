@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "После просмотра серии фокус возвращается на неё, а не прыгает на «Смотреть»"
+  ],
+  "en": [
+    "After watching an episode, focus returns to that episode instead of jumping to Play"
+  ]
+}

@@ -71,6 +71,61 @@ final class WatchMarkOutboxTests: XCTestCase {
     XCTAssertEqual(Set(kept.map(\.time)), [150, 40])
   }
 
+  func testAFinishedMarkReplacesPendingProgressAndIsRetried() async {
+    let service = RecordingActions()
+    service.failing = true
+    let start = Date()
+    let outbox = WatchMarkOutbox(fileURL: fileURL, clock: { start })
+    await outbox.send(id: 7, time: 120, video: 3, season: 1, using: service, now: start)
+    // End of play: full duration supersedes the 30 s tick for the same episode.
+    await outbox.send(id: 7, time: 2400, video: 3, season: 1, using: service, now: start)
+    let kept = await outbox.pendingMarks
+    XCTAssertEqual(kept.map(\.time), [2400])
+    XCTAssertEqual(kept.map(\.key), ["7:1:3"])
+
+    service.failing = false
+    await outbox.flush(using: service, now: start.addingTimeInterval(61))
+    let left = await outbox.pendingMarks
+    XCTAssertTrue(left.isEmpty)
+    XCTAssertEqual(service.sent.filter { !$0.failed }.map(\.time), [2400])
+  }
+
+  func testANewerMarkDoesNotDropADifferentEpisode() async {
+    let service = RecordingActions()
+    service.failing = true
+    let outbox = WatchMarkOutbox(fileURL: fileURL)
+    await outbox.send(id: 7, time: 120, video: 3, season: 1, using: service)
+    await outbox.send(id: 7, time: 2400, video: 4, season: 1, using: service)
+    let kept = await outbox.pendingMarks
+    XCTAssertEqual(Set(kept.map(\.time)), [120, 2400])
+  }
+
+  /// Back-off is for a dead path. When the path becomes `.satisfied` the queued
+  /// mark goes out at once instead of waiting out the remaining minute.
+  func testQueuedMarksFlushWhenThePathBecomesSatisfied() async {
+    let service = RecordingActions()
+    service.failing = true
+    let start = Date()
+    let outbox = WatchMarkOutbox(fileURL: fileURL, clock: { start })
+    await outbox.send(id: 7, time: 120, video: 3, season: 1, using: service, now: start)
+    XCTAssertEqual(service.sent.count, 1)
+    await outbox.flush(using: service, now: start.addingTimeInterval(10))
+    XCTAssertEqual(service.sent.count, 1, "within the back-off nothing is sent again")
+
+    service.failing = false
+    await outbox.handlePathBecameSatisfied(using: service, now: start.addingTimeInterval(10))
+    let left = await outbox.pendingMarks
+    XCTAssertTrue(left.isEmpty)
+    XCTAssertEqual(service.sent.filter { !$0.failed }.map(\.time), [120])
+  }
+
+  func testPathRecoveryDoesNothingWhenTheOutboxIsEmpty() async {
+    let service = RecordingActions()
+    let outbox = WatchMarkOutbox(fileURL: fileURL)
+    await outbox.handlePathBecameSatisfied(using: service)
+    XCTAssertTrue(service.sent.isEmpty)
+  }
+
   func testOldMarksAreDropped() async {
     let service = RecordingActions()
     service.failing = true

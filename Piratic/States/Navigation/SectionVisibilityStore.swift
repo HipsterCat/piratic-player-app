@@ -318,7 +318,7 @@ final class SectionVisibilityStore: ObservableObject {
                     defaultVisible: true),
     HomeSectionMeta(id: "weekly-top",
                     title: "Топ сериалов по подпискам",
-                    subtitle: "Самые отслеживаемые (-watchers)",
+                    subtitle: "Больше всего подписчиков (-watchers)",
                     defaultVisible: true),
     HomeSectionMeta(id: "must-see-hits",
                     title: "Хиты по просмотрам",

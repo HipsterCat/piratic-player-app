@@ -21,7 +21,9 @@ struct PlayerView: View {
   // All platforms: dismiss / next-episode restore onto the library stack. On macOS
   // this is the window that pressed Play (KP-105), injected by `PlayerWindowContent`.
   @Environment(NavigationState.self) private var navigationState
+#if !os(tvOS)
   @Environment(\.dismiss) private var dismiss
+#endif
   @Environment(ErrorHandler.self) private var errorHandler
   @State private var showsFailureAlert = false
 #if os(macOS)
@@ -227,14 +229,17 @@ struct PlayerView: View {
   /// player is the last route of the selected tab's stack; if the route under it already
   /// is this title's page (Play was pressed there) leaving is enough, otherwise the page
   /// takes the player's place. `onDisappear` ends the playback once the route is gone.
+  ///
+  /// Uses `dismissPlayer`, not SwiftUI `dismiss`: on the sidebar overlay `dismiss()`
+  /// takes the title down with the player (`NavigationState.dismissPlayer`).
   private func goToTitle(_ itemID: Int) {
+    navigationState.dismissPlayer()
     let path = navigationState.path(for: navigationState.selectedTab)
     var routes = path.wrappedValue
-    while let last = routes.last, last.isPlayerRoute { routes.removeLast() }
     if routes.last?.detailsItemID != itemID {
       routes.append(.detailsById(itemID))
+      path.wrappedValue = routes
     }
-    path.wrappedValue = routes
   }
 #endif
 
@@ -278,7 +283,11 @@ struct PlayerView: View {
     if let onClose {
       onClose()
     } else {
+#if os(tvOS)
+      navigationState.dismissPlayer()
+#else
       dismiss()
+#endif
     }
   }
 
@@ -299,7 +308,8 @@ struct PlayerView: View {
     // The system player screen is the whole point: its transport bar is the only chrome,
     // and it's fully Siri-Remote navigable. `PlayerManager` hangs the title, subtitle and
     // the Subtitles/Audio menus off the controller.
-    TVVideoPlayer(manager: liveManager, onMenuPress: { dismiss() }, onGoToTitle: goToTitle,
+    TVVideoPlayer(manager: liveManager, onMenuPress: { navigationState.dismissPlayer() },
+                  onGoToTitle: goToTitle,
                   onRestoreFromPictureInPicture: { [origin = navigationState.selectedTab] route in
                     restoreFromPictureInPicture(route, origin: origin)
                   })
@@ -379,11 +389,10 @@ struct PlayerView: View {
 private struct TVVideoPlayer: UIViewControllerRepresentable {
   let manager: PlayerManager
   /// This controller is a plain `NavigationStack` push, not a full-screen presentation —
-  /// so AVKit's own "end full-screen presentation" dismiss path never fires. Menu is
-  /// wired to exit through `playerViewControllerShouldDismiss` instead, the delegate
-  /// call AVKit makes specifically for a Menu press on an embedded (non-presented)
-  /// player, so leaving the player never depends on how the hosting navigation happens
-  /// to react to the hardware button.
+  /// so AVKit's own "end full-screen presentation" dismiss path never fires. Menu, Picture
+  /// in Picture and the end of an episode leave through `playerViewControllerShouldDismiss`
+  /// / `onMenuPress`, which must pop only the player route (`NavigationState.dismissPlayer`)
+  /// — SwiftUI `dismiss` on the sidebar overlay takes the title page down with it.
   let onMenuPress: () -> Void
   /// Info tab's *Go to Show / Go to Movie*, with the id of the page to show.
   let onGoToTitle: (Int) -> Void
@@ -475,7 +484,7 @@ private struct TVVideoPlayer: UIViewControllerRepresentable {
     }
 
     /// Skip (`contextualActions`) is only presented while the transport bar is
-    /// hidden. Drive the auto-Skip countdown from the same signal so it cannot
+    /// hidden. Drive an armed auto-Skip countdown from the same signal so it cannot
     /// fire while chrome (or a menu that keeps chrome up) obscures the button.
     func playerViewController(
       _ playerViewController: AVPlayerViewController,
@@ -544,7 +553,7 @@ private struct TVVideoPlayer: UIViewControllerRepresentable {
       let next = PlaybackSession.shared.play(
         item: item,
         // A channel from the live player's Channels tab plays live, as the TV grid plays it.
-        mode: item is TVChannel ? .live : .media,
+        mode: item is TVChannel ? .live : item.titleWatchMode,
         downloadedFilesDatabase: context.downloadedFilesDatabase,
         actionsService: context.actionsService
       )
@@ -685,7 +694,7 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
       let context = AppContext.shared
       let next = PlaybackSession.shared.play(
         item: item,
-        mode: .media,
+        mode: item.titleWatchMode,
         downloadedFilesDatabase: context.downloadedFilesDatabase,
         actionsService: context.actionsService
       )
@@ -2125,7 +2134,8 @@ enum PlayerExit {
 
 #if DEBUG
 /// UI tests only (`-ui-testing`): what the player is doing, as the label of an invisible
-/// element — `piratic.player.probe`, «ready playing 12» (state, rate, whole seconds).
+/// element — `piratic.player.probe`, «ready playing 12 e2x4 skip:credits src:soap4me» (state, rate,
+/// whole seconds, season × episode, the Skip on offer, the source when not Кинопаб).
 /// AVKit's own controls expose no playback state to XCUITest on tvOS, and the HLS and
 /// smoke tests must tell «the picture moves» from «a spinner forever».
 private struct PlaybackProbe: View {
@@ -2162,7 +2172,15 @@ private struct PlaybackProbe: View {
     case .failed(let reason): "failed(\(reason))"
     }
     let seconds = manager.player.currentTime().seconds
-    return "\(state) \(manager.player.rate > 0 ? "playing" : "paused") \(seconds.isFinite ? Int(seconds) : 0)"
+    let base = "\(state) \(manager.player.rate > 0 ? "playing" : "paused") \(seconds.isFinite ? Int(seconds) : 0)"
+    // Which episode, and the Skip on offer: tvOS's Skip is AVKit's contextual action, which
+    // the app's accessibility tree does not show (PlayerTabsUITests credits test).
+    let metadata = manager.playItem.metadata
+    let episode = metadata.video.map { " e\(metadata.season ?? 0)x\($0)" } ?? ""
+    let skip = manager.skipOffer.map { " skip:\($0.kind.rawValue)" } ?? ""
+    let source = (manager.playItem as? ExternalVideo)
+      .flatMap { VersionSourceMemory.id(forSourceKey: $0.sourceKey) }.map { " src:\($0)" } ?? ""
+    return base + episode + skip + source
   }
 }
 #endif

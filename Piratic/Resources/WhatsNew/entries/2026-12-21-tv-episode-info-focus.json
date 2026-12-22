@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "После «Инфо» из меню серии фокус возвращается на эту серию, а не на «Смотреть»"
+  ],
+  "en": [
+    "Closing Info opened from an episode's menu puts focus back on that episode, not on Play"
+  ]
+}
