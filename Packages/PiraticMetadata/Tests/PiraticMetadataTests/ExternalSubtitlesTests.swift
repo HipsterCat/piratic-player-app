@@ -142,6 +142,19 @@ final class ExternalSubtitlesTests: XCTestCase {
     XCTAssertEqual(ranked.map(\.provider), [.subSource, .subDL, .openSubtitles])
   }
 
+  func testAnotherCutsReleaseComesAfterTheOrdinaryOne() {
+    func make(_ handle: String, _ release: String, _ downloads: Int) -> ExternalSubtitleCandidate {
+      ExternalSubtitleCandidate(provider: .openSubtitles, handle: handle, language: "en", release: release,
+                                hearingImpaired: false, downloads: downloads, isExactEpisode: true)
+    }
+    let ranked = ExternalSubtitleSources.rank(
+      [make("dc", "Alien.1979.Director's.Cut.1080p", 900), make("plain", "Alien.1979.1080p.BluRay", 10)],
+      order: [.openSubtitles])
+    XCTAssertEqual(ranked.map(\.handle), ["plain", "dc"])
+    XCTAssertTrue(ExternalSubtitleSources.namesAnotherCut("Aliens.1986.Special.Edition.720p"))
+    XCTAssertFalse(ExternalSubtitleSources.namesAnotherCut("Alien.1979.Theatrical.1080p"))
+  }
+
   /// A zip with stored (uncompressed) entries.
   static func storedZip(_ files: [(String, Data)]) -> Data {
     var out = Data()

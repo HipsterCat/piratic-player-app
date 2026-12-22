@@ -891,8 +891,11 @@ enum SidecarSubtitleComposition {
           let block,
           CMBlockBufferReplaceDataBytes(with: &bytes, blockBuffer: block, offsetIntoDestination: 0,
                                         dataLength: bytes.count) == noErr else { return nil }
-    var timing = CMSampleTimingInfo(duration: CMTime(seconds: end - start, preferredTimescale: 1000),
-                                    presentationTimeStamp: CMTime(seconds: start, preferredTimescale: 1000),
+    // Whole milliseconds, the length as the difference of the two: `end - start` in seconds
+    // turned a 1 ms gap into nothing, and one empty sample failed the whole file.
+    let first = CMTimeValue((start * 1000).rounded()), last = CMTimeValue((end * 1000).rounded())
+    var timing = CMSampleTimingInfo(duration: CMTime(value: last - first, timescale: 1000),
+                                    presentationTimeStamp: CMTime(value: first, timescale: 1000),
                                     decodeTimeStamp: .invalid)
     var size = bytes.count
     var sample: CMSampleBuffer?
