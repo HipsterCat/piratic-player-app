@@ -534,10 +534,12 @@ struct MainView: View {
 
 #endif
 
-#if !os(tvOS)
   /// The streaming services under the last shelf of Movies and Series, each opening its own
   /// films or series.
   private var streamingRow: MediaTileRow? {
+#if os(tvOS)
+    return nil // tvOS has them as a rail of the page (`pageSections`).
+#else
     let tiles = catalog.streamingServices.compactMap { service in
       service.route(for: catalog.contentType).map {
         MediaTileRow.Tile(id: service.id, title: service.name, artwork: service.artwork, destination: $0)
@@ -547,8 +549,8 @@ struct MainView: View {
     return MediaTileRow(title: "Service_Streaming".localized, tiles: tiles) { tile in
       if let route = tile.destination as? Route { navigationState.push(route) }
     }
-  }
 #endif
+  }
 
   private var sourceConnectHeader: AnyView? {
 #if os(tvOS)

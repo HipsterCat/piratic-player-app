@@ -53,7 +53,7 @@ final class ServiceListStore: ObservableObject {
     }
 
     /// Everything the page can show, in the default order.
-    var items: [Item] {
+    @MainActor var items: [Item] {
       switch self {
       case .home: Self.items(nil, nil)
       case .movies: Self.items(.movie, nil)
@@ -66,7 +66,7 @@ final class ServiceListStore: ObservableObject {
       }
     }
 
-    private static func items(_ contentType: MediaType?, _ kind: CatalogKind?) -> [Item] {
+    @MainActor private static func items(_ contentType: MediaType?, _ kind: CatalogKind?) -> [Item] {
       HomeCatalog.guestLists(contentType: contentType, kind: kind)
         .map { Item(id: $0.id, title: $0.titleKey.localized, source: $0.source) }
     }
