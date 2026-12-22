@@ -346,7 +346,7 @@ final class TrailerPreviewModel: ObservableObject {
     PlaybackAudioSession.prepareAmbientPreview()
 #endif
     let item = AVPlayerItem(url: url)
-    // Behind a title, not a film: at most 1080p and ~8 Mbit/s (`AmbientTrailerChrome`).
+    // Behind a title, not a film: at most 1080p and ~12 Mbit/s peak (`AmbientTrailerChrome`).
     item.preferredMaximumResolution = AmbientTrailerChrome.maximumResolution
     item.preferredPeakBitRate = AmbientTrailerChrome.peakBitRate
     // A ladder whose 1080p rung declares less than its 720p one (TVOE) settles on 720p

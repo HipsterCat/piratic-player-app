@@ -186,7 +186,7 @@ final class AmbientTrailerFocusPolicyTests: XCTestCase {
   func testChromeNeverTouchesDisplayCriteriaAndCapsABR() {
     XCTAssertFalse(AmbientTrailerChrome.appliesPreferredDisplayCriteria)
     XCTAssertEqual(AmbientTrailerChrome.maximumResolution, CGSize(width: 1920, height: 1080))
-    XCTAssertEqual(AmbientTrailerChrome.peakBitRate, 8_000_000)
+    XCTAssertEqual(AmbientTrailerChrome.peakBitRate, 12_000_000)
     XCTAssertEqual(AmbientTrailerChrome.fadeInDuration, 1.2, accuracy: 0.01)
     XCTAssertEqual(AmbientTrailerChrome.slideHoldDuration, 1.0, accuracy: 0.01)
   }
