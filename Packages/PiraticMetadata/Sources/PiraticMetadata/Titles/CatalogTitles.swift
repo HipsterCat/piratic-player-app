@@ -250,6 +250,13 @@ public final class CatalogTitlesClient: Sendable {
       return releaseDay <= Self.dayFormatter.string(from: today)
     }
 
+    /// Out to be watched at home, not only in cinemas. Where our row does not say, a film
+    /// three months after its premiere, a series once it airs.
+    public func isDigital(today: Date = Date()) -> Bool {
+      if let digital = row?.digital { return digital }
+      return isReleased(today: isSeries ? today : today.addingTimeInterval(-90 * 86_400))
+    }
+
     private static let dayFormatter: DateFormatter = {
       let formatter = DateFormatter()
       formatter.calendar = Calendar(identifier: .gregorian)
@@ -400,15 +407,26 @@ public final class CatalogTitlesClient: Sendable {
     public let runtime: Int?
     public let ratings: [String: Rating]
     public let hasLogo: Bool
+<<<<<<< HEAD
     /// Nil from a worker that does not say, or could not ask TMDB.
     public let hasPoster: Bool?
+=======
+    /// A film out to be watched at home, not only in cinemas (piratic-watch src/digital.js), or
+    /// a series that has aired; nil from a list kept since before the worker said so.
+    public let digital: Bool?
+>>>>>>> origin/claude/project-thread-xsx8v7
     /// TMDB trailers; nil when TMDB has no record of the title.
     public let trailers: Int?
     public let series: Series?
 
     enum CodingKeys: String, CodingKey {
+<<<<<<< HEAD
       case id, ids, sources, genres, countries, age, runtime, ratings, trailers
       case hasLogo = "has_logo", hasPoster = "has_poster", series = "tv"
+=======
+      case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital
+      case hasLogo = "has_logo", series = "tv"
+>>>>>>> origin/claude/project-thread-xsx8v7
     }
 
     private struct Source: Decodable {
@@ -435,7 +453,11 @@ public final class CatalogTitlesClient: Sendable {
       runtime = try? c.decodeIfPresent(Int.self, forKey: .runtime)
       ratings = (try? c.decodeIfPresent([String: Rating].self, forKey: .ratings)) ?? [:]
       hasLogo = (try? c.decodeIfPresent(Bool.self, forKey: .hasLogo)) ?? false
+<<<<<<< HEAD
       hasPoster = try? c.decodeIfPresent(Bool.self, forKey: .hasPoster)
+=======
+      digital = try? c.decodeIfPresent(Bool.self, forKey: .digital)
+>>>>>>> origin/claude/project-thread-xsx8v7
       trailers = try? c.decodeIfPresent(Int.self, forKey: .trailers)
       series = try? c.decodeIfPresent(Series.self, forKey: .series)
     }

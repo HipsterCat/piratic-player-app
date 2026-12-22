@@ -76,3 +76,7 @@ pages answer 404 until signed in, so the link is for subscribers.
   dropped. In the app an episode kino.pub lacks but soap4.me has files for shows Play and plays
   from soap4.me (rail card and its menu).
 - Films: GET /movies/ signed in (4K plan) → D1 `soap4me_movie` daily, «Где смотреть» for films.
+
+## New on soap4.me (2026-12-22)
+
+Rows «Новое на soap4.me» in Movies and Series without kino.pub (`ServiceLists.swift`), from the worker's `/v1/lists/soap4me/{movies|series}` (`src/charts.js`): our copy of its catalogue in D1, films of this year and the last by the highest id, running series by `updated`. That field also moves for a new voice-over, so the row does not promise new episodes.

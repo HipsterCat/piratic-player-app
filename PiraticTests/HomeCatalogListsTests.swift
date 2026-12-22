@@ -56,4 +56,89 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertNotEqual(Route.tmdbList(path: "tv/popular", title: "", coming: false, fromRow: true),
                       Route.tmdbList(path: "tv/popular", title: "", coming: false))
   }
+
+  func testBannerPutsWhatBeganLatelyFirst() {
+    XCTAssertEqual(HomeCatalog.newestFirst([2017, 2026, 2022, 2025], year: { $0 }, now: now), [2026, 2025, 2017, 2022])
+  }
+
+  func testHiddenRowsKeepTheirPlacesWhenShownOnesMove() {
+    XCTAssertEqual(SectionOrder.merged(["a", "b", "c", "d"], shown: ["d", "a", "c"]), ["d", "b", "a", "c"])
+  }
+
+  // MARK: - Lists of the other services (`ServiceLists.swift`)
+
+  func testEveryPagesListsHaveTheirOwnIdsAndNames() {
+    for page in ServiceListStore.Page.allCases {
+      let items = page.items
+      XCTAssertFalse(items.isEmpty, page.rawValue)
+      XCTAssertEqual(Set(items.map(\.id)).count, items.count, page.rawValue)
+      for item in items { XCTAssertFalse(item.title.contains("_"), "\(item.id): \(item.title)") }
+    }
+  }
+
+  func testAnimeListsAreMyAnimeLists() {
+    let lists = HomeCatalog.guestLists(contentType: nil, kind: .anime, now: now)
+    XCTAssertEqual(lists.first?.path, "v1/lists/mal/season")
+    XCTAssertEqual(lists.first?.source, "MyAnimeList")
+    XCTAssertEqual(lists.filter(\.coming).map(\.path), ["v1/lists/mal/upcoming"])
+  }
+
+  func testGenreShelvesAreOfTheLastYears() {
+    let lists = HomeCatalog.guestLists(contentType: .movie, kind: nil, now: now)
+    for list in lists where list.path.contains("with_genres=") {
+      XCTAssertTrue(list.path.contains("primary_release_date.gte=2023-12-"), list.path)
+    }
+  }
+
+  func testStreamingServicesListOnlyWhatTheyHave() {
+    let services = Dictionary(uniqueKeysWithValues: StreamingService.all.map { ($0.id, $0) })
+    XCTAssertEqual(services.count, StreamingService.all.count)
+    XCTAssertTrue(services["netflix"]?.path(for: .serial)?.contains("with_networks=213&") == true)
+    XCTAssertTrue(services["netflix"]?.path(for: .movie)?.contains("with_watch_providers=8&") == true)
+    XCTAssertTrue(services["crunchyroll"]?.path(for: .serial)?.contains("with_watch_providers=283&") == true)
+    XCTAssertNil(services["start"]?.path(for: .movie))
+    XCTAssertNil(services["mubi"]?.path(for: .serial))
+    XCTAssertNil(services["netflix"]?.path(for: nil))
+  }
+
+  func testViewersOrderAndTicksAreKept() throws {
+    let suite = "HomeCatalogListsTests.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = ServiceListStore(defaults: defaults)
+    let ids = store.ordered(.anime).map(\.id)
+    store.move(ids[2], by: -1, on: .anime)
+    store.setVisible(false, id: ids[0], on: .anime)
+
+    let again = ServiceListStore(defaults: defaults)
+    XCTAssertEqual(Array(again.ordered(.anime).map(\.id).prefix(3)), [ids[0], ids[2], ids[1]])
+    XCTAssertEqual(again.visible(ids, on: .anime, id: { $0 }).first, ids[2])
+    // A list an update adds is shown at the end, not lost.
+    XCTAssertEqual(again.visible(ids + ["new"], on: .anime, id: { $0 }).last, "new")
+
+    again.resetToDefaults()
+    XCTAssertEqual(ServiceListStore(defaults: defaults).ordered(.anime).map(\.id), ids)
+  }
+
+  func testSoap4meRowsStandBesideTheNewest() {
+    for (type, path) in [(MediaType.movie, "v1/lists/soap4me/movies"), (.serial, "v1/lists/soap4me/series")] {
+      let lists = HomeCatalog.guestLists(contentType: type, kind: nil, now: now)
+      XCTAssertEqual(lists.first { $0.path == path }?.source, "soap4.me")
+      XCTAssertNotEqual(lists.first?.path, path)
+    }
+  }
+
+  func testIviListsStandUnderTheirGroups() {
+    func list(_ id: Int, _ group: String) -> CatalogTitlesClient.ListEntry {
+      .init(id: "ivi/\(id)", title: "\(id)", path: "v1/lists/ivi/\(id)", group: group)
+    }
+    let section = CatalogTitlesClient.ListSection(id: "ivi", lists: [list(1, "best"), list(2, "holidays"), list(3, "new kind")])
+    let summer = GuestCollectionsView.makeSources(from: [section], now: Date(timeIntervalSince1970: 1_782_000_000))
+    XCTAssertEqual(summer.map(\.title), ["Иви"])
+    // A group this version does not know is left out, not shown under a raw key.
+    XCTAssertEqual(summer.first?.subcategories.first?.groups.map { $0.lists.map(\.title) }, [["1"], ["2"]])
+    // In December the New Year's lists come first.
+    let winter = GuestCollectionsView.makeSources(from: [section], now: now)
+    XCTAssertEqual(winter.first?.subcategories.first?.groups.first?.lists.map(\.title), ["2"])
+  }
 }

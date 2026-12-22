@@ -11,6 +11,8 @@ enum SettingsDetailRoute: Hashable {
   case devicesList
   case storage
   case sections
+  /// Sidebar / Tabs › one page's sections: which show and in what order.
+  case sectionList(SectionList)
   /// Not DEBUG-only on purpose: the launches worth reading a log for happen on a real
   /// Apple TV running a TestFlight build, with no Xcode attached.
   case networkLog

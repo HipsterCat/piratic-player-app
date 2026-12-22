@@ -1,0 +1,7 @@
+<svg width="320" height="180" viewBox="0 0 320 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs><linearGradient id="plate" x1="0" y1="0" x2="320" y2="180" gradientUnits="userSpaceOnUse"><stop stop-color="#1A0508"/><stop offset="1" stop-color="#000000"/></linearGradient></defs>
+<rect width="320" height="180" fill="url(#plate)"/>
+<g transform="translate(118.194 48.194) scale(3.4838)">
+<path d="m5.398 0 8.348 23.602c2.346.059 4.856.398 4.856.398L10.113 0H5.398zm8.489 0v9.172l4.715 13.33V0h-4.715zM5.398 1.5V24c1.873-.225 2.81-.312 4.715-.398V14.83L5.398 1.5z" fill="#E50914"/>
+</g>
+</svg>

@@ -27,13 +27,46 @@ struct CollectionsView: View {
   @AppStorage(CollectionsLayout.storageKey) private var layout = CollectionsLayout.cards
   @AppStorage(CollectionsGrouping.storageKey) private var groupsByCategory = false
 
-  init(model: @autoclosure @escaping () -> CollectionsModel) {
+  /// The tab's own page offers the other services' lists; a push from Home is kino.pub's.
+  private let offersSources: Bool
+  @AppStorage(CollectionsSourceChoice.storageKey) private var source = ""
+  @ObservedObject private var otherSources = GuestCollectionsStore.shared
+
+  init(model: @autoclosure @escaping () -> CollectionsModel, offersSources: Bool = false) {
+#if os(macOS)
+    // The sidebar has a row for each.
+    self.offersSources = false
+#else
+    self.offersSources = offersSources
+#endif
     _model = StateObject(wrappedValue: model())
   }
 
   var body: some View {
+    if offersSources {
+      sourced.task { await otherSources.loadIfNeeded() }
+    } else {
+      kinoPubPage
+    }
+  }
+
+  /// The picked source's lists, or kino.pub's page: also when the others could not be loaded.
+  @ViewBuilder
+  private var sourced: some View {
+    if source.isEmpty || otherSources.failed {
+      kinoPubPage
+    } else if let picked = otherSources.sources.first(where: { $0.id == source }) {
+      GuestCollectionsView.page(of: picked)
+    } else if otherSources.sources.isEmpty {
+      LoadingIndicatorView()
+    } else {
+      kinoPubPage
+    }
+  }
+
+  private var kinoPubPage: some View {
     @Bindable var errorHandler = errorHandler
-    content
+    return content
       .platformNavigationTitle("Collections")
       .background(Color.Piratic.background)
 #if !os(tvOS)
@@ -91,6 +124,9 @@ struct CollectionsView: View {
       }
       .pickerStyle(.inline)
       Divider()
+#if !os(tvOS)
+      if offersSources { CollectionsSourcePicker() }
+#endif
       Toggle(isOn: $groupsByCategory) {
         Text("Collections_GroupCategories")
       }
@@ -232,7 +268,9 @@ struct CollectionsView: View {
   }
 
   private var tvSections: [TVPageSection] {
-    var sections: [TVPageSection] = [.chips(id: "collections.view", title: nil, chips: [tvViewChip])]
+    let sourceChip = CollectionsSourceChip.chip(sources: otherSources.sources, selected: "")
+    var sections: [TVPageSection] = [.chips(id: "collections.view", title: nil,
+                                            chips: offersSources ? [sourceChip, tvViewChip] : [tvViewChip])]
     if groupsByCategory {
       for section in model.categorySections {
         sections.append(.tiles(id: "collections.\(section.category.id)",
@@ -316,6 +354,7 @@ struct CollectionsView: View {
   }
 
   private func applyTVViewOption(_ id: String) {
+    if CollectionsSourceChip.apply(id, to: $source) { return }
     if id == Self.groupOption {
       groupsByCategory.toggle()
     } else if id.hasPrefix(Self.layoutOption),
@@ -465,10 +504,12 @@ struct CollectionsView: View {
 
   static func make(context: AppContextProtocol,
                    authState: AuthState,
-                   errorHandler: ErrorHandler) -> CollectionsView {
+                   errorHandler: ErrorHandler,
+                   offersSources: Bool = false) -> CollectionsView {
     CollectionsView(model: CollectionsModel(collectionsService: context.collectionsService,
                                             authState: authState,
-                                            errorHandler: errorHandler))
+                                            errorHandler: errorHandler),
+                    offersSources: offersSources)
   }
 }
 
