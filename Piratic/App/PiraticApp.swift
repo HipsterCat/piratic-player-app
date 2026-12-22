@@ -401,7 +401,8 @@ struct PiraticApp: App {
         let reopenAfter = UserDefaults.standard.double(forKey: "PIRATICReopenAfter")
         guard reopenAfter > 0 else { return }
         try? await Task.sleep(for: .seconds(reopenAfter))
-        navigation.mainRoutes = []
+        // As Back does: the page's model is let go too, else the same one is shown again.
+        navigation.popToRoot(for: .home)
         try? await Task.sleep(for: .seconds(2))
         guard !Task.isCancelled else { return }
         navigation.mainRoutes = [route]

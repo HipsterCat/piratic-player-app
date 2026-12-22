@@ -175,6 +175,9 @@ final class SectionStateTests: XCTestCase {
     var card = TitleMetadata()
     card.tmdbId = external.tmdbID
     card.overview = "Plot"
+    // Out already: a title with no status, day or year is «only announced», and then no
+    // source that rates it is asked.
+    card.status = "Ended"
     let tmdb = StubSource(.tmdb, card)
     let trakt = StubSource(.trakt, scores(.trakt, 7))
     let must = StubSource(.must, scores(.must, 6))
