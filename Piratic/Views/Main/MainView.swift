@@ -298,6 +298,18 @@ struct MainView: View {
         if id == nil { heldHero = nil }
       }
 #if os(iOS) || os(visionOS)
+      // The hero has its own gear; a page left without one keeps the way to Settings.
+      .toolbar {
+        if settings != nil, !isPushed, !showsHeroChrome {
+          ToolbarItem(placement: .primaryAction) {
+            Button {
+              showsSettings = true
+            } label: {
+              Label("Settings", systemImage: "gear")
+            }
+          }
+        }
+      }
       .sheet(isPresented: $showsSettings) {
         settings
           .environment(\.isSettingsSheet, true)

@@ -2682,7 +2682,7 @@ class HomeCatalog: ObservableObject {
   /// A list's titles as the page shows them: out already, or for «Скоро» only what is
   /// still to come, soonest first.
   /// `digitalOnly`: no film that is just in cinemas (`ServiceListStore.digitalOnly`).
-  static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool, digitalOnly: Bool = false,
+  nonisolated static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool, digitalOnly: Bool = false,
                          today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
     guard coming else {
       return titles.filter { $0.isReleased(today: today) && (!digitalOnly || $0.isDigital(today: today)) }
@@ -2725,10 +2725,16 @@ class HomeCatalog: ObservableObject {
 
   private var digitalOnly: Bool { isGuest && ServiceListStore.shared.digitalOnly }
 
-  /// The streaming services' cards under the last shelf of Movies and Series; none while
-  /// more shelves are still to come above them.
+  /// The streaming services' cards under the last shelf of Movies and Series. Where shelves
+  /// load by themselves near the foot, none while more are to come above them; tvOS asks for
+  /// more with a button, so there they stand above it from the start.
   var streamingServices: [StreamingService] {
-    guard showsServiceLists, kind == nil, contentType != nil, !hasMoreSections, !rows.isEmpty || hasFetched else { return [] }
+#if os(tvOS)
+    let isAtFoot = true
+#else
+    let isAtFoot = !hasMoreSections
+#endif
+    guard showsServiceLists, kind == nil, contentType != nil, isAtFoot, !rows.isEmpty || hasFetched else { return [] }
     return ServiceListStore.shared.visible(StreamingService.all, on: .streaming, id: \.id)
       .filter { $0.path(for: contentType) != nil }
   }
@@ -2803,6 +2809,38 @@ class HomeCatalog: ObservableObject {
     return [trimmed] + rows.dropFirst()
   }
 
+  /// A list's titles for its shelf's first sight.
+  private struct ListOpening: Sendable {
+    var shown: [CatalogTitlesClient.ListTitle]
+    var pages: Int
+    /// The list ended on the last page asked.
+    var isWhole: Bool
+  }
+
+  /// The banner's six and a screen of cards after them. A page can hold few that may be shown
+  /// (this week's trending films are mostly in cinemas, and «digital releases only» leaves
+  /// three), so the next ones are asked until there are enough, a few pages at most.
+  nonisolated private static func opening(of list: GuestList, digitalOnly: Bool,
+                                          lookup: CatalogTitlesClient) async -> ListOpening? {
+    var first = await lookup.tmdbList(list.path)
+    if first == nil {
+      // TMDB's rate limit now and then outlasts the worker's own waits; a moment later it
+      // answers, and the shelf is not missing until the next visit.
+      try? await Task.sleep(for: .seconds(2))
+      if !Task.isCancelled { first = await lookup.tmdbList(list.path) }
+    }
+    guard let first else { return nil }
+    var opening = ListOpening(shown: guestShown(first, coming: list.coming, digitalOnly: digitalOnly),
+                              pages: 1, isWhole: first.count < guestPageSize)
+    while !list.coming, !opening.isWhole, opening.shown.count < 12, opening.pages < 4,
+          let next = await lookup.tmdbList(list.path, page: opening.pages + 1) {
+      opening.shown += guestShown(next, coming: false, digitalOnly: digitalOnly)
+      opening.pages += 1
+      opening.isWhole = next.count < guestPageSize
+    }
+    return opening
+  }
+
   /// TMDB's lists through the worker, as cards that open the title's page by its TMDB id
   /// (`ExternalTitle`): the page, its scores, trailer and «Где смотреть» need no account.
   private func fetchGuestRows() async {
@@ -2823,18 +2861,13 @@ class HomeCatalog: ObservableObject {
     let kept = isRevealingSections
       ? Dictionary((guestRows ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
     var guestCursorSeeds: [String: PageCursor] = [:]
-    let answers = await withTaskGroup(of: (Int, [CatalogTitlesClient.ListTitle]?).self) { group in
+    let digitalOnly = digitalOnly
+    let answers = await withTaskGroup(of: (Int, ListOpening?).self) { group in
       for (index, list) in lists.enumerated() where kept[list.id] == nil {
-        group.addTask {
-          if let titles = await lookup.tmdbList(list.path) { return (index, titles) }
-          // TMDB's rate limit now and then outlasts the worker's own waits; a moment later
-          // it answers, and the shelf is not missing until the next visit.
-          try? await Task.sleep(for: .seconds(2))
-          return (index, Task.isCancelled ? nil : await lookup.tmdbList(list.path))
-        }
+        group.addTask { (index, await Self.opening(of: list, digitalOnly: digitalOnly, lookup: lookup)) }
       }
-      var out: [Int: [CatalogTitlesClient.ListTitle]] = [:]
-      for await (index, titles) in group { out[index] = titles }
+      var out: [Int: ListOpening] = [:]
+      for await (index, opening) in group { out[index] = opening }
       return out
     }
     var built: [MediaRow] = []
@@ -2846,9 +2879,8 @@ class HomeCatalog: ObservableObject {
         continue
       }
       guard let answered = answers[index] else { continue }
-      let titles = Self.guestShown(answered, coming: list.coming, digitalOnly: digitalOnly)
-      guard !titles.isEmpty else { continue }
-      let entries = listEntries(titles, images: images)
+      guard !answered.shown.isEmpty else { continue }
+      let entries = listEntries(answered.shown, images: images)
       for entry in entries { items[entry.card.id] = entry.item }
       let title = list.titleKey.localized
       // The rail pages on like the opened list (`GuestListView`): one TMDB page is 20,
@@ -2856,9 +2888,8 @@ class HomeCatalog: ObservableObject {
       // titles and ended (Sasha, 2026-12-06). «Скоро» is sorted by day across its first
       // pages, so its rail stays one page; its header opens the rest.
       if !list.coming {
-        guestCursorSeeds[list.id] = answered.count >= Self.guestPageSize
-          ? PageCursor(loaded: 1, total: Self.guestLastPage)
-          : PageCursor(loaded: 1, total: 1)
+        guestCursorSeeds[list.id] = PageCursor(loaded: answered.pages,
+                                               total: answered.isWhole ? answered.pages : Self.guestLastPage)
       }
       // The header opens the whole list, page after page (`GuestListView`).
       built.append(MediaRow(id: list.id, title: title, cards: entries.map(\.card),
@@ -2892,7 +2923,7 @@ class HomeCatalog: ObservableObject {
   }
 
   /// TMDB answers 20 titles a page; a shorter page is the list's last.
-  private static let guestPageSize = 20
+  nonisolated private static let guestPageSize = 20
   /// As far as a guest rail pages on, as the opened list does (`GuestListView.lastPage`).
   private static let guestLastPage = 20
 
