@@ -1112,13 +1112,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Added to Watchlist"
+            "value" : "Following"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавлено в список"
+            "value" : "Вы подписались"
           }
         }
       }
@@ -22956,7 +22956,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Piratic спросит и сам, когда вы начнёте отслеживать сериал, добавите закладку или начнёте загрузку."
+            "value" : "Piratic спросит и сам, когда вы подпишетесь на сериал, добавите закладку или начнёте загрузку."
           }
         }
       }
@@ -26198,13 +26198,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Removed from Watchlist"
+            "value" : "Unfollowed"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Убрано из списка"
+            "value" : "Вы отписались"
           }
         }
       }
@@ -32021,13 +32021,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stop Tracking"
+            "value" : "Unfollow"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не отслеживать"
+            "value" : "Отписаться"
           }
         }
       }
@@ -33217,13 +33217,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Track"
+            "value" : "Follow"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отслеживать"
+            "value" : "Подписаться"
           }
         }
       }
@@ -33235,13 +33235,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tracking"
+            "value" : "Following"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отслеживаю"
+            "value" : "Вы подписаны"
           }
         }
       }
@@ -36595,13 +36595,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watchlist"
+            "value" : "Subscriptions"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Слежу за новыми сериями"
+            "value" : "Подписки"
           }
         }
       }

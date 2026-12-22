@@ -31,6 +31,7 @@ final class PlayerInfoTests: XCTestCase {
     let info = PlayerInfo(context: MediaContext(item: episode(), parent: show), language: .en)
     XCTAssertEqual(info.title, "Ted Lasso")
     XCTAssertEqual(info.subtitle, "S2 E5: Goodbye Earl")
+    XCTAssertFalse(info.omitsSubtitleOnTVInfoPanel)
     XCTAssertEqual(info.description, "A coach.")
     XCTAssertEqual(info.contentRating, "16+")
   }
@@ -107,10 +108,34 @@ final class PlayerInfoTests: XCTestCase {
     XCTAssertEqual(info.contentRating, "16+")
   }
 
-  /// A multi-version film names the version playing: "48 fps".
+  /// A multi-version film names the version playing: "48 fps". The Info tab's heading
+  /// is the subtitle when one is sent, so tvOS does not send it — otherwise the
+  /// headline is "48 fps" instead of the movie (Sasha, 2026-12-21, «Надежда»).
   func testAnEditionIsTheSubtitle() {
-    let film = MediaEntity(kind: .movie, title: "Masters of the Universe", edition: "48 fps")
-    XCTAssertEqual(PlayerInfo(context: MediaContext(item: film)).subtitle, "48 fps")
+    let film = MediaEntity(kind: .movie, title: "Надежда", edition: "48 fps",
+                           release: .year(2026))
+    let info = PlayerInfo(context: MediaContext(item: film))
+    XCTAssertEqual(info.title, "Надежда")
+    XCTAssertEqual(info.subtitle, "48 fps")
+    XCTAssertTrue(info.omitsSubtitleOnTVInfoPanel)
+    let items = info.metadataItems()
+    XCTAssertEqual(value(.commonIdentifierTitle, in: items), "Надежда")
+    XCTAssertNotEqual(value(.commonIdentifierTitle, in: items), "48 fps")
+#if os(tvOS)
+    XCTAssertNil(value(.iTunesMetadataTrackSubTitle, in: items))
+#else
+    XCTAssertEqual(value(.iTunesMetadataTrackSubTitle, in: items), "48 fps")
+#endif
+  }
+
+  /// A single-version film is its own name, with no edition line.
+  func testASingleVersionFilmIsJustItsTitle() {
+    let film = MediaEntity(kind: .movie, title: "Dune", release: .year(2021))
+    let info = PlayerInfo(context: MediaContext(item: film))
+    XCTAssertEqual(info.title, "Dune")
+    XCTAssertNil(info.subtitle)
+    XCTAssertEqual(value(.commonIdentifierTitle, in: info.metadataItems()), "Dune")
+    XCTAssertNil(value(.iTunesMetadataTrackSubTitle, in: info.metadataItems()))
   }
 
   // MARK: - What reaches AVFoundation

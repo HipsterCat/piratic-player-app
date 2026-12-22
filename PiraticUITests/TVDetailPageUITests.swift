@@ -9,7 +9,7 @@
 //
 //  Sasha's list of 2026-10-03:
 //  - after watching the last episode from the hero's Play and coming back, *something*
-//    has focus — the main button, which is now labelled Follow («Отслеживать»);
+//    has focus — the main button, which is now labelled Follow («Подписаться»);
 //  - a series caught up on kino.pub with the next episode dated opens on Follow;
 //  - Replay, when it leads, has the focus on opening and after the player too;
 //  - episodes TMDB lists and kino.pub does not have: a lock, «Сегодня» … «3 дня назад»,
@@ -59,7 +59,7 @@ final class TVDetailPageUITests: XCTestCase {
     }
     try waitForFocus(on: "follow", timeout: 8, "Follow after catching up")
     try shoot("awaiting-2-back")
-    XCTAssertTrue(control("follow").label.contains("Отслеживать"), control("follow").label)
+    XCTAssertTrue(control("follow").label.contains("Подписаться"), control("follow").label)
     XCTAssertLessThan(control("follow").frame.minX, control("play").frame.minX,
                       "Follow should lead the row")
 
@@ -72,7 +72,7 @@ final class TVDetailPageUITests: XCTestCase {
   func testCaughtUpSeriesOpensOnFollow() throws {
     launch("missing")
     try waitForFocus(on: "follow", timeout: 20, "open")
-    XCTAssertTrue(control("follow").label.contains("Отслеживать"), control("follow").label)
+    XCTAssertTrue(control("follow").label.contains("Подписаться"), control("follow").label)
     try shoot("missing-0-open")
   }
 

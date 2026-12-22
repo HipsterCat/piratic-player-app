@@ -166,6 +166,17 @@ final class MediaCardMenuCoordinator: ObservableObject {
   }
 
   func play(_ card: MediaCard, inHero: Bool = false, navigation: NavigationState) {
+    // The same title just closed: skip the details lookup and open on the warm session.
+    if let cached = WarmPlaybackCache.shared.peek(
+      titleID: card.itemID, playableID: card.id, season: card.season, video: card.video
+    )?.item {
+      // The ticket ties the wait to this card, so the spinner is on it.
+      if let (ticket, _) = PlaybackLauncher.shared.beginResolving(cardID: card.id, inHero: inHero,
+                                                                  cancelLookup: {}) {
+        navigation.push(.player(cached, token: ticket))
+      }
+      return
+    }
     // The spinner is on the card from the press: finding the episode is part of the wait.
     let launcher = PlaybackLauncher.shared
     let lookup = Task { () throws -> any PlayableItem & Sendable in
@@ -322,7 +333,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     let previous = AppContext.shared.viewerState
       .state(for: card.ref, reported: card.reportedState).isFollowing == true
     let next = !previous
-    // Optimistic: the next menu open must already say «Отслеживать» / «Не отслеживать».
+    // Optimistic: the next menu open must already say «Подписаться» / «Отписаться».
     library.setWatchlist(itemId: card.itemID, value: next)
     // Following is what new-episode notifications are for — ask now, not at launch.
     if next { NotificationPermission.shared.requestInContext() }

@@ -108,7 +108,7 @@ final class TrendingKeysTests: XCTestCase {
              "last_air":"2013-09-29","air_days":["sun"]},
        "has_logo":true,"trailers":2,"colors":{"poster":"111111,222222,333333,444444"}},
       {"id":7,"type":"tv","title":"Только на kino.pub","ids":{},"sources":{"kinopub":{"id":20}}},
-      {"id":8,"type":"movie","title":"Новый фильм","ids":{"tmdb":"movie/777"},"sources":{},"has_logo":false,"trailers":null,"colors":null}
+      {"id":8,"type":"movie","title":"Новый фильм","ids":{"tmdb":"movie/777"},"sources":{},"has_logo":false,"has_poster":false,"trailers":null,"colors":null}
     ]}
     """#
     let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: nil))
@@ -119,6 +119,8 @@ final class TrendingKeysTests: XCTestCase {
     XCTAssertEqual(bad.releaseDay, "2008-01-20")
     XCTAssertEqual(bad.voteAverage, 8.9)
     XCTAssertNil(bad.posterPath)
+    XCTAssertTrue(bad.hasPoster, "a row that does not say has one")
+    XCTAssertFalse(titles[1].hasPoster)
     XCTAssertEqual(bad.pictureColors["poster"], "111111,222222,333333,444444")
     let row = try XCTUnwrap(bad.row)
     XCTAssertEqual(row.id, 48213)

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Список, открытый стрелкой у ряда, начинается с тех же карточек и в том же порядке"],
+  "en": ["A list opened from a row's arrow starts with the same titles in the same order"]
+}

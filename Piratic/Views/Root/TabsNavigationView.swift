@@ -2586,9 +2586,9 @@ struct GuestCollectionsView: View {
       List(store.sources) { source in
         Section(source.title) {
           ForEach(source.subcategories) { sub in
-            NavigationLink {
-              GuestListGrid(groups: sub.groups, categorized: sub.categorized).platformNavigationTitle(sub.title)
-            } label: {
+            // By value, as every link in a `RouteStack`: a page pushed as a view is not in
+            // the stack's path, and the first tap on that page did nothing (2026-12-23).
+            NavigationLink(value: Route.guestCollections(sub.id)) {
               Label(sub.title, systemImage: sub.symbol).badge(sub.count)
             }
           }
@@ -2685,6 +2685,29 @@ struct GuestCollectionsView: View {
       if category.id == lastID { members += uncategorised }
       return members.isEmpty ? nil : Group(title: category.title, lists: members)
     }
+  }
+}
+
+/// One subcategory's lists as a pushed page (`Route.guestCollections`).
+struct GuestCollectionsSubcategoryView: View {
+  let id: String
+  @ObservedObject private var store = GuestCollectionsStore.shared
+
+  var body: some View {
+    let info = GuestCollectionsView.SubcategoryInfo.find(id)
+    Group {
+      if let sub = store.sources.flatMap(\.subcategories).first(where: { $0.id == id }) {
+        GuestListGrid(groups: sub.groups, categorized: sub.categorized)
+      } else if store.failed {
+        UnavailableView(title: "Couldn't Load", systemImage: "wifi.exclamationmark",
+                        message: "Check your connection and try again.".localized,
+                        retryTitle: "Try Again", onRetry: { Task { await store.load() } })
+      } else {
+        LoadingIndicatorView()
+      }
+    }
+    .platformNavigationTitle(info?.title ?? "Bundles".localized)
+    .task { await store.loadIfNeeded() }
   }
 }
 
@@ -2957,7 +2980,7 @@ private enum GuestListFirstPage {
   static func load(_ list: CatalogTitlesClient.ListEntry) async -> Loaded? {
     let metadata = AppContext.shared.metadataService
     guard let page = await metadata.catalogTitles?.tmdbListPage(list.path, page: 1), !Task.isCancelled else { return nil }
-    let cards = page.titles.filter { $0.posterPath != nil }.map { HomeCatalog.guestCard($0, images: metadata.images) }
+    let cards = page.titles.filter(\.hasPoster).map { HomeCatalog.guestCard($0, images: metadata.images) }
     // Trakt pages drop people, so a short page alone proves nothing when the index has a size.
     let total = page.itemCount ?? (list.count == nil && page.titles.count < 20 ? page.titles.count : nil)
     return Loaded(cards: cards, total: total, watchers: page.watchers, views: page.views)
@@ -3001,7 +3024,7 @@ private struct GuestListShelf: View {
       title: list.title,
       count: (list.count ?? total).flatMap { $0 > 0 ? $0.formatted() : nil },
       cards: cards ?? [],
-      destination: list.route,
+      destination: Route.tmdbList(path: list.path, title: list.title, coming: false, fromRow: true),
       navigationLinkProvider: { card in Route.detailsById(card.id) },
       // Skeleton tiles (not tappable) until the titles come, so the shelf keeps its height;
       // a failed fetch leaves just the header, which still opens the list.
@@ -3589,9 +3612,7 @@ extension TabsNavigationView {
 private struct GuestLibraryView: View {
   var body: some View {
     List {
-      NavigationLink {
-        LocalBookmarksView()
-      } label: {
+      NavigationLink(value: Route.localBookmarks) {
         Label("Bookmarks".localized, systemImage: "bookmark")
       }
       NavigationLink(value: Route.history) {
