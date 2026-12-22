@@ -757,7 +757,10 @@ final class TVSettingsCatalog {
       ),
     ]
 
-    let listRows = orderedLists.map { list in
+    let lists = ServiceListStore.shared
+    let isGuest = !isSignedIn()
+    // kino.pub's shelves of a page only where the page shows them.
+    let listRows = orderedLists.prefix(isGuest ? 1 : lists.replacesKinopub ? 2 : 4).map { list in
       TSKRow(title: list.title,
              description: list.description,
              kind: .action(pushes: true) { [unowned self] in self.host.push(self.orderedListPage(list)) },
@@ -765,8 +768,6 @@ final class TVSettingsCatalog {
              trailingValue: list.summary())
     }
 
-    let lists = ServiceListStore.shared
-    let isGuest = !isSignedIn()
     var serviceRows: [TSKRow] = []
     if !isGuest {
       serviceRows.append(TSKRow(
@@ -861,7 +862,7 @@ final class TVSettingsCatalog {
 
   private var orderedLists: [OrderedList] {
     let store = SectionVisibilityStore.shared
-    let moveHint = "Select включает и выключает. «Изменить» — порядок."
+    let moveHint = "«Изменить» — порядок и удаление."
     return [
       OrderedList(
         title: "Вкладки верхнего меню",
@@ -931,7 +932,7 @@ final class TVSettingsCatalog {
   /// One page's lists of TMDB, MyAnimeList and TheTVDB, or the streaming services.
   private func serviceOrderedList(_ page: ServiceListStore.Page) -> OrderedList {
     let store = ServiceListStore.shared
-    let moveHint = "Select включает и выключает. «Изменить» — порядок."
+    let moveHint = "«Изменить» — порядок и удаление."
     return OrderedList(
       title: page.title,
       description: page == .streaming ? "Карточки стримингов внизу Фильмов и Сериалов."
@@ -981,18 +982,63 @@ final class TVSettingsCatalog {
       setOrder: nil)
   }
 
+  /// The way the page of languages does it (`languageListPage`): the shown ones, *Edit*
+  /// with the system's delete and reorder controls, and «Add…» for the rest. A list with no
+  /// order of its own keeps On and Off.
   private func orderedListPage(_ list: OrderedList) -> TSKPage {
-    let editing = list.setOrder.map { setOrder in TSKEditing(
+    guard let setOrder = list.setOrder else { return toggleListPage(list) }
+    func shown() -> [OrderedList.Item] { list.items().filter { list.isVisible($0.id) } }
+    func hidden() -> [OrderedList.Item] { list.items().filter { !list.isVisible($0.id) } }
+    let editing = TSKEditing(
       move: { from, to in
-        var ids = list.items().map(\.id)
+        var ids = shown().map(\.id)
         ids.insert(ids.remove(at: from), at: to)
-        setOrder(ids)
+        setOrder(SectionOrder.merged(list.items().map(\.id), shown: ids))
+      },
+      delete: { index in
+        let items = shown()
+        guard items.indices.contains(index), items.count > 1, list.canToggle(items[index].id) else { return }
+        list.toggle(items[index].id)
       },
       begin: {
-        let saved = list.items().map(\.id)
-        return { setOrder(saved) }
-      }) }
+        let order = list.items().map(\.id)
+        let visible = Set(shown().map(\.id))
+        return {
+          setOrder(order)
+          for id in order where list.isVisible(id) != visible.contains(id) { list.toggle(id) }
+        }
+      })
     return TSKPage(title: list.title, previewSymbol: list.symbol, editing: editing) { [unowned self] in
+      let rows = shown().map { item in
+        TSKRow(title: item.title, description: item.description, kind: .action(pushes: false) {},
+               previewSymbol: item.symbol)
+      }
+      var sections = [TSKSection(title: list.title, rows: rows)]
+      if !hidden().isEmpty {
+        sections.append(TSKSection(rows: [
+          TSKRow(title: "Settings_List_Add".localized,
+                 description: list.description,
+                 kind: .action(pushes: true) { [unowned self] in
+                   self.host.push(TSKPage(title: "Settings_List_Add".localized,
+                                          previewSymbol: list.symbol) { [unowned self] in
+                     [TSKSection(rows: hidden().map { item in
+                       TSKRow(title: item.title, kind: .action(pushes: false) { [unowned self] in
+                         list.toggle(item.id)
+                         self.host.reloadPages()
+                         self.host.pop()
+                       })
+                     })]
+                   })
+                 }),
+        ]))
+      }
+      return sections
+    }
+  }
+
+  /// Select shows or hides a row.
+  private func toggleListPage(_ list: OrderedList) -> TSKPage {
+    TSKPage(title: list.title, previewSymbol: list.symbol) { [unowned self] in
       let rows = list.items().map { item in
         TSKRow(title: item.title,
                description: item.description,

@@ -50,6 +50,8 @@ extension HomeCatalog {
   }
 
   private static let popular = "sort_by=popularity.desc"
+  /// TMDB's animation and children's genres.
+  private static let kids = "16%7C10762"
   private static let best = "sort_by=vote_average.desc"
 
   /// «Скоро»: TMDB's films still to come, the awaited first. `movie/upcoming` is a short
@@ -61,6 +63,8 @@ extension HomeCatalog {
   }
 
   private static func movieLists(now: Date) -> [GuestList] {
+    // Comedies and dramas are only that: with every crime series TMDB also calls a drama and
+    // a comedy, three shelves began with the same titles.
     // Genre shelves are of the last years: an all-time list by popularity is the same
     // twenty films on every page.
     let recent = "primary_release_date.gte=\(yearsAgo(3, from: now))&primary_release_date.lte=\(guestDay(now))"
@@ -76,10 +80,12 @@ extension HomeCatalog {
       GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_Popular"),
       genre("action", "28%7C12", "Service_ActionAdventure", extra: "&without_genres=16"),
       genre("scifi", "878%7C14", "Service_SciFiFantasy", extra: "&without_genres=16"),
-      genre("thriller", "53%7C80%7C9648", "Service_ThrillersCrime"),
-      genre("comedy", "35", "Service_Comedies", extra: "&without_genres=16"),
+      genre("thriller", "53%7C80%7C9648", "Service_ThrillersCrime", extra: "&without_genres=16%7C28%7C12%7C878%7C14%7C27&vote_count.gte=20"),
+      genre("comedy", "35", "Service_Comedies",
+            extra: "&without_genres=16%7C28%7C12%7C878%7C14%7C53%7C80%7C9648%7C27&vote_count.gte=20"),
       genre("horror", "27", "Service_Horror"),
-      genre("drama", "18", "Service_Dramas", extra: "&vote_count.gte=100"),
+      genre("drama", "18", "Service_Dramas", 
+            extra: "&without_genres=16%7C28%7C12%7C878%7C14%7C53%7C80%7C9648%7C27%7C35&vote_count.gte=100"),
       genre("family", "10751", "Service_Family"),
       GuestList(id: "guest-movie-russian",
                 path: "discover/movie?with_original_language=ru&\(recent)&\(popular)", titleKey: "Service_RussianFilms"),
@@ -92,7 +98,7 @@ extension HomeCatalog {
     // No news, reality, soaps or talk: they air daily and top every popularity list.
     let scripted = "without_genres=10763%7C10764%7C10766%7C10767"
     let recent = "air_date.gte=\(yearsAgo(3, from: now))&vote_count.gte=30"
-    func genre(_ id: String, _ genres: String, _ key: String, without: String = "16%7C10762") -> GuestList {
+    func genre(_ id: String, _ genres: String, _ key: String, without: String = kids) -> GuestList {
       GuestList(id: "guest-tv-\(id)",
                 path: "discover/tv?with_genres=\(genres)&without_genres=\(without)%7C10763%7C10764%7C10766%7C10767"
                   + "&first_air_date.gte=\(yearsAgo(10, from: now))&\(recent)&\(popular)",
@@ -110,8 +116,8 @@ extension HomeCatalog {
       genre("crime", "80%7C9648", "Service_CrimeDetective"),
       genre("scifi", "10765", "Service_SciFiFantasy"),
       genre("action", "10759", "Service_ActionAdventure"),
-      genre("comedy", "35", "Service_Comedies"),
-      genre("drama", "18", "Service_Dramas"),
+      genre("comedy", "35", "Service_Comedies", without: "\(kids)%7C18%7C80%7C9648%7C10759%7C10765"),
+      genre("drama", "18", "Service_Dramas", without: "\(kids)%7C35%7C80%7C9648%7C10759%7C10765"),
       GuestList(id: "guest-tv-mini", path: "discover/tv?with_type=2&\(scripted)&\(recent)&\(popular)",
                 titleKey: "Service_MiniSeries"),
       GuestList(id: "guest-tv-korean",

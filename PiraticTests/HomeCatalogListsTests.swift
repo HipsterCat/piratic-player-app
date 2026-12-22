@@ -42,6 +42,14 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(HomeCatalog.inTurns([]), [])
   }
 
+  func testBannerPutsWhatBeganLatelyFirst() {
+    XCTAssertEqual(HomeCatalog.newestFirst([2017, 2026, 2022, 2025], year: { $0 }, now: now), [2026, 2025, 2017, 2022])
+  }
+
+  func testHiddenRowsKeepTheirPlacesWhenShownOnesMove() {
+    XCTAssertEqual(SectionOrder.merged(["a", "b", "c", "d"], shown: ["d", "a", "c"]), ["d", "b", "a", "c"])
+  }
+
   // MARK: - Lists of the other services (`ServiceLists.swift`)
 
   func testEveryPagesListsHaveTheirOwnIdsAndNames() {

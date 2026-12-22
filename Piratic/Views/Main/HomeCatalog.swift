@@ -725,7 +725,8 @@ class HomeCatalog: ObservableObject {
       for (index, path) in paths.enumerated() {
         group.addTask {
           // Our rows say which kino.pub card a title is (`CatalogRow.sources`).
-          (index, (await lookup.tmdbList(path) ?? []).compactMap { $0.row?.sources.kinopub })
+          (index, Self.newestFirst(await lookup.tmdbList(path) ?? [], year: \.year)
+            .compactMap { $0.row?.sources.kinopub })
         }
       }
       var out = [[Int]](repeating: [], count: paths.count)
@@ -733,6 +734,14 @@ class HomeCatalog: ObservableObject {
       return out
     }
     return await kinopubItems(Self.inTurns(charts), source: source)
+  }
+
+  /// What began this year or last ahead of the rest, each part in the list's own order: a
+  /// season's chart also holds new seasons of old series, and a banner of those reads as
+  /// old (Sasha, 2026-12-22).
+  nonisolated static func newestFirst<T>(_ items: [T], year: (T) -> Int?, now: Date = Date()) -> [T] {
+    let since = Calendar.current.component(.year, from: now) - 1
+    return items.filter { (year($0) ?? 0) >= since } + items.filter { (year($0) ?? 0) < since }
   }
 
   /// The lists' ids one from each in turn, every id once.
@@ -2675,8 +2684,10 @@ class HomeCatalog: ObservableObject {
   static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool,
                          today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
     guard coming else { return titles.filter { $0.isReleased(today: today) } }
-    // No poster at TMDB yet is a film nobody announced properly: the list's noise.
-    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) && $0.posterPath != nil }
+    // No poster at TMDB yet is a film nobody announced properly: the list's noise. Our own
+    // rows do not say (their poster is the worker's route).
+    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) 
+      && ($0.posterPath != nil || $0.row != nil) }
       .sorted { ($0.releaseDay ?? "") < ($1.releaseDay ?? "") }
   }
 
@@ -2693,7 +2704,8 @@ class HomeCatalog: ObservableObject {
       resolveBannerImages()
       return
     }
-    let picked = Array((built.first?.cards ?? []).prefix(6))
+    let first = built.first?.cards ?? []
+    let picked = Array((kind == nil ? first : Self.newestFirst(first, year: \.year)).prefix(6))
     if bannerCards != picked { bannerCards = picked }
     heroIsServiceList = !picked.isEmpty
   }
@@ -2710,7 +2722,7 @@ class HomeCatalog: ObservableObject {
   /// The streaming services' cards under the last shelf of Movies and Series; none while
   /// more shelves are still to come above them.
   var streamingServices: [StreamingService] {
-    guard showsServiceLists, kind == nil, contentType != nil, !hasMoreSections, !rows.isEmpty else { return [] }
+    guard showsServiceLists, kind == nil, contentType != nil, !hasMoreSections, !rows.isEmpty || hasFetched else { return [] }
     return ServiceListStore.shared.visible(StreamingService.all, on: .streaming, id: \.id)
       .filter { $0.path(for: contentType) != nil }
   }

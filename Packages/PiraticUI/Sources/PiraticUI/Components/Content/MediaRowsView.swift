@@ -97,7 +97,7 @@ private struct MediaTileShelf: View {
 
   var body: some View {
     let metrics = ShelfMetrics.landscape(width: containerWidth, typeSize: typeSize)
-    VStack(alignment: .leading, spacing: 0) {
+    VStack(alignment: .leading, spacing: Metrics.sectionHeaderSpacing) {
       SectionHeader(title: row.title)
         .pageMarginPadding(fallback: metrics.inset)
       BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
@@ -469,7 +469,7 @@ public struct MediaRowsView: View {
         .onDisappear { onSectionsFootVisible?(false) }
     }
 
-    if let footer, hasLoadedRows {
+    if let footer {
       MediaTileShelf(row: footer, containerWidth: containerWidth)
     }
 #endif
