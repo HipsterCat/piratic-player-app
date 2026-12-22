@@ -415,7 +415,7 @@ class HomeCatalog: ObservableObject {
 
   /// Last calendar year: «за два года» shelves are `year>=lastYear`, the working stand-in
   /// for `period=year`, which kino.pub ignores.
-  static let lastYear = Calendar.current.component(.year, from: Date()) - 1
+  nonisolated static let lastYear = Calendar.current.component(.year, from: Date()) - 1
 
   /// The kinds that get a page of shelves; the rest stay a grid.
   static let pageKinds: [CatalogKind] = [.anime, .cartoons, .documentaries, .tvShows, .concerts, .standup]
