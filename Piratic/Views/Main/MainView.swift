@@ -206,10 +206,10 @@ struct MainView: View {
   private var title: LocalizedStringKey {
     if let genre = catalog.genre { return LocalizedStringKey(genre.title) }
     switch tab {
-    case .movies: "Movies"
-    case .series: "Series"
-    case .shelf(let shelf): LocalizedStringKey(shelf.title)
-    default: "Home"
+    case .movies: return "Movies"
+    case .series: return "Series"
+    case .shelf(let shelf): return LocalizedStringKey(shelf.title)
+    default: return "Home"
     }
   }
 
@@ -217,10 +217,10 @@ struct MainView: View {
   private var windowTitle: String {
     if let genre = catalog.genre { return genre.title }
     switch tab {
-    case .movies: "Movies".localized
-    case .series: "Series".localized
-    case .shelf(let shelf): shelf.title
-    default: "Home".localized
+    case .movies: return "Movies".localized
+    case .series: return "Series".localized
+    case .shelf(let shelf): return shelf.title
+    default: return "Home".localized
     }
   }
 
