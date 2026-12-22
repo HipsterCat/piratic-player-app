@@ -514,7 +514,7 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
 
   init(remote: URL, tracks: [AudioTrackInfo], userAgent: String? = nil,
        relabel: Relabel = .none, subtitles: ExternalSubtitleInjection? = nil,
-       chapters: HLSChapters? = nil,
+       chapters: HLSChapters? = nil, httpHeaders: [String: String] = [:],
        transform: (@Sendable (String, URL) -> String)? = nil) {
     self.remote = remote
     self.chapters = chapters
@@ -528,6 +528,7 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     // An overall cap too: a CDN that answers and then trickles never trips the
     // per-request (inactivity) timeout, and the fetch outlives the prepare watchdog.
     configuration.timeoutIntervalForResource = 30
+    if !httpHeaders.isEmpty { configuration.httpAdditionalHeaders = httpHeaders }
     self.session = URLSession(configuration: configuration)
   }
 
@@ -572,9 +573,17 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
         throw URLError(.badServerResponse)
       }
-      var body = relabeledIfPossible(data)
+      // Lampac's links answer with a redirect: what the playlist names is relative to where
+      // it came from.
+      let base = response.url ?? remote
+      var body = relabeledIfPossible(data, base: base)
+      // A source may give one quality's playlist and no master (Lampac): it gets a master of
+      // its own, because subtitles can only be listed in one.
+      if subtitles != nil, let text = String(data: data, encoding: .utf8), HLSMasterResourceLoader.isMediaPlaylist(text) {
+        body = Data(HLSMasterResourceLoader.master(around: remote).utf8)
+      }
       if let subtitles, let text = String(data: body, encoding: .utf8), text.contains("#EXT-X-STREAM-INF") {
-        body = Data(await subtitles.augment(text, baseURL: remote, session: session).utf8)
+        body = Data(await subtitles.augment(text, baseURL: base, session: session).utf8)
       }
       if let chapters, let text = String(data: body, encoding: .utf8), text.contains("#EXT-X-STREAM-INF") {
         body = Data(chapters.augment(text).utf8)
@@ -604,15 +613,24 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     failure.withLock { $0 = reason }
   }
 
-  private func relabeledIfPossible(_ data: Data) -> Data {
+  static func isMediaPlaylist(_ text: String) -> Bool {
+    text.contains("#EXTM3U") && text.contains("#EXTINF:") && !text.contains("#EXT-X-STREAM-INF")
+  }
+
+  /// A one-variant master. The bandwidth is a formality: there is nothing to switch to.
+  static func master(around playlist: URL) -> String {
+    "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000\n\(playlist.absoluteString)\n"
+  }
+
+  private func relabeledIfPossible(_ data: Data, base: URL) -> Data {
     // No API tracks is not a pass-through: the per-quality group collapse below is
     // what keeps the system Audio picker from listing every track three times.
     guard let text = String(data: data, encoding: .utf8),
           text.contains("#EXTM3U") else { return data }
-    if let transform { return Data(transform(text, remote).utf8) }
+    if let transform { return Data(transform(text, base).utf8) }
     switch relabel {
     case .none:
-      return Data(HLSAudioLabeler.absolutized(text, baseURL: remote).utf8)
+      return Data(HLSAudioLabeler.absolutized(text, baseURL: base).utf8)
     case .names:
       let result = HLSAudioLabeler.renamingAudioRows(text, tracks: tracks)
       self.renamed.withLock { $0 = result != nil }
@@ -629,10 +647,10 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
         named = names.augment(named)
       }
       let subtitled = HLSAudioLabeler.renamingSubtitles(named) ?? named
-      return Data(HLSAudioLabeler.absolutized(subtitled, baseURL: remote).utf8)
+      return Data(HLSAudioLabeler.absolutized(subtitled, baseURL: base).utf8)
     case .full:
       self.renamed.withLock { $0 = true }
-      return Data(HLSAudioLabeler.rewrite(text, baseURL: remote, tracks: tracks).utf8)
+      return Data(HLSAudioLabeler.rewrite(text, baseURL: base, tracks: tracks).utf8)
     }
   }
 

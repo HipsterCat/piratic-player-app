@@ -153,6 +153,52 @@ public struct LampacLink: Sendable, Equatable, Hashable {
 public struct LampacSubtitle: Sendable, Equatable, Hashable {
   public let label: String
   public let url: URL
+
+  public init(label: String, url: URL) {
+    self.label = label
+    self.url = url
+  }
+
+  /// Signs and foreign phrases only («Форсированные», «Forced»).
+  public var isForced: Bool {
+    let text = label.lowercased()
+    return text.contains("forced") || text.contains("форс")
+  }
+
+  /// Captions for the hard of hearing («English SDH», «Русские (CC)»).
+  public var isCaptions: Bool {
+    label.lowercased().split { !$0.isLetter }.contains { ["sdh", "cc"].contains($0) || $0.hasPrefix("глух") || $0.hasPrefix("слабослыш") }
+  }
+
+  /// The label's language, ISO 639-1. Sources write it freely: «Русские», «Русский (полные)»,
+  /// «English SDH», «eng». Nil when it names none we know.
+  public var language: String? {
+    let words = label.lowercased().split { !$0.isLetter }.map(String.init)
+    for word in words {
+      if let code = Self.languages.first(where: { $0.codes.contains(word) || $0.stems.contains(where: word.hasPrefix) })?.id {
+        return code
+      }
+    }
+    return nil
+  }
+
+  private static let languages: [(id: String, codes: Set<String>, stems: [String])] = [
+    ("ru", ["ru", "rus", "рус"], ["русск", "russian"]),
+    ("en", ["en", "eng", "англ"], ["английск", "english"]),
+    ("uk", ["uk", "ua", "ukr", "укр"], ["украин", "україн", "ukrain"]),
+    ("de", ["de", "ger", "deu"], ["немецк", "german", "deutsch"]),
+    ("fr", ["fr", "fre", "fra"], ["французск", "french", "français"]),
+    ("es", ["es", "spa"], ["испанск", "spanish", "español"]),
+    ("it", ["it", "ita"], ["итальянск", "italian"]),
+    ("pt", ["pt", "por"], ["португальск", "portug"]),
+    ("pl", ["pl", "pol"], ["польск", "polish", "polski"]),
+    ("tr", ["tr", "tur"], ["турецк", "turkish"]),
+    ("kk", ["kk", "kaz"], ["казахск", "kazakh"]),
+    ("he", ["he", "heb"], ["иврит", "hebrew"]),
+    ("ja", ["ja", "jpn"], ["японск", "japanese"]),
+    ("ko", ["ko", "kor"], ["корейск", "korean"]),
+    ("zh", ["zh", "chi", "zho"], ["китайск", "chinese"]),
+  ]
 }
 
 /// One playable file: a film in one voice, or an episode.

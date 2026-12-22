@@ -28,9 +28,12 @@ public enum SubtitleText {
 
   /// SubRip or WebVTT in, WebVTT out, with the `X-TIMESTAMP-MAP` an HLS WebVTT segment
   /// needs. `mpegts` is the stream's first presentation time in 90 kHz ticks: cue 00:00 is
-  /// laid on it. Nil when the text holds no cue at all.
-  public static func webVTT(from text: String, mpegts: Int = 0) -> String? {
-    let cues = parseCues(text)
+  /// laid on it. `shift` seconds move every cue. Nil when the text holds no cue at all.
+  public static func webVTT(from text: String, mpegts: Int = 0, shift: Double = 0) -> String? {
+    let cues = parseCues(text).compactMap { cue -> Cue? in
+      guard cue.end + shift > 0 else { return nil }
+      return Cue(start: max(0, cue.start + shift), end: cue.end + shift, text: cue.text)
+    }
     guard !cues.isEmpty else { return nil }
     var out = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:\(mpegts),LOCAL:00:00:00.000\n"
     for cue in cues {
