@@ -415,7 +415,7 @@ class HomeCatalog: ObservableObject {
 
   /// Last calendar year: «за два года» shelves are `year>=lastYear`, the working stand-in
   /// for `period=year`, which kino.pub ignores.
-  static let lastYear = Calendar.current.component(.year, from: Date()) - 1
+  nonisolated static let lastYear = Calendar.current.component(.year, from: Date()) - 1
 
   /// The kinds that get a page of shelves; the rest stay a grid.
   static let pageKinds: [CatalogKind] = [.anime, .cartoons, .documentaries, .tvShows, .concerts, .standup]
@@ -567,21 +567,22 @@ class HomeCatalog: ObservableObject {
     case trending = "hero-tmdb-trending"
     case movies = "hero-4k-movies"
     case series = "hero-4k-series"
-    // A kind page's hero: the kind's most watched this month, any quality.
-    case anime = "hero-kind-anime"
-    case cartoons = "hero-kind-cartoons"
-    case documentaries = "hero-kind-documentaries"
-    case tvShows = "hero-kind-tvShows"
-    case concerts = "hero-kind-concerts"
-    case standup = "hero-kind-standup"
+    // A kind page's hero: what of the kind is out now (`currentLists`), any quality. Not
+    // `hero-kind-…`: the store holds the all-time lists those keys drew until 2026-12-22.
+    case anime = "hero-now-anime"
+    case cartoons = "hero-now-cartoons"
+    case documentaries = "hero-now-documentaries"
+    case tvShows = "hero-now-tvShows"
+    case concerts = "hero-now-concerts"
+    case standup = "hero-now-standup"
 
     init?(kind: CatalogKind) {
-      self.init(rawValue: "hero-kind-\(kind.rawValue)")
+      self.init(rawValue: "hero-now-\(kind.rawValue)")
     }
 
     var kind: CatalogKind? {
-      guard rawValue.hasPrefix("hero-kind-") else { return nil }
-      return CatalogKind(rawValue: String(rawValue.dropFirst("hero-kind-".count)))
+      guard rawValue.hasPrefix("hero-now-") else { return nil }
+      return CatalogKind(rawValue: String(rawValue.dropFirst("hero-now-".count)))
     }
 
     /// The picture comes from the worker by IMDb id, not kino.pub's wide still: trending
@@ -592,8 +593,14 @@ class HomeCatalog: ObservableObject {
 
     var filter: LibraryFilter {
       if let kind {
-        var filter = LibraryFilter(sort: .views, period: .month)
+        // Most watched of what kino.pub added lately. `period=month` stood here, which
+        // kino.pub ignores (`LibraryFilter.createdWithinDays`): the hero was the kind's
+        // all-time list, the same old anime for a year (Sasha, 2026-12-22).
+        var filter = LibraryFilter(sort: .views)
         filter.kinds = [kind]
+        filter.createdWithinDays = 180
+        // An old concert or special newly added is still news; an old anime is not.
+        if kind != .concerts, kind != .standup { filter.yearFrom = HomeCatalog.lastYear }
         return filter
       }
       var filter: LibraryFilter
@@ -612,6 +619,31 @@ class HomeCatalog: ObservableObject {
       }
       filter.minimumQuality = .uhd4K
       return filter
+    }
+  }
+
+  /// The charts of what is out now behind a kind page's hero, taken in turns; empty for
+  /// the kinds no other service lists (concerts, stand-up), which stay with `HeroSource.filter`.
+  /// Anime: this season's most followed on MyAnimeList (the worker's `lists/mal/season`),
+  /// then the year's films. The rest: TMDB's popular of the last twelve months.
+  static func currentLists(_ kind: CatalogKind, now: Date = Date()) -> [String] {
+    let today = guestDay(now)
+    let yearAgo = guestDay(now.addingTimeInterval(-365 * 86_400))
+    let popular = "sort_by=popularity.desc"
+    let films = "primary_release_date.gte=\(yearAgo)&primary_release_date.lte=\(today)&\(popular)"
+    let shows = "first_air_date.gte=\(yearAgo)&first_air_date.lte=\(today)&\(popular)"
+    switch kind {
+    case .anime:
+      return ["v1/lists/mal/season", "discover/movie?with_genres=16&with_original_language=ja&\(films)"]
+    case .cartoons:
+      return ["discover/movie?with_genres=16&without_keywords=210024&\(films)",
+              "discover/tv?with_genres=16&without_keywords=210024&\(shows)"]
+    case .documentaries:
+      return ["discover/tv?with_genres=99&\(shows)", "discover/movie?with_genres=99&\(films)"]
+    case .tvShows:
+      return ["discover/tv?with_genres=10764%7C10767&\(shows)"]
+    default:
+      return []
     }
   }
 
@@ -657,7 +689,7 @@ class HomeCatalog: ObservableObject {
     case .series:
       return item.year >= now - 6 && !item.finished
     default:
-      // A kind's most watched this month: watched now is recent enough.
+      // A kind's current charts, or the lately added: the list itself is what is recent.
       return true
     }
   }
@@ -674,6 +706,45 @@ class HomeCatalog: ObservableObject {
 
   private func fetchHeroItems(_ source: HeroSource) async throws -> [RowItem] {
     if source == .trending { return try await fetchTrendingHeroItems() }
+    if let kind = source.kind {
+      let current = await fetchCurrentHeroItems(kind, source: source)
+      // Too few on kino.pub, or the worker away: kino.pub's own list of the lately added.
+      if current.count >= Self.heroWanted { return current.map(Self.item(for:)) }
+      let own = (try? await fetchListedHeroItems(source)) ?? []
+      if current.isEmpty, own.isEmpty { throw URLError(.badServerResponse) }
+      var seen = Set(current.map(\.id))
+      return (current + own.filter { seen.insert($0.id).inserted }).map(Self.item(for:))
+    }
+    return try await fetchListedHeroItems(source).map(Self.item(for:))
+  }
+
+  /// A kind's current titles (`currentLists`) that kino.pub has, in the charts' order.
+  private func fetchCurrentHeroItems(_ kind: CatalogKind, source: HeroSource) async -> [MediaItem] {
+    let paths = Self.currentLists(kind)
+    guard !paths.isEmpty, let lookup = metadataService.catalogTitles else { return [] }
+    let charts = await withTaskGroup(of: (Int, [Int]).self) { group in
+      for (index, path) in paths.enumerated() {
+        group.addTask {
+          // Our rows say which kino.pub card a title is (`CatalogRow.sources`).
+          (index, (await lookup.tmdbList(path) ?? []).compactMap { $0.row?.sources.kinopub })
+        }
+      }
+      var out = [[Int]](repeating: [], count: paths.count)
+      for await (index, ids) in group { out[index] = ids }
+      return out
+    }
+    return await kinopubItems(Self.inTurns(charts), source: source)
+  }
+
+  /// The lists' ids one from each in turn, every id once.
+  nonisolated static func inTurns(_ lists: [[Int]]) -> [Int] {
+    var seen = Set<Int>()
+    return (0..<(lists.map(\.count).max() ?? 0)).flatMap { index in
+      lists.compactMap { index < $0.count ? $0[index] : nil }
+    }.filter { seen.insert($0).inserted }
+  }
+
+  private func fetchListedHeroItems(_ source: HeroSource) async throws -> [MediaItem] {
     var worthy: [MediaItem] = []
     var page = 1
     while true {
@@ -685,8 +756,9 @@ class HomeCatalog: ObservableObject {
       else { break }
       page += 1
     }
-    return worthy.map(Self.item(for:))
+    return worthy
   }
+
   /// How many trending titles are looked up on kino.pub: the six slots and a few spare
   /// for the ones `isHeroWorthy` drops.
   private static let trendingDetails = 9
@@ -701,9 +773,17 @@ class HomeCatalog: ObservableObject {
     else { throw URLError(.cannotConnectToHost) }
     var seen = Set<Int>()
     let ids = titles.compactMap(\.kinopubIDs.first).filter { seen.insert($0).inserted }
-    let wanted = Array(ids.prefix(Self.trendingDetails))
     // The list already carries each title's worker numbers: the details below wear them.
     WorkerScores.remember(titles)
+    logBanner("trending \(trendingKind.rawValue): \(titles.count) on kino.pub")
+    let worthy = await kinopubItems(ids, source: .trending)
+    if worthy.isEmpty, !ids.isEmpty { throw URLError(.badServerResponse) }
+    return worthy.map(Self.item(for:))
+  }
+
+  /// The kino.pub cards of a chart's first titles, in its order, those the hero may show.
+  private func kinopubItems(_ ids: [Int], source: HeroSource) async -> [MediaItem] {
+    let wanted = Array(ids.prefix(Self.trendingDetails))
     // A title's card the app already holds — last time's banner, a shelf, search — is not
     // asked again: the banner reads only its name, year and ids (Sasha, 2026-12-20: nine
     // `/v1/items` at a launch with nothing but What's New on screen).
@@ -712,7 +792,7 @@ class HomeCatalog: ObservableObject {
       if let held = ListedItemCache.shared.item(id: id) { heldItems[index] = WorkerScores.known(held) }
     }
     let held = heldItems
-    logBanner("trending \(trendingKind.rawValue): \(titles.count) on kino.pub, looking up \(wanted.count - held.count) of \(wanted.count)")
+    logBanner("\(source.rawValue): looking up \(wanted.count - held.count) of \(wanted.count)")
     let items = await withTaskGroup(of: (Int, MediaItem?).self) { group in
       for (index, id) in wanted.enumerated() where held[index] == nil {
         group.addTask { [itemsService] in
@@ -725,10 +805,7 @@ class HomeCatalog: ObservableObject {
       }
       return fetched
     }
-    let worthy = wanted.indices.compactMap { items[$0] }
-      .filter { Self.isHeroWorthy($0, source: .trending) }
-    if worthy.isEmpty, !wanted.isEmpty { throw URLError(.badServerResponse) }
-    return worthy.map(Self.item(for:))
+    return wanted.indices.compactMap { items[$0] }.filter { Self.isHeroWorthy($0, source: source) }
   }
 
   static let collectionsRowID = "collections"
@@ -2602,11 +2679,16 @@ class HomeCatalog: ObservableObject {
 
   /// Tomorrow as TMDB's `yyyy-MM-dd`: what comes out today is already out.
   private static func guestTomorrow(now: Date = Date()) -> String {
+    guestDay(now.addingTimeInterval(24 * 3600))
+  }
+
+  /// A day as TMDB's filters take it.
+  static func guestDay(_ date: Date) -> String {
     let formatter = DateFormatter()
     formatter.calendar = Calendar(identifier: .gregorian)
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "yyyy-MM-dd"
-    return formatter.string(from: now.addingTimeInterval(24 * 3600))
+    return formatter.string(from: date)
   }
 
   /// The kinds a guest page exists for: what TMDB can list by genre.
