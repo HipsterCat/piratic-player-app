@@ -3001,7 +3001,7 @@ private struct GuestListShelf: View {
       title: list.title,
       count: (list.count ?? total).flatMap { $0 > 0 ? $0.formatted() : nil },
       cards: cards ?? [],
-      destination: list.route,
+      destination: Route.tmdbList(path: list.path, title: list.title, coming: false, fromRow: true),
       navigationLinkProvider: { card in Route.detailsById(card.id) },
       // Skeleton tiles (not tappable) until the titles come, so the shelf keeps its height;
       // a failed fetch leaves just the header, which still opens the list.

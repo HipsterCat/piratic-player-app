@@ -629,28 +629,49 @@ struct GuestListView: View {
   let path: String
   let title: String
   let coming: Bool
+  /// A row's «see all»: opens in the row's order, and its Sort lasts while it is open.
+  /// The remembered Sort is for lists opened on their own (genres, «Подборки» cards): a year
+  /// order picked there once turned every row's page into another list (Sasha, 2026-12-23).
+  private let fromRow: Bool
+  /// What the row already shows; the page starts from it and pages on.
+  private let seed: HomeCatalog.GuestListSeed?
 
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.openURL) private var openURL
-  @State private var cards: [MediaCard] = []
-  @State private var items: [Int: MediaItem] = [:]
-  @State private var nextPage = 1
+  @State private var cards: [MediaCard]
+  @State private var items: [Int: MediaItem]
+  @State private var nextPage: Int
   @State private var isLoading = false
   @State private var loadFailed = false
-  @State private var reachedEnd = false
+  @State private var reachedEnd: Bool
   /// Hosts Change Images for the cards' menus (admin only).
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
 
   /// TMDB serves at most 500 pages; a grid nobody scrolls that far needs far fewer.
   private static let lastPage = 20
-  /// «Скоро»: the most awaited 60 of TMDB's films still to come (20 a page); further down
-  /// TMDB's popularity is noise (2026-12-04: festival shorts led the grid).
-  private static let comingPages = 3
 
   /// Posters or rows, the one switch every listing shares (`MediaGridLayout`).
   @AppStorage(MediaGridLayout.storageKey) private var layoutRaw = MediaGridLayout.posters.rawValue
-  @AppStorage(GuestListItemSort.storageKey) private var sort = GuestListItemSort.listOrder
-  @AppStorage(GuestListItemSort.descendingKey) private var descending = false
+  @AppStorage(GuestListItemSort.storageKey) private var storedSort = GuestListItemSort.listOrder
+  @AppStorage(GuestListItemSort.descendingKey) private var storedDescending = false
+  @State private var rowSort = GuestListItemSort.listOrder
+  @State private var rowDescending = false
+
+  init(path: String, title: String, coming: Bool, fromRow: Bool = false,
+       seed: HomeCatalog.GuestListSeed? = nil) {
+    self.path = path
+    self.title = title
+    self.coming = coming
+    self.fromRow = fromRow
+    self.seed = seed
+    _cards = State(initialValue: seed?.cards ?? [])
+    _items = State(initialValue: seed?.items ?? [:])
+    _nextPage = State(initialValue: seed?.nextPage ?? 1)
+    _reachedEnd = State(initialValue: seed?.reachedEnd ?? false)
+  }
+
+  private var sort: Binding<GuestListItemSort> { fromRow ? $rowSort : $storedSort }
+  private var descending: Binding<Bool> { fromRow ? $rowDescending : $storedDescending }
 
   var body: some View {
     content
@@ -672,11 +693,14 @@ struct GuestListView: View {
       // sorting here made the grid jump until the last one, then a giant list): another
       // order is another list, from its first page.
       .onChange(of: serverPath) {
-        cards = []
-        items = [:]
-        nextPage = 1
-        reachedEnd = false
+        // Back in the list's own order: the row's cards again.
+        let start = effectiveSort == .listOrder ? seed : nil
+        cards = start?.cards ?? []
+        items = start?.items ?? [:]
+        nextPage = start?.nextPage ?? 1
+        reachedEnd = start?.reachedEnd ?? false
         loadFailed = false
+        guard cards.isEmpty else { return }
         Task {
           // A page of the old order still on its way gives up when it lands (`loadNext`).
           while isLoading { try? await Task.sleep(for: .milliseconds(100)) }
@@ -700,8 +724,8 @@ struct GuestListView: View {
   private var sortMenu: some View {
     Menu {
       SortMenuSections(fields: offeredSorts,
-                       field: Binding(get: { effectiveSort }, set: { sort = $0; descending = $0.prefersDescending }),
-                       descending: $descending,
+                       field: Binding(get: { effectiveSort }, set: { sort.wrappedValue = $0; descending.wrappedValue = $0.prefersDescending }),
+                       descending: descending,
                        titleKey: \.titleKey,
                        descendingTitleKey: \.descendingTitleKey,
                        ascendingTitleKey: \.ascendingTitleKey,
@@ -730,7 +754,7 @@ struct GuestListView: View {
     case .rating:
       ordered = cards.sorted { ($0.scores.tmdb ?? 0) < ($1.scores.tmdb ?? 0) }
     }
-    return descending ? ordered.reversed() : ordered
+    return descending.wrappedValue ? ordered.reversed() : ordered
   }
 
   private var sorting: GuestListItemSort.Source { .of(path: path, coming: coming) }
@@ -745,16 +769,16 @@ struct GuestListView: View {
 #endif
   }
 
-  /// The stored order, where this list offers it (the choice is shared by every guest
-  /// list); the list's own order where it does not.
+  /// The chosen order, where this list offers it (the remembered one is shared by every
+  /// list not opened from a row); the list's own order where it does not.
   private var effectiveSort: GuestListItemSort {
-    offeredSorts.contains(sort) ? sort : .listOrder
+    offeredSorts.contains(sort.wrappedValue) ? sort.wrappedValue : .listOrder
   }
 
   /// The list as asked of TMDB: discover's own `sort_by` for the chosen order.
   private var serverPath: String {
     guard sorting == .server else { return path }
-    return GuestListItemSort.serverPath(path, sort: effectiveSort, descending: descending)
+    return GuestListItemSort.serverPath(path, sort: effectiveSort, descending: descending.wrappedValue)
   }
 
   /// A list sorted here shows nothing until it is whole: no grid that jumps as each
@@ -847,13 +871,14 @@ struct GuestListView: View {
     }
     let list = serverPath
     while nextPage <= Self.lastPage {
-      guard let page = await lookup.tmdbList(list, page: nextPage) else {
+      let number = nextPage
+      guard let page = await lookup.tmdbList(list, page: number) else {
         guard list == serverPath else { return }
         loadFailed = true
         return
       }
       // The order changed while this page was on its way: it belongs to the old list.
-      guard list == serverPath else { return }
+      guard list == serverPath, number == nextPage else { return }
       loadFailed = false
       nextPage += 1
       if page.isEmpty { break }
@@ -870,29 +895,15 @@ struct GuestListView: View {
     reachedEnd = true
   }
 
-  /// «Скоро»: the list is by popularity, so the first pages are the films people wait
-  /// for and the tail is obscure. Those pages at once, then one order by day, soonest
-  /// first — a page at a time sorted only each page, and all of them took ~10 s.
+  /// «Скоро» whole, soonest first, exactly as its row has it (`HomeCatalog.comingTitles`).
   private func loadComing(_ lookup: CatalogTitlesClient, images: TitleImageRoute) async {
-    let list = path
-    let pages = await withTaskGroup(of: (Int, [CatalogTitlesClient.ListTitle]?).self) { group in
-      for number in 1...Self.comingPages {
-        group.addTask { (number, await lookup.tmdbList(list, page: number)) }
-      }
-      var out: [Int: [CatalogTitlesClient.ListTitle]] = [:]
-      for await (number, titles) in group { out[number] = titles ?? [] }
-      return out
-    }
-    let titles = (1...Self.comingPages).flatMap { pages[$0] ?? [] }
-    guard !titles.isEmpty else {
+    guard let titles = await HomeCatalog.comingTitles(path, lookup: lookup), !titles.isEmpty else {
       loadFailed = true
       return
     }
     loadFailed = false
-    var seen = Set<Int>()
     let entries = HomeCatalog.guestShown(titles, coming: true)
       .map { HomeCatalog.guestEntry($0, images: images) }
-      .filter { seen.insert($0.card.id).inserted }
     for entry in entries { items[entry.card.id] = entry.item }
     cards = entries.map(\.card)
     reachedEnd = true
