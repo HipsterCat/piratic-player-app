@@ -32,6 +32,29 @@ final class CountryNameLocalizedTests: XCTestCase {
     XCTAssertEqual(CountryName.localized("Корея Южная", language: .en), "South Korea")
   }
 
+  /// TMDB gives codes; the system's words for some are official ones nobody says.
+  func testCodesReadShort() {
+    let russian = ["ZA": "ЮАР", "CN": "Китай", "US": "США", "KR": "Южная Корея", "CF": "ЦАР",
+                   "PS": "Палестина", "DO": "Доминикана", "FR": "Франция"]
+    for (code, name) in russian { XCTAssertEqual(CountryName.name(forCode: code, language: .ru), name) }
+    XCTAssertEqual(CountryName.name(forCode: "CN", language: .en), "China")
+    XCTAssertEqual(CountryName.name(forCode: "ZA", language: .en), "South Africa")
+  }
+
+  /// A title saved before the short form was known carries the system's name in words.
+  func testOfficialNameInWordsReadsShort() throws {
+    for code in ["ZA", "KR", "CF", "PS"] {
+      let official = try XCTUnwrap(Locale(identifier: "ru_RU").localizedString(forRegionCode: code))
+      XCTAssertEqual(CountryName.localized(official, language: .ru),
+                     CountryName.name(forCode: code, language: .ru))
+    }
+  }
+
+  func testShortNamesHaveCodes() {
+    XCTAssertEqual(CountryName.isoCode("ЮАР"), "ZA")
+    XCTAssertEqual(CountryName.localized("ЮАР", language: .en), "South Africa")
+  }
+
   func testUnknownStays() {
     XCTAssertEqual(CountryName.localized("СССР", language: .en), "СССР")
   }
