@@ -8,6 +8,7 @@
 
 import Foundation
 import Observation
+import PiraticMedia
 import PiraticMetadata
 import PiraticUI
 
@@ -362,20 +363,18 @@ enum WhereToWatchPreferences {
 
   /// «Все страны» first, Russia next, then every country by its name in the viewer's language.
   static var countryOptions: [(code: String, name: String)] {
-    let locale = Locale.current
     let named = Locale.Region.isoRegions
       .map(\.identifier)
       .filter { $0.count == 2 && $0.allSatisfy(\.isLetter) && $0 != defaultCountry }
-      .compactMap { code in locale.localizedString(forRegionCode: code).map { (code: code, name: $0) } }
+      .map { (code: $0, name: countryName($0)) }
+      .filter { $0.name != $0.code }
       .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     return [(allCountries, countryName(allCountries)), (defaultCountry, countryName(defaultCountry))] + named
   }
 
   static func countryName(_ code: String) -> String {
     if code == allCountries { return "Settings_WhereToWatch_AllCountries".localized }
-    let russian = Bundle.main.preferredLocalizations.first?.hasPrefix("ru") == true
-    if let short = (russian ? russianShort : englishShort)[code] { return short }
-    return Locale.current.localizedString(forRegionCode: code) ?? code
+    return CountryName.name(forCode: code)
   }
 
   /// 🇷🇺 from RU (regional indicator letters); 🌍 for the whole world.
@@ -385,15 +384,6 @@ enum WhereToWatchPreferences {
       UnicodeScalar(127397 + $0.value)
     }))
   }
-
-  /// The names people say, as kino.pub's country line has them: «США», not «Соединенные Штаты
-  /// Америки» (Sasha, 2026-11-29).
-  private static let russianShort: [String: String] = [
-    "US": "США", "GB": "Великобритания", "AE": "ОАЭ", "KR": "Южная Корея", "KP": "Северная Корея",
-    "CZ": "Чехия", "MK": "Северная Македония", "BA": "Босния и Герцеговина", "VA": "Ватикан",
-    "HK": "Гонконг", "MO": "Макао", "TW": "Тайвань", "MD": "Молдова",
-  ]
-  private static let englishShort: [String: String] = ["US": "USA", "GB": "UK", "AE": "UAE"]
 
   // MARK: Header and its menu (Sasha, 2026-11-29: «Где смотреть в России ⌄ … Россия… США…
   // Весь мир… Настроить…»)
@@ -429,6 +419,7 @@ enum WhereToWatchPreferences {
     "DK": "в Дании", "GR": "в Греции", "ME": "в Черногории", "ID": "в Индонезии", "VN": "во Вьетнаме",
     "SG": "в Сингапуре", "EG": "в Египте", "SA": "в Саудовской Аравии", "QA": "в Катаре", "AR": "в Аргентине",
     "HU": "в Венгрии", "RO": "в Румынии", "BG": "в Болгарии", "HR": "в Хорватии", "MN": "в Монголии",
+    "ZA": "в ЮАР",
   ]
 
   /// The country the device is set to (Settings › General › Language & Region).

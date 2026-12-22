@@ -1082,7 +1082,7 @@ struct NetworkSettingsPane: View {
   private var ipCountryValue: some View {
     let lookup = IPCountryStore.shared.lookup
     if let code = lookup.country {
-      Text(verbatim: Locale.current.localizedString(forRegionCode: code) ?? code)
+      Text(verbatim: WhereToWatchPreferences.countryName(code))
     } else if lookup.phase == .failed {
       Text("Settings_Network_IPCountryUnknown").foregroundStyle(.secondary)
     } else {

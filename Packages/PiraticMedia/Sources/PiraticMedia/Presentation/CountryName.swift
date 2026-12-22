@@ -8,8 +8,13 @@ import Foundation
 /// A rule, not a list: two words, the second an adjective and the first not, swap. No
 /// Russian country is written noun-then-adjective, so a natural name passes untouched —
 /// and a name already turned is left as it is.
+///
+/// TMDB sends only ISO codes; the words come from the system, which has a few official ones:
+/// «Южно-Африканская Республика», «Китай континентальный». The short forms below replace
+/// them («ЮАР», «Китай»; Sasha, 2026-12-23). The one such list in the app.
 public enum CountryName {
   public static func display(_ name: String) -> String {
+    if let short = shortByOfficialName[name] { return short }
     let words = name.split(separator: " ", omittingEmptySubsequences: true)
     guard words.count == 2, isAdjective(words[1]), !isAdjective(words[0]) else { return name }
     return "\(words[1]) \(words[0])"
@@ -22,8 +27,13 @@ public enum CountryName {
   public static func localized(_ name: String, language: MediaLanguage = .current) -> String {
     guard language != .ru else { return display(name) }
     guard let code = isoCode(name) else { return display(name) }
-    if let short = englishShortNames[code] { return short }
-    return language.locale.localizedString(forRegionCode: code) ?? display(name)
+    return Self.name(forCode: code, language: language)
+  }
+
+  /// The country of an ISO 3166 code, in the short form people say; the code itself when
+  /// the system does not know it.
+  public static func name(forCode code: String, language: MediaLanguage = .current) -> String {
+    shortNames(language)[code] ?? language.locale.localizedString(forRegionCode: code) ?? code
   }
 
   /// The ISO 3166 code for a country as kino.pub or the system names it, in Russian or
@@ -32,8 +42,36 @@ public enum CountryName {
     codes[normalized(name)]
   }
 
-  /// The short forms people say, as kino.pub does in Russian («США», «ОАЭ»).
-  private static let englishShortNames = ["US": "USA", "GB": "UK", "AE": "UAE"]
+  private static func shortNames(_ language: MediaLanguage) -> [String: String] {
+    language == .ru ? russianShortNames : englishShortNames
+  }
+
+  /// The names people say, as kino.pub's country line has them: «США», not «Соединенные
+  /// Штаты Америки» (Sasha, 2026-11-29).
+  private static let russianShortNames: [String: String] = [
+    "US": "США", "GB": "Великобритания", "AE": "ОАЭ", "KR": "Южная Корея", "KP": "Северная Корея",
+    "CZ": "Чехия", "MK": "Северная Македония", "BA": "Босния и Герцеговина", "VA": "Ватикан",
+    "HK": "Гонконг", "MO": "Макао", "TW": "Тайвань", "MD": "Молдова",
+    "ZA": "ЮАР", "CN": "Китай", "CF": "ЦАР", "CD": "ДР Конго", "CG": "Республика Конго",
+    "DO": "Доминикана", "PS": "Палестина", "MM": "Мьянма", "SC": "Сейшелы", "BM": "Бермуды",
+  ]
+  private static let englishShortNames: [String: String] = [
+    "US": "USA", "GB": "UK", "AE": "UAE", "CN": "China", "CD": "DR Congo",
+    "CG": "Republic of the Congo", "PS": "Palestine", "MM": "Myanmar",
+  ]
+
+  /// The system's official name to the short one, for a name already saved in words.
+  private static let shortByOfficialName: [String: String] = {
+    var map: [String: String] = [:]
+    for language in MediaLanguage.allCases {
+      for (code, short) in shortNames(language) {
+        guard let official = language.locale.localizedString(forRegionCode: code),
+              official != short else { continue }
+        map[official] = short
+      }
+    }
+    return map
+  }()
 
   private static func normalized(_ name: String) -> String {
     var text = name.lowercased().replacingOccurrences(of: "ё", with: "е")
@@ -65,6 +103,9 @@ public enum CountryName {
         let key = normalized(name)
         if map[key] == nil { map[key] = code }
       }
+    }
+    for language in MediaLanguage.allCases {
+      for (code, name) in shortNames(language) { map[normalized(name)] = code }
     }
     for (name, code) in aliases { map[normalized(name)] = code }
     return map

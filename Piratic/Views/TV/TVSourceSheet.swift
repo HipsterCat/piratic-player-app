@@ -415,7 +415,7 @@ struct PlaylistPreset: Identifiable {
       // iptv-org names the United Kingdom «uk».
       let file = code == "gb" ? "uk" : code
       guard let url = URL(string: base + "countries/\(file).m3u") else { return nil }
-      let country = Locale.current.localizedString(forRegionCode: code.uppercased()) ?? code.uppercased()
+      let country = WhereToWatchPreferences.countryName(code.uppercased())
       return PlaylistPreset(id: "country-\(code)", title: "iptv-org · \(country)",
                             subtitle: "TVSource_Preset_Country".localized,
                             playlist: url, guide: guideURL)

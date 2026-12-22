@@ -167,7 +167,7 @@ final class PlayerCasesModel: ObservableObject {
     PlayerCase(id: "tvshow", name: "TV show episode",
                expectation: "a format genre (Reality, Talk…) or «TV Show»"),
     PlayerCase(id: "version", name: "Film version (124447, 48 fps)",
-               expectation: "film name · «48 fps» as the subtitle"),
+               expectation: "film name as the Info heading, not «48 fps»; edition is the subtitle on iOS/macOS only"),
     PlayerCase(id: "download", name: "Downloaded episode or film",
                expectation: "saved name · «Season N, Episode M» for an episode · saved poster"),
   ]
