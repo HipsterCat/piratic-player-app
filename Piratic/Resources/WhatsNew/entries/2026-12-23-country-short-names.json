@@ -2,6 +2,6 @@
   "date": "2026-12-23",
   "kind": "fixed",
   "platforms": ["iphone", "ipad", "mac", "tv"],
-  "ru": ["Страны названы коротко: «Китай» вместо «Китай континентальный»"],
+  "ru": ["Страны названы коротко: «ЮАР» вместо «Южно-Африканская Республика», «Китай» без «континентальный»"],
   "en": ["Countries go by their short names: “China” instead of “China mainland”"]
 }

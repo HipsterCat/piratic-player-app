@@ -242,6 +242,7 @@ public struct ScoreGauge: View {
 
   @State private var progress: Double
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scoresDrawnSettled) private var drawnSettled
 
   /// - Parameter animatesIn: the dot travels to the score and the number counts up once on
   ///   screen. Off draws it settled (a still render, tvOS).
@@ -321,11 +322,24 @@ public struct ScoreGauge: View {
 
   private func reveal() {
     guard progress < 1 else { return }
-    if reduceMotion {
+    if reduceMotion || drawnSettled {
       progress = 1
     } else {
       withAnimation(.spring(duration: 0.9, bounce: 0.15).delay(0.1)) { progress = 1 }
     }
+  }
+}
+
+private struct ScoresDrawnSettledKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+public extension EnvironmentValues {
+  /// The page shows scores the viewer has just seen (a title opened again): the gauges and
+  /// bars stand at their values at once instead of counting up from zero.
+  var scoresDrawnSettled: Bool {
+    get { self[ScoresDrawnSettledKey.self] }
+    set { self[ScoresDrawnSettledKey.self] = newValue }
   }
 }
 
@@ -438,6 +452,7 @@ public struct ScoreSummaryCardContent: View {
   @State private var hoveredRow: String?
   @State private var barsShown: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.scoresDrawnSettled) private var drawnSettled
 
   public init(summary: ScoreSummary, highlighted: Bool = false, showsChevron: Bool = false,
               animatesIn: Bool = true) {
@@ -464,7 +479,7 @@ public struct ScoreSummaryCardContent: View {
     .font(bodyFont)
     .onAppear {
       guard !barsShown else { return }
-      if reduceMotion { barsShown = true } else {
+      if reduceMotion || drawnSettled { barsShown = true } else {
         withAnimation(.easeOut(duration: 0.7).delay(0.25)) { barsShown = true }
       }
     }
