@@ -8061,6 +8061,8 @@ struct WhereToWatchSheet: View {
   /// for that episode, on top (Sasha, 2026-12-11: «наличие каждой серии»); the series'
   /// services under them.
   var episodeFeed: VersionPickerFeed? = nil
+  /// kino.pub's own copy of that episode, the first row (opened from its Info).
+  var episodeOnKinoPub: EpisodeOnKinoPub? = nil
   var closeForEpisodeSource: @MainActor () -> Void = {}
   @Environment(\.openURL) private var openURL
   @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
@@ -8071,8 +8073,11 @@ struct WhereToWatchSheet: View {
     VStack(alignment: .leading, spacing: FormSectionMetrics.sectionSpacing) {
       if let episodeFeed {
         VStack(alignment: .leading, spacing: 0) {
-          VersionSourceList(feed: episodeFeed, variants: [], inPanel: Self.sourcesInPanel,
-                            close: closeForEpisodeSource, playItem: { _ in })
+          VersionSourceList(feed: episodeFeed, variants: [],
+                            kinoPubTarget: episodeOnKinoPub?.item, kinoPubFacts: episodeOnKinoPub?.facts,
+                            titleID: episodeOnKinoPub?.titleID,
+                            inPanel: Self.sourcesInPanel,
+                            close: closeForEpisodeSource, playItem: { _ in episodeOnKinoPub?.play() })
           // The episode's sources above, the whole series' services below.
           Text("MediaItem_EpisodeSourcesSeries")
             .font(.subheadline.weight(.semibold))
@@ -8680,6 +8685,15 @@ private struct WhereToWatchRowStyle: ButtonStyle {
   }
 }
 
+/// kino.pub's own copy of the episode «Где смотреть» was opened for.
+struct EpisodeOnKinoPub {
+  let item: any PlayableItem
+  let facts: TitlePlaybackFacts
+  /// The series: a source picked over kino.pub's copy is remembered, as «Выберите версию» does.
+  let titleID: Int
+  let play: @MainActor () -> Void
+}
+
 /// «Где смотреть» in the shared info popup, as a grouped form (`WhereToWatchSheet`). Opened by
 /// the hero's button on a page kino.pub lacks, by the Home banner and a card's menu for a
 /// guest, and by the magnifying glass of an aired episode kino.pub lacks. It opens at once:
@@ -8699,6 +8713,8 @@ struct WhereToWatchPopup: ViewModifier {
   var playInApp: (WatchOffer) async -> Void = { _ in }
   /// An episode's popup (its magnifying glass): its sources, asked as it opens.
   var episodeFeed: VersionPickerFeed? = nil
+  /// kino.pub's own copy of the episode, when it has it.
+  var episodeOnKinoPub: EpisodeOnKinoPub? = nil
   /// Right before it appears: ask what it shows.
   var willOpen: () -> Void = {}
 
@@ -8742,6 +8758,10 @@ struct WhereToWatchPopup: ViewModifier {
                                 isPresented = false
                               },
                               episodeFeed: episodeFeed,
+                              episodeOnKinoPub: episodeOnKinoPub.map { own in
+                                // The player asked for while the sheet is up leaves with it.
+                                EpisodeOnKinoPub(item: own.item, facts: own.facts, titleID: own.titleID) { afterDismiss = own.play }
+                              },
                               closeForEpisodeSource: { isPresented = false })
       }
   }
@@ -8757,6 +8777,7 @@ private struct WhereToWatchFeedSheet: View {
   var playsInApp: ((WatchOffer) -> Bool)?
   var playInApp: (WatchOffer) -> Void
   var episodeFeed: VersionPickerFeed?
+  var episodeOnKinoPub: EpisodeOnKinoPub?
   var closeForEpisodeSource: @MainActor () -> Void
 
   var body: some View {
@@ -8769,7 +8790,8 @@ private struct WhereToWatchFeedSheet: View {
                         playInApp(.filmix)
                       },
                       loading: feed.loading, online: feed.onlineStates,
-                      episodeFeed: episodeFeed, closeForEpisodeSource: closeForEpisodeSource)
+                      episodeFeed: episodeFeed, episodeOnKinoPub: episodeOnKinoPub,
+                      closeForEpisodeSource: closeForEpisodeSource)
   }
 }
 

@@ -367,6 +367,11 @@ struct SeasonsRailView: View {
   /// doesn't yank the selected tab back mid-jump.
   @State private var isScrollingFromTab = false
   @State private var showsEpisodeInfo = false
+#if !os(tvOS)
+  /// «Где смотреть» pressed in an episode's Info: opened once the Info popup is gone (on
+  /// iPhone and iPad both are sheets, and the second one asked for meanwhile never comes).
+  @State private var findsElsewhereAfterInfo: EpisodeInfoContent?
+#endif
   /// The popup's name for VoiceOver; the bar shows the tabs.
   @State private var episodeInfoTitle = ""
   /// The episode's Info. Nil for a season's: that popup has no «Серия» tab.
@@ -1051,6 +1056,12 @@ struct SeasonsRailView: View {
       .mediaCardNewFolderAlert(cardMenu)
       .infoPopup(Text(episodeInfoTitle),
                  isPresented: $showsEpisodeInfo,
+                 onDismiss: {
+                   guard let content = findsElsewhereAfterInfo else { return }
+                   findsElsewhereAfterInfo = nil
+                   guard let season = content.tmdbSeason, let episode = content.tmdbEpisode else { return }
+                   onFindElsewhere?(season, episode)
+                 },
                  header: infoHeader,
                  menu: AnyView(infoLinksMenu),
                  refreshKey: infoPopupKey) {
@@ -1369,6 +1380,13 @@ struct SeasonsRailView: View {
     case "series": infoTab = .series
     default: break
     }
+#if !os(tvOS)
+    // `-PIRATICOpenEpisodeWhereToWatch YES`: then its «Где смотреть», as if pressed.
+    if UserDefaults.standard.bool(forKey: "PIRATICOpenEpisodeWhereToWatch") {
+      try? await Task.sleep(for: .seconds(4))
+      if let content = episodeInfoContent { whereToWatchAction(content)?() }
+    }
+#endif
   }
 
 #endif
@@ -1526,8 +1544,27 @@ struct SeasonsRailView: View {
     case .season:
       if let infoSeason { SeasonInfoPopupContent(info: withCurrentScores(infoSeason)) }
     case .episode:
-      if let content = episodeInfoContent { EpisodeInfoPopupContent(content: content) }
+      if let content = episodeInfoContent {
+        EpisodeInfoPopupContent(content: content, onWhereToWatch: whereToWatchAction(content))
+      }
     }
+  }
+
+  /// The Info's «Где смотреть»: this episode's other sources (Sasha 2026-12-22: «как серию
+  /// посмотреть на другом источнике? В информации хотя бы»). Only an episode that is out,
+  /// and matched to TMDB's list: the other sources are asked by its numbers. Nil on tvOS,
+  /// where the popup it opens does not exist.
+  private func whereToWatchAction(_ content: EpisodeInfoContent) -> (() -> Void)? {
+#if os(tvOS)
+    return nil
+#else
+    guard onFindElsewhere != nil, content.isOut,
+          content.tmdbSeason != nil, content.tmdbEpisode != nil else { return nil }
+    return {
+      findsElsewhereAfterInfo = content
+      showsEpisodeInfo = false
+    }
+#endif
   }
 
   /// A season's Info: «Сериал | Сезон», on «Сезон».
@@ -1681,6 +1718,7 @@ struct SeasonsRailView: View {
     episodeInfoContent?.applyStoredScores(schedule)
     episodeInfoContent?.tmdbSeason = schedule.seasonNumber
     episodeInfoContent?.tmdbEpisode = schedule.episodeNumber
+    episodeInfoContent?.isOut = MissingEpisodeAirState(airDate: schedule.airDate).isAired || soap4meHas(schedule)
     infoSeason = infoSeason(for: season, number: seasonNumber)
     infoTab = .episode
     showsEpisodeInfo = true
@@ -1693,6 +1731,7 @@ struct SeasonsRailView: View {
   /// name did not fit the bar).
   private func presentEpisodeInfo(episode: Episode, season: Season, schedule: EpisodeSchedule?) {
     let matchedToGrid = schedule != nil
+    let isOut = !Self.clocksOut(episode, schedule)
     let schedule = Self.enrichedSchedule(schedule, from: officialEpisodes,
                                          fallbackSeason: KinoPubMediaMapping.seasonNumber(season),
                                          fallbackEpisode: episode.number)
@@ -1753,6 +1792,7 @@ struct SeasonsRailView: View {
     )
     episodeInfoContent?.applyStoredScores(schedule)
     episodeInfoContent?.blursStills = blursStill
+    episodeInfoContent?.isOut = isOut
     let tmdbSeason = schedule?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season)
     let tmdbEpisode = schedule?.episodeNumber ?? episode.number
     if matchedToGrid {
@@ -3798,6 +3838,8 @@ struct EpisodeInfoContent: Equatable {
   /// The episode in TMDB's numbering, for its pages elsewhere in the bar's «…».
   var tmdbSeason: Int? = nil
   var tmdbEpisode: Int? = nil
+  /// On kino.pub or already aired: there is something to look for on other sources.
+  var isOut = false
   /// The name in the original, after the numbers: «1 сезон, 6 серия · Pilot».
   var originalName: String? = nil
   /// The rail card's own caption: «4 окт.», «вчера», «4 окт. · Финал сезона».
@@ -4021,6 +4063,8 @@ struct EpisodePlaybackBadges: Equatable {
 /// subtitles and picture (Sasha, 2026-11-29).
 struct EpisodeInfoPopupContent: View {
   let content: EpisodeInfoContent
+  /// Opens the episode's «Где смотреть». Nil: no button.
+  var onWhereToWatch: (() -> Void)? = nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
@@ -4032,6 +4076,18 @@ struct EpisodeInfoPopupContent: View {
       }
 
       scoresAndBadges
+
+#if !os(tvOS)
+      if let onWhereToWatch {
+        Button(action: onWhereToWatch) {
+          Label("MediaItem_WhereToWatch".localized, systemImage: "magnifyingglass")
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .accessibilityIdentifier("piratic.episodeInfo.whereToWatch")
+      }
+#endif
 
       if !content.stills.isEmpty {
         EpisodeFramesRow(stills: content.stills,

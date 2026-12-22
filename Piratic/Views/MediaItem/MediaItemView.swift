@@ -1816,6 +1816,23 @@ struct MediaItemView: View {
     return versionSources(for: (episode.season, episode.episode)).filter { !$0.opensOutside }
   }
 
+  /// kino.pub's own copy of that episode, when «Где смотреть» was opened from the Info of an
+  /// episode it has: the list then names every source, not only the others.
+  private var whereToWatchEpisodeOnKinoPub: EpisodeOnKinoPub? {
+    guard let numbers = whereToWatchEpisode, authState.userState == .authorized,
+          let episode = itemModel.kinoPubEpisode(season: numbers.season, episode: numbers.episode),
+          EpisodePlayability.onService(fileCount: episode.files.count, durationSeconds: episode.duration)
+    else { return nil }
+    let badges = EpisodePlaybackBadges(episode: episode)
+    var facts = TitlePlaybackFacts(sourceQuality: nil, captions: badges.captions)
+    facts.quality = badges.quality
+    facts.languages = badges.languages
+    facts.voicing = badges.voicing
+    return EpisodeOnKinoPub(item: episode, facts: facts, titleID: itemModel.mediaItem.id) { [navigationState] in
+      navigationState.push(.player(episode, token: UUID()))
+    }
+  }
+
   /// kino.pub's row in «Где смотреть»: its page signed in, the sign-in otherwise.
   private var openKinoPub: (Int) -> Void {
     { [navigationState, authState] id in
@@ -1931,6 +1948,7 @@ struct MediaItemView: View {
                                     openKinoPub: openKinoPub,
                                     episodeFeed: whereToWatchEpisode == nil || itemModel.isExternal
                                       ? nil : episodeSourcesFeed,
+                                    episodeOnKinoPub: whereToWatchEpisodeOnKinoPub,
                                     willOpen: { [itemModel] in itemModel.prepareWhereToWatch() }))
         // The popup's list follows the page, as «Выберите версию»'s does.
         .onChange(of: VersionSource.key(whereToWatchEpisodeSources), initial: true) { _, _ in
