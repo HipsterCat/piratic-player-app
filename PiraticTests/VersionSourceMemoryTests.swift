@@ -7,6 +7,7 @@
 
 import XCTest
 import KinoPubBackend
+@testable import PiraticMetadata
 @testable import Piratic
 
 final class VersionSourceMemoryTests: XCTestCase {
@@ -109,5 +110,25 @@ final class VersionSourceMemoryTests: XCTestCase {
     XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "lampac-collaps-10"), "collaps")
     XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "lampac-phantom-10"), "alloha")
     XCTAssertNil(VersionSourceMemory.id(forSourceKey: "youtube-abc"))
+  }
+
+  /// A Russian series' rows (Sasha 2026-12-23): «Не требуется» and «Рус. Оригинальный» had
+  /// become the names of Alloha, HDVB and Lift; a real studio still names its row.
+  @MainActor
+  func testOnlyARealStudioNamesALampacRow() throws {
+    let url = try XCTUnwrap(URL(string: "http://lampac.example/lite/x"))
+    let alloha = LampacBalancer(name: "Alloha", id: "alloha", url: url)
+    let lift = LampacBalancer(name: "Lift", id: "lift", url: url)
+    func found(_ label: String) -> LampacSourceFacts {
+      LampacSourceFacts(state: .found, voices: 1, voiceNames: [label])
+    }
+    for label in ["Не требуется", "По умолчанию", "Рус. Оригинальный", "Оригинал", "Дубляж"] {
+      XCTAssertNil(MediaItemView.lampacSoleStudio(found(label), balancer: alloha), label)
+    }
+    XCTAssertEqual(MediaItemView.lampacSoleStudio(found("LostFilm"), balancer: alloha), "LostFilm")
+    XCTAssertEqual(MediaItemView.lampacStudiosLine(found("Рус. Оригинальный"), balancer: lift), "Рус")
+    XCTAssertEqual(MediaItemView.lampacStudiosLine(found("Не требуется"), balancer: alloha, originalLanguage: "ru"), "Рус")
+    XCTAssertNil(MediaItemView.lampacStudiosLine(found("Не требуется"), balancer: alloha))
+    XCTAssertNil(MediaItemView.lampacStudiosLine(found("По умолчанию"), balancer: alloha, originalLanguage: "ru"))
   }
 }

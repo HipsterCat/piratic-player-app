@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "ru": [
+    "Новые разделы и карточки стримингов без Кинопаба",
+    "Подборки TMDB и MyAnimeList вместо разделов Кинопаба",
+    "Можно показывать только цифровые релизы, без кинотеатров"
+  ],
+  "en": [
+    "New sections and streaming cards without Kinopub",
+    "TMDB and MyAnimeList lists in place of Kinopub's sections",
+    "Option to show digital releases only, no cinema films"
+  ]
+}

@@ -1503,6 +1503,7 @@ struct MediaItemView: View {
       // Where the page was, kept by its model: coming back to the section finds it
       // there (`MediaItemModelCache`).
       .environment(\.scrollMemory, itemModel.scrollMemory)
+      .environment(\.scoresDrawnSettled, itemModel.wasReopened)
       .remembersScroll()
 #endif
 #if os(tvOS)
@@ -2567,7 +2568,8 @@ struct MediaItemView: View {
       let studio = Self.lampacSoleStudio(found, balancer: balancer)
       let row = VersionSource(
         id: service, name: studio ?? Self.lampacRowName(balancer),
-        facts: Self.lampacRowFacts(balancer, found, studio: studio),
+        facts: Self.lampacRowFacts(balancer, found, studio: studio,
+                                   originalLanguage: itemModel.externalMetadata.titleLanguages.originalKey),
         detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
         status: found == nil || found?.state == .checking ? .checking
           : (found?.state == .missing || found?.state == .noAnswer) ? .missing : .ready,
@@ -2631,7 +2633,7 @@ struct MediaItemView: View {
             !offer.isSearchLink, let url = offer.url else { continue }
       sources.append(VersionSource(
         id: id, name: offer.provider.name,
-        detail: String(format: String(localized: "VersionPicker_OpensIn"), WatchOfferText.line(offer)),
+        detail: WatchOfferText.line(offer),
         opensOutside: true,
         logo: offer.provider.logo,
         play: { openURL(url) }))
@@ -2641,7 +2643,7 @@ struct MediaItemView: View {
 
   /// Quality (Lampac's check, else the source's files), voices with the sound glyph, CC.
   private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?,
-                                     studio: String?) -> TitlePlaybackFacts? {
+                                     studio: String?, originalLanguage: String?) -> TitlePlaybackFacts? {
     guard found?.state != .missing, found?.state != .noAnswer else { return nil }
     // No quality before the source has shown it has the film or episode.
     guard let found, found.state == .found else { return nil }
@@ -2649,7 +2651,7 @@ struct MediaItemView: View {
     var facts = TitlePlaybackFacts(sourceQuality: quality, captions: found.subtitles)
     if studio != nil {
       facts.languages = [String(format: String(localized: "VersionPicker_ViaSource"), lampacRowName(balancer))]
-    } else if let line = lampacStudiosLine(found, balancer: balancer) {
+    } else if let line = lampacStudiosLine(found, balancer: balancer, originalLanguage: originalLanguage) {
       facts.languages = [line]
     }
     return facts.isEmpty ? nil : facts
@@ -2659,7 +2661,8 @@ struct MediaItemView: View {
   /// Lampa shows them the same way, in its «Перевод» list inside each source. Kept short:
   /// the line never wraps («Дублированный (Русский) Bravo Records Georgia, …» pushed the
   /// whole list off the panel's edge).
-  static func lampacStudiosLine(_ found: LampacSourceFacts, balancer: LampacBalancer) -> String? {
+  static func lampacStudiosLine(_ found: LampacSourceFacts, balancer: LampacBalancer,
+                                originalLanguage: String? = nil) -> String? {
     guard !found.voiceNames.isEmpty else {
       return found.voices > 0 ? String(format: String(localized: "VersionPicker_Voices"), found.voices) : nil
     }
@@ -2668,7 +2671,15 @@ struct MediaItemView: View {
     // are no dub to list.
     let own = [balancer.name, lampacRowName(balancer)].map(letters)
     var seen = Set<String>()
-    let names = found.voiceNames.map(shortVoiceName).filter { name in
+    // «Рус. Оригинальный» is the sound's language, «Рус» as on Кинопаб's row; «Не требуется»
+    // and «По умолчанию» name nothing (Sasha 2026-12-23).
+    let labels = found.voiceNames.compactMap { raw -> String? in
+      if let language = LampacVoiceLabel.originalLanguage(raw, titleOriginal: originalLanguage) {
+        return languageShortName(language)
+      }
+      return LampacVoiceLabel.isPlaceholder(raw) ? nil : shortVoiceName(raw)
+    }
+    let names = labels.filter { name in
       isReadableVoiceName(name) && !own.contains(letters(name)) && seen.insert(name.lowercased()).inserted
     }
     guard let first = names.first else { return nil }
@@ -2703,6 +2714,7 @@ struct MediaItemView: View {
     let name = shortVoiceName(raw)
     let words = raw.lowercased().split { !$0.isLetter }.map(String.init)
     guard name.count > 1, isReadableVoiceName(name),
+          !LampacVoiceLabel.isPlaceholder(raw), LampacVoiceLabel.originalLanguage(raw) == nil,
           !words.allSatisfy({ genericVoiceWords.contains($0) }),
           letters(name) != letters(balancer.name), letters(name) != letters(lampacRowName(balancer))
     else { return nil }
@@ -2718,7 +2730,7 @@ struct MediaItemView: View {
 
   /// Words that say what kind of dub it is, not whose.
   private static let genericVoiceWords: Set<String> = [
-    "оригинал", "оригинальный", "original", "русский", "russian", "english", "английский", "по", "умолчанию",
+    "оригинал", "оригинальный", "ориг", "original", "русский", "рус", "rus", "russian", "англ", "eng", "english", "английский", "по", "умолчанию",
     "default", "озвучка", "дубляж", "дублированный", "дублирование", "многоголосый", "одноголосый",
     "двухголосый", "закадровый", "профессиональный", "любительский", "авторский", "субтитры", "украинский",
   ]
