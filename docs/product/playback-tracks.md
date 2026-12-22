@@ -202,7 +202,7 @@ SubSource. On HLS a service's file is downloaded when the viewer picks the track
 before it opens, so there only the first subtitle language is asked for, only with subtitles set to
 «always», and the file is kept (downloads are counted). A file is timed to its source's cut, so one whose video runs a
 different length is not offered (`SubtitlePool.runtimeTolerance`); a service's file named after
-another cut (Director's Cut, Extended…) comes after the ordinary ones. An MP4 with several sound
+another cut (Director's Cut, Extended…) comes last, and one named Theatrical first when the film has both. An MP4 with several sound
 tracks can't take any (`SidecarSubtitleComposition`). kino.pub's own stream asks others only over
 the viewer's first subtitle language, to keep its start fast.
 

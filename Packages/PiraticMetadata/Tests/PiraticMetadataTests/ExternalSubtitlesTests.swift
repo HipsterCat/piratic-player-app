@@ -148,9 +148,14 @@ final class ExternalSubtitlesTests: XCTestCase {
                                 hearingImpaired: false, downloads: downloads, isExactEpisode: true)
     }
     let ranked = ExternalSubtitleSources.rank(
-      [make("dc", "Alien.1979.Director's.Cut.1080p", 900), make("plain", "Alien.1979.1080p.BluRay", 10)],
+      [make("dc", "Alien.1979.Director's.Cut.1080p", 900), make("plain", "Alien", 100),
+       make("dc2", "Alien.1979.REMASTERED.DC.1080p", 50), make("theatrical", "[Theatrical] Blu-ray 1080p", 10)],
       order: [.openSubtitles])
-    XCTAssertEqual(ranked.map(\.handle), ["plain", "dc"])
+    XCTAssertEqual(ranked.map(\.handle), ["theatrical", "plain", "dc", "dc2"])
+    // No other cut among them: the name decides nothing.
+    let single = ExternalSubtitleSources.rank(
+      [make("theatrical", "Heat.Theatrical", 1), make("plain", "Heat", 5)], order: [.openSubtitles])
+    XCTAssertEqual(single.map(\.handle), ["plain", "theatrical"])
     XCTAssertTrue(ExternalSubtitleSources.namesAnotherCut("Aliens.1986.Special.Edition.720p"))
     XCTAssertFalse(ExternalSubtitleSources.namesAnotherCut("Alien.1979.Theatrical.1080p"))
   }
