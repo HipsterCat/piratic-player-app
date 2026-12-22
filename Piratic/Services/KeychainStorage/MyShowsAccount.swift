@@ -46,13 +46,21 @@ final class MyShowsAccount {
     setConnected(stored?.isEmpty == false)
   }
 
-  /// Checks the token with MyShows and keeps it. Returns why it failed, nil when connected.
+  /// Counts the checks: an answer to an earlier token, back after a later one was sent (the
+  /// Apple TV alert closes at once), changes nothing.
+  private var latestCheck = 0
+
+  /// Checks the token with MyShows and keeps it. Returns why it failed, nil when connected or
+  /// when a later check took over.
   func connect(token raw: String) async -> String? {
     guard let token = Self.normalized(raw) else { return "Integration_MyShows_TokenRejected".localized }
+    latestCheck += 1
+    let check = latestCheck
     var request = URLRequest(url: Self.apiURL.appending(path: "check"), timeoutInterval: 15)
     Self.headers(token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
-    guard let (_, response) = try? await URLSession.shared.data(for: request),
-          let status = (response as? HTTPURLResponse)?.statusCode else {
+    let answer = try? await URLSession.shared.data(for: request)
+    guard check == latestCheck else { return nil }
+    guard let status = (answer?.1 as? HTTPURLResponse)?.statusCode else {
       return String(format: "Account_Error_Network".localized, "MyShows")
     }
     switch status {
@@ -76,6 +84,8 @@ final class MyShowsAccount {
     guard connected != isSignedIn || connected != Self.isConnected else { return }
     UserDefaults.standard.set(connected, forKey: Self.connectedDefaultsKey)
     isSignedIn = connected
+    // What still waited to be sent belongs to the account that left.
+    if !connected { TrackerOutbox.shared.removeJobs(for: .myshows) }
   }
 
   /// A pasted token without the spaces around it or a leading «Bearer»; nil when it cannot

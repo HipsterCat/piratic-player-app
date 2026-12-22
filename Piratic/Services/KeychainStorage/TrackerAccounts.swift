@@ -884,6 +884,12 @@ final class TrackerOutbox {
     flush()
   }
 
+  func removeJobs(for service: Service) {
+    guard jobs.contains(where: { $0.service == service }) else { return }
+    jobs.removeAll { $0.service == service }
+    save()
+  }
+
   /// Sends what is due, one job at a time. Called on enqueue and when the app comes forward.
   func flush() {
     guard flushing == nil, jobs.contains(where: { $0.notBefore <= Date() }) else { return }
@@ -1042,9 +1048,10 @@ enum TrackerSync {
 
   static func postMyShows(_ action: TrackerScrobbler.Action, ids: [String: String],
                           item: TrackerScrobbler.Item, progress: Double) async -> TrackerOutbox.Outcome {
-    guard let token = MyShowsAccount.shared.token,
-          let body = MyShowsAccount.watchBody(ids: ids, season: item.season, episode: item.episode, progress: progress)
-    else { return .drop }
+    guard let token = MyShowsAccount.shared.token else { return .drop }
+    // No id MyShows knows: kept, our catalogue may learn one.
+    guard let body = MyShowsAccount.watchBody(ids: ids, season: item.season, episode: item.episode, progress: progress)
+    else { return .retry }
     var request = URLRequest(url: MyShowsAccount.apiURL.appending(path: action.rawValue))
     request.httpMethod = "POST"
     MyShowsAccount.headers(token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
