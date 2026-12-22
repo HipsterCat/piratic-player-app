@@ -754,37 +754,61 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
   }
 
   /// Source sessions (soap4.me, Filmix, sakh.tv): signed in once, signed in everywhere.
-  func testSourceSessionMovesToICloudAndASignOutElsewhereHolds() {
+  private func sourceSession(synced: InMemoryKeychainStore, old: InMemoryKeychainStore) -> SharedSourceSession<String> {
+    let moved = MovedFlag()
+    return SharedSourceSession(
+      shared: KeychainStorageImpl(synchronizableStore: synced, localStore: InMemoryKeychainStore()),
+      old: KeychainStorageImpl(synchronizableStore: InMemoryKeychainStore(), localStore: old,
+                               syncsAcrossDevices: false),
+      key: "session", adopt: { $0 + "+device" },
+      isMoved: { moved.value }, markMoved: { moved.set() })
+  }
+
+  private final class MovedFlag: Sendable {
+    private let state = Mutex(false)
+    var value: Bool { state.withLock { $0 } }
+    func set() { state.withLock { $0 = true } }
+  }
+
+  func testSourceSessionReachesOtherDevicesAndASignOutElsewhereHolds() {
     let synced = InMemoryKeychainStore(), oldLocal = InMemoryKeychainStore()
-    func device(_ old: InMemoryKeychainStore) -> SharedSourceSession<String> {
-      SharedSourceSession(
-        shared: KeychainStorageImpl(synchronizableStore: synced, localStore: InMemoryKeychainStore()),
-        old: KeychainStorageImpl(synchronizableStore: InMemoryKeychainStore(), localStore: old,
-                                 syncsAcrossDevices: false),
-        key: "session", adopt: { $0 + "+device" })
-    }
     oldLocal.storage["session"] = try! JSONEncoder().encode("token")
-    let mac = device(oldLocal), tv = device(InMemoryKeychainStore())
+    let mac = sourceSession(synced: synced, old: oldLocal)
+    let tv = sourceSession(synced: synced, old: InMemoryKeychainStore())
     XCTAssertNil(tv.value)
     XCTAssertEqual(mac.value, "token+device")
     XCTAssertEqual(tv.value, "token+device")
-    XCTAssertNil(oldLocal.storage["session"])
+    // An older build on the same Mac keeps its sign-in.
+    XCTAssertNotNil(oldLocal.storage["session"])
 
     tv.set(nil)
     XCTAssertNil(mac.value)
+    // Signing out here ends it for the older build too.
+    mac.set(nil)
+    XCTAssertNil(oldLocal.storage["session"])
   }
 
-  func testSourceSessionStaysPutWhenTheKeychainRefusesTheMove() {
-    let broken = InMemoryKeychainStore(), old = InMemoryKeychainStore()
-    broken.shouldThrowOnWrite = true
+  func testSourceSessionIsMovedAgainWhenTheKeychainRefusedIt() {
+    let synced = InMemoryKeychainStore(), old = InMemoryKeychainStore()
+    synced.shouldThrowOnRead = true
+    synced.shouldThrowOnWrite = true
     old.storage["session"] = try! JSONEncoder().encode("token")
+    let broken = InMemoryKeychainStore()
+    broken.shouldThrowOnRead = true
+    broken.shouldThrowOnWrite = true
+    let moved = MovedFlag()
     let session = SharedSourceSession<String>(
-      shared: KeychainStorageImpl(synchronizableStore: broken, localStore: broken),
+      shared: KeychainStorageImpl(synchronizableStore: synced, localStore: broken),
       old: KeychainStorageImpl(synchronizableStore: InMemoryKeychainStore(), localStore: old,
                                syncsAcrossDevices: false),
-      key: "session")
+      key: "session", isMoved: { moved.value }, markMoved: { moved.set() })
     XCTAssertEqual(session.value, "token")
-    XCTAssertNotNil(old.storage["session"])
+    XCTAssertFalse(moved.value)
+    synced.shouldThrowOnRead = false
+    synced.shouldThrowOnWrite = false
+    XCTAssertEqual(session.value, "token")
+    XCTAssertTrue(moved.value)
+    XCTAssertNotNil(synced.storage["session"])
   }
 
   // MARK: - 6. Tandem Token Refresh (Reload-Before-Refresh & Race Recovery)

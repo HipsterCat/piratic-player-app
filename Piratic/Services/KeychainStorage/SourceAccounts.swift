@@ -16,57 +16,62 @@
 import Foundation
 import Observation
 import PiraticMetadata
-import Synchronization
 
 // MARK: - Shared session
 
 /// A source's session in iCloud Keychain. Builds before 2026-12-22 kept it on one device under
 /// `service`, and still pull a synced item found there back to themselves; hence a name of its
-/// own (`….shared`), and the old item moves over on the first read.
+/// own (`….shared`). The old item is copied over once per install and left where it is: an
+/// older build beside this one (TestFlight next to Xcode on a Mac) still signs in with it.
 final class SharedSourceSession<Value: Codable & Sendable>: Sendable {
   private let shared: KeychainStorageImpl
   private let old: KeychainStorageImpl
   private let key: String
   /// Completes an old item before other devices see it.
   private let adopt: @Sendable (Value) -> Value
-  private let oldCleared = Mutex(false)
+  /// This install already had its chance to copy the old item: from then on an empty shared
+  /// place means the viewer signed out, here or elsewhere.
+  private let isMoved: @Sendable () -> Bool
+  private let markMoved: @Sendable () -> Void
 
   convenience init(service: String, key: String, adopt: @escaping @Sendable (Value) -> Value = { $0 }) {
+    let flag = "sourceSessionShared.\(service)"
     self.init(shared: KeychainStorageImpl(service: service + ".shared"),
-              old: KeychainStorageImpl(service: service, syncsAcrossDevices: false), key: key, adopt: adopt)
+              old: KeychainStorageImpl(service: service, syncsAcrossDevices: false), key: key, adopt: adopt,
+              isMoved: { UserDefaults.standard.bool(forKey: flag) },
+              markMoved: { UserDefaults.standard.set(true, forKey: flag) })
   }
 
   init(shared: KeychainStorageImpl, old: KeychainStorageImpl, key: String,
-       adopt: @escaping @Sendable (Value) -> Value = { $0 }) {
+       adopt: @escaping @Sendable (Value) -> Value = { $0 },
+       isMoved: @escaping @Sendable () -> Bool, markMoved: @escaping @Sendable () -> Void) {
     self.shared = shared
     self.old = old
     self.key = key
     self.adopt = adopt
+    self.isMoved = isMoved
+    self.markMoved = markMoved
   }
 
   var value: Value? {
     let key = Key<Value>(rawValue: key)
     if let value: Value = shared.object(for: key) {
-      // An old item left beside it would come back once the viewer signs out elsewhere.
-      clearOldOnce()
+      if !isMoved() { markMoved() }
       return value
     }
-    guard let item: Value = old.object(for: key) else { return nil }
+    guard !isMoved(), let item: Value = old.object(for: key) else { return nil }
     let value = adopt(item)
     shared.setObject(value, for: key)
-    // The old item goes only once the new place really has it.
-    if (shared.object(for: key) as Value?) != nil { clearOldOnce() }
+    // Asked again next time unless the new place really has it.
+    if (shared.object(for: key) as Value?) != nil { markMoved() }
     return value
   }
 
   func set(_ value: Value?) {
     shared.setObject(value, for: Key<Value>(rawValue: key))
-    old.setObject(nil as Value?, for: Key<Value>(rawValue: key))
-  }
-
-  private func clearOldOnce() {
-    guard oldCleared.withLock({ done in defer { done = true }; return !done }) else { return }
-    old.setObject(nil as Value?, for: Key<Value>(rawValue: key))
+    markMoved()
+    // A sign-out ends the session at the service: an older build must not keep it.
+    if value == nil { old.setObject(nil as Value?, for: Key<Value>(rawValue: key)) }
   }
 }
 
