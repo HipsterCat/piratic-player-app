@@ -179,6 +179,7 @@ final class StorageSettingsModel: ObservableObject {
 
   func clearMetadata() async {
     await MetadataCache.clearAll()
+    TitlePageMemory.shared.clear()
     metadataBytes = 0
     metadataGroups = []
   }
