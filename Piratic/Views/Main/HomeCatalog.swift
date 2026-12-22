@@ -1394,13 +1394,8 @@ class HomeCatalog: ObservableObject {
   private func assembleRows() {
     // Without kino.pub the page is TMDB's lists (`fetchGuestRows`); the store's kino.pub
     // rows come back on sign-in.
-<<<<<<< HEAD
-    if let guestRows {
-      showGuestRows(guestRows)
-=======
     if guestRows != nil {
       paintServiceRows()
->>>>>>> origin/claude/project-thread-xsx8v7
       publishGuestTopShelf()
       return
     }
@@ -1620,11 +1615,7 @@ class HomeCatalog: ObservableObject {
     // The other services' lists: the hero is their first row's, not the 4K lists'.
     if showsServiceLists {
       applyGuestBanner(from: guestRows ?? [])
-<<<<<<< HEAD
-      if let guestRows { showGuestRows(guestRows) }
-=======
       paintServiceRows()
->>>>>>> origin/claude/project-thread-xsx8v7
       return
     }
     guard supportsHeroBanner, FeatureFlags.homeBannerEnabled else {
@@ -2693,19 +2684,11 @@ class HomeCatalog: ObservableObject {
   /// `digitalOnly`: no film that is just in cinemas (`ServiceListStore.digitalOnly`).
   static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool, digitalOnly: Bool = false,
                          today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
-<<<<<<< HEAD
-    guard coming else { return titles.filter { $0.isReleased(today: today) } }
-    // No poster at TMDB yet is a film nobody announced properly: the list's noise.
-    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) && $0.hasPoster }
-=======
     guard coming else {
       return titles.filter { $0.isReleased(today: today) && (!digitalOnly || $0.isDigital(today: today)) }
     }
-    // No poster at TMDB yet is a film nobody announced properly: the list's noise. Our own
-    // rows do not say (their poster is the worker's route).
-    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) 
-      && ($0.posterPath != nil || $0.row != nil) }
->>>>>>> origin/claude/project-thread-xsx8v7
+    // No poster at TMDB yet is a film nobody announced properly: the list's noise.
+    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) && $0.hasPoster }
       .sorted { ($0.releaseDay ?? "") < ($1.releaseDay ?? "") }
   }
 
@@ -2748,24 +2731,6 @@ class HomeCatalog: ObservableObject {
   static func guestSeedCards(shown: [MediaCard], all: [MediaCard]) -> [MediaCard] {
     let ids = Set(shown.map(\.id))
     return shown + all.filter { !ids.contains($0.id) }
-  }
-
-  /// Puts the guest rows on the page and hands each to its «›» page.
-  private func showGuestRows(_ guestRows: [MediaRow]) {
-    let shown = Self.guestRowsUnderHero(guestRows, hero: bannerCards)
-    rows = shown
-    let shownByID = Dictionary(shown.map { ($0.id, $0.cards) }, uniquingKeysWith: { first, _ in first })
-    let lists = Self.guestLists(contentType: contentType, kind: kind)
-    for row in guestRows {
-      guard let list = lists.first(where: { $0.id == row.id }), !row.cards.isEmpty else { continue }
-      let cards = Self.guestSeedCards(shown: shownByID[row.id] ?? [], all: row.cards)
-      var items: [Int: MediaItem] = [:]
-      for card in cards { items[card.id] = guestItems[card.id] }
-      let cursor = cursors[row.id]
-      Self.guestListSeeds[list.path] = GuestListSeed(cards: cards, items: items,
-                                                     nextPage: (cursor?.loaded ?? 1) + 1,
-                                                     reachedEnd: list.coming || cursor?.hasMore == false)
-    }
   }
 
   /// The guest hero: the first six of the page's first TMDB row (trending), picked once,
@@ -2822,8 +2787,23 @@ class HomeCatalog: ObservableObject {
   /// has kino.pub too.
   private func paintServiceRows() {
     guard let guestRows else { return }
-    let lists = Self.guestRowsUnderHero(guestRows, hero: bannerCards)
-    rows = isGuest ? lists : (continueWatchingRow.map { [$0] } ?? []) + lists
+    let shown = Self.guestRowsUnderHero(guestRows, hero: bannerCards)
+    rows = isGuest ? shown : (continueWatchingRow.map { [$0] } ?? []) + shown
+    // Each guest row is handed to its «›» page, which opens on the same cards. With kino.pub
+    // connected the row has kino.pub's cards, which that page's menu and paging do not know.
+    guard isGuest else { return }
+    let shownByID = Dictionary(shown.map { ($0.id, $0.cards) }, uniquingKeysWith: { first, _ in first })
+    let lists = Self.guestLists(contentType: contentType, kind: kind)
+    for row in guestRows {
+      guard let list = lists.first(where: { $0.id == row.id }), !row.cards.isEmpty else { continue }
+      let cards = Self.guestSeedCards(shown: shownByID[row.id] ?? [], all: row.cards)
+      var items: [Int: MediaItem] = [:]
+      for card in cards { items[card.id] = guestItems[card.id] }
+      let cursor = cursors[row.id]
+      Self.guestListSeeds[list.path] = GuestListSeed(cards: cards, items: items,
+                                                     nextPage: (cursor?.loaded ?? 1) + 1,
+                                                     reachedEnd: list.coming || cursor?.hasMore == false)
+    }
   }
 
   /// Known before any title is, so the skeleton draws it too.
@@ -2898,20 +2878,16 @@ class HomeCatalog: ObservableObject {
       ? Dictionary((guestRows ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
     var guestCursorSeeds: [String: PageCursor] = [:]
     let answers = await withTaskGroup(of: (Int, [CatalogTitlesClient.ListTitle]?).self) { group in
-<<<<<<< HEAD
-      for (index, list) in lists.enumerated() {
-        group.addTask {
-          (index, list.coming ? await Self.comingTitles(list.path, lookup: lookup)
-                              : await lookup.tmdbList(list.path))
-=======
       for (index, list) in lists.enumerated() where kept[list.id] == nil {
         group.addTask {
-          if let titles = await lookup.tmdbList(list.path) { return (index, titles) }
+          @Sendable func answer() async -> [CatalogTitlesClient.ListTitle]? {
+            list.coming ? await Self.comingTitles(list.path, lookup: lookup) : await lookup.tmdbList(list.path)
+          }
+          if let titles = await answer() { return (index, titles) }
           // TMDB's rate limit now and then outlasts the worker's own waits; a moment later
           // it answers, and the shelf is not missing until the next visit.
           try? await Task.sleep(for: .seconds(2))
-          return (index, Task.isCancelled ? nil : await lookup.tmdbList(list.path))
->>>>>>> origin/claude/project-thread-xsx8v7
+          return (index, Task.isCancelled ? nil : await answer())
         }
       }
       var out: [Int: [CatalogTitlesClient.ListTitle]] = [:]
@@ -2964,11 +2940,7 @@ class HomeCatalog: ObservableObject {
       guestItems = items
     }
     applyGuestBanner(from: built)
-<<<<<<< HEAD
-    if let guestRows { showGuestRows(guestRows) }
-=======
     paintServiceRows()
->>>>>>> origin/claude/project-thread-xsx8v7
     publishGuestTopShelf()
     // Finished either way: an empty answer is an empty page, a failure shows Retry.
     isLoaded = true
@@ -3015,11 +2987,7 @@ class HomeCatalog: ObservableObject {
         guestRows?[index] = MediaRow(id: row.id, title: row.title, count: row.count,
                                      cards: row.cards + fresh.map(\.card),
                                      destination: row.destination, onOpen: row.onOpen)
-<<<<<<< HEAD
-        if let guestRows { showGuestRows(guestRows) }
-=======
         paintServiceRows()
->>>>>>> origin/claude/project-thread-xsx8v7
         return
       }
       guard cursors[rowID]?.hasMore == true else { return }

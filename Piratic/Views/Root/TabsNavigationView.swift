@@ -2754,6 +2754,21 @@ enum CollectionsSourceChoice {
   static let storageKey = "collections.source"
 }
 
+extension CatalogTitlesClient.ListEntry {
+  /// The list's own page on its site, where it has one: a TMDB collection, a Trakt list.
+  var webURL: URL? {
+    let parts = path.split(separator: "/")
+    guard parts.count == 4, parts[0] == "v1", parts[1] == "lists" else { return nil }
+    switch parts[2] {
+    case "collection": return URL(string: "https://www.themoviedb.org/collection/\(parts[3])")
+    case "trakt": return URL(string: "https://trakt.tv/lists/\(parts[3])")
+    default: return nil
+    }
+  }
+
+  var route: Route { Route.tmdbList(path: path, title: title, coming: false) }
+}
+
 #if !os(tvOS)
 /// The View menu's «Источник» submenu, the same in kino.pub's page and another source's.
 struct CollectionsSourcePicker: View {
@@ -2791,21 +2806,6 @@ enum GuestListsSort: String, CaseIterable, Hashable {
   var descendingTitleKey: String { self == .title ? "Sort_ZtoA" : "Sort_HighToLow" }
   var ascendingTitleKey: String { self == .title ? "Sort_AtoZ" : "Sort_LowToHigh" }
   var prefersDescending: Bool { self != .title }
-}
-
-extension CatalogTitlesClient.ListEntry {
-  /// The list's own page on its site, where it has one: a TMDB collection, a Trakt list.
-  var webURL: URL? {
-    let parts = path.split(separator: "/")
-    guard parts.count == 4, parts[0] == "v1", parts[1] == "lists" else { return nil }
-    switch parts[2] {
-    case "collection": return URL(string: "https://www.themoviedb.org/collection/\(parts[3])")
-    case "trakt": return URL(string: "https://trakt.tv/lists/\(parts[3])")
-    default: return nil
-    }
-  }
-
-  var route: Route { Route.tmdbList(path: path, title: title, coming: false) }
 }
 
 /// A subcategory's lists in the look the kino.pub «Подборки» page offers (`CollectionsLayout`:

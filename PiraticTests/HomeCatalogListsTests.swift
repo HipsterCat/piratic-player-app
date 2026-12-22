@@ -8,6 +8,7 @@
 
 import XCTest
 import KinoPubBackend
+import PiraticMetadata
 import PiraticUI
 @testable import Piratic
 
@@ -128,11 +129,16 @@ final class HomeCatalogListsTests: XCTestCase {
     }
   }
 
-  func testIviListsStandUnderTheirGroups() {
-    func list(_ id: Int, _ group: String) -> CatalogTitlesClient.ListEntry {
-      .init(id: "ivi/\(id)", title: "\(id)", path: "v1/lists/ivi/\(id)", group: group)
-    }
-    let section = CatalogTitlesClient.ListSection(id: "ivi", lists: [list(1, "best"), list(2, "holidays"), list(3, "new kind")])
+  func testIviListsStandUnderTheirGroups() throws {
+    // As the worker sends them (`/v1/lists`).
+    let json = """
+    {"id": "ivi", "lists": [
+      {"id": "ivi/1", "title": "1", "path": "v1/lists/ivi/1", "group": "best"},
+      {"id": "ivi/2", "title": "2", "path": "v1/lists/ivi/2", "group": "holidays"},
+      {"id": "ivi/3", "title": "3", "path": "v1/lists/ivi/3", "group": "new kind"}
+    ]}
+    """
+    let section = try JSONDecoder().decode(CatalogTitlesClient.ListSection.self, from: Data(json.utf8))
     let summer = GuestCollectionsView.makeSources(from: [section], now: Date(timeIntervalSince1970: 1_782_000_000))
     XCTAssertEqual(summer.map(\.title), ["Иви"])
     // A group this version does not know is left out, not shown under a raw key.

@@ -407,26 +407,18 @@ public final class CatalogTitlesClient: Sendable {
     public let runtime: Int?
     public let ratings: [String: Rating]
     public let hasLogo: Bool
-<<<<<<< HEAD
     /// Nil from a worker that does not say, or could not ask TMDB.
     public let hasPoster: Bool?
-=======
     /// A film out to be watched at home, not only in cinemas (piratic-watch src/digital.js), or
     /// a series that has aired; nil from a list kept since before the worker said so.
     public let digital: Bool?
->>>>>>> origin/claude/project-thread-xsx8v7
     /// TMDB trailers; nil when TMDB has no record of the title.
     public let trailers: Int?
     public let series: Series?
 
     enum CodingKeys: String, CodingKey {
-<<<<<<< HEAD
-      case id, ids, sources, genres, countries, age, runtime, ratings, trailers
-      case hasLogo = "has_logo", hasPoster = "has_poster", series = "tv"
-=======
       case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital
-      case hasLogo = "has_logo", series = "tv"
->>>>>>> origin/claude/project-thread-xsx8v7
+      case hasLogo = "has_logo", hasPoster = "has_poster", series = "tv"
     }
 
     private struct Source: Decodable {
@@ -453,11 +445,8 @@ public final class CatalogTitlesClient: Sendable {
       runtime = try? c.decodeIfPresent(Int.self, forKey: .runtime)
       ratings = (try? c.decodeIfPresent([String: Rating].self, forKey: .ratings)) ?? [:]
       hasLogo = (try? c.decodeIfPresent(Bool.self, forKey: .hasLogo)) ?? false
-<<<<<<< HEAD
       hasPoster = try? c.decodeIfPresent(Bool.self, forKey: .hasPoster)
-=======
       digital = try? c.decodeIfPresent(Bool.self, forKey: .digital)
->>>>>>> origin/claude/project-thread-xsx8v7
       trailers = try? c.decodeIfPresent(Int.self, forKey: .trailers)
       series = try? c.decodeIfPresent(Series.self, forKey: .series)
     }
