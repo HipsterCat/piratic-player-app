@@ -3062,7 +3062,11 @@ class MediaItemModel: ObservableObject {
     }
     // A page opened by its id alone knew no names or year: the sources after TMDB (and
     // «Где смотреть») are asked by TMDB's.
-    if asking.title.isEmpty || asking.year <= 0 {
+    // So does one opened by its Russian name alone: TMDB's original name finds it where only
+    // that one is known (Filmix had «Самый лучший босс» only as «El buen patrón», 2026-12-22).
+    let learnedOriginal = !mediaItem.originalTitle.isEmpty && mediaItem.originalTitle != mediaItem.localizedTitle
+      && (asking.originalTitle.isEmpty || asking.originalTitle == asking.title)
+    if asking.title.isEmpty || asking.year <= 0 || learnedOriginal {
       asking = asking.withNames(title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
                                 year: mediaItem.year)
       self.identity = asking
