@@ -2564,11 +2564,11 @@ struct MediaItemView: View {
         else { continue }
         sources.remove(at: own)
       }
-      // One dub: the studio is the row's name, the source under it (Sasha 2026-12-15).
-      let studio = Self.lampacSoleStudio(found, balancer: balancer)
+      // The row's name is always the service, a dub's studio is in its line (Sasha 2026-12-23:
+      // «колдфилм это студия озвучки как раз а vibix видимо сервис»).
       let row = VersionSource(
-        id: service, name: studio ?? Self.lampacRowName(balancer),
-        facts: Self.lampacRowFacts(balancer, found, studio: studio,
+        id: service, name: Self.lampacRowName(balancer),
+        facts: Self.lampacRowFacts(balancer, found,
                                    originalLanguage: itemModel.externalMetadata.titleLanguages.originalKey),
         detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
         status: found == nil || found?.state == .checking ? .checking
@@ -2643,15 +2643,13 @@ struct MediaItemView: View {
 
   /// Quality (Lampac's check, else the source's files), voices with the sound glyph, CC.
   private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?,
-                                     studio: String?, originalLanguage: String?) -> TitlePlaybackFacts? {
+                                     originalLanguage: String?) -> TitlePlaybackFacts? {
     guard found?.state != .missing, found?.state != .noAnswer else { return nil }
     // No quality before the source has shown it has the film or episode.
     guard let found, found.state == .found else { return nil }
     let quality = found.quality.map(Self.qualityMark)
     var facts = TitlePlaybackFacts(sourceQuality: quality, captions: found.subtitles)
-    if studio != nil {
-      facts.languages = [String(format: String(localized: "VersionPicker_ViaSource"), lampacRowName(balancer))]
-    } else if let line = lampacStudiosLine(found, balancer: balancer, originalLanguage: originalLanguage) {
+    if let line = lampacStudiosLine(found, balancer: balancer, originalLanguage: originalLanguage) {
       facts.languages = [line]
     }
     return facts.isEmpty ? nil : facts
@@ -2703,22 +2701,6 @@ struct MediaItemView: View {
       short = first.uppercased() + short.dropFirst()
     }
     return short.count > 22 ? String(short.prefix(21)).trimmingCharacters(in: .whitespaces) + "…" : short
-  }
-
-  /// The one dub a source has, to name its row by: Vibix with only ColdFilm is «ColdFilm».
-  /// Not when the «dub» is only a kind of dub, the source's own name, or a file label in
-  /// another script (Geosaitebi named its file after a film, in Georgian).
-  static func lampacSoleStudio(_ found: LampacSourceFacts?, balancer: LampacBalancer) -> String? {
-    guard let found, found.state == .found, found.voiceNames.count == 1, found.voices <= 1,
-          let raw = found.voiceNames.first else { return nil }
-    let name = shortVoiceName(raw)
-    let words = raw.lowercased().split { !$0.isLetter }.map(String.init)
-    guard name.count > 1, isReadableVoiceName(name),
-          !LampacVoiceLabel.isPlaceholder(raw), LampacVoiceLabel.originalLanguage(raw) == nil,
-          !words.allSatisfy({ genericVoiceWords.contains($0) }),
-          letters(name) != letters(balancer.name), letters(name) != letters(lampacRowName(balancer))
-    else { return nil }
-    return name
   }
 
   private static func letters(_ text: String) -> String { text.lowercased().filter(\.isLetter) }
