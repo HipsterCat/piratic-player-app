@@ -17,6 +17,7 @@ import AVFoundation
 import KinoPubBackend
 import PiraticKit
 import PiraticMedia
+import PiraticMetadata
 // The app target's module is `KinoPub` — see `PlaybackPreflightTests`.
 @testable import Piratic
 
