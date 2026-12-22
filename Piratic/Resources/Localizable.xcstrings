@@ -35552,19 +35552,19 @@
         }
       }
     },
-    "VersionPicker_OpensIn" : {
+    "VersionPicker_OpensOutside" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ · opens there"
+            "value" : "Opens outside the app"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ · откроется там"
+            "value" : "Откроется вне приложения"
           }
         }
       }

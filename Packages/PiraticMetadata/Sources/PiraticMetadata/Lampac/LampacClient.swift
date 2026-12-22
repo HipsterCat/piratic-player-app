@@ -465,6 +465,43 @@ public enum LampacClient {
   }
 }
 
+/// Reads the voice labels Lampac's sources write where there is no dub to name: Alloha and
+/// HDVB put «Не требуется» on a film already in Russian, others «По умолчанию», Lift
+/// «Рус. Оригинальный» (seen 2026-12-23 on a Russian series).
+public enum LampacVoiceLabel {
+  private static let placeholders: Set<String> = [
+    "не требуется", "перевод не требуется", "без перевода", "по умолчанию", "default", "неизвестно",
+    "unknown", "озвучка", "перевод", "delete",
+  ]
+  private static let notNeeded: Set<String> = ["не требуется", "перевод не требуется", "без перевода"]
+  private static let originalWords: Set<String> = ["оригинал", "оригинальный", "оригинальная", "ориг", "original"]
+  private static let soundWords: Set<String> = ["озвучка", "дорожка", "звук", "язык"]
+  private static let languages = ["рус": "ru", "русский": "ru", "русская": "ru", "rus": "ru", "russian": "ru",
+                                  "англ": "en", "английский": "en", "английская": "en", "eng": "en", "english": "en"]
+
+  private static func split(_ label: String) -> [String] {
+    label.lowercased().split { !$0.isLetter }.map(String.init)
+  }
+
+  /// The label says nothing about who voiced it («Не требуется», «По умолчанию», «Озвучка 2»).
+  public static func isPlaceholder(_ label: String) -> Bool {
+    // «1+1» is a channel: only a label with nothing in it is empty.
+    if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+    return placeholders.contains(split(label).joined(separator: " "))
+  }
+
+  /// The language of the original sound a label stands for: named by it («Рус. Оригинальный»),
+  /// or the title's own (`titleOriginal`) where it says no translation is needed. Nil for a dub.
+  public static func originalLanguage(_ label: String, titleOriginal: String? = nil) -> String? {
+    let words = split(label)
+    if notNeeded.contains(words.joined(separator: " ")) { return titleOriginal }
+    guard words.contains(where: originalWords.contains),
+          words.allSatisfy({ originalWords.contains($0) || soundWords.contains($0) || languages[$0] != nil })
+    else { return nil }
+    return words.lazy.compactMap { languages[$0] }.first
+  }
+}
+
 /// Whether a video Rutube / VK Видео found by «название год» is the film itself: its name,
 /// without the year, qualities and words like «фильм» / «часть 1», is the film's Russian or
 /// original title and nothing more (Lampac's own filter lets «Золотая дюна» and a two-hour

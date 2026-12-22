@@ -2128,12 +2128,14 @@ class MediaItemModel: ObservableObject {
         await lampacVideo(remaining, server: server, id: id, title: title, year: year,
                           season: season, episode: episode, progress: report)
       }
-      if let voice = found.voice {
+      // «Не требуется» / «По умолчанию» is no voice: not shown, and not remembered over a real one.
+      let voice = found.voice.flatMap { LampacVoiceLabel.isPlaceholder($0) ? nil : $0 }
+      if let voice {
         VersionSourceMemory.recordVoice(voice, for: id)
         UserDefaults.standard.set(voice, forKey: Self.lampacVoiceKey)
       }
       var name = "\(candidate.name)"
-      if let voice = found.voice { name += " · \(voice)" }
+      if let voice { name += " · \(voice)" }
       if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + name }
       let path = found.url.path.lowercased()
       return ExternalVideo(titleID: id, titleName: title, name: name,

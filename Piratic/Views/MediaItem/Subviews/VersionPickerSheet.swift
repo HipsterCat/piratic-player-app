@@ -463,6 +463,11 @@ struct VersionPickerSheet: View {
         }
       VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry))
       Spacer(minLength: 0)
+      if case .source(let source) = entry, source.opensOutside {
+        Image(systemName: "arrow.up.right")
+          .font(.subheadline.weight(.semibold))
+          .accessibilityLabel(Text("VersionPicker_OpensOutside"))
+      }
       if !sources.isEmpty { mark(of: entry, size: 40) }
     }
     .padding(.vertical, 6)
@@ -862,6 +867,7 @@ private struct SourceListRow: View {
         Image(systemName: "arrow.up.right")
           .font(.subheadline.weight(.semibold))
           .foregroundStyle(.secondary)
+          .accessibilityLabel(Text("VersionPicker_OpensOutside"))
       }
     }
     .opacity(status == .missing ? 0.55 : 1)
