@@ -70,7 +70,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TESTFLIGHT_PLATFORM: ${{ github.event_name == 'workflow_dispatch' && inputs.platform || 'all' }}
-          PIRATIC_APP_KEY: ${{ secrets.PIRATIC_APP_KEY }}
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
@@ -127,6 +126,9 @@ jobs:
       TESTFLIGHT_CHANGELOG: ${{ inputs.changelog }}
       TESTFLIGHT_PLATFORM: ${{ matrix.platform }}
       BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      # Read by the archive (fastlane `archive_and_export!`): without it the build has no
+      # built-in Lampac. It sat in the gate job until 2026-12-22 and never reached a build.
+      PIRATIC_APP_KEY: ${{ secrets.PIRATIC_APP_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
