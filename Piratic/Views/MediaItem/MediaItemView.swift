@@ -1816,6 +1816,7 @@ struct MediaItemView: View {
     return versionSources(for: (episode.season, episode.episode)).filter { !$0.opensOutside }
   }
 
+#if !os(tvOS)
   /// kino.pub's own copy of that episode, when «Где смотреть» was opened from the Info of an
   /// episode it has: the list then names every source, not only the others.
   private var whereToWatchEpisodeOnKinoPub: EpisodeOnKinoPub? {
@@ -1832,6 +1833,7 @@ struct MediaItemView: View {
       navigationState.push(.player(episode, token: UUID()))
     }
   }
+#endif
 
   /// kino.pub's row in «Где смотреть»: its page signed in, the sign-in otherwise.
   private var openKinoPub: (Int) -> Void {
