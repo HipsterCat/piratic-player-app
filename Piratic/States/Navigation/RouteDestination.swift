@@ -102,6 +102,15 @@ struct RouteDestination: View {
     case .tmdbList(let path, let title, let coming, let fromRow):
       GuestListView(path: path, title: title, coming: coming, fromRow: fromRow,
                     seed: fromRow ? HomeCatalog.guestListSeeds[path] : nil)
+    case .guestCollections(let id):
+#if os(tvOS)
+      // The guest «Подборки» are not on tvOS.
+      EmptyView()
+#else
+      GuestCollectionsSubcategoryView(id: id)
+#endif
+    case .localBookmarks:
+      LocalBookmarksView()
     case .watchlist:
       WatchlistView(embedded: true)
     case .bookmarkFolders(let folders):
