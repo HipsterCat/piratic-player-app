@@ -64,15 +64,16 @@ final class SubtitlePool {
   /// The other sources' files for what plays, the most trusted source first.
   func files(for item: any PlayableItem, using service: VideoContentService) async -> [PooledSubtitle] {
     let video = item as? ExternalVideo
+    let metadata = item.metadata
     let playing = video?.sourceKey
-    let titleID = video?.titleID ?? item.metadata.id
+    let titleID = video?.titleID ?? metadata.id
     guard let title = video?.title ?? (item as? MediaItem)
             ?? AppContext.shared.localProgressStore.snapshot(for: titleID) else { return [] }
-    async let own = video.map { Self.kinoPubFiles(of: $0, using: service) } ?? []
-    async let soap = playing?.hasPrefix("soap4me") == true ? [] : soap4meFiles(for: item, title: title, using: service)
+    async let own = Self.kinoPubFiles(of: video, using: service)
+    async let soap = playing?.hasPrefix("soap4me") == true ? [] : soap4meFiles(for: video, metadata: metadata, title: title, using: service)
     var found = await own + soap
     if let model = pages[titleID]?.model {
-      let numbers = Self.officialNumbers(of: item, in: model)
+      let numbers = Self.officialNumbers(of: video, metadata: metadata, in: model)
       if !title.isSeries || numbers != nil {
         found += model.lampacSubtitleFiles(season: numbers?.season, episode: numbers?.episode, excluding: playing)
       }
@@ -112,7 +113,8 @@ final class SubtitlePool {
   // MARK: Sources
 
   /// kino.pub's files for the film or episode another source plays, every version of a film.
-  private static func kinoPubFiles(of video: ExternalVideo, using service: VideoContentService) async -> [PooledSubtitle] {
+  private static func kinoPubFiles(of video: ExternalVideo?, using service: VideoContentService) async -> [PooledSubtitle] {
+    guard let video else { return [] }
     var found: [PooledSubtitle] = []
     for copy in kinoPubVideos(of: video) {
       guard let links = await MediaLinksResolver.shared.links(forMediaId: copy.id, using: service) else { continue }
@@ -138,7 +140,7 @@ final class SubtitlePool {
 
   /// soap4.me's files, through the page when it knows soap4.me's copy, else a model without
   /// a page that asks only soap4.me.
-  private func soap4meFiles(for item: any PlayableItem, title: MediaItem,
+  private func soap4meFiles(for video: ExternalVideo?, metadata: WatchingMetadata, title: MediaItem,
                             using service: VideoContentService) async -> [PooledSubtitle] {
     guard Soap4meAccount.shared.isSignedIn || WorkerImageAdminTokenStore.isConfigured else { return [] }
     let model: MediaItemModel
@@ -149,18 +151,18 @@ final class SubtitlePool {
       model = MediaItemModel(mediaItemId: title.id, knownItem: title, itemsService: service,
                              downloadManager: AppContext.shared.downloadManager,
                              linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler())
-      await model.prepareToPlay(from: "soap4me", kinoSeason: (item as? ExternalVideo)?.kinoPubMark?.season
-                                  ?? item.metadata.season)
+      await model.prepareToPlay(from: "soap4me", kinoSeason: video?.kinoPubMark?.season ?? metadata.season)
     }
-    let numbers = Self.officialNumbers(of: item, in: model)
+    let numbers = Self.officialNumbers(of: video, metadata: metadata, in: model)
     guard !Task.isCancelled, !title.isSeries || numbers != nil else { return [] }
     return await model.soap4meSubtitleFiles(season: numbers?.season, episode: numbers?.episode)
       .map { PooledSubtitle(sourceID: "soap4me", sourceName: "soap4.me", file: $0) }
   }
 
-  private static func officialNumbers(of item: any PlayableItem, in model: MediaItemModel) -> (season: Int, episode: Int)? {
-    if let video = item as? ExternalVideo { return video.officialEpisode }
-    guard let season = item.metadata.season, let episode = item.metadata.video else { return nil }
+  private static func officialNumbers(of video: ExternalVideo?, metadata: WatchingMetadata,
+                                      in model: MediaItemModel) -> (season: Int, episode: Int)? {
+    if let video { return video.officialEpisode }
+    guard let season = metadata.season, let episode = metadata.video else { return nil }
     return model.officialNumbers(kinoSeason: season, episode: episode)
   }
 }

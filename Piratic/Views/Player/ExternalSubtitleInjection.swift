@@ -508,7 +508,7 @@ extension PlayerManager {
     let service = contentService
     let beside = own.map { PooledSubtitle(sourceID: "own", sourceName: ownName, file: $0) }
     return ExternalSubtitleInjection(languages: languages, fallbackDuration: duration,
-                                     asksPoolAtOnce: item is ExternalVideo, pool: {
+                                     asksPoolAtOnce: item is ExternalVideo, pool: { @MainActor in
       guard asksPool else { return beside }
       return beside + (await SubtitlePool.shared.files(for: item, using: service))
     }) { [weak self] in
@@ -570,7 +570,9 @@ enum SidecarSubtitleComposition {
     if let pool, let files = await ExternalSubtitleInjection.value(of: pool, within: SubtitlePool.deadline) {
       var present = Set(own.map { SubtitleTracks.languageKey($0.lang) })
       for track in inside {
-        if let tag = try? await track.load(.extendedLanguageTag) ?? track.load(.languageCode) {
+        var tag = try? await track.load(.extendedLanguageTag)
+        if tag == nil { tag = try? await track.load(.languageCode) }
+        if let tag {
           present.insert(SubtitleTracks.languageKey(tag))
         }
       }
