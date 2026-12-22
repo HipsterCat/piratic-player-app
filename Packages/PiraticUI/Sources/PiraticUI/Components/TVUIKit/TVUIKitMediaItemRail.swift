@@ -1659,6 +1659,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// A collection's fan: drawn at rest and spread, the spread one as the focus picture —
   /// focus = hover. A drawn fan in memory goes up with the configuration; otherwise the
   /// grey fan stays until the covers are in, then the real one crossfades over it.
+  /// A fan short of a cover is drawn again on its own: a page that stands still never
+  /// configures its cells again, and slow covers left the grey cards up for good.
   private func loadFan(_ id: Int, for item: TVUIKitMediaItem) {
     fanLanguage = TVUIKitCollectionFan.coverLanguage
     if let hit = TVUIKitCollectionFan.cached(id: id, traits: traitCollection) {
@@ -1670,23 +1672,30 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     let traits = traitCollection
     imageTask = Task { [weak self] in
-      let pair = await TVUIKitCollectionFan.load(id: id, traits: traits)
-      guard let self, !Task.isCancelled, self.item?.id == item.id, self.item?.fanID == id else { return }
-      guard let pair else {
-        // No covers yet (preview not fetched, or failed): a later configure tries again.
-        self.imageTask = nil
-        return
+      for attempt in 1...Self.fanAttempts {
+        let pair = await TVUIKitCollectionFan.load(id: id, traits: traits)
+        guard let self, !Task.isCancelled, self.item?.id == item.id, self.item?.fanID == id else { return }
+        if let pair {
+          self.fanComplete = pair.complete
+          self.artwork = pair.rest
+          self.focusArtwork = pair.spread
+          UIView.transition(with: self.contentView, duration: 0.3,
+                            options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            self.updateConfiguration(using: self.configurationState)
+          }
+          if pair.complete { break }
+        }
+        guard attempt < Self.fanAttempts else { break }
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled else { return }
       }
-      self.imageTask = nil
-      self.fanComplete = pair.complete
-      self.artwork = pair.rest
-      self.focusArtwork = pair.spread
-      UIView.transition(with: self.contentView, duration: 0.3,
-                        options: [.transitionCrossDissolve, .allowUserInteraction]) {
-        self.updateConfiguration(using: self.configurationState)
-      }
+      // Still short of a cover (or of any): a later configure tries again.
+      self?.imageTask = nil
     }
   }
+
+  /// Draws of one fan while its covers come in, each up to `TVUIKitCollectionFan.patience`.
+  private static let fanAttempts = 6
 
   /// Focus = hover: the episode still the Mac card shows under the pointer. Loaded the
   /// first time the tile is focused (a cache hit swaps in with the focus itself), then

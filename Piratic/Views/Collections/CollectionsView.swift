@@ -58,7 +58,7 @@ struct CollectionsView: View {
     } else if let picked = otherSources.sources.first(where: { $0.id == source }) {
       GuestCollectionsView.page(of: picked)
     } else if otherSources.sources.isEmpty {
-      LoadingIndicatorView()
+      LoadingIndicatorView(takesFocus: false)
     } else {
       kinoPubPage
     }

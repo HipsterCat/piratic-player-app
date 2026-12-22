@@ -11,6 +11,7 @@ import SwiftUI
 public struct LoadingIndicatorView: View {
 
   private let delay: Duration
+  private let takesFocus: Bool
 
   @State private var isVisible: Bool = false
 #if os(tvOS)
@@ -18,8 +19,11 @@ public struct LoadingIndicatorView: View {
 #endif
 
   /// - Parameter delay: how long the screen stays empty before the spinner appears.
-  public init(delay: Duration = .milliseconds(300)) {
+  /// - Parameter takesFocus: tvOS: hold the remote's focus while loading, which a pushed page
+  ///   needs for Menu to go back. False on a tab's root, where the focus is in the tab bar.
+  public init(delay: Duration = .milliseconds(300), takesFocus: Bool = true) {
     self.delay = delay
+    self.takesFocus = takesFocus
   }
 
   public var body: some View {
@@ -28,7 +32,7 @@ public struct LoadingIndicatorView: View {
       // Spinner-only pages had no focus target — Menu quit the app instead of going back.
       Color.clear
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .focusable()
+        .focusable(takesFocus)
         .focused($holdsRemoteFocus)
 #endif
       ProgressView()
@@ -42,7 +46,7 @@ public struct LoadingIndicatorView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
 #if os(tvOS)
     .focusSection()
-    .onAppear { holdsRemoteFocus = true }
+    .onAppear { if takesFocus { holdsRemoteFocus = true } }
 #endif
     .task {
       try? await Task.sleep(for: delay)

@@ -2562,7 +2562,7 @@ struct GuestCollectionsView: View {
                         message: "Check your connection and try again.".localized,
                         retryTitle: "Try Again", onRetry: { Task { await store.load() } })
       } else {
-        LoadingIndicatorView()
+        LoadingIndicatorView(takesFocus: false)
       }
     }
     .task { await store.loadIfNeeded() }
@@ -2607,9 +2607,7 @@ struct GuestCollectionsView: View {
       List(store.sources) { source in
         Section(source.title) {
           ForEach(source.subcategories) { sub in
-            NavigationLink {
-              GuestListGrid(groups: sub.groups, categorized: sub.categorized).platformNavigationTitle(sub.title)
-            } label: {
+            NavigationLink(value: Route.guestCollections(sub.id)) {
               Label(sub.title, systemImage: sub.symbol).badge(sub.count)
             }
           }
@@ -2618,6 +2616,28 @@ struct GuestCollectionsView: View {
       .platformNavigationTitle("Bundles".localized)
     }
 #endif
+  }
+
+  /// `Route.guestCollections`: one subcategory's cards, over the list it was picked from.
+  struct SubcategoryPage: View {
+    let id: String
+    @ObservedObject private var store = GuestCollectionsStore.shared
+
+    var body: some View {
+      SwiftUI.Group {
+        if let sub = store.sources.flatMap(\.subcategories).first(where: { $0.id == id }) {
+#if os(tvOS)
+          GuestCollectionsTVPage(groups: sub.groups)
+#else
+          GuestListGrid(groups: sub.groups, categorized: sub.categorized)
+            .platformNavigationTitle(sub.title)
+#endif
+        } else {
+          LoadingIndicatorView()
+        }
+      }
+      .task { await store.loadIfNeeded() }
+    }
   }
 
   /// The overview with «По категориям» on: kino.pub's popular lists in their categories, in
