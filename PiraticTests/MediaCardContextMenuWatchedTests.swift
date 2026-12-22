@@ -138,6 +138,8 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     let entries = MediaCardContextMenus.entries(
       for: seriesCard(),
       onPlay: {},
+      onDownload: {},
+      onPlayTrailer: {},
       onGoToTitle: {},
       onOpenInNewWindow: {},
       onToggleWatchlist: {},
@@ -153,10 +155,10 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     let go = ["go-to-title", "open-in-new-window", "share"]
     let save = MediaCardContextEntry.quickBookmarkID
 #if os(iOS) || os(visionOS)
-    XCTAssertEqual(groups, [[save, "toggle-watchlist"], ["play"], ["toggle-watched"], go,
+    XCTAssertEqual(groups, [["download", save, "play-trailer"], ["play"], ["toggle-watchlist", "toggle-watched"], go,
                             ["hide"], ["change-images"]])
 #else
-    XCTAssertEqual(groups, [["play"], [save, "toggle-watchlist", "toggle-watched"], go,
+    XCTAssertEqual(groups, [["play"], ["download", save, "toggle-watchlist", "toggle-watched"], go,
                             ["hide"], ["change-images"]])
 #endif
     XCTAssertEqual(Set(entries.map(\.id)).count, entries.count, "duplicate ids")
