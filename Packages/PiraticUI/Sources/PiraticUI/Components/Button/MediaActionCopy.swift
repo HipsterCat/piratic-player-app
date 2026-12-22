@@ -46,8 +46,8 @@ public enum MediaActionCopy {
     }
   }
 
-  /// A menu item does, where the hero's capsule says what is: «Отслеживать» / «Не
-  /// отслеживать». Series only.
+  /// A menu item does, where the hero's capsule says what is: «Подписаться» /
+  /// «Отписаться», never «Отслеживать» (Sasha, 2026-12-22). Series only.
   public static func followMenuTitle(isFollowing: Bool) -> String {
     isFollowing ? localized("Stop Tracking") : localized("Track")
   }
