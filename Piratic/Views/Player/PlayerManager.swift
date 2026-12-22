@@ -203,6 +203,8 @@ class PlayerManager: ObservableObject {
   /// Set once a stream failed through the master rewrite; this session plays the plain
   /// URL from then on (`fallBackWithoutMasterRewrite`).
   private var bypassesMasterRewrite = false
+  /// The MP4 playing has subtitle files joined to it (`SidecarSubtitleComposition`).
+  private var joinsSubtitles = false
 #if os(iOS) || os(visionOS)
   /// Route changes while a master plays through our loader: AirPlay video needs the plain
   /// URL (`airPlayNeedsPlainMaster`).
@@ -687,12 +689,28 @@ class PlayerManager: ObservableObject {
 #endif
     var playable: AVAsset = asset
     // A source's subtitle files beside its MP4 (soap4.me): joined as the video's own tracks.
-    if let video = externalTitle, !video.isHLS, !video.subtitleFiles.isEmpty {
+    // Languages they leave out come from the other connected sources (`SubtitlePool`).
+    joinsSubtitles = false
+    if let video = externalTitle, !video.isHLS, !bypassesMasterRewrite, !airPlayNeedsPlainMaster {
       let generation = selectionGeneration
-      let joined = await SidecarSubtitleComposition.asset(remote: asset, subtitles: video.subtitleFiles)
+      let own = Set(video.subtitleFiles.map { SubtitleTracks.languageKey($0.lang) })
+      let missing = SubtitlePool.languages.filter { !own.contains($0) }
+      let service = contentService
+      // A composition reads the file without the headers its source wants.
+      let pool: Task<[PooledSubtitle], Never>? = missing.isEmpty || !video.httpHeaders.isEmpty ? nil : Task {
+        await SubtitlePool.shared.files(for: video, using: service)
+      }
+      let joined = await SidecarSubtitleComposition.asset(remote: asset, subtitles: video.subtitleFiles,
+                                                          languages: missing, pool: pool)
       // Another play started meanwhile: it owns the player now.
       guard generation == selectionGeneration, (playItem as? ExternalVideo)?.sourceKey == video.sourceKey else { return }
-      if let joined { playable = joined }
+      if let joined {
+        playable = joined
+        joinsSubtitles = true
+#if os(iOS) || os(visionOS)
+        watchForAirPlay()
+#endif
+      }
     }
     let item = AVPlayerItem(asset: playable)
     // Cap adaptive HLS to the user's chosen quality. Harmless for local/trailer playback.
@@ -802,7 +820,8 @@ class PlayerManager: ObservableObject {
     }
     // External subtitles ride on the same loader: a connected service routes the master
     // through it even with the relabel off.
-    let wantsSubtitles = !bypassesMasterRewrite && ExternalSubtitlesAccess.isConfigured
+    let wantsSubtitles = !bypassesMasterRewrite
+      && (ExternalSubtitlesAccess.isConfigured || SubtitlePool.canAsk(for: playItem))
     // A concert's songs as chapters ride on it too (`HLSChapters`; tvOS has its own API).
 #if os(tvOS)
     let chapters: HLSChapters? = nil
@@ -869,7 +888,7 @@ class PlayerManager: ObservableObject {
 
   /// AirPlay picked mid-play: the same spot again on the plain URL (`airPlayNeedsPlainMaster`).
   private func reopenPlainForAirPlay() {
-    guard masterLoader != nil, !bypassesMasterRewrite, airPlayNeedsPlainMaster,
+    guard masterLoader != nil || joinsSubtitles, !bypassesMasterRewrite, airPlayNeedsPlainMaster,
           player.currentItem != nil else { return }
     let position = player.currentTime().seconds
     if position.isFinite, position > 0 { recoveryResumeTime = position }
@@ -926,6 +945,21 @@ class PlayerManager: ObservableObject {
     if !video.httpHeaders.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = video.httpHeaders }
     // Lampac can hand out a media playlist directly. Leave its relative segments
     // and redirects to AVPlayer, outside the YouTube codec filter; VK and Rutube too.
+    // A film or an episode goes through the loader only to get other sources' subtitles.
+    if video.isHLS, video.isTitle, !bypassesMasterRewrite, !airPlayNeedsPlainMaster,
+       source.path.lowercased().contains(".m3u8"),
+       let subtitles = makeExternalSubtitleInjection(own: video.subtitleFiles, ownName: video.name ?? ""),
+       let masked = HLSMasterResourceLoader.maskedURL(for: source) {
+      let loader = HLSMasterResourceLoader(remote: source, tracks: [], userAgent: video.userAgent,
+                                           subtitles: subtitles, httpHeaders: video.httpHeaders)
+      masterLoader = loader
+#if os(iOS) || os(visionOS)
+      watchForAirPlay()
+#endif
+      let asset = AVURLAsset(url: masked, options: options)
+      asset.resourceLoader.setDelegate(loader, queue: Self.loaderQueue)
+      return asset
+    }
     guard video.isHLS, !video.sourceKey.hasPrefix("lampac-"), !video.sourceKey.hasPrefix("online-"),
           !bypassesMasterRewrite,
           let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
@@ -1208,6 +1242,8 @@ class PlayerManager: ObservableObject {
   private func handleLampacStartup(error: NSError?, status: Int?, message: String) -> Bool {
     guard playbackState == .preparing, let video = lampacVideo else { return false }
     guard resolvingFallback == nil else { return true }
+    // The subtitles we added must not cost the source: once more as Lampac gave it.
+    if fallBackWithoutMasterRewrite(reason: message) { return true }
     let incompatible = video.streamURL.pathExtension.lowercased() == "mpd" || Self.incompatibleStream(error)
     LampacPlaybackHistory.shared.record(incompatible ? .incompatible : .failed, key: video.sourceKey)
     let name = video.name ?? "Lampac"
@@ -1737,6 +1773,7 @@ class PlayerManager: ObservableObject {
     seekObservation?.invalidate()
     seekObservation = nil
     masterLoader = nil
+    joinsSubtitles = false
     cueLoadTasks.forEach { $0.cancel() }
     cueLoadTasks = []
 #if os(iOS) || os(visionOS) || os(tvOS)
@@ -1800,8 +1837,8 @@ class PlayerManager: ObservableObject {
   /// its own cause.
   @MainActor
   private func fallBackWithoutMasterRewrite(reason: String) -> Bool {
-    guard let loader = masterLoader, !bypassesMasterRewrite else { return false }
-    let cause = loader.lastFailure ?? reason
+    guard masterLoader != nil || joinsSubtitles, !bypassesMasterRewrite else { return false }
+    let cause = masterLoader?.lastFailure ?? reason
     Logger.app.error("tracks · master rewrite failed (\(cause, privacy: .public)); retrying on the plain URL")
     bypassesMasterRewrite = true
     reload()

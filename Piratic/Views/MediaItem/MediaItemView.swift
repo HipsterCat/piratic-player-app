@@ -784,6 +784,7 @@ struct MediaItemView: View {
       }
       // The player's failure alert offers this page's other sources (`PlaybackAlternatives`).
       .task(id: itemModel.mediaItem.id) {
+        SubtitlePool.shared.attach(itemModel)
         PlaybackAlternatives.shared.register(titleID: itemModel.mediaItem.id) { failed in
           playbackAlternatives(for: failed)
         }

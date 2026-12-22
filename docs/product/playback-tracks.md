@@ -194,6 +194,15 @@ walks the next candidate on its own.
 a first play of a new series still has a guess. kino.pub HLS dubs and subtitles stay on
 `TrackPreferenceStore` (season / title / anime), including when the next episode auto-plays.
 
+**prd** — **Subtitles are shared between sources** (Sasha, 2026-12-22: «забирать лучшее ото всех..
+на всех.. если подключен у человека»). A language the playing stream lacks comes from any other
+connected source that keeps a file for the same film or episode: the source's own files, then
+kino.pub, soap4.me, Lampac's sources seen on the title page, then OpenSubtitles / SubDL /
+SubSource (HLS streams only). A file is timed to its source's cut, so one whose video runs a
+different length is not offered (`SubtitlePool.runtimeTolerance`). An MP4 with several sound
+tracks can't take any (`SidecarSubtitleComposition`). kino.pub's own stream asks others only over
+the viewer's first subtitle language, to keep its start fast.
+
 ## Open
 
 - **Decay.** A ledger entry never ages. If a viewer's taste moves, the new choice has to out-count
