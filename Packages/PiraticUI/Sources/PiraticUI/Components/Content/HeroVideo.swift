@@ -103,6 +103,16 @@ enum HeroVideoBox {
     let width = min(max(filled, visible), visible + coveredLeading * 2)
     return CGRect(x: coveredLeading + (visible - width) / 2, y: 0, width: width, height: size.height)
   }
+
+  /// Where the video's leading edge fades in, as shares of the hero's width: from its own
+  /// edge to the sidebar's, all of it under the glass. Nil when the edge is not there —
+  /// no sidebar, a video reaching the hero's edge, or one starting at the sidebar's.
+  static func edgeFade(video: CGRect, width: CGFloat,
+                       coveredLeading: CGFloat) -> (clear: CGFloat, opaque: CGFloat)? {
+    guard coveredLeading > 0, width > coveredLeading,
+          video.minX > 0, coveredLeading - video.minX > 2 else { return nil }
+    return (video.minX / width, coveredLeading / width)
+  }
 }
 
 /// Reports a host's «a frame is on screen» only when it changes, a turn later so a
@@ -492,8 +502,37 @@ public final class TrailerCropHostView: UIView {
     layoutVideo()
   }
 
+  /// Under the sidebar the video dissolves into the title's still: its own edge there
+  /// read through the glass as a vertical step on a dark shot over a light still.
+  private var edgeFade: CAGradientLayer?
+
+  private func fadeEdge(of frame: CGRect) {
+    let locations = HeroVideoBox.edgeFade(video: frame, width: bounds.width, coveredLeading: coveredLeading)
+    guard let locations else {
+      if edgeFade != nil {
+        edgeFade = nil
+        layer.mask = nil
+      }
+      return
+    }
+    let fade = edgeFade ?? CAGradientLayer()
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    fade.frame = bounds
+    fade.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
+    fade.startPoint = CGPoint(x: 0, y: 0.5)
+    fade.endPoint = CGPoint(x: 1, y: 0.5)
+    fade.locations = [NSNumber(value: Double(locations.clear)), NSNumber(value: Double(locations.opaque))]
+    CATransaction.commit()
+    if edgeFade == nil {
+      edgeFade = fade
+      layer.mask = fade
+    }
+  }
+
   private func layoutVideo() {
     let frame = crop.videoFrame(in: bounds.size, coveredLeading: coveredLeading)
+    fadeEdge(of: frame)
     guard video.frame != frame else { return }
     // Never animated: grown from its empty frame under an animation, the video flew in
     // from a corner (Sasha, 2026-12-09).

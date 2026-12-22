@@ -39,6 +39,17 @@ final class HeroVideoBoxTests: XCTestCase {
     XCTAssertEqual(box.midX, visibleCentre, accuracy: 0.01)
   }
 
+  func testEdgeFadesOnlyUnderTheSidebar() throws {
+    let video = CGRect(x: 180, y: 0, width: 1114, height: 615)
+    let fade = try XCTUnwrap(HeroVideoBox.edgeFade(video: video, width: 1194, coveredLeading: sidebar))
+    XCTAssertEqual(fade.clear, 180.0 / 1194, accuracy: 0.0001)
+    XCTAssertEqual(fade.opaque, 280.0 / 1194, accuracy: 0.0001)
+    // The whole hero, a video past the hero's edge, one starting where the sidebar ends.
+    XCTAssertNil(HeroVideoBox.edgeFade(video: CGRect(origin: .zero, size: hero), width: 1194, coveredLeading: 0))
+    XCTAssertNil(HeroVideoBox.edgeFade(video: video.offsetBy(dx: -180, dy: 0), width: 1194, coveredLeading: sidebar))
+    XCTAssertNil(HeroVideoBox.edgeFade(video: video.offsetBy(dx: 100, dy: 0), width: 1194, coveredLeading: sidebar))
+  }
+
   func testOverlayIsTheSidebarNotTheNotch() {
     XCTAssertEqual(PageMargins(leading: 320, trailing: 40, contentWidth: 634, base: 40).leadingOverlay, 280)
     XCTAssertEqual(PageMargins(leading: 102, trailing: 102, contentWidth: 750, base: 40).leadingOverlay, 0)
