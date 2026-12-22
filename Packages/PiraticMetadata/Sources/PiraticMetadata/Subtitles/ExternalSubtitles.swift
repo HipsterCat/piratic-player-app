@@ -161,18 +161,35 @@ public struct ExternalSubtitleSources: Sendable {
     return Self.rank(found, order: order).first
   }
 
-  /// Exact episode first, then not hearing-impaired, then the service order, then the most
-  /// downloaded.
+  /// Exact episode first, then the theatrical cut, then not hearing-impaired, then the service
+  /// order, then the most downloaded.
   static func rank(_ candidates: [ExternalSubtitleCandidate],
                    order: [ExternalSubtitleProviderID]) -> [ExternalSubtitleCandidate] {
-    candidates.sorted { a, b in
+    // Where the film has another cut, a name that says neither may be timed to it.
+    let cutsDiffer = candidates.contains { namesAnotherCut($0.release) }
+    func cutRank(_ candidate: ExternalSubtitleCandidate) -> Int {
+      if namesAnotherCut(candidate.release) { return 2 }
+      return cutsDiffer && !candidate.release.localizedCaseInsensitiveContains("theatrical") ? 1 : 0
+    }
+    return candidates.sorted { a, b in
       if a.isExactEpisode != b.isExactEpisode { return a.isExactEpisode }
+      let aCut = cutRank(a), bCut = cutRank(b)
+      if aCut != bCut { return aCut < bCut }
       if a.hearingImpaired != b.hearingImpaired { return !a.hearingImpaired }
       let ai = order.firstIndex(of: a.provider) ?? order.count
       let bi = order.firstIndex(of: b.provider) ?? order.count
       if ai != bi { return ai < bi }
       return (a.downloads ?? 0) > (b.downloads ?? 0)
     }
+  }
+
+  /// A release named after a longer or re-edited cut: its lines drift against the ordinary
+  /// one, and the two can be nearly the same length.
+  static func namesAnotherCut(_ release: String) -> Bool {
+    // «[DC]», «REMASTERED.DC»: capitals only.
+    if release.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains("DC") { return true }
+    let words = release.lowercased().replacing(#/['’]/#, with: "").replacing(#/[^a-z0-9]+/#, with: " ")
+    return words.contains(#/\b(directors? (cut|edition)|final cut|extended|unrated|uncut|redux|special edition|ultimate (cut|edition))\b/#)
   }
 
   public func download(_ candidate: ExternalSubtitleCandidate, for query: ExternalSubtitleQuery) async throws -> String {
