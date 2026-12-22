@@ -559,6 +559,18 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
       return
     }
     if let subtitles, let url = request.request.url, subtitles.handles(url) {
+      if url.pathExtension == "vtt" {
+        // AVPlayer takes a segment only from a real URL.
+        guard let segment = await subtitles.segment(for: url) else {
+          request.finishLoading(with: URLError(.cannotConnectToHost))
+          return
+        }
+        request.redirect = URLRequest(url: segment)
+        request.response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1",
+                                           headerFields: ["Location": segment.absoluteString])
+        request.finishLoading()
+        return
+      }
       let (body, type) = await subtitles.response(for: url)
       Self.respond(request, with: body, contentType: type)
       return

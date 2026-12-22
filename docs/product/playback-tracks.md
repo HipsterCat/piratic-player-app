@@ -182,8 +182,8 @@ Continue and for the next episode — on the title page and on every card's Play
 copy still plays from the device.
 
 **prd** — The memory follows the viewer to their other devices through iCloud, under the settings
-sync switch: the latest pick wins, wherever it was made. Accounts do not travel, so a device
-signed out of the source plays kino.pub. A source that only stood in for one that failed does not
+sync switch: the latest pick wins, wherever it was made. A device signed out of the source plays
+kino.pub (soap4.me, Filmix and sakh.tv sign-ins travel by iCloud Keychain, kino.pub's does not). A source that only stood in for one that failed does not
 replace the viewer's pick.
 
 Mid-play a dead stream still offers other sources in the
@@ -198,7 +198,8 @@ a first play of a new series still has a guess. kino.pub HLS dubs and subtitles 
 на всех.. если подключен у человека»). A language the playing stream lacks comes from any other
 connected source that keeps a file for the same film or episode: the source's own files, then
 kino.pub, soap4.me, Lampac's sources seen on the title page, then OpenSubtitles / SubDL /
-SubSource. On HLS a service's file is downloaded when the viewer picks the track; an MP4 needs it
+SubSource. On HLS the added track's playlist comes from memory and its one segment from a
+loopback address (`LoopbackFile`): AVPlayer fails the stream on a segment given as data. A service's file is downloaded when the viewer picks the track; an MP4 needs it
 before it opens, so there only the first subtitle language is asked for, only with subtitles set to
 «always», and the file is kept (downloads are counted). A file is timed to its source's cut, so one whose video runs a
 different length is not offered (`SubtitlePool.runtimeTolerance`); a service's file named after

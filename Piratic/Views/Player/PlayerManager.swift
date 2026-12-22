@@ -967,7 +967,10 @@ class PlayerManager: ObservableObject {
     // A film or an episode goes through the loader only to get other sources' subtitles.
     if video.isHLS, video.isTitle, !bypassesMasterRewrite, !airPlayNeedsPlainMaster,
        source.path.lowercased().contains(".m3u8"),
-       let subtitles = makeExternalSubtitleInjection(own: video.subtitleFiles, ownName: video.name ?? ""),
+       let subtitles = makeExternalSubtitleInjection(
+        own: video.subtitleFiles,
+        // An episode's name says nothing about whose file it is.
+        ownName: video.sourceKey.hasPrefix("soap4me") ? "soap4.me" : video.name ?? ""),
        let masked = HLSMasterResourceLoader.maskedURL(for: source) {
       let loader = HLSMasterResourceLoader(remote: source, tracks: [], userAgent: video.userAgent,
                                            subtitles: subtitles, httpHeaders: video.httpHeaders)
@@ -979,7 +982,7 @@ class PlayerManager: ObservableObject {
       asset.resourceLoader.setDelegate(loader, queue: Self.loaderQueue)
       return asset
     }
-    guard video.isHLS, !video.sourceKey.hasPrefix("lampac-"), !video.sourceKey.hasPrefix("online-"),
+    guard video.isHLS, !video.isTitle, !video.sourceKey.hasPrefix("lampac-"), !video.sourceKey.hasPrefix("online-"),
           !bypassesMasterRewrite,
           let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
       return AVURLAsset(url: source, options: options)
@@ -4645,9 +4648,27 @@ enum ExternalTitleProgress {
     defaults.set(all, forKey: key)
   }
 
+  /// Watched to the end: no place to go back to, but still the last one watched.
   static func finish(_ video: ExternalVideo, defaults: UserDefaults = .standard) {
     var all = defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]
-    guard all.removeValue(forKey: id(video)) != nil else { return }
+    guard all[id(video)] != nil else { return }
+    all[id(video)] = [1, 1, Date().timeIntervalSince1970]
     defaults.set(all, forKey: key)
+  }
+
+  struct Last: Equatable {
+    let season: Int
+    let episode: Int
+    let isFinished: Bool
+  }
+
+  /// The series' episode watched last on this device (official numbering).
+  static func last(titleID: Int, defaults: UserDefaults = .standard) -> Last? {
+    let prefix = "\(titleID)-"
+    let rows = (defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]).filter { $0.key.hasPrefix(prefix) }
+    guard let (name, row) = rows.max(by: { ($0.value.last ?? 0) < ($1.value.last ?? 0) }), row.count >= 2 else { return nil }
+    let numbers = name.dropFirst(prefix.count).split(separator: "-").compactMap { Int($0) }
+    guard numbers.count == 2, numbers[1] > 0 else { return nil }
+    return Last(season: numbers[0], episode: numbers[1], isFinished: row[1] > 0 && row[0] / row[1] >= 0.9)
   }
 }

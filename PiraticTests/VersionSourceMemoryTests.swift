@@ -113,19 +113,18 @@ final class VersionSourceMemoryTests: XCTestCase {
   }
 
   /// A Russian series' rows (Sasha 2026-12-23): «Не требуется» and «Рус. Оригинальный» had
-  /// become the names of Alloha, HDVB and Lift; a real studio still names its row.
+  /// become the names of Alloha, HDVB and Lift. The service names the row; its line has the studio.
   @MainActor
-  func testOnlyARealStudioNamesALampacRow() throws {
+  func testALampacRowsLineHasTheStudio() throws {
     let url = try XCTUnwrap(URL(string: "http://lampac.example/lite/x"))
     let alloha = LampacBalancer(name: "Alloha", id: "alloha", url: url)
+    let vibix = LampacBalancer(name: "Vibix", id: "vibix", url: url)
     let lift = LampacBalancer(name: "Lift", id: "lift", url: url)
     func found(_ label: String) -> LampacSourceFacts {
       LampacSourceFacts(state: .found, voices: 1, voiceNames: [label])
     }
-    for label in ["Не требуется", "По умолчанию", "Рус. Оригинальный", "Оригинал", "Дубляж"] {
-      XCTAssertNil(MediaItemView.lampacSoleStudio(found(label), balancer: alloha), label)
-    }
-    XCTAssertEqual(MediaItemView.lampacSoleStudio(found("LostFilm"), balancer: alloha), "LostFilm")
+    XCTAssertEqual(MediaItemView.lampacRowName(vibix), "Vibix")
+    XCTAssertEqual(MediaItemView.lampacStudiosLine(found("ColdFilm"), balancer: vibix), "ColdFilm")
     XCTAssertEqual(MediaItemView.lampacStudiosLine(found("Рус. Оригинальный"), balancer: lift), "Рус")
     XCTAssertEqual(MediaItemView.lampacStudiosLine(found("Не требуется"), balancer: alloha, originalLanguage: "ru"), "Рус")
     XCTAssertNil(MediaItemView.lampacStudiosLine(found("Не требуется"), balancer: alloha))
