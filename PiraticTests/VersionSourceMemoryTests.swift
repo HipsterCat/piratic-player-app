@@ -7,7 +7,7 @@
 
 import XCTest
 import KinoPubBackend
-import PiraticMetadata
+@testable import PiraticMetadata
 @testable import Piratic
 
 final class VersionSourceMemoryTests: XCTestCase {
