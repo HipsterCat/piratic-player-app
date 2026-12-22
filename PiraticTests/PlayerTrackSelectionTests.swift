@@ -959,9 +959,10 @@ final class ExternalVideoFallbackTests: XCTestCase {
       "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4")))
     guard (try? await remote.load(.duration)) != nil else { throw XCTSkip("sample video unreachable") }
     // 1 900 lines, 5 ms each: what a film's file holds, inside the sample's ten seconds.
-    let lines = (0..<1900).map { index in
-      String(format: "%d\n00:00:%02d,%03d --> 00:00:%02d,%03d\nLine %d\n", index + 1,
-             index * 5 / 1000, index * 5 % 1000, (index * 5 + 4) / 1000, (index * 5 + 4) % 1000, index)
+    let lines = (0..<1900).map { (index: Int) -> String in
+      let start = index * 5, end = start + 4
+      return String(format: "%d\n00:00:%02d,%03d --> 00:00:%02d,%03d\nLine %d\n", index + 1,
+                    start / 1000, start % 1000, end / 1000, end % 1000, index)
     }.joined(separator: "\n")
     let srt = FileManager.default.temporaryDirectory.appendingPathComponent("film-\(UUID().uuidString).srt")
     try lines.write(to: srt, atomically: true, encoding: .utf8)
