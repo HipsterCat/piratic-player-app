@@ -267,6 +267,7 @@ struct RouteDestination: View {
                                  linkProvider: linkProvider,
                                  errorHandler: errorHandler)
       model.isKinopubSignedIn = { [weak authState] in authState.map(Self.kinopubAnswers) ?? false }
+      model.reopenFromMemory()
       return model
     })
   }
@@ -441,7 +442,10 @@ final class MediaItemModelCache {
     // A narrowed row (Подборки › Trakt) shares its page's stack, so its titles too.
     let prefix = "\(tab.stackTab)#"
     for key in models.keys where key.hasPrefix(prefix) {
-      if let id = Int(key.dropFirst(prefix.count)), !ids.contains(id) { models[key] = nil }
+      if let id = Int(key.dropFirst(prefix.count)), !ids.contains(id) {
+        models[key]?.remember()
+        models[key] = nil
+      }
     }
   }
 
