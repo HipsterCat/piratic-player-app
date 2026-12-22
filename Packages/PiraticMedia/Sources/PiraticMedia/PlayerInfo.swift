@@ -36,10 +36,14 @@ public struct PlayerInfo: Hashable, Sendable {
   public var creationDate: String?
   /// Best first. The caller downloads the first that loads.
   public var artworkCandidates: [URL]
+  /// tvOS Info tab uses the subtitle as its **heading** when one is sent (trailer,
+  /// 2026-10-01). A film edition's name ("48 fps") must not go there or it replaces
+  /// the movie title (Sasha, 2026-12-21, «Надежда»). Episodes keep their S×E line.
+  public var omitsSubtitleOnTVInfoPanel: Bool
 
   public init(title: String? = nil, subtitle: String? = nil, description: String? = nil,
               genre: String? = nil, contentRating: String? = nil, creationDate: String? = nil,
-              artworkCandidates: [URL] = []) {
+              artworkCandidates: [URL] = [], omitsSubtitleOnTVInfoPanel: Bool = false) {
     self.title = title.nonBlank
     self.subtitle = subtitle.nonBlank
     self.description = description.nonBlank
@@ -47,6 +51,7 @@ public struct PlayerInfo: Hashable, Sendable {
     self.contentRating = contentRating.nonBlank
     self.creationDate = creationDate.nonBlank
     self.artworkCandidates = artworkCandidates
+    self.omitsSubtitleOnTVInfoPanel = omitsSubtitleOnTVInfoPanel
   }
 
   /// - Parameter language: the viewer's — for the episode line and the genre's name.
@@ -58,7 +63,8 @@ public struct PlayerInfo: Hashable, Sendable {
               genre: context.primaryGenre?.name.short(languageCode: language.rawValue),
               contentRating: context.contentRating?.value,
               creationDate: Self.creationDate(context: context),
-              artworkCandidates: context.artworkCandidates)
+              artworkCandidates: context.artworkCandidates,
+              omitsSubtitleOnTVInfoPanel: context.item.kind == .movie)
   }
 
   /// No year on an episode (Sasha, 2026-10-20: not in the title view's line). AVKit has one
@@ -72,10 +78,11 @@ public struct PlayerInfo: Hashable, Sendable {
 
   /// Episode: `EpisodeText` at the player's length — «S2, E5: Name», «Season 2, Episode 5»,
   /// «Episode 1: Name» when the show has only its first season — the name dropped when it
-  /// only repeats the title line. A film's edition: "48 fps". A trailer: nothing — the Info tab's heading
-  /// is the subtitle when there is one, and «Trailer» there says nothing the viewer did not
-  /// choose; with none, the heading is the film's or show's own name (user's call,
-  /// 2026-10-01).
+  /// only repeats the title line. A film's edition: "48 fps" on the model (title view on
+  /// iOS / macOS); tvOS does not send it, because the Info tab's heading is the subtitle
+  /// when there is one (Sasha, 2026-12-21). A trailer: nothing — «Trailer» there said
+  /// nothing the viewer did not choose; with none, the heading is the film's or show's
+  /// own name (user's call, 2026-10-01).
   private static func subtitle(context: MediaContext, title: String?,
                                language: MediaLanguage) -> String? {
     let item = context.item
@@ -112,9 +119,15 @@ extension PlayerInfo {
   /// and at UTC+14. Hence noon. A year-only release becomes 1 January of that year, *here
   /// only* — the model keeps year precision and nothing else may read this date as a day.
   public func metadataItems() -> [AVMetadataItem] {
+    let panelSubtitle: String?
+#if os(tvOS)
+    panelSubtitle = omitsSubtitleOnTVInfoPanel ? nil : subtitle
+#else
+    panelSubtitle = subtitle
+#endif
     let fields: [(AVMetadataIdentifier, (NSCopying & NSObjectProtocol)?)] = [
       (.commonIdentifierTitle, title.nonBlank as NSString?),
-      (.iTunesMetadataTrackSubTitle, subtitle.nonBlank as NSString?),
+      (.iTunesMetadataTrackSubTitle, panelSubtitle.nonBlank as NSString?),
       (.commonIdentifierDescription, description.nonBlank as NSString?),
       (.quickTimeMetadataGenre, genre.nonBlank as NSString?),
       (.iTunesMetadataContentRating, contentRating.nonBlank as NSString?),

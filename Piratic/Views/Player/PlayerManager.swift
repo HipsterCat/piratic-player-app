@@ -2979,6 +2979,7 @@ extension PlayerManager {
       return
     }
     externalMetadataContext = context
+    attachCachedArtwork()
     restampExternalMetadata(on: item)
 #if os(tvOS)
     releaseContentTabs()
@@ -3061,37 +3062,55 @@ extension PlayerManager {
       ?? AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id)
   }
 
+  /// The same poster ladder as cards and Details (`PlayerInfoArtwork`). A decoded
+  /// cover already in memory is stamped before the panel draws, so Info never flashes
+  /// kino.pub's raw file while the worker poster loads.
+  private func attachCachedArtwork() {
+    guard let context = externalMetadataContext else { return }
+    let candidates = PlayerInfoArtwork.candidates(from: context)
+    guard let best = candidates.first else { return }
+    if best != externalMetadataArtworkURL {
+      externalMetadataArtworkURL = best
+      externalMetadataArtwork = nil
+    }
+    guard externalMetadataArtwork == nil,
+          let data = PlayerInfoArtwork.cachedJPEGData(for: best) else { return }
+    externalMetadataArtwork = PlayerInfo.artworkItem(data)
+  }
+
   /// Downloads the best picture the context offers — and again only when a later stamp
   /// offers a better one, such as TMDB's still for an episode kino.pub had no frame for.
   private func attachArtworkIfNeeded(to item: AVPlayerItem) {
-    guard let candidates = externalMetadataContext?.artworkCandidates,
-          let best = candidates.first,
-          best != externalMetadataArtworkURL else { return }
-    externalMetadataArtworkURL = best
+    guard let context = externalMetadataContext else { return }
+    let candidates = PlayerInfoArtwork.candidates(from: context)
+    guard let best = candidates.first else { return }
+    if best != externalMetadataArtworkURL {
+      externalMetadataArtworkURL = best
+      externalMetadataArtwork = nil
+    }
+    guard externalMetadataArtwork == nil else { return }
     Task { [weak self] in
       await self?.attachArtwork(from: candidates, to: item)
     }
   }
 
-  /// Walks the candidates until one loads.
+  /// Walks the candidates until one loads, through the artwork pipeline (WebP → JPEG).
   private func attachArtwork(from candidates: [URL], to item: AVPlayerItem) async {
     let wanted = candidates.first
     for url in candidates {
-      do {
-        let (data, _) = try await URLSession.shared.data(from: url)
-        guard !data.isEmpty else { continue }
-        let artwork = PlayerInfo.artworkItem(data)
-        await MainActor.run {
-          // The stream may have been left, or a better picture asked for, meanwhile.
-          guard self.player.currentItem === item,
-                self.externalMetadataArtworkURL == wanted else { return }
-          self.externalMetadataArtwork = artwork
-          self.restampExternalMetadata(on: item)
-        }
-        return
-      } catch {
-        Logger.app.debug("Player artwork skipped: \(error.localizedDescription)")
+      guard let data = await PlayerInfoArtwork.imageData(for: url), !data.isEmpty else {
+        Logger.app.debug("Player artwork skipped: \(url.absoluteString, privacy: .public)")
+        continue
       }
+      let artwork = PlayerInfo.artworkItem(data)
+      await MainActor.run {
+        // The stream may have been left, or a better picture asked for, meanwhile.
+        guard self.player.currentItem === item,
+              self.externalMetadataArtworkURL == wanted else { return }
+        self.externalMetadataArtwork = artwork
+        self.restampExternalMetadata(on: item)
+      }
+      return
     }
   }
 }

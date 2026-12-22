@@ -461,6 +461,12 @@ public enum Artwork {
     pipeline.cache[key] = ImageContainer(image: image)
   }
 
+  /// Original file bytes already on disk for this URL, if any. AVKit's Info tab wants
+  /// JPEG/PNG; the caller decides whether these bytes are that, or to re-encode a decode.
+  public static func cachedOriginalData(for url: URL) -> Data? {
+    pipeline.cache.cachedData(for: request(url))
+  }
+
   /// Any size of this URL already decoded in memory — the largest this session asked
   /// for — or nil. For a stand-in that only has to be there at once (the title page's
   /// blurred backdrop placeholder is the card's poster, decoded at the card's size).
