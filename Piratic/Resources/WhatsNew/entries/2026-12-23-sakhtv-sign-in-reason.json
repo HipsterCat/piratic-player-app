@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "ru": ["Если sakh.tv не пускает, окно входа так и говорит, а не просит проверить подключение"],
+  "en": ["When sakh.tv refuses access, its sign-in window says so instead of blaming the connection"]
+}
