@@ -259,6 +259,7 @@ final class MediaItemHeroPhase {
 struct MediaItemView: View {
 #if DEBUG && !os(tvOS)
   @MainActor private static var debugOpenedRatings = false
+  @MainActor private static var debugPlayedFilmix = false
 #endif
 
   @Environment(ErrorHandler.self) var errorHandler
@@ -776,6 +777,15 @@ struct MediaItemView: View {
           RatingsAndReviews(item: itemModel.mediaItem, metadata: itemModel.externalMetadata,
                             likeCount: itemModel.likeCount, dislikeCount: itemModel.dislikeCount,
                             tab: tab)))
+      }
+      // `-PIRATICPlayFilmix YES` (with `-PIRATICOpenTMDB …`): Filmix's copy plays by itself
+      // once found. It needs no account, so another source's subtitles can be checked signed out.
+      .task(id: itemModel.filmixPost?.id) {
+        guard UserDefaults.standard.bool(forKey: "PIRATICPlayFilmix"), !Self.debugPlayedFilmix,
+              itemModel.filmixPost != nil, !itemModel.mediaItem.isSeries else { return }
+        Self.debugPlayedFilmix = true
+        guard let video = await itemModel.filmixPlay(translation: nil).video else { return }
+        showExternalPlayer(video)
       }
 #endif
       .task {

@@ -700,8 +700,21 @@ class PlayerManager: ObservableObject {
       let pool: Task<[PooledSubtitle], Never>? = missing.isEmpty || !video.httpHeaders.isEmpty ? nil : Task {
         await SubtitlePool.shared.files(for: video, using: service)
       }
+      // A service's file is downloaded before the picture: only the viewer's first language,
+      // and only where Settings say subtitles always open.
+      let first = SubtitlePool.languages.first
+      let wantsServices = pool != nil && ExternalSubtitlesAccess.isConfigured
+        && PlaybackLanguagePreferences.subtitleMode == .always && missing.first == first
+      var fromServices: Task<ExternalSubtitleInjection.Offer?, Never>?
+      if wantsServices, let first {
+        fromServices = Task { [weak self] in
+          guard let target = await self?.externalSubtitleTarget() else { return nil }
+          return await ExternalSubtitleInjection.search([first], target: target,
+                                                        enabled: ExternalSubtitlesAccess.enabled).first
+        }
+      }
       let joined = await SidecarSubtitleComposition.asset(remote: asset, subtitles: video.subtitleFiles,
-                                                          languages: missing, pool: pool)
+                                                          languages: missing, pool: pool, service: fromServices)
       // Another play started meanwhile: it owns the player now.
       guard generation == selectionGeneration, (playItem as? ExternalVideo)?.sourceKey == video.sourceKey else { return }
       // AirPlay may have been picked while the files were joined.

@@ -241,6 +241,36 @@ final class ExternalSubtitleInjection: Sendable {
     }
   }
 
+  /// A service's find as a file on disk, for a video whose subtitles must be in place before
+  /// it opens (`SidecarSubtitleComposition`). The download is counted, so the file stays in
+  /// Caches and the same film opened again downloads nothing.
+  static func file(of offer: Offer) async -> Subtitle? {
+    guard case let .service(query, candidate) = offer.origin else { return nil }
+    let language = offer.language
+    let name = "service-" + SidecarSubtitleComposition.stableName(
+      "\(candidate.provider.rawValue):\(candidate.handle):\(query.season ?? 0):\(query.episode ?? 0)") + ".srt"
+    let file = SidecarSubtitleComposition.folder.appendingPathComponent(name)
+    let subtitle = Subtitle(lang: language, shift: 0, embed: false, url: file.absoluteString)
+    if FileManager.default.fileExists(atPath: file.path) {
+      Logger.app.info("external subtitles: \(language, privacy: .public) from \(offer.sourceName, privacy: .public), kept")
+      return subtitle
+    }
+    do {
+      let text = try await offer.load().text
+      try Data(text.utf8).write(to: file, options: .atomic)
+      Logger.app.info("external subtitles: \(language, privacy: .public) from \(offer.sourceName, privacy: .public)")
+      return subtitle
+    } catch {
+      Logger.app.error("external subtitles: \(offer.sourceName, privacy: .public) \(logCode(error), privacy: .public)")
+      return nil
+    }
+  }
+
+  /// The code only: the error's text carries the file's signed link.
+  private static func logCode(_ error: any Error) -> String {
+    (error as? ExternalSubtitleError).map { "\($0)" } ?? "\((error as NSError).domain) \((error as NSError).code)"
+  }
+
   private func askPool() -> Task<[PooledSubtitle], Never> {
     poolTask.withLock { running in
       if let running { return running }
@@ -421,9 +451,7 @@ final class ExternalSubtitleInjection: Sendable {
       Logger.app.info("external subtitles: \(offer.language, privacy: .public) from \(offer.sourceName, privacy: .public)")
       return Data(vtt.utf8)
     } catch {
-      // The code only: the error's text carries the file's signed link.
-      let code = (error as? ExternalSubtitleError).map { "\($0)" } ?? "\((error as NSError).domain) \((error as NSError).code)"
-      Logger.app.error("external subtitles: \(offer.sourceName, privacy: .public) download failed (\(code, privacy: .public))")
+      Logger.app.error("external subtitles: \(offer.sourceName, privacy: .public) download failed (\(logCode(error), privacy: .public))")
       return nil
     }
   }
@@ -587,11 +615,15 @@ enum SidecarSubtitleComposition {
   /// left out rather than holding the first frame.
   ///
   /// `languages` the file's own subtitles leave out are looked for in `pool`, the other
-  /// connected sources' files (`SubtitlePool`).
+  /// connected sources' files (`SubtitlePool`); the first of them, when nobody has it, in
+  /// `service`, the subtitle services' answer. Only the first and only when it will be
+  /// shown: here a file is downloaded before the picture, and downloads are counted. The
+  /// search runs meanwhile; the download starts once nobody else has the language.
   static func asset(remote: AVURLAsset, subtitles own: [Subtitle], languages: [String] = [],
                     pool: Task<[PooledSubtitle], Never>? = nil,
+                    service: Task<ExternalSubtitleInjection.Offer?, Never>? = nil,
                     deadline: Swift.Duration = .seconds(4)) async -> AVAsset? {
-    guard !own.isEmpty || pool != nil,
+    guard !own.isEmpty || pool != nil || service != nil,
           let duration = try? await remote.load(.duration), duration.isNumeric, duration.seconds > 0,
           let tracks = try? await remote.load(.tracks) else { return nil }
     let audio = tracks.filter { $0.mediaType == .audio }
@@ -602,7 +634,7 @@ enum SidecarSubtitleComposition {
     // Text the file carries inside stays: a composition holds only what is put in it.
     let inside = tracks.filter { $0.mediaType == .subtitle || $0.mediaType == .text || $0.mediaType == .closedCaption }
     var subtitles = own
-    if let pool, let files = await ExternalSubtitleInjection.value(of: pool, within: SubtitlePool.deadline) {
+    if pool != nil || service != nil {
       var present = Set(own.map { SubtitleTracks.languageKey($0.lang) })
       for track in inside {
         // Signs only: the language still lacks its dialogue.
@@ -614,10 +646,22 @@ enum SidecarSubtitleComposition {
           present.insert(SubtitleTracks.languageKey(tag))
         }
       }
+      var files: [PooledSubtitle] = []
+      if let pool { files = await ExternalSubtitleInjection.value(of: pool, within: SubtitlePool.deadline) ?? [] }
       let picked = SubtitlePool.pick(languages.filter { !present.contains($0) }, from: files, runtime: duration.seconds)
       let names = picked.map { "\($0.language)←\($0.subtitle.sourceID)" }.joined(separator: ",")
       Logger.app.info("Sidecar subtitles: from other sources \(names.isEmpty ? "none" : names, privacy: .public)")
       subtitles += picked.map(\.subtitle.file)
+      if let service, let first = languages.first, !present.contains(first), !picked.contains(where: { $0.language == first }),
+         let file = await ExternalSubtitleInjection.value(of: Task {
+           guard let offer = await service.value else {
+             Logger.app.info("external subtitles: none found for \(first, privacy: .public)")
+             return Subtitle?.none
+           }
+           return await ExternalSubtitleInjection.file(of: offer)
+         }, within: serviceDeadline) ?? nil {
+        subtitles.append(file)
+      }
     }
     guard !subtitles.isEmpty else { return nil }
     // nil from the group is the deadline; a file that failed answers with no URL.
@@ -687,17 +731,27 @@ enum SidecarSubtitleComposition {
 
   // MARK: The text file
 
+  /// How much longer the start waits for a service's file, whose search began with the play.
+  static let serviceDeadline: Double = 5
+
+  static var folder: URL {
+    let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("SidecarSubtitles", isDirectory: true)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder
+  }
+
+  /// A stable name from the text's own bytes (`hashValue` changes every launch).
+  static func stableName(_ text: String) -> String {
+    String(text.utf8.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1)) &* 1099511628211 }, radix: 36)
+  }
+
   /// The SRT as a QuickTime file with one 3GPP text track, kept in Caches by the SRT's
   /// address (the same episode opened again writes nothing).
   private static func movie(for subtitle: Subtitle) async -> URL? {
     let address = subtitle.url.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !address.isEmpty, let url = URL(string: address) else { return nil }
-    let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("SidecarSubtitles", isDirectory: true)
-    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    // A stable name from the address's own bytes (`hashValue` changes every launch).
-    let stable = subtitle.url.utf8.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1)) &* 1099511628211 }
-    let file = folder.appendingPathComponent("\(String(stable, radix: 36))-\(subtitle.shift).mov")
+    let file = folder.appendingPathComponent("\(stableName(subtitle.url))-\(subtitle.shift).mov")
     if FileManager.default.fileExists(atPath: file.path) { return file }
     guard let (data, response) = try? await URLSession.shared.data(from: url),
           (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,

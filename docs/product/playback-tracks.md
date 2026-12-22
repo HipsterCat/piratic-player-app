@@ -198,7 +198,9 @@ a first play of a new series still has a guess. kino.pub HLS dubs and subtitles 
 на всех.. если подключен у человека»). A language the playing stream lacks comes from any other
 connected source that keeps a file for the same film or episode: the source's own files, then
 kino.pub, soap4.me, Lampac's sources seen on the title page, then OpenSubtitles / SubDL /
-SubSource (HLS streams only). A file is timed to its source's cut, so one whose video runs a
+SubSource. On HLS a service's file is downloaded when the viewer picks the track; an MP4 needs it
+before it opens, so there only the first subtitle language is asked for, only with subtitles set to
+«always», and the file is kept (downloads are counted). A file is timed to its source's cut, so one whose video runs a
 different length is not offered (`SubtitlePool.runtimeTolerance`). An MP4 with several sound
 tracks can't take any (`SidecarSubtitleComposition`). kino.pub's own stream asks others only over
 the viewer's first subtitle language, to keep its start fast.
