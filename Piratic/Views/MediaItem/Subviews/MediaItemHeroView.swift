@@ -218,7 +218,7 @@ final class TrailerPreviewModel: ObservableObject {
       adopt(from: other)
       return true
     }
-    if self.itemID == itemID, self.player != nil {
+    if self.player != nil, url.map({ startedURL == $0 }) ?? (self.itemID == itemID) {
       isPassenger = false
       Self.holder = self
       applyPlayback()
@@ -233,10 +233,11 @@ final class TrailerPreviewModel: ObservableObject {
     return nil
   }
 
+  /// What `other` is playing decides, never what this model asks for: compared with its own
+  /// `itemID` it matched any live trailer, and a series opened after a film kept playing the
+  /// film's (Sasha, 2026-12-22). A known stream must be that very stream.
   private func matches(_ other: TrailerPreviewModel, itemID: Int, url: URL?) -> Bool {
-    let sameItem = other.itemID == itemID || self.itemID == itemID
-    let sameURL = url.map { other.startedURL == $0 } ?? (other.itemID == itemID)
-    return sameItem || sameURL
+    url.map { other.startedURL == $0 } ?? (other.itemID == itemID)
   }
 
   private func adopt(from other: TrailerPreviewModel) {
@@ -461,7 +462,9 @@ final class TrailerPreviewModel: ObservableObject {
     holdTask = nil
     isActive = true
     isPassenger = false
-    Self.holder = self
+    // With no player of its own it is not the holder yet: `applyPlayback` takes it back,
+    // and the model that has it now must be told to let go.
+    if player != nil { Self.holder = self }
     applyPlayback()
   }
 
