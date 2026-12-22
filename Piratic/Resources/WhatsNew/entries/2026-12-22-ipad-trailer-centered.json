@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "platforms": ["ipad"],
+  "ru": [
+    "Трейлер на iPad с открытой боковой панелью теперь стоит по центру и не растянут"
+  ],
+  "en": [
+    "On iPad with the sidebar open, the trailer is now centered and no longer stretched"
+  ]
+}
