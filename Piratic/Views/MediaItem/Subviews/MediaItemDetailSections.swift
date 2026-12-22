@@ -7965,10 +7965,9 @@ struct MediaItemWhereToWatchSection: View {
 
   /// A studio's own site is no place to watch (Sasha 2026-12-22: «там никогда нет ничего если
   /// это не стриминг»); a streaming service's homepage comes as that service. Not found by
-  /// VK Видео's or Rutube's search: faded, last, as in the popup.
+  /// VK Видео's or Rutube's search: gone, as in the popup.
   private func shown(_ offers: [WatchOffer], online: [String: OnlineSearchState]) -> [WatchOffer] {
-    let offers = offers.filter { $0.kinds != [.site] }
-    return offers.filter { online[$0.provider.id] != .missing } + offers.filter { online[$0.provider.id] == .missing }
+    offers.filter { $0.kinds != [.site] && online[$0.provider.id] != .missing }
   }
 
   var body: some View {
@@ -8162,21 +8161,20 @@ struct WhereToWatchSheet: View {
           rows.append(.offer(offer.id))
         }
       }
-      // soap4.me is asked for every title: missing from the answer is «not there».
-      if !groups.inApp.contains(where: { $0.provider.id == "soap4me" }), !hidden.contains("soap4me") {
+      // soap4.me is asked for every title: «Ищу…» while asked, gone once the answer lacks it
+      // (Sasha 2026-12-22: «зачем показывать не нашлось?»).
+      if !settled, !groups.inApp.contains(where: { $0.provider.id == "soap4me" }), !hidden.contains("soap4me") {
         rows.append(.inAppStatus("soap4me"))
       }
-      result.append(Section(id: .inApp, rows: rows))
+      if !rows.isEmpty { result.append(Section(id: .inApp, rows: rows)) }
     }
     var online: [RowID] = []
     for id in WhereToWatchPreferences.onlineProviders where !hidden.contains(id) {
       online.append(groups.online.contains { $0.provider.id == id } ? .offer(id) : .onlineStatus(id))
     }
     online += groups.online.filter { !WhereToWatchPreferences.onlineProviders.contains($0.provider.id) }.map { .offer($0.id) }
-    // Not there (the search answered): faded, under the rest, as the player's list of sources
-    // folds its missing ones down (Sasha 2026-12-20: «сворачиваются в недоступные»).
-    let missing = online.filter(isMissing)
-    online = online.filter { !isMissing($0) } + missing
+    // Not there (the search answered): gone (Sasha 2026-12-22: «зачем показывать не нашлось?»).
+    online = online.filter { !isMissing($0) }
     if !online.isEmpty { result.append(Section(id: .online, rows: online)) }
     let local: [RowID] = !groups.local.isEmpty ? groups.local.map { .offer($0.id) }
       : settled ? [.empty(.local)] : [.waiting(.local)]
@@ -8205,8 +8203,6 @@ struct WhereToWatchSheet: View {
         rows(section.rows)
       } header: {
         Text("WatchOffer_InApp")
-      } footer: {
-        Text("WhereToWatch_InAppFooter")
       }
     case .online:
       FormSection {
@@ -8653,11 +8649,8 @@ private struct OnlineSearchLine: View {
           Text("WhereToWatch_Searching")
         }
       case .found(let detail, _):
-        if let detail {
-          Text("\(Text("WhereToWatch_Found")) · \(detail)")
-        } else {
-          Text("WhereToWatch_Found")
-        }
+        // What was found, not that it was (Sasha 2026-12-22: «зачем писать что нашлось?»).
+        Text(verbatim: detail ?? WatchOfferText.kind(.free))
       case .missing:
         missing
       }
@@ -9009,8 +9002,8 @@ private struct WatchOfferCard: View {
   private var caption: Text {
     switch online {
     case .checking?: Text("WhereToWatch_Searching")
-    case .found(let detail?, _)?: Text("\(Text("WhereToWatch_Found")) · \(detail)")
-    case .found?: Text("WhereToWatch_Found")
+    case .found(let detail?, _)?: Text(verbatim: detail)
+    case .found?: Text(verbatim: WatchOfferText.kind(.free))
     case .missing?: Text("WhereToWatch_NotFoundSearch")
     case nil: WatchOfferText.caption(offer, country: country, inApp: inApp)
     }
