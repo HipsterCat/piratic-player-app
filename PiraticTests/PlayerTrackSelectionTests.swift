@@ -933,8 +933,13 @@ final class ExternalVideoFallbackTests: XCTestCase {
     ExternalTitleProgress.record(video, position: 2300, duration: 2400, defaults: defaults)
     XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults), "Nearly watched starts over")
     ExternalTitleProgress.record(video, position: 700, duration: 2400, defaults: defaults)
+    XCTAssertEqual(ExternalTitleProgress.last(titleID: video.titleID, defaults: defaults),
+                   .init(season: 2, episode: 4, isFinished: false))
     ExternalTitleProgress.finish(video, defaults: defaults)
     XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults))
+    XCTAssertEqual(ExternalTitleProgress.last(titleID: video.titleID, defaults: defaults),
+                   .init(season: 2, episode: 4, isFinished: true))
+    XCTAssertNil(ExternalTitleProgress.last(titleID: 1, defaults: defaults))
   }
 
   /// soap4.me's SRT beside a remote MP4 becomes a subtitle option of the composition.
@@ -1040,6 +1045,86 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertTrue(text.contains("00:00:01.500 --> 00:00:03.500\nПривет"), text)
   }
 
+  /// AVPlayer takes a segment only from a real URL: over loopback, and only at its own path.
+  func testTheSubtitleSegmentIsServedOverLoopback() async throws {
+    let body = Data("WEBVTT\n\n00:01.000 --> 00:02.000\nПривет\n".utf8)
+    let file = LoopbackFile(body: body, contentType: "text/vtt", name: "ru.vtt")
+    let started = await file.start()
+    let url = try XCTUnwrap(started)
+    XCTAssertEqual(url.host(), "127.0.0.1")
+    let (data, response) = try await URLSession.shared.data(from: url)
+    XCTAssertEqual(data, body)
+    XCTAssertEqual((response as? HTTPURLResponse)?.mimeType, "text/vtt")
+    let other = try XCTUnwrap(URL(string: "/ru.vtt", relativeTo: url))
+    let (_, refused) = try await URLSession.shared.data(from: other)
+    XCTAssertEqual((refused as? HTTPURLResponse)?.statusCode, 404)
+  }
+
+  /// Another source's subtitles on an HLS stream: the track is listed, selecting it shows its
+  /// lines at their time, and the stream does not fail. Needs the network (Apple's sample
+  /// stream); skipped without it.
+  @MainActor
+  func testAnotherSourcesSubtitlesPlayOnHLS() async throws {
+    let remote = try XCTUnwrap(URL(string:
+      "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8"))
+    guard (try? await URLSession.shared.data(from: remote)) != nil else { throw XCTSkip("No network") }
+    let srt = FileManager.default.temporaryDirectory.appendingPathComponent("hls-\(UUID().uuidString).srt")
+    try "1\n00:00:02,000 --> 00:00:06,000\nПривет\n".write(to: srt, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: srt) }
+    let offered = PooledSubtitle(sourceID: "soap4me", sourceName: "soap4.me",
+                                 file: Subtitle(lang: "rus", shift: 0, embed: false, url: srt.absoluteString))
+    let injection = ExternalSubtitleInjection(languages: ["ru"], fallbackDuration: nil, asksPoolAtOnce: true,
+                                              pool: { [offered] }, target: { nil })
+    let loader = HLSMasterResourceLoader(remote: remote, tracks: [], subtitles: injection)
+    let asset = AVURLAsset(url: try XCTUnwrap(HLSMasterResourceLoader.maskedURL(for: remote)))
+    asset.resourceLoader.setDelegate(loader, queue: DispatchQueue(label: "test.loader"))
+    let item = AVPlayerItem(asset: asset)
+    let lines = CueCollector()
+    let output = AVPlayerItemLegibleOutput()
+    output.setDelegate(lines, queue: .main)
+    item.add(output)
+    let loaded = try await asset.loadMediaSelectionGroup(for: .legible)
+    let group = try XCTUnwrap(loaded)
+    let option = try XCTUnwrap(group.options.first { $0.extendedLanguageTag == "ru" })
+    item.select(option, in: group)
+    let player = AVPlayer(playerItem: item)
+    player.isMuted = true
+    player.play()
+    defer { player.replaceCurrentItem(with: nil) }
+    for _ in 0..<300 where lines.first == nil && item.status != .failed {
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    XCTAssertNil(item.error)
+    let shown = try XCTUnwrap(lines.first, "No line in 30 s: \(String(describing: item.errorLog()?.events.last?.errorComment))")
+    XCTAssertEqual(shown.text, "Привет")
+    XCTAssertEqual(shown.time, 2, accuracy: 0.5)
+  }
+
+  /// VeoVeo's masters name the language only in the rendition's name.
+  func testARenditionsLanguageIsReadFromItsName() {
+    func key(_ name: String?, _ language: String?) -> String? {
+      ExternalSubtitleInjection.languageKey(of: HLSManifest.Rendition(
+        type: "SUBTITLES", name: name, language: language, channels: nil, isDefault: false, forced: false))
+    }
+    XCTAssertEqual(key("RUS #02", nil), "ru")
+    XCTAssertEqual(key("ENG #07", ""), "en")
+    XCTAssertEqual(key("RUS #02", "eng"), "en")
+    XCTAssertNil(key("#02", nil))
+  }
+
+  /// A series Кинопаб does not have goes on in soap4.me from what was watched last.
+  func testTheSoap4meEpisodeAfterTheLastWatched() {
+    let keys = ["1x10", "1x2", "1x1", "0x1", "2x1"]
+    func next(_ last: ExternalTitleProgress.Last?) -> String? {
+      MediaItemModel.episodeToPlay(in: keys, last: last).map { "\($0.season)x\($0.episode)" }
+    }
+    XCTAssertEqual(next(nil), "1x1")
+    XCTAssertEqual(next(.init(season: 1, episode: 2, isFinished: false)), "1x2")
+    XCTAssertEqual(next(.init(season: 1, episode: 2, isFinished: true)), "1x10")
+    XCTAssertEqual(next(.init(season: 1, episode: 10, isFinished: true)), "2x1")
+    XCTAssertEqual(next(.init(season: 2, episode: 1, isFinished: true)), "1x1")
+  }
+
   func testABarePlaylistGetsAMaster() throws {
     let media = "#EXTM3U\n#EXTINF:6,\nseg.ts\n#EXT-X-ENDLIST\n"
     XCTAssertTrue(HLSMasterResourceLoader.isMediaPlaylist(media))
@@ -1059,6 +1144,17 @@ final class ExternalVideoFallbackTests: XCTestCase {
     defer { manager.tearDownForReplacement() }
     XCTAssertFalse(manager.playsTitle)
     XCTAssertNil(manager.externalTitle)
+  }
+}
+
+/// The first subtitle line shown and when, for `testAnotherSourcesSubtitlesPlayOnHLS`.
+private final class CueCollector: NSObject, AVPlayerItemLegibleOutputPushDelegate, @unchecked Sendable {
+  var first: (text: String, time: Double)?
+
+  func legibleOutput(_ output: AVPlayerItemLegibleOutput, didOutputAttributedStrings strings: [NSAttributedString],
+                     nativeSampleBuffers nativeSamples: [Any], forItemTime itemTime: CMTime) {
+    guard first == nil, let text = strings.first?.string, !text.isEmpty else { return }
+    first = (text, itemTime.seconds)
   }
 }
 

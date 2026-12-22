@@ -2987,12 +2987,10 @@ struct MediaItemView: View {
   }
 
   private func playSoap4meSeries() async {
-    guard let schedule = itemModel.primaryEpisodeSchedule else {
+    guard let (season, episode) = await itemModel.soap4meEpisodeToPlay() else {
       errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
       return
     }
-    let season = schedule.seasonNumber
-    let episode = schedule.episodeNumber
     guard itemModel.soap4meDefaultFile(season: season, episode: episode) != nil else {
       errorHandler.setMessage(String(format: String(localized: "MediaItem_Soap4meNoEpisode"), season, episode))
       return

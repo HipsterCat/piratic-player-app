@@ -132,6 +132,7 @@
 		C6201424E46435528AC210A1 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD29FF494B238E87A1D60E2B /* AboutView.swift */; };
 		C638E34B9525A7A34AAFE4CA /* SubtitleCueParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD8799D1FDD8E55105AD5E18 /* SubtitleCueParser.swift */; };
 		38F3678BDE62F9E5C90C9139 /* ExternalSubtitleInjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB9999820C4687763D8DA82A /* ExternalSubtitleInjection.swift */; };
+		7A1E5C20D4B94F6E8C3A9D01 /* LoopbackFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1E5C20D4B94F6E8C3A9D02 /* LoopbackFile.swift */; };
 		C67B852D333205AA430B2319 /* WatchNowHigShotsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F25CD063E5B74680D6B5F00D /* WatchNowHigShotsUITests.swift */; };
 		C68A544B4AAC192FD4DA4819 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA5F06B606E3500CB4109806 /* SettingsView.swift */; };
 		C6CE152ECC45D4F88B134F7D /* SettingsMacChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C79EFE3649B994C9EEEFD1B0 /* SettingsMacChrome.swift */; };
@@ -686,6 +687,7 @@
 		CD851879F5D56981E4474167 /* WorkerAdminTextEntryViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerAdminTextEntryViewController.swift; sourceTree = "<group>"; };
 		CD8799D1FDD8E55105AD5E18 /* SubtitleCueParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleCueParser.swift; sourceTree = "<group>"; };
 		BB9999820C4687763D8DA82A /* ExternalSubtitleInjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalSubtitleInjection.swift; sourceTree = "<group>"; };
+		7A1E5C20D4B94F6E8C3A9D02 /* LoopbackFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoopbackFile.swift; sourceTree = "<group>"; };
 		CD890705B898F47C9F5FAAD3 /* SubtitleSelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleSelector.swift; sourceTree = "<group>"; };
 		CDA6B2307269A92152779B5C /* GeneralSettingsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneralSettingsPane.swift; sourceTree = "<group>"; };
 		CDA9952A21443E59651A168F /* PlaceholderSettingsPanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderSettingsPanes.swift; sourceTree = "<group>"; };
@@ -1111,6 +1113,7 @@
 				CD890705B898F47C9F5FAAD3 /* SubtitleSelector.swift */,
 				CD8799D1FDD8E55105AD5E18 /* SubtitleCueParser.swift */,
 				BB9999820C4687763D8DA82A /* ExternalSubtitleInjection.swift */,
+				7A1E5C20D4B94F6E8C3A9D02 /* LoopbackFile.swift */,
 				BF692C03B224A2C16208418E /* SubtitleOverlayView.swift */,
 				D3BE464FC598C2E30E45B4EA /* SubtitleTranslatePanel.swift */,
 				CBACA956C1F0BB03B07D0067 /* SubtitleTrackMemory.swift */,
@@ -2298,6 +2301,7 @@
 				C370242E5778214AD6AB1E8B /* SubtitleSelector.swift in Sources */,
 				C638E34B9525A7A34AAFE4CA /* SubtitleCueParser.swift in Sources */,
 				38F3678BDE62F9E5C90C9139 /* ExternalSubtitleInjection.swift in Sources */,
+				7A1E5C20D4B94F6E8C3A9D01 /* LoopbackFile.swift in Sources */,
 				F369CD9EE95F01FC4BE274BD /* SubtitleOverlayView.swift in Sources */,
 				CF5BA68ADD8F94F19729EFA4 /* SubtitleTranslatePanel.swift in Sources */,
 				C903AB93B65A2948ED2FF53C /* SubtitleTrackMemory.swift in Sources */,
