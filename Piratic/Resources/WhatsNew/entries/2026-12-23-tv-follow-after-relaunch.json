@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Меню карточки помнит, на какие сериалы вы подписаны, и после перезапуска приложения"
+  ],
+  "en": [
+    "The card menu still knows which series you follow after the app restarts"
+  ]
+}

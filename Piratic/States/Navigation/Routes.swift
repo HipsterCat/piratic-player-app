@@ -46,9 +46,10 @@ enum Route: Hashable {
   /// is still to come (`HomeCatalog.guestShown`). `fromRow`: a row's «see all», which opens
   /// in the row's order whatever Sort was last picked elsewhere (Sasha, 2026-12-23).
   case tmdbList(path: String, title: String, coming: Bool, fromRow: Bool = false)
-  /// One subcategory of the guest «Подборки» on iPhone and iPad (`GuestCollectionsView.SubcategoryInfo.id`).
-  /// A route, not a view link: a list pushed from a view link's page landed under it in the stack.
+  /// A guest «Подборки» subcategory (TMDB › Франшизы, Trakt › Популярные…) on iPad, by its id.
   case guestCollections(String)
+  /// This device's own bookmarks, pushed from the guest Library.
+  case localBookmarks
   /// Continue Watching past the row's cap, same ranking, its own page.
   case continueWatching
   /// The Library's «Недосмотрено» (iPhone): kino.pub's unfinished series and films, with
@@ -166,6 +167,8 @@ enum Route: Hashable {
       hasher.combine(path)
       hasher.combine(coming)
       hasher.combine(fromRow)
+    case .localBookmarks:
+      hasher.combine(28)
     case .guestCollections(let id):
       hasher.combine(27)
       hasher.combine(id)
@@ -241,7 +244,7 @@ enum Route: Hashable {
     case (.bookmarkFolders(let a), .bookmarkFolders(let b)):
       return a == b
     case (.continueWatching, .continueWatching), (.unfinished, .unfinished),
-         (.downloads, .downloads):
+         (.downloads, .downloads), (.localBookmarks, .localBookmarks):
       return true
     case (.downloadedSeries(let a), .downloadedSeries(let b)):
       return a == b

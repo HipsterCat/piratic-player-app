@@ -44,20 +44,6 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(HomeCatalog.inTurns([]), [])
   }
 
-  /// A row's «›» page starts as the row does and still holds the titles the hero took
-  /// (Sasha, 2026-12-23).
-  func testRowPageStartsWithTheRowAndKeepsTheHeroTitles() {
-    let all = (1...5).map { MediaCard(id: $0, posterURL: "", title: "\($0)") }
-    let row = HomeCatalog.guestRowsUnderHero([MediaRow(id: "row", title: "", cards: all)], hero: Array(all.prefix(2)))
-    XCTAssertEqual(HomeCatalog.guestSeedCards(shown: row[0].cards, all: all).map(\.id), [3, 4, 5, 1, 2])
-    XCTAssertEqual(HomeCatalog.guestSeedCards(shown: [], all: all).map(\.id), [1, 2, 3, 4, 5])
-  }
-
-  func testGuestRowsOpenAsRows() {
-    XCTAssertNotEqual(Route.tmdbList(path: "tv/popular", title: "", coming: false, fromRow: true),
-                      Route.tmdbList(path: "tv/popular", title: "", coming: false))
-  }
-
   func testBannerPutsWhatBeganLatelyFirst() {
     XCTAssertEqual(HomeCatalog.newestFirst([2017, 2026, 2022, 2025], year: { $0 }, now: now), [2026, 2025, 2017, 2022])
   }
@@ -146,5 +132,19 @@ final class HomeCatalogListsTests: XCTestCase {
     // In December the New Year's lists come first.
     let winter = GuestCollectionsView.makeSources(from: [section], now: now)
     XCTAssertEqual(winter.first?.subcategories.first?.groups.first?.lists.map(\.title), ["2"])
+  }
+
+  /// A row's «›» page starts as the row does and still holds the titles the hero took
+  /// (Sasha, 2026-12-23).
+  func testRowPageStartsWithTheRowAndKeepsTheHeroTitles() {
+    let all = (1...5).map { MediaCard(id: $0, posterURL: "", title: "\($0)") }
+    let row = HomeCatalog.guestRowsUnderHero([MediaRow(id: "row", title: "", cards: all)], hero: Array(all.prefix(2)))
+    XCTAssertEqual(HomeCatalog.guestSeedCards(shown: row[0].cards, all: all).map(\.id), [3, 4, 5, 1, 2])
+    XCTAssertEqual(HomeCatalog.guestSeedCards(shown: [], all: all).map(\.id), [1, 2, 3, 4, 5])
+  }
+
+  func testGuestRowsOpenAsRows() {
+    XCTAssertNotEqual(Route.tmdbList(path: "tv/popular", title: "", coming: false, fromRow: true),
+                      Route.tmdbList(path: "tv/popular", title: "", coming: false))
   }
 }

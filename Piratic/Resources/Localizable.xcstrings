@@ -21562,23 +21562,6 @@
         }
       }
     },
-    "Menu_Quick_Follow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Follow"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подписаться"
-          }
-        }
-      }
-    },
     "Menu_Quick_NoTrailer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21643,23 +21626,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Трейлер"
-          }
-        }
-      }
-    },
-    "Menu_Quick_Unfollow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unfollow"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отписаться"
           }
         }
       }

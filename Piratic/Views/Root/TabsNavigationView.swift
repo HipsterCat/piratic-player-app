@@ -2607,6 +2607,8 @@ struct GuestCollectionsView: View {
       List(store.sources) { source in
         Section(source.title) {
           ForEach(source.subcategories) { sub in
+            // By value, as every link in a `RouteStack`: a page pushed as a view is not in
+            // the stack's path, and the first tap on that page did nothing (2026-12-23).
             NavigationLink(value: Route.guestCollections(sub.id)) {
               Label(sub.title, systemImage: sub.symbol).badge(sub.count)
             }
@@ -2616,28 +2618,6 @@ struct GuestCollectionsView: View {
       .platformNavigationTitle("Bundles".localized)
     }
 #endif
-  }
-
-  /// `Route.guestCollections`: one subcategory's cards, over the list it was picked from.
-  struct SubcategoryPage: View {
-    let id: String
-    @ObservedObject private var store = GuestCollectionsStore.shared
-
-    var body: some View {
-      SwiftUI.Group {
-        if let sub = store.sources.flatMap(\.subcategories).first(where: { $0.id == id }) {
-#if os(tvOS)
-          GuestCollectionsTVPage(groups: sub.groups)
-#else
-          GuestListGrid(groups: sub.groups, categorized: sub.categorized)
-            .platformNavigationTitle(sub.title)
-#endif
-        } else {
-          LoadingIndicatorView()
-        }
-      }
-      .task { await store.loadIfNeeded() }
-    }
   }
 
   /// The overview with «По категориям» on: kino.pub's popular lists in their categories, in
@@ -2746,6 +2726,33 @@ struct GuestCollectionsView: View {
       if category.id == lastID { members += uncategorised }
       return members.isEmpty ? nil : Group(title: category.title, lists: members)
     }
+  }
+}
+
+/// One subcategory's lists as a pushed page (`Route.guestCollections`).
+struct GuestCollectionsSubcategoryView: View {
+  let id: String
+  @ObservedObject private var store = GuestCollectionsStore.shared
+
+  var body: some View {
+    let info = GuestCollectionsView.SubcategoryInfo.find(id)
+    Group {
+      if let sub = store.sources.flatMap(\.subcategories).first(where: { $0.id == id }) {
+#if os(tvOS)
+        GuestCollectionsTVPage(groups: sub.groups)
+#else
+        GuestListGrid(groups: sub.groups, categorized: sub.categorized)
+#endif
+      } else if store.failed {
+        UnavailableView(title: "Couldn't Load", systemImage: "wifi.exclamationmark",
+                        message: "Check your connection and try again.".localized,
+                        retryTitle: "Try Again", onRetry: { Task { await store.load() } })
+      } else {
+        LoadingIndicatorView()
+      }
+    }
+    .platformNavigationTitle(info?.title ?? "Bundles".localized)
+    .task { await store.loadIfNeeded() }
   }
 }
 
@@ -3654,9 +3661,7 @@ extension TabsNavigationView {
 private struct GuestLibraryView: View {
   var body: some View {
     List {
-      NavigationLink {
-        LocalBookmarksView()
-      } label: {
+      NavigationLink(value: Route.localBookmarks) {
         Label("Bookmarks".localized, systemImage: "bookmark")
       }
       NavigationLink(value: Route.history) {
