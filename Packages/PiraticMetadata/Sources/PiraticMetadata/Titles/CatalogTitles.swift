@@ -556,16 +556,19 @@ public final class CatalogTitlesClient: Sendable {
 
   /// Films, series and people for a typed query, page by page. Nil when the worker could
   /// not be asked. Kept ten minutes: the same letters typed again answer at once.
-  public func search(_ query: String, page: Int = 1) async -> SearchPage? {
+  /// `source`: one service's own search (`/v1/search/{soap4me|filmix|ivi|shikimori}`), titles
+  /// only; its page may be empty while `totalPages` says there are more.
+  public func search(_ query: String, page: Int = 1, source: String? = nil) async -> SearchPage? {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    let path = source.map { "v1/search/\($0)" } ?? "v1/search"
     guard !trimmed.isEmpty, let base = configuration.proxyBaseURL,
-          var components = URLComponents(url: base.appending(path: "v1/search"), resolvingAgainstBaseURL: false)
+          var components = URLComponents(url: base.appending(path: path), resolvingAgainstBaseURL: false)
     else { return nil }
     components.queryItems = [URLQueryItem(name: "query", value: trimmed),
                              URLQueryItem(name: "page", value: String(page)),
                              URLQueryItem(name: "language", value: "ru-RU")]
     guard let url = components.url else { return nil }
-    let entry = await cache.deduped(key: "v1/search/\(page)/\(trimmed.lowercased())", ttl: 60 * 10) { [client] in
+    let entry = await cache.deduped(key: "\(path)/\(page)/\(trimmed.lowercased())", ttl: 60 * 10) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     guard let data = entry?.payload, let titles = Self.listTitles(data, kind: nil) else { return nil }

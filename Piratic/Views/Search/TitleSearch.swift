@@ -23,6 +23,17 @@ import KinoPubBackend
 final class TitleSearch {
   static let shared = TitleSearch()
 
+  /// One service's own search for its tab (`SearchTab`); nil is TMDB with Trakt's hits.
+  private let source: String?
+  /// A search nobody scrolls far: five pages of twenty are a hundred results. A source's own
+  /// tab goes as far as the worker pages (`SearchTabs`).
+  private let maxPages: Int
+
+  init(source: String? = nil, maxPages: Int = 5) {
+    self.source = source
+    self.maxPages = maxPages
+  }
+
   struct Person: Identifiable, Hashable {
     let id: Int
     let name: String
@@ -66,9 +77,6 @@ final class TitleSearch {
   private var trendingTask: Task<Void, Never>?
   private var trendingLoaded = false
 
-  /// A search nobody scrolls far: five pages of twenty are a hundred results.
-  static let maxPages = 5
-
   func item(for card: MediaCard) -> MediaItem? { items[card.id] }
 
   /// Follows the field. A short pause in typing asks; a new letter cancels the question.
@@ -93,6 +101,12 @@ final class TitleSearch {
       guard !Task.isCancelled else { return }
       await self?.load(page: 1, for: trimmed)
     }
+  }
+
+  /// Forgets the last answer: a tab opened again on another text starts empty instead of
+  /// showing what it found for the old one.
+  func reset() {
+    update(query: "")
   }
 
   /// The next page, once the grid has shown its last card.
@@ -137,7 +151,7 @@ final class TitleSearch {
       loadFailed = true
       return
     }
-    let result = await lookup.search(asked, page: page)
+    let result = await lookup.search(asked, page: page, source: source)
     guard !Task.isCancelled, asked == query else { return }
     isLoading = false
     guard let result else {
@@ -147,13 +161,15 @@ final class TitleSearch {
     loadFailed = false
     if page == 1 {
       cards = []
+      emptyPages = 0
       people = result.people.map { Self.person($0, images: metadata.images) }
       answeredQuery = asked
     }
-    let seen = Set(cards.map(\.id))
+    var seen = Set(cards.map(\.id))
+    let shown = cards.count
     for title in result.titles {
       let entry = HomeCatalog.guestEntry(title, images: metadata.images)
-      guard !seen.contains(entry.card.id) else { continue }
+      guard seen.insert(entry.card.id).inserted else { continue }
       cards.append(entry.card)
       items[entry.card.id] = entry.item
       keys[entry.card.id] = title.key
@@ -162,8 +178,24 @@ final class TitleSearch {
     }
     linkKinopub(result.titles.map(\.key))
     nextPage = page + 1
-    reachedEnd = nextPage > min(result.totalPages, Self.maxPages) || (result.titles.isEmpty && result.people.isEmpty)
+    let lastPage = min(result.totalPages, maxPages)
+    guard source != nil else {
+      reachedEnd = nextPage > lastPage || (result.titles.isEmpty && result.people.isEmpty)
+      return
+    }
+    // A service's page can hold nothing we can open (TMDB lacks its titles) with more after
+    // it. No new card means no card to scroll to, so the next page is asked here, a few only.
+    emptyPages = cards.count > shown ? 0 : emptyPages + 1
+    reachedEnd = nextPage > lastPage || emptyPages > Self.emptyPagesLimit
+    if emptyPages > 0, !reachedEnd {
+      isLoading = true
+      await load(page: nextPage, for: asked)
+    }
   }
+
+  /// Pages in a row that added no card.
+  private var emptyPages = 0
+  private static let emptyPagesLimit = 2
 
   /// Once a launch: the worker refreshes the list every few hours.
   func loadTrending() {
@@ -486,11 +518,33 @@ struct GuestSearchView: View {
   @State private var searchFieldText = ""
 #endif
   private var search: TitleSearch { .shared }
+  private var tab: SearchTab { SearchTabs.shared.current(signedIn: false) }
+  private var hasQuery: Bool { !fieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  /// The open tab's own search; nil on the first tab, TMDB.
+  private var sourceSearch: TitleSearch? { hasQuery ? SearchTabs.shared.search(for: tab) : nil }
+
+  /// The field changed or a tab was opened: only the open tab asks.
+  private func updateSearch(tabOpened: Bool = false) {
+    let query = fieldText.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let sourceSearch else {
+      search.update(query: query)
+      return
+    }
+    if tabOpened, sourceSearch.query != query { sourceSearch.reset() }
+    sourceSearch.update(query: query)
+  }
 
   var body: some View {
     RouteStack(tab: .search) {
-      content
+      Group {
+        if let sourceSearch {
+          SourceSearchResults(search: sourceSearch, signedIn: false)
+        } else {
+          content
+        }
+      }
         .background(Color.Piratic.background)
+        .searchTabsBar(signedIn: false, isShown: hasQuery)
 #if os(macOS)
         .macToolbarSearch()
         .navigationTitle("Search")
@@ -502,15 +556,16 @@ struct GuestSearchView: View {
           TitleSearchSuggestions(text: searchFieldText, showsQuickResults: false)
         }
         .platformNavigationTitle("Search".localized)
-        .onChange(of: searchFieldText) { _, text in search.update(query: text) }
+        .onChange(of: searchFieldText) { updateSearch() }
 #endif
         .task {
           search.loadTrending()
-          search.update(query: fieldText)
+          updateSearch()
         }
 #if os(macOS)
-        .onChange(of: navigationState.macSearchFieldText) { _, text in search.update(query: text) }
+        .onChange(of: navigationState.macSearchFieldText) { updateSearch() }
 #endif
+        .onChange(of: tab) { updateSearch(tabOpened: true) }
         .mediaCardNewFolderAlert(cardMenu)
     }
   }

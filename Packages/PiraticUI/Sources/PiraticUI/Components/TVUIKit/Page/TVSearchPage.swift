@@ -247,9 +247,13 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
     results.apply(sections: toApply, status: coordinator.mediaReady ? status : .content, animated: false)
 
     let bar = search.searchBar
+    // Our own changes to the bar are not the viewer's pick.
+    coordinator.isUpdatingScopes = true
+    defer { coordinator.isUpdatingScopes = false }
     if bar.scopeButtonTitles ?? [] != scopes {
       bar.scopeButtonTitles = scopes.count > 1 ? scopes : nil
       bar.showsScopeBar = scopes.count > 1
+      coordinator.lastScope = bar.selectedScopeButtonIndex
     }
     if scopes.indices.contains(selectedScope), bar.selectedScopeButtonIndex != selectedScope {
       bar.selectedScopeButtonIndex = selectedScope
@@ -280,6 +284,7 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
     var mediaReady = false
 
     var lastScope = 0
+    var isUpdatingScopes = false
 
     func commitMedia() {
       guard !mediaReady else { return }
@@ -289,7 +294,7 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
 
     public func updateSearchResults(for searchController: UISearchController) {
       let scope = searchController.searchBar.selectedScopeButtonIndex
-      if scope != lastScope {
+      if !isUpdatingScopes, scope != lastScope {
         lastScope = scope
         onScopeChange?(scope)
       }

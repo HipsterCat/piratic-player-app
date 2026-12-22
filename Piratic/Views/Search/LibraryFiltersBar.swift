@@ -68,6 +68,8 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
   var showsToolbarTitle = false
   /// Mac: the menus as submenus of one Filters menu, the system's look inside a menu.
   var asSubmenu = false
+  /// Search on iPhone and iPad: a menu for where the query looks, before Sort.
+  var showsSearchField = false
 
   private var years: [YearRange] {
     YearRange.decades(upTo: Calendar.current.component(.year, from: Date()))
@@ -110,6 +112,7 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
   /// The menus side by side, unwrapped: a toolbar group takes each as an item of its own.
   @ViewBuilder
   var menus: some View {
+    if showsSearchField { searchFieldMenu }
     sortMenu
     filterMenus
   }
@@ -171,6 +174,23 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
           }
         }
       }
+    }
+  }
+
+  /// Everywhere / Titles / People. It was the field's scope bar until the sources' tabs took
+  /// that place (2026-12-22).
+  private var searchFieldMenu: some View {
+    let scope = LibrarySearchScope.from(catalog.searchField)
+    return glassMenu(label: LocalizedStringKey(scope.titleKey), icon: "text.magnifyingglass",
+                     isActive: scope != .everywhere) {
+      Picker("Search", selection: Binding(get: { scope },
+                                          set: { catalog.updateSearchField($0.field) })) {
+        ForEach(LibrarySearchScope.allCases) { item in
+          Text(LocalizedStringKey(item.titleKey)).tag(item)
+        }
+      }
+      .pickerStyle(.inline)
+      .labelsHidden()
     }
   }
 
@@ -533,6 +553,9 @@ struct LibraryFiltersToolbar<Catalog: FilterBarDriver>: ToolbarContent {
   @ObservedObject var catalog: Catalog
   var chrome: LibraryFiltersBarChrome = .full
   @Binding var showingFilters: Bool
+  /// Off while another source's search is up: the filters and the sort are kino.pub's. The
+  /// buttons keep their places.
+  var filtersEnabled = true
   @Environment(\.toolbarShowsLabels) private var showsLabels
 
   var body: some ToolbarContent {
@@ -549,6 +572,7 @@ struct LibraryFiltersToolbar<Catalog: FilterBarDriver>: ToolbarContent {
           action: { showingFilters = true },
           showsTitle: showsLabels
         )
+        .disabled(!filtersEnabled)
       }
     }
     if chrome != .layoutOnly {
@@ -557,6 +581,7 @@ struct LibraryFiltersToolbar<Catalog: FilterBarDriver>: ToolbarContent {
 #endif
       ToolbarItem(placement: .primaryAction) {
         LibrarySortMenu(catalog: catalog, showsTitle: showsLabels)
+          .disabled(!filtersEnabled)
       }
     }
   }
