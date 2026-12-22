@@ -170,7 +170,11 @@ final class MediaCardMenuCoordinator: ObservableObject {
     if let cached = WarmPlaybackCache.shared.peek(
       titleID: card.itemID, playableID: card.id, season: card.season, video: card.video
     )?.item {
-      navigation.push(.player(cached, token: UUID()))
+      // The ticket ties the wait to this card, so the spinner is on it.
+      if let (ticket, _) = PlaybackLauncher.shared.beginResolving(cardID: card.id, inHero: inHero,
+                                                                  cancelLookup: {}) {
+        navigation.push(.player(cached, token: ticket))
+      }
       return
     }
     // The spinner is on the card from the press: finding the episode is part of the wait.

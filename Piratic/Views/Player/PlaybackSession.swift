@@ -468,17 +468,19 @@ final class PlaybackLauncher: ObservableObject {
       present()
       return
     }
-    // The same film or episode just closed: skip the details/media-links wait and the
-    // resume question — the warm cache already has the stream and the playhead.
-    if mode == .media, PlaybackSession.shared.currentManager == nil,
-       WarmPlaybackCache.shared.peek(matching: item) != nil {
-      // Not `finish()`: another title still loading behind its card must stop.
-      cancel()
-      present()
-      return
-    }
     // A second press on what is already loading: the same wait, not a second one.
     if let pending, pending.itemID == item.id { return }
+    // The same film or episode just closed: its links and playhead are still here, so no
+    // media-links wait and no resume question. The playlist is fetched again, so the card
+    // keeps its spinner until the stream is ready, as on the first press.
+    var item = item
+    if mode == .media, PlaybackSession.shared.currentManager == nil,
+       let warm = WarmPlaybackCache.shared.consume(matching: item) {
+      item = warm.item
+      if warm.playhead > 0, !PlaybackSession.shared.hasExplicitStart(itemID: item.id, token: token) {
+        PlaybackSession.shared.start(itemID: item.id, at: warm.playhead)
+      }
+    }
     if mode == .media, PlaybackSession.shared.currentManager == nil,
        !PlaybackSession.shared.hasExplicitStart(itemID: item.id, token: token),
        let watched = Self.watchedPlace(of: item) {
