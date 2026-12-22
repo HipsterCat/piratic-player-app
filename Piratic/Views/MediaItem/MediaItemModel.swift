@@ -354,6 +354,8 @@ class MediaItemModel: ObservableObject {
   /// What each Lampac source has for the film or the episode Play opens, asked when
   /// «Выберите версию» opens (`probeLampac`), by `LampacBalancer.playbackKey`.
   @Published private(set) var lampacFacts: [String: LampacSourceFacts] = [:]
+  /// The server that gave them.
+  private var lampacFactsServer: LampacServer?
   /// Lampac is still checking which of its sources have the title.
   @Published private(set) var lampacSearching = false
   /// The series' episodes on VK Видео and Rutube, from its playlists (worker
@@ -1471,7 +1473,7 @@ class MediaItemModel: ObservableObject {
     do {
       return try await play(client)
     } catch Soap4meAccountClient.Failure.signedOut {
-      Soap4meAccount.shared.expire()
+      Soap4meAccount.shared.expire(token: client.session.token)
       return nil
     } catch {
       return nil
@@ -1558,8 +1560,10 @@ class MediaItemModel: ObservableObject {
 
   /// The files Lampac's sources showed for the film or the episode while the version list
   /// was open: walking every source's pages for them alone would cost dozens of requests.
+  /// Nothing from a server the viewer has since disconnected or replaced.
   func lampacSubtitleFiles(season: Int?, episode: Int?, excluding sourceKey: String?) -> [PooledSubtitle] {
-    lampacBalancers.flatMap { balancer -> [PooledSubtitle] in
+    guard let server = lampacFactsServer, server == LampacAccount.storedServer else { return [] }
+    return lampacBalancers.flatMap { balancer -> [PooledSubtitle] in
       let key = balancer.playbackKey(mediaItem.id, season: season, episode: episode)
       guard key != sourceKey, let facts = lampacFacts[key] else { return [] }
       return facts.subtitleFiles.map { PooledSubtitle(sourceID: balancer.id, sourceName: balancer.name, file: $0) }
@@ -1908,6 +1912,7 @@ class MediaItemModel: ObservableObject {
     lampacBalancers = []
     lampacOffers = [:]
     lampacFacts = [:]
+    lampacFactsServer = nil
     lampacPickerOpen = false
     guard let server = LampacAccount.storedServer, let identity, identity.year > 0 else { return }
     let key = identity.filmixKey
@@ -1983,6 +1988,7 @@ class MediaItemModel: ObservableObject {
         let facts = await Self.lampacFacts(balancer, server: server, year: year, season: season, episode: episode)
         guard let self, self.identity?.filmixKey == key else { return }
         self.lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = facts
+        self.lampacFactsServer = server
       }
     }
   }

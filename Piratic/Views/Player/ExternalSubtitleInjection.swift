@@ -188,6 +188,8 @@ final class ExternalSubtitleInjection: Sendable {
   private let poolTask = Mutex<Task<[PooledSubtitle], Never>?>(nil)
   private let timing = Mutex<Timing?>(nil)
   private let offers = Mutex<[String: Offer]>([:])
+  /// The other sources' files for a language, for when the offered one doesn't open.
+  private let spares = Mutex<[String: [Offer]]>([:])
   private let vttTasks = Mutex<[String: Task<Data, Never>]>([:])
 
   /// Starts searching straight away, in parallel with the master fetch.
@@ -270,11 +272,10 @@ final class ExternalSubtitleInjection: Sendable {
     var usable = SubtitlePool.pick(missing, from: pooled, runtime: probed?.duration)
       .map { Offer(language: $0.language, origin: .source($0.subtitle)) }
     let left = missing.filter { language in !usable.contains { $0.language == language } }
-    if left.isEmpty {
-      search.cancel()
-    } else if let found = await Self.value(of: search, within: Self.searchDeadline) {
+    // The search runs on when nothing is left: its find stands in for a file that fails.
+    if !left.isEmpty, let found = await Self.value(of: search, within: Self.searchDeadline) {
       usable += left.compactMap { language in found.first { $0.language == language } }
-    } else {
+    } else if !left.isEmpty {
       Logger.app.info("external subtitles: search ran past \(Self.searchDeadline)s, opening without")
     }
     guard !usable.isEmpty else {
@@ -284,6 +285,11 @@ final class ExternalSubtitleInjection: Sendable {
     offers.withLock { stored in
       for offer in usable { stored[offer.language] = offer }
     }
+    for offer in usable {
+      guard case let .source(first) = offer.origin else { continue }
+      let others = Self.spares(offer.language, after: first, in: pooled, runtime: probed?.duration)
+      spares.withLock { $0[offer.language] = others }
+    }
     if probed == nil {
       probed = await Self.probeTiming(master: master, baseURL: baseURL, session: session)
     }
@@ -292,6 +298,19 @@ final class ExternalSubtitleInjection: Sendable {
     let names = usable.map { "\($0.language)←\($0.sourceName)" }.joined(separator: ",")
     Logger.app.info("external subtitles: offering \(names, privacy: .public)")
     return Self.inject(usable.map { ($0.language, renditionName(for: $0)) }, into: master, token: token)
+  }
+
+  /// The sources after `first` that have the language, in their order, one file each.
+  private static func spares(_ language: String, after first: PooledSubtitle, in pooled: [PooledSubtitle],
+                             runtime: TimeInterval?) -> [Offer] {
+    var tried: Set<String> = [first.sourceID]
+    var found: [Offer] = []
+    while let next = SubtitlePool.pick([language], from: pooled.filter { !tried.contains($0.sourceID) },
+                                       runtime: runtime).first?.subtitle {
+      tried.insert(next.sourceID)
+      found.append(Offer(language: language, origin: .source(next)))
+    }
+    return found
   }
 
   private func renditionName(for offer: Offer) -> String {
@@ -319,7 +338,9 @@ final class ExternalSubtitleInjection: Sendable {
     var media: [String] = []
     for group in groups {
       for rendition in renditions {
-        let name = rendition.name.replacingOccurrences(of: "\"", with: "'")
+        // A source's own name: it must stay one attribute on one line.
+        let name = rendition.name.components(separatedBy: .newlines).joined(separator: " ")
+          .replacingOccurrences(of: "\"", with: "'")
         let uri = "\(HLSMasterResourceLoader.scheme)://\(host)/\(token)/\(rendition.language).m3u8"
         media.append("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"\(group)\",NAME=\"\(name)\",LANGUAGE=\"\(rendition.language)\",AUTOSELECT=YES,DEFAULT=NO,FORCED=NO,URI=\"\(uri)\"")
       }
@@ -367,31 +388,44 @@ final class ExternalSubtitleInjection: Sendable {
   }
 
   /// Downloaded once per rendition, however many times AVPlayer asks. A failure is an
-  /// empty WebVTT: the track stays silent rather than failing the whole stream.
+  /// empty WebVTT: the track stays silent rather than failing the whole stream. A playback
+  /// source's file that doesn't open gives way to the next source's, then to a service's.
   private func vtt(for language: String) async -> Data {
     let task = vttTasks.withLock { tasks -> Task<Data, Never> in
       if let running = tasks[language] { return running }
       let offer = offers.withLock { $0[language] }
       let mpegts = timing.withLock { $0?.mpegts } ?? 0
-      let made = Task { () -> Data in
+      let spare = spares.withLock { $0[language] } ?? []
+      let made = Task { [search] () -> Data in
         guard let offer else { return Data("WEBVTT\n".utf8) }
-        do {
-          let (text, shift) = try await offer.load()
-          guard let vtt = SubtitleText.webVTT(from: text, mpegts: mpegts, shift: shift) else {
-            Logger.app.error("external subtitles: \(offer.sourceName, privacy: .public) file has no cues")
-            return Data("WEBVTT\n".utf8)
-          }
-          Logger.app.info("external subtitles: \(language, privacy: .public) from \(offer.sourceName, privacy: .public)")
-          return Data(vtt.utf8)
-        } catch {
-          Logger.app.error("external subtitles: download failed (\(String(describing: error), privacy: .public))")
-          return Data("WEBVTT\n".utf8)
+        for next in [offer] + spare {
+          if let data = await Self.webVTT(of: next, mpegts: mpegts) { return data }
         }
+        if case .source = offer.origin, let found = await search.value.first(where: { $0.language == language }),
+           let data = await Self.webVTT(of: found, mpegts: mpegts) { return data }
+        return Data("WEBVTT\n".utf8)
       }
       tasks[language] = made
       return made
     }
     return await task.value
+  }
+
+  private static func webVTT(of offer: Offer, mpegts: Int) async -> Data? {
+    do {
+      let (text, shift) = try await offer.load()
+      guard let vtt = SubtitleText.webVTT(from: text, mpegts: mpegts, shift: shift) else {
+        Logger.app.error("external subtitles: \(offer.sourceName, privacy: .public) file has no cues")
+        return nil
+      }
+      Logger.app.info("external subtitles: \(offer.language, privacy: .public) from \(offer.sourceName, privacy: .public)")
+      return Data(vtt.utf8)
+    } catch {
+      // The code only: the error's text carries the file's signed link.
+      let code = (error as? ExternalSubtitleError).map { "\($0)" } ?? "\((error as NSError).domain) \((error as NSError).code)"
+      Logger.app.error("external subtitles: \(offer.sourceName, privacy: .public) download failed (\(code, privacy: .public))")
+      return nil
+    }
   }
 
   // MARK: Stream timing

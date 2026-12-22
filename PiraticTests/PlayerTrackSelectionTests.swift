@@ -991,8 +991,11 @@ final class ExternalVideoFallbackTests: XCTestCase {
     defer { try? FileManager.default.removeItem(at: srt) }
     let file = PooledSubtitle(sourceID: "kinopub", sourceName: "Кинопаб",
                               file: Subtitle(lang: "rus", shift: 500, embed: false, url: srt.absoluteString))
+    // The first source's file is gone: the next one's stands in for it. Its name can't break the line.
+    let gone = PooledSubtitle(sourceID: "lampac", sourceName: "Кинопаб\n#EXT-X-ENDLIST",
+                              file: Subtitle(lang: "rus", shift: 0, embed: false, url: srt.absoluteString + ".gone"))
     let injection = ExternalSubtitleInjection(languages: ["en", "ru"], fallbackDuration: 60, asksPoolAtOnce: true,
-                                              pool: { [file] }, target: { nil })
+                                              pool: { [gone, file] }, target: { nil })
     let master = """
     #EXTM3U
     #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="English",LANGUAGE="en",URI="https://x.invalid/en.m3u8"
@@ -1002,7 +1005,7 @@ final class ExternalVideoFallbackTests: XCTestCase {
     let base = try XCTUnwrap(URL(string: "file:///nowhere/master.m3u8"))
     let augmented = await injection.augment(master, baseURL: base, session: .shared)
     let added = try XCTUnwrap(augmented.components(separatedBy: "\n").first { $0.contains("LANGUAGE=\"ru\"") })
-    XCTAssertTrue(added.contains("Кинопаб"))
+    XCTAssertTrue(added.contains("Кинопаб #EXT-X-ENDLIST"))
     let uri = try XCTUnwrap(ExternalSubtitleInjection.attribute("URI", in: added).flatMap(URL.init(string:)))
     XCTAssertTrue(injection.handles(uri))
     let segment = try XCTUnwrap(URL(string: uri.absoluteString.replacingOccurrences(of: ".m3u8", with: ".vtt")))
