@@ -431,6 +431,13 @@ struct SettingsRootView: View {
 #endif
     case .sections:
       SectionsSettingsView()
+    case .sectionList(let list):
+#if os(macOS)
+      Form { SectionListTable(list: list).listRowInsets(EdgeInsets()) }
+        .formStyle(.grouped)
+#else
+      SectionListEditor(list: list)
+#endif
     case .networkLog:
       NetworkConsoleView()
         .navigationTitle("Network log")
@@ -502,6 +509,7 @@ struct SettingsRootView: View {
     case .devicesList: return "Devices"
     case .storage: return "Storage & Data"
     case .sections: return SettingsCategory.sidebarTitleKey
+    case .sectionList(let list): return LocalizedStringKey(list.title)
     case .networkLog: return "Network log"
     case .diagnosticReports: return "Hang & crash reports"
     case .diagnosticReport: return "Diagnostic report"

@@ -637,6 +637,7 @@ struct GuestListView: View {
   private let seed: HomeCatalog.GuestListSeed?
 
   @Environment(NavigationState.self) private var navigationState
+  @EnvironmentObject private var authState: AuthState
   @Environment(\.openURL) private var openURL
   @State private var cards: [MediaCard]
   @State private var items: [Int: MediaItem]
@@ -856,6 +857,11 @@ struct GuestListView: View {
     return .idle
   }
 
+  /// The opened list holds what its shelf does.
+  private var digitalOnly: Bool {
+    ServiceListStore.shared.digitalOnly && authState.userState != .authorized
+  }
+
   private func loadNext() async {
     guard !isLoading, !reachedEnd else { return }
     let metadata = AppContext.shared.metadataService
@@ -883,7 +889,7 @@ struct GuestListView: View {
       nextPage += 1
       if page.isEmpty { break }
       let seen = Set(cards.map(\.id))
-      let fresh = HomeCatalog.guestShown(page, coming: false)
+      let fresh = HomeCatalog.guestShown(page, coming: false, digitalOnly: digitalOnly)
         .map { HomeCatalog.guestEntry($0, images: metadata.images) }
         .filter { !seen.contains($0.card.id) }
       for entry in fresh { items[entry.card.id] = entry.item }
