@@ -351,6 +351,9 @@ class PlayerManager: ObservableObject {
   /// The candidate the artwork above was asked for, so a re-stamp only downloads again
   /// when it now has a better one.
   private var externalMetadataArtworkURL: URL?
+  /// The best picture a download was already started for: a later stamp with the same one
+  /// must not start a second.
+  private var externalMetadataArtworkRequested: URL?
   private var metadataEnrichmentTask: Task<Void, Never>?
 #endif
 #if os(tvOS)
@@ -2906,6 +2909,7 @@ extension PlayerManager {
     externalMetadataContext = nil
     externalMetadataArtwork = nil
     externalMetadataArtworkURL = nil
+    externalMetadataArtworkRequested = nil
     // A channel is its name and nothing else. Its id is not a title's id, so asking the
     // title sources (or the progress store) about it would describe some other item.
     if watchMode == .live {
@@ -3062,9 +3066,9 @@ extension PlayerManager {
       ?? AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id)
   }
 
-  /// The same poster ladder as cards and Details (`PlayerInfoArtwork`). A decoded
-  /// cover already in memory is stamped before the panel draws, so Info never flashes
-  /// kino.pub's raw file while the worker poster loads.
+  /// The same poster ladder as cards and Details (`PlayerInfoArtwork`). A JPEG or PNG
+  /// already on disk is stamped before the panel draws; anything that has to be
+  /// re-encoded follows from `attachArtworkIfNeeded`, off the main actor.
   private func attachCachedArtwork() {
     guard let context = externalMetadataContext else { return }
     let candidates = PlayerInfoArtwork.candidates(from: context)
@@ -3074,7 +3078,7 @@ extension PlayerManager {
       externalMetadataArtwork = nil
     }
     guard externalMetadataArtwork == nil,
-          let data = PlayerInfoArtwork.cachedJPEGData(for: best) else { return }
+          let data = PlayerInfoArtwork.readyData(for: best) else { return }
     externalMetadataArtwork = PlayerInfo.artworkItem(data)
   }
 
@@ -3088,7 +3092,8 @@ extension PlayerManager {
       externalMetadataArtworkURL = best
       externalMetadataArtwork = nil
     }
-    guard externalMetadataArtwork == nil else { return }
+    guard externalMetadataArtwork == nil, externalMetadataArtworkRequested != best else { return }
+    externalMetadataArtworkRequested = best
     Task { [weak self] in
       await self?.attachArtwork(from: candidates, to: item)
     }

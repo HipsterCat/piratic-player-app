@@ -5149,7 +5149,8 @@ struct VersionsRailView: View {
       status: status,
       timeLabel: variant.duration >= 60
         ? RuntimeText(seconds: variant.duration).text(for: .timeBadge)
-        : nil
+        : nil,
+      focusGlyph: .play
     )
   }
 #else

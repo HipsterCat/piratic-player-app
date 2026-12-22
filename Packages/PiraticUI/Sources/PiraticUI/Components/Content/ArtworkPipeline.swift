@@ -464,7 +464,10 @@ public enum Artwork {
   /// Original file bytes already on disk for this URL, if any. AVKit's Info tab wants
   /// JPEG/PNG; the caller decides whether these bytes are that, or to re-encode a decode.
   public static func cachedOriginalData(for url: URL) -> Data? {
-    pipeline.cache.cachedData(for: request(url))
+    // Originals are stored under a key without processors.
+    var original = request(url)
+    original.processors = []
+    return pipeline.cache.cachedData(for: original)
   }
 
   /// Any size of this URL already decoded in memory — the largest this session asked

@@ -149,6 +149,18 @@ final class PlaybackSession: ObservableObject {
       warm.manager.releaseHold()
       return warm.manager
     }
+    // The stream that just closed (`WarmPlaybackCache`). Only here, once a new stream is
+    // certain: a leaving route's body calls `play` again, and must not use the entry up.
+    var item = item
+    if mode == .media, let warm = WarmPlaybackCache.shared.consume(matching: item) {
+      item = warm.item
+      if !usedExplicit, preserved == nil, warm.playhead > 0 {
+        start(itemID: item.id, at: warm.playhead)
+      }
+    } else if mode == .media || (item as? ExternalVideo)?.isTitle == true {
+      // Another title, or the same one from another source, whose place moves on.
+      WarmPlaybackCache.shared.clear()
+    }
     // Siri Suggestions hear of the play once its picture moves
     // (`PlayerManager.donatePlayIfNew`), whatever started it.
 
@@ -333,6 +345,7 @@ final class PlaybackSession: ObservableObject {
   /// this screen's stream is over, but the session belongs to something else now.
   @discardableResult
   func stop(_ manager: PlayerManager) -> Bool {
+    retainWarmSession(from: manager)
     manager.tearDownForReplacement()
     guard activeManager === manager else { return false }
     if let activeRequest {
@@ -341,6 +354,21 @@ final class PlaybackSession: ObservableObject {
     stoppedManager = manager
     setActive(manager: nil, request: nil)
     return true
+  }
+
+  /// Back/Menu on a stream that actually played: keep its resolved links and playhead
+  /// for a few minutes (`WarmPlaybackCache`). A failed stream must not be reused.
+  private func retainWarmSession(from manager: PlayerManager) {
+    switch manager.playbackState {
+    case .ready where manager.watchMode == .media:
+      WarmPlaybackCache.shared.retain(item: manager.playItem,
+                                      playhead: manager.player.currentTime().seconds,
+                                      duration: manager.player.currentItem?.duration.seconds ?? 0)
+    case .failed:
+      WarmPlaybackCache.shared.clear()
+    default:
+      break
+    }
   }
 }
 
@@ -436,6 +464,15 @@ final class PlaybackLauncher: ObservableObject {
       armZoom(nil)
     }
     if item is DeferredCardPlayback {
+      cancel()
+      present()
+      return
+    }
+    // The same film or episode just closed: skip the details/media-links wait and the
+    // resume question — the warm cache already has the stream and the playhead.
+    if mode == .media, PlaybackSession.shared.currentManager == nil,
+       WarmPlaybackCache.shared.peek(matching: item) != nil {
+      // Not `finish()`: another title still loading behind its card must stop.
       cancel()
       present()
       return
@@ -546,7 +583,15 @@ final class PlaybackLauncher: ObservableObject {
     pending = Pending(itemID: item.id, manager: manager, watch: watch)
     pendingItemID = item.id
     pendingSource = source
+    publishLaunching()
     Logger.app.notice("play launch: item \(item.id) preparing source=\(String(source?.uuidString.prefix(8) ?? "none"), privacy: .public) card=\(self.pendingCardID ?? 0)")
+  }
+
+  /// tvOS UIKit tiles watch this instead of `playLaunching` — they cannot read SwiftUI
+  /// environment. One id at a time, so only the pressed card's Play becomes the spinner.
+  private func publishLaunching() {
+    PlayLaunchingState.shared.update(cardID: pendingCardID, itemID: pendingItemID,
+                                     heroID: pendingHeroID)
   }
 
   /// Where a watched video was left, when it was left anywhere: the furthest of this
@@ -615,6 +660,7 @@ final class PlaybackLauncher: ObservableObject {
     resolvingDeadline = deadline
     cancelCardLookup = cancelLookup
     if inHero { pendingHeroID = cardID } else { pendingCardID = cardID }
+    publishLaunching()
     // The hero's Play is a button, not a picture to grow out of.
     armZoom(inHero ? nil : Self.cardZoomKey(cardID))
     return (ticket, deadline)
@@ -642,12 +688,16 @@ final class PlaybackLauncher: ObservableObject {
     cancelCardLookup = nil
     pendingCardID = nil
     pendingHeroID = nil
-    guard let pending else { return }
+    guard let pending else {
+      publishLaunching()
+      return
+    }
     self.pending = nil
     pendingItemID = nil
     pendingSource = nil
     pending.watch.cancel()
     PlaybackSession.shared.discardPrewarm(pending.manager)
+    publishLaunching()
   }
 
   /// The wait is over and the screen is about to take the stream: only the spinner goes.
@@ -658,6 +708,7 @@ final class PlaybackLauncher: ObservableObject {
     pendingCardID = nil
     pendingHeroID = nil
     resolvingTicket = nil
+    publishLaunching()
   }
 
   /// Where the viewer is: the section and how deep its stack goes. A press is for this

@@ -45,19 +45,19 @@ enum PlayerInfoArtwork {
     return urls
   }
 
-  /// Original JPEG/PNG bytes already in the artwork cache, or a re-encode of a
-  /// decoded image (worker WebP). Nil when this URL has not been painted yet.
-  static func cachedJPEGData(for url: URL) -> Data? {
-    if let data = Artwork.cachedOriginalData(for: url), isJPEGOrPNG(data) {
-      return data
-    }
-    return jpegData(Artwork.anyCachedImage(for: url))
+  /// Original JPEG/PNG bytes already in the artwork cache. Cheap enough for the main
+  /// actor: nothing is decoded or encoded. Nil for worker WebP, which `imageData(for:)`
+  /// re-encodes off it.
+  static func readyData(for url: URL) -> Data? {
+    guard let data = Artwork.cachedOriginalData(for: url), isJPEGOrPNG(data) else { return nil }
+    return data
   }
 
   /// Walks `url` through the artwork pipeline. A 404 is a miss (`nil`); anything
   /// else is also `nil` so the caller can try the next candidate.
-  static func imageData(for url: URL) async -> Data? {
-    if let cached = cachedJPEGData(for: url) { return cached }
+  @concurrent static func imageData(for url: URL) async -> Data? {
+    if let ready = readyData(for: url) { return ready }
+    if let decoded = jpegData(Artwork.anyCachedImage(for: url)) { return decoded }
     do {
       return jpegData(try await Artwork.image(for: url, size: .zero, mode: .fit))
     } catch {

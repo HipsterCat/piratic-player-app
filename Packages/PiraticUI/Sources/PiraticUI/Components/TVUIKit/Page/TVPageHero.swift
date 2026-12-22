@@ -666,6 +666,9 @@ final class TVPageHeroCell: UICollectionViewCell {
   private let overview = UILabel()
   private let buttons = UIStackView()
   private let playButton = UIButton(type: .system)
+  /// Play's image becomes the system spinner while this title's stream is resolving
+  /// (`PlayLaunchingState`). The configuration swap keeps the button focused.
+  private var launchingObserver: NSObjectProtocol?
   private let bookmarkButton = TVPageMenuButton(configuration: .glass())
   private let detailsButton = UIButton(type: .system)
   private let nextButton = UIButton(type: .system)
@@ -889,6 +892,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     trailingRoom.constant = -sideInset
     self.carousel = carousel
     if carousel.cell !== self { carousel.cell = self } else { render(direction: 0) }
+    observePlayLaunching()
     updateTimer()
   }
 
@@ -927,6 +931,7 @@ final class TVPageHeroCell: UICollectionViewCell {
       focusFailObserver = nil
       if let focusUpdateObserver { NotificationCenter.default.removeObserver(focusUpdateObserver) }
       focusUpdateObserver = nil
+      stopObservingPlayLaunching()
     } else if focusFailObserver == nil {
       // A sheet over the page (What's New, an alert) takes focus into its own
       // presentation, and focus coming back is how it ends: the timer is re-read on
@@ -1200,6 +1205,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     playButton.accessibilityIdentifier = "piratic.hero.play"
     playButton.addAction(UIAction { [weak self] _ in
       guard let self, let feature = self.shownFeature else { return }
+      guard !PlayLaunchingState.shared.isLaunching(id: feature.card.id) else { return }
       self.onPlay?(feature)
     }, for: .primaryActionTriggered)
 
@@ -1329,10 +1335,38 @@ final class TVPageHeroCell: UICollectionViewCell {
     if playButton.configuration?.title != title { playButton.configuration?.title = title }
     playButton.accessibilityLabel = play?.accessibilityLabel ?? appliedLabels?.play
     let glyph = play?.systemImage ?? "play.fill"
-    guard glyph != playGlyph || play?.progress != playProgress || paintedPlayFont == nil else { return }
-    playGlyph = glyph
-    playProgress = play?.progress
-    paintPlayImage()
+    if glyph != playGlyph || play?.progress != playProgress || paintedPlayFont == nil {
+      playGlyph = glyph
+      playProgress = play?.progress
+      paintPlayImage()
+    }
+    applyPlayLaunching()
+  }
+
+  private func applyPlayLaunching() {
+    let launching = shownFeature.map { PlayLaunchingState.shared.isLaunching(id: $0.card.id) } ?? false
+    guard playButton.configuration?.showsActivityIndicator != launching else { return }
+    var config = playButton.configuration
+    config?.showsActivityIndicator = launching
+    playButton.configuration = config
+  }
+
+  private func observePlayLaunching() {
+    if launchingObserver == nil {
+      launchingObserver = NotificationCenter.default.addObserver(
+        forName: PlayLaunchingState.didChange, object: nil, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.applyPlayLaunching() }
+      }
+    }
+    applyPlayLaunching()
+  }
+
+  private func stopObservingPlayLaunching() {
+    if let launchingObserver {
+      NotificationCenter.default.removeObserver(launchingObserver)
+      self.launchingObserver = nil
+    }
   }
 
   private func paintPlayImage() {
