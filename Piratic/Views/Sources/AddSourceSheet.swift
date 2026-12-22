@@ -386,8 +386,8 @@ struct SourceAccountsSection: View {
       if rows.isEmpty { Text("Source_ConnectMessage") }
 #endif
     }
-    // The Lampac server may have changed on another device (iCloud Keychain).
-    .onAppear { LampacAccount.shared.reload() }
+    // Another device may have signed in or out (iCloud Keychain).
+    .onAppear { SourceAccounts.reload() }
     .confirmationDialog(
       removing.map { String(format: "Source_SignOut_Title".localized, $0.title) } ?? "",
       isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),

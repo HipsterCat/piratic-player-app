@@ -2989,7 +2989,7 @@ struct MediaItemView: View {
       await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
         await itemModel.lampacPlay(offer: found)
       }
-    } else if itemModel.mediaItem.isSeries {
+    } else if itemModel.mediaItem.isSeriesTitle {
       await playSoap4meSeries()
     } else {
       await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
@@ -2999,12 +2999,10 @@ struct MediaItemView: View {
   }
 
   private func playSoap4meSeries() async {
-    guard let schedule = itemModel.primaryEpisodeSchedule else {
+    guard let (season, episode) = await itemModel.soap4meEpisodeToPlay() else {
       errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
       return
     }
-    let season = schedule.seasonNumber
-    let episode = schedule.episodeNumber
     guard itemModel.soap4meDefaultFile(season: season, episode: episode) != nil else {
       errorHandler.setMessage(String(format: String(localized: "MediaItem_Soap4meNoEpisode"), season, episode))
       return

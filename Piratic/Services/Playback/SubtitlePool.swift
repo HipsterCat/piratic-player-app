@@ -88,7 +88,7 @@ final class SubtitlePool {
     }
     if let model = pages[titleID]?.model {
       let numbers = Self.officialNumbers(of: video, metadata: metadata, in: model)
-      if !title.isSeries || numbers != nil {
+      if !title.isSeriesTitle || numbers != nil {
         found += model.lampacSubtitleFiles(season: numbers?.season, episode: numbers?.episode, excluding: playing)
       }
     }
@@ -168,7 +168,7 @@ final class SubtitlePool {
       await model.prepareToPlay(from: "soap4me", kinoSeason: video?.kinoPubMark?.season ?? metadata.season)
     }
     let numbers = Self.officialNumbers(of: video, metadata: metadata, in: model)
-    guard !Task.isCancelled, !title.isSeries || numbers != nil else { return [] }
+    guard !Task.isCancelled, !title.isSeriesTitle || numbers != nil else { return [] }
     return await model.soap4meSubtitleFiles(season: numbers?.season, episode: numbers?.episode)
       .map { PooledSubtitle(sourceID: "soap4me", sourceName: "soap4.me", file: $0) }
   }
@@ -199,7 +199,7 @@ extension SubtitlePool {
     var places: [(season: Int, episode: Int)?] = [nil]
     if let season { places = season.episodes.prefix(4).map { model.officialNumbers(kinoSeason: season.number, episode: $0.number) } }
     for place in places {
-      if title.isSeries, place == nil { continue }
+      if title.isSeriesTitle, place == nil { continue }
       let label = "\(itemID) s\(place?.season ?? 0)e\(place?.episode ?? 0)"
       guard let video = await model.playCopy(from: "soap4me", season: place?.season, episode: place?.episode) else {
         Logger.app.notice("subtitle timing: \(label, privacy: .public) no soap4.me copy")

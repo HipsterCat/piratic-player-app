@@ -1531,12 +1531,45 @@ class MediaItemModel: ObservableObject {
     let name = playback.title.map { "\(number) \($0)" } ?? number
     return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
                                  streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-\(playback.eid)",
-                                 isHLS: false,
+                                 isHLS: Self.isPlaylist(playback.streamURL),
                                  resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
                                  progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
                                                                         eid: playback.eid),
                                  pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)),
                    season: season, episode: episode)
+  }
+
+  /// soap4.me hands out films as HLS and episodes as MP4, or the other way round; only the
+  /// link says which.
+  nonisolated static func isPlaylist(_ url: URL) -> Bool {
+    url.path.lowercased().contains(".m3u8")
+  }
+
+  /// The episode a series' soap4.me row opens (official numbering): the one Кинопаб's Play
+  /// would. A series Кинопаб does not have goes on from what was last watched here, from
+  /// soap4.me's own list.
+  func soap4meEpisodeToPlay() async -> (season: Int, episode: Int)? {
+    if let schedule = primaryEpisodeSchedule { return (schedule.seasonNumber, schedule.episodeNumber) }
+    guard isExternal else { return nil }
+    await soap4meFilesLoad?.value
+    return Self.episodeToPlay(in: soap4meFiles.filter { !$0.value.isEmpty }.map(\.key),
+                              last: ExternalTitleProgress.last(titleID: mediaItem.id))
+  }
+
+  /// The last watched episode while it is unfinished, else the next one there is; the first
+  /// when nothing was watched. Specials (season 0) only while in them.
+  nonisolated static func episodeToPlay(in keys: [String], last: ExternalTitleProgress.Last?)
+    -> (season: Int, episode: Int)? {
+    let all = keys.compactMap { key -> (season: Int, episode: Int)? in
+      let parts = key.split(separator: "x").compactMap { Int($0) }
+      return parts.count == 2 ? (parts[0], parts[1]) : nil
+    }.sorted { ($0.season, $0.episode) < ($1.season, $1.episode) }
+    let first = all.first { $0.season > 0 } ?? all.first
+    guard let last else { return first }
+    if !last.isFinished, all.contains(where: { $0 == (last.season, last.episode) }) {
+      return (last.season, last.episode)
+    }
+    return all.first { $0 > (last.season, last.episode) } ?? first
   }
 
   /// What soap4.me answers for the episode: the stream, its files, its subtitles.
@@ -1560,13 +1593,13 @@ class MediaItemModel: ObservableObject {
 
   /// Whether this model has found soap4.me's copy, so its subtitles can be asked for.
   var knowsSoap4meCopy: Bool {
-    mediaItem.isSeries ? externalMetadata.soap4meID != nil : watchOffers != nil
+    mediaItem.isSeriesTitle ? externalMetadata.soap4meID != nil : watchOffers != nil
   }
 
   /// soap4.me's subtitle files for the film or the episode (official numbering), for
   /// another source's video (`SubtitlePool`).
   func soap4meSubtitleFiles(season: Int?, episode: Int?) async -> [Subtitle] {
-    guard mediaItem.isSeries else { return Self.subtitles(await soap4meMoviePlayback()?.subtitles ?? []) }
+    guard mediaItem.isSeriesTitle else { return Self.subtitles(await soap4meMoviePlayback()?.subtitles ?? []) }
     await soap4meFilesLoad?.value
     // Only the episode soap4.me has, never another one.
     guard let season, let episode, let sid = externalMetadata.soap4meID,
@@ -1625,7 +1658,7 @@ class MediaItemModel: ObservableObject {
     guard offer.provider.id == "soap4me" else { return false }
     // A series plays its episode from soap4.me where this device may (Sasha 2026-12-15: the
     // card opened soap4.me's description and «Войдите…» on the owner's own iPhone).
-    if mediaItem.isSeries { return canPlayFromSoap4me }
+    if mediaItem.isSeriesTitle { return canPlayFromSoap4me }
     return WorkerImageAdminTokenStore.isConfigured || (Soap4meAccount.shared.isSignedIn && offer.soap4meMovieID != nil)
   }
 
@@ -1636,13 +1669,14 @@ class MediaItemModel: ObservableObject {
     return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: "soap4.me",
                                  streamURL: playback.streamURL, userAgent: nil,
                                  sourceKey: "soap4me-movie-\(playback.id)",
-                                 isHLS: false, resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
+                                 isHLS: Self.isPlaylist(playback.streamURL),
+                                 resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
                                  progressKey: Soap4meSource.movieProgressKey(id: playback.id),
                                  pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)))
   }
 
   private func soap4meMoviePlayback() async -> Soap4meMoviePlayback? {
-    guard !mediaItem.isSeries else { return nil }
+    guard !mediaItem.isSeriesTitle else { return nil }
     if Soap4meAccount.shared.isSignedIn,
        let id = watchOffers?.first(where: { $0.provider.id == "soap4me" })?.soap4meMovieID {
       // The viewer's own account, by soap4.me's id on «Где смотреть»'s card.
@@ -3253,7 +3287,7 @@ class MediaItemModel: ObservableObject {
       let query = CharactersQuery(kinopub: mediaItemId,
                                   imdb: identity?.imdb ?? meta.linkedIMDb,
                                   mal: meta.malID ?? identity?.mal,
-                                  isSeries: mediaItem.isSeries)
+                                  isSeries: mediaItem.isSeriesTitle)
       let answer = await client.answer(query)
       found = answer?.characters ?? []
       trailers = answer?.trailers ?? []
@@ -4979,6 +5013,12 @@ extension MediaIdentity {
 
 // MARK: - A title kino.pub does not have
 
+extension MediaItem {
+  /// Whether this is a series, on a page Кинопаб has nothing for too: `isSeries` goes by the
+  /// seasons Кинопаб sent, and a stand-in item has none.
+  var isSeriesTitle: Bool { ExternalTitle(itemID: id)?.isSeries ?? isSeries }
+}
+
 /// A title opened from its TMDB id alone: «Недоступно» in an actor's filmography (Sasha,
 /// 2026-11-29: «можем открывать полностью тайтлы которые недоступны на кинопабе»). The page
 /// is the usual one, drawn from TMDB and the sources after it; Play is «Где смотреть».
@@ -5060,16 +5100,15 @@ struct ExternalTitle: Hashable, Sendable {
   /// TMDB's page of the title, for Play on one not out yet and for «Перейти в».
   var tmdbPageURL: URL? { URL(string: "https://www.themoviedb.org/\(tmdbKey)") }
 
-  /// Sources not asked for such a title: skip times and soap4.me's and Plex's files are for
-  /// playing, AniLibria's releases for playing anime (kino.pub's files, never here).
+  /// Sources not asked for such a title: skip times and Plex's files are for playing, AniLibria's releases for playing anime (kino.pub's files, never here).
   static let unaskedSources: Set<MetadataSourceID> = [
-    .skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria, .soap4me, .plex,
+    .skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria, .plex,
   ]
 
   /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
   /// it, and those that find a title by its name matched the wrong film.
   static let unreleasedUnaskedSources: Set<MetadataSourceID> = [
-    .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .wetrakr, .myAnimeList,
+    .soap4me, .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .wetrakr, .myAnimeList,
     .kinopoiskLive, .criticsLive, .advisory,
   ]
 
