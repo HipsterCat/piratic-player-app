@@ -268,7 +268,13 @@ struct VersionPickerSheet: View {
   private var content: some View {
 #if !os(tvOS)
     if sourceListLayout && !sources.isEmpty {
+#if os(iOS) || os(visionOS)
+      // The title and the xmark are a navigation bar's: without a stack the sheet had no
+      // header at all (Sasha 2026-12-22, a series on iPad: «меню без шапки»).
+      NavigationStack { sourceList }
+#else
       sourceList
+#endif
     } else {
       versionsBody
     }
