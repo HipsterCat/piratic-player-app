@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Кнопка «Где смотреть» в информации о серии: включите её из другого источника"
+  ],
+  "en": [
+    "An episode's info now has Where to Watch: play the episode from another source"
+  ]
+}

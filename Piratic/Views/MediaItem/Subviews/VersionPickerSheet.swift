@@ -738,6 +738,7 @@ struct VersionSourceList: View {
                         detail: source.detail, status: status, opensOutside: source.opensOutside)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("piratic.source.\(source.id)")
         .disabled(status == .missing)
         .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)).combined(with: .scale(scale: 0.96)),
                                 removal: .opacity))
@@ -793,6 +794,7 @@ struct VersionSourceList: View {
                       facts: kinoPubFacts, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
       }
       .buttonStyle(.plain)
+      .accessibilityIdentifier("piratic.source.kinopub")
     }
   }
 }

@@ -107,8 +107,51 @@ final class PlaybackHLSUITests: XCTestCase {
     if sourceAnswers { app.launchArguments += ["-PIRATICFixtureSourceStream", stream] }
     app.launch()
     defer { app.terminate() }
+    try expectPlaying(app, source: expected)
+  }
+
+#if os(iOS)
+  // MARK: - An episode's Info › «Где смотреть»
+
+  func testEpisodeInfoPlaysAnotherSource() throws {
+    try playFromEpisodeInfo("soap4me", expecting: "soap4me")
+  }
+
+  func testEpisodeInfoPlaysKinoPub() throws {
+    try playFromEpisodeInfo("kinopub", expecting: nil)
+  }
+
+  private func playFromEpisodeInfo(_ row: String, expecting expected: String?) throws {
+    let stream = Self.streams["basic-ts"]!
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
+                            "-PIRATICDetailFixture", "awaiting",
+                            "-PIRATICFixtureRealPlayer", "YES",
+                            "-PIRATICFixtureStream", stream,
+                            "-PIRATICFixtureSource", "soap4me",
+                            "-PIRATICFixtureSourceStream", stream,
+                            "-PIRATICOpenEpisodeInfo", "1",
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    defer { app.terminate() }
+    let whereToWatch = app.buttons["piratic.episodeInfo.whereToWatch"]
+    XCTAssertTrue(whereToWatch.waitForExistence(timeout: 45), "the episode's Info has no «Где смотреть»")
+    whereToWatch.tap()
+    let source = app.buttons["piratic.source.\(row)"]
+    XCTAssertTrue(source.waitForExistence(timeout: 15), "«Где смотреть» does not list \(row)")
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "episode-sources-\(row)"
+    shot.lifetime = .keepAlways
+    add(shot)
+    source.tap()
+    try expectPlaying(app, source: expected)
+  }
+#endif
+
+  /// The player opened and its clock is past 3 s, on `expected` (nil: Кинопаб's own file).
+  private func expectPlaying(_ app: XCUIApplication, source expected: String?) throws {
     let probe = app.staticTexts["piratic.player.probe"]
-    XCTAssertTrue(probe.waitForExistence(timeout: 45), "the card never opened the player")
+    XCTAssertTrue(probe.waitForExistence(timeout: 45), "the player never opened")
     let deadline = Date().addingTimeInterval(45)
     var last = ""
     while Date() < deadline {
@@ -122,6 +165,6 @@ final class PlaybackHLSUITests: XCTestCase {
       }
       Thread.sleep(forTimeInterval: 1)
     }
-    XCTFail("the card's video did not play within 45 s; player said «\(last)»")
+    XCTFail("the video did not play within 45 s; player said «\(last)»")
   }
 }
