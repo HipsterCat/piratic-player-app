@@ -52,6 +52,11 @@ public actor MetadataService {
     self.concertMusic = concertMusic
   }
 
+  /// The sources a title page asks now: switched on, with the keys they need.
+  public nonisolated var configuredSourceIDs: Set<MetadataSourceID> {
+    Set(sources.filter(\.isConfigured).map(\.id))
+  }
+
   /// The detail page's other path: one title card, plus the Kinopoisk proxy
   /// **without staff**. No TMDB forwarder calls, and no keyed Kinopoisk — that stays
   /// the viewer's own key on the existing path. The card runs first when we still

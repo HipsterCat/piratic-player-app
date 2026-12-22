@@ -1503,6 +1503,7 @@ struct MediaItemView: View {
       // Where the page was, kept by its model: coming back to the section finds it
       // there (`MediaItemModelCache`).
       .environment(\.scrollMemory, itemModel.scrollMemory)
+      .environment(\.scoresDrawnSettled, itemModel.wasReopened)
       .remembersScroll()
 #endif
 #if os(tvOS)
