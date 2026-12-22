@@ -99,14 +99,14 @@ enum MediaCardContextMenus {
     }
 
     // MARK: Quick row
-    // iPhone/iPad: Скачать · Сохранить · Подписаться (a series) / Трейлер (a film), or
-    // without Кинопаб Найти · Сохранить · Трейлер, as the row of small buttons on top,
-    // Apple Podcasts' Download · Save · Share (Sasha, 2026-12-06 and 2026-12-18; no Info:
-    // a press on the card already opens the page). One short word each; the rows below
-    // don't repeat them.
+    // iPhone/iPad: Скачать · Сохранить · Трейлер, or without Кинопаб Найти · Сохранить ·
+    // Трейлер, as the row of small buttons on top, Apple Podcasts' Download · Save · Share
+    // (Sasha, 2026-12-06 and 2026-12-18; no Info: a press on the card already opens the
+    // page). One short word each; the rows below don't repeat them. A series' Follow is a
+    // plain row below: «Подписаться» does not fit a third of the menu's width, the system
+    // broke it as «Подпи-саться» (2026-12-23).
     let quick = quickRow(for: card, surface: surface, onDownload: onDownload,
                          onFindWhereToWatch: onFindWhereToWatch, onPlayTrailer: onPlayTrailer,
-                         onToggleWatchlist: onToggleWatchlist,
                          onQuickToggleBookmark: onQuickToggleBookmark,
                          isBookmarked: isBookmarked ?? bookmarkFolders.contains(where: \.isContaining))
     let inQuickRow = Set(quick.map(\.id))
@@ -115,7 +115,6 @@ enum MediaCardContextMenus {
       endGroup()
     }
     let onDownload = quick.count >= 2 && inQuickRow.contains("download") ? nil : onDownload
-    let onToggleWatchlist = quick.count >= 2 && inQuickRow.contains("toggle-watchlist") ? nil : onToggleWatchlist
     let onQuickToggleBookmark = quick.count >= 2 && inQuickRow.contains(MediaCardContextEntry.quickBookmarkID)
       ? nil : onQuickToggleBookmark
     // The bookmark folders submenu keeps its «Add Bookmark to…» name beside the row's Save.
@@ -361,7 +360,6 @@ enum MediaCardContextMenus {
                        onDownload: (() -> Void)?,
                        onFindWhereToWatch: (() -> Void)?,
                        onPlayTrailer: (() -> Void)?,
-                       onToggleWatchlist: (() -> Void)?,
                        onQuickToggleBookmark: (() -> Void)?,
                        isBookmarked: Bool) -> [MediaCardContextAction] {
 #if os(iOS) || os(visionOS)
@@ -382,16 +380,7 @@ enum MediaCardContextMenus {
         systemImage: isBookmarked ? "bookmark.fill" : "bookmark",
         handler: onQuickToggleBookmark))
     }
-    if card.isSeries, let onToggleWatchlist {
-      let isFollowing = AppContext.shared.viewerState
-        .state(for: card.ref, reported: card.reportedState).isFollowing == true
-      actions.append(MediaCardContextAction(
-        id: "toggle-watchlist",
-        title: (isFollowing ? "Menu_Quick_Unfollow" : "Menu_Quick_Follow").localized,
-        systemImage: isFollowing ? "bell.slash" : "bell",
-        handler: onToggleWatchlist))
-    } else if let onPlayTrailer {
-      // A film, or a series with no Follow (a TMDB title, a guest).
+    if let onPlayTrailer {
       actions.append(MediaCardContextAction(id: "play-trailer", title: "Menu_Quick_Trailer".localized,
                                             systemImage: "play.rectangle", handler: onPlayTrailer))
     }

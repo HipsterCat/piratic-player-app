@@ -21443,23 +21443,6 @@
         }
       }
     },
-    "Menu_Quick_Follow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Follow"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подписаться"
-          }
-        }
-      }
-    },
     "Menu_Quick_NoTrailer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21524,23 +21507,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Трейлер"
-          }
-        }
-      }
-    },
-    "Menu_Quick_Unfollow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unfollow"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отписаться"
           }
         }
       }
@@ -35586,19 +35552,19 @@
         }
       }
     },
-    "VersionPicker_OpensIn" : {
+    "VersionPicker_OpensOutside" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ · opens there"
+            "value" : "Opens outside the app"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ · откроется там"
+            "value" : "Откроется вне приложения"
           }
         }
       }

@@ -116,6 +116,10 @@ struct PiraticApp: App {
       _ = AppLanguage.shared
       // Before the first screen reads a setting another device changed meanwhile.
       SettingsCloudSync.shared.start()
+      // Card menus read follows off the main actor (`LocalFollowStore.isFollowed`), which
+      // knows nothing until the store loads: tvOS offered «Подписаться» on a followed
+      // series after a relaunch, and the press unfollowed it.
+      _ = LocalFollowStore.shared
       // Trailer previews report where their picture starts past a logo; kept and shared.
       TrailerIntroMemory.start { AppContext.shared.metadataService.tvoeTrailers }
     }
