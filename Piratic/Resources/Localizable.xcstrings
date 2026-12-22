@@ -11596,13 +11596,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watch history: what you’re watching and what you’ve finished"
+            "value" : "Watch history"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "История просмотра: что вы смотрите и что досмотрели"
+            "value" : "История просмотра"
           }
         }
       }
