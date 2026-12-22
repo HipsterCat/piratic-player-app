@@ -8047,8 +8047,12 @@ struct WhereToWatchSheet: View {
   var playInApp: (WatchOffer) -> Void = { _ in }
   /// Filmix and the viewer's Lampac server have the title: listed in «В Пиратике», as on the
   /// page's row (Sasha 2026-12-22: «заранее известно филмикс а в попапе его нет»).
-  var filmix = false
+  var filmixVoices: [FilmixVoice] = []
   var lampac = false
+  /// Plays Filmix in the voice picked: with several, each is a row of its own (Sasha
+  /// 2026-12-22: «звук тут указан а в выборе внутри нет»).
+  var playFilmix: (String) -> Void = { _ in }
+  private var filmix: Bool { !filmixVoices.isEmpty }
   /// The services are being asked.
   var loading = false
   /// VK Видео's and Rutube's live search, by offer id.
@@ -8124,6 +8128,8 @@ struct WhereToWatchSheet: View {
     case offer(WatchOffer.ID)
     /// A service that plays here, not in the answer: checking, then «Не нашлось».
     case inAppStatus(String)
+    /// One of Filmix's voices, where it has several.
+    case filmixVoice(FilmixVoice)
     /// VK Видео or Rutube before the answer lists it.
     case onlineStatus(String)
     /// The section's services are still being asked.
@@ -8144,7 +8150,13 @@ struct WhereToWatchSheet: View {
     var result: [Section] = []
     if episodeFeed == nil {
       var rows: [RowID] = kinoPubCatalogID != nil ? [.kinoPub] : []
-      rows += groups.inApp.map { .offer($0.id) }
+      for offer in groups.inApp {
+        if offer.provider.id == WatchOffer.filmix.provider.id, filmixVoices.count > 1, playsInApp != nil {
+          rows += filmixVoices.map { .filmixVoice($0) }
+        } else {
+          rows.append(.offer(offer.id))
+        }
+      }
       // soap4.me is asked for every title: missing from the answer is «not there».
       if !groups.inApp.contains(where: { $0.provider.id == "soap4me" }), !hidden.contains("soap4me") {
         rows.append(.inAppStatus("soap4me"))
@@ -8297,7 +8309,7 @@ struct WhereToWatchSheet: View {
   private func focusOrder(_ sections: [Section]) -> [RowID] {
     sections.flatMap(\.rows).filter { id in
       switch id {
-      case .kinoPub: return true
+      case .kinoPub, .filmixVoice: return true
       case .offer(let offerID):
         guard let offer = offer(offerID) else { return false }
         if let action = inAppAction(offer), action != .site { return true }
@@ -8329,6 +8341,8 @@ struct WhereToWatchSheet: View {
       if let kinoPubCatalogID { kinoPubRow(kinoPubCatalogID) }
     case .offer(let offerID):
       if let offer = offer(offerID) { offerRow(offer) }
+    case .filmixVoice(let voice):
+      filmixVoiceRow(voice)
     case .inAppStatus(let providerID):
       statusRow(WatchProvider(id: providerID, name: Self.names[providerID] ?? providerID),
                 state: settled ? .missing : .checking, missing: Text("WhereToWatch_NotFound"))
@@ -8424,6 +8438,28 @@ struct WhereToWatchSheet: View {
           Text(verbatim: offer.provider.name)
             .foregroundStyle(.primary)
           Text(verbatim: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.forward")
+          .font(Self.chevronFont)
+          .foregroundStyle(.tertiary)
+      }
+    }
+  }
+
+  private func filmixVoiceRow(_ voice: FilmixVoice) -> some View {
+    rowShell(.filmixVoice(voice), enabled: true) {
+      playFilmix(voice.translation)
+    } label: {
+      HStack(spacing: Self.logoSpacing) {
+        WatchProviderLogo(provider: WatchOffer.filmix.provider, size: Self.logoSize)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: WatchOffer.filmix.provider.name)
+            .foregroundStyle(.primary)
+          Text(verbatim: voice.name)
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -8727,7 +8763,11 @@ private struct WhereToWatchFeedSheet: View {
     WhereToWatchSheet(offers: feed.offers, kinoPubCatalogID: kinoPubCatalogID,
                       kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
                       playsInApp: playsInApp, playInApp: playInApp,
-                      filmix: feed.filmix, lampac: feed.lampac,
+                      filmixVoices: feed.filmixVoices, lampac: feed.lampac,
+                      playFilmix: { translation in
+                        feed.filmixPick = translation
+                        playInApp(.filmix)
+                      },
                       loading: feed.loading, online: feed.onlineStates,
                       episodeFeed: episodeFeed, closeForEpisodeSource: closeForEpisodeSource)
   }

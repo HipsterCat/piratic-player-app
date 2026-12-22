@@ -1028,7 +1028,8 @@ struct MediaItemView: View {
       }
 #endif
       if fillsOverflowMenu {
-        filmixMenu
+        // No «Смотреть на Filmix» in «…»: Filmix is in «Где смотреть» (the row and Play's
+        // popup, a row per voice) (Sasha 2026-12-22: «нахуя … если это в кнопке есть»).
         lampacMenu
         if let imageAdminActions {
           TitleImageAdminMenuItems(actions: imageAdminActions)
@@ -1151,7 +1152,6 @@ struct MediaItemView: View {
           Label("Go To", systemImage: "arrow.up.forward")
         }
       }
-      filmixMenu
       lampacMenu
       // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
       // worker keeps this title's picks by it (Sasha, 2026-12-04: «куда пропали кнопки сменить
@@ -1173,29 +1173,6 @@ struct MediaItemView: View {
     .menuIndicator(.hidden)
     .help("More")
 #endif
-  }
-
-  /// «Смотреть на Filmix» for a film Filmix carries surely: one voice plays at once, more
-  /// open a submenu (Russian first). Series play from the episode menus instead.
-  @ViewBuilder
-  private var filmixMenu: some View {
-    let files = itemModel.filmixFiles()
-    if !files.isEmpty {
-      if files.count == 1 {
-        Button { playFromFilmix(translation: nil) } label: {
-          Label("MediaItem_FilmixPlay", systemImage: "play.tv")
-        }
-      } else {
-        Menu {
-          ForEach(Array(files.enumerated()), id: \.offset) { _, file in
-            Button(file.displayName) { playFromFilmix(translation: file.translation) }
-          }
-        } label: {
-          Label("MediaItem_FilmixPlay", systemImage: "play.tv")
-        }
-      }
-      Divider()
-    }
   }
 
   /// «Смотреть через Lampac» for a film the viewer's Lampac server has sources for: «Любой
@@ -2415,23 +2392,6 @@ struct MediaItemView: View {
     }
   }
 
-  /// A film from Filmix in our player (trailer mode), or a toast when Filmix gives nothing.
-  private func playFromFilmix(translation: String?) {
-    Task { @MainActor in
-      let outcome = await itemModel.filmixPlay(translation: translation)
-      guard let video = outcome.video else {
-        errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
-        return
-      }
-#if os(macOS)
-      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
-      openWindowForSoap4me(id: PlaybackWindowState.windowID)
-#else
-      navigationState.push(.trailerPlayer(video, token: UUID()))
-#endif
-    }
-  }
-
   // MARK: Other sources as versions
 
   /// The other sources of what Play opens — the film, or the episode Play would start —
@@ -2954,7 +2914,10 @@ struct MediaItemView: View {
   /// series or film.
   private func playServiceInApp(_ offer: WatchOffer) async {
     if offer.provider.id == WatchOffer.filmix.provider.id {
-      let outcome = await itemModel.filmixPlay(translation: nil)
+      // The popup's voice row says which; the row and the card play the remembered one.
+      let pick = itemModel.whereToWatchFeed.filmixPick
+      itemModel.whereToWatchFeed.filmixPick = nil
+      let outcome = await itemModel.filmixPlay(translation: pick)
       guard let video = outcome.video else {
         errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
         return

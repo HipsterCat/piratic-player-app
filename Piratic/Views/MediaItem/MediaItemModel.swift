@@ -76,8 +76,12 @@ final class WhereToWatchFeed {
   var lampacFound: Set<String> = []
   /// Filmix and the viewer's Lampac server have this title: «В Пиратике» lists them as the
   /// page's row does (Sasha 2026-12-22: «почему тут разные списки?»).
-  var filmix = false
+  var filmixVoices: [FilmixVoice] = []
   var lampac = false
+  /// The voice picked on the popup's Filmix row, read once by the play that follows.
+  var filmixPick: String?
+
+  var filmix: Bool { !filmixVoices.isEmpty }
 
   /// The live search as the popup shows it: a film Lampac found on VK Видео or Rutube counts
   /// as found when the worker's own search missed it.
@@ -89,6 +93,12 @@ final class WhereToWatchFeed {
     }
     return states
   }
+}
+
+/// One of Filmix's voices of a film: its name as shown, and Filmix's own label it plays by.
+struct FilmixVoice: Hashable {
+  let name: String
+  let translation: String
 }
 
 /// What one Lampac source has for the film or an episode, for «Выберите версию».
@@ -318,8 +328,8 @@ class MediaItemModel: ObservableObject {
   /// while unknown or when Filmix does not carry it surely.
   @Published public private(set) var filmixPost: FilmixPost? {
     didSet {
-      let has = !filmixFiles().isEmpty
-      if whereToWatchFeed.filmix != has { whereToWatchFeed.filmix = has }
+      let voices = filmixFiles().map { FilmixVoice(name: $0.displayName, translation: $0.translation) }
+      if whereToWatchFeed.filmixVoices != voices { whereToWatchFeed.filmixVoices = voices }
     }
   }
   /// The sources the viewer's own Lampac server lists for this title (Rezka's voices through
