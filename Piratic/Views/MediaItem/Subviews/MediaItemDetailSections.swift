@@ -9169,9 +9169,18 @@ struct WatchProviderLogo: View {
   let provider: WatchProvider
   let size: CGFloat
 
+  /// Kinopoisk's partner logos (Yandex's OTT avatars: «Кино1ТВ») are drawn for its dark
+  /// pages, white on clear: they stand on a black tile, else a light row shows nothing.
+  private var needsDarkTile: Bool {
+    guard WatchServiceMark.image(id: provider.id, name: provider.name) == nil,
+          let logo = provider.logo, logo.host() == "avatars.mds.yandex.net" else { return false }
+    return logo.path.hasPrefix("/get-ott/")
+  }
+
   var body: some View {
     mark
       .frame(width: size, height: size)
+      .background { if needsDarkTile { Color.black } }
       // No tile behind the logo: every service has its own app-icon mark now (Sasha, 2026-11-29:
       // «фон убери под иконками»), and a dark plate showed round their edges.
       .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))

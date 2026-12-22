@@ -422,7 +422,9 @@ class MediaItemModel: ObservableObject {
   /// never the page under it (Sasha 2026-12-20: the page «прыгает» under the popup).
   let whereToWatchFeed = WhereToWatchFeed()
   /// The page load the world was asked for.
-  private var worldWatchGeneration: Int?
+  /// The page load and Kinopoisk id the popup's world list was asked with: a Kinopoisk id that
+  /// comes later asks again (its own services, «Кино1ТВ», come only with it).
+  private var worldWatchAsked: String?
   /// The title VK Видео and Rutube were searched for, once a title.
   private var onlineSearchKey: String?
 
@@ -2860,9 +2862,10 @@ class MediaItemModel: ObservableObject {
 
   private func loadWorldWatchOffers() {
     let generation = metadataLoadGeneration
-    guard worldWatchGeneration != generation, !isUnreleased,
-          let client = metadataService.whereToWatch, let identity else { return }
-    worldWatchGeneration = generation
+    guard !isUnreleased, let client = metadataService.whereToWatch, let identity else { return }
+    let asked = "\(generation)|\(identity.kinopoisk ?? 0)"
+    guard worldWatchAsked != asked else { return }
+    worldWatchAsked = asked
     let world = WhereToWatchPreferences.allCountries
     let country = WhereToWatchPreferences.country
     var query = watchQuery(externalMetadata, identity: identity, country: world)
@@ -2887,7 +2890,8 @@ class MediaItemModel: ObservableObject {
     Task { [weak self] in
       await client.refreshServices()
       let found = await client.offers(query)
-      guard let self, generation == self.metadataLoadGeneration else { return }
+      // A later ask (the Kinopoisk id came) answers instead.
+      guard let self, generation == self.metadataLoadGeneration, self.worldWatchAsked == asked else { return }
       feed.loading = false
       var offers = self.withServicePages(found ?? [], query: query, series: identity.isSeries)
       let known = Set(offers.map(\.provider.id))
@@ -3120,6 +3124,8 @@ class MediaItemModel: ObservableObject {
       self.identity = asking
       let shown = all
       Task { [weak self] in await self?.loadWatchOffers(shown, generation: generation) }
+      // The popup's world list, if it was asked already, takes Kinopoisk's services too.
+      if worldWatchAsked != nil { loadWorldWatchOffers() }
     }
     if all.trailers != tmdb.trailers {
       Task { [weak self] in await self?.checkTitlePageVideos(all, generation: generation) }
@@ -3206,6 +3212,11 @@ class MediaItemModel: ObservableObject {
       return
     }
     watchOffers = offers
+    // The row asked the whole world: the popup lists the same answer.
+    if country == WhereToWatchPreferences.allCountries, whereToWatchFeed.offers != nil {
+      whereToWatchFeed.offers = offers
+      whereToWatchFeed.loading = false
+    }
   }
 
   /// The worker's answer «Где смотреть» was last built from: built again when the page's scores
