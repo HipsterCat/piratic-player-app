@@ -184,7 +184,7 @@ public struct ExternalSubtitleSources: Sendable {
   }
 
   /// A release named after a longer or re-edited cut: its lines drift against the ordinary
-  /// one, and the length alone does not always tell («Alien»: 117 and 116 minutes).
+  /// one, and the two can be nearly the same length.
   static func namesAnotherCut(_ release: String) -> Bool {
     // «[DC]», «REMASTERED.DC»: capitals only.
     if release.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains("DC") { return true }

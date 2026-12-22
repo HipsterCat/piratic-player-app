@@ -203,7 +203,9 @@ before it opens, so there only the first subtitle language is asked for, only wi
 «always», and the file is kept (downloads are counted). A file is timed to its source's cut, so one whose video runs a
 different length is not offered (`SubtitlePool.runtimeTolerance`); a service's file named after
 another cut (Director's Cut, Extended…) comes last, and one named Theatrical first when the film has both. An MP4 with several sound
-tracks can't take any (`SidecarSubtitleComposition`). kino.pub's own stream asks others only over
+tracks can't take any (`SidecarSubtitleComposition`). A copy with extra footage before
+the film shifts every line: Filmix's «Alien» opens with about 44 s of disc logos, so any service's
+file runs 43.6 s early there (measured 2026-12-22); nothing corrects that yet. kino.pub's own stream asks others only over
 the viewer's first subtitle language, to keep its start fast.
 
 ## Open
