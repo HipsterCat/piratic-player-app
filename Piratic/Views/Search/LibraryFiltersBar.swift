@@ -112,7 +112,9 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
   /// The menus side by side, unwrapped: a toolbar group takes each as an item of its own.
   @ViewBuilder
   var menus: some View {
+#if !os(tvOS)
     if showsSearchField { searchFieldMenu }
+#endif
     sortMenu
     filterMenus
   }
@@ -177,6 +179,7 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
     }
   }
 
+#if !os(tvOS)
   /// Everywhere / Titles / People. It was the field's scope bar until the sources' tabs took
   /// that place (2026-12-22).
   private var searchFieldMenu: some View {
@@ -193,6 +196,7 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
       .labelsHidden()
     }
   }
+#endif
 
   private var sortMenu: some View {
     glassMenu(

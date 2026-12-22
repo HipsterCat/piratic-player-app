@@ -666,7 +666,7 @@ struct SearchView: View {
         // First: kino.pub's API down (502) still leaves TMDB's answer, its links to kino.pub
         // pages from the worker's catalogue.
         if let source = sourceSearch {
-          SourceSearchResults(search: source, signedIn: true)
+          sourceResults(source)
         } else if showsUnifiedResults {
           unifiedResults
         } else if waitsForKinopub {
@@ -837,6 +837,10 @@ struct SearchView: View {
   /// The open tab's own search; nil on «Все» and «Кинопаб», which `catalog` answers.
   private var sourceSearch: TitleSearch? { showsTabs ? tabs.search(for: tab) : nil }
 
+  private func sourceResults(_ search: TitleSearch) -> some View {
+    SourceSearchResults(search: search, signedIn: true)
+  }
+
   /// Kinopub's rows still answer the empty field: the tab opened on a query it was not
   /// asked while another source was up.
   private var waitsForKinopub: Bool {
@@ -946,6 +950,10 @@ struct SearchView: View {
   /// tvOS merges in `tvResults`.
   private var showsUnifiedResults: Bool { false }
   private var unifiedResults: some View { EmptyView() }
+  /// The sources' tabs are `tvBody`'s scope bar; the SwiftUI fallback page has none.
+  private var sourceSearch: TitleSearch? { nil }
+  private func sourceResults(_ search: TitleSearch) -> some View { EmptyView() }
+  private var waitsForKinopub: Bool { false }
 #endif
 
   private func applyPending(_ pending: PendingSearch) {
