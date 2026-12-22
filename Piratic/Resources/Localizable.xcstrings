@@ -36776,23 +36776,6 @@
         }
       }
     },
-    "VersionPicker_ViaSource" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "via %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "через %@"
-          }
-        }
-      }
-    },
     "VersionPicker_Voices" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -206,7 +206,7 @@ final class TVSettingsCatalog {
     let soap4me = Soap4meAccount.shared
     let filmix = FilmixAccount.shared
     let lampac = LampacAccount.shared
-    lampac.reload()  // another device may have changed the iCloud Keychain server
+    SourceAccounts.reload()  // another device may have signed in or out (iCloud Keychain)
     let lampacValue: String? = if lampac.usesBuiltIn {
       "Source_Lampac_BuiltIn".localized
     } else {
