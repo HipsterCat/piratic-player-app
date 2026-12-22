@@ -1486,6 +1486,7 @@ private struct HeroVideoLayer: View {
   let height: CGFloat
   let topBleed: CGFloat
   let isCompact: Bool
+  @Environment(\.pageMargins) private var pageMargins
 
   var body: some View {
 #if os(iOS) || os(visionOS)
@@ -1498,7 +1499,7 @@ private struct HeroVideoLayer: View {
         .mask { CompactHeroPicture.fromTopFade }
         .allowsHitTesting(false)
     } else {
-      TrailerVideoLayer(player: player)
+      TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0)
         .frame(width: width, height: height)
         .allowsHitTesting(false)
     }

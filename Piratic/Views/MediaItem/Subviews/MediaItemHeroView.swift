@@ -1957,7 +1957,8 @@ struct MediaItemHeroView: View {
       // below: nothing blurs live video (the material-over-video cost), and the glass
       // under the words keeps sampling a still.
       if let player = trailer.player, trailer.isReady, !trailer.isExpanded, size.width > 0 {
-        TrailerVideoLayer(player: player, onShowing: { trailerFrameShown = $0 })
+        TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0,
+                          onShowing: { trailerFrameShown = $0 })
           .frame(width: size.width,
                  height: CompactHeroPicture.fromTopPictureHeight(width: size.width,
                                                                  topBleed: phase.topChromeInset,
@@ -2387,7 +2388,7 @@ struct MediaItemHeroView: View {
           }
       }
       if let player = trailer.player, trailer.isReady, !trailer.isExpanded {
-        TrailerVideoLayer(player: player)
+        TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0)
           .allowsHitTesting(false)
           .transition(.opacity)
       }

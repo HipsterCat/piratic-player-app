@@ -36,6 +36,13 @@ public struct PageMargins: Equatable, Sendable {
   public var coveredLeading: CGFloat { leading - base }
   /// What covers the trailing edge, without the shelf inset.
   public var coveredTrailing: CGFloat { trailing - base }
+  /// What lies over the page on the leading side alone: the iPad's open sidebar. Zero on
+  /// an iPhone on its side, whose notch insets both sides alike.
+  public var leadingOverlay: CGFloat {
+    let overlay = coveredLeading - coveredTrailing
+    return overlay >= Self.overlayThreshold ? overlay : 0
+  }
+  static let overlayThreshold: CGFloat = 40
 
   public init(leading: CGFloat, trailing: CGFloat, contentWidth: CGFloat, base: CGFloat) {
     self.leading = leading
