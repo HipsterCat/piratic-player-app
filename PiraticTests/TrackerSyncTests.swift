@@ -61,6 +61,35 @@ final class TrackerSyncTests: XCTestCase {
     XCTAssertNil(TrackerScrobbler.scrobbleBody(ids: ["kinopub": "1"], item: item, progress: 10))
   }
 
+  // MARK: MyShows
+
+  func testMyShowsBodyOfAnEpisode() throws {
+    let body = try XCTUnwrap(MyShowsAccount.watchBody(
+      ids: ["imdb": "tt0903747", "tmdb": "tv/1396", "tvdb": "81189", "kinopoisk": "404900", "kinopub": "1"],
+      season: 2, episode: 5, progress: 42.123))
+    let ids = try XCTUnwrap((body["show"] as? [String: Any])?["ids"] as? [String: Any])
+    XCTAssertEqual(ids["tmdb"] as? String, "1396", "MyShows takes TMDB and TVDB ids as strings")
+    XCTAssertEqual(ids["tvdb"] as? String, "81189")
+    XCTAssertEqual(ids["kinopoisk"] as? Int, 404900)
+    XCTAssertNil(ids["kinopub"])
+    XCTAssertEqual((body["episode"] as? [String: Any])?["number"] as? Int, 5)
+    XCTAssertEqual(body["progress"] as? Double, 42.12)
+    XCTAssertNil(body["movie"])
+  }
+
+  func testMyShowsBodyOfAFilmKnownOnlyToKinopoisk() throws {
+    let body = try XCTUnwrap(MyShowsAccount.watchBody(ids: ["kinopoisk": "301"], season: nil, episode: nil, progress: 100))
+    XCTAssertEqual(((body["movie"] as? [String: Any])?["ids"] as? [String: Any])?["kinopoisk"] as? Int, 301)
+    XCTAssertNil(MyShowsAccount.watchBody(ids: ["kinopub": "1"], season: nil, episode: nil, progress: 100))
+    XCTAssertNil(MyShowsAccount.watchBody(ids: ["kinopoisk": "301"], season: 1, episode: nil, progress: 100))
+  }
+
+  func testMyShowsTokenAsPasted() {
+    XCTAssertEqual(MyShowsAccount.normalized("  Bearer abc.def\n"), "abc.def")
+    XCTAssertNil(MyShowsAccount.normalized("  \n"))
+    XCTAssertNil(MyShowsAccount.normalized("токен"), "a header takes ASCII only")
+  }
+
   func testOutcomeOfAnAnswer() {
     XCTAssertEqual(TrackerSync.outcome(status: 201), .done)
     XCTAssertEqual(TrackerSync.outcome(status: 409), .done, "Trakt: already scrobbled")

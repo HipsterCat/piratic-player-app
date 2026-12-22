@@ -1272,7 +1272,7 @@ final class TVSettingsCatalog {
       ]))
     }
 
-    // Scrobbling and the watchlist copy, once signed in (Sasha, 2026-12-18).
+    // The account's watch history and the watchlist copy, once signed in (Sasha, 2026-12-18).
     if integration == .trakt, integration.isConnected {
       sections.append(TSKSection(rows: [
         TSKRow(title: "Integration_Trakt_ScrobbleToggle".localized,
@@ -1288,6 +1288,12 @@ final class TVSettingsCatalog {
                description: "Integration_Wetrakr_ScrobbleFooter".localized,
                kind: .toggle(key: "wetrakrScrobble")),
       ]))
+    } else if integration == .myShows, integration.isConnected {
+      sections.append(TSKSection(rows: [
+        TSKRow(title: "Integration_Trakt_ScrobbleToggle".localized,
+               description: "Integration_MyShows_ScrobbleFooter".localized,
+               kind: .toggle(key: "myShowsScrobble")),
+      ]))
     }
 
     var actions: [TSKRow] = []
@@ -1296,7 +1302,7 @@ final class TVSettingsCatalog {
     } else if integration.connection == .account {
       if integration.isConnected {
         actions.append(TSKRow(title: "Sign Out…".localized,
-                              description: "Integration_SignOut_Message".localized,
+                              description: integration.signOutMessage,
                               kind: .action(pushes: false) { [unowned self] in
                                 self.confirmSignOut(integration)
                               }))
@@ -1304,7 +1310,11 @@ final class TVSettingsCatalog {
         actions.append(TSKRow(title: "Sign In…".localized,
                               description: integration.connectHelp,
                               kind: .action(pushes: false) { [unowned self] in
-                                self.presentSignIn(integration)
+                                if integration.signsInWithToken {
+                                  self.presentTokenAlert(for: integration)
+                                } else {
+                                  self.presentSignIn(integration)
+                                }
                               },
                               isEnabled: integration.isSupported))
       }
@@ -1398,6 +1408,36 @@ final class TVSettingsCatalog {
     host.presentPopup(alert)
   }
 
+  /// MyShows' token: typed here, pasted from the iPhone's keyboard, or already brought by
+  /// iCloud Keychain from another device.
+  private func presentTokenAlert(for integration: Integration, draft: String = "", failure: String? = nil) {
+    let alert = UIAlertController(
+      title: String(format: "Connect %@".localized, integration.name),
+      message: failure ?? "Integration_MyShows_TokenPrompt".localized,
+      preferredStyle: .alert
+    )
+    alert.addTextField { field in
+      field.placeholder = "Integration_Token".localized
+      field.text = draft
+      field.isSecureTextEntry = true
+      field.autocorrectionType = .no
+      field.autocapitalizationType = .none
+    }
+    alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+    let verify = UIAlertAction(title: "Verify".localized, style: .default) { [weak self, weak alert] _ in
+      let token = alert?.textFields?.first?.text ?? ""
+      Task { @MainActor in
+        guard let self, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let failure = await MyShowsAccount.shared.connect(token: token)
+        self.host.reloadPages()
+        if let failure { self.presentTokenAlert(for: integration, draft: token, failure: failure) }
+      }
+    }
+    alert.addAction(verify)
+    alert.preferredAction = verify
+    host.presentPopup(alert)
+  }
+
   /// The code sign-in page over Settings; it closes itself once the service confirms.
   private func presentSignIn(_ integration: Integration) {
     present(AccountSignInView(integration: integration)
@@ -1407,11 +1447,11 @@ final class TVSettingsCatalog {
   private func confirmSignOut(_ integration: Integration) {
     let alert = UIAlertController(
       title: String(format: "Sign out of %@?".localized, integration.name),
-      message: "Integration_SignOut_Message".localized,
+      message: integration.signOutMessage,
       preferredStyle: .alert
     )
     alert.addAction(UIAlertAction(title: "Sign Out".localized, style: .destructive) { [weak self] _ in
-      integration.account?.signOut()
+      integration.signOut()
       self?.host.reloadPages()
     })
     alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
@@ -2737,6 +2777,9 @@ final class TVSettingsCatalog {
     store.bindBool("wetrakrScrobble",
                    get: { TrackerPreferences.isOn(TrackerPreferences.wetrakrScrobbleKey) },
                    set: { defaults.set($0, forKey: TrackerPreferences.wetrakrScrobbleKey) })
+    store.bindBool("myShowsScrobble",
+                   get: { TrackerPreferences.isOn(TrackerPreferences.myShowsScrobbleKey) },
+                   set: { defaults.set($0, forKey: TrackerPreferences.myShowsScrobbleKey) })
     store.bindBool("wikidataData",
                    get: { WikidataMetadataAccess.isEnabled },
                    set: { [unowned self] isOn in

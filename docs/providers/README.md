@@ -56,6 +56,7 @@ time, in app code, at runtime.
 | Overseerr / Jellyseerr | — | no | Request management, not a metadata source. `Plozz/Sources/SeerService/` |
 | PublicMetaDB (publicmetadb.com) | — | no | Community id mappings (incl. TMDB season → anime entries), watched/resume tracking, ratings, lists; per-user key. Client: `Plozz/Sources/PublicMetaDBService` |
 | Floppy | — | no | Self-hosted tracker; Silo syncs it by TMDB id only |
+| MyShows | **[myshows.md](myshows.md)** | yes (client): scores, episodes; account by token (2026-12-22) | Watch history through the viewer's token; auto-marking needs MyShows Pro |
 | Must | [must.md](must.md) | worker `/v1/must` | Must score + rates, IMDb/RT relayed, viewers' reviews (often Russian), streamings for the caller's country. Unofficial site API, matched by name |
 
 "no" means candidate, not commitment. Order is set by stage 5+ of the plan.
