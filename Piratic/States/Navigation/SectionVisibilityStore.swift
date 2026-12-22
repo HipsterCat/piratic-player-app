@@ -133,9 +133,11 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
          .concerts, .standup, .shorts: true
     // The viewer's own channels (a playlist, Plex, Jellyfin) are added on the TV page.
     case .tv: true
+    // Franchises, Trakt's, ivi's and kino.pub's collections through the worker.
+    case .collections: true
 #if !os(tvOS)
-    // TMDB's genres, and franchises / Trakt / kino.pub's collections through the worker.
-    case .genres, .collections: true
+    // TMDB's genres.
+    case .genres: true
     // This device's own plays (Lampac, soap4.me, Filmix) without Кинопаб (Sasha, 2026-12-14).
     case .history: true
 #endif

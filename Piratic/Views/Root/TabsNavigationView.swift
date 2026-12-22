@@ -382,9 +382,9 @@ struct TabsNavigationView: View {
 
   private var activeBrowseTabs: [TabSpec] {
     sectionStore.visibleBrowseTabs
-      // No source: the bars keep what works without one (Home, Movies, Series, TV), as the
-      // sidebars do (`SidebarPlace.worksWithoutSource`).
-      .filter { hasSource || [.home, .movies, .series, .tv, .library].contains($0.tab) }
+      // No source: the bars keep what works without one (Home, Movies, Series, TV, and
+      // Collections once ticked on), as the sidebars do (`SidebarPlace.worksWithoutSource`).
+      .filter { hasSource || [.home, .movies, .series, .collections, .tv, .library].contains($0.tab) }
       // «Моё» with or without kino.pub: without it the page lists the device's own
       // Закладки, История and Загружено (`GuestLibraryView`, Sasha 2026-12-14).
       .map { TabSpec(tab: $0.tab, title: $0.titleKey, systemImage: $0.systemImage) }
