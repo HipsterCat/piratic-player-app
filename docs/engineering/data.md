@@ -66,8 +66,11 @@ The long form of [AGENTS.md › Data and continuity](../../AGENTS.md#data-and-co
   `Application Support/<bundle id>/PiraticLibrary/` (moved from `Caches/` once) and reach the
   other devices through the iCloud key-value store (`WatchProgressCloudSync`, positions and
   removals, no payloads). Settings sync, track memory, watch stats and local bookmarks use the
-  same store. Keychain items saved device-only (the kino.pub session, soap4.me, Filmix,
-  sakh.tv) never move to a new device by design: that device activates on its own.
+  same store. The kino.pub session is the one Keychain item kept device-only, by design: each
+  device activates on its own. Every other sign-in (soap4.me, Filmix, sakh.tv, Lampac, the
+  trackers, the admin token) follows the viewer through iCloud Keychain (Sasha, 2026-12-22;
+  `SharedSourceSession`). «Наш» Lampac comes from the worker to a TestFlight build and to any
+  device with the admin token.
 - **New API calls go through `KinoPubBackend`** — Endpoint + model + service protocol + mock.
 - **Document an external source before integrating or extending it** — every method, field and
   model, including ones we do not want, into a sheet in `docs/providers/` *first*. Store every

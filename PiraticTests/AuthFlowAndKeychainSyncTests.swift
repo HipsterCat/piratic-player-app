@@ -753,6 +753,40 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(keychain.object(for: tokenKey), fresh)
   }
 
+  /// Source sessions (soap4.me, Filmix, sakh.tv): signed in once, signed in everywhere.
+  func testSourceSessionMovesToICloudAndASignOutElsewhereHolds() {
+    let synced = InMemoryKeychainStore(), oldLocal = InMemoryKeychainStore()
+    func device(_ old: InMemoryKeychainStore) -> SharedSourceSession<String> {
+      SharedSourceSession(
+        shared: KeychainStorageImpl(synchronizableStore: synced, localStore: InMemoryKeychainStore()),
+        old: KeychainStorageImpl(synchronizableStore: InMemoryKeychainStore(), localStore: old,
+                                 syncsAcrossDevices: false),
+        key: "session", adopt: { $0 + "+device" })
+    }
+    oldLocal.storage["session"] = try! JSONEncoder().encode("token")
+    let mac = device(oldLocal), tv = device(InMemoryKeychainStore())
+    XCTAssertNil(tv.value)
+    XCTAssertEqual(mac.value, "token+device")
+    XCTAssertEqual(tv.value, "token+device")
+    XCTAssertNil(oldLocal.storage["session"])
+
+    tv.set(nil)
+    XCTAssertNil(mac.value)
+  }
+
+  func testSourceSessionStaysPutWhenTheKeychainRefusesTheMove() {
+    let broken = InMemoryKeychainStore(), old = InMemoryKeychainStore()
+    broken.shouldThrowOnWrite = true
+    old.storage["session"] = try! JSONEncoder().encode("token")
+    let session = SharedSourceSession<String>(
+      shared: KeychainStorageImpl(synchronizableStore: broken, localStore: broken),
+      old: KeychainStorageImpl(synchronizableStore: InMemoryKeychainStore(), localStore: old,
+                               syncsAcrossDevices: false),
+      key: "session")
+    XCTAssertEqual(session.value, "token")
+    XCTAssertNotNil(old.storage["session"])
+  }
+
   // MARK: - 6. Tandem Token Refresh (Reload-Before-Refresh & Race Recovery)
 
   func testRefreshTokenAdoptsNewerKeychainTokenWithoutCallingOAuthEndpoint() async throws {
