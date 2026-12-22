@@ -125,7 +125,8 @@ Tap idle download = start current title/episode.
 One order on every card, on Кинопаб or not (Sasha, 2026-12-22), a divider between groups, an
 empty group skipped (`MediaCardContextMenus.entries`):
 
-1. iPhone/iPad only: the row of small buttons (Скачать/Найти · Сохранить · Подписаться/Трейлер).
+1. iPhone/iPad only: the row of small buttons (Скачать/Найти · Сохранить · Трейлер).
+   No Подписаться there: the word does not fit and broke in two.
 2. Смотреть.
 3. Keep and mark: Скачать · В закладки · folder submenu · Подписаться · Отметить просмотр. What the
    row on top already has is not repeated.
