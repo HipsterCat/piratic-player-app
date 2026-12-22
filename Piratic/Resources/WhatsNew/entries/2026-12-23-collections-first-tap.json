@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad"],
+  "ru": ["Подборки без Кинопаба открываются с первого нажатия"],
+  "en": ["Collections open on the first tap without Kinopub"]
+}
