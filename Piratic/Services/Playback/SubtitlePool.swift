@@ -35,6 +35,8 @@ final class SubtitlePool {
   static let languageCount = 3
   /// The longest a start waits for other sources' subtitles.
   nonisolated static let deadline: Double = 3
+  /// What one source gets of it: the others' answers are ready before the start gives up.
+  private static let sourceDeadline: Double = 2.7
   /// A file is timed to its own source's cut. Runtimes further apart than this are another
   /// cut (an ad or a studio's logo in front), and its lines would come at the wrong moment.
   nonisolated static let runtimeTolerance: TimeInterval = 3
@@ -69,9 +71,21 @@ final class SubtitlePool {
     let titleID = video?.titleID ?? metadata.id
     guard let title = video?.title ?? (item as? MediaItem)
             ?? AppContext.shared.localProgressStore.snapshot(for: titleID) else { return [] }
-    async let own = Self.kinoPubFiles(of: video, using: service)
-    async let soap = playing?.hasPrefix("soap4me") == true ? [] : soap4meFiles(for: video, metadata: metadata, title: title, using: service)
-    var found = await own + soap
+    // Each source on its own clock: a slow one is left out, not everyone with it.
+    let own = Task { await Self.kinoPubFiles(of: video, using: service) }
+    let soap = Task { [self] () -> [PooledSubtitle] in
+      if playing?.hasPrefix("soap4me") == true { return [] }
+      return await soap4meFiles(for: video, metadata: metadata, title: title, using: service)
+    }
+    var found = await withTaskCancellationHandler {
+      async let first = ExternalSubtitleInjection.value(of: own, within: Self.sourceDeadline)
+      async let second = ExternalSubtitleInjection.value(of: soap, within: Self.sourceDeadline)
+      let answers = await (first, second)
+      return (answers.0 ?? []) + (answers.1 ?? [])
+    } onCancel: {
+      own.cancel()
+      soap.cancel()
+    }
     if let model = pages[titleID]?.model {
       let numbers = Self.officialNumbers(of: video, metadata: metadata, in: model)
       if !title.isSeries || numbers != nil {

@@ -165,6 +165,11 @@ public struct LampacSubtitle: Sendable, Equatable, Hashable {
     return text.contains("forced") || text.contains("форс")
   }
 
+  /// Captions for the hard of hearing («English SDH», «Русские (CC)»).
+  public var isCaptions: Bool {
+    label.lowercased().split { !$0.isLetter }.contains { ["sdh", "cc"].contains($0) || $0.hasPrefix("глух") || $0.hasPrefix("слабослыш") }
+  }
+
   /// The label's language, ISO 639-1. Sources write it freely: «Русские», «Русский (полные)»,
   /// «English SDH», «eng». Nil when it names none we know.
   public var language: String? {

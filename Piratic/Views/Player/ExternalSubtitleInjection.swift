@@ -403,7 +403,7 @@ final class ExternalSubtitleInjection: Sendable {
     guard let infIndex = lines.firstIndex(where: { $0.hasPrefix("#EXT-X-STREAM-INF:") }),
           let variantLine = lines[(infIndex + 1)...].first(where: { !$0.isEmpty && !$0.hasPrefix("#") }),
           let variantURL = URL(string: variantLine, relativeTo: baseURL)?.absoluteURL,
-          let (data, _) = try? await session.data(from: variantURL),
+          let (data, response) = try? await session.data(from: variantURL),
           let playlist = String(data: data, encoding: .utf8) else { return nil }
     let media = playlist.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
     let duration = media.reduce(0.0) { sum, line in
@@ -415,7 +415,8 @@ final class ExternalSubtitleInjection: Sendable {
     // fMP4 (EXT-X-MAP) carries its own timeline from zero here; TS is probed.
     guard !media.contains(where: { $0.hasPrefix("#EXT-X-MAP") }),
           let first = media.first(where: { !$0.isEmpty && !$0.hasPrefix("#") }),
-          let segmentURL = URL(string: first, relativeTo: variantURL)?.absoluteURL else {
+          // Segments are relative to where a redirected playlist came from.
+          let segmentURL = URL(string: first, relativeTo: response.url ?? variantURL)?.absoluteURL else {
       return (duration, 0)
     }
     var request = URLRequest(url: segmentURL)
@@ -570,6 +571,9 @@ enum SidecarSubtitleComposition {
     if let pool, let files = await ExternalSubtitleInjection.value(of: pool, within: SubtitlePool.deadline) {
       var present = Set(own.map { SubtitleTracks.languageKey($0.lang) })
       for track in inside {
+        // Signs only: the language still lacks its dialogue.
+        let characteristics = (try? await track.load(.mediaCharacteristics)) ?? []
+        if characteristics.contains(.containsOnlyForcedSubtitles) { continue }
         var tag = try? await track.load(.extendedLanguageTag)
         if tag == nil { tag = try? await track.load(.languageCode) }
         if let tag {

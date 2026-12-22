@@ -12,6 +12,8 @@ final class ExternalSubtitlesTests: XCTestCase {
     XCTAssertEqual(label("rus").language, "ru")
     XCTAssertNil(label("Субтитры 1").language)
     XCTAssertTrue(label("Русские форсированные").isForced)
+    XCTAssertTrue(label("English SDH").isCaptions)
+    XCTAssertFalse(label("Русские (полные)").isCaptions)
   }
 
   func testShiftMovesEveryCue() {

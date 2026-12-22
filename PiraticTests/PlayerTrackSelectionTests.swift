@@ -975,6 +975,15 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertEqual(SubtitlePool.pick(["en"], from: [file], runtime: nil).count, 1)
   }
 
+  func testLampacFilesPutCaptionsAfterDialogueAndSkipSigns() throws {
+    func file(_ label: String, _ name: String) throws -> LampacSubtitle {
+      LampacSubtitle(label: label, url: try XCTUnwrap(URL(string: "https://x/\(name).srt")))
+    }
+    let files = try [file("Русские форсированные", "f"), file("English SDH", "s"), file("English", "e"),
+                     file("Русские", "r"), file("English", "e")]
+    XCTAssertEqual(MediaItemModel.subtitles(files).map(\.url), ["https://x/e.srt", "https://x/r.srt", "https://x/s.srt"])
+  }
+
   func testMasterGetsTheLanguageItLacksFromAnotherSource() async throws {
     let srt = FileManager.default.temporaryDirectory.appendingPathComponent("pool-\(UUID().uuidString).srt")
     try "1\n00:00:01,000 --> 00:00:03,000\nПривет\n".write(to: srt, atomically: true, encoding: .utf8)

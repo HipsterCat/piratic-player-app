@@ -1478,12 +1478,16 @@ class MediaItemModel: ObservableObject {
     }
   }
 
+  /// The episode list being fetched, for who can't take «not there yet» for «not there».
+  private var soap4meFilesLoad: Task<Void, Never>?
+
   private func loadSoap4meFiles() {
     guard canPlayFromSoap4me, let sid = externalMetadata.soap4meID else {
+      soap4meFilesLoad = nil
       soap4meFiles = [:]
       return
     }
-    Task { @MainActor [metadataService] in
+    soap4meFilesLoad = Task { @MainActor [metadataService] in
       let files = await metadataService.soap4meFiles(sid: sid)
       guard externalMetadata.soap4meID == sid else { return }
       soap4meFiles = files
@@ -1545,6 +1549,7 @@ class MediaItemModel: ObservableObject {
   /// another source's video (`SubtitlePool`).
   func soap4meSubtitleFiles(season: Int?, episode: Int?) async -> [Subtitle] {
     guard mediaItem.isSeries else { return Self.subtitles(await soap4meMoviePlayback()?.subtitles ?? []) }
+    await soap4meFilesLoad?.value
     // Only the episode soap4.me has, never another one.
     guard let season, let episode, let sid = externalMetadata.soap4meID,
           soap4meDefaultFile(season: season, episode: episode) != nil else { return [] }
@@ -1562,10 +1567,12 @@ class MediaItemModel: ObservableObject {
   }
 
   /// Lampac's subtitle files in kino.pub's shape. Signs-only files are left out: nothing in
-  /// the shape says so, and one would pass for the whole dialogue.
+  /// the shape says so, and one would pass for the whole dialogue. Captions for the hard of
+  /// hearing go last for the same reason: a plain file of the language is met first.
   static func subtitles(_ files: [LampacSubtitle]) -> [Subtitle] {
-    files.compactMap { file in
-      guard !file.isForced, let language = file.language else { return nil }
+    var seen = Set<URL>()
+    return (files.filter { !$0.isCaptions } + files.filter(\.isCaptions)).compactMap { file in
+      guard !file.isForced, let language = file.language, seen.insert(file.url).inserted else { return nil }
       return Subtitle(lang: language, shift: 0, embed: false, url: file.url.absoluteString)
     }
   }
@@ -2019,7 +2026,7 @@ class MediaItemModel: ObservableObject {
           .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
         return LampacSourceFacts(state: .found, voices: max(voices.count, named.count), voiceNames: names,
                                  subtitles: pool.contains { !$0.subtitles.isEmpty },
-                                 subtitleFiles: Self.subtitles(pool.first { !$0.subtitles.isEmpty }?.subtitles ?? []),
+                                 subtitleFiles: Self.subtitles(pool.flatMap(\.subtitles)),
                                  quality: quality.map { $0 == "2160p" ? "4K" : $0 },
                                  seasons: seasonNumbers, episodes: episodeCount)
       }

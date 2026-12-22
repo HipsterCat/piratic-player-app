@@ -704,7 +704,8 @@ class PlayerManager: ObservableObject {
                                                           languages: missing, pool: pool)
       // Another play started meanwhile: it owns the player now.
       guard generation == selectionGeneration, (playItem as? ExternalVideo)?.sourceKey == video.sourceKey else { return }
-      if let joined {
+      // AirPlay may have been picked while the files were joined.
+      if let joined, !airPlayNeedsPlainMaster {
         playable = joined
         joinsSubtitles = true
 #if os(iOS) || os(visionOS)
