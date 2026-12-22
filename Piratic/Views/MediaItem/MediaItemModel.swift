@@ -853,7 +853,13 @@ class MediaItemModel: ObservableObject {
     if var knownItem {
       if external == nil { AppContext.shared.localProgressStore.layFinishedEpisodes(over: &knownItem) }
       self.mediaItem = knownItem
-      if external == nil { AppContext.shared.localProgressStore.cacheItem(knownItem) }
+      // A series' thin card never replaces its full copy of this session: `seedFromKeptCopy`
+      // paints the seasons from it.
+      if external == nil {
+        let store = AppContext.shared.localProgressStore
+        let keptSeasons = store.snapshot(for: knownItem.id)?.seasons?.count ?? 0
+        if keptSeasons <= (knownItem.seasons?.count ?? 0) { store.cacheItem(knownItem) }
+      }
       // Follow is a series' alone; a film has bookmarks (user's call, 2026-10-03).
       let reported = ViewerState(reportedBy: knownItem)
       if let serverFollowing = reported.isFollowing {
@@ -966,6 +972,11 @@ class MediaItemModel: ObservableObject {
   }
 
   func fetchData(keepingFailure: Bool = false) {
+    // What the last visit left on the page stays while it is asked again.
+    let reopened = reopenedFromMemory
+    reopenedFromMemory = false
+    let shelvesKept = shelvesFromMemory
+    shelvesFromMemory = false
     if !keepingFailure {
       loadFailed = false
       loadError = nil
@@ -975,19 +986,21 @@ class MediaItemModel: ObservableObject {
 #else
     let keepFixtureMetadata = false
 #endif
-    if !keepFixtureMetadata {
+    if !keepFixtureMetadata, !reopened {
       externalMetadataLoaded = false
     }
-    moreFromDirector = []
-    moreWithActor = []
-    moreFromDirectorLoaded = false
-    moreWithActorLoaded = false
-    collectionShelves = []
-    moreInGenre = []
-    moreInGenreTitle = nil
-    moreInGenreGenreIDs = []
-    similarLoaded = false
-    collectionsLoaded = false
+    if !shelvesKept {
+      moreFromDirector = []
+      moreWithActor = []
+      moreFromDirectorLoaded = false
+      moreWithActorLoaded = false
+      collectionShelves = []
+      moreInGenre = []
+      moreInGenreTitle = nil
+      moreInGenreGenreIDs = []
+      similarLoaded = false
+      collectionsLoaded = false
+    }
     if let external {
       applyBookmarkState()
       followBookmarkFolders()
@@ -1065,11 +1078,13 @@ class MediaItemModel: ObservableObject {
         // off as soon as we have them, in parallel with TMDB enrichment. The
         // collections only need the id, but they run here too so the genre floor
         // below them sees whether they found anything.
-        Task {
-          await loadCollectionShelves()
-          await ensureSomethingRelated()
+        if !shelvesKept {
+          Task {
+            await loadCollectionShelves()
+            await ensureSomethingRelated()
+          }
+          Task { await loadPeopleShelves() }
         }
-        Task { await loadPeopleShelves() }
         Task { await loadOtherCopies() }
         await loadExternalMetadataAfterKinopub()
         // Settled once the external metadata has answered too, and only after the update
@@ -1100,6 +1115,7 @@ class MediaItemModel: ObservableObject {
         collectionsLoaded = true
       }
     }
+    guard !shelvesKept else { return }
     Task {
       await loadSimilar()
       // Whichever query answers last is the one that fires the floor — every one of
@@ -2606,19 +2622,181 @@ class MediaItemModel: ObservableObject {
   /// whole, rather than merging by name (a renamed episode would be there twice).
   private var replacesOfficialSeasons = false
 
-  /// The page's metadata before a reload (`resetLocalCache`), while that reload runs.
+  /// The page's metadata before a reload (`resetLocalCache`) or from the last visit
+  /// (`reopenFromMemory`), until the full answer replaces it.
   private var refreshingFrom: TitleMetadata?
+
+  /// `refreshingFrom` when it is about the same title as `meta`: a relink to another TMDB
+  /// title keeps nothing of the old one (its episode groups and seasons would stand in for
+  /// the new match's).
+  private func previousCopy(for meta: TitleMetadata) -> TitleMetadata? {
+    guard let previous = refreshingFrom,
+          meta.tmdbId == nil || previous.tmdbId == nil || meta.tmdbId == previous.tmdbId else { return nil }
+    return previous
+  }
 
   /// A reload's partial step with what the page already showed under it, so scores and
   /// sections update in place rather than vanish and come back.
   private func interim(_ meta: TitleMetadata) -> TitleMetadata {
-    // A relink to another TMDB title keeps nothing of the old one (its episode groups and
-    // seasons would stand in for the new match's).
-    guard let previous = refreshingFrom,
-          meta.tmdbId == nil || previous.tmdbId == nil || meta.tmdbId == previous.tmdbId else { return meta }
+    guard var previous = previousCopy(for: meta) else { return meta }
     var meta = meta
+    // The people as they stood, whole: matching two copies of one cast by name on every
+    // step costs time and changes nothing.
+    if !previous.cast.isEmpty { meta.cast = previous.cast }
+    if !previous.crew.isEmpty { meta.crew = previous.crew }
+    previous.cast = []
+    previous.crew = []
+    // These two add up instead of filling: a source that answered again speaks for itself.
+    let logged = Set(meta.debugLog.map(\.source))
+    previous.debugLog.removeAll { logged.contains($0.source) }
+    let answered = Set(meta.fragments.map(\.source))
+    previous.fragments.removeAll { answered.contains($0.source) }
     meta.merge(previous)
     return meta
+  }
+
+  /// The full answer, with the last copy's part of every source that failed or timed out
+  /// this time: a score already on the page does not leave because its site was slow.
+  private func settled(_ meta: TitleMetadata) -> TitleMetadata {
+    defer { refreshingFrom = nil }
+    guard let previous = previousCopy(for: meta) else { return meta }
+    var meta = meta
+    for (source, part) in previous.parts.sorted(by: { $0.key.rawValue < $1.key.rawValue })
+    where meta.parts[source] == nil {
+      meta.merge(part)
+      meta.parts[source] = part
+    }
+    return meta
+  }
+
+  // MARK: - The last visit
+
+  /// The page opened on its last visit's copy: its scores do not count up from zero again.
+  private(set) var wasReopened = false
+  /// Set by `reopenFromMemory`, read once by `fetchData`.
+  private var reopenedFromMemory = false
+  private var shelvesFromMemory = false
+  private var keepsSourceTrailers = false
+  /// When what this page took from a recent visit without asking again was first kept: its
+  /// age goes on through every reopening.
+  private var recentPartsKeptAt: Date?
+
+  /// Sources asked for this page now: a copy made with other ones (a source switched off in
+  /// Settings since) is not drawn.
+  private var memoryContext: TitlePageCopy.Context {
+    .init(sources: DetailsEnrichmentPreferences.metadataFetchingEnabled ? metadataService.configuredSourceIDs : [],
+          usesTitleCard: usesTitleCard)
+  }
+
+  /// Keeps what the page shows for the next visit (`TitlePageMemory`): once its metadata is
+  /// whole, and when the page leaves its stack.
+  func remember() {
+    guard externalMetadata.tmdbId != nil, !externalMetadata.parts.isEmpty else { return }
+    var copy = TitlePageCopy(context: memoryContext, metadata: externalMetadata)
+    if let recentPartsKeptAt { copy.keptAt = recentPartsKeptAt }
+    copy.catalogIDs = catalogIDs
+    copy.catalogRejected = catalogRejected
+    copy.officialEpisodes = officialEpisodes
+    copy.officialSeasons = loadedOfficialSeasonNumbers
+    copy.seasonLabels = seasonLabels
+    copy.seasonSchedules = seasonSchedules
+    copy.episodeGridSettled = episodeGridSettled
+    copy.sourceTrailers = sourceTrailers
+    copy.videoCandidates = videoCandidates
+    copy.videoChecked = videoChecked
+    copy.videoAvailable = videoAvailable
+    copy.videoTVOE = videoTVOE
+    copy.characters = characters
+    copy.concertMusic = concertMusic
+    copy.concertMusicSettled = concertMusicSettled
+    copy.albumRating = appliedAlbumRating
+    copy.skipPreview = skipPreview
+    copy.watchOffers = watchOffers
+    copy.watchOffersAsked = watchOffersAsked
+    copy.watchCountry = watchCountry
+    copy.kinoPubCatalogID = kinoPubCatalogID
+    copy.soap4meFiles = soap4meFiles
+    copy.likeCount = likeCount
+    copy.dislikeCount = dislikeCount
+    // Whole only: a shelf that failed or was still out is asked again on the next visit.
+    if external == nil, itemLoaded, !kinopubDetailsMissing, similarLoaded, collectionsLoaded,
+       moreFromDirectorLoaded, moreWithActorLoaded, !relatedRows.isEmpty {
+      copy.shelves = .init(similar: similarItems, director: moreFromDirector, actor: moreWithActor,
+                           collections: collectionShelves, awards: collectionAwards,
+                           genre: moreInGenre, genreTitle: moreInGenreTitle, genreIDs: moreInGenreGenreIDs)
+    }
+    TitlePageMemory.shared.keep(copy, id: mediaItemId)
+  }
+
+  /// A title opened again: the page draws what the last visit had from its first frame,
+  /// and the sources, asked again as always, update it in place (Sasha, 2026-12-23: «каждый
+  /// раз оценки заново появляются хотя только что же их получал»). Each source's answer was
+  /// cached all along, but a new page started empty and drew them only at its early step,
+  /// two seconds in, or once the slowest source was done.
+  ///
+  /// Called right after the model is made for a page, before anything observes it.
+  func reopenFromMemory(now: Date = Date()) {
+    guard let copy = TitlePageMemory.shared.copy(id: mediaItemId), copy.context == memoryContext else { return }
+    catalogIDs = copy.catalogIDs
+    catalogRejected = copy.catalogRejected
+    if let external {
+      showExternalTitle(copy.metadata, external: external, imdb: copy.metadata.linkedIMDb)
+    } else {
+      externalMetadata = copy.metadata
+      seedFromKeptCopy()
+      likeCount = copy.likeCount
+      dislikeCount = copy.dislikeCount
+    }
+    refreshingFrom = copy.metadata
+    externalMetadataLoaded = true
+    reopenedFromMemory = true
+    wasReopened = !copy.metadata.externalRatings.isEmpty
+    Logger.metadata.info("title reopened kinopub=\(self.mediaItemId) scores=\(copy.metadata.externalRatings.count) age=\(Int(now.timeIntervalSince(copy.keptAt))) s")
+    // The rest is not asked of every source again by itself, or changes with the day (a new
+    // episode, a service that dropped the title): only from a recent visit.
+    guard now.timeIntervalSince(copy.keptAt) < TitlePageMemory.recent else { return }
+    recentPartsKeptAt = copy.keptAt
+    officialEpisodes = copy.officialEpisodes
+    loadedOfficialSeasonNumbers = copy.officialSeasons
+    seasonLabels = copy.seasonLabels
+    seasonSchedules = copy.seasonSchedules
+    episodeGridSettled = copy.episodeGridSettled
+    sourceTrailers = copy.sourceTrailers
+    keepsSourceTrailers = true
+    videoCandidates = copy.videoCandidates
+    videoChecked = copy.videoChecked
+    videoAvailable = copy.videoAvailable
+    videoTVOE = copy.videoTVOE
+    publishTitlePageVideos()
+    characters = copy.characters
+    concertMusic = copy.concertMusic
+    concertMusicSettled = copy.concertMusicSettled
+    appliedAlbumRating = copy.albumRating
+    skipPreview = copy.skipPreview
+    kinoPubCatalogID = copy.kinoPubCatalogID
+    soap4meFiles = copy.soap4meFiles
+    if copy.watchCountry == requestedWatchCountry, WhereToWatchPreferences.isEnabled || external != nil {
+      watchOffersAsked = copy.watchOffersAsked
+      watchCountry = copy.watchCountry
+      watchOffers = copy.watchOffers
+      // The services hidden in Settings since then.
+      if watchOffersAsked != nil { watchOffers = composedWatchOffers() }
+    }
+    if let shelves = copy.shelves {
+      similarItems = shelves.similar
+      moreFromDirector = shelves.director
+      moreWithActor = shelves.actor
+      collectionShelves = shelves.collections
+      collectionAwards = shelves.awards
+      moreInGenre = shelves.genre
+      moreInGenreTitle = shelves.genreTitle
+      moreInGenreGenreIDs = shelves.genreIDs
+      similarLoaded = true
+      collectionsLoaded = true
+      moreFromDirectorLoaded = true
+      moreWithActorLoaded = true
+      shelvesFromMemory = true
+    }
   }
 
   @MainActor
@@ -2703,7 +2881,10 @@ class MediaItemModel: ObservableObject {
   private func loadExternalMetadata(aheadOfKinopub: Bool = false) async {
     metadataLoadGeneration += 1
     let generation = metadataLoadGeneration
-    sourceTrailers = []
+    // A reopened page keeps the last visit's until the characters answer again: without
+    // them the rail's candidates would change, and its cards would go and come back.
+    if !keepsSourceTrailers { sourceTrailers = [] }
+    keepsSourceTrailers = false
     earlyMetadata = nil
     let started = ContinuousClock().now
     defer {
@@ -2741,7 +2922,7 @@ class MediaItemModel: ObservableObject {
     if !skipPreviewWaitsForGrid, !aheadOfKinopub || knowsKinopubShape {
       Task { [weak self] in await self?.loadSkipPreview(generation: generation) }
     }
-    let meta: TitleMetadata
+    var meta: TitleMetadata
     if usesTitleCard {
       Logger.metadata.info("title card fetch kinopub=\(self.mediaItemId)")
       meta = await metadataService.titleCardMetadata(for: identity)
@@ -2779,15 +2960,17 @@ class MediaItemModel: ObservableObject {
     // When the page was drawn from the early step: the stragglers after it held nothing.
     let drawnMilliseconds = early == nil ? nil : earlyDrawnMilliseconds
     earlyMetadata = nil
+    meta = settled(meta)
     externalMetadata = withConcertRatings(meta)
+    remember()
     // Drawn early already: only what the late sources changed is asked again.
     if early == nil || early?.trailers != meta.trailers {
-      Task { [weak self] in await self?.checkTitlePageVideos(meta, generation: generation) }
+      Task { [weak self, meta] in await self?.checkTitlePageVideos(meta, generation: generation) }
     }
     if early == nil || early?.tmdbId != meta.tmdbId {
-      Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
+      Task { [weak self, meta] in await self?.loadWatchOffers(meta, generation: generation) }
     }
-    Task { [weak self] in await self?.loadCharacters(meta, generation: generation) }
+    Task { [weak self, meta] in await self?.loadCharacters(meta, generation: generation) }
     externalMetadataLoaded = true
     var times = metadataPathMilliseconds
     times[usesTitleCard] = MetadataTiming.milliseconds(since: started)
@@ -2870,11 +3053,12 @@ class MediaItemModel: ObservableObject {
     var early = early
     identity = asking
     if (mediaItem.imdb ?? 0) <= 0 { early.linkedIMDb = asking.imdb }
+    early = interim(early)
     earlyMetadata = early
-    externalMetadata = withConcertRatings(interim(early))
+    externalMetadata = withConcertRatings(early)
     externalMetadataLoaded = true
-    Task { [weak self] in await self?.checkTitlePageVideos(early, generation: generation) }
-    Task { [weak self] in await self?.loadWatchOffers(early, generation: generation) }
+    Task { [weak self, early] in await self?.checkTitlePageVideos(early, generation: generation) }
+    Task { [weak self, early] in await self?.loadWatchOffers(early, generation: generation) }
     let prefer = mediaItem.primaryEpisode?.season.number ?? mediaItem.seasons?.first?.number
     if let prefer {
       Task { [weak self] in await self?.ensureSeasonSchedule(prefer) }
@@ -3144,7 +3328,8 @@ class MediaItemModel: ObservableObject {
     } else if watchOffers != nil {
       watchOffers = nil
     }
-    Task { [weak self] in await self?.checkTitlePageVideos(tmdb, generation: generation) }
+    let tmdbShown = interim(tmdb)
+    Task { [weak self] in await self?.checkTitlePageVideos(tmdbShown, generation: generation) }
     // «Главы и сегменты» are asked by the IMDb id, so they need no Кинопаб: soap4.me, Filmix
     // and Lampac play the title with the same skips. Without this they said «Загрузка…»
     // for good (Sasha, 2026-12-16). A title not out yet has no markup: settled at once.
@@ -3171,7 +3356,9 @@ class MediaItemModel: ObservableObject {
     )
     guard generation == metadataLoadGeneration else { return }
     all.linkedIMDb = all.linkedIMDb ?? asking.imdb
+    all = settled(all)
     showExternalTitle(all, external: external, imdb: asking.imdb)
+    remember()
     // Kinopoisk's id comes only with this step (its score by IMDb, Wikidata, MyShows). The
     // worker's ratings call already asked Okko, Иви and Яндекс with the id it found; the page
     // does not ask its sources a second time (Sasha 2026-12-20: «повтор не нужен»).
@@ -3279,7 +3466,7 @@ class MediaItemModel: ObservableObject {
 
   /// The worker's answer «Где смотреть» was last built from: built again when the page's scores
   /// or the title's ids change (a Wink score that comes later still lists Wink).
-  private struct WatchOffersAsked {
+  struct WatchOffersAsked {
     let offers: [WatchOffer]
     let query: WatchQuery
     let series: Bool
@@ -5224,3 +5411,96 @@ enum TitlePagePrefetch {
   }
 }
 #endif
+
+// MARK: - TitlePageMemory
+
+/// What a title page showed when it was last left, whole enough to draw it again at once.
+struct TitlePageCopy {
+  struct Context: Equatable {
+    let sources: Set<MetadataSourceID>
+    let usesTitleCard: Bool
+  }
+
+  struct Shelves {
+    let similar: [MediaItem]
+    let director: [MediaItem]
+    let actor: [MediaItem]
+    let collections: [MediaItemModel.CollectionShelf]
+    let awards: [Award]
+    let genre: [MediaItem]
+    let genreTitle: String?
+    let genreIDs: [Int]
+  }
+
+  let context: Context
+  let metadata: TitleMetadata
+  var keptAt = Date()
+  var catalogIDs: [String: String] = [:]
+  var catalogRejected: Set<String> = []
+  var officialEpisodes: [EpisodeSchedule] = []
+  var officialSeasons = Set<Int>()
+  var seasonLabels: [Int: Int] = [:]
+  var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
+  var episodeGridSettled = false
+  var sourceTrailers: [TrailerRef] = []
+  var videoCandidates: [TrailerRef] = []
+  var videoChecked = 0
+  var videoAvailable: [TrailerRef] = []
+  var videoTVOE: [TrailerRef] = []
+  var characters: [TitleCharacter] = []
+  var concertMusic: ConcertMusic?
+  var concertMusicSettled = false
+  var albumRating: ExternalRating?
+  var skipPreview: SkipSegmentsPreview?
+  var watchOffers: [WatchOffer]?
+  var watchOffersAsked: MediaItemModel.WatchOffersAsked?
+  var watchCountry = ""
+  var kinoPubCatalogID: Int?
+  var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
+  var likeCount = 0
+  var dislikeCount = 0
+  var shelves: Shelves?
+
+  init(context: Context, metadata: TitleMetadata) {
+    self.context = context
+    self.metadata = metadata
+  }
+}
+
+/// The last titles' pages of this session, in memory only: the answers themselves are on
+/// disk in `MetadataCache`, this is the page already put together from them.
+@MainActor
+final class TitlePageMemory {
+  static let shared = TitlePageMemory()
+
+  /// How long what is not refreshed on every visit (shelves, episode dates) is reused.
+  static let recent: TimeInterval = 15 * 60
+  static let limit = 24
+
+  private var copies: [Int: TitlePageCopy] = [:]
+  /// Oldest first.
+  private var order: [Int] = []
+
+  init() {
+#if canImport(UIKit)
+    NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification,
+                                           object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.clear() }
+    }
+#endif
+  }
+
+  func copy(id: Int) -> TitlePageCopy? { copies[id] }
+
+  func keep(_ copy: TitlePageCopy, id: Int) {
+    copies[id] = copy
+    order.removeAll { $0 == id }
+    order.append(id)
+    if order.count > Self.limit { copies[order.removeFirst()] = nil }
+  }
+
+  func clear() {
+    copies = [:]
+    order = []
+  }
+}

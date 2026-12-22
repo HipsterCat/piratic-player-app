@@ -395,10 +395,21 @@ struct PiraticApp: App {
         // Year 0: opened as a credit with no day is (`ExternalTitle.undatedHints`).
         if parts.count > 1, Int(parts[1]) == 0 { ExternalTitle.noteRelease(itemID: title.itemID, day: nil) }
         navigation.selectBrowseTab(.home)
-        navigation.mainRoutes = [.details(title.item(title: parts.count > 2 ? parts[2] : "",
-                                                     originalTitle: nil,
-                                                     year: parts.count > 1 ? Int(parts[1]) : nil,
-                                                     posterURL: nil))]
+        let route = Route.details(title.item(title: parts.count > 2 ? parts[2] : "",
+                                             originalTitle: nil,
+                                             year: parts.count > 1 ? Int(parts[1]) : nil,
+                                             posterURL: nil))
+        navigation.mainRoutes = [route]
+        // `-PIRATICReopenAfter <seconds>`: back to Home after that long and in again two
+        // seconds later, to see what a reopened page draws first (`TitlePageMemory`).
+        let reopenAfter = UserDefaults.standard.double(forKey: "PIRATICReopenAfter")
+        guard reopenAfter > 0 else { return }
+        try? await Task.sleep(for: .seconds(reopenAfter))
+        // As Back does: the page's model is let go too, else the same one is shown again.
+        navigation.popToRoot(for: .home)
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled else { return }
+        navigation.mainRoutes = [route]
       }
       // `-PIRATICOpenPerson "1454400|Ella Stiller|<photo URL>"`: a person page as a cast
       // rail opens it (TMDB id, name, the rail's face). Signed out too: TMDB and the worker

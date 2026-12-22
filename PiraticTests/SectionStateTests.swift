@@ -9,6 +9,7 @@
 import XCTest
 import KinoPubBackend
 import PiraticMedia
+import PiraticMetadata
 import PiraticUI
 @testable import Piratic
 
@@ -124,6 +125,106 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(navigation.selectedTab, .search)
     XCTAssertTrue(navigation.searchRoutes.isEmpty)
     XCTAssertEqual(navigation.mainRoutes.count, 1)
+  }
+
+  // MARK: - A title opened again
+
+  /// A source whose answer the test changes between visits.
+  private final class StubSource: MetadataSource, @unchecked Sendable {
+    let id: MetadataSourceID
+    let isConfigured = true
+    private let lock = NSLock()
+    private var answer: TitleMetadata?
+    private var delay: Double = 0
+
+    init(_ id: MetadataSourceID, _ answer: TitleMetadata) {
+      self.id = id
+      self.answer = answer
+    }
+
+    /// `nil`: the source fails.
+    func set(_ answer: TitleMetadata?, delay: Double = 0) {
+      lock.withLock { self.answer = answer; self.delay = delay }
+    }
+
+    func titleMetadata(for identity: MediaIdentity) async throws -> TitleMetadata? {
+      let (answer, delay) = lock.withLock { (self.answer, self.delay) }
+      if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+      guard let answer else { throw URLError(.timedOut) }
+      return answer
+    }
+  }
+
+  private func scores(_ kind: ExternalRating.Kind, _ value: Double) -> TitleMetadata {
+    var part = TitleMetadata()
+    part.externalRatings = [ExternalRating(kind: kind, value: value, votes: 100)]
+    return part
+  }
+
+  private func waitUntil(_ condition: () -> Bool) async throws {
+    for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(25)) }
+    XCTAssertTrue(condition())
+  }
+
+  /// Closed and opened again, a title has its scores before anything is asked; the sources
+  /// answering again change them in place, and one that fails does not take its score away.
+  func testAReopenedTitleKeepsItsScores() async throws {
+    TitlePageMemory.shared.clear()
+    defer { TitlePageMemory.shared.clear() }
+    let external = ExternalTitle(tmdbID: 990_077, isSeries: true)
+    var card = TitleMetadata()
+    card.tmdbId = external.tmdbID
+    card.overview = "Plot"
+    // Out already: a title with no status, day or year is «only announced», and then no
+    // source that rates it is asked.
+    card.status = "Ended"
+    let tmdb = StubSource(.tmdb, card)
+    let trakt = StubSource(.trakt, scores(.trakt, 7))
+    let must = StubSource(.must, scores(.must, 6))
+    let service = MetadataService(sources: [tmdb, trakt, must])
+    let make: () -> MediaItemModel = {
+      let model = MediaItemModel(mediaItemId: external.itemID, itemsService: VideoContentServiceMock(),
+                                 downloadManager: AppContext.shared.downloadManager,
+                                 linkProvider: AppRoutesLinkProvider(),
+                                 errorHandler: ErrorHandler(), metadataService: service)
+      model.reopenFromMemory()
+      return model
+    }
+    func value(_ model: MediaItemModel, _ kind: ExternalRating.Kind) -> Double? {
+      model.externalMetadata.externalRatings.first { $0.kind == kind }?.value
+    }
+
+    let first = make()
+    XCTAssertTrue(first.externalMetadata.externalRatings.isEmpty)
+    first.fetchData()
+    try await waitUntil { TitlePageMemory.shared.copy(id: external.itemID) != nil }
+    XCTAssertEqual(value(first, .trakt), 7)
+
+    trakt.set(scores(.trakt, 8), delay: 0.3)
+    must.set(nil)
+    let again = make()
+    XCTAssertEqual(value(again, .trakt), 7, "drawn before anything is asked")
+    XCTAssertEqual(value(again, .must), 6)
+    XCTAssertEqual(again.mediaItem.plot, "Plot")
+    var blinked = false
+    let watch = again.$externalMetadata.sink { if $0.externalRatings.count < 2 { blinked = true } }
+    again.fetchData()
+    XCTAssertTrue(again.externalMetadataLoaded)
+    try await waitUntil { value(again, .trakt) == 8 }
+    XCTAssertEqual(value(again, .must), 6, "a source that failed keeps its last score")
+    XCTAssertFalse(blinked)
+    watch.cancel()
+  }
+
+  /// The memory holds the last titles only.
+  func testTitlePageMemoryIsBounded() {
+    let memory = TitlePageMemory()
+    let context = TitlePageCopy.Context(sources: [], usesTitleCard: false)
+    for id in 0...TitlePageMemory.limit {
+      memory.keep(TitlePageCopy(context: context, metadata: TitleMetadata()), id: id)
+    }
+    XCTAssertNil(memory.copy(id: 0))
+    XCTAssertNotNil(memory.copy(id: TitlePageMemory.limit))
   }
 
   // MARK: - Watched marks
