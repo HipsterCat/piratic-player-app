@@ -372,6 +372,12 @@ struct MainView: View {
           }
           return
         }
+        if case .tile(let tile) = item, section.id == Self.streamingSectionID {
+          if let route = catalog.streamingServices.first(where: { $0.id == tile.id })?.route(for: catalog.contentType) {
+            navigationState.push(route)
+          }
+          return
+        }
         // A TMDB title (`ExternalTitle`, ids ≤ -1e9) opens its page too: Home without kino.pub.
         guard let card = item.card, card.id > 0 || ExternalTitle(itemID: card.id) != nil else { return }
         // The hero's Details opens the title, whatever a card's own Select would do.
@@ -446,6 +452,7 @@ struct MainView: View {
   /// The same titles as one full-screen carousel (`FeatureFlags.homeHeroCarouselEnabled`).
   /// Only once there are titles: an empty hero would be inert space above the first row.
   private static let heroSectionID = "home-hero"
+  private static let streamingSectionID = "streaming-services"
 
   private var pageSections: [TVPageSection] {
     var result: [TVPageSection] = []
@@ -509,6 +516,15 @@ struct MainView: View {
       )
     }
 
+    let services = catalog.streamingServices
+    if !services.isEmpty {
+      result.append(.tiles(id: Self.streamingSectionID, title: "Service_Streaming".localized,
+                           columns: TVChannelsView.columns, flow: .rail,
+                           tiles: services.map {
+        TVPageTile(id: $0.id, title: $0.name, style: .flat, logo: .bundled($0.artwork))
+      }))
+    }
+
     if !homeRows.isEmpty {
       result.append(footerActionsSection)
     }
@@ -516,6 +532,22 @@ struct MainView: View {
     return result
   }
 
+#endif
+
+#if !os(tvOS)
+  /// The streaming services under the last shelf of Movies and Series, each opening its own
+  /// films or series.
+  private var streamingRow: MediaTileRow? {
+    let tiles = catalog.streamingServices.compactMap { service in
+      service.route(for: catalog.contentType).map {
+        MediaTileRow.Tile(id: service.id, title: service.name, artwork: service.artwork, destination: $0)
+      }
+    }
+    guard !tiles.isEmpty else { return nil }
+    return MediaTileRow(title: "Service_Streaming".localized, tiles: tiles) { tile in
+      if let route = tile.destination as? Route { navigationState.push(route) }
+    }
+  }
 #endif
 
   private var sourceConnectHeader: AnyView? {
@@ -663,7 +695,7 @@ struct MainView: View {
         cardMenu.play(card, inHero: true, navigation: navigationState)
       },
       onHeroWarmPlay: { card in
-        if !catalog.isGuest { cardMenu.warmBannerLinks(card) }
+        if ExternalTitle(itemID: card.id) == nil { cardMenu.warmBannerLinks(card) }
       },
       onHeroDetails: { card in
         if openGuestTitle(card) { return }
@@ -742,7 +774,8 @@ struct MainView: View {
         }
         return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)
       },
-      header: sourceConnectHeader
+      header: sourceConnectHeader,
+      footer: streamingRow
     )
 #if os(iOS) || os(visionOS)
     // Edge to edge, as the title page: the banner's picture runs under the iPad's open

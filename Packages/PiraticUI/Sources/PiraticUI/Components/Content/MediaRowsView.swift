@@ -58,6 +58,64 @@ public struct MediaRow: Identifiable, Equatable {
   }
 }
 
+/// A row of cards that are places, not titles: the streaming services at the foot of
+/// Movies and Series.
+public struct MediaTileRow {
+  public struct Tile: Identifiable {
+    public let id: String
+    public let title: String
+    /// The card's picture in `Media.xcassets`, 16:9.
+    public let artwork: String
+    public let destination: any Hashable
+
+    public init(id: String, title: String, artwork: String, destination: any Hashable) {
+      self.id = id
+      self.title = title
+      self.artwork = artwork
+      self.destination = destination
+    }
+  }
+
+  public let title: String
+  public let tiles: [Tile]
+  /// Opens a tile for the keyboard (Mac); a click or tap follows the tile's own link.
+  public let onOpen: (Tile) -> Void
+
+  public init(title: String, tiles: [Tile], onOpen: @escaping (Tile) -> Void) {
+    self.title = title
+    self.tiles = tiles
+    self.onOpen = onOpen
+  }
+}
+
+#if !os(tvOS)
+/// `MediaTileRow` as a shelf: the shelves' header, then collection cards with their own art.
+private struct MediaTileShelf: View {
+  let row: MediaTileRow
+  let containerWidth: CGFloat
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    let metrics = ShelfMetrics.landscape(width: containerWidth, typeSize: typeSize)
+    VStack(alignment: .leading, spacing: 0) {
+      SectionHeader(title: row.title)
+        .pageMarginPadding(fallback: metrics.inset)
+      BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
+        ForEach(row.tiles) { tile in
+          NavigationLink(value: tile.destination) {
+            CollectionTile(title: tile.title, total: nil, posters: [], cover: .art(Image.piraticUI(tile.artwork)))
+          }
+          .railCardInnerControl()
+          .buttonStyle(MediaCardButtonStyle())
+          .keyboardFocusCard(tile.id) { row.onOpen(tile) }
+          .frame(width: metrics.cardWidth(in: containerWidth))
+        }
+      }
+    }
+  }
+}
+#endif
+
 /// The home layout: optional contained banner shelf, then stacked rows of artwork.
 public struct MediaRowsView: View {
 
@@ -105,6 +163,8 @@ public struct MediaRowsView: View {
   /// Drawn on the page margin between the hero (or banner) and the first row: Home's
   /// «connect a source» card while no source is.
   private let header: AnyView?
+  /// Under the last shelf: the streaming services' cards.
+  private let footer: MediaTileRow?
 
   /// Identifies one card in one row. The same item can sit in two rows — Continue
   /// Watching and Hot Series both — so the card's own id is not unique enough to
@@ -169,7 +229,8 @@ public struct MediaRowsView: View {
               onLoadMoreSections: (() -> Void)? = nil,
               onSectionsFootVisible: ((Bool) -> Void)? = nil,
               contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])? = nil,
-              header: AnyView? = nil) {
+              header: AnyView? = nil,
+              footer: MediaTileRow? = nil) {
     self.rows = rows
     self.bannerCards = bannerCards
     self.hero = hero
@@ -192,6 +253,7 @@ public struct MediaRowsView: View {
     self.onSectionsFootVisible = onSectionsFootVisible
     self.contextMenuProvider = contextMenuProvider
     self.header = header
+    self.footer = footer
   }
 
   public var body: some View {
@@ -405,6 +467,10 @@ public struct MediaRowsView: View {
           if let onSectionsFootVisible { onSectionsFootVisible(true) } else { onLoadMoreSections?() }
         }
         .onDisappear { onSectionsFootVisible?(false) }
+    }
+
+    if let footer, hasLoadedRows {
+      MediaTileShelf(row: footer, containerWidth: containerWidth)
     }
 #endif
   }

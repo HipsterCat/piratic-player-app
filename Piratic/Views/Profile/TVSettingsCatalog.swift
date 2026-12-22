@@ -765,12 +765,38 @@ final class TVSettingsCatalog {
              trailingValue: list.summary())
     }
 
+    let lists = ServiceListStore.shared
+    let isGuest = !isSignedIn()
+    var serviceRows: [TSKRow] = []
+    if !isGuest {
+      serviceRows.append(TSKRow(
+        title: "Service_Source".localized,
+        description: "Service_SourceFooter".localized,
+        kind: .action(pushes: false) { [unowned self] in
+          ServiceListStore.shared.replacesKinopub.toggle()
+          self.host.reloadPages()
+        },
+        previewSymbol: "square.stack.3d.up",
+        trailingValue: lists.replacesKinopub ? "TMDB, MyAnimeList, TheTVDB" : "Service_SourceKinopub".localized))
+    }
+    if isGuest || lists.replacesKinopub {
+      serviceRows += ServiceListStore.Page.allCases.filter { isGuest || $0 != .home }.map { page in
+        let list = serviceOrderedList(page)
+        return TSKRow(title: list.title,
+                      description: list.description,
+                      kind: .action(pushes: true) { [unowned self] in self.host.push(self.orderedListPage(list)) },
+                      previewSymbol: list.symbol,
+                      trailingValue: list.summary())
+      }
+    }
+
     let resetRows: [TSKRow] = [
       TSKRow(
         title: "Сбросить вкладки и секции по умолчанию",
         description: "Восстанавливает стандартный набор и порядок вкладок верхнего меню и секций Главной, Фильмов и Сериалов.",
         kind: .action(pushes: false) { [unowned self] in
           SectionVisibilityStore.shared.resetToDefaults()
+          ServiceListStore.shared.resetToDefaults()
           self.host.reloadPages()
         },
         previewSymbol: "arrow.counterclockwise"
@@ -797,6 +823,7 @@ final class TVSettingsCatalog {
     return [
       TSKSection(title: "Навигация", rows: navigationRows),
       TSKSection(title: "Порядок и видимость", rows: listRows),
+      TSKSection(title: "Service_Lists".localized, rows: serviceRows),
       TSKSection(title: "Фильтры Главной", rows: filterRows),
       TSKSection(title: "Продолжить просмотр", rows: continueWatchingRows),
       TSKSection(title: "Сброс", rows: resetRows),
@@ -899,6 +926,27 @@ final class TVSettingsCatalog {
         toggle: { store.toggleSeriesSectionVisibility(id: $0) },
         setOrder: { store.setSeriesSectionOrder($0) }),
     ]
+  }
+
+  /// One page's lists of TMDB, MyAnimeList and TheTVDB, or the streaming services.
+  private func serviceOrderedList(_ page: ServiceListStore.Page) -> OrderedList {
+    let store = ServiceListStore.shared
+    let moveHint = "Select включает и выключает. «Изменить» — порядок."
+    return OrderedList(
+      title: page.title,
+      description: page == .streaming ? "Карточки стримингов внизу Фильмов и Сериалов."
+        : "Разделы из TMDB, MyAnimeList и TheTVDB: какие видны и в каком порядке.",
+      symbol: page == .streaming ? "play.tv" : "rectangle.stack",
+      items: {
+        store.ordered(page).map {
+          .init(id: $0.id, title: $0.title,
+                description: [$0.source, moveHint].compactMap { $0 }.joined(separator: "\n"), symbol: nil)
+        }
+      },
+      isVisible: { store.isVisible($0, on: page) },
+      canToggle: { _ in true },
+      toggle: { store.setVisible(!store.isVisible($0, on: page), id: $0, on: page) },
+      setOrder: { store.setOrder($0, on: page) })
   }
 
   /// Select shows or hides a row; *Edit* reorders, the way Settings › Apple TV Languages
