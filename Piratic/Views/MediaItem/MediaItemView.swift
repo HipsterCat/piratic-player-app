@@ -1374,7 +1374,7 @@ struct MediaItemView: View {
                             kinoPubConnected: authState.userState == .authorized,
                             whereToWatchFeed: itemModel.whereToWatchFeed,
                             prepareWhereToWatch: { [itemModel] in itemModel.prepareWhereToWatch() },
-                            whereToWatchPlaysInApp: { [itemModel] in itemModel.playsSoap4meInApp($0) },
+                            whereToWatchPlaysInApp: { [itemModel] in itemModel.playsInPiratic($0) },
                             whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
                             openKinoPub: openKinoPub,
                             isUnreleasedTitle: itemModel.isUnreleased,
@@ -2103,7 +2103,8 @@ struct MediaItemView: View {
                                      await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
                                        await itemModel.lampacPlay(balancer: nil)
                                      }
-                                   })
+                                   },
+                                   feed: itemModel.whereToWatchFeed)
         .id(Self.whereToWatchAnchor)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
@@ -2952,7 +2953,18 @@ struct MediaItemView: View {
   /// A service's card or «Где смотреть» row that plays here: a Lampac source, else soap4.me's
   /// series or film.
   private func playServiceInApp(_ offer: WatchOffer) async {
-    if let found = itemModel.lampacOffers[offer.provider.id] {
+    if offer.provider.id == WatchOffer.filmix.provider.id {
+      let outcome = await itemModel.filmixPlay(translation: nil)
+      guard let video = outcome.video else {
+        errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
+        return
+      }
+      showExternalPlayer(video)
+    } else if offer.provider.id == WatchOffer.lampac.provider.id {
+      await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
+        await itemModel.lampacPlay(balancer: nil)
+      }
+    } else if let found = itemModel.lampacOffers[offer.provider.id] {
       await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
         await itemModel.lampacPlay(offer: found)
       }

@@ -7956,11 +7956,25 @@ struct MediaItemWhereToWatchSection: View {
   var filmix: (() async -> Void)? = nil
   /// The viewer's Lampac server, after Filmix, where it lists sources for this film.
   var lampac: (() async -> Void)? = nil
+  /// VK Видео's and Rutube's live search, the popup's own: their cards say what it found
+  /// (Sasha 2026-12-22: «внизу еще рутуб всегда искать»). Read here only, so an answer
+  /// redraws this row, never the page.
+  var feed: WhereToWatchFeed? = nil
 
   private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil || filmix != nil || lampac != nil }
 
+  /// A studio's own site is no place to watch (Sasha 2026-12-22: «там никогда нет ничего если
+  /// это не стриминг»); a streaming service's homepage comes as that service. Not found by
+  /// VK Видео's or Rutube's search: faded, last, as in the popup.
+  private func shown(_ offers: [WatchOffer], online: [String: OnlineSearchState]) -> [WatchOffer] {
+    let offers = offers.filter { $0.kinds != [.site] }
+    return offers.filter { online[$0.provider.id] != .missing } + offers.filter { online[$0.provider.id] == .missing }
+  }
+
   var body: some View {
-    if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil), !offers.isEmpty || keepsEmpty || hasKinoPub {
+    let online = feed?.onlineStates ?? [:]
+    if let all = offers ?? (kinoPubCatalogID != nil ? [] : nil),
+       case let offers = shown(all, online: online), !offers.isEmpty || keepsEmpty || hasKinoPub {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         WhereToWatchHeader(country: country, countryChanged: countryChanged)
         if offers.isEmpty && !hasKinoPub {
@@ -7985,10 +7999,11 @@ struct MediaItemWhereToWatchSection: View {
               WatchOfferCard(offer: .lampac, country: country, play: lampac)
             }
             ForEach(offers) { offer in
-              WatchOfferCard(offer: offer, country: country,
+              WatchOfferCard(offer: offer, country: country, online: online[offer.provider.id],
                              play: playsInApp(offer) ? { await playInApp(offer) } : nil)
             }
           }
+          .animation(.snappy, value: online)
         }
       }
     }
@@ -8030,6 +8045,10 @@ struct WhereToWatchSheet: View {
   /// то есть обман»). Nil where the popup has no page to play from (Home's banner).
   var playsInApp: ((WatchOffer) -> Bool)? = nil
   var playInApp: (WatchOffer) -> Void = { _ in }
+  /// Filmix and the viewer's Lampac server have the title: listed in «В Пиратике», as on the
+  /// page's row (Sasha 2026-12-22: «заранее известно филмикс а в попапе его нет»).
+  var filmix = false
+  var lampac = false
   /// The services are being asked.
   var loading = false
   /// VK Видео's and Rutube's live search, by offer id.
@@ -8080,10 +8099,17 @@ struct WhereToWatchSheet: View {
   private var shownOffers: [WatchOffer] {
     // A studio's or channel's own site is no place to watch (Sasha 2026-12-20: «ни к селу ни
     // к городу»); a streaming service's homepage already comes as that service, in its place.
-    let offers = (offers ?? []).excluding(WhereToWatchPreferences.hiddenProviders)
+    var offers = (offers ?? []).excluding(WhereToWatchPreferences.hiddenProviders)
       .filter { $0.kinds != [.site] }
-    guard episodeFeed != nil else { return offers }
-    return offers.filter { !WatchOfferCard.playsInApp($0) }
+    guard episodeFeed == nil else { return offers.filter { !WatchOfferCard.playsInApp($0) } }
+    // Only where a page plays them (not Home's banner).
+    if playsInApp != nil {
+      let known = Set(offers.map(\.provider.id))
+      let ours = [filmix ? WatchOffer.filmix : nil, lampac ? WatchOffer.lampac : nil]
+        .compactMap { $0 }.filter { !known.contains($0.provider.id) }
+      offers = ours + offers
+    }
+    return offers
   }
 
   /// The services have answered: what is missing now is missing.
@@ -8701,6 +8727,7 @@ private struct WhereToWatchFeedSheet: View {
     WhereToWatchSheet(offers: feed.offers, kinoPubCatalogID: kinoPubCatalogID,
                       kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
                       playsInApp: playsInApp, playInApp: playInApp,
+                      filmix: feed.filmix, lampac: feed.lampac,
                       loading: feed.loading, online: feed.onlineStates,
                       episodeFeed: episodeFeed, closeForEpisodeSource: closeForEpisodeSource)
   }
@@ -8857,6 +8884,8 @@ private struct WatchOfferLabel<Logo: View>: View {
 private struct WatchOfferCard: View {
   let offer: WatchOffer
   let country: String
+  /// VK Видео's or Rutube's search for the title: its line, and the found upload's page.
+  var online: OnlineSearchState? = nil
   /// Plays the title in our player (soap4.me, Filmix, Lampac); nil: the card leads to the
   /// integration. Awaited: the card spins in its corner meanwhile, as kino.pub's does.
   var play: (() async -> Void)? = nil
@@ -8905,8 +8934,24 @@ private struct WatchOfferCard: View {
       })
     }
     if inApp { return .interactive(action: openIntegration) }
-    guard let url = offer.url else { return .flat }
+    guard let url = link else { return .flat }
     return .interactive(action: { openURL(url) })
+  }
+
+  /// A found upload's own page before the service's search.
+  private var link: URL? {
+    if case .found(_, let url?) = online { return url }
+    return offer.url
+  }
+
+  private var caption: Text {
+    switch online {
+    case .checking?: Text("WhereToWatch_Searching")
+    case .found(let detail?, _)?: Text("\(Text("WhereToWatch_Found")) · \(detail)")
+    case .found?: Text("WhereToWatch_Found")
+    case .missing?: Text("WhereToWatch_NotFoundSearch")
+    case nil: WatchOfferText.caption(offer, country: country, inApp: inApp)
+    }
   }
 
   /// Settings › Integrations › soap4.me, where the account goes in.
@@ -8921,10 +8966,10 @@ private struct WatchOfferCard: View {
 
   var body: some View {
     BlockCard(kind, width: Self.width(typeSize), fillsHeight: true) {
-      WatchOfferLabel(title: Text(verbatim: offer.provider.name),
-                      caption: WatchOfferText.caption(offer, country: country, inApp: inApp)) { size in
+      WatchOfferLabel(title: Text(verbatim: offer.provider.name), caption: caption) { size in
         WatchProviderLogo(provider: offer.provider, size: size)
       }
+      .opacity(online == .missing ? 0.5 : 1)
       // Over the corner, not beside the text: the words get the card's whole width (Sasha,
       // 2026-12-01: «место под иконку выделяет хотя она … влезает»).
       .overlay(alignment: .topTrailing) {

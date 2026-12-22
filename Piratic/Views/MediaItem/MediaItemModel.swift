@@ -74,6 +74,10 @@ final class WhereToWatchFeed {
   var online: [String: OnlineSearchState] = [:]
   /// Offer ids Lampac found the film on (`MediaItemModel.lampacOffers`).
   var lampacFound: Set<String> = []
+  /// Filmix and the viewer's Lampac server have this title: «В Пиратике» lists them as the
+  /// page's row does (Sasha 2026-12-22: «почему тут разные списки?»).
+  var filmix = false
+  var lampac = false
 
   /// The live search as the popup shows it: a film Lampac found on VK Видео or Rutube counts
   /// as found when the worker's own search missed it.
@@ -312,10 +316,20 @@ class MediaItemModel: ObservableObject {
   @Published public private(set) var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
   /// What Filmix plays of this title (its voices; links are asked again at play time), nil
   /// while unknown or when Filmix does not carry it surely.
-  @Published public private(set) var filmixPost: FilmixPost?
+  @Published public private(set) var filmixPost: FilmixPost? {
+    didSet {
+      let has = !filmixFiles().isEmpty
+      if whereToWatchFeed.filmix != has { whereToWatchFeed.filmix = has }
+    }
+  }
   /// The sources the viewer's own Lampac server lists for this title (Rezka's voices through
   /// phantom, Collaps, Kodik…), best first; empty without a server or while unknown.
-  @Published public private(set) var lampacBalancers: [LampacBalancer] = []
+  @Published public private(set) var lampacBalancers: [LampacBalancer] = [] {
+    didSet {
+      let has = !lampacFilmBalancers.isEmpty
+      if whereToWatchFeed.lampac != has { whereToWatchFeed.lampac = has }
+    }
+  }
   @Published private(set) var lampacStatus: String?
   /// «Где смотреть» services Lampac found this film on, by offer id (`rutube`, `vkvideo`,
   /// `anilibria`): their cards play that video here instead of searching the site.
@@ -1517,6 +1531,16 @@ class MediaItemModel: ObservableObject {
       target = mediaItem
     }
     return KinoPubWatchEntry(route: linkProvider.player(for: target), item: target)
+  }
+
+  /// Whether the popup's row of a service plays the title in our player here: soap4.me where
+  /// this device may, Filmix and Lampac where they have it.
+  func playsInPiratic(_ offer: WatchOffer) -> Bool {
+    switch offer.provider.id {
+    case WatchOffer.filmix.provider.id: !filmixFiles().isEmpty
+    case WatchOffer.lampac.provider.id: !lampacFilmBalancers.isEmpty
+    default: playsSoap4meInApp(offer)
+    }
   }
 
   func playsSoap4meInApp(_ offer: WatchOffer) -> Bool {
@@ -2835,11 +2859,19 @@ class MediaItemModel: ObservableObject {
     // The chosen country's services lead the worker's order too.
     query.near = country == world ? WhereToWatchPreferences.near(for: world) : country
     let feed = whereToWatchFeed
+    // The page's row already holds the whole world's answer (Settings: «Весь мир»): the popup
+    // lists exactly that, at once, never asks it again (Sasha 2026-12-22: «почему тут разные
+    // списки?»).
+    if watchCountry == world, watchOffersAsked?.country == world, let offers = watchOffers {
+      feed.offers = offers
+      feed.loading = false
+      return
+    }
     feed.loading = true
-    // VK Видео's and Rutube's searches need only the title: there at once, not after the
-    // services (a title the worker has not cached yet takes it ~40 s).
+    // What the page already has stands while the world is asked: its services and VK Видео's
+    // and Rutube's searches (a title the worker has not cached yet takes ~40 s).
     if feed.offers == nil {
-      let seed = watchSearchOffers(country: world)
+      let seed = watchOffers ?? watchSearchOffers(country: world)
       if !seed.isEmpty { feed.offers = seed }
     }
     Task { [weak self] in
@@ -3143,6 +3175,10 @@ class MediaItemModel: ObservableObject {
       if !seed.isEmpty { watchOffers = seed; watchCountry = country }
     }
     watchOffersLoading = true
+#if !os(tvOS)
+    // VK Видео's and Rutube's cards say what the search found, as the popup's rows do.
+    searchOnline()
+#endif
     async let services: Void = client.refreshServices()
     let found = await client.offers(query)
     _ = await services
