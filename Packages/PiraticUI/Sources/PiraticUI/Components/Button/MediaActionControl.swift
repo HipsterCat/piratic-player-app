@@ -169,12 +169,14 @@ public struct MediaActionLabel: View {
     } else {
       ProgressView().controlSize(.mini)
     }
+#elseif os(tvOS)
+    // Mini × 0.5 was invisible on the 10-foot Play pill. The same SF Symbol the Mac
+    // uses follows the button's label colour (white at rest, dark under focus).
+    Image(systemName: "progress.indicator")
+      .symbolEffect(.variableColor.iterative, options: .repeating, isActive: playLaunching)
 #else
     ProgressView()
       .controlSize(.mini)
-#if os(tvOS)
-      .scaleEffect(0.5)
-#endif
 #endif
   }
 }

@@ -198,6 +198,9 @@ struct SectionListTable: View {
   @ObservedObject private var lists = ServiceListStore.shared
   @State private var selection: String?
 
+  /// What a grouped form puts around a row.
+  fileprivate static let rowInset: CGFloat = 10
+
   var body: some View {
     let shown = list.shown
     let hidden = list.hidden
@@ -239,8 +242,14 @@ struct SectionListTable: View {
       }
       .buttonStyle(.borderless)
       .fixedSize(horizontal: false, vertical: true)
-      .background(.quinary)
+      .background(Color(nsColor: .quaternarySystemFill))
     }
+    // A grouped form keeps its rows' insets whatever `listRowInsets` says; the system's
+    // tables run to the edges of their box and are cut by its corners.
+    .clipShape(ConcentricRectangle(corners: .concentric, isUniform: true))
+    .padding(-Self.rowInset)
+    // The form places a row by its first line of text; the table has none of its own there.
+    .alignmentGuide(.firstTextBaseline) { $0[.top] }
     .onChange(of: list) { selection = nil }
   }
 
@@ -284,6 +293,7 @@ private struct SectionTableView: NSViewRepresentable {
     table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
     for id in [Coordinator.nameColumn, Coordinator.sourceColumn] {
       let column = NSTableColumn(identifier: id)
+      column.headerCell = HeaderCell()
       column.resizingMask = .autoresizingMask
       table.addTableColumn(column)
     }
@@ -329,11 +339,26 @@ private struct SectionTableView: NSViewRepresentable {
         + CGFloat(rows) * (table.rowHeight + table.intercellSpacing.height)
     }
 
+    /// The header's band, the one the strip under the table has.
+    override func draw(_ dirtyRect: NSRect) {
+      super.draw(dirtyRect)
+      guard let header = (documentView as? NSTableView)?.headerView else { return }
+      NSColor.quaternarySystemFill.setFill()
+      convert(header.bounds, from: header).fill()
+    }
+
     override var intrinsicContentSize: NSSize {
       NSSize(width: NSView.noIntrinsicMetric, height: fittedHeight)
     }
 
     override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
+  }
+
+  /// A title that starts where the cells' text does.
+  final class HeaderCell: NSTableHeaderCell {
+    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+      super.drawInterior(withFrame: cellFrame.offsetBy(dx: 2, dy: 0), in: controlView)
+    }
   }
 
   final class DeletableTable: NSTableView {
@@ -389,7 +414,9 @@ private struct SectionTableView: NSViewRepresentable {
       let cell = tableView.makeView(withIdentifier: tableColumn.identifier, owner: nil) as? NSTableCellView
         ?? Self.makeCell(tableColumn.identifier)
       let item = items[row]
-      cell.textField?.stringValue = tableColumn.identifier == Self.nameColumn ? item.title : item.source ?? ""
+      let isName = tableColumn.identifier == Self.nameColumn
+      cell.textField?.stringValue = isName ? item.title : item.source ?? ""
+      cell.textField?.textColor = isName ? .labelColor : .secondaryLabelColor
       return cell
     }
 
@@ -402,7 +429,8 @@ private struct SectionTableView: NSViewRepresentable {
       cell.addSubview(label)
       cell.textField = label
       NSLayoutConstraint.activate([
-        label.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
+        // In line with the other groups' rows.
+        label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
         label.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
         label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
       ])

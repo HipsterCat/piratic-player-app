@@ -74,8 +74,16 @@ CC» in a trailer's Info tab is what AVKit reads off the trailer *stream*; no `e
 identifier sets or hides a runtime or those badges. Not probed beyond that — re-check
 `AVPlayerItem`'s presentation options on the next SDK before calling it settled.
 
-**idea — A version of a film says which.** One of a multi-version film's editions (24/48 fps)
-carries its name as the subtitle.
+**prd — A film edition does not replace the movie title.** One of a multi-version film's
+editions (24/48 fps) keeps its name on the entity and as `PlayerInfo.subtitle` for iOS /
+macOS Now Playing. On tvOS it is **not** sent as `iTunesMetadataTrackSubTitle`: the Info
+tab's heading is the subtitle when there is one, so "48 fps" became the headline of
+«Надежда» (Sasha, 2026-12-21). Same adapter as a trailer.
+
+**prd — Info tab poster is the app's cover.** Movies use the same worker poster route as
+cards and Details (user-picked / TMDB / Kinopoisk inside the worker, kino.pub as the
+outage fallback), decoded through `Artwork` so a cover already on screen is stamped at
+once. An episode is still its own still.
 
 **idea — Nothing empty is sent.** An empty line reserves the space in the panel. Kept from the old
 panel.
@@ -84,8 +92,8 @@ panel.
 
 | Playing | Title | Subtitle | Description | Genre | Artwork |
 | --- | --- | --- | --- | --- | --- |
-| Film | film | — | film | film's primary | poster → backdrop |
-| Film edition | film | edition name | film | film's primary | poster → backdrop |
+| Film | film | — | film | film's primary | worker poster → kino.pub |
+| Film edition | film | edition name (not sent on tvOS Info) | film | film's primary | worker poster → kino.pub |
 | Episode | show | SN, EM: name (media-text.md) | episode → season → show | show's primary | still → season poster → show poster |
 | Trailer | film/show | — | film/show | film/show's primary | trailer frame → film poster |
 | Concert | concert | — | concert | first music genre | poster |

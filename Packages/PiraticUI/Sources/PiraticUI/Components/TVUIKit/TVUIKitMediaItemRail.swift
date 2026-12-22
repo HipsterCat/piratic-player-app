@@ -1292,6 +1292,9 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private var hidesCaption = false
   /// The runtime and the bar on the focused tile only (the player's tabs).
   private var overlayOnFocus = false
+  /// The pressed tile's Play becomes the spinner (`PlayLaunchingState`). Kept so reuse
+  /// can drop it; the handler only swaps the overlay glyph, never the cell.
+  private var launchingObserver: NSObjectProtocol?
 
   /// How opaque the tile is. On the content view, not the cell — the layout writes the
   /// cell's own alpha back to 1 whenever it applies attributes — and again after every
@@ -1323,6 +1326,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     self.item = item
     accessibilityIdentifier = item.accessibilityID ?? "piratic.rail.item.\(item.id)"
+    observePlayLaunching()
     if isFocused { loadFocusArtwork(for: item) }
     if !keepsArtwork {
       artwork = nil
@@ -1403,7 +1407,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
 
     overlay.apply(status: item.status, timeLabel: item.timeLabel, isNowPlaying: item.isNowPlaying,
                   showsTime: !overlayOnFocus || state.isFocused)
-    overlay.applyFocusGlyph(item.focusGlyph, focused: state.isFocused)
+    overlay.applyFocusGlyph(displayedFocusGlyph(for: item), focused: state.isFocused)
     config.overlayView = overlay
 
     // **Apple API limitation:** `.liveContent()` is two blurs (a dark one and a pink one),
@@ -1746,6 +1750,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
 
   override func prepareForReuse() {
     super.prepareForReuse()
+    stopObservingPlayLaunching()
+    overlay.applyFocusGlyph(nil, focused: false)
     imageTask?.cancel()
     imageTask = nil
     focusTask?.cancel()
@@ -1775,6 +1781,40 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// rail and an entry item keep the remote with. Answering `cellAllowsFocus` alone
   /// skipped it, so neither ever ran (found 2026-10-20).
   override var canBecomeFocused: Bool { cellAllowsFocus && super.canBecomeFocused }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window == nil { stopObservingPlayLaunching() }
+  }
+
+  /// Only this tile's overlay glyph: rebuilding the cell (or the items array) would
+  /// drop the system's focus scale.
+  private func displayedFocusGlyph(for item: TVUIKitMediaItem) -> LandscapePlayGlyph? {
+    PlayLaunchingState.shared.focusGlyph(item.focusGlyph, forID: item.id)
+  }
+
+  private func applyLaunchingGlyph() {
+    guard let item else { return }
+    overlay.applyFocusGlyph(displayedFocusGlyph(for: item), focused: isFocused)
+  }
+
+  private func observePlayLaunching() {
+    if launchingObserver == nil {
+      launchingObserver = NotificationCenter.default.addObserver(
+        forName: PlayLaunchingState.didChange, object: nil, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.applyLaunchingGlyph() }
+      }
+    }
+    applyLaunchingGlyph()
+  }
+
+  private func stopObservingPlayLaunching() {
+    if let launchingObserver {
+      NotificationCenter.default.removeObserver(launchingObserver)
+      self.launchingObserver = nil
+    }
+  }
 }
 
 // MARK: - Overlay
@@ -1831,7 +1871,7 @@ final class TVUIKitMediaItemOverlayView: UIView {
   private var centerGlassGlyphKind: LandscapePlayGlyph? = .play
   private let centerYouTube = UIImageView(image: UIImage(named: "youtube-play", in: .module, with: nil))
   /// In the glass circle instead of the Play while the tile's stream is resolved (`.loading`).
-  private let centerSpinner = UIActivityIndicatorView(style: .medium)
+  private let centerSpinner = UIActivityIndicatorView(style: .large)
   /// Glass circle diameter as a share of the still's height — the Mac card's 38 pt on a
   /// ~170 pt still.
   private static let centerGlassFraction: CGFloat = 0.35

@@ -8,6 +8,7 @@
 
 import XCTest
 import KinoPubBackend
+import PiraticUI
 @testable import Piratic
 
 @MainActor
@@ -103,5 +104,19 @@ final class HomeCatalogListsTests: XCTestCase {
 
     again.resetToDefaults()
     XCTAssertEqual(ServiceListStore(defaults: defaults).ordered(.anime).map(\.id), ids)
+  }
+
+  /// A row's «›» page starts as the row does and still holds the titles the hero took
+  /// (Sasha, 2026-12-23).
+  func testRowPageStartsWithTheRowAndKeepsTheHeroTitles() {
+    let all = (1...5).map { MediaCard(id: $0, posterURL: "", title: "\($0)") }
+    let row = HomeCatalog.guestRowsUnderHero([MediaRow(id: "row", title: "", cards: all)], hero: Array(all.prefix(2)))
+    XCTAssertEqual(HomeCatalog.guestSeedCards(shown: row[0].cards, all: all).map(\.id), [3, 4, 5, 1, 2])
+    XCTAssertEqual(HomeCatalog.guestSeedCards(shown: [], all: all).map(\.id), [1, 2, 3, 4, 5])
+  }
+
+  func testGuestRowsOpenAsRows() {
+    XCTAssertNotEqual(Route.tmdbList(path: "tv/popular", title: "", coming: false, fromRow: true),
+                      Route.tmdbList(path: "tv/popular", title: "", coming: false))
   }
 }

@@ -219,6 +219,10 @@ public final class CatalogTitlesClient: Sendable {
     /// where it is watched, logo or not, series facts. Nil from TMDB's own rows.
     public var row: CatalogRow? = nil
 
+    /// Whether there is a poster to draw. Our rows carry no image paths, only the fact
+    /// (`has_poster`); a row that does not say is taken to have one.
+    public var hasPoster: Bool { posterPath != nil || (row.map { $0.hasPoster ?? true } ?? false) }
+
     /// The same title under another name (the English one where TMDB has no Russian).
     func renamed(_ name: String) -> ListTitle {
       var copy = ListTitle(tmdbID: tmdbID, isSeries: isSeries, title: name, originalTitle: originalTitle,
@@ -406,13 +410,15 @@ public final class CatalogTitlesClient: Sendable {
     /// A film out to be watched at home, not only in cinemas (piratic-watch src/digital.js), or
     /// a series that has aired; nil from a list kept since before the worker said so.
     public let digital: Bool?
+    /// Nil from a worker that does not say, or could not ask TMDB.
+    public let hasPoster: Bool?
     /// TMDB trailers; nil when TMDB has no record of the title.
     public let trailers: Int?
     public let series: Series?
 
     enum CodingKeys: String, CodingKey {
       case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital
-      case hasLogo = "has_logo", series = "tv"
+      case hasLogo = "has_logo", hasPoster = "has_poster", series = "tv"
     }
 
     private struct Source: Decodable {
@@ -440,6 +446,7 @@ public final class CatalogTitlesClient: Sendable {
       ratings = (try? c.decodeIfPresent([String: Rating].self, forKey: .ratings)) ?? [:]
       hasLogo = (try? c.decodeIfPresent(Bool.self, forKey: .hasLogo)) ?? false
       digital = try? c.decodeIfPresent(Bool.self, forKey: .digital)
+      hasPoster = try? c.decodeIfPresent(Bool.self, forKey: .hasPoster)
       trailers = try? c.decodeIfPresent(Int.self, forKey: .trailers)
       series = try? c.decodeIfPresent(Series.self, forKey: .series)
     }
