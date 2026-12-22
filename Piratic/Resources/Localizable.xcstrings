@@ -28029,6 +28029,40 @@
         }
       }
     },
+    "Service_DigitalOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digital Releases Only"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только цифровые релизы"
+          }
+        }
+      }
+    },
+    "Service_DigitalOnlyFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Films already out to watch at home. Those only in cinemas or coming soon are hidden."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильмы, которые уже можно посмотреть дома. Без тех, что пока только в кино или выйдут позже."
+          }
+        }
+      }
+    },
     "Service_Dramas" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -100,6 +100,14 @@ struct SectionsSettingsSections: View {
         }
       }
 
+      if isGuest {
+        Section {
+          Toggle("Service_DigitalOnly", isOn: $lists.digitalOnly)
+        } footer: {
+          Text("Service_DigitalOnlyFooter")
+        }
+      }
+
       pageListsSection
 
 #if !os(macOS)

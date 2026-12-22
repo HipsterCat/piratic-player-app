@@ -2681,9 +2681,12 @@ class HomeCatalog: ObservableObject {
 
   /// A list's titles as the page shows them: out already, or for «Скоро» only what is
   /// still to come, soonest first.
-  static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool,
+  /// `digitalOnly`: no film that is just in cinemas (`ServiceListStore.digitalOnly`).
+  static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool, digitalOnly: Bool = false,
                          today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
-    guard coming else { return titles.filter { $0.isReleased(today: today) } }
+    guard coming else {
+      return titles.filter { $0.isReleased(today: today) && (!digitalOnly || $0.isDigital(today: today)) }
+    }
     // No poster at TMDB yet is a film nobody announced properly: the list's noise. Our own
     // rows do not say (their poster is the worker's route).
     return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) 
@@ -2717,7 +2720,10 @@ class HomeCatalog: ObservableObject {
   private var serviceLists: [GuestList] {
     ServiceListStore.shared.visible(Self.guestLists(contentType: contentType, kind: kind),
                                     on: .init(contentType: contentType, kind: kind), id: \.id)
+      .filter { !digitalOnly || !($0.coming || $0.isInCinemas) }
   }
+
+  private var digitalOnly: Bool { isGuest && ServiceListStore.shared.digitalOnly }
 
   /// The streaming services' cards under the last shelf of Movies and Series; none while
   /// more shelves are still to come above them.
@@ -2733,6 +2739,8 @@ class HomeCatalog: ObservableObject {
     guard showsServiceLists || guestRows != nil else { return }
     // The streaming cards are read off the store, not held here.
     objectWillChange.send()
+    // The banner is the first list's, which may be another one now.
+    heroIsServiceList = false
     Task { await fetch() }
   }
 
@@ -2838,7 +2846,7 @@ class HomeCatalog: ObservableObject {
         continue
       }
       guard let answered = answers[index] else { continue }
-      let titles = Self.guestShown(answered, coming: list.coming)
+      let titles = Self.guestShown(answered, coming: list.coming, digitalOnly: digitalOnly)
       guard !titles.isEmpty else { continue }
       let entries = listEntries(titles, images: images)
       for entry in entries { items[entry.card.id] = entry.item }
@@ -2915,7 +2923,7 @@ class HomeCatalog: ObservableObject {
       cursors[rowID]?.didFail = false
       if titles.count < Self.guestPageSize { cursors[rowID]?.total = page }
       let seen = Set(row.cards.map(\.id))
-      let fresh = listEntries(Self.guestShown(titles, coming: false), images: images)
+      let fresh = listEntries(Self.guestShown(titles, coming: false, digitalOnly: digitalOnly), images: images)
         .filter { !seen.contains($0.card.id) }
       if !fresh.isEmpty {
         for entry in fresh { guestItems[entry.card.id] = entry.item }

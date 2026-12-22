@@ -146,4 +146,19 @@ final class TrendingKeysTests: XCTestCase {
                                        from: Data(#"{"id":"kinopub/1","title":"X","path":"v1/lists/kinopub/1"}"#.utf8))
     XCTAssertEqual(old.preview, [])
   }
+
+  func testDigitalIsTheRowsWordElseThreeMonthsAfterThePremiere() throws {
+    let json = """
+    {"results":[
+      {"type":"movie","title":"In cinemas","release_date":"2026-12-18","ids":{"tmdb":"movie/1"}},
+      {"type":"movie","title":"Summer","release_date":"2026-06-01","ids":{"tmdb":"movie/2"}},
+      {"type":"movie","title":"Digital","release_date":"2026-12-01","digital":true,"ids":{"tmdb":"movie/3"}},
+      {"type":"movie","title":"Only cinemas","release_date":"2026-06-01","digital":false,"ids":{"tmdb":"movie/4"}},
+      {"type":"tv","title":"Series","release_date":"2026-12-18","ids":{"tmdb":"tv/5"}}
+    ]}
+    """
+    let body = try JSONDecoder().decode(CatalogTitlesClient.RowsBody.self, from: Data(json.utf8))
+    let now = Date(timeIntervalSince1970: 1_798_000_000)  // 2026-12-23
+    XCTAssertEqual(body.results.compactMap(\.listTitle).filter { $0.isDigital(today: now) }.map(\.tmdbID), [2, 3, 5])
+  }
 }

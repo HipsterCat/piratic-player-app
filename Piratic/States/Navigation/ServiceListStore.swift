@@ -80,6 +80,7 @@ final class ServiceListStore: ObservableObject {
   }
 
   private static let replacesKinopubKey = "serviceLists.replaceKinopub"
+  private static let digitalOnlyKey = "serviceLists.digitalOnly"
   private static func hiddenKey(_ page: Page) -> String { "serviceLists.hidden.\(page.rawValue)" }
   private static func orderKey(_ page: Page) -> String { "serviceLists.order.\(page.rawValue)" }
 
@@ -94,12 +95,23 @@ final class ServiceListStore: ObservableObject {
       changed()
     }
   }
+  /// Without a source connected, only films already out to be watched at home: none that is
+  /// just in cinemas or still to come (Sasha, 2026-12-23, «попробовать в настройках»). Off by
+  /// default.
+  @Published var digitalOnly: Bool {
+    didSet {
+      guard digitalOnly != oldValue else { return }
+      defaults.set(digitalOnly, forKey: Self.digitalOnlyKey)
+      changed()
+    }
+  }
   @Published private var hidden: [Page: Set<String>] = [:]
   @Published private var order: [Page: [String]] = [:]
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
     replacesKinopub = defaults.bool(forKey: Self.replacesKinopubKey)
+    digitalOnly = defaults.bool(forKey: Self.digitalOnlyKey)
     for page in Page.allCases {
       hidden[page] = Set(defaults.stringArray(forKey: Self.hiddenKey(page)) ?? [])
       order[page] = defaults.stringArray(forKey: Self.orderKey(page)) ?? []
@@ -156,6 +168,7 @@ final class ServiceListStore: ObservableObject {
       defaults.removeObject(forKey: Self.orderKey(page))
     }
     replacesKinopub = false
+    digitalOnly = false
   }
 
   private func changed() {

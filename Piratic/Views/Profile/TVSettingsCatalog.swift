@@ -780,6 +780,17 @@ final class TVSettingsCatalog {
         previewSymbol: "square.stack.3d.up",
         trailingValue: lists.replacesKinopub ? "TMDB, MyAnimeList, TheTVDB" : "Service_SourceKinopub".localized))
     }
+    if isGuest {
+      serviceRows.append(TSKRow(
+        title: "Service_DigitalOnly".localized,
+        description: "Service_DigitalOnlyFooter".localized,
+        kind: .action(pushes: false) { [unowned self] in
+          ServiceListStore.shared.digitalOnly.toggle()
+          self.host.reloadPages()
+        },
+        previewSymbol: "play.tv",
+        trailingValue: lists.digitalOnly ? "Вкл" : "Выкл"))
+    }
     if isGuest || lists.replacesKinopub {
       serviceRows += ServiceListStore.Page.allCases.filter { isGuest || $0 != .home }.map { page in
         let list = serviceOrderedList(page)
