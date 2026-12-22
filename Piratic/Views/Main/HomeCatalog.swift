@@ -490,8 +490,7 @@ class HomeCatalog: ObservableObject {
   }
 
   var hasMoreSections: Bool {
-    // TMDB's few lists are all there is without kino.pub.
-    if isGuest { return false }
+    if showsServiceLists { return visibleSectionLimit < serviceLists.count }
     if let kind { return visibleSectionLimit < Self.kindSections(kind).count }
     return visibleSectionLimit < allVisibleSectionMetas.count
   }
@@ -545,7 +544,7 @@ class HomeCatalog: ObservableObject {
   /// with «Инфо» for Play and the connect offer beside it (Sasha, 2026-12-03: the banner
   /// was missed on guest Home). A kind page has one only where TMDB lists the kind.
   var supportsHeroBanner: Bool {
-    if isGuest { return kind.map(Self.guestKinds.contains) ?? true }
+    if showsServiceLists { return kind.map(Self.guestKinds.contains) ?? true }
     return kind != nil || contentType == nil || contentType == .movie || contentType == .serial
   }
 
@@ -726,7 +725,8 @@ class HomeCatalog: ObservableObject {
       for (index, path) in paths.enumerated() {
         group.addTask {
           // Our rows say which kino.pub card a title is (`CatalogRow.sources`).
-          (index, (await lookup.tmdbList(path) ?? []).compactMap { $0.row?.sources.kinopub })
+          (index, Self.newestFirst(await lookup.tmdbList(path) ?? [], year: \.year)
+            .compactMap { $0.row?.sources.kinopub })
         }
       }
       var out = [[Int]](repeating: [], count: paths.count)
@@ -734,6 +734,14 @@ class HomeCatalog: ObservableObject {
       return out
     }
     return await kinopubItems(Self.inTurns(charts), source: source)
+  }
+
+  /// What began this year or last ahead of the rest, each part in the list's own order: a
+  /// season's chart also holds new seasons of old series, and a banner of those reads as
+  /// old (Sasha, 2026-12-22).
+  nonisolated static func newestFirst<T>(_ items: [T], year: (T) -> Int?, now: Date = Date()) -> [T] {
+    let since = Calendar.current.component(.year, from: now) - 1
+    return items.filter { (year($0) ?? 0) >= since } + items.filter { (year($0) ?? 0) < since }
   }
 
   /// The lists' ids one from each in turn, every id once.
@@ -883,6 +891,14 @@ class HomeCatalog: ObservableObject {
   /// No kino.pub session: the page shows TMDB's lists (`fetchGuestRows`). Set from the
   /// first frame, so the hero's skeleton never shows on a page that will have no hero.
   @Published private(set) var isGuest = false
+
+  /// The page is built from TMDB's, MyAnimeList's and TheTVDB's lists: no kino.pub session,
+  /// or the viewer chose them for Movies, Series and the kinds (`ServiceListStore`). Home of
+  /// a signed-in viewer is always kino.pub's.
+  var showsServiceLists: Bool {
+    isGuest || (ServiceListStore.shared.replacesKinopub && !includesWatchNowExtras
+                && (kind.map(Self.guestKinds.contains) ?? true))
+  }
   /// The first fetch has come back from the network, not just the cache. Until then an
   /// empty banner is one still on its way: Home draws the hero's skeleton in its place.
   @Published public private(set) var hasFetched: Bool = false
@@ -1052,6 +1068,10 @@ class HomeCatalog: ObservableObject {
         Task { await self.fetch() }
       }
       .store(in: &bag)
+    NotificationCenter.default.publisher(for: .serviceListsDidChange)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in self?.applyServiceListChoice() }
+      .store(in: &bag)
 #if os(tvOS)
     // A title added to or taken out of the local «Закладки» (here, or on another device
     // through iCloud) reaches the guest Top Shelf without waiting for the next Home fetch.
@@ -1076,7 +1096,10 @@ class HomeCatalog: ObservableObject {
   /// background only the rows whose TTL expired. A return trip within the TTL costs
   /// zero requests.
   func fetch() async {
-    guard authState.userState == .authorized else {
+    let guest = authState.userState != .authorized
+    if isGuest != guest { isGuest = guest }
+    if isGuest { subscribeForAuth() }
+    guard !showsServiceLists else {
       // Leaving a session: the last account's shelves go now, not when TMDB answers.
       if guestRows == nil {
         guestRows = []
@@ -1085,13 +1108,15 @@ class HomeCatalog: ObservableObject {
         liveChannels = []
         isLoaded = false
       }
-      isGuest = true
-      subscribeForAuth()
       await fetchGuestRows()
       return
     }
-    isGuest = false
-    guestRows = nil
+    if guestRows != nil {
+      guestRows = nil
+      // The hero of the lists is not kino.pub's to top up.
+      if heroIsServiceList { bannerCards = [] }
+      heroIsServiceList = false
+    }
 
     assembleRows()
     isLoaded = !rows.isEmpty
@@ -1188,7 +1213,7 @@ class HomeCatalog: ObservableObject {
     guard rowID != Self.continueWatchingRowID,
           rowID != Self.topBookmarksRowID,
           rowID != Self.liveTVRowID else { return }
-    if !isGuest, let key = try? storeKey(forRow: rowID) {
+    if !showsServiceLists, let key = try? storeKey(forRow: rowID) {
       reconcileCursor(rowID: rowID, key: key)
     }
     guard var cursor = cursors[rowID], cursor.hasMore, !cursor.isLoading, !cursor.didFail
@@ -1198,7 +1223,7 @@ class HomeCatalog: ObservableObject {
     cursors[rowID] = cursor
     let next = cursor.loaded + 1
 
-    if isGuest {
+    if showsServiceLists {
       Task { [weak self] in await self?.loadMoreGuest(rowID: rowID, from: next) }
       return
     }
@@ -1369,27 +1394,12 @@ class HomeCatalog: ObservableObject {
   private func assembleRows() {
     // Without kino.pub the page is TMDB's lists (`fetchGuestRows`); the store's kino.pub
     // rows come back on sign-in.
-    if let guestRows {
-      showGuestRows(guestRows)
+    if guestRows != nil {
+      paintServiceRows()
       publishGuestTopShelf()
       return
     }
-    var assembled: [MediaRow] = []
-    if includesContinueWatching {
-      let continueWatchingCards = paintedContinueWatchingCards().filter { card in
-        switch contentType {
-        case .movie: return !card.isSeries
-        case .serial: return card.isSeries
-        default: return true
-        }
-      }
-      if !continueWatchingCards.isEmpty {
-        assembled.append(MediaRow(id: Self.continueWatchingRowID,
-                                  title: "Continue Watching".localized,
-                                  cards: continueWatchingCards,
-                                  destination: Route.continueWatching))
-      }
-    }
+    var assembled = continueWatchingRow.map { [$0] } ?? []
 
     for spec in activeHomeSections {
       switch spec.source {
@@ -1431,6 +1441,23 @@ class HomeCatalog: ObservableObject {
       TopShelfPublisher.publish(rows: assembled, store: store)
     }
 #endif
+  }
+
+  /// Continue Watching as the page shows it: a typed page only its own kind; nil when empty.
+  private var continueWatchingRow: MediaRow? {
+    guard includesContinueWatching else { return nil }
+    let cards = paintedContinueWatchingCards().filter { card in
+      switch contentType {
+      case .movie: return !card.isSeries
+      case .serial: return card.isSeries
+      default: return true
+      }
+    }
+    guard !cards.isEmpty else { return nil }
+    return MediaRow(id: Self.continueWatchingRowID,
+                    title: "Continue Watching".localized,
+                    cards: cards,
+                    destination: Route.continueWatching)
   }
 
   /// Without kino.pub the Top Shelf still shows something: this device's plays, the
@@ -1585,10 +1612,10 @@ class HomeCatalog: ObservableObject {
   }
 
   private func refreshBannerCards(from rows: [MediaRow]) {
-    // No kino.pub: the hero is the TMDB trending row's, not the 4K lists'.
-    if isGuest {
+    // The other services' lists: the hero is their first row's, not the 4K lists'.
+    if showsServiceLists {
       applyGuestBanner(from: guestRows ?? [])
-      if let guestRows { showGuestRows(guestRows) }
+      paintServiceRows()
       return
     }
     guard supportsHeroBanner, FeatureFlags.homeBannerEnabled else {
@@ -2638,47 +2665,8 @@ class HomeCatalog: ObservableObject {
   /// The title page for a card on the TMDB rows, nil for any other card.
   func guestItem(for cardID: Int) -> MediaItem? { guestItems[cardID] }
 
-  /// A TMDB list as a row without kino.pub: its relay path and the row's name.
-  struct GuestList: Equatable {
-    let id: String
-    let path: String
-    let titleKey: String
-    /// «Скоро»: only what is still to come, soonest first. Every other list leaves those
-    /// out (Sasha, 2026-12-04: an Avengers months away topped «Популярное»).
-    var coming = false
-  }
-
-  /// Which TMDB lists a page shows without kino.pub (Sasha, 2026-12-03: browse first,
-  /// connect a source on «Смотреть»). Kind pages list TMDB's `discover` by genre
-  /// (2026-12-04); concerts, stand-up and shorts by keyword and runtime.
-  static func guestLists(contentType: MediaType?, kind: CatalogKind?) -> [GuestList] {
-    if let kind { return guestKindLists(kind) }
-    // «Скоро»: TMDB's films still to come, the awaited first. `movie/upcoming` is a short
-    // window that is mostly out already (9 left of three pages, 2026-12-04).
-    let upcomingPath = "discover/movie?sort_by=popularity.desc&primary_release_date.gte=\(guestTomorrow())"
-    switch contentType {
-    case .movie:
-      return [GuestList(id: "guest-trending-movie", path: "trending/movie/week", titleKey: "Home_Guest_Trending"),
-              GuestList(id: "guest-now-playing", path: "movie/now_playing", titleKey: "Home_Guest_NowPlaying"),
-              GuestList(id: "guest-upcoming", path: upcomingPath, titleKey: "Home_Guest_Upcoming", coming: true),
-              GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_Popular"),
-              GuestList(id: "guest-top-movie", path: "movie/top_rated", titleKey: "Home_Guest_TopRated")]
-    case .serial:
-      return [GuestList(id: "guest-trending-tv", path: "trending/tv/week", titleKey: "Home_Guest_Trending"),
-              GuestList(id: "guest-on-air", path: "tv/on_the_air", titleKey: "Home_Guest_OnTheAir"),
-              GuestList(id: "guest-popular-tv", path: "tv/popular", titleKey: "Home_Guest_Popular"),
-              GuestList(id: "guest-top-tv", path: "tv/top_rated", titleKey: "Home_Guest_TopRated")]
-    default:
-      return [GuestList(id: "guest-trending", path: "trending/all/week", titleKey: "Home_Guest_Trending"),
-              GuestList(id: "guest-upcoming", path: upcomingPath, titleKey: "Home_Guest_Upcoming", coming: true),
-              GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_PopularMovies"),
-              GuestList(id: "guest-popular-tv", path: "tv/popular", titleKey: "Home_Guest_PopularSeries"),
-              GuestList(id: "guest-top-movie", path: "movie/top_rated", titleKey: "Home_Guest_TopRatedMovies")]
-    }
-  }
-
   /// Tomorrow as TMDB's `yyyy-MM-dd`: what comes out today is already out.
-  private static func guestTomorrow(now: Date = Date()) -> String {
+  static func guestTomorrow(now: Date = Date()) -> String {
     guestDay(now.addingTimeInterval(24 * 3600))
   }
 
@@ -2691,60 +2679,14 @@ class HomeCatalog: ObservableObject {
     return formatter.string(from: date)
   }
 
-  /// The kinds a guest page exists for: what TMDB can list by genre.
-  static let guestKinds: Set<CatalogKind> = [.anime, .cartoons, .documentaries, .tvShows,
-                                             .concerts, .standup, .shorts]
-
-  /// TMDB genres: 16 animation, 99 documentary, 10764 reality, 10767 talk; keyword 210024
-  /// is «anime» (Japanese animation is anime, the rest of animation is cartoons).
-  private static func guestKindLists(_ kind: CatalogKind) -> [GuestList] {
-    let popular = "sort_by=popularity.desc"
-    let best = "sort_by=vote_average.desc"
-    func list(_ id: String, _ path: String, _ key: String) -> GuestList {
-      GuestList(id: "guest-\(kind.rawValue)-\(id)", path: path, titleKey: key)
-    }
-    switch kind {
-    case .anime:
-      let anime = "with_genres=16&with_original_language=ja"
-      return [list("tv", "discover/tv?\(anime)&\(popular)", "Home_Guest_PopularSeries"),
-              list("movie", "discover/movie?\(anime)&\(popular)", "Home_Guest_PopularMovies"),
-              list("top", "discover/tv?\(anime)&\(best)&vote_count.gte=500", "Home_Guest_TopRated")]
-    case .cartoons:
-      let cartoons = "with_genres=16&without_keywords=210024"
-      return [list("movie", "discover/movie?\(cartoons)&\(popular)", "Home_Guest_PopularMovies"),
-              list("tv", "discover/tv?\(cartoons)&\(popular)", "Home_Guest_PopularSeries"),
-              list("top", "discover/movie?\(cartoons)&\(best)&vote_count.gte=1000", "Home_Guest_TopRatedMovies")]
-    case .documentaries:
-      return [list("movie", "discover/movie?with_genres=99&\(popular)", "Home_Guest_PopularMovies"),
-              list("tv", "discover/tv?with_genres=99&\(popular)", "Home_Guest_PopularSeries"),
-              list("top", "discover/movie?with_genres=99&\(best)&vote_count.gte=300", "Home_Guest_TopRatedMovies")]
-    case .tvShows:
-      let shows = "with_genres=10764%7C10767"
-      return [list("tv", "discover/tv?\(shows)&\(popular)", "Home_Guest_Popular"),
-              list("top", "discover/tv?\(shows)&\(best)&vote_count.gte=100", "Home_Guest_TopRated")]
-    // No TMDB genre for these (Sasha, 2026-12-04: «никогда не поверю что не можем повторить
-    // разделы кинопаба без него»): keyword 156205 «concert film», 9716 «stand-up comedy»;
-    // a short is what kino.pub files as one, under 40 minutes.
-    case .concerts:
-      return [list("movie", "discover/movie?with_keywords=156205&\(popular)", "Home_Guest_Popular"),
-              list("top", "discover/movie?with_keywords=156205&\(best)&vote_count.gte=50", "Home_Guest_TopRated")]
-    case .standup:
-      return [list("movie", "discover/movie?with_keywords=9716&\(popular)", "Home_Guest_Popular"),
-              list("top", "discover/movie?with_keywords=9716&\(best)&vote_count.gte=50", "Home_Guest_TopRated")]
-    case .shorts:
-      let short = "with_runtime.lte=40&with_runtime.gte=1&without_genres=10770"
-      return [list("movie", "discover/movie?\(short)&\(popular)", "Home_Guest_Popular"),
-              list("top", "discover/movie?\(short)&\(best)&vote_count.gte=200", "Home_Guest_TopRated")]
-    default:
-      return []
-    }
-  }
-
   /// A list's titles as the page shows them: out already, or for «Скоро» only what is
   /// still to come, soonest first.
-  static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool,
+  /// `digitalOnly`: no film that is just in cinemas (`ServiceListStore.digitalOnly`).
+  nonisolated static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool, digitalOnly: Bool = false,
                          today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
-    guard coming else { return titles.filter { $0.isReleased(today: today) } }
+    guard coming else {
+      return titles.filter { $0.isReleased(today: today) && (!digitalOnly || $0.isDigital(today: today)) }
+    }
     // No poster at TMDB yet is a film nobody announced properly: the list's noise.
     return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) && $0.hasPoster }
       .sorted { ($0.releaseDay ?? "") < ($1.releaseDay ?? "") }
@@ -2791,24 +2733,6 @@ class HomeCatalog: ObservableObject {
     return shown + all.filter { !ids.contains($0.id) }
   }
 
-  /// Puts the guest rows on the page and hands each to its «›» page.
-  private func showGuestRows(_ guestRows: [MediaRow]) {
-    let shown = Self.guestRowsUnderHero(guestRows, hero: bannerCards)
-    rows = shown
-    let shownByID = Dictionary(shown.map { ($0.id, $0.cards) }, uniquingKeysWith: { first, _ in first })
-    let lists = Self.guestLists(contentType: contentType, kind: kind)
-    for row in guestRows {
-      guard let list = lists.first(where: { $0.id == row.id }), !row.cards.isEmpty else { continue }
-      let cards = Self.guestSeedCards(shown: shownByID[row.id] ?? [], all: row.cards)
-      var items: [Int: MediaItem] = [:]
-      for card in cards { items[card.id] = guestItems[card.id] }
-      let cursor = cursors[row.id]
-      Self.guestListSeeds[list.path] = GuestListSeed(cards: cards, items: items,
-                                                     nextPage: (cursor?.loaded ?? 1) + 1,
-                                                     reachedEnd: list.coming || cursor?.hasMore == false)
-    }
-  }
-
   /// The guest hero: the first six of the page's first TMDB row (trending), picked once,
   /// as the signed-in hero is drawn once per launch. The banner switch still rules.
   private func applyGuestBanner(from built: [MediaRow]) {
@@ -2817,13 +2741,82 @@ class HomeCatalog: ObservableObject {
       return
     }
     // Already showing TMDB titles: a refresh leaves the hero alone.
-    if !bannerCards.isEmpty, bannerCards.allSatisfy({ ExternalTitle(itemID: $0.id) != nil }) {
+    if !bannerCards.isEmpty, heroIsServiceList {
       // A refresh may have cleared the logos (`cancelBannerLookups`): set them up again.
       resolveBannerImages()
       return
     }
-    let picked = Array((built.first?.cards ?? []).prefix(6))
+    let first = built.first?.cards ?? []
+    let picked = Array((kind == nil ? first : Self.newestFirst(first, year: \.year)).prefix(6))
     if bannerCards != picked { bannerCards = picked }
+    heroIsServiceList = !picked.isEmpty
+  }
+
+  /// The banner on screen came from the page's first list (`applyGuestBanner`).
+  private var heroIsServiceList = false
+
+  /// The lists this page shows, as the viewer arranged them.
+  private var serviceLists: [GuestList] {
+    ServiceListStore.shared.visible(Self.guestLists(contentType: contentType, kind: kind),
+                                    on: .init(contentType: contentType, kind: kind), id: \.id)
+      .filter { !digitalOnly || !($0.coming || $0.isInCinemas) }
+  }
+
+  private var digitalOnly: Bool { isGuest && ServiceListStore.shared.digitalOnly }
+
+  /// The streaming services' cards under the last shelf of Movies and Series. Where shelves
+  /// load by themselves near the foot, none while more are to come above them; tvOS asks for
+  /// more with a button, so there they stand above it from the start.
+  var streamingServices: [StreamingService] {
+#if os(tvOS)
+    let isAtFoot = true
+#else
+    let isAtFoot = !hasMoreSections
+#endif
+    guard showsServiceLists, kind == nil, contentType != nil, isAtFoot, !rows.isEmpty || hasFetched else { return [] }
+    return ServiceListStore.shared.visible(StreamingService.all, on: .streaming, id: \.id)
+      .filter { $0.path(for: contentType) != nil }
+  }
+
+  /// Settings changed the lists, or whose lists the page shows. The lists are kept on the
+  /// device for hours, so rearranging them asks for nothing.
+  private func applyServiceListChoice() {
+    guard showsServiceLists || guestRows != nil else { return }
+    // The streaming cards are read off the store, not held here.
+    objectWillChange.send()
+    // The banner is the first list's, which may be another one now.
+    heroIsServiceList = false
+    Task { await fetch() }
+  }
+
+  /// The lists' rows as drawn: under the hero, and below Continue Watching where the viewer
+  /// has kino.pub too.
+  private func paintServiceRows() {
+    guard let guestRows else { return }
+    let lists = Self.guestRowsUnderHero(guestRows, hero: bannerCards)
+    rows = isGuest ? lists : (continueWatchingRow.map { [$0] } ?? []) + lists
+    seedListPages(guestRows, shown: lists)
+  }
+
+  /// Hands each row to its «›» page.
+  private func seedListPages(_ all: [MediaRow], shown: [MediaRow]) {
+    let shownByID = Dictionary(shown.map { ($0.id, $0.cards) }, uniquingKeysWith: { first, _ in first })
+    for row in all {
+      guard let list = serviceLists.first(where: { $0.id == row.id }), !row.cards.isEmpty else { continue }
+      // With kino.pub the row holds its own cards, which have no item for the page to list:
+      // the page asks for the list itself, in the same order.
+      guard isGuest else {
+        Self.guestListSeeds[list.path] = nil
+        continue
+      }
+      let cards = Self.guestSeedCards(shown: shownByID[row.id] ?? [], all: row.cards)
+      var items: [Int: MediaItem] = [:]
+      for card in cards { items[card.id] = guestItems[card.id] }
+      let cursor = cursors[row.id]
+      Self.guestListSeeds[list.path] = GuestListSeed(cards: cards, items: items,
+                                                     nextPage: (cursor?.loaded ?? 1) + 1,
+                                                     reachedEnd: list.coming || cursor?.hasMore == false)
+    }
   }
 
   /// Known before any title is, so the skeleton draws it too.
@@ -2842,8 +2835,8 @@ class HomeCatalog: ObservableObject {
   /// skeleton is laid out at once (Sasha, 2026-12-04). Empty once the page has fetched.
   var placeholderRows: [MediaRow] {
     guard !hasFetched, rows.isEmpty else { return [] }
-    if isGuest {
-      return Self.guestLists(contentType: contentType, kind: kind).map { list in
+    if showsServiceLists {
+      return serviceLists.prefix(visibleSectionLimit).map { list in
         let title = list.titleKey.localized
         return MediaRow(id: list.id, title: title, cards: [],
                         destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true),
@@ -2877,10 +2870,45 @@ class HomeCatalog: ObservableObject {
     return [trimmed] + rows.dropFirst()
   }
 
+  /// A list's titles for its shelf's first sight.
+  private struct ListOpening: Sendable {
+    var shown: [CatalogTitlesClient.ListTitle]
+    var pages: Int
+    /// The list ended on the last page asked.
+    var isWhole: Bool
+  }
+
+  /// The banner's six and a screen of cards after them. A page can hold few that may be shown
+  /// (this week's trending films are mostly in cinemas, and «digital releases only» leaves
+  /// three), so the next ones are asked until there are enough, a few pages at most.
+  nonisolated private static func opening(of list: GuestList, digitalOnly: Bool,
+                                          lookup: CatalogTitlesClient) async -> ListOpening? {
+    func firstTitles() async -> [CatalogTitlesClient.ListTitle]? {
+      list.coming ? await comingTitles(list.path, lookup: lookup) : await lookup.tmdbList(list.path)
+    }
+    var first = await firstTitles()
+    if first == nil {
+      // TMDB's rate limit now and then outlasts the worker's own waits; a moment later it
+      // answers, and the shelf is not missing until the next visit.
+      try? await Task.sleep(for: .seconds(2))
+      if !Task.isCancelled { first = await firstTitles() }
+    }
+    guard let first else { return nil }
+    var opening = ListOpening(shown: guestShown(first, coming: list.coming, digitalOnly: digitalOnly),
+                              pages: 1, isWhole: first.count < guestPageSize)
+    while !list.coming, !opening.isWhole, opening.shown.count < 12, opening.pages < 4,
+          let next = await lookup.tmdbList(list.path, page: opening.pages + 1) {
+      opening.shown += guestShown(next, coming: false, digitalOnly: digitalOnly)
+      opening.pages += 1
+      opening.isWhole = next.count < guestPageSize
+    }
+    return opening
+  }
+
   /// TMDB's lists through the worker, as cards that open the title's page by its TMDB id
   /// (`ExternalTitle`): the page, its scores, trailer and «Где смотреть» need no account.
   private func fetchGuestRows() async {
-    let lists = Self.guestLists(contentType: contentType, kind: kind)
+    let lists = Array(serviceLists.prefix(visibleSectionLimit))
     guard let lookup = metadataService.catalogTitles, !lists.isEmpty else {
       guestRows = []
       rows = []
@@ -2892,25 +2920,31 @@ class HomeCatalog: ObservableObject {
       return
     }
     let images = metadataService.images
+    // More shelves are being shown under these (`loadMoreSections`): the ones already up
+    // keep the pages they were scrolled to.
+    let kept = isRevealingSections
+      ? Dictionary((guestRows ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
     var guestCursorSeeds: [String: PageCursor] = [:]
-    let answers = await withTaskGroup(of: (Int, [CatalogTitlesClient.ListTitle]?).self) { group in
-      for (index, list) in lists.enumerated() {
-        group.addTask {
-          (index, list.coming ? await Self.comingTitles(list.path, lookup: lookup)
-                              : await lookup.tmdbList(list.path))
-        }
+    let digitalOnly = digitalOnly
+    let answers = await withTaskGroup(of: (Int, ListOpening?).self) { group in
+      for (index, list) in lists.enumerated() where kept[list.id] == nil {
+        group.addTask { (index, await Self.opening(of: list, digitalOnly: digitalOnly, lookup: lookup)) }
       }
-      var out: [Int: [CatalogTitlesClient.ListTitle]] = [:]
-      for await (index, titles) in group { out[index] = titles }
+      var out: [Int: ListOpening] = [:]
+      for await (index, opening) in group { out[index] = opening }
       return out
     }
     var built: [MediaRow] = []
     var items: [Int: MediaItem] = [:]
     for (index, list) in lists.enumerated() {
+      if let row = kept[list.id] {
+        built.append(row)
+        for card in row.cards { items[card.id] = guestItems[card.id] }
+        continue
+      }
       guard let answered = answers[index] else { continue }
-      let titles = Self.guestShown(answered, coming: list.coming)
-      guard !titles.isEmpty else { continue }
-      let entries = titles.map { Self.guestEntry($0, images: images) }
+      guard !answered.shown.isEmpty else { continue }
+      let entries = listEntries(answered.shown, images: images)
       for entry in entries { items[entry.card.id] = entry.item }
       let title = list.titleKey.localized
       // The rail pages on like the opened list (`GuestListView`): one TMDB page is 20,
@@ -2918,19 +2952,20 @@ class HomeCatalog: ObservableObject {
       // titles and ended (Sasha, 2026-12-06). «Скоро» is sorted by day across its first
       // pages (`comingTitles`), so its rail has them all at once.
       if !list.coming {
-        guestCursorSeeds[list.id] = answered.count >= Self.guestPageSize
-          ? PageCursor(loaded: 1, total: Self.guestLastPage)
-          : PageCursor(loaded: 1, total: 1)
+        guestCursorSeeds[list.id] = PageCursor(loaded: answered.pages,
+                                               total: answered.isWhole ? answered.pages : Self.guestLastPage)
       }
       // The header opens the whole list, page after page (`GuestListView`).
       built.append(MediaRow(id: list.id, title: title, cards: entries.map(\.card),
                             destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true)))
     }
     // Signed in while the lists were out: kino.pub's rows win.
-    guard authState.userState != .authorized else { return }
+    guard (authState.userState != .authorized) == isGuest, showsServiceLists,
+          // The viewer rearranged the lists meanwhile: the fetch that change started draws them.
+          serviceLists.prefix(visibleSectionLimit).starts(with: lists) else { return }
     // No list answered at all: the worker is unreachable, not an empty chart. Rows
     // already on screen stay; only an empty page shows Retry.
-    let anyAnswered = !answers.isEmpty  // a failed list leaves no entry
+    let anyAnswered = !answers.isEmpty || !kept.isEmpty  // a failed list leaves no entry
     if anyAnswered || guestRows?.isEmpty != false {
       guestRows = built
       // The rows start again at their first page, and so do their cursors.
@@ -2943,7 +2978,7 @@ class HomeCatalog: ObservableObject {
       guestItems = items
     }
     applyGuestBanner(from: built)
-    if let guestRows { showGuestRows(guestRows) }
+    paintServiceRows()
     publishGuestTopShelf()
     // Finished either way: an empty answer is an empty page, a failure shows Retry.
     isLoaded = true
@@ -2952,7 +2987,7 @@ class HomeCatalog: ObservableObject {
   }
 
   /// TMDB answers 20 titles a page; a shorter page is the list's last.
-  private static let guestPageSize = 20
+  nonisolated private static let guestPageSize = 20
   /// As far as a guest rail pages on, as the opened list does (`GuestListView.lastPage`).
   private static let guestLastPage = 20
 
@@ -2961,7 +2996,7 @@ class HomeCatalog: ObservableObject {
   /// scroll that reached the end gets something (the shelf asks again only on a new last card).
   private func loadMoreGuest(rowID: String, from first: Int) async {
     defer { cursors[rowID]?.isLoading = false }
-    guard let list = Self.guestLists(contentType: contentType, kind: kind).first(where: { $0.id == rowID }),
+    guard let list = serviceLists.first(where: { $0.id == rowID }),
           let lookup = metadataService.catalogTitles
     else {
       cursors[rowID]?.total = cursors[rowID]?.loaded ?? 1
@@ -2975,7 +3010,7 @@ class HomeCatalog: ObservableObject {
         return
       }
       // Signed in meanwhile, or the rows were refreshed: this page belongs to nothing.
-      guard isGuest, cursors[rowID]?.isLoading == true,
+      guard showsServiceLists, cursors[rowID]?.isLoading == true,
             let index = guestRows?.firstIndex(where: { $0.id == rowID }),
             let row = guestRows?[index]
       else { return }
@@ -2983,20 +3018,54 @@ class HomeCatalog: ObservableObject {
       cursors[rowID]?.didFail = false
       if titles.count < Self.guestPageSize { cursors[rowID]?.total = page }
       let seen = Set(row.cards.map(\.id))
-      let fresh = Self.guestShown(titles, coming: false)
-        .map { Self.guestEntry($0, images: images) }
+      let fresh = listEntries(Self.guestShown(titles, coming: false, digitalOnly: digitalOnly), images: images)
         .filter { !seen.contains($0.card.id) }
       if !fresh.isEmpty {
         for entry in fresh { guestItems[entry.card.id] = entry.item }
         guestRows?[index] = MediaRow(id: row.id, title: row.title, count: row.count,
                                      cards: row.cards + fresh.map(\.card),
                                      destination: row.destination, onOpen: row.onOpen)
-        if let guestRows { showGuestRows(guestRows) }
+        paintServiceRows()
         return
       }
       guard cursors[rowID]?.hasMore == true else { return }
       page += 1
     }
+  }
+
+  /// A list's titles as cards, each once. For a viewer with kino.pub a title it has is
+  /// kino.pub's own card (its page, menu and marks; no stand-in item), and one it lacks says
+  /// so, as search does (`UnifiedSearch`).
+  private func listEntries(_ titles: [CatalogTitlesClient.ListTitle],
+                           images: TitleImageRoute) -> [(card: MediaCard, item: MediaItem?)] {
+    var seen = Set<Int>()
+    return titles.map { title -> (card: MediaCard, item: MediaItem?) in
+      var entry = Self.guestEntry(title, images: images)
+      guard !isGuest else { return (entry.card, entry.item) }
+      if let id = title.row?.sources.kinopub { return (Self.kinopubCard(entry.card, id: id, images: images), nil) }
+      // Only what the worker looked up, and not what is still to come.
+      if title.row != nil, title.isReleased() {
+        entry.card.unavailableNotice = "MediaItem_NotOnKinoPubChip".localized
+      }
+      return (entry.card, entry.item)
+    }.filter { seen.insert($0.card.id).inserted }
+  }
+
+  /// A list's card as kino.pub's card of the same title.
+  private static func kinopubCard(_ card: MediaCard, id: Int, images: TitleImageRoute) -> MediaCard {
+    var linked = MediaCard(
+      id: id,
+      posterURL: images.url(.poster, kinopubID: id, imdb: nil, width: PersonFilmography.posterPixelWidth)?
+        .absoluteString ?? card.posterURL,
+      title: card.title,
+      scores: card.scores,
+      isSeries: card.isSeries,
+      year: card.year,
+      primaryAction: .openDetail,
+      originalTitle: card.originalTitle
+    )
+    linked.releaseDate = card.releaseDate
+    return linked
   }
 
   /// A TMDB list title as a card and the item its page opens with. The card's own poster
@@ -3059,11 +3128,17 @@ class HomeCatalog: ObservableObject {
     return card
   }
 
+  /// Waiting for a sign-in already: a page asks for its lists many times, one wait is enough.
+  private var awaitsSignIn = false
+
   private func subscribeForAuth() {
+    guard !awaitsSignIn else { return }
+    awaitsSignIn = true
     authState.$userState.filter({ $0 == .authorized })
       .first()
       .removeDuplicates()
       .sink { [weak self] _ in
+        self?.awaitsSignIn = false
         Task { await self?.fetch() }
       }.store(in: &bag)
   }
