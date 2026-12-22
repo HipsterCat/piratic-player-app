@@ -3200,8 +3200,8 @@ struct SeasonsRailView: View {
       return schedule
     }.first
     if let goTo = episodeGoToEntry(season: row?.seasonNumber, episode: row?.episodeNumber) {
-      // After Info, before the DEBUG picture rows.
-      let at = entries.firstIndex { $0.id.hasPrefix("debug-") } ?? entries.endIndex
+      // Right after Info, in its group.
+      let at = entries.firstIndex { $0.id == "info" }.map { $0 + 1 } ?? entries.endIndex
       entries.insert(goTo, at: at)
     }
 #if !os(tvOS)

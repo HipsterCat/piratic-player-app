@@ -54,6 +54,7 @@ final class RememberedSourcePlayback {
       return nil
     }
     Logger.app.notice("card play: item \(item.id) goes on from \(sourceID, privacy: .public) after \(took, privacy: .public)")
+    SubtitlePool.shared.attach(playback.model)
     PlaybackAlternatives.shared.setCard(titleID: item.id,
                                         provider: { playback.alternatives(for: $0) },
                                         advance: { await playback.next(after: $0) })

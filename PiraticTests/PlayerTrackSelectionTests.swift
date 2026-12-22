@@ -17,6 +17,7 @@ import AVFoundation
 import KinoPubBackend
 import PiraticKit
 import PiraticMedia
+import PiraticMetadata
 // The app target's module is `KinoPub` — see `PlaybackPreflightTests`.
 @testable import Piratic
 
@@ -951,6 +952,101 @@ final class ExternalVideoFallbackTests: XCTestCase {
     let loaded = try await asset.loadMediaSelectionGroup(for: .legible)
     let group = try XCTUnwrap(loaded)
     XCTAssertTrue(group.options.contains { $0.extendedLanguageTag == "en" }, "\(group.options.map(\.displayName))")
+  }
+
+  func testAFilmsWorthOfLinesIsJoinedInTime() async throws {
+    let remote = AVURLAsset(url: try XCTUnwrap(URL(string:
+      "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4")))
+    guard (try? await remote.load(.duration)) != nil else { throw XCTSkip("sample video unreachable") }
+    // 1 900 lines, 5 ms each: what a film's file holds, inside the sample's ten seconds.
+    let lines = (0..<1900).map { (index: Int) -> String in
+      let start = index * 5, end = start + 4
+      return String(format: "%d\n00:00:%02d,%03d --> 00:00:%02d,%03d\nLine %d\n", index + 1,
+                    start / 1000, start % 1000, end / 1000, end % 1000, index)
+    }.joined(separator: "\n")
+    let srt = FileManager.default.temporaryDirectory.appendingPathComponent("film-\(UUID().uuidString).srt")
+    try lines.write(to: srt, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: srt) }
+    let started = ContinuousClock.now
+    let joined = await SidecarSubtitleComposition.asset(
+      remote: remote, subtitles: [Subtitle(lang: "eng", shift: 0, embed: false, url: srt.absoluteString)])
+    XCTAssertNotNil(joined)
+    XCTAssertLessThan(started.duration(to: .now), .seconds(3))
+  }
+
+  func testLinesPastTheEndAreAnotherCuts() {
+    let cues = SubtitleCueParser.parse("1\n01:00:00,000 --> 01:00:02,000\nLate\n", shiftMilliseconds: 0)
+    XCTAssertTrue(SidecarSubtitleComposition.fits(cues, duration: 3600))
+    XCTAssertFalse(SidecarSubtitleComposition.fits(cues, duration: 3000))
+  }
+
+  // MARK: Other sources' subtitles (`SubtitlePool`)
+
+  private func pooled(_ source: String, _ lang: String, _ file: String, runtime: TimeInterval? = nil) -> PooledSubtitle {
+    PooledSubtitle(sourceID: source, sourceName: source,
+                   file: Subtitle(lang: lang, shift: 0, embed: false, url: "https://x/\(file).srt"), runtime: runtime)
+  }
+
+  func testPoolPicksEachLanguageFromTheFirstSourceThatHasIt() {
+    let files = [pooled("kinopub", "rus", "a.forced"), pooled("kinopub", "eng", "a.eng"),
+                 pooled("soap4me", "ru", "b.rus"), pooled("soap4me", "en", "b.eng")]
+    let picked = SubtitlePool.pick(["ru", "en", "fr"], from: files, runtime: 2400)
+    XCTAssertEqual(picked.map(\.language), ["ru", "en"])
+    XCTAssertEqual(picked.map(\.subtitle.sourceID), ["soap4me", "kinopub"], "Signs only never stand in for dialogue")
+  }
+
+  func testPoolLeavesOutAnotherCutsSubtitles() {
+    let file = pooled("kinopub", "eng", "a", runtime: 2400)
+    XCTAssertEqual(SubtitlePool.pick(["en"], from: [file], runtime: 2401.5).count, 1)
+    XCTAssertTrue(SubtitlePool.pick(["en"], from: [file], runtime: 2431).isEmpty, "Half a minute of ads in front")
+    XCTAssertEqual(SubtitlePool.pick(["en"], from: [file], runtime: nil).count, 1)
+  }
+
+  func testLampacFilesPutCaptionsAfterDialogueAndSkipSigns() throws {
+    func file(_ label: String, _ name: String) throws -> LampacSubtitle {
+      LampacSubtitle(label: label, url: try XCTUnwrap(URL(string: "https://x/\(name).srt")))
+    }
+    let files = try [file("Русские форсированные", "f"), file("English SDH", "s"), file("English", "e"),
+                     file("Русские", "r"), file("English", "e")]
+    XCTAssertEqual(MediaItemModel.subtitles(files).map(\.url), ["https://x/e.srt", "https://x/r.srt", "https://x/s.srt"])
+  }
+
+  func testMasterGetsTheLanguageItLacksFromAnotherSource() async throws {
+    let srt = FileManager.default.temporaryDirectory.appendingPathComponent("pool-\(UUID().uuidString).srt")
+    try "1\n00:00:01,000 --> 00:00:03,000\nПривет\n".write(to: srt, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: srt) }
+    let file = PooledSubtitle(sourceID: "kinopub", sourceName: "Кинопаб",
+                              file: Subtitle(lang: "rus", shift: 500, embed: false, url: srt.absoluteString))
+    // The first source's file is gone: the next one's stands in for it. Its name can't break the line.
+    let gone = PooledSubtitle(sourceID: "lampac", sourceName: "Кинопаб\n#EXT-X-ENDLIST",
+                              file: Subtitle(lang: "rus", shift: 0, embed: false, url: srt.absoluteString + ".gone"))
+    let injection = ExternalSubtitleInjection(languages: ["en", "ru"], fallbackDuration: 60, asksPoolAtOnce: true,
+                                              pool: { [gone, file] }, target: { nil })
+    let master = """
+    #EXTM3U
+    #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="English",LANGUAGE="en",URI="https://x.invalid/en.m3u8"
+    #EXT-X-STREAM-INF:BANDWIDTH=1000,SUBTITLES="s"
+    file:///nowhere/v.m3u8
+    """
+    let base = try XCTUnwrap(URL(string: "file:///nowhere/master.m3u8"))
+    let augmented = await injection.augment(master, baseURL: base, session: .shared)
+    let added = try XCTUnwrap(augmented.components(separatedBy: "\n").first { $0.contains("LANGUAGE=\"ru\"") })
+    XCTAssertTrue(added.contains("Кинопаб #EXT-X-ENDLIST"))
+    let uri = try XCTUnwrap(ExternalSubtitleInjection.attribute("URI", in: added).flatMap(URL.init(string:)))
+    XCTAssertTrue(injection.handles(uri))
+    let segment = try XCTUnwrap(URL(string: uri.absoluteString.replacingOccurrences(of: ".m3u8", with: ".vtt")))
+    let (body, _) = await injection.response(for: segment)
+    let text = String(decoding: body, as: UTF8.self)
+    XCTAssertTrue(text.contains("00:00:01.500 --> 00:00:03.500\nПривет"), text)
+  }
+
+  func testABarePlaylistGetsAMaster() throws {
+    let media = "#EXTM3U\n#EXTINF:6,\nseg.ts\n#EXT-X-ENDLIST\n"
+    XCTAssertTrue(HLSMasterResourceLoader.isMediaPlaylist(media))
+    let master = HLSMasterResourceLoader.master(around: try XCTUnwrap(URL(string: "https://x/v.m3u8")))
+    XCTAssertFalse(HLSMasterResourceLoader.isMediaPlaylist(master))
+    XCTAssertTrue(ExternalSubtitleInjection.inject([("ru", "Русский")], into: master, token: "t")
+      .contains("BANDWIDTH=5000000,SUBTITLES="))
   }
 
   /// A trailer stays a trailer: nothing decided, nothing skipped, nothing marked.

@@ -289,7 +289,7 @@ public enum MediaActionCatalog {
     return row
   }
 
-  /// `[Отслеживать] · Trailer · bookmark · …` — and Replay after Trailer on tvOS only.
+  /// `[Подписаться] · Trailer · bookmark · …` — and Replay after Trailer on tvOS only.
   /// Elsewhere the episodes under the hero replay any of them, and the quiet pill
   /// beside Follow wrapped the Mac's row onto a second line (Sasha, 2026-12-10); tvOS
   /// keeps it while its page shows no episodes under the hero.
