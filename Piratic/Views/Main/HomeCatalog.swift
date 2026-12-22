@@ -2902,6 +2902,28 @@ class HomeCatalog: ObservableObject {
     var isWhole: Bool
   }
 
+  /// The page shows its shelves together, so a service that is slow or down (Ivi answers
+  /// through Russia) must not hold the others: without an answer in time its shelf is left out.
+  nonisolated private static func openingInTime(of list: GuestList, digitalOnly: Bool,
+                                                lookup: CatalogTitlesClient) async -> ListOpening? {
+    guard GuestList.isCatalogue(list.path) else {
+      return await opening(of: list, digitalOnly: digitalOnly, lookup: lookup)
+    }
+    // Not a task group: it would wait for the late answer too, which the metadata cache
+    // finishes and keeps for the next visit.
+    let (answers, answer) = AsyncStream.makeStream(of: ListOpening?.self)
+    Task {
+      answer.yield(await opening(of: list, digitalOnly: digitalOnly, lookup: lookup))
+      answer.finish()
+    }
+    Task {
+      try? await Task.sleep(for: .seconds(8))
+      answer.finish()
+    }
+    for await opening in answers { return opening }
+    return nil
+  }
+
   /// The banner's six and a screen of cards after them. A page can hold few that may be shown
   /// (this week's trending films are mostly in cinemas, and «digital releases only» leaves
   /// three), so the next ones are asked until there are enough, a few pages at most.
@@ -2954,7 +2976,7 @@ class HomeCatalog: ObservableObject {
     let digitalOnly = digitalOnly
     let answers = await withTaskGroup(of: (Int, ListOpening?).self) { group in
       for (index, list) in lists.enumerated() where kept[list.id] == nil {
-        group.addTask { (index, await Self.opening(of: list, digitalOnly: digitalOnly, lookup: lookup)) }
+        group.addTask { (index, await Self.openingInTime(of: list, digitalOnly: digitalOnly, lookup: lookup)) }
       }
       var out: [Int: ListOpening] = [:]
       for await (index, opening) in group { out[index] = opening }

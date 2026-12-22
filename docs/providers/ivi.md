@@ -40,6 +40,10 @@ Sasha sent ivi's partner API doc on 2026-11-29 and asked what we can use. Measur
 - Worker `src/ivilists.js`: 54 collections chosen by hand under our own names, section `ivi` of `/v1/lists`, pages `/v1/lists/ivi/{id}`. A title is matched by `kp_id` in our catalogue, else by exact name and year in TMDB; an ambiguous one is left out.
 - App: «Подборки» › Иви.
 
+## Whole catalogue by order and genre (2026-12-23)
+
+`/catalogue/v7/?category=14|15&genre=&sort=pop|new` page by page through the worker (`src/catalogs.js`, `/v1/lists/ivi/{films|series}-{popular|new}[-{genre}]`): the shelves «Популярное на Иви» and «Новое на Иви» of Movies, Series and the genres. Its own rating order is not used: concerts nobody rated lead it.
+
 ## Okko (looked at the same day)
 
 See [okko.md](okko.md): ratings and reviews come from api.okko.tv through the RU proxy.
