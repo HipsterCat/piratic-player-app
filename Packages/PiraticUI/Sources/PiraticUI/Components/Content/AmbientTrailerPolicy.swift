@@ -20,8 +20,10 @@ public enum AmbientTrailerChrome {
   public static let appliesPreferredDisplayCriteria = false
   /// Cap at 1080p — a 4K Apple TV still gets a still-sized stream.
   public static let maximumResolution = CGSize(width: 1920, height: 1080)
-  /// ~6–8 Mbit/s peak; the ladder cap may lower it further (`HLSLadderCap`).
-  public static let peakBitRate: Double = 8_000_000
+  /// The heaviest segment, not the average: 1080p trailers average 2–5 Mbit/s with peaks
+  /// to ~10. At 8 the honest peaks our worker states for TVOE's ladders left 720p on top
+  /// (2026-12-22). The ladder cap may lower it further (`HLSLadderCap`).
+  public static let peakBitRate: Double = 12_000_000
   /// Reveal the video layer only once `isReadyForDisplay`, over this fade.
   public static let fadeInDuration: TimeInterval = 1.2
   /// Paused frame stays up this long after a slide leaves, then the player is released.
