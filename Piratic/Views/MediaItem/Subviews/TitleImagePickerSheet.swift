@@ -146,6 +146,8 @@ struct TitleImagePickerSheet: View {
 #endif
     }
     .task(id: kind) { await model.load(kind) }
+    // The tiles ask for TMDB files through this sheet's own route, wherever it opens from.
+    .environment(\.titleImageRoute, images)
 #if !os(tvOS)
 #if os(iOS) || os(visionOS)
     // Presented from the sheet, not from inside the Menu: a PhotosPicker row in a Menu
