@@ -282,15 +282,8 @@ public enum TVContextMenuHandoff {
 public enum TVUIKitContextMenuBuilder {
   @MainActor
   public static func menu(from entries: [MediaCardContextEntry]) -> UIMenu {
-    var children: [UIMenuElement] = []
-    var pending: [UIMenuElement] = []
-
-    func flush() {
-      if !pending.isEmpty {
-        children.append(contentsOf: pending)
-        pending.removeAll()
-      }
-    }
+    // One inline menu per group: the system draws the separators between them.
+    var groups: [[UIMenuElement]] = [[]]
 
     // No row of small buttons on tvOS: a quick row's actions are plain rows.
     for entry in entries.flatMap(\.flattened) {
@@ -298,12 +291,7 @@ public enum TVUIKitContextMenuBuilder {
       case .quickRow:
         break
       case .divider:
-        flush()
-        if !children.isEmpty {
-          // UIMenu separators between groups via nested menus.
-          let group = UIMenu(title: "", options: .displayInline, children: children)
-          children = [group]
-        }
+        groups.append([])
       case .action(let action) where action.shareURL != nil:
         break  // No Share on tvOS.
       case .action(let action):
@@ -315,9 +303,8 @@ public enum TVUIKitContextMenuBuilder {
         ) { _ in
           TVContextMenuHandoff.afterMenuCloses(action.handler)
         }
-        pending.append(uiAction)
+        groups[groups.count - 1].append(uiAction)
       case .submenu(_, let title, let systemImage, let submenuChildren, let footer):
-        flush()
         var nested: [UIMenuElement] = submenuChildren.map { child in
           UIAction(
             title: child.title,
@@ -337,15 +324,18 @@ public enum TVUIKitContextMenuBuilder {
             }
           ))
         }
-        children.append(UIMenu(
+        groups[groups.count - 1].append(UIMenu(
           title: title,
           image: UIImage(systemName: systemImage),
           children: nested
         ))
       }
     }
-    flush()
-    return UIMenu(title: "", children: children)
+    let filled = groups.filter { !$0.isEmpty }
+    guard filled.count > 1 else { return UIMenu(title: "", children: filled.first ?? []) }
+    return UIMenu(title: "", children: filled.map {
+      UIMenu(title: "", options: .displayInline, children: $0)
+    })
   }
 }
 #endif

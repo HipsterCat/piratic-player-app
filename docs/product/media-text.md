@@ -71,7 +71,7 @@ instead. It sits on the same dark pill as the «Просмотрено» badge �
 ## Follow, bookmarks, progress
 
 - **Follow is a series' alone**; a film is kept with bookmarks, and has no follow or
-  watchlist. Hero: «Отслеживать» / «Отслеживаю»; menu: «Отслеживать» / «Не отслеживать».
+  watchlist. Hero: «Подписаться» / «Вы подписаны»; menu: «Подписаться» / «Отписаться», never «Отслеживать».
 - **A bookmark folder's header count** is `Всего 694` / `Total 694` (`TotalCountText`),
   never the bare number.
 - **Downloaded is progress, like watched**: a series or a season shows how much of it is

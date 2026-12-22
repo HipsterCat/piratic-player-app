@@ -381,7 +381,7 @@ private struct MediaActionCatalogPreviewRow: View {
         )
       )
       MediaActionCatalogPreviewRow(
-        title: "Series · awaiting next → Отслеживать primary",
+        title: "Series · awaiting next → Подписаться primary",
         context: MediaActionContext(
           playback: .playAgain(season: 1, episode: 1),
           kind: .fiction,

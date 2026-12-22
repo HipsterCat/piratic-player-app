@@ -88,18 +88,14 @@ enum MediaCardContextMenus {
     /// Whether the picture URL rows show (`imageURLRowsEnabled` by default).
     showsImageURLs: Bool = MediaCardContextMenus.imageURLRowsEnabled
   ) -> [MediaCardContextEntry] {
+    // One order in every card menu, a divider between groups, an empty group skipped
+    // (docs/product/media-actions.md, «Card menu»): play · keep and mark · go and share ·
+    // take out of a list · admin.
+    var groups: [[MediaCardContextEntry]] = []
     var entries: [MediaCardContextEntry] = []
-    var needsDivider = false
-
-    func appendDivider() {
-      if needsDivider {
-        entries.append(.divider(id: "divider-\(entries.count)"))
-      }
-      needsDivider = false
-    }
-
-    func markGroup() {
-      needsDivider = false
+    func endGroup() {
+      if !entries.isEmpty { groups.append(entries) }
+      entries = []
     }
 
     // MARK: Quick row
@@ -116,6 +112,7 @@ enum MediaCardContextMenus {
     let inQuickRow = Set(quick.map(\.id))
     if quick.count >= 2 {
       entries.append(.quickRow(id: MediaCardContextEntry.quickRowID, actions: quick))
+      endGroup()
     }
     let onDownload = quick.count >= 2 && inQuickRow.contains("download") ? nil : onDownload
     let onToggleWatchlist = quick.count >= 2 && inQuickRow.contains("toggle-watchlist") ? nil : onToggleWatchlist
@@ -126,113 +123,162 @@ enum MediaCardContextMenus {
 
     // MARK: Playback
     if let onPlay {
-      appendDivider()
       entries.append(.action(MediaCardContextAction(
         id: "play",
         title: "Play".localized,
         systemImage: "play.fill",
         handler: onPlay
       )))
-      markGroup()
-         
     }
-       
-       // MARK: Navigation
-       if let onDownload {
-         appendDivider()
-         entries.append(.action(MediaCardContextAction(
-           id: "download",
-           title: "Download".localized,
-           systemImage: "arrow.down",
-           handler: onDownload
-         )))
-         markGroup()
-       }
-       
-       // MARK: Watched
-       // Series with a known S/E: dropdown like the detail «…» menu. Films / already
-       // watched stay a single row ("Mark as New").
-       if let watchedSubmenu, !card.isWatched {
-         appendDivider()
-         let episodeLabel = EpisodeText(
-           season: watchedSubmenu.season,
-           number: watchedSubmenu.episode,
-           seasonCount: watchedSubmenu.seasonCount
-         ).text(for: .contextMenu)
-         let seasonLabel = SeasonText(watchedSubmenu.season)
-           .formatted(MediaSurface.contextMenu.textLength)
-         entries.append(.submenu(
-           id: watchedMenuID,
-           title: "MediaAction_MarkWatchedMenu".localized,
-           systemImage: "checkmark.circle",
-           children: [
-             MediaCardContextAction(
-               id: "mark-episode-watched",
-               title: "\("Mark Episode Watched".localized) · \(episodeLabel)",
-               systemImage: "checkmark",
-               handler: watchedSubmenu.onMarkEpisode
-             ),
-             MediaCardContextAction(
-               id: "mark-season-watched",
-               title: "\("Mark Season Watched".localized) · \(seasonLabel)",
-               systemImage: "checkmark.circle",
-               handler: watchedSubmenu.onMarkSeason
-             ),
-             MediaCardContextAction(
-               id: "mark-unwatched-in-season",
-               title: "Mark Unwatched in Season".localized,
-               systemImage: "checkmark.circle",
-               handler: watchedSubmenu.onMarkUnwatchedInSeason
-             ),
-             MediaCardContextAction(
-               id: "mark-all-episodes-watched",
-               title: "Mark All Episodes Watched".localized,
-               systemImage: "checkmark.circle.fill",
-               handler: watchedSubmenu.onMarkAllEpisodes
-             )
-           ],
-           footer: []
-         ))
-         markGroup()
-       } else if let onToggleWatched {
-         appendDivider()
-         entries.append(.action(MediaCardContextAction(
-           id: "toggle-watched",
-           // The glossary's pair, as «…» says it (Sasha, 2026-12-13): «Отметить просмотр» /
-           // «Убрать просмотр», a checkmark, never an eye.
-           title: (isMarkedWatched ?? card.isWatched)
-             ? "Menu_MarkUnwatched".localized
-             : "MediaAction_MarkWatchedMenu".localized,
-           systemImage: (isMarkedWatched ?? card.isWatched) ? MediaCardContextMenus.unwatchedGlyph : "checkmark",
-           handler: onToggleWatched
-         )))
-         markGroup()
-       }
+    endGroup()
 
-    // MARK: Navigation / Info
-    if let shareURL {
-      appendDivider()
+    // MARK: Keep and mark
+    // Download · Bookmarks · Follow in the quick row's order, then the watched mark.
+    if let onDownload {
       entries.append(.action(MediaCardContextAction(
-        id: "share",
-        title: "Menu_Share".localized,
-        systemImage: "square.and.arrow.up",
-        shareURL: shareURL,
-        handler: {}
+        id: "download",
+        title: "Download".localized,
+        systemImage: "arrow.down",
+        handler: onDownload
       )))
-      markGroup()
     }
-    if let onOpenInNewWindow {
-      appendDivider()
+    // Episode rail: bookmarks / Follow belong on the series, not one episode tile.
+    let showBookmarks = surface != .episodeRail
+      && (onToggleBookmarkFolder != nil || onCreateBookmarkFolder != nil || onQuickToggleBookmark != nil)
+    // The local «Закладки» (no source, a TMDB page) is one list: no folders to pick.
+    let showsFolderMenu = onToggleBookmarkFolder != nil || onCreateBookmarkFolder != nil
+    // Follow is a series' alone; a film is kept with bookmarks (user's call, 2026-10-03).
+    let onToggleFollow = surface != .episodeRail && card.isSeries ? onToggleWatchlist : nil
+    // Read when the menu opens, not from the card: a follow toggled since the row was
+    // built already counts.
+    let isFollowing = onToggleFollow != nil
+      && AppContext.shared.viewerState.state(for: card.ref, reported: card.reportedState).isFollowing == true
+    if showBookmarks {
+      let children: [MediaCardContextAction]
+      if let onToggleBookmarkFolder {
+        children = bookmarkFolders.map { folder in
+          MediaCardContextAction(
+            id: "bookmark-folder-\(folder.id)",
+            title: folder.title,
+            systemImage: "folder",
+            isSelection: true,
+            isOn: folder.isContaining,
+            handler: { onToggleBookmarkFolder(folder.id) }
+          )
+        }
+      } else {
+        children = []
+      }
+      let footer: [MediaCardContextAction]
+      if let onCreateBookmarkFolder {
+        footer = [
+          MediaCardContextAction(
+            id: "new-bookmark-folder",
+            title: "New Folder".localized,
+            systemImage: "folder.badge.plus",
+            handler: onCreateBookmarkFolder
+          )
+        ]
+      } else {
+        footer = []
+      }
+      let isBookmarked = isBookmarked ?? bookmarkFolders.contains(where: \.isContaining)
+      if let onQuickToggleBookmark {
+        entries.append(.action(MediaCardContextAction(
+          id: MediaCardContextEntry.quickBookmarkID,
+          title: (isBookmarked ? "Remove from Bookmarks" : "Add to Bookmarks").localized,
+          systemImage: isBookmarked ? "bookmark.slash" : "bookmark",
+          role: isBookmarked ? .destructive : nil,
+          handler: onQuickToggleBookmark
+        )))
+      }
+      if showsFolderMenu {
+        entries.append(.submenu(
+          id: bookmarksMenuID,
+          title: (onQuickToggleBookmark != nil || savesInQuickRow ? "Add Bookmark to…" : "Add to Bookmarks").localized,
+          systemImage: onQuickToggleBookmark != nil || savesInQuickRow ? "folder.badge.plus" : "bookmark",
+          children: children,
+          footer: footer
+        ))
+      }
+      if onQuickToggleBookmark == nil, !savesInQuickRow, let onRemoveFromBookmarks, isBookmarked {
+        entries.append(.action(MediaCardContextAction(
+          id: "remove-from-bookmarks",
+          title: "Remove from Bookmarks".localized,
+          systemImage: "bookmark.slash",
+          role: .destructive,
+          handler: onRemoveFromBookmarks
+        )))
+      }
+    }
+    if let onToggleFollow {
       entries.append(.action(MediaCardContextAction(
-        id: "open-in-new-window",
-        title: "Open in New Window".localized,
-        systemImage: "macwindow.on.rectangle",
-        handler: onOpenInNewWindow
+        id: "toggle-watchlist",
+        title: MediaActionCopy.followMenuTitle(isFollowing: isFollowing),
+        systemImage: isFollowing ? "bell.slash" : "bell",
+        handler: onToggleFollow
       )))
-      markGroup()
     }
+
+    // MARK: Watched
+    // Series with a known S/E: dropdown like the detail «…» menu. Films / already
+    // watched stay a single row ("Mark as New").
+    if let watchedSubmenu, !card.isWatched {
+      let episodeLabel = EpisodeText(
+        season: watchedSubmenu.season,
+        number: watchedSubmenu.episode,
+        seasonCount: watchedSubmenu.seasonCount
+      ).text(for: .contextMenu)
+      let seasonLabel = SeasonText(watchedSubmenu.season)
+        .formatted(MediaSurface.contextMenu.textLength)
+      entries.append(.submenu(
+        id: watchedMenuID,
+        title: "MediaAction_MarkWatchedMenu".localized,
+        systemImage: "checkmark.circle",
+        children: [
+          MediaCardContextAction(
+            id: "mark-episode-watched",
+            title: "\("Mark Episode Watched".localized) · \(episodeLabel)",
+            systemImage: "checkmark",
+            handler: watchedSubmenu.onMarkEpisode
+          ),
+          MediaCardContextAction(
+            id: "mark-season-watched",
+            title: "\("Mark Season Watched".localized) · \(seasonLabel)",
+            systemImage: "checkmark.circle",
+            handler: watchedSubmenu.onMarkSeason
+          ),
+          MediaCardContextAction(
+            id: "mark-unwatched-in-season",
+            title: "Mark Unwatched in Season".localized,
+            systemImage: "checkmark.circle",
+            handler: watchedSubmenu.onMarkUnwatchedInSeason
+          ),
+          MediaCardContextAction(
+            id: "mark-all-episodes-watched",
+            title: "Mark All Episodes Watched".localized,
+            systemImage: "checkmark.circle.fill",
+            handler: watchedSubmenu.onMarkAllEpisodes
+          )
+        ],
+        footer: []
+      ))
+    } else if let onToggleWatched {
+      entries.append(.action(MediaCardContextAction(
+        id: "toggle-watched",
+        // The glossary's pair, as «…» says it (Sasha, 2026-12-13): «Отметить просмотр» /
+        // «Убрать просмотр», a checkmark, never an eye.
+        title: (isMarkedWatched ?? card.isWatched)
+          ? "Menu_MarkUnwatched".localized
+          : "MediaAction_MarkWatchedMenu".localized,
+        systemImage: (isMarkedWatched ?? card.isWatched) ? MediaCardContextMenus.unwatchedGlyph : "checkmark",
+        handler: onToggleWatched
+      )))
+    }
+    endGroup()
+
+    // MARK: Go and share
     if let onGoToTitle {
-      appendDivider()
       let infoTitle: String
       if surface == .episodeRail {
         infoTitle = "Info".localized
@@ -245,116 +291,45 @@ enum MediaCardContextMenus {
         systemImage: "info",
         handler: onGoToTitle
       )))
-      markGroup()
     }
-
-    // MARK: Library
-    // Episode rail: bookmarks / Follow belong on the series, not one episode tile.
-    let showBookmarks = surface != .episodeRail
-      && (onToggleBookmarkFolder != nil || onCreateBookmarkFolder != nil || onQuickToggleBookmark != nil)
-    // The local «Закладки» (no source, a TMDB page) is one list: no folders to pick.
-    let showsFolderMenu = onToggleBookmarkFolder != nil || onCreateBookmarkFolder != nil
-    // Follow is a series' alone; a film is kept with bookmarks (user's call, 2026-10-03).
-    let onToggleFollow = surface != .episodeRail && card.isSeries ? onToggleWatchlist : nil
-    // Read when the menu opens, not from the card: a follow toggled since the row was
-    // built already counts.
-    let isFollowing = onToggleFollow != nil
-      && AppContext.shared.viewerState.state(for: card.ref, reported: card.reportedState).isFollowing == true
-    let hasLibrary = onToggleFollow != nil || showBookmarks
-    if hasLibrary {
-      appendDivider()
-      if let onToggleFollow {
-        entries.append(.action(MediaCardContextAction(
-          id: "toggle-watchlist",
-          title: MediaActionCopy.followMenuTitle(isFollowing: isFollowing),
-          systemImage: isFollowing ? "bell.slash" : "bell",
-          handler: onToggleFollow
-        )))
-      }
-      if showBookmarks {
-        let children: [MediaCardContextAction]
-        if let onToggleBookmarkFolder {
-          children = bookmarkFolders.map { folder in
-            MediaCardContextAction(
-              id: "bookmark-folder-\(folder.id)",
-              title: folder.title,
-              systemImage: "folder",
-              isSelection: true,
-              isOn: folder.isContaining,
-              handler: { onToggleBookmarkFolder(folder.id) }
-            )
-          }
-        } else {
-          children = []
-        }
-        let footer: [MediaCardContextAction]
-        if let onCreateBookmarkFolder {
-          footer = [
-            MediaCardContextAction(
-              id: "new-bookmark-folder",
-              title: "New Folder".localized,
-              systemImage: "folder.badge.plus",
-              handler: onCreateBookmarkFolder
-            )
-          ]
-        } else {
-          footer = []
-        }
-        let isBookmarked = isBookmarked ?? bookmarkFolders.contains(where: \.isContaining)
-        if let onQuickToggleBookmark {
-          entries.append(.action(MediaCardContextAction(
-            id: MediaCardContextEntry.quickBookmarkID,
-            title: (isBookmarked ? "Remove from Bookmarks" : "Add to Bookmarks").localized,
-            systemImage: isBookmarked ? "bookmark.slash" : "bookmark",
-            role: isBookmarked ? .destructive : nil,
-            handler: onQuickToggleBookmark
-          )))
-        }
-        if showsFolderMenu {
-          entries.append(.submenu(
-            id: bookmarksMenuID,
-            title: (onQuickToggleBookmark != nil || savesInQuickRow ? "Add Bookmark to…" : "Add to Bookmarks").localized,
-            systemImage: onQuickToggleBookmark != nil || savesInQuickRow ? "folder.badge.plus" : "bookmark",
-            children: children,
-            footer: footer
-          ))
-        }
-        if onQuickToggleBookmark == nil, !savesInQuickRow, let onRemoveFromBookmarks, isBookmarked {
-          entries.append(.action(MediaCardContextAction(
-            id: "remove-from-bookmarks",
-            title: "Remove from Bookmarks".localized,
-            systemImage: "bookmark.slash",
-            role: .destructive,
-            handler: onRemoveFromBookmarks
-          )))
-        }
-      }
-      markGroup()
+    if let onOpenInNewWindow {
+      entries.append(.action(MediaCardContextAction(
+        id: "open-in-new-window",
+        title: "Open in New Window".localized,
+        systemImage: "macwindow.on.rectangle",
+        handler: onOpenInNewWindow
+      )))
     }
-
+    if let shareURL {
+      entries.append(.action(MediaCardContextAction(
+        id: "share",
+        title: "Menu_Share".localized,
+        systemImage: "square.and.arrow.up",
+        shareURL: shareURL,
+        handler: {}
+      )))
+    }
+    endGroup()
 
     // MARK: Destructive / CW
     if let onHide, surface != .episodeRail {
-      appendDivider()
       entries.append(.action(MediaCardContextAction(
         id: "hide",
         title: String(localized: "Remove from Continue Watching"),
         systemImage: "trash",
         handler: onHide
       )))
-      markGroup()
     }
+    endGroup()
 
     // MARK: Admin
     if let onChangeImages {
-      appendDivider()
       entries.append(.action(MediaCardContextAction(
         id: "change-images",
         title: String(localized: "Change Images"),
         systemImage: "photo.on.rectangle",
         handler: onChangeImages
       )))
-      markGroup()
     }
 
     // MARK: Image URLs
@@ -366,14 +341,16 @@ enum MediaCardContextMenus {
         ? artworkURLRows(for: card, surface: surface)
         : debugImageURLs.map { (role: String?.none, url: $0) }
       if !rows.isEmpty {
-        appendDivider()
         for (index, row) in rows.enumerated() {
           entries.append(imageURLEntry(index: index, role: row.role, url: row.url, open: onOpenImageURL))
         }
       }
     }
+    endGroup()
 
-    return entries
+    return groups.enumerated().flatMap { index, group in
+      index == 0 ? group : [.divider(id: "divider-\(index)")] + group
+    }
   }
 
   /// The top row's buttons (`MediaCardContextEntry.quickRow`), iPhone/iPad only: the Mac
