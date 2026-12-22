@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "ru": [
+    "Картинки TMDB в окне «Сменить изображения» загружаются и там, где сайт TMDB недоступен"
+  ],
+  "en": [
+    "TMDB pictures in Change Images now load even where TMDB's own site is blocked"
+  ]
+}
