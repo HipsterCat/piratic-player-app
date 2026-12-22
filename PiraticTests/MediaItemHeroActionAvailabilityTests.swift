@@ -141,6 +141,33 @@ final class TitleIDInputTests: XCTestCase {
     XCTAssertEqual(byName["Must"], "https://mustapp.com/p/30654109")
     XCTAssertEqual(links.count, 4, "Яндекс has no page by its id")
   }
+
+  /// An episode's «Перейти в» opens the episode (Rotten Tomatoes, Plex) or its season
+  /// (Metacritic), not the series (Sasha, 2026-12-23).
+  func testEpisodeGoToOpensTheEpisode() {
+    var metadata = TitleMetadata()
+    metadata.catalogIDs = ["rottentomatoes": "tv/frisco_king", "plex_slug": "frisco-king"]
+    metadata.externalLinks = [
+      ExternalLink(site: .metacritic, url: URL(string: "https://www.metacritic.com/tv/frisco-king/")!),
+      ExternalLink(site: .douban, url: URL(string: "https://movie.douban.com/subject/1/")!),
+    ]
+    func pages(_ links: [SeasonLinks.Link]) -> [String: String] {
+      Dictionary(uniqueKeysWithValues: links.map { ($0.name, $0.url.absoluteString) })
+    }
+    let episode = pages(EpisodeLinks.links(season: 1, episode: 2, metadata: metadata, imdbID: nil))
+    XCTAssertEqual(episode["Rotten Tomatoes"], "https://www.rottentomatoes.com/tv/frisco_king/s01/e02")
+    XCTAssertEqual(episode["Metacritic"], "https://www.metacritic.com/tv/frisco-king/season-1/")
+    XCTAssertEqual(episode["Plex"], "https://watch.plex.tv/show/frisco-king/season/1/episode/2")
+    XCTAssertEqual(episode["Douban"], "https://movie.douban.com/subject/1/")
+
+    let season = pages(SeasonLinks.links(season: 12, metadata: metadata, imdbID: nil))
+    XCTAssertEqual(season["Rotten Tomatoes"], "https://www.rottentomatoes.com/tv/frisco_king/s12")
+    XCTAssertEqual(season["Metacritic"], "https://www.metacritic.com/tv/frisco-king/season-12/")
+    XCTAssertEqual(season["Plex"], "https://watch.plex.tv/show/frisco-king/season/12")
+
+    let special = pages(EpisodeLinks.links(season: 0, episode: 1, metadata: metadata, imdbID: nil))
+    XCTAssertEqual(special["Metacritic"], "https://www.metacritic.com/tv/frisco-king/")
+  }
 #endif
 }
 

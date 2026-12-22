@@ -4853,7 +4853,7 @@ private struct SeasonRailCard: View {
 }
 
 /// A season's pages elsewhere, for «Открыть в»: straight to the season where the site has
-/// a page for one (TMDB, IMDb, Trakt), else the series' page.
+/// a page for one (TMDB, IMDb, Trakt, Rotten Tomatoes, Metacritic, Plex), else the series' page.
 enum SeasonLinks {
   struct Link: Identifiable, Equatable {
     let name: String
@@ -4880,11 +4880,38 @@ enum SeasonLinks {
     if let kinopoisk = metadata.kinopoiskID {
       add(ExternalLink.Site.kinopoisk.name, kinopoiskPageURL(kinopoisk, "episodes/")?.absoluteString)
     }
+    // Season 0 is «Specials»: these sites number no such season, the series' page then.
+    if number > 0 {
+      if let page = seriesPage("rottentomatoes", .rottenTomatoes, metadata) {
+        add(ExternalLink.Site.rottenTomatoes.name, page + "/s\(twoDigits(number))")
+      }
+      if let page = seriesPage("metacritic", .metacritic, metadata) {
+        add(ExternalLink.Site.metacritic.name, page + "/season-\(number)/")
+      }
+      if let page = seriesPage("plex_slug", .plex, metadata) {
+        add(ExternalLink.Site.plex.name, page + "/season/\(number)")
+      }
+    }
     for link in metadata.externalLinks {
       add(link.site.name, link.url.absoluteString)
     }
     return links
   }
+
+  /// The series' own page on a site whose season and episode addresses are built from their
+  /// numbers, with no slash, season or query after it: the title's id (Title IDs, typed by
+  /// hand too) first, else the metadata's link.
+  static func seriesPage(_ key: String, _ site: ExternalLink.Site, _ metadata: TitleMetadata) -> String? {
+    let known = TitleLinks.catalogLinks(metadata.catalogIDs.filter { $0.key == key }, isSeries: true).first?.1
+      ?? metadata.externalLinks.first { $0.site == site }?.url
+    guard let known, let scheme = known.scheme, let host = known.host() else { return nil }
+    let path = known.path().split(separator: "/")
+    // «tv/frisco_king», «show/breaking-bad»; a film's page has no seasons.
+    guard path.count >= 2, path[0] == "tv" || path[0] == "show" else { return nil }
+    return "\(scheme)://\(host)/\(path[0])/\(path[1])"
+  }
+
+  static func twoDigits(_ number: Int) -> String { String(format: "%02d", number) }
 }
 
 /// A title's pages elsewhere, for «Перейти в» in its «…» menu: TMDB, IMDb, Trakt,
@@ -5008,7 +5035,9 @@ enum TitleLinks {
 }
 
 /// An episode's pages elsewhere, for «Перейти в»: the episode itself where the site has a
-/// page for one (TMDB, TVmaze, Trakt), else the season's, else the series'. TMDB numbering.
+/// page for one (TMDB, TVmaze, Trakt, Rotten Tomatoes, Plex), else the season's, else the
+/// series'. TMDB numbering. Metacritic's episode address holds the episode's name, which we do
+/// not keep: its season's page (Sasha, 2026-12-23).
 enum EpisodeLinks {
   /// - Parameters:
   ///   - imdbEpisode: the episode's own «tt…» (`EpisodeSchedule.imdbID`), its IMDb page.
@@ -5040,6 +5069,15 @@ enum EpisodeLinks {
       add(ExternalLink.Site.trakt.name, trakt.appendingPathComponent("seasons/\(season)/episodes/\(episode)"))
     }
     add(ExternalLink.Site.myShows.name, myShows)
+    if season > 0 {
+      if let page = SeasonLinks.seriesPage("rottentomatoes", .rottenTomatoes, metadata) {
+        add(ExternalLink.Site.rottenTomatoes.name,
+            URL(string: "\(page)/s\(SeasonLinks.twoDigits(season))/e\(SeasonLinks.twoDigits(episode))"))
+      }
+      if let page = SeasonLinks.seriesPage("plex_slug", .plex, metadata) {
+        add(ExternalLink.Site.plex.name, URL(string: "\(page)/season/\(season)/episode/\(episode)"))
+      }
+    }
     // Everything else has no page per episode: the season's or the series'.
     for link in SeasonLinks.links(season: season, metadata: metadata, imdbID: imdbID) {
       add(link.name, link.url)
