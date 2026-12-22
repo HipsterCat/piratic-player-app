@@ -2746,7 +2746,7 @@ class HomeCatalog: ObservableObject {
                          today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
     guard coming else { return titles.filter { $0.isReleased(today: today) } }
     // No poster at TMDB yet is a film nobody announced properly: the list's noise.
-    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) && $0.posterPath != nil }
+    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) && $0.hasPoster }
       .sorted { ($0.releaseDay ?? "") < ($1.releaseDay ?? "") }
   }
 

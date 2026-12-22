@@ -2957,7 +2957,7 @@ private enum GuestListFirstPage {
   static func load(_ list: CatalogTitlesClient.ListEntry) async -> Loaded? {
     let metadata = AppContext.shared.metadataService
     guard let page = await metadata.catalogTitles?.tmdbListPage(list.path, page: 1), !Task.isCancelled else { return nil }
-    let cards = page.titles.filter { $0.posterPath != nil }.map { HomeCatalog.guestCard($0, images: metadata.images) }
+    let cards = page.titles.filter(\.hasPoster).map { HomeCatalog.guestCard($0, images: metadata.images) }
     // Trakt pages drop people, so a short page alone proves nothing when the index has a size.
     let total = page.itemCount ?? (list.count == nil && page.titles.count < 20 ? page.titles.count : nil)
     return Loaded(cards: cards, total: total, watchers: page.watchers, views: page.views)
