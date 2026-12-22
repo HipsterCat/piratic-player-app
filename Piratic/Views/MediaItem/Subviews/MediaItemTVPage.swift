@@ -218,7 +218,7 @@ struct MediaItemTVPage: View {
       if let offer = model.watchOffers?.first(where: { $0.provider.id == id }), model.playsSoap4meInApp(offer) {
         Task { @MainActor in
           let video: ExternalVideo?
-          if model.mediaItem.isSeries {
+          if model.mediaItem.isSeriesTitle {
             guard let (season, episode) = await model.soap4meEpisodeToPlay() else { return }
             video = await model.playCopy(from: "soap4me", season: season, episode: episode)
           } else {

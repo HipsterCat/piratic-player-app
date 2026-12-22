@@ -1577,13 +1577,13 @@ class MediaItemModel: ObservableObject {
 
   /// Whether this model has found soap4.me's copy, so its subtitles can be asked for.
   var knowsSoap4meCopy: Bool {
-    mediaItem.isSeries ? externalMetadata.soap4meID != nil : watchOffers != nil
+    mediaItem.isSeriesTitle ? externalMetadata.soap4meID != nil : watchOffers != nil
   }
 
   /// soap4.me's subtitle files for the film or the episode (official numbering), for
   /// another source's video (`SubtitlePool`).
   func soap4meSubtitleFiles(season: Int?, episode: Int?) async -> [Subtitle] {
-    guard mediaItem.isSeries else { return Self.subtitles(await soap4meMoviePlayback()?.subtitles ?? []) }
+    guard mediaItem.isSeriesTitle else { return Self.subtitles(await soap4meMoviePlayback()?.subtitles ?? []) }
     await soap4meFilesLoad?.value
     // Only the episode soap4.me has, never another one.
     guard let season, let episode, let sid = externalMetadata.soap4meID,
@@ -1642,7 +1642,7 @@ class MediaItemModel: ObservableObject {
     guard offer.provider.id == "soap4me" else { return false }
     // A series plays its episode from soap4.me where this device may (Sasha 2026-12-15: the
     // card opened soap4.me's description and «Войдите…» on the owner's own iPhone).
-    if mediaItem.isSeries { return canPlayFromSoap4me }
+    if mediaItem.isSeriesTitle { return canPlayFromSoap4me }
     return WorkerImageAdminTokenStore.isConfigured || (Soap4meAccount.shared.isSignedIn && offer.soap4meMovieID != nil)
   }
 
@@ -1660,7 +1660,7 @@ class MediaItemModel: ObservableObject {
   }
 
   private func soap4meMoviePlayback() async -> Soap4meMoviePlayback? {
-    guard !mediaItem.isSeries else { return nil }
+    guard !mediaItem.isSeriesTitle else { return nil }
     if Soap4meAccount.shared.isSignedIn,
        let id = watchOffers?.first(where: { $0.provider.id == "soap4me" })?.soap4meMovieID {
       // The viewer's own account, by soap4.me's id on «Где смотреть»'s card.
@@ -3101,7 +3101,7 @@ class MediaItemModel: ObservableObject {
       let query = CharactersQuery(kinopub: mediaItemId,
                                   imdb: identity?.imdb ?? meta.linkedIMDb,
                                   mal: meta.malID ?? identity?.mal,
-                                  isSeries: mediaItem.isSeries)
+                                  isSeries: mediaItem.isSeriesTitle)
       let answer = await client.answer(query)
       found = answer?.characters ?? []
       trailers = answer?.trailers ?? []
@@ -4823,6 +4823,12 @@ extension MediaIdentity {
 }
 
 // MARK: - A title kino.pub does not have
+
+extension MediaItem {
+  /// Whether this is a series, on a page Кинопаб has nothing for too: `isSeries` goes by the
+  /// seasons Кинопаб sent, and a stand-in item has none.
+  var isSeriesTitle: Bool { ExternalTitle(itemID: id)?.isSeries ?? isSeries }
+}
 
 /// A title opened from its TMDB id alone: «Недоступно» in an actor's filmography (Sasha,
 /// 2026-11-29: «можем открывать полностью тайтлы которые недоступны на кинопабе»). The page

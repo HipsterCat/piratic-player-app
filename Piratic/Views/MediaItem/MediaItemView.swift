@@ -2977,7 +2977,7 @@ struct MediaItemView: View {
       await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
         await itemModel.lampacPlay(offer: found)
       }
-    } else if itemModel.mediaItem.isSeries {
+    } else if itemModel.mediaItem.isSeriesTitle {
       await playSoap4meSeries()
     } else {
       await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {

@@ -1125,6 +1125,17 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertEqual(next(.init(season: 2, episode: 1, isFinished: true)), "1x1")
   }
 
+  /// Black Sails without Кинопаб: a stand-in item has no seasons and is a series still.
+  func testAStandInKnowsItIsASeries() {
+    func standIn(_ isSeries: Bool) -> MediaItem {
+      ExternalTitle(tmdbID: 47665, isSeries: isSeries).item(
+        title: "Чёрные паруса", originalTitle: "Black Sails", year: 2014, posterURL: nil)
+    }
+    XCTAssertFalse(standIn(true).isSeries)
+    XCTAssertTrue(standIn(true).isSeriesTitle)
+    XCTAssertFalse(standIn(false).isSeriesTitle)
+  }
+
   func testABarePlaylistGetsAMaster() throws {
     let media = "#EXTM3U\n#EXTINF:6,\nseg.ts\n#EXT-X-ENDLIST\n"
     XCTAssertTrue(HLSMasterResourceLoader.isMediaPlaylist(media))
