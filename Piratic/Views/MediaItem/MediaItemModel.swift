@@ -2671,6 +2671,8 @@ class MediaItemModel: ObservableObject {
 
   // MARK: - The last visit
 
+  /// The page opened on its last visit's copy: its scores do not count up from zero again.
+  private(set) var wasReopened = false
   /// Set by `reopenFromMemory`, read once by `fetchData`.
   private var reopenedFromMemory = false
   private var shelvesFromMemory = false
@@ -2748,6 +2750,7 @@ class MediaItemModel: ObservableObject {
     refreshingFrom = copy.metadata
     externalMetadataLoaded = true
     reopenedFromMemory = true
+    wasReopened = !copy.metadata.externalRatings.isEmpty
     Logger.metadata.info("title reopened kinopub=\(self.mediaItemId) scores=\(copy.metadata.externalRatings.count) age=\(Int(now.timeIntervalSince(copy.keptAt))) s")
     // The rest is not asked of every source again by itself, or changes with the day (a new
     // episode, a service that dropped the title): only from a recent visit.
