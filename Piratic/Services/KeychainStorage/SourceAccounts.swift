@@ -60,8 +60,10 @@ final class Soap4meAccount {
   }
 
   /// soap4.me stopped taking the token (401): the session is dropped so Settings offers to
-  /// sign in again, instead of every play failing the same way.
-  func expire() {
+  /// sign in again, instead of every play failing the same way. `token`: the refused one, so
+  /// a late refusal never costs the viewer a session signed in since.
+  func expire(token: String) {
+    guard session?.token == token else { return }
     Self.storage.setObject(nil as Session?, for: .soap4meSession)
     session = nil
   }

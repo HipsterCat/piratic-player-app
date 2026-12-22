@@ -555,6 +555,12 @@ struct PiraticApp: App {
           Logger.app.error("PIRATICPlayCard: \(error)")
         }
       }
+      // `-PIRATICSubtitleTiming <item>`: kino.pub's subtitles against soap4.me's, in the log.
+      .task(id: authState.userState) {
+        guard authState.userState == .authorized,
+              let id = Int(UserDefaults.standard.string(forKey: "PIRATICSubtitleTiming") ?? "") else { return }
+        await SubtitlePool.shared.logTiming(itemID: id, using: AppContext.shared.contentService)
+      }
       // `-PIRATICPlayChannel <id>`: straight into the live player on one TV channel — for
       // screenshots of the live controls without walking the TV page.
       .task(id: authState.userState) {

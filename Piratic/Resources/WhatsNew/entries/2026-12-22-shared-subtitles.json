@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-22",
+  "kind": "new",
+  "ru": [
+    "Если у источника нет субтитров, плеер берёт их у других подключённых источников"
+  ],
+  "en": [
+    "When a source has no subtitles, the player takes them from your other connected sources"
+  ]
+}
