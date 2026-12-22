@@ -954,6 +954,31 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertTrue(group.options.contains { $0.extendedLanguageTag == "en" }, "\(group.options.map(\.displayName))")
   }
 
+  func testAFilmsWorthOfLinesIsJoinedInTime() async throws {
+    let remote = AVURLAsset(url: try XCTUnwrap(URL(string:
+      "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4")))
+    guard (try? await remote.load(.duration)) != nil else { throw XCTSkip("sample video unreachable") }
+    // 1 900 lines, 5 ms each: what a film's file holds, inside the sample's ten seconds.
+    let lines = (0..<1900).map { index in
+      String(format: "%d\n00:00:%02d,%03d --> 00:00:%02d,%03d\nLine %d\n", index + 1,
+             index * 5 / 1000, index * 5 % 1000, (index * 5 + 4) / 1000, (index * 5 + 4) % 1000, index)
+    }.joined(separator: "\n")
+    let srt = FileManager.default.temporaryDirectory.appendingPathComponent("film-\(UUID().uuidString).srt")
+    try lines.write(to: srt, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: srt) }
+    let started = ContinuousClock.now
+    let joined = await SidecarSubtitleComposition.asset(
+      remote: remote, subtitles: [Subtitle(lang: "eng", shift: 0, embed: false, url: srt.absoluteString)])
+    XCTAssertNotNil(joined)
+    XCTAssertLessThan(started.duration(to: .now), .seconds(3))
+  }
+
+  func testLinesPastTheEndAreAnotherCuts() {
+    let cues = SubtitleCueParser.parse("1\n01:00:00,000 --> 01:00:02,000\nLate\n", shiftMilliseconds: 0)
+    XCTAssertTrue(SidecarSubtitleComposition.fits(cues, duration: 3600))
+    XCTAssertFalse(SidecarSubtitleComposition.fits(cues, duration: 3000))
+  }
+
   // MARK: Other sources' subtitles (`SubtitlePool`)
 
   private func pooled(_ source: String, _ lang: String, _ file: String, runtime: TimeInterval? = nil) -> PooledSubtitle {

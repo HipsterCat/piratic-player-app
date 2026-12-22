@@ -705,12 +705,14 @@ class PlayerManager: ObservableObject {
       let first = SubtitlePool.languages.first
       let wantsServices = pool != nil && ExternalSubtitlesAccess.isConfigured
         && PlaybackLanguagePreferences.subtitleMode == .always && missing.first == first
-      var fromServices: Task<ExternalSubtitleInjection.Offer?, Never>?
+      var fromServices: (@Sendable () -> Task<ExternalSubtitleInjection.Offer?, Never>)?
       if wantsServices, let first {
-        fromServices = Task { [weak self] in
-          guard let target = await self?.externalSubtitleTarget() else { return nil }
-          return await ExternalSubtitleInjection.search([first], target: target,
-                                                        enabled: ExternalSubtitlesAccess.enabled).first
+        fromServices = { [weak self] in
+          Task {
+            guard let target = await self?.externalSubtitleTarget() else { return nil }
+            return await ExternalSubtitleInjection.search([first], target: target,
+                                                          enabled: ExternalSubtitlesAccess.enabled).first
+          }
         }
       }
       let joined = await SidecarSubtitleComposition.asset(remote: asset, subtitles: video.subtitleFiles,

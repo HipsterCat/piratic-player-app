@@ -424,15 +424,17 @@ final class ExternalSubtitleInjection: Sendable {
     let task = vttTasks.withLock { tasks -> Task<Data, Never> in
       if let running = tasks[language] { return running }
       let offer = offers.withLock { $0[language] }
-      let mpegts = timing.withLock { $0?.mpegts } ?? 0
+      let timing = timing.withLock { $0 }
+      let mpegts = timing?.mpegts ?? 0
+      let duration = timing?.duration
       let spare = spares.withLock { $0[language] } ?? []
       let made = Task { [search] () -> Data in
         guard let offer else { return Data("WEBVTT\n".utf8) }
         for next in [offer] + spare {
-          if let data = await Self.webVTT(of: next, mpegts: mpegts) { return data }
+          if let data = await Self.webVTT(of: next, mpegts: mpegts, duration: duration) { return data }
         }
         if case .source = offer.origin, let found = await search.value.first(where: { $0.language == language }),
-           let data = await Self.webVTT(of: found, mpegts: mpegts) { return data }
+           let data = await Self.webVTT(of: found, mpegts: mpegts, duration: duration) { return data }
         return Data("WEBVTT\n".utf8)
       }
       tasks[language] = made
@@ -441,9 +443,14 @@ final class ExternalSubtitleInjection: Sendable {
     return await task.value
   }
 
-  private static func webVTT(of offer: Offer, mpegts: Int) async -> Data? {
+  private static func webVTT(of offer: Offer, mpegts: Int, duration: Double?) async -> Data? {
     do {
       let (text, shift) = try await offer.load()
+      if let duration, !SidecarSubtitleComposition.fits(
+        SubtitleCueParser.parse(text, shiftMilliseconds: Int(shift * 1000)), duration: duration) {
+        Logger.app.info("external subtitles: \(offer.sourceName, privacy: .public) file runs past the video, another cut's")
+        return nil
+      }
       guard let vtt = SubtitleText.webVTT(from: text, mpegts: mpegts, shift: shift) else {
         Logger.app.error("external subtitles: \(offer.sourceName, privacy: .public) file has no cues")
         return nil
@@ -621,7 +628,7 @@ enum SidecarSubtitleComposition {
   /// search runs meanwhile; the download starts once nobody else has the language.
   static func asset(remote: AVURLAsset, subtitles own: [Subtitle], languages: [String] = [],
                     pool: Task<[PooledSubtitle], Never>? = nil,
-                    service: Task<ExternalSubtitleInjection.Offer?, Never>? = nil,
+                    service: (@Sendable () -> Task<ExternalSubtitleInjection.Offer?, Never>)? = nil,
                     deadline: Swift.Duration = .seconds(4)) async -> AVAsset? {
     guard !own.isEmpty || pool != nil || service != nil,
           let duration = try? await remote.load(.duration), duration.isNumeric, duration.seconds > 0,
@@ -631,6 +638,8 @@ enum SidecarSubtitleComposition {
       Logger.app.info("Sidecar subtitles: \(audio.count) sound tracks, playing the file as it is")
       return nil
     }
+    // Asked only now: a file that can't take subtitles costs no search.
+    let search = service?()
     // Text the file carries inside stays: a composition holds only what is put in it.
     let inside = tracks.filter { $0.mediaType == .subtitle || $0.mediaType == .text || $0.mediaType == .closedCaption }
     var subtitles = own
@@ -652,9 +661,9 @@ enum SidecarSubtitleComposition {
       let names = picked.map { "\($0.language)←\($0.subtitle.sourceID)" }.joined(separator: ",")
       Logger.app.info("Sidecar subtitles: from other sources \(names.isEmpty ? "none" : names, privacy: .public)")
       subtitles += picked.map(\.subtitle.file)
-      if let service, let first = languages.first, !present.contains(first), !picked.contains(where: { $0.language == first }),
+      if let search, let first = languages.first, !present.contains(first), !picked.contains(where: { $0.language == first }),
          let file = await ExternalSubtitleInjection.value(of: Task {
-           guard let offer = await service.value else {
+           guard let offer = await search.value else {
              Logger.app.info("external subtitles: none found for \(first, privacy: .public)")
              return Subtitle?.none
            }
@@ -667,7 +676,7 @@ enum SidecarSubtitleComposition {
     // nil from the group is the deadline; a file that failed answers with no URL.
     let files = await withTaskGroup(of: (Int, URL?)?.self) { group in
       for (index, subtitle) in subtitles.enumerated() {
-        group.addTask { (index, await movie(for: subtitle)) }
+        group.addTask { (index, await movie(for: subtitle, duration: duration.seconds)) }
       }
       group.addTask {
         try? await Task.sleep(for: deadline)
@@ -731,6 +740,12 @@ enum SidecarSubtitleComposition {
 
   // MARK: The text file
 
+  /// Lines past the video's end mean a longer cut: all a file without its own video's
+  /// runtime (soap4.me, Lampac, the services) says about it.
+  static func fits(_ cues: [SubtitleCue], duration: Double) -> Bool {
+    (cues.map(\.end).max() ?? 0) <= duration + 10
+  }
+
   /// How much longer the start waits for a service's file, whose search began with the play.
   static let serviceDeadline: Double = 5
 
@@ -748,7 +763,7 @@ enum SidecarSubtitleComposition {
 
   /// The SRT as a QuickTime file with one 3GPP text track, kept in Caches by the SRT's
   /// address (the same episode opened again writes nothing).
-  private static func movie(for subtitle: Subtitle) async -> URL? {
+  private static func movie(for subtitle: Subtitle, duration: Double) async -> URL? {
     let address = subtitle.url.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !address.isEmpty, let url = URL(string: address) else { return nil }
     let file = folder.appendingPathComponent("\(stableName(subtitle.url))-\(subtitle.shift).mov")
@@ -761,6 +776,10 @@ enum SidecarSubtitleComposition {
       .filter { $0.end > $0.start && !$0.displayText.isEmpty }
       .sorted { $0.start < $1.start }
     guard !cues.isEmpty, !Task.isCancelled else { return nil }
+    guard fits(cues, duration: duration) else {
+      Logger.app.info("Sidecar subtitles: a file runs past the video, another cut's")
+      return nil
+    }
     let temporary = folder.appendingPathComponent(UUID().uuidString + ".mov")
     guard await write(cues, language: SubtitleTracks.languageKey(subtitle.lang), to: temporary) else {
       try? FileManager.default.removeItem(at: temporary)
@@ -781,18 +800,23 @@ enum SidecarSubtitleComposition {
     guard writer.startWriting() else { return false }
     writer.startSession(atSourceTime: .zero)
     var at: TimeInterval = 0
+    var samples: [CMSampleBuffer] = []
     for cue in cues {
       // A cue overlapping the previous one starts where that one ended.
       let start = max(cue.start, at)
       guard cue.end > start else { continue }
       // The gap is an empty sample: a 3GPP text track is continuous.
       if start > at, let gap = sample("", from: at, to: start, format: format) {
-        guard await append(gap, to: input) else { return false }
+        samples.append(gap)
       }
       if let text = sample(cue.displayText, from: start, to: cue.end, format: format) {
-        guard await append(text, to: input) else { return false }
+        samples.append(text)
       }
       at = cue.end
+    }
+    guard await append(samples, to: input) else {
+      writer.cancelWriting()
+      return false
     }
     input.markAsFinished()
     writer.endSession(atSourceTime: CMTime(seconds: at, preferredTimescale: 1000))
@@ -800,11 +824,30 @@ enum SidecarSubtitleComposition {
     return writer.status == .completed
   }
 
-  private static func append(_ sample: CMSampleBuffer, to input: AVAssetWriterInput) async -> Bool {
-    while !input.isReadyForMoreMediaData {
-      try? await Task.sleep(for: .milliseconds(5))
+  /// Fed as the writer asks for more. Polling it cost seconds on a film's 1 900 lines, and
+  /// the film opened without the subtitles it had just downloaded (Sasha's Mac, 2026-12-22).
+  private static func append(_ samples: [CMSampleBuffer], to input: AVAssetWriterInput) async -> Bool {
+    nonisolated(unsafe) let input = input
+    nonisolated(unsafe) var rest = samples[...]
+    nonisolated(unsafe) var done = false
+    return await withCheckedContinuation { continuation in
+      // Everything below runs on this one serial queue.
+      input.requestMediaDataWhenReady(on: DispatchQueue(label: "piratic.sidecar-subtitles")) {
+        guard !done else { return }
+        while input.isReadyForMoreMediaData {
+          guard let next = rest.popFirst() else {
+            done = true
+            continuation.resume(returning: true)
+            return
+          }
+          guard input.append(next) else {
+            done = true
+            continuation.resume(returning: false)
+            return
+          }
+        }
+      }
     }
-    return input.append(sample)
   }
 
   /// White text, no box, bottom-centred: the system player restyles it from the viewer's
