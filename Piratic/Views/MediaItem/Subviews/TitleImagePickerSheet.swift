@@ -146,6 +146,8 @@ struct TitleImagePickerSheet: View {
 #endif
     }
     .task(id: kind) { await model.load(kind) }
+    // The tiles ask for TMDB files through this sheet's own route, wherever it opens from.
+    .environment(\.titleImageRoute, images)
 #if !os(tvOS)
 #if os(iOS) || os(visionOS)
     // Presented from the sheet, not from inside the Menu: a PhotosPicker row in a Menu
@@ -614,6 +616,7 @@ private struct TitleImageTile<Caption: View>: View {
   var languageMark: TitleImageLanguageMark? = nil
   @ViewBuilder let caption: () -> Caption
   @Environment(\.openURL) private var openURL
+  @Environment(\.titleImageRoute) private var images
 
   private var shape: RoundedRectangle {
     RoundedRectangle(cornerRadius: TitleImagePickerMetrics.cornerRadius, style: .continuous)
@@ -730,10 +733,12 @@ private struct TitleImageTile<Caption: View>: View {
 
   /// Three states a person can tell apart (Sasha 2026-12-09: «непонятно он грузит и там есть
   /// урл или нет ничего»): a spinner while the file loads, «Couldn't Load» when it failed,
-  /// «No Link» when the source gave no address at all.
+  /// «No Link» when the source gave no address at all. A TMDB file is drawn through our
+  /// worker when one is configured, like every other TMDB picture: `image.tmdb.org` is
+  /// blocked on some networks. Picks and «Open Original» keep the file's own address.
   @ViewBuilder
   private func picture(contentMode: ContentMode) -> some View {
-    if let previewURL {
+    if let previewURL = TMDBImageURL.proxied(previewURL?.absoluteString, proxyBase: images.baseURL) {
       CachedRemoteImage(url: previewURL, contentMode: contentMode) {
         TitleImageTileState(kind: kind) { ProgressView().controlSize(.small) }
       } failure: {
