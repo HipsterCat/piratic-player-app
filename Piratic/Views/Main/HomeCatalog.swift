@@ -38,6 +38,8 @@ class HomeCatalog: ObservableObject {
   /// and shelves like Series and Movies (Sasha, 2026-12-01). Its sections are fixed
   /// (`kindSections`), its hero the kind's most watched of the month.
   let kind: CatalogKind?
+  /// A genre's page: that genre's lists of every service, no hero (`ServiceGenre`).
+  let genre: ServiceGenre?
 
   /// Configurable Home section specification backed by `/v1/items` filters, bookmarks,
   /// live TV channels, or collections.
@@ -539,11 +541,12 @@ class HomeCatalog: ObservableObject {
   /// Every catalog shows Continue Watching under its hero; the Movies and Series tabs
   /// only their own kind (Sasha, 2026-11-10: instead of the shortcut buttons there).
   /// Not on a kind's page: Continue Watching's cards don't say which kind they are.
-  var includesContinueWatching: Bool { kind == nil }
+  var includesContinueWatching: Bool { kind == nil && genre == nil }
   /// Without kino.pub the hero fronts the page's TMDB trending row (`guestBannerCards`),
   /// with «Инфо» for Play and the connect offer beside it (Sasha, 2026-12-03: the banner
   /// was missed on guest Home). A kind page has one only where TMDB lists the kind.
   var supportsHeroBanner: Bool {
+    if genre != nil { return false }
     if showsServiceLists { return kind.map(Self.guestKinds.contains) ?? true }
     return kind != nil || contentType == nil || contentType == .movie || contentType == .serial
   }
@@ -896,7 +899,7 @@ class HomeCatalog: ObservableObject {
   /// or the viewer chose them for Movies, Series and the kinds (`ServiceListStore`). Home of
   /// a signed-in viewer is always kino.pub's.
   var showsServiceLists: Bool {
-    isGuest || (ServiceListStore.shared.replacesKinopub && !includesWatchNowExtras
+    isGuest || genre != nil || (ServiceListStore.shared.replacesKinopub && !includesWatchNowExtras
                 && (kind.map(Self.guestKinds.contains) ?? true))
   }
   /// The first fetch has come back from the network, not just the cache. Until then an
@@ -974,6 +977,7 @@ class HomeCatalog: ObservableObject {
        metadataService: MetadataService = AppContext.shared.metadataService,
        contentType: MediaType? = nil,
        kind: CatalogKind? = nil,
+       genre: ServiceGenre? = nil,
        watchesHome: Bool = true) {
     self.itemsService = itemsService
     self.authState = authState
@@ -985,6 +989,7 @@ class HomeCatalog: ObservableObject {
     self.metadataService = metadataService
     self.contentType = contentType
     self.kind = kind
+    self.genre = genre
     self.isGuest = authState.userState != .authorized
     // Signed out under a mounted page (the shell stays now): the guest page replaces
     // kino.pub's rows, so the last account's shelves are not left showing.
@@ -2757,7 +2762,8 @@ class HomeCatalog: ObservableObject {
 
   /// The lists this page shows, as the viewer arranged them.
   private var serviceLists: [GuestList] {
-    ServiceListStore.shared.visible(Self.guestLists(contentType: contentType, kind: kind),
+    if let genre { return genre.lists().filter { !digitalOnly || !$0.isInCinemas } }
+    return ServiceListStore.shared.visible(Self.guestLists(contentType: contentType, kind: kind),
                                     on: .init(contentType: contentType, kind: kind), id: \.id)
       .filter { !digitalOnly || !($0.coming || $0.isInCinemas) }
   }
@@ -2773,7 +2779,7 @@ class HomeCatalog: ObservableObject {
 #else
     let isAtFoot = !hasMoreSections
 #endif
-    guard showsServiceLists, kind == nil, contentType != nil, isAtFoot, !rows.isEmpty || hasFetched else { return [] }
+    guard showsServiceLists, kind == nil, genre == nil, contentType != nil, isAtFoot, !rows.isEmpty || hasFetched else { return [] }
     return ServiceListStore.shared.visible(StreamingService.all, on: .streaming, id: \.id)
       .filter { $0.path(for: contentType) != nil }
   }
@@ -2793,7 +2799,7 @@ class HomeCatalog: ObservableObject {
   /// has kino.pub too.
   private func paintServiceRows() {
     guard let guestRows else { return }
-    let lists = Self.guestRowsUnderHero(guestRows, hero: bannerCards)
+    let lists = Self.withoutRepeats(Self.guestRowsUnderHero(guestRows, hero: bannerCards))
     rows = isGuest ? lists : (continueWatchingRow.map { [$0] } ?? []) + lists
     seedListPages(guestRows, shown: lists)
   }
@@ -2815,7 +2821,7 @@ class HomeCatalog: ObservableObject {
       let cursor = cursors[row.id]
       Self.guestListSeeds[list.path] = GuestListSeed(cards: cards, items: items,
                                                      nextPage: (cursor?.loaded ?? 1) + 1,
-                                                     reachedEnd: list.coming || cursor?.hasMore == false)
+                                                     reachedEnd: list.coming || (cursor.map { !$0.hasMore && $0.loaded < Self.guestLastPage } ?? false))
     }
   }
 
@@ -2870,6 +2876,24 @@ class HomeCatalog: ObservableObject {
     return [trimmed] + rows.dropFirst()
   }
 
+  /// How many cards of a row are seen before it is scrolled.
+  private static let firstSight = 8
+
+  /// Several services call the same titles popular: a row leaves out what the two rows above
+  /// it begin with, where it has enough besides. Its page still has them all (`guestSeedCards`).
+  static func withoutRepeats(_ rows: [MediaRow]) -> [MediaRow] {
+    var above: [Set<Int>] = []
+    return rows.map { row in
+      let shown = above.reduce(into: Set<Int>()) { $0.formUnion($1) }
+      let rest = row.cards.filter { !shown.contains($0.id) }
+      let cards = rest.count >= firstSight ? rest : row.cards
+      above = Array((above + [Set(cards.prefix(firstSight).map(\.id))]).suffix(2))
+      guard cards.count != row.cards.count else { return row }
+      return MediaRow(id: row.id, title: row.title, count: row.count, cards: cards,
+                      destination: row.destination, onOpen: row.onOpen)
+    }
+  }
+
   /// A list's titles for its shelf's first sight.
   private struct ListOpening: Sendable {
     var shown: [CatalogTitlesClient.ListTitle]
@@ -2883,24 +2907,26 @@ class HomeCatalog: ObservableObject {
   /// three), so the next ones are asked until there are enough, a few pages at most.
   nonisolated private static func opening(of list: GuestList, digitalOnly: Bool,
                                           lookup: CatalogTitlesClient) async -> ListOpening? {
-    func firstTitles() async -> [CatalogTitlesClient.ListTitle]? {
-      list.coming ? await comingTitles(list.path, lookup: lookup) : await lookup.tmdbList(list.path)
+    typealias Page = (titles: [CatalogTitlesClient.ListTitle], isLast: Bool)
+    func firstPage() async -> Page? {
+      if list.coming { return await comingTitles(list.path, lookup: lookup).map { ($0, true) } }
+      return await lookup.tmdbListPage(list.path).map { ($0.titles, $0.isLast) }
     }
-    var first = await firstTitles()
+    var first = await firstPage()
     if first == nil {
       // TMDB's rate limit now and then outlasts the worker's own waits; a moment later it
       // answers, and the shelf is not missing until the next visit.
       try? await Task.sleep(for: .seconds(2))
-      if !Task.isCancelled { first = await firstTitles() }
+      if !Task.isCancelled { first = await firstPage() }
     }
     guard let first else { return nil }
-    var opening = ListOpening(shown: guestShown(first, coming: list.coming, digitalOnly: digitalOnly),
-                              pages: 1, isWhole: first.count < guestPageSize)
-    while !list.coming, !opening.isWhole, opening.shown.count < 12, opening.pages < 4,
-          let next = await lookup.tmdbList(list.path, page: opening.pages + 1) {
-      opening.shown += guestShown(next, coming: false, digitalOnly: digitalOnly)
+    var opening = ListOpening(shown: guestShown(first.titles, coming: list.coming, digitalOnly: digitalOnly),
+                              pages: 1, isWhole: first.isLast)
+    while !opening.isWhole, opening.shown.count < 12, opening.pages < 4,
+          let next = await lookup.tmdbListPage(list.path, page: opening.pages + 1) {
+      opening.shown += guestShown(next.titles, coming: false, digitalOnly: digitalOnly)
       opening.pages += 1
-      opening.isWhole = next.count < guestPageSize
+      opening.isWhole = next.isLast
     }
     return opening
   }
@@ -2986,9 +3012,7 @@ class HomeCatalog: ObservableObject {
     loadFailed = !anyAnswered && rows.isEmpty
   }
 
-  /// TMDB answers 20 titles a page; a shorter page is the list's last.
-  nonisolated private static let guestPageSize = 20
-  /// As far as a guest rail pages on, as the opened list does (`GuestListView.lastPage`).
+  /// As far as a guest rail pages on; the opened list goes to its end (`GuestListView`).
   private static let guestLastPage = 20
 
   /// The next TMDB page of a guest rail, appended after what it shows. A page whose
@@ -3005,7 +3029,7 @@ class HomeCatalog: ObservableObject {
     let images = metadataService.images
     var page = first
     while page <= Self.guestLastPage {
-      guard let titles = await lookup.tmdbList(list.path, page: page) else {
+      guard let answer = await lookup.tmdbListPage(list.path, page: page) else {
         cursors[rowID]?.didFail = true
         return
       }
@@ -3016,9 +3040,9 @@ class HomeCatalog: ObservableObject {
       else { return }
       cursors[rowID]?.loaded = page
       cursors[rowID]?.didFail = false
-      if titles.count < Self.guestPageSize { cursors[rowID]?.total = page }
+      if answer.isLast { cursors[rowID]?.total = page }
       let seen = Set(row.cards.map(\.id))
-      let fresh = listEntries(Self.guestShown(titles, coming: false, digitalOnly: digitalOnly), images: images)
+      let fresh = listEntries(Self.guestShown(answer.titles, coming: false, digitalOnly: digitalOnly), images: images)
         .filter { !seen.contains($0.card.id) }
       if !fresh.isEmpty {
         for entry in fresh { guestItems[entry.card.id] = entry.item }

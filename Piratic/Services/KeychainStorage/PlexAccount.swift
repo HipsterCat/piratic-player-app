@@ -33,7 +33,7 @@ private extension Key where Value == PlexToken {
 
 @Observable
 @MainActor
-final class PlexAccount: AccountSigningIn {
+final class PlexAccount: AccountSigningIn, NamedAccount {
   static let shared = PlexAccount()
 
   private(set) var signIn: AccountSignIn = .idle
@@ -78,6 +78,13 @@ final class PlexAccount: AccountSigningIn {
     signIn = .idle
   }
 
+  func forgetNameWithoutKey() async {
+    let storage = Self.storage
+    guard username != nil, await Task.detached(operation: { storage.isMissing(.plexToken) }).value else { return }
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
+  }
+
   func signOut() {
     cancelSignIn()
     Self.storage.setObject(nil as PlexToken?, for: .plexToken)
@@ -110,7 +117,10 @@ final class PlexAccount: AccountSigningIn {
           guard let token = (try? JSONDecoder().decode(Pin.self, from: data))?.authToken, !token.isEmpty else {
             continue // Not entered yet.
           }
-          Self.storage.setObject(PlexToken(authToken: token), for: .plexToken)
+          guard Self.storage.save(PlexToken(authToken: token), for: .plexToken) else {
+            signIn = .failed("Account_Error_KeyNotSaved".localized)
+            return
+          }
           await loadUsername(token: token)
           signIn = .idle
           return

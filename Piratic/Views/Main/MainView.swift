@@ -71,6 +71,25 @@ enum AppAbsence {
   private static var lastAnswer: (at: Date, value: Bool)?
 }
 
+/// A genre's page (`ServiceGenre`): the shelves of Movies and Series, without their hero.
+/// Drawn inside the stack that opened it.
+struct ServiceGenreView: View {
+  let genre: ServiceGenre
+  @Environment(\.appContext) private var appContext
+  @EnvironmentObject private var authState: AuthState
+  @Environment(ErrorHandler.self) private var errorHandler
+
+  var body: some View {
+    MainView(tab: .genres,
+             catalog: HomeCatalog(itemsService: appContext.contentService,
+                                  authState: authState,
+                                  errorHandler: errorHandler,
+                                  contentType: genre.contentType,
+                                  genre: genre),
+             isPushed: true)
+  }
+}
+
 struct MainView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
@@ -185,6 +204,7 @@ struct MainView: View {
   }
 
   private var title: LocalizedStringKey {
+    if let genre = catalog.genre { return LocalizedStringKey(genre.title) }
     switch tab {
     case .movies: "Movies"
     case .series: "Series"
@@ -195,6 +215,7 @@ struct MainView: View {
 
   /// Window › keeps the page's name even while the hero hides the visible toolbar title.
   private var windowTitle: String {
+    if let genre = catalog.genre { return genre.title }
     switch tab {
     case .movies: "Movies".localized
     case .series: "Series".localized

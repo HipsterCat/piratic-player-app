@@ -2309,6 +2309,12 @@ private struct GuestSectionsView: View {
     let subtitle: String?
     let symbol: String
     let path: String
+    /// A genre opens its page of shelves instead of the one list at `path`.
+    var genre: ServiceGenre?
+
+    var route: Route {
+      genre.map(Route.serviceGenre) ?? Route.tmdbList(path: path, title: title, coming: false)
+    }
   }
 
   struct Section: Identifiable {
@@ -2354,7 +2360,7 @@ private struct GuestSectionsView: View {
       List(sections) { section in
         SwiftUI.Section(section.title) {
           ForEach(section.rows) { row in
-            NavigationLink(value: Route.tmdbList(path: row.path, title: row.title, coming: false)) {
+            NavigationLink(value: row.route) {
               label(row)
             }
           }
@@ -2386,8 +2392,14 @@ private struct GuestSectionsView: View {
     } detail: {
       RouteStack(tab: tab) {
         if let row = rows.first(where: { $0.id == selection }) ?? rows.first {
-          GuestListView(path: row.path, title: row.title, coming: false)
-            .id(row.id)
+          Group {
+            if let genre = row.genre {
+              ServiceGenreView(genre: genre)
+            } else {
+              GuestListView(path: row.path, title: row.title, coming: false)
+            }
+          }
+          .id(row.id)
         } else {
           Color.clear
         }
@@ -2409,7 +2421,7 @@ private struct GuestSectionsView: View {
 }
 
 /// Genres without kino.pub: TMDB's film and series genres, named and drawn as ours
-/// (genres.json), each opening TMDB's titles of that genre, the most popular first (Sasha,
+/// (genres.json), each opening the genre's shelves from every service (`ServiceGenre`; Sasha,
 /// 2026-12-04: «никогда не поверю что не можем повторить разделы кинопаба без него»).
 private enum GuestGenres {
   /// TMDB's `/genre/movie/list` and `/genre/tv/list`, less TV Movie, News and Soap (no
@@ -2433,7 +2445,23 @@ private enum GuestGenres {
     let title = GenrePluralName.title(of: genres, languageCode: MediaLanguage.current.rawValue)
     return .init(id: "\(type)-\(id)", title: title, subtitle: nil,
                  symbol: MacGenreSymbol.name(genreID: genres.first?.id, title: title),
-                 path: "discover/\(type)?with_genres=\(id)&sort_by=popularity.desc&vote_count.gte=20")
+                 path: "discover/\(type)?with_genres=\(id)&sort_by=popularity.desc&vote_count.gte=20",
+                 genre: ServiceGenre(tmdbID: id, isSeries: type == "tv", title: title))
+  }
+}
+
+/// kino.pub's genres when it is connected, unless the viewer chose the other services for the
+/// sections (`ServiceListStore.replacesKinopub`): theirs then, and without kino.pub.
+private struct GenresRoot: View {
+  let hasSource: Bool
+  @ObservedObject private var lists = ServiceListStore.shared
+
+  var body: some View {
+    if hasSource && !lists.replacesKinopub {
+      MacGenresView()
+    } else {
+      GuestGenresView()
+    }
   }
 }
 
@@ -3643,15 +3671,7 @@ enum PadSidebarCustomization {
 
 #if !os(tvOS)
 extension TabsNavigationView {
-  /// kino.pub's genres when it is connected, TMDB's without it.
-  @ViewBuilder
-  fileprivate var genresContent: some View {
-    if hasSource {
-      MacGenresView()
-    } else {
-      GuestGenresView()
-    }
-  }
+  fileprivate var genresContent: some View { GenresRoot(hasSource: hasSource) }
 }
 #endif
 

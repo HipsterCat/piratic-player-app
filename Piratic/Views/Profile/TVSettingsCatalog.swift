@@ -778,7 +778,7 @@ final class TVSettingsCatalog {
           self.host.reloadPages()
         },
         previewSymbol: "square.stack.3d.up",
-        trailingValue: lists.replacesKinopub ? "TMDB, MyAnimeList, TheTVDB" : "Service_SourceKinopub".localized))
+        trailingValue: lists.replacesKinopub ? "Service_SourceOthers".localized : "Service_SourceKinopub".localized))
     }
     if isGuest {
       serviceRows.append(TSKRow(
@@ -947,7 +947,7 @@ final class TVSettingsCatalog {
     return OrderedList(
       title: page.title,
       description: page == .streaming ? "Карточки стримингов внизу Фильмов и Сериалов."
-        : "Разделы из TMDB, MyAnimeList и TheTVDB: какие видны и в каком порядке.",
+        : "Разделы из TMDB, Иви, Trakt и других сервисов: какие видны и в каком порядке.",
       symbol: page == .streaming ? "play.tv" : "rectangle.stack",
       items: {
         store.ordered(page).map {

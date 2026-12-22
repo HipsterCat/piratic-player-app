@@ -283,7 +283,13 @@ public final class CatalogTitlesClient: Sendable {
     public let itemCount: Int?
     public let watchers: Int?
     public let views: Int?
+    /// The list ends here. A page may be short, or empty, with more after it: a service's
+    /// title TMDB does not know is left out of it (piratic-watch src/catalogs.js).
+    public let isLast: Bool
   }
+
+  /// How far any list goes: TMDB serves no page past this one, nor does the worker.
+  public static let lastListPage = 500
 
   public func tmdbListPage(_ path: String, query: String? = nil, page: Int = 1) async -> ListPage? {
     // A list may carry its own parameters: `discover/tv?with_genres=16&with_original_language=ja`.
@@ -330,13 +336,17 @@ public final class CatalogTitlesClient: Sendable {
         return title.renamed(name)
       }
     }
-    return ListPage(titles: titles, itemCount: counts?.item_count, watchers: counts?.watchers, views: counts?.views)
+    // An answer that does not say where the list ends: a page short of TMDB's twenty is the last.
+    let isLast = counts?.total_pages.map { page >= min($0, Self.lastListPage) } ?? (titles.count < 20)
+    return ListPage(titles: titles, itemCount: counts?.item_count, watchers: counts?.watchers, views: counts?.views,
+                    isLast: isLast)
   }
 
   private struct ListCountsBody: Decodable {
     let item_count: Int?
     let watchers: Int?
     let views: Int?
+    let total_pages: Int?
   }
 
   /// What our row (piratic-watch src/rows.js) says of a title beyond its name: enough to draw

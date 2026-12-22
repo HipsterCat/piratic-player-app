@@ -46,6 +46,8 @@ enum Route: Hashable {
   /// is still to come (`HomeCatalog.guestShown`). `fromRow`: a row's «see all», which opens
   /// in the row's order whatever Sort was last picked elsewhere (Sasha, 2026-12-23).
   case tmdbList(path: String, title: String, coming: Bool, fromRow: Bool = false)
+  /// A genre's shelves from every service.
+  case serviceGenre(ServiceGenre)
   /// A guest «Подборки» subcategory (TMDB › Франшизы, Trakt › Популярные…) on iPad, by its id.
   case guestCollections(String)
   /// This device's own bookmarks, pushed from the guest Library.
@@ -169,6 +171,9 @@ enum Route: Hashable {
       hasher.combine(fromRow)
     case .localBookmarks:
       hasher.combine(28)
+    case .serviceGenre(let genre):
+      hasher.combine(29)
+      hasher.combine(genre)
     case .guestCollections(let id):
       hasher.combine(27)
       hasher.combine(id)
@@ -237,6 +242,8 @@ enum Route: Hashable {
       return a == b && af == bf && atitle == btitle
     case (.tmdbList(let a, _, let ac, let ar), .tmdbList(let b, _, let bc, let br)):
       return a == b && ac == bc && ar == br
+    case (.serviceGenre(let a), .serviceGenre(let b)):
+      return a == b
     case (.guestCollections(let a), .guestCollections(let b)):
       return a == b
     case (.watchlist, .watchlist):

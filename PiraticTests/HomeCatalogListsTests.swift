@@ -143,6 +143,30 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(HomeCatalog.guestSeedCards(shown: [], all: all).map(\.id), [1, 2, 3, 4, 5])
   }
 
+  func testGenrePageHasEveryServiceThatFilesByGenre() {
+    let crime = ServiceGenre(tmdbID: 80, isSeries: true, title: "").lists(now: now)
+    XCTAssertEqual(Set(crime.map(\.source)), ["TMDB", "Trakt", "soap4.me", "Service_Ivi".localized])
+    XCTAssertTrue(crime.contains { $0.path == "v1/lists/ivi/series-popular-crime" })
+    XCTAssertEqual(Set(crime.map(\.id)).count, crime.count)
+    // Neither has them: such a list would answer 404.
+    let western = ServiceGenre(tmdbID: 37, isSeries: true, title: "").lists(now: now)
+    XCTAssertFalse(western.contains { $0.path.hasPrefix("v1/lists/ivi/") })
+    let films = ServiceGenre(tmdbID: 28, isSeries: false, title: "").lists(now: now)
+    XCTAssertFalse(films.contains { $0.path.hasPrefix("v1/lists/soap4me/") })
+  }
+
+  /// Two charts of the same week begin alike: the lower row starts with its own titles.
+  func testRowsLeaveOutWhatTheRowsAboveBeginWith() {
+    func row(_ id: String, _ ids: ClosedRange<Int>) -> MediaRow {
+      MediaRow(id: id, title: "", cards: ids.map { MediaCard(id: $0, posterURL: "", title: "\($0)") })
+    }
+    let rows = HomeCatalog.withoutRepeats([row("a", 1...20), row("b", 5...24), row("c", 1...10)])
+    XCTAssertEqual(rows[0].cards.map(\.id), Array(1...20))
+    XCTAssertEqual(rows[1].cards.map(\.id), Array(9...24))
+    // Too little left without them: the row stays whole.
+    XCTAssertEqual(rows[2].cards.map(\.id), Array(1...10))
+  }
+
   func testGuestRowsOpenAsRows() {
     XCTAssertNotEqual(Route.tmdbList(path: "tv/popular", title: "", coming: false, fromRow: true),
                       Route.tmdbList(path: "tv/popular", title: "", coming: false))
