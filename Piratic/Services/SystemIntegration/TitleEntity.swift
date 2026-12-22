@@ -38,7 +38,7 @@ struct TitleEntity: AppEntity, Sendable {
   let alternateNames: [String]
   /// «Сериал · Комедия · 2025 · 2 сезона» — `spotlightFacts(of:)`.
   let facts: [String]
-  /// «2 сезон, 8 серия · Отслеживаю» — `spotlightStatus(...)`.
+  /// «2 сезон, 8 серия · Вы подписаны» — `spotlightStatus(...)`.
   let status: [String]
   let isSeries: Bool
   let year: Int?
@@ -158,7 +158,7 @@ extension TitleEntity {
 
   /// Where the viewer stands, as the app's rows say it: the episode Continue Watching
   /// resumes («2 сезон, 8 серия») or the time a film has left («Ещё 32м»), a followed
-  /// series' new episodes («3 новые серии»), «Просмотрено»; then «Отслеживаю» or
+  /// series' new episodes («3 новые серии»), «Просмотрено»; then «Вы подписаны» or
   /// «В закладках».
   static func spotlightStatus(title card: MediaCard, resuming: MediaCard?, unwatched: Int?,
                               following: Bool, bookmarked: Bool) -> [String] {

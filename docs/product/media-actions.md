@@ -78,7 +78,7 @@ last season on kino.pub has a date** on TMDB — ahead (any distance) or already
 not uploaded yet. The next episode opening another season does not count. (Sasha,
 2026-10-03; was "airs within ~2 weeks".)
 
-`[🔔 Отслеживать]` · `[Трейлер]` · `[↻ Пересмотреть]` · `(bookmark)` · `(…)`
+`[🔔 Подписаться]` · `[Трейлер]` · `[↻ Пересмотреть]` · `(bookmark)` · `(…)`
 
 Follow is the labelled primary; Play is demoted to Replay beside Trailer.
 
@@ -119,3 +119,16 @@ Tap idle download = start current title/episode.
   **more than 5 seasons** and is **not** on the watchlist. Never a labelled pill (that
   taller focus plate lifted the whole hero). Finer unwatched-count rules deferred.
 - **Follow:** circle by default; **labelled primary** in the awaiting-next-episode case above.
+
+## Card menu (prd)
+
+One order on every card, on Кинопаб or not (Sasha, 2026-12-22), a divider between groups, an
+empty group skipped (`MediaCardContextMenus.entries`):
+
+1. iPhone/iPad only: the row of small buttons (Скачать/Найти · Сохранить · Подписаться/Трейлер).
+2. Смотреть.
+3. Keep and mark: Скачать · В закладки · folder submenu · Подписаться · Отметить просмотр. What the
+   row on top already has is not repeated.
+4. Go and share: Перейти к деталям · Открыть в новом окне (Mac) · Поделиться.
+5. Убрать из «Продолжить просмотр».
+6. Admin: Сменить изображения, picture links.

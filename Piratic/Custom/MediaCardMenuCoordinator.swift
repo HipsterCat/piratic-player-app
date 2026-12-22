@@ -329,7 +329,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     let previous = AppContext.shared.viewerState
       .state(for: card.ref, reported: card.reportedState).isFollowing == true
     let next = !previous
-    // Optimistic: the next menu open must already say «Отслеживать» / «Не отслеживать».
+    // Optimistic: the next menu open must already say «Подписаться» / «Отписаться».
     library.setWatchlist(itemId: card.itemID, value: next)
     // Following is what new-episode notifications are for — ask now, not at launch.
     if next { NotificationPermission.shared.requestInContext() }
