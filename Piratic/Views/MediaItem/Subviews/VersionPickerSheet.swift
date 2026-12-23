@@ -259,8 +259,10 @@ struct VersionPickerSheet: View {
   /// closes gets `onDisappear`, which ends its stream, and stays on the spinner.
   @State private var pickedPlay: (@MainActor () -> Void)?
   @State private var rowsHeight: CGFloat?
-  /// The film's still in every row, as before 2026-12-23: the same picture on each.
-  @AppStorage("versionPickerTVStills") private var showsStills = false
+  /// Two looks on trial (Sasha, 2026-12-23: «сделай оба варианта, посмотрим»): the system
+  /// menu's bare rows, or a glass button per row
+  /// (`defaults write com.soda.kinopub versionPickerTVGlass -bool YES`).
+  @AppStorage("versionPickerTVGlass") private var glassRows = false
 #endif
 #if os(iOS) || os(visionOS)
   /// The version picked, played once the sheet is gone: a player put up while the sheet
@@ -410,18 +412,20 @@ struct VersionPickerSheet: View {
         .foregroundStyle(Color.Piratic.text)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-      List {
-        ForEach(entries) { entry in
-          Button {
-            play(entry)
-          } label: {
-            rowLabel(entry)
+      Group {
+        if glassRows {
+          ScrollView(.vertical) {
+            VStack(spacing: 16) {
+              rowButtons
+                .buttonStyle(.glass)
+                .buttonBorderShape(.roundedRectangle(radius: 28))
+            }
           }
-          .focused($focusedID, equals: entry.id)
-          .accessibilityIdentifier("piratic.versionPicker.\(entry.id)")
+        } else {
+          List { rowButtons }
+            .listStyle(.plain)
         }
       }
-      .listStyle(.plain)
       // A list has no height of its own: its rows', up to what the screen holds.
       .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
         rowsHeight = height
@@ -441,6 +445,18 @@ struct VersionPickerSheet: View {
   }
 
   private static let maxRowsHeight: CGFloat = 760
+
+  private var rowButtons: some View {
+    ForEach(entries) { entry in
+      Button {
+        play(entry)
+      } label: {
+        rowLabel(entry)
+      }
+      .focused($focusedID, equals: entry.id)
+      .accessibilityIdentifier("piratic.versionPicker.\(entry.id)")
+    }
+  }
 #endif
 
 #if os(macOS)
@@ -497,11 +513,6 @@ struct VersionPickerSheet: View {
 #if os(tvOS)
   private func rowLabel(_ entry: VersionPickerEntry) -> some View {
     HStack(alignment: .center, spacing: 20) {
-      if showsStills {
-        thumb(for: entry)
-          .frame(width: thumbSize.width, height: thumbSize.height)
-          .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-      }
       if !sources.isEmpty {
         mark(of: entry, size: 44)
           .modifier(MarkOnFocusedRow())
@@ -539,21 +550,6 @@ struct VersionPickerSheet: View {
       }.flatMap { $0.isEmpty ? nil : $0 }
     case .file(_, let file): file.line.isEmpty ? nil : file.line
     }
-  }
-
-  @ViewBuilder
-  private func thumb(for entry: VersionPickerEntry) -> some View {
-    CachedRemoteImage(
-      url: thumbURL(of: entry),
-      size: thumbSize,
-      contentMode: .fill,
-      placeholder: { Color.clear },
-      failure: { Color.clear }
-    )
-  }
-
-  private var thumbSize: CGSize {
-    CGSize(width: 136, height: 76)
   }
 
   /// The words take the button's own ink, which the system turns dark on the focused row.
