@@ -58,7 +58,12 @@ final class SmokeUITests: XCTestCase {
       assertAlive("tab \(index), scrolled")
     }
 
-    tabs.element(boundBy: 0).tap()
+    // Home by its name: on iOS 26 the bar is folded after Search, and its first button is
+    // the tab open before it («Моё»), which unfolds the bar.
+    let home = tabs["Главная"]
+    if !home.waitForExistence(timeout: 3) { tabs.element(boundBy: 0).tap() }
+    XCTAssertTrue(home.waitForExistence(timeout: 10), "no Home in the tab bar")
+    home.tap()
     let card = try XCTUnwrap(firstCard(), "Home never painted a card")
     card.tap()
     // Home's banner has a Play too, so «the title page is up» is its Play *and* the

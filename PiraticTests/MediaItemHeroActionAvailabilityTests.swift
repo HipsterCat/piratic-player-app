@@ -133,13 +133,31 @@ final class TitleIDInputTests: XCTestCase {
   func testCatalogIDsBecomeGoToLinks() {
     let links = TitleLinks.catalogLinks(["letterboxd": "film/trust-me-im-a-doctor", "kinopoisk": "13889733",
                                          "metacritic": "movie/trust-me-im-a-doctor", "must": "30654109",
-                                         "yandex": "kin013889733"], isSeries: false)
+                                         "yandex": "kin013889733"], isSeries: false,
+                                        catalog: ServiceCatalog(defaults: nil))
     let byName = Dictionary(uniqueKeysWithValues: links.map { ($0.0, $0.1.absoluteString) })
     XCTAssertEqual(byName["Letterboxd"], "https://letterboxd.com/film/trust-me-im-a-doctor/")
     XCTAssertEqual(byName["Кинопоиск"], "https://www.kinopoisk.ru/film/13889733/")
     XCTAssertEqual(byName["Metacritic"], "https://www.metacritic.com/movie/trust-me-im-a-doctor/")
     XCTAssertEqual(byName["Must"], "https://mustapp.com/p/30654109")
-    XCTAssertEqual(links.count, 4, "Яндекс has no page by its id")
+    XCTAssertEqual(links.count, 4, "Яндекс has no page without the worker's table")
+  }
+
+  /// The worker's table adds the pages the app has no template for, one link a service. The
+  /// table is the test's own: the shared one holds whatever the worker last answered here.
+  func testTheWorkersTableAddsGoToLinks() {
+    let catalog = ServiceCatalog(defaults: nil)
+    catalog.install([
+      ServiceInfo(key: "yandex", name: "Яндекс", group: "base", hosts: ["ya.ru"], value: "^(ruw|enw|kin)\\d{3,12}$",
+                  page: "https://ya.ru/video/movies/entity?onto_id={value}"),
+      ServiceInfo(key: "kinopoisk", name: "Кинопоиск", group: "base", hosts: ["kinopoisk.ru"],
+                  page: "https://www.kinopoisk.ru/series/{value}/"),
+    ])
+    let links = TitleLinks.catalogLinks(["yandex": "kin013889733", "kinopoisk": "13889733"], isSeries: false,
+                                        catalog: catalog)
+    XCTAssertEqual(links.map(\.0), ["Кинопоиск", "Яндекс"])
+    XCTAssertEqual(links.map(\.1.absoluteString), ["https://www.kinopoisk.ru/film/13889733/",
+                                                  "https://ya.ru/video/movies/entity?onto_id=kin013889733"])
   }
 
   /// An episode's «Перейти в» opens the episode (Rotten Tomatoes, Plex) or its season

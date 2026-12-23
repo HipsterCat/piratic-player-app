@@ -125,7 +125,8 @@ public final class ServiceCatalog: @unchecked Sendable {
   private var inFlight: Task<Void, Never>?
   private var regexes: [String: NSRegularExpression] = [:]
 
-  init(defaults: UserDefaults? = .standard) {
+  /// Without `defaults` the table starts empty and holds what `install` puts there (tests).
+  public init(defaults: UserDefaults? = .standard) {
     if let defaults, let data = defaults.data(forKey: Self.defaultsKey),
        let stored = try? JSONDecoder().decode([ServiceInfo].self, from: data) {
       install(stored, at: defaults.object(forKey: Self.defaultsDateKey) as? Date)
