@@ -26,13 +26,20 @@ struct SearchView: View {
 //     UISearchBar
 //     #endif
 #if os(macOS)
-  // Bound to the shell's always-visible toolbar field (`NavigationState.macSearchFieldText`).
+  // The shell's field; this page reads what was submitted from it (`macSearchQuery`).
 #else
   @State private var searchFieldText = ""
 #endif
   /// The label we stuffed into the field for a filter jump — editing away from
   /// it switches to a normal text search.
+#if os(macOS)
+  private var filterFieldAnchor: String? {
+    get { navigationState.macSearchFilterAnchor }
+    nonmutating set { navigationState.macSearchFilterAnchor = newValue }
+  }
+#else
   @State private var filterFieldAnchor: String?
+#endif
 #if os(tvOS)
   /// kino.pub's own type-ahead for the typed text (`/v1.1/autocomplete`) — the
   /// suggestion row's completions. Empty offline; local titles stand in then.
@@ -742,7 +749,7 @@ struct SearchView: View {
         // Only while the field is empty — who and what is current right now: once there
         // is a query, the results below are the better answer and a menu over them is in
         // the way.
-        TitleSearchSuggestions(text: searchFieldText, showsQuickResults: false)
+        TitleSearchSuggestions(text: searchFieldText)
       }
       .task { TitleSearch.shared.loadTrending() }
       .platformNavigationTitle(navigationTitleText)
@@ -793,7 +800,7 @@ struct SearchView: View {
         if let pending = navigationState.pendingSearch {
           navigationState.pendingSearch = nil
           applyPending(pending)
-        } else {
+        } else if !resumeSubmittedQuery() {
           await catalog.load()
         }
       }
@@ -805,12 +812,9 @@ struct SearchView: View {
         applyPending(pending)
       }
 #if os(macOS)
-      .onChange(of: navigationState.macSearchFieldText) { _, newValue in
-        handleSearchFieldChange(newValue)
-        sourceSearch?.update(query: newValue)
-      }
-      .onChange(of: tab) { _, _ in openTab(text: navigationState.macSearchFieldText) }
-      .task { sourceSearch?.update(query: navigationState.macSearchFieldText) }
+      .onChange(of: navigationState.macSearchQuery) { _, newValue in submit(newValue) }
+      .onChange(of: tab) { _, _ in openTab(text: navigationState.macSearchQuery) }
+      .task { askOpenTab(navigationState.macSearchQuery) }
 #else
       .onChange(of: searchFieldText) { _, newValue in
         handleSearchFieldChange(newValue)
@@ -830,7 +834,7 @@ struct SearchView: View {
 
   private var fieldText: String {
 #if os(macOS)
-    navigationState.macSearchFieldText
+    navigationState.macSearchQuery
 #else
     searchFieldText
 #endif
@@ -963,9 +967,8 @@ struct SearchView: View {
 
   private func applyPending(_ pending: PendingSearch) {
     filterFieldAnchor = pending.title
-#if os(macOS)
-    navigationState.macSearchFieldText = pending.title
-#else
+#if !os(macOS)
+    // The Mac's field and query already hold it (`openSearch`).
     searchFieldText = pending.title
 #endif
     navigationTitleText = pending.title
@@ -984,7 +987,42 @@ struct SearchView: View {
       return
     }
     if tab == .all { TitleSearch.shared.update(query: query) }
-    if filterFieldAnchor == nil, catalog.query != text { catalog.query = text }
+    if filterFieldAnchor == nil, catalog.query != text { setCatalogQuery(text) }
+  }
+
+#if os(macOS)
+  private func submit(_ query: String) {
+    handleSearchFieldChange(query)
+    askOpenTab(query)
+  }
+
+  /// Only the open tab asks; «Кинопаб» has the catalog alone.
+  private func askOpenTab(_ query: String) {
+    if tab == .all || query.isEmpty { TitleSearch.shared.update(query: query, pause: .zero) }
+    sourceSearch?.update(query: query, pause: .zero)
+  }
+
+  /// The page is not there while another place is up, and its catalog still holds the query it
+  /// left with: one submitted since is asked now. False when the catalog's own is current.
+  private func resumeSubmittedQuery() -> Bool {
+    let query = navigationState.macSearchQuery
+    // A source's tab leaves the catalog behind on purpose (`handleSearchFieldChange`).
+    guard query != filterFieldAnchor, query.isEmpty || tabs.search(for: tab) == nil else { return false }
+    let before = catalog.searchQuery
+    handleSearchFieldChange(query)
+    return catalog.searchQuery != before
+  }
+#else
+  private func resumeSubmittedQuery() -> Bool { false }
+#endif
+
+  /// Typing waits for a pause; the Mac's query comes whole.
+  private func setCatalogQuery(_ text: String) {
+#if os(macOS)
+    catalog.submit(text)
+#else
+    catalog.query = text
+#endif
   }
 
   private func handleSearchFieldChange(_ newValue: String) {
@@ -993,13 +1031,13 @@ struct SearchView: View {
       filterFieldAnchor = nil
       navigationTitleText = "Search".localized
       catalog.clearFilters()
-      catalog.query = newValue
+      setCatalogQuery(newValue)
       return
     }
     // Kinopub is not asked for a query typed in another source's tab; an empty field is
     // its catalog again, whichever tab is open.
     if tabs.search(for: tab) == nil || newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      catalog.query = newValue
+      setCatalogQuery(newValue)
     }
     if newValue.trimmingCharacters(in: .whitespaces).isEmpty {
       navigationTitleText = "Search".localized

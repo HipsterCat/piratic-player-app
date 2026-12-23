@@ -81,8 +81,11 @@ final class TitleSearch {
 
   func item(for card: MediaCard) -> MediaItem? { items[card.id] }
 
+  static let typingPause: Duration = .milliseconds(250)
+
   /// Follows the field. A short pause in typing asks; a new letter cancels the question.
-  func update(query raw: String) {
+  /// `pause` is zero for a query submitted whole (the Mac's Return).
+  func update(query raw: String, pause: Duration = TitleSearch.typingPause) {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard trimmed != query else { return }
     query = trimmed
@@ -99,7 +102,7 @@ final class TitleSearch {
     }
     isLoading = true
     searchTask = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(250))
+      if pause > .zero { try? await Task.sleep(for: pause) }
       guard !Task.isCancelled else { return }
       await self?.load(page: 1, for: trimmed)
     }
@@ -263,7 +266,7 @@ final class TitleSearch {
     return items[card.id].map { Route.details($0) } ?? .detailsById(card.id)
   }
 
-  private static func person(_ person: CatalogTitlesClient.SearchPerson, images: TitleImageRoute) -> Person {
+  static func person(_ person: CatalogTitlesClient.SearchPerson, images: TitleImageRoute) -> Person {
     let trade: String? = switch person.department {
     case "Directing": "Director".localized
     case "Acting": "Actor".localized
@@ -396,13 +399,10 @@ enum UnifiedSearch {
 }
 
 #if !os(tvOS)
-/// The field's drop-down: what is current while it is empty, quick results as you type —
-/// people and titles that open their page in one click, as kino.pub's own search does.
+/// The empty field's drop-down: people and titles current right now, each opening its page in
+/// one click. Typed text has the Mac's `MacTypedSuggestions`; iPhone and iPad show the page.
 struct TitleSearchSuggestions: View {
   let text: String
-  /// Quick results while typing (the Mac's drop-down). iPhone and iPad keep the page under
-  /// the field for that: a menu over the live results is in the way there.
-  var showsQuickResults = true
   /// After a pick: the Mac's field gives up focus so its drop-down closes over the page
   /// the pick opened (it stayed up over the person page, 2026-12-05).
   var onPick: () -> Void = {}
@@ -410,9 +410,6 @@ struct TitleSearchSuggestions: View {
   @Environment(NavigationState.self) private var navigationState
   @EnvironmentObject private var authState: AuthState
   private var search: TitleSearch { .shared }
-
-  private static let peopleLimit = 3
-  private static let titleLimit = 6
 
   var body: some View {
     if text.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -426,36 +423,57 @@ struct TitleSearchSuggestions: View {
           ForEach(search.trendingCards.prefix(5)) { card in titleRow(card) }
         }
       }
-    } else if showsQuickResults, search.answeredQuery == search.query, !search.query.isEmpty {
-      if !search.people.isEmpty {
-        Section("Search_People") {
-          ForEach(search.people.prefix(Self.peopleLimit)) { person in personRow(person) }
-        }
-      }
-      if !search.cards.isEmpty {
-        Section("Search_Titles") {
-          ForEach(search.cards.prefix(Self.titleLimit)) { card in titleRow(card) }
-        }
-      }
     }
   }
 
   private func personRow(_ person: TitleSearch.Person) -> some View {
     Button {
-      navigationState.rememberSearchQuery(text)
       onPick()
-      navigationState.enterSearch()
-      navigationState.push(.person(person.mediaPerson))
+      open(.person(person.mediaPerson))
     } label: {
-      row(title: person.name, caption: person.caption) {
-        CastAvatarView(name: person.name, photoURL: person.photoURL, style: .circle, diameter: Self.iconSide)
+      SearchSuggestionRow(title: person.name, caption: person.caption) {
+        CastAvatarView(name: person.name, photoURL: person.photoURL, style: .circle,
+                       diameter: SearchSuggestionPoster.side)
       }
     }
   }
 
-  /// Picture, then the name over its one grey line — every row the same two lines, one
-  /// line each, the picture clear of the words.
-  private func row(title: String, caption: String?, @ViewBuilder icon: () -> some View) -> some View {
+  private func titleRow(_ card: MediaCard) -> some View {
+    Button {
+      onPick()
+      let signedIn = authState.phase == .signedIn
+      Task { open(await search.route(for: card, signedIn: signedIn)) }
+    } label: {
+      SearchSuggestionRow(title: card.title, caption: Self.caption(card)) {
+        SearchSuggestionPoster(url: URL(string: card.posterURL))
+      }
+    }
+  }
+
+  private func open(_ route: Route) {
+#if os(macOS)
+    navigationState.openFromSearchField(route)
+#else
+    navigationState.enterSearch()
+    navigationState.push(route)
+#endif
+  }
+
+  /// «2010 · Сериал» — the year and, for a series, that it is one.
+  private static func caption(_ card: MediaCard) -> String? {
+    let parts = [card.year.map(String.init), card.isSeries ? "Kind_series_One".localized : nil].compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+}
+
+/// Picture, then the name over its one grey line: every row the same two lines, one line
+/// each, the picture clear of the words.
+private struct SearchSuggestionRow<Icon: View>: View {
+  let title: String
+  let caption: String?
+  @ViewBuilder let icon: () -> Icon
+
+  var body: some View {
     HStack(spacing: 10) {
       icon()
       VStack(alignment: .leading, spacing: 1) {
@@ -471,41 +489,87 @@ struct TitleSearchSuggestions: View {
     }
     .padding(.leading, 2)
   }
+}
 
-  private func titleRow(_ card: MediaCard) -> some View {
+private struct SearchSuggestionPoster: View {
+  let url: URL?
+  static let side: CGFloat = 28
+
+  var body: some View {
+    CachedRemoteImage(url: url, size: CGSize(width: Self.side * 2 / 3, height: Self.side)) {
+      Color.Piratic.placeholder
+    } failure: {
+      Color.Piratic.placeholder
+    }
+    .frame(width: Self.side * 2 / 3, height: Self.side)
+    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+    // A poster is narrower than a portrait: the same box, so the names line up.
+    .frame(width: Self.side)
+  }
+}
+
+#if os(macOS)
+/// The Mac's drop-down under typed text (`SearchSuggestions`). «Показать все» stands first
+/// and is there from the first letter: below the results it would move with every answer.
+struct MacTypedSuggestions: View {
+  /// The field gives up focus, so the drop-down closes over the page the pick opened.
+  let onPick: () -> Void
+
+  @Environment(NavigationState.self) private var navigationState
+  @EnvironmentObject private var authState: AuthState
+  private var suggestions: SearchSuggestions { .shared }
+
+  var body: some View {
     Button {
-      navigationState.rememberSearchQuery(text)
       onPick()
-      let signedIn = authState.phase == .signedIn
-      Task {
-        let route = await search.route(for: card, signedIn: signedIn)
-        navigationState.enterSearch()
-        navigationState.push(route)
-      }
+      navigationState.submitToolbarSearch()
     } label: {
-      row(title: card.title, caption: Self.caption(card)) {
-        CachedRemoteImage(url: URL(string: card.posterURL),
-                          size: CGSize(width: Self.iconSide * 2 / 3, height: Self.iconSide)) {
-          Color.Piratic.placeholder
-        } failure: {
-          Color.Piratic.placeholder
+      Label("Search_ShowAll", systemImage: "magnifyingglass")
+    }
+    if !suggestions.titles.isEmpty {
+      Section("Search_Titles") {
+        ForEach(suggestions.titles) { title in
+          Button { pick(title) } label: {
+            SearchSuggestionRow(title: title.title, caption: title.caption(for: suggestions.answeredQuery)) {
+              SearchSuggestionPoster(url: title.posterURL)
+            }
+          }
         }
-        .frame(width: Self.iconSide * 2 / 3, height: Self.iconSide)
-        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-        // A poster is narrower than a portrait: the same box, so the names line up.
-        .frame(width: Self.iconSide)
+      }
+    }
+    // Under the titles: people come from the slower source and would push the titles down.
+    if !suggestions.people.isEmpty {
+      Section("Search_People") {
+        ForEach(suggestions.people) { person in
+          Button {
+            remember()
+            navigationState.openFromSearchField(.person(person.mediaPerson))
+          } label: {
+            SearchSuggestionRow(title: person.name, caption: person.caption) {
+              CastAvatarView(name: person.name, photoURL: person.photoURL, style: .circle,
+                             diameter: SearchSuggestionPoster.side)
+            }
+          }
+        }
       }
     }
   }
 
-  /// «2010 · Сериал» — the year and, for a series, that it is one.
-  private static func caption(_ card: MediaCard) -> String? {
-    let parts = [card.year.map(String.init), card.isSeries ? "Kind_series_One".localized : nil].compactMap { $0 }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  private func pick(_ title: SearchSuggestion) {
+    remember()
+    let signedIn = authState.phase == .signedIn
+    Task {
+      guard let route = await suggestions.route(for: title, signedIn: signedIn) else { return }
+      navigationState.openFromSearchField(route)
+    }
   }
 
-  private static let iconSide: CGFloat = 28
+  private func remember() {
+    navigationState.rememberSearchQuery(navigationState.macSearchFieldText)
+    onPick()
+  }
 }
+#endif
 
 /// Search without a source: what is current while the field is empty, then TMDB's films,
 /// series and people for what is typed — the people as the cast rail's portraits, the titles
@@ -524,16 +588,23 @@ struct GuestSearchView: View {
   /// The open tab's own search; nil on the first tab, TMDB.
   private var sourceSearch: TitleSearch? { hasQuery ? SearchTabs.shared.search(for: tab) : nil }
 
+#if os(macOS)
+  /// The Mac's query is a finished one.
+  private static let pause: Duration = .zero
+#else
+  private static let pause = TitleSearch.typingPause
+#endif
+
   /// The field changed or a tab was opened: only the open tab asks.
   private func updateSearch(tabOpened: Bool = false) {
     let query = fieldText.trimmingCharacters(in: .whitespacesAndNewlines)
     if query.isEmpty { filters.reset() }
     guard let sourceSearch else {
-      search.update(query: query)
+      search.update(query: query, pause: Self.pause)
       return
     }
     if tabOpened, sourceSearch.query != query { sourceSearch.reset() }
-    sourceSearch.update(query: query)
+    sourceSearch.update(query: query, pause: Self.pause)
   }
 
   var body: some View {
@@ -558,7 +629,7 @@ struct GuestSearchView: View {
                     placement: .navigationBarDrawer(displayMode: .always),
                     prompt: Text("Search"))
         .searchSuggestions {
-          TitleSearchSuggestions(text: searchFieldText, showsQuickResults: false)
+          TitleSearchSuggestions(text: searchFieldText)
         }
         .platformNavigationTitle("Search".localized)
         .onChange(of: searchFieldText) { updateSearch() }
@@ -568,7 +639,7 @@ struct GuestSearchView: View {
           updateSearch()
         }
 #if os(macOS)
-        .onChange(of: navigationState.macSearchFieldText) { updateSearch() }
+        .onChange(of: navigationState.macSearchQuery) { updateSearch() }
 #endif
         .onChange(of: tab) { updateSearch(tabOpened: true) }
         .mediaCardNewFolderAlert(cardMenu)
@@ -577,7 +648,7 @@ struct GuestSearchView: View {
 
   private var fieldText: String {
 #if os(macOS)
-    navigationState.macSearchFieldText
+    navigationState.macSearchQuery
 #else
     searchFieldText
 #endif

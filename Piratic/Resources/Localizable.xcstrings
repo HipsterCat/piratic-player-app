@@ -27600,6 +27600,23 @@
         }
       }
     },
+    "Search_ShowAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать все"
+          }
+        }
+      }
+    },
     "Search_Titles" : {
       "extractionState" : "manual",
       "localizations" : {

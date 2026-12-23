@@ -70,7 +70,16 @@ final class NavigationState {
   private(set) var searchReturnTab: NavigationTabs?
 #if os(macOS)
   /// Shared with the always-visible trailing toolbar search field (Finder/Photos style).
+  /// What is typed: it feeds the drop-down alone.
   var macSearchFieldText = ""
+  /// What the Search page answers: set by Return, «Показать все» or a recent query, never by
+  /// typing (Sasha, 2026-12-23: the full search ran on every letter).
+  private(set) var macSearchQuery = ""
+  /// The genre or country a filter jump put into the field: the page shows that filter, not
+  /// a search for the word. Here and not in the page, which goes away with its place.
+  var macSearchFilterAnchor: String?
+  /// The query emptied by leaving Search; Back to its results brings it back.
+  @ObservationIgnored private var macLeftSearchQuery = ""
   /// Recent queries for the searchable suggestion menu (Photos-style dropdown) — the
   /// same `SearchHistory` every platform keeps and Settings › Storage clears.
   private(set) var macSearchRecents: [String] = SearchHistory.recent
@@ -165,7 +174,7 @@ final class NavigationState {
     pendingCatalogFilter = nil
     searchReturnTab = nil
 #if os(macOS)
-    macSearchFieldText = ""
+    clearMacSearch()
 #endif
   }
 
@@ -178,6 +187,8 @@ final class NavigationState {
     searchRoutes = []
 #if os(macOS)
     macSearchFieldText = title
+    macSearchQuery = title
+    macSearchFilterAnchor = title
     rememberMacSearchRecent(title)
 #endif
     selectedTab = .search
@@ -205,25 +216,52 @@ final class NavigationState {
   }
 
 #if os(macOS)
-  /// The first character opens the results surface. `LibraryCatalog` already debounces
-  /// `$query` by 0.5 s and refreshes, so results follow the typing — but only once
-  /// `SearchView` is *mounted*, and nothing mounted it until Return. That is why the
-  /// field looked dead while you typed: the catalog it feeds did not exist yet.
-  ///
-  /// Deliberately not the Finder/Photos "typing stays on the tab" model. kino.pub's
-  /// own site answers from the first letters, and matching Finder here meant every
-  /// query cost a Return before it showed anything.
-  func beginToolbarSearchIfNeeded() {
-    guard !macSearchFieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-    enterSearch()
-  }
-
-  /// Return still commits the query to Recents — the surface is usually already open.
+  /// Return and «Показать все»: the results of what is typed, over whatever page is open. A
+  /// title opened from Search sits on Search's own stack, and Return over it did nothing
+  /// while that stack stayed (2026-12-23).
   func submitToolbarSearch() {
     let query = macSearchFieldText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !query.isEmpty else { return }
     rememberMacSearchRecent(query)
+    macSearchQuery = query
     enterSearch()
+    popToRoot(for: .search)
+  }
+
+  /// Typing leaves the page alone; only an emptied field empties the results under it.
+  func toolbarSearchTextChanged() {
+    guard macSearchFieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          selectedTab == .search, searchRoutes.isEmpty, !macSearchQuery.isEmpty else { return }
+    macSearchQuery = ""
+  }
+
+  /// Another place picked in the sidebar: the field empties, as the App Store's does (Sasha,
+  /// 2026-12-23). A title opened from the results keeps it.
+  func leaveSearchForSidebarPlace() {
+    if !macSearchQuery.isEmpty { macLeftSearchQuery = macSearchQuery }
+    macSearchFieldText = ""
+    macSearchQuery = ""
+  }
+
+  /// Back or Forward to the results left through the sidebar: they need their query.
+  func restoreLeftSearch() {
+    guard macSearchQuery.isEmpty, !macLeftSearchQuery.isEmpty else { return }
+    macSearchQuery = macLeftSearchQuery
+    macSearchFieldText = macLeftSearchQuery
+  }
+
+  /// A page opened from the drop-down goes over the place on screen, as a click on a card
+  /// there does; Back returns to it.
+  @MainActor
+  func openFromSearchField(_ route: Route) {
+    if !hasStack(selectedTab) { enterSearch() }
+    push(route)
+  }
+
+  private func clearMacSearch() {
+    macSearchFieldText = ""
+    macSearchQuery = ""
+    macSearchFilterAnchor = nil
   }
 
   func clearMacSearchRecents() {
@@ -257,14 +295,14 @@ final class NavigationState {
     guard let tab = searchReturnTab else {
       selectedTab = .home
 #if os(macOS)
-      macSearchFieldText = ""
+      clearMacSearch()
 #endif
       return
     }
     searchReturnTab = nil
     pendingSearch = nil
 #if os(macOS)
-    macSearchFieldText = ""
+    clearMacSearch()
 #endif
     selectedTab = tab
   }
@@ -275,7 +313,7 @@ final class NavigationState {
     pendingSearch = nil
     searchRoutes = []
 #if os(macOS)
-    macSearchFieldText = ""
+    clearMacSearch()
 #endif
     selectedTab = tab
   }
@@ -553,9 +591,9 @@ extension View {
   }
 
   /// The Mac's search field at the top of the sidebar, as System Settings and Infuse have
-  /// it. A click into it opens nothing; typing does — the Search page opens on the first
-  /// letter, the drop-down under the field shows quick results meanwhile (Sasha,
-  /// 2026-12-06: «поиск предлагает и открывает… а надо при вводе»). Its magnifier carries
+  /// it. Neither a click nor typing changes the page: the drop-down under the field shows
+  /// quick results, Return or its «Показать все» opens the Search page (Sasha, 2026-12-23;
+  /// until then the page opened on the first letter). Its magnifier carries
   /// Notes' menu: where the query looks (`macSearchField`).
   func macSidebarSearch() -> some View {
     modifier(MacSearchField(inSidebar: true))
@@ -581,6 +619,7 @@ private struct MacToolbarSearchModifier: ViewModifier {
 private struct MacSearchField: ViewModifier {
   let inSidebar: Bool
   @Environment(NavigationState.self) private var navigationState
+  @EnvironmentObject private var authState: AuthState
   @FocusState private var isFocused: Bool
 
   func body(content: Content) -> some View {
@@ -598,7 +637,13 @@ private struct MacSearchField: ViewModifier {
         if navigationState.macSearchFieldText.isEmpty, !navigationState.macSearchRecents.isEmpty {
           Section("Recents") {
             ForEach(navigationState.macSearchRecents, id: \.self) { recent in
-              Text(recent).searchCompletion(recent)
+              Button {
+                isFocused = false
+                navigationState.macSearchFieldText = recent
+                navigationState.submitToolbarSearch()
+              } label: {
+                Text(verbatim: recent)
+              }
             }
             Button("Clear") {
               navigationState.clearMacSearchRecents()
@@ -608,32 +653,33 @@ private struct MacSearchField: ViewModifier {
 
         // Empty: who and what is current right now (TMDB, IMDb, Trakt), not fixed examples.
         // Typing: quick results — people and titles that open in one click (`TitleSearch`).
-        TitleSearchSuggestions(text: navigationState.macSearchFieldText, onPick: { isFocused = false })
+        if navigationState.macSearchFieldText.trimmingCharacters(in: .whitespaces).isEmpty {
+          TitleSearchSuggestions(text: "", onPick: { isFocused = false })
+        } else {
+          MacTypedSuggestions(onPick: { isFocused = false })
+        }
       }
       .onChange(of: navigationState.macSearchFieldText) { _, text in
-        navigationState.beginToolbarSearchIfNeeded()
-        TitleSearch.shared.update(query: text)
+        navigationState.toolbarSearchTextChanged()
+        SearchSuggestions.shared.update(query: text, signedIn: authState.phase == .signedIn)
       }
       .task {
         TitleSearch.shared.loadTrending()
         // `-PIRATICSearchQuery <text>`: open on Search with that query (headless checks).
         if let query = DebugLaunch.searchQuery, navigationState.macSearchFieldText.isEmpty {
           navigationState.macSearchFieldText = query
-          navigationState.enterSearch()
+          navigationState.submitToolbarSearch()
         }
       }
       .onSubmit(of: .search) {
+        // The drop-down goes with the focus; the page takes the keyboard.
+        isFocused = false
         navigationState.submitToolbarSearch()
       }
       .searchFocused($isFocused)
-      // A click into an empty field opens nothing; into one still holding a query it
-      // brings that query's results back.
+      // A click into the field opens nothing but its drop-down.
       .onChange(of: isFocused) { _, focused in
         if focused { navigationState.reloadMacSearchRecents() }
-        guard focused,
-              !navigationState.macSearchFieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { return }
-        navigationState.enterSearch()
       }
       // Notes' magnifier menu: where the query looks.
       .background {

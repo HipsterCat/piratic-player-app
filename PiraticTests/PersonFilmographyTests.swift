@@ -500,3 +500,88 @@ final class UnifiedSearchTests: XCTestCase {
     XCTAssertFalse(cards.contains { $0.id == 1020 })
   }
 }
+
+/// The Mac field's drop-down (`SearchSuggestion`).
+final class SearchSuggestionTests: XCTestCase {
+  private func kinopub(_ id: Int, _ value: String, type: String = "movie") -> SearchSuggestion {
+    SearchSuggestion(entry: SearchAutocompleteEntry(id: id, value: value, type: type))
+  }
+
+  private func tmdb(_ key: String, _ title: String, _ original: String? = nil, year: Int) -> SearchSuggestion {
+    SearchSuggestion(source: .tmdb(key), title: title, originalTitle: original, year: year, isSeries: false)
+  }
+
+  func testKinopubRowIsReadIntoNamesAndYear() {
+    let row = kinopub(1, "Матрица / The Matrix (1999)")
+    XCTAssertEqual(row.title, "Матрица")
+    XCTAssertEqual(row.originalTitle, "The Matrix")
+    XCTAssertEqual(row.year, 1999)
+    XCTAssertNil(kinopub(2, "Матч (2012)").originalTitle)
+  }
+
+  /// The original name is shown only when it is what matched.
+  func testCaptionNamesTheOriginalThatMatched() {
+    let row = kinopub(1, "Север ада / Home Sweet Hell (2014)")
+    XCTAssertEqual(row.caption(for: "home sw"), "Home Sweet Hell · 2014")
+    XCTAssertEqual(row.caption(for: "север"), "2014")
+  }
+
+  /// kino.pub's type-ahead is fuzzy; the exact name leads, the 3D copy is folded.
+  func testFuzzyRowsAreDropped() {
+    let rows = [kinopub(1, "Ноль / Zero (2018)"), kinopub(2, "Аватар: Путь воды / Avatar 2 (2022)"),
+                kinopub(3, "Аватар / Avatar (2009)"), kinopub(4, "Аватар / Avatar (2009)", type: "3d")]
+    XCTAssertEqual(SearchSuggestion.relevant(rows, for: "аватар").map(\.id), [.kinopub(3), .kinopub(2)])
+    XCTAssertTrue(SearchSuggestion.relevant(rows, for: "нолан").isEmpty)
+  }
+
+  /// The later source only adds under what is on screen, without the same title twice.
+  func testLaterSourceNeverMovesRows() {
+    let shown = [kinopub(3, "Аватар / Avatar (2009)")]
+    let later = [tmdb("movie/9", "Аватары", year: 2015), tmdb("movie/19995", "Аватар", "Avatar", year: 2009)]
+    XCTAssertEqual(SearchSuggestion.adding(later, to: shown).map(\.id), [.kinopub(3), .tmdb("movie/9")])
+  }
+}
+
+#if os(macOS)
+@MainActor
+final class MacSearchNavigationTests: XCTestCase {
+  func testTypingLeavesThePageAndReturnOpensResults() {
+    let state = NavigationState()
+    state.selectedTab = .home
+    state.macSearchFieldText = "home"
+    state.toolbarSearchTextChanged()
+    XCTAssertEqual(state.selectedTab, .home)
+    XCTAssertEqual(state.macSearchQuery, "")
+    state.submitToolbarSearch()
+    XCTAssertEqual(state.selectedTab, .search)
+    XCTAssertEqual(state.macSearchQuery, "home")
+  }
+
+  /// Return over a title opened from the results goes back to results.
+  func testReturnOverAnOpenedTitleShowsResults() {
+    let state = NavigationState()
+    state.macSearchFieldText = "home"
+    state.submitToolbarSearch()
+    state.push(.detailsById(1))
+    state.macSearchFieldText = "home sweet"
+    state.toolbarSearchTextChanged()
+    XCTAssertEqual(state.searchRoutes.count, 1)
+    state.submitToolbarSearch()
+    XCTAssertTrue(state.searchRoutes.isEmpty)
+    XCTAssertEqual(state.macSearchQuery, "home sweet")
+  }
+
+  /// The sidebar empties the field; Back to the results brings the query back.
+  func testSidebarPlaceEmptiesTheField() {
+    let state = NavigationState()
+    state.macSearchFieldText = "home"
+    state.submitToolbarSearch()
+    let results = state.currentLocation
+    state.selectedTab = .movies
+    state.leaveSearchForSidebarPlace()
+    XCTAssertEqual(state.macSearchFieldText, "")
+    state.restore(results)
+    XCTAssertEqual(state.macSearchQuery, "home")
+  }
+}
+#endif

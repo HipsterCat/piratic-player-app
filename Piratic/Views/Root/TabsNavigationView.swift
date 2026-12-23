@@ -897,7 +897,7 @@ struct TabsNavigationView: View {
     }
     switch tab {
     case .search:
-      let query = navigationState.macSearchFieldText.trimmingCharacters(in: .whitespacesAndNewlines)
+      let query = navigationState.macSearchQuery
       return (query.isEmpty ? "Search".localized : query, "magnifyingglass")
     case .genres: return ("SidebarGenres".localized, "square.stack.3d.down.right")
     case .watchlist: return ("Library_Subscriptions".localized, "bell")
@@ -965,13 +965,13 @@ struct TabsNavigationView: View {
         if shown.stackTab == tab.stackTab {
           navigationState.popToRoot(for: tab.stackTab)
         }
-        // A plain switch: every section keeps its stack, and Search its query and
-        // results. `selectBrowseTab` empties Search on the way out — the tab bar's
-        // «leave Search» gesture, not a sidebar's (Sasha, 2026-10-31).
+        // A plain switch: every section keeps its stack (Sasha, 2026-10-31). The search
+        // field empties, as the App Store's does (Sasha, 2026-12-23).
         if tab == .search {
           navigationState.enterSearch()
         } else {
           navigationState.selectedTab = tab
+          navigationState.leaveSearchForSidebarPlace()
         }
       }
     )
@@ -1550,7 +1550,7 @@ struct TabsNavigationView: View {
   /// unfiltered catalogue; `LibraryCatalog`'s doc comment has the whole sequence.
   private var initialSearchQuery: String {
 #if os(macOS)
-    navigationState.macSearchFieldText
+    navigationState.macSearchQuery
 #else
     ""
 #endif
