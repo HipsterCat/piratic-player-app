@@ -185,17 +185,20 @@ extension CriticsLiveRatingsSource {
     return try await client.get(CriticReviewsDTO.self, url: url).reviews.map(Self.review(from:))
   }
 
-  /// The publication and its score head the card: a critic is read by where they write.
+  /// The publication and its score are fields of their own: the card heads with the one and
+  /// sets the other apart. Joined as a title, «InSession Film · D» read as a headline (Sasha,
+  /// 2026-12-23).
   static func review(from dto: CriticReviewsDTO.Review) -> Review {
     Review(author: dto.author ?? dto.publication,
-           title: (dto.score.map { "\($0)/100" } ?? dto.scoreText).map { "\(dto.publication) · \($0)" }
-             ?? dto.publication,
+           title: "",
            body: dto.text,
            sentiment: dto.tone?.uppercased(),
            date: dto.date,
            postedAt: dto.date.flatMap(day),
            source: dto.source == "rottentomatoes" ? .rottenTomatoes : .criticsLive,
-           pageURL: dto.url.flatMap(URL.init(string:)))
+           pageURL: dto.url.flatMap(URL.init(string:)),
+           publication: dto.publication,
+           publicationScore: dto.score.map { "\($0)/100" } ?? dto.scoreText)
   }
 
   /// «2026-11-25» as that day where the viewer is, so no time of day is shown.

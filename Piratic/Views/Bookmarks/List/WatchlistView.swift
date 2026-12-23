@@ -21,6 +21,7 @@ struct WatchlistView: View {
   @Environment(\.openURL) private var openURL
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   @ObservedObject private var localFollows = LocalFollowStore.shared
+  @ObservedObject private var topicFollows = TopicFollowStore.shared
 
   /// Pushed onto another tab's stack (`Route.watchlist`) rather than a tab of its own:
   /// no stack of its own then.
@@ -107,13 +108,19 @@ struct WatchlistView: View {
   private var content: some View {
     // Everything watched leaves the list empty, and the calendar is still there to read.
     let coming = calendar.cards(following: cards, images: appContext.metadataService.images)
+#if os(tvOS)
+    // Followed on the other devices; Apple TV has no pages for them to open.
+    let topics: [TopicFollow] = []
+#else
+    let topics = topicFollows.follows
+#endif
     if cards.isEmpty && !isLoaded {
       LoadingIndicatorView()
     } else if cards.isEmpty && loadFailed {
       UnavailableView(loadError: loadError) {
         Task { await load(force: true) }
       }
-    } else if cards.isEmpty, coming.isEmpty {
+    } else if cards.isEmpty, coming.isEmpty, topics.isEmpty {
       UnavailableView(title: "Library_EmptySubscriptions", systemImage: "bell",
                       message: "Library_EmptySubscriptionsMessage".localized)
     } else {
@@ -122,8 +129,18 @@ struct WatchlistView: View {
         onLoadMoreContent: { _ in },
         navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.id) },
         contextMenuProvider: { menuEntries(for: $0) },
-        footer: coming.isEmpty ? nil : AnyView(calendarRail(coming))
+        footer: coming.isEmpty && topics.isEmpty ? nil : AnyView(rails(coming, topics))
       )
+    }
+  }
+
+  /// Under the followed series: the calendar, then the followed people and studios.
+  private func rails(_ coming: [MediaCard], _ topics: [TopicFollow]) -> some View {
+    VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+      if !coming.isEmpty { calendarRail(coming) }
+#if !os(tvOS)
+      if !topics.isEmpty { FollowedTopicsRails(topics: topics) }
+#endif
     }
   }
 

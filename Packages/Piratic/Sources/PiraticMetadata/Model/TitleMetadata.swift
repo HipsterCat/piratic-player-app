@@ -545,7 +545,7 @@ public struct Fact: Sendable, Hashable, Identifiable {
 /// A user review: Kinopoisk's (keyed unofficial API or the keyless kpapp.link proxy) or a
 /// Trakt comment (`source == .trakt`).
 public struct Review: Sendable, Hashable, Identifiable {
-  public var id: String { "\(author)-\(title)-\(date ?? "")" }
+  public var id: String { "\(author)-\(publication ?? title)-\(date ?? "")" }
   public let author: String
   /// Often empty — roughly half the reviews on a title carry no headline at all.
   public let title: String
@@ -575,6 +575,10 @@ public struct Review: Sendable, Hashable, Identifiable {
   public let authorAvatar: URL?
   /// The whole review on its publication's site: a critic's, of which we carry an excerpt.
   public let pageURL: URL?
+  /// Where a critic writes: «The Hollywood Reporter». Nil for viewers' reviews.
+  public let publication: String?
+  /// The critic's score as printed: «30/100», «3/5», «D+».
+  public let publicationScore: String?
 
   public init(
     author: String,
@@ -591,7 +595,9 @@ public struct Review: Sendable, Hashable, Identifiable {
     replyCount: Int = 0,
     authorRating: Int? = nil,
     authorAvatar: URL? = nil,
-    pageURL: URL? = nil
+    pageURL: URL? = nil,
+    publication: String? = nil,
+    publicationScore: String? = nil
   ) {
     self.author = author
     self.title = title
@@ -608,6 +614,8 @@ public struct Review: Sendable, Hashable, Identifiable {
     self.authorRating = authorRating
     self.authorAvatar = authorAvatar
     self.pageURL = pageURL
+    self.publication = publication
+    self.publicationScore = publicationScore
   }
 
   public var isFromTrakt: Bool { source == .trakt }
@@ -1376,6 +1384,14 @@ public struct TitleMetadata: Sendable {
   public init() {}
 
   public var titleLogoURL: URL? { artwork.titleLogo }
+
+  /// A regular episode comes out today or later, by whichever source knows.
+  public func hasEpisodeAhead(now: Date = Date()) -> Bool {
+    guard let next = nextEpisode, next.seasonNumber > 0, let date = next.airDate else { return false }
+    let calendar = Calendar.current
+    return calendar.startOfDay(for: date) >= calendar.startOfDay(for: now)
+  }
+
   public var backdropURL: URL? { artwork.backdrop }
 
   public mutating func merge(_ other: TitleMetadata) {

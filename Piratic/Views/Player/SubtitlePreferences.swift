@@ -53,6 +53,17 @@ extension PlaybackLanguagePreferences {
   /// `minimumDubKind` when the viewer has set no floor.
   static let noDubFloor = -1
 
+  /// `current`'s say in the sound alone, cheap enough to ask while drawing.
+  static var currentAudio: PlaybackLanguagePreferences {
+    PlaybackLanguageList.migrateEnglishFirstIfNeeded()
+    let defaults = UserDefaults.standard
+    return PlaybackLanguagePreferences(
+      audioLanguages: defaults.stringArray(forKey: audioLanguagesKey) ?? [],
+      minimumDubKind: (defaults.object(forKey: minimumDubKindKey) as? Int).flatMap { $0 < 0 ? nil : $0 },
+      animePrefersOriginalAudio: defaults.bool(forKey: animeOriginalAudioKey)
+    )
+  }
+
   /// The language ladder as the viewer has it. Empty lists mean "mirror the system",
   /// which is the default and covers anyone who never opens Settings.
   static var current: PlaybackLanguagePreferences {

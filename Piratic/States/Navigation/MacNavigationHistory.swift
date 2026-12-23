@@ -259,6 +259,8 @@ struct MacNavigationHistoryButtons: View {
     case .shortcutItems(_, _, let title), .filteredShelf(_, let title),
          .shortcutShelf(_, _, let title), .tmdbList(_, let title, _, _):
       return (title, "square.grid.2x2")
+    case .hub(let hub):
+      return (hub.name, hub.isCompany ? "building.2" : "tag")
     case .serviceGenre(let genre):
       return (genre.title, "square.grid.2x2")
     case .guestCollections(let id):
@@ -269,14 +271,14 @@ struct MacNavigationHistoryButtons: View {
       return (season.title.isEmpty ? place.title : season.title, "tv")
     case .ratingsAndReviews(let payload):
       return (payload.item.displayTitle, "star")
-    case .sourceReviews(let payload):
-      return (payload.source.name, "text.bubble")
     case .castAndCrew(let payload):
       return (payload.item.displayTitle, "person.2")
     case .awards(let payload):
       return (payload.item.displayTitle, "trophy")
     case .titleVideos(let payload):
       return (payload.item.displayTitle, "play.rectangle")
+    case .titleLists(let payload):
+      return (payload.title, "rectangle.stack")
     case .localBookmarks:
       return ("Bookmarks".localized, "bookmark")
     case .history:

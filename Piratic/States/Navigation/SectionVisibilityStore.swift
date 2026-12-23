@@ -306,6 +306,10 @@ final class SectionVisibilityStore: ObservableObject {
                     title: "Горячие сериалы по мнению Кинопаба",
                     subtitle: "Подборка Кинопаба «горячее» (/items/hot, сериалы и шоу)",
                     defaultVisible: true),
+    HomeSectionMeta(id: "trailers",
+                    title: "Трейлеры и тизеры",
+                    subtitle: "Будущие цифровые релизы, новые сериалы и сезоны",
+                    defaultVisible: true),
     HomeSectionMeta(id: "fresh",
                     title: "Новинки по мнению Кинопаба",
                     subtitle: "Кинопаб «новое» (/items/fresh)",
@@ -561,11 +565,8 @@ final class SectionVisibilityStore: ObservableObject {
 
     if let savedSectionOrder = UserDefaults.standard.stringArray(forKey: orderedHomeSectionsKey), !savedSectionOrder.isEmpty {
       let known = Set(defaultSectionOrder)
-      var merged = savedSectionOrder.filter { known.contains($0) }
-      for id in defaultSectionOrder where !merged.contains(id) {
-        merged.append(id)
-      }
-      orderedHomeSectionIDs = merged
+      orderedHomeSectionIDs = Self.merged(savedSectionOrder.filter { known.contains($0) },
+                                          defaults: defaultSectionOrder)
     } else {
       orderedHomeSectionIDs = defaultSectionOrder
     }
@@ -613,6 +614,17 @@ final class SectionVisibilityStore: ObservableObject {
     } else {
       excludeConcertsOnHome = true
     }
+  }
+
+  /// A saved order with the sections an update added, each after the one it follows by
+  /// default: at the end nobody would come across them.
+  static func merged(_ saved: [String], defaults: [String]) -> [String] {
+    var merged = saved
+    for (index, id) in defaults.enumerated() where !merged.contains(id) {
+      let previous = index > 0 ? merged.firstIndex(of: defaults[index - 1]) : nil
+      merged.insert(id, at: previous.map { $0 + 1 } ?? (index == 0 ? 0 : merged.count))
+    }
+    return merged
   }
 
   // MARK: - Browse Tabs Visibility & Ordering
@@ -700,6 +712,11 @@ final class SectionVisibilityStore: ObservableObject {
     UserDefaults.standard.set(ids, forKey: orderedTabsKey)
   }
 
+  /// The viewer has put the tabs in an order of their own.
+  var hasSavedTabOrder: Bool {
+    UserDefaults.standard.stringArray(forKey: orderedTabsKey)?.isEmpty == false
+  }
+
   func moveTab(id: String, toPosition oneBasedPosition: Int) {
     guard let currentIndex = orderedTabIDs.firstIndex(of: id) else { return }
     let targetIndex = max(0, min(orderedTabIDs.count - 1, oneBasedPosition - 1))
@@ -745,7 +762,9 @@ final class SectionVisibilityStore: ObservableObject {
   }
 
   var visibleHomeSections: [HomeSectionMeta] {
-    orderedHomeSections.filter { isHomeSectionVisible($0.id) }
+    orderedHomeSections.filter {
+      isHomeSectionVisible($0.id) && ($0.id != HomeCatalog.trailersRowID || FeatureFlags.homeTrailersRowEnabled)
+    }
   }
 
   func isHomeSectionVisible(_ id: String) -> Bool {

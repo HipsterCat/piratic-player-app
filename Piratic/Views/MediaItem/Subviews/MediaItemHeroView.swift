@@ -29,6 +29,10 @@ final class TrailerPreviewModel: ObservableObject {
   @Published private(set) var isReady: Bool = false
   /// Loaded and playing hidden while the frame reader looks past an opening logo.
   private var isLoaded = false
+#if !os(macOS)
+  /// Draws the trailer while no view does (`TrailerIntroReport.standInLayer`).
+  private var standInLayer: AVPlayerLayer?
+#endif
   /// Off once someone asks for the sound — the bar's speaker (iPad) or full screen.
   @Published private(set) var isMuted: Bool = true
   /// False for a cut without a sound track (ivi's background loop): no speaker, no full
@@ -588,6 +592,9 @@ final class TrailerPreviewModel: ObservableObject {
   /// the banner's dots) waits for the film's own picture.
   private func revealPastIntro(_ player: AVPlayer) {
     isLoaded = true
+#if !os(macOS)
+    standInLayer = TrailerIntroReport.standInLayer(for: player)
+#endif
     applyPlayback()
     let playerID = ObjectIdentifier(player)
     TrailerIntroReport.whenPastIntro(of: player) { [weak self] in
@@ -611,6 +618,9 @@ final class TrailerPreviewModel: ObservableObject {
     }
     if Self.passenger === self { Self.passenger = nil }
     pendingSeek = nil
+#if !os(macOS)
+    standInLayer = nil
+#endif
     if !shared { player?.pause() }
     isReady = false
     isLoaded = false
@@ -978,6 +988,10 @@ struct MediaItemHeroView: View {
   var ageRating: String? = nil
   /// TMDB's answer — air dates and status for the synopsis popup's facts line.
   var externalMetadata: TitleMetadata = TitleMetadata()
+  /// TMDB's leads for a title whose cast kino.pub does not list, already ranked
+  /// (`MediaItemModel.externalCastNames`): ranking them here ran on every read, several
+  /// times a body: up to 27 % of the main thread's busy time as such a page opened.
+  var externalCastNames: [String] = []
   @Environment(\.mediaScorePlates) private var scorePlates
   @Environment(\.openURL) private var openURL
   /// False until external metadata settles. While false, the title slot stays empty
@@ -2172,7 +2186,7 @@ struct MediaItemHeroView: View {
 
   /// Textless enrichment first, then kino.pub's own `wide` when the payload sent one.
   /// Portrait sizes are never stretched into the hero — they sit in `trailingPosterAccent`.
-  /// Nor is a `wide` too small to be a hero's picture (``HeroStill``).
+  /// Nor is a `wide` too small, or with the title lettered in (``HeroStill``).
   static func backdropCandidates(for mediaItem: MediaItem, preferredBackdropURL: URL? = nil) -> [URL] {
     var seen = Set<String>()
     var urls: [URL] = []
@@ -2192,14 +2206,14 @@ struct MediaItemHeroView: View {
   /// kino.pub sent a `wide` the hero can use, as far as is known before it loads.
   static func hasHeroWide(_ mediaItem: MediaItem) -> Bool {
     guard mediaItem.posters.hasSpecifiedWide else { return false }
-    return !hasOnlySmallWide(mediaItem)
+    return !hasUnfitWide(mediaItem)
   }
 
-  /// Its `wide` is known to be a thumbnail. That file is asked for only after the worker
+  /// Its `wide` is known to be a thumbnail or lettered. That file is asked for only after the worker
   /// had no backdrop, so the hero lays out for the poster until a picture does load.
-  static func hasOnlySmallWide(_ mediaItem: MediaItem) -> Bool {
+  static func hasUnfitWide(_ mediaItem: MediaItem) -> Bool {
     guard let wide = mediaItem.posters.wide.flatMap(URL.init(string:)) else { return false }
-    return HeroStill.shared.isTooSmall(wide)
+    return HeroStill.shared.isUnfit(wide)
   }
 
 #if os(tvOS)
@@ -2221,7 +2235,7 @@ struct MediaItemHeroView: View {
       return backdropOutcome.loaded
     }
 #if os(iOS) || os(visionOS)
-    if !phoneHeroGrows { return !backdropCandidates.isEmpty && !Self.hasOnlySmallWide(mediaItem) }
+    if !phoneHeroGrows { return !backdropCandidates.isEmpty && !Self.hasUnfitWide(mediaItem) }
 #else
     // The banner's picture is in hand: it is a picture hero from the first frame.
     if localCacheEpoch == 0, !openingBackdropURLs.isEmpty { return true }
@@ -3874,10 +3888,10 @@ struct MediaItemHeroView: View {
 
   /// The playback line, one format on every screen (Sasha, 2026-11-23: the Mac's
   /// «26 мин HD Русский, дубляж» and the iPhone's «26 мин Рус, Қаз DUB HD» were two
-  /// formats for one thing): «45 мин  〰 Рус, Eng [DUB] [CC] [4K] [16+]», short the way
+  /// formats for one thing): «45 мин  〰 Рус LostFilm [DUB] [CC] [4K] [16+]», short the way
   /// Kinopoisk writes it (Sasha, 2026-11-16). The details are in the synopsis sheet.
   /// What does not fit gives way from the front of the tags: the voicing, then the
-  /// runtime, then all but the first language. The age rating closes it on a phone
+  /// runtime, then the studio. The age rating closes it on a phone
   /// only; elsewhere it is in the facts line. kino.pub's views close it where there is
   /// no score for them to follow (`scoresLine`) — on a phone they take the scores' slot.
   private var playbackLine: some View {
@@ -3889,7 +3903,8 @@ struct MediaItemHeroView: View {
   private var playbackFacts: TitlePlaybackFacts {
     TitlePlaybackFacts(
       mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText,
-      ratings: playbackLineCarriesAge ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [])
+      ratings: playbackLineCarriesAge ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [],
+      opening: runtimeVersion)
   }
 
   @ViewBuilder
@@ -3897,18 +3912,18 @@ struct MediaItemHeroView: View {
     let views = centersColumn || lineScores.hasDisplayableScore ? 0 : heroViews
     let pictograms = centersColumn ? advisoryPictograms : []
     if !facts.isEmpty || views > 0 {
-      // What does not fit gives way: the voicing, then all but the first language,
+      // What does not fit gives way: the voicing, then the studio,
       // then the runtime.
       let noVoicing = facts.trimmed(voicing: true)
-      let oneLanguage = facts.trimmed(voicing: true, languagesAfterFirst: true)
-      let noRuntime = facts.trimmed(voicing: true, languagesAfterFirst: true, runtime: true)
+      let noStudio = facts.trimmed(voicing: true, studio: true)
+      let noRuntime = facts.trimmed(voicing: true, studio: true, runtime: true)
       HStack(spacing: Self.metaSpacing) {
         ViewThatFits(in: .horizontal) {
           phonePlaybackRow(facts, views: views, pictograms: pictograms)
           phonePlaybackRow(noVoicing, views: views, pictograms: pictograms)
           phonePlaybackRow(facts, views: views)
           phonePlaybackRow(noVoicing, views: views)
-          phonePlaybackRow(oneLanguage, views: 0)
+          phonePlaybackRow(noStudio, views: 0)
           phonePlaybackRow(noRuntime, views: 0)
         }
         .font(heroCaptionFont)
@@ -3952,7 +3967,6 @@ struct MediaItemHeroView: View {
     .fixedSize()
   }
 
-  static let phoneLanguageLimit = 3
 
   /// kino.pub's voicing word → its drawing in `Media.xcassets/badges`.
   static let voicingBadgeAssets: [String: String] = ["DUB": "dub"]
@@ -4327,14 +4341,11 @@ struct MediaItemHeroView: View {
   }
 
   /// kino.pub's own «В ролях»; a title kino.pub does not have names TMDB's leads, as its
-  /// cast rail does (`CastRanking.rail`), from the credits the page already loaded
+  /// cast rail does (`externalCastNames`), from the credits the page already loaded
   /// (Sasha, 2026-12-05: the column was missing on TMDB-only pages).
   private var heroCastNames: [String] {
     let listed = mediaItem.castMembers
-    guard listed.isEmpty, !externalMetadata.cast.isEmpty else { return listed }
-    return CastRanking.rail(names: [], metadata: externalMetadata, isEpisodic: isSeries)
-      .prefix(Self.creditNameLimit)
-      .map(\.name)
+    return listed.isEmpty ? externalCastNames : listed
   }
 
   /// kino.pub's director line, else TMDB's directors (Directing without its assistants).

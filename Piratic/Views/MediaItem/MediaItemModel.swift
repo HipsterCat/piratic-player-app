@@ -133,6 +133,8 @@ struct LampacSourceFacts: Equatable {
   var voices = 0
   /// The dubs' own names («LostFilm», «ColdFilm»), in the source's order.
   var voiceNames: [String] = []
+  /// The dub it plays unless another was picked, by the source's label.
+  var openingVoice: String?
   var subtitles = false
   /// The files behind `subtitles`, for another source's video (`SubtitlePool`).
   var subtitleFiles: [Subtitle] = []
@@ -186,6 +188,13 @@ class MediaItemModel: ObservableObject {
     })
     cachedCast = data
     return data
+  }
+
+  /// The rail's leads by name, for the hero of a title whose cast kino.pub does not list.
+  /// Off the cached `castSection`; empty when kino.pub has its own list.
+  var externalCastNames: [String] {
+    guard mediaItem.castMembers.isEmpty, !externalMetadata.cast.isEmpty else { return [] }
+    return castSection.people.map(\.member.name)
   }
 
   @Published public var itemLoaded: Bool = false
@@ -453,6 +462,11 @@ class MediaItemModel: ObservableObject {
   /// voice cast). Empty for everything not animated, while asked, and when Settings turns
   /// Characters off.
   @Published var characters: [TitleCharacter] = []
+  /// The lists the title is in (`listsContaining`): Trakt's, TMDB's, ivi's and kino.pub's own.
+  /// Empty while asked and when there are none.
+  @Published var titleLists: [CatalogTitlesClient.ListEntry] = []
+  /// Whose lists `titleLists` are: another TMDB id from «ID» must not keep the old title's.
+  private var titleListsID: Int?
   /// A concert's music (`/v1/music/concert`): each set-list song's Apple Music cover and
   /// link, the artist (a group or a person), a group's members with photos, the event.
   /// Nil for everything not a concert, while asked, and when the worker has nothing.
@@ -1529,6 +1543,12 @@ class MediaItemModel: ObservableObject {
                                                     kinopub: isExternal ? nil : mediaItemId)
   }
 
+  /// IMDb's scores of every episode of the series, for the episode list and its best.
+  func seriesEpisodeScores() async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
+    guard let imdb = identity?.imdb ?? externalMetadata.linkedIMDb else { return [:] }
+    return await metadataService.seriesEpisodeScores(seriesIMDb: imdb)
+  }
+
   /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
   func soap4meEpisode(season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
     guard let sid = externalMetadata.soap4meID else { return nil }
@@ -1779,11 +1799,20 @@ class MediaItemModel: ObservableObject {
   }
 
   /// The voice `filmixPlay` opens without a pick: the remembered one, else the first.
-  func filmixDefaultVoice(season: Int? = nil, episode: Int? = nil) -> String? {
+  func filmixDefaultFile(season: Int? = nil, episode: Int? = nil) -> FilmixFile? {
     let files = filmixFiles(season: season, episode: episode)
     let wanted = VersionSourceMemory.voice(for: mediaItem.id)
       ?? UserDefaults.standard.string(forKey: Self.filmixVoiceKey)
-    return (files.first { FilmixFile.voiceKey($0.translation) == wanted } ?? files.first)?.displayName
+    return files.first { FilmixFile.voiceKey($0.translation) == wanted } ?? files.first
+  }
+
+  /// The label of the voice a Lampac source plays without a pick: the remembered one where
+  /// the source has it, else the source's own first.
+  func lampacOpeningVoice(_ found: LampacSourceFacts) -> String? {
+    let wanted = VersionSourceMemory.voice(for: mediaItem.id)
+      ?? UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
+    if let wanted, found.voiceNames.contains(wanted) { return wanted }
+    return found.openingVoice ?? found.voiceNames.first
   }
 
   /// Another source's copy of this film (no numbers) or of an episode (official numbering)
@@ -2301,9 +2330,11 @@ class MediaItemModel: ObservableObject {
   /// «Многоголосый закадровый · 1080p», «LostFilm и ещё 3 · 4K».
   private static func lampacLine(_ facts: LampacSourceFacts) -> String? {
     var parts: [String] = []
-    if let first = facts.voiceNames.first {
-      parts.append(facts.voiceNames.count > 1
-        ? String(format: String(localized: "WhereToWatch_VoiceAndMore"), first, facts.voiceNames.count - 1) : first)
+    // «По умолчанию» names no voice (Sasha 2026-12-23: «можно и не писать раз сказать нечего»).
+    let voices = facts.voiceNames.filter { !LampacVoiceLabel.isPlaceholder($0) }
+    if let first = voices.first {
+      parts.append(voices.count > 1
+        ? String(format: String(localized: "WhereToWatch_VoiceAndMore"), first, voices.count - 1) : first)
     }
     if let quality = facts.quality { parts.append(quality == "2160p" ? "4K" : quality) }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -2346,7 +2377,11 @@ class MediaItemModel: ObservableObject {
         let names = (voices.isEmpty ? pool.compactMap { episode == nil ? ($0.label ?? $0.voiceName) : $0.voiceName } : voices.map(\.name))
           .map { $0.trimmingCharacters(in: .whitespaces) }
           .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        // As `lampacStream` names what it plays.
+        let active = voices.first(where: \.active)?.name
+        let opening = episode == nil ? (pool.first?.label ?? active) : (active ?? pool.first?.voiceName)
         return LampacSourceFacts(state: .found, voices: max(voices.count, named.count), voiceNames: names,
+                                 openingVoice: opening,
                                  subtitles: pool.contains { !$0.subtitles.isEmpty },
                                  subtitleFiles: Self.subtitles(pool.flatMap(\.subtitles)),
                                  quality: quality.map { $0 == "2160p" ? "4K" : $0 },
@@ -2822,10 +2857,17 @@ class MediaItemModel: ObservableObject {
       let summaries = externalMetadata.seasonSummaries.map {
         (number: $0.seasonNumber, episodeCount: $0.episodeCount)
       }
-      candidates = TMDBSeasonMatch.unmappedSeasonCandidates(
-        kinoNumber: kinoNumber,
-        kinoEpisodeCount: kinoSeason(for: kinoNumber)?.episodes.count,
-        summaries: summaries)
+      let own = kinoSeason(for: kinoNumber).map { $0.titleSeasonNumber ?? $0.number } ?? kinoNumber
+      if own > (summaries.map(\.number).max() ?? 0), SeriesFacts.isPastTMDB(mediaItem, externalMetadata) {
+        // A season TMDB has not heard of: asked by its own number, and whichever source has
+        // it answers (`MetadataService.schedule`), never a TMDB season of the same length.
+        candidates = [own]
+      } else {
+        candidates = TMDBSeasonMatch.unmappedSeasonCandidates(
+          kinoNumber: kinoNumber,
+          kinoEpisodeCount: kinoSeason(for: kinoNumber)?.episodes.count,
+          summaries: summaries)
+      }
     }
     return Set(candidates).subtracting(loadedOfficialSeasonNumbers)
   }
@@ -3078,6 +3120,7 @@ class MediaItemModel: ObservableObject {
     copy.videoAvailable = videoAvailable
     copy.videoTVOE = videoTVOE
     copy.characters = characters
+    copy.titleLists = titleLists
     copy.concertMusic = concertMusic
     copy.concertMusicSettled = concertMusicSettled
     copy.albumRating = appliedAlbumRating
@@ -3230,6 +3273,8 @@ class MediaItemModel: ObservableObject {
     videoTVOE = copy.videoTVOE
     publishTitlePageVideos()
     characters = copy.characters
+    titleLists = copy.titleLists
+    titleListsID = copy.metadata.tmdbId
     concertMusic = copy.concertMusic
     concertMusicSettled = copy.concertMusicSettled
     appliedAlbumRating = copy.albumRating
@@ -3432,6 +3477,7 @@ class MediaItemModel: ObservableObject {
       Task { [weak self, meta] in await self?.loadWatchOffers(meta, generation: generation) }
     }
     Task { [weak self, meta] in await self?.loadCharacters(meta, generation: generation) }
+    Task { [weak self, meta] in await self?.loadTitleLists(meta, generation: generation) }
     externalMetadataLoaded = true
     var times = metadataPathMilliseconds
     times[usesTitleCard] = MetadataTiming.milliseconds(since: started)
@@ -3736,6 +3782,27 @@ class MediaItemModel: ObservableObject {
     if list != characters { characters = list }
   }
 
+  /// «Списки»: the lists the title is in. No answer keeps what a reopened page brought along.
+  private func loadTitleLists(_ meta: TitleMetadata, generation: Int) async {
+    guard let tmdbID = meta.tmdbId, let client = metadataService.catalogTitles,
+          generation == metadataLoadGeneration else { return }
+    if titleListsID != tmdbID {
+      titleListsID = tmdbID
+      if !titleLists.isEmpty {
+        titleLists = []
+        remember()
+      }
+    }
+    guard let found = await client.listsContaining(tmdbID: tmdbID, isSeries: mediaItem.isEpisodic),
+          generation == metadataLoadGeneration else { return }
+    let lists = found.map(GuestCollectionsView.kinoPubNamed)
+#if os(tvOS)
+    TitleListFans.register(lists)
+#endif
+    if lists != titleLists { titleLists = lists }
+    remember()
+  }
+
   /// A title kino.pub does not have, in two steps (Sasha, 2026-11-30: «так долго всё грузит»):
   /// TMDB alone by the id the page was opened with, drawn at once — text, picture ids, cast,
   /// trailers, «Где смотреть»; then the other sources with the IMDb id TMDB lists, over it.
@@ -3844,6 +3911,7 @@ class MediaItemModel: ObservableObject {
       Task { [weak self] in await self?.checkTitlePageVideos(all, generation: generation) }
     }
     Task { [weak self] in await self?.loadCharacters(all, generation: generation) }
+    Task { [weak self] in await self?.loadTitleLists(all, generation: generation) }
     var times = metadataPathMilliseconds
     times[false] = MetadataTiming.milliseconds(since: started)
     metadataPathMilliseconds = times
@@ -5947,6 +6015,7 @@ struct TitlePageCopy {
   var videoAvailable: [TrailerRef] = []
   var videoTVOE: [TrailerRef] = []
   var characters: [TitleCharacter] = []
+  var titleLists: [CatalogTitlesClient.ListEntry] = []
   var concertMusic: ConcertMusic?
   var concertMusicSettled = false
   var albumRating: ExternalRating?

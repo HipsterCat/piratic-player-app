@@ -17,6 +17,17 @@ public enum MediaCardPrimaryAction: String, Codable, Hashable, Sendable {
   case play
 }
 
+/// Whose trailer a card plays: the title by TMDB (`movie/603`), and the season it is of.
+public struct MediaCardTrailer: Hashable, Sendable {
+  public let tmdbKey: String
+  public let season: Int?
+
+  public init(tmdbKey: String, season: Int? = nil) {
+    self.tmdbKey = tmdbKey
+    self.season = season
+  }
+}
+
 /// Icon + value shown under a card title (collection watchers / views, etc.).
 public struct MediaCardCaptionStat: Hashable, Codable, Sendable {
   /// Empty: the value alone, as a plain caption line.
@@ -190,6 +201,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// The viewer's own server (Plex, Jellyfin, Emby) whose place the card shows: Play goes on
   /// there. Not encoded; set last, when Continue Watching is painted.
   public var serverID: UUID? = nil
+  /// The trailer the card stands for: its rail plays it muted over the still, Select plays
+  /// it with sound (`RailTrailerTracking`). Not encoded; the rail builds it every time.
+  public var trailer: MediaCardTrailer? = nil
   /// When true, Select opens a curated collection rather than a media title — Home /
   /// Collections grids use this so collection ids are not mistaken for item ids.
   public let opensCollection: Bool
@@ -625,6 +639,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     card.continueWatchingActivityDate = continueWatchingActivityDate
     card.fallbackLandscapeURL = fallbackLandscapeURL
     card.unavailableNotice = unavailableNotice
+    card.trailer = trailer
     return card
   }
 
@@ -730,6 +745,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     card.continueWatchingActivityDate = continueWatchingActivityDate
     card.fallbackLandscapeURL = fallbackLandscapeURL
     card.unavailableNotice = unavailableNotice
+    card.trailer = trailer
     return card
   }
 
@@ -972,6 +988,9 @@ public struct MediaCardView: View {
   @Environment(\.keyboardCardFocused) private var keyboardCardFocused
   @Environment(\.mediaCardDateHelp) private var dateHelp
   @Environment(\.mediaCardHidesDownloadMark) private var hidesDownloadMark
+#if !os(tvOS)
+  @Environment(\.mediaCardHidesWatchedMark) private var hidesWatchedMark
+#endif
 #if !os(tvOS)
   @State private var isHovered = false
   /// Pointer over the unwatched count chip — expands «2» → «2 серии» without hiding it.
@@ -1273,6 +1292,10 @@ public struct MediaCardView: View {
       includeDuration: isPointerActive
     )
 #elseif os(iOS) || os(visionOS)
+    // The row says the runtime: ▶ alone, that a press on the still plays.
+    if hidesWatchedMark, card.progress == nil || card.isWatched {
+      return playsOnSelect ? LandscapeTimeBadge(kind: .unwatched(total: "")) : nil
+    }
     return LandscapeTimeBadge(
       durationSeconds: card.durationSeconds,
       progress: card.isWatched ? nil : card.progress,
@@ -1354,6 +1377,8 @@ public struct MediaCardView: View {
   private var accessibilityValue: String {
     var parts: [String] = []
     if let release = card.release { parts.append(release.day.formatted(date: .long, time: .omitted)) }
+    // When it comes out: under the still, not in the title.
+    if card.trailer != nil, let line = card.overlayLabel { parts.append(line) }
     if let episode = card.episodeCaption { parts += episode.spoken }
     if let rating = card.rating {
       parts.append("Rating \(rating.formatted)")
@@ -1412,6 +1437,9 @@ public struct MediaCardView: View {
   private var artworkBox: some View {
     ZStack {
       stillImage
+        .overlay {
+          if card.trailer != nil { RailCardTrailer(cardID: card.id, isEngaged: isEngaged) }
+        }
 
       if card.usesStillChrome {
         landscapeOverlays
@@ -1749,7 +1777,8 @@ public struct MediaCardView: View {
   /// A still that is missing or on its way: the name on the shared plate, or, on a
   /// trailer, its play button (YouTube's own mark for YouTube, Sasha, 2026-11-14).
   private var stillPlate: some View {
-    ArtworkPlate(title: plateShowsPlay ? nil : plateTitle)
+    // The trailers' rail has a Play of its own over it, and the name in the caption.
+    ArtworkPlate(title: plateShowsPlay || card.trailer != nil ? nil : plateTitle)
       .overlay {
         // Hover, focus and the loading spinner put Play in the same place.
         if plateShowsPlay, !showsPlayChrome {
@@ -1777,7 +1806,10 @@ public struct MediaCardView: View {
     // — a colour mesh the Mac rasterises on the CPU, a glyph, the name — only to drop it
     // a frame later was most of a shelf's 60–90 ms hitch on Mac Home (PerfScroll,
     // 2026-12-11).
-    let painted = coverShown || FallbackRemoteImage.hasCachedImage(urls: ladder, size: size)
+    // An episode's own stills stand in for one another from memory; the series backdrop,
+    // the last rung, does not: it would show on every card not loaded yet.
+    let standIns = card.isLandscape ? ladder.filter { $0.absoluteString != card.backdropURL } : []
+    let painted = coverShown || FallbackRemoteImage.hasCachedImage(urls: ladder, size: size, standIns: standIns)
     ZStack {
       // Only until the cover is in. Left under it, every poster on the page kept its
       // colour mesh — which the Mac rasterises on the CPU, one layer per card — plus a
@@ -1788,7 +1820,7 @@ public struct MediaCardView: View {
         artworkPlate
       }
       FallbackRemoteImage(urls: ladder, size: size, keepsImageWhileReloading: true,
-                          paintsFromMemory: true,
+                          paintsFromMemory: true, standIns: standIns,
                           onLoaded: {
                             if !coverShown { coverShown = true }
                             Self.noteColors(of: ladder)
@@ -1867,7 +1899,7 @@ public struct MediaCardView: View {
           .padding(6)
       }
 #if !os(tvOS)
-      if card.unavailableNotice == nil, card.isWatched {
+      if card.unavailableNotice == nil, card.isWatched, !hidesWatchedMark {
         // Opens into «✓ Просмотрено» on hover / focus; the duration stays bottom-leading.
         WatchedCornerBadge(expanded: isEngaged)
           .padding(6)

@@ -224,6 +224,12 @@ public struct ReleaseDayText: Hashable, Sendable {
     FixedPatternDates.string(from: day, pattern: "d MMMM yyyy",
                              locale: language.locale, timeZone: calendar.timeZone)
   }
+
+  /// «29 декабря»: a day of the coming weeks, where the year goes without saying.
+  public func formattedWithoutYear(language: MediaLanguage = .current, calendar: Calendar = .current) -> String {
+    FixedPatternDates.string(from: day, pattern: "d MMMM",
+                             locale: language.locale, timeZone: calendar.timeZone)
+  }
 }
 
 /// One `DateFormatter` per fixed pattern, locale and time zone, kept. Card captions format

@@ -9,6 +9,10 @@ kino.pub ships several dubs per episode, and they arrive **over time**: a fresh 
 single two-voice track on Monday and a studio dub on Thursday. Every rule here exists because that
 is true.
 
+The title page, the version list and an episode's Info name that one voice, «Рус LostFilm» [MVO], and
+no second language (`OpeningVoice`, Sasha 2026-12-23). Every voice is listed in the Info sheet's sound
+section and in the player.
+
 ## Scopes
 
 **prd** — A decision is looked up in this order, first hit wins. The order lives in exactly one

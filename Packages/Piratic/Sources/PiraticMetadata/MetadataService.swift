@@ -1085,6 +1085,13 @@ public actor MetadataService {
     return await myShows.episodeInfo(showID: showID, season: season, episode: episode)
   }
 
+  /// IMDb's scores of a whole series' episodes, in IMDb's numbering: one cached answer,
+  /// where the schedule brings them a season at a time.
+  public func seriesEpisodeScores(seriesIMDb imdb: String) async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
+    guard let live = sources.compactMap({ $0 as? KinopoiskLiveRatingsSource }).first, live.isConfigured else { return [:] }
+    return await live.imdbEpisodeScores(series: imdb)
+  }
+
   /// Rotten Tomatoes' and Metacritic's scores of one episode (worker `/v1/ratings/episode`).
   public func episodeSiteRatings(seriesIMDb imdb: String, season: Int, episode: Int,
                                  kinopub: Int?) async -> EpisodeSiteRatings? {
@@ -1192,9 +1199,16 @@ public actor MetadataService {
     // (the English list beside it is for matching names, not for showing).
     if language == nil, answeredBy != .tvmaze, !episodes.isEmpty,
        let tvmaze = sources.compactMap({ $0 as? TVmazeSource }).first, tvmaze.isConfigured,
-       let show = await tvmaze.show(for: identity).show,
-       TVmazeOverlay.numberingAgrees([season: episodes], with: show) {
-      episodes = TVmazeOverlay.overlay(episodes, with: show)
+       let show = await tvmaze.show(for: identity).show {
+      if TVmazeOverlay.numberingAgrees([season: episodes], with: show) {
+        episodes = TVmazeOverlay.overlay(episodes, with: show)
+      } else if season > 1, episodes.allSatisfy({ $0.airDate == nil }),
+                let source = sources.first(where: { $0.id == answeredBy }),
+                let before = try? await source.schedule(for: identity, season: season - 1),
+                TVmazeOverlay.numberingAgrees([season - 1: before], with: show) {
+        // Rows without one day have nothing to compare: the season before vouches for them.
+        episodes = TVmazeOverlay.overlay(episodes, with: show)
+      }
     }
     let imdb = await imdbScores
     if !episodes.isEmpty, !imdb.scores.isEmpty || !imdb.plots.isEmpty {

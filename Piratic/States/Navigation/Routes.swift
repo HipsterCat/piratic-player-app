@@ -46,6 +46,8 @@ enum Route: Hashable {
   /// is still to come (`HomeCatalog.guestShown`). `fromRow`: a row's «see all», which opens
   /// in the row's order whatever Sort was last picked elsewhere (Sasha, 2026-12-23).
   case tmdbList(path: String, title: String, coming: Bool, fromRow: Bool = false)
+  /// A studio's, a TV network's, a genre's, a theme's or a country's own page.
+  case hub(CatalogHub)
   /// A genre's shelves from every service.
   case serviceGenre(ServiceGenre)
   /// A guest «Подборки» subcategory (TMDB › Франшизы, Trakt › Популярные…) on iPad, by its id.
@@ -69,14 +71,14 @@ enum Route: Hashable {
   case downloadedSeries(Int)
   /// A detail page's Ratings and Reviews block, opened in full.
   case ratingsAndReviews(RatingsAndReviews)
-  /// One source's reviews from the Ratings and Reviews page, paging on as it scrolls.
-  case sourceReviews(SourceReviews)
   /// A detail page's cast rail, opened as the full cast & crew company.
   case castAndCrew(CastAndCrew)
   /// A detail page's «Награды и фестивали», every award grouped by prize.
   case awards(TitleAwards)
   /// A detail page's «Трейлеры и видео», every video in a grid.
   case titleVideos(TitleVideos)
+  /// A detail page's «Списки», every list the title is in.
+  case titleLists(TitleLists)
 
   var isPlayerRoute: Bool {
     switch self {
@@ -145,9 +147,6 @@ enum Route: Hashable {
     case .ratingsAndReviews(let payload):
       hasher.combine(12)
       hasher.combine(payload)
-    case .sourceReviews(let payload):
-      hasher.combine(20)
-      hasher.combine(payload)
     case .castAndCrew(let payload):
       hasher.combine(18)
       hasher.combine(payload)
@@ -156,6 +155,9 @@ enum Route: Hashable {
       hasher.combine(payload)
     case .titleVideos(let payload):
       hasher.combine(22)
+      hasher.combine(payload)
+    case .titleLists(let payload):
+      hasher.combine(32)
       hasher.combine(payload)
     case .filteredShelf(let filter, let title):
       hasher.combine(14)
@@ -171,6 +173,9 @@ enum Route: Hashable {
       hasher.combine(path)
       hasher.combine(coming)
       hasher.combine(fromRow)
+    case .hub(let hub):
+      hasher.combine(31)
+      hasher.combine(hub)
     case .localBookmarks:
       hasher.combine(28)
     case .serviceGenre(let genre):
@@ -232,13 +237,13 @@ enum Route: Hashable {
       return a == b && at == bt && atitle == btitle
     case (.ratingsAndReviews(let a), .ratingsAndReviews(let b)):
       return a == b
-    case (.sourceReviews(let a), .sourceReviews(let b)):
-      return a == b
     case (.castAndCrew(let a), .castAndCrew(let b)):
       return a == b
     case (.awards(let a), .awards(let b)):
       return a == b
     case (.titleVideos(let a), .titleVideos(let b)):
+      return a == b
+    case (.titleLists(let a), .titleLists(let b)):
       return a == b
     case (.filteredShelf(let a, let atitle), .filteredShelf(let b, let btitle)):
       return a == b && atitle == btitle
@@ -246,6 +251,8 @@ enum Route: Hashable {
       return a == b && af == bf && atitle == btitle
     case (.tmdbList(let a, _, let ac, let ar), .tmdbList(let b, _, let bc, let br)):
       return a == b && ac == bc && ar == br
+    case (.hub(let a), .hub(let b)):
+      return a == b
     case (.serviceGenre(let a), .serviceGenre(let b)):
       return a == b
     case (.guestCollections(let a), .guestCollections(let b)):
@@ -391,16 +398,6 @@ struct RatingsAndReviews: Hashable {
   }
 }
 
-/// One source's reviews, opened from its section header on the Ratings and Reviews page:
-/// what the title page loaded, how many the source holds, and where more come from.
-struct SourceReviews: Hashable {
-  let item: MediaItem
-  let source: ReviewSourceKey
-  let reviews: [Review]
-  let total: Int?
-  let feed: ReviewPager.Feed?
-}
-
 /// A review's source as the reviews page groups them: Kinopoisk is the reviews without
 /// one (`Review.source` nil, either Kinopoisk path).
 struct ReviewSourceKey: Hashable {
@@ -416,20 +413,6 @@ struct ReviewSourceKey: Hashable {
 
   /// The key `TitleMetadata.reviewTotals` counts it under.
   var totalsKey: MetadataSourceID { id ?? .kinopoisk }
-
-  var name: String {
-    switch id {
-    case .trakt: "Trakt"
-    case .myShows: "MyShows"
-    case .must: "Must"
-    case .yandex: "MediaItem_ReviewSourceYandex".localized
-    case .soap4me: "soap4.me"
-    case .okko: "Okko"
-    case .criticsLive: "Metacritic"
-    case .rottenTomatoes: "Rotten Tomatoes"
-    default: "MediaItem_ReviewSourceKinopoisk".localized
-    }
-  }
 }
 
 /// The Ratings and Reviews page's tabs.
@@ -725,7 +708,6 @@ extension Route {
       .picture(Self.backdropKey(itemID: id))
     // A title's own sub-page stays on the title's picture.
     case .ratingsAndReviews(let block): .picture(Self.backdropKey(itemID: block.item.id))
-    case .sourceReviews(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .castAndCrew(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .awards(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .titleVideos(let block): .picture(Self.backdropKey(itemID: block.item.id))

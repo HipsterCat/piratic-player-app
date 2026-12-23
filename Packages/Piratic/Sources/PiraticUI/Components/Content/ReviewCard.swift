@@ -76,6 +76,9 @@ public struct ReviewPresentation: Hashable, Sendable {
   let source: MediaScoreLogo.Source
   let sourceName: String
   let counters: [Counter]
+  /// A critic's publication, whose name or logo heads the review.
+  var publication: String? { review.publication }
+  var publicationScore: String? { review.publicationScore }
   /// Replies, likes or votes to show (`ReviewCounters`).
   public var hasCounters: Bool { !counters.isEmpty }
 
@@ -228,6 +231,65 @@ public struct ReviewPresentation: Hashable, Sendable {
   }
 }
 
+// MARK: - Publications
+
+/// The logo of a publication critics write for: a one-colour wordmark drawn in the text's own
+/// colour, so it reads on the green and the red card alike. The rest are named in text.
+struct PublicationLogo: Equatable {
+  let asset: String
+  /// Width over height.
+  let aspect: CGFloat
+
+  /// The name as Metacritic and Rotten Tomatoes print it: «The Telegraph (UK)», «TheWrap».
+  init?(_ publication: String) {
+    var name = publication.lowercased()
+    if let bracket = name.range(of: " (") { name = String(name[..<bracket.lowerBound]) }
+    if name.hasPrefix("the ") { name.removeFirst(4) }
+    name = name.filter { $0.isLetter || $0.isNumber }
+    guard let logo = Self.logos[name] else { return nil }
+    asset = "publications/\(logo.0)"
+    aspect = logo.1
+  }
+
+  /// The height that gives every wordmark about the same area: a long one is lower, one in
+  /// two or three lines taller. 1 at five to one.
+  var relativeHeight: CGFloat { min(max((5 / aspect).squareRoot(), 0.65), 1.35) }
+
+  /// Media.xcassets/publications, each with its own proportions.
+  private static let logos: [String: (String, CGFloat)] = [
+    "avclub": ("avclub", 2.53),
+    "chicagosuntimes": ("chicagosuntimes", 12.05),
+    "collider": ("collider", 3.07),
+    "commonsensemedia": ("commonsensemedia", 2.43),
+    "dailytelegraph": ("telegraph", 6.11),
+    "empire": ("empire", 3.79),
+    "entertainmentweekly": ("entertainmentweekly", 4.71),
+    "guardian": ("theguardian", 3.04),
+    "hollywoodreporter": ("hollywoodreporter", 4.29),
+    "ign": ("ign", 3.32),
+    "indiewire": ("indiewire", 5.24),
+    "losangelestimes": ("latimes", 8.41),
+    "newyorkmagazine": ("vulture", 4.35),
+    "newyorktimes": ("newyorktimes", 7.61),
+    "rollingstone": ("rollingstone", 5.66),
+    "sanfranciscochronicle": ("sfchronicle", 9.75),
+    "screendaily": ("screendaily", 3.53),
+    "screeninternational": ("screendaily", 3.53),
+    "slant": ("slantmagazine", 4.49),
+    "slantmagazine": ("slantmagazine", 4.49),
+    "telegraph": ("telegraph", 6.11),
+    "thewrap": ("thewrap", 7.60),
+    "time": ("time", 3.28),
+    "timemagazine": ("time", 3.28),
+    "usatoday": ("usatoday", 6.68),
+    "variety": ("variety", 3.53),
+    "vulture": ("vulture", 4.35),
+    "wallstreetjournal": ("wsj", 11.80),
+    "washingtonpost": ("washingtonpost", 6.53),
+    "wrap": ("thewrap", 7.60),
+  ]
+}
+
 // MARK: - Card
 
 #if !os(tvOS)
@@ -369,7 +431,9 @@ public struct ReviewReadingContent: View {
 
   @ViewBuilder
   private var heading: some View {
-    if review.title != nil || review.score != nil || (review.toneTitle != nil && review.tone != .neutral) {
+    if review.publication != nil {
+      PublicationHeading(review: review, textStyle: .title3)
+    } else if review.title != nil || review.score != nil || (review.toneTitle != nil && review.tone != .neutral) {
       headingStack
     }
   }
@@ -490,11 +554,80 @@ private struct ReviewReadingText: View {
   }
 }
 
+private extension ReviewPresentation {
+  /// How the review was meant, as a glyph of the line it stands in.
+  var face: Text? {
+    tone.map {
+      Text(Image($0.asset, bundle: .module, label: Text(verbatim: toneTitle ?? "")))
+        .foregroundStyle($0.color)
+    }
+  }
+}
+
+/// A critic's review is headed by where it was published, the logo where we have one, and the
+/// score on a plate at the other end (Sasha, 2026-12-23). Without a score, the face says how
+/// it was meant.
+private struct PublicationHeading: View {
+  let review: ReviewPresentation
+  let textStyle: Font.TextStyle
+
+  @ScaledMetric private var logoHeight: CGFloat
+
+  init(review: ReviewPresentation, textStyle: Font.TextStyle) {
+    self.review = review
+    self.textStyle = textStyle
+    _logoHeight = ScaledMetric(wrappedValue: textStyle == .subheadline ? 16 : 24, relativeTo: textStyle)
+  }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      name
+      Spacer(minLength: 0)
+      if let score = review.publicationScore {
+        Text(verbatim: score)
+          .font(.system(textStyle == .subheadline ? .caption : .subheadline).weight(.semibold))
+          .monospacedDigit()
+          .lineLimit(1)
+          .fixedSize()
+          .padding(.horizontal, 8)
+          .padding(.vertical, 3)
+          .background(.quaternary, in: .capsule)
+      } else if let face = review.face {
+        face.font(.system(textStyle))
+      }
+    }
+    // One height for logos and names, so the texts under them start level.
+    .frame(height: logoHeight * 1.35)
+    .foregroundStyle(Color.Piratic.text)
+  }
+
+  @ViewBuilder
+  private var name: some View {
+    let publication = review.publication ?? ""
+    if let logo = PublicationLogo(publication) {
+      Image(logo.asset, bundle: .module)
+        .renderingMode(.template)
+        .resizable()
+        .scaledToFit()
+        .frame(maxWidth: logoHeight * logo.relativeHeight * logo.aspect, maxHeight: logoHeight * logo.relativeHeight,
+               alignment: .leading)
+        .accessibilityLabel(Text(verbatim: publication))
+    } else {
+      Text(verbatim: publication)
+        .font(.system(textStyle).weight(.semibold))
+        .lineLimit(1)
+        .truncationMode(.tail)
+    }
+  }
+}
+
 private struct ReviewHeading: View {
   let review: ReviewPresentation
 
   var body: some View {
-    if let score = review.score, let text = review.scoreText {
+    if review.publication != nil {
+      PublicationHeading(review: review, textStyle: .subheadline)
+    } else if let score = review.score, let text = review.scoreText {
       ReviewStars(score: score, text: text, scale: review.scale,
                   font: review.scale > 5 ? InfoPopupMetrics.captionFont : TypeScale.detailBody)
     } else if review.title != nil || review.tone != nil {
@@ -510,9 +643,7 @@ private struct ReviewHeading: View {
   /// 2026-12-08). The no-break space keeps it on the first word's line.
   private var heading: Text {
     let title = review.title.map { Text(verbatim: $0) }
-    guard let tone = review.tone else { return title ?? Text(verbatim: "") }
-    let face = Text(Image(tone.asset, bundle: .module, label: Text(verbatim: review.toneTitle ?? "")))
-      .foregroundStyle(tone.color)
+    guard let face = review.face else { return title ?? Text(verbatim: "") }
     guard let title else { return face }
     return Text("\(face)\u{00A0}\(title)")
   }

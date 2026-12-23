@@ -41,6 +41,47 @@ public enum TitleTagVocabulary {
     return all.filter { !ids.isDisjoint(with: $0.keywordIDs) }
   }
 
+  public static func word(id: Int) -> TitleTagWord? { all.first { $0.id == id } }
+
+  /// The narrower tags on a genre's page, by our genre id (genres.json); none for a genre
+  /// with nothing of its own in the table.
+  public static func words(inGenre id: String) -> [TitleTagWord] {
+    (byGenre[id] ?? []).compactMap(word(id:))
+  }
+
+  /// The tags beside a tag on its own page: the rest of the first genre that has it.
+  public static func words(besides word: TitleTagWord) -> [TitleTagWord] {
+    guard let genre = genreOrder.first(where: { byGenre[$0]?.contains(word.id) == true }) else { return [] }
+    return words(inGenre: genre).filter { $0 != word }
+  }
+
+  private static let genreOrder = ["crime", "mystery", "thriller", "horror", "sci-fi", "fantasy", "romance", "comedy",
+                                   "war", "history", "action", "adventure", "animation", "anime", "family", "western",
+                                   "music", "documentary", "drama"]
+
+  /// Main keyword ids (`TitleTagWord.id`), in the order they are shown.
+  private static let byGenre: [String: [Int]] = [
+    "crime": [10714, 703, 12570, 6149, 189402, 1812, 10391, 3149, 2149, 206594, 10051, 10453, 378, 782, 417, 10909],
+    "mystery": [12570, 703, 189402, 10714, 156091, 10410, 1930, 11469, 9826, 1415],
+    "thriller": [12565, 10714, 470, 10410, 1930, 9748, 6259, 9777, 4776, 207268, 156761],
+    "horror": [12377, 3133, 162846, 15001, 12564, 616, 1299, 295907, 283085, 10292, 3335, 10541],
+    "sci-fi": [9882, 9951, 4379, 33465, 310, 12190, 4565, 4458, 9715, 1706, 10046, 10028],
+    "fantasy": [2343, 12554, 616, 177912, 3133, 12564, 603, 211227, 177895, 298549, 6152, 179101],
+    "romance": [9799, 128, 157303, 3691, 6038, 207317, 158718, 10683],
+    "comedy": [193171, 9799, 10123, 8201, 9755, 11800, 210605, 9253, 6054, 207317],
+    "war": [1956, 273967, 1739, 470, 1462, 9672],
+    "history": [192772, 9672, 13084, 1956, 207928, 5565, 1739, 1462],
+    "action": [9715, 779, 470, 782, 10051, 9748, 1400, 9717, 7002, 801],
+    "adventure": [1454, 12988, 10349, 9935, 2041, 270, 9717, 4776],
+    "animation": [278823, 389622, 161919, 9715, 18165, 2343, 15101],
+    "anime": [207826, 206437, 195668, 13141, 10046, 5484, 207695, 319900],
+    "family": [207317, 18165, 15162, 15101, 2343, 389622, 6054, 9935],
+    "western": [168713, 801, 1556, 2673, 9748],
+    "music": [4048, 4344, 5565, 225273],
+    "documentary": [9672, 5774, 18165, 6075, 4048, 6078, 1956, 9882],
+    "drama": [192772, 9672, 818, 10909, 11612, 10041, 10683, 6270, 5565, 10163, 697, 6078, 6075],
+  ]
+
   public static let all: [TitleTagWord] = [
     .init([10714], "🔪", ru: "Серийный убийца", en: "Serial Killer"),
     .init([9826, 161982, 207046], "🩸", ru: "Убийство", en: "Murder"),

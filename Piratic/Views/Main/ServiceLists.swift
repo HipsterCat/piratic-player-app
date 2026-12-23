@@ -21,6 +21,9 @@ extension HomeCatalog {
     /// Only what cinemas show now: with «digital releases only» there is nothing in it.
     var isInCinemas: Bool { path.hasPrefix("movie/now_playing") }
 
+    /// «Трейлеры и тизеры»: wide cards that play, in the worker's order.
+    var isTrailers: Bool { path == HomeCatalog.trailersPath }
+
     /// Whose list it is, for Settings.
     var source: String {
       if path.hasPrefix("v1/lists/mal/") { return "MyAnimeList" }
@@ -55,8 +58,10 @@ extension HomeCatalog {
     case .serial: return seriesLists(now: now)
     default:
       return [GuestList(id: "guest-trending", path: "trending/all/week", titleKey: "Home_Guest_Trending"),
-              upcomingFilms(now: now),
-              GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_PopularMovies"),
+              upcomingFilms(now: now)]
+        + (FeatureFlags.homeTrailersRowEnabled
+           ? [GuestList(id: trailersRowID, path: trailersPath, titleKey: "Трейлеры и тизеры")] : [])
+        + [GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_PopularMovies"),
               GuestList(id: "guest-popular-tv", path: "tv/popular", titleKey: "Home_Guest_PopularSeries"),
               GuestList(id: "guest-top-movie", path: "movie/top_rated", titleKey: "Home_Guest_TopRatedMovies")]
     }
