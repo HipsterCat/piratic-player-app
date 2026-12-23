@@ -112,7 +112,10 @@ extension NavigationState {
   /// Puts the window back at `location`: its place, then its path (a path written to a
   /// place not selected yet would be read as that stack tearing down).
   func restore(_ location: NavigationLocation) {
-    if selectedTab != location.tab { selectedTab = location.tab }
+    if selectedTab != location.tab {
+      if location.tab == .search { restoreLeftSearch() }
+      selectedTab = location.tab
+    }
     self[path: location.tab] = location.path
   }
 

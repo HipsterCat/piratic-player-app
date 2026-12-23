@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "platforms": [
+    "mac"
+  ],
+  "ru": [
+    "На Mac поиск быстро подсказывает при вводе, а Enter и «Показать все» открывают все результаты"
+  ],
+  "en": [
+    "On the Mac, search suggests as you type; Return or Show All opens the full results"
+  ]
+}

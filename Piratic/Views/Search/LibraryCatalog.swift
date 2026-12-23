@@ -30,23 +30,20 @@ import OSLog
 /// - iOS / iPadOS: `.searchable` in `SearchView` with
 ///   `.navigationBarDrawer(displayMode: .always)` so the field is under the large title
 ///   without a pull-down (tvOS fallback path keeps `.automatic`). Bound to `@State`.
-/// - macOS: the field is in the *window toolbar* (`macToolbarSearch`), bound to
-///   `NavigationState.macSearchFieldText`, and it exists on every tab — including tabs
-///   where `SearchView` is not mounted at all. Typing there is what mounts it.
+/// - macOS: the field is the window's (`macSidebarSearch`) and exists on every tab,
+///   including tabs where `SearchView` is not mounted at all. Typing only fills its
+///   drop-down; Return writes `NavigationState.macSearchQuery` and opens this page.
 ///
-/// **The macOS trap, and why this init takes a query.** `SearchView` reads the field
+/// **The macOS trap, and why this init takes a query.** `SearchView` reads the query
 /// through `onChange`, which by definition only fires for changes made *after* the view
-/// is on screen. The user's text is already in the toolbar field before the search
-/// surface mounts, so on the first frame `query` was empty, `.task` called `load()`,
-/// and the grid filled with the unfiltered catalogue — for every entry, Return
-/// included. Only the *next* keystroke reached it. Hence `query:` here: the catalog is
-/// born already searching, before `subscribe()` can see the value, so no duplicate
-/// refresh is queued behind the first load either.
+/// is on screen, and the query is submitted before it mounts. Hence `query:` here: the
+/// catalog is born already searching, before `subscribe()` can see the value, so no
+/// duplicate refresh is queued behind the first load either. A catalog that outlived its
+/// page is caught up by `SearchView.resumeSubmittedQuery()`.
 ///
 /// **The debounce is not the entry point.** `subscribe()` gives `$query` 0.5 s and then
-/// refreshes, which handles typing into an already-mounted view. It cannot start a
-/// search on a view that does not exist. Mounting is
-/// `NavigationState.beginToolbarSearchIfNeeded()`, on the first non-blank character.
+/// refreshes, which handles typing into an already-mounted view. The Mac's finished query
+/// goes through `submit(_:)`, which does not wait.
 @MainActor
 class LibraryCatalog: ObservableObject {
   /// Where the results were scrolled to, for coming back to the section.
@@ -547,6 +544,20 @@ class LibraryCatalog: ObservableObject {
 
   // MARK: - Subscriptions
 
+  /// The Mac's Return: a finished query, asked at once instead of after the typing pause.
+  func submit(_ text: String) {
+    let previous = searchQuery
+    query = text
+    let asked = searchQuery
+    guard asked != previous else { return }
+    submittedQuery = asked
+    if asked.isEmpty { searchField = nil }
+    Task { await refresh() }
+  }
+
+  /// Already asked by `submit`; the debounced `query` need not ask again.
+  private var submittedQuery: String?
+
   private func subscribe() {
     if let savedFilterKey {
       $filter
@@ -568,6 +579,9 @@ class LibraryCatalog: ObservableObject {
       .removeDuplicates()
       .debounce(for: .seconds(0.5), scheduler: DispatchQueue.main)
       .sink { [weak self] text in
+        let submitted = self?.submittedQuery
+        self?.submittedQuery = nil
+        guard submitted != text else { return }
         // Where to look is per search: a cleared field starts the next one everywhere.
         if text.isEmpty { self?.searchField = nil }
         Task { await self?.refresh() }

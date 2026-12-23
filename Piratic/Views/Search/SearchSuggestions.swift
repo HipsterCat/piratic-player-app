@@ -1,0 +1,231 @@
+//
+//  SearchSuggestions.swift
+//  Piratic
+//
+//  The Mac field's drop-down while somebody types (Sasha, 2026-12-23: «слева то должны быть
+//  подсказки быстрые по вводу… а справа и по ентеру бы искать»). Two light sources, never the
+//  full search: kino.pub's keyless type-ahead (`SearchAutocomplete`) and the worker's
+//  `/v1/search/suggest`. The full search runs on Return or «Показать все» (`SearchView`).
+//
+
+import Foundation
+import KinoPubBackend
+import PiraticMetadata
+
+/// One title of the drop-down.
+struct SearchSuggestion: Identifiable, Hashable {
+  enum Source: Hashable {
+    case kinopub(Int)
+    /// `movie/603`.
+    case tmdb(String)
+  }
+
+  let source: Source
+  let title: String
+  let originalTitle: String?
+  let year: Int?
+  let isSeries: Bool
+  var posterURL: URL?
+  var id: Source { source }
+
+  init(source: Source, title: String, originalTitle: String?, year: Int?, isSeries: Bool, posterURL: URL? = nil) {
+    self.source = source
+    self.title = title
+    self.originalTitle = originalTitle
+    self.year = year
+    self.isSeries = isSeries
+    self.posterURL = posterURL
+  }
+
+  /// "Матрица / The Matrix (1999)", or "Матч (2012)" for a title with one name.
+  init(entry: SearchAutocompleteEntry, posterURL: URL? = nil) {
+    var names = entry.value
+    var year: Int?
+    if names.hasSuffix(")"), let open = names.range(of: " (", options: .backwards),
+       let typed = Int(names[open.upperBound...].dropLast()) {
+      year = typed
+      names = String(names[..<open.lowerBound])
+    }
+    let original = names.range(of: " / ").map { String(names[$0.upperBound...]).trimmingCharacters(in: .whitespaces) }
+    self.init(source: .kinopub(entry.id), title: entry.title,
+              originalTitle: original.flatMap { $0.isEmpty ? nil : $0 }, year: year,
+              isSeries: ["serial", "docuserial", "tvshow"].contains(entry.type ?? ""), posterURL: posterURL)
+  }
+
+  /// «Home Sweet Hell · 2014», «2010 · Сериал»: the original name only when it is what the
+  /// typed text matched, or «Север ада» under «home sweet» reads as a mistake.
+  func caption(for query: String) -> String? {
+    let original = Self.matches(query, in: [title]) ? nil
+      : originalTitle.flatMap { Self.matches(query, in: [$0]) ? $0 : nil }
+    let parts = [original, year.map(String.init), isSeries ? "Kind_series_One".localized : nil].compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  private var names: [String] { [title, originalTitle].compactMap { $0 } }
+
+  /// Every typed word begins a word of one of the names. kino.pub's type-ahead is fuzzy:
+  /// «нолан» answers «Ноль».
+  static func matches(_ query: String, in names: [String]) -> Bool {
+    let typed = UnifiedSearch.normalize(query).split(separator: " ")
+    guard !typed.isEmpty else { return false }
+    return names.contains { name in
+      let words = UnifiedSearch.normalize(name).split(separator: " ")
+      return typed.allSatisfy { part in words.contains { $0.hasPrefix(part) } }
+    }
+  }
+
+  private func isSameTitle(as other: SearchSuggestion) -> Bool {
+    guard let year, let otherYear = other.year, abs(year - otherYear) <= 1 else { return false }
+    return !Set(names.map(UnifiedSearch.normalize)).isDisjoint(with: other.names.map(UnifiedSearch.normalize))
+  }
+
+  /// What each source shows at most until the other has answered.
+  static let firstLimit = 4
+  static let limit = 7
+
+  /// kino.pub's answer cut to real matches, a title named exactly so first, a film's 3D copy
+  /// folded into the film.
+  static func relevant(_ rows: [SearchSuggestion], for query: String) -> [SearchSuggestion] {
+    let wanted = UnifiedSearch.normalize(query)
+    let kept = unique(rows.filter { matches(query, in: $0.names) })
+    let isExact = { (row: SearchSuggestion) in row.names.contains { UnifiedSearch.normalize($0) == wanted } }
+    return kept.filter(isExact) + kept.filter { !isExact($0) }
+  }
+
+  /// `shown` with what a later source found. Rows on screen never move: a click is on its way.
+  static func adding(_ later: [SearchSuggestion], to shown: [SearchSuggestion]) -> [SearchSuggestion] {
+    Array(unique(shown + later).prefix(limit))
+  }
+
+  private static func unique(_ rows: [SearchSuggestion]) -> [SearchSuggestion] {
+    rows.reduce(into: []) { kept, row in
+      if !kept.contains(where: { $0.id == row.id || $0.isSameTitle(as: row) }) { kept.append(row) }
+    }
+  }
+}
+
+#if os(macOS)
+@MainActor
+@Observable
+final class SearchSuggestions {
+  static let shared = SearchSuggestions()
+
+  private(set) var query = ""
+  /// The last answer, for `answeredQuery`: it stays up while the next one is on its way.
+  private(set) var titles: [SearchSuggestion] = []
+  private(set) var people: [TitleSearch.Person] = []
+  private(set) var answeredQuery = ""
+
+  @ObservationIgnored private var items: [String: MediaItem] = [:]
+  @ObservationIgnored private var task: Task<Void, Never>?
+
+  /// Long enough that a word typed at speed is one question, short enough not to be felt.
+  private static let pause: Swift.Duration = .milliseconds(150)
+  /// One letter is every title there is.
+  private static let minimumLength = 2
+  /// The row's picture is under 20 pt wide.
+  private static let posterPixelWidth = 92
+
+  /// Follows the field; a new letter cancels the question before it.
+  func update(query raw: String, signedIn: Bool) {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed != query else { return }
+    query = trimmed
+    task?.cancel()
+    guard trimmed.count >= Self.minimumLength else {
+      titles = []
+      people = []
+      answeredQuery = ""
+      return
+    }
+    task = Task { [weak self] in
+      try? await Task.sleep(for: Self.pause)
+      guard !Task.isCancelled else { return }
+      await self?.load(trimmed, signedIn: signedIn)
+    }
+  }
+
+  private enum Answer: Sendable {
+    case kinopub([SearchAutocompleteEntry])
+    case tmdb(CatalogTitlesClient.SearchPage?)
+  }
+
+  private func load(_ asked: String, signedIn: Bool) async {
+    let metadata = AppContext.shared.metadataService
+    let lookup = metadata.catalogTitles
+    let images = metadata.images
+    var fuzzy: [SearchSuggestion] = []
+    var answers = 0
+    var first: [SearchSuggestion] = []
+    await withTaskGroup(of: Answer.self) { group in
+      // Its titles open on kino.pub, so without an account it is not asked.
+      if signedIn {
+        group.addTask { .kinopub((try? await SearchAutocomplete.fetch(asked)) ?? []) }
+      }
+      group.addTask { .tmdb(await lookup?.search(asked, source: "suggest")) }
+      for await answer in group {
+        guard !Task.isCancelled, asked == query else { return }
+        let found: [SearchSuggestion]
+        switch answer {
+        case .kinopub(let entries):
+          let rows = entries.map { entry in
+            SearchSuggestion(entry: entry, posterURL: images.url(.poster, kinopubID: entry.id, imdb: nil,
+                                                                 width: Self.posterPixelWidth))
+          }
+          fuzzy = rows
+          found = SearchSuggestion.relevant(rows, for: asked)
+        case .tmdb(let page):
+          found = (page?.titles ?? []).map { row($0, images: images) }
+          if let page {
+            people = page.people.prefix(3).map { TitleSearch.person($0, images: images) }
+          } else {
+            people = []
+          }
+        }
+        answers += 1
+        let isLast = answers == (signedIn ? 2 : 1)
+        if isLast {
+          // The first source's rows past its share fill what the second left free.
+          let shown = Array(first.prefix(SearchSuggestion.firstLimit))
+          titles = SearchSuggestion.adding(found + first.dropFirst(shown.count), to: shown)
+          if titles.isEmpty, people.isEmpty {
+            titles = SearchSuggestion.adding(fuzzy, to: [])
+          }
+          answeredQuery = asked
+        } else {
+          first = found
+          // Nothing yet is no answer: the last one stays until the other source is heard.
+          if !found.isEmpty {
+            titles = Array(found.prefix(SearchSuggestion.firstLimit))
+            if case .kinopub = answer { people = [] }
+            answeredQuery = asked
+          }
+        }
+      }
+    }
+  }
+
+  private func row(_ title: CatalogTitlesClient.ListTitle, images: TitleImageRoute) -> SearchSuggestion {
+    let entry = HomeCatalog.guestEntry(title, images: images)
+    items[title.key] = entry.item
+    return SearchSuggestion(source: .tmdb(title.key), title: title.title, originalTitle: title.originalTitle,
+                            year: title.year, isSeries: title.isSeries,
+                            posterURL: images.url(.poster, tmdb: title.key, width: Self.posterPixelWidth)
+                              ?? URL(string: entry.card.posterURL))
+  }
+
+  /// The page a row opens: kino.pub's when it has the title and is connected.
+  func route(for suggestion: SearchSuggestion, signedIn: Bool) async -> Route? {
+    switch suggestion.source {
+    case .kinopub(let id):
+      return .detailsById(id)
+    case .tmdb(let key):
+      let item = items[key]
+      if signedIn, let id = await AppContext.shared.metadataService.catalogTitles?.byTMDB([key])?[key]?.kinopubIDs.first {
+        return .detailsById(id)
+      }
+      return item.map { .details($0) }
+    }
+  }
+}
+#endif
