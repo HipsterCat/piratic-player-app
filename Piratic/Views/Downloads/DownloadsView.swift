@@ -204,6 +204,11 @@ struct DownloadsView: View {
         stats.append(MediaCardCaptionStat(systemImage: "", value: parts.joined(separator: " · ")))
       }
     }
+    if let status = status(of: group) {
+      // In place of a film's year line; after a series' episode count.
+      if !group.isSeries { stats = [] }
+      stats.append(MediaCardCaptionStat(systemImage: "", value: status))
+    }
     let card = MediaCard(id: group.id,
                          posterURL: poster,
                          title: group.title,
@@ -215,6 +220,26 @@ struct DownloadsView: View {
                            ? .openDetail : .play,
                          captionStats: stats)
     return coverStyle == .wide ? card.asWideTitleCard() : card
+  }
+
+  private func activities(of group: DownloadGroup) -> [DownloadActivity] {
+    let ids = Set(group.entries.compactMap { entry in
+      if case .active(let id) = entry.state { return id }
+      return nil
+    })
+    return ids.isEmpty ? [] : center.activities.filter { ids.contains($0.id) }
+  }
+
+  /// What the cover cannot say: a download that failed, and why, first of all; then what
+  /// the ones on their way are doing. Nil when everything is on the device.
+  private func status(of group: DownloadGroup) -> String? {
+    let activities = activities(of: group)
+    if let failed = activities.first(where: { $0.phase == .failed }) { return (failed.failure ?? .other).message }
+    if activities.contains(where: \.isActive) { return "Downloading".localized }
+    if activities.contains(where: { $0.phase == .preparing }) { return "Downloads_Preparing".localized }
+    if activities.contains(where: { $0.phase == .queued }) { return "Waiting".localized }
+    if activities.contains(where: { $0.phase == .interrupted }) { return "Interrupted".localized }
+    return nil
   }
 
   private func contextEntries(for group: DownloadGroup, card: MediaCard) -> [MediaCardContextEntry] {
@@ -230,6 +255,13 @@ struct DownloadsView: View {
       entries.insert(.action(MediaCardContextAction(id: "play", title: "Play".localized,
                                                     systemImage: "play.fill", handler: {
         play(meta)
+      })), at: 0)
+    }
+    let failed = activities(of: group).filter(\.needsRetry)
+    if !failed.isEmpty {
+      entries.insert(.action(MediaCardContextAction(id: "retry", title: "Retry Download".localized,
+                                                    systemImage: "arrow.clockwise", handler: {
+        for activity in failed { center.retry(activity) }
       })), at: 0)
     }
     entries.append(.action(MediaCardContextAction(id: "delete", title: "Delete Download".localized,
@@ -946,6 +978,19 @@ private struct DownloadEntryRow: View {
                                                  pushRoute: { mediaNavigation?($0) },
                                                  openURL: { openURL($0) },
                                                  marksEpisodes: true)
+      // «Повторить загрузку» above is this row's Download.
+      .compactMap { entry -> MediaCardContextEntry? in
+        guard activity?.needsRetry == true else { return entry }
+        switch entry {
+        case .action(let action):
+          return action.id == "download" ? nil : entry
+        case .quickRow(let id, let actions):
+          let kept = actions.filter { $0.id != "download" }
+          return kept.isEmpty ? nil : .quickRow(id: id, actions: kept)
+        default:
+          return entry
+        }
+      }
     if !standard.isEmpty {
       entries.append(.divider(id: "download-card-divider"))
       entries.append(contentsOf: standard)
@@ -1093,6 +1138,8 @@ struct DownloadActivityControl: View {
     .buttonStyle(.borderless)
     .accessibilityLabel(Text(LocalizedStringKey(accessibilityTitle)))
     .help(Text(LocalizedStringKey(accessibilityTitle)))
+    // Nothing to press yet, and the row says it in words.
+    .accessibilityHidden(activity.phase == .preparing)
   }
 
   private var glyph: String {

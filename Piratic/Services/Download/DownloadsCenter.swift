@@ -208,7 +208,7 @@ struct DownloadedTitle: Identifiable {
 @MainActor
 final class DownloadsBadge: ObservableObject {
   @Published private(set) var count = 0
-  /// Bumps when a download starts, finishes or goes — not on progress. What the
+  /// Bumps when a download starts, waits, fails, finishes or goes — not on progress. What the
   /// Downloads page redraws its list on; the rows read progress themselves.
   @Published private(set) var revision = 0
   private var signature: [String] = []
@@ -239,7 +239,7 @@ final class DownloadsCenter: ObservableObject {
   /// rings read a separate value).
   private func publishCounts() {
     badge.update(activities.filter { $0.phase != .failed }.count + downloaded.count)
-    badge.update(signature: activities.map { "a:\($0.id)" } + downloaded.map { "d:\($0.id)" })
+    badge.update(signature: activities.map { "a:\($0.id):\($0.phase)" } + downloaded.map { "d:\($0.id)" })
     let entry = { (meta: DownloadMeta) in
       MediaCardDownloadMarks.Entry(itemID: meta.id, season: meta.metadata.season, video: meta.metadata.video)
     }

@@ -396,8 +396,11 @@ struct AppContext: AppContextProtocol {
     )
     // A file link refused after a long pause (kino.pub's expire in about a day): the
     // download asks kino.pub for the same file again instead of failing.
-    downloadManager.refreshLink = { [contentService = context.contentService] old, meta in
-      await MediaLinksResolver.shared.freshFileURL(for: meta, replacing: old, using: contentService)
+    // The shared context's service, not this one's: a DEBUG fixture swaps it below, and a
+    // refused fixture download asked the real API for a made-up title.
+    downloadManager.refreshLink = { old, meta in
+      await MediaLinksResolver.shared.freshFileURL(for: meta, replacing: old,
+                                                   using: AppContext.shared.contentService)
     }
 #if os(macOS)
     if !isFixtureRun, !isUnitTestRun {
