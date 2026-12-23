@@ -15,7 +15,11 @@ struct MediaItemReviewsTVPage: View {
 
   @State private var selectedReview: Review?
 
-  private var reviews: [Review] { payload.reviews }
+  @State private var lateReviews: [Review] = []
+  @Environment(\.appContext) private var appContext
+
+  /// The title page's reviews, then a MyShows film's comments, which it only counts.
+  private var reviews: [Review] { payload.reviews + lateReviews }
 
   var body: some View {
     let shown = FeatureFlags.ratingsSummaryCards ? tabbedSections : sections
@@ -24,6 +28,10 @@ struct MediaItemReviewsTVPage: View {
            accessibilityID: "piratic.page.reviews",
            onSelect: { _, item in select(item) })
       .mediaReviewSheet($selectedReview, item: payload.item)
+      .task {
+        guard lateReviews.isEmpty, let pager = appContext.reviewPager else { return }
+        for await (_, late) in payload.unreadReviews(from: pager) { lateReviews += late }
+      }
   }
 
   /// The viewers' sources, the critics' sources and the reviews, the side the card that led
@@ -46,13 +54,33 @@ struct MediaItemReviewsTVPage: View {
     }
     let viewers = strip("viewers", summaries.viewers, critics: false)
     let critics = strip("critics", summaries.critics, critics: true)
+    let verdicts = consensus
     switch payload.tab {
     // Reviews are the viewers' (Sasha, 2026-11-29): they follow the viewers' scores.
-    case .viewers: return viewers + sections + critics
-    case .critics: return critics + viewers + sections
-    case .all: return viewers + critics + sections
+    case .viewers: return viewers + verdicts + sections + critics
+    case .critics: return critics + verdicts + viewers + sections
+    case .all: return viewers + critics + verdicts + sections
     }
   }
+
+  /// Rotten Tomatoes' one-line verdicts beside each other, the viewers' and the critics', in
+  /// the reviews' two columns.
+  private var consensus: [TVPageSection] {
+    let kinds: [(ExternalRating.Kind, String)] = [(.rottenTomatoesAudience, "MediaItem_RTAudienceSays"),
+                                                  (.rottenTomatoes, "MediaItem_RTCriticsConsensus")]
+    let groups = kinds.compactMap { kind, title -> TVPageGroup? in
+      guard let text = payload.externalRatings.first(where: { $0.kind == kind })?.consensus else { return nil }
+      let id = "consensus.\(kind.rawValue)"
+      let spec = TVPageInfoCard.Spec(id: id, title: title.localized, showsHeader: false,
+                                     rows: [.init(id: "\(id).title", text: title.localized, style: .caption),
+                                            .init(id: "\(id).text", text: text, style: .value)])
+      return TVPageGroup(id: id, title: nil, columns: Self.columns, stacked: true, items: [.info(.spec(spec))])
+    }
+    return groups.isEmpty ? [] : [.strip(id: "consensus", groups: groups)]
+  }
+
+  /// Two, as an iPad and a wide Mac window (Sasha, 2026-12-23: «как и на твос»).
+  private static let columns = 2
 
   private var sections: [TVPageSection] {
     guard !reviews.isEmpty else { return [] }
@@ -60,7 +88,7 @@ struct MediaItemReviewsTVPage: View {
     return [TVPageSection(id: "reviews",
                           title: "Reviews".localized,
                           count: (total > reviews.count ? total : reviews.count).formatted(.number.grouping(.automatic)),
-                          kind: .infoCard, flow: .grid, columns: 3,
+                          kind: .infoCard, flow: .grid, columns: Self.columns,
                           items: reviews.enumerated().map { .info(.review(MediaItemTVSections.review($1, index: $0))) })]
   }
 

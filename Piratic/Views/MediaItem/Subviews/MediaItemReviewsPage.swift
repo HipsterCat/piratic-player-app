@@ -27,6 +27,12 @@ struct MediaItemRatingsAndReviewsPage: View {
   /// its sources again for them (Sasha 2026-12-20: «повтор только при переходе на карточку
   /// отзывов»).
   @State private var kinopoiskPart: TitleMetadata?
+  /// First reviews of the sources the title page only counts: a MyShows film's comments.
+  @State private var lateReviews: [ReviewSourceKey: [Review]] = [:]
+#if os(iOS) || os(visionOS)
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
+#endif
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   init(payload: RatingsAndReviews) {
     self.payload = payload
@@ -49,11 +55,26 @@ struct MediaItemRatingsAndReviewsPage: View {
 
   private func loadKinopoiskReviews() async {
     guard kinopoiskPart == nil, !payload.reviews.contains(where: { ReviewSourceKey($0).id == nil }),
-          case .kinopoisk(let filmID)? = Self.feed(for: ReviewSourceKey(id: nil), payload: payload),
+          case .kinopoisk(let filmID)? = payload.feed(for: ReviewSourceKey(id: nil)),
           let pager = appContext.reviewPager else { return }
     let part = await pager.kinopoiskFirstPage(filmID: filmID)
     guard !part.reviews.isEmpty else { return }
     withAnimation(.smooth) { kinopoiskPart = part }
+  }
+
+  private func loadUnreadReviews() async {
+    guard lateReviews.isEmpty, let pager = appContext.reviewPager else { return }
+    for await (key, reviews) in payload.unreadReviews(from: pager) {
+      withAnimation(.smooth) { lateReviews[key] = reviews }
+    }
+  }
+
+  /// A phone keeps one column in either orientation; the largest text needs the width.
+  private var maximumColumns: Int {
+#if os(iOS) || os(visionOS)
+    if verticalSizeClass == .compact { return 1 }
+#endif
+    return typeSize.isAccessibilitySize ? 1 : 3
   }
 
   var body: some View {
@@ -87,16 +108,16 @@ struct MediaItemRatingsAndReviewsPage: View {
     let both = hasCritics && hasViewers
     let shown: RatingsTab = both ? tab : (hasCritics ? .critics : .viewers)
     return ScrollView {
-      VStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-        // One block per side; a tab shows its own, All shows both. Switch cases come and go
-        // with the tab, crossfading and sliding a little, so the change reads as a filter.
+      // One block per side; a tab shows its own, All shows both. Switch cases come and go
+      // with the tab, crossfading and sliding a little, so the change reads as a filter.
+      // Where the width holds two columns the sides stand beside each other and the sources'
+      // cards fill the shorter one; the reviews follow under both (Sasha, 2026-12-23).
+      ColumnFlow(maximumColumns: maximumColumns) {
         if shown != .critics {
-          viewersBlock(summaries.viewers)
-            .transition(.opacity.combined(with: .move(edge: .leading)))
+          viewersBlock(summaries.viewers, beside: shown == .all)
         }
         if shown != .viewers {
-          criticsBlock(summaries.critics)
-            .transition(.opacity.combined(with: .move(edge: .trailing)))
+          criticsBlock(summaries.critics, beside: shown == .all)
         }
       }
       .padding(.horizontal, MediaItemLayout.horizontalInset)
@@ -105,6 +126,7 @@ struct MediaItemRatingsAndReviewsPage: View {
     }
     .onAppear { revealed = true }
     .task { await loadKinopoiskReviews() }
+    .task { await loadUnreadReviews() }
     .platformNavigationTitle(payload.item.displayTitle)
     // The switch takes the title's place in the bar, as the episode Info popup's
     // «Сериал | Сезон | Серия» and the «Недосмотрено» filter (Sasha, 2026-11-30). The
@@ -147,24 +169,36 @@ struct MediaItemRatingsAndReviewsPage: View {
     }
   }
 
+  /// The cards of one side, each on its own in the page's `ColumnFlow`. `beside`: the other
+  /// side is on the page too, so this one keeps to its column.
   @ViewBuilder
-  private func viewersBlock(_ summary: ScoreSummary?) -> some View {
-    VStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-      if let summary { header(summary) }
-      let audience = scores.filter { !RatingSources.isCritic($0.logo) }
-      if !audience.isEmpty {
-        MediaItemRatingSourceRows(scores: audience)
+  private func viewersBlock(_ summary: ScoreSummary?, beside: Bool) -> some View {
+    let edge = AnyTransition.opacity.combined(with: .move(edge: .leading))
+    let side: ColumnFlow.Place = beside ? .leading : .any
+    if let summary {
+      header(summary).transition(edge).columnFlow(side, rank: 0)
+    }
+    let audience = scores.filter { !RatingSources.isCritic($0.logo) }
+    if !audience.isEmpty {
+      MediaItemRatingSourceRows(scores: audience).transition(edge).columnFlow(side, rank: 1)
+    }
+    // One card per source, in the list's order above — by turnout (Sasha, 2026-11-28).
+    ForEach(sourceCards(order: audience.map(\.logo)), id: \.self) { card in
+      sourceCard(card).transition(edge).columnFlow(.any, rank: 3)
+    }
+    if hasConsensus(.rottenTomatoesAudience) {
+      consensusCard(.rottenTomatoesAudience).transition(edge).columnFlow(side, rank: 2)
+    }
+    // Kinopoisk's reviews and Trakt's comments are viewers' words (Sasha, 2026-11-29).
+    if let insights = payload.reviewInsights, !insights.isEmpty {
+      ReviewInsightsCard(insights: insights).transition(edge).columnFlow(.any, rank: 3)
+    }
+    if reviewGroups.isEmpty {
+      emptyNote.transition(edge).columnFlow(.span, rank: 5)
+    } else {
+      ForEach(reviewGroups) { group in
+        reviewSection(group).transition(edge).columnFlow(.span, rank: 5)
       }
-      // One card per source, in the list's order above — by turnout (Sasha, 2026-11-28).
-      ForEach(sourceCards(order: audience.map(\.logo)), id: \.self) { card in
-        sourceCard(card)
-      }
-      consensusCard(.rottenTomatoesAudience)
-      // Kinopoisk's reviews and Trakt's comments are viewers' words (Sasha, 2026-11-29).
-      if let insights = payload.reviewInsights, !insights.isEmpty {
-        ReviewInsightsCard(insights: insights)
-      }
-      reviewSections
     }
   }
 
@@ -172,7 +206,14 @@ struct MediaItemRatingsAndReviewsPage: View {
 
   /// The first few of each source's reviews under its own header: the source, how many it
   /// holds, a chevron to all of them (Sasha, 2026-11-30).
-  private static let previewLimit = 5
+  private static var previewLimit: Int {
+#if os(iOS)
+    // Whole rows of two and of three.
+    UIDevice.current.userInterfaceIdiom == .phone ? 5 : 6
+#else
+    6
+#endif
+  }
 
   /// Sources in the order their reviews come (Kinopoisk, then the appended ones).
   private struct ReviewGroup: Identifiable {
@@ -189,59 +230,30 @@ struct MediaItemRatingsAndReviewsPage: View {
       if groups[key] == nil { order.append(key) }
       groups[key, default: []].append(review)
     }
-    // A MyShows film's comments are not loaded with the title: its header (count and
-    // chevron) stands alone and its page asks for them (Sasha, 2026-12-05).
-    let myShows = ReviewSourceKey(id: .myShows)
-    if groups[myShows] == nil, (payload.reviewTotals[.myShows] ?? 0) > 0,
-       Self.feed(for: myShows, payload: payload) != nil {
-      order.append(myShows)
+    // A source the title page only counted joins once its reviews are here: a header with
+    // nothing under it read as the next block's title (Sasha, 2026-12-23).
+    for (key, late) in lateReviews where groups[key] == nil && !late.isEmpty {
+      order.append(key)
+      groups[key] = late
     }
     return order.map { ReviewGroup(key: $0, reviews: groups[$0] ?? []) }
   }
 
-  @ViewBuilder
-  private var reviewSections: some View {
-    if reviewGroups.isEmpty {
-      emptyNote
-    } else {
-      ForEach(reviewGroups) { group in
-        let destination = sourceReviews(group.key, reviews: group.reviews)
-        VStack(alignment: .leading, spacing: BlockMetrics.spacing / 2) {
-          ReviewSourceHeader(source: group.key, total: destination.total ?? group.reviews.count,
-                             destination: Route.sourceReviews(destination))
-          LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-            ForEach(group.reviews.prefix(Self.previewLimit)) { review in
-              ReviewCard(review: review, width: nil, height: BlockMetrics.textCardHeight) { selectedReview = review }
-            }
-          }
-        }
-      }
+  private func reviewSection(_ group: ReviewGroup) -> some View {
+    let destination = sourceReviews(group.key, reviews: group.reviews)
+    return VStack(alignment: .leading, spacing: BlockMetrics.spacing / 2) {
+      ReviewSourceHeader(source: group.key, total: destination.total ?? group.reviews.count,
+                         destination: Route.sourceReviews(destination))
+      ReviewColumns(reviews: Array(group.reviews.prefix(Self.previewLimit)),
+                    maximumColumns: maximumColumns) { selectedReview = $0 }
     }
   }
 
   private func sourceReviews(_ key: ReviewSourceKey, reviews: [Review]) -> SourceReviews {
-    let feed = Self.feed(for: key, payload: payload)
+    let feed = payload.feed(for: key)
     // A source that does not page has given everything it will: its count is what came.
     let total = metadata.reviewTotals[key.totalsKey] ?? (feed == nil ? reviews.count : nil)
     return SourceReviews(item: payload.item, source: key, reviews: reviews, total: total, feed: feed)
-  }
-
-  static func feed(for key: ReviewSourceKey, payload: RatingsAndReviews) -> ReviewPager.Feed? {
-    switch key.id {
-    case nil, .kinopoisk:
-      let id = payload.kinopoiskID ?? payload.item.kinopoisk
-      return id.flatMap { $0 > 0 ? .kinopoisk(filmID: $0) : nil }
-    case .trakt:
-      guard let imdb = payload.item.imdb, imdb > 0 else { return nil }
-      return .trakt(imdb: TMDBIDFormatter.imdbString(from: imdb), isSeries: payload.item.isSeries)
-    case .must:
-      return payload.mustID.map { .must(id: $0, isShow: payload.mustIsShow) }
-    case .myShows:
-      guard payload.myShowsIsMovie, let id = payload.myShowsID else { return nil }
-      return .myShowsMovie(id: id)
-    default:
-      return nil
-    }
   }
 
   /// The sources with a card of their own on the viewers' side.
@@ -320,6 +332,10 @@ struct MediaItemRatingsAndReviewsPage: View {
     }
   }
 
+  private func hasConsensus(_ kind: ExternalRating.Kind) -> Bool {
+    payload.externalRatings.first { $0.kind == kind }?.consensus != nil
+  }
+
   /// Rotten Tomatoes' one-line verdict for its side, under that side's rows.
   @ViewBuilder
   private func consensusCard(_ kind: ExternalRating.Kind) -> some View {
@@ -335,14 +351,18 @@ struct MediaItemRatingsAndReviewsPage: View {
   }
 
   @ViewBuilder
-  private func criticsBlock(_ summary: ScoreSummary?) -> some View {
-    VStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-      if let summary { header(summary) }
-      let critics = scores.filter { RatingSources.isCritic($0.logo) }
-      if !critics.isEmpty {
-        MediaItemRatingSourceRows(scores: critics)
-      }
-      consensusCard(.rottenTomatoes)
+  private func criticsBlock(_ summary: ScoreSummary?, beside: Bool) -> some View {
+    let edge = AnyTransition.opacity.combined(with: .move(edge: .trailing))
+    let side: ColumnFlow.Place = beside ? .trailing : .any
+    if let summary {
+      header(summary).transition(edge).columnFlow(side, rank: 0)
+    }
+    let critics = scores.filter { RatingSources.isCritic($0.logo) }
+    if !critics.isEmpty {
+      MediaItemRatingSourceRows(scores: critics).transition(edge).columnFlow(side, rank: 1)
+    }
+    if hasConsensus(.rottenTomatoes) {
+      consensusCard(.rottenTomatoes).transition(edge).columnFlow(side, rank: 2)
     }
   }
 
@@ -474,6 +494,30 @@ private struct ReviewSourceHeader: View {
   }
 }
 
+/// Review cards, one under another or side by side as the width allows. Lazy by a few rows
+/// at a time: each run of six fills whole rows of one, two or three.
+private struct ReviewColumns: View {
+  let reviews: [Review]
+  let maximumColumns: Int
+  var onAppear: (Review) -> Void = { _ in }
+  let action: (Review) -> Void
+
+  private static let run = 6
+
+  var body: some View {
+    LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
+      ForEach(Array(stride(from: 0, to: reviews.count, by: Self.run)), id: \.self) { start in
+        ColumnFlow(maximumColumns: maximumColumns) {
+          ForEach(reviews[start..<min(start + Self.run, reviews.count)]) { review in
+            ReviewCard(review: review, width: nil, height: BlockMetrics.textCardHeight) { action(review) }
+              .onAppear { onAppear(review) }
+          }
+        }
+      }
+    }
+  }
+}
+
 /// One source's reviews, paging on as the list reaches its end: Kinopoisk, Trakt and Must
 /// ask their next pages (`ReviewPager`); the rest show what the title page loaded. Nothing
 /// is kept once the page closes (Sasha, 2026-11-30).
@@ -488,6 +532,10 @@ struct MediaItemSourceReviewsPage: View {
   @State private var isLoading = false
   @State private var failed = false
   @State private var selectedReview: Review?
+#if os(iOS) || os(visionOS)
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
+#endif
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   init(payload: SourceReviews) {
     self.payload = payload
@@ -500,13 +548,10 @@ struct MediaItemSourceReviewsPage: View {
   var body: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-        ForEach(reviews) { review in
-          ReviewCard(review: review, width: nil, height: BlockMetrics.textCardHeight) { selectedReview = review }
-            .onAppear {
-              // Five cards before the end, so the next page is usually in before it is seen.
-              if let index = reviews.lastIndex(of: review), index >= reviews.count - 5 { loadMore() }
-            }
-        }
+        ReviewColumns(reviews: reviews, maximumColumns: maximumColumns, onAppear: { review in
+          // Five cards before the end, so the next page is usually in before it is seen.
+          if let index = reviews.lastIndex(of: review), index >= reviews.count - 5 { loadMore() }
+        }, action: { selectedReview = $0 })
         footer
       }
       .padding(.horizontal, MediaItemLayout.horizontalInset)
@@ -517,6 +562,13 @@ struct MediaItemSourceReviewsPage: View {
     .background(Color.Piratic.background.ignoresSafeArea())
     .mediaReviewSheet($selectedReview, item: payload.item)
     .task { if reviews.count < 5 { loadMore() } }
+  }
+
+  private var maximumColumns: Int {
+#if os(iOS) || os(visionOS)
+    if verticalSizeClass == .compact { return 1 }
+#endif
+    return typeSize.isAccessibilitySize ? 1 : 3
   }
 
   private var title: String {
@@ -612,6 +664,49 @@ struct MediaItemSourceReviewsPage: View {
   }
 }
 #endif
+
+extension RatingsAndReviews {
+  /// Where a source's reviews page on from. Nil: what came is all it gives.
+  func feed(for key: ReviewSourceKey) -> ReviewPager.Feed? {
+    switch key.id {
+    case nil, .kinopoisk:
+      let id = kinopoiskID ?? item.kinopoisk
+      return id.flatMap { $0 > 0 ? .kinopoisk(filmID: $0) : nil }
+    case .trakt:
+      guard let imdb = item.imdb, imdb > 0 else { return nil }
+      return .trakt(imdb: TMDBIDFormatter.imdbString(from: imdb), isSeries: item.isSeries)
+    case .must:
+      return mustID.map { .must(id: $0, isShow: mustIsShow) }
+    case .myShows:
+      guard myShowsIsMovie, let id = myShowsID else { return nil }
+      return .myShowsMovie(id: id)
+    default:
+      return nil
+    }
+  }
+
+  /// The first reviews of the sources the title page counts but does not read: a MyShows
+  /// film's comments. The ratings page asks when it opens; one that fails or has nothing
+  /// readable is not sent.
+  func unreadReviews(from pager: ReviewPager) -> AsyncStream<(ReviewSourceKey, [Review])> {
+    let asked: [(key: ReviewSourceKey, feed: ReviewPager.Feed)] = [ReviewSourceKey(id: .myShows)].compactMap { key in
+      guard (reviewTotals[key.totalsKey] ?? 0) > 0, !reviews.contains(where: { ReviewSourceKey($0) == key }),
+            let source = feed(for: key) else { return nil }
+      return (key, source)
+    }
+    return AsyncStream { continuation in
+      let task = Task {
+        for (key, source) in asked {
+          guard let page = try? await pager.page(source, cursor: source.firstCursor),
+                !page.reviews.isEmpty else { continue }
+          continuation.yield((key, page.reviews))
+        }
+        continuation.finish()
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
+}
 
 extension View {
   func mediaReviewSheet(_ selection: Binding<Review?>, item: MediaItem) -> some View {
