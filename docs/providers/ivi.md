@@ -33,6 +33,17 @@ Sasha sent ivi's partner API doc on 2026-11-29 and asked what we can use. Measur
 - Worker `src/ivi.js`: `GET /v1/ivi?kp=&ru=&title=&year=&series=&kinopub=`, KV `ivi:v2:kp:{kp}` for a day, title_key `ivi` = `compilation/{id}` or `video/{id}`. `/v1/watch` adds ivi's kinds to the «Иви» row with ivi's page.
 - App `PiraticMetadata/Ivi/IviSource.swift`: the score tile in «Зрители». Settings › Integrations › Иви.
 
+## Collections (2026-12-22)
+
+`/collections/v5/` lists 3 185 collections; `/collection/catalog/v7/?id=&from=0&to=99&fields=id,title,orig_title,year,years,kp_id,kind` gives a collection's titles (`kind` 1 film, 2 series; a series has `years`). Audiobooks, bloggers and adverts are mixed in. Outside Russia the answers are stripped: 934 collections, many of them empty, so the worker asks through the Russian exit.
+
+- Worker `src/ivilists.js`: 54 collections chosen by hand under our own names, section `ivi` of `/v1/lists`, pages `/v1/lists/ivi/{id}`. A title is matched by `kp_id` in our catalogue, else by exact name and year in TMDB; an ambiguous one is left out.
+- App: «Подборки» › Иви.
+
+## Whole catalogue by order and genre (2026-12-23)
+
+`/catalogue/v7/?category=14|15&genre=&sort=pop|new` page by page through the worker (`src/catalogs.js`, `/v1/lists/ivi/{films|series}-{popular|new}[-{genre}]`): the shelves «Популярное на Иви» and «Новое на Иви» of Movies, Series and the genres. Its own rating order is not used: concerts nobody rated lead it.
+
 ## Okko (looked at the same day)
 
 See [okko.md](okko.md): ratings and reviews come from api.okko.tv through the RU proxy.

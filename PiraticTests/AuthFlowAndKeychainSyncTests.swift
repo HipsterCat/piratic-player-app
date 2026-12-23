@@ -753,6 +753,28 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(keychain.object(for: tokenKey), fresh)
   }
 
+  func testKeychainTellsALostWriteAndAMissingItemFromAnUnreadableOne() {
+    let syncedStore = InMemoryKeychainStore()
+    let localStore = InMemoryKeychainStore()
+    let keychain = KeychainStorageImpl(synchronizableStore: syncedStore, localStore: localStore)
+    let tokenKey = Key<AccessToken>(rawValue: "com.soda.kinopub.token.lost")
+    let token = AccessToken(accessToken: "access", refreshToken: "refresh", expiresIn: 3600)
+
+    XCTAssertTrue(keychain.isMissing(tokenKey))
+    XCTAssertTrue(keychain.save(token, for: tokenKey))
+    XCTAssertFalse(keychain.isMissing(tokenKey))
+
+    // Neither store takes the value: the sign-in must hear about it.
+    keychain.setObject(nil as AccessToken?, for: tokenKey)
+    syncedStore.shouldThrowOnWrite = true
+    localStore.shouldThrowOnWrite = true
+    XCTAssertFalse(keychain.save(token, for: tokenKey))
+
+    // A store that can't be read says nothing about the item.
+    syncedStore.shouldThrowOnRead = true
+    XCTAssertFalse(keychain.isMissing(tokenKey))
+  }
+
   /// sakh.tv refusing is told apart from no connection and from its own breakage.
   @MainActor
   func testSakhTVSignInSaysWhatHappened() {

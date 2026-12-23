@@ -580,6 +580,23 @@
         }
       }
     },
+    "Account_Error_KeyNotSaved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device couldn't save the sign-in. Try again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройство не смогло сохранить вход. Попробуйте ещё раз."
+          }
+        }
+      }
+    },
     "Account_Error_Network" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4068,6 +4085,125 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "всего"
+          }
+        }
+      }
+    },
+    "Collections_Ivi_animation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animation and anime"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мультфильмы и аниме"
+          }
+        }
+      }
+    },
+    "Collections_Ivi_awards" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awards and festivals"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Премии и фестивали"
+          }
+        }
+      }
+    },
+    "Collections_Ivi_best" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лучшее"
+          }
+        }
+      }
+    },
+    "Collections_Ivi_holidays" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Year"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый год"
+          }
+        }
+      }
+    },
+    "Collections_Ivi_series" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериалы"
+          }
+        }
+      }
+    },
+    "Collections_Ivi_themes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Themes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темы"
+          }
+        }
+      }
+    },
+    "Collections_Source" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник"
           }
         }
       }
@@ -28012,6 +28148,23 @@
         }
       }
     },
+    "Service_AnimeAction" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Action"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Боевики"
+          }
+        }
+      }
+    },
     "Service_AnimeAiring" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28025,6 +28178,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Лучшее из выходящего"
+          }
+        }
+      }
+    },
+    "Service_AnimeFantasy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fantasy"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фэнтези"
           }
         }
       }
@@ -28063,6 +28233,23 @@
         }
       }
     },
+    "Service_AnimeMystery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mystery"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Детективы"
+          }
+        }
+      }
+    },
     "Service_AnimePopular" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28076,6 +28263,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Самое популярное аниме"
+          }
+        }
+      }
+    },
+    "Service_AnimeRomance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Romance"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Романтика"
+          }
+        }
+      }
+    },
+    "Service_AnimeSciFi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sci-fi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фантастика"
           }
         }
       }
@@ -28097,6 +28318,40 @@
         }
       }
     },
+    "Service_AnimeSport" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sport"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спорт"
+          }
+        }
+      }
+    },
+    "Service_AnimeSupernatural" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supernatural"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мистика"
+          }
+        }
+      }
+    },
     "Service_AnimeTop" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28110,6 +28365,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Лучшее по оценкам"
+          }
+        }
+      }
+    },
+    "Service_BestOnSoap4me" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best on soap4.me"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лучшее на soap4.me"
           }
         }
       }
@@ -28250,6 +28522,23 @@
         }
       }
     },
+    "Service_Ivi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ivi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Иви"
+          }
+        }
+      }
+    },
     "Service_KoreanDramas" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28273,13 +28562,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sections from TMDB, MyAnimeList and TheTVDB"
+            "value" : "Sections from other services"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Разделы из TMDB, MyAnimeList и TheTVDB"
+            "value" : "Разделы из других сервисов"
           }
         }
       }
@@ -28318,6 +28607,40 @@
         }
       }
     },
+    "Service_NewOnIvi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New on Ivi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новое на Иви"
+          }
+        }
+      }
+    },
+    "Service_NewOnSoap4me" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New on soap4.me"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новое на soap4.me"
+          }
+        }
+      }
+    },
     "Service_NewSeries" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28348,6 +28671,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Новые шоу"
+          }
+        }
+      }
+    },
+    "Service_PopularOnIvi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular on Ivi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярное на Иви"
+          }
+        }
+      }
+    },
+    "Service_PopularOnSoap4me" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular on soap4.me"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярное на soap4.me"
           }
         }
       }
@@ -28454,6 +28811,23 @@
         }
       }
     },
+    "Service_SourceOthers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TMDB, Ivi and others"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TMDB, Иви и других"
+          }
+        }
+      }
+    },
     "Service_Streaming" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -28484,6 +28858,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Триллеры и криминал"
+          }
+        }
+      }
+    },
+    "Service_TraktTrending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Being watched now"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас смотрят"
           }
         }
       }
