@@ -454,6 +454,22 @@ enum AdvisoryPictogram: String, CaseIterable, Identifiable {
     }
   }
 
+  /// By Common Sense's English topic name; nil for one that is no warning.
+  init?(commonSense label: String) {
+    let label = label.lowercased()
+    if label.contains("violence") {
+      self = .violence
+    } else if label.contains("sex") {
+      self = .sex
+    } else if label.contains("drink") || label.contains("drug") {
+      self = .drugs
+    } else if label.contains("language") {
+      self = .language
+    } else {
+      return nil
+    }
+  }
+
   static let commonSenseThreshold = 3.0
   static let parentsGuideThreshold = 2
 
@@ -464,11 +480,7 @@ enum AdvisoryPictogram: String, CaseIterable, Identifiable {
       found.insert(AdvisoryPictogram(category.kind))
     }
     for topic in metadata.commonSense?.topics ?? [] where !topic.isPositive && topic.rating >= commonSenseThreshold {
-      let label = topic.label.lowercased()
-      if label.contains("violence") { found.insert(.violence) }
-      if label.contains("sex") { found.insert(.sex) }
-      if label.contains("drink") || label.contains("drug") { found.insert(.drugs) }
-      if label.contains("language") { found.insert(.language) }
+      if let pictogram = AdvisoryPictogram(commonSense: topic.label) { found.insert(pictogram) }
     }
     return allCases.filter(found.contains)
   }
