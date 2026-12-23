@@ -198,6 +198,31 @@ enum KinoEpisodeGrid {
     return MediaLanguage.current == .en ? names.last : names.first
   }
 
+  /// Leaves every episode's shown name where the player finds it (`EpisodeNames`).
+  /// Matched as the rail matches: by the grid, else by the season's number and the episode's.
+  static func rememberNames(seasons: [Season], official: [EpisodeSchedule],
+                            alignment: EpisodeGridMatch.Result) {
+    struct Slot: Hashable { let season: Int, number: Int }
+    var matched: [Slot: String] = [:]
+    for hit in alignment.hits {
+      matched[Slot(season: hit.kino.blockID, number: hit.kino.number)] = preferredName(hit.official.titles)
+    }
+    let numbered = Dictionary(grouping: official) { Slot(season: $0.seasonNumber, number: $0.episodeNumber) }
+    var names: [Int: String] = [:]
+    for season in seasons {
+      let shownSeason = alignment.displaySeason(blockID: season.id, titledNumber: season.titleSeasonNumber)
+        ?? KinoPubMediaMapping.seasonNumber(season)
+      for episode in season.episodes {
+        let metadata = matched[Slot(season: season.id, number: episode.number)]
+          ?? numbered[Slot(season: shownSeason, number: episode.number)]
+            .flatMap { preferredName($0.compactMap(\.name)) }
+        guard let metadata else { continue }
+        names[episode.id] = EpisodeTitle.preferred(kinopub: episode.title, metadata: metadata)
+      }
+    }
+    EpisodeNames.shared.remember(names)
+  }
+
   static func schedule(_ episode: EpisodeGridMatch.OfficialEpisode) -> EpisodeSchedule {
     var schedule = EpisodeSchedule(episodeNumber: episode.number,
                     seasonNumber: episode.season,
@@ -3380,7 +3405,7 @@ struct SeasonsRailView: View {
   /// kino.pub's name, else TMDB's — and neither when it is only the number spelled out
   /// («Эпизод 1»): the caption already says which episode it is (`EpisodeTitle`).
   static func displayTitle(episode: Episode, schedule: EpisodeSchedule?) -> String {
-    EpisodeTitle.preferred(kinopub: episode.title, metadata: schedule?.name) ?? ""
+    EpisodeTitle.preferred(kinopub: episode.displayName, metadata: schedule?.name) ?? ""
   }
 
   /// Unique still only (worker, then TMDB). kino.pub thumb and series backdrop are

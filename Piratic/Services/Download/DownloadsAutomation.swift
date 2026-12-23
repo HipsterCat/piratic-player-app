@@ -127,6 +127,68 @@ enum AutoContinueDownloads {
     forget(key: key)
   }
 
+  // MARK: - When a series may start
+
+  /// A series is left alone this long after anything happened to it. Following it, marking
+  /// an episode watched, watching one: each starts the hour over, wherever it was done.
+  /// Following «Король Талсы» on the iPad used to make the Mac download it at once, before
+  /// Sasha had marked what he had seen (2026-12-23: «время охлаждения не слышал??»).
+  nonisolated static let cooldown: TimeInterval = 60 * 60
+
+  /// Where a series stands in Continue Watching.
+  struct Place: Equatable {
+    let id: Int
+    let season: Int
+    let episode: Int
+    /// Watched part of the offered episode, 0…1.
+    var progress: Double = 0
+    var mark: String { "\(season)|\(episode)|\(Int(progress * 100))" }
+  }
+
+  /// What was last seen of one series, and when it changed.
+  private struct Seen: Codable {
+    var mark: String
+    var since: Date
+    /// Here since the sign-in and untouched: not a request to download at all.
+    var isQuiet: Bool
+  }
+
+  private static let seenKey = "downloads.autoContinueWatching.seen"
+
+  /// **Signing in is not a request to download.** Continue Watching arrives whole right
+  /// after it, and two episodes of every series started at once, on the same account the
+  /// viewer was watching with on the iPad (Sasha, 2026-12-23). With nothing seen yet, the
+  /// next row is only noted; a series downloads once something happens to it.
+  static func waitForNewsAfterSignIn(defaults: UserDefaults = .standard) {
+    defaults.removeObject(forKey: seenKey)
+  }
+
+  /// Notes where every series stands now and returns those that may download: something has
+  /// happened to them, and nothing for `cooldown`. `atOnce`: Automatic Downloads was turned
+  /// on by hand, which asks for what is there.
+  static func due(_ places: [Place], atOnce: Bool = false, now: Date = Date(),
+                  defaults: UserDefaults = .standard) -> [Place] {
+    // An empty row says nothing yet: a first look waits for one that does.
+    guard !places.isEmpty else { return [] }
+    let stored = defaults.data(forKey: seenKey).flatMap { try? JSONDecoder().decode([String: Seen].self, from: $0) }
+    var seen = stored ?? [:]
+    for place in places {
+      let key = String(place.id)
+      if atOnce {
+        seen[key] = Seen(mark: place.mark, since: .distantPast, isQuiet: false)
+      } else if stored == nil {
+        seen[key] = Seen(mark: place.mark, since: now, isQuiet: true)
+      } else if seen[key]?.mark != place.mark {
+        seen[key] = Seen(mark: place.mark, since: now, isQuiet: false)
+      }
+    }
+    if let data = try? JSONEncoder().encode(seen) { defaults.set(data, forKey: seenKey) }
+    return places.filter { place in
+      guard let entry = seen[String(place.id)], !entry.isQuiet else { return false }
+      return now.timeIntervalSince(entry.since) >= cooldown
+    }
+  }
+
   private static var lastRun: Date = .distantPast
   private static var running = false
   private static var observer: NSObjectProtocol?
@@ -157,26 +219,37 @@ enum AutoContinueDownloads {
     DownloadsCleanup.scheduleWatchedCancel(after: 10)
   }
 
-  /// Looks at Continue Watching and downloads what is missing. At most every ten
-  /// minutes unless `force`; never on a network Wi‑Fi only rules out.
+  /// Looks at Continue Watching and downloads what is missing of the series that are `due`.
+  /// At most every ten minutes unless `force`; never on a network Wi‑Fi only rules out, nor
+  /// while Kinopub plays on another device.
   static func run(force: Bool = false) {
-    guard isOn, FeatureFlags.downloadsEnabled, !running else { return }
-    guard force || Date().timeIntervalSince(lastRun) > 600 else { return }
+    guard isOn, FeatureFlags.downloadsEnabled else { return }
+    // Before every other rule: a change that goes unseen would not start the hour over.
+    let places = due(AppContext.shared.contentStore.cards(.continueWatching).compactMap { card in
+      guard let season = card.season, let video = card.video else { return nil }
+      return Place(id: card.itemID, season: season, episode: video, progress: card.progress ?? 0)
+    }, atOnce: force)
+    guard !places.isEmpty, !running else { return }
+    guard force || (Date().timeIntervalSince(lastRun) > 600 && PlayingDevices.shared.elsewhere == nil) else { return }
     lastRun = Date()
     running = true
-    let cards = AppContext.shared.contentStore.cards(.continueWatching)
-      .filter { $0.season != nil && $0.video != nil }
     Task { @MainActor in
       defer { running = false }
       guard await AutoDownloads.networkAllows() else {
         Logger.app.info("[AUTO DL] Continue Watching waits: network not allowed")
         return
       }
-      for card in cards {
+      var started: [String] = []
+      for place in places {
         // Switched off meanwhile: nothing more starts (what has started keeps going).
-        guard isOn else { return }
-        guard let season = card.season, let video = card.video else { continue }
-        await download(mediaId: card.itemID, from: season, episode: video)
+        guard isOn else { break }
+        if let title = await download(mediaId: place.id, from: place.season, episode: place.episode) {
+          started.append(title)
+        }
+      }
+      // One notice for all of them: nobody pressed anything, so it is said that it began.
+      if !started.isEmpty {
+        AppContext.shared.downloadNotificationManager.notifyAutomaticStarted(titles: started)
       }
     }
   }
@@ -186,8 +259,8 @@ enum AutoContinueDownloads {
   /// title's own answer (the episode Play opens, fetched now) is the floor, and watched
   /// episodes are skipped (Sasha, 2026-12-07: «нафига качать серию 1, если продолжаю
   /// с серии 2»). What this fetched earlier and is still on its way before that point
-  /// is cancelled.
-  private static func download(mediaId: Int, from season: Int, episode: Int) async {
+  /// is cancelled. Returns the series' name when something was queued.
+  private static func download(mediaId: Int, from season: Int, episode: Int) async -> String? {
     let center = AppContext.shared.downloadsCenter
     let service = AppContext.shared.contentService
     // Run as Continue Watching lands, which has just kept (or confirmed) each card's
@@ -196,10 +269,10 @@ enum AutoContinueDownloads {
     if fetched == nil {
       fetched = try? await service.fetchDetails(for: "\(mediaId)", excludeLinks: true).item
     }
-    guard var item = fetched else { return }
+    guard var item = fetched else { return nil }
     item.stampSeasons()
     let ordered = (item.seasons ?? []).flatMap { block in block.episodes.map { (block, $0) } }
-    guard let offered = ordered.firstIndex(where: { $0.0.number == season && $0.1.number == episode }) else { return }
+    guard let offered = ordered.firstIndex(where: { $0.0.number == season && $0.1.number == episode }) else { return nil }
     var start = offered
     if item.playbackAction == .playAgain {
       // Everything watched: nothing ahead to fetch.
@@ -215,7 +288,7 @@ enum AutoContinueDownloads {
         && center.activity(itemID: mediaId, season: pair.0.number, video: pair.1.number) == nil
         && center.downloadedTitle(itemID: mediaId, season: pair.0.number, video: pair.1.number) == nil
     }
-    guard !wanted.isEmpty, isOn else { return }
+    guard !wanted.isEmpty, isOn else { return nil }
     let seasons: [Season] = (item.seasons ?? []).compactMap { block in
       let numbers = Set(wanted.filter { $0.0.number == block.number }.map(\.1.number))
       guard !numbers.isEmpty else { return nil }
@@ -231,9 +304,11 @@ enum AutoContinueDownloads {
     switch outcome {
     case .queued(let count):
       Logger.app.info("[AUTO DL] \(mediaId): \(count) episodes queued from S\(season)E\(episode)")
+      return count > 0 ? item.localizedTitle : nil
     case .notEnoughSpace:
       // Automatic: no alert for something nobody pressed. Tried again next time.
       Logger.app.info("[AUTO DL] \(mediaId): not enough space, skipped")
+      return nil
     }
   }
 }

@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "Загрузка видна в «Загружено» сразу, а если не удалась, остаётся там с причиной и повтором"
+  ],
+  "en": [
+    "A download shows in Downloads at once; one that fails stays there with the reason and Retry"
+  ]
+}

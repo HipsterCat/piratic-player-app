@@ -222,11 +222,12 @@ class PlayerManager: ObservableObject {
   /// URL (`airPlayNeedsPlainMaster`).
   private var airPlayRouteObserver: NSObjectProtocol?
 #endif
-  /// When a stream that was already playing last died and was reloaded without asking
-  /// (`recoverAfterMidStreamFailure`). One reload per window, so a stream that keeps dying
-  /// ends in the alert instead of a reload loop.
-  private var lastSilentRecovery: Date?
-  private static let silentRecoveryWindow: TimeInterval = 120
+  /// What this playback may still try without asking the viewer, so a stream that keeps
+  /// dying ends in the alert instead of a reload loop.
+  private var recovery = StreamRecoveryBudget()
+  /// The title has shown a picture since the viewer opened it, across reloads (unlike
+  /// `sawFirstFrame`): from then on no other source takes over by itself.
+  private var hasPlayed = false
   /// Where the stream stood when it died, for the reload to open at. More exact than the
   /// local store's ten-second tick, and there for modes the store does not cover.
   private var recoveryResumeTime: TimeInterval?
@@ -253,6 +254,9 @@ class PlayerManager: ObservableObject {
   /// Arms after `play()`, waiting for the picture to move. `readyToPlay` is not enough:
   /// a host can accept TCP and never deliver a frame.
   private var firstFrameWatchdog: Task<Void, Never>?
+  /// Looks after a stream that has shown its picture: AVPlayer waits for minutes on a CDN
+  /// that refuses the next segments before it fails the item (`watchForStall`).
+  private var stallWatch: Task<Void, Never>?
   /// Duration of the item being prepared: a Flex-style stub is a 5–20 s clip that
   /// becomes numeric only after the playlists (or the MP4 header) are read.
   private var durationObservation: NSKeyValueObservation?
@@ -602,6 +606,7 @@ class PlayerManager: ObservableObject {
     guard !didPreparePlayback else { return }
     didPreparePlayback = true
     prepareStartedAt = Date()
+    recovery.beginStart()
 
     // Armed before the links are asked for: a hung `media-links` call is a spinner too.
     // Re-armed for the link itself once it is known.
@@ -792,6 +797,7 @@ class PlayerManager: ObservableObject {
       preSeekedResumeTime = nil
     }
     observePlaybackState(of: item)
+    announceKinopubPlayback()
     observeEndOfPlayback(of: item)
     observeMediaSelection(of: item)
     // Set before the item is handed over: automatic criteria are applied as it loads.
@@ -1023,6 +1029,19 @@ class PlayerManager: ObservableObject {
     TitleIntentDonation.donatePlay(of: playItem, title: title)
   }
 
+  /// Tells the viewer's other devices that Kinopub plays here, so their downloads wait
+  /// (`PlayingDevices`). Another source or a file on disk takes nothing from Kinopub.
+  private func announceKinopubPlayback() {
+    guard watchMode == .media, !(playItem is ExternalVideo), !(fileURL?.isFileURL ?? false) else {
+      PlayingDevices.shared.end()
+      return
+    }
+    PlayingDevices.shared.begin { [weak self] in
+      guard let self else { return false }
+      return self.player.currentItem != nil && self.player.timeControlStatus != .paused
+    }
+  }
+
   /// Keeps `playbackState` honest: ready when the item is, failed — with the reason —
   /// when it dies, either before the first frame or mid-stream.
   private func observePlaybackState(of item: AVPlayerItem) {
@@ -1051,8 +1070,11 @@ class PlayerManager: ObservableObject {
           }
           self.firstPlayObservation = nil
           self.sawFirstFrame = true
+          self.hasPlayed = true
+          self.recovery.notePlaying()
           self.firstFrameWatchdog?.cancel()
           self.firstFrameWatchdog = nil
+          self.watchForStall(of: item)
           StreamHostHealth.noteSuccess(self.fileURL)
           self.recordPlayedSource()
           self.donatePlayIfNew()
@@ -1148,13 +1170,28 @@ class PlayerManager: ObservableObject {
     Logger.app.error(
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
     )
+    if playbackState == .ready, recovery.noteFailureWhilePlaying() {
+      didRefreshLinks = false
+      didTryOtherServer = false
+    }
     if handleLampacStartup(error: ns, status: event?.errorStatusCode, message: message) { return }
     if reResolveYouTubeOnce(message: message) { return }
     // The CDN refused the link («У Вас нет разрешения…»): kino.pub signs every link for
     // the IP that asked for it (`id=…;<IPv4 as a number>;<device>;…`, valid a day), so a
     // phone that moved between Wi-Fi and cellular, or a VPN switched on, holds links the
     // CDN now answers 403. Fresh links, once, from where it stood (Sasha, 2026-12-10).
-    if Self.isAccessDenied(ns, event: event), refreshLinksOnce(reason: "refused \(logged) \(cause)") { return }
+    if Self.isAccessDenied(ns, event: event) {
+      if refreshLinksOnce(reason: "refused \(logged) \(cause)", refused: true) { return }
+      // Links signed a moment ago are refused too: the account is, not the link. The other
+      // links of the set get the same answer, so only the other server is still worth
+      // asking, and then the viewer is told (Sasha's iPad, 2026-12-23: ten reloads a press
+      // while his Mac was downloading).
+      if didRefreshLinks {
+        if tryOtherServerOnce(reason: "fresh links refused \(cause)", refused: true) { return }
+        fail("Playback_Refused".localized)
+        return
+      }
+    }
     // A stream that played for a while did not die of the rewrite: reload it as it was
     // first, and keep the dub names. The rewrite fallback is for what never got going.
     if recoverAfterMidStreamFailure() { return }
@@ -1166,6 +1203,10 @@ class PlayerManager: ObservableObject {
     if unreachable, tryNextSource(reason: cause) { return }
     if fallBackWithoutMasterRewrite(reason: ns?.localizedDescription ?? "item failed") { return }
     if tryNextSource(reason: cause) { return }
+    if recovery.isStartSpent() {
+      fail(message)
+      return
+    }
     // Every link is spent: ask for the whole set again rather than give up on a bad
     // minute of one CDN host (Sasha, 2026-12-10: «перезапросить ссылку надо полностью
     // тогда а не дропаться»).
@@ -1435,6 +1476,7 @@ class PlayerManager: ObservableObject {
       // link gets its full time again once the app is back in front.
       while !Task.isCancelled, !Self.appIsActive {
         await Self.waitUntilAppIsActive()
+        self?.recovery.restartClock()
         try? await Task.sleep(for: .seconds(timeout))
       }
       guard !Task.isCancelled, let self, self.playbackState == .preparing else { return }
@@ -1452,6 +1494,10 @@ class PlayerManager: ObservableObject {
       }
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
       if self.handleLampacStartup(error: nil, status: nil, message: "The stream took too long to respond".localized) { return }
+      if self.recovery.isStartSpent() {
+        self.fail("The stream took too long to respond".localized)
+        return
+      }
       if self.tryNextSource(reason: "not ready in \(Int(timeout))s") { return }
       if self.fallBackWithoutMasterRewrite(reason: "prepare timed out") { return }
       if self.refreshLinksOnce(reason: "all links timed out") { return }
@@ -1473,6 +1519,7 @@ class PlayerManager: ObservableObject {
       try? await Task.sleep(for: .seconds(timeout))
       while !Task.isCancelled, !Self.appIsActive {
         await Self.waitUntilAppIsActive()
+        self?.recovery.restartClock()
         try? await Task.sleep(for: .seconds(timeout))
       }
       guard !Task.isCancelled, let self, !self.sawFirstFrame else { return }
@@ -1480,9 +1527,40 @@ class PlayerManager: ObservableObject {
       // Still "never started": the item may already be `.ready` with a black screen.
       self.playbackState = .preparing
       if self.handleLampacStartup(error: nil, status: nil, message: "The stream took too long to respond".localized) { return }
-      if self.tryNextSource(reason: "no first frame in \(Int(timeout))s") { return }
+      if !self.recovery.isStartSpent(),
+         self.tryNextSource(reason: "no first frame in \(Int(timeout))s") { return }
       if self.tryNextAlternative(reason: "no first frame in \(Int(timeout))s") { return }
       self.fail("The stream took too long to respond".localized)
+    }
+  }
+
+  /// A stream that played and now only waits. On Sasha's iPad (2026-12-23) the picture
+  /// froze for two and a half minutes behind a spinner before AVPlayer failed the item,
+  /// while the CDN was refusing every segment. A refusal logged since the wait began is
+  /// acted on after `StreamStall.refusedGrace`; silence, only when nothing at all has arrived for
+  /// `StreamStall.silentLimit`. Away from the app, on AirPlay or offline the wait is left alone.
+  @MainActor
+  private func watchForStall(of item: AVPlayerItem) {
+    stallWatch?.cancel()
+    guard playsTitle, !(fileURL?.isFileURL ?? false), !isYouTubeTrailerStream else { return }
+    stallWatch = Task { @MainActor [weak self] in
+      var stall = StreamStall()
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(StreamStall.checkInterval))
+        guard let self, !Task.isCancelled, self.player.currentItem === item else { return }
+        let waits = self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+          && self.player.reasonForWaitingToPlay == .toMinimizeStalls
+          && self.playbackState == .ready && Self.appIsActive
+          && !self.player.isExternalPlaybackActive && !DownloadNetwork.isOffline
+        let refusals = waits ? item.errorLog()?.events.filter {
+          [403, 410, -12660].contains($0.errorStatusCode)
+        }.count ?? 0 : 0
+        let buffered = waits ? item.loadedTimeRanges.map { $0.timeRangeValue.end.seconds }.max() ?? 0 : 0
+        guard stall.isStuck(waiting: waits, buffered: buffered, refusals: refusals) else { continue }
+        Logger.app.error("stalled mid-play: item \(self.playItem.id) at \(Int(self.player.currentTime().seconds))s refusals=\(refusals)")
+        self.handleStreamFailure(error: nil, message: "The stream took too long to respond".localized)
+        return
+      }
     }
   }
 
@@ -1499,7 +1577,7 @@ class PlayerManager: ObservableObject {
   @MainActor
   private func tryNextAlternative(reason: String, isStubClip: Bool = false) -> Bool {
     guard PlaybackStartup.shouldFallbackToNextCandidate(
-      isPreparing: playbackState == .preparing, sawFirstFrame: sawFirstFrame, isStubClip: isStubClip
+      isPreparing: playbackState == .preparing, sawFirstFrame: hasPlayed, isStubClip: isStubClip
     ), playsTitle else { return false }
     triedAlternativeIDs.insert(currentAlternativeID)
     let candidates = failureAlternatives
@@ -1545,6 +1623,7 @@ class PlayerManager: ObservableObject {
     firstPlayObservation?.invalidate()
     firstPlayObservation = nil
     sawFirstFrame = false
+    hasPlayed = false
     playbackState = .preparing
     if let keep = intendedResumeTime ?? pendingResumeTime ?? preSeekedResumeTime, keep > 0 {
       recoveryResumeTime = keep
@@ -1630,10 +1709,7 @@ class PlayerManager: ObservableObject {
   /// retried here: a fresh load that cannot open is a real failure, and the viewer is told.
   @MainActor
   private func recoverAfterMidStreamFailure() -> Bool {
-    guard playbackState == .ready else { return false }
-    if let last = lastSilentRecovery,
-       Date().timeIntervalSince(last) < Self.silentRecoveryWindow { return false }
-    lastSilentRecovery = Date()
+    guard playbackState == .ready, recovery.takeSilentReload() else { return false }
     let position = player.currentTime().seconds
     Logger.app.info("stream failed mid-play; reloading at \(position.isFinite ? Int(position) : -1)s")
     if position.isFinite, position > 0 { recoveryResumeTime = position }
@@ -1738,9 +1814,10 @@ class PlayerManager: ObservableObject {
     didTryOtherServer = false
     sourceChain = nil
     sourceIndex = 0
-    lastSilentRecovery = nil
+    recovery = StreamRecoveryBudget()
     recoveryResumeTime = nil
     sawFirstFrame = false
+    hasPlayed = false
     firstFrameWatchdog?.cancel()
     firstFrameWatchdog = nil
     didPreparePlayback = false
@@ -1843,6 +1920,8 @@ class PlayerManager: ObservableObject {
     prepareWatchdog = nil
     firstFrameWatchdog?.cancel()
     firstFrameWatchdog = nil
+    stallWatch?.cancel()
+    stallWatch = nil
 #if os(tvOS)
     pendingNextEpisode = nil
 #endif
@@ -1851,6 +1930,7 @@ class PlayerManager: ObservableObject {
       PlaybackAudioSession.deactivate()
     }
 #endif
+    if clearItem { PlayingDevices.shared.end() }
     isPlaying = false
     playbackState = .preparing
   }
@@ -1996,6 +2076,8 @@ class PlayerManager: ObservableObject {
     externalOption = nil
     triedAlternativeIDs = []
     sawFirstFrame = false
+    hasPlayed = false
+    recovery = StreamRecoveryBudget()
     // «Попробовать снова» with the same signed links only repeats a refused answer: an
     // episode asks kino.pub for fresh ones first.
     didRefreshLinks = false
@@ -2021,7 +2103,7 @@ class PlayerManager: ObservableObject {
   /// Asks kino.pub for fresh links to the current video and replays from where it stood.
   /// Once per item. Downloads and sources without a kino.pub video ID keep their own recovery.
   @MainActor
-  private func refreshLinksOnce(reason: String) -> Bool {
+  private func refreshLinksOnce(reason: String, refused: Bool = false) -> Bool {
     guard !didRefreshLinks, watchMode == .media, !(fileURL?.isFileURL ?? false) else { return false }
     let episode = playItem as? Episode
     let film = playItem as? MediaItem
@@ -2047,7 +2129,7 @@ class PlayerManager: ObservableObject {
       self.endRowsReread(generation)
       guard generation == self.selectionGeneration else { return }
       guard let links, links.files.hasPlayableURLs else {
-        self.fail("Couldn't Load".localized)
+        self.fail((refused ? "Playback_Refused" : "Couldn't Load").localized)
         return
       }
       if var episode = fresh ?? episode {
@@ -2105,7 +2187,7 @@ class PlayerManager: ObservableObject {
   /// server (`MediaLinksResolver.filledFromOtherServer`), once, from where it stood —
   /// another CDN host altogether, rather than the error.
   @MainActor
-  private func tryOtherServerOnce(reason: String) -> Bool {
+  private func tryOtherServerOnce(reason: String, refused: Bool = false) -> Bool {
     guard !didTryOtherServer, watchMode == .media,
           let episode = playItem as? Episode, !(fileURL?.isFileURL ?? false) else { return false }
     didTryOtherServer = true
@@ -2119,7 +2201,7 @@ class PlayerManager: ObservableObject {
         episode, using: self.contentService, devices: AppContext.shared.deviceService)
       guard (self.playItem as? Episode)?.id == episode.id else { return }
       guard let other else {
-        self.fail("Couldn't Load".localized)
+        self.fail((refused ? "Playback_Refused" : "Couldn't Load").localized)
         return
       }
       self.playItem = other
@@ -2139,6 +2221,9 @@ class PlayerManager: ObservableObject {
     tearDownForReplacement(keepsLiveSession: true)
     didPreparePlayback = false
     didFetchWatchMark = false
+    // The reloaded stream has to show a picture of its own: ready but silent used to spin
+    // for ever, as the first-frame watchdog saw the frame of the one before it.
+    sawFirstFrame = false
     // The new item settles its own selection before anything counts as a pick; a stale
     // settled watch would read its brief "nothing selected" as the viewer turning subtitles
     // off. Picks made earlier are already in the ledger, so the decision still honours them.
@@ -2949,7 +3034,7 @@ class PlayerManager: ObservableObject {
       // macOS window title / transport: S/E + name, not the bare series title (KP-35).
       let line = EpisodeText(season: episode.seasonNumber,
                              number: episode.number,
-                             name: EpisodeTitle.meaningful(episode.title))
+                             name: episode.displayName)
         .formatted(.medium)
       if !line.isEmpty { return line }
       if let seriesTitle = episode.seriesTitle, !seriesTitle.isEmpty { return seriesTitle }
@@ -3125,6 +3210,9 @@ extension PlayerManager {
       await MainActor.run {
         guard self.player.currentItem === item else { return }
         self.stamp(enriched, on: item)
+        if let episode = self.playItem as? Episode, let name = self.externalMetadataContext?.item.title {
+          EpisodeNames.shared.remember([episode.id: name])
+        }
       }
     }
   }
@@ -3622,9 +3710,10 @@ extension PlayerManager {
   }
 
   /// A server's stream carries one voice, so AVKit's own Audio list has nothing to choose.
+  /// Its button stays beside ours with the waveform, hence another symbol here.
   private func voicesMenu() -> UIMenu? {
     guard let voices = playerVoices else { return nil }
-    return UIMenu(title: "Player_Voices".localized, image: UIImage(systemName: "waveform"),
+    return UIMenu(title: "Player_Voices".localized, image: UIImage(systemName: "person.wave.2"),
                   options: .singleSelection,
                   children: voices.all.map { voice in
                     UIAction(title: voice.title, state: voice.id == voices.current ? .on : .off) { [weak self] _ in
@@ -4423,6 +4512,7 @@ extension PlayerManager {
       await MainActor.run {
         guard let self else { return }
         self.upNextEnriched.merge(found) { _, new in new }
+        EpisodeNames.shared.remember(found.compactMapValues(\.item.title))
         self.rebuildContentTabs()
       }
     }

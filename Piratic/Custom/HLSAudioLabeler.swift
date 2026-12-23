@@ -583,7 +583,9 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
       if let userAgent { fetch.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
       let (data, response) = try await session.data(for: fetch)
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-        throw URLError(.badServerResponse)
+        Logger.app.error("HLS master answered HTTP \(http.statusCode)")
+        // A refusal is told apart from a broken host: the player asks for fresh links then.
+        throw URLError([403, 410].contains(http.statusCode) ? .noPermissionsToReadFile : .badServerResponse)
       }
       // Lampac's links answer with a redirect: what the playlist names is relative to where
       // it came from.

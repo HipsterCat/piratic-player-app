@@ -234,7 +234,7 @@ The open ones are one Asana subtask for Sasha — [D1–D5, D9, D13](https://app
 
 | # | Question | Today |
 | --- | --- | --- |
-| D1 | Text fields (title, plot, short, tagline): **viewer's language first**, source order only as tie-break? | source order only |
+| D1 | Text fields (title, plot, short, tagline): **viewer's language first**, source order only as tie-break? | source order only; an episode's name follows the language (2026-12-23) |
 | D2 | Plot: Kinopoisk's `description` (often fuller) above kino.pub's plot? | kino.pub first |
 | D3 | Age rating: one per title by viewer region, or keep RU and US side by side? | one; Kinopoisk's RU first |
 | D4 | Poster: Kinopoisk's Russian one-sheet vs TMDB's for a Russian-speaking viewer? | TMDB first |

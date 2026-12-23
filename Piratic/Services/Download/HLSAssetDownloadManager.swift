@@ -149,7 +149,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
 
   /// Notification hooks (mirrors the mp4 path). Optional so macOS / tests can omit.
   public var onDownloadFinished: (@MainActor (DownloadMeta) -> Void)?
-  public var onDownloadFailed: (@MainActor (DownloadMeta) -> Void)?
+  public var onDownloadFailed: (@MainActor (DownloadMeta, NSError?) -> Void)?
 
   // Per-running-task state.
   private struct TaskContext {
@@ -341,7 +341,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       lastError = String(format: "Couldn't start downloading “%@” (the server didn't return a valid HLS stream).".localized,
                          meta.notificationTitle)
       removePending(key: key)
-      if reportsFailure { onDownloadFailed?(meta) }
+      if reportsFailure { onDownloadFailed?(meta, error as NSError) }
       return false
     }
 
@@ -390,7 +390,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       lastError = String(format: "Couldn't start downloading “%@” (the server didn't return a valid HLS stream).".localized,
                          meta.notificationTitle)
       removePending(key: key)
-      if reportsFailure { onDownloadFailed?(meta) }
+      if reportsFailure { onDownloadFailed?(meta, nil) }
       return false
     }
 
@@ -728,7 +728,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       removePending(key: key)
       lastError = String(format: "“%@” failed to download: %@".localized,
                          ctx.meta.notificationTitle, error.localizedDescription)
-      onDownloadFailed?(ctx.meta)
+      onDownloadFailed?(ctx.meta, error)
       return
     }
 
@@ -738,7 +738,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       removePending(key: key)
       lastError = String(format: "“%@” failed to download (no file was produced).".localized,
                          ctx.meta.notificationTitle)
-      onDownloadFailed?(ctx.meta)
+      onDownloadFailed?(ctx.meta, nil)
       return
     }
 
@@ -794,7 +794,7 @@ public final class HLSAssetDownloadManager: ObservableObject {
   @Published public var lastError: String?
 
   public var onDownloadFinished: (@MainActor (DownloadMeta) -> Void)?
-  public var onDownloadFailed: (@MainActor (DownloadMeta) -> Void)?
+  public var onDownloadFailed: (@MainActor (DownloadMeta, NSError?) -> Void)?
 
   public init(store: HLSDownloadsStore,
               maxResolutionProvider: @escaping @MainActor (DownloadMeta) -> CGSize? = { _ in nil }) {}

@@ -43,10 +43,9 @@ struct SearchView: View {
   @Environment(\.scenePhase) private var scenePhase
 #endif
   @State private var navigationTitleText: String = "Search".localized
+  private var tabs: SearchTabs { .shared }
 #if !os(tvOS)
   @State private var showingFilters = false
-  /// Native search-scope bar (Everywhere / Titles / People) — mirrors `catalog.searchField`.
-  @State private var searchScope: LibrarySearchScope = .everywhere
 #endif
 
   @Environment(\.openURL) private var openURL
@@ -87,20 +86,27 @@ struct SearchView: View {
         text: searchFieldText,
         placeholder: "Search".localized,
         suggestions: tvSuggestions,
+        scopes: tvSearching ? tvTabs.map { $0.title(signedIn: !isGuest) } : [],
+        selectedScope: tvTabs.firstIndex(of: tab) ?? 0,
         onTextChange: { searchFieldText = $0 },
+        onScopeChange: { index in
+          guard tvSearching, tvTabs.indices.contains(index) else { return }
+          tabs.selected = tvTabs[index]
+        },
         onCommit: { SearchHistory.record($0) },
         onSelect: { _, item in
           switch item {
           case .card(let card):
             SearchHistory.record(searchFieldText)
             // A TMDB result kino.pub does not have: its page from TMDB.
-            if card.itemID <= 0, let external = TitleSearch.shared.item(for: card) {
+            if card.itemID <= 0,
+               let external = tabs.search(for: tab)?.item(for: card) ?? TitleSearch.shared.item(for: card) {
               navigationState.push(.details(external))
             } else {
               navigationState.push(.detailsById(card.itemID))
             }
           case .person(let person):
-            guard let match = (tvPeople + tvGuestTrendingPeople).first(where: { $0.id == person.id }) else { return }
+            guard let match = (tvPeople + tvGuestTrendingPeople + tvSourcePeople).first(where: { $0.id == person.id }) else { return }
             SearchHistory.record(searchFieldText)
             navigationState.push(.person(match))
           case .chip(let chip) where chip.id == TVSearchFilters.clear:
@@ -116,6 +122,12 @@ struct SearchView: View {
           TVSearchFilters.applySelection(chip: chip, selection: selection, to: catalog)
         },
         onNearEnd: { section in
+          if let source = tvSourceSearch {
+            if section.id == "source", source.canLoadMore, !source.isLoading, !source.loadFailed {
+              source.loadNextPage()
+            }
+            return
+          }
           // Only the listing pages. The first letters are an index over what is already
           // loaded: paging under them found a match or two a page, so the short grid kept
           // reaching its end and ran the listing to page 44 (2026-09-27). Nor do the
@@ -124,7 +136,7 @@ struct SearchView: View {
           else { return }
           // TMDB pages on its own: kino.pub may have nothing (no hits, or its API down).
           let search = TitleSearch.shared
-          if catalog.isSearching, search.canLoadMore, !search.isLoading { search.loadNextPage() }
+          if tab == .all, catalog.isSearching, search.canLoadMore, !search.isLoading { search.loadNextPage() }
           if let last = catalog.items.last { catalog.loadMoreContent(after: last) }
         },
         contextMenuProvider: { card in
@@ -137,7 +149,9 @@ struct SearchView: View {
                                                openURL: { openURL($0) })
         },
         onRetry: {
-          if isGuest {
+          if let source = tvSourceSearch {
+            source.retry()
+          } else if isGuest {
             TitleSearch.shared.retry()
             TitleSearch.shared.loadTrending()
           } else {
@@ -199,7 +213,9 @@ struct SearchView: View {
       }
       .onChange(of: searchFieldText) { _, newValue in
         handleSearchFieldChange(newValue)
+        tabs.search(for: tab)?.update(query: tvSearching ? newValue : "")
       }
+      .onChange(of: tab) { _, _ in openTab(text: tvSearching ? searchFieldText : "") }
       // Typed text lives for one visit: coming back to the app is the library again —
       // its filters and sort kept, the query gone (recents keep it one press away).
       .onChange(of: scenePhase) { _, phase in
@@ -208,7 +224,7 @@ struct SearchView: View {
       .task { TitleSearch.shared.loadTrending() }
       // TMDB's search follows what kino.pub is asked (three letters and up on tvOS).
       .onChange(of: catalog.searchQuery, initial: true) { _, query in
-        TitleSearch.shared.update(query: query)
+        if tab == .all { TitleSearch.shared.update(query: query) }
       }
       .task(id: trimmedQuery) {
         // Type-ahead after a short pause in typing; a new keystroke cancels this task.
@@ -233,6 +249,38 @@ struct SearchView: View {
   /// worker (`TitleSearch`), and what is current while the field is empty. kino.pub's
   /// filter chips, listing and type-ahead stay out — there is nothing behind them.
   private var isGuest: Bool { authState.phase != .signedIn }
+
+  private var tvTabs: [SearchTab] { SearchTabs.available(signedIn: !isGuest) }
+
+  /// Enough letters for a search, whichever tab answers it.
+  private var tvSearching: Bool { filterFieldAnchor == nil && trimmedQuery.count >= catalog.minimumQueryLength }
+
+  /// The open tab's own search; nil on «Все» and «Кинопаб», which `catalog` answers.
+  private var tvSourceSearch: TitleSearch? { tvSearching ? tabs.search(for: tab) : nil }
+
+  private var tvSourcePeople: [MediaPerson] {
+    (tvSourceSearch?.people ?? []).prefix(Self.topPeopleLimit).map(\.mediaPerson)
+  }
+
+  /// One source's answer: its people (TMDB has them) and one grid that pages on.
+  private func tvSourceSections(_ search: TitleSearch) -> [TVPageSection] {
+    guard search.answeredQuery == search.query, !search.query.isEmpty else {
+      return search.loadFailed
+        ? [] : [.placeholder(id: "source", title: nil, kind: .poster, columns: 6, flow: .grid)]
+    }
+    let people = tvSourcePeople.map { person in
+      TVUIKitPerson(id: person.id, name: person.name,
+                    nameComponents: TVUIKitPerson.nameComponents(from: person.name),
+                    caption: search.people.first { $0.mediaPerson.id == person.id }?.caption,
+                    photoURL: person.photoURL)
+    }
+    let cards = search.tabCards(signedIn: !isGuest, images: appContext.metadataService.images)
+    return [
+      people.isEmpty ? nil : TVPageSection.people(id: "source.people", title: "Search_People".localized, people: people),
+      cards.isEmpty ? nil : TVPageSection.posters(id: "source", title: nil, flow: .grid, caption: .always,
+                                                  loadsMore: search.canLoadMore && !search.loadFailed, cards: cards)
+    ].compactMap { $0 }
+  }
 
   /// kino.pub's genre / country / sort chips: signed in only.
   private var tvFilterRow: TVPageSection? {
@@ -355,7 +403,7 @@ struct SearchView: View {
     }
     // TMDB's answer leads once it is in, kino.pub's own hits mixed in (`UnifiedSearch`).
     let search = TitleSearch.shared
-    guard catalog.searchField == nil, search.query == catalog.searchQuery,
+    guard tab == .all, catalog.searchField == nil, search.query == catalog.searchQuery,
           search.answeredQuery == search.query else { return merged }
     // kino.pub's rows of the last query (still in its debounce) stay out of this one.
     let current = catalog.itemsQuery == search.query ? merged : localMatches
@@ -472,6 +520,7 @@ struct SearchView: View {
   }
 
   private var tvSections: [TVPageSection] {
+    if let source = tvSourceSearch { return tvSourceSections(source) }
     if isGuest, !catalog.isSearching { return tvGuestBrowseSections }
     let results = tvResults
     let filters = tvFilterRow
@@ -551,6 +600,13 @@ struct SearchView: View {
   }
 
   private var tvStatus: TVPageStatus {
+    if let source = tvSourceSearch {
+      guard source.cards.isEmpty, source.people.isEmpty else { return .content }
+      if source.loadFailed {
+        return .failed(message: "Check your connection and try again.".localized, retryTitle: "Try Again".localized)
+      }
+      return source.isLoading || source.answeredQuery != source.query ? .content : .message("No Results".localized)
+    }
     if isGuest { return tvGuestStatus }
     let empty = tvResults.isEmpty
     if catalog.loadFailed && empty {
@@ -609,8 +665,12 @@ struct SearchView: View {
       Group {
         // First: kino.pub's API down (502) still leaves TMDB's answer, its links to kino.pub
         // pages from the worker's catalogue.
-        if showsUnifiedResults {
+        if let source = sourceSearch {
+          sourceResults(source)
+        } else if showsUnifiedResults {
           unifiedResults
+        } else if waitsForKinopub {
+          LoadingIndicatorView()
         } else if catalog.loadFailed && catalog.items.isEmpty {
           // First page failed — full-screen retry. A failed page further down keeps
           // the grid and only adds an inline retry at its bottom.
@@ -654,6 +714,7 @@ struct SearchView: View {
 #if os(macOS)
       // Finder/Photos: compact trailing toolbar field + suggestion menu; not under-tab chrome.
       .macToolbarSearch()
+      .searchTabsBar(signedIn: true, isShown: showsTabs)
       // Where the query looks is the field's magnifier menu (`macSearchField`), as in
       // Notes — not a scope bar under the toolbar.
       .onChange(of: navigationState.macSearchField, initial: true) { _, field in
@@ -661,7 +722,9 @@ struct SearchView: View {
       }
       .navigationTitle("Search")
 #elseif os(iOS) || os(visionOS)
-      .modifier(SearchFilterPills(catalog: catalog, query: searchFieldText))
+      .modifier(SearchFilterPills(catalog: catalog, query: searchFieldText,
+                                  showsFilters: sourceSearch == nil))
+      .searchTabsBar(signedIn: true, isShown: showsTabs)
       // App Store / Music / TV Search: field always under the large title — not pull-to-reveal
       // (`.automatic`), which on iPhone with `.inlineLarge` often painted a dead, non-tappable
       // drawer (KP-53). `navigationBarDrawer` is iOS-only; tvOS keeps `.automatic` below.
@@ -676,7 +739,6 @@ struct SearchView: View {
         TitleSearchSuggestions(text: searchFieldText, showsQuickResults: false)
       }
       .task { TitleSearch.shared.loadTrending() }
-      .librarySearchScopes($searchScope)
       .platformNavigationTitle(navigationTitleText)
 #else
       .searchable(text: $searchFieldText, placement: .automatic)
@@ -696,12 +758,13 @@ struct SearchView: View {
       // (Sasha, 2026-11-26). Search scopes stay under the centered field.
 #if !os(visionOS)
       // The merged answer has no one total to give (TMDB's and kino.pub's overlap).
-      .navigationSubtitle(showsUnifiedResults ? "" : LibraryBrowserSubtitle.text(for: catalog))
+      .navigationSubtitle(showsUnifiedResults || sourceSearch != nil ? "" : LibraryBrowserSubtitle.text(for: catalog))
 #endif
       .toolbar {
         LibraryFiltersToolbar(catalog: catalog,
                               chrome: .full,
-                              showingFilters: $showingFilters)
+                              showingFilters: $showingFilters,
+                              filtersEnabled: sourceSearch == nil)
       }
       .catalogGridChrome()
 #if os(macOS)
@@ -709,14 +772,6 @@ struct SearchView: View {
       // three-way scope bar's mapping folded «Режиссёры» into actors.
       .onChange(of: catalog.searchField) { _, field in
         if navigationState.macSearchField != field { navigationState.macSearchField = field }
-      }
-#else
-      .onChange(of: searchScope) { _, scope in
-        catalog.updateSearchField(scope.field)
-      }
-      .onChange(of: catalog.searchField) { _, field in
-        let mapped = LibrarySearchScope.from(field)
-        if searchScope != mapped { searchScope = mapped }
       }
 #endif
       .sheet(isPresented: $showingFilters) {
@@ -746,13 +801,19 @@ struct SearchView: View {
 #if os(macOS)
       .onChange(of: navigationState.macSearchFieldText) { _, newValue in
         handleSearchFieldChange(newValue)
+        sourceSearch?.update(query: newValue)
       }
+      .onChange(of: tab) { _, _ in openTab(text: navigationState.macSearchFieldText) }
+      .task { sourceSearch?.update(query: navigationState.macSearchFieldText) }
 #else
       .onChange(of: searchFieldText) { _, newValue in
         handleSearchFieldChange(newValue)
-        TitleSearch.shared.update(query: newValue)
+        // Only the open tab asks; «Кинопаб» has the catalog alone.
+        if tab == .all || newValue.isEmpty { TitleSearch.shared.update(query: newValue) }
+        sourceSearch?.update(query: newValue)
       }
-      .task { TitleSearch.shared.update(query: searchFieldText) }
+      .onChange(of: tab) { _, _ in openTab(text: searchFieldText) }
+      .task { if tab == .all { TitleSearch.shared.update(query: searchFieldText) } }
 #endif
     }
   }
@@ -760,12 +821,38 @@ struct SearchView: View {
 #if !os(tvOS)
   private var titleSearch: TitleSearch { .shared }
 
+  private var fieldText: String {
+#if os(macOS)
+    navigationState.macSearchFieldText
+#else
+    searchFieldText
+#endif
+  }
+
+  /// The sources' tabs stand over a typed query; a genre jump is kino.pub's listing alone.
+  private var showsTabs: Bool {
+    filterFieldAnchor == nil && !fieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  /// The open tab's own search; nil on «Все» and «Кинопаб», which `catalog` answers.
+  private var sourceSearch: TitleSearch? { showsTabs ? tabs.search(for: tab) : nil }
+
+  private func sourceResults(_ search: TitleSearch) -> some View {
+    SourceSearchResults(search: search, signedIn: true)
+  }
+
+  /// Kinopub's rows still answer the empty field: the tab opened on a query it was not
+  /// asked while another source was up.
+  private var waitsForKinopub: Bool {
+    showsTabs && catalog.isSearching && catalog.itemsQuery.isEmpty && !catalog.loadFailed
+  }
+
   /// A typed query with nothing narrowing it is TMDB's answer with kino.pub's mixed in
   /// (`UnifiedSearch`). A filter, a sort's field («В актёрах») or a genre jump is kino.pub's
   /// listing alone: TMDB's results cannot be filtered by kino.pub's genres. TMDB's search
   /// failing for this query also leaves kino.pub's listing.
   private var showsUnifiedResults: Bool {
-    guard catalog.isSearching, filterFieldAnchor == nil, catalog.searchField == nil,
+    guard tab == .all, catalog.isSearching, filterFieldAnchor == nil, catalog.searchField == nil,
           !catalog.filter.hasActiveFilters,
           titleSearch.query == catalog.searchQuery else { return false }
     return !(titleSearch.loadFailed && titleSearch.answeredQuery != titleSearch.query)
@@ -863,6 +950,10 @@ struct SearchView: View {
   /// tvOS merges in `tvResults`.
   private var showsUnifiedResults: Bool { false }
   private var unifiedResults: some View { EmptyView() }
+  /// The sources' tabs are `tvBody`'s scope bar; the SwiftUI fallback page has none.
+  private var sourceSearch: TitleSearch? { nil }
+  private func sourceResults(_ search: TitleSearch) -> some View { EmptyView() }
+  private var waitsForKinopub: Bool { false }
 #endif
 
   private func applyPending(_ pending: PendingSearch) {
@@ -876,6 +967,21 @@ struct SearchView: View {
     catalog.applyExternalFilter(pending.filter)
   }
 
+  /// The open tab: the picked one while its source is still there.
+  private var tab: SearchTab { tabs.current(signedIn: authState.phase == .signedIn) }
+
+  /// A tab was opened: it is asked what the field holds now, unless it already answered that.
+  private func openTab(text: String) {
+    let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let search = tabs.search(for: tab) {
+      if search.query != query { search.reset() }
+      search.update(query: query)
+      return
+    }
+    if tab == .all { TitleSearch.shared.update(query: query) }
+    if filterFieldAnchor == nil, catalog.query != text { catalog.query = text }
+  }
+
   private func handleSearchFieldChange(_ newValue: String) {
     if let anchor = filterFieldAnchor {
       guard newValue != anchor else { return }
@@ -885,7 +991,11 @@ struct SearchView: View {
       catalog.query = newValue
       return
     }
-    catalog.query = newValue
+    // Kinopub is not asked for a query typed in another source's tab; an empty field is
+    // its catalog again, whichever tab is open.
+    if tabs.search(for: tab) == nil || newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      catalog.query = newValue
+    }
     if newValue.trimmingCharacters(in: .whitespaces).isEmpty {
       navigationTitleText = "Search".localized
     }
@@ -1536,12 +1646,14 @@ struct TVSearchSessionContainer<Content: View>: View {
 private struct SearchFilterPills: ViewModifier {
   @ObservedObject var catalog: LibraryCatalog
   let query: String
+  /// The filters are kino.pub's: another source's tab has none.
+  let showsFilters: Bool
   @Environment(\.isSearching) private var isSearching
 
   func body(content: Content) -> some View {
     content.safeAreaBar(edge: .top) {
-      if isSearching || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        LibraryFiltersBar(catalog: catalog)
+      if showsFilters, (isSearching || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+        LibraryFiltersBar(catalog: catalog, showsSearchField: true)
       }
     }
   }

@@ -1890,6 +1890,23 @@
         }
       }
     },
+    "Auth_Error_Refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub refused the sign-in"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб отказал во входе"
+          }
+        }
+      }
+    },
     "Auth_GetNewCode" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5249,6 +5266,23 @@
         }
       }
     },
+    "Automatic download started" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic download started"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автозагрузка началась"
+          }
+        }
+      }
+    },
     "Download complete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6207,6 +6241,108 @@
         }
       }
     },
+    "Downloads_Continue_Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue Now"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить сейчас"
+          }
+        }
+      }
+    },
+    "Downloads_Failed_Offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet connection"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет интернета"
+          }
+        }
+      }
+    },
+    "Downloads_Failed_Other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't download"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить"
+          }
+        }
+      }
+    },
+    "Downloads_Failed_Other_Short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not downloaded"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не загружено"
+          }
+        }
+      }
+    },
+    "Downloads_Failed_Refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub refused to send the video"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб не отдал видео"
+          }
+        }
+      }
+    },
+    "Downloads_Failed_Refused_Short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub refused"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отказ Кинопаба"
+          }
+        }
+      }
+    },
     "Downloads_Held_Battery" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6254,6 +6390,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Загрузки продолжатся, когда устройство остынет"
+          }
+        }
+      }
+    },
+    "Downloads_Held_Watching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting while you watch on %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ждёт, пока вы смотрите на %@"
+          }
+        }
+      }
+    },
+    "Downloads_Preparing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка"
           }
         }
       }
@@ -27394,6 +27564,24 @@
         }
       }
     },
+    "Search_Tab_Ivi" : {
+      "comment" : "Search tab: the ivi.ru service",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ivi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Иви"
+          }
+        }
+      }
+    },
     "Search_Titles" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33812,6 +34000,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "На сервере неполадки. Обычно это быстро проходит — попробуйте через минуту."
+          }
+        }
+      }
+    },
+    "Playback_Refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub is refusing to send video right now. A download or another device playing on the same account may be the reason."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб сейчас не отдаёт видео. Возможно, с этого же аккаунта идёт загрузка или просмотр на другом устройстве."
           }
         }
       }

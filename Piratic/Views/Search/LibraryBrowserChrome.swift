@@ -184,7 +184,7 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
   }
 }
 
-/// Native `.searchScopes` under the Search field: Everywhere / Titles / People.
+/// Where the query looks, in the pills under the Search field: Everywhere / Titles / People.
 /// Maps onto `LibraryCatalog.searchField` (`nil` / `.title` / `.cast`).
 enum LibrarySearchScope: String, CaseIterable, Identifiable, Hashable {
   case everywhere
@@ -193,7 +193,7 @@ enum LibrarySearchScope: String, CaseIterable, Identifiable, Hashable {
 
   var id: String { rawValue }
 
-  /// Short labels for the scope bar (not the long tvOS chip menu copy).
+  /// Short labels (not the long tvOS chip menu copy).
   var titleKey: String {
     switch self {
     case .everywhere: return "Scope_Bar_Everywhere"
@@ -252,17 +252,6 @@ struct LibraryFiltersButton: View {
     .accessibilityValue(activeCount > 0
                         ? Text("\(activeCount)")
                         : Text("None"))
-  }
-}
-
-extension View {
-  /// Native scope bar under `.searchable` — Everywhere / Titles / People.
-  func librarySearchScopes(_ scope: Binding<LibrarySearchScope>) -> some View {
-    searchScopes(scope) {
-      ForEach(LibrarySearchScope.allCases) { item in
-        Text(LocalizedStringKey(item.titleKey)).tag(item)
-      }
-    }
   }
 }
 

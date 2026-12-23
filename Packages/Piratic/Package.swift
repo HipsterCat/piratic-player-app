@@ -1,0 +1,117 @@
+// swift-tools-version: 6.2
+
+import PackageDescription
+
+/// The whole app below its target, one package with a target per module (as Plozz does).
+/// Layers, lowest first — a target depends only on layers below it, never on a neighbour
+/// in the Provider or Feature layers; `tools/arch-guard.py` checks it in CI:
+///
+///   Core       PiraticLogging, PiraticKit, PiraticMedia (provider-neutral model),
+///              CoreModels (offers, provider and tracker protocols)
+///   Catalog    PiraticMetadata (TMDB, the worker, scores)
+///   Provider   KinoPubBackend (one playback source among many)
+///   Service    Service…
+///   CoreUI     CoreUI, UI… (shared components: buttons, photo viewer…; Core only below)
+///   Feature    Feature…Core (logic, no UI), then Feature… (its views)
+///   UI         PiraticUI (design system; today also feature views)
+///   AppShell   AppShell
+///
+/// Each module keeps its old name: moving the six packages here changed no import.
+/// The plan: https://claude.ai/artifact/7zcBWu8xCE65WwgGmXg48S
+let package = Package(
+  name: "Piratic",
+  defaultLocalization: "en",
+  platforms: [.macOS(.v26), .iOS(.v26), .tvOS("26.5"), .visionOS(.v26)],
+  products: [
+    .library(name: "PiraticLogging", targets: ["PiraticLogging"]),
+    .library(name: "PiraticKit", targets: ["PiraticKit"]),
+    .library(name: "PiraticMedia", targets: ["PiraticMedia"]),
+    .library(name: "CoreModels", targets: ["CoreModels"]),
+    .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
+    .library(name: "KinoPubBackend", targets: ["KinoPubBackend"]),
+    .library(name: "PiraticUI", targets: ["PiraticUI"])
+  ],
+  dependencies: [
+    // Artwork pipeline. Everything Nuke-shaped stays behind `Artwork` /
+    // `CachedRemoteImage` / `TVUIKitRemoteImage` — no call site imports it.
+    .package(url: "https://github.com/kean/Nuke.git", from: "13.2.0"),
+    // Network log with bodies and history. Everything Pulse-shaped stays behind
+    // `NetworkDiagnostics` / `NetworkConsoleView`.
+    .package(url: "https://github.com/kean/Pulse.git", from: "5.2.3"),
+    // The image gallery's pager on iPhone and iPad (`ImageGallery`): paging and zooming
+    // `UIScrollView`s behind a SwiftUI view. iOS only; nothing else imports it.
+    .package(url: "https://github.com/gh123man/SwiftUI-LazyPager.git", from: "1.2.1")
+  ],
+  targets: [
+    // MARK: Core
+
+    .target(name: "PiraticLogging"),
+    .testTarget(name: "PiraticLoggingTests", dependencies: ["PiraticLogging"]),
+
+    .target(name: "PiraticKit", dependencies: ["PiraticLogging"]),
+    .testTarget(name: "PiraticKitTests", dependencies: ["PiraticKit"]),
+
+    /// **Our model of a thing to watch** — provider-neutral. Nothing here knows kino.pub,
+    /// TMDB or Kinopoisk exist: each source maps its own payload into `MediaFragment`s in
+    /// its own module, and every surface reads the merged result. See `docs/media-model.md`.
+    .target(name: "PiraticMedia", resources: [.process("Resources")]),
+    .testTarget(name: "PiraticMediaTests", dependencies: ["PiraticMedia"]),
+
+    /// **The product's contracts**: offers («where and how to watch»), playback providers
+    /// and trackers as protocols, one ranking of offers. Features ask these; each source
+    /// (`Provider…`) and tracker (`Tracker…`) conforms in its own target.
+    .target(name: "CoreModels", dependencies: ["PiraticMedia"]),
+    .testTarget(name: "CoreModelsTests", dependencies: ["CoreModels", "PiraticMedia"]),
+
+    // MARK: Catalog
+
+    .target(name: "PiraticMetadata", dependencies: ["PiraticLogging", "PiraticMedia"]),
+    .testTarget(
+      name: "PiraticMetadataTests",
+      dependencies: ["PiraticMetadata", "PiraticMedia"],
+      resources: [.copy("Fixtures")]),
+
+    // MARK: Providers
+
+    .target(
+      name: "KinoPubBackend",
+      dependencies: ["CoreModels", "PiraticLogging", "PiraticMedia"],
+      resources: [.process("Resources")]),
+    .testTarget(
+      name: "KinoPubBackendTests",
+      dependencies: ["CoreModels", "KinoPubBackend", "PiraticMedia"],
+      resources: [.copy("Fixtures")]),
+
+    // MARK: UI
+
+    .target(
+      name: "PiraticUI",
+      dependencies: [
+        // Legacy edge (arch-guard allow-list): UI still reads kino.pub types directly.
+        "KinoPubBackend",
+        "PiraticLogging",
+        "PiraticMedia",
+        "PiraticMetadata",
+        .product(name: "Nuke", package: "Nuke"),
+        // `TVPosterView` display path (`loadImage(into:)`). Imported only from
+        // `TVUIKitRemoteImage` — no call site takes NukeExtensions.
+        .product(name: "NukeExtensions", package: "Nuke"),
+        .product(name: "Pulse", package: "Pulse"),
+        // PulseUI does not compile for visionOS (Pulse 5.2.3 calls `glassEffect`, which
+        // visionOS does not have); the Mac-style export placeholder stands in there.
+        .product(name: "PulseUI", package: "Pulse", condition: .when(platforms: [.iOS, .macOS, .tvOS])),
+        .product(name: "PulseProxy", package: "Pulse"),
+        .product(name: "LazyPager", package: "SwiftUI-LazyPager", condition: .when(platforms: [.iOS]))
+      ],
+      // Declared explicitly: relying on SwiftPM to infer the asset catalogue meant
+      // `Bundle.module` was not generated on every toolchain, and every
+      // `Image(..., bundle: .module)` failed to compile.
+      resources: [.process("Media.xcassets")]),
+    .testTarget(
+      name: "PiraticUITests",
+      dependencies: ["PiraticUI", "KinoPubBackend", "PiraticMedia", "PiraticMetadata"])
+  ],
+  // Tools 6.2 is required for `.v26` platforms. Language mode 6: shared mutable
+  // state is an actor, the main actor, or a `Mutex` — not a global `var`.
+  swiftLanguageModes: [.v6]
+)

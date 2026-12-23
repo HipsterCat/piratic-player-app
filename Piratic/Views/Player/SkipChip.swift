@@ -319,8 +319,10 @@ struct PlayerChaptersButton: View {
     Button {
       isPresented = true
     } label: {
-      Image(systemName: manager.playerVoices == nil ? "list.bullet" : "waveform")
+      // Named here: a symbol's own name («Waveform») is read over a label set on the button.
+      Image(systemName: manager.playerVoices == nil ? "list.bullet" : "person.wave.2")
         .font(.headline)
+        .accessibilityLabel((manager.playerVoices == nil ? "Player_Chapters" : "Player_Voices").localized)
     }
     .buttonStyle(.glass)
     .buttonBorderShape(.circle)
@@ -339,7 +341,6 @@ struct PlayerChaptersButton: View {
           }
         }
     )
-    .accessibilityLabel((manager.playerVoices == nil ? "Player_Chapters" : "Player_Voices").localized)
     .accessibilityIdentifier(manager.playerVoices == nil ? "player.chapters" : "player.voices")
     .popover(isPresented: $isPresented) {
       Group {

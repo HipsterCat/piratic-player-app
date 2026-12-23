@@ -787,6 +787,27 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertTrue(refused.contains("403"))
   }
 
+  /// A mistyped soap4.me login reads as one, never as the server's own «forbiden»
+  /// (Sasha 2026-12-23); a block page or a broken site is not blamed on the password.
+  @MainActor
+  func testSoap4meSignInNeverShowsServerText() {
+    typealias Failure = Soap4meAccount.SignInError
+    XCTAssertEqual(Failure.refusal(status: 403, isAnswer: true), .wrongCredentials)
+    XCTAssertEqual(Failure.refusal(status: 200, isAnswer: true), .wrongCredentials)
+    XCTAssertEqual(Failure.refusal(status: 403, isAnswer: false), .http(403))
+    XCTAssertEqual(Failure.refusal(status: 502, isAnswer: true), .http(502))
+    XCTAssertEqual(Failure.wrongCredentials.localizedDescription, "Source_Soap4me_Error_Credentials".localized)
+  }
+
+  /// The Кинопаб sign-in screen says an unknown refusal in its own words.
+  func testKinopubSignInNeverShowsServerText() throws {
+    let raw = Data(#"{"error":"invalid_scope","error_description":"scope is wrong"}"#.utf8)
+    let unknown = APIClientError.networkError(try JSONDecoder().decode(BackendError.self, from: raw))
+    XCTAssertEqual(unknown.signInMessage, "Auth_Error_Refused".localized)
+    let offline = APIClientError.networkError(URLError(.notConnectedToInternet))
+    XCTAssertEqual(offline.signInMessage, offline.userFacingMessage)
+  }
+
   /// Source sessions (soap4.me, Filmix, sakh.tv): signed in once, signed in everywhere.
   private func sourceSession(synced: InMemoryKeychainStore, old: InMemoryKeychainStore) -> SharedSourceSession<String> {
     let moved = MovedFlag()

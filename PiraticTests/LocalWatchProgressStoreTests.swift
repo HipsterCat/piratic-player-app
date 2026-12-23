@@ -144,6 +144,41 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertTrue(restored.keys.isEmpty)
   }
 
+  @MainActor
+  func testAutomaticDownloadsWaitForNewsAfterSignIn() throws {
+    let suite = "AutoContinueDownloads.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    typealias Place = AutoContinueDownloads.Place
+    let hour = AutoContinueDownloads.cooldown, start = Date(timeIntervalSince1970: 1_000_000)
+    func due(_ places: [Place], after time: TimeInterval, atOnce: Bool = false) -> [Int] {
+      AutoContinueDownloads.due(places, atOnce: atOnce, now: start.addingTimeInterval(time), defaults: defaults).map(\.id)
+    }
+    let first = Place(id: 1, season: 1, episode: 3), second = Place(id: 2, season: 2, episode: 7)
+    // The row a sign-in brings asks for nothing, however long it stands. An empty one before
+    // it is not the row.
+    XCTAssertEqual(due([], after: 0), [])
+    XCTAssertEqual(due([first, second], after: 0), [])
+    XCTAssertEqual(due([first, second], after: hour * 5), [])
+
+    // A series followed now waits an hour, and every episode marked starts the hour over.
+    var followed = Place(id: 3, season: 1, episode: 1)
+    let t = hour * 6
+    XCTAssertEqual(due([followed, first, second], after: t), [])
+    followed = Place(id: 3, season: 4, episode: 6)
+    XCTAssertEqual(due([followed, first, second], after: t + hour * 0.9), [])
+    XCTAssertEqual(due([followed, first, second], after: t + hour * 1.5), [])
+    XCTAssertEqual(due([followed, first, second], after: t + hour * 1.9), [3])
+    // So does watching on.
+    followed.progress = 0.4
+    XCTAssertEqual(due([followed, first, second], after: t + hour * 2), [])
+
+    // Turned on by hand: what is there, now.
+    XCTAssertEqual(due([first, second], after: t + hour * 2, atOnce: true), [1, 2])
+    AutoContinueDownloads.waitForNewsAfterSignIn(defaults: defaults)
+    XCTAssertEqual(due([first, second], after: t + hour * 9), [])
+  }
+
   func testMissingSegmentFallsBackToMuxedAudioOnlyOnce() throws {
     let links = URLInfo(http: "", hls: "https://example.invalid/video.m3u8",
                         hls4: "https://example.invalid/master.m3u8", hls2: "https://example.invalid/muxed.m3u8")
