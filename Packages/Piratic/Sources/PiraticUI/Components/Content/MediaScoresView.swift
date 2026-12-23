@@ -317,6 +317,33 @@ public extension MediaScoreLogo.Source {
 public extension EnvironmentValues {
   /// Settings › Ratings › Style. Set at the windows' root.
   @Entry var mediaScoreStyle: MediaScoreStyle = .color
+  /// Settings › Ratings › Plates. Set beside the style.
+  @Entry var mediaScorePlates: Bool = false
+}
+
+/// The capsule under one score of a line, when the viewer turned plates on. Reads the
+/// choice itself, so the `nonisolated` rows of `MediaScoresView` can apply it.
+public struct MediaScorePlate: ViewModifier {
+  @Environment(\.mediaScorePlates) private var isOn
+
+#if os(tvOS)
+  nonisolated static let insetH: CGFloat = 12
+  nonisolated static let insetV: CGFloat = 5
+#else
+  nonisolated static let insetH: CGFloat = 8
+  nonisolated static let insetV: CGFloat = 3
+#endif
+  nonisolated static let opacity: CGFloat = 0.14
+
+  nonisolated public init() {}
+
+  // One shape of view either way: switching keeps the numbers' own transitions.
+  public func body(content: Content) -> some View {
+    content
+      .padding(.horizontal, isOn ? Self.insetH : 0)
+      .padding(.vertical, isOn ? Self.insetV : 0)
+      .background(Color.Piratic.text.opacity(isOn ? Self.opacity : 0), in: .capsule)
+  }
 }
 
 #if canImport(UIKit)
@@ -609,8 +636,16 @@ public struct MediaScoresView: View {
   @ViewBuilder
   nonisolated private func score(item: MediaScoreItem, showsVotes: Bool) -> some View {
 #if os(tvOS)
-    HStack(spacing: Self.markSpacing) {
-      scoreContent(item: item, showsVotes: showsVotes)
+    // Not under a poster: two capsules and a count don't fit its width.
+    if usesLineMarks {
+      HStack(spacing: Self.markSpacing) {
+        scoreContent(item: item, showsVotes: showsVotes)
+      }
+      .modifier(MediaScorePlate())
+    } else {
+      HStack(spacing: Self.markSpacing) {
+        scoreContent(item: item, showsVotes: showsVotes)
+      }
     }
 #else
     if detailLine || bannerLine || phoneLine {
@@ -619,6 +654,8 @@ public struct MediaScoresView: View {
       MarkFillsLineHeight(spacing: Self.markSpacing) {
         scoreContent(item: item, showsVotes: showsVotes)
       }
+      // Not under a poster: two capsules and a count don't fit its width.
+      .modifier(MediaScorePlate())
     } else {
       HStack(spacing: Self.markSpacing) {
         scoreContent(item: item, showsVotes: showsVotes)

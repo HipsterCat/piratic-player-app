@@ -1203,6 +1203,9 @@ final class TVSettingsCatalog {
              kind: .choice(key: "scoreStyle",
                            values: MediaScoreStyle.allCases.map { $0.rawValue as NSString },
                            label: { ($0 as? String).flatMap(MediaScoreStyle.init(rawValue:))?.titleKey.localized })),
+      TSKRow(title: "Scores.plates".localized,
+             description: "Scores.plates.footer".localized,
+             kind: .toggle(key: "scorePlates")),
       TSKRow(title: "Scores.services".localized,
              description: "Scores.services.footer".localized,
              kind: .action(pushes: true) { [unowned self] in self.host.push(self.scoreServicesPage()) },
@@ -2888,6 +2891,9 @@ final class TVSettingsCatalog {
                  defaults.set(choice.showsIMDb, forKey: MediaCardDisplayPreferences.showIMDbRatingKey)
                  defaults.set(choice.showsKinopoisk, forKey: MediaCardDisplayPreferences.showKinopoiskRatingKey)
                })
+    store.bindBool("scorePlates",
+                   get: { MediaScorePlates.isOn },
+                   set: { defaults.set($0, forKey: MediaScorePlates.storageKey) })
     store.bind("scoreStyle",
                get: { MediaScoreStyle.current.rawValue as NSString },
                set: { defaults.set($0 as? String, forKey: MediaScoreStyle.storageKey) })

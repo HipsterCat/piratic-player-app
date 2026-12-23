@@ -4163,6 +4163,7 @@ struct MediaItemHeroView: View {
                           centers: centersColumn, reportsOverflow: probes, lineCount: lineCount) {
       // The line's height, kept while nothing has come (`ScoresTwoLines` reads it first).
       Text(verbatim: " ")
+        .modifier(MediaScorePlate())
         .hidden()
         .accessibilityHidden(true)
       ForEach(firstItems) { item in
