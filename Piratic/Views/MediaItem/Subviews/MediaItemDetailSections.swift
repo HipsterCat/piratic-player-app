@@ -8063,7 +8063,7 @@ struct MediaItemWhereToWatchSection: View {
         } else {
           // A light magnet: a flick runs past several cards, the landing aligns (Sasha
           // 2026-12-16: one card a swipe felt heavy).
-          BlockRail(height: style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconTile.height : WatchOfferCard.height,
+          BlockRail(height: style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconMetrics.height : WatchOfferCard.height,
                     inset: MediaItemLayout.horizontalInset,
                     snapLimit: .never) {
             if let kinoPub {
@@ -9231,6 +9231,14 @@ private struct WatchOfferCard: View {
   }
 }
 
+/// The icon tile's sizes, outside its generic view so a rail can read them.
+enum WatchIconMetrics {
+  static let iconSize: CGFloat = 64
+  static let width: CGFloat = 84
+  /// The icon, the gap and two lines of the name.
+  static let height: CGFloat = iconSize + 6 + 36
+}
+
 /// «Где смотреть» as app icons with their names under them (Sasha 2026-12-23, Zaply's «Also
 /// available on»: «такой концепт с простыми иконками … прикольно тоже как вариант»), the
 /// Settings › «Где смотреть» › Вид option. The line under the card's name («Бесплатно», a found
@@ -9243,10 +9251,9 @@ struct WatchIconTile<Logo: View>: View {
   @ViewBuilder var logo: (CGFloat) -> Logo
   @State private var isHovered = false
 
-  static var iconSize: CGFloat { 64 }
-  static var width: CGFloat { 84 }
-  /// The icon, the gap and two lines of the name.
-  static var height: CGFloat { iconSize + 6 + 36 }
+  static var iconSize: CGFloat { WatchIconMetrics.iconSize }
+  static var width: CGFloat { WatchIconMetrics.width }
+  static var height: CGFloat { WatchIconMetrics.height }
 
   var body: some View {
     if let action {
