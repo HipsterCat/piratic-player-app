@@ -120,7 +120,7 @@ final class SearchSuggestions {
   @ObservationIgnored private var task: Task<Void, Never>?
 
   /// Long enough that a word typed at speed is one question, short enough not to be felt.
-  private static let pause: Duration = .milliseconds(150)
+  private static let pause: Swift.Duration = .milliseconds(150)
   /// One letter is every title there is.
   private static let minimumLength = 2
   /// The row's picture is under 20 pt wide.

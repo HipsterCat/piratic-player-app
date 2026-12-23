@@ -81,11 +81,11 @@ final class TitleSearch {
 
   func item(for card: MediaCard) -> MediaItem? { items[card.id] }
 
-  static let typingPause: Duration = .milliseconds(250)
+  static let typingPause: Swift.Duration = .milliseconds(250)
 
   /// Follows the field. A short pause in typing asks; a new letter cancels the question.
   /// `pause` is zero for a query submitted whole (the Mac's Return).
-  func update(query raw: String, pause: Duration = TitleSearch.typingPause) {
+  func update(query raw: String, pause: Swift.Duration = TitleSearch.typingPause) {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard trimmed != query else { return }
     query = trimmed
@@ -590,7 +590,7 @@ struct GuestSearchView: View {
 
 #if os(macOS)
   /// The Mac's query is a finished one.
-  private static let pause: Duration = .zero
+  private static let pause: Swift.Duration = .zero
 #else
   private static let pause = TitleSearch.typingPause
 #endif
