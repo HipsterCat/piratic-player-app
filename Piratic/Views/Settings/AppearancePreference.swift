@@ -141,6 +141,21 @@ extension View {
   }
 }
 
+extension View {
+  /// Settings › Ratings › Style, for every score mark below.
+  func piraticScoreStyle() -> some View {
+    modifier(PiraticScoreStyleModifier())
+  }
+}
+
+private struct PiraticScoreStyleModifier: ViewModifier {
+  @AppStorage(MediaScoreStyle.storageKey) private var style = MediaScoreStyle.color
+
+  func body(content: Content) -> some View {
+    content.environment(\.mediaScoreStyle, style)
+  }
+}
+
 private struct PiraticAppearancePreferenceModifier: ViewModifier {
   @AppStorage(AppearancePreference.storageKey)
   private var rawValue = AppearancePreference.system.rawValue

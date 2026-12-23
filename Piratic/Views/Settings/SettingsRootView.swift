@@ -459,6 +459,8 @@ struct SettingsRootView: View {
     case .integration(let integration):
       IntegrationDetailView(integration: integration)
         .navigationTitle(integration.name)
+    case .detailsItem(.ratings):
+      RatingsSettingsView()
     case .detailsItem(let item):
       DetailsEnrichmentItemView(item: item)
     case .titleInfoStrip:

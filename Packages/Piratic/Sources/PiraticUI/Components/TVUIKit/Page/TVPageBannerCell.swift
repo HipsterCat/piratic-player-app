@@ -576,7 +576,8 @@ final class TVPageBannerCell: UICollectionViewCell {
   ) -> UIImageView? {
     guard let image = source.uiImage(style: style), image.size.height > 0 else { return nil }
     let drawHeight = source.opticalHeight(for: height, style: style)
-    let view = UIImageView(image: image.withRenderingMode(.alwaysOriginal))
+    let drawn = MediaScoreStyle.current == .monochrome ? grey(image) : image
+    let view = UIImageView(image: drawn.withRenderingMode(.alwaysOriginal))
     view.contentMode = .scaleAspectFit
     view.translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([
@@ -584,6 +585,18 @@ final class TVPageBannerCell: UICollectionViewCell {
       view.widthAnchor.constraint(equalToConstant: (drawHeight * image.size.width / image.size.height).rounded())
     ])
     return view
+  }
+
+  /// The mark without its colours (`MediaScoreStyle.monochrome`), at the size it has.
+  private static func grey(_ image: UIImage) -> UIImage {
+    let bounds = CGRect(origin: .zero, size: image.size)
+    return UIGraphicsImageRenderer(size: image.size).image { context in
+      image.draw(in: bounds)
+      // Saturation blending with grey over the mark, then its own alpha back.
+      UIColor.gray.setFill()
+      context.fill(bounds, blendMode: .saturation)
+      image.draw(in: bounds, blendMode: .destinationIn, alpha: 1)
+    }
   }
 
   // MARK: - Chrome

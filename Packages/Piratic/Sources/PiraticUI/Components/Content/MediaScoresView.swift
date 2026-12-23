@@ -198,6 +198,7 @@ public struct MediaScoreLogo: View {
   private let height: CGFloat
   private let style: Style
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.mediaScoreStyle) private var scoreStyle
 
   @ScaledMetric(relativeTo: .caption) private var captionScale: CGFloat = 1
   private let scalesWithCaption: Bool
@@ -213,6 +214,15 @@ public struct MediaScoreLogo: View {
   /// baseline of the marks, not on a grid of equal squares — boxing every one into
   /// `height × height` letterboxed the wide wordmarks down to nothing.
   public var body: some View {
+    if scoreStyle == .monochrome, style != .card {
+      mark.grayscale(1)
+    } else {
+      mark
+    }
+  }
+
+  @ViewBuilder
+  private var mark: some View {
     let image = Image(assetName, bundle: .module)
       .renderingMode(drawsAsTemplate ? .template : .original)
     if style == .line, source.extraAssetName != nil {
@@ -301,6 +311,11 @@ public extension MediaScoreLogo.Source {
       return requested
     }
   }
+}
+
+public extension EnvironmentValues {
+  /// Settings › Ratings › Style. Set at the windows' root.
+  @Entry var mediaScoreStyle: MediaScoreStyle = .color
 }
 
 #if canImport(UIKit)

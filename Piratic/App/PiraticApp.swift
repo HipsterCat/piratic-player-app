@@ -359,6 +359,7 @@ struct PiraticApp: App {
       .environmentObject(networkMonitor)
       .piraticLaunchColorScheme()
       .piraticAppearancePreference()
+      .piraticScoreStyle()
       .piraticAppLanguage(appLanguage)
   }
 
