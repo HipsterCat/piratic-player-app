@@ -3878,10 +3878,10 @@ struct MediaItemHeroView: View {
 
   /// The playback line, one format on every screen (Sasha, 2026-11-23: the Mac's
   /// «26 мин HD Русский, дубляж» and the iPhone's «26 мин Рус, Қаз DUB HD» were two
-  /// formats for one thing): «45 мин  〰 Рус, Eng [DUB] [CC] [4K] [16+]», short the way
+  /// formats for one thing): «45 мин  〰 Рус LostFilm [DUB] [CC] [4K] [16+]», short the way
   /// Kinopoisk writes it (Sasha, 2026-11-16). The details are in the synopsis sheet.
   /// What does not fit gives way from the front of the tags: the voicing, then the
-  /// runtime, then all but the first language. The age rating closes it on a phone
+  /// runtime, then the studio. The age rating closes it on a phone
   /// only; elsewhere it is in the facts line. kino.pub's views close it where there is
   /// no score for them to follow (`scoresLine`) — on a phone they take the scores' slot.
   private var playbackLine: some View {
@@ -3893,7 +3893,8 @@ struct MediaItemHeroView: View {
   private var playbackFacts: TitlePlaybackFacts {
     TitlePlaybackFacts(
       mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText,
-      ratings: playbackLineCarriesAge ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [])
+      ratings: playbackLineCarriesAge ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [],
+      opening: runtimeVersion)
   }
 
   @ViewBuilder
@@ -3901,18 +3902,18 @@ struct MediaItemHeroView: View {
     let views = centersColumn || lineScores.hasDisplayableScore ? 0 : heroViews
     let pictograms = centersColumn ? advisoryPictograms : []
     if !facts.isEmpty || views > 0 {
-      // What does not fit gives way: the voicing, then all but the first language,
+      // What does not fit gives way: the voicing, then the studio,
       // then the runtime.
       let noVoicing = facts.trimmed(voicing: true)
-      let oneLanguage = facts.trimmed(voicing: true, languagesAfterFirst: true)
-      let noRuntime = facts.trimmed(voicing: true, languagesAfterFirst: true, runtime: true)
+      let noStudio = facts.trimmed(voicing: true, studio: true)
+      let noRuntime = facts.trimmed(voicing: true, studio: true, runtime: true)
       HStack(spacing: Self.metaSpacing) {
         ViewThatFits(in: .horizontal) {
           phonePlaybackRow(facts, views: views, pictograms: pictograms)
           phonePlaybackRow(noVoicing, views: views, pictograms: pictograms)
           phonePlaybackRow(facts, views: views)
           phonePlaybackRow(noVoicing, views: views)
-          phonePlaybackRow(oneLanguage, views: 0)
+          phonePlaybackRow(noStudio, views: 0)
           phonePlaybackRow(noRuntime, views: 0)
         }
         .font(heroCaptionFont)
@@ -3956,7 +3957,6 @@ struct MediaItemHeroView: View {
     .fixedSize()
   }
 
-  static let phoneLanguageLimit = 3
 
   /// kino.pub's voicing word → its drawing in `Media.xcassets/badges`.
   static let voicingBadgeAssets: [String: String] = ["DUB": "dub"]
