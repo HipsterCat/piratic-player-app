@@ -557,7 +557,8 @@ public final class CatalogTitlesClient: Sendable {
 
   public struct ListEntry: Decodable, Hashable, Sendable, Identifiable {
     public let id: String
-    public let title: String
+    public private(set) var title: String
+    /// Who made it, where the source says (Trakt).
     public let subtitle: String?
     public let count: Int?
     /// A TMDB poster path (`/abc.jpg`) when the source has one.
@@ -574,9 +575,22 @@ public final class CatalogTitlesClient: Sendable {
     public var subcategory: String? = nil
     /// Its first titles as TMDB keys (`movie/603`), for the card's posters.
     public var preview: [String] = []
+    /// The author's picture, likes and the day of the last change, of a list a title is in
+    /// (`listsContaining`).
+    public var avatar: URL? = nil
+    public var likes: Int? = nil
+    public var updatedAt: Date? = nil
 
     enum CodingKeys: String, CodingKey {
       case id, title, subtitle, count, poster, path, group, watchers, views, source, subcategory, preview
+      case avatar, likes, updatedAt = "updated_at"
+    }
+
+    /// The same list under another name (the app's own names for kino.pub's collections).
+    public func renamed(_ title: String) -> ListEntry {
+      var copy = self
+      copy.title = title
+      return copy
     }
 
     public init(from decoder: Decoder) throws {
@@ -593,11 +607,19 @@ public final class CatalogTitlesClient: Sendable {
       source = try? c.decodeIfPresent(String.self, forKey: .source)
       subcategory = try? c.decodeIfPresent(String.self, forKey: .subcategory)
       preview = (try? c.decodeIfPresent([String].self, forKey: .preview)) ?? []
+      avatar = (try? c.decodeIfPresent(String.self, forKey: .avatar)).flatMap(URL.init(string:))
+      likes = try? c.decodeIfPresent(Int.self, forKey: .likes)
+      updatedAt = (try? c.decodeIfPresent(String.self, forKey: .updatedAt)).flatMap(Self.date)
     }
 
     public init(id: String, title: String, subtitle: String? = nil, count: Int? = nil,
                 poster: String? = nil, path: String, group: String? = nil,
-                watchers: Int? = nil, views: Int? = nil) {
+                watchers: Int? = nil, views: Int? = nil, source: String? = nil, avatar: URL? = nil,
+                likes: Int? = nil, updatedAt: Date? = nil) {
+      self.source = source
+      self.avatar = avatar
+      self.likes = likes
+      self.updatedAt = updatedAt
       self.watchers = watchers
       self.views = views
       self.id = id
@@ -608,6 +630,31 @@ public final class CatalogTitlesClient: Sendable {
       self.path = path
       self.group = group
     }
+
+    /// `2026-10-20T05:45:15.000Z`, with or without the fraction.
+    private static func date(_ text: String) -> Date? {
+      (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+        ?? (try? Date(text, strategy: .iso8601))
+    }
+  }
+
+  /// The lists a title is in (`/v1/lists/containing/…`, piratic-watch src/titlelists.js), the
+  /// most popular first, each opening as a `tmdbList` path. Nil when the worker could not be asked.
+  public func listsContaining(tmdbID: Int, isSeries: Bool) async -> [ListEntry]? {
+    guard let base = configuration.proxyBaseURL else { return nil }
+    let path = "v1/lists/containing/\(isSeries ? "tv" : "movie")-\(tmdbID)"
+    let url = base.appending(path: path)
+    // The id a part of its own, not after a dash: `MetadataCache.removeTitle` finds it so.
+    let key = "v1/lists/containing/\(isSeries ? "tv" : "movie")/\(tmdbID)"
+    let entry = await cache.deduped(key: key, ttl: Self.ttl) { [client] in
+      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+    }
+    return entry.flatMap { Self.listEntries($0.payload) }
+  }
+
+  static func listEntries(_ data: Data) -> [ListEntry]? {
+    struct Body: Decodable { let lists: [ListEntry] }
+    return (try? JSONDecoder().decode(Body.self, from: data))?.lists
   }
 
   public func listSections() async -> [ListSection]? {

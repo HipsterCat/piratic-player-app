@@ -2208,6 +2208,13 @@ struct MediaItemView: View {
                                     cardMenu: relatedRowsMenu,
                                     pendingShelves: itemModel.pendingRelatedShelfTitles)
           .detailFocusSection()
+#if !os(tvOS)
+        if let tmdbID = itemModel.externalMetadata.tmdbId {
+          MediaItemListsSection(payload: TitleLists(tmdbID: tmdbID, isSeries: itemModel.mediaItem.isEpisodic,
+                                                    title: itemModel.mediaItem.displayTitle,
+                                                    lists: itemModel.titleLists))
+        }
+#endif
         MediaItemPhotosSection(stills: itemModel.externalMetadata.stills,
                                title: itemModel.mediaItem.displayTitle)
           .detailFocusSection()

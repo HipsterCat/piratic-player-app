@@ -5196,6 +5196,42 @@
         }
       }
     },
+    "Collections_Likes" : {
+      "comment" : "Tooltip and VoiceOver of a list's like count",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Likes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лайки"
+          }
+        }
+      }
+    },
+    "Collections_ListCovers" : {
+      "comment" : "View menu of the collections pages: covers in every row of the list look",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Covers in List"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обложки в списке"
+          }
+        }
+      }
+    },
     "Collections_Open" : {
       "extractionState" : "manual",
       "localizations" : {

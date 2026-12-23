@@ -26,6 +26,7 @@ struct CollectionsView: View {
   @StateObject private var model: CollectionsModel
   @AppStorage(CollectionsLayout.storageKey) private var layout = CollectionsLayout.cards
   @AppStorage(CollectionsGrouping.storageKey) private var groupsByCategory = false
+  @AppStorage(CollectionsLayout.listCoversKey) private var listShowsCovers = false
 
   /// The tab's own page offers the other services' lists; a push from Home is kino.pub's.
   private let offersSources: Bool
@@ -123,6 +124,9 @@ struct CollectionsView: View {
         Text("View Options")
       }
       .pickerStyle(.inline)
+#if !os(tvOS)
+      if layout == .list { CollectionsListCoversToggle() }
+#endif
       Divider()
 #if !os(tvOS)
       if offersSources { CollectionsSourcePicker() }
@@ -430,6 +434,19 @@ struct CollectionsView: View {
 
   @ViewBuilder
   private func row(for collection: Collection) -> some View {
+#if os(tvOS)
+    plainRow(for: collection)
+#else
+    if listShowsCovers {
+      CollectionCoverRow(collection: collection, service: model.collectionsService)
+    } else {
+      plainRow(for: collection)
+    }
+#endif
+  }
+
+  @ViewBuilder
+  private func plainRow(for collection: Collection) -> some View {
     let label = MediaListRowView(
       title: collection.displayTitle,
       meta: meta(for: collection)
@@ -529,7 +546,8 @@ enum CollectionCounts {
   }
 
   /// Subscribers with `person.2.fill`, views with the hero's eyes (Sasha, 2026-12-03).
-  static func stats(watchers: Int?, views: Int?) -> [CollectionTileStat] {
+  /// Likes with a heart, for the lists of services that count them (Trakt).
+  static func stats(watchers: Int?, views: Int?, likes: Int? = nil) -> [CollectionTileStat] {
     var stats: [CollectionTileStat] = []
     if let watchers, watchers > 0 {
       stats.append(.init(systemImage: "person.2.fill", value: watchers.formatted(),
@@ -538,6 +556,10 @@ enum CollectionCounts {
     if let views, views > 0 {
       stats.append(.init(systemImage: "eyes", value: CompactCountFormat.views(views),
                          help: "Scores.viewsTooltip".localized))
+    }
+    if let likes, likes > 0 {
+      stats.append(.init(systemImage: "heart", value: CompactCountFormat.views(likes),
+                         help: "Collections_Likes".localized))
     }
     return stats
   }
@@ -625,6 +647,36 @@ private struct CollectionCardLink: View {
     }
   }
 }
+
+#if !os(tvOS)
+/// A kino.pub collection as a row with the fan of its covers («Обложки в списке»).
+private struct CollectionCoverRow: View {
+  let collection: Collection
+  let service: CollectionsService
+  @State private var preview: CollectionPreview?
+
+  init(collection: Collection, service: CollectionsService) {
+    self.collection = collection
+    self.service = service
+    _preview = State(initialValue: CollectionPreviewStore.shared.cached(collection))
+  }
+
+  var body: some View {
+    NavigationLink(value: Route.collection(collection)) {
+      CollectionRow(title: collection.displayTitle,
+                    total: (preview?.count ?? collection.itemsCount).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
+                    stats: CollectionCounts.stats(watchers: collection.watchers, views: collection.views),
+                    posters: preview?.cards ?? [])
+    }
+    .buttonStyle(CardPressStyle())
+    .task(id: CollectionRevision(collection)) {
+      if let loaded = await CollectionRevision.loadPreview(preview, for: collection, service: service) {
+        preview = loaded
+      }
+    }
+  }
+}
+#endif
 
 #if os(iOS)
 /// The long-press peek of a collection: its name, size and first titles' covers, so the

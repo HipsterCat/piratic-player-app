@@ -49,6 +49,7 @@ that scrolls as one**:
 | 3 | Similar: same actors \| this director \| by genre | one heading over up to three groups of ten Home posters, under subheadings |
 | 4 | Stills \| Facts | a mosaic that opens the gallery · trivia cards |
 | 5 | Collections | one Home poster row per collection this title is in |
+| 5a | Lists | the lists of Trakt, TMDB, Иви and Кинопаб the title is in, one rail of fanned cards («Lists» below) |
 | 6 | Audio & Subtitles \| Video \| Information | three columns at most, filling the width |
 | 7 | Creators \| Cast | a kind with no faces only (anime, cartoons, a concert…): text, no heading |
 
@@ -289,6 +290,22 @@ of a download, «Загружено» as a list.
 Where to Watch and episode info keep the same height as tabs change and results arrive.
 The panel is 540 points tall or as tall as the window allows. Long lists scroll under
 the header so the tabs and close button stay in place.
+
+## Lists
+
+**prd — Sasha, 2026-12-23** («просмотр списков где этот сериал числится (их очень много отовсюду)»).
+
+- The worker answers `/v1/lists/containing/{tv|movie}-{tmdb id}` (piratic-watch `titlelists.js`):
+  the Иви and Кинопаб collections it keeps, then Trakt's official lists, then people's lists of Trakt
+  and TMDB, the most popular first. No list, no section.
+- iPhone, iPad, Mac: «Списки» with the count after the related shelves, before the stills: the first
+  twelve as «Подборки»' cards. The header opens all of them (`TitleListsView`): two pills, the order
+  (Популярность, Дата обновления, Количество, Название) and the look, «Сетка» or «Список».
+- A list says who made it and where from, its size, its likes, and when it last changed, each only
+  where the service tells. Liking a list is not offered: it needs a Trakt sign-in of its own.
+- Apple TV: the rail under Collections holds every list; there is no page of them.
+- «Подборки» in its list look can take the same row: View menu › «Обложки в списке», off by default
+  (`collections.listShowsCovers`), one setting for every source.
 
 ## Not on the page, on tvOS
 

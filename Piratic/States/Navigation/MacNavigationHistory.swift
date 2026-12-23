@@ -279,6 +279,8 @@ struct MacNavigationHistoryButtons: View {
       return (payload.item.displayTitle, "trophy")
     case .titleVideos(let payload):
       return (payload.item.displayTitle, "play.rectangle")
+    case .titleLists(let payload):
+      return (payload.title, "rectangle.stack")
     case .localBookmarks:
       return ("Bookmarks".localized, "bookmark")
     case .history:
