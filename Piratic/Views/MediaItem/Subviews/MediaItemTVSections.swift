@@ -615,13 +615,15 @@ enum MediaItemTVSections {
     if !awards.isEmpty {
       // Beside the stills or the facts a card is no taller than theirs: the row is as tall as
       // its tallest card, and a tall one off screen left a gap under the ones on it.
-      let besideCards = !groups.isEmpty
+      // The popup (`showsEveryLanguage`) reads everything.
+      let full = input.showsEveryLanguage
+      let trims = !full && !groups.isEmpty
       groups.append(TVPageGroup(
         id: "awards", title: "MediaItem_AwardsAndFestivals".localized, columns: awardColumns,
         items: awards.map { item in
           switch item {
-          case .group(let group): .info(.spec(input.showsEveryLanguage ? awardSpecInFull(group) : awardSpec(group, fitsCardHeight: besideCards)))
-          case .single(let award): .info(.spec(awardSpec(award)))
+          case .group(let group): .info(.spec(full ? awardSpecInFull(group) : awardSpec(group, fitsCardHeight: trims)))
+          case .single(let award): .info(.spec(trims ? awardSpec(award).trimmedToInfoCardHeight(columns: awardColumns) : awardSpec(award)))
           }
         }
       ))
@@ -631,8 +633,8 @@ enum MediaItemTVSections {
 
   static func factID(_ index: Int) -> String { "fact.\(index)" }
 
-  /// - Parameter fitsCardHeight: fewer lines (never under one) until the card is no taller
-  ///   than a fact; «ещё N» counts the rest, and Select reads them all.
+  /// - Parameter fitsCardHeight: fewer awards (never under one), then fewer lines of it, until
+  ///   the card is no taller than a fact; «ещё N» counts the rest, and Select reads them all.
   @MainActor
   static func awardSpec(_ group: AwardGroup, fitsCardHeight: Bool = false) -> TVPageInfoCard.Spec {
     func spec(lines: Int) -> TVPageInfoCard.Spec {
@@ -643,7 +645,8 @@ enum MediaItemTVSections {
     }
     var lines = min(awardRowLimit, max(group.entries.count, 1))
     while fitsCardHeight, lines > 1, !spec(lines: lines).fitsInfoCardHeight(columns: awardColumns) { lines -= 1 }
-    return spec(lines: lines)
+    let card = spec(lines: lines)
+    return fitsCardHeight ? card.trimmedToInfoCardHeight(columns: awardColumns) : card
   }
 
   /// Every line, for the popup.
@@ -713,14 +716,15 @@ enum MediaItemTVSections {
       // The viewer's own topics first, marked; then the most voted (as the pointer card).
       let watched = SensitiveTopicsPreferences.watched
       let present = SensitiveContentOrder.sorted(warnings.present, watched: watched)
-      var rows: [TVPageInfoCard.Spec.Row] = present.prefix(dtddRowLimit).map {
+      let limit = input.showsEveryLanguage ? present.count : dtddRowLimit
+      var rows: [TVPageInfoCard.Spec.Row] = present.prefix(limit).map {
         let name = $0.displayName(language: Bundle.main.preferredLocalizations.first)
         return .init(id: "dtdd.\($0.id)", text: watched.contains($0.id) ? "⚠︎ " + name : name,
                      secondary: "(\($0.yes))", style: .value)
       }
-      if present.count > dtddRowLimit {
+      if present.count > limit {
         rows.append(.init(id: "dtdd.more",
-                          text: String(format: "MediaItem_AwardMore".localized, present.count - dtddRowLimit),
+                          text: String(format: "MediaItem_AwardMore".localized, present.count - limit),
                           style: .more))
       }
       if rows.isEmpty {

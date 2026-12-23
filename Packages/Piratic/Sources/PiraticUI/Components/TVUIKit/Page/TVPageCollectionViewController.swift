@@ -1235,7 +1235,10 @@ public final class TVPageCollectionViewController: UIViewController {
     guard !didRequestPosterFocus else { return }
     didRequestPosterFocus = true
     collectionView.remembersLastFocusedIndexPath = false
-    setNeedsFocusUpdate()
+    // Focus already in the page (on the masthead, over the skeletons): only the collection asks,
+    // as in `returnToTopRow`. The controller's request would win and name nothing of its own
+    // (`preferredFocusEnvironments`), and focus stayed on the masthead.
+    if !ownsFocus { setNeedsFocusUpdate() }
     collectionView.setNeedsFocusUpdate()
     Task { @MainActor [weak self] in
       guard let self else { return }

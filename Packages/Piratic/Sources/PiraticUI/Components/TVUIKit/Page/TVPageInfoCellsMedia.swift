@@ -365,7 +365,8 @@ final class TVPageSpecRowView: UIView {
     ceil(font(for: style).lineHeight) + (style == .value || style == .language ? 4 : 2)
   }
 
-  /// Words — a value, a dub's studios — wrap onto as many lines as they need, and are never cut.
+  /// Words — a value, a dub's studios — wrap onto as many lines as they need, and are never cut
+  /// (but for a row with a `lineLimit`, whose card's popup reads it whole).
   /// A row with marks after it (`4K`) or a note beside it keeps to one line, which they share.
   static func wraps(_ row: TVPageInfoCard.Spec.Row) -> Bool {
     (row.style == .value || row.style == .detail || row.style == .footnote) && row.badges.isEmpty && row.secondary == nil
@@ -380,8 +381,8 @@ final class TVPageSpecRowView: UIView {
     let single = height(for: row.style)
     guard wraps(row) else { return single }
     probe.font = font(for: row.style)
-    probe.numberOfLines = 0
-    probe.lineBreakMode = .byWordWrapping
+    probe.numberOfLines = row.lineLimit ?? 0
+    probe.lineBreakMode = row.lineLimit == nil ? .byWordWrapping : .byTruncatingTail
     probe.setUnhyphenated(row.text)
     let room = max(width - leadingWidth(of: row), 1)
     return max(single, ceil(probe.sizeThatFits(CGSize(width: room, height: .greatestFiniteMagnitude)).height) + 4)
@@ -416,8 +417,8 @@ final class TVPageSpecRowView: UIView {
     let font = Self.font(for: row.style)
     textLabel.font = font
     if Self.wraps(row) {
-      textLabel.numberOfLines = 0
-      textLabel.lineBreakMode = .byWordWrapping
+      textLabel.numberOfLines = row.lineLimit ?? 0
+      textLabel.lineBreakMode = row.lineLimit == nil ? .byWordWrapping : .byTruncatingTail
     } else {
       textLabel.numberOfLines = 1
       textLabel.lineBreakMode = .byTruncatingTail

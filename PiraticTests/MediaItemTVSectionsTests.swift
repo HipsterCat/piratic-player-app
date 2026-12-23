@@ -669,6 +669,12 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(beside.rows.last?.text,
                    String(format: "MediaItem_AwardMore".localized, 7 - (beside.rows.count - 1)))
 
+    // One award of a long category: its words are cut on the card, whole in the popup.
+    let long = [Award(name: "Премия", nominationName: String(repeating: "Лучшие визуальные эффекты ", count: 12), year: 2025)]
+    let single = try card(input { $0.metadata.awards = long })
+    XCTAssertTrue(single.fitsInfoCardHeight(columns: MediaItemTVSections.awardColumns))
+    XCTAssertNil(try card(input { $0.metadata.awards = long; $0.showsEveryLanguage = true }).rows[0].lineLimit)
+
     let popup = try card(input { $0.metadata.awards = entries; $0.showsEveryLanguage = true })
     XCTAssertEqual(popup.rows.count, 7, "Select reads every award")
     XCTAssertEqual(popup.id, beside.id)

@@ -306,7 +306,7 @@ struct MediaItemTVPage: View {
     var full = input
     full.showsEveryLanguage = true
     let sections = MediaItemTVSections.specifications(full) + MediaItemTVSections.creditsAsText(full)
-      + MediaItemTVSections.stillsAndFacts(full)
+      + MediaItemTVSections.stillsAndFacts(full) + MediaItemTVSections.advisory(full)
     for section in sections {
       for group in section.groups {
         for case .info(.spec(let spec)) in group.items where spec.id == id { return spec }

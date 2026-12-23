@@ -332,7 +332,7 @@ Sasha has not confirmed any of them.**
   one-shot. The legacy page had a separate control for it.
 - **Awards follow the facts**, as more cards of the same kind in the Facts group — they only exist for
   a viewer with their own Kinopoisk key, and the page does not grow a row for them. Beside stills
-  or facts a prize's card is no taller than they are (fewer lines, then «ещё N»; Select reads all):
+  or facts a prize's card is no taller than they are (fewer awards and lines, then «ещё N»; Select reads all):
   the row is as tall as its tallest card, and one off screen left a gap over the next row.
 - **Chip order follows the written list** (Type, Year, Countries, Genres), not the mock's (Type,
   Genres, Year, Countries).

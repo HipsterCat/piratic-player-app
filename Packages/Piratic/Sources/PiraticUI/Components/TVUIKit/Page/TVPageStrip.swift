@@ -318,5 +318,22 @@ extension TVPageInfoCard.Spec {
     let width = TVHIGGrid.cardWidth(columns: columns, contentWidth: TVHIGGrid.referenceContentWidth)
     return TVPageSpecContent.height(for: self, cardWidth: width) <= TVPageLayout.infoCardHeight
   }
+
+  /// The card with its words on as few lines as that height takes (`Row.lineLimit`, never under
+  /// one); itself where it fits already.
+  @MainActor
+  public func trimmedToInfoCardHeight(columns: Int) -> Self {
+    var card = self
+    var limit = 6
+    while limit > 0, !card.fitsInfoCardHeight(columns: columns) {
+      card.rows = rows.map { row in
+        var row = row
+        row.lineLimit = limit
+        return row
+      }
+      limit -= 1
+    }
+    return card
+  }
 }
 #endif
