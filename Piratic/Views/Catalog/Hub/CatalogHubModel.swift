@@ -138,7 +138,7 @@ final class CatalogHubModel: ObservableObject {
     }
   }
 
-  private var page: (String, Int) async -> CatalogTitlesClient.ListPage? {
+  private var page: @MainActor (String, Int) async -> CatalogTitlesClient.ListPage? {
     let client = metadata.catalogTitles
     return { path, number in await client?.tmdbListPage(path, page: number) }
   }

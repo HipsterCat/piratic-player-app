@@ -30,11 +30,11 @@ final class MergedTitleLists {
 
   private var sources: [Source]
   private let order: Order
-  private let page: (_ path: String, _ number: Int) async -> CatalogTitlesClient.ListPage?
+  private let page: @MainActor (_ path: String, _ number: Int) async -> CatalogTitlesClient.ListPage?
   private var seen = Set<String>()
 
   init(paths: [String], order: Order,
-       page: @escaping (_ path: String, _ number: Int) async -> CatalogTitlesClient.ListPage?) {
+       page: @escaping @MainActor (_ path: String, _ number: Int) async -> CatalogTitlesClient.ListPage?) {
     sources = paths.map { Source(path: $0) }
     self.order = order
     self.page = page
@@ -69,7 +69,7 @@ final class MergedTitleLists {
     let answers = await withTaskGroup(of: (Int, CatalogTitlesClient.ListPage?).self) { group in
       for index in hungry {
         let path = sources[index].path, number = sources[index].nextPage, page = page
-        group.addTask { @MainActor in (index, await page(path, number)) }
+        group.addTask { (index, await page(path, number)) }
       }
       var out: [Int: CatalogTitlesClient.ListPage] = [:]
       for await (index, answer) in group { out[index] = answer }

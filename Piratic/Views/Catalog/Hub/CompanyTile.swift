@@ -11,8 +11,11 @@ import PiraticUI
 import PiraticMetadata
 
 #if !os(tvOS)
-/// PiraticMetadata has an `Artwork` of its own.
-private typealias Artwork = PiraticUI.Artwork
+#if os(macOS)
+private typealias PlatformImage = NSImage
+#else
+private typealias PlatformImage = UIImage
+#endif
 
 struct CompanyTile: View {
   let company: ProductionCompany
@@ -43,7 +46,7 @@ struct CompanyTile: View {
 /// rectangle, so it is drawn as it came.
 struct CompanyLogo: View {
   let company: ProductionCompany
-  @State private var logo: (image: Artwork.PlatformImage, isOpaque: Bool)?
+  @State private var logo: (image: PlatformImage, isOpaque: Bool)?
 
   var body: some View {
     if let url = company.logoURL {
@@ -60,7 +63,7 @@ struct CompanyLogo: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .accessibilityHidden(true)
       .task(id: url) {
-        guard let image = try? await Artwork.image(for: url), !Task.isCancelled else { return }
+        guard let image = try? await PiraticUI.Artwork.image(for: url), !Task.isCancelled else { return }
         logo = (image, Self.isOpaque(image))
       }
     } else {
@@ -74,7 +77,7 @@ struct CompanyLogo: View {
     }
   }
 
-  private func image(_ picture: Artwork.PlatformImage) -> Image {
+  private func image(_ picture: PlatformImage) -> Image {
 #if os(macOS)
     Image(nsImage: picture)
 #else
@@ -84,8 +87,8 @@ struct CompanyLogo: View {
 
   /// By the picture and not by its format: an RGBA file can be solid all over. Sixteen
   /// points a side say enough.
-  private static func isOpaque(_ image: Artwork.PlatformImage) -> Bool {
-    #if os(macOS)
+  private static func isOpaque(_ image: PlatformImage) -> Bool {
+#if os(macOS)
     guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
 #else
     guard let picture = image.cgImage else { return false }

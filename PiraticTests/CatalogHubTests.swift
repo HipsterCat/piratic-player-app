@@ -91,15 +91,17 @@ final class CatalogHubTests: XCTestCase {
     XCTAssertEqual(lists.total, 3)
   }
 
+  @MainActor private final class Source { var answers = false }
+
   func testAPageThatDidNotAnswerIsAskedAgain() async throws {
     let film = try title(1, "movie", popularity: 1, day: "2020-01-01")
-    var answers = false
+    let source = Source()
     let lists = MergedTitleLists(paths: ["films"], order: .popularity) { _, _ in
-      answers ? .init(titles: [film], isLast: true) : nil
+      source.answers ? .init(titles: [film], isLast: true) : nil
     }
     let failed = await lists.next()
     XCTAssertNil(failed)
-    answers = true
+    source.answers = true
     let second = await lists.next()
     XCTAssertEqual(second?.map(\.key), ["movie/1"])
   }
