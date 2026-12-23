@@ -111,6 +111,8 @@ final class SimklAccount: AccountSigningIn, NamedAccount {
     Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
     UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
     username = nil
+    // What still waits is this account's, not the next one's.
+    TrackerOutbox.shared.removeJobs(for: .simkl)
   }
 
   /// A token good for a while yet: access tokens last 7 days, refresh tokens 180 (sliding).
@@ -310,6 +312,8 @@ final class ShikimoriAccount: AccountSigningIn, NamedAccount {
     UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
     UserDefaults.standard.removeObject(forKey: Self.userIDDefaultsKey)
     username = nil
+    // What still waits is this account's, not the next one's.
+    TrackerOutbox.shared.removeJobs(for: .shikimori)
   }
 
   /// A token good for a while yet, renewed through the worker when it is about to lapse.
@@ -494,6 +498,8 @@ final class WetrakrAccount: AccountSigningIn, NamedAccount {
     Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
     UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
     username = nil
+    // What still waits is this account's, not the next one's.
+    TrackerOutbox.shared.removeJobs(for: .wetrakr)
   }
 
   /// A token good for a day yet, refreshed first when it is not.
@@ -671,6 +677,8 @@ final class AniListAccount: AccountSigningIn, NamedAccount {
     Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
     UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
     username = nil
+    // What still waits is this account's, not the next one's.
+    TrackerOutbox.shared.removeJobs(for: .anilist)
   }
 
   /// The token while it lasts; nil once the year is up (sign in again).
