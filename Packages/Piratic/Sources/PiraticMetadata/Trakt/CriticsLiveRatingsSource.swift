@@ -169,6 +169,55 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
   static func bounded(_ value: Int?) -> Int { min(max(value ?? 0, 0), 1_000_000_000) }
 }
 
+// MARK: - Reviews
+
+extension CriticsLiveRatingsSource {
+  /// What the critics wrote, as Metacritic lists it (worker `/v1/ratings/critics/reviews`):
+  /// asked when the ratings page opens, not with the title.
+  public func reviews(imdb: String, isSeries: Bool, kinopubID: Int) async throws -> [Review] {
+    guard let base = configuration.proxyBaseURL else { throw MetadataError.notConfigured }
+    var components = URLComponents(url: base.appending(path: "v1/ratings/critics/reviews"),
+                                   resolvingAgainstBaseURL: false)
+    components?.queryItems = [URLQueryItem(name: "imdb", value: imdb),
+                              URLQueryItem(name: "type", value: isSeries ? "tv" : "movie")]
+    if kinopubID > 0 { components?.queryItems?.append(URLQueryItem(name: "kinopub", value: String(kinopubID))) }
+    guard let url = components?.url else { throw MetadataError.badURL }
+    return try await client.get(CriticReviewsDTO.self, url: url).reviews.map(Self.review(from:))
+  }
+
+  /// The publication and its score head the card: a critic is read by where they write.
+  static func review(from dto: CriticReviewsDTO.Review) -> Review {
+    Review(author: dto.author ?? dto.publication,
+           title: dto.score.map { "\(dto.publication) · \($0)/100" } ?? dto.publication,
+           body: dto.text,
+           sentiment: dto.tone?.uppercased(),
+           date: dto.date,
+           postedAt: dto.date.flatMap(day),
+           source: .criticsLive,
+           pageURL: dto.url.flatMap(URL.init(string:)))
+  }
+
+  /// «2026-11-25» as that day where the viewer is, so no time of day is shown.
+  private static func day(_ text: String) -> Date? {
+    let parts = text.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+  }
+}
+
+struct CriticReviewsDTO: Decodable, Sendable {
+  struct Review: Decodable, Sendable {
+    let author: String?
+    let publication: String
+    let text: String
+    let score: Int?
+    let tone: String?
+    let date: String?
+    let url: String?
+  }
+  let reviews: [Review]
+}
+
 struct CriticsLiveDTO: Decodable, Sendable {
   struct RottenTomatoes: Decodable, Sendable {
     struct Side: Decodable, Sendable {

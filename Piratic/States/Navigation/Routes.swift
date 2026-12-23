@@ -425,6 +425,7 @@ struct ReviewSourceKey: Hashable {
     case .yandex: "MediaItem_ReviewSourceYandex".localized
     case .soap4me: "soap4.me"
     case .okko: "Okko"
+    case .criticsLive: "Metacritic"
     default: "MediaItem_ReviewSourceKinopoisk".localized
     }
   }

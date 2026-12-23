@@ -29,6 +29,8 @@ struct MediaItemRatingsAndReviewsPage: View {
   @State private var kinopoiskPart: TitleMetadata?
   /// First reviews of the sources the title page only counts: a MyShows film's comments.
   @State private var lateReviews: [ReviewSourceKey: [Review]] = [:]
+  /// What the critics wrote (Sasha, 2026-12-23), asked when this page opens.
+  @State private var criticReviews: [Review] = []
 #if os(iOS) || os(visionOS)
   @Environment(\.verticalSizeClass) private var verticalSizeClass
 #endif
@@ -127,6 +129,11 @@ struct MediaItemRatingsAndReviewsPage: View {
     .onAppear { revealed = true }
     .task { await loadKinopoiskReviews() }
     .task { await loadUnreadReviews() }
+    .task {
+      guard criticReviews.isEmpty, let pager = appContext.reviewPager else { return }
+      let found = await payload.criticReviews(from: pager)
+      withAnimation(.smooth) { criticReviews = found }
+    }
     .platformNavigationTitle(payload.item.displayTitle)
     // The switch takes the title's place in the bar, as the episode Info popup's
     // «Сериал | Сезон | Серия» and the «Недосмотрено» filter (Sasha, 2026-11-30). The
@@ -194,7 +201,10 @@ struct MediaItemRatingsAndReviewsPage: View {
       ReviewInsightsCard(insights: insights).transition(edge).columnFlow(.any, rank: 3)
     }
     if reviewGroups.isEmpty {
-      emptyNote.transition(edge).columnFlow(.span, rank: 5)
+      // Under the critics' reviews «no reviews» would be untrue.
+      if criticReviews.isEmpty {
+        emptyNote.transition(edge).columnFlow(.span, rank: 5)
+      }
     } else {
       ForEach(reviewGroups) { group in
         reviewSection(group).transition(edge).columnFlow(.span, rank: 5)
@@ -364,6 +374,10 @@ struct MediaItemRatingsAndReviewsPage: View {
     if hasConsensus(.rottenTomatoes) {
       consensusCard(.rottenTomatoes).transition(edge).columnFlow(side, rank: 2)
     }
+    if !criticReviews.isEmpty {
+      reviewSection(ReviewGroup(key: ReviewSourceKey(id: .criticsLive), reviews: criticReviews))
+        .transition(edge).columnFlow(.span, rank: 4)
+    }
   }
 
   // MARK: The combined card (Diagnostics: off)
@@ -466,6 +480,7 @@ extension ReviewSourceKey {
     case .yandex: .yandex
     case .soap4me: .soap4me
     case .okko: .okko
+    case .criticsLive: .metacritic
     default: .kinopoisk
     }
   }
@@ -685,6 +700,13 @@ extension RatingsAndReviews {
     }
   }
 
+  /// The critics' reviews, for a title Metacritic has a page for.
+  func criticReviews(from pager: ReviewPager) async -> [Review] {
+    let own = item.imdb.flatMap { $0 > 0 ? TMDBIDFormatter.imdbString(from: $0) : nil }
+    guard let imdb = own ?? linkedIMDb, externalRatings.contains(where: { $0.kind == .metacritic }) else { return [] }
+    return await pager.criticReviews(imdb: imdb, isSeries: item.isSeries, kinopubID: item.id)
+  }
+
   /// The first reviews of the sources the title page counts but does not read: a MyShows
   /// film's comments. The ratings page asks when it opens; one that fails or has nothing
   /// readable is not sent.
@@ -747,6 +769,8 @@ private struct MediaReviewSheet: ViewModifier {
 #if os(tvOS)
     return nil
 #else
+    // A critic's whole review, on its publication's site.
+    if review.source == .criticsLive { return review.pageURL }
     if review.isFromTrakt {
       return review.sourceId.flatMap { URL(string: "https://trakt.tv/comments/\($0)") }
     }

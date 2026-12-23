@@ -16,6 +16,7 @@ struct MediaItemReviewsTVPage: View {
   @State private var selectedReview: Review?
 
   @State private var lateReviews: [Review] = []
+  @State private var criticReviews: [Review] = []
   @Environment(\.appContext) private var appContext
 
   /// The title page's reviews, then a MyShows film's comments, which it only counts.
@@ -31,6 +32,10 @@ struct MediaItemReviewsTVPage: View {
       .task {
         guard lateReviews.isEmpty, let pager = appContext.reviewPager else { return }
         for await (_, late) in payload.unreadReviews(from: pager) { lateReviews += late }
+      }
+      .task {
+        guard criticReviews.isEmpty, let pager = appContext.reviewPager else { return }
+        criticReviews = await payload.criticReviews(from: pager)
       }
   }
 
@@ -55,12 +60,25 @@ struct MediaItemReviewsTVPage: View {
     let viewers = strip("viewers", summaries.viewers, critics: false)
     let critics = strip("critics", summaries.critics, critics: true)
     let verdicts = consensus
+    let written = criticSections
     switch payload.tab {
     // Reviews are the viewers' (Sasha, 2026-11-29): they follow the viewers' scores.
-    case .viewers: return viewers + verdicts + sections + critics
-    case .critics: return critics + verdicts + viewers + sections
-    case .all: return viewers + critics + verdicts + sections
+    case .viewers: return viewers + verdicts + sections + critics + written
+    case .critics: return critics + verdicts + written + viewers + sections
+    case .all: return viewers + critics + verdicts + written + sections
     }
+  }
+
+  /// The critics' own reviews, in the same grid as the viewers'.
+  private var criticSections: [TVPageSection] {
+    guard !criticReviews.isEmpty else { return [] }
+    return [TVPageSection(id: "critic-reviews", title: "Metacritic",
+                          count: criticReviews.count.formatted(.number.grouping(.automatic)),
+                          kind: .infoCard, flow: .grid, columns: Self.columns,
+                          // Past the viewers' indices: an item's id is the page's, not the section's.
+                          items: criticReviews.enumerated().map {
+                            .info(.review(MediaItemTVSections.review($1, index: 10_000 + $0)))
+                          })]
   }
 
   /// Rotten Tomatoes' one-line verdicts beside each other, the viewers' and the critics', in

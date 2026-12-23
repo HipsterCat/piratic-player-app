@@ -141,6 +141,9 @@ public struct ReviewPresentation: Hashable, Sendable {
     case .okko:
       source = .okko
       sourceName = "Okko"
+    case .criticsLive:
+      source = .metacritic
+      sourceName = "Metacritic"
     default:
       source = .kinopoisk
       sourceName = String(localized: "MediaItem_ReviewSourceKinopoisk", locale: locale)
@@ -156,6 +159,8 @@ public struct ReviewPresentation: Hashable, Sendable {
                           symbol: "text.bubble", leadingSymbol: nil, sign: 0))
     }
     switch review.source {
+    // A critic's review has no votes to show.
+    case .criticsLive: break
     case .trakt, .must:
       // Likes only. Must's like is a raised hand, not a thumb (Sasha, 2026-11-30). No likes
       // yet still shows the hollow glyph, without a number.
