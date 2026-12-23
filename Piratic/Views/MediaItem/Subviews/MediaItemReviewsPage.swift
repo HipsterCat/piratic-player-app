@@ -36,6 +36,7 @@ struct MediaItemRatingsAndReviewsPage: View {
   @State private var criticReviews: [Review] = []
 #if os(iOS) || os(visionOS)
   @Environment(\.verticalSizeClass) private var verticalSizeClass
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -144,20 +145,62 @@ struct MediaItemRatingsAndReviewsPage: View {
       let found = await payload.criticReviews(from: pager)
       withAnimation(.smooth) { criticReviews = found }
     }
+#if os(iOS) || os(visionOS)
+    // Inline, not `platformNavigationTitle`: its own inline-large mode is the inner one and
+    // wins over any set here, and with the switch in the bar the film's name dropped under it
+    // as a large title (Sasha, 2026-12-23).
+    .navigationTitle(Text(verbatim: payload.item.displayTitle))
+    .toolbarTitleDisplayMode(.inline)
+#else
     .platformNavigationTitle(payload.item.displayTitle)
+#endif
     // The switch takes the title's place in the bar, as the episode Info popup's
     // «Сериал | Сезон | Серия» and the «Недосмотрено» filter (Sasha, 2026-11-30). The
-    // title stays the page's name for the back button and the Mac's large title.
-#if os(iOS) || os(visionOS)
-    .toolbarTitleDisplayMode(both ? .inline : .inlineLarge)
-#endif
+    // title stays the page's name for the back button and the Mac's window.
     .toolbar {
       if both {
+#if os(iOS)
+        if switchIsMenu {
+          ToolbarItem(placement: .topBarTrailing) { tabMenu }
+        } else {
+          ToolbarItem(placement: .principal) { tabPicker }
+        }
+#else
         ToolbarItem(placement: .principal) { tabPicker }
+#endif
       }
     }
     .background(Color.Piratic.background.ignoresSafeArea())
   }
+
+#if os(iOS)
+  /// On a wide iPad the app's own tabs may stand in the middle of the bar (upright, or with
+  /// the sidebar closed), and the switch went to a second row right under them: two rows of
+  /// tabs (Sasha, 2026-12-23). There it is a button at the bar's trailing end, in the same
+  /// place whether the sidebar is open or not.
+  private var switchIsMenu: Bool {
+    UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
+  }
+
+  private var tabMenu: some View {
+    Menu {
+      Picker(selection: $tab.animation(.snappy)) {
+        ForEach(RatingsTab.allCases) { tab in
+          Text(verbatim: tab.title).tag(tab)
+        }
+      } label: {
+        EmptyView()
+      }
+      .pickerStyle(.inline)
+    } label: {
+      HStack(spacing: 4) {
+        Text(verbatim: tab.title)
+        Image(systemName: "chevron.up.chevron.down")
+          .imageScale(.small)
+      }
+    }
+  }
+#endif
 
   /// Segmented and sized to its labels, like `InfoPopup`'s header.
   private var tabPicker: some View {
