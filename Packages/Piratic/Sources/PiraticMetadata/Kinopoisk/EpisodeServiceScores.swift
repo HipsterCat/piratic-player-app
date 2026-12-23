@@ -6,7 +6,7 @@ import Foundation
 /// MyAnimeList, Kitsu, TVmaze, MyShows, IMDb, TMDB today; a source the worker adds later
 /// arrives here with no app change, and shows in the episode Info once `logo` names a
 /// `MediaScoreLogo.Source` the app has.
-public struct EpisodeServiceScore: Sendable, Hashable {
+public struct EpisodeServiceScore: Sendable, Hashable, Codable {
   /// The worker's source id: «trakt», «mal», «kitsu».
   public let source: String
   /// The service's name: «Trakt», «MyAnimeList».

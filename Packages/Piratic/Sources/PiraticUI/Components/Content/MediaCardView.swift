@@ -182,6 +182,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// What comes out next and when: a «Календарь» card, captioned by the episode as every
   /// episode card is, not by the title. Not encoded; built when the rail is drawn.
   public var release: MediaCardRelease? = nil
+  /// The words of a large episode card (`EpisodeCardStyle.large`), in place of the title and
+  /// date lines. Not encoded; the title page's rail sets it last.
+  public var episodeCaption: EpisodeCardCaption? = nil
   /// Newest interaction used to rank this card in Continue Watching.
   public var continueWatchingActivityDate: Date? = nil
   /// The viewer's own server (Plex, Jellyfin, Emby) whose place the card shows: Play goes on
@@ -1258,6 +1261,8 @@ public struct MediaCardView: View {
 
   private var landscapeTimeBadge: LandscapeTimeBadge? {
     guard showDuration, card.usesStillChrome else { return nil }
+    // A large episode card writes its length under the still; the chip is for the time left.
+    if card.episodeCaption != nil, inProgressFraction == nil { return nil }
 #if os(macOS)
     // Duration only on hover/focus. The watched check lives in the top-leading corner
     // (`WatchedCornerBadge`), so a watched card's chip is its duration alone.
@@ -1321,7 +1326,9 @@ public struct MediaCardView: View {
         artwork
       }
 
-      if caption != .none, hasCaptionContent {
+      if caption != .none, let episode = card.episodeCaption {
+        EpisodeCardCaptionView(caption: episode)
+      } else if caption != .none, hasCaptionContent {
         captionBlock
       }
     }
@@ -1347,6 +1354,7 @@ public struct MediaCardView: View {
   private var accessibilityValue: String {
     var parts: [String] = []
     if let release = card.release { parts.append(release.day.formatted(date: .long, time: .omitted)) }
+    if let episode = card.episodeCaption { parts += episode.spoken }
     if let rating = card.rating {
       parts.append("Rating \(rating.formatted)")
     }
@@ -1808,13 +1816,8 @@ public struct MediaCardView: View {
   private var artworkPlate: some View {
     if card.isLandscape {
       stillPlate
-    } else if let colors = plateColors {
-      ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.titledBrightness)
-        .overlay {
-          if let plateTitle { ArtworkPlateTitle(plateTitle, ink: .white) }
-        }
     } else {
-      ArtworkPlate(title: plateTitle)
+      ArtworkPlate(title: plateTitle, colors: plateColors)
     }
   }
 
