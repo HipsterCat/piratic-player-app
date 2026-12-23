@@ -186,8 +186,7 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
   }
 
 #if !os(tvOS)
-  /// Everywhere / Titles / People. It was the field's scope bar until the sources' tabs took
-  /// that place (2026-12-22).
+  /// Everywhere / Titles / People.
   private var searchFieldMenu: some View {
     let scope = LibrarySearchScope.from(catalog.searchField)
     return glassMenu(label: LocalizedStringKey(scope.titleKey), icon: "text.magnifyingglass",
@@ -459,6 +458,18 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
 
 
 }
+
+#if os(iOS) || os(visionOS)
+/// The bar's menus alone, for a row that has more in it (`SearchPillsBar`).
+struct FilterBarMenus<Catalog: FilterBarDriver>: View {
+  @ObservedObject var catalog: Catalog
+  var showsSearchField = false
+
+  var body: some View {
+    LibraryFiltersBar(catalog: catalog, showsSearchField: showsSearchField).menus
+  }
+}
+#endif
 
 /// The filter capsules' metrics — a generic `LibraryFiltersBar` cannot hold static
 /// stored properties, so they live here.

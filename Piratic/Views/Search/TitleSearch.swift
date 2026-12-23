@@ -560,12 +560,14 @@ struct GuestSearchView: View {
         }
       }
         .background(Color.Piratic.background)
-        .searchResultsFilterBar(filters, isShown: hasQuery)
-        .searchTabsBar(signedIn: false, isShown: hasQuery)
 #if os(macOS)
+        .searchTabsBar(signedIn: false, isShown: hasQuery)
         .macToolbarSearch()
         .navigationTitle("Search")
 #else
+        .modifier(SearchPillsBar(signedIn: false, showsSource: hasQuery, hasQuery: hasQuery) {
+          FilterBarMenus(catalog: filters)
+        })
         .searchable(text: $searchFieldText,
                     placement: .navigationBarDrawer(displayMode: .always),
                     prompt: Text("Search"))

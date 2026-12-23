@@ -722,10 +722,16 @@ struct SearchView: View {
       }
       .navigationTitle("Search")
 #elseif os(iOS) || os(visionOS)
-      .modifier(SearchFilterPills(catalog: catalog, query: searchFieldText,
-                                  showsFilters: sourceSearch == nil))
-      .searchResultsFilterBar(tabs.filters, isShown: sourceSearch != nil)
-      .searchTabsBar(signedIn: true, isShown: showsTabs)
+      // While the field is in use: searching, the bar's toolbar with its Filters button is gone
+      // with the large title (Sasha 2026-12-13: «Пилюли под полем ввода когда запрос, сверху
+      // тулбар остается как прежде когда неактивен»).
+      .modifier(SearchPillsBar(signedIn: true, showsSource: showsTabs, hasQuery: hasQuery) {
+        if sourceSearch == nil {
+          FilterBarMenus(catalog: catalog, showsSearchField: true)
+        } else {
+          FilterBarMenus(catalog: tabs.filters)
+        }
+      })
       // App Store / Music / TV Search: field always under the large title — not pull-to-reveal
       // (`.automatic`), which on iPhone with `.inlineLarge` often painted a dead, non-tappable
       // drawer (KP-53). `navigationBarDrawer` is iOS-only; tvOS keeps `.automatic` below.
@@ -832,9 +838,8 @@ struct SearchView: View {
   }
 
   /// The sources' tabs stand over a typed query; a genre jump is kino.pub's listing alone.
-  private var showsTabs: Bool {
-    filterFieldAnchor == nil && !fieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-  }
+  private var showsTabs: Bool { filterFieldAnchor == nil && hasQuery }
+  private var hasQuery: Bool { !fieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
   /// The open tab's own search; nil on «Все» and «Кинопаб», which `catalog` answers.
   private var sourceSearch: TitleSearch? { showsTabs ? tabs.search(for: tab) : nil }
@@ -1636,28 +1641,6 @@ struct TVSearchSessionContainer<Content: View>: View {
   var body: some View {
     content(session)
       .onAppear { session.startIfNeeded() }
-  }
-}
-#endif
-
-#if os(iOS) || os(visionOS)
-/// While the field is in use, the filters stand as a row of pills right under it, as in
-/// Maps and App Store: searching, the bar's toolbar with its Filters button is gone with
-/// the large title (Sasha 2026-12-13: «Пилюли под полем ввода когда запрос, сверху тулбар
-/// остается как прежде когда неактивен»). Applied inside `.searchable` to read `isSearching`.
-private struct SearchFilterPills: ViewModifier {
-  @ObservedObject var catalog: LibraryCatalog
-  let query: String
-  /// These filters are kino.pub's: another source's tab has its own (`SearchResultsFilter`).
-  let showsFilters: Bool
-  @Environment(\.isSearching) private var isSearching
-
-  func body(content: Content) -> some View {
-    content.safeAreaBar(edge: .top) {
-      if showsFilters, (isSearching || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-        LibraryFiltersBar(catalog: catalog, showsSearchField: true)
-      }
-    }
   }
 }
 #endif
