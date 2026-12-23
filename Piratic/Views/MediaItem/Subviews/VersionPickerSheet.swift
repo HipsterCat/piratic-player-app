@@ -413,11 +413,13 @@ struct VersionPickerSheet: View {
           } label: {
             rowLabel(entry)
           }
-          .buttonStyle(.card)
-          // The card style paints the focused row white and recolors the label.
-          // A vertical `fixedSize` keeps that row at the poster's height: without
-          // it the button accepts the card's spare height and the sheet grows a
-          // blank band under the last edition.
+          // The system's button, not `.card`: a card's focus is a lift over its own picture,
+          // and with no picture filling it the focused row was a dull grey plate with black
+          // words (Sasha, 2026-12-23: «эти кнопки же даже совсем не кнопки»).
+          .buttonStyle(.bordered)
+          .buttonBorderShape(.roundedRectangle(radius: 24))
+          // Without it the button accepts the sheet's spare height, and a blank band grows
+          // under the last edition.
           .fixedSize(horizontal: false, vertical: true)
           .focused($focusedID, equals: entry.id)
           .accessibilityIdentifier("piratic.versionPicker.\(entry.id)")
@@ -502,10 +504,23 @@ struct VersionPickerSheet: View {
           .font(.subheadline.weight(.semibold))
           .accessibilityLabel(Text("VersionPicker_OpensOutside"))
       }
-      if !sources.isEmpty { mark(of: entry, size: 40) }
+      if !sources.isEmpty {
+        mark(of: entry, size: 40)
+          .modifier(MarkOnFocusedRow())
+      }
     }
-    .padding(.vertical, 6)
-    .contentShape(Rectangle())
+    .frame(maxWidth: .infinity)
+  }
+
+  /// The focused row is white in a dark sheet: a mark with a dark and a light form
+  /// (Кинопаб's disc) takes the one for a light page there.
+  private struct MarkOnFocusedRow: ViewModifier {
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+      content.environment(\.colorScheme, isFocused ? .light : colorScheme)
+    }
   }
 
   /// The TV's one line: an edition's audio, a source's own words.
@@ -536,25 +551,21 @@ struct VersionPickerSheet: View {
     CGSize(width: 136, height: 76)
   }
 
-  /// `.buttonStyle(.card)` paints the focused row white and does not recolor a
-  /// custom label, so the title would be white on white. The style still owns
-  /// the platter, the lift and the parallax.
+  /// The words take the button's own ink, which the system turns dark on the focused row.
   private struct VersionRowText: View {
     let title: String
     let subtitle: String?
-    @Environment(\.isFocused) private var isFocused
 
     var body: some View {
       VStack(alignment: .leading, spacing: 4) {
         Text(title)
           .font(.headline)
-          .foregroundStyle(isFocused ? Color.black : Color.primary)
           .multilineTextAlignment(.leading)
           .lineLimit(2)
         if let subtitle {
           Text(subtitle)
             .font(.subheadline)
-            .foregroundStyle(isFocused ? Color.black.opacity(0.6) : Color.secondary)
+            .foregroundStyle(.secondary)
             .multilineTextAlignment(.leading)
             .lineLimit(1)
         }
