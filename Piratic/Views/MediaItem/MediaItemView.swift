@@ -1876,6 +1876,15 @@ struct MediaItemView: View {
     }
   }
 
+  /// The episode list's own copy of the page's download questions: the page's sit under it.
+  private var episodeListChrome: ((AnyView) -> AnyView)? {
+#if os(tvOS)
+    nil
+#else
+    { [itemModel] list in AnyView(list.downloadPrompts(itemModel)) }
+#endif
+  }
+
   @ViewBuilder
   private var contentSections: some View {
     VStack(alignment: .leading, spacing: contentSpacing) {
@@ -1967,6 +1976,8 @@ struct MediaItemView: View {
                           summary: MediaItemSynopsisSummary(mediaItem: itemModel.mediaItem,
                                                             metadata: itemModel.externalMetadata)),
                         imdbID: itemModel.mediaItem.imdb,
+                        seriesEpisodeScores: { [itemModel] in await itemModel.seriesEpisodeScores() },
+                        episodeListChrome: episodeListChrome,
                         onSeasonVisible: { seasonNumber in
                           Task { await itemModel.ensureSeasonSchedule(seasonNumber) }
                         },

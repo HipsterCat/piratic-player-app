@@ -271,6 +271,20 @@ Taken from another app's title page on Sasha's word; `MediaItemPhoneSections.swi
 - **Подробности** are label / value rows. The age rating leads and opens a sheet with what the
   mark means, IMDb's parents guide and Common Sense's own age and topics, each signed with its logo.
 
+## The episode list (Sasha, 2026-12-23)
+
+«Это гвоздь программы»: seasons with their episodes as one list, not on tvOS. One component,
+`EpisodeBlockList` (PiraticUI), draws all three: «Все серии» on the title page, the episode picker
+of a download, «Загружено» as a list.
+
+- A season is a rounded block: poster, name, «2024 · 8 серий», the watched check, a chevron that
+  folds it. A row is the still, number and name, date, score with votes and runtime, the watched mark.
+- **Badges** over a name: highest and lowest rated of the season, season finale. They need at least
+  four rated episodes, five votes each, and one source for the whole season (`EpisodeHighlights`).
+- **«Лучшие серии»**: the ten best of a show with thirty rated episodes or more.
+- «Перейти к…» and «Свернуть все» float at the bottom when there is more than one season.
+- It opens from the season line: «…» on the iPhone, a button of its own on iPad and Mac.
+
 ## Tabbed popups on Mac
 
 Where to Watch and episode info keep the same height as tabs change and results arrive.
