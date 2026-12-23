@@ -373,7 +373,7 @@ public enum Artwork {
     // full file, so it needs the same conversion as a bucketed poster.
     let srgb: [any ImageProcessing] = [ArtworkSRGBProcessor()]
     guard size != .zero else {
-      let check: [any ImageProcessing] = isHero ? [HeroStillSizeProcessor()] : []
+      let check: [any ImageProcessing] = isHero ? [HeroStillProcessor(wide: plain)] : []
       return ImageRequest(url: url, processors: check + srgb + blur)
     }
     // Nuke's `unit: .points` multiplies by `Screen.scale`. On iOS/tvOS that is the
@@ -405,7 +405,7 @@ public enum Artwork {
     // about the file.
     let showsFileSize = min(maxPixel, CGFloat(WideArtwork.pixelWidth(forPoints: size)))
       >= HeroStill.minimumPixelWidth
-    let check: [any ImageProcessing] = isHero && showsFileSize ? [HeroStillSizeProcessor()] : []
+    let check: [any ImageProcessing] = isHero && showsFileSize ? [HeroStillProcessor(wide: plain)] : []
     var request = ImageRequest(url: url, processors: check + processors + srgb + blur)
     if maxPixel > 0 {
       request.thumbnail = ImageRequest.ThumbnailOptions(maxPixelSize: Float(maxPixel))
@@ -502,7 +502,7 @@ public enum Artwork {
   /// connection or a cancelled transfer says nothing about the file and is not a miss:
   /// `FallbackRemoteImage` asks again for those instead of settling on a lower rung.
   public static func isDefinitiveMiss(_ error: any Error) -> Bool {
-    if HeroStill.isTooSmall(error) { return true }
+    if HeroStill.isUnfit(error) { return true }
     guard case ImagePipeline.Error.dataLoadingFailed(let underlying) = error,
           case DataLoader.Error.statusCodeUnacceptable(let code) = underlying else { return false }
     return code == 404 || code == 410
@@ -984,7 +984,7 @@ public enum Artwork {
     } catch {
       interval.endArtwork(tier: "error", bytes: 0, pixelSize: pixels)
       if isDefinitiveMiss(error) { noteMiss(url) }
-      if HeroStill.isTooSmall(error) { await HeroStill.shared.noteTooSmall(HeroStill.unmarked(url).url) }
+      if HeroStill.isUnfit(error) { await HeroStill.shared.noteUnfit() }
       throw error
     }
   }
