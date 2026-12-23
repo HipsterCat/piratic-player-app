@@ -353,6 +353,11 @@ public enum LampacClient {
   /// `query`: the title's items asked with. Lampac lists each source's page bare
   /// (`…/lite/phantom`); without the title's ids and names the source answers 503, so they
   /// are added to every page that doesn't carry them (seen 2026-12-11, «Раскопки»).
+  /// HDRezka's modules open a title by themselves when its long name merely contains ours
+  /// («Команды» gave an anime «…из команды героя…», 2026-12-23). `similar` makes them list what
+  /// they found instead, and `LampacTitleMatch.pick` decides.
+  private static let loose: Set<String> = ["rezka", "pizdatoehd"]
+
   /// `pages`: a source whose page of the title is known is asked for that page, and stays
   /// listed when Lampac's own check, which goes by the name, found nothing.
   static func parseBalancers(_ object: Any, server: LampacServer, query: [URLQueryItem] = [],
@@ -368,7 +373,8 @@ public enum LampacClient {
       // With Lampac's online check on, a source it found empty comes as `show: false`.
       guard page != nil || (row["show"] as? Bool) != false else { return nil }
       let (bare, quality) = splitQuality(name)
-      return LampacBalancer(name: bare, id: id, url: withItems(url, query + (page.map { [$0] } ?? [])),
+      let own = page ?? (loose.contains(id) ? URLQueryItem(name: "similar", value: "true") : nil)
+      return LampacBalancer(name: bare, id: id, url: withItems(url, query + (own.map { [$0] } ?? [])),
                             quality: quality, needsDevice: (row["rch"] as? Bool) == true)
     }
   }

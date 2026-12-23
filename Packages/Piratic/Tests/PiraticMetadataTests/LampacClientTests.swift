@@ -64,6 +64,18 @@ final class LampacClientTests: XCTestCase {
     XCTAssertFalse(items[1].contains(page))
   }
 
+  /// HDRezka lists what it found, unless its page of the title is saved.
+  func testRezkaIsAskedForItsList() throws {
+    let json = #"[{"name":"Rezka","url":"/lite/rezka","balanser":"rezka"},{"name":"Collaps","url":"/lite/collaps","balanser":"collaps"}]"#
+    func items(_ pages: [String: URLQueryItem]) throws -> [[URLQueryItem]] {
+      LampacClient.parseBalancers(try object(json), server: server, pages: pages)
+        .map { URLComponents(url: $0.url, resolvingAgainstBaseURL: false)?.queryItems ?? [] }
+    }
+    XCTAssertEqual(try items([:]), [[URLQueryItem(name: "similar", value: "true")], []])
+    let page = URLQueryItem(name: "href", value: "series/drama/646-x.html")
+    XCTAssertEqual(try items(["rezka": page]), [[page], []])
+  }
+
   func testQueryAsksForTheCheckWithAnID() {
     let tmdb = LampacQuery(kinopoiskID: 6058297, tmdbID: 259909, isSeries: true).queryItems
     XCTAssertEqual(tmdb.first { $0.name == "id" }?.value, "259909")
