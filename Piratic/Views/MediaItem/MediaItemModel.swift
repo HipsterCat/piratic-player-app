@@ -103,6 +103,11 @@ final class WhereToWatchFeed {
   }
 }
 
+extension MediaIdentity {
+  /// What Lampac is asked by: the title's names and ids, the Kinopoisk one included.
+  var lampacKey: String { "\(filmixKey)|\(kinopoisk ?? 0)" }
+}
+
 /// One source the viewer's Lampac server found a film on: the service's name and mark, and
 /// what it has (its voices, quality).
 struct LampacSourceRow: Hashable, Identifiable {
@@ -508,9 +513,12 @@ class MediaItemModel: ObservableObject {
     didSet {
       if identity?.filmixKey != oldValue?.filmixKey, !playsWithoutPage {
         loadFilmix()
-        loadLampac()
         loadOnlineEpisodes()
       }
+      // Lampac again once the Kinopoisk id comes (a TMDB page learns it late): HDVB and
+      // others search by that id alone, by the name only without it, and «Home Sweet Home»
+      // has many namesakes (2026-12-23).
+      if identity?.lampacKey != oldValue?.lampacKey, !playsWithoutPage { loadLampac() }
       if identity != oldValue, !playsWithoutPage { loadServerTitles() }
     }
   }
@@ -2115,13 +2123,13 @@ class MediaItemModel: ObservableObject {
     lampacFactsServer = nil
     lampacPickerOpen = false
     guard let server = LampacAccount.storedServer, let identity, identity.year > 0 else { return }
-    let key = identity.filmixKey
+    let key = identity.lampacKey
     let query = Self.lampacQuery(identity)
     lampacSearching = true
     Task { @MainActor [weak self] in
       // Sources come in as Lampac's check finds them, each with its checked quality.
       try? await LampacClient.liveBalancers(for: query, server: server) { [weak self] found in
-        guard let self, self.identity?.filmixKey == key else { return }
+        guard let self, self.identity?.lampacKey == key else { return }
         self.lampacBalancers = Self.lampacOrdered(found.filter { !Self.lampacSkipped.contains($0.id) })
         if self.lampacPickerOpen { self.probeLampac(season: self.lampacProbeEpisode?.season,
                                                     episode: self.lampacProbeEpisode?.episode) }
@@ -2129,7 +2137,7 @@ class MediaItemModel: ObservableObject {
         // walked as they come in (Sasha 2026-12-23: «Смотреть» found nothing, HDVB had it).
         else if !identity.isSeries { self.probeLampacFilm() }
       }
-      guard let self, self.identity?.filmixKey == key else { return }
+      guard let self, self.identity?.lampacKey == key else { return }
       self.lampacSearching = false
       await self.checkLampacOffers(server: server, key: key)
     }
@@ -2163,7 +2171,7 @@ class MediaItemModel: ObservableObject {
         }
       }
       for await found in group {
-        guard let found, self.identity?.filmixKey == key else { continue }
+        guard let found, self.identity?.lampacKey == key else { continue }
         lampacOffers[found.0] = found.1
       }
     }
@@ -2185,11 +2193,11 @@ class MediaItemModel: ObservableObject {
     for balancer in pending {
       lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = .checking
     }
-    let key = identity?.filmixKey
+    let key = identity?.lampacKey
     for balancer in pending {
       Task { @MainActor [weak self] in
         let facts = await Self.lampacFacts(balancer, server: server, year: year, season: season, episode: episode)
-        guard let self, self.identity?.filmixKey == key else { return }
+        guard let self, self.identity?.lampacKey == key else { return }
         self.lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = facts
         self.lampacFactsServer = server
       }
@@ -2209,13 +2217,13 @@ class MediaItemModel: ObservableObject {
     guard let server = LampacAccount.storedServer else { return }
     let id = mediaItem.id
     let year = identity?.year ?? 0
-    let key = identity?.filmixKey
+    let key = identity?.lampacKey
     for balancer in lampacFilmBalancers where Self.lampacOfferIDs[balancer.id] == nil
       && lampacFacts[balancer.playbackKey(id)] == nil {
       lampacFacts[balancer.playbackKey(id)] = .checking
       Task { @MainActor [weak self] in
         let facts = await Self.lampacFacts(balancer, server: server, year: year, season: nil, episode: nil)
-        guard let self, self.identity?.filmixKey == key else { return }
+        guard let self, self.identity?.lampacKey == key else { return }
         self.lampacFacts[balancer.playbackKey(id)] = facts
         self.lampacFactsServer = server
       }
@@ -2543,7 +2551,7 @@ class MediaItemModel: ObservableObject {
         onlineEpisodes = await Self.findOnlineEpisodes(identity)
       } else {
         await findLampacCopy(on: sourceID, identity: identity)
-        if let server = LampacAccount.storedServer { await checkLampacOffers(server: server, key: identity.filmixKey) }
+        if let server = LampacAccount.storedServer { await checkLampacOffers(server: server, key: identity.lampacKey) }
       }
     case _ where MediaServers.sourceIDs.contains(sourceID):
       guard let ids = currentServerIDs else { return }
