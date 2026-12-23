@@ -346,6 +346,7 @@ class MediaItemModel: ObservableObject {
     refreshingFrom?.catalogIDs = title.ids
     refreshingFrom?.catalogRejected = title.rejected
     if title.ids.isEmpty { externalMetadata.catalogIDs = [:] }
+    reloadLampacForPages()
   }
 
   /// soap4.me's files of each episode (audio × quality), keyed `Soap4meSource.episodeKey`,
@@ -2152,12 +2153,14 @@ class MediaItemModel: ObservableObject {
     lampacPickerOpen = false
     guard let server = LampacAccount.storedServer, let identity, identity.year > 0 else { return }
     let key = identity.lampacKey
-    let query = Self.lampacQuery(identity)
+    let pages = ServiceCatalog.shared.lampacPages(catalogIDs)
+    let query = Self.lampacQuery(identity, pages: pages)
+    lampacPages = pages
     lampacSearching = true
     Task { @MainActor [weak self] in
       // Sources come in as Lampac's check finds them, each with its checked quality.
       try? await LampacClient.liveBalancers(for: query, server: server) { [weak self] found in
-        guard let self, self.identity?.lampacKey == key else { return }
+        guard let self, self.identity?.lampacKey == key, self.lampacPages == pages else { return }
         // A concert: only Lampac's VK Видео and Rutube searches.
         self.lampacBalancers = Self.lampacOrdered(found.filter {
           !Self.lampacSkipped.contains($0.id) && (!self.isConcert || Self.lampacOfferIDs[$0.id] != nil)
@@ -2168,18 +2171,27 @@ class MediaItemModel: ObservableObject {
         // walked as they come in (Sasha 2026-12-23: «Смотреть» found nothing, HDVB had it).
         else if !identity.isSeries { self.probeLampacFilm() }
       }
-      guard let self, self.identity?.lampacKey == key else { return }
+      guard let self, self.identity?.lampacKey == key, self.lampacPages == pages else { return }
       self.lampacSearching = false
       await self.checkLampacOffers(server: server, key: key)
     }
   }
 
-  private static func lampacQuery(_ identity: MediaIdentity) -> LampacQuery {
+  /// The pages Lampac was last asked by. A page saved in Title IDs, or read after the first
+  /// ask, asks again.
+  private var lampacPages: [String: URLQueryItem] = [:]
+  private func reloadLampacForPages() {
+    guard !playsWithoutPage, LampacAccount.storedServer != nil,
+          ServiceCatalog.shared.lampacPages(catalogIDs) != lampacPages else { return }
+    loadLampac()
+  }
+
+  private static func lampacQuery(_ identity: MediaIdentity, pages: [String: URLQueryItem]) -> LampacQuery {
     LampacQuery(kinopoiskID: identity.kinopoisk, imdbID: identity.imdb,
                 tmdbID: identity.linkedTMDB.flatMap { $0.split(separator: "/").last.flatMap { Int($0) } },
                 title: identity.title, originalTitle: identity.originalTitle,
                 year: identity.year, isSeries: identity.isSeries,
-                originalLanguage: identity.isAnime ? "ja" : nil)
+                originalLanguage: identity.isAnime ? "ja" : nil, pages: pages)
   }
 
   /// Lampac lists Rutube, VK Видео and AniLiberty for every film; a service has it only when a
@@ -2631,8 +2643,9 @@ class MediaItemModel: ObservableObject {
   /// Lampac names its sources one by one as it checks them: no need to wait past ours.
   private func findLampacCopy(on service: String, identity: MediaIdentity) async {
     guard let server = LampacAccount.storedServer, identity.year > 0 else { return }
+    let query = Self.lampacQuery(identity, pages: ServiceCatalog.shared.lampacPages(catalogIDs))
     let search = Task { @MainActor [weak self] in
-      _ = try? await LampacClient.liveBalancers(for: Self.lampacQuery(identity), server: server) { [weak self] found in
+      _ = try? await LampacClient.liveBalancers(for: query, server: server) { [weak self] found in
         guard let self else { return }
         self.lampacBalancers = Self.lampacOrdered(found.filter { VersionSourceMemory.lampacServiceID($0.id) == service })
         if !self.lampacBalancers.isEmpty { self.lampacSearch?.cancel() }
