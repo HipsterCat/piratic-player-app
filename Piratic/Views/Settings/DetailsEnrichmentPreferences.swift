@@ -291,6 +291,10 @@ struct WhereToWatchGroups: Equatable {
 
 enum WhereToWatchPreferences {
   static let countryKey = "settings.whereToWatch.country"
+  /// How the title page draws «Где смотреть»: cards with a line, or app icons with names
+  /// (Sasha 2026-12-23, an option beside the cards).
+  static let styleKey = "settings.whereToWatch.style"
+  enum Style: String, CaseIterable { case cards, icons }
   /// The services the viewer unticked. Unticked, not ticked: a service that appears later is on.
   static let hiddenProvidersKey = "settings.whereToWatch.hiddenProviders"
   static let allCountries = "ALL"
