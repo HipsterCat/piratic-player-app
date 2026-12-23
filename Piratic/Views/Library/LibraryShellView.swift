@@ -178,6 +178,8 @@ struct LibraryShellView: View {
         sidebar
         detail
           .frame(maxWidth: .infinity, maxHeight: .infinity)
+          // «Календарь» is a rail: its passed cards slide off to the left, over the sidebar.
+          .clipShape(LeadingEdgeClip(inset: TVHIGGrid.sideInset * 0.4))
           .focusSection()
           .onExitCommand { sidebarFocused = true }
     }
@@ -562,6 +564,19 @@ struct LibraryShellView: View {
 }
 
 #if os(tvOS)
+/// Cuts only what leaves by the leading edge; the other edges keep painting past the frame,
+/// where the screen is what cuts. `inset` leaves the rest of the side margin for the first
+/// column's focus growth.
+private struct LeadingEdgeClip: Shape {
+  let inset: CGFloat
+
+  func path(in rect: CGRect) -> Path {
+    let reach: CGFloat = 4000
+    return Path(CGRect(x: rect.minX + inset, y: rect.minY - reach,
+                       width: rect.width + reach, height: rect.height + 2 * reach))
+  }
+}
+
 /// What the sidebar tells the columns beside it: how wide it is, and how much of that is
 /// the trailing margin a focused row grows into rather than rows.
 struct LibrarySidebarLayout: Equatable {
