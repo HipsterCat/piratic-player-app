@@ -77,7 +77,13 @@ final class WhereToWatchFeed {
   /// Filmix and the viewer's Lampac server have this title: «В Пиратике» lists them as the
   /// page's row does (Sasha 2026-12-22: «почему тут разные списки?»).
   var filmixVoices: [FilmixVoice] = []
-  var lampac = false
+  /// The sources the viewer's Lampac server found the film on, each by its own name (Sasha
+  /// 2026-12-23: not one «Lampac · Бесплатно» that may hold nothing); `lampacChecking` while
+  /// some are still asked and none has it yet.
+  var lampacSources: [LampacSourceRow] = []
+  var lampacChecking = false
+  /// The source picked on the popup's or the row's card, read once by the play that follows.
+  var lampacPick: String?
   /// The viewer's Plex and Jellyfin servers that have the title, as their offers.
   var servers: [WatchOffer] = []
   /// The voice picked on the popup's Filmix row, read once by the play that follows.
@@ -95,6 +101,15 @@ final class WhereToWatchFeed {
     }
     return states
   }
+}
+
+/// One source the viewer's Lampac server found a film on: the service's name and mark, and
+/// what it has (its voices, quality).
+struct LampacSourceRow: Hashable, Identifiable {
+  /// Lampac's module id (`hdvb`, `rezka`).
+  let id: String
+  let provider: WatchProvider
+  let line: String?
 }
 
 /// One of Filmix's voices of a film: its name as shown, and Filmix's own label it plays by.
@@ -366,10 +381,7 @@ class MediaItemModel: ObservableObject {
   /// The sources the viewer's own Lampac server lists for this title (Rezka's voices through
   /// phantom, Collaps, Kodik…), best first; empty without a server or while unknown.
   @Published public private(set) var lampacBalancers: [LampacBalancer] = [] {
-    didSet {
-      let has = !lampacFilmBalancers.isEmpty
-      if whereToWatchFeed.lampac != has { whereToWatchFeed.lampac = has }
-    }
+    didSet { syncLampacFeed() }
   }
   @Published private(set) var lampacStatus: String?
   /// «Где смотреть» services Lampac found this film on, by offer id (`rutube`, `vkvideo`,
@@ -382,11 +394,15 @@ class MediaItemModel: ObservableObject {
   }
   /// What each Lampac source has for the film or the episode Play opens, asked when
   /// «Выберите версию» opens (`probeLampac`), by `LampacBalancer.playbackKey`.
-  @Published private(set) var lampacFacts: [String: LampacSourceFacts] = [:]
+  @Published private(set) var lampacFacts: [String: LampacSourceFacts] = [:] {
+    didSet { syncLampacFeed() }
+  }
   /// The server that gave them.
   private var lampacFactsServer: LampacServer?
   /// Lampac is still checking which of its sources have the title.
-  @Published private(set) var lampacSearching = false
+  @Published private(set) var lampacSearching = false {
+    didSet { syncLampacFeed() }
+  }
   /// The series' episodes on VK Видео and Rutube, from its playlists (worker
   /// `/v1/online/episodes`, Sasha 2026-12-14). Nil until asked, for films and without a worker.
   @Published private(set) var onlineEpisodes: OnlineEpisodes?
@@ -2109,6 +2125,9 @@ class MediaItemModel: ObservableObject {
         self.lampacBalancers = Self.lampacOrdered(found.filter { !Self.lampacSkipped.contains($0.id) })
         if self.lampacPickerOpen { self.probeLampac(season: self.lampacProbeEpisode?.season,
                                                     episode: self.lampacProbeEpisode?.episode) }
+        // A film's «Где смотреть» names the sources that really have it: each one's page is
+        // walked as they come in (Sasha 2026-12-23: «Смотреть» found nothing, HDVB had it).
+        else if !identity.isSeries { self.probeLampacFilm() }
       }
       guard let self, self.identity?.filmixKey == key else { return }
       self.lampacSearching = false
@@ -2177,6 +2196,66 @@ class MediaItemModel: ObservableObject {
     }
   }
 
+  /// The one possible match a source offers, only when its year is the film's (within one) or
+  /// unknown: a lone «Home Sweet Home (2012)» is not the 1981 film.
+  static func lampacLoneMatch(_ matches: [LampacLink], year: Int) -> LampacLink? {
+    guard matches.count == 1, let match = matches.first else { return nil }
+    guard year > 0, let number = match.number else { return match }
+    return abs(number - year) <= 1 ? match : nil
+  }
+
+  /// `probeLampac` for the film itself, without opening the version picker's state.
+  private func probeLampacFilm() {
+    guard let server = LampacAccount.storedServer else { return }
+    let id = mediaItem.id
+    let year = identity?.year ?? 0
+    let key = identity?.filmixKey
+    for balancer in lampacFilmBalancers where Self.lampacOfferIDs[balancer.id] == nil
+      && lampacFacts[balancer.playbackKey(id)] == nil {
+      lampacFacts[balancer.playbackKey(id)] = .checking
+      Task { @MainActor [weak self] in
+        let facts = await Self.lampacFacts(balancer, server: server, year: year, season: nil, episode: nil)
+        guard let self, self.identity?.filmixKey == key else { return }
+        self.lampacFacts[balancer.playbackKey(id)] = facts
+        self.lampacFactsServer = server
+      }
+    }
+  }
+
+  /// «В Пиратике»'s Lampac rows: the film's sources that found it, by name, with their voices.
+  private func syncLampacFeed() {
+    let id = mediaItem.id
+    var rows: [LampacSourceRow] = []
+    var checking = lampacSearching
+    var seen = Set<String>()
+    for balancer in lampacFilmBalancers where Self.lampacOfferIDs[balancer.id] == nil {
+      let facts = lampacFacts[balancer.playbackKey(id)]
+      guard let facts, facts.state == .found else {
+        if facts == nil || facts?.state == .checking { checking = true }
+        continue
+      }
+      let name = MediaItemView.lampacRowName(balancer)
+      guard seen.insert(name).inserted else { continue }
+      rows.append(LampacSourceRow(id: balancer.id,
+                                  provider: WatchProvider(id: VersionSourceMemory.lampacServiceID(balancer.id), name: name),
+                                  line: Self.lampacLine(facts)))
+    }
+    checking = checking && rows.isEmpty && !lampacFilmBalancers.isEmpty
+    if whereToWatchFeed.lampacSources != rows { whereToWatchFeed.lampacSources = rows }
+    if whereToWatchFeed.lampacChecking != checking { whereToWatchFeed.lampacChecking = checking }
+  }
+
+  /// «Многоголосый закадровый · 1080p», «LostFilm и ещё 3 · 4K».
+  private static func lampacLine(_ facts: LampacSourceFacts) -> String? {
+    var parts: [String] = []
+    if let first = facts.voiceNames.first {
+      parts.append(facts.voiceNames.count > 1
+        ? String(format: String(localized: "WhereToWatch_VoiceAndMore"), first, facts.voiceNames.count - 1) : first)
+    }
+    if let quality = facts.quality { parts.append(quality == "2160p" ? "4K" : quality) }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
   /// Walks a source's pages to the film or the episode without resolving a stream.
   static func lampacFacts(_ balancer: LampacBalancer, server: LampacServer, year: Int,
                           season: Int?, episode: Int?) async -> LampacSourceFacts {
@@ -2188,7 +2267,7 @@ class MediaItemModel: ObservableObject {
       case .empty:
         return .missing
       case let .similar(matches):
-        guard let match = matches.first(where: { $0.number == year }) ?? (matches.count == 1 ? matches.first : nil)
+        guard let match = matches.first(where: { $0.number == year }) ?? Self.lampacLoneMatch(matches, year: year)
         else { return .missing }
         url = match.url
       case let .seasons(_, seasons):
@@ -2345,7 +2424,7 @@ class MediaItemModel: ObservableObject {
       case .empty:
         return nil
       case let .similar(matches):
-        guard let match = matches.first(where: { $0.number == year }) ?? (matches.count == 1 ? matches.first : nil)
+        guard let match = matches.first(where: { $0.number == year }) ?? Self.lampacLoneMatch(matches, year: year)
         else { return nil }
         url = match.url
       case let .seasons(_, seasons):

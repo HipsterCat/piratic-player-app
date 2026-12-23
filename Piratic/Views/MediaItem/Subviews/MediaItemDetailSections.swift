@@ -7963,21 +7963,32 @@ struct MediaItemWhereToWatchSection: View {
   /// Filmix, right after kino.pub, where it has this film surely: plays it here (Sasha,
   /// 2026-12-09: «че тут нет филмикса»).
   var filmix: (() async -> Void)? = nil
-  /// The viewer's Lampac server, after Filmix, where it lists sources for this film.
+  /// The viewer's Lampac server, after Filmix: a card per source that found the film, by its
+  /// name (`WhereToWatchFeed.lampacSources`); plays the one `feed.lampacPick` names.
   var lampac: (() async -> Void)? = nil
   /// VK Видео's and Rutube's live search, the popup's own: their cards say what it found
   /// (Sasha 2026-12-22: «внизу еще рутуб всегда искать»). Read here only, so an answer
   /// redraws this row, never the page.
   var feed: WhereToWatchFeed? = nil
 
-  private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil || filmix != nil || lampac != nil
+  private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil || filmix != nil || !lampacSources.isEmpty
     || !servers.isEmpty }
+
+  private var lampacSources: [LampacSourceRow] { lampac == nil ? [] : feed?.lampacSources ?? [] }
 
   /// A studio's own site is no place to watch (Sasha 2026-12-22: «там никогда нет ничего если
   /// это не стриминг»); a streaming service's homepage comes as that service. Not found by
   /// VK Видео's or Rutube's search: gone, as in the popup.
+  ///
+  /// VK Видео and Rutube with the film found lead, as in the popup's order (Sasha 2026-12-23:
+  /// «найденные рутуб и вк видео выше яндекса должны стоять»); still searching, they stay last.
   private func shown(_ offers: [WatchOffer], online: [String: OnlineSearchState]) -> [WatchOffer] {
-    offers.filter { $0.kinds != [.site] && online[$0.provider.id] != .missing }
+    let kept = offers.filter { $0.kinds != [.site] && online[$0.provider.id] != .missing }
+    let found = WhereToWatchPreferences.onlineProviders.compactMap { id -> WatchOffer? in
+      guard case .found? = online[id] else { return nil }
+      return kept.first { $0.provider.id == id }
+    }
+    return found + kept.filter { offer in !found.contains { $0.id == offer.id } }
   }
 
   var body: some View {
@@ -8007,8 +8018,14 @@ struct MediaItemWhereToWatchSection: View {
             if let filmix {
               WatchOfferCard(offer: .filmix, country: country, play: filmix)
             }
-            if let lampac {
-              WatchOfferCard(offer: .lampac, country: country, play: lampac)
+            if let lampac, let feed {
+              ForEach(lampacSources) { source in
+                WatchOfferCard(offer: WatchOffer(provider: source.provider, kinds: [.free], countries: []),
+                               country: country, line: source.line) {
+                  feed.lampacPick = source.id
+                  await lampac()
+                }
+              }
             }
             ForEach(offers) { offer in
               WatchOfferCard(offer: offer, country: country, online: online[offer.provider.id],
@@ -8016,6 +8033,7 @@ struct MediaItemWhereToWatchSection: View {
             }
           }
           .animation(.snappy, value: online)
+          .animation(.snappy, value: lampacSources)
         }
       }
     }
@@ -8060,12 +8078,17 @@ struct WhereToWatchSheet: View {
   /// Filmix and the viewer's Lampac server have the title: listed in «В Пиратике», as on the
   /// page's row (Sasha 2026-12-22: «заранее известно филмикс а в попапе его нет»).
   var filmixVoices: [FilmixVoice] = []
-  var lampac = false
+  /// The sources the viewer's Lampac server found the film on, a row each by name; «Ищу…»
+  /// while asked and none found yet; nothing once none has it.
+  var lampacSources: [LampacSourceRow] = []
+  var lampacChecking = false
   /// The viewer's Plex and Jellyfin servers that have it.
   var servers: [WatchOffer] = []
   /// Plays Filmix in the voice picked: with several, each is a row of its own (Sasha
   /// 2026-12-22: «звук тут указан а в выборе внутри нет»).
   var playFilmix: (String) -> Void = { _ in }
+  /// Plays the Lampac source picked, by its module id.
+  var playLampac: (String) -> Void = { _ in }
   private var filmix: Bool { !filmixVoices.isEmpty }
   /// The services are being asked.
   var loading = false
@@ -8128,8 +8151,8 @@ struct WhereToWatchSheet: View {
     // Only where a page plays them (not Home's banner).
     if playsInApp != nil {
       let known = Set(offers.map(\.provider.id))
-      let ours = (servers + [filmix ? WatchOffer.filmix : nil, lampac ? WatchOffer.lampac : nil]
-        .compactMap { $0 }).filter { !known.contains($0.provider.id) }
+      let ours = (servers + [filmix ? WatchOffer.filmix : nil].compactMap { $0 })
+        .filter { !known.contains($0.provider.id) }
       offers = ours + offers
     }
     return offers
@@ -8149,6 +8172,10 @@ struct WhereToWatchSheet: View {
     case inAppStatus(String)
     /// One of Filmix's voices, where it has several.
     case filmixVoice(FilmixVoice)
+    /// A source the viewer's Lampac server found the film on.
+    case lampacSource(LampacSourceRow)
+    /// Lampac's sources are still being asked.
+    case lampacStatus
     /// VK Видео or Rutube before the answer lists it.
     case onlineStatus(String)
     /// The section's services are still being asked.
@@ -8175,6 +8202,10 @@ struct WhereToWatchSheet: View {
         } else {
           rows.append(.offer(offer.id))
         }
+      }
+      if playsInApp != nil {
+        rows += lampacSources.map { .lampacSource($0) }
+        if lampacChecking { rows.append(.lampacStatus) }
       }
       // soap4.me is asked for every title: «Ищу…» while asked, gone once the answer lacks it
       // (Sasha 2026-12-22: «зачем показывать не нашлось?»).
@@ -8325,7 +8356,7 @@ struct WhereToWatchSheet: View {
   private func focusOrder(_ sections: [Section]) -> [RowID] {
     sections.flatMap(\.rows).filter { id in
       switch id {
-      case .kinoPub, .filmixVoice: return true
+      case .kinoPub, .filmixVoice, .lampacSource: return true
       case .offer(let offerID):
         guard let offer = offer(offerID) else { return false }
         if let action = inAppAction(offer), action != .site { return true }
@@ -8359,6 +8390,10 @@ struct WhereToWatchSheet: View {
       if let offer = offer(offerID) { offerRow(offer) }
     case .filmixVoice(let voice):
       filmixVoiceRow(voice)
+    case .lampacSource(let source):
+      lampacSourceRow(source)
+    case .lampacStatus:
+      statusRow(WatchOffer.lampac.provider, state: .checking, missing: Text("WhereToWatch_NotFound"))
     case .inAppStatus(let providerID):
       statusRow(WatchProvider(id: providerID, name: Self.names[providerID] ?? providerID),
                 state: settled ? .missing : .checking, missing: Text("WhereToWatch_NotFound"))
@@ -8476,6 +8511,28 @@ struct WhereToWatchSheet: View {
           Text(verbatim: WatchOffer.filmix.provider.name)
             .foregroundStyle(.primary)
           Text(verbatim: voice.name)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.forward")
+          .font(Self.chevronFont)
+          .foregroundStyle(.tertiary)
+      }
+    }
+  }
+
+  private func lampacSourceRow(_ source: LampacSourceRow) -> some View {
+    rowShell(.lampacSource(source), enabled: true) {
+      playLampac(source.id)
+    } label: {
+      HStack(spacing: Self.logoSpacing) {
+        WatchProviderLogo(provider: source.provider, size: Self.logoSize)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: source.provider.name)
+            .foregroundStyle(.primary)
+          Text(verbatim: source.line ?? WatchOfferText.kind(.free))
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -8792,10 +8849,15 @@ private struct WhereToWatchFeedSheet: View {
     WhereToWatchSheet(offers: feed.offers, kinoPubCatalogID: kinoPubCatalogID,
                       kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
                       playsInApp: playsInApp, playInApp: playInApp,
-                      filmixVoices: feed.filmixVoices, lampac: feed.lampac, servers: feed.servers,
+                      filmixVoices: feed.filmixVoices, lampacSources: feed.lampacSources,
+                      lampacChecking: feed.lampacChecking, servers: feed.servers,
                       playFilmix: { translation in
                         feed.filmixPick = translation
                         playInApp(.filmix)
+                      },
+                      playLampac: { id in
+                        feed.lampacPick = id
+                        playInApp(.lampac)
                       },
                       loading: feed.loading, online: feed.onlineStates,
                       episodeFeed: episodeFeed, episodeOnKinoPub: episodeOnKinoPub,
@@ -8956,6 +9018,8 @@ private struct WatchOfferCard: View {
   let country: String
   /// VK Видео's or Rutube's search for the title: its line, and the found upload's page.
   var online: OnlineSearchState? = nil
+  /// The card's own line in place of the offer's: what a Lampac source has.
+  var line: String? = nil
   /// Plays the title in our player (soap4.me, Filmix, Lampac); nil: the card leads to the
   /// integration. Awaited: the card spins in its corner meanwhile, as kino.pub's does.
   var play: (() async -> Void)? = nil
@@ -9020,7 +9084,7 @@ private struct WatchOfferCard: View {
     case .found(let detail?, _)?: Text(verbatim: detail)
     case .found?: Text(verbatim: WatchOfferText.kind(.free))
     case .missing?: Text("WhereToWatch_NotFoundSearch")
-    case nil: WatchOfferText.caption(offer, country: country, inApp: inApp)
+    case nil: line.map { Text(verbatim: $0) } ?? WatchOfferText.caption(offer, country: country, inApp: inApp)
     }
   }
 

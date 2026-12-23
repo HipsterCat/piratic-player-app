@@ -17,6 +17,24 @@
         }
       }
     },
+    "WhereToWatch_VoiceAndMore" : {
+      "comment" : "«Где смотреть» Lampac source line: first voice and how many more (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %2$lld more"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ и ещё %2$lld"
+          }
+        }
+      }
+    },
     "\n\n" : {
 
     },

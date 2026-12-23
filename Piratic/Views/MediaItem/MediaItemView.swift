@@ -1041,9 +1041,9 @@ struct MediaItemView: View {
       }
 #endif
       if fillsOverflowMenu {
-        // No «Смотреть на Filmix» in «…»: Filmix is in «Где смотреть» (the row and Play's
-        // popup, a row per voice) (Sasha 2026-12-22: «нахуя … если это в кнопке есть»).
-        lampacMenu
+        // No «Смотреть на Filmix» or «Смотреть через Lampac» in «…»: their sources are in
+        // «Где смотреть» and «Выберите версию», each by name (Sasha 2026-12-22, 2026-12-23:
+        // «а это тут нафига если кнопка смотреть и так должна искать?»).
         if let imageAdminActions {
           TitleImageAdminMenuItems(actions: imageAdminActions)
           Divider()
@@ -1165,7 +1165,6 @@ struct MediaItemView: View {
           Label("Go To", systemImage: "arrow.up.forward")
         }
       }
-      lampacMenu
       // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
       // worker keeps this title's picks by it (Sasha, 2026-12-04: «куда пропали кнопки сменить
       // изображение»). Nothing without an admin token.
@@ -1186,25 +1185,6 @@ struct MediaItemView: View {
     .menuIndicator(.hidden)
     .help("More")
 #endif
-  }
-
-  /// «Смотреть через Lampac» for a film the viewer's Lampac server has sources for: «Любой
-  /// источник» tries them in order, below it each source by Lampac's name.
-  @ViewBuilder
-  private var lampacMenu: some View {
-    let balancers = itemModel.lampacFilmBalancers
-    if !balancers.isEmpty {
-      Menu {
-        Button("MediaItem_LampacAny") { playFromLampac(nil) }
-        Divider()
-        ForEach(balancers, id: \.self) { balancer in
-          Button(balancer.menuName(itemModel.mediaItem.id)) { playFromLampac(balancer) }
-        }
-      } label: {
-        Label("MediaItem_LampacPlay", systemImage: "play.tv")
-      }
-      Divider()
-    }
   }
 
   private var externalLinks: [SeasonLinks.Link] {
@@ -2126,9 +2106,7 @@ struct MediaItemView: View {
                                      showExternalPlayer(video)
                                    },
                                    lampac: itemModel.lampacFilmBalancers.isEmpty ? nil : {
-                                     await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
-                                       await itemModel.lampacPlay(balancer: nil)
-                                     }
+                                     await playPickedLampacSource()
                                    },
                                    feed: itemModel.whereToWatchFeed)
         .id(Self.whereToWatchAnchor)
@@ -2398,22 +2376,6 @@ struct MediaItemView: View {
     Task { @MainActor in
       guard let video = await itemModel.soap4mePlayMovie() else {
         errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
-        return
-      }
-#if os(macOS)
-      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
-      openWindowForSoap4me(id: PlaybackWindowState.windowID)
-#else
-      navigationState.push(.trailerPlayer(video, token: UUID()))
-#endif
-    }
-  }
-
-  /// A film from the viewer's Lampac server in our player (trailer mode), or a toast.
-  private func playFromLampac(_ balancer: LampacBalancer?) {
-    Task { @MainActor in
-      guard let video = await itemModel.lampacPlay(balancer: balancer) else {
-        errorHandler.setMessage(String(localized: "MediaItem_LampacPlayFailed"))
         return
       }
 #if os(macOS)
@@ -3015,6 +2977,16 @@ struct MediaItemView: View {
     showExternalPlayer(video)
   }
 
+  /// The Lampac source a «Где смотреть» row or card named (`lampacPick`), else any in order.
+  private func playPickedLampacSource() async {
+    let pick = itemModel.whereToWatchFeed.lampacPick
+    itemModel.whereToWatchFeed.lampacPick = nil
+    let balancer = pick.flatMap { id in itemModel.lampacBalancers.first { $0.id == id } }
+    await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
+      await itemModel.lampacPlay(balancer: balancer)
+    }
+  }
+
   /// «Где смотреть»'s soap4.me card on a series: the episode Play opens, from soap4.me —
   /// only when soap4.me has that episode; else a toast naming it, never another episode
   /// (Sasha 2026-12-15: «посмотреть не могу»; soap4.me lists Stick 2x01–2x06 only).
@@ -3034,9 +3006,7 @@ struct MediaItemView: View {
     } else if MediaServers.sourceIDs.contains(offer.provider.id) {
       await playFromServer(offer)
     } else if offer.provider.id == WatchOffer.lampac.provider.id {
-      await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
-        await itemModel.lampacPlay(balancer: nil)
-      }
+      await playPickedLampacSource()
     } else if let found = itemModel.lampacOffers[offer.provider.id] {
       await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
         await itemModel.lampacPlay(offer: found)
