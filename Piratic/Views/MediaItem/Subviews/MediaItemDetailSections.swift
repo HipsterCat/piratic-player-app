@@ -8064,9 +8064,10 @@ struct MediaItemWhereToWatchSection: View {
           // A light magnet: a flick runs past several cards, the landing aligns (Sasha
           // 2026-12-16: one card a swipe felt heavy).
           BlockRail(height: style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconMetrics.height : WatchOfferCard.height,
+                    inset: MediaItemLayout.horizontalInset,
                     // Icons: the first icon's edge, not its wider name column, on the margin.
-                    inset: MediaItemLayout.horizontalInset
-                      - (style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconMetrics.namePadding : 0),
+                    outset: style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconMetrics.namePadding : 0,
+                    spacing: style == WhereToWatchPreferences.Style.icons.rawValue ? 4 : BlockMetrics.spacing,
                     snapLimit: .never) {
             if let kinoPub {
               KinoPubWatchCard(entry: kinoPub)
