@@ -23,7 +23,7 @@ final class SubscriptionCalendar {
   @ObservationIgnored private var didReadStored = false
 
   /// The answers kept from before. Awaited before a page's first paint, so the rail is there
-  /// with the posters and does not push them down a moment later.
+  /// with the posters and does not turn up under them a moment later.
   func prepare(client: CatalogTitlesClient?) async {
     guard !didReadStored, let client else { return }
     didReadStored = true
@@ -104,22 +104,36 @@ final class SubscriptionCalendar {
 
   private static func card(itemID: Int, title: String, posterURL: String, wide: String,
                            release: CalendarRelease, now: Date) -> MediaCard {
-    let day = SeasonsRailView.airDateLabel(release.day, now: now, context: .beginningOfSentence)
     var card = MediaCard(id: itemID, posterURL: posterURL, title: title,
-                         landscapeImageURL: wide, overlayLabel: day, isSeries: true, viewerState: ViewerState(isFollowing: true),
+                         landscapeImageURL: wide, overlayLabel: dayLabel(release.day, now: now), isSeries: true, viewerState: ViewerState(isFollowing: true),
                          primaryAction: .openDetail)
     card.fallbackLandscapeURL = posterURL
-    card.episodeLine = episodeLine(release.episodes)
+    card.release = cardRelease(release)
     return card
   }
 
-  /// «2 сезон, 3 серия», or «2 сезон, 8 серий» for several in one day.
-  static func episodeLine(_ episodes: [CalendarEpisode]) -> String {
-    guard let first = episodes.first else { return "" }
-    guard episodes.count > 1 else {
-      return EpisodeText(season: first.season, number: first.episode).formatted(.short)
+  /// The day in words. On the Apple TV it is the only date, short enough for one line with the
+  /// episode. Elsewhere the date itself is on the picture (`CalendarDayTile`), so under it only
+  /// what the tile does not say: «Завтра», «Через 5 дней, пн», nothing further out.
+  static func dayLabel(_ day: Date, now: Date) -> String? {
+    let isNear = abs(SeasonsRailView.calendarDays(from: now, to: day)) <= 7
+#if os(tvOS)
+    return SeasonsRailView.airDateLabel(day, now: now, context: .beginningOfSentence, withWeekday: !isNear)
+#else
+    return isNear ? SeasonsRailView.airDateLabel(day, now: now, context: .beginningOfSentence) : nil
+#endif
+  }
+
+  static func cardRelease(_ release: CalendarRelease) -> MediaCardRelease? {
+    guard let first = release.episodes.first else { return nil }
+    guard release.episodes.count > 1 else {
+      return MediaCardRelease(day: release.day,
+                              episode: EpisodeText(season: first.season, number: first.episode).formatted(.short),
+                              shortEpisode: EpisodeText(season: nil, number: first.episode).formatted(.short))
     }
-    let count = String.localizedStringWithFormat("NewEpisodesCount".localized, episodes.count)
-    return "\(SeasonText(first.season).formatted(.short)), \(count)"
+    let count = String.localizedStringWithFormat("NewEpisodesCount".localized, release.episodes.count)
+    return MediaCardRelease(day: release.day,
+                            episode: "\(SeasonText(first.season).formatted(.short)), \(count)",
+                            shortEpisode: count)
   }
 }

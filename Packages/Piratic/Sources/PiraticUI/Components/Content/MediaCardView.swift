@@ -172,9 +172,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// False for a reason («В закладках» / «Недосмотрено») or a concert's show half: those
   /// say nothing without the title (Sasha, 2026-12-01).
   public var overlayNamesVideo = false
-  /// Which episode comes, under the day in `overlayLabel` («Завтра» / «2 сезон, 3 серия»):
-  /// the «Календарь» rail's second line. Not encoded; built when the rail is drawn.
-  public var episodeLine: String? = nil
+  /// What comes out next and when: a «Календарь» card, captioned by the episode as every
+  /// episode card is, not by the title. Not encoded; built when the rail is drawn.
+  public var release: MediaCardRelease? = nil
   /// Newest interaction used to rank this card in Continue Watching.
   public var continueWatchingActivityDate: Date? = nil
   /// The viewer's own server (Plex, Jellyfin, Emby) whose place the card shows: Play goes on
@@ -1330,6 +1330,7 @@ public struct MediaCardView: View {
   }
 
   private var accessibilityTitle: String {
+    if let release = card.release { return "\(card.title), \(release.episode)" }
     if let subtitle = card.subtitle, !subtitle.isEmpty, subtitle != card.title {
       return "\(card.title), \(subtitle)"
     }
@@ -1338,6 +1339,7 @@ public struct MediaCardView: View {
 
   private var accessibilityValue: String {
     var parts: [String] = []
+    if let release = card.release { parts.append(release.day.formatted(date: .long, time: .omitted)) }
     if let rating = card.rating {
       parts.append("Rating \(rating.formatted)")
     }
@@ -1612,6 +1614,12 @@ public struct MediaCardView: View {
 //#endif
           .accessibilityLabel(Text("Bookmarked"))
       }
+#if !os(tvOS)
+      // Not the leading corner: a wide cover's lettering mostly sits on the left.
+      if let release = card.release {
+        CalendarDayTile(day: release.day)
+      }
+#endif
     }
     .padding(6)
   }
@@ -1962,14 +1970,6 @@ public struct MediaCardView: View {
           .frame(maxWidth: .infinity, alignment: .center)
       }
 
-      if card.usesStillChrome, let line = card.episodeLine {
-        Text(verbatim: line)
-          .font(TypeScale.cardMeta)
-          .secondaryLabelStyle()
-          .lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .center)
-      }
-
       if showsCreditRoleLine, let role = card.creditRole {
         Text(verbatim: role)
           .font(TypeScale.cardMeta)
@@ -2171,7 +2171,9 @@ public struct MediaCardView: View {
   /// A history still names the show on its cover, so the caption is only which
   /// episode: «5 сезон, 3 серия», as tvOS does over a lettered cover (Sasha,
   /// 2026-12-02). Films and posters keep the title; the hover help keeps it too.
+  /// «Календарь» the same (Sasha, 2026-12-23).
   private var captionTitle: String {
+    if card.usesStillChrome, let release = card.release { return release.episode }
     guard card.usesStillChrome, card.watchedAt != nil,
           let season = card.season, let episode = card.video else { return card.title }
     return EpisodeText(season: season, number: episode).text(for: .historyRow)
