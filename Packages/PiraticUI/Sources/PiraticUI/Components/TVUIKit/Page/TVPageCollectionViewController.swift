@@ -713,6 +713,7 @@ public final class TVPageCollectionViewController: UIViewController {
       // A pull-down's Select opens its menu; the pick is the action, not the press.
       cell.onSelect = chip.menu != nil ? nil : { [weak self] in
         guard let self, let section = self.sectionsByID[id.section] else { return }
+        if chip.revealsSections { self.sectionsBeforeReveal = Set(self.sections.map(\.id)) }
         self.onSelect?(section, .chip(chip))
       }
       cell.onOption = { [weak self] option in
@@ -1200,7 +1201,9 @@ public final class TVPageCollectionViewController: UIViewController {
   /// With focus elsewhere — the page under a pushed title or the player, or the remote in the
   /// sidebar — the card is the one focus comes back to, so the answer waits for that return.
   private func focusHandoff(to newSections: [TVPageSection]) -> FocusHandoff? {
-    guard isViewLoaded, let path = ownsFocus ? focusedPath : lastFocusedPath,
+    // By identity first: rows that came in above moved the card without a focus update, and
+    // its last index path is another row's now.
+    guard isViewLoaded, let path = rememberedIndexPath() ?? (ownsFocus ? focusedPath : lastFocusedPath),
           sections.indices.contains(path.section),
           sections[path.section].items.indices.contains(path.item) else { return nil }
     let old = sections[path.section]
@@ -1313,11 +1316,19 @@ public final class TVPageCollectionViewController: UIViewController {
     case .item(let path): handoffPath = path
     case .top: handoffPath = topIndexPath
     }
-    guard handoffPath != nil else { return }
+    guard let target = handoffPath else { return }
     collectionView.remembersLastFocusedIndexPath = false
-    lastFocusedPath = handoffPath
+    lastFocusedPath = target
     guard now else { return }
     setNeedsFocusUpdate()
+    collectionView.setNeedsFocusUpdate()
+    collectionView.updateFocusIfNeeded()
+    // With the focused cell gone, the collection takes the nearest one to it without asking
+    // `indexPathForPreferredFocusedView`. From a cell that is there, it asks.
+    guard focusedPath != target else { return }
+    handoffPath = target
+    lastFocusedPath = target
+    collectionView.remembersLastFocusedIndexPath = false
     collectionView.setNeedsFocusUpdate()
     collectionView.updateFocusIfNeeded()
   }
@@ -1812,7 +1823,6 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
           let section = sectionsByID[id.section],
           let item = itemsByID[id] else { return }
     if case .placeholder = item { return }
-    if case .chip(let chip) = item, chip.revealsSections { sectionsBeforeReveal = Set(sections.map(\.id)) }
     onSelect?(section, item)
   }
 
