@@ -103,7 +103,8 @@ struct WatchTrackingSettingsView: View {
 private struct TrackedRow: View {
   let tracked: Integration.Tracked
   let active: [Integration]
-  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 22
+  @Environment(\.colorScheme) private var colorScheme
+  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 20
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -115,6 +116,8 @@ private struct TrackedRow: View {
       VStack(alignment: .leading, spacing: 8) {
         title
         marks
+          // Under the title's text, not its icon.
+          .padding(.leading, SettingsIconView.rowSize + 10)
       }
     }
     .accessibilityElement(children: .ignore)
@@ -132,12 +135,14 @@ private struct TrackedRow: View {
   }
 
   private var marks: some View {
-    HStack(spacing: 6) {
+    HStack(spacing: 5) {
       ForEach(tracked.trackers) { integration in
         let isActive = active.contains(integration)
         IntegrationIconView(integration: integration, size: markSize)
           .grayscale(isActive ? 0 : 1)
-          .opacity(isActive ? 1 : 0.3)
+          // Lifted as `MediaScoreLogo` does: MyShows' dark red vanished on a dark page.
+          .brightness(!isActive && colorScheme == .dark ? 0.35 : 0)
+          .opacity(isActive ? 1 : 0.4)
       }
     }
     .animation(.smooth, value: active)

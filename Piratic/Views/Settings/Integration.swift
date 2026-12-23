@@ -884,10 +884,10 @@ extension Integration {
     }
   }
 
-  /// «Trakt, Simkl»: the trackers signed in to; nil when none is.
+  /// The tracker signed in to, or how many are: two names already cut the row's own title.
   static var trackingSummary: String? {
     let names = trackers.filter(\.isConnected).map(\.name)
-    return names.isEmpty ? nil : names.joined(separator: ", ")
+    return names.count > 1 ? "\(names.count)" : names.first
   }
 }
 

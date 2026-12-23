@@ -1284,7 +1284,7 @@ final class TVSettingsCatalog {
         return self.integrationPreview(integration, description: description)
       },
       sections: { [unowned self] in
-        func row(_ integration: Integration) -> TSKRow {
+        @MainActor func row(_ integration: Integration) -> TSKRow {
           TSKRow(title: integration.name,
                  description: integration.trackingBenefitKey.localized,
                  kind: .action(pushes: true) { [unowned self] in self.open(integration) },
