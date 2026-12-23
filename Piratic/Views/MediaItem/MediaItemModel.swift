@@ -2231,6 +2231,7 @@ class MediaItemModel: ObservableObject {
     guard let server = LampacAccount.storedServer else { return }
     let id = mediaItem.id
     let year = identity?.year ?? 0
+    let titles = lampacTitles
     let pending = lampacBalancers.filter { lampacFacts[$0.playbackKey(id, season: season, episode: episode)] == nil }
     guard !pending.isEmpty else { return }
     for balancer in pending {
@@ -2239,7 +2240,7 @@ class MediaItemModel: ObservableObject {
     let key = identity?.lampacKey
     for balancer in pending {
       Task { @MainActor [weak self] in
-        let facts = await Self.lampacFacts(balancer, server: server, year: year, season: season, episode: episode)
+        let facts = await Self.lampacFacts(balancer, server: server, titles: titles, year: year, season: season, episode: episode)
         guard let self, self.identity?.lampacKey == key else { return }
         self.lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = facts
         self.lampacFactsServer = server
@@ -2247,12 +2248,9 @@ class MediaItemModel: ObservableObject {
     }
   }
 
-  /// The one possible match a source offers, only when its year is the film's (within one) or
-  /// unknown: a lone «Home Sweet Home (2012)» is not the 1981 film.
-  static func lampacLoneMatch(_ matches: [LampacLink], year: Int) -> LampacLink? {
-    guard matches.count == 1, let match = matches.first else { return nil }
-    guard year > 0, let number = match.number else { return match }
-    return abs(number - year) <= 1 ? match : nil
+  /// The names a source's list is matched by.
+  private var lampacTitles: [String] {
+    [identity?.title, identity?.originalTitle].compactMap { $0 }.filter { !$0.isEmpty }
   }
 
   /// `probeLampac` for the film itself, without opening the version picker's state.
@@ -2260,12 +2258,13 @@ class MediaItemModel: ObservableObject {
     guard let server = LampacAccount.storedServer else { return }
     let id = mediaItem.id
     let year = identity?.year ?? 0
+    let titles = lampacTitles
     let key = identity?.lampacKey
     for balancer in lampacFilmBalancers where Self.lampacOfferIDs[balancer.id] == nil
       && lampacFacts[balancer.playbackKey(id)] == nil {
       lampacFacts[balancer.playbackKey(id)] = .checking
       Task { @MainActor [weak self] in
-        let facts = await Self.lampacFacts(balancer, server: server, year: year, season: nil, episode: nil)
+        let facts = await Self.lampacFacts(balancer, server: server, titles: titles, year: year, season: nil, episode: nil)
         guard let self, self.identity?.lampacKey == key else { return }
         self.lampacFacts[balancer.playbackKey(id)] = facts
         self.lampacFactsServer = server
@@ -2308,7 +2307,7 @@ class MediaItemModel: ObservableObject {
   }
 
   /// Walks a source's pages to the film or the episode without resolving a stream.
-  static func lampacFacts(_ balancer: LampacBalancer, server: LampacServer, year: Int,
+  static func lampacFacts(_ balancer: LampacBalancer, server: LampacServer, titles: [String], year: Int,
                           season: Int?, episode: Int?) async -> LampacSourceFacts {
     var url = balancer.url
     var seasonNumbers: [Int] = []
@@ -2318,7 +2317,7 @@ class MediaItemModel: ObservableObject {
       case .empty:
         return .missing
       case let .similar(matches):
-        guard let match = matches.first(where: { $0.number == year }) ?? Self.lampacLoneMatch(matches, year: year)
+        guard let match = LampacTitleMatch.pick(matches, titles: titles, year: year)
         else { return .missing }
         url = match.url
       case let .seasons(_, seasons):
@@ -2418,20 +2417,20 @@ class MediaItemModel: ObservableObject {
     }.prefix(4))
     defer { lampacStatus = nil }
     let found = await Self.lampacVideo(candidates[...], server: server, id: id, title: mediaItem.displayTitle,
-                                       year: identity?.year ?? 0, season: season, episode: episode) { [weak self] name in
+                                       titles: lampacTitles, year: identity?.year ?? 0, season: season, episode: episode) { [weak self] name in
       self?.lampacStatus = String(format: String(localized: "Lampac_Checking"), name)
     }
     return found.map { asTitle($0, season: season, episode: episode) }
   }
 
   static func lampacVideo(_ candidates: ArraySlice<LampacBalancer>, server: LampacServer, id: Int,
-                          title: String, year: Int, season: Int?, episode: Int?,
+                          title: String, titles: [String], year: Int, season: Int?, episode: Int?,
                           progress: @escaping ExternalVideo.Fallback.Progress) async -> ExternalVideo? {
     for index in candidates.indices {
       guard !Task.isCancelled else { return nil }
       let candidate = candidates[index]
       progress(candidate.name)
-      guard let found = await lampacStream(candidate, server: server, titleID: id, year: year, season: season, episode: episode),
+      guard let found = await lampacStream(candidate, server: server, titleID: id, titles: titles, year: year, season: season, episode: episode),
             !Task.isCancelled else {
         guard !Task.isCancelled else { return nil }
         LampacPlaybackHistory.shared.record(.failed, key: candidate.playbackKey(id, season: season, episode: episode))
@@ -2439,7 +2438,7 @@ class MediaItemModel: ObservableObject {
       }
       let remaining = candidates[(index + 1)...]
       let fallback = remaining.isEmpty ? nil : ExternalVideo.Fallback { report in
-        await lampacVideo(remaining, server: server, id: id, title: title, year: year,
+        await lampacVideo(remaining, server: server, id: id, title: title, titles: titles, year: year,
                           season: season, episode: episode, progress: report)
       }
       // «Не требуется» / «По умолчанию» is no voice: not shown, and not remembered over a real one.
@@ -2463,7 +2462,7 @@ class MediaItemModel: ObservableObject {
 
   /// Walks one source's pages to a stream: the closest match when it isn't sure, the season,
   /// the remembered voice when offered, then the film's or the episode's file.
-  private static func lampacStream(_ balancer: LampacBalancer, server: LampacServer, titleID: Int, year: Int,
+  private static func lampacStream(_ balancer: LampacBalancer, server: LampacServer, titleID: Int, titles: [String], year: Int,
                                    season: Int?, episode: Int?) async -> (url: URL, voice: String?, subtitles: [LampacSubtitle])? {
     let wantedVoice = VersionSourceMemory.voice(for: titleID)
       ?? UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
@@ -2475,7 +2474,7 @@ class MediaItemModel: ObservableObject {
       case .empty:
         return nil
       case let .similar(matches):
-        guard let match = matches.first(where: { $0.number == year }) ?? Self.lampacLoneMatch(matches, year: year)
+        guard let match = LampacTitleMatch.pick(matches, titles: titles, year: year)
         else { return nil }
         url = match.url
       case let .seasons(_, seasons):

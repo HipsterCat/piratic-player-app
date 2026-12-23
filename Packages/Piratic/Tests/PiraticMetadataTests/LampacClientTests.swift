@@ -181,6 +181,26 @@ final class LampacClientTests: XCTestCase {
     }
   }
 
+  /// A source's list of possible matches: by name and year, never by the year alone.
+  func testPicksTheTitleItself() {
+    func pick(_ entries: [(String, Int?)], _ titles: [String], _ year: Int) -> String? {
+      let links = entries.map { LampacLink(name: $0.0, url: URL(string: "https://lampac.example/x")!, number: $0.1) }
+      return LampacTitleMatch.pick(links, titles: titles, year: year)?.name
+    }
+    let anime = "Как укротитель зверей, изгнанный из отряда героя, встретил девушку"
+    XCTAssertNil(pick([(anime, 2026)], ["Команды"], 2026))
+    XCTAssertNil(pick([(anime, nil)], ["Команды"], 2026))
+    XCTAssertNil(pick([("Команды мечты", 2026)], ["Команды"], 2026))
+    XCTAssertEqual(pick([(anime, 2026), ("Команды (1-3 Сезон)", 2026)], ["Команды"], 2026), "Команды (1-3 Сезон)")
+    XCTAssertEqual(pick([("Фоллаут / Fallout", 2024)], ["Фоллаут", "Fallout"], 2024), "Фоллаут / Fallout")
+    XCTAssertEqual(pick([("Дюна", 1984), ("Дюна: Часть первая", 2021)], ["Дюна", "Dune"], 2021), "Дюна: Часть первая")
+    XCTAssertEqual(pick([("Дюна", 2020), ("Дюна", 2021)], ["Дюна"], 2021), "Дюна")
+    XCTAssertEqual(pick([("Ёлки", nil)], ["Елки"], 2010), "Ёлки")
+    XCTAssertEqual(pick([("1917", 2019)], ["1917"], 2019), "1917")
+    // A lone namesake of another year is another film.
+    XCTAssertNil(pick([("Home Sweet Home", 2012)], ["Home Sweet Home"], 1981))
+  }
+
   /// Labels Lampac's sources gave a Russian series (2026-12-23), and real dubs beside them.
   func testVoiceLabelsThatNameNoDub() {
     for label in ["Не требуется", "не требуется ", "По умолчанию", "Озвучка 2", ""] {

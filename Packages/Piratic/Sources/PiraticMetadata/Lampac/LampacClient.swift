@@ -539,4 +539,44 @@ public enum LampacTitleMatch {
     let allowed = wanted.reduce(into: Set<String>()) { $0.formUnion($1) }
     return found.isSubset(of: allowed) && wanted.contains { $0.isSubset(of: found) }
   }
+
+  /// The entry of a source's «not sure which» list that is this title, by name and year; nil
+  /// when none is. A year alone is no match: Rezka answered «Команды» with an anime of the same
+  /// year whose long name only mentions a team (2026-12-23).
+  public static func pick(_ entries: [LampacLink], titles: [String], year: Int) -> LampacLink? {
+    let wanted = titles.map(nameWords).filter { !$0.isEmpty }
+    guard !wanted.isEmpty else { return nil }
+    var near: LampacLink?
+    for entry in entries {
+      let distance = (year > 0 ? entry.number : nil).map { abs($0 - year) }
+      if let distance, distance > 1 { continue }
+      // «Фоллаут / Fallout»: each name on its own.
+      let names = entry.name.components(separatedBy: CharacterSet(charactersIn: "/|"))
+      if ([entry.name] + names).map(nameWords).contains(where: wanted.contains) {
+        if distance == 0 { return entry }
+        near = near ?? entry
+      } else if distance == 0, near == nil, names.contains(where: { name in titles.contains { isSubtitled(name, $0) } }) {
+        // «Дюна: Часть первая» for «Дюна», or the other way round, only in the very year.
+        near = entry
+      }
+    }
+    return near
+  }
+
+  /// A name's words without its seasons («(1-3 Сезон)», «2 сезон») and years in brackets.
+  private static func nameWords(_ text: String) -> [String] {
+    text.lowercased().replacingOccurrences(of: "ё", with: "е")
+      .replacingOccurrences(of: #"\d+(\s*[-–—,]\s*\d+)?\s*сезон\p{L}*|сезон\p{L}*\s*\d+(\s*[-–—,]\s*\d+)?"#, with: " ", options: .regularExpression)
+      .replacingOccurrences(of: #"[(\[]\s*(19|20)\d{2}(\s*[-–—]\s*((19|20)\d{2})?)?\s*[)\]]"#, with: " ", options: .regularExpression)
+      .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+  }
+
+  /// One name is the other with a subtitle after a colon or a dash.
+  private static func isSubtitled(_ one: String, _ other: String) -> Bool {
+    func head(_ text: String) -> [String]? {
+      text.range(of: #":|\s[-–—]\s"#, options: .regularExpression).map { nameWords(String(text[..<$0.lowerBound])) }
+    }
+    let (a, b) = (nameWords(one), nameWords(other))
+    return !a.isEmpty && !b.isEmpty && (head(one) == b || head(other) == a)
+  }
 }
