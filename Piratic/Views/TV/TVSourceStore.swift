@@ -30,21 +30,21 @@ struct TVSource: Codable, Identifiable, Hashable, Sendable {
   enum Kind: String, Codable, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
 
-    case playlist, plex, jellyfin
+    case playlist, plex, jellyfin, emby
 
     var title: String {
       switch self {
       case .playlist: "TVSource_Kind_Playlist".localized
       case .plex: "Plex"
       case .jellyfin: "Jellyfin"
+      case .emby: "Emby"
       }
     }
 
     var systemImage: String {
       switch self {
       case .playlist: "list.and.film"
-      case .plex: "server.rack"
-      case .jellyfin: "server.rack"
+      case .plex, .jellyfin, .emby: "server.rack"
       }
     }
   }
@@ -52,14 +52,14 @@ struct TVSource: Codable, Identifiable, Hashable, Sendable {
   var id = UUID()
   var kind: Kind
   var name: String
-  /// Playlist: the M3U address; Plex / Jellyfin: the server's address.
+  /// Playlist: the M3U address; Plex / Jellyfin / Emby: the server's address.
   var url: URL
   /// Playlist: the guide the viewer typed, over the one the playlist names.
   var guideURL: URL?
-  /// Plex: the server's machine id; Jellyfin: the user id.
+  /// Plex: the server's machine id; Jellyfin, Emby: the user id.
   var accountID: String?
   var userName: String?
-  /// Plex server token / Jellyfin access token.
+  /// Plex server token / Jellyfin or Emby access token.
   var token: String?
   var addedAt = Date()
   /// Plex: where `url` leads. Nil for one connected before this was kept.
@@ -73,6 +73,14 @@ struct TVSource: Codable, Identifiable, Hashable, Sendable {
   var allowsInsecure: Bool { agreedToInsecure == true || url.scheme?.lowercased() == "http" }
 
   var syncsAcrossDevices: Bool { kind == .playlist }
+}
+
+extension JellyfinClient {
+  /// A connected Jellyfin or Emby server.
+  init(_ source: TVSource) {
+    self.init(baseURL: source.url, token: source.token, userID: source.accountID,
+              product: source.kind == .emby ? .emby : .jellyfin)
+  }
 }
 
 /// Where a source's channel came from: what to tune and what to look up in the guide.
@@ -124,12 +132,15 @@ final class TVSourceStore {
       add(TVSource(kind: .playlist, name: Self.defaultName(for: url), url: url))
     }
     // `-PIRATICAddJellyfin "<url>|<user>|<password>"`: signs in to a test server and adds it
-    // for this launch only, in memory.
+    // for this launch only, in memory. An Emby server too: it is told by its answer.
     if let parts = UserDefaults.standard.string(forKey: "PIRATICAddJellyfin")?.components(separatedBy: "|"),
        parts.count == 3, let url = URL(string: parts[0]) {
       Task {
-        guard let session = try? await JellyfinClient(baseURL: url).signIn(user: parts[1], password: parts[2]) else { return }
-        let source = TVSource(kind: .jellyfin, name: "Jellyfin", url: url, accountID: session.userID,
+        let client = JellyfinClient(baseURL: url)
+        guard let info = try? await client.publicInfo(),
+              let session = try? await client.signIn(user: parts[1], password: parts[2]) else { return }
+        let kind: TVSource.Kind = info.product == .emby ? .emby : .jellyfin
+        let source = TVSource(kind: kind, name: kind.title, url: url, accountID: session.userID,
                               userName: session.userName, token: session.token)
         unsaved.insert(source.id)
         add(source)
@@ -149,7 +160,7 @@ final class TVSourceStore {
     sources.filter { $0.kind == .playlist || channels[$0.id]?.isEmpty == false }
   }
 
-  /// The viewer's Plex and Jellyfin servers.
+  /// The viewer's Plex, Jellyfin and Emby servers.
   var servers: [TVSource] { sources.filter { $0.kind != .playlist && $0.token != nil } }
 
   func source(id: UUID) -> TVSource? { sources.first { $0.id == id } }
@@ -206,8 +217,8 @@ final class TVSourceStore {
     guard let source = source(id: id) else { return }
     forget(source)
     save()
-    if source.kind == .jellyfin, let token = source.token {
-      let client = JellyfinClient(baseURL: source.url, token: token, userID: source.accountID)
+    if source.kind == .jellyfin || source.kind == .emby, source.token != nil {
+      let client = JellyfinClient(source)
       Task { await client.signOut() }
     }
   }
@@ -328,8 +339,8 @@ final class TVSourceStore {
     switch source.kind {
     case .playlist:
       return channel
-    case .jellyfin:
-      let client = JellyfinClient(baseURL: source.url, token: source.token, userID: source.accountID)
+    case .jellyfin, .emby:
+      let client = JellyfinClient(source)
       let stream = try await client.openStream(channelID: origin.providerID)
       url = stream.url
       let started = Date()
@@ -455,8 +466,8 @@ final class TVSourceStore {
                                   guideNames: [entry.name, entry.guideName].compactMap { $0 }, group: entry.group))
       }
       return Loaded(channels: entries, playlistGuide: playlist.guideURLs.first)
-    case .jellyfin:
-      let client = JellyfinClient(baseURL: source.url, token: source.token, userID: source.accountID)
+    case .jellyfin, .emby:
+      let client = JellyfinClient(source)
       let list = try await client.channels()
       return Loaded(channels: list.map { channel in
         let id = channelID(source: source.id, key: channel.id)
@@ -491,8 +502,8 @@ final class TVSourceStore {
           XMLTVGuide.Wanted(channelID: $0.channel.id, guideID: $0.origin.guideID, names: $0.origin.guideNames)
         }
         return try await XMLTVGuide.schedules(from: url, for: wanted, now: now)
-      case .jellyfin:
-        let client = JellyfinClient(baseURL: source.url, token: source.token, userID: source.accountID)
+      case .jellyfin, .emby:
+        let client = JellyfinClient(source)
         let byChannel = try await client.programmes(from: from, to: now + 12 * 3600)
         return byID(byChannel, loaded: loaded)
       case .plex:

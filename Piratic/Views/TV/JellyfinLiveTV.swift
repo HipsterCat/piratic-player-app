@@ -4,7 +4,8 @@
 //
 //  A viewer's Jellyfin server as a TV source: sign-in (name + password, or Quick Connect —
 //  a code approved in another Jellyfin app), its Live TV channels, their guide, and a
-//  playable stream for one channel.
+//  playable stream for one channel. An Emby server is the same client with another
+//  `product`: Jellyfin began as its fork, and the few answers that differ are asked by it.
 //
 //  The calls are Jellyfin's REST API as strimr, Swiftfin and Sodalite use it (studied
 //  2026-12-04; GPL / MPL code, so this is our own): the `MediaBrowser` Authorization header
@@ -17,9 +18,13 @@
 import Foundation
 
 struct JellyfinClient: Sendable {
+  /// Whose server it is, where the two differ (docs/providers/media-servers.md).
+  enum Product: Sendable { case jellyfin, emby }
+
   let baseURL: URL
   var token: String?
   var userID: String?
+  var product = Product.jellyfin
 
   enum ClientError: LocalizedError {
     case http(Int)
@@ -68,7 +73,18 @@ struct JellyfinClient: Sendable {
     let serverName: String?
     let id: String?
     let version: String?
-    private enum CodingKeys: String, CodingKey { case serverName = "ServerName", id = "Id", version = "Version" }
+    let productName: String?
+    private enum CodingKeys: String, CodingKey {
+      case serverName = "ServerName", id = "Id", version = "Version", productName = "ProductName"
+    }
+
+    /// Jellyfin names itself; Emby does not, but its versions stop at 4 where Jellyfin's
+    /// start at 10. Nil when neither tells.
+    var product: Product? {
+      if productName?.localizedCaseInsensitiveContains("jellyfin") == true { return .jellyfin }
+      guard let major = version?.split(separator: ".").first.flatMap({ Int($0) }) else { return nil }
+      return major < 10 ? .emby : .jellyfin
+    }
   }
 
   func publicInfo() async throws -> PublicInfo {
@@ -359,13 +375,14 @@ struct JellyfinClient: Sendable {
   }
 
   /// AVPlayer sends no headers of ours, so a stream from the server carries the token in its
-  /// address: `ApiKey`, the one name every version takes (12 answers `api_key` with a 401).
+  /// address: `ApiKey`, the one name every Jellyfin takes (12 answers `api_key` with a 401),
+  /// and `api_key` for Emby, whose files answer the other with a 401.
   func withToken(_ url: URL) -> URL {
     guard let token, Self.sameOrigin(url, baseURL),
           var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
     var items = parts.queryItems ?? []
     if !items.contains(where: { ["api_key", "apikey"].contains($0.name.lowercased()) }) {
-      items.append(URLQueryItem(name: "ApiKey", value: token))
+      items.append(URLQueryItem(name: product == .emby ? "api_key" : "ApiKey", value: token))
     }
     parts.queryItems = items
     return parts.url ?? url
@@ -446,8 +463,8 @@ struct JellyfinClient: Sendable {
     return nil
   }
 
-  /// Marks or unmarks a favourite: `/UserFavoriteItems/{id}` (10.9+), else the older
-  /// `/Users/{user}/FavoriteItems/{id}`.
+  /// Marks or unmarks a favourite: `/UserFavoriteItems/{id}` (Jellyfin 10.9+), else the older
+  /// `/Users/{user}/FavoriteItems/{id}`, the only one Emby has.
   func setFavorite(_ itemID: String, _ favorite: Bool) async throws {
     guard let userID else { return }
     let method = favorite ? "POST" : "DELETE"

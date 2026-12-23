@@ -2008,11 +2008,16 @@ class PlayerManager: ObservableObject {
   /// The stream is being left: the server hears where, and lets go of it. Without a picture
   /// shown no place is named, so its own stays.
   private func endSessionReports() {
-    sessionReports?.cancel()
+    let last = sessionReports
+    last?.cancel()
     sessionReports = nil
     guard let session = externalTitle?.session else { return }
     let place = sessionPlace()
-    Task { await session.report(.stopped, place.position, place.duration) }
+    Task {
+      // A report still on its way would arrive after the stop.
+      await last?.value
+      await session.report(.stopped, place.position, place.duration)
+    }
   }
 
   /// Another voice of the server's file, in place: the stream is opened again with it and

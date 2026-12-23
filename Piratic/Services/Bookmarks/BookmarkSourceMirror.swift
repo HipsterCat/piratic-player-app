@@ -32,8 +32,8 @@ enum BookmarkSourceMirror {
     let adding = !bookmark.removed
     let toTrakt = TraktAccount.shared.isSignedIn && TrackerPreferences.isOn(TrackerPreferences.traktWatchlistKey)
     let plexToken = PlexAccount.storedToken
-    let jellyfins = TVSourceStore.shared.sources.filter { $0.kind == .jellyfin && $0.token != nil }
-      .map { JellyfinClient(baseURL: $0.url, token: $0.token, userID: $0.accountID) }
+    let jellyfins = TVSourceStore.shared.sources.filter { ($0.kind == .jellyfin || $0.kind == .emby) && $0.token != nil }
+      .map { JellyfinClient($0) }
     guard toTrakt || plexToken != nil || !jellyfins.isEmpty else { return }
     let previous = chains[bookmark.itemID]
     let task = Task {
@@ -68,7 +68,7 @@ enum BookmarkSourceMirror {
     log.info("trakt watchlist \(adding ? "add" : "remove", privacy: .public) \(title.tmdbKey, privacy: .public) status=\(status)")
   }
 
-  // MARK: - Jellyfin
+  // MARK: - Jellyfin and Emby
 
   nonisolated private static func jellyfin(_ title: ExternalTitle, adding: Bool, client: JellyfinClient) async {
     do {

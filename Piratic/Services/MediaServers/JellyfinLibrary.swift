@@ -4,10 +4,12 @@
 //
 //  A Jellyfin server's films and series (docs/providers/media-servers.md): the ids it files
 //  them under, the files behind an item, a stream, and the reports it keeps a viewer's place by.
+//  An Emby server's too: the same requests but for what `product` tells apart.
 //
 
 import Foundation
 import KinoPubBackend
+import os
 
 extension JellyfinClient: MediaServerLibrary {
   struct LibraryPage: Decodable {
@@ -57,17 +59,40 @@ extension JellyfinClient: MediaServerLibrary {
         case isText = "IsTextSubtitleStream", width = "Width", height = "Height", bitDepth = "BitDepth"
       }
     }
+    /// Emby keeps an opening and the credits as chapters of a kind of their own.
+    struct Chapter: Decodable {
+      let start: Int64?
+      let marker: String?
+      private enum CodingKeys: String, CodingKey { case start = "StartPositionTicks", marker = "MarkerType" }
+    }
     let id: String?
     let container: String?
     let ticks: Int64?
+    let chapters: [Chapter]?
     let streams: [Stream]?
     let defaultAudio: Int?
     let supportsDirectPlay: Bool?
     let transcodingURL: String?
     private enum CodingKeys: String, CodingKey {
       case id = "Id", container = "Container", ticks = "RunTimeTicks", streams = "MediaStreams"
+      case chapters = "Chapters"
       case defaultAudio = "DefaultAudioStreamIndex", supportsDirectPlay = "SupportsDirectPlay"
       case transcodingURL = "TranscodingUrl"
+    }
+
+    /// `IntroStart` … `IntroEnd`; `CreditsStart` has no end of its own and runs to the file's.
+    var marks: [ExternalVideo.SkipMarks.Mark] {
+      func place(_ marker: String) -> TimeInterval? {
+        chapters?.first { $0.marker == marker }?.start.map(JellyfinClient.seconds)
+      }
+      var marks: [ExternalVideo.SkipMarks.Mark] = []
+      if let start = place("IntroStart"), let end = place("IntroEnd"), end > start {
+        marks.append(.init(kind: .intro, start: start, end: end))
+      }
+      if let start = place("CreditsStart"), let end = ticks.map(JellyfinClient.seconds), end > start {
+        marks.append(.init(kind: .credits, start: start, end: end))
+      }
+      return marks
     }
   }
 
@@ -108,8 +133,13 @@ extension JellyfinClient: MediaServerLibrary {
   }
 
   func copies(of itemID: String) async throws -> [MediaServerCopy] {
-    let item: LibraryItem = try await get(["Items", itemID], query: user([]))
-    return copies(in: item)
+    copies(in: try await item(itemID))
+  }
+
+  private func item(_ itemID: String) async throws -> LibraryItem {
+    // Emby has an item under its user alone.
+    let path = product == .emby ? ["Users", userID ?? "", "Items", itemID] : ["Items", itemID]
+    return try await get(path, query: user([]))
   }
 
   func copies(in item: LibraryItem) -> [MediaServerCopy] {
@@ -178,13 +208,20 @@ extension JellyfinClient: MediaServerLibrary {
     }
     let Name = "Piratic"
     let MaxStreamingBitrate = 400_000_000
-    let DirectPlayProfiles = [Direct()]
+    let DirectPlayProfiles: [Direct]
     let TranscodingProfiles = [Transcoding()]
-    let CodecProfiles = [
-      Codec(Codec: "hevc", Conditions: [.init(Condition: "EqualsAny", Property: "VideoCodecTag", Value: "hvc1|dvh1")]),
+    let CodecProfiles: [Codec]
+
+    init(product: Product, direct: Bool) {
       // No Apple decoder takes 10-bit H.264.
-      Codec(Codec: "h264", Conditions: [.init(Condition: "LessThanEqual", Property: "VideoBitDepth", Value: "8")]),
-    ]
+      let depth = Codec(Codec: "h264", Conditions: [.init(Condition: "LessThanEqual", Property: "VideoBitDepth", Value: "8")])
+      let tag = Codec(Codec: "hevc", Conditions: [.init(Condition: "EqualsAny", Property: "VideoCodecTag", Value: "hvc1|dvh1")])
+      // Emby asks the tag of the file, not of its own stream: an MP4 under `hev1` was encoded
+      // again as H.264. Told that no file plays as it is, it copies the picture under `hvc1`.
+      let isRepacking = product == .emby && !direct
+      DirectPlayProfiles = isRepacking ? [] : [Direct()]
+      CodecProfiles = isRepacking ? [depth] : [tag, depth]
+    }
   }
 
   func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, subtitles _: [String]) async throws -> MediaServerStream {
@@ -200,7 +237,7 @@ extension JellyfinClient: MediaServerLibrary {
       let AllowVideoStreamCopy = true
       let AllowAudioStreamCopy = true
       let MaxStreamingBitrate = 400_000_000
-      let DeviceProfile = LibraryProfile()
+      let DeviceProfile: LibraryProfile
     }
     struct Info: Decodable {
       let mediaSources: [LibrarySource]?
@@ -213,7 +250,8 @@ extension JellyfinClient: MediaServerLibrary {
     let direct = copy.playsDirectly(voice: voice)
     let info: Info = try await send(["Items", copy.itemID, "PlaybackInfo"], method: "POST",
                                     body: Body(UserId: userID, MediaSourceId: copy.versionID,
-                                               AudioStreamIndex: voice.flatMap { Int($0.id) }, EnableDirectPlay: direct),
+                                               AudioStreamIndex: voice.flatMap { Int($0.id) }, EnableDirectPlay: direct,
+                                               DeviceProfile: LibraryProfile(product: product, direct: direct)),
                                     query: user([]))
     if let code = info.errorCode, !code.isEmpty { throw ClientError.playback(code) }
     guard let source = info.mediaSources?.first(where: { $0.id == copy.versionID }) ?? info.mediaSources?.first else {
@@ -234,6 +272,9 @@ extension JellyfinClient: MediaServerLibrary {
     return stream(withToken(url), isHLS: true)
   }
 
+  /// The sessions Emby was told of.
+  private static let started = OSAllocatedUnfairLock(initialState: Set<String>())
+
   func report(_ stream: MediaServerStream, state: ExternalVideo.Session.State, seconds: TimeInterval?,
               duration: TimeInterval?) async {
     struct Body: Encodable {
@@ -251,6 +292,16 @@ extension JellyfinClient: MediaServerLibrary {
                                                 PositionTicks: Int64(max(seconds, 0) * 10_000_000),
                                                 IsPaused: state == .paused,
                                                 PlayMethod: stream.isHLS ? "Transcode" : "DirectPlay"))
+      // Without a start Emby keeps the place but not the date: the title has no turn in its
+      // own Continue Watching.
+      if product == .emby, Self.started.withLock({ $0.insert(stream.sessionID).inserted }) {
+        do {
+          try await sendRaw(["Sessions", "Playing"], method: "POST", body: body)
+        } catch {
+          // Said again with the next report.
+          Self.started.withLock { _ = $0.remove(stream.sessionID) }
+        }
+      }
       _ = try? await sendRaw(state == .stopped ? ["Sessions", "Playing", "Stopped"] : ["Sessions", "Playing", "Progress"],
                              method: "POST", body: body)
     } else if stream.isHLS, state != .stopped {
@@ -258,6 +309,7 @@ extension JellyfinClient: MediaServerLibrary {
       _ = try? await sendRaw(["Sessions", "Playing", "Ping"], method: "POST", body: nil,
                              query: [URLQueryItem(name: "playSessionId", value: stream.sessionID)])
     }
+    if state == .stopped { Self.started.withLock { _ = $0.remove(stream.sessionID) } }
     if stream.isHLS, state == .stopped {
       _ = try? await sendRaw(["Videos", "ActiveEncodings"], method: "DELETE", body: nil,
                              query: [URLQueryItem(name: "DeviceId", value: Self.deviceID),
@@ -292,8 +344,13 @@ extension JellyfinClient: MediaServerLibrary {
     }
   }
 
-  /// Since 10.10; an older server answers 404, and nothing is found without a plugin there.
+  /// Jellyfin since 10.10; an older server answers 404, and nothing is found without a plugin there.
   func skipMarks(of itemID: String) async throws -> [ExternalVideo.SkipMarks.Mark] {
+    if product == .emby {
+      // Of several files nothing says here which one is playing.
+      let sources = try await item(itemID).mediaSources ?? []
+      return sources.count == 1 ? sources[0].marks : []
+    }
     let page: SkipPage = try await get(["MediaSegments", itemID])
     return page.marks
   }
