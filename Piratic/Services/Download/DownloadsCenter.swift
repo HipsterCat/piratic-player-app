@@ -113,6 +113,15 @@ enum DownloadFailureReason: String, Codable {
     case .other: "Downloads_Failed_Other".localized
     }
   }
+
+  /// Under a cover there is room for about 18 characters.
+  var shortMessage: String {
+    switch self {
+    case .refused: "Downloads_Failed_Refused_Short".localized
+    case .offline: message
+    case .other: "Downloads_Failed_Other_Short".localized
+    }
+  }
 }
 
 /// A download that ended in an error. It stays on the Downloads page until it is tried

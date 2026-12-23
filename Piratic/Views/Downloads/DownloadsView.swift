@@ -205,9 +205,8 @@ struct DownloadsView: View {
       }
     }
     if let status = status(of: group) {
-      // In place of a film's year line; after a series' episode count.
-      if !group.isSeries { stats = [] }
-      stats.append(MediaCardCaptionStat(systemImage: "", value: status))
+      // In place of the year or the episode count: the line has room for one of them.
+      stats = [MediaCardCaptionStat(systemImage: "", value: status)]
     }
     let card = MediaCard(id: group.id,
                          posterURL: poster,
@@ -234,7 +233,7 @@ struct DownloadsView: View {
   /// the ones on their way are doing. Nil when everything is on the device.
   private func status(of group: DownloadGroup) -> String? {
     let activities = activities(of: group)
-    if let failed = activities.first(where: { $0.phase == .failed }) { return (failed.failure ?? .other).message }
+    if let failed = activities.first(where: { $0.phase == .failed }) { return (failed.failure ?? .other).shortMessage }
     if activities.contains(where: \.isActive) { return "Downloading".localized }
     if activities.contains(where: { $0.phase == .preparing }) { return "Downloads_Preparing".localized }
     if activities.contains(where: { $0.phase == .queued }) { return "Waiting".localized }

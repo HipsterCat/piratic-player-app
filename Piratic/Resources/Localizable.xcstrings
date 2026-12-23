@@ -6292,6 +6292,23 @@
         }
       }
     },
+    "Downloads_Failed_Other_Short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not downloaded"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не загружено"
+          }
+        }
+      }
+    },
     "Downloads_Failed_Refused" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6305,6 +6322,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Кинопаб не отдал видео"
+          }
+        }
+      }
+    },
+    "Downloads_Failed_Refused_Short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub refused"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отказ Кинопаба"
           }
         }
       }

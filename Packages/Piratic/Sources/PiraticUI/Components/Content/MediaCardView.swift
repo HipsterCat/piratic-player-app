@@ -1352,8 +1352,8 @@ public struct MediaCardView: View {
 #if !os(tvOS)
     // The glyph's own label is lost in the combined element.
     switch downloadMark {
-    case .downloaded: parts.append("Downloaded")
-    case .downloading: parts.append("Downloading")
+    case .downloaded: parts.append(NSLocalizedString("Downloaded", comment: ""))
+    case .downloading: parts.append(NSLocalizedString("Downloading", comment: ""))
     case nil: break
     }
 #endif
