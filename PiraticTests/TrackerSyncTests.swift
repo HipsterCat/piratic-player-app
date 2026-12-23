@@ -90,6 +90,26 @@ final class TrackerSyncTests: XCTestCase {
     XCTAssertNil(MyShowsAccount.normalized("токен"), "a header takes ASCII only")
   }
 
+  // MARK: Settings › Watch Tracking
+
+  func testEveryTrackerHasItsOwnHistorySwitch() {
+    let keys = Integration.trackers.compactMap { $0.trackingKey(.watched) }
+    XCTAssertEqual(keys.count, Integration.trackers.count)
+    XCTAssertEqual(Set(keys).count, keys.count)
+    XCTAssertFalse(keys.contains { $0.contains(".") }, "TVSettingKit reads a dot as a path")
+  }
+
+  func testWhatGoesWhere() {
+    XCTAssertEqual(Integration.Tracked.watchingNow.trackers, [.trakt, .wetrakr])
+    XCTAssertEqual(Integration.Tracked.watched.trackers, Integration.trackers)
+    XCTAssertEqual(Integration.Tracked.bookmarks.trackers, [.trakt])
+    XCTAssertNil(Integration.plex.trackingKey(.watched))
+    XCTAssertEqual(Integration.Tracked.ratings.trackers, Integration.trackers.filter { $0 != .myShows })
+    XCTAssertEqual(Integration.trakt.trackingSwitches.count, 3)
+    XCTAssertEqual(Integration.simkl.trackingSwitches.count, 2)
+    XCTAssertEqual(Integration.myShows.trackingSwitches.count, 1)
+  }
+
   func testOutcomeOfAnAnswer() {
     XCTAssertEqual(TrackerSync.outcome(status: 201), .done)
     XCTAssertEqual(TrackerSync.outcome(status: 409), .done, "Trakt: already scrobbled")

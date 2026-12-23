@@ -4240,7 +4240,7 @@ extension PlayerManager {
         imdb: series?.imdb,
         seasonNumber: group.number,
         pixelWidth: PlayerRailTab.episodeStillPixelWidth(scale: playerViewController?.view.window?.screen.scale ?? 2),
-        backdrop: series.flatMap { MediaItemHeroView.backdropCandidates(for: $0).first })
+        backdrop: series.flatMap { $0.posters.wide }.flatMap(URL.init(string:)))
     }()
     let tab = Self.railTab(items: list.seasonItems(viewer: AppContext.shared.viewerState,
                                                    schedule: episodesSchedule ?? [],
