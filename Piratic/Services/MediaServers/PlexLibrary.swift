@@ -42,6 +42,23 @@ extension PlexServerClient: MediaServerLibrary {
     return index
   }
 
+  /// By Plex's own id, which its present agents file every title under. A library on the old
+  /// agents has none, and the catalogues' ids are not looked up here (checked on 1.43).
+  func lookup(_ ids: MediaServerIDs) async throws -> [String] {
+    guard let plex = ids.plex else { return [] }
+    let answer = try await json("library/all", query: [
+      URLQueryItem(name: "type", value: ids.isSeries ? "2" : "1"),
+      URLQueryItem(name: "guid", value: "plex://\(ids.isSeries ? "show" : "movie")/\(plex)"),
+    ])
+    return Self.items(in: answer, withPlexID: plex)
+  }
+
+  /// Only items that do carry the id: a server that ignores the filter answers with everything.
+  static func items(in answer: [String: Any], withPlexID plex: String) -> [String] {
+    dictionaries(answer["Metadata"]).filter { string($0["guid"])?.hasSuffix("/\(plex)") == true }
+      .compactMap { string($0["ratingKey"]) }
+  }
+
   /// `Guid: [{id: "tmdb://550"}, …]`; a library still on the old agents names one catalogue in
   /// the item's own `guid` («com.plexapp.agents.imdb://tt0137523?lang=en»).
   static func catalogueKeys(_ item: [String: Any]) -> [String] {
@@ -93,6 +110,7 @@ extension PlexServerClient: MediaServerLibrary {
       copy.videoBitDepth = Self.double(video?["bitDepth"]).map(Int.init)
       copy.width = Self.double(media["width"] ?? video?["width"]).map(Int.init) ?? 0
       copy.height = Self.double(media["height"] ?? video?["height"]).map(Int.init) ?? 0
+      copy.bitrate = Self.double(media["bitrate"]).map(Int.init)
       copy.duration = Self.double(media["duration"] ?? item["duration"]).map { $0 / 1000 }
       copy.voices = audio.compactMap { stream in
         guard let id = Self.string(stream["id"]) else { return nil }
@@ -140,7 +158,7 @@ extension PlexServerClient: MediaServerLibrary {
 
   func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, subtitles: [String]) async throws -> MediaServerStream {
     let session = UUID().uuidString
-    if copy.playsDirectly(voice: voice), let path = copy.partPath, let url = address(of: path) {
+    if !isRelay, copy.playsDirectly(voice: voice), let path = copy.partPath, let url = address(of: path) {
       return MediaServerStream(url: url, isHLS: false, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
     }
     // The transcoder takes the voice and the subtitles from the viewer's own choice kept on
@@ -157,16 +175,25 @@ extension PlexServerClient: MediaServerLibrary {
     }
     var parts = URLComponents(url: baseURL.appending(path: "video/:/transcode/universal/start.m3u8"),
                               resolvingAgainstBaseURL: false)
-    parts?.queryItems = Self.transcodeQuery(copy, withSubtitles: subtitle != nil, session: session)
+    parts?.queryItems = Self.transcodeQuery(copy, withSubtitles: subtitle != nil, session: session,
+                                              maxBitrate: isRelay ? Self.relayBitrate(for: copy) : nil)
       + [URLQueryItem(name: "X-Plex-Token", value: token)]
     guard let url = parts?.url else { throw ClientError.noStream }
     return MediaServerStream(url: url, isHLS: true, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
   }
 
+  /// What fits through Plex's relay, kbit/s; nil for a file that fits as it is. The limit is
+  /// named only when needed: with one the server re-encodes even a file below it (1.43).
+  static func relayBitrate(for copy: MediaServerCopy) -> Int? {
+    let limit = 1500
+    return copy.bitrate.map { $0 <= limit } == true ? nil : limit
+  }
+
   /// HLS in fragmented MP4, the picture and the sound copied where AVPlayer decodes them.
   /// The platform is «Generic»: under «iOS» the server has a profile of its own for HLS
   /// (H.264 in MPEG-TS), refuses ours beside it and re-encodes every HEVC film.
-  static func transcodeQuery(_ copy: MediaServerCopy, withSubtitles: Bool, session: String) -> [URLQueryItem] {
+  static func transcodeQuery(_ copy: MediaServerCopy, withSubtitles: Bool, session: String,
+                             maxBitrate: Int? = nil) -> [URLQueryItem] {
     let profile = [
       "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mp4"
         + "&videoCodec=h264,hevc&audioCodec=aac,ac3,eac3)",
@@ -191,7 +218,7 @@ extension PlexServerClient: MediaServerLibrary {
       URLQueryItem(name: "X-Plex-Product", value: "Piratic"),
       URLQueryItem(name: "X-Plex-Platform", value: "Generic"),
       URLQueryItem(name: "X-Plex-Client-Profile-Extra", value: profile),
-    ]
+    ] + (maxBitrate.map { [URLQueryItem(name: "maxVideoBitrate", value: String($0))] } ?? [])
   }
 
   func report(_ stream: MediaServerStream, state: ExternalVideo.Session.State, seconds: TimeInterval?,
@@ -214,5 +241,39 @@ extension PlexServerClient: MediaServerLibrary {
       _ = try? await json("video/:/transcode/universal/stop",
                           query: [URLQueryItem(name: "session", value: stream.sessionID)])
     }
+  }
+
+  func skipMarks(of itemID: String) async throws -> [ExternalVideo.SkipMarks.Mark] {
+    let answer = try await json("library/metadata/\(itemID)", query: [URLQueryItem(name: "includeMarkers", value: "1")])
+    guard let item = Self.dictionaries(answer["Metadata"]).first else { return [] }
+    return Self.skipMarks(in: item)
+  }
+
+  /// `Marker: [{type: "intro", startTimeOffset: 1000, endTimeOffset: 61000}, …]`, in
+  /// milliseconds. Its `commercial` ones are left out: the player has no such part.
+  static func skipMarks(in item: [String: Any]) -> [ExternalVideo.SkipMarks.Mark] {
+    dictionaries(item["Marker"]).compactMap { marker in
+      let kind: ExternalVideo.SkipMarks.Kind
+      switch string(marker["type"]) {
+      case "intro": kind = .intro
+      case "credits": kind = .credits
+      default: return nil
+      }
+      guard let start = double(marker["startTimeOffset"]), let end = double(marker["endTimeOffset"]) else { return nil }
+      return .init(kind: kind, start: start / 1000, end: end / 1000)
+    }
+  }
+
+  func setWatched(_ watched: Bool, itemID: String) async throws {
+    if watched {
+      // Every mark counts as one more viewing there, so a watched title is left as it is.
+      let answer = try await json("library/metadata/\(itemID)")
+      let item = Self.dictionaries(answer["Metadata"]).first ?? [:]
+      if (Self.double(item["viewCount"]) ?? 0) > 0, (Self.double(item["viewOffset"]) ?? 0) == 0 { return }
+    }
+    try await send(":/\(watched ? "scrobble" : "unscrobble")", query: [
+      URLQueryItem(name: "identifier", value: "com.plexapp.plugins.library"),
+      URLQueryItem(name: "key", value: itemID),
+    ])
   }
 }
