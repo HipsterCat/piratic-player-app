@@ -205,9 +205,11 @@ struct SkipTimesMetadataAccess: AnimeSkipAccessProviding {
   static let aniSkipDefaultsKey = "aniSkipMetadataEnabled"
   static let animeSkipDefaultsKey = "animeSkipMetadataEnabled"
   static let aniLibriaDefaultsKey = "aniLibriaMetadataEnabled"
+  static let yummyAnimeDefaultsKey = "yummyAnimeMetadataEnabled"
   /// Every source's switch, for "is any of them on".
   static let allDefaultsKeys = [skipDBDefaultsKey, theIntroDBDefaultsKey, introDBAppDefaultsKey,
-                                aniSkipDefaultsKey, animeSkipDefaultsKey, aniLibriaDefaultsKey]
+                                aniSkipDefaultsKey, animeSkipDefaultsKey, aniLibriaDefaultsKey,
+                                yummyAnimeDefaultsKey]
 
   static func isEnabled(_ key: String) -> Bool {
     UserDefaults.standard.object(forKey: key) as? Bool ?? true
@@ -223,6 +225,7 @@ struct SkipTimesMetadataAccess: AnimeSkipAccessProviding {
     case .aniSkip: Self.isEnabled(Self.aniSkipDefaultsKey)
     case .animeSkip: Self.isEnabled(Self.animeSkipDefaultsKey)
     case .aniLibria: Self.isEnabled(Self.aniLibriaDefaultsKey)
+    case .yummyAnime: Self.isEnabled(Self.yummyAnimeDefaultsKey)
     default: false
     }
   }
@@ -307,6 +310,8 @@ final class TraktAccount: AccountSigningIn, NamedAccount {
     storage.setObject(nil as TraktToken?, for: .traktToken)
     UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
     username = nil
+    // What still waits is this account's, not the next one's.
+    TrackerOutbox.shared.removeJobs(for: .trakt)
   }
 
   private struct DeviceCode: Decodable {
