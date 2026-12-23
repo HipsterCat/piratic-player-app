@@ -1119,6 +1119,9 @@ struct MediaItemHeroView: View {
   @Environment(NavigationState.self) private var macNavigationState
 #endif
   @State private var showNewFolderAlert = false
+#if os(iOS) || os(visionOS)
+  @State private var confirmsDownloadDeletion = false
+#endif
   @State private var newFolderName = ""
   /// Actions currently showing a spinner (Mark Watched, Follow, …). Cleared when the
   /// underlying flag flips, or by the control itself once the tap returns.
@@ -4786,19 +4789,22 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private func downloadControl(_ appearance: MediaActionAppearance) -> some View {
 #if os(iOS) || os(visionOS)
-    // A film on the device already: the circle offers to delete it, as the bar's does.
+    // A film on the device already: the circle offers to delete it, as the bar's does. An
+    // alert, not a menu: the menu's glass opened over the white Play, whose label showed
+    // through the red one (seen on iOS 27.3, 2026-12-24).
     if downloadPhase == .downloaded, !isSeries, let onDeleteDownload {
-      Menu {
-        Button(role: .destructive, action: onDeleteDownload) {
-          Label("Delete Download", systemImage: "trash")
-        }
-        .systemDestructiveTint()
+      Button {
+        confirmsDownloadDeletion = true
       } label: {
         MediaActionLabel(appearance)
       }
       .mediaActionStyle(appearance)
       .focused($focus, equals: .download)
       .accessibilityLabel(Text(appearance.accessibilityLabel))
+      .alert(Text(verbatim: mediaItem.displayTitle), isPresented: $confirmsDownloadDeletion) {
+        Button("Delete Download", role: .destructive, action: onDeleteDownload)
+        Button("Cancel", role: .cancel) {}
+      }
     } else {
       downloadButton(appearance)
     }
