@@ -1721,7 +1721,7 @@ struct SeasonsRailView: View {
                           official: schedule.map { EpisodeNumber(season: $0.seasonNumber, episode: $0.episodeNumber) },
                           heading: name == nil ? seriesTitle : numbers, name: name ?? numbers,
                           detail: schedule?.airDate.map { Self.absoluteAirDate($0, fullMonth: true) },
-                          artworkURL: shown.landscapeImageURL.flatMap(URL.init(string:)), isWatched: episode.showsWatched)
+                          artwork: shown.artworkLadder, isWatched: episode.showsWatched)
     case .unavailable(let season, let schedule):
       // Beside a Кинопаб extra of the same number both would share one stored rating.
       guard MissingEpisodeAirState(airDate: schedule.airDate).isAired,
@@ -1732,7 +1732,7 @@ struct SeasonsRailView: View {
                           official: EpisodeNumber(season: schedule.seasonNumber, episode: schedule.episodeNumber),
                           heading: name == nil ? seriesTitle : numbers, name: name ?? numbers,
                           detail: schedule.airDate.map { Self.absoluteAirDate($0, fullMonth: true) },
-                          artworkURL: schedule.still ?? seriesBackdropURL, isMarkable: false)
+                          artwork: [schedule.still, seriesBackdropURL].compactMap(\.self), isMarkable: false)
     default:
       return nil
     }
@@ -1757,7 +1757,7 @@ struct SeasonsRailView: View {
     return RatingTarget(itemID: itemID, isSeries: true, season: season.number,
                         official: EpisodeNumber(season: info.number, episode: 0),
                         heading: seriesTitle, name: info.title, detail: Self.detailsSubtitle(info),
-                        artworkURL: info.posterURL ?? info.fallbackPosterURL,
+                        artwork: [info.posterURL, info.fallbackPosterURL].compactMap(\.self),
                         isWatched: !season.episodes.isEmpty && season.episodes.allSatisfy(\.isWatched),
                         isMarkable: !season.episodes.isEmpty)
   }

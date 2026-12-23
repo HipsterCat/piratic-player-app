@@ -46,6 +46,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case kinopoiskLive
   /// Rotten Tomatoes, Metacritic and Letterboxd from their own pages, through our worker.
   case criticsLive
+  /// The critics' reviews on Rotten Tomatoes' page, read with `criticsLive`; not a source of its own.
+  case rottenTomatoes
   /// Awards (Kinopoisk), IMDb's Parents Guide and Does the Dog Die?, through our worker.
   case advisory
   /// One `/v2/title` card from our worker, by kino.pub id.

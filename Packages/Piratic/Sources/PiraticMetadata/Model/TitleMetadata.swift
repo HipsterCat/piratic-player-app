@@ -573,6 +573,8 @@ public struct Review: Sendable, Hashable, Identifiable {
   public let language: String?
   /// The author's picture, where the source gives one (MyShows).
   public let authorAvatar: URL?
+  /// The whole review on its publication's site: a critic's, of which we carry an excerpt.
+  public let pageURL: URL?
 
   public init(
     author: String,
@@ -588,7 +590,8 @@ public struct Review: Sendable, Hashable, Identifiable {
     language: String? = nil,
     replyCount: Int = 0,
     authorRating: Int? = nil,
-    authorAvatar: URL? = nil
+    authorAvatar: URL? = nil,
+    pageURL: URL? = nil
   ) {
     self.author = author
     self.title = title
@@ -604,6 +607,7 @@ public struct Review: Sendable, Hashable, Identifiable {
     self.replyCount = replyCount
     self.authorRating = authorRating
     self.authorAvatar = authorAvatar
+    self.pageURL = pageURL
   }
 
   public var isFromTrakt: Bool { source == .trakt }
