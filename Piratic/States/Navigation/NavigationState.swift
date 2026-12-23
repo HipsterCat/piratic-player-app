@@ -623,6 +623,26 @@ private struct MacSearchField: ViewModifier {
   @FocusState private var isFocused: Bool
   @State private var returnKey = MacSearchReturnKey()
 
+  /// What the person types; `fieldTextChanged` tells it from the app's own changes.
+  private var typedText: Binding<String> {
+    Binding {
+      navigationState.macSearchFieldText
+    } set: { text in
+      returnKey.typedText = text
+      navigationState.macSearchFieldText = text
+    }
+  }
+
+  /// SwiftUI focuses the field and opens its drop-down whenever the app changes the text
+  /// (a sidebar place empties it, Back restores it; probed on macOS 27, Xcode 27.3).
+  /// It does so after this update, hence the second, later step.
+  private func fieldTextChanged(to text: String) {
+    guard text != returnKey.typedText else { return }
+    returnKey.typedText = text
+    isFocused = false
+    DispatchQueue.main.async { isFocused = false }
+  }
+
   /// A row was picked or the query submitted: the drop-down goes with the field's focus.
   private func close() {
     returnKey.isHandled = true
@@ -635,12 +655,11 @@ private struct MacSearchField: ViewModifier {
   }
 
   func body(content: Content) -> some View {
-    @Bindable var navigationState = navigationState
-    return content
+    content
       // Probe: `.toolbar` = compact trailing field beside `.tabBarOnly` tabs (Finder/Photos).
       // `.automatic` / no placement on this shell can still stretch; `.toolbarPrincipal` is the giant center field.
       .searchable(
-        text: $navigationState.macSearchFieldText,
+        text: typedText,
         placement: inSidebar ? .sidebar : .toolbar,
         prompt: "Search"
       ) {
@@ -671,6 +690,7 @@ private struct MacSearchField: ViewModifier {
         }
       }
       .onChange(of: navigationState.macSearchFieldText) { _, text in
+        fieldTextChanged(to: text)
         navigationState.toolbarSearchTextChanged()
         SearchSuggestions.shared.update(query: text, signedIn: authState.phase == .signedIn)
       }
@@ -712,6 +732,8 @@ private struct MacSearchField: ViewModifier {
 /// Expires when `onSubmit` runs for that Return.
 @MainActor
 private final class MacSearchReturnKey {
+  /// The field's text as last typed, or as the app last set it.
+  var typedText = ""
   /// A pick or a submit answered the last Return.
   var isHandled = false
   /// The arrows moved into the drop-down since the last letter.
