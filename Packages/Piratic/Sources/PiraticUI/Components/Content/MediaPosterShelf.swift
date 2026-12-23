@@ -208,6 +208,10 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
         sectionTitle
         if isExpanded { rail.transition(.opacity) }
       }
+#if !os(tvOS)
+      // A folded shelf is as wide as an open one: its margin comes from the width it measures.
+      .frame(maxWidth: .infinity, alignment: .leading)
+#endif
     }
 #if os(tvOS)
     .modifier(MediaPosterShelfFocusSection(enabled: allowsFocus))
