@@ -93,6 +93,7 @@ struct MediaItemAboutContent {
   var badges: [AboutBadge]
   var languageSummary: [LanguageLine]
   var subtitleNames: [String]
+  var lists: TitleLists?
 
   /// A decoded badge: the chip you see, and the sentence that says what it means.
   struct AboutBadge: Identifiable {
@@ -269,6 +270,7 @@ struct AboutLayoutTiers: View {
           ForEach(specTiles) { tile in
             AboutSpecTile(tile: tile)
           }
+          if let lists = content.lists { AboutListsTile(lists: lists) }
         }
         .padding(.vertical, DetailTileStyle.focusPadding)
       }
@@ -586,32 +588,62 @@ struct AboutSpecTile: View {
   }
 
   let tile: Model
-  @ScaledMetric(relativeTo: .body) private var tileWidth = AboutMetrics.tileWidth
 
   var body: some View {
     Button {
       // Nothing behind these yet — the expansion (all resolutions, every dub,
       // the full parental guide) is the next step once a layout is chosen.
     } label: {
-      VStack(alignment: .leading, spacing: 6) {
-        Text(tile.caption)
-          .font(AboutMetrics.captionFont)
-          .foregroundStyle(Color.Piratic.subtitle)
-        Text(tile.value)
-          .font(AboutMetrics.tileValueFont)
-          .minimumScaleFactor(0.85)
-          .lineLimit(4)
-          .foregroundStyle(Color.Piratic.text)
-        if let detail = tile.detail {
-          Text(detail)
-            .font(AboutMetrics.captionFont)
-            .foregroundStyle(Color.Piratic.subtitle)
-        }
-      }
-      .frame(width: min(tileWidth, BlockMetrics.textCardWidth), alignment: .leading)
-      .padding(AboutMetrics.cardPadding)
+      AboutSpecTileLabel(tile: tile)
     }
     .buttonStyle(DetailTileStyle.buttonStyle)
+  }
+}
+
+/// How many lists the title is in, as one more spec tile; it opens the page of them.
+struct AboutListsTile: View {
+  let lists: TitleLists
+
+  var body: some View {
+    NavigationLink(value: Route.titleLists(lists)) {
+      AboutSpecTileLabel(tile: .init(id: "lists", caption: "Lists", value: lists.lists.count.formatted()),
+                         opensPage: true)
+    }
+    .buttonStyle(DetailTileStyle.buttonStyle)
+  }
+}
+
+private struct AboutSpecTileLabel: View {
+  let tile: AboutSpecTile.Model
+  var opensPage = false
+  @ScaledMetric(relativeTo: .body) private var tileWidth = AboutMetrics.tileWidth
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 4) {
+        Text(tile.caption)
+        if opensPage {
+          Spacer(minLength: 4)
+          Image(systemName: "chevron.forward")
+            .imageScale(.small)
+            .accessibilityHidden(true)
+        }
+      }
+      .font(AboutMetrics.captionFont)
+      .foregroundStyle(Color.Piratic.subtitle)
+      Text(tile.value)
+        .font(AboutMetrics.tileValueFont)
+        .minimumScaleFactor(0.85)
+        .lineLimit(4)
+        .foregroundStyle(Color.Piratic.text)
+      if let detail = tile.detail {
+        Text(detail)
+          .font(AboutMetrics.captionFont)
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+    }
+    .frame(width: min(tileWidth, BlockMetrics.textCardWidth), alignment: .leading)
+    .padding(AboutMetrics.cardPadding)
   }
 }
 

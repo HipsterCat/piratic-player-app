@@ -49,7 +49,6 @@ that scrolls as one**:
 | 3 | Similar: same actors \| this director \| by genre | one heading over up to three groups of ten Home posters, under subheadings |
 | 4 | Stills \| Facts | a mosaic that opens the gallery · trivia cards |
 | 5 | Collections | one Home poster row per collection this title is in |
-| 5a | Lists | the lists of Trakt, TMDB, Иви and Кинопаб the title is in, one rail of fanned cards («Lists» below) |
 | 6 | Audio & Subtitles \| Video \| Information | three columns at most, filling the width |
 | 7 | Creators \| Cast | a kind with no faces only (anime, cartoons, a concert…): text, no heading |
 
@@ -233,7 +232,8 @@ that**, 34 pt.
    singular for one and plural for several** («Жанр» / «Жанры», «Страна» / «Страны»). A **series**
    has a status, and **the years it aired in place of a year**: «с 2026» while it airs, «с 2019 по
    2026» once it has ended, the one year when it began and ended in it. A multi-version film does not
-   say *multi* (the versions rail above already lists them).
+   say *multi* (the versions rail above already lists them). The last card is the count of the lists
+   the title is in; Select opens them («Lists» below).
 
 **prd — Cast & Crew as text (Sasha, 2026-10-11).** A kind with no faces (anime, cartoons, a concert,
 stand-up, documentary, a show) has its people as text **under the table with the audio and the
@@ -270,6 +270,7 @@ Taken from another app's title page on Sasha's word; `MediaItemPhoneSections.swi
   as it came, the rest in the page's ink.
 - **Подробности** are label / value rows. The age rating leads and opens a sheet with what the
   mark means, IMDb's parents guide and Common Sense's own age and topics, each signed with its logo.
+  The count of the lists the title is in is the next row and opens them.
 
 ## The episode list (Sasha, 2026-12-23)
 
@@ -297,14 +298,17 @@ the header so the tabs and close button stay in place.
 
 - The worker answers `/v1/lists/containing/{tv|movie}-{tmdb id}` (piratic-watch `titlelists.js`):
   the Иви and Кинопаб collections it keeps, then Trakt's official lists, then people's lists of Trakt
-  and TMDB, the most popular first. No list, no section.
-- iPhone, iPad, Mac: «Списки» with the count after the related shelves, before the stills: the first
-  twelve as «Подборки»' cards. The header opens all of them (`TitleListsView`): two pills, the order
-  (Популярность, Дата обновления, Количество, Название) and the look, «Сетка» or «Список».
+  and TMDB, the most popular first. No list, no counter.
+- On the title page the lists are one number, «Списки · 136», in the information block, not a row of
+  cards (Sasha, 2026-12-23: «там много будет, мб каунтером в рамках инфо с переходом»): a row of
+  «Подробности» on iPhone, a tile there on iPad and Mac, a card of the table on Apple TV.
+- It opens all of them. iPhone, iPad, Mac (`TitleListsView`): two pills with their icons, the order
+  (Популярность, Дата обновления, Количество, Название) and the look, «Сетка» or «Список». Apple TV
+  (`TitleListsTVPage`): a grid of the fanned cards in the worker's order.
 - A list says who made it and where from, its size, its likes, and when it last changed, each only
-  where the service tells. Liking a list is not offered: it needs a Trakt sign-in of its own.
-- Apple TV: the rail under Collections holds every list; there is no page of them. An opened list
-  is a collection's page: its name, then the posters.
+  where the service tells. The author is a name, never a picture (Sasha, 2026-12-23). Liking a list
+  is not offered: it needs a Trakt sign-in of its own.
+- Apple TV: an opened list is a collection's page: its name, then the posters.
 - «Подборки» in its list look can take the same row: View menu › «Обложки в списке», off by default
   (`collections.listShowsCovers`), one setting for every source.
 

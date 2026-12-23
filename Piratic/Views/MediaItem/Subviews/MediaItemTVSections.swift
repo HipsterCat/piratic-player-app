@@ -75,8 +75,8 @@ enum MediaItemTVSections {
     var characters: [TitleCharacter] = []
     /// A concert's music (`MediaItemModel.concertMusic`): song covers and the line-up.
     var concertMusic: ConcertMusic?
-    /// The lists the title is in (`MediaItemModel.titleLists`).
-    var titleLists: [CatalogTitlesClient.ListEntry] = []
+    /// How many lists the title is in (`MediaItemModel.titleLists`).
+    var listCount = 0
 
     var awards: [Award] { metadata.awards.isEmpty ? collectionAwards : metadata.awards }
   }
@@ -100,8 +100,8 @@ enum MediaItemTVSections {
     static let characterPrefix = "character."
     /// A performer of a concert's line-up: this, then `ConcertPerformer.id`.
     static let performerPrefix = "performer."
-    /// A list the title is in: this, then `ListEntry.id`. Select opens the list.
-    static let listPrefix = "titleList."
+    /// The count of the lists the title is in, in the table. Select opens the page of them.
+    static let listsSpec = "title-lists"
   }
 
   @MainActor
@@ -115,7 +115,6 @@ enum MediaItemTVSections {
       + similar(input)
       + stillsAndFacts(input)
       + selections(input)
-      + lists(input)
       + advisory(input)
       + specifications(input)
       + creditsAsText(input)
@@ -753,19 +752,6 @@ enum MediaItemTVSections {
     }
   }
 
-  /// The lists of Trakt, TMDB, Иви and Кинопаб the title is in, one rail of the fanned cards
-  /// «Подборки» has; the header does not open, so the rail holds them all.
-  static func lists(_ input: Input) -> [TVPageSection] {
-    guard !input.titleLists.isEmpty else { return [] }
-    return [.tiles(id: "titleLists", title: "Lists".localized, count: input.titleLists.count.formatted(),
-                   columns: 4, flow: .rail, tiles: input.titleLists.map { list in
-      let size = list.count.flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil }
-      return TVPageTile(id: ID.listPrefix + list.id, title: list.title, symbol: "rectangle.stack",
-                        subtitle: [size, list.byline?.text].compactMap { $0 }.joined(separator: " · "),
-                        fanID: GuestCollectionsTVPage.fanID(list))
-    })]
-  }
-
   /// The shelves `similar` takes in, by the ids `MediaItemModel.relatedRows` gives them.
   private static func isSimilarShelf(_ id: String) -> Bool {
     id == ID.similar || id.hasPrefix(ID.genreShelfPrefix)
@@ -1177,6 +1163,11 @@ enum MediaItemTVSections {
       card("budget", "MediaItem_Budget".localized, MediaItemBoxOffice.text(budget))
     }
     // No awards-count card: the awards strip lists them (Sasha, 2026-11-30).
+    if input.listCount > 0 {
+      specs.append(TVPageInfoCard.Spec(id: ID.listsSpec, title: "Lists".localized, showsHeader: false,
+                                       opensInPopup: true,
+                                       rows: pair(ID.listsSpec, "Lists".localized, input.listCount.formatted())))
+    }
 
     return specs
   }

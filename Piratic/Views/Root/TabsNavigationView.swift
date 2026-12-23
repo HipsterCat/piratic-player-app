@@ -1318,7 +1318,7 @@ struct TabsNavigationView: View {
       .contextMenu {
         Picker("Sort_By".localized, systemImage: "arrow.up.arrow.down", selection: $padFolderSort) {
           ForEach(BookmarkFolderSort.allCases) { sort in
-            Text(sort.title).tag(sort)
+            Label(sort.title, systemImage: SortMenuIcon.symbol(for: sort.titleKey)).tag(sort)
           }
         }
         .pickerStyle(.inline)
@@ -3682,12 +3682,14 @@ enum BookmarkFolderSort: String, CaseIterable, Identifiable {
 
   var id: String { rawValue }
 
-  var title: String {
+  var title: String { titleKey.localized }
+
+  var titleKey: String {
     switch self {
-    case .recentlyUpdated: "Sort_RecentlyUpdated".localized
-    case .recentlyAdded: "Sort_RecentlyAdded".localized
-    case .title: "Sort_Title".localized
-    case .itemCount: "Sort_ItemCount".localized
+    case .recentlyUpdated: "Sort_RecentlyUpdated"
+    case .recentlyAdded: "Sort_RecentlyAdded"
+    case .title: "Sort_Title"
+    case .itemCount: "Sort_ItemCount"
     }
   }
 

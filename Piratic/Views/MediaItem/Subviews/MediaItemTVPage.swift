@@ -75,7 +75,7 @@ struct MediaItemTVPage: View {
           collectionAwards: model.collectionAwards,
           characters: model.characters,
           concertMusic: model.concertMusic,
-          titleLists: model.titleLists)
+          listCount: model.titleLists.count)
   }
 
   var body: some View {
@@ -159,13 +159,8 @@ struct MediaItemTVPage: View {
 
     // The pills of type, year, country and genre that opened a narrowed search are gone: the
     // table under the page says what they said.
-    case .chip, .feature, .hero, .masthead, .groupTitle, .placeholder:
+    case .chip, .feature, .hero, .masthead, .groupTitle, .placeholder, .tile:
       break
-
-    case .tile(let tile):
-      guard let list = model.titleLists.first(where: { MediaItemTVSections.ID.listPrefix + $0.id == tile.id })
-      else { break }
-      mediaNavigation?(list.route)
     }
   }
 
@@ -196,6 +191,9 @@ struct MediaItemTVPage: View {
 
     case .gallery:
       showsGallery = true
+
+    case .spec(let spec) where spec.id == MediaItemTVSections.ID.listsSpec:
+      if let page = model.titleListsPage { mediaNavigation?(Route.titleLists(page)) }
 
     case .spec(let spec):
       // Select reads a card in full only where there is more to read; the others are for focus.

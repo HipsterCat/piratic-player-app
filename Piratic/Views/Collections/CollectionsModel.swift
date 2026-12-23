@@ -386,7 +386,7 @@ enum CollectionsLayout: String, CaseIterable, Identifiable {
 
   var systemImage: String {
     switch self {
-    case .cards: return "rectangle.grid.2x2"
+    case .cards: return "square.grid.2x2"
     case .shelves: return "rectangle.split.1x2"
     case .list: return "list.bullet"
     }

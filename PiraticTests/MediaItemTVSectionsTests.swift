@@ -75,25 +75,21 @@ final class MediaItemTVSectionsTests: XCTestCase {
                     "collection-178", "advisory", "specs"])
   }
 
-  /// The lists the title is in come under its collections, one rail of fanned cards holding them
-  /// all; a kino.pub list keeps its collection's id, so its covers are the ones «Подборки» drew.
-  func testListsAreOneRailUnderTheCollections() throws {
-    let lists = [
-      CatalogTitlesClient.ListEntry(id: "kinopub/178", title: "Криминал", subtitle: nil, count: 22, poster: nil,
-                                    path: "v1/lists/kinopub/178", group: nil, source: "kinopub"),
-      CatalogTitlesClient.ListEntry(id: "tmdb/9", title: "Mine", subtitle: "ann", count: nil, poster: nil,
-                                    path: "v1/lists/tmdb/9", group: nil, source: "tmdb")
-    ]
-    let sections = MediaItemTVSections.make(input { $0.titleLists = lists })
+  /// The lists the title is in are a count in the table that Select opens, not a row of cards;
+  /// without any there is no count.
+  func testListsAreACountInTheTable() {
+    func count(_ sections: [TVPageSection]) -> TVPageInfoCard.Spec? {
+      sections.first { $0.id == "specs" }?.groups.flatMap(\.items).lazy.compactMap { item in
+        if case .info(.spec(let spec)) = item { return spec } else { return nil }
+      }.first { $0.id == MediaItemTVSections.ID.listsSpec }
+    }
+    let sections = MediaItemTVSections.make(input { $0.listCount = 136 })
     XCTAssertEqual(sections.map(\.id),
                    ["ratings", "credits", "similar", "stills-facts",
-                    "collection-178", "titleLists", "advisory", "specs"])
-    let tiles = try XCTUnwrap(sections.first { $0.id == "titleLists" }).items.compactMap { item in
-      if case .tile(let tile) = item { return tile } else { return nil }
-    }
-    XCTAssertEqual(tiles.map(\.id), ["titleList.kinopub/178", "titleList.tmdb/9"])
-    XCTAssertEqual(tiles.map(\.fanID), [178, 4_000_000_000_009])
-    XCTAssertEqual(tiles[1].subtitle, "ann · TMDB")
+                    "collection-178", "advisory", "specs"])
+    XCTAssertEqual(count(sections)?.rows.last?.text, "136")
+    XCTAssertEqual(count(sections)?.opensInPopup, true, "it takes focus")
+    XCTAssertNil(count(MediaItemTVSections.make(input())))
   }
 
   func testRowsOfTwoAreOneStripOfTitledGroups() {
