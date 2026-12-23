@@ -60,6 +60,7 @@ enum SyncedSettings {
   /// stay on the device that set them.
   static let perDevice: Set<String> = [
     "hiddenSectionIDs", "orderedBrowseTabIDs", "sidebarPlaceVisibility", "padSidebarCustomization.v2",
+    "padSidebarDeclaredOrder",
   ]
 
 

@@ -190,6 +190,13 @@ class MediaItemModel: ObservableObject {
     return data
   }
 
+  /// The rail's leads by name, for the hero of a title whose cast kino.pub does not list.
+  /// Off the cached `castSection`; empty when kino.pub has its own list.
+  var externalCastNames: [String] {
+    guard mediaItem.castMembers.isEmpty, !externalMetadata.cast.isEmpty else { return [] }
+    return castSection.people.map(\.member.name)
+  }
+
   @Published public var itemLoaded: Bool = false
   /// True after `fetchDetails` fails. The page says so where the details would have
   /// been: under a hero painted from the card (`hasPaintedItem`), or over the whole
