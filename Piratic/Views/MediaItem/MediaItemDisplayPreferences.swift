@@ -132,6 +132,14 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
     }
   }
 
+  /// Services that score anime only, their own group in Settings.
+  var isAnime: Bool {
+    switch self {
+    case .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria: return true
+    default: return false
+    }
+  }
+
   /// The mark drawn beside its name in Settings.
   var mark: MediaScoreLogo.Source { sources.first ?? .imdb }
 
@@ -211,6 +219,24 @@ struct TitleScoresPreference: Equatable {
     guard !showsAll, let family = TitleScoreFamily.family(of: source) else { return true }
     return !hidden.contains(family)
   }
+
+  func isOn(_ family: TitleScoreFamily) -> Bool { showsAll || !hidden.contains(family) }
+
+  /// One service switched. From «all» the rest stay on, whatever an older choice had hidden;
+  /// with nothing left hidden it is «all» again.
+  mutating func toggle(_ family: TitleScoreFamily) {
+    if showsAll { hidden = [] }
+    if hidden.contains(family) { hidden.remove(family) } else { hidden.insert(family) }
+    showsAll = hidden.isEmpty
+  }
+
+  /// Writes which services show; the order has its own keys.
+  func save(to defaults: UserDefaults = .standard) {
+    defaults.set(showsAll, forKey: Self.showsAllKey)
+    defaults.set(storedHidden, forKey: Self.hiddenKey)
+  }
+
+  var storedHidden: String { Self.stored(TitleScoreFamily.allCases.filter(hidden.contains)) }
 
   /// The sources in the viewer's order, nil while the line keeps its own (by votes).
   var sourceOrder: [MediaScoreLogo.Source]? {

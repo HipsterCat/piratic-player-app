@@ -1185,12 +1185,11 @@ final class TVSettingsCatalog {
       TSKRow(title: "Show vote count".localized,
              description: "Under-title row shows one combined turnout number.".localized,
              kind: .toggle(key: "cardShowVoteCount")),
-      TSKRow(title: "Show IMDb".localized,
-             description: nil,
-             kind: .toggle(key: "cardShowIMDbRating")),
-      TSKRow(title: "Show Kinopoisk".localized,
-             description: nil,
-             kind: .toggle(key: "cardShowKinopoiskRating")),
+      TSKRow(title: "Scores.covers".localized,
+             description: "Scores.covers.footer".localized,
+             kind: .choice(key: "cardCoverScores",
+                           values: MediaCardCoverScores.allCases.map { $0.rawValue as NSString },
+                           label: { ($0 as? String).flatMap(MediaCardCoverScores.init(rawValue:))?.titleKey.localized })),
       TSKRow(title: "Sort by vote count".localized,
              description: "Larger audience first under the poster.".localized,
              kind: .toggle(key: "cardSortRatingsByVotes")),
@@ -1198,8 +1197,41 @@ final class TVSettingsCatalog {
              description: "Template marks instead of colour logos under the title.".localized,
              kind: .toggle(key: "cardFadedRatingIcons")),
     ]
+    sections.append(TSKSection(title: "Ratings".localized, rows: [
+      TSKRow(title: "Scores.style".localized,
+             description: "Scores.style.footer".localized,
+             kind: .choice(key: "scoreStyle",
+                           values: MediaScoreStyle.allCases.map { $0.rawValue as NSString },
+                           label: { ($0 as? String).flatMap(MediaScoreStyle.init(rawValue:))?.titleKey.localized })),
+      TSKRow(title: "Scores.services".localized,
+             description: "Scores.services.footer".localized,
+             kind: .action(pushes: true) { [unowned self] in self.host.push(self.scoreServicesPage()) },
+             previewSymbol: "star"),
+    ]))
     sections.append(TSKSection(title: "Poster score".localized, rows: posterRows))
     return sections
+  }
+
+  /// The services whose scores the title page shows, each on or off: the phone's tiles.
+  private func scoreServicesPage() -> TSKPage {
+    TSKPage(title: "Scores.services".localized, previewSymbol: "star") { [unowned self] in
+      @MainActor func row(_ family: TitleScoreFamily) -> TSKRow {
+        let key = "scoreService_\(family.rawValue)"
+        self.host.store.bindBool(key,
+                                 get: { TitleScoresPreference.current.isOn(family) },
+                                 set: { on in
+                                   var next = TitleScoresPreference.current
+                                   guard next.isOn(family) != on else { return }
+                                   next.toggle(family)
+                                   next.save()
+                                 })
+        return TSKRow(title: family.title, description: "Scores.services.footer".localized, kind: .toggle(key: key))
+      }
+      return [
+        TSKSection(rows: TitleScoreFamily.allCases.filter { !$0.isAnime }.map(row)),
+        TSKSection(title: "Scores.anime".localized, rows: TitleScoreFamily.allCases.filter(\.isAnime).map(row)),
+      ]
+    }
   }
 
   /// Settings › Integrations — the same catalog as the Mac and iOS pane (`Integration`).
@@ -2818,12 +2850,17 @@ final class TVSettingsCatalog {
     store.bindBool("cardShowVoteCount",
                    get: { MediaCardDisplayPreferences.showVoteCount },
                    set: { defaults.set($0, forKey: MediaCardDisplayPreferences.showVoteCountKey) })
-    store.bindBool("cardShowIMDbRating",
-                   get: { MediaCardDisplayPreferences.showIMDbRating },
-                   set: { defaults.set($0, forKey: MediaCardDisplayPreferences.showIMDbRatingKey) })
-    store.bindBool("cardShowKinopoiskRating",
-                   get: { MediaCardDisplayPreferences.showKinopoiskRating },
-                   set: { defaults.set($0, forKey: MediaCardDisplayPreferences.showKinopoiskRatingKey) })
+    store.bind("cardCoverScores",
+               get: { MediaCardCoverScores(imdb: MediaCardDisplayPreferences.showIMDbRating,
+                                           kinopoisk: MediaCardDisplayPreferences.showKinopoiskRating).rawValue as NSString },
+               set: { value in
+                 guard let choice = (value as? String).flatMap(MediaCardCoverScores.init(rawValue:)) else { return }
+                 defaults.set(choice.showsIMDb, forKey: MediaCardDisplayPreferences.showIMDbRatingKey)
+                 defaults.set(choice.showsKinopoisk, forKey: MediaCardDisplayPreferences.showKinopoiskRatingKey)
+               })
+    store.bind("scoreStyle",
+               get: { MediaScoreStyle.current.rawValue as NSString },
+               set: { defaults.set($0 as? String, forKey: MediaScoreStyle.storageKey) })
     store.bindBool("cardSortRatingsByVotes",
                    get: { MediaCardDisplayPreferences.sortRatingsByVotes },
                    set: { defaults.set($0, forKey: MediaCardDisplayPreferences.sortRatingsByVotesKey) })

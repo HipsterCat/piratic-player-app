@@ -210,9 +210,29 @@ struct TitlePlaybackFacts: Equatable {
                 ? RuntimeText(seconds: version.duration).formatted(MediaItemHeroView.runtimeLength)
                 : nil,
               ratings: [])
-    // The film's own quality is its best version's; a version reads its files. A wide
-    // 4K picture is 3840×1600, so the width counts as well as the height.
-    let files = version.files
+    readQuality(from: version.files)
+  }
+
+  /// One episode's line, read as if the series had that episode alone: the series' own
+  /// line takes its sound from the first episode and its quality from the whole series.
+  @MainActor
+  init(mediaItem: MediaItem, season: Season, episode: Episode, metadata: TitleMetadata) {
+    var only = season
+    only.episodes = [episode]
+    var single = mediaItem
+    single.seasons = [only]
+    self.init(mediaItem: single, metadata: metadata,
+              runtime: episode.duration > 0
+                ? RuntimeText(seconds: episode.duration).formatted(MediaItemHeroView.runtimeLength)
+                : nil,
+              ratings: [])
+    readQuality(from: episode.files)
+  }
+
+  /// The film's own quality is its best version's; a version reads its files. A wide
+  /// 4K picture is 3840×1600, so the width counts as well as the height.
+  @MainActor
+  private mutating func readQuality(from files: [FileInfo]) {
     if MediaItemDisplayPreferences.showQualityBadges, !files.isEmpty {
       let is4K = files.contains { $0.h >= 2160 || $0.w >= 3840 }
       let isHD = files.contains { $0.h >= 720 || $0.w >= 1280 }
@@ -424,6 +444,16 @@ enum AdvisoryPictogram: String, CaseIterable, Identifiable {
     }
   }
 
+  init(_ kind: ParentsGuide.Kind) {
+    self = switch kind {
+    case .violence: .violence
+    case .sex: .sex
+    case .frightening: .fear
+    case .substances: .drugs
+    case .language: .language
+    }
+  }
+
   static let commonSenseThreshold = 3.0
   static let parentsGuideThreshold = 2
 
@@ -431,13 +461,7 @@ enum AdvisoryPictogram: String, CaseIterable, Identifiable {
     var found = Set<AdvisoryPictogram>()
     for category in metadata.parentsGuide?.categories ?? [] {
       guard let severity = category.severity, severity >= parentsGuideThreshold else { continue }
-      switch category.kind {
-      case .violence: found.insert(.violence)
-      case .sex: found.insert(.sex)
-      case .frightening: found.insert(.fear)
-      case .substances: found.insert(.drugs)
-      case .language: found.insert(.language)
-      }
+      found.insert(AdvisoryPictogram(category.kind))
     }
     for topic in metadata.commonSense?.topics ?? [] where !topic.isPositive && topic.rating >= commonSenseThreshold {
       let label = topic.label.lowercased()

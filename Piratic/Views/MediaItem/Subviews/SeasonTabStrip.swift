@@ -169,6 +169,9 @@ enum SeasonTabMetrics {
      #if os(macOS)
      static let labelGap: CGFloat = 6
      #endif
+  /// The iPhone's round «…» at the line's end: no taller than a pill, so the line keeps
+  /// its height.
+  static let menuSide: CGFloat = 32
   /// The section headers' style («Рейтинги», «В ролях»): the strip is the episodes'
   /// header (Sasha, 2026-10-30).
   static let font: Font = TypeScale.rowHeader

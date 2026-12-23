@@ -655,6 +655,8 @@ final class TrailerCropState {
       let detector = TrailerLetterboxDetector.shared(for: player)
       self.detector = detector
       token = detector.observe { [weak self] in self?.onChange?(true) }
+      // The view's own layer draws from here on.
+      detector.standInLayer?.player = nil
       onChange?(false)
     } else if gravityChanged {
       onChange?(false)

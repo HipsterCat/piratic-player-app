@@ -109,7 +109,8 @@ let package = Package(
       resources: [.process("Media.xcassets")]),
     .testTarget(
       name: "PiraticUITests",
-      dependencies: ["PiraticUI", "KinoPubBackend", "PiraticMedia", "PiraticMetadata"])
+      dependencies: ["PiraticUI", "KinoPubBackend", "PiraticMedia", "PiraticMetadata",
+                     .product(name: "Pulse", package: "Pulse")])
   ],
   // Tools 6.2 is required for `.v26` platforms. Language mode 6: shared mutable
   // state is an actor, the main actor, or a `Mutex` — not a global `var`.

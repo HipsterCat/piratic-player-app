@@ -93,6 +93,8 @@ struct LibraryShellView: View {
       guard model.selection == .watchlist else { return }
       await SubscriptionCalendar.shared.refresh(cards: catalog.cards,
                                                 client: appContext.metadataService.catalogTitles)
+      guard catalog.isLoaded, !catalog.loadFailed else { return }
+      SubscriptionCalendar.shared.confirmFollows(listed: catalog.cards, service: appContext.contentService)
     }
 #endif
     // Back at the Library's own root from a pushed title (and whatever it opened): the
@@ -349,10 +351,6 @@ struct LibraryShellView: View {
       },
       onChipOption: { chip, option in
         switch chip {
-        case TVSearchFilters.followingUnwatched:
-          catalog.followingScope = .unwatched
-        case TVSearchFilters.followingAll:
-          catalog.followingScope = .all
         case TVSearchFilters.folderActions:
           guard case .folder(let id) = model.selection else { return }
           switch option {
@@ -421,11 +419,12 @@ struct LibraryShellView: View {
   private var calendarKey: [Int] {
     guard model.selection == .watchlist else { return [] }
     return catalog.cards.map(\.itemID) + localFollows.follows.map(\.itemID)
+      + FollowedSeriesStore.shared.followed.map(\.itemID).sorted() + [catalog.isLoaded ? 1 : 0]
   }
 
   /// «Календарь» under the followed series: when their next episodes come out.
   private var calendarCards: [MediaCard] {
-    guard model.selection == .watchlist, !catalog.cards.isEmpty else { return [] }
+    guard model.selection == .watchlist, catalog.isLoaded || !catalog.cards.isEmpty else { return [] }
     return SubscriptionCalendar.shared.cards(following: catalog.cards,
                                              images: appContext.metadataService.images)
   }
@@ -433,7 +432,9 @@ struct LibraryShellView: View {
   private var librarySections: [TVPageSection] {
     let coming = calendarCards
     guard !coming.isEmpty else { return listSections }
-    return listSections + [.stills(id: "library.calendar", title: "Library_Calendar".localized, columns: 4,
+    // Everything watched: the calendar alone, with no empty grid above it.
+    let list = catalog.cards.isEmpty ? [] : listSections
+    return list + [.stills(id: "library.calendar", title: "Library_Calendar".localized, columns: 4,
                                    flow: .rail, caption: .always, cards: coming)]
   }
 
@@ -452,10 +453,6 @@ struct LibraryShellView: View {
     let grouped: [(id: String, title: String?, cards: [MediaCard])]
     if model.selection == .history {
       grouped = sectioning.sections(for: cards).map { ($0.id, $0.title, $0.cards) }
-    } else if model.selection == .watchlist {
-      grouped = LibrarySectionCatalog.followingPageGroups(from: cards, scope: catalog.followingScope).map {
-        ($0.id, $0.isWatched ? "Library_WatchedSeries".localized : nil, $0.cards)
-      }
     } else {
       grouped = []
     }
@@ -487,8 +484,7 @@ struct LibraryShellView: View {
                        ?? "Check your connection and try again.".localized,
                      retryTitle: "Try Again".localized)
     }
-    // Everything watched, on «Unwatched»: the calendar is still there to read.
-    if calendarCards.isEmpty, let empty = paneEmpty(visibleCount: visibleLibraryCards.count) {
+    if calendarCards.isEmpty, let empty = paneEmpty(visibleCount: cards.count) {
       return .unavailable(title: empty.titleKey,
                           systemImage: empty.systemImage,
                           message: empty.messageKey.localized)
@@ -496,14 +492,6 @@ struct LibraryShellView: View {
     return .content
   }
 
-  /// Cards the grid actually draws. Subscriptions on Unwatched hides caught-up series,
-  /// so the pane can be empty while `catalog.cards` is not.
-  private var visibleLibraryCards: [MediaCard] {
-    let cards = catalog.cards
-    guard model.selection == .watchlist else { return cards }
-    return LibrarySectionCatalog.followingPageGroups(from: cards, scope: catalog.followingScope)
-      .flatMap(\.cards)
-  }
 #else
   @ViewBuilder
   private var sectionContent: some View {
@@ -550,9 +538,7 @@ struct LibraryShellView: View {
   private func paneEmpty(visibleCount: Int) -> LibraryPaneEmpty? {
     guard !catalog.isLoading, catalog.isLoaded, !catalog.loadFailed else { return nil }
     return LibraryPaneEmpty.make(section: model.selection,
-                                 cardCount: catalog.cards.count,
                                  visibleCount: visibleCount,
-                                 followingScope: catalog.followingScope,
                                  filtersActive: catalog.filter.hasActiveFilters)
   }
 

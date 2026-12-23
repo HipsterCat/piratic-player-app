@@ -211,6 +211,10 @@ public struct HeroTrailerRef: Sendable, Hashable {
   public let language: String?
   /// The source's own name for it («Frisco King Season 1», «Official Teaser»), when it has one.
   public var name: String? = nil
+
+  /// ivi's and film.ru's are plain MP4 files; film.ru's come through the worker, whose
+  /// address (`/v1/trailers/filmru?f=…`) has no extension.
+  public var isHLS: Bool { source != "filmru" && url.pathExtension.lowercased() != "mp4" }
 }
 
 /// Which trailer a title's heroes play, as chosen by hand (`POST /admin/kinopub/{id}/trailer`).

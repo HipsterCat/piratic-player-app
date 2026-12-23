@@ -53,6 +53,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
     self.actionsService = actionsService
     self.contentStore = contentStore
     self.membership = membership
+    // The list on hand from the start, so the first `refreshFolders()` has nothing to say.
+    folders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst()
   }
 
   /// Convenience from the shared app context. Call `bind(errorHandler:)` from the view.
@@ -71,7 +73,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     folderSubscription = BookmarkFoldersStore.shared.$folders
       .dropFirst()
       .receive(on: DispatchQueue.main)
-      .sink { [weak self] in self?.folders = $0.recentlyUpdatedFirst() }
+      .sink { [weak self] in self?.show($0) }
   }
 
   private var folderSubscription: AnyCancellable?
@@ -90,15 +92,21 @@ final class MediaCardMenuCoordinator: ObservableObject {
   /// network when it has nothing, so an ordinary screen — a detail page above all —
   /// opens without a bookmarks request at all.
   func refreshFolders() async {
-    folders = await BookmarkFoldersStore.shared.ensureLoaded(using: contentService)
-      .recentlyUpdatedFirst()
+    show(await BookmarkFoldersStore.shared.ensureLoaded(using: contentService))
   }
 
   /// Refetch after a mutation that changed the folder list itself. Every other
   /// coordinator picks the new list up from the store on its next `refreshFolders()`.
   func reloadFolders() async {
-    folders = await BookmarkFoldersStore.shared.reload(using: contentService)
-      .recentlyUpdatedFirst()
+    show(await BookmarkFoldersStore.shared.reload(using: contentService))
+  }
+
+  /// Publishes only a list that differs. `.task` runs again on every return to a tab, and
+  /// each mounted page re-published the same folders and rebuilt all its cards: the largest
+  /// app share of a 0.7 s tab-switch hang on iPad (MetricKit, 2026-12-22).
+  private func show(_ list: [Bookmark]) {
+    let sorted = list.recentlyUpdatedFirst()
+    if sorted != folders { folders = sorted }
   }
 
   /// Folder ids that contain this card's title — this device's membership over what the
@@ -359,6 +367,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     let next = !previous
     // Optimistic: the next menu open must already say «Подписаться» / «Отписаться».
     library.setWatchlist(itemId: card.itemID, value: next)
+    if next { FollowedSeriesStore.shared.observe(card, isFollowed: true) }
     // Following is what new-episode notifications are for — ask now, not at launch.
     if next { NotificationPermission.shared.requestInContext() }
     hudToast = HudToast(
@@ -590,8 +599,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
           let video = ExternalVideo(titleID: card.itemID, titleName: card.title, name: nil,
                                     streamURL: best.url, userAgent: nil,
                                     sourceKey: best.url.absoluteString,
-                                    // ivi's is a plain MP4, the rest HLS.
-                                    isHLS: best.url.pathExtension.lowercased() != "mp4")
+                                    isHLS: best.isHLS)
           pushRoute(.trailerPlayer(video, token: UUID()))
           return
         }

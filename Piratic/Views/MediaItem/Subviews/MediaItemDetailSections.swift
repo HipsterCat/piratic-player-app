@@ -5401,7 +5401,9 @@ struct MediaItemInfoColumns: View {
   /// Values with no filter (a subtype kino.pub has no query for) still render — as
   /// plain, unfocusable capsules — so the line reads the same whether or not every
   /// tag happens to be actionable.
-  private var tagValues: [InfoValue] {
+  private var tagValues: [InfoValue] { Self.tagValues(of: mediaItem) }
+
+  static func tagValues(of mediaItem: MediaItem) -> [InfoValue] {
     var tags: [InfoValue] = [
       InfoValue(id: "type",
                 title: mediaItem.contentTypeTitleKey.localized,
@@ -5818,16 +5820,18 @@ struct MediaItemInfoColumns: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Self.footerSpacing) {
-      if !tagValues.isEmpty {
-        TagStrip(values: tagValues)
+#if os(iOS)
+      if MediaItemPhoneSections.isOn {
+        // The tags have a section of their own up the page (`MediaItemTagsSection`).
+        MediaItemAboutRows(title: mediaItem.displayTitle,
+                           age: TitleAgeRating(metadata: externalMetadata, imdbID: imdbID),
+                           sections: phoneSections)
+      } else {
+        tagsAndLayout
       }
-
-      switch layout {
-      case .appleShape: AboutLayoutAppleShape(content: aboutContent)
-      case .legend: AboutLayoutLegend(content: aboutContent)
-      case .tiers: AboutLayoutTiers(content: aboutContent)
-      case .specSheet: AboutLayoutSpecSheet(content: aboutContent)
-      }
+#else
+      tagsAndLayout
+#endif
 
       InfoFooter(mediaItem: mediaItem,
                  attribution: externalMetadata.attribution,
@@ -5845,6 +5849,78 @@ struct MediaItemInfoColumns: View {
         .accessibilityHidden(!Self.showsInfoFooter)
     }
     .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
+  }
+
+  @ViewBuilder
+  private var tagsAndLayout: some View {
+    if !tagValues.isEmpty {
+      TagStrip(values: tagValues)
+    }
+
+    switch layout {
+    case .appleShape: AboutLayoutAppleShape(content: aboutContent)
+    case .legend: AboutLayoutLegend(content: aboutContent)
+    case .tiers: AboutLayoutTiers(content: aboutContent)
+    case .specSheet: AboutLayoutSpecSheet(content: aboutContent)
+    }
+  }
+
+#if os(iOS)
+  private var imdbID: String? {
+    if let id = mediaItem.imdb, id > 0 { return "tt" + String(format: "%07d", id) }
+    return externalMetadata.linkedIMDb ?? externalMetadata.tmdbIMDb
+  }
+
+  /// The iPhone's rows: every fact of the table and its tiles, with the money, the countries
+  /// and the languages the reference page lists. The age rating is the block's first row.
+  private var phoneSections: [InfoSection] {
+    func row(_ id: String, _ caption: String, _ values: [String]) -> InfoSection? {
+      let text = values.filter { !$0.isEmpty }.joined(separator: ", ")
+      return text.isEmpty ? nil : InfoSection(id: id, caption: caption, values: [InfoValue(id: id, title: text)])
+    }
+    let money = externalMetadata.resolvedBoxOffice
+    let budget = money?.budget ?? externalMetadata.boxOffice?.budget
+      ?? externalMetadata.budget.flatMap { $0 > 0 ? BoxOffice.Money($0) : nil }
+    let countries = phoneCountries
+    let moneyRows = ["box-office", "box-office-world", "budget"]
+    let facts = detailsCardSections.filter { !moneyRows.contains($0.id) }
+    var sections = releaseCardSections + facts
+    sections += [
+      row("budget", "MediaItem_Budget", [budget.map(MediaItemBoxOffice.text) ?? ""]),
+      row("box-office-world", "MediaItem_BoxOfficeWorldwide", [money?.worldwide.map(MediaItemBoxOffice.text) ?? ""]),
+      row("box-office", "MediaItem_BoxOffice",
+          [money?.worldwide == nil ? money?.domestic.map(MediaItemBoxOffice.text) ?? "" : ""]),
+      row("countries", countries.count == 1 ? "MediaItem_CountryOfOrigin" : "MediaItem_CountriesOfOrigin", countries),
+      row("original-language", "InfoSheet_OriginalLanguage",
+          [Self.languageName(externalMetadata.originalLanguage) ?? ""]),
+      row("voice", "MediaItem_Voice", audioGroups.map(\.name)),
+      row("subtitles", "Subtitles", subtitleGroups.map(\.name)),
+    ].compactMap { $0 }
+    return sections + creditsCardSections + technicalSections.filter { $0.id != "age" }
+  }
+
+  /// «🇺🇸 США»; a country that is no more has no flag.
+  private var phoneCountries: [String] {
+    let named = mediaItem.countries.filter { !$0.title.isEmpty }
+    guard named.isEmpty else {
+      return named.map { country in
+        [CountryFlag.emoji(forCountry: country), country.title].compactMap { $0 }.joined(separator: " ")
+      }
+    }
+    return externalMetadata.productionCountries.map {
+      "\(WhereToWatchPreferences.flag($0)) \(CountryName.name(forCode: $0))"
+    }
+  }
+
+#endif
+
+  /// «Английский», in the app's language, from an ISO 639-1 code.
+  static func languageName(_ raw: String?) -> String? {
+    guard let code = raw?.trimmingCharacters(in: .whitespaces).lowercased(),
+          !code.isEmpty, code != "xx", code != "und" else { return nil }
+    let locale = AppLanguage.lookupLocale
+    guard let name = locale.localizedString(forLanguageCode: code), !name.isEmpty else { return nil }
+    return name.prefix(1).uppercased(with: locale) + name.dropFirst()
   }
 
   /// One value the four layouts share, so switching between them can only change the
@@ -7501,14 +7577,7 @@ struct MediaItemSynopsisPopupContent: View {
     return rows
   }
 
-  /// «Английский», in the app's language, from TMDB's `original_language`.
-  private var originalLanguageName: String? {
-    guard let code = metadata.originalLanguage?.trimmingCharacters(in: .whitespaces).lowercased(),
-          !code.isEmpty, code != "xx", code != "und" else { return nil }
-    let locale = AppLanguage.lookupLocale
-    guard let name = locale.localizedString(forLanguageCode: code), !name.isEmpty else { return nil }
-    return name.prefix(1).uppercased(with: locale) + name.dropFirst()
-  }
+  private var originalLanguageName: String? { MediaItemInfoColumns.languageName(metadata.originalLanguage) }
 
   /// A film's release day; a series' run — «с 21 сентября 2020», «2019 – 2023» by dates;
   /// «Ожидается» with the day for a series that has not started.
@@ -8089,6 +8158,9 @@ struct WhereToWatchSheet: View {
   /// kino.pub's own copy of that episode, the first row (opened from its Info).
   var episodeOnKinoPub: EpisodeOnKinoPub? = nil
   var closeForEpisodeSource: @MainActor () -> Void = {}
+  /// A source's video is ready: the popup closes, then its player goes up.
+  var presentEpisodeVideo: @MainActor (PreparedVideo) -> Void = { _ in }
+  var navigation: NavigationState? = nil
   @Environment(\.openURL) private var openURL
   @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
   @State private var showsAbroad = false
@@ -8102,7 +8174,8 @@ struct WhereToWatchSheet: View {
                             kinoPubTarget: episodeOnKinoPub?.item, kinoPubFacts: episodeOnKinoPub?.facts,
                             titleID: episodeOnKinoPub?.titleID,
                             inPanel: Self.sourcesInPanel,
-                            close: closeForEpisodeSource, playItem: { _ in episodeOnKinoPub?.play() })
+                            navigation: navigation,
+                            close: closeForEpisodeSource, present: presentEpisodeVideo)
           // The episode's sources above, the whole series' services below.
           Text("MediaItem_EpisodeSourcesSeries")
             .font(.subheadline.weight(.semibold))
@@ -8744,7 +8817,6 @@ struct EpisodeOnKinoPub {
   let facts: TitlePlaybackFacts
   /// The series: a source picked over kino.pub's copy is remembered, as «Выберите версию» does.
   let titleID: Int
-  let play: @MainActor () -> Void
 }
 
 /// «Где смотреть» in the shared info popup, as a grouped form (`WhereToWatchSheet`). Opened by
@@ -8772,6 +8844,7 @@ struct WhereToWatchPopup: ViewModifier {
   var willOpen: () -> Void = {}
 
   @State private var isPresented = false
+  @Environment(NavigationState.self) private var navigationState: NavigationState?
   @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
   /// kino.pub's row pressed: run once the popup is gone. On iPhone the popup is a sheet, and
   /// the sign-in sheet asked for while it was still up never appeared (a friend's tap on
@@ -8811,11 +8884,14 @@ struct WhereToWatchPopup: ViewModifier {
                                 isPresented = false
                               },
                               episodeFeed: episodeFeed,
-                              episodeOnKinoPub: episodeOnKinoPub.map { own in
+                              episodeOnKinoPub: episodeOnKinoPub,
+                              closeForEpisodeSource: { isPresented = false },
+                              presentEpisodeVideo: { [navigationState] video in
                                 // The player asked for while the sheet is up leaves with it.
-                                EpisodeOnKinoPub(item: own.item, facts: own.facts, titleID: own.titleID) { afterDismiss = own.play }
+                                afterDismiss = { navigationState?.openPrepared(video) }
+                                isPresented = false
                               },
-                              closeForEpisodeSource: { isPresented = false })
+                              navigation: navigationState)
       }
   }
 }
@@ -8832,6 +8908,8 @@ private struct WhereToWatchFeedSheet: View {
   var episodeFeed: VersionPickerFeed?
   var episodeOnKinoPub: EpisodeOnKinoPub?
   var closeForEpisodeSource: @MainActor () -> Void
+  var presentEpisodeVideo: @MainActor (PreparedVideo) -> Void
+  var navigation: NavigationState?
 
   var body: some View {
     WhereToWatchSheet(offers: feed.offers, kinoPubCatalogID: kinoPubCatalogID,
@@ -8849,7 +8927,8 @@ private struct WhereToWatchFeedSheet: View {
                       },
                       loading: feed.loading, online: feed.onlineStates,
                       episodeFeed: episodeFeed, episodeOnKinoPub: episodeOnKinoPub,
-                      closeForEpisodeSource: closeForEpisodeSource)
+                      closeForEpisodeSource: closeForEpisodeSource,
+                      presentEpisodeVideo: presentEpisodeVideo, navigation: navigation)
   }
 }
 

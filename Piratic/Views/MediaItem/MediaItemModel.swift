@@ -1108,6 +1108,9 @@ class MediaItemModel: ObservableObject {
             libraryState.reconcileWatchlist([mediaItem.id: serverFollowing], requestedAt: requestedAt)
           }
           isInWatchlist = viewerState(of: mediaItem).isFollowing ?? false
+          if reported.isFollowing != nil {
+            FollowedSeriesStore.shared.observe(MediaCard(mediaItem), isFollowed: isInWatchlist)
+          }
           seedVoteCounts()
           var reportedWatched: [MediaRef: Bool] = [
             mediaItem.titleRef: mediaItem.playbackAction == .playAgain
@@ -4066,8 +4069,11 @@ class MediaItemModel: ObservableObject {
   func repaintFromLocalProgress() {
     guard itemLoaded else { return }
     let store = AppContext.shared.localProgressStore
-    let changed = store.layPositions(over: &mediaItem, writtenAfter: payloadRequestedAt)
-    guard changed else { return }
+    // On a copy: `&mediaItem` writes the published value back even when nothing changed, and
+    // every tab switch and closed player rebuilt the page for it (iPad hang, 2026-12-22).
+    var repainted = mediaItem
+    guard store.layPositions(over: &repainted, writtenAfter: payloadRequestedAt) else { return }
+    mediaItem = repainted
     store.updateSnapshot(for: mediaItemId) {
       store.layPositions(over: &$0, writtenAfter: payloadRequestedAt)
     }
@@ -4664,6 +4670,7 @@ class MediaItemModel: ObservableObject {
     isInWatchlist.toggle()
     libraryState.setWatchlist(itemId: mediaItemId, value: isInWatchlist)
     if isInWatchlist {
+      FollowedSeriesStore.shared.observe(MediaCard(mediaItem), isFollowed: true)
       // Following is what new-episode notifications are for — ask now, not at launch.
       NotificationPermission.shared.requestInContext()
       presentHud(systemImage: "plus", title: "Added to Watchlist")

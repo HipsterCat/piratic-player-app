@@ -315,8 +315,13 @@ public extension TVUIKitMediaItem {
     let continueWatching = !stackedCaption
       && (card.continuePeekHint != nil || card.overlayNamesVideo)
     let caption: String? = {
-      // «Трейлеры и тизеры»: the name, and the day it comes out as the second line.
+      // «Трейлеры и тизеры»: the name; the day it comes out is on the picture.
       if stackedCaption || card.trailer != nil { return card.title }
+      // «Календарь»: the day and the episode, never the series' name, as on the iPhone
+      // (Sasha, 2026-12-23): «Завтра ∙ 5 серия».
+      if let release = card.release {
+        return [card.overlayLabel, release.shortEpisode].compactMap { $0 }.joined(separator: " ∙ ")
+      }
       if continueWatching {
         let title = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return title.isEmpty ? nil : title
@@ -327,13 +332,7 @@ public extension TVUIKitMediaItem {
     // (`directWide` is set exactly then); an episode still never carries the name.
     // Only an episode / version line stands alone: «Bookmarked» without the title
     // would name nothing (`MediaCard.overlayNamesVideo`).
-    // «Календарь» over a lettered cover: the episode in the title's place, «Завтра ∙ 5 серия».
-    let releaseCaption = card.release.map { release in
-      [card.overlayLabel, release.shortEpisode].compactMap { $0 }.joined(separator: " ∙ ")
-    }
-    let titledArtCaption = card.release != nil
-      ? (directWide == nil ? nil : releaseCaption)
-      : stackedCaption || continueWatching || directWide == nil || !card.overlayNamesVideo
+    let titledArtCaption = stackedCaption || continueWatching || card.release != nil || directWide == nil || !card.overlayNamesVideo
       ? nil : TVUIKitCardText.caption(for: card, artworkShowsTitle: true)
     let focusedCaption: String? = {
       if stackedCaption { return nil }
@@ -351,8 +350,7 @@ public extension TVUIKitMediaItem {
               focusedCaption: focusedCaption,
               // The calendar's season and episode in full come over the picture on focus,
               // where the system draws the second line.
-              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil)
-                : card.trailer != nil ? card.overlayLabel : card.release?.episode,
+              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : card.release?.episode,
               status: status,
               timeLabel: stackedCaption ? nil : Self.timeLabel(for: card, status: status),
               badgeText: Self.badgeText(for: card),
@@ -407,6 +405,8 @@ public extension TVUIKitMediaItem {
   /// — not `.inProgress`, where the bar already says "how far along"). Nil when the payload never told us how long the thing
   /// is — better an empty corner than a made-up number.
   static func timeLabel(for card: MediaCard, status: TVUIKitMediaItemStatus) -> String? {
+    // A trailer's: when the title comes out, over the still and the video alike.
+    if card.trailer != nil { return card.overlayLabel }
     guard status.showsRuntime, let duration = card.durationSeconds, duration >= 60 else { return nil }
     return RuntimeText(seconds: duration).text(for: .timeBadge)
   }
@@ -1338,7 +1338,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     self.item = item
     accessibilityIdentifier = item.accessibilityID ?? "piratic.rail.item.\(item.id)"
-    accessibilityLabel = [item.caption, item.detail].compactMap { $0 }.joined(separator: ", ")
+    accessibilityLabel = [item.caption, item.timeLabel, item.detail].compactMap { $0 }.joined(separator: ", ")
     observePlayLaunching()
     if isFocused { loadFocusArtwork(for: item) }
     if !keepsArtwork {

@@ -1,6 +1,244 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Scores.style" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Style"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вид"
+          }
+        }
+      }
+    },
+    "Scores.style.color" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colour"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цветные"
+          }
+        }
+      }
+    },
+    "Scores.style.monochrome" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monochrome"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одноцветные"
+          }
+        }
+      }
+    },
+    "Scores.style.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Service logos beside the scores on covers and pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Логотипы сервисов рядом с оценками на обложках и страницах."
+          }
+        }
+      }
+    },
+    "Scores.services" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Services"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервисы"
+          }
+        }
+      }
+    },
+    "Scores.services.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whose scores to show at the top of a film’s or series’ page."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чьи оценки показывать вверху страницы фильма или сериала."
+          }
+        }
+      }
+    },
+    "Scores.services.enableAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить все"
+          }
+        }
+      }
+    },
+    "Scores.anime" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anime"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аниме"
+          }
+        }
+      }
+    },
+    "Scores.anime.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These services rate anime only."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эти сервисы оценивают только аниме."
+          }
+        }
+      }
+    },
+    "Scores.covers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On covers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На обложках"
+          }
+        }
+      }
+    },
+    "Scores.covers.both" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IMDb and Kinopoisk"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IMDb и Кинопоиск"
+          }
+        }
+      }
+    },
+    "Scores.covers.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Show"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не показывать"
+          }
+        }
+      }
+    },
+    "Scores.covers.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If a film has no such score yet, TMDB’s is shown."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если такой оценки у фильма ещё нет, показываем TMDB."
+          }
+        }
+      }
+    },
+    "Scores.preview" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sample scores"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пример оценок"
+          }
+        }
+      }
+    },
     "" : {
       "localizations" : {
         "en" : {
@@ -13,6 +251,312 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "."
+          }
+        }
+      }
+    },
+    "MediaItem_Tags" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tags"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теги"
+          }
+        }
+      }
+    },
+    "MediaItem_Franchise" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Franchise"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Франшиза"
+          }
+        }
+      }
+    },
+    "MediaItem_Companies" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Companies"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Компании"
+          }
+        }
+      }
+    },
+    "MediaItem_ParentsGuide" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parents Guide"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для родителей"
+          }
+        }
+      }
+    },
+    "MediaItem_MoreOnIMDb" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More on IMDb"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробнее на IMDb"
+          }
+        }
+      }
+    },
+    "AgeRating_0" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suitable for all ages"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без возрастных ограничений"
+          }
+        }
+      }
+    },
+    "AgeRating_6" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For children over 6"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для детей старше 6 лет"
+          }
+        }
+      }
+    },
+    "AgeRating_12" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For children over 12"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для детей старше 12 лет"
+          }
+        }
+      }
+    },
+    "AgeRating_16" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For viewers over 16"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для детей старше 16 лет"
+          }
+        }
+      }
+    },
+    "AgeRating_18" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For adults only"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только для взрослых"
+          }
+        }
+      }
+    },
+    "AgeRating_Everyone" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suitable for the whole family"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подходит для всей семьи"
+          }
+        }
+      }
+    },
+    "AgeRating_Guidance" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parental guidance suggested"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Детям лучше смотреть вместе с родителями"
+          }
+        }
+      }
+    },
+    "AgeRating_From7" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For children 7 and up"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для детей от 7 лет"
+          }
+        }
+      }
+    },
+    "AgeRating_From13" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "May be inappropriate for children under 13"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не рекомендуется детям до 13 лет"
+          }
+        }
+      }
+    },
+    "AgeRating_From14" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "May be unsuitable for children under 14"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не рекомендуется детям до 14 лет"
+          }
+        }
+      }
+    },
+    "AgeRating_Restricted" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Under 17 only with an adult"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До 17 лет только вместе со взрослым"
+          }
+        }
+      }
+    },
+    "AgeRating_From17" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For mature audiences, 17 and up"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для взрослых, от 17 лет"
           }
         }
       }
@@ -14791,19 +15335,37 @@
         }
       }
     },
+    "Library_EmptyCalendar" : {
+      "comment" : "The Calendar page of Subscriptions with no dated episode ahead.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Upcoming Episodes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ближайших серий пока нет"
+          }
+        }
+      }
+    },
     "Library_EmptySubscriptions" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Subscriptions"
+            "value" : "No New Episodes"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет подписок"
+            "value" : "Новых серий нет"
           }
         }
       }
@@ -14814,47 +15376,31 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Series you follow will show up here. Nothing yet."
+            "value" : "Series you follow show up here when they have episodes left to watch."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сериалы, на которые вы подпишетесь, появятся здесь. Пока ничего."
+            "value" : "Здесь появляются ваши подписки, в которых есть непросмотренные серии."
           }
         }
       }
     },
-    "Library_EmptyUnwatched" : {
+    "Library_EpisodeRange" : {
+      "comment" : "Several episodes in a row that come out on one day.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing Unwatched"
+            "value" : "Episodes %1$lld–%2$lld"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет непросмотренных"
-          }
-        }
-      }
-    },
-    "Library_EmptyUnwatchedMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You've caught up with everything you follow."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вы досмотрели всё, на что подписаны."
+            "value" : "%1$lld–%2$lld серии"
           }
         }
       }
@@ -14960,42 +15506,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Недосмотрено"
-          }
-        }
-      }
-    },
-    "Library_Unwatched" : {
-      "comment" : "Following header segment: series that still have episodes left.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unwatched"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Непросмотренные"
-          }
-        }
-      }
-    },
-    "Library_WatchedSeries" : {
-      "comment" : "Following header for fully watched series when All is on.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watched"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Просмотренные"
           }
         }
       }
@@ -27774,13 +28284,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag to set the order."
+            "value" : "Hold a service and drag it to set the order."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Перетащите, чтобы задать порядок."
+            "value" : "Удерживайте сервис и перетащите, чтобы задать порядок."
           }
         }
       }
