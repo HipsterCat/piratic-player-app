@@ -1890,6 +1890,23 @@
         }
       }
     },
+    "Auth_Error_Refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub refused the sign-in"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб отказал во входе"
+          }
+        }
+      }
+    },
     "Auth_GetNewCode" : {
       "extractionState" : "manual",
       "localizations" : {

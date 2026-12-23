@@ -626,7 +626,7 @@ class AuthModel: ObservableObject {
         Logger.app.debug("Ignoring transient background poll transport error: \(String(describing: error))")
         return .pending
       }
-      let message = error.userFacingMessage
+      let message = error.signInMessage
       errorMessage = message
       Logger.app.debug("Token poll failed with error: \(String(describing: error))")
       return .failed(message)
@@ -735,7 +735,7 @@ class AuthModel: ObservableObject {
     } catch {
       Logger.app.debug("failed to fetch device code: \(String(describing: error))")
       isRefreshing = false
-      errorMessage = error.userFacingMessage
+      errorMessage = error.signInMessage
     }
   }
 
