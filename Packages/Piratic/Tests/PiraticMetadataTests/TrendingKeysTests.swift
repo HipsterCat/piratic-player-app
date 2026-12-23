@@ -20,6 +20,19 @@ final class TrendingKeysTests: XCTestCase {
     XCTAssertEqual(CatalogTitlesClient.trendingKeys(Data(json.utf8), kind: .all), ["movie/1311031", "tv/1399"])
   }
 
+  /// `/3/network/49` as the worker answered it (2026-12-23); a studio with no address sends "".
+  func testACompanyPage() throws {
+    let json = #"{"headquarters":"New York City, New York","homepage":"https://www.hbo.com","id":49,"logo_path":"/tuomPhY2UtuPTqqFnKMVHvSb724.png","name":"HBO","origin_country":"US"}"#
+    let hbo = try XCTUnwrap(CatalogTitlesClient.company(Data(json.utf8)))
+    XCTAssertEqual(hbo.name, "HBO")
+    XCTAssertEqual(hbo.country, "US")
+    XCTAssertEqual(hbo.headquarters, "New York City, New York")
+    XCTAssertEqual(hbo.logoURL?.lastPathComponent, "tuomPhY2UtuPTqqFnKMVHvSb724.png")
+    let bare = CatalogTitlesClient.company(Data(#"{"id":1,"name":"A","headquarters":"","logo_path":null}"#.utf8))
+    XCTAssertNil(bare?.headquarters)
+    XCTAssertNil(bare?.logoURL)
+  }
+
   func testTypedListTakesTheKindAsked() {
     let json = #"{"results":[{"id":603},{"id":604}]}"#
     XCTAssertEqual(CatalogTitlesClient.trendingKeys(Data(json.utf8), kind: .tv), ["tv/603", "tv/604"])
@@ -93,6 +106,21 @@ final class TrendingKeysTests: XCTestCase {
     let json = #"{"results":[{"id":1,"title":"किंग"},{"id":2,"title":"Дюна"},{"id":3,"title":"Recep İvedik 8"},{"id":4,"title":"ちびまる子ちゃん"}]}"#
     let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: "movie"))
     XCTAssertEqual(titles.map(CatalogTitlesClient.needsEnglishName), [true, false, false, true])
+  }
+
+  func testComingRowsSayWhenTheyAreOutAtHome() throws {
+    let json = #"""
+    {"view":"rows","results":[
+      {"id":1,"type":"tv","title":"A","ids":{"tmdb":"tv/1"},"sources":{},"release":{"kind":"season","date":"2026-12-24","season":6}},
+      {"id":2,"type":"movie","title":"B","ids":{"tmdb":"movie/2"},"sources":{},"release":{"kind":"later","date":"2026-12-24"}},
+      {"id":3,"type":"movie","title":"C","ids":{"tmdb":"movie/3"},"sources":{}}
+    ]}
+    """#
+    let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: nil))
+    XCTAssertEqual(titles.map { $0.row?.release?.kind }, [.season, nil, nil], "a kind not known here is no release")
+    XCTAssertEqual(titles[0].row?.release?.season, 6)
+    let day = try XCTUnwrap(titles[0].homeReleaseDate)
+    XCTAssertEqual(Calendar.current.dateComponents([.month, .day], from: day), DateComponents(month: 12, day: 24))
   }
 
   /// Our rows (`view=rows`, piratic-watch src/rows.js): the card's words plus everything the

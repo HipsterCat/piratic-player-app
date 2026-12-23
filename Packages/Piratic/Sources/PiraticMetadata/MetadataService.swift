@@ -1066,6 +1066,13 @@ public actor MetadataService {
     return await myShows.episodeInfo(showID: showID, season: season, episode: episode)
   }
 
+  /// IMDb's scores of a whole series' episodes, in IMDb's numbering: one cached answer,
+  /// where the schedule brings them a season at a time.
+  public func seriesEpisodeScores(seriesIMDb imdb: String) async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
+    guard let live = sources.compactMap({ $0 as? KinopoiskLiveRatingsSource }).first, live.isConfigured else { return [:] }
+    return await live.imdbEpisodeScores(series: imdb)
+  }
+
   /// Rotten Tomatoes' and Metacritic's scores of one episode (worker `/v1/ratings/episode`).
   public func episodeSiteRatings(seriesIMDb imdb: String, season: Int, episode: Int,
                                  kinopub: Int?) async -> EpisodeSiteRatings? {

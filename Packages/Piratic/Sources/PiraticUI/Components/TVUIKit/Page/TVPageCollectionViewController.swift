@@ -157,6 +157,62 @@ public final class TVPageCollectionViewController: UIViewController {
     set { if newValue !== heroCarousel.video { heroCarousel.video = newValue } }
   }
 
+  /// Plays the focused tile's trailer over its still (`MediaCard.trailer`); nil = stills only.
+  public var railVideo: (any HeroVideoSource)? {
+    didSet {
+      guard railVideo !== oldValue else { return }
+      oldValue?.want(nil)
+      railWantedID = nil
+      updateRailVideo()
+    }
+  }
+  private var railWantedID: Int?
+  private var railSettle: Task<Void, Never>?
+  private weak var railVideoCell: TVUIKitMediaItemCell?
+
+  /// Focus moved, or the page came or went: the tile left behind stops at once, the new one
+  /// starts after `RailTrailers.settle`.
+  private func updateRailVideo() {
+    guard let railVideo else { return }
+    let card: MediaCard? = {
+      guard heroCarousel.isPageVisible, let focusedPath, let id = dataSource.itemIdentifier(for: focusedPath),
+            case .card(let card)? = itemsByID[id], card.trailer != nil else { return nil }
+      return card
+    }()
+    guard card?.id != railWantedID else { return }
+    railWantedID = card?.id
+    railSettle?.cancel()
+    railVideoCell?.showTrailer(nil)
+    railVideoCell = nil
+    railVideo.want(nil)
+    guard let card else { return }
+    railSettle = Task { [weak self] in
+      try? await Task.sleep(for: RailTrailers.settle)
+      guard !Task.isCancelled, let self, self.railWantedID == card.id else { return }
+      self.railVideo?.want(card.id)
+      self.showRailVideo()
+    }
+  }
+
+  /// The source's `playing` moved while a tile waits for it.
+  private func showRailVideo() {
+    guard let railVideo, let wanted = railWantedID else { return }
+    let playing = withObservationTracking {
+      railVideo.playing
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.showRailVideo() }
+    }
+    guard let playing, playing.cardID == wanted, let focusedPath,
+          let cell = collectionView.cellForItem(at: focusedPath) as? TVUIKitMediaItemCell else {
+      railVideoCell?.showTrailer(nil)
+      railVideoCell = nil
+      return
+    }
+    if railVideoCell !== cell { railVideoCell?.showTrailer(nil) }
+    railVideoCell = cell
+    cell.showTrailer(playing)
+  }
+
   public init(sideInset: CGFloat = TVHIGGrid.sideInset, prefersFirstPosterFocus: Bool = false) {
     self.sideInset = sideInset
     self.prefersFirstPosterFocus = prefersFirstPosterFocus
@@ -501,11 +557,13 @@ public final class TVPageCollectionViewController: UIViewController {
     if !isEmbedded { observeTabBar() }
     resetStrandedFocusAppearance()
     heroCarousel.isPageVisible = true
+    updateRailVideo()
   }
 
   public override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     heroCarousel.isPageVisible = false
+    updateRailVideo()
     resetStrandedFocusAppearance()
   }
 
@@ -1612,7 +1670,9 @@ public final class TVPageCollectionViewController: UIViewController {
 
   /// The cell the engine last reported. `nil` when focus has left the collection
   /// (tab bar, a pushed page).
-  private var focusedPath: IndexPath?
+  private var focusedPath: IndexPath? {
+    didSet { if focusedPath != oldValue { updateRailVideo() } }
+  }
   /// One-shot: `indexPathForPreferredFocusedView` answers the top row, then
   /// `didUpdateFocus` clears it. Same shape as `didRequestPosterFocus`.
   private var wantsTopFocus = false

@@ -41,6 +41,10 @@ public enum TVUIKitCollectionFan {
   /// nothing of the collections service.
   @MainActor public static var provider: (@MainActor (Int) async -> Content?)?
 
+  /// Asked for an id the page's `provider` does not know: a title page's lists, which show
+  /// over whichever page of collections set the provider last.
+  @MainActor public static var fallbackProvider: (@MainActor (Int) async -> Content?)?
+
   /// How long a card waits for its slowest cover before drawing without it: a picture
   /// that never answers must not keep the card grey. The cards stay in their slots either
   /// way; the drawn fan crossfades over the grey one.
@@ -91,7 +95,9 @@ public enum TVUIKitCollectionFan {
     // fan under the new one.
     let startKey = key(id: id, traits: traits) as String
     let startGeneration = generation.withLock { $0 }
-    guard let provider, let content = await provider(id), !Task.isCancelled else { return nil }
+    var answer = await provider?(id)
+    if answer == nil { answer = await fallbackProvider?(id) }
+    guard let content = answer, !Task.isCancelled else { return nil }
     let palette = Palette(traits: traits)
     var pair: Pair
     var complete = true

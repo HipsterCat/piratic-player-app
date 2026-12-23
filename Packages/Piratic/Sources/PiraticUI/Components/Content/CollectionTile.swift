@@ -87,6 +87,50 @@ public struct CollectionStatsLine: View {
   }
 }
 
+/// Who made a list: their name and picture; `source` (Trakt…) follows the name, or stands
+/// alone when the service does not say who.
+public struct CollectionByline: Hashable, Sendable {
+  public let name: String?
+  public let avatar: URL?
+  public let source: String?
+
+  public init(name: String?, avatar: URL?, source: String?) {
+    self.name = name
+    self.avatar = avatar
+    self.source = source
+  }
+
+  public var text: String { [name, source].compactMap { $0 }.joined(separator: " · ") }
+}
+
+/// The byline as a card and a row draw it: the round picture (the name's initial where there
+/// is none) and the words.
+struct CollectionBylineView: View {
+  let byline: CollectionByline
+  @ScaledMetric(relativeTo: .footnote) private var side: CGFloat = 18
+
+  var body: some View {
+    HStack(spacing: 6) {
+      if let name = byline.name {
+        ZStack {
+          Circle().fill(.fill.tertiary)
+          Text(verbatim: String(name.prefix(1)).uppercased())
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+          if let avatar = byline.avatar {
+            CachedRemoteImage(url: avatar, size: CGSize(width: side, height: side), contentMode: .fill)
+          }
+        }
+        .frame(width: side, height: side)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+      }
+      Text(verbatim: byline.text)
+        .lineLimit(1)
+    }
+  }
+}
+
 /// A collection as a horizontal card.
 ///
 /// The fan is the collection's first titles' covers, the first one in front. Hover,
@@ -101,6 +145,9 @@ public struct CollectionTile: View {
   private let stats: [CollectionTileStat]
   private let posters: [MediaCard]
   private let cover: CollectionCover?
+  private let byline: CollectionByline?
+  /// «3 месяца назад», the caption's last line.
+  private let footnote: String?
 
   @AppStorage(CollectionFanStyle.storageKey) private var style = CollectionFanStyle.fan
 
@@ -112,7 +159,10 @@ public struct CollectionTile: View {
 #endif
 
   public init(title: String, total: String?, stats: [CollectionTileStat] = [],
-              posters: [MediaCard], cover: CollectionCover? = nil) {
+              posters: [MediaCard], cover: CollectionCover? = nil,
+              byline: CollectionByline? = nil, footnote: String? = nil) {
+    self.byline = byline
+    self.footnote = footnote
     self.title = title
     self.total = total
     self.stats = stats
@@ -141,7 +191,7 @@ public struct CollectionTile: View {
       // must not be rebuilt with it. On a scrolling Mac grid every card that passes under
       // the pointer flips hover; rebuilding the caption each time cost about a third of
       // the frames (PerfScroll, 2026-12-11).
-      CollectionTileCaption(title: title, total: total, stats: stats)
+      CollectionTileCaption(title: title, total: total, stats: stats, byline: byline, footnote: footnote)
         .equatable()
     }
 #if !os(tvOS)
@@ -165,16 +215,24 @@ private struct CollectionTileCaption: View, Equatable {
   let title: String
   let total: String?
   let stats: [CollectionTileStat]
+  let byline: CollectionByline?
+  let footnote: String?
 
   var body: some View {
     VStack(spacing: 2) {
       Text(title)
         .font(TypeScale.episodeCardTitle)
         .foregroundStyle(Color.Piratic.text)
-        .lineLimit(1)
+        // A person's list is named in a sentence: one line cut most of them.
+        .lineLimit(byline == nil ? 1 : 2)
 #if os(macOS)
         .help(title)
 #endif
+      if let byline {
+        CollectionBylineView(byline: byline)
+          .font(TypeScale.cardMeta)
+          .foregroundStyle(Color.Piratic.text)
+      }
       // The hero's scores line: plain counts, glyphs before them (`MediaItemHeroView`).
       // A narrow card (two columns on iPhone) drops counts from the end rather than
       // cutting the line mid-number («👀 12…»): whole counts or none.
@@ -186,6 +244,12 @@ private struct CollectionTileCaption: View, Equatable {
       .font(TypeScale.cardMeta)
       .foregroundStyle(Color.Piratic.subtitle)
       .lineLimit(1)
+      if let footnote {
+        Text(verbatim: footnote)
+          .font(TypeScale.cardMeta)
+          .foregroundStyle(Color.Piratic.subtitle)
+          .lineLimit(1)
+      }
     }
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
@@ -436,6 +500,84 @@ private struct CollectionFanCover: View {
       .animation(.easeOut(duration: 0.25), value: card == nil)
   }
 }
+
+#if !os(tvOS)
+/// A collection as a row: the fan of its covers, then its name, who made it, its counts and
+/// date, a hairline under the words (Sasha, 2026-12-23, another app's list).
+public struct CollectionRow: View {
+  private let title: String
+  private let total: String?
+  private let stats: [CollectionTileStat]
+  private let posters: [MediaCard]
+  private let byline: CollectionByline?
+  private let footnote: String?
+
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.cardIsPressed) private var isPressed
+  @State private var isHovered = false
+
+  public init(title: String, total: String?, stats: [CollectionTileStat] = [], posters: [MediaCard],
+              byline: CollectionByline? = nil, footnote: String? = nil) {
+    self.title = title
+    self.total = total
+    self.stats = stats
+    self.posters = posters
+    self.byline = byline
+    self.footnote = footnote
+  }
+
+  private static let fan = CGSize(width: 104, height: 88)
+  private static let gap: CGFloat = 14
+
+  public var body: some View {
+    // At the accessibility sizes the words go under the covers, as on the franchise card.
+    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                              : AnyLayout(HStackLayout(spacing: Self.gap))
+    layout {
+      CollectionCoverFan(posters: posters)
+        .frame(width: Self.fan.width, height: Self.fan.height)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(verbatim: title)
+          .font(.headline)
+          .foregroundStyle(Color.Piratic.text)
+          .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+        if let byline {
+          CollectionBylineView(byline: byline)
+            .font(.subheadline)
+            .foregroundStyle(Color.Piratic.text)
+        }
+        HStack(spacing: 10) {
+          if let total { Text(verbatim: total) }
+          CollectionStatsLine(stats: stats)
+        }
+        .lineLimit(1)
+        if let footnote {
+          Text(verbatim: footnote).lineLimit(1)
+        }
+      }
+      .font(.subheadline)
+      .foregroundStyle(Color.Piratic.subtitle)
+      .multilineTextAlignment(.leading)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .padding(.vertical, 12)
+    .overlay(alignment: .bottom) {
+      // In a stack of its own: bare in an overlay of a row, a Divider stands upright.
+      VStack(spacing: 0) { Divider() }
+        .padding(.leading, typeSize.isAccessibilitySize ? 0 : Self.fan.width + Self.gap)
+    }
+    .background {
+      BlockMetrics.shape
+        .fill(Color.primary.opacity(CardPressStyle.wash(hovered: isHovered, pressed: isPressed)))
+        .padding(.horizontal, -8)
+    }
+    .contentShape(Rectangle())
+    .onHover { isHovered = $0 }
+    .accessibilityElement(children: .combine)
+  }
+}
+#endif
 
 #if DEBUG
 #Preview("Collection tiles") {

@@ -102,6 +102,12 @@ struct RouteDestination: View {
     case .tmdbList(let path, let title, let coming, let fromRow):
       GuestListView(path: path, title: title, coming: coming, fromRow: fromRow,
                     seed: fromRow ? HomeCatalog.guestListSeeds[path] : nil)
+    case .hub(let hub):
+#if os(tvOS)
+      GuestListView(path: hub.released(LibraryFilter()).first?.path ?? "", title: hub.name, coming: false)
+#else
+      CatalogHubView(hub: hub, isGuest: authState.userState != .authorized)
+#endif
     case .serviceGenre(let genre):
       ServiceGenreView(genre: genre)
     case .guestCollections(let id):
@@ -164,6 +170,13 @@ struct RouteDestination: View {
       EmptyView()
 #else
       MediaItemVideosPage(payload: payload, linkProvider: linkProvider)
+#endif
+    case .titleLists(let payload):
+#if os(tvOS)
+      // tvOS headers do not navigate; the rail is the whole list.
+      EmptyView()
+#else
+      TitleListsView(payload: payload)
 #endif
     case .player(let item, let token):
 #if os(macOS)

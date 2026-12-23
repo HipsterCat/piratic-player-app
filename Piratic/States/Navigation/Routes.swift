@@ -46,6 +46,8 @@ enum Route: Hashable {
   /// is still to come (`HomeCatalog.guestShown`). `fromRow`: a row's «see all», which opens
   /// in the row's order whatever Sort was last picked elsewhere (Sasha, 2026-12-23).
   case tmdbList(path: String, title: String, coming: Bool, fromRow: Bool = false)
+  /// A studio's, a TV network's, a genre's, a theme's or a country's own page.
+  case hub(CatalogHub)
   /// A genre's shelves from every service.
   case serviceGenre(ServiceGenre)
   /// A guest «Подборки» subcategory (TMDB › Франшизы, Trakt › Популярные…) on iPad, by its id.
@@ -77,6 +79,8 @@ enum Route: Hashable {
   case awards(TitleAwards)
   /// A detail page's «Трейлеры и видео», every video in a grid.
   case titleVideos(TitleVideos)
+  /// A detail page's «Списки», every list the title is in.
+  case titleLists(TitleLists)
 
   var isPlayerRoute: Bool {
     switch self {
@@ -157,6 +161,9 @@ enum Route: Hashable {
     case .titleVideos(let payload):
       hasher.combine(22)
       hasher.combine(payload)
+    case .titleLists(let payload):
+      hasher.combine(32)
+      hasher.combine(payload)
     case .filteredShelf(let filter, let title):
       hasher.combine(14)
       hasher.combine(filter)
@@ -171,6 +178,9 @@ enum Route: Hashable {
       hasher.combine(path)
       hasher.combine(coming)
       hasher.combine(fromRow)
+    case .hub(let hub):
+      hasher.combine(31)
+      hasher.combine(hub)
     case .localBookmarks:
       hasher.combine(28)
     case .serviceGenre(let genre):
@@ -240,12 +250,16 @@ enum Route: Hashable {
       return a == b
     case (.titleVideos(let a), .titleVideos(let b)):
       return a == b
+    case (.titleLists(let a), .titleLists(let b)):
+      return a == b
     case (.filteredShelf(let a, let atitle), .filteredShelf(let b, let btitle)):
       return a == b && atitle == btitle
     case (.shortcutShelf(let a, let af, let atitle), .shortcutShelf(let b, let bf, let btitle)):
       return a == b && af == bf && atitle == btitle
     case (.tmdbList(let a, _, let ac, let ar), .tmdbList(let b, _, let bc, let br)):
       return a == b && ac == bc && ar == br
+    case (.hub(let a), .hub(let b)):
+      return a == b
     case (.serviceGenre(let a), .serviceGenre(let b)):
       return a == b
     case (.guestCollections(let a), .guestCollections(let b)):

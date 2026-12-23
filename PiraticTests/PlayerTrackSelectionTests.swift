@@ -1264,6 +1264,18 @@ final class DownloadsOfflineTests: XCTestCase {
     XCTAssertEqual(groups[0].entries.map(\.episode), [7, 8])
   }
 
+  /// The list: a series is a block of its own, films side by side share one.
+  func testFilmsSideBySideAreOneBlockOfTheList() {
+    let series = entry(meta(1, season: 1, video: 1), downloaded: 100)
+    let films = [entry(meta(2, season: nil, video: 1), downloaded: 300),
+                 entry(meta(3, season: nil, video: 1), downloaded: 200),
+                 entry(meta(4, season: nil, video: 1), downloaded: 50)]
+    let blocks = DownloadsLibrary.blocks(
+      DownloadsLibrary.groups(films + [series], by: .downloadDate, descending: true))
+    XCTAssertEqual(blocks.map(\.isSeries), [false, true, false])
+    XCTAssertEqual(blocks.map(\.entries.count), [2, 1, 1])
+  }
+
   func testOfflinePickTakesTheCardsEpisodeThenTheNextThenTheFirstUnwatched() {
     let metas = [meta(1, season: 1, video: 3), meta(1, season: 1, video: 1), meta(1, season: 1, video: 2),
                  meta(9, season: nil, video: 1)]
