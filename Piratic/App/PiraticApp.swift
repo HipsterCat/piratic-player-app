@@ -109,6 +109,7 @@ struct PiraticApp: App {
       DiagnosticReports.beginLaunchToContent()
       // «Наш» Lampac for this build, from the worker (friends watch without typing it in).
       Task(priority: .utility) { await LampacAccount.shared.refreshBuiltIn() }
+      Task(priority: .utility) { await NamedAccounts.forgetNamesWithoutKeys() }
       Artwork.startRememberingDisplayScale()
       // Cards draw a spinner where Play sits while their press loads a stream.
       MediaCardLaunchSpinner.install()

@@ -15,6 +15,8 @@
 
 import Foundation
 import Observation
+import OSLog
+import PiraticLogging
 import PiraticMetadata
 
 // MARK: - Shared session
@@ -94,14 +96,25 @@ final class Soap4meAccount {
     var till: Date?
   }
 
-  enum SignInError: LocalizedError {
-    case rejected(String)
+  enum SignInError: LocalizedError, Equatable {
+    case wrongCredentials
+    case http(Int)
     case unreachable
 
     var errorDescription: String? {
       switch self {
-      case .rejected(let reason): reason
+      case .wrongCredentials: "Source_Soap4me_Error_Credentials".localized
+      case .http(let status): String(format: "Account_Error_HTTP".localized, "soap4.me", status)
       case .unreachable: String(format: "Account_Error_Network".localized, "soap4.me")
+      }
+    }
+
+    /// What a sign-in without `ok` means. soap4.me's own words («forbiden») never reach the
+    /// viewer. `isAnswer`: soap4.me's JSON came back; a bare 403 is a block page on the way.
+    static func refusal(status: Int, isAnswer: Bool) -> SignInError {
+      switch status {
+      case 200, 400, 401, 403, 422: isAnswer ? .wrongCredentials : .http(status)
+      default: .http(status)
       }
     }
   }
@@ -145,11 +158,11 @@ final class Soap4meAccount {
       let anonymous = Self.json(checkData)?["token"] as? String
       let (data, status) = try await Self.call("auth/", method: "POST", token: anonymous, jar: &jar,
                                                form: ["login": login, "password": password])
-      let answer = Self.json(data) ?? [:]
+      let object = Self.json(data)
+      let answer = object ?? [:]
       guard Self.isTrue(answer["ok"]), let token = (answer["token"] as? String) ?? anonymous else {
-        let reason = (answer["msg"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        throw SignInError.rejected(reason ?? (status == 403 ? "Source_Soap4me_Error_Credentials".localized
-                                                          : String(format: "Account_Error_HTTP".localized, "soap4.me", status)))
+        Logger.app.info("soap4.me sign-in refused: HTTP \(status), \(answer["msg"] as? String ?? "no message")")
+        throw SignInError.refusal(status: status, isAnswer: object != nil)
       }
       let till = (answer["till"] as? NSNumber)?.doubleValue ?? Double(answer["till"] as? String ?? "")
       let session = Session(token: token, cookies: jar,
@@ -293,13 +306,9 @@ final class SakhTVAccount: AccountSigningIn {
     guard !Task.isCancelled else { return }
     signIn = .requestingCode
     do {
-      guard let guest = try await get("v1/users/get_token").flatMap({ Self.string($0, "token") }), !guest.isEmpty,
-            let code = try await get("v1/users/get_device_code", token: guest).flatMap({ Self.string($0, "code") }),
-            !code.isEmpty else {
-        guard !Task.isCancelled else { return }
-        signIn = .failed(String(format: "Account_Error_Network".localized, "sakh.tv"))
-        return
-      }
+      guard let guest = Self.string(try await get("v1/users/get_token"), "token"), !guest.isEmpty,
+            let code = Self.string(try await get("v1/users/get_device_code", token: guest), "code"),
+            !code.isEmpty else { throw URLError(.cannotParseResponse) }
       var link = URLComponents(string: "https://sakh.tv/user/devices")!
       link.queryItems = [URLQueryItem(name: "code", value: code)]
       // The site names no lifetime for the code; ten minutes, then a new one.
@@ -309,7 +318,15 @@ final class SakhTVAccount: AccountSigningIn {
       signIn = .awaitingUser(code: code, url: link.url!, expiresAt: expiresAt)
       while Date() < expiresAt {
         try await Task.sleep(for: .seconds(3))
-        guard let user = try? await get("v1/users/get", token: guest) else { continue }
+        let user: [String: Any]
+        do {
+          user = try await get("v1/users/get", token: guest)
+        } catch let error as HTTPError where error.status == 403 {
+          // A refusal (a blocked account, for one) does not pass by waiting.
+          throw error
+        } catch {
+          continue
+        }
         let id = Self.int(user, "id") ?? 0
         guard id != 0 else { continue }
         let name = ["login", "name", "username", "email"].lazy.compactMap { Self.string(user, $0) }
@@ -328,8 +345,23 @@ final class SakhTVAccount: AccountSigningIn {
     } catch {
       // A cancelled request throws URLError(.cancelled), not CancellationError.
       if Task.isCancelled { return }
-      signIn = .failed(String(format: "Account_Error_Network".localized, "sakh.tv"))
+      signIn = .failed(Self.message(for: error))
     }
+  }
+
+  /// sakh.tv answered, but with this status instead of data.
+  struct HTTPError: Error {
+    let status: Int
+  }
+
+  /// A site that refuses is not a broken connection: sakh.tv answers 403 «denied» to the very
+  /// first call from an address it does not let in (measured 2026-12-22).
+  static func message(for error: any Error) -> String {
+    guard let status = (error as? HTTPError)?.status else {
+      return String(format: "Account_Error_Network".localized, "sakh.tv")
+    }
+    let format = status == 401 || status == 403 ? "Account_Error_Refused" : "Account_Error_HTTP"
+    return String(format: format.localized, "sakh.tv", status)
   }
 
   // MARK: HTTP
@@ -343,10 +375,12 @@ final class SakhTVAccount: AccountSigningIn {
   }
 
   /// The answer's object (unwrapped from `data` / `user` / `result` when it comes wrapped).
-  private func get(_ path: String, token: String? = nil) async throws -> [String: Any]? {
+  private func get(_ path: String, token: String? = nil) async throws -> [String: Any] {
     let (data, response) = try await URLSession.shared.data(for: request(path, token: token))
-    guard (response as? HTTPURLResponse)?.statusCode == 200,
-          let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+    if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 { throw HTTPError(status: status) }
+    guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+      throw URLError(.cannotParseResponse)
+    }
     for wrapper in ["data", "user", "result"] {
       if let inner = object[wrapper] as? [String: Any] { return inner.merging(object) { inner, _ in inner } }
     }

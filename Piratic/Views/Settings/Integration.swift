@@ -199,6 +199,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .shikimori: return ShikimoriAccount.storedUsername != nil
     case .wetrakr: return WetrakrAccount.storedUsername != nil
     case .anilist: return AniListAccount.storedUsername != nil
+    case .myShows: return MyShowsAccount.isConnected
     default: return false
     }
   }
@@ -237,9 +238,10 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .kinopoisk, .tmdb, .omdb, .openSubtitles, .subDL, .subSource: .apiKey
     // AniList's and WeTrakr's scores come through the worker; their accounts mark what is
     // watched (Sasha, 2026-12-18).
-    case .trakt, .plex, .simkl, .shikimori, .anilist, .wetrakr: .account
+    // MyShows' too, with a token from its site instead of a code (Sasha, 2026-12-22).
+    case .trakt, .plex, .simkl, .shikimori, .anilist, .wetrakr, .myShows: .account
     // Ratings use the Client ID alone today; account OAuth (`piratic://myanimelist`) is prepared.
-    case .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria,
+    case .myAnimeList, .douban, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria,
          .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: .builtIn
     }
   }
@@ -429,6 +431,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .openSubtitles: URL(string: "https://www.opensubtitles.com/consumers")!
     case .subDL: URL(string: "https://subdl.com/panel/api")!
     case .subSource: URL(string: "https://subsource.net/api-docs")!
+    case .myShows: MyShowsAccount.tokenPageURL
     default: nil
     }
   }
@@ -498,7 +501,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     }
   }
 
-  /// The account behind a code sign-in.
+  /// The account behind a code sign-in. MyShows signs in with a token: `MyShowsAccount`.
   @MainActor
   var account: (any AccountSigningIn)? {
     switch self {
@@ -510,6 +513,19 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .anilist: AniListAccount.shared
     default: nil
     }
+  }
+
+  /// Signs in with a token pasted from the service's site, not a code.
+  var signsInWithToken: Bool { self == .myShows }
+
+  @MainActor
+  func signOut() {
+    if self == .myShows { MyShowsAccount.shared.signOut() } else { account?.signOut() }
+  }
+
+  /// MyShows' token lives in iCloud Keychain and leaves every device at once.
+  var signOutMessage: String {
+    (self == .myShows ? "Integration_MyShows_SignOutMessage" : "Integration_SignOut_Message").localized
   }
 
   var markImage: Image? { markName.flatMap(ProviderMark.image(named:)) }
@@ -596,7 +612,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
               Provided(titleKey: "Integration_Provides_EpisodeRatings", symbol: "star.bubble.fill", color: .red), reviews]
     case .myShows:
       return [Provided(titleKey: "Integration_Provides_MyShows", mark: "myshows_tv"), audience, imdb,
-              Provided(titleKey: "Integration_Provides_EpisodeRatings", symbol: "star.bubble.fill", color: .red), reviews]
+              Provided(titleKey: "Integration_Provides_EpisodeRatings", symbol: "star.bubble.fill", color: .red), reviews,
+              Provided(titleKey: "Integration_Provides_Scrobble", symbol: "clock.arrow.circlepath", color: .green)]
     case .tvmaze:
       return [Provided(titleKey: "Integration_Provides_AirTimes", symbol: "clock.fill", color: .teal),
               Provided(titleKey: "Integration_Provides_Episodes", symbol: "list.bullet", color: .purple),
@@ -641,7 +658,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wetrakr:
       return [Provided(titleKey: "Integration_Provides_Wetrakr", symbol: "chart.bar.xaxis", color: .purple),
               Provided(titleKey: "Integration_Provides_Distribution", symbol: "chart.bar.fill", color: .green),
-              Provided(titleKey: "Integration_Provides_Scrobble", symbol: "dot.radiowaves.left.and.right", color: .red)]
+              Provided(titleKey: "Integration_Provides_Scrobble", symbol: "clock.arrow.circlepath", color: .green)]
     case .openSubtitles, .subDL, .subSource:
       return [Provided(titleKey: "Integration_Provides_Subtitles", symbol: "captions.bubble.fill", color: .blue)]
     case .simkl, .shikimori:
@@ -705,6 +722,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case apiKey
     /// Signed in to an account, by its name.
     case account(String)
+    /// Signed in with a token that carries no name (MyShows).
+    case connected
     case notConnected
     case comingSoon
 
@@ -713,6 +732,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
       case .byDefault: "By default".localized
       case .apiKey: "Integration_Status_APIKey".localized
       case .account(let name): name
+      case .connected: "Source_Connected".localized
       case .notConnected: "Not connected".localized
       case .comingSoon: "Coming soon".localized
       }
@@ -721,7 +741,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     /// Shown on the list row's trailing edge. A source not connected says nothing there.
     var isShownInList: Bool {
       switch self {
-      case .byDefault, .apiKey, .account: true
+      case .byDefault, .apiKey, .account, .connected: true
       case .notConnected, .comingSoon: false
       }
     }
@@ -749,6 +769,10 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     }
     if self == .wetrakr {
       return WetrakrAccount.storedUsername.map(Status.account) ?? .byDefault
+    }
+    if self == .myShows {
+      if MyShowsAccount.isConnected { return .connected }
+      return isDataSwitchOn ? .byDefault : .notConnected
     }
     if connection == .builtIn {
       // No switch of its own (the worker's score pages): always on.

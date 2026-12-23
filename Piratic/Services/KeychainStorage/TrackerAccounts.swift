@@ -21,7 +21,8 @@
 //
 //  `TrackerSync` (below) marks a finished film or episode on each, the moment the player
 //  reports it finished to kino.pub, through `TrackerOutbox` (kept on disk, retried);
-//  `TrackerScrobbler` tells Trakt and WeTrakr what plays as it happens.
+//  `TrackerScrobbler` tells Trakt, WeTrakr and MyShows (`MyShowsAccount`) what plays as it
+//  happens.
 //
 
 import Foundation
@@ -40,11 +41,30 @@ private extension Key where Value == TrackerToken {
   static var trackerToken: Key<TrackerToken> { .init(rawValue: "token") }
 }
 
+/// An account whose name is kept in settings and whose key is in Keychain.
+@MainActor
+protocol NamedAccount: AnyObject {
+  func forgetNameWithoutKey() async
+}
+
+/// Settings restored from a backup or moved to a new device can bring an account's name
+/// without its key: Settings would show a sign-in that doesn't work.
+enum NamedAccounts {
+  @MainActor
+  static func forgetNamesWithoutKeys() async {
+    let accounts: [any NamedAccount] = [
+      TraktAccount.shared, PlexAccount.shared, SimklAccount.shared,
+      ShikimoriAccount.shared, WetrakrAccount.shared, AniListAccount.shared,
+    ]
+    for account in accounts { await account.forgetNameWithoutKey() }
+  }
+}
+
 // MARK: - Simkl
 
 @Observable
 @MainActor
-final class SimklAccount: AccountSigningIn {
+final class SimklAccount: AccountSigningIn, NamedAccount {
   static let shared = SimklAccount()
 
   private(set) var signIn: AccountSignIn = .idle
@@ -77,6 +97,13 @@ final class SimklAccount: AccountSigningIn {
     signInTask?.cancel()
     signInTask = nil
     signIn = .idle
+  }
+
+  func forgetNameWithoutKey() async {
+    let storage = Self.storage
+    guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
   }
 
   func signOut() {
@@ -168,7 +195,10 @@ final class SimklAccount: AccountSigningIn {
         ])
         let answer = try? JSONDecoder().decode(TokenAnswer.self, from: data)
         if let token = answer?.token {
-          Self.storage.setObject(token, for: .trackerToken)
+          guard Self.storage.save(token, for: .trackerToken) else {
+            signIn = .failed("Account_Error_KeyNotSaved".localized)
+            return
+          }
           await loadUsername(token: token.accessToken, clientID: clientID)
           signIn = .idle
           return
@@ -236,7 +266,7 @@ final class SimklAccount: AccountSigningIn {
 
 @Observable
 @MainActor
-final class ShikimoriAccount: AccountSigningIn {
+final class ShikimoriAccount: AccountSigningIn, NamedAccount {
   static let shared = ShikimoriAccount()
 
   private(set) var signIn: AccountSignIn = .idle
@@ -265,6 +295,13 @@ final class ShikimoriAccount: AccountSigningIn {
     signInTask?.cancel()
     signInTask = nil
     signIn = .idle
+  }
+
+  func forgetNameWithoutKey() async {
+    let storage = Self.storage
+    guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
   }
 
   func signOut() {
@@ -338,7 +375,10 @@ final class ShikimoriAccount: AccountSigningIn {
         switch status {
         case 200:
           guard let answer = try? JSONDecoder().decode(TokenAnswer.self, from: data) else { continue }
-          Self.storage.setObject(answer.token, for: .trackerToken)
+          guard Self.storage.save(answer.token, for: .trackerToken) else {
+            signIn = .failed("Account_Error_KeyNotSaved".localized)
+            return
+          }
           await loadUsername(token: answer.accessToken)
           signIn = .idle
           return
@@ -411,7 +451,7 @@ final class ShikimoriAccount: AccountSigningIn {
 /// tokens 180 (rotated on refresh). Used for scrobbling (`TrackerScrobbler`).
 @Observable
 @MainActor
-final class WetrakrAccount: AccountSigningIn {
+final class WetrakrAccount: AccountSigningIn, NamedAccount {
   static let shared = WetrakrAccount()
 
   private(set) var signIn: AccountSignIn = .idle
@@ -440,6 +480,13 @@ final class WetrakrAccount: AccountSigningIn {
     signInTask?.cancel()
     signInTask = nil
     signIn = .idle
+  }
+
+  func forgetNameWithoutKey() async {
+    let storage = Self.storage
+    guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
   }
 
   func signOut() {
@@ -525,7 +572,10 @@ final class WetrakrAccount: AccountSigningIn {
         let (data, status) = try await post("oauth/device/token", ["code": device.deviceCode, "client_id": clientID])
         let answer = try? JSONDecoder().decode(TokenAnswer.self, from: data)
         if status == 200, let token = answer?.token {
-          Self.storage.setObject(token, for: .trackerToken)
+          guard Self.storage.save(token, for: .trackerToken) else {
+            signIn = .failed("Account_Error_KeyNotSaved".localized)
+            return
+          }
           await loadUsername(token: token.accessToken, clientID: clientID)
           signIn = .idle
           return
@@ -584,7 +634,7 @@ final class WetrakrAccount: AccountSigningIn {
 /// a year and have no refresh: the viewer signs in again then.
 @Observable
 @MainActor
-final class AniListAccount: AccountSigningIn {
+final class AniListAccount: AccountSigningIn, NamedAccount {
   static let shared = AniListAccount()
 
   private(set) var signIn: AccountSignIn = .idle
@@ -607,6 +657,13 @@ final class AniListAccount: AccountSigningIn {
     signInTask?.cancel()
     signInTask = nil
     signIn = .idle
+  }
+
+  func forgetNameWithoutKey() async {
+    let storage = Self.storage
+    guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
   }
 
   func signOut() {
@@ -656,9 +713,11 @@ final class AniListAccount: AccountSigningIn {
         switch status {
         case 200:
           guard let answer = try? JSONDecoder().decode(TokenAnswer.self, from: data) else { continue }
-          Self.storage.setObject(TrackerToken(accessToken: answer.accessToken, refreshToken: nil,
-                                              expiresAt: Date().addingTimeInterval(answer.expiresIn ?? 365 * 86_400)),
-                                 for: .trackerToken)
+          guard Self.storage.save(TrackerToken(accessToken: answer.accessToken, refreshToken: nil,
+                                              expiresAt: Date().addingTimeInterval(answer.expiresIn ?? 365 * 86_400)), for: .trackerToken) else {
+            signIn = .failed("Account_Error_KeyNotSaved".localized)
+            return
+          }
           await loadUsername(token: answer.accessToken)
           signIn = .idle
           return
@@ -725,19 +784,27 @@ enum TrackerPreferences {
   static let traktWatchlistKey = "traktWatchlistMirrorEnabled"
   /// WeTrakr: the same scrobbling.
   static let wetrakrScrobbleKey = "wetrakrScrobbleEnabled"
+  /// MyShows: the same (Sasha, 2026-12-22).
+  static let myShowsScrobbleKey = "myShowsScrobbleEnabled"
 
   static func isOn(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
-  @MainActor static var scrobblesToTrakt: Bool { TraktAccount.shared.isSignedIn && isOn(traktScrobbleKey) }
-  @MainActor static var scrobblesToWetrakr: Bool { WetrakrAccount.shared.isSignedIn && isOn(wetrakrScrobbleKey) }
+  /// The services told what plays as it happens: signed in to, and not switched off.
+  @MainActor static var scrobbleServices: [TrackerOutbox.Service] {
+    var services: [TrackerOutbox.Service] = []
+    if TraktAccount.shared.isSignedIn, isOn(traktScrobbleKey) { services.append(.trakt) }
+    if WetrakrAccount.shared.isSignedIn, isOn(wetrakrScrobbleKey) { services.append(.wetrakr) }
+    if MyShowsAccount.shared.isSignedIn, isOn(myShowsScrobbleKey) { services.append(.myshows) }
+    return services
+  }
 }
 
 // MARK: - Scrobbling
 
-/// What plays, told to Trakt and WeTrakr as it happens: start (play, resume), pause, stop
-/// (leaving the player), and the end (Sasha, 2026-12-18). Both take the same body: the film or
-/// the show by its ids, the episode by season and number, progress 0–100; both log a play when a
-/// stop comes at 80 % or more. A live call that fails is dropped, except the end, which goes to
+/// What plays, told to Trakt, WeTrakr and MyShows as it happens: start (play, resume), pause,
+/// stop (leaving the player), and the end (Sasha, 2026-12-18). All take the same body: the film
+/// or the show by its ids, the episode by season and number, progress 0–100 (MyShows writes its
+/// ids its own way, `MyShowsAccount.watchBody`); all log a play when a stop comes at 80 % or more. A live call that fails is dropped, except the end, which goes to
 /// `TrackerOutbox` so the play is logged once the network is back.
 @MainActor
 final class TrackerScrobbler {
@@ -757,25 +824,23 @@ final class TrackerScrobbler {
   private var chain: Task<Void, Never>?
 
   func report(_ action: Action, item: Item, progress: Double) {
-    let trakt = TrackerPreferences.scrobblesToTrakt
-    let wetrakr = TrackerPreferences.scrobblesToWetrakr
-    guard trakt || wetrakr, progress.isFinite else { return }
+    let services = TrackerPreferences.scrobbleServices
+    guard !services.isEmpty, progress.isFinite else { return }
     // A pause or stop of what was never started, or the same call twice, says nothing new.
     if let last, last.item == item, last.action == action { return }
     if action != .start, last?.item != item || last?.action == .stop { return }
     last = (action, item)
     let progress = min(max(progress, 0), 100)
-    enqueue { _ = await Self.send(action, item: item, progress: progress, trakt: trakt, wetrakr: wetrakr) }
+    enqueue { _ = await Self.send(action, item: item, progress: progress, to: services) }
   }
 
   /// The end: a stop at 100 %, which logs the play. What did not get through is kept for later.
   func finished(item: Item) {
-    let trakt = TrackerPreferences.scrobblesToTrakt
-    let wetrakr = TrackerPreferences.scrobblesToWetrakr
+    let services = TrackerPreferences.scrobbleServices
     last = (.stop, item)
-    guard trakt || wetrakr else { return }
+    guard !services.isEmpty else { return }
     enqueue {
-      let failed = await Self.send(.stop, item: item, progress: 100, trakt: trakt, wetrakr: wetrakr)
+      let failed = await Self.send(.stop, item: item, progress: 100, to: services)
       guard !failed.isEmpty else { return }
       TrackerOutbox.shared.enqueue(failed, item: item, watchedAt: Date())
     }
@@ -787,14 +852,25 @@ final class TrackerScrobbler {
   }
 
   /// The services that refused or could not be reached (to retry the end later).
-  private static func send(_ action: Action, item: Item, progress: Double, trakt: Bool, wetrakr: Bool) async -> [TrackerOutbox.Service] {
-    guard let ids = await TrackerSync.titleIDs(kinopubID: item.kinopubID),
-          let body = scrobbleBody(ids: ids, item: item, progress: progress) else {
-      return (trakt ? [.trakt] : []) + (wetrakr ? [.wetrakr] : [])
-    }
+  private static func send(_ action: Action, item: Item, progress: Double,
+                           to services: [TrackerOutbox.Service]) async -> [TrackerOutbox.Service] {
+    guard let ids = await TrackerSync.titleIDs(kinopubID: item.kinopubID) else { return services }
+    let common = scrobbleBody(ids: ids, item: item, progress: progress)
     var failed: [TrackerOutbox.Service] = []
-    if trakt, await TrackerSync.postTrakt("scrobble/\(action.rawValue)", body: body) == .retry { failed.append(.trakt) }
-    if wetrakr, await TrackerSync.postWetrakr("scrobble/\(action.rawValue)", body: body) == .retry { failed.append(.wetrakr) }
+    for service in services {
+      let outcome: TrackerOutbox.Outcome
+      if service == .myshows {
+        outcome = await TrackerSync.postMyShows(action, ids: ids, item: item, progress: progress)
+      } else if let common {
+        outcome = service == .trakt
+          ? await TrackerSync.postTrakt("scrobble/\(action.rawValue)", body: common)
+          : await TrackerSync.postWetrakr("scrobble/\(action.rawValue)", body: common)
+      } else {
+        // No id they know: kept, our catalogue may learn one.
+        outcome = .retry
+      }
+      if outcome == .retry { failed.append(service) }
+    }
     return failed
   }
 
@@ -815,14 +891,14 @@ final class TrackerScrobbler {
 
 /// Watched marks that still have to reach a tracker, kept on disk and retried with growing
 /// pauses (Sasha, 2026-12-18: «общая очередь»): Simkl, Shikimori and AniList get every finished
-/// film or episode here; Trakt and WeTrakr only an end their scrobble could not deliver. A job is
-/// dropped when the service refuses it for good, when the viewer signed out, after 12 tries or
+/// film or episode here; Trakt, WeTrakr and MyShows only an end their scrobble could not deliver.
+/// A job is dropped when the service refuses it for good, when the viewer signed out, after 12 tries or
 /// after two weeks.
 @MainActor
 final class TrackerOutbox {
   static let shared = TrackerOutbox()
 
-  enum Service: String, Codable, CaseIterable, Sendable { case simkl, shikimori, anilist, trakt, wetrakr }
+  enum Service: String, Codable, CaseIterable, Sendable { case simkl, shikimori, anilist, trakt, wetrakr, myshows }
   enum Outcome { case done, retry, drop }
 
   struct Job: Codable, Identifiable, Equatable {
@@ -866,6 +942,12 @@ final class TrackerOutbox {
     flush()
   }
 
+  func removeJobs(for service: Service) {
+    guard jobs.contains(where: { $0.service == service }) else { return }
+    jobs.removeAll { $0.service == service }
+    save()
+  }
+
   /// Sends what is due, one job at a time. Called on enqueue and when the app comes forward.
   func flush() {
     guard flushing == nil, jobs.contains(where: { $0.notBefore <= Date() }) else { return }
@@ -903,8 +985,8 @@ final class TrackerOutbox {
 
 /// A film or episode the player has just reported finished to kino.pub, marked on Simkl,
 /// Shikimori and AniList too when the viewer is signed in there (Sasha, 2026-11-29, AniList
-/// 2026-12-18), through `TrackerOutbox`. Trakt and WeTrakr learn it from the scrobble's end
-/// (`TrackerScrobbler.finished`). Ids come from our worker's title (`/v1/title?any=kinopub:{id}`:
+/// 2026-12-18), through `TrackerOutbox`. Trakt, WeTrakr and MyShows learn it from the
+/// scrobble's end (`TrackerScrobbler.finished`). Ids come from our worker's title (`/v1/title?any=kinopub:{id}`:
 /// imdb, tmdb, mal…), so Shikimori and AniList mark only what the anime route has matched to a
 /// MyAnimeList id. kino.pub's own `marktime` (ticks and the end) goes through
 /// `WatchMarkOutbox`, not this queue, so a tracker outage never holds it up.
@@ -952,6 +1034,9 @@ enum TrackerSync {
       let item = TrackerScrobbler.Item(kinopubID: job.kinopubID, season: job.season, episode: job.episode)
       guard let body = TrackerScrobbler.scrobbleBody(ids: ids, item: item, progress: 100) else { return .drop }
       return await postWetrakr("scrobble/stop", body: body)
+    case .myshows:
+      let item = TrackerScrobbler.Item(kinopubID: job.kinopubID, season: job.season, episode: job.episode)
+      return await postMyShows(.stop, ids: ids, item: item, progress: 100)
     }
   }
 
@@ -1017,6 +1102,19 @@ enum TrackerSync {
     WetrakrAccount.headers(clientID: clientID, token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
     request.httpBody = try? JSONSerialization.data(withJSONObject: body)
     return await perform(request, label: "WeTrakr \(path)")
+  }
+
+  static func postMyShows(_ action: TrackerScrobbler.Action, ids: [String: String],
+                          item: TrackerScrobbler.Item, progress: Double) async -> TrackerOutbox.Outcome {
+    guard let token = MyShowsAccount.shared.token else { return .drop }
+    // No id MyShows knows: kept, our catalogue may learn one.
+    guard let body = MyShowsAccount.watchBody(ids: ids, season: item.season, episode: item.episode, progress: progress)
+    else { return .retry }
+    var request = URLRequest(url: MyShowsAccount.apiURL.appending(path: action.rawValue))
+    request.httpMethod = "POST"
+    MyShowsAccount.headers(token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+    request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+    return await perform(request, label: "MyShows \(action.rawValue)")
   }
 
   private static func perform(_ request: URLRequest, label: String) async -> TrackerOutbox.Outcome {

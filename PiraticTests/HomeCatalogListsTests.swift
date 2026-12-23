@@ -8,6 +8,7 @@
 
 import XCTest
 import KinoPubBackend
+import PiraticMetadata
 import PiraticUI
 @testable import Piratic
 
@@ -106,6 +107,33 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(ServiceListStore(defaults: defaults).ordered(.anime).map(\.id), ids)
   }
 
+  func testSoap4meRowsStandBesideTheNewest() {
+    for (type, path) in [(MediaType.movie, "v1/lists/soap4me/movies"), (.serial, "v1/lists/soap4me/series")] {
+      let lists = HomeCatalog.guestLists(contentType: type, kind: nil, now: now)
+      XCTAssertEqual(lists.first { $0.path == path }?.source, "soap4.me")
+      XCTAssertNotEqual(lists.first?.path, path)
+    }
+  }
+
+  func testIviListsStandUnderTheirGroups() throws {
+    // As the worker sends them (`/v1/lists`).
+    let json = """
+    {"id": "ivi", "lists": [
+      {"id": "ivi/1", "title": "1", "path": "v1/lists/ivi/1", "group": "best"},
+      {"id": "ivi/2", "title": "2", "path": "v1/lists/ivi/2", "group": "holidays"},
+      {"id": "ivi/3", "title": "3", "path": "v1/lists/ivi/3", "group": "new kind"}
+    ]}
+    """
+    let section = try JSONDecoder().decode(CatalogTitlesClient.ListSection.self, from: Data(json.utf8))
+    let summer = GuestCollectionsView.makeSources(from: [section], now: Date(timeIntervalSince1970: 1_782_000_000))
+    XCTAssertEqual(summer.map(\.title), ["Иви"])
+    // A group this version does not know is left out, not shown under a raw key.
+    XCTAssertEqual(summer.first?.subcategories.first?.groups.map { $0.lists.map(\.title) }, [["1"], ["2"]])
+    // In December the New Year's lists come first.
+    let winter = GuestCollectionsView.makeSources(from: [section], now: now)
+    XCTAssertEqual(winter.first?.subcategories.first?.groups.first?.lists.map(\.title), ["2"])
+  }
+
   /// A row's «›» page starts as the row does and still holds the titles the hero took
   /// (Sasha, 2026-12-23).
   func testRowPageStartsWithTheRowAndKeepsTheHeroTitles() {
@@ -113,6 +141,30 @@ final class HomeCatalogListsTests: XCTestCase {
     let row = HomeCatalog.guestRowsUnderHero([MediaRow(id: "row", title: "", cards: all)], hero: Array(all.prefix(2)))
     XCTAssertEqual(HomeCatalog.guestSeedCards(shown: row[0].cards, all: all).map(\.id), [3, 4, 5, 1, 2])
     XCTAssertEqual(HomeCatalog.guestSeedCards(shown: [], all: all).map(\.id), [1, 2, 3, 4, 5])
+  }
+
+  func testGenrePageHasEveryServiceThatFilesByGenre() {
+    let crime = ServiceGenre(tmdbID: 80, isSeries: true, title: "").lists(now: now)
+    XCTAssertEqual(Set(crime.map(\.source)), ["TMDB", "Trakt", "soap4.me", "Service_Ivi".localized])
+    XCTAssertTrue(crime.contains { $0.path == "v1/lists/ivi/series-popular-crime" })
+    XCTAssertEqual(Set(crime.map(\.id)).count, crime.count)
+    // Neither has them: such a list would answer 404.
+    let western = ServiceGenre(tmdbID: 37, isSeries: true, title: "").lists(now: now)
+    XCTAssertFalse(western.contains { $0.path.hasPrefix("v1/lists/ivi/") })
+    let films = ServiceGenre(tmdbID: 28, isSeries: false, title: "").lists(now: now)
+    XCTAssertFalse(films.contains { $0.path.hasPrefix("v1/lists/soap4me/") })
+  }
+
+  /// Two charts of the same week begin alike: the lower row starts with its own titles.
+  func testRowsLeaveOutWhatTheRowsAboveBeginWith() {
+    func row(_ id: String, _ ids: ClosedRange<Int>) -> MediaRow {
+      MediaRow(id: id, title: "", cards: ids.map { MediaCard(id: $0, posterURL: "", title: "\($0)") })
+    }
+    let rows = HomeCatalog.withoutRepeats([row("a", 1...20), row("b", 5...24), row("c", 1...10)])
+    XCTAssertEqual(rows[0].cards.map(\.id), Array(1...20))
+    XCTAssertEqual(rows[1].cards.map(\.id), Array(9...24))
+    // Too little left without them: the row stays whole.
+    XCTAssertEqual(rows[2].cards.map(\.id), Array(1...10))
   }
 
   func testGuestRowsOpenAsRows() {

@@ -24,6 +24,11 @@ the schema does not. It needs its own adapter; the kino.pub models and client do
 | Password | `POST v2/users/login {login, password, captchaToken}` | reCAPTCHA required: not for the app |
 | Other | `v1/users/logout`, `get_devices`, `device_logout {id}` | No refresh token seen; the token looks long-lived |
 
+**2026-12-22: the API refuses Sasha's connection.** From his Mac `GET v1/users/get_token`, with no
+token or account at all, answers `403 {"exception": …, "error": "denied"}` over a healthy TLS
+connection. In November the same call worked. Which rule refuses (address, country, client) is not
+known; we do not work around it. The app says so (`SakhTVAccount.message(for:)`).
+
 A guest token is enough for catalog and detail; `get_episodes` and `get_files` answer 401 without a user.
 
 ## Endpoints

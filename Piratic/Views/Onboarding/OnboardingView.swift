@@ -58,9 +58,10 @@ struct OnboardingSheet: View {
   @State private var integration: Integration?
   @State private var expanded = false
 
-  // Plex is already offered as a server above. Only show accounts that can sign in here.
+  // Plex is already offered as a server above. Only show accounts that can sign in here: a
+  // token pasted from a site (MyShows) belongs in Settings.
   private var accounts: [Integration] {
-    Integration.allCases.filter { $0 != .plex && $0.connection == .account }
+    Integration.allCases.filter { $0 != .plex && $0.connection == .account && !$0.signsInWithToken }
   }
 
   private var phase: AuthPhase {
