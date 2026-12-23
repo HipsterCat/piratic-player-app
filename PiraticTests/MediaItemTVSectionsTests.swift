@@ -650,6 +650,37 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertTrue(awards.allSatisfy(\.opensInPopup))
   }
 
+  /// The strip is as tall as its tallest card, on screen or off: a busy prize beside the facts
+  /// keeps to their height and counts the rest; alone it shows its latest four.
+  func testABusyPrizeIsNoTallerThanTheFactsBesideIt() throws {
+    let entries = (1...7).map {
+      Award(name: "Эмми", nominationName: "Лучший драматический сериал года, приз зрителей и критиков \($0)",
+            year: 2024, won: false)
+    }
+    func card(_ input: MediaItemTVSections.Input) throws -> TVPageInfoCard.Spec {
+      let strip = try XCTUnwrap(MediaItemTVSections.make(input).first { $0.id == "stills-facts" })
+      let items = try XCTUnwrap(strip.groups.first { $0.id == "awards" }).items
+      guard case .info(.spec(let spec))? = items.first else { XCTFail("no award card"); throw CancellationError() }
+      return spec
+    }
+    let beside = try card(input { $0.metadata.awards = entries })
+    XCTAssertTrue(beside.fitsInfoCardHeight(columns: MediaItemTVSections.awardColumns))
+    XCTAssertGreaterThanOrEqual(beside.rows.count, 2, "an award and «ещё N»")
+    XCTAssertEqual(beside.rows.last?.text,
+                   String(format: "MediaItem_AwardMore".localized, 7 - (beside.rows.count - 1)))
+
+    let popup = try card(input { $0.metadata.awards = entries; $0.showsEveryLanguage = true })
+    XCTAssertEqual(popup.rows.count, 7, "Select reads every award")
+    XCTAssertEqual(popup.id, beside.id)
+
+    let alone = try card(input {
+      $0.metadata.awards = entries
+      $0.metadata.facts = []
+      $0.metadata.stills = []
+    })
+    XCTAssertEqual(alone.rows.count, MediaItemTVSections.awardRowLimit + 1)
+  }
+
   /// A prize with three entries or more is one card; the rest one card each; wins first,
   /// then the newest (Sasha, 2026-11-30).
   func testAwardsGroupOnlyBusyPrizesAndPutWinsFirst() {

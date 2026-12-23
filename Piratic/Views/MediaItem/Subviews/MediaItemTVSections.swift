@@ -104,6 +104,7 @@ enum MediaItemTVSections {
     static let listPrefix = "titleList."
   }
 
+  @MainActor
   static func make(_ input: Input) -> [TVPageSection] {
     setlist(input)
       + performers(input)
@@ -575,6 +576,7 @@ enum MediaItemTVSections {
 
   // MARK: - Stills | Facts | Awards
 
+  @MainActor
   static func stillsAndFacts(_ input: Input) -> [TVPageSection] {
     var groups: [TVPageGroup] = []
 
@@ -611,11 +613,14 @@ enum MediaItemTVSections {
     // (Sasha, 2026-11-29 «Награды и фестивали»; 2026-11-30 «объединять только где много»).
     let awards = AwardRowItem.items(input.awards)
     if !awards.isEmpty {
+      // Beside the stills or the facts a card is no taller than theirs: the row is as tall as
+      // its tallest card, and a tall one off screen left a gap under the ones on it.
+      let besideCards = !groups.isEmpty
       groups.append(TVPageGroup(
-        id: "awards", title: "MediaItem_AwardsAndFestivals".localized, columns: 4,
+        id: "awards", title: "MediaItem_AwardsAndFestivals".localized, columns: awardColumns,
         items: awards.map { item in
           switch item {
-          case .group(let group): .info(.spec(awardSpec(group)))
+          case .group(let group): .info(.spec(input.showsEveryLanguage ? awardSpecInFull(group) : awardSpec(group, fitsCardHeight: besideCards)))
           case .single(let award): .info(.spec(awardSpec(award)))
           }
         }
@@ -626,11 +631,27 @@ enum MediaItemTVSections {
 
   static func factID(_ index: Int) -> String { "fact.\(index)" }
 
-  static func awardSpec(_ group: AwardGroup) -> TVPageInfoCard.Spec {
+  /// - Parameter fitsCardHeight: fewer lines (never under one) until the card is no taller
+  ///   than a fact; «ещё N» counts the rest, and Select reads them all.
+  @MainActor
+  static func awardSpec(_ group: AwardGroup, fitsCardHeight: Bool = false) -> TVPageInfoCard.Spec {
+    func spec(lines: Int) -> TVPageInfoCard.Spec {
+      TVPageInfoCard.Spec(
+        id: "award.\(group.name)", symbol: group.wins > 0 ? "trophy.fill" : "trophy", title: group.name,
+        opensInPopup: true,
+        rows: awardRows(group, limit: lines))
+    }
+    var lines = min(awardRowLimit, max(group.entries.count, 1))
+    while fitsCardHeight, lines > 1, !spec(lines: lines).fitsInfoCardHeight(columns: awardColumns) { lines -= 1 }
+    return spec(lines: lines)
+  }
+
+  /// Every line, for the popup.
+  static func awardSpecInFull(_ group: AwardGroup) -> TVPageInfoCard.Spec {
     TVPageInfoCard.Spec(
       id: "award.\(group.name)", symbol: group.wins > 0 ? "trophy.fill" : "trophy", title: group.name,
       opensInPopup: true,
-      rows: awardRows(group))
+      rows: awardRows(group, limit: group.entries.count))
   }
 
   static func awardSpec(_ award: Award) -> TVPageInfoCard.Spec {
@@ -645,14 +666,15 @@ enum MediaItemTVSections {
   /// The latest few lines, one wrapping line each (a person beside the category cut both), and
   /// «ещё N»: cards of one strip stay near one height (César 1 line, Golden Globe 12 was a panel).
   static let awardRowLimit = 4
+  static let awardColumns = 4
 
-  private static func awardRows(_ group: AwardGroup) -> [TVPageInfoCard.Spec.Row] {
-    var rows: [TVPageInfoCard.Spec.Row] = group.entries.prefix(awardRowLimit).enumerated().map { index, award in
+  private static func awardRows(_ group: AwardGroup, limit: Int) -> [TVPageInfoCard.Spec.Row] {
+    var rows: [TVPageInfoCard.Spec.Row] = group.entries.prefix(limit).enumerated().map { index, award in
       .init(id: "award.\(group.name).\(index)", text: AwardGroup.line(award), style: award.won ? .value : .detail)
     }
-    if group.entries.count > awardRowLimit {
+    if group.entries.count > limit {
       rows.append(.init(id: "award.\(group.name).more",
-                        text: String(format: "MediaItem_AwardMore".localized, group.entries.count - awardRowLimit),
+                        text: String(format: "MediaItem_AwardMore".localized, group.entries.count - limit),
                         style: .more))
     }
     return rows

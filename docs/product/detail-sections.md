@@ -303,7 +303,8 @@ the header so the tabs and close button stay in place.
   (Популярность, Дата обновления, Количество, Название) and the look, «Сетка» or «Список».
 - A list says who made it and where from, its size, its likes, and when it last changed, each only
   where the service tells. Liking a list is not offered: it needs a Trakt sign-in of its own.
-- Apple TV: the rail under Collections holds every list; there is no page of them.
+- Apple TV: the rail under Collections holds every list; there is no page of them. An opened list
+  is a collection's page: its name, then the posters.
 - «Подборки» in its list look can take the same row: View menu › «Обложки в списке», off by default
   (`collections.listShowsCovers`), one setting for every source.
 
@@ -330,7 +331,9 @@ Sasha has not confirmed any of them.**
 - **The vote lives on the kino.pub rating card.** Select offers Like / Dislike, once — votes are
   one-shot. The legacy page had a separate control for it.
 - **Awards follow the facts**, as more cards of the same kind in the Facts group — they only exist for
-  a viewer with their own Kinopoisk key, and the page does not grow a row for them.
+  a viewer with their own Kinopoisk key, and the page does not grow a row for them. Beside stills
+  or facts a prize's card is no taller than they are (fewer lines, then «ещё N»; Select reads all):
+  the row is as tall as its tallest card, and one off screen left a gap over the next row.
 - **Chip order follows the written list** (Type, Year, Countries, Genres), not the mock's (Type,
   Genres, Year, Countries).
 - **Person-less kinds get a Credits column** instead of faces, which also means a fourth column in

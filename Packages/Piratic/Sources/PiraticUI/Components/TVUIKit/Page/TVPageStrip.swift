@@ -309,4 +309,14 @@ extension TVPageInfoCard {
     }
   }
 }
+
+extension TVPageInfoCard.Spec {
+  /// Whether the card is no taller than a fact, a review or the stills (`infoCardHeight`), in a
+  /// column of a full-width page. A strip is as tall as its tallest card, on screen or off.
+  @MainActor
+  public func fitsInfoCardHeight(columns: Int) -> Bool {
+    let width = TVHIGGrid.cardWidth(columns: columns, contentWidth: TVHIGGrid.referenceContentWidth)
+    return TVPageSpecContent.height(for: self, cardWidth: width) <= TVPageLayout.infoCardHeight
+  }
+}
 #endif

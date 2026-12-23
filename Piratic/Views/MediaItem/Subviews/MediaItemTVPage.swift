@@ -301,11 +301,13 @@ struct MediaItemTVPage: View {
     }
   }
 
-  /// A card with everything in it — every language, every name, not the ones that fit.
+  /// A card with everything in it — every language, name and award, not the ones that fit.
   private func fullSpec(_ id: String) -> TVPageInfoCard.Spec? {
     var full = input
     full.showsEveryLanguage = true
-    for section in MediaItemTVSections.specifications(full) + MediaItemTVSections.creditsAsText(full) {
+    let sections = MediaItemTVSections.specifications(full) + MediaItemTVSections.creditsAsText(full)
+      + MediaItemTVSections.stillsAndFacts(full)
+    for section in sections {
       for group in section.groups {
         for case .info(.spec(let spec)) in group.items where spec.id == id { return spec }
       }

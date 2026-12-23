@@ -805,6 +805,63 @@ struct GuestListView: View {
 
   @ViewBuilder
   private var content: some View {
+#if os(tvOS)
+    tvPage
+      .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+#else
+    listing
+#endif
+  }
+
+#if os(tvOS)
+  /// As a kino.pub collection's page (`CollectionDetailView`): the list's name, then the
+  /// posters, in one collection. tvOS has no navigation title, so the grid alone never said
+  /// which list was open.
+  private var tvPage: some View {
+    TVPage(
+      sections: tvSections,
+      status: tvStatus,
+      accessibilityID: "piratic.page.guestList",
+      onSelect: { _, item in
+        guard let card = item.card else { return }
+        navigationState.push(items[card.id].map { .details($0) } ?? .detailsById(card.id))
+      },
+      onNearEnd: { _ in Task { await loadNext() } },
+      contextMenuProvider: { card in
+        MediaCardContextMenus.externalEntries(
+          for: card,
+          menu: cardMenu,
+          onGoToTitle: { if let item = items[card.id] { navigationState.push(.details(item)) } },
+          openURL: { openURL($0) },
+          pushRoute: { navigationState.push($0) })
+      },
+      onRetry: { Task { await loadNext() } },
+      prefersFirstPosterFocus: true
+    )
+  }
+
+  private var tvSections: [TVPageSection] {
+    let header = TVPageSection.masthead(id: "guest-list-header",
+                                        TVPageMasthead(style: .collection, title: title, symbolName: "film.stack"))
+    guard !cards.isEmpty else {
+      // Failed or empty: the status speaks under the name.
+      guard !loadFailed, !reachedEnd else { return [header] }
+      return [header, .placeholder(id: "guest-list", title: nil, kind: .poster, columns: 6, flow: .grid)]
+    }
+    return [header, .posters(id: "guest-list", title: nil, flow: .grid, caption: .always,
+                             loadsMore: !reachedEnd && !loadFailed, cards: cards)]
+  }
+
+  private var tvStatus: TVPageStatus {
+    guard cards.isEmpty else { return .content }
+    if loadFailed {
+      return .failed(message: "Check your connection and try again.".localized, retryTitle: "Try Again".localized)
+    }
+    return reachedEnd ? .message("No Results".localized) : .content
+  }
+#else
+  @ViewBuilder
+  private var listing: some View {
     if (cards.isEmpty && (isLoading || (!loadFailed && !reachedEnd))) || waitsForWholeList {
       LoadingIndicatorView()
     } else if cards.isEmpty && loadFailed {
@@ -864,6 +921,8 @@ struct GuestListView: View {
       )
     }
   }
+
+#endif
 
   private var pagination: PaginationState {
     if isLoading && !cards.isEmpty { return PaginationState(phase: .loading, loadedCount: cards.count) }
