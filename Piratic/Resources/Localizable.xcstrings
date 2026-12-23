@@ -534,13 +534,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What you are watching now, history and bookmarks"
+            "value" : "What you are watching now, history, ratings and bookmarks"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Что вы смотрите сейчас, история и закладки"
+            "value" : "Что вы смотрите сейчас, история, оценки и закладки"
           }
         }
       }
@@ -551,13 +551,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What you are watching now and history"
+            "value" : "What you are watching now, history and ratings"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Что вы смотрите сейчас и история"
+            "value" : "Что вы смотрите сейчас, история и оценки"
           }
         }
       }
@@ -585,13 +585,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watched films, series and anime"
+            "value" : "Watched films, series and anime, and your ratings"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Просмотренные фильмы, сериалы и аниме"
+            "value" : "Просмотренные фильмы, сериалы и аниме, ваши оценки"
           }
         }
       }
@@ -602,13 +602,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watched anime episodes"
+            "value" : "Watched anime episodes and your ratings"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Просмотренные серии аниме"
+            "value" : "Просмотренные серии аниме и ваши оценки"
           }
         }
       }
