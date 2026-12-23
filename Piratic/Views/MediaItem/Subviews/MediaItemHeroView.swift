@@ -977,7 +977,7 @@ struct MediaItemHeroView: View {
   var externalMetadata: TitleMetadata = TitleMetadata()
   /// TMDB's leads for a title whose cast kino.pub does not list, already ranked
   /// (`MediaItemModel.externalCastNames`): ranking them here ran on every read, several
-  /// times a body, and took up to a quarter of the page's opening.
+  /// times a body: up to 27 % of the main thread's busy time as such a page opened.
   var externalCastNames: [String] = []
   @Environment(\.mediaScorePlates) private var scorePlates
   @Environment(\.openURL) private var openURL
@@ -1685,7 +1685,7 @@ struct MediaItemHeroView: View {
     Group {
       if phoneHeroGrows {
 #if os(iOS) || os(visionOS)
-        DetailTypeBreak { phoneHero }
+        DetailStackBreak { phoneHero }
 #endif
       } else {
         VStack(spacing: 0) {
@@ -1694,7 +1694,7 @@ struct MediaItemHeroView: View {
         HeroBandLayout(aspect: resolvedBandAspect, minHeight: bandHeightOnItsSide) {
           // The picture runs under the toolbar; the title starts below it — in portrait,
           // low on the picture, with the rest of the words right under it.
-          DetailTypeBreak { content }
+          DetailStackBreak { content }
             .padding(.top, max(phase.topChromeInset, padPortraitContentTop ?? 0))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -1736,16 +1736,12 @@ struct MediaItemHeroView: View {
               // The picture keeps its 16:9 at the top and the glass carries it on under
               // the words, as the Apple TV app's portrait iPad page does (Sasha,
               // 2026-12-13: the words covered nearly all of the trailer).
-              DetailTypeBreak {
-                compactBackdrop(still: { [topChromeInset = phase.topChromeInset] width in
-                                  Self.padPortraitPictureHeight(width: width) - topChromeInset
-                                }, drawsPoster: false)
-              }
+              compactBackdrop(still: { [topChromeInset = phase.topChromeInset] width in
+                                Self.padPortraitPictureHeight(width: width) - topChromeInset
+                              }, drawsPoster: false)
             } else {
-              DetailTypeBreak {
-                GeometryReader { proxy in
-                  wideScrollingBackdrop(size: proxy.size)
-                }
+              GeometryReader { proxy in
+                wideScrollingBackdrop(size: proxy.size)
               }
               if !usesAdaptivePosterHero {
                 scrollingScrim
@@ -1778,7 +1774,7 @@ struct MediaItemHeroView: View {
         // Open at the top: the picture stretched by a pull-down shows above the hero.
         .clipShape(HeroOverscrollClip())
 #if os(iOS)
-        DetailTypeBreak { landscapeBelowFold }
+        DetailStackBreak { landscapeBelowFold }
 #endif
         }
       }
@@ -2521,9 +2517,9 @@ struct MediaItemHeroView: View {
   private var contentBody: some View {
 #if os(iOS)
     if landscapeVariant != .standard {
-      DetailTypeBreak { landscapeVariantBody }
+      landscapeVariantBody
     } else {
-      DetailTypeBreak { standardContentBody }
+      standardContentBody
     }
 #else
     standardContentBody
@@ -2892,22 +2888,13 @@ struct MediaItemHeroView: View {
   }
 #endif
 
-  /// A block of the hero whose type stays out of the hero's own (`DetailTypeBreak`). tvOS
-  /// keeps the plain view: its focus sections sit directly in the hero.
-  private func heroPart<Part: View>(@ViewBuilder _ part: @escaping () -> Part) -> some View {
-#if os(tvOS)
-    part()
-#else
-    DetailTypeBreak(content: part)
-#endif
-  }
-
   /// Title / logo at the top, synopsis and actions on the bottom — Yellowstone layout.
+  @ViewBuilder
   private var standardContentBody: some View {
     VStack(alignment: columnAlignment, spacing: 0) {
-      heroPart { heroTitleRow }
+      heroTitleRow
       Spacer(minLength: 0)
-      heroPart { heroBottomBlock }
+      heroBottomBlock
     }
     // On the page margin every section under the hero starts at — clear of the iPad's
     // sidebar and the iPhone's notch (`PageMargins`), the sections' own inset elsewhere.
@@ -2937,7 +2924,7 @@ struct MediaItemHeroView: View {
                alignment: .leading)
 #endif
       if showsCreditsColumn {
-        heroPart { creditsBlock }
+        creditsBlock
           .frame(width: creditsColumnWidth, alignment: .leading)
       }
 #if !os(tvOS)
@@ -2956,8 +2943,8 @@ struct MediaItemHeroView: View {
   private var leadingBottomColumn: some View {
 #if os(iOS) || os(visionOS)
     VStack(alignment: columnAlignment, spacing: Self.contentSpacing) {
-      heroPart { detailColumn }
-      heroPart { actions }
+      detailColumn
+      actions
         .padding(.top, Self.actionsGap)
     }
 #else
