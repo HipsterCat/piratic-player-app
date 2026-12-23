@@ -38,7 +38,8 @@ struct CatalogHubView: View {
   }
 
   private var metrics: ShelfMetrics { .posters(width: width, typeSize: typeSize) }
-  private var inset: CGFloat { metrics.gridInset(in: width) }
+  /// The poster grids' and the shelves' own margin, so «Скоро» stands over the titles.
+  private var inset: CGFloat { metrics.inset }
   private var isWide: Bool { width > 700 }
   private static let spacing: CGFloat = 12
   /// Between the page's sections: the header, «Скоро», the titles.
@@ -158,8 +159,11 @@ struct CatalogHubView: View {
         AboutFlowLayout(spacing: LibraryFilterMetrics.spacing) {
           ForEach(hub.nested, id: \.self) { tag in
             NavigationLink(value: Route.hub(tag)) {
-              Text(verbatim: [tag.emoji, tag.name].compactMap { $0 }.joined(separator: " "))
-                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+              // At accessibility sizes the name needs the whole width, on as many lines as it takes.
+              Text(verbatim: typeSize.isAccessibilitySize
+                ? tag.name : [tag.emoji, tag.name].compactMap { $0 }.joined(separator: " "))
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .multilineTextAlignment(.leading)
             }
             .modifier(LibraryFilterGlassStyle(isProminent: false))
           }
