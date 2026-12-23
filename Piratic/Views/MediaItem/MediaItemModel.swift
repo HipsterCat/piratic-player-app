@@ -2536,7 +2536,43 @@ class MediaItemModel: ObservableObject {
     }
   }
 
+  /// A place of the viewer's own server: its copy is known, nothing is looked up. The
+  /// official schedule lines the episode up with kino.pub's, which keeps the resume point
+  /// and the watched mark; a title kino.pub lacks needs it only for the episode after this
+  /// one, so playing does not wait for it.
+  func prepareToPlay(_ place: MediaServerPlace, on source: TVSource) async {
+    playsWithoutPage = true
+    usesTitleCard = false
+    let known = MediaIdentity(mediaItem: mediaItem)
+    let asking = external.map { known.withLinked(imdb: known.imdb, tmdb: $0.tmdbKey) } ?? known
+    identity = asking
+    let title = MediaServerTitle(source: source, itemIDs: [place.seriesID ?? place.itemID])
+    guard let seriesID = place.seriesID, let season = place.season, let episode = place.episode else {
+      setServerTitles([title])
+      return
+    }
+    setServerTitles([MediaServerTitle(source: source, itemIDs: title.itemIDs,
+                                      episodes: [MediaServerEpisode(season: season, episode: episode, itemID: place.itemID)])])
+    // The rest of the series, for the next episode.
+    Task { [weak self] in
+      let episodes = await MediaServers.shared.episodes(ofSeries: seriesID, on: source)
+      guard let self, episodes.contains(where: { $0.itemID == place.itemID }) else { return }
+      self.setServerTitles([MediaServerTitle(source: source, itemIDs: title.itemIDs, episodes: episodes)])
+    }
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
+    let schedule = Task {
+      await loadOfficialMetadata(asking, sourceID: source.kind.rawValue)
+      await ensureOfficialSeasonSchedule(season)
+    }
+    if external == nil { await schedule.value }
+  }
+
   private func loadOfficialNumbers(_ identity: MediaIdentity, sourceID: String, kinoSeason: Int) async {
+    await loadOfficialMetadata(identity, sourceID: sourceID)
+    await ensureSeasonSchedule(kinoSeason)
+  }
+
+  private func loadOfficialMetadata(_ identity: MediaIdentity, sourceID: String) async {
     // soap4.me's id for the series comes with its scores.
     let sources: Set<MetadataSourceID> = sourceID == "soap4me" ? [.tmdb, .soap4me] : [.tmdb]
     var asking = identity
@@ -2550,7 +2586,6 @@ class MediaItemModel: ObservableObject {
     }
     externalMetadata = found
     externalMetadataLoaded = true
-    await ensureSeasonSchedule(kinoSeason)
   }
 
   private func findCopy(on sourceID: String, identity: MediaIdentity) async {

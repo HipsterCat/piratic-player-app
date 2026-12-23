@@ -456,12 +456,13 @@ struct MainView: View {
           return MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
                                                        onGoToTitle: { _ = openGuestTitle(card) },
                                                        openURL: { openURL($0) },
-                                                       pushRoute: { navigationState.push($0) })
+                                                       pushRoute: { navigationState.push($0) },
+                                                       onPlay: { cardMenu.play(card, navigation: navigationState) })
         }
         return menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape)
       },
       onPlay: { card in
-        if openGuestTitle(card, showingSources: true) { return }
+        if card.serverID == nil, openGuestTitle(card, showingSources: true) { return }
         cardMenu.play(card, navigation: navigationState)
       },
       heroBookmarkEntries: heroBookmarks,
@@ -816,7 +817,8 @@ struct MainView: View {
           return MediaCardContextMenus.externalEntries(for: card, surface: surface, menu: cardMenu,
                                                        onGoToTitle: { _ = openGuestTitle(card) },
                                                        openURL: { openURL($0) },
-                                                       pushRoute: { navigationState.push($0) })
+                                                       pushRoute: { navigationState.push($0) },
+                                                       onPlay: { cardMenu.play(card, navigation: navigationState) })
         }
         return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)
       },

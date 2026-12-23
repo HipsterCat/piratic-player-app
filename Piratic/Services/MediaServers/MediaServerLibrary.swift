@@ -248,6 +248,8 @@ protocol MediaServerLibrary: Sendable {
   /// it can't tell: the index then answers.
   func lookup(_ ids: MediaServerIDs) async throws -> [String]
   func episodes(ofSeries itemID: String) async throws -> [MediaServerEpisode]
+  /// The server's own Continue Watching: what was stopped midway and the episodes up next.
+  func places() async throws -> [MediaServerPlace]
   /// The item's files that can be played.
   func copies(of itemID: String) async throws -> [MediaServerCopy]
   /// `quality`: a smaller picture than the file's; nil is the original. `subtitles`: the

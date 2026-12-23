@@ -128,6 +128,27 @@ final class MediaServers {
     }.map(\.element)
   }
 
+  // MARK: - Continue Watching
+
+  /// What the server would go on with; nil when it did not answer.
+  func places(on source: TVSource) async -> [MediaServerPlace]? {
+    if let until = silentUntil[source.id], until > Date() { return nil }
+    do {
+      let places = try await ask(source) { try await $0.places() }
+      Logger.app.info("media server \(source.kind.rawValue, privacy: .public): \(places.count) to continue")
+      return places
+    } catch {
+      if !Self.isCancelled(error) {
+        Logger.app.info("media server \(source.kind.rawValue, privacy: .public): Continue Watching failed (\(Self.reason(error), privacy: .public))")
+      }
+      return nil
+    }
+  }
+
+  func episodes(ofSeries itemID: String, on source: TVSource) async -> [MediaServerEpisode] {
+    (try? await ask(source) { try await $0.episodes(ofSeries: itemID) }) ?? []
+  }
+
   // MARK: - Playing
 
   /// The film or the episode as a video our player opens. The file and the quality are the
