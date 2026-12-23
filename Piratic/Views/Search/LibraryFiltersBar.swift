@@ -179,15 +179,22 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
             catalog.clearFilters()
           } label: {
             Label("Clear", systemImage: "xmark")
+#if os(iOS) || os(visionOS)
+              .lineLimit(1)
+              .frame(maxHeight: .infinity)
+#endif
           }
+#if os(iOS) || os(visionOS)
+          // A capsule as its neighbours': bare text is lost on the posters that scroll under it.
+          .modifier(LibraryFilterGlassStyle(isProminent: false))
+#endif
         }
       }
     }
   }
 
 #if !os(tvOS)
-  /// Everywhere / Titles / People. It was the field's scope bar until the sources' tabs took
-  /// that place (2026-12-22).
+  /// Everywhere / Titles / People.
   private var searchFieldMenu: some View {
     let scope = LibrarySearchScope.from(catalog.searchField)
     return glassMenu(label: LocalizedStringKey(scope.titleKey), icon: "text.magnifyingglass",
@@ -459,6 +466,18 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
 
 
 }
+
+#if os(iOS) || os(visionOS)
+/// The bar's menus alone, for a row that has more in it (`SearchPillsBar`).
+struct FilterBarMenus<Catalog: FilterBarDriver>: View {
+  @ObservedObject var catalog: Catalog
+  var showsSearchField = false
+
+  var body: some View {
+    LibraryFiltersBar(catalog: catalog, showsSearchField: showsSearchField).menus
+  }
+}
+#endif
 
 /// The filter capsules' metrics — a generic `LibraryFiltersBar` cannot hold static
 /// stored properties, so they live here.

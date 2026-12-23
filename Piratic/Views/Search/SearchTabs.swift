@@ -41,7 +41,8 @@ enum SearchTab: String, CaseIterable, Identifiable, Hashable {
   }
 }
 
-/// Which tab is open and what each found. A tab asks its source only once it is opened, one page,
+/// Which source is open and what each found. It is a tab on the Mac and Apple TV and
+/// the first pill's pick on iPhone and iPad. A tab asks its source only once it is opened, one page,
 /// then a page at a time as its grid is scrolled to the end; nothing is kept after the launch.
 @MainActor
 @Observable
@@ -172,22 +173,91 @@ final class SearchResultsFilter: FilterBarDriver {
   }
 }
 
-#if !os(tvOS)
-extension View {
-  /// The sources' filter pills under the tabs, on iPhone and iPad; the Mac has its filters in
-  /// the window's toolbar.
-  func searchResultsFilterBar(_ filters: SearchResultsFilter, isShown: Bool) -> some View {
-#if os(macOS)
-    self
-#else
-    safeAreaBar(edge: .top) {
-      if isShown { LibraryFiltersBar(catalog: filters) }
-    }
-#endif
+#if os(iOS) || os(visionOS)
+/// Where to search, then what narrows it: one row of pills under the field (Sasha 2026-12-23 of
+/// the tabs that stood above it: «мб сделать как и фильтр это в той же полоске?»). The source
+/// opened changes the menus after its own; the row stays the same one. Applied inside
+/// `.searchable` to read `isSearching`.
+struct SearchPillsBar<Menus: View>: ViewModifier {
+  let signedIn: Bool
+  /// A typed query, which every source can be asked.
+  let showsSource: Bool
+  /// A genre jump names the field too, with no source to pick.
+  let hasQuery: Bool
+  /// The open source's own menus (`FilterBarMenus`).
+  @ViewBuilder let menus: () -> Menus
+
+  @Environment(\.isSearching) private var isSearching
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @State private var width: CGFloat = 390
+  /// Kinopub's filters narrow its listing with nothing typed as well.
+  private var isShown: Bool { hasQuery || (signedIn && isSearching) }
+
+  func body(content: Content) -> some View {
+    content
+      .safeAreaBar(edge: .top) {
+        if isShown { row }
+      }
+      // The soft scroll edge, as the library's, whatever `.automatic` picks on this iOS.
+      .scrollEdgeEffectStyle(.soft, for: .top)
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
   }
 
-  /// The sources' tabs under the search field, while there is a query. tvOS has the search
-  /// controller's own scope bar (`TVSearchPage.scopes`).
+  private var row: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: LibraryFilterMetrics.spacing) {
+        if showsSource { SearchSourceMenu(signedIn: signedIn) }
+        menus()
+      }
+      // Every chip as tall as the tallest (`filterMenu`'s label fills the row).
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.vertical, LibraryFilterMetrics.verticalPadding)
+    }
+    // From the posters' own edge.
+    .contentMargins(.horizontal, ShelfMetrics.posters(width: width, typeSize: typeSize).inset, for: .scrollContent)
+    .accessibilityIdentifier("piratic.filter-bar")
+  }
+}
+
+/// Named for the picked source; «Источник» while it is the common list, as «Тип» and «Жанр».
+private struct SearchSourceMenu: View {
+  let signedIn: Bool
+
+  private var current: SearchTab { SearchTabs.shared.current(signedIn: signedIn) }
+
+  var body: some View {
+    Menu {
+      Picker("Source", selection: Binding(get: { current }, set: { SearchTabs.shared.selected = $0 })) {
+        ForEach(SearchTabs.available(signedIn: signedIn)) { tab in
+          Text(verbatim: tab.title(signedIn: signedIn)).tag(tab)
+        }
+      }
+      .pickerStyle(.inline)
+      .labelsHidden()
+    } label: {
+      Label {
+        if signedIn, current == .all {
+          Text("Source")
+        } else {
+          Text(verbatim: current.title(signedIn: signedIn))
+        }
+      } icon: {
+        Image(systemName: "square.stack")
+      }
+      .labelStyle(.titleAndIcon)
+      .lineLimit(1)
+      .frame(maxHeight: .infinity)
+    }
+    .modifier(LibraryFilterGlassStyle(isProminent: current != .all))
+    .accessibilityIdentifier("piratic.search.source")
+  }
+}
+#endif
+
+#if os(macOS)
+extension View {
+  /// The sources' tabs under the window's toolbar, while there is a query. tvOS has the search
+  /// controller's own scope bar (`TVSearchPage.scopes`), iPhone and iPad a menu (`SearchPillsBar`).
   func searchTabsBar(signedIn: Bool, isShown: Bool) -> some View {
     safeAreaBar(edge: .top) {
       if isShown { SearchTabsBar(signedIn: signedIn) }
@@ -195,9 +265,9 @@ extension View {
   }
 }
 
-/// The system's segmented control where it fits. Where it does not (seven sources on an iPhone),
-/// a row of glass capsules that scrolls: a segmented control inside a scroll view takes the drag
-/// for itself, and the last sources could not be reached (iPhone 17e, 2026-12-23).
+/// The system's segmented control where it fits. Where it does not (seven sources in a narrow
+/// window), a row of glass capsules that scrolls: a segmented control inside a scroll view takes
+/// the drag for itself.
 private struct SearchTabsBar: View {
   let signedIn: Bool
 
@@ -252,6 +322,9 @@ private struct SearchTabsBar: View {
   }
 }
 
+#endif
+
+#if !os(tvOS)
 /// One source's answer: its titles as the common list's cards, with its people above when it
 /// has them (TMDB).
 struct SourceSearchResults: View {
