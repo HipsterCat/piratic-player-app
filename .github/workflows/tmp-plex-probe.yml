@@ -26,4 +26,3 @@ jobs:
           curl -s -X PUT "$P/library/metadata/1/merge?ids=2,3" >/dev/null
           curl -s -H 'Accept: application/json' "$P/library/metadata/1" | python3 -c "import json,sys;[print(m['width'],m['bitrate'],{k:m['Part'][0]['Stream'][0].get(k) for k in('colorTrc','displayTitle')}) for m in json.load(sys.stdin)['MediaContainer']['Metadata'][0]['Media']]"
           timeout 300 python3 .github/tmp-plex/switch.py
-          sudo grep -ihE "denying|terminated session|codec.*fail" "$(sudo find /tmp/ms/plex -name 'Plex Media Server.log'|head -1)" | cut -d' ' -f4- | cut -c1-240 | tail -20
