@@ -182,7 +182,7 @@ public enum TVmazeOverlay {
   static func ref(_ episode: TVmazeShow.Episode) -> EpisodeRef? {
     let air = airDate(episode)
     return EpisodeRef(seasonNumber: episode.season, episodeNumber: episode.number,
-                      name: nonEmpty(episode.name), airDate: air?.date, hasAirTime: air?.exact ?? false)
+                      name: title(episode.name), airDate: air?.date, hasAirTime: air?.exact ?? false)
   }
 
   static func schedule(_ episode: TVmazeShow.Episode, network: String? = nil) -> EpisodeSchedule {
@@ -190,7 +190,7 @@ public enum TVmazeOverlay {
     var row = EpisodeSchedule(
       episodeNumber: episode.number,
       seasonNumber: episode.season,
-      name: nonEmpty(episode.name),
+      name: title(episode.name),
       overview: nonEmpty(episode.summary),
       airDate: air?.date,
       runtime: episode.runtime,
@@ -235,7 +235,7 @@ public enum TVmazeOverlay {
         merged.airDate = air.date
         merged.hasAirTime = false
       }
-      if merged.name == nil { merged.name = nonEmpty(episode.name) }
+      if merged.name == nil { merged.name = title(episode.name) }
       if merged.overview == nil {
         merged.overview = nonEmpty(episode.summary)
         if merged.overview != nil { merged.overviewSource = "TVmaze" }
@@ -282,7 +282,15 @@ public enum TVmazeOverlay {
 
   /// The whole title: schedule, next and last episode. TVmaze alone when nothing else
   /// had episodes; laid over the others when its numbering agrees; left out otherwise.
-  public static func apply(_ show: TVmazeShow, to meta: inout TitleMetadata) {
+  public static func apply(_ show: TVmazeShow, to meta: inout TitleMetadata, now: Date = Date()) {
+    // By TMDB's own last episode, so before TVmaze's replaces it.
+    let added = missingSeasons(show, in: meta)
+    layOver(show, on: &meta)
+    add(added, of: show, to: &meta, now: now)
+    correctStatus(&meta, show: show, addedSeasons: !added.isEmpty, now: now)
+  }
+
+  private static func layOver(_ show: TVmazeShow, on meta: inout TitleMetadata) {
     let hasOwnEpisodes = meta.schedule.values.contains { !$0.isEmpty }
     if !hasOwnEpisodes {
       meta.schedule = Dictionary(grouping: show.episodes.map { schedule($0, network: show.network) },
@@ -299,6 +307,73 @@ public enum TVmazeOverlay {
     }
     if let next = show.next.flatMap(ref) { meta.nextEpisode = keepingName(next, meta.nextEpisode) }
     if let last = show.previous.flatMap(ref) { meta.lastEpisode = keepingName(last, meta.lastEpisode) }
+  }
+
+  /// TVmaze's dated seasons that follow everything TMDB has: TMDB lists the later season of
+  /// some anime as a series of its own and calls the first one ended (Twisted-Wonderland 2,
+  /// Sasha 2026-12-23: «окончен» beside «Новый сезон», and no day on the new episode).
+  ///
+  /// Only when TVmaze has TMDB's last aired episode under the same number, as the last of
+  /// its season, and the season starts after it. A run TMDB keeps as one long season and
+  /// TVmaze splits fails that, so nothing is counted twice.
+  static func missingSeasons(_ show: TVmazeShow, in meta: TitleMetadata) -> [Int: [TVmazeShow.Episode]] {
+    guard !meta.usesEpisodeGroupSeasons, let last = meta.lastEpisode, let lastDay = last.airDate,
+          meta.seasonSummaries.contains(where: { $0.seasonNumber == last.seasonNumber }),
+          let same = show.episodes.first(where: {
+            $0.season == last.seasonNumber && $0.number == last.episodeNumber
+          }),
+          let sameAir = airDate(same), agrees(lastDay, sameAir.date),
+          !show.episodes.contains(where: { $0.season == same.season && $0.number > same.number })
+    else { return [:] }
+    // A season TMDB dates, or has a dated episode of, is TMDB's to tell.
+    var known = Set(meta.seasonSummaries.filter { $0.airDate != nil }.map(\.seasonNumber))
+    known.formUnion(meta.schedule.filter { $0.value.contains { $0.airDate != nil } }.keys)
+    let later = Dictionary(grouping: show.episodes.filter { $0.season > last.seasonNumber }, by: \.season)
+    return later.filter { season, episodes in
+      guard !known.contains(season), let first = episodes.compactMap({ airDate($0)?.date }).min() else { return false }
+      return first > sameAir.date
+    }
+  }
+
+  private static func add(_ seasons: [Int: [TVmazeShow.Episode]], of show: TVmazeShow,
+                          to meta: inout TitleMetadata, now: Date) {
+    for (number, episodes) in seasons.sorted(by: { $0.key < $1.key }) {
+      let listed = show.seasons?.first { $0.number == number }
+      let count = max(episodes.count, listed?.episodeOrder ?? 0)
+      let premiere = episodes.compactMap { airDate($0)?.date }.min()
+      var before = 0
+      if let index = meta.seasonSummaries.firstIndex(where: { $0.seasonNumber == number }) {
+        before = meta.seasonSummaries[index].episodeCount ?? 0
+        meta.seasonSummaries[index].airDate = premiere
+        meta.seasonSummaries[index].episodeCount = max(before, count)
+      } else {
+        meta.seasonSummaries.append(SeasonSummary(
+          seasonNumber: number, name: nonEmpty(listed?.name), episodeCount: count, airDate: premiere,
+          poster: listed?.image.flatMap(URL.init(string:))))
+        meta.numberOfSeasons = meta.numberOfSeasons.map { $0 + 1 }
+      }
+      meta.numberOfEpisodes = meta.numberOfEpisodes.map { $0 + max(0, count - before) }
+      // Rows the source had without days got them from `overlay`; the rest are TVmaze's.
+      // Without any schedule of its own the page asks for a season when it needs it.
+      if !meta.schedule.isEmpty {
+        let rows = meta.schedule[number] ?? []
+        let have = Set(rows.map(\.episodeNumber))
+        meta.schedule[number] = rows + episodes.filter { !have.contains($0.number) }
+          .map { schedule($0, network: show.network) }
+      }
+      if let aired = episodes.compactMap({ airDate($0)?.date }).filter({ $0 <= now }).max() {
+        meta.lastAirDate = max(meta.lastAirDate ?? aired, aired)
+      }
+    }
+  }
+
+  /// «Ended» cannot stand while an episode is still to come, whoever says so.
+  private static func correctStatus(_ meta: inout TitleMetadata, show: TVmazeShow,
+                                    addedSeasons: Bool, now: Date) {
+    guard ["ended", "canceled", "cancelled"].contains(meta.status?.lowercased() ?? "") else { return }
+    guard meta.hasEpisodeAhead(now: now) || (addedSeasons && show.status == "Running") else { return }
+    meta.status = "Returning Series"
+    meta.inProduction = true
   }
 
   /// Seasons past every one that has aired an episode: listed by TVmaze, with no aired
@@ -341,6 +416,12 @@ public enum TVmazeOverlay {
       ref.name = name
     }
     return ref
+  }
+
+  /// An episode's name; nil for TVmaze's stand-in «TBA» of one not named yet.
+  private static func title(_ raw: String?) -> String? {
+    guard let name = nonEmpty(raw), !["TBA", "TBD"].contains(name.uppercased()) else { return nil }
+    return name
   }
 
   private static func nonEmpty(_ raw: String?) -> String? {

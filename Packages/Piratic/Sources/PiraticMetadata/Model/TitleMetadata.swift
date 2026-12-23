@@ -1382,6 +1382,14 @@ public struct TitleMetadata: Sendable {
   public init() {}
 
   public var titleLogoURL: URL? { artwork.titleLogo }
+
+  /// A regular episode comes out today or later, by whichever source knows.
+  public func hasEpisodeAhead(now: Date = Date()) -> Bool {
+    guard let next = nextEpisode, next.seasonNumber > 0, let date = next.airDate else { return false }
+    let calendar = Calendar.current
+    return calendar.startOfDay(for: date) >= calendar.startOfDay(for: now)
+  }
+
   public var backdropURL: URL? { artwork.backdrop }
 
   public mutating func merge(_ other: TitleMetadata) {
