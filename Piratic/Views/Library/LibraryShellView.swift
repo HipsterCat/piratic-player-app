@@ -24,6 +24,9 @@ struct LibraryShellView: View {
   @StateObject private var model: LibraryModel
   @StateObject private var catalog: LibrarySectionCatalog
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
+#if os(tvOS)
+  @ObservedObject private var localFollows = LocalFollowStore.shared
+#endif
   @AppStorage(HistoryGrouping.storageKey) private var historyGrouping: String = HistoryGrouping.none.rawValue
   @AppStorage(HistorySectioning.storageKey) private var historySectioning: String = HistorySectioning.byDate.rawValue
 #if os(tvOS)
@@ -85,6 +88,13 @@ struct LibraryShellView: View {
     .task(id: model.selection) {
       await catalog.activate(model.selection)
     }
+#if os(tvOS)
+    .task(id: calendarKey) {
+      guard model.selection == .watchlist else { return }
+      await SubscriptionCalendar.shared.refresh(cards: catalog.cards,
+                                                client: appContext.metadataService.catalogTitles)
+    }
+#endif
     // Back at the Library's own root from a pushed title (and whatever it opened): the
     // grid underneath never went away, so nothing above runs again. Activating repaints
     // from the store and refetches what went stale meanwhile — a title watched to the
@@ -397,7 +407,7 @@ struct LibraryShellView: View {
   private func externalRoute(for card: MediaCard) -> Route? {
     guard ExternalTitle(itemID: card.itemID) != nil else { return nil }
     guard let bookmark = LocalBookmarkStore.shared.bookmarks.first(where: { $0.itemID == card.itemID }),
-          let item = LocalBookmarksView.item(for: bookmark) else { return .detailsById(card.itemID) }
+          let item = LocalBookmarksView.item(for: bookmark) else { return SubscriptionCalendar.route(for: card) }
     return .details(item)
   }
 
@@ -405,7 +415,27 @@ struct LibraryShellView: View {
     TVSearchFilters.libraryHeaderChips(catalog: catalog, section: model.selection)
   }
 
+  /// The followed series, device-local ones included: a change asks for the new ones' dates.
+  private var calendarKey: [Int] {
+    guard model.selection == .watchlist else { return [] }
+    return catalog.cards.map(\.itemID) + localFollows.follows.map(\.itemID)
+  }
+
+  /// «Календарь» over the followed series: when their next episodes come out.
+  private var calendarCards: [MediaCard] {
+    guard model.selection == .watchlist, !catalog.cards.isEmpty else { return [] }
+    return SubscriptionCalendar.shared.cards(following: catalog.cards,
+                                             images: appContext.metadataService.images)
+  }
+
   private var librarySections: [TVPageSection] {
+    let coming = calendarCards
+    guard !coming.isEmpty else { return listSections }
+    return [.stills(id: "library.calendar", title: "Library_Calendar".localized, columns: 4,
+                    flow: .rail, caption: .always, cards: coming)] + listSections
+  }
+
+  private var listSections: [TVPageSection] {
     let cards = catalog.cards
     let sectionID = "library.\(model.selection.persistenceID)"
     let title = model.headerTitle(for: model.selection, cards: cards)
@@ -455,7 +485,8 @@ struct LibraryShellView: View {
                        ?? "Check your connection and try again.".localized,
                      retryTitle: "Try Again".localized)
     }
-    if let empty = paneEmpty(visibleCount: visibleLibraryCards.count) {
+    // Everything watched, on «Unwatched»: the calendar is still there to read.
+    if calendarCards.isEmpty, let empty = paneEmpty(visibleCount: visibleLibraryCards.count) {
       return .unavailable(title: empty.titleKey,
                           systemImage: empty.systemImage,
                           message: empty.messageKey.localized)

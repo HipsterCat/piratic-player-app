@@ -86,9 +86,9 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
 
 /// `GET /v1/title` by TMDB id, many at once (the worker takes 100 a request).
 public final class CatalogTitlesClient: Sendable {
-  private let configuration: MetadataConfiguration
-  private let client: MetadataHTTPClient
-  private let cache: MetadataCache
+  let configuration: MetadataConfiguration
+  let client: MetadataHTTPClient
+  let cache: MetadataCache
 
   static let batch = 100
   /// The catalogue moves a few titles a day; an evening's browsing asks once.
