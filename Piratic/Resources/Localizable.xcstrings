@@ -7643,6 +7643,132 @@
         }
       }
     },
+    "Filter_Preset_Action" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Action"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Боевики"
+          }
+        }
+      }
+    },
+    "Filter_Preset_American" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "American"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Американские"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Anime" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anime"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аниме"
+          }
+        }
+      }
+    },
+    "Filter_Preset_British" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "British"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Британские"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Decade %@" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@s"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-е"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Detective" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detective"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Детективы"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Family" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Family"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Семейные"
+          }
+        }
+      }
+    },
     "Filter_Preset_Foreign" : {
       "comment" : "Filter sheet preset pill",
       "extractionState" : "manual",
@@ -7657,6 +7783,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зарубежные"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Horror" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horror"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ужасы"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Japanese" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Japanese"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Японские"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Korean" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korean"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Корейские"
           }
         }
       }
@@ -7715,6 +7895,42 @@
         }
       }
     },
+    "Filter_Preset_SciFi" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sci-Fi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фантастика"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Thrillers" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thrillers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Триллеры"
+          }
+        }
+      }
+    },
     "Filter_Preset_TopRated" : {
       "comment" : "Filter sheet preset pill",
       "extractionState" : "manual",
@@ -7729,6 +7945,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Высокий рейтинг"
+          }
+        }
+      }
+    },
+    "Filter_Preset_Turkish" : {
+      "comment" : "Filter sheet preset pill",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turkish"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Турецкие"
           }
         }
       }
@@ -14673,24 +14907,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В закладках нет ничего под эти фильтры."
-          }
-        }
-      }
-    },
-    "Library_AllSubscriptions" : {
-      "comment" : "Heading over the poster grid of Subscriptions, under the Calendar rail.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All Subscriptions"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все подписки"
           }
         }
       }
