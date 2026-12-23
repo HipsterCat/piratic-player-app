@@ -2961,7 +2961,7 @@ class PlayerManager: ObservableObject {
       // macOS window title / transport: S/E + name, not the bare series title (KP-35).
       let line = EpisodeText(season: episode.seasonNumber,
                              number: episode.number,
-                             name: EpisodeTitle.meaningful(episode.title))
+                             name: episode.displayName)
         .formatted(.medium)
       if !line.isEmpty { return line }
       if let seriesTitle = episode.seriesTitle, !seriesTitle.isEmpty { return seriesTitle }
@@ -3137,6 +3137,9 @@ extension PlayerManager {
       await MainActor.run {
         guard self.player.currentItem === item else { return }
         self.stamp(enriched, on: item)
+        if let episode = self.playItem as? Episode, let name = self.externalMetadataContext?.item.title {
+          EpisodeNames.shared.remember([episode.id: name])
+        }
       }
     }
   }
@@ -4426,6 +4429,7 @@ extension PlayerManager {
       await MainActor.run {
         guard let self else { return }
         self.upNextEnriched.merge(found) { _, new in new }
+        EpisodeNames.shared.remember(found.compactMapValues(\.item.title))
         self.rebuildContentTabs()
       }
     }

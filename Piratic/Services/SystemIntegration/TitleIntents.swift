@@ -218,7 +218,7 @@ enum PlayMediaDonation {
     switch item {
     case let episode as Episode:
       let line = EpisodeText(season: episode.seasonNumber, number: episode.number,
-                             name: episode.title).formatted(.medium)
+                             name: episode.displayName).formatted(.medium)
       return ("\(titleID)/\(episode.id)", line)
     case let download as DownloadMeta:
       guard let line = download.episodeLabel,

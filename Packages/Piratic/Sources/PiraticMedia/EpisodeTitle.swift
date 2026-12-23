@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// **Whether an episode's "title" is a name or just its number spelled out.**
 ///
@@ -58,7 +59,47 @@ public enum EpisodeTitle {
     return candidates.first { hasCyrillic($0) == (language == .ru) } ?? candidates.first
   }
 
+  /// The first name written in the viewer's language, else the first name at all.
+  /// `names` come in source precedence order, placeholders already gone.
+  static func inLanguage<Name>(_ names: [Name], text: (Name) -> String,
+                               language: MediaLanguage = .current) -> Name? {
+    names.first { hasCyrillic(text($0)) == (language == .ru) } ?? names.first
+  }
+
   static func hasCyrillic(_ text: String) -> Bool {
     text.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+  }
+}
+
+/// **Episode names the app has already settled on**, by kino.pub's episode id.
+///
+/// kino.pub often names a fresh episode in English only; the title page finds the Russian
+/// name in TMDB's grid. The page leaves its answer here, so the player, its window title and
+/// the next page open with that name instead of asking again (Sasha, 2026-12-23: the page
+/// said the Russian name, the player opened with the English one). In memory only.
+public final class EpisodeNames: Sendable {
+  public static let shared = EpisodeNames()
+
+  private struct Name {
+    let text: String
+    /// A name picked for one interface language says nothing about the other.
+    let language: MediaLanguage
+  }
+
+  private let names = Mutex<[Int: Name]>([:])
+
+  public init() {}
+
+  public func remember(_ fresh: [Int: String], language: MediaLanguage = .current) {
+    guard !fresh.isEmpty else { return }
+    names.withLock { names in
+      for (id, text) in fresh { names[id] = Name(text: text, language: language) }
+    }
+  }
+
+  public func name(for episodeID: Int, language: MediaLanguage = .current) -> String? {
+    names.withLock { names in
+      names[episodeID].flatMap { $0.language == language ? $0.text : nil }
+    }
   }
 }

@@ -45,6 +45,25 @@ final class EpisodeTitleTests: XCTestCase {
     XCTAssertEqual(try XCTUnwrap(MediaAggregator.merge([kinopub, tmdb])).title, "Winter Is Coming")
   }
 
+  /// The name in the viewer's language wins over the source order, and only then.
+  func testTheMergeTakesTheNameInTheViewersLanguage() throws {
+    let kinopub = MediaFragment(.kinopub, .episode) { $0.title = "Young Blood"; $0.episodeNumber = 1 }
+    let tmdb = MediaFragment(.tmdb, .episode) { $0.title = "Свежая кровь"; $0.episodeNumber = 1 }
+    let russian = try XCTUnwrap(MediaAggregator.merge([kinopub, tmdb], language: .ru))
+    XCTAssertEqual(russian.title, "Свежая кровь")
+    XCTAssertEqual(russian.provenance[.title], .tmdb)
+    XCTAssertEqual(MediaAggregator.merge([kinopub, tmdb], language: .en)?.title, "Young Blood")
+    XCTAssertEqual(MediaAggregator.merge([kinopub], language: .ru)?.title, "Young Blood")
+  }
+
+  func testARememberedNameBelongsToItsLanguage() {
+    let names = EpisodeNames()
+    names.remember([1: "Свежая кровь"], language: .ru)
+    XCTAssertEqual(names.name(for: 1, language: .ru), "Свежая кровь")
+    XCTAssertNil(names.name(for: 1, language: .en))
+    XCTAssertNil(names.name(for: 2, language: .ru))
+  }
+
   /// With no name anywhere, the episode line is just its number.
   func testNoNameMeansJustTheNumber() throws {
     let kinopub = MediaFragment(.kinopub, .episode) { entity in
