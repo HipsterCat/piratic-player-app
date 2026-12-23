@@ -68,19 +68,16 @@ extension MediaItemModel {
     }
   }
 
-  /// The episodes a mark covers, in the page's numbers: those not watched yet, or all of
-  /// them when everything is (a second viewing with its own date).
+  /// The season's or the series' episodes as the mark finds them, in the page's numbers.
   private func episodesToMark(_ target: RatingTarget) -> [CoveredEpisode] {
     guard target.isSeries, target.episode == nil else { return [] }
-    let episodes = (mediaItem.seasons ?? []).filter { target.season == nil || $0.number == target.season }
+    return (mediaItem.seasons ?? []).filter { target.season == nil || $0.number == target.season }
       .flatMap { season in
         season.episodes.map {
           CoveredEpisode(number: EpisodeNumber(season: season.number, episode: $0.number), isWatched: $0.isWatched,
                          isPlayable: EpisodePlayability.onService(fileCount: $0.files.count, durationSeconds: $0.duration))
         }
       }
-    let unwatched = episodes.filter { !$0.isWatched }
-    return unwatched.isEmpty ? episodes : unwatched
   }
 
   private struct CoveredEpisode {
@@ -96,7 +93,8 @@ extension MediaItemModel {
     officialEpisodes.contains { $0.seasonNumber == number.season && $0.episodeNumber == number.episode } ? nil : number
   }
 
-  /// The same in TMDB's numbering, as the services count. A page without Кинопаб has only
+  /// What the mark covers of them, in TMDB's numbering, as the services count: those not
+  /// watched yet, or all when everything out is (a second viewing with its own date). A page without Кинопаб has only
   /// TMDB's list: what has aired of it.
   private func officialNumbers(of covered: [CoveredEpisode], target: RatingTarget) async -> [EpisodeNumber] {
     guard target.isSeries else { return [] }
@@ -106,15 +104,18 @@ extension MediaItemModel {
     }
     guard covered.isEmpty else {
       for season in Set(covered.map(\.number.season)).sorted() { await ensureOfficialSeasonSchedule(season) }
-      return covered.compactMap { one in
+      let out = covered.compactMap { one -> (number: EpisodeNumber, isWatched: Bool)? in
         guard let matched = officialNumbers(kinoSeason: one.number.season, episode: one.number.episode) else {
-          return unmatchedNumber(one.number)
+          return unmatchedNumber(one.number).map { ($0, one.isWatched) }
         }
         let isAhead = officialEpisodes.contains {
           $0.seasonNumber == matched.season && $0.episodeNumber == matched.episode && $0.isUpcoming
         }
-        return isAhead && !one.isPlayable ? nil : EpisodeNumber(season: matched.season, episode: matched.episode)
+        guard !isAhead || one.isPlayable else { return nil }
+        return (EpisodeNumber(season: matched.season, episode: matched.episode), one.isWatched)
       }
+      let unwatched = out.filter { !$0.isWatched }
+      return (unwatched.isEmpty ? out : unwatched).map(\.number)
     }
     let seasons = target.season.map { [target.official?.season ?? $0] } ?? ratedSeasons.map(\.number)
     for season in seasons { await ensureOfficialSeasonSchedule(season) }
@@ -129,8 +130,8 @@ extension MediaItemModel {
     if target.official == nil, let season = target.season, let episode = target.episode,
        unmatchedNumber(EpisodeNumber(season: season, episode: episode)) == nil { return nil }
     return TrackerSync.Subject(itemID: target.itemID, isSeries: target.isSeries,
-                        season: target.season.map { target.official?.season ?? $0 },
-                        episode: target.episode.map { target.official?.episode ?? $0 },
-                        isSingleSeason: target.isSeries && ratedSeasons.count == 1)
+                               season: target.season.map { target.official?.season ?? $0 },
+                               episode: target.episode.map { target.official?.episode ?? $0 },
+                               isSingleSeason: target.isSeries && ratedSeasons.count == 1)
   }
 }
