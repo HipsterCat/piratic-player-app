@@ -166,12 +166,13 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
       SortMenuSections(fields: catalog.sortOrders,
                        field: sortBinding,
                        descending: descendingBinding,
-                       titleKey: \.titleKey,
+                       titleKey: { catalog.sortTitleKey($0) },
                        descendingTitleKey: \.descendingTitleKey,
-                       ascendingTitleKey: \.ascendingTitleKey)
+                       ascendingTitleKey: \.ascendingTitleKey,
+                       hasDirection: { catalog.sortHasDirection($0) })
     } label: {
       if showsTitle {
-        Label(LocalizedStringKey(catalog.filter.sort.titleKey),
+        Label(LocalizedStringKey(catalog.sortTitleKey(catalog.filter.sort)),
               systemImage: "arrow.up.arrow.down")
           .labelStyle(.titleAndIcon)
           .lineLimit(1)

@@ -623,6 +623,10 @@ struct PersonItemsView: View {
             .hidden()
             .accessibilityHidden(true)
           }
+          if let topic = TopicFollow(person: resolvedPerson, photoURL: personMetadata.photo) {
+            FollowTopicButton(topic: topic)
+              .padding(.top, 4)
+          }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // Inside the photo's height: the text cross-fades, nothing below it moves.

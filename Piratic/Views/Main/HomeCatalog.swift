@@ -3269,11 +3269,16 @@ class HomeCatalog: ObservableObject {
   /// (`UnifiedSearch`).
   private func listEntries(_ titles: [CatalogTitlesClient.ListTitle],
                            images: TitleImageRoute) -> [(card: MediaCard, item: MediaItem?)] {
+    Self.listEntries(titles, images: images, isGuest: isGuest)
+  }
+
+  static func listEntries(_ titles: [CatalogTitlesClient.ListTitle], images: TitleImageRoute,
+                          isGuest: Bool) -> [(card: MediaCard, item: MediaItem?)] {
     var seen = Set<Int>()
     return titles.map { title -> (card: MediaCard, item: MediaItem?) in
-      let entry = Self.guestEntry(title, images: images)
+      let entry = guestEntry(title, images: images)
       guard !isGuest else { return (entry.card, entry.item) }
-      if let id = title.row?.sources.kinopub { return (Self.kinopubCard(entry.card, id: id, images: images), nil) }
+      if let id = title.row?.sources.kinopub { return (kinopubCard(entry.card, id: id, images: images), nil) }
       return (entry.card, entry.item)
     }.filter { seen.insert($0.card.id).inserted }
   }

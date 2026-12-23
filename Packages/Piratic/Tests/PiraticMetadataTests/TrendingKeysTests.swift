@@ -20,6 +20,19 @@ final class TrendingKeysTests: XCTestCase {
     XCTAssertEqual(CatalogTitlesClient.trendingKeys(Data(json.utf8), kind: .all), ["movie/1311031", "tv/1399"])
   }
 
+  /// `/3/network/49` as the worker answered it (2026-12-23); a studio with no address sends "".
+  func testACompanyPage() throws {
+    let json = #"{"headquarters":"New York City, New York","homepage":"https://www.hbo.com","id":49,"logo_path":"/tuomPhY2UtuPTqqFnKMVHvSb724.png","name":"HBO","origin_country":"US"}"#
+    let hbo = try XCTUnwrap(CatalogTitlesClient.company(Data(json.utf8)))
+    XCTAssertEqual(hbo.name, "HBO")
+    XCTAssertEqual(hbo.country, "US")
+    XCTAssertEqual(hbo.headquarters, "New York City, New York")
+    XCTAssertEqual(hbo.logoURL?.lastPathComponent, "tuomPhY2UtuPTqqFnKMVHvSb724.png")
+    let bare = CatalogTitlesClient.company(Data(#"{"id":1,"name":"A","headquarters":"","logo_path":null}"#.utf8))
+    XCTAssertNil(bare?.headquarters)
+    XCTAssertNil(bare?.logoURL)
+  }
+
   func testTypedListTakesTheKindAsked() {
     let json = #"{"results":[{"id":603},{"id":604}]}"#
     XCTAssertEqual(CatalogTitlesClient.trendingKeys(Data(json.utf8), kind: .tv), ["tv/603", "tv/604"])

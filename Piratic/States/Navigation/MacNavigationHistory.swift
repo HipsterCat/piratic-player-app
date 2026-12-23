@@ -259,6 +259,8 @@ struct MacNavigationHistoryButtons: View {
     case .shortcutItems(_, _, let title), .filteredShelf(_, let title),
          .shortcutShelf(_, _, let title), .tmdbList(_, let title, _, _):
       return (title, "square.grid.2x2")
+    case .hub(let hub):
+      return (hub.name, hub.isCompany ? "building.2" : "tag")
     case .serviceGenre(let genre):
       return (genre.title, "square.grid.2x2")
     case .guestCollections(let id):

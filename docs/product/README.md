@@ -45,5 +45,7 @@ at on screen stays **prd** — do not promote it because it compiles.
 - [related-sections.md](related-sections.md) — what a detail page recommends, per type
 - [detail-sections.md](detail-sections.md) — the order and the content of the sections under the
   detail hero
+- [catalog-hubs.md](catalog-hubs.md) — the pages of a studio, a network, a genre, a theme and a
+  country, and following people and companies
 - [whats-new.md](whats-new.md) — What's New popup after an update, and the history under
   Settings › About

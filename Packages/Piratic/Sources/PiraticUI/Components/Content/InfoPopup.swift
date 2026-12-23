@@ -278,6 +278,7 @@ public struct InfoPopupView<Content: View>: View {
     // System chrome on iPhone / iPad (navigation bar title + subtitle, close button,
     // Continue in a bottom bar); the same pieces drawn in the Mac panel (Sasha, 2026-11-26).
     systemPanel
+      .environment(\.closeInfoPopup, close)
 #endif
   }
 
@@ -1290,3 +1291,8 @@ public struct FittedPageSizing: PresentationSizing {
   }
 }
 #endif
+
+public extension EnvironmentValues {
+  /// Closes the info popup around a view: a row of it that leads to a page closes it first.
+  @Entry var closeInfoPopup: () -> Void = {}
+}

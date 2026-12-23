@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "У студий, телесетей, жанров и тем появились свои страницы с фильтрами и разделом «Скоро»",
+    "Теперь можно подписаться на актёра, студию или телесеть и узнавать об их новинках"
+  ],
+  "en": [
+    "Studios, networks, genres and themes now have their own pages with filters and what's coming soon",
+    "You can now follow an actor, a studio or a network and hear about their new releases"
+  ]
+}
