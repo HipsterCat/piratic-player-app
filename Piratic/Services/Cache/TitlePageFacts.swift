@@ -8,6 +8,7 @@
 
 import Foundation
 import PiraticMetadata
+import PiraticUI
 
 /// What a kino.pub title's page knew when it was last open and its first frame depends on:
 /// how many episodes a season has (where the episode rail stands), the season's episodes
@@ -38,9 +39,22 @@ struct TitlePageFacts: Codable {
   var seasons: [SeasonSummary] = []
   /// One season's episodes: the one Play opens.
   var episodes: [EpisodeSchedule] = []
+  var heroEpisodeScores: HeroEpisodeScores?
 
   /// A season longer than this is not kept: the file is read before the first frame.
   static let maximumEpisodes = 200
+}
+
+/// MyShows' and soap4.me's scores of the episode the hero speaks of.
+struct HeroEpisodeScores: Codable, Equatable {
+  let season: Int
+  let episode: Int
+  var extras: [MediaScores.Extra]
+
+  /// Another episode's scores are never drawn.
+  func extras(for schedule: EpisodeSchedule?) -> [MediaScores.Extra] {
+    schedule?.seasonNumber == season && schedule?.episodeNumber == episode ? extras : []
+  }
 }
 
 /// `TitlePageFacts` on disk: a small JSON file per title in `Caches/`, the last

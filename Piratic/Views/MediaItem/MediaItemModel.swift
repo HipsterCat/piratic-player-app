@@ -3012,6 +3012,18 @@ class MediaItemModel: ObservableObject {
 
   /// The page opened on its last visit's copy: its scores do not count up from zero again.
   private(set) var wasReopened = false
+  /// Outside scores of the episode Play opens, for the hero's line.
+  @Published private(set) var heroEpisodeScores: HeroEpisodeScores?
+
+  /// A site that did not answer this time keeps the score it gave this episode before.
+  func noteHeroEpisodeScores(_ extras: [MediaScores.Extra], of schedule: EpisodeSchedule) {
+    let missing = (heroEpisodeScores?.extras(for: schedule) ?? [])
+      .filter { old in !extras.contains { $0.source == old.source } }
+    let scores = HeroEpisodeScores(season: schedule.seasonNumber, episode: schedule.episodeNumber,
+                                   extras: (extras + missing).sorted { $0.source.rawValue < $1.source.rawValue })
+    if scores != heroEpisodeScores { heroEpisodeScores = scores }
+  }
+
   /// The page opened on something kept of it (`TitlePageMemory`, `TitlePageFacts`): its logo
   /// stands on the first frame instead of arriving.
   private(set) var opensOnKnownPage = false
@@ -3045,6 +3057,7 @@ class MediaItemModel: ObservableObject {
     copy.seasonSchedules = seasonSchedules
     copy.episodeGridSettled = episodeGridSettled
     copy.sourceTrailers = sourceTrailers
+    copy.heroEpisodeScores = heroEpisodeScores
     copy.videoCandidates = videoCandidates
     copy.videoChecked = videoChecked
     copy.videoAvailable = videoAvailable
@@ -3091,6 +3104,7 @@ class MediaItemModel: ObservableObject {
       let episodes = officialEpisodes.filter { $0.seasonNumber == season }
       if episodes.count <= TitlePageFacts.maximumEpisodes { facts.episodes = episodes }
     }
+    facts.heroEpisodeScores = heroEpisodeScores
     TitlePageFactsStore.shared.save(facts, id: mediaItemId)
   }
 
@@ -3117,6 +3131,7 @@ class MediaItemModel: ObservableObject {
     meta.seasonSummaries = facts.seasons
     externalMetadata = meta
     refreshingFrom = meta
+    heroEpisodeScores = facts.heroEpisodeScores
     if !facts.episodes.isEmpty {
       officialEpisodes = facts.episodes
       seasonsFromFacts = Set(facts.episodes.map(\.seasonNumber))
@@ -3153,6 +3168,7 @@ class MediaItemModel: ObservableObject {
     }
     refreshingFrom = copy.metadata
     externalMetadataLoaded = true
+    heroEpisodeScores = copy.heroEpisodeScores
     reopenedFromMemory = true
     wasReopened = !copy.metadata.externalRatings.isEmpty
     Logger.metadata.info("title reopened kinopub=\(self.mediaItemId) scores=\(copy.metadata.externalRatings.count) age=\(Int(now.timeIntervalSince(copy.keptAt))) s")
@@ -5879,6 +5895,7 @@ struct TitlePageCopy {
   var seasonLabels: [Int: Int] = [:]
   var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
   var episodeGridSettled = false
+  var heroEpisodeScores: HeroEpisodeScores?
   var sourceTrailers: [TrailerRef] = []
   var videoCandidates: [TrailerRef] = []
   var videoChecked = 0

@@ -264,6 +264,7 @@ final class SectionStateTests: XCTestCase {
     facts.episodes = (1...3).map {
       EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, name: "Name \($0)", overview: "Overview \($0)")
     }
+    facts.heroEpisodeScores = HeroEpisodeScores(season: 1, episode: 2, extras: [.init(source: .myShows, score: 9)])
     store.save(facts, id: id)
     store.flush()
 
@@ -281,6 +282,7 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(model.externalMetadata.externalRatings.first?.value, 7)
     XCTAssertEqual(model.externalMetadata.seasonSummaries.first?.episodeCount, 3)
     XCTAssertEqual(model.primaryEpisodeSchedule?.overview, "Overview 2")
+    XCTAssertEqual(model.heroEpisodeScores?.extras(for: model.primaryEpisodeSchedule).map(\.score), [9])
     XCTAssertTrue(model.opensOnKnownPage)
     XCTAssertFalse(model.externalMetadataLoaded, "the sources are still asked")
 
