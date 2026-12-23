@@ -2834,8 +2834,11 @@ struct MediaItemView: View {
         guard let best = MediaServerCopy.best(copies) else { break }
         facts = Self.serverFacts(best, quality: best.qualityMark)
         guard copies.count > 1 else { break }
-        files = zip(copies, MediaServerCopy.titles(copies)).map { copy, name in
-          VersionSourceFile(id: copy.id, name: name, facts: Self.serverFacts(copy, quality: nil),
+        files = zip(copies, MediaServerCopy.notes(copies)).map { copy, note in
+          // «HD» is said of 1080 and 720 lines alike: beside other files the smaller says its own.
+          var facts = Self.serverFacts(copy, quality: copy.lines == 720 ? TitlePlaybackItems.typedQuality : copy.qualityMark)
+          facts.note = note
+          return VersionSourceFile(id: copy.id, edition: copy.edition, facts: facts,
                             resolve: Self.resolver(failure: failure) { [itemModel] in
             await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode, file: copy)
           })
@@ -2865,10 +2868,10 @@ struct MediaItemView: View {
     }
   }
 
-  /// The voices' languages and CC of a server's file; its quality where the row's name does
-  /// not say it.
+  /// A server's file as marks: its quality and HDR, the voices' languages, CC.
   private static func serverFacts(_ copy: MediaServerCopy, quality: String?) -> TitlePlaybackFacts {
     var line = TitlePlaybackFacts(sourceQuality: quality, captions: copy.hasSubtitles)
+    line.range = copy.range
     var seen = Set<String>()
     line.languages = copy.voices.compactMap(\.language).compactMap(languageShortName)
       .filter { seen.insert($0).inserted }

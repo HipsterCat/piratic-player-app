@@ -151,7 +151,7 @@ struct VersionSource: Identifiable {
   var status: VersionSourceStatus = .ready
   /// «Сезоны 1–2» / «7 серий»: what the source has of the series, when it can differ.
   var extent: String? = nil
-  /// A Plex or Jellyfin server's files when it has several: a row each, under the service's.
+  /// A Plex or Jellyfin server's files when it has several: a row each.
   var files: [VersionSourceFile] = []
   /// Opens the service's own app or site, not our player.
   var opensOutside = false
@@ -163,16 +163,16 @@ struct VersionSource: Identifiable {
   var resolve: (@MainActor () async -> PlaybackAlternatives.Outcome)? = nil
 }
 
-/// One file of a source that has several («4K · HDR10», «1080p»).
+/// One file of a source that has several, told apart by its marks (4K, HDR10, CC).
 struct VersionSourceFile: Identifiable {
   let id: String
-  let name: String
+  /// «Режиссёрская версия», the only words beside the service's name.
+  let edition: String?
   let facts: TitlePlaybackFacts
   let resolve: @MainActor () async -> PlaybackAlternatives.Outcome
 
-  /// The TV's one line under the name.
-  var line: String {
-    (facts.languages + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
+  func title(in source: VersionSource) -> String {
+    [source.name, edition].compactMap { $0 }.joined(separator: " · ")
   }
 }
 
@@ -443,7 +443,7 @@ struct VersionPickerSheet: View {
     case .variant(let row): row.title
     case .kinoPub: String(localized: "VersionPicker_KinoPub")
     case .source(let source): source.name
-    case .file(let source, let file): "\(source.name) · \(file.name)"
+    case .file(let source, let file): file.title(in: source)
     }
   }
 
@@ -619,7 +619,7 @@ struct VersionPickerSheet: View {
         mark(of: entry, size: 44)
           .modifier(MarkOnFocusedRow())
       }
-      VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry),
+      VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry), facts: tvFacts(of: entry),
                      subtitleLines: loader.failure(of: entry.id) == nil ? 1 : 2)
       Spacer(minLength: 0)
       if case .source(let source) = entry, source.opensOutside {
@@ -645,27 +645,28 @@ struct VersionPickerSheet: View {
     }
   }
 
-  /// The TV's one line: an edition's audio, a source's own words.
+  /// The TV's one line in words: an edition's audio, a source's own words, why it failed.
   private func tvSubtitle(of entry: VersionPickerEntry) -> String? {
     if let failure = loader.failure(of: entry.id) { return failure }
     return switch entry {
     case .variant(let row): row.subtitle
-    case .kinoPub: tvLine(kinoPubFacts)
-    case .source(let source): source.detail ?? tvLine(source.facts)
-    case .file(_, let file): file.line.isEmpty ? nil : file.line
+    case .source(let source): source.detail
+    case .kinoPub, .file: nil
     }
   }
 
-  private func tvLine(_ facts: TitlePlaybackFacts?) -> String? {
-    guard let facts else { return nil }
-    let line = (facts.quality + facts.languages + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
-    return line.isEmpty ? nil : line
+  /// The same line in the hero's marks (Sasha 2026-12-23: «бейджами бы наверное поприятнее»).
+  private func tvFacts(of entry: VersionPickerEntry) -> TitlePlaybackFacts? {
+    if case .variant = entry { return nil }
+    guard let facts = rowFacts(of: entry)?.trimmed(voicing: true, runtime: true), !facts.isEmpty else { return nil }
+    return facts
   }
 
   /// The words take the button's own ink, which the system turns dark on the focused row.
   private struct VersionRowText: View {
     let title: String
     let subtitle: String?
+    let facts: TitlePlaybackFacts?
     let subtitleLines: Int
 
     var body: some View {
@@ -680,8 +681,23 @@ struct VersionPickerSheet: View {
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.leading)
             .lineLimit(subtitleLines)
+        } else if let facts {
+          ViewThatFits(in: .horizontal) {
+            line(facts)
+            line(facts.trimmed(languagesAfterFirst: true))
+          }
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
         }
       }
+    }
+
+    private func line(_ facts: TitlePlaybackFacts) -> some View {
+      HStack(spacing: MediaItemHeroView.metaSpacing) {
+        TitlePlaybackItems(facts: facts)
+      }
+      .lineLimit(1)
+      .fixedSize()
     }
   }
 
@@ -953,20 +969,18 @@ struct VersionSourceList: View {
     .task(id: feed.sources.map { "\($0.id)\($0.status)" }) { await settleSources() }
   }
 
-  /// A server with several files: its own row, and the files under it, as Кинопаб's editions.
+  /// A server with several files: a row each, all under the service's name.
   private func filesRows(_ source: VersionSource) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
-                                                    size: SourceListRow.markSize)),
-                    name: source.name, extent: source.extent, facts: nil, detail: nil, status: .ready)
       ForEach(source.files) { file in
         let rowID = "\(source.id).\(file.id)"
         Button {
           press(rowID, sourceID: source.id, resolve: file.resolve)
         } label: {
-          SourceListRow(mark: nil, name: file.name, extent: nil, facts: file.facts, detail: nil, status: .ready,
+          SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+                                                        size: SourceListRow.markSize)),
+                        name: file.title(in: source), extent: source.extent, facts: file.facts, detail: nil, status: .ready,
                         isLoading: loader.loadingID == rowID, failure: loader.failure(of: rowID))
-            .padding(.leading, SourceListRow.markSize + 12)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("piratic.source.\(source.id).\(file.id)")
@@ -1056,15 +1070,11 @@ private struct SourceListRow: View {
             Text(detail ?? "").foregroundStyle(.tertiary).lineLimit(1)
               .transition(.opacity)
           case .ready:
-            HStack(spacing: 8) {
-              if let extent {
-                Text(extent)
-              }
-              if let facts, !facts.isEmpty {
-                TitlePlaybackItems(facts: facts).lineLimit(1).fixedSize()
-              } else if let detail {
-                Text(detail).lineLimit(1)
-              }
+            // What does not fit gives way: all but the first language, then the extent.
+            ViewThatFits(in: .horizontal) {
+              factsLine(facts, extent: extent)
+              factsLine(facts?.trimmed(languagesAfterFirst: true), extent: extent)
+              factsLine(facts?.trimmed(languagesAfterFirst: true), extent: nil)
             }
             .transition(.opacity.combined(with: .offset(x: 8)))
           }
@@ -1091,6 +1101,19 @@ private struct SourceListRow: View {
 #if os(macOS)
     .onHover { isHovered = $0 }
 #endif
+  }
+
+  private func factsLine(_ facts: TitlePlaybackFacts?, extent: String?) -> some View {
+    HStack(spacing: 8) {
+      if let extent {
+        Text(extent)
+      }
+      if let facts, !facts.isEmpty {
+        TitlePlaybackItems(facts: facts).lineLimit(1).fixedSize()
+      } else if let detail {
+        Text(detail).lineLimit(1)
+      }
+    }
   }
 }
 #endif

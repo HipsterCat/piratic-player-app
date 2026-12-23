@@ -235,7 +235,7 @@ final class MediaServers {
                          })
   }
 
-  /// The player's list of files: «4K · HDR10».
+  /// The player's list of files: «4K · HDR10», «1080p · 8 ГБ».
   private static func listed(_ copies: [MediaServerCopy]) -> [ExternalVideo.Choice.Option] {
     zip(copies, MediaServerCopy.titles(copies)).map { copy, title in
       .init(id: copy.id, title: title)

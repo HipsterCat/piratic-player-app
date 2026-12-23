@@ -71,6 +71,7 @@ extension JellyfinClient: MediaServerLibrary {
     let id: String?
     let name: String?
     let bitrate: Int?
+    let size: Int64?
     let container: String?
     let ticks: Int64?
     let chapters: [Chapter]?
@@ -79,7 +80,7 @@ extension JellyfinClient: MediaServerLibrary {
     let supportsDirectPlay: Bool?
     let transcodingURL: String?
     private enum CodingKeys: String, CodingKey {
-      case id = "Id", name = "Name", bitrate = "Bitrate", container = "Container", ticks = "RunTimeTicks", streams = "MediaStreams"
+      case id = "Id", name = "Name", bitrate = "Bitrate", size = "Size", container = "Container", ticks = "RunTimeTicks", streams = "MediaStreams"
       case chapters = "Chapters"
       case defaultAudio = "DefaultAudioStreamIndex", supportsDirectPlay = "SupportsDirectPlay"
       case transcodingURL = "TranscodingUrl"
@@ -164,6 +165,7 @@ extension JellyfinClient: MediaServerLibrary {
       copy.height = video?.height ?? 0
       copy.range = Self.range(video?.range)
       copy.bitrate = source.bitrate
+      copy.size = source.size
       copy.edition = MediaServerCopy.edition(from: source.name, title: item.name)
       copy.duration = source.ticks.map(Self.seconds)
       copy.voices = audio.map {

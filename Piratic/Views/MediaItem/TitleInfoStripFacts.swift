@@ -162,14 +162,19 @@ enum TitleInfoStripFacts {
 struct TitlePlaybackFacts: Equatable {
   var runtime: String?
   var quality: [String] = []
+  /// «HDR10», «Dolby Vision»: after the quality, drawn where `badges/` has it.
+  var range: String?
   var languages: [String] = []
   var voicing: String?
   var captions = false
   /// Certifications, local then foreign; drawn where `badges/` has them, typed otherwise.
   var ratings: [String] = []
+  /// The last words, where the marks leave two rows alike: «LostFilm · 8 ГБ».
+  var note: String?
 
   var isEmpty: Bool {
-    runtime == nil && quality.isEmpty && languages.isEmpty && voicing == nil && !captions && ratings.isEmpty
+    runtime == nil && quality.isEmpty && range == nil && languages.isEmpty && voicing == nil && !captions
+      && ratings.isEmpty && note == nil
   }
 
   /// The same line with pieces given up, for a row that has to fit one line.
@@ -354,8 +359,25 @@ struct TitlePlaybackItems: View {
       Text(verbatim: runtime)
         .lineLimit(1)
     }
-    if !facts.quality.isEmpty {
-      MediaBadgeImages(facts.quality)
+    if !facts.quality.isEmpty || facts.range != nil {
+      HStack(spacing: Self.badgeSpacing) {
+        // No `ForEach` here: tvOS lays the hero's line out off the main actor
+        // (`MediaBadgeImages.images`).
+        let drawn = facts.quality.filter { $0 != Self.typedQuality }
+        if !drawn.isEmpty {
+          MediaBadgeImages(drawn)
+        }
+        if facts.quality.contains(Self.typedQuality) {
+          PlaybackTag(Self.typedQuality)
+        }
+        if let range = facts.range {
+          if let asset = Self.rangeAssets[range] {
+            MediaBadgeImages([asset])
+          } else {
+            PlaybackTag(range)
+          }
+        }
+      }
     }
     if !facts.languages.isEmpty {
       // The sound's glyph before its languages, as the player's audio menu has it.
@@ -384,7 +406,16 @@ struct TitlePlaybackItems: View {
         }
       }
     }
+    if let note = facts.note {
+      Text(verbatim: note)
+        .lineLimit(1)
+    }
   }
+
+  /// The one quality `badges/` has no drawing for.
+  static let typedQuality = "720p"
+  /// The HDR kinds it has one for; «HDR10» and «HLG» are typed.
+  private static let rangeAssets = ["Dolby Vision": "dolby-vision", "HDR10+": "hdr10+"]
 
   /// `MediaCapabilityBadgesView.spacing` (package-internal): the gap inside a run of marks.
   static let badgeSpacing: CGFloat = 8

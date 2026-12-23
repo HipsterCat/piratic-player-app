@@ -78,27 +78,42 @@ extension MediaServerCopy {
   /// What a pick is remembered by for a series' other episodes, whose files have other ids.
   var key: String { title.lowercased() }
 
-  /// The files' names, two alike told apart by a voice only one of them has («LostFilm»),
-  /// then by the container, then by number. Never by size: nothing is downloaded here
-  /// (Sasha 2026-12-23: «а зачем там вес, он что, будет качать»).
-  static func titles(_ copies: [MediaServerCopy]) -> [String] {
-    let plain = copies.map(\.title)
+  /// What tells files of one title apart where the picture does not: a voice only one of the
+  /// alike has («LostFilm»), and last the size, only beside another file of the same quality
+  /// (Sasha 2026-12-23: «не как номер один метрика и не когда два разных качества»).
+  static func notes(_ copies: [MediaServerCopy]) -> [String?] {
     var used: [String: Int] = [:]
-    return zip(copies, plain).map { copy, name in
-      var title = name
-      if name.isEmpty || plain.filter({ $0 == name }).count > 1 {
-        let alike = zip(copies, plain).filter { $0.1 == name && $0.0.id != copy.id }.map(\.0)
+    return copies.map { copy in
+      let others = copies.filter { $0.id != copy.id }
+      let alike = others.filter { $0.title == copy.title }
+      var parts: [String] = []
+      if !alike.isEmpty {
         let heard = Set(alike.flatMap(\.voices).compactMap { $0.name?.lowercased() })
-        let voice = copy.voices.first { voice in
-          guard let own = voice.name, !own.isEmpty, !voice.isCommentary else { return false }
-          return !heard.contains(own.lowercased())
-        }?.name
-        let container = copy.container?.split(separator: ",").first.map { $0.uppercased() }
-        title = [name, voice ?? container ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        let own = copy.voices.first { voice in
+          guard let name = voice.name, !name.isEmpty, !voice.isCommentary else { return false }
+          return !heard.contains(name.lowercased())
+        }
+        if let name = own?.name { parts.append(name) }
       }
-      let count = (used[title] ?? 0) + 1
-      used[title] = count
-      return title.isEmpty || count > 1 ? "\(title) \(count)".trimmingCharacters(in: .whitespaces) : title
+      if others.contains(where: { $0.lines == copy.lines }), let size = copy.size, size > 0 {
+        parts.append(size.formatted(.byteCount(style: .file)))
+      }
+      if parts.isEmpty, !alike.isEmpty, let container = copy.container?.split(separator: ",").first {
+        parts.append(container.uppercased())
+      }
+      guard !alike.isEmpty else { return parts.isEmpty ? nil : parts.joined(separator: " · ") }
+      let key = ([copy.title] + parts).joined(separator: " · ")
+      let count = (used[key] ?? 0) + 1
+      used[key] = count
+      if count > 1 || (parts.isEmpty && copy.title.isEmpty) { parts.append("\(count)") }
+      return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+  }
+
+  /// The files' names in words, for the player's menu: «4K · HDR10», «1080p · LostFilm · 8 ГБ».
+  static func titles(_ copies: [MediaServerCopy]) -> [String] {
+    zip(copies, notes(copies)).map { copy, note in
+      [copy.title, note ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
   }
 
