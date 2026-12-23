@@ -87,6 +87,14 @@ public final class TitleCardSource: MetadataSource, Sendable {
     }
   }
 
+  /// The ids of a TMDB-only title's own document, by its stand-in id: what Title IDs saved.
+  public func documentIDs(standIn: Int) async -> WorkerDocumentIDs? {
+    guard standIn < 0, let base = configuration.proxyBaseURL else { return nil }
+    let url = base.appendingPathComponent("v1/title/by/kinopub/\(standIn)")
+    guard let data = try? await client.getData(url: url) else { return nil }
+    return WorkerDocumentIDs(document: data)
+  }
+
   /// MyShows' id for the title, as the worker holds it. Nil when it has no card or none.
   public func linkedMyShowsID(kinopubID: Int) async -> Int? {
     guard let base = configuration.proxyBaseURL else { return nil }
@@ -505,6 +513,24 @@ struct TitleCardNames: Decodable, Sendable {
 /// The seasons alone (with their episodes' scores), for `seasonIMDb(kinopubID:)`.
 struct TitleCardSeasonsOnly: Decodable, Sendable {
   var seasons: [TitleCardSeason]?
+}
+
+/// `ids` of `GET /v1/title/by/kinopub/{id}`: `{ "imdb": { "value": "tt…", "method": "manual" } }`.
+public struct WorkerDocumentIDs: Hashable, Sendable {
+  public let imdb: String?
+  public let imdbIsManual: Bool
+  public let kinopoisk: Int?
+
+  public init?(document: Data) {
+    guard let object = try? JSONSerialization.jsonObject(with: document) as? [String: Any],
+          let ids = object["ids"] as? [String: Any] else { return nil }
+    let entry = ids["imdb"] as? [String: Any]
+    let value = entry?["value"] as? String
+    imdb = value?.hasPrefix("tt") == true ? value : nil
+    imdbIsManual = imdb != nil && entry?["method"] as? String == "manual"
+    let kinopoisk = (ids["kinopoisk"] as? [String: Any])?["value"]
+    self.kinopoisk = (kinopoisk as? Int) ?? (kinopoisk as? String).flatMap(Int.init)
+  }
 }
 
 struct TitleCardIDsOnly: Decodable, Sendable {

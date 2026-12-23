@@ -37821,30 +37821,132 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A page of any service we know goes to its own row: Wink, KION, ivi, Okko, VK Video, aniSearch…"
+            "value" : "A page of any service we know goes to its own row: Wink, KION, ivi, Okko, YouTube, VK Video, aniSearch…"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Страница любого известного сервиса попадёт в свою строку: Wink, KION, Иви, Okko, VK Видео, aniSearch…"
+            "value" : "Страница любого известного сервиса попадёт в свою строку: Wink, KION, Иви, Okko, YouTube, VK Видео, aniSearch…"
           }
         }
       }
     },
-    "TitleIDs_PasteUnknown" : {
+    "TitleIDs_PasteNotLink" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not a title page of a service we know."
+            "value" : "This is not a link. Paste the page's address."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Это не страница фильма или сериала на знакомом сервисе."
+            "value" : "Это не ссылка. Вставьте адрес страницы."
+          }
+        }
+      }
+    },
+    "TitleIDs_PasteUnknownSite %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is not a service we know, so there is nowhere to keep this link."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сайт %@ нам не знаком, сохранить эту ссылку некуда."
+          }
+        }
+      }
+    },
+    "TitleIDs_PasteNotTitle %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: this address is not a film or series page. Paste the link to the title's own page."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: это не страница фильма или сериала. Нужна ссылка на саму страницу."
+          }
+        }
+      }
+    },
+    "TitleIDs_PasteYouTube" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YouTube: paste a link to the series' playlist or to the whole film's video."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YouTube: нужна ссылка на плейлист с сериями или на видео с фильмом целиком."
+          }
+        }
+      }
+    },
+    "TitleIDs_PastePlaced %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to the “%@” row. Now save."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлено в строку «%@». Осталось сохранить."
+          }
+        }
+      }
+    },
+    "TitleIDs_PasteHeld %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already saved in the “%@” row."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уже сохранено в строке «%@»."
+          }
+        }
+      }
+    },
+    "TitleIDs_SaveFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Save"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить"
           }
         }
       }
