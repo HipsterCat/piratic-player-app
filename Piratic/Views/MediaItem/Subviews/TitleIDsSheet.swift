@@ -50,12 +50,18 @@ struct TitleIDsSheet: View {
   /// `source:value` the worker holds as rejected that a person took back («Это оно»).
   @State private var accepted: Set<String> = []
   @State private var pasted = ""
-  @State private var pasteError: String?
+  /// What became of the pasted link: the row it went to, or what is wrong with it.
+  @State private var pasteNote: PasteNote?
   @FocusState private var focusedKey: String?
 #if !os(tvOS)
   @Environment(\.openURL) private var openURL
   @State private var pageTitles = PageTitles()
 #endif
+
+  private struct PasteNote: Equatable {
+    let text: String
+    let isError: Bool
+  }
 
   private enum Phase: Equatable { case loading, loaded, failed(String) }
 
@@ -115,7 +121,7 @@ struct TitleIDsSheet: View {
       "wink": "149635861", "kion": "serial/slug · film/slug", "amediateka": "series_63564_slug",
       "vkvideo": "955359-slug", "rutube": "metainfo/tv/123", "premier": "slug", "start": "slug",
       "smotrim": "brand id", "ctc": "serials/slug", "1tv": "shows/slug", "ntv": "serial/slug",
-      "netflix": "80057281", "crunchyroll": "GXXXXXXX", "animeplanet": "slug",
+      "youtube": "PL…", "youtube_video": "dQw4w9WgXcQ", "netflix": "80057281", "crunchyroll": "GXXXXXXX", "animeplanet": "slug",
     ], uniquingKeysWith: { first, _ in first })
 
   /// Kept by the worker, never a row: kino.pub's own id heads the form, Shikimori's is MAL's,
@@ -214,12 +220,6 @@ struct TitleIDsSheet: View {
               if let title = group.title { Text(verbatim: title) }
             }
           }
-          if let error {
-            Section {
-              Text(verbatim: error)
-                .foregroundStyle(.red)
-            }
-          }
         }
       }
       .formStyle(.grouped)
@@ -228,6 +228,12 @@ struct TitleIDsSheet: View {
 #if !os(tvOS)
       .sheetCloseAndSave(close: { closeButton }, save: { saveButton })
 #endif
+    }
+    // A failure shows over the form: at the form's end nobody saw it.
+    .alert("TitleIDs_SaveFailed", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text(verbatim: error ?? "")
     }
     .task { await load() }
     .task { await search() }
@@ -250,11 +256,18 @@ struct TitleIDsSheet: View {
       .textInputAutocapitalization(.never)
       .keyboardType(.URL)
 #endif
-      .onSubmit { placePasted() }
-      if let pasteError {
-        Text(verbatim: pasteError)
-          .font(.caption)
-          .foregroundStyle(.secondary)
+      .onSubmit { Task { await placePasted() } }
+      // A pasted address (many characters at once) is read right away: its row, or what is
+      // wrong with it. A typed one waits for Return or Save.
+      .onChange(of: pasted) { old, new in
+        guard !new.isEmpty else { return }
+        pasteNote = nil
+        if new.count > old.count + 1 { Task { await placePasted() } }
+      }
+      if let pasteNote {
+        Text(verbatim: pasteNote.text)
+          .font(.callout)
+          .foregroundStyle(pasteNote.isError ? Color.red : Color.secondary)
       }
     } header: {
       Text("TitleIDs_PasteLink")
@@ -263,20 +276,43 @@ struct TitleIDsSheet: View {
     }
   }
 
-  private func placePasted() {
+  /// Puts the pasted link into its service's row. False when it is no page we can keep: the
+  /// link stays in the field with the reason under it.
+  @discardableResult
+  private func placePasted() async -> Bool {
     let text = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !text.isEmpty else { return }
-    guard let found = ServiceCatalog.shared.parse(text) else {
-      pasteError = String(localized: "TitleIDs_PasteUnknown")
-      return
+    guard !text.isEmpty else { return true }
+    let catalog = ServiceCatalog.shared
+    var parsed = catalog.parse(text)
+    if parsed == nil, catalog.problem(text) != .notALink {
+      // A service the worker learned since the table was read (it is kept for a day).
+      await catalog.refresh(baseURL: images.baseURL, force: true)
+      guard text == pasted.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+      parsed = catalog.parse(text)
+    }
+    guard let found = parsed else {
+      pasteNote = PasteNote(text: Self.problemText(catalog.problem(text)), isError: true)
+      return false
     }
     let key = found.source == "shikimori" ? "mal" : found.source
     fields[key] = found.value
     rejections.remove("\(key):\(found.value)")
     accepted.insert("\(key):\(found.value)")
-    pasteError = nil
     pasted = ""
-    focusedKey = key
+    let name = catalog.service(found.source)?.name ?? found.source
+    pasteNote = PasteNote(text: found.value == loaded.ids[key]?.value
+                          ? String(localized: "TitleIDs_PasteHeld \(name)")
+                          : String(localized: "TitleIDs_PastePlaced \(name)"), isError: false)
+    return true
+  }
+
+  private static func problemText(_ problem: ServiceCatalog.LinkProblem) -> String {
+    switch problem {
+    case .notALink: String(localized: "TitleIDs_PasteNotLink")
+    case .unknownSite(let host): String(localized: "TitleIDs_PasteUnknownSite \(host)")
+    case .notATitle(let service) where service.key == "youtube": String(localized: "TitleIDs_PasteYouTube")
+    case .notATitle(let service): String(localized: "TitleIDs_PasteNotTitle \(service.name)")
+    }
   }
 
   // MARK: - Found now
@@ -559,7 +595,11 @@ struct TitleIDsSheet: View {
     } label: {
       SheetConfirmLabel("Save Images")
     }
-    .disabled((changes.isEmpty && rejections.isEmpty) || isSaving || phase != .loaded)
+    .disabled((changes.isEmpty && rejections.isEmpty && !hasPastedLink) || isSaving || phase != .loaded)
+  }
+
+  private var hasPastedLink: Bool {
+    !pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   private func load() async {
@@ -592,11 +632,20 @@ struct TitleIDsSheet: View {
   /// page reloads.
   private func save() async {
     guard let client else { return }
+    // A link still in the field is part of the save; one we cannot keep stops it, with the
+    // reason under the field, instead of closing the form without it.
+    if hasPastedLink {
+      isSaving = true
+      let placed = await placePasted()
+      isSaving = false
+      guard placed else { return }
+    }
     let changes = changes
     let reject: [(source: String, value: String)] = rejections.sorted().compactMap { pair in
       guard let colon = pair.firstIndex(of: ":") else { return nil }
       return (String(pair[..<colon]), String(pair[pair.index(after: colon)...]))
     }
+    guard !changes.isEmpty || !reject.isEmpty else { return }
     let kinopubID = target.kinopubID
     let resolvesAgain = changes["imdb"] != nil || changes["tmdb"] != nil
     let imdb = changes["imdb"] ?? fields["imdb"]

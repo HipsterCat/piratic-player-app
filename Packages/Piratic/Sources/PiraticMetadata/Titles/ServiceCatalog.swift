@@ -30,6 +30,8 @@ public struct ServiceInfo: Sendable, Hashable, Codable, Identifiable {
   public let access: String?
   /// The name «Где смотреть» lists the service under.
   public let watchName: String?
+  /// The id means something else in lower case (a YouTube playlist).
+  public let keepsCase: Bool?
 
   public var id: String { key }
 
@@ -37,11 +39,12 @@ public struct ServiceInfo: Sendable, Hashable, Codable, Identifiable {
     case key, name, group, hosts, paths, value, page, search, access
     case pageSeries = "page_series"
     case watchName = "watch_name"
+    case keepsCase = "keeps_case"
   }
 
   public init(key: String, name: String, group: String, hosts: [String], paths: [PathRule] = [],
               value: String? = nil, page: String? = nil, pageSeries: String? = nil, search: String? = nil,
-              access: String? = nil, watchName: String? = nil) {
+              access: String? = nil, watchName: String? = nil, keepsCase: Bool? = nil) {
     self.key = key
     self.name = name
     self.group = group
@@ -53,6 +56,7 @@ public struct ServiceInfo: Sendable, Hashable, Codable, Identifiable {
     self.search = search
     self.access = access
     self.watchName = watchName
+    self.keepsCase = keepsCase
   }
 
   public var isWatch: Bool { group == "watch" || group == "tv" }
@@ -92,8 +96,8 @@ public enum WebSearchEngine: String, Sendable, CaseIterable, Identifiable {
 public final class ServiceCatalog: @unchecked Sendable {
   public static let shared = ServiceCatalog()
 
-  private static let defaultsKey = "metadata.serviceCatalog.v1"
-  private static let defaultsDateKey = "metadata.serviceCatalog.v1.date"
+  private static let defaultsKey = "metadata.serviceCatalog.v2"
+  private static let defaultsDateKey = "metadata.serviceCatalog.v2.date"
   private static let ttl: TimeInterval = 60 * 60 * 24
 
   private let lock = NSLock()
@@ -142,6 +146,8 @@ public final class ServiceCatalog: @unchecked Sendable {
     var request = URLRequest(url: baseURL.appending(path: "v1/services"))
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     request.timeoutInterval = 10
+    // The table is kept here with its own day; a forced ask is for a row the kept one lacks.
+    request.cachePolicy = .reloadIgnoringLocalCacheData
     guard let (data, response) = try? await URLSession.shared.data(for: request),
           (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true,
           let body = try? JSONDecoder().decode(Answer.self, from: data), !body.services.isEmpty else { return }
@@ -201,13 +207,7 @@ public final class ServiceCatalog: @unchecked Sendable {
 
   /// A pasted page → the service and the id to store, or nil. `only` keeps it to one service.
   public func parse(_ text: String, only: String? = nil) -> (source: String, value: String)? {
-    var raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !raw.lowercased().hasPrefix("http"), raw.range(of: #"^[a-z0-9.-]+\.[a-z]{2,}/"#, options: [.regularExpression, .caseInsensitive]) != nil {
-      raw = "https://" + raw
-    }
-    guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
-          var host = url.host?.lowercased() else { return nil }
-    if host.hasPrefix("m.") { host.removeFirst(2) }
+    guard let (url, host) = Self.link(text) else { return nil }
     var target = url.path.isEmpty ? "/" : url.path
     if let query = url.query, !query.isEmpty { target += "?" + query }
     let candidates = only.map { key in service(key).map { [$0] } ?? [] } ?? services
@@ -221,11 +221,39 @@ public final class ServiceCatalog: @unchecked Sendable {
           value = value.replacingOccurrences(of: "$\(index)", with: group)
         }
         value = value.removingPercentEncoding ?? value
-        if !Self.keepsCase.contains(service.key) { value = value.lowercased() }
+        if service.keepsCase != true, !Self.keepsCase.contains(service.key) { value = value.lowercased() }
         if let valid = valid(service.key, value) { return (service.key, valid) }
       }
     }
     return nil
+  }
+
+  /// Why a pasted text is no title's page, to say so at once (Sasha 2026-12-23: a pasted link
+  /// vanished on save without a word).
+  public enum LinkProblem: Hashable, Sendable {
+    case notALink
+    /// No service of ours lives on this host.
+    case unknownSite(String)
+    /// The service is known, the address is not a title's page there.
+    case notATitle(ServiceInfo)
+  }
+
+  public func problem(_ text: String) -> LinkProblem {
+    guard let (_, host) = Self.link(text) else { return .notALink }
+    if let service = services.first(where: { Self.hostMatches(host, $0.hosts) }) { return .notATitle(service) }
+    return .unknownSite(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
+  }
+
+  /// A typed or pasted address (with or without https://) and its host, «m.» dropped.
+  private static func link(_ text: String) -> (url: URL, host: String)? {
+    var raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !raw.lowercased().hasPrefix("http"), raw.range(of: #"^[a-z0-9.-]+\.[a-z]{2,}/"#, options: [.regularExpression, .caseInsensitive]) != nil {
+      raw = "https://" + raw
+    }
+    guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+          var host = url.host?.lowercased() else { return nil }
+    if host.hasPrefix("m.") { host.removeFirst(2) }
+    return (url, host)
   }
 
   /// The service «Где смотреть» lists under this name («Иви», «PREMIER», «Кинопоиск»).

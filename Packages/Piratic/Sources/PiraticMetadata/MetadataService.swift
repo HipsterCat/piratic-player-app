@@ -219,6 +219,11 @@ public actor MetadataService {
     return linked == identity ? nil : linked
   }
 
+  /// What Title IDs saved for a TMDB-only title (its worker document).
+  public func documentIDs(standIn: Int) async -> WorkerDocumentIDs? {
+    await titleCard?.documentIDs(standIn: standIn)
+  }
+
   private func fetchTrakt(identity: MediaIdentity) async -> TitleMetadata? {
     guard let trakt = sources.compactMap({ $0 as? TraktSource }).first, trakt.isConfigured else { return nil }
     do {

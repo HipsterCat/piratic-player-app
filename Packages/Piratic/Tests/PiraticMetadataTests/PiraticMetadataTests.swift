@@ -745,6 +745,21 @@ final class TitleCardMappingTests: XCTestCase {
     XCTAssertEqual(linked.withLinked(imdb: "tt1", tmdb: nil), linked)
   }
 
+  /// A TMDB-only title's hand-set IMDb id (tv/47123: TMDB names none) wins over TMDB's; one found
+  /// by a match only fills a gap.
+  func testDocumentIDsOfATMDBOnlyTitle() throws {
+    let bare = MediaIdentity(kinopubId: -1_000_094_247, imdb: nil, kinopoisk: nil, title: "Home Sweet Home",
+                             originalTitle: "Home Sweet Home", year: 2013, isSeries: true)
+    let manual = WorkerDocumentIDs(document: Data(#"{"ids":{"imdb":{"value":"tt3163298","method":"manual"},"kinopoisk":{"value":"7","method":"tmdb"}}}"#.utf8))
+    XCTAssertEqual(bare.withDocument(manual).imdb, "tt3163298")
+    XCTAssertEqual(bare.withDocument(manual).kinopoisk, 7)
+    let listed = bare.withLinked(imdb: "tt1", tmdb: nil)
+    XCTAssertEqual(listed.withDocument(manual).imdb, "tt3163298")
+    let matched = WorkerDocumentIDs(document: Data(#"{"ids":{"imdb":{"value":"tt2","method":"tmdb"}}}"#.utf8))
+    XCTAssertEqual(listed.withDocument(matched).imdb, "tt1")
+    XCTAssertEqual(bare.withDocument(nil), bare)
+  }
+
   /// The live card of kino.pub 129247: `season_finale` arrives as 0, not a Bool.
   func testLinkedIdsSurviveACardTheFullDecoderRejects() throws {
     let json = """

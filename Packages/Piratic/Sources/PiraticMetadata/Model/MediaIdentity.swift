@@ -68,6 +68,25 @@ public struct MediaIdentity: Hashable, Sendable {
     )
   }
 
+  /// The same title under the ids of its worker document (`WorkerDocumentIDs`): one set by hand
+  /// replaces what TMDB said, any other only fills what is missing.
+  public func withDocument(_ ids: WorkerDocumentIDs?) -> MediaIdentity {
+    guard let ids else { return self }
+    return MediaIdentity(
+      kinopubId: kinopubId,
+      imdb: ids.imdbIsManual ? (ids.imdb ?? imdb) : (imdb ?? ids.imdb),
+      kinopoisk: (kinopoisk ?? 0) > 0 ? kinopoisk : (ids.kinopoisk ?? kinopoisk),
+      title: title,
+      originalTitle: originalTitle,
+      year: year,
+      isSeries: isSeries,
+      runtimeMinutes: runtimeMinutes,
+      linkedTMDB: linkedTMDB,
+      mal: mal,
+      isAnime: isAnime
+    )
+  }
+
   /// The same title with names and year a later answer supplied (a page opened by its id
   /// alone knew none); what was already known stands.
   public func withNames(title: String, originalTitle: String, year: Int) -> MediaIdentity {
