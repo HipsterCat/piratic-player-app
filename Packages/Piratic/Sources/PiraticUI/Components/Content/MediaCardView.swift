@@ -629,6 +629,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     card.continueWatchingActivityDate = continueWatchingActivityDate
     card.fallbackLandscapeURL = fallbackLandscapeURL
     card.unavailableNotice = unavailableNotice
+    card.trailer = trailer
     return card
   }
 
@@ -734,6 +735,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     card.continueWatchingActivityDate = continueWatchingActivityDate
     card.fallbackLandscapeURL = fallbackLandscapeURL
     card.unavailableNotice = unavailableNotice
+    card.trailer = trailer
     return card
   }
 
@@ -1354,6 +1356,8 @@ public struct MediaCardView: View {
   private var accessibilityValue: String {
     var parts: [String] = []
     if let release = card.release { parts.append(release.day.formatted(date: .long, time: .omitted)) }
+    // When it comes out: under the still, not in the title.
+    if card.trailer != nil, let line = card.overlayLabel { parts.append(line) }
     if let rating = card.rating {
       parts.append("Rating \(rating.formatted)")
     }

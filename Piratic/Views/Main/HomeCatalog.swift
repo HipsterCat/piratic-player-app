@@ -996,12 +996,16 @@ class HomeCatalog: ObservableObject {
     let trailer = HomeHeroTrailer(leadIn: .zero)
     trailer.resolve = { [weak self] cardID in
       guard let self, let card = self.shownTrailer(cardID), let asked = card.trailer else { return nil }
-      return await HeroTrailerSource.stream(tmdbKey: asked.tmdbKey, season: asked.season,
-                                            metadata: self.metadataService)
+      return await self.rowTrailerStream(asked)
     }
     trailer.titleFor = { [weak self] cardID in self?.shownTrailer(cardID)?.title ?? "" }
     return trailer
   }()
+
+  /// Called straight from `resolve`, it does not compile: `lazy` loses the closure's isolation.
+  private func rowTrailerStream(_ asked: MediaCardTrailer) async -> HeroTrailerStream? {
+    await HeroTrailerSource.stream(tmdbKey: asked.tmdbKey, season: asked.season, metadata: metadataService)
+  }
 
   private func shownTrailer(_ id: Int) -> MediaCard? {
     rows.first { $0.id == Self.trailersRowID }?.cards.first { $0.id == id }

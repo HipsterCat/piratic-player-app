@@ -315,7 +315,8 @@ public extension TVUIKitMediaItem {
     let continueWatching = !stackedCaption
       && (card.continuePeekHint != nil || card.overlayNamesVideo)
     let caption: String? = {
-      if stackedCaption { return card.title }
+      // «Трейлеры и тизеры»: the name, and the day it comes out as the second line.
+      if stackedCaption || card.trailer != nil { return card.title }
       if continueWatching {
         let title = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return title.isEmpty ? nil : title
@@ -350,7 +351,8 @@ public extension TVUIKitMediaItem {
               focusedCaption: focusedCaption,
               // The calendar's season and episode in full come over the picture on focus,
               // where the system draws the second line.
-              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : card.release?.episode,
+              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil)
+                : card.trailer != nil ? card.overlayLabel : card.release?.episode,
               status: status,
               timeLabel: stackedCaption ? nil : Self.timeLabel(for: card, status: status),
               badgeText: Self.badgeText(for: card),
@@ -1336,6 +1338,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     self.item = item
     accessibilityIdentifier = item.accessibilityID ?? "piratic.rail.item.\(item.id)"
+    accessibilityLabel = [item.caption, item.detail].compactMap { $0 }.joined(separator: ", ")
     observePlayLaunching()
     if isFocused { loadFocusArtwork(for: item) }
     if !keepsArtwork {
