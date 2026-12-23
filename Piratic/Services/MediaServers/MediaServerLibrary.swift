@@ -159,9 +159,8 @@ struct MediaServerCopy: Hashable, Sendable {
   var height = 0
   /// «HDR10», «Dolby Vision»; nil for an ordinary picture.
   var range: String?
-  /// Bits a second, the whole file; its size in bytes.
+  /// Bits a second, the whole file.
   var bitrate: Int?
-  var size: Int64?
   /// «Director's Cut», when the server names one.
   var edition: String?
   var duration: TimeInterval?

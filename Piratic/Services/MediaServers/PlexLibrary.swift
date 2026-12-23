@@ -112,7 +112,6 @@ extension PlexServerClient: MediaServerLibrary {
       copy.height = Self.double(media["height"] ?? video?["height"]).map(Int.init) ?? 0
       copy.range = Self.range(video)
       copy.bitrate = Self.double(media["bitrate"]).map { Int($0 * 1000) }
-      copy.size = Self.double(part["size"]).map { Int64($0) }
       copy.edition = Self.string(item["editionTitle"]) ?? Self.string(media["title"])
       copy.duration = Self.double(media["duration"] ?? item["duration"]).map { $0 / 1000 }
       copy.voices = audio.compactMap { stream in

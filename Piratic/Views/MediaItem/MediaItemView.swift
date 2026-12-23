@@ -2835,7 +2835,7 @@ struct MediaItemView: View {
         facts = Self.serverFacts(best, quality: best.qualityMark)
         guard copies.count > 1 else { break }
         files = zip(copies, MediaServerCopy.titles(copies)).map { copy, name in
-          VersionSourceFile(id: copy.id, name: name, facts: Self.serverFacts(copy, quality: nil), size: copy.sizeText,
+          VersionSourceFile(id: copy.id, name: name, facts: Self.serverFacts(copy, quality: nil),
                             resolve: Self.resolver(failure: failure) { [itemModel] in
             await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode, file: copy)
           })

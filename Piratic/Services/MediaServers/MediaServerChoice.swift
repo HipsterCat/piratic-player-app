@@ -75,23 +75,26 @@ extension MediaServerCopy {
     [edition, lines.map { $0 == 2160 ? "4K" : "\($0)p" }, range].compactMap { $0 }.joined(separator: " · ")
   }
 
-  var sizeText: String? {
-    guard let size, size > 0 else { return nil }
-    return size.formatted(.byteCount(style: .file))
-  }
-
   /// What a pick is remembered by for a series' other episodes, whose files have other ids.
   var key: String { title.lowercased() }
 
-  /// The files' names, two alike told apart by the container, then by number.
+  /// The files' names, two alike told apart by a voice only one of them has («LostFilm»),
+  /// then by the container, then by number. Never by size: nothing is downloaded here
+  /// (Sasha 2026-12-23: «а зачем там вес, он что, будет качать»).
   static func titles(_ copies: [MediaServerCopy]) -> [String] {
     let plain = copies.map(\.title)
     var used: [String: Int] = [:]
     return zip(copies, plain).map { copy, name in
       var title = name
       if name.isEmpty || plain.filter({ $0 == name }).count > 1 {
+        let alike = zip(copies, plain).filter { $0.1 == name && $0.0.id != copy.id }.map(\.0)
+        let heard = Set(alike.flatMap(\.voices).compactMap { $0.name?.lowercased() })
+        let voice = copy.voices.first { voice in
+          guard let own = voice.name, !own.isEmpty, !voice.isCommentary else { return false }
+          return !heard.contains(own.lowercased())
+        }?.name
         let container = copy.container?.split(separator: ",").first.map { $0.uppercased() }
-        title = [name, container ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        title = [name, voice ?? container ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
       }
       let count = (used[title] ?? 0) + 1
       used[title] = count

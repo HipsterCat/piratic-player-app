@@ -116,6 +116,10 @@ final class MediaServersTests: XCTestCase {
     XCTAssertEqual(MediaServerCopy.titles([hdr, cut, copy("2", width: 1920), copy("3", width: 1920, container: "mov,mp4")]),
                    ["4K · HDR10", "Director's Cut · 1080p", "1080p · MKV", "1080p · MOV"])
     XCTAssertEqual(MediaServerCopy.titles([copy("0", width: 0), copy("1", width: 0)]), ["MKV", "MKV 2"])
+    var lost = copy("0", width: 1920), dubbed = copy("1", width: 1920)
+    lost.voices = [.init(id: "1", name: "LostFilm", language: "ru"), .init(id: "2", name: "Original", language: "en")]
+    dubbed.voices = [.init(id: "1", name: "Дубляж", language: "ru"), .init(id: "2", name: "Original", language: "en")]
+    XCTAssertEqual(MediaServerCopy.titles([lost, dubbed]), ["1080p · LostFilm", "1080p · Дубляж"])
   }
 
   func testAVersionsNameIsAnEditionOnlyWhenItSaysMoreThanThePicture() {
@@ -221,7 +225,6 @@ final class MediaServersTests: XCTestCase {
     XCTAssertEqual(copy.qualityMark, "4K")
     XCTAssertEqual(copy.title, "4K · HDR10")
     XCTAssertEqual(copy.bitrate, 40_473_000)
-    XCTAssertEqual(copy.size, 45_000_000_000)
     XCTAssertEqual(copy.resumeAt, 90)
     XCTAssertEqual(copy.duration, 7200)
     XCTAssertEqual(copy.voices.map(\.isDefault), [false, true], "the viewer's choice on the server, over the file's")

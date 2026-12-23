@@ -168,12 +168,11 @@ struct VersionSourceFile: Identifiable {
   let id: String
   let name: String
   let facts: TitlePlaybackFacts
-  let size: String?
   let resolve: @MainActor () async -> PlaybackAlternatives.Outcome
 
   /// The TV's one line under the name.
   var line: String {
-    ([size].compactMap { $0 } + facts.languages + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
+    (facts.languages + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
   }
 }
 
@@ -352,10 +351,6 @@ struct VersionPickerSheet: View {
 #if os(tvOS)
   @FocusState private var focusedID: String?
   @State private var rowsHeight: CGFloat?
-  /// Two looks on trial (Sasha, 2026-12-23: «сделай оба варианта, посмотрим»): the system
-  /// menu's bare rows, or a glass button per row
-  /// (`defaults write com.soda.kinopub versionPickerTVGlass -bool YES`).
-  @AppStorage("versionPickerTVGlass") private var glassRows = false
 #endif
 #if !os(macOS)
   /// The video a row prepared, played once the sheet is gone: a player put up while the
@@ -458,7 +453,7 @@ struct VersionPickerSheet: View {
     case .variant(let row): row.subtitle
     case .kinoPub: nil
     case .source(let source): source.detail
-    case .file(_, let file): file.size
+    case .file: nil
     }
   }
 
@@ -514,26 +509,19 @@ struct VersionPickerSheet: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
       ScrollView(.vertical) {
-        if glassRows {
-          VStack(spacing: 16) {
-            rowButtons
-              .buttonStyle(.glass)
-              .buttonBorderShape(.roundedRectangle(radius: 28))
-          }
-        } else {
-          // Not a `List`: on tvOS it reports no content size, so the sheet can't fit it. The
-          // plain button draws the same row: bare, and the system's white platter in focus.
-          VStack(spacing: 40) {
-            rowButtons
-              .buttonStyle(.plain)
-          }
+        // Not a `List`: on tvOS it reports no content size, so the sheet can't fit it. The
+        // plain button draws the same row: bare, and the system's white platter in focus
+        // (Sasha 2026-12-23 picked it over a glass button per row).
+        VStack(spacing: 40) {
+          rowButtons
+            .buttonStyle(.plain)
         }
       }
       // The focused platter grows past its row (a plain button's lies wholly outside its
       // label): room for it inside the scroll view's clip, at the sides 20 of it taken back
       // from the sheet's padding.
-      .contentMargins(.vertical, glassRows ? 8 : 22, for: .scrollContent)
-      .contentMargins(.horizontal, glassRows ? 20 : 52, for: .scrollContent)
+      .contentMargins(.vertical, 22, for: .scrollContent)
+      .contentMargins(.horizontal, 52, for: .scrollContent)
       .padding(.horizontal, -20)
       // A scroll view has no height of its own: its rows' and margins', up to what the
       // screen holds.
@@ -976,7 +964,7 @@ struct VersionSourceList: View {
         Button {
           press(rowID, sourceID: source.id, resolve: file.resolve)
         } label: {
-          SourceListRow(mark: nil, name: file.name, extent: file.size, facts: file.facts, detail: nil, status: .ready,
+          SourceListRow(mark: nil, name: file.name, extent: nil, facts: file.facts, detail: nil, status: .ready,
                         isLoading: loader.loadingID == rowID, failure: loader.failure(of: rowID))
             .padding(.leading, SourceListRow.markSize + 12)
         }
