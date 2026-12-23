@@ -1538,6 +1538,12 @@ class MediaItemModel: ObservableObject {
                                                     kinopub: isExternal ? nil : mediaItemId)
   }
 
+  /// IMDb's scores of every episode of the series, for the episode list and its best.
+  func seriesEpisodeScores() async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
+    guard let imdb = identity?.imdb ?? externalMetadata.linkedIMDb else { return [:] }
+    return await metadataService.seriesEpisodeScores(seriesIMDb: imdb)
+  }
+
   /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
   func soap4meEpisode(season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
     guard let sid = externalMetadata.soap4meID else { return nil }
