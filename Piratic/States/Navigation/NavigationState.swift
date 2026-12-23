@@ -635,12 +635,14 @@ private struct MacSearchField: ViewModifier {
 
   /// SwiftUI focuses the field and opens its drop-down whenever the app changes the text
   /// (a sidebar place empties it, Back restores it; probed on macOS 27, Xcode 27.3).
-  /// It does so after this update, hence the second, later step.
+  /// That focus comes within this update and is given back as it comes. Never ahead of it:
+  /// `isFocused = false` on an unfocused field waits, and takes the focus at the next letter.
   private func fieldTextChanged(to text: String) {
     guard text != returnKey.typedText else { return }
     returnKey.typedText = text
-    isFocused = false
-    DispatchQueue.main.async { isFocused = false }
+    if isFocused { isFocused = false }
+    returnKey.refusesFocus = true
+    DispatchQueue.main.async { returnKey.refusesFocus = false }
   }
 
   /// A row was picked or the query submitted: the drop-down goes with the field's focus.
@@ -710,6 +712,10 @@ private struct MacSearchField: ViewModifier {
       .searchFocused($isFocused)
       // A click into the field opens nothing but its drop-down.
       .onChange(of: isFocused) { _, focused in
+        if focused, returnKey.refusesFocus {
+          isFocused = false
+          return
+        }
         if focused { navigationState.reloadMacSearchRecents() }
         returnKey.watch(focused) { submit() }
       }
@@ -734,6 +740,8 @@ private struct MacSearchField: ViewModifier {
 private final class MacSearchReturnKey {
   /// The field's text as last typed, or as the app last set it.
   var typedText = ""
+  /// The app has just changed the text: the focus SwiftUI gives the field is not the person's.
+  var refusesFocus = false
   /// A pick or a submit answered the last Return.
   var isHandled = false
   /// The arrows moved into the drop-down since the last letter.
