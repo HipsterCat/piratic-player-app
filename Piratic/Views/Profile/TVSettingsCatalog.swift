@@ -1203,6 +1203,9 @@ final class TVSettingsCatalog {
              kind: .choice(key: "scoreStyle",
                            values: MediaScoreStyle.allCases.map { $0.rawValue as NSString },
                            label: { ($0 as? String).flatMap(MediaScoreStyle.init(rawValue:))?.titleKey.localized })),
+      TSKRow(title: "Scores.plates".localized,
+             description: "Scores.plates.footer".localized,
+             kind: .toggle(key: "scorePlates")),
       TSKRow(title: "Scores.services".localized,
              description: "Scores.services.footer".localized,
              kind: .action(pushes: true) { [unowned self] in self.host.push(self.scoreServicesPage()) },
@@ -1245,6 +1248,11 @@ final class TVSettingsCatalog {
              previewKey: integration.rawValue,
              trailingValue: integration.status.isShownInList ? integration.status.title : nil)
     }
+    let tracking = TSKRow(title: "Tracking.title".localized,
+                          description: "Tracking.entry.footer".localized,
+                          kind: .action(pushes: true) { [unowned self] in self.host.push(self.watchTrackingPage()) },
+                          previewSymbol: "checkmark.circle",
+                          trailingValue: Integration.trackingSummary)
     let watch = TSKRow(title: "MediaItem_WhereToWatch".localized,
                        description: "Settings_WhereToWatch_Footer".localized,
                        kind: .action(pushes: true) { [unowned self] in self.host.push(self.whereToWatchPage()) },
@@ -1257,10 +1265,54 @@ final class TVSettingsCatalog {
                         previewSymbol: "exclamationmark.bubble",
                         trailingValue: watched > 0 ? "\(watched)" : nil)
     return [
-      TSKSection(rows: [watch, topics]),
+      TSKSection(rows: [tracking, watch, topics]),
       TSKSection(title: "Available".localized, rows: Integration.available.map(row)),
       TSKSection(title: "Integrations_Section_Additional".localized, rows: Integration.additional.map(row)),
     ]
+  }
+
+  /// The accounts told what the viewer watches: what goes where now, the services signed in
+  /// to with their switches, then the rest (`WatchTrackingSettingsView` elsewhere).
+  private func watchTrackingPage() -> TSKPage {
+    TSKPage(
+      title: "Tracking.title".localized,
+      focusedPreview: { [unowned self] key, description in
+        guard let integration = key.flatMap(Integration.init(rawValue:)) else {
+          return TSKPreview.make(contentView: TSKPreview.symbolView("checkmark.circle"),
+                                 description: TSKPreview.description(description)) ?? UIViewController()
+        }
+        return self.integrationPreview(integration, description: description)
+      },
+      sections: { [unowned self] in
+        @MainActor func row(_ integration: Integration) -> TSKRow {
+          TSKRow(title: integration.name,
+                 description: integration.trackingBenefitKey.localized,
+                 kind: .action(pushes: true) { [unowned self] in self.open(integration) },
+                 previewKey: integration.rawValue,
+                 trailingValue: integration.isConnected ? integration.status.title : nil)
+        }
+        var sections = [TSKSection(title: "Tracking.where".localized, rows: Integration.Tracked.allCases.map { tracked in
+          let names = tracked.trackers.filter { $0.isTracking(tracked) }.map(\.name)
+          return TSKRow(title: tracked.titleKey.localized, description: "Tracking.oneWay".localized,
+                        kind: .info(value: names.isEmpty ? "Tracking.nowhere".localized : names.joined(separator: ", ")))
+        })]
+        sections += Integration.trackers.filter(\.isConnected).map { integration in
+          TSKSection(title: integration.name, rows: [row(integration)] + self.trackingRows(integration))
+        }
+        let others = Integration.trackers.filter { !$0.isConnected }
+        if !others.isEmpty {
+          sections.append(TSKSection(title: "Tracking.connect".localized, rows: others.map(row)))
+        }
+        return sections
+      }
+    )
+  }
+
+  private func trackingRows(_ integration: Integration) -> [TSKRow] {
+    integration.trackingSwitches.map { item in
+      TSKRow(title: item.titleKey.localized, description: item.footerKey.localized,
+             kind: .toggle(key: item.key), previewKey: integration.rawValue)
+    }
   }
 
   /// «Где смотреть»: on or off, the country (Russia by default, any, «Все страны»), and the
@@ -1461,27 +1513,8 @@ final class TVSettingsCatalog {
     }
 
     // The account's watch history and the watchlist copy, once signed in (Sasha, 2026-12-18).
-    if integration == .trakt, integration.isConnected {
-      sections.append(TSKSection(rows: [
-        TSKRow(title: "Integration_Trakt_ScrobbleToggle".localized,
-               description: "Integration_Trakt_ScrobbleFooter".localized,
-               kind: .toggle(key: "traktScrobble")),
-        TSKRow(title: "Integration_Trakt_WatchlistToggle".localized,
-               description: "Integration_Trakt_WatchlistFooter".localized,
-               kind: .toggle(key: "traktWatchlist")),
-      ]))
-    } else if integration == .wetrakr, integration.isConnected {
-      sections.append(TSKSection(rows: [
-        TSKRow(title: "Integration_Trakt_ScrobbleToggle".localized,
-               description: "Integration_Wetrakr_ScrobbleFooter".localized,
-               kind: .toggle(key: "wetrakrScrobble")),
-      ]))
-    } else if integration == .myShows, integration.isConnected {
-      sections.append(TSKSection(rows: [
-        TSKRow(title: "Integration_Trakt_ScrobbleToggle".localized,
-               description: "Integration_MyShows_ScrobbleFooter".localized,
-               kind: .toggle(key: "myShowsScrobble")),
-      ]))
+    if integration.isConnected, !integration.trackingSwitches.isEmpty {
+      sections.append(TSKSection(rows: trackingRows(integration)))
     }
 
     var actions: [TSKRow] = []
@@ -2858,6 +2891,9 @@ final class TVSettingsCatalog {
                  defaults.set(choice.showsIMDb, forKey: MediaCardDisplayPreferences.showIMDbRatingKey)
                  defaults.set(choice.showsKinopoisk, forKey: MediaCardDisplayPreferences.showKinopoiskRatingKey)
                })
+    store.bindBool("scorePlates",
+                   get: { MediaScorePlates.isOn },
+                   set: { defaults.set($0, forKey: MediaScorePlates.storageKey) })
     store.bind("scoreStyle",
                get: { MediaScoreStyle.current.rawValue as NSString },
                set: { defaults.set($0 as? String, forKey: MediaScoreStyle.storageKey) })
@@ -2958,21 +2994,17 @@ final class TVSettingsCatalog {
                      IntegrationKeyProvider.omdb.isEnabled = isOn
                      self.host.reloadPages()
                    })
-    store.bindBool("traktScrobble",
-                   get: { TrackerPreferences.isOn(TrackerPreferences.traktScrobbleKey) },
-                   set: { defaults.set($0, forKey: TrackerPreferences.traktScrobbleKey) })
     for kind in KeepAfterSignOut.allCases {
       store.bindBool(kind.settingsKey, get: { kind.isOn() }, set: { kind.set($0) })
     }
-    store.bindBool("traktWatchlist",
-                   get: { TrackerPreferences.isOn(TrackerPreferences.traktWatchlistKey) },
-                   set: { defaults.set($0, forKey: TrackerPreferences.traktWatchlistKey) })
-    store.bindBool("wetrakrScrobble",
-                   get: { TrackerPreferences.isOn(TrackerPreferences.wetrakrScrobbleKey) },
-                   set: { defaults.set($0, forKey: TrackerPreferences.wetrakrScrobbleKey) })
-    store.bindBool("myShowsScrobble",
-                   get: { TrackerPreferences.isOn(TrackerPreferences.myShowsScrobbleKey) },
-                   set: { defaults.set($0, forKey: TrackerPreferences.myShowsScrobbleKey) })
+    for item in Integration.trackers.flatMap(\.trackingSwitches) {
+      store.bindBool(item.key,
+                     get: { TrackerPreferences.isOn(item.key) },
+                     set: { [unowned self] isOn in
+                       defaults.set(isOn, forKey: item.key)
+                       self.host.reloadPages()
+                     })
+    }
     store.bindBool("wikidataData",
                    get: { WikidataMetadataAccess.isEnabled },
                    set: { [unowned self] isOn in
@@ -3013,6 +3045,12 @@ final class TVSettingsCatalog {
                    get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.aniLibriaDefaultsKey) },
                    set: { [unowned self] isOn in
                      UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.aniLibriaDefaultsKey)
+                     self.host.reloadPages()
+                   })
+    store.bindBool("yummyAnimeData",
+                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.yummyAnimeDefaultsKey) },
+                   set: { [unowned self] isOn in
+                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.yummyAnimeDefaultsKey)
                      self.host.reloadPages()
                    })
     store.bindBool("myShowsData",

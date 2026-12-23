@@ -627,7 +627,10 @@ private struct TitleImageTile<Caption: View>: View {
       Color.clear
         .aspectRatio(boxAspectRatio ?? (kind == .poster ? CardAspect.poster.ratio : 16 / 9),
                      contentMode: .fit)
-        .overlay {
+        // A background is cropped from the top, as the title page's hero draws it
+        // (`Artwork.ResizeMode.fillTop`): a tall Kinopoisk file cut around its centre
+        // promised another picture (Sasha 2026-12-23).
+        .overlay(alignment: kind == .backdrop ? .top : .center) {
           if kind == .logo {
             // Logos are drawn over the hero's forced-dark picture, so they are judged
             // on dark here as well.

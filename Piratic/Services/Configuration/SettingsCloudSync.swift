@@ -110,6 +110,7 @@ enum SyncedSettings {
     SkipTimesMetadataAccess.aniSkipDefaultsKey,
     SkipTimesMetadataAccess.animeSkipDefaultsKey,
     SkipTimesMetadataAccess.aniLibriaDefaultsKey,
+    SkipTimesMetadataAccess.yummyAnimeDefaultsKey,
     NewEpisodesNotifier.enabledKey,
   ]
 
@@ -237,6 +238,7 @@ final class SettingsCloudSync {
     PlayingDevices.shared.setCloudSyncEnabled(enabled)
     LocalBookmarkStore.shared.setCloudSyncEnabled(enabled)
     LocalFollowStore.shared.setCloudSyncEnabled(enabled)
+    UserRatingStore.shared.setCloudSyncEnabled(enabled)
     WatchProgressCloudSync.shared.setEnabled(enabled)
     if enabled {
       started = true

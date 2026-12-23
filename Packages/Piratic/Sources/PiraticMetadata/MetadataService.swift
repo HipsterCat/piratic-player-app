@@ -1006,7 +1006,7 @@ public actor MetadataService {
 
   /// Who wins a kind: SkipDB fits its times to the runtime and its data is open, TheIntroDB
   /// fits them too, IntroDB does not; the anime sources know only anime.
-  public static let skipTimesOrder: [MetadataSourceID] = [.skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria]
+  public static let skipTimesOrder: [MetadataSourceID] = [.skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria, .yummyAnime]
 
   /// Each skip-times source's own answer, for callers that must know who said what
   /// (handing IntroDB's open data on to SkipDB).
@@ -1043,7 +1043,7 @@ public actor MetadataService {
   }
 
   /// The sources that know only anime: never asked about anything else (Sasha, 2026-12-13).
-  public static let animeSkipSources: Set<MetadataSourceID> = [.aniSkip, .animeSkip, .aniLibria]
+  public static let animeSkipSources: Set<MetadataSourceID> = [.aniSkip, .animeSkip, .aniLibria, .yummyAnime]
 
   /// How long one skip-times source may take. The answers are kept a day and served stale
   /// after that, so a slow source costs one look, not every one.

@@ -53,6 +53,29 @@ final class LampacClientTests: XCTestCase {
     XCTAssertEqual(rows.map(\.needsDevice), [false, false, true, false])
   }
 
+  /// A saved page leads its module there, listed even when the check by name found nothing.
+  func testSavedPageOpensAtItsSource() throws {
+    let json = #"[{"name":"Kinogo ~ 1080p","url":"/lite/kinogo","balanser":"kinogo","show":false},{"name":"RHS","url":"/lite/redheadsound","balanser":"redheadsound","show":false},{"name":"Collaps","url":"/lite/collaps","balanser":"collaps","show":true}]"#
+    let page = URLQueryItem(name: "href", value: "97408-komandy-15-12-2026.html")
+    let rows = LampacClient.parseBalancers(try object(json), server: server, pages: ["kinogo": page])
+    XCTAssertEqual(rows.map(\.id), ["kinogo", "collaps"])
+    let items = rows.map { URLComponents(url: $0.url, resolvingAgainstBaseURL: false)?.queryItems ?? [] }
+    XCTAssertEqual(items[0], [page])
+    XCTAssertFalse(items[1].contains(page))
+  }
+
+  /// HDRezka lists what it found, unless its page of the title is saved.
+  func testRezkaIsAskedForItsList() throws {
+    let json = #"[{"name":"Rezka","url":"/lite/rezka","balanser":"rezka"},{"name":"Collaps","url":"/lite/collaps","balanser":"collaps"}]"#
+    func items(_ pages: [String: URLQueryItem]) throws -> [[URLQueryItem]] {
+      LampacClient.parseBalancers(try object(json), server: server, pages: pages)
+        .map { URLComponents(url: $0.url, resolvingAgainstBaseURL: false)?.queryItems ?? [] }
+    }
+    XCTAssertEqual(try items([:]), [[URLQueryItem(name: "similar", value: "true")], []])
+    let page = URLQueryItem(name: "href", value: "series/drama/646-x.html")
+    XCTAssertEqual(try items(["rezka": page]), [[page], []])
+  }
+
   func testQueryAsksForTheCheckWithAnID() {
     let tmdb = LampacQuery(kinopoiskID: 6058297, tmdbID: 259909, isSeries: true).queryItems
     XCTAssertEqual(tmdb.first { $0.name == "id" }?.value, "259909")
@@ -168,6 +191,26 @@ final class LampacClientTests: XCTestCase {
                  "Дюна: Часть вторая (2024)"] {
       XCTAssertFalse(LampacTitleMatch.matches(name, titles: titles, year: 2021), name)
     }
+  }
+
+  /// A source's list of possible matches: by name and year, never by the year alone.
+  func testPicksTheTitleItself() {
+    func pick(_ entries: [(String, Int?)], _ titles: [String], _ year: Int) -> String? {
+      let links = entries.map { LampacLink(name: $0.0, url: URL(string: "https://lampac.example/x")!, number: $0.1) }
+      return LampacTitleMatch.pick(links, titles: titles, year: year)?.name
+    }
+    let anime = "Как укротитель зверей, изгнанный из отряда героя, встретил девушку"
+    XCTAssertNil(pick([(anime, 2026)], ["Команды"], 2026))
+    XCTAssertNil(pick([(anime, nil)], ["Команды"], 2026))
+    XCTAssertNil(pick([("Команды мечты", 2026)], ["Команды"], 2026))
+    XCTAssertEqual(pick([(anime, 2026), ("Команды (1-3 Сезон)", 2026)], ["Команды"], 2026), "Команды (1-3 Сезон)")
+    XCTAssertEqual(pick([("Фоллаут / Fallout", 2024)], ["Фоллаут", "Fallout"], 2024), "Фоллаут / Fallout")
+    XCTAssertEqual(pick([("Дюна", 1984), ("Дюна: Часть первая", 2021)], ["Дюна", "Dune"], 2021), "Дюна: Часть первая")
+    XCTAssertEqual(pick([("Дюна", 2020), ("Дюна", 2021)], ["Дюна"], 2021), "Дюна")
+    XCTAssertEqual(pick([("Ёлки", nil)], ["Елки"], 2010), "Ёлки")
+    XCTAssertEqual(pick([("1917", 2019)], ["1917"], 2019), "1917")
+    // A lone namesake of another year is another film.
+    XCTAssertNil(pick([("Home Sweet Home", 2012)], ["Home Sweet Home"], 1981))
   }
 
   /// Labels Lampac's sources gave a Russian series (2026-12-23), and real dubs beside them.
