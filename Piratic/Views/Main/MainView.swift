@@ -301,7 +301,10 @@ struct MainView: View {
       }
       .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
         guard catalog.includesContinueWatching, AppAbsence.returnedAfterLongAbsence() else { return }
-        Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
+        Task {
+          await catalog.refreshContinueWatching(onlyIfStale: true)
+          await catalog.refreshOutdatedBanner()
+        }
       }
 #endif
       .onChange(of: homeBannerEnabled) { _, _ in
@@ -343,7 +346,10 @@ struct MainView: View {
   private func returnedToForeground() {
     catalog.repaintFromLocalProgress()
     if AppAbsence.returnedAfterLongAbsence() {
-      Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
+      Task {
+        await catalog.refreshContinueWatching(onlyIfStale: true)
+        await catalog.refreshOutdatedBanner()
+      }
     }
     flushWatchMarks()
   }
