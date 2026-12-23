@@ -159,7 +159,7 @@ or not kino.pub is connected. The servers and our worker are asked, kino.pub nev
 
 | | Plex | Jellyfin, Emby |
 | --- | --- | --- |
-| Stopped midway | `hubs/continueWatching/items`; older servers: `library/onDeck` | `Items?Filters=IsResumable&IncludeItemTypes=Movie,Episode` |
+| Stopped midway | `hubs/continueWatching/items`; older servers: `library/onDeck` | Jellyfin `UserItems/Resume` (before 10.9 and Emby: `Items?Filters=IsResumable`, which on Jellyfin misses a film watched in a file other than its main one) |
 | Next episode | in the same answer | `Shows/NextUp?EnableResumable=false`; Emby is empty without `LegacyNextUp=true` |
 | Its date | `lastViewedAt`, the last play of the series | none: that of the last watched episode, `Items?Filters=IsPlayed&SortBy=DatePlayed` |
 | Series' ids | `library/metadata/{id},{id}?includeGuids=1`; the episode's `Guid` is its own | `Items?Ids={id},{id}&Fields=ProviderIds` |

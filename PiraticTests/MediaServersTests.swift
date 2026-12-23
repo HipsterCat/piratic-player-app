@@ -163,13 +163,21 @@ final class MediaServersTests: XCTestCase {
   }
 
   func testJellyfinsProfileIsLimitedToTheSmallerPicture() throws {
-    var profile = JellyfinClient.LibraryProfile()
-    profile.limit(to: MediaServerQuality(lines: 720, bitrate: 4_000_000))
+    var profile = JellyfinClient.LibraryProfile(product: .jellyfin, direct: false)
+    profile.limit(to: MediaServerQuality(lines: 720, bitrate: 4_000_000), product: .jellyfin)
     let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(profile)) as? [String: Any])
     XCTAssertEqual(json["MaxStreamingBitrate"] as? Int, 4_000_000)
     let limit = try XCTUnwrap((json["CodecProfiles"] as? [[String: Any]])?.last)
     XCTAssertNil(limit["Codec"], "whatever the codec")
     XCTAssertEqual(((limit["Conditions"] as? [[String: Any]])?.first)?["Value"] as? String, "1280")
+  }
+
+  func testEmbysProfileIsLimitedByTheTranscodingWidth() throws {
+    var profile = JellyfinClient.LibraryProfile(product: .emby, direct: false)
+    profile.limit(to: MediaServerQuality(lines: 720, bitrate: 4_000_000), product: .emby)
+    let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(profile)) as? [String: Any])
+    XCTAssertEqual(json["MaxStreamingBitrate"] as? Int, 4_000_000)
+    XCTAssertEqual((json["TranscodingProfiles"] as? [[String: Any]])?.first?["MaxWidth"] as? Int, 1280)
   }
 
   @MainActor
