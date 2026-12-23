@@ -353,6 +353,11 @@ public enum LampacClient {
   /// `query`: the title's items asked with. Lampac lists each source's page bare
   /// (`…/lite/phantom`); without the title's ids and names the source answers 503, so they
   /// are added to every page that doesn't carry them (seen 2026-12-11, «Раскопки»).
+  /// HDRezka's modules open a title by themselves when its long name merely contains ours
+  /// («Команды» gave an anime «…из команды героя…», 2026-12-23). `similar` makes them list what
+  /// they found instead, and `LampacTitleMatch.pick` decides.
+  private static let loose: Set<String> = ["rezka", "pizdatoehd"]
+
   /// `pages`: a source whose page of the title is known is asked for that page, and stays
   /// listed when Lampac's own check, which goes by the name, found nothing.
   static func parseBalancers(_ object: Any, server: LampacServer, query: [URLQueryItem] = [],
@@ -368,7 +373,8 @@ public enum LampacClient {
       // With Lampac's online check on, a source it found empty comes as `show: false`.
       guard page != nil || (row["show"] as? Bool) != false else { return nil }
       let (bare, quality) = splitQuality(name)
-      return LampacBalancer(name: bare, id: id, url: withItems(url, query + (page.map { [$0] } ?? [])),
+      let own = page ?? (loose.contains(id) ? URLQueryItem(name: "similar", value: "true") : nil)
+      return LampacBalancer(name: bare, id: id, url: withItems(url, query + (own.map { [$0] } ?? [])),
                             quality: quality, needsDevice: (row["rch"] as? Bool) == true)
     }
   }
@@ -538,5 +544,45 @@ public enum LampacTitleMatch {
     let wanted = titles.map { Set(words($0, year: year)) }.filter { !$0.isEmpty }
     let allowed = wanted.reduce(into: Set<String>()) { $0.formUnion($1) }
     return found.isSubset(of: allowed) && wanted.contains { $0.isSubset(of: found) }
+  }
+
+  /// The entry of a source's «not sure which» list that is this title, by name and year; nil
+  /// when none is. A year alone is no match: Rezka answered «Команды» with an anime of the same
+  /// year whose long name only mentions a team (2026-12-23).
+  public static func pick(_ entries: [LampacLink], titles: [String], year: Int) -> LampacLink? {
+    let wanted = titles.map(nameWords).filter { !$0.isEmpty }
+    guard !wanted.isEmpty else { return nil }
+    var near: LampacLink?
+    for entry in entries {
+      let distance = (year > 0 ? entry.number : nil).map { abs($0 - year) }
+      if let distance, distance > 1 { continue }
+      // «Фоллаут / Fallout»: each name on its own.
+      let names = entry.name.components(separatedBy: CharacterSet(charactersIn: "/|"))
+      if ([entry.name] + names).map(nameWords).contains(where: wanted.contains) {
+        if distance == 0 { return entry }
+        near = near ?? entry
+      } else if distance == 0, near == nil, names.contains(where: { name in titles.contains { isSubtitled(name, $0) } }) {
+        // «Дюна: Часть первая» for «Дюна», or the other way round, only in the very year.
+        near = entry
+      }
+    }
+    return near
+  }
+
+  /// A name's words without its seasons («(1-3 Сезон)», «2 сезон») and years in brackets.
+  private static func nameWords(_ text: String) -> [String] {
+    text.lowercased().replacingOccurrences(of: "ё", with: "е")
+      .replacingOccurrences(of: #"\d+(\s*[-–—,]\s*\d+)?\s*сезон\p{L}*|сезон\p{L}*\s*\d+(\s*[-–—,]\s*\d+)?"#, with: " ", options: .regularExpression)
+      .replacingOccurrences(of: #"[(\[]\s*(19|20)\d{2}(\s*[-–—]\s*((19|20)\d{2})?)?\s*[)\]]"#, with: " ", options: .regularExpression)
+      .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+  }
+
+  /// One name is the other with a subtitle after a colon or a dash.
+  private static func isSubtitled(_ one: String, _ other: String) -> Bool {
+    func head(_ text: String) -> [String]? {
+      text.range(of: #":|\s[-–—]\s"#, options: .regularExpression).map { nameWords(String(text[..<$0.lowerBound])) }
+    }
+    let (a, b) = (nameWords(one), nameWords(other))
+    return !a.isEmpty && !b.isEmpty && (head(one) == b || head(other) == a)
   }
 }
