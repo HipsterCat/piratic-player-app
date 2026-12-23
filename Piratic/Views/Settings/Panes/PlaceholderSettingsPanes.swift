@@ -595,31 +595,39 @@ struct EpisodeCardStylePreview: View {
   @State private var pictures: [String] = []
   @State private var width: CGFloat = 0
 
+  static let cardCount = 4
+
+  /// Short of the row, so the next card is cut at its edge in either view.
+  private var gridWidth: CGFloat { max(width - 48, 1) }
+
   private var metrics: ShelfMetrics {
     let base = ShelfMetrics(inset: 0, gutter: 12, columns: width < 480 ? 2 : 3)
-    return style == .large ? base.enlarged(in: width) : base
+    return style == .large ? base.enlarged(in: gridWidth) : base
   }
 
   var body: some View {
-    // The row's own width, whatever the cards ask for: the last one is cut like a rail's.
-    Color.clear
-      .frame(maxWidth: .infinity)
-      .frame(height: 0)
-      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-    if width > 0 {
-      HStack(alignment: .top, spacing: metrics.gutter) {
-        ForEach(0..<3, id: \.self) { index in
-          MediaCardView(card: card(index))
-            .frame(width: metrics.cardWidth(in: width))
+    // One stack, so a grouped form makes one row of it.
+    VStack(spacing: 0) {
+      // The row's own width, whatever the cards ask for: the last one is cut like a rail's.
+      Color.clear
+        .frame(maxWidth: .infinity)
+        .frame(height: 0)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+      if width > 0 {
+        HStack(alignment: .top, spacing: metrics.gutter) {
+          ForEach(0..<Self.cardCount, id: \.self) { index in
+            MediaCardView(card: card(index))
+              .frame(width: metrics.cardWidth(in: gridWidth))
+          }
         }
+        .frame(width: width, alignment: .leading)
+        .clipped()
+        .padding(.vertical, 8)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Preview"))
+        .onAppear { if pictures.isEmpty { pictures = Self.pickPictures() } }
       }
-      .frame(width: width, alignment: .leading)
-      .clipped()
-      .padding(.vertical, 8)
-      .allowsHitTesting(false)
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(Text("Preview"))
-      .onAppear { if pictures.isEmpty { pictures = Self.pickPictures() } }
     }
   }
 
@@ -634,7 +642,7 @@ struct EpisodeCardStylePreview: View {
       card.episodeCaption = EpisodeCardCaption(
         season: 1, number: index + 1, name: name,
         summary: .text(String(localized: "EpisodeCardStyle.sampleSummary")),
-        durationSeconds: 45 * 60, dateLabel: date, score: [8.4, 7.9, 8.8][index])
+        durationSeconds: 45 * 60, dateLabel: date, score: [8.4, 7.9, 8.8, 8.1][index])
     }
     return card
   }
@@ -644,7 +652,7 @@ struct EpisodeCardStylePreview: View {
     pictures(from: AppContext.shared.contentStore.allCards)
   }
 
-  /// The first three series with a wide picture, each once. A loop, not a lazy chain: a
+  /// The first series with a wide picture, each once. A loop, not a lazy chain: a
   /// lazy filter runs its closure again on every pass, and one that remembers what it has
   /// seen then loses its own finds and traps.
   static func pictures(from cards: some Sequence<MediaCard>) -> [String] {
@@ -654,7 +662,7 @@ struct EpisodeCardStylePreview: View {
       guard let url = card.backdropURL ?? card.landscapeImageURL, !url.isEmpty,
             seen.insert(card.itemID).inserted else { continue }
       pictures.append(url)
-      if pictures.count == 3 { break }
+      if pictures.count == cardCount { break }
     }
     return pictures
   }

@@ -60,13 +60,13 @@ final class TitleScoresPreferenceTests: XCTestCase {
 #if !os(tvOS)
   /// The settings preview crashed on a Home with cards in it.
   @MainActor
-  func testEpisodeCardPreviewTakesThreeDifferentSeries() {
+  func testEpisodeCardPreviewTakesDifferentSeries() {
     func card(_ id: Int, _ url: String, isSeries: Bool = true) -> MediaCard {
       MediaCard(id: id, posterURL: "", title: "Card", landscapeImageURL: url, isSeries: isSeries)
     }
     let cards = [card(1, "a"), card(1, "a"), card(2, "", isSeries: true), card(3, "film", isSeries: false),
-                 card(4, "b"), card(5, "c"), card(6, "d")]
-    XCTAssertEqual(EpisodeCardStylePreview.pictures(from: cards), ["a", "b", "c"])
+                 card(4, "b"), card(5, "c"), card(6, "d"), card(7, "e")]
+    XCTAssertEqual(EpisodeCardStylePreview.pictures(from: cards), ["a", "b", "c", "d"])
   }
 #endif
 }

@@ -41,6 +41,17 @@ final class EpisodeCardCaptionTests: XCTestCase {
     XCTAssertEqual(large * 2 + 10, usual * 3 + 20, accuracy: 0.01)
   }
 
+  /// On a phone the next episode shows past a season's poster and the first large card.
+  func testNextLargeCardPeeksInOnPhones() {
+    for width in [375, 390, 402, 430, 440] as [CGFloat] {
+      let metrics = ShelfMetrics(inset: 20, gutter: 10, columns: 2).enlarged(in: width)
+      let card = metrics.cardWidth(in: width)
+      let seasonPoster = card * 9 / 16 * 2 / 3
+      let next = metrics.inset + seasonPoster + card + metrics.gutter * 2
+      XCTAssertLessThan(next, width - 16, "width \(width)")
+    }
+  }
+
 #if os(macOS)
   /// Every card of a rail is one height, whatever its episode has.
   @MainActor

@@ -8,7 +8,7 @@ directly under the hero and are not part of this order.
 ## Large episode cards (iOS, iPadOS, macOS)
 
 **prd — Sasha, 2026-12-23, after Zaply on the Mac.** Settings › Appearance › Episode cards: Regular
-(default) or Large. A large card is the usual one half as wide again, with the episode, its name, two
+(default) or Large. A large card is the usual one half as wide again (1.4 on a phone, so the next one peeks in), with the episode, its name, two
 lines of synopsis and «length · date · ★ score» under the still. The score is IMDb's, else TMDB's,
 less a service switched off in Settings › Ratings. «Hide descriptions» works as everywhere else:
 only an episode not started yet keeps its synopsis back. Not on tvOS (system cells).
