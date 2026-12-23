@@ -21,6 +21,16 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// Edits while open; catalog.filter is untouched until ✓.
   @State private var draft: LibraryFilter
   @State private var path = NavigationPath()
+#if !os(macOS)
+  @State private var tagsWidth: CGFloat = 0
+  @State private var cardWidth: CGFloat = 0
+
+  /// The list's own side margin, measured: it differs by screen (16 pt on a small iPhone,
+  /// 20 on a Pro Max) and neither `scenePadding` nor the environment gives it.
+  private var cardInset: CGFloat {
+    cardWidth > 0 ? max(0, (tagsWidth - cardWidth) / 2) : 0
+  }
+#endif
 
   /// `openingPage`: a debug fixture opens straight on a page (`FilterSheetFixtureRoot`).
   init(catalog: Catalog, openingPage: String? = nil) {
@@ -91,7 +101,15 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
         tagsHeader
       }
       .listSectionMargins(.horizontal, 0)
-      Section { sortLink }
+      Section {
+        sortLink
+      } header: {
+        // Nothing to see: it is as wide as the cards, which is how the tags learn their edge.
+        Color.clear
+          .frame(height: 0)
+          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
+          .listRowInsets(EdgeInsets())
+      }
 #endif
       Section {
         // The words the filter chips and menus use, plural where several can be picked;
@@ -121,16 +139,17 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   private var tagsHeader: some View {
     presetTags
       .textCase(nil)
-      .foregroundStyle(.primary)
+      // The colour itself: `.primary` alone can mean the header's own grey.
+      .foregroundStyle(Color.primary)
       .frame(maxWidth: .infinity, alignment: .leading)
 #if os(macOS)
       .controlSize(.large)
       .padding(.horizontal, -FilterSheetMacMetrics.headerIndent)
       .padding(.bottom, 8)
 #else
+      // Inside the insets: a modifier after `listRowInsets` makes the header lose them.
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tagsWidth = $0 }
       .listRowInsets(EdgeInsets())
-      // The cards' edge, at both ends of the scroll.
-      .contentMargins(.horizontal, 16, for: .scrollContent)
 #endif
   }
 
@@ -156,6 +175,9 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
           )
         }
       }
+#if !os(macOS)
+      .padding(.horizontal, cardInset)
+#endif
     }
     // Starts on the cards' edge, runs under the sheet's own.
     .scrollClipDisabled()
