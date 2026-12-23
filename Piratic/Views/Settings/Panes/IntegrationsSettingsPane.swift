@@ -36,6 +36,7 @@ struct IntegrationsSettingsPane: View {
   @AppStorage(ShikimoriAccount.usernameDefaultsKey) private var shikimoriUsername: String?
   @AppStorage(AniListAccount.usernameDefaultsKey) private var anilistUsername: String?
   @AppStorage(WetrakrAccount.usernameDefaultsKey) private var wetrakrUsername: String?
+  @AppStorage(MyShowsAccount.connectedDefaultsKey) private var myShowsConnected = false
   @AppStorage(TraktMetadataAccess.enabledDefaultsKey) private var traktData = true
   @AppStorage(DoubanMetadataAccess.enabledDefaultsKey) private var doubanData = true
   @AppStorage(WikidataMetadataAccess.enabledDefaultsKey) private var wikidataData = true
@@ -60,7 +61,7 @@ struct IntegrationsSettingsPane: View {
   var body: some View {
     let _ = (kinopoiskValidated, kinopoiskEnabled, tmdbValidated, tmdbEnabled, omdbValidated, omdbEnabled,
              openSubtitlesValidated, openSubtitlesEnabled, subDLValidated, subDLEnabled, subSourceValidated, subSourceEnabled,
-             traktUsername, plexUsername, simklUsername, shikimoriUsername, anilistUsername, wetrakrUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData, tvmazeData, myAnimeListData,
+             traktUsername, plexUsername, simklUsername, shikimoriUsername, anilistUsername, wetrakrUsername, myShowsConnected, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData, tvmazeData, myAnimeListData,
          skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     Form {
       Section {
@@ -131,17 +132,22 @@ struct IntegrationDetailView: View {
   @State private var isShowingHelp = false
   @State private var isConfirmingDisconnect = false
   @State private var isSigningIn = false
+  /// MyShows' token is being checked.
+  @State private var isCheckingToken = false
   @AppStorage(TraktAccount.usernameDefaultsKey) private var traktUsername: String?
   @AppStorage(PlexAccount.usernameDefaultsKey) private var plexUsername: String?
   @AppStorage(SimklAccount.usernameDefaultsKey) private var simklUsername: String?
   @AppStorage(ShikimoriAccount.usernameDefaultsKey) private var shikimoriUsername: String?
   @AppStorage(AniListAccount.usernameDefaultsKey) private var anilistUsername: String?
   @AppStorage(WetrakrAccount.usernameDefaultsKey) private var wetrakrUsername: String?
-  /// Trakt's ratings and reviews on the title page; no sign-in needed.
-  /// Scrobbling and the watchlist copy, once signed in (Sasha, 2026-12-18).
+  @AppStorage(MyShowsAccount.connectedDefaultsKey) private var myShowsConnected = false
+  /// What plays going to the account's history, and the watchlist copy, once signed in
+  /// (Sasha, 2026-12-18).
   @AppStorage(TrackerPreferences.traktScrobbleKey) private var traktScrobble = true
   @AppStorage(TrackerPreferences.traktWatchlistKey) private var traktWatchlist = true
   @AppStorage(TrackerPreferences.wetrakrScrobbleKey) private var wetrakrScrobble = true
+  @AppStorage(TrackerPreferences.myShowsScrobbleKey) private var myShowsScrobble = true
+  /// Trakt's ratings and reviews on the title page; no sign-in needed.
   @AppStorage(TraktMetadataAccess.enabledDefaultsKey) private var traktData = true
   /// Douban's scores on the title page; nothing to connect.
   @AppStorage(DoubanMetadataAccess.enabledDefaultsKey) private var doubanData = true
@@ -184,12 +190,13 @@ struct IntegrationDetailView: View {
     case .shikimori: return shikimoriUsername != nil
     case .anilist: return anilistUsername != nil
     case .wetrakr: return wetrakrUsername != nil
+    case .myShows: return myShowsConnected
     default: return traktUsername != nil
     }
   }
 
   private var status: Integration.Status {
-    _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, anilistUsername, wetrakrUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData,
+    _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, anilistUsername, wetrakrUsername, myShowsConnected, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData,
          tvmazeData, myAnimeListData, skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     return integration.status
   }
@@ -275,11 +282,17 @@ struct IntegrationDetailView: View {
         } footer: {
           Text("Integration_Wetrakr_ScrobbleFooter")
         }
+      } else if isConnected, integration == .myShows {
+        Section {
+          Toggle("Integration_Trakt_ScrobbleToggle", isOn: $myShowsScrobble)
+        } footer: {
+          Text("Integration_MyShows_ScrobbleFooter")
+        }
       }
     }
     .formStyle(.grouped)
     .alert(String(format: "Connect %@".localized, integration.name), isPresented: $isEnteringKey) {
-      SecureField("API key", text: $keyDraft)
+      SecureField(LocalizedStringKey(integration.signsInWithToken ? "Integration_Token" : "API key"), text: $keyDraft)
 #if os(iOS) || os(visionOS)
         .textContentType(.password)
 #endif
@@ -311,7 +324,7 @@ struct IntegrationDetailView: View {
     ) {
       if isAccount {
         Button("Sign Out", role: .destructive) {
-          integration.account?.signOut()
+          integration.signOut()
         }
       } else {
         Button("Disconnect", role: .destructive) {
@@ -319,7 +332,7 @@ struct IntegrationDetailView: View {
         }
       }
     } message: {
-      Text(isAccount ? "Integration_SignOut_Message" : "Integration_Disconnect_Message")
+      Text(verbatim: isAccount ? integration.signOutMessage : "Integration_Disconnect_Message".localized)
     }
     .sheet(isPresented: $isSigningIn) {
       AccountSignInView(integration: integration)
@@ -380,7 +393,7 @@ struct IntegrationDetailView: View {
         // Secondary only on the status text: set on the whole row it also greyed the
         // «Learn More…» link, which keeps the system link/tint colour.
         Group {
-          if keyModel.validationState == .checking {
+          if keyModel.validationState == .checking || isCheckingToken {
             ProgressView()
               .controlSize(.small)
             Text("Checking…")
@@ -422,8 +435,10 @@ struct IntegrationDetailView: View {
         if isConnected {
           Button("Sign Out…") { isConfirmingDisconnect = true }
         } else {
-          Button("Sign In…") { isSigningIn = true }
-            .disabled(!integration.isSupported)
+          Button("Sign In…") {
+            if integration.signsInWithToken { beginKeyEntry() } else { isSigningIn = true }
+          }
+          .disabled(!integration.isSupported || isCheckingToken)
         }
       } else if hasKey {
         Button("Change Key…") { beginKeyEntry() }
@@ -465,7 +480,8 @@ struct IntegrationDetailView: View {
       Text(verbatim: integration.connectHelp)
         .fixedSize(horizontal: false, vertical: true)
       if let keyURL = integration.keyURL {
-        Link(String(format: "Get a key at %@".localized, keyURL.host() ?? integration.host),
+        Link(String(format: (integration.signsInWithToken ? "Integration_GetToken" : "Get a key at %@").localized,
+                    keyURL.host() ?? integration.host),
              destination: keyURL)
       }
       Link(integration.host, destination: integration.website)
@@ -482,6 +498,7 @@ struct IntegrationDetailView: View {
     case .omdb: "Integration_OMDb_KeyPrompt".localized
     case .openSubtitles: "Integration_OpenSubtitles_KeyPrompt".localized
     case .subDL, .subSource: "Integration_SubtitleService_KeyPrompt".localized
+    case .myShows: "Integration_MyShows_TokenPrompt".localized
     default: integration.connectHelp
     }
   }
@@ -495,6 +512,13 @@ struct IntegrationDetailView: View {
   }
 
   private func verify() async {
+    if integration.signsInWithToken {
+      isCheckingToken = true
+      keyFailure = await MyShowsAccount.shared.connect(token: keyDraft)
+      isCheckingToken = false
+      if keyFailure == nil { keyDraft = "" } else { isEnteringKey = true }
+      return
+    }
     guard integration.keyProvider != nil else { return }
     await keyModel.check(key: keyDraft, username: usernameDraft, password: passwordDraft)
     if let failure = keyModel.failureText {

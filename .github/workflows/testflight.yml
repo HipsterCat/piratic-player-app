@@ -70,7 +70,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TESTFLIGHT_PLATFORM: ${{ github.event_name == 'workflow_dispatch' && inputs.platform || 'all' }}
-          PIRATIC_APP_KEY: ${{ secrets.PIRATIC_APP_KEY }}
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
@@ -127,6 +126,9 @@ jobs:
       TESTFLIGHT_CHANGELOG: ${{ inputs.changelog }}
       TESTFLIGHT_PLATFORM: ${{ matrix.platform }}
       BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      # PIRATIC_APP_KEY is left out on purpose: a build that carries it gives the built-in
+      # Lampac to every tester, not only to devices with the admin token. Whether testers
+      # should have it is Sasha's call.
     steps:
       - uses: actions/checkout@v4
         with:

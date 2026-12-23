@@ -539,7 +539,7 @@ class PlayerManager: ObservableObject {
         // A pause marks the position now rather than at the next 30 s tick: a viewer who
         // pauses and switches device finds the same spot there.
         if wasPlaying, !self.isPlaying { self.markWatchPositionNow() }
-        // Trakt / WeTrakr: «смотрит сейчас» on play, held on pause.
+        // Trakt / WeTrakr / MyShows: «смотрит сейчас» on play, held on pause.
         if wasPlaying != self.isPlaying { self.scrobble(self.isPlaying ? .start : .pause) }
       }
     }
@@ -967,7 +967,10 @@ class PlayerManager: ObservableObject {
     // A film or an episode goes through the loader only to get other sources' subtitles.
     if video.isHLS, video.isTitle, !bypassesMasterRewrite, !airPlayNeedsPlainMaster,
        source.path.lowercased().contains(".m3u8"),
-       let subtitles = makeExternalSubtitleInjection(own: video.subtitleFiles, ownName: video.name ?? ""),
+       let subtitles = makeExternalSubtitleInjection(
+        own: video.subtitleFiles,
+        // An episode's name says nothing about whose file it is.
+        ownName: video.sourceKey.hasPrefix("soap4me") ? "soap4.me" : video.name ?? ""),
        let masked = HLSMasterResourceLoader.maskedURL(for: source) {
       let loader = HLSMasterResourceLoader(remote: source, tracks: [], userAgent: video.userAgent,
                                            subtitles: subtitles, httpHeaders: video.httpHeaders)
@@ -979,7 +982,7 @@ class PlayerManager: ObservableObject {
       asset.resourceLoader.setDelegate(loader, queue: Self.loaderQueue)
       return asset
     }
-    guard video.isHLS, !video.sourceKey.hasPrefix("lampac-"), !video.sourceKey.hasPrefix("online-"),
+    guard video.isHLS, !video.isTitle, !video.sourceKey.hasPrefix("lampac-"), !video.sourceKey.hasPrefix("online-"),
           !bypassesMasterRewrite,
           let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
       return AVURLAsset(url: source, options: options)
@@ -2612,11 +2615,11 @@ class PlayerManager: ObservableObject {
     }
   }
 
-  /// What plays, told to Trakt and WeTrakr when the viewer is signed in there and keeps
-  /// scrobbling on (`TrackerScrobbler`). The end goes through `markFinished` instead.
+  /// What plays, told to Trakt, WeTrakr and MyShows when the viewer is signed in there
+  /// and keeps it on (`TrackerScrobbler`). The end goes through `markFinished` instead.
   private func scrobble(_ action: TrackerScrobbler.Action) {
     guard marksTitle, !reportedFinished,
-          TrackerPreferences.scrobblesToTrakt || TrackerPreferences.scrobblesToWetrakr,
+          !TrackerPreferences.scrobbleServices.isEmpty,
           canReportWatching else { return }
     let duration = player.currentItem?.duration.seconds ?? 0
     let position = player.currentTime().seconds
@@ -2645,7 +2648,7 @@ class PlayerManager: ObservableObject {
     let id = playItem.metadata.id
     let video = playItem.metadata.video
     let season = playItem.metadata.season
-    // Simkl, Shikimori, AniList (queued), Trakt and WeTrakr (the scrobble's end).
+    // Simkl, Shikimori, AniList (queued), Trakt, WeTrakr and MyShows (the scrobble's end).
     let isSeries = season != nil
     Task { await TrackerSync.markWatched(kinopubID: id, season: season, episode: video, isSeries: isSeries) }
     // Same outbox as the 30 s ticks: a finish the server does not take is kept and
@@ -4645,9 +4648,27 @@ enum ExternalTitleProgress {
     defaults.set(all, forKey: key)
   }
 
+  /// Watched to the end: no place to go back to, but still the last one watched.
   static func finish(_ video: ExternalVideo, defaults: UserDefaults = .standard) {
     var all = defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]
-    guard all.removeValue(forKey: id(video)) != nil else { return }
+    guard all[id(video)] != nil else { return }
+    all[id(video)] = [1, 1, Date().timeIntervalSince1970]
     defaults.set(all, forKey: key)
+  }
+
+  struct Last: Equatable {
+    let season: Int
+    let episode: Int
+    let isFinished: Bool
+  }
+
+  /// The series' episode watched last on this device (official numbering).
+  static func last(titleID: Int, defaults: UserDefaults = .standard) -> Last? {
+    let prefix = "\(titleID)-"
+    let rows = (defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]).filter { $0.key.hasPrefix(prefix) }
+    guard let (name, row) = rows.max(by: { ($0.value.last ?? 0) < ($1.value.last ?? 0) }), row.count >= 2 else { return nil }
+    let numbers = name.dropFirst(prefix.count).split(separator: "-").compactMap { Int($0) }
+    guard numbers.count == 2, numbers[1] > 0 else { return nil }
+    return Last(season: numbers[0], episode: numbers[1], isFinished: row[1] > 0 && row[0] / row[1] >= 0.9)
   }
 }

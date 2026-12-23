@@ -332,6 +332,7 @@ struct MainView: View {
   /// as the network path becomes usable again.
   private func flushWatchMarks() {
     // Trackers' watched marks that could not go out earlier (`TrackerOutbox`).
+    MyShowsAccount.shared.syncWithKeychain()
     TrackerOutbox.shared.flush()
     WatchMarkNetworkRecovery.start {
       guard (AppContext.shared.accessTokenService.token() as AccessToken?) != nil,

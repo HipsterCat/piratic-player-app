@@ -33,8 +33,10 @@ enum WorkerImageAdminTokenStore {
     set {
       let trimmed = newValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       let value = trimmed.isEmpty ? nil : trimmed
+      let changed = value != token
       storage.setObject(value, for: .workerImageAdminToken)
       cached = .some(value)
+      if changed, value != nil { LampacAccount.shared.adminTokenChanged() }
     }
   }
 

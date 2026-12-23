@@ -753,6 +753,76 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(keychain.object(for: tokenKey), fresh)
   }
 
+  /// sakh.tv refusing is told apart from no connection and from its own breakage.
+  @MainActor
+  func testSakhTVSignInSaysWhatHappened() {
+    let refused = SakhTVAccount.message(for: SakhTVAccount.HTTPError(status: 403))
+    let broken = SakhTVAccount.message(for: SakhTVAccount.HTTPError(status: 502))
+    let offline = SakhTVAccount.message(for: URLError(.notConnectedToInternet))
+    XCTAssertEqual(refused, String(format: "Account_Error_Refused".localized, "sakh.tv", 403))
+    XCTAssertEqual(broken, String(format: "Account_Error_HTTP".localized, "sakh.tv", 502))
+    XCTAssertEqual(offline, String(format: "Account_Error_Network".localized, "sakh.tv"))
+    XCTAssertTrue(refused.contains("403"))
+  }
+
+  /// Source sessions (soap4.me, Filmix, sakh.tv): signed in once, signed in everywhere.
+  private func sourceSession(synced: InMemoryKeychainStore, old: InMemoryKeychainStore) -> SharedSourceSession<String> {
+    let moved = MovedFlag()
+    return SharedSourceSession(
+      shared: KeychainStorageImpl(synchronizableStore: synced, localStore: InMemoryKeychainStore()),
+      old: KeychainStorageImpl(synchronizableStore: InMemoryKeychainStore(), localStore: old,
+                               syncsAcrossDevices: false),
+      key: "session", adopt: { $0 + "+device" },
+      isMoved: { moved.value }, markMoved: { moved.set() })
+  }
+
+  private final class MovedFlag: Sendable {
+    private let state = Mutex(false)
+    var value: Bool { state.withLock { $0 } }
+    func set() { state.withLock { $0 = true } }
+  }
+
+  func testSourceSessionReachesOtherDevicesAndASignOutElsewhereHolds() {
+    let synced = InMemoryKeychainStore(), oldLocal = InMemoryKeychainStore()
+    oldLocal.storage["session"] = try! JSONEncoder().encode("token")
+    let mac = sourceSession(synced: synced, old: oldLocal)
+    let tv = sourceSession(synced: synced, old: InMemoryKeychainStore())
+    XCTAssertNil(tv.value)
+    XCTAssertEqual(mac.value, "token+device")
+    XCTAssertEqual(tv.value, "token+device")
+    // An older build on the same Mac keeps its sign-in.
+    XCTAssertNotNil(oldLocal.storage["session"])
+
+    tv.set(nil)
+    XCTAssertNil(mac.value)
+    // Signing out here ends it for the older build too.
+    mac.set(nil)
+    XCTAssertNil(oldLocal.storage["session"])
+  }
+
+  func testSourceSessionIsMovedAgainWhenTheKeychainRefusedIt() {
+    let synced = InMemoryKeychainStore(), old = InMemoryKeychainStore()
+    synced.shouldThrowOnRead = true
+    synced.shouldThrowOnWrite = true
+    old.storage["session"] = try! JSONEncoder().encode("token")
+    let broken = InMemoryKeychainStore()
+    broken.shouldThrowOnRead = true
+    broken.shouldThrowOnWrite = true
+    let moved = MovedFlag()
+    let session = SharedSourceSession<String>(
+      shared: KeychainStorageImpl(synchronizableStore: synced, localStore: broken),
+      old: KeychainStorageImpl(synchronizableStore: InMemoryKeychainStore(), localStore: old,
+                               syncsAcrossDevices: false),
+      key: "session", isMoved: { moved.value }, markMoved: { moved.set() })
+    XCTAssertEqual(session.value, "token")
+    XCTAssertFalse(moved.value)
+    synced.shouldThrowOnRead = false
+    synced.shouldThrowOnWrite = false
+    XCTAssertEqual(session.value, "token")
+    XCTAssertTrue(moved.value)
+    XCTAssertNotNil(synced.storage["session"])
+  }
+
   // MARK: - 6. Tandem Token Refresh (Reload-Before-Refresh & Race Recovery)
 
   func testRefreshTokenAdoptsNewerKeychainTokenWithoutCallingOAuthEndpoint() async throws {
