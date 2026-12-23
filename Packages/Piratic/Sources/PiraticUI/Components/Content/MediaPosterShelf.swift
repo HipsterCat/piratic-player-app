@@ -562,8 +562,8 @@ private struct LandscapeRailSnap: ViewModifier {
 }
 #endif
 
-/// A rail card's footprint before the shelf's cards are in: the artwork in the system's
-/// placeholder fill, and the caption's two lines redacted under it. Inert.
+/// A rail card's footprint before the shelf's cards are in: the bare artwork
+/// plate, and the caption's two lines redacted under it. Inert.
 struct ShelfPlaceholderCard: View {
   let isLandscape: Bool
   let showsCaption: Bool
@@ -574,10 +574,11 @@ struct ShelfPlaceholderCard: View {
 
   var body: some View {
     VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
-      Color.Piratic.placeholder
+      ArtworkPlate()
         .aspectRatio(isLandscape ? CardAspect.landscape.ratio : CardAspect.poster.ratio, contentMode: .fit)
         .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous))
+        .clipShape(MediaCardView.artworkShape)
+        .piraticGlassRim(in: MediaCardView.artworkShape)
       // The same lines the cards will reserve, so the rail does not shrink as they land.
       if showsCaption, showsTitleLine || showsMetaLine {
         VStack(spacing: 2) {
