@@ -233,7 +233,9 @@ extension SeasonsRailView {
       default: true
       }
     }
-    content.nextID = (next ?? latest)?.id
+    // Watched through opens on the last one out; with nothing here to watch, at the top.
+    let hasWatched = all.contains { $0.mark == .watched }
+    content.nextID = (next ?? (hasWatched ? latest : nil))?.id
 
     func destination(_ item: EpisodeListItem, _ title: String, _ image: String) -> EpisodeListContent.Destination {
       let season = content.seasons.count > 1

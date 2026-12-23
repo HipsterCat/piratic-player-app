@@ -132,7 +132,6 @@ private struct EpisodeDownloadRow: View {
       EpisodeListRow(
         title: EpisodeText(season: nil, number: episode.number,
                            name: EpisodeSpoilers.shownTitle(episode.displayName, of: episode)).listItem(),
-        runtime: RuntimeText(seconds: episode.duration).formatted(.medium),
         picture: {
           MediaCardView(card: card, caption: .none)
             .environment(\.keyboardCardFocused, isLit)
@@ -268,14 +267,14 @@ private struct SeasonDownloadAllButton: View {
     }
     if isPreparing || !left.isEmpty {
       Button(action: action) {
-        Label {
-          Text("Downloads_All")
-        } icon: {
+        // Not a `Label`: in a list its icon takes the list's own icon column.
+        HStack(spacing: 4) {
           if isPreparing {
             ProgressView().controlSize(.mini)
           } else {
-            Image(systemName: "arrow.down")
+            Image(systemName: "arrow.down").imageScale(.small)
           }
+          Text("Downloads_All")
         }
         .fontWeight(.semibold)
       }

@@ -142,6 +142,10 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
         }
         ForEach(blocks) { block in
           Section { cells(of: block) }
+#if os(macOS)
+            // The blocks draw their own: the table's ran past the plate to the list's edge.
+            .listSectionSeparator(.hidden)
+#endif
         }
       }
       .modifier(ListLook())
@@ -242,7 +246,11 @@ private struct ListLook: ViewModifier {
 #if os(macOS)
     content.listStyle(.plain).scrollContentBackground(.hidden)
 #else
-    content.listStyle(.insetGrouped).listSectionSpacing(16)
+    content
+      .listStyle(.insetGrouped)
+      .listSectionSpacing(16)
+      // The first block stands under the bar as the blocks do under each other.
+      .contentMargins(.top, 8, for: .scrollContent)
 #endif
   }
 }
@@ -289,9 +297,10 @@ private struct MacBlockCell: ViewModifier {
         if inside { hovered = id } else if hovered == id { hovered = nil }
       }
       .padding(.top, gap)
+      .modifier(MacListMargin(margin: margin, list: list, cellInset: $cellInset, measures: true))
       .listRowBackground(Color.clear)
       .listRowSeparator(.hidden)
-      .modifier(MacListMargin(margin: margin, list: list, cellInset: $cellInset, measures: true))
+      .listRowSeparatorTint(.clear)
   }
 }
 
@@ -555,7 +564,8 @@ public struct EpisodeListRow<Picture: View, Detail: View, Trailing: View>: View 
 
   @ViewBuilder
   private var still: some View {
-    let shown = picture.frame(width: EpisodeListMetrics.pictureWidth)
+    // Over the text it has the row's width, and a still small beside huge letters says nothing.
+    let shown = picture.frame(width: EpisodeListMetrics.pictureWidth * (typeSize.isAccessibilitySize ? 1.8 : 1))
     if let onPicture {
       Button(action: onPicture) { shown.contentShape(Rectangle()) }
         .buttonStyle(.plain)
@@ -737,6 +747,8 @@ public struct EpisodeListBar<GoTo: View>: View {
     }
     .padding(.vertical, 8)
     .frame(maxWidth: .infinity)
+    // Floats over the rows: past this it covered what it is there to find.
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
   }
 
   private func glyph(_ name: String) -> some View {
