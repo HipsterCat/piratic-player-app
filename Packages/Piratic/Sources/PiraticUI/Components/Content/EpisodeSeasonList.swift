@@ -203,6 +203,8 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
   /// Opens the block a row is folded in first.
   private func go(to id: String, proxy: ScrollViewProxy, animated: Bool) {
     let isBlock = blocks.contains { $0.id == id }
+    // Opened on its first block it is there already, with the margin over it.
+    if !animated, id == blocks.first?.id { return }
     if let holder = blocks.first(where: { block in
       block.id == id || block.rows.contains { $0.id == id }
     }), collapsed.contains(holder.id) {

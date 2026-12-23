@@ -542,7 +542,7 @@ struct DownloadedSeriesPage: View {
     EpisodeBlockList(
       blocks: sections.map { section in
         EpisodeListBlock(id: "season-\(section.season)",
-                         title: SeasonText(section.season).formatted(.long),
+                         title: SeasonsRailView.seasonName(nil, number: section.season),
                          subtitle: episodeCount(section.entries.count),
                          art: .poster([posterURL(season: section.season)].compactMap { $0 }),
                          rows: section.entries, showsHeader: section.season > 0)

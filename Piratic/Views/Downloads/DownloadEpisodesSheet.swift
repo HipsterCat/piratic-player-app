@@ -39,7 +39,7 @@ struct DownloadEpisodesSheet: View {
   private var blocks: [EpisodeListBlock<Row>] {
     seasons.map { season in
       EpisodeListBlock(id: Self.blockID(season.number),
-                       title: SeasonText(season.number).formatted(.long),
+                       title: SeasonsRailView.seasonName(season.title, number: season.number),
                        subtitle: episodeCount(season.episodes.count),
                        art: .poster([seasonPosterURL(item: item, season: season.number)].compactMap { $0 }),
                        rows: season.episodes.map { Row(season: season, episode: $0) })
