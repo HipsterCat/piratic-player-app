@@ -264,52 +264,68 @@ struct RatingSheet: View {
 #endif
 }
 
-/// Ten stars: a tap or a swipe along them; the remote's focus fills them on the way.
+/// Ten stars: a tap or a swipe along them. The pointer, the keyboard and the remote fill
+/// them alike, up to the star they are on (Sasha, 2026-12-23).
 private struct RatingStars: View {
   @Binding var score: Int
   @State private var width: CGFloat = 0
+  /// The star under the pointer.
+  @State private var hovered: Int?
   @FocusState private var focused: Int?
 
-  private var shown: Int {
-#if os(tvOS)
-    focused ?? score
-#else
-    score
-#endif
+  private var pointed: Int? { hovered ?? focused }
+  private var shown: Int { pointed ?? score }
+
+  /// Focus has not left the star it starts on: nothing to count yet.
+  private var showsHint: Bool { score == 0 && hovered == nil && shown <= 1 }
+
+  /// Focus follows a score picked by the pointer or a swipe: left behind, it would fill the
+  /// stars up to its own.
+  private func pick(_ value: Int) {
+    score = value
+    if focused != nil { focused = value }
   }
 
-  /// The remote has not left the star it starts on: nothing to count yet.
-  private var showsHint: Bool { score == 0 && shown <= 1 }
-
-  /// Paler while the stars only follow the remote.
-  private var fill: Color { shown == score ? .yellow : .yellow.opacity(0.55) }
+#if !os(tvOS)
+  private func star(at x: CGFloat) -> Int? {
+    guard width > 0 else { return nil }
+    return min(max(Int((x / width * 10).rounded(.up)), 1), 10)
+  }
+#endif
 
   var body: some View {
     VStack(spacing: 8) {
       HStack(spacing: 0) {
         ForEach(UserRatingStore.scores, id: \.self) { value in
-          Button { score = value } label: {
+          Button { pick(value) } label: {
             Image(systemName: value <= shown ? "star.fill" : "star")
               .resizable()
               .scaledToFit()
-              .foregroundStyle(value <= shown ? AnyShapeStyle(fill) : AnyShapeStyle(.tertiary))
+              .foregroundStyle(value <= shown ? AnyShapeStyle(.yellow) : AnyShapeStyle(.tertiary))
               .padding(.horizontal, Self.gap / 2)
               .frame(maxWidth: Self.starWidth)
               .contentShape(.rect)
           }
-          .buttonStyle(RatingStarStyle())
+          .buttonStyle(RatingStarStyle(isPointed: value == pointed))
           .focused($focused, equals: value)
         }
       }
       .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+      .defaultFocus($focused, max(score, 1))
 #if os(tvOS)
       .focusSection()
-      .defaultFocus($focused, max(score, 1))
 #else
+      // One area for the whole row: star by star, the fill would blink on every border.
+      .onContinuousHover { phase in
+        switch phase {
+        case .active(let location): hovered = star(at: location.x)
+        case .ended: hovered = nil
+        }
+      }
       .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { drag in
-        guard width > 0 else { return }
-        let value = Int((drag.location.x / width * 10).rounded(.up))
-        score = min(max(value, 1), 10)
+        guard let value = star(at: drag.location.x) else { return }
+        hovered = nil
+        pick(value)
       })
       .sensoryFeedback(.selection, trigger: score)
 #endif
@@ -349,12 +365,13 @@ private struct RatingStars: View {
 }
 
 private struct RatingStarStyle: ButtonStyle {
-  @Environment(\.isFocused) private var isFocused
+  /// Under the pointer or in focus.
+  let isPointed: Bool
 
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     configuration.label
-      .scaleEffect(configuration.isPressed ? 0.9 : isFocused ? 1.2 : 1)
-      .animation(.snappy(duration: 0.15), value: isFocused)
+      .scaleEffect(configuration.isPressed ? 0.9 : isPointed ? 1.2 : 1)
+      .animation(.snappy(duration: 0.15), value: isPointed)
   }
 }
 
