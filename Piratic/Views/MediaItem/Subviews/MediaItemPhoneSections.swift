@@ -769,12 +769,13 @@ private struct GuideRow: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 30
   @ScaledMetric(relativeTo: .body) private var step: CGFloat = 5
+  private let iconGap: CGFloat = 10
 
   var body: some View {
     let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                                               : AnyLayout(HStackLayout(spacing: 10))
     layout {
-      HStack(spacing: 10) {
+      HStack(spacing: iconGap) {
         Image(systemName: line.symbol)
           .foregroundStyle(.secondary)
           .frame(width: iconWidth)
@@ -794,6 +795,8 @@ private struct GuideRow: View {
           }
         }
       }
+      // Under the name, not under its icon.
+      .padding(.leading, typeSize.isAccessibilitySize ? iconWidth + iconGap : 0)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(verbatim: line.label))
