@@ -101,24 +101,27 @@ extension View {
   }
 }
 
-/// The system's segmented control at its own width: centred where it fits, scrolled sideways
-/// where it does not (seven sources on an iPhone).
+/// The system's segmented control where it fits. Where it does not (seven sources on an iPhone),
+/// a row of glass capsules that scrolls: a segmented control inside a scroll view takes the drag
+/// for itself, and the last sources could not be reached (iPhone 17e, 2026-12-23).
 private struct SearchTabsBar: View {
   let signedIn: Bool
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
       picker
-      ScrollView(.horizontal, showsIndicators: false) { picker }
+      capsules
     }
     .frame(maxWidth: .infinity)
+    .accessibilityIdentifier("piratic.search.tabs")
   }
 
+  private var available: [SearchTab] { SearchTabs.available(signedIn: signedIn) }
+  private var current: SearchTab { SearchTabs.shared.current(signedIn: signedIn) }
+
   private var picker: some View {
-    let tabs = SearchTabs.shared
-    return Picker("Source", selection: Binding(get: { tabs.current(signedIn: signedIn) },
-                                               set: { tabs.selected = $0 })) {
-      ForEach(SearchTabs.available(signedIn: signedIn)) { tab in
+    Picker("Source", selection: Binding(get: { current }, set: { SearchTabs.shared.selected = $0 })) {
+      ForEach(available) { tab in
         Text(verbatim: tab.title(signedIn: signedIn)).tag(tab)
       }
     }
@@ -127,7 +130,31 @@ private struct SearchTabsBar: View {
     .fixedSize()
     .padding(.horizontal, LibraryFilterMetrics.horizontalInset)
     .padding(.vertical, LibraryFilterMetrics.verticalPadding)
-    .accessibilityIdentifier("piratic.search.tabs")
+  }
+
+  private var capsules: some View {
+    ScrollViewReader { proxy in
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: LibraryFilterMetrics.spacing) {
+          ForEach(available) { tab in
+            Button { SearchTabs.shared.selected = tab } label: {
+              Text(verbatim: tab.title(signedIn: signedIn)).lineLimit(1)
+            }
+            .modifier(LibraryFilterGlassStyle(isProminent: tab == current))
+            .accessibilityAddTraits(tab == current ? .isSelected : [])
+            .id(tab)
+          }
+        }
+        .fixedSize()
+        .padding(.horizontal, LibraryFilterMetrics.horizontalInset)
+        .padding(.vertical, LibraryFilterMetrics.verticalPadding)
+      }
+      .scrollClipDisabled()
+      .onAppear { proxy.scrollTo(current, anchor: .center) }
+      .onChange(of: current) { _, tab in
+        withAnimation { proxy.scrollTo(tab, anchor: .center) }
+      }
+    }
   }
 }
 
