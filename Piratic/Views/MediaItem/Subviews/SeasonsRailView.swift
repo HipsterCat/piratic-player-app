@@ -463,6 +463,9 @@ struct SeasonsRailView: View {
   /// The opening card, waiting for the rail's real insets before the rail is scrolled to it
   /// (see `placeOpeningPosition`). The cards stay transparent meanwhile.
   @State private var pendingLanding: String?
+  /// The identity of the episode row, stepped when it has to be laid out anew (see
+  /// `rebuildRowIfSeasonCardsCameFirst`).
+  @State private var rowGeneration = 0
   /// Bumps on every pill scroll so an older jump cannot scroll back over a newer one.
   @State private var tabScrollGeneration = 0
   /// The season whose TMDB posters are being looked through.
@@ -2836,6 +2839,25 @@ struct SeasonsRailView: View {
       guard entry.tabID != selectedTabID else { return }
       selectedTabID = entry.tabID
     }
+    .id(rowGeneration)
+    .onChange(of: cells.first?.anchor) { old, new in
+      rebuildRowIfSeasonCardsCameFirst(old: old, new: new)
+    }
+  }
+
+  /// Season cards that come in front of the episodes (the seasons were not known on the
+  /// first opening) leave the lazy row standing on an estimate of their width: the offset
+  /// is right, the cards are drawn half a card aside, and no scroll puts them back
+  /// (2026-12-24). A new row opens at the card the way the page itself does. Not once
+  /// someone has scrolled: `landing` is nil then.
+  private func rebuildRowIfSeasonCardsCameFirst(old: String?, new: String?) {
+    guard old?.hasPrefix("episode-") == true, new?.hasPrefix("season-") == true,
+          let landing = railVisibility.landing, !isScrollingFromTab else { return }
+    railVisibility.hasFinalInsets = false
+    railVisibility.scroll = nil
+    pendingLanding = landing
+    railPosition = ScrollPosition(idType: String.self)
+    rowGeneration += 1
   }
 #endif
 
