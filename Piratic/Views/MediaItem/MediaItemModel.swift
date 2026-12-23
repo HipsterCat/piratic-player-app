@@ -1942,6 +1942,12 @@ class MediaItemModel: ObservableObject {
     }
   }
 
+  /// A server was connected or signed out while the page is open.
+  func serversChanged() {
+    serverIDs = nil
+    if TVSourceStore.shared.servers.isEmpty { setServerTitles([]) } else { loadServerTitles() }
+  }
+
   private func setServerTitles(_ found: [MediaServerTitle]) {
     guard found != allServerTitles else { return }
     allServerTitles = found

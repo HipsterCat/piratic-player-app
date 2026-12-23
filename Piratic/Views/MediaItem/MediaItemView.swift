@@ -788,6 +788,8 @@ struct MediaItemView: View {
         showExternalPlayer(video)
       }
 #endif
+      // A Plex or Jellyfin server connected while the page is open: ask it now.
+      .onChange(of: TVSourceStore.shared.servers.map(\.id)) { itemModel.serversChanged() }
       .task {
         relatedRowsMenu.bind(errorHandler: errorHandler)
         await relatedRowsMenu.refreshFolders()

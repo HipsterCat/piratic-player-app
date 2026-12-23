@@ -463,9 +463,14 @@ final class TVSettingsCatalog {
         if isDisc {
           UIBezierPath(ovalIn: rect.insetBy(dx: side * 0.02, dy: side * 0.02)).addClip()
         }
-        let scale = min(side / mark.size.width, side / mark.size.height)
+        // A one-colour glyph has no margins of its own: the plate's corners cut it.
+        let fit = mark.renderingMode == .alwaysTemplate ? side * 0.66 : side
+        let scale = min(fit / mark.size.width, fit / mark.size.height)
         let fitted = CGSize(width: mark.size.width * scale, height: mark.size.height * scale)
-        mark.draw(in: CGRect(x: (side - fitted.width) / 2, y: (side - fitted.height) / 2,
+        // It also drew in the label colour: white on the white plate (Jellyfin).
+        let drawn = mark.renderingMode == .alwaysTemplate
+          ? mark.withTintColor(.black, renderingMode: .alwaysOriginal) : mark
+        drawn.draw(in: CGRect(x: (side - fitted.width) / 2, y: (side - fitted.height) / 2,
                              width: fitted.width, height: fitted.height))
       } else {
         UIColor.systemGray.setFill()

@@ -114,8 +114,25 @@ final class TVSourceStore {
        !sources.contains(where: { $0.url == url }) {
       add(TVSource(kind: .playlist, name: Self.defaultName(for: url), url: url))
     }
+    // `-PIRATICAddJellyfin "<url>|<user>|<password>"`: signs in to a test server and adds it
+    // for this launch only, in memory.
+    if let parts = UserDefaults.standard.string(forKey: "PIRATICAddJellyfin")?.components(separatedBy: "|"),
+       parts.count == 3, let url = URL(string: parts[0]) {
+      Task {
+        guard let session = try? await JellyfinClient(baseURL: url).signIn(user: parts[1], password: parts[2]) else { return }
+        let source = TVSource(kind: .jellyfin, name: "Jellyfin", url: url, accountID: session.userID,
+                              userName: session.userName, token: session.token)
+        unsaved.insert(source.id)
+        add(source)
+      }
+    }
 #endif
   }
+
+#if DEBUG
+  /// Added by a launch argument: never written to the Keychain.
+  private var unsaved: Set<UUID> = []
+#endif
 
   /// The sources with a section on the TV page: every playlist, and a server that has
   /// channels (one with films alone is seen on the title pages).
@@ -198,6 +215,9 @@ final class TVSourceStore {
   }
 
   private func save() {
+#if DEBUG
+    let sources = sources.filter { !unsaved.contains($0.id) }
+#endif
     Self.syncedStorage.setObject(sources.filter(\.syncsAcrossDevices), for: .tvSources)
     Self.localStorage.setObject(sources.filter { !$0.syncsAcrossDevices }, for: .tvSources)
   }

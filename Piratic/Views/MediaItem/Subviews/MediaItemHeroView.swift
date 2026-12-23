@@ -5769,13 +5769,21 @@ private struct WhereToWatchDialog: ViewModifier {
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
+  /// The server row pressed. It plays once the cover is gone: a player pushed while the
+  /// cover was still leaving got `onDisappear` at once, which ended its stream and left a
+  /// spinner on black (2026-12-23).
+  @State private var picked: WatchOffer?
 
   func body(content: Content) -> some View {
     content
-      .fullScreenCover(isPresented: $isPresented) {
+      .fullScreenCover(isPresented: $isPresented, onDismiss: {
+        guard let offer = picked else { return }
+        picked = nil
+        Task { await playInApp(offer) }
+      }) {
         WhereToWatchTVSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
                             kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
-                            servers: feed?.servers ?? [], playInApp: playInApp)
+                            servers: feed?.servers ?? [], pick: { picked = $0 })
           .presentationBackground(.clear)
           .pageColorScheme()
       }
@@ -5789,7 +5797,7 @@ struct WhereToWatchTVSheet: View {
   let openKinoPub: (Int) -> Void
   /// The viewer's Plex and Jellyfin servers that have it: these rows play here.
   var servers: [WatchOffer] = []
-  var playInApp: (WatchOffer) async -> Void = { _ in }
+  var pick: (WatchOffer) -> Void = { _ in }
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
@@ -5855,8 +5863,8 @@ struct WhereToWatchTVSheet: View {
           let plays = isServer(offer)
           Button {
             if plays {
+              pick(offer)
               dismiss()
-              Task { await playInApp(offer) }
               return
             }
             guard let link else { return }
