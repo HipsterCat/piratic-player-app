@@ -80,10 +80,15 @@ public extension View {
 /// The app-wide `.tint(.primary)` is an opaque black (white in Dark), and prominent glass
 /// takes an opaque tint as a solid fill: no backdrop, a flat black pill (Sasha, 2026-12-23,
 /// beside Instagram's dark glass tab). A see-through tint lets the backdrop and the
-/// highlight on the rim come through.
+/// highlight on the rim come through: 0.8 still reads as dark on a plain sheet (0.7 was mid
+/// grey there) and shows the colours of a poster under it.
+///
+/// The label's colour is set here because prominent glass does not pick one for this tint:
+/// it stayed white on white in Dark, and took a list header's `.primary`, black on black.
 private struct PiraticSelectedGlassButton: ViewModifier {
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.colorScheme) private var colorScheme
 
   func body(content: Content) -> some View {
 #if os(tvOS) || os(visionOS)
@@ -93,7 +98,8 @@ private struct PiraticSelectedGlassButton: ViewModifier {
     let solid = reduceTransparency || contrast == .increased
     content
       .buttonStyle(.glassProminent)
-      .tint(Color.primary.opacity(solid ? 1 : 0.7))
+      .tint(Color.primary.opacity(solid ? 1 : 0.8))
+      .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
 #endif
   }
 }
