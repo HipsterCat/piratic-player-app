@@ -273,7 +273,8 @@ struct RatingSheet: View {
 }
 
 /// Ten stars: a tap or a swipe along them. The pointer, the keyboard and the remote fill
-/// them alike, up to the star they are on (Sasha, 2026-12-23).
+/// them alike, up to the star they are on, in the empty stars' grey a little darker: yellow
+/// is for the score that is set, and nothing grows under the pointer (Sasha, 2026-12-23).
 private struct RatingStars: View {
   @Binding var score: Int
   @State private var width: CGFloat = 0
@@ -281,11 +282,15 @@ private struct RatingStars: View {
   @State private var hovered: Int?
   @FocusState private var focused: Int?
 
-  private var pointed: Int? { hovered ?? focused }
-  private var shown: Int { pointed ?? score }
+  private var shown: Int { hovered ?? focused ?? score }
 
   /// Focus has not left the star it starts on: nothing to count yet.
   private var showsHint: Bool { score == 0 && hovered == nil && shown <= 1 }
+
+  private func style(of value: Int) -> AnyShapeStyle {
+    guard value <= shown else { return AnyShapeStyle(.tertiary) }
+    return value <= score ? AnyShapeStyle(.yellow) : AnyShapeStyle(Color.primary.opacity(0.35))
+  }
 
   /// Focus follows a score picked by the pointer or a swipe: left behind, it would fill the
   /// stars up to its own.
@@ -309,12 +314,12 @@ private struct RatingStars: View {
             Image(systemName: value <= shown ? "star.fill" : "star")
               .resizable()
               .scaledToFit()
-              .foregroundStyle(value <= shown ? AnyShapeStyle(.yellow) : AnyShapeStyle(.tertiary))
+              .foregroundStyle(style(of: value))
               .padding(.horizontal, Self.gap / 2)
               .frame(maxWidth: Self.starWidth)
               .contentShape(.rect)
           }
-          .buttonStyle(RatingStarStyle(isPointed: value == pointed))
+          .buttonStyle(RatingStarStyle(isFocused: value == focused))
           .focused($focused, equals: value)
         }
       }
@@ -373,13 +378,17 @@ private struct RatingStars: View {
 }
 
 private struct RatingStarStyle: ButtonStyle {
-  /// Under the pointer or in focus.
-  let isPointed: Bool
+  let isFocused: Bool
 
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+#if os(tvOS)
+    // Across a room the fill alone does not say where the remote is.
     configuration.label
-      .scaleEffect(configuration.isPressed ? 0.9 : isPointed ? 1.2 : 1)
-      .animation(.snappy(duration: 0.15), value: isPointed)
+      .scaleEffect(configuration.isPressed ? 0.9 : isFocused ? 1.2 : 1)
+      .animation(.snappy(duration: 0.15), value: isFocused)
+#else
+    configuration.label
+#endif
   }
 }
 
