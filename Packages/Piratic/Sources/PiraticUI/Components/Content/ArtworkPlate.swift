@@ -10,23 +10,35 @@ import SwiftUI
 
 /// The stand-in for a picture: a soft vertical gradient, and the name in the middle where
 /// the caller has one (Sasha, 2026-12-23). The caller clips it to its shape and draws the
-/// hairline (`piraticGlassRim`), as it does for the picture itself.
+/// hairline (`piraticGlassRim`), as it does for the picture itself. A cover whose colours
+/// are known waits in a mesh of them instead of the grey (Sasha, 2026-12-05).
 public struct ArtworkPlate: View {
   private let title: String?
+  private let colors: ArtworkColors?
   @Environment(\.colorScheme) private var colorScheme
 
-  /// `title`: nil or blank draws the bare plate (a skeleton has no name yet).
-  public init(title: String? = nil) {
+  /// `title`: nil or blank draws the bare plate (a skeleton has no name yet). `colors`: the
+  /// picture's own (`Artwork.colors(for:)`), nil while nobody has seen it.
+  public init(title: String? = nil, colors: ArtworkColors? = nil) {
     self.title = title
+    self.colors = colors
   }
 
   public var body: some View {
-    // Opaque: a plate over a page's coloured backdrop stays the same grey everywhere.
-    LinearGradient(stops: Self.stops(dark: colorScheme == .dark), startPoint: .top, endPoint: .bottom)
-      .overlay {
-        if let title { ArtworkPlateTitle(title) }
-      }
-      .accessibilityHidden(true)
+    if let colors {
+      ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.titledBrightness)
+        .overlay {
+          if let title { ArtworkPlateTitle(title, ink: .white) }
+        }
+        .accessibilityHidden(true)
+    } else {
+      // Opaque: a plate over a page's coloured backdrop stays the same grey everywhere.
+      LinearGradient(stops: Self.stops(dark: colorScheme == .dark), startPoint: .top, endPoint: .bottom)
+        .overlay {
+          if let title { ArtworkPlateTitle(title) }
+        }
+        .accessibilityHidden(true)
+    }
   }
 
   /// Dark: lit at the top, settled two thirds down. Light: the page's grey at the top,

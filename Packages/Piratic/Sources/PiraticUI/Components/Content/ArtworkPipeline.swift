@@ -363,7 +363,8 @@ public enum Artwork {
   private static func makeRequest(_ url: URL, size: CGSize, mode: ResizeMode) -> ImageRequest {
     // A still marked as a spoiler (`EpisodeSpoilers.blurred`): the same file, blurred after
     // the resize. The mark leaves the URL here, so the download and disk cache are shared.
-    let (plain, spoiler) = EpisodeSpoilers.unmarked(url)
+    let (unspoiled, spoiler) = EpisodeSpoilers.unmarked(url)
+    let (plain, isHero) = HeroStill.unmarked(unspoiled)
     let size = bucketedSize(size, mode: mode)
     let url = WorkerArtwork.daily(WideArtwork.sized(plain, forPoints: size))
     let blur: [any ImageProcessing] = spoiler ? [ImageProcessors.GaussianBlur(radius: 24)] : []
@@ -371,7 +372,10 @@ public enum Artwork {
     // still holds original bytes; memory holds the 8-bit raster. `.zero` is the
     // full file, so it needs the same conversion as a bucketed poster.
     let srgb: [any ImageProcessing] = [ArtworkSRGBProcessor()]
-    guard size != .zero else { return ImageRequest(url: url, processors: srgb + blur) }
+    guard size != .zero else {
+      let check: [any ImageProcessing] = isHero ? [HeroStillProcessor(wide: plain)] : []
+      return ImageRequest(url: url, processors: check + srgb + blur)
+    }
     // Nuke's `unit: .points` multiplies by `Screen.scale`. On iOS/tvOS that is the
     // display scale; on **macOS Nuke hardcodes scale to 1** (see Nuke `Graphics.swift`
     // `enum Screen`). Passing card point sizes with `.points` therefore decoded 1×
@@ -395,9 +399,14 @@ public enum Artwork {
       processors = [ImageProcessors.Resize(size: box, unit: unit, contentMode: .aspectFit, crop: false),
                     LogoContrastProcessor()]
     }
-    var request = ImageRequest(url: url, processors: processors + srgb + blur)
     let pixels = pixelDimensions(box, unit: unit)
     let maxPixel = max(pixels.width, pixels.height)
+    // A small copy (the page's 160×90 blur) is fetched and decoded small: it says nothing
+    // about the file.
+    let showsFileSize = min(maxPixel, CGFloat(WideArtwork.pixelWidth(forPoints: size)))
+      >= HeroStill.minimumPixelWidth
+    let check: [any ImageProcessing] = isHero && showsFileSize ? [HeroStillProcessor(wide: plain)] : []
+    var request = ImageRequest(url: url, processors: check + processors + srgb + blur)
     if maxPixel > 0 {
       request.thumbnail = ImageRequest.ThumbnailOptions(maxPixelSize: Float(maxPixel))
     }
@@ -493,6 +502,7 @@ public enum Artwork {
   /// connection or a cancelled transfer says nothing about the file and is not a miss:
   /// `FallbackRemoteImage` asks again for those instead of settling on a lower rung.
   public static func isDefinitiveMiss(_ error: any Error) -> Bool {
+    if HeroStill.isUnfit(error) { return true }
     guard case ImagePipeline.Error.dataLoadingFailed(let underlying) = error,
           case DataLoader.Error.statusCodeUnacceptable(let code) = underlying else { return false }
     return code == 404 || code == 410
@@ -974,6 +984,7 @@ public enum Artwork {
     } catch {
       interval.endArtwork(tier: "error", bytes: 0, pixelSize: pixels)
       if isDefinitiveMiss(error) { noteMiss(url) }
+      if HeroStill.isUnfit(error) { await HeroStill.shared.noteUnfit() }
       throw error
     }
   }
@@ -1315,8 +1326,8 @@ enum WideArtwork {
     url.path.contains("/poster/item/wide/") && url.host?.contains("wsrv.nl") != true
   }
 
-  static func sized(_ url: URL, forPoints size: CGSize) -> URL {
-    guard isEnabled, isKinopubWide(url) else { return url }
+  /// The width asked for a still drawn in `size`.
+  static func pixelWidth(forPoints size: CGSize) -> Int {
     let pixels: Int
     if size == .zero {
       pixels = fullScreenPixels
@@ -1326,7 +1337,12 @@ enum WideArtwork {
       let points = max(size.width, size.height * 16 / 9)
       pixels = Int((points * scale).rounded(.up))
     }
-    let width = min(fullScreenPixels, ((pixels + step - 1) / step) * step)
+    return min(fullScreenPixels, ((pixels + step - 1) / step) * step)
+  }
+
+  static func sized(_ url: URL, forPoints size: CGSize) -> URL {
+    guard isEnabled, isKinopubWide(url) else { return url }
+    let width = pixelWidth(forPoints: size)
     var components = URLComponents(string: "https://wsrv.nl/")
     components?.queryItems = [
       URLQueryItem(name: "url", value: url.absoluteString),

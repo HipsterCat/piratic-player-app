@@ -111,6 +111,8 @@ final class SimklAccount: AccountSigningIn, NamedAccount {
     Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
     UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
     username = nil
+    // What still waits is this account's, not the next one's.
+    TrackerOutbox.shared.removeJobs(for: .simkl)
   }
 
   /// A token good for a while yet: access tokens last 7 days, refresh tokens 180 (sliding).
@@ -310,6 +312,8 @@ final class ShikimoriAccount: AccountSigningIn, NamedAccount {
     UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
     UserDefaults.standard.removeObject(forKey: Self.userIDDefaultsKey)
     username = nil
+    // What still waits is this account's, not the next one's.
+    TrackerOutbox.shared.removeJobs(for: .shikimori)
   }
 
   /// A token good for a while yet, renewed through the worker when it is about to lapse.
@@ -494,6 +498,8 @@ final class WetrakrAccount: AccountSigningIn, NamedAccount {
     Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
     UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
     username = nil
+    // What still waits is this account's, not the next one's.
+    TrackerOutbox.shared.removeJobs(for: .wetrakr)
   }
 
   /// A token good for a day yet, refreshed first when it is not.
@@ -671,6 +677,8 @@ final class AniListAccount: AccountSigningIn, NamedAccount {
     Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
     UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
     username = nil
+    // What still waits is this account's, not the next one's.
+    TrackerOutbox.shared.removeJobs(for: .anilist)
   }
 
   /// The token while it lasts; nil once the year is up (sign in again).
@@ -786,6 +794,10 @@ enum TrackerPreferences {
   static let wetrakrScrobbleKey = "wetrakrScrobbleEnabled"
   /// MyShows: the same (Sasha, 2026-12-22).
   static let myShowsScrobbleKey = "myShowsScrobbleEnabled"
+  /// Simkl, Shikimori, AniList: what is watched to the end, marked there.
+  static let simklHistoryKey = "simklHistoryEnabled"
+  static let shikimoriHistoryKey = "shikimoriHistoryEnabled"
+  static let anilistHistoryKey = "anilistHistoryEnabled"
 
   static func isOn(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
@@ -910,6 +922,23 @@ final class TrackerOutbox {
     var watchedAt: Date
     var attempts = 0
     var notBefore = Date.distantPast
+    // Optional, so a queue kept by an earlier version still reads.
+    /// A rating, not a watched mark: 1–10, or 0 for one taken back.
+    var score: Int?
+    /// Set with `score` or `plays`: a whole series has no `season` to tell it from a film.
+    var isSeries: Bool?
+    /// A mark the viewer dated (`TrackerRatings`): the episodes it covers, none for a film.
+    var plays: [EpisodeNumber]?
+    /// When it was watched; nil with `plays` when the viewer doesn't remember.
+    var playedAt: Date?
+
+    /// The same thing told to the same service, so `other` can stand in for this. A dated
+    /// mark only when `other` covers all its episodes: a season's next mark has just the new ones.
+    func repeats(_ other: Job) -> Bool {
+      guard service == other.service, kinopubID == other.kinopubID, season == other.season, episode == other.episode,
+            (score == nil) == (other.score == nil), (plays == nil) == (other.plays == nil) else { return false }
+      return Set(plays ?? []).isSubset(of: other.plays ?? [])
+    }
   }
 
   private(set) var jobs: [Job]
@@ -932,12 +961,20 @@ final class TrackerOutbox {
   func enqueue(_ services: [Service], item: TrackerScrobbler.Item, watchedAt: Date) {
     guard !services.isEmpty else { return }
     for service in services {
+      let job = Job(service: service, kinopubID: item.kinopubID, season: item.season, episode: item.episode,
+                    watchedAt: watchedAt)
       // One mark per episode and service is enough.
-      if jobs.contains(where: { $0.service == service && $0.kinopubID == item.kinopubID
-                                && $0.season == item.season && $0.episode == item.episode }) { continue }
-      jobs.append(Job(service: service, kinopubID: item.kinopubID, season: item.season, episode: item.episode,
-                      watchedAt: watchedAt))
+      if !jobs.contains(where: job.repeats) { jobs.append(job) }
     }
+    save()
+    flush()
+  }
+
+  /// Ratings and dated marks: the viewer's last word replaces one still waiting.
+  func enqueue(_ new: [Job]) {
+    guard !new.isEmpty else { return }
+    jobs.removeAll { old in new.contains(where: old.repeats) }
+    jobs += new
     save()
     flush()
   }
@@ -953,7 +990,8 @@ final class TrackerOutbox {
     guard flushing == nil, jobs.contains(where: { $0.notBefore <= Date() }) else { return }
     flushing = Task {
       defer { flushing = nil }
-      for job in jobs where job.notBefore <= Date() {
+      // Read afresh each time: a job may be added, or replaced, while one is on its way.
+      while let job = jobs.first(where: { $0.notBefore <= Date() }) {
         let outcome = job.watchedAt.timeIntervalSinceNow < -Self.maxAge ? .drop : await TrackerSync.send(job)
         guard let index = jobs.firstIndex(where: { $0.id == job.id }) else { continue }
         switch outcome {
@@ -993,6 +1031,14 @@ final class TrackerOutbox {
 @MainActor
 enum TrackerSync {
   private static let seasons = AnimeSeasonIDs()
+
+  /// The season's own entry on the anime lists, found along AniList's sequels.
+  static func animeEntry(mal: Int, season: Int?) async -> (mal: Int, anilist: Int?)? {
+    guard (season ?? 1) > 1 else { return (mal, nil) }
+    guard let found = await seasons.ids(mal: mal, season: season) else { return nil }
+    return (found.mal, found.anilist)
+  }
+
   private static var idCache: [Int: [String: String]] = [:]
 
   static func markWatched(kinopubID: Int, season: Int?, episode: Int?, isSeries: Bool) async {
@@ -1000,23 +1046,28 @@ enum TrackerSync {
                                      episode: isSeries ? episode : nil)
     TrackerScrobbler.shared.finished(item: item)
     var services: [TrackerOutbox.Service] = []
-    if SimklAccount.shared.isSignedIn { services.append(.simkl) }
-    if ShikimoriAccount.shared.isSignedIn { services.append(.shikimori) }
-    if AniListAccount.shared.isSignedIn { services.append(.anilist) }
+    if SimklAccount.shared.isSignedIn, TrackerPreferences.isOn(TrackerPreferences.simklHistoryKey) { services.append(.simkl) }
+    if ShikimoriAccount.shared.isSignedIn, TrackerPreferences.isOn(TrackerPreferences.shikimoriHistoryKey) { services.append(.shikimori) }
+    if AniListAccount.shared.isSignedIn, TrackerPreferences.isOn(TrackerPreferences.anilistHistoryKey) { services.append(.anilist) }
     TrackerOutbox.shared.enqueue(services, item: item, watchedAt: Date())
   }
 
   /// One job of the outbox.
   static func send(_ job: TrackerOutbox.Job) async -> TrackerOutbox.Outcome {
     guard let ids = await titleIDs(kinopubID: job.kinopubID) else { return .retry }
+    if let score = job.score { return await sendRating(job, score: score, ids: ids) }
+    if let plays = job.plays, let outcome = await sendPlays(job, plays: plays, ids: ids) { return outcome }
     let isSeries = job.season != nil
     switch job.service {
     case .simkl:
-      guard let token = await SimklAccount.shared.validAccessToken(), let clientID = SimklAccount.clientID else { return .drop }
-      return await markOnSimkl(token: token, clientID: clientID, ids: ids, season: job.season, episode: job.episode,
-                               isSeries: isSeries, watchedAt: job.watchedAt)
+      guard let body = simklHistory(ids: ids, season: job.season, episode: job.episode, isSeries: isSeries,
+                                    watchedAt: job.watchedAt) else { return .drop }
+      return await postSimkl("sync/history", body: body)
     case .shikimori:
-      guard let token = await ShikimoriAccount.shared.validAccessToken(), let userID = ShikimoriAccount.storedUserID else { return .drop }
+      guard let token = await ShikimoriAccount.shared.validAccessToken() else {
+        return withoutToken(ShikimoriAccount.shared.isSignedIn)
+      }
+      guard let userID = ShikimoriAccount.storedUserID else { return .drop }
       guard let mal = ids["mal"].flatMap(Int.init) else { return .drop }
       return await markOnShikimori(token: token, userID: userID, mal: mal, season: job.season,
                                    episode: isSeries ? job.episode : 1)
@@ -1051,11 +1102,14 @@ enum TrackerSync {
     guard let base = ShikimoriAccount.workerURL,
           var components = URLComponents(url: base.appending(path: "v1/title"), resolvingAgainstBaseURL: false)
     else { return nil }
-    components.queryItems = [URLQueryItem(name: "any", value: "kinopub:\(kinopubID)")]
+    // A title Кинопаб does not have: its page's id stands for a TMDB one.
+    let external = ExternalTitle(itemID: kinopubID)
+    components.queryItems = [URLQueryItem(name: "any", value: external.map { "tmdb:\($0.tmdbKey)" } ?? "kinopub:\(kinopubID)")]
     guard let url = components.url,
           let (data, response) = try? await URLSession.shared.data(from: url),
           (response as? HTTPURLResponse)?.statusCode == 200,
-          let ids = (try? JSONDecoder().decode(Answer.self, from: data))?.results?.first?.ids else { return nil }
+          let answer = try? JSONDecoder().decode(Answer.self, from: data),
+          let ids = answer.results?.first?.ids ?? external.map({ ["tmdb": $0.tmdbKey] }) else { return nil }
     idCache[kinopubID] = ids
     return ids
   }
@@ -1083,8 +1137,12 @@ enum TrackerSync {
     }
   }
 
+  /// No token to send with. While signed in, its renewal did not get through: later.
+  static func withoutToken(_ isSignedIn: Bool) -> TrackerOutbox.Outcome { isSignedIn ? .retry : .drop }
+
   static func postTrakt(_ path: String, body: [String: Any]) async -> TrackerOutbox.Outcome {
-    guard let token = await TraktAccount.shared.validAccessToken(), let clientID = TraktAccount.clientID else { return .drop }
+    guard let clientID = TraktAccount.clientID else { return .drop }
+    guard let token = await TraktAccount.shared.validAccessToken() else { return withoutToken(TraktAccount.shared.isSignedIn) }
     var request = URLRequest(url: URL(string: "https://api.trakt.tv")!.appending(path: path))
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1096,7 +1154,8 @@ enum TrackerSync {
   }
 
   static func postWetrakr(_ path: String, body: [String: Any]) async -> TrackerOutbox.Outcome {
-    guard let token = await WetrakrAccount.shared.validAccessToken(), let clientID = WetrakrAccount.clientID else { return .drop }
+    guard let clientID = WetrakrAccount.clientID else { return .drop }
+    guard let token = await WetrakrAccount.shared.validAccessToken() else { return withoutToken(WetrakrAccount.shared.isSignedIn) }
     var request = URLRequest(url: WetrakrAccount.apiURL.appending(path: path))
     request.httpMethod = "POST"
     WetrakrAccount.headers(clientID: clientID, token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
@@ -1129,13 +1188,17 @@ enum TrackerSync {
   /// `POST /sync/history`: a film by its ids, an episode by its show's ids, season and number.
   static func simklHistory(ids: [String: String], season: Int?, episode: Int?, isSeries: Bool,
                            watchedAt: Date = Date()) -> [String: Any]? {
+    history(simklIDs(ids), season: season, episode: episode, isSeries: isSeries, watchedAt: watchedAt)
+  }
+
+  static func simklIDs(_ ids: [String: String]) -> [String: Any] {
     var known: [String: Any] = [:]
     if let imdb = ids["imdb"], imdb.hasPrefix("tt") { known["imdb"] = imdb }
     // Our tmdb keys read movie/603 or tv/1399.
     if let tmdb = ids["tmdb"], let number = tmdb.split(separator: "/").last.flatMap({ Int($0) }) { known["tmdb"] = number }
     if let mal = ids["mal"].flatMap(Int.init) { known["mal"] = mal }
     if let kp = ids["kinopoisk"].flatMap(Int.init) { known["kinopoisk"] = kp }
-    return history(known, season: season, episode: episode, isSeries: isSeries, watchedAt: watchedAt)
+    return known
   }
 
   /// Trakt's `POST /sync/history`: the same shape, its own ids.
@@ -1155,17 +1218,17 @@ enum TrackerSync {
                                     "episodes": [["number": episode, "watched_at": when]]]]]]]
   }
 
-  private static func markOnSimkl(token: String, clientID: String, ids: [String: String],
-                                  season: Int?, episode: Int?, isSeries: Bool, watchedAt: Date) async -> TrackerOutbox.Outcome {
-    guard let body = simklHistory(ids: ids, season: season, episode: episode, isSeries: isSeries, watchedAt: watchedAt),
-          var components = URLComponents(string: "https://api.simkl.com/sync/history") else { return .drop }
+  static func postSimkl(_ path: String, body: [String: Any]) async -> TrackerOutbox.Outcome {
+    guard let clientID = SimklAccount.clientID,
+          var components = URLComponents(string: "https://api.simkl.com/\(path)") else { return .drop }
+    guard let token = await SimklAccount.shared.validAccessToken() else { return withoutToken(SimklAccount.shared.isSignedIn) }
     components.queryItems = SimklAccount.appParameters(clientID: clientID)
     var request = URLRequest(url: components.url!)
     request.httpMethod = "POST"
     SimklAccount.headers(clientID: clientID).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-    return await perform(request, label: "Simkl history")
+    return await perform(request, label: "Simkl \(path)")
   }
 
   // MARK: Shikimori
@@ -1201,7 +1264,7 @@ enum TrackerSync {
     return outcome(status: written)
   }
 
-  private static func shikimori(_ url: URL, method: String, token: String, body: [String: Any]?) async throws -> (Data, Int) {
+  static func shikimori(_ url: URL, method: String, token: String, body: [String: Any]?) async throws -> (Data, Int) {
     var request = URLRequest(url: url)
     request.httpMethod = method
     ShikimoriOAuth.headers(accessToken: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }

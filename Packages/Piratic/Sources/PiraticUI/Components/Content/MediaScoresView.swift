@@ -317,6 +317,42 @@ public extension MediaScoreLogo.Source {
 public extension EnvironmentValues {
   /// Settings › Ratings › Style. Set at the windows' root.
   @Entry var mediaScoreStyle: MediaScoreStyle = .color
+  /// Settings › Ratings › Plates. Set beside the style.
+  @Entry var mediaScorePlates: Bool = false
+}
+
+/// The capsule under one score of a line, when the viewer turned plates on. Reads the
+/// choice itself, so the `nonisolated` rows of `MediaScoresView` can apply it.
+public struct MediaScorePlate: ViewModifier {
+  @Environment(\.mediaScorePlates) private var isOn
+
+#if os(tvOS)
+  nonisolated static let insetH: CGFloat = 10
+  nonisolated static let insetV: CGFloat = 5
+  /// Between two capsules: their edges part the scores already, and the bare marks' gap
+  /// on top of the insets pushed scores off the line.
+  nonisolated public static let spacing: CGFloat = 8
+  /// The tallest marks' capsule (IMDb, Kinopoisk, TMDB): the other services' marks are
+  /// lower, and one line had capsules of two heights.
+  nonisolated static let minHeight: CGFloat? = MediaScoresView.lineIconHeight + 2 * insetV
+#else
+  nonisolated static let insetH: CGFloat = 8
+  nonisolated static let insetV: CGFloat = 3
+  nonisolated public static let spacing: CGFloat = 6
+  nonisolated static let minHeight: CGFloat? = nil
+#endif
+  nonisolated static let opacity: CGFloat = 0.14
+
+  nonisolated public init() {}
+
+  // One shape of view either way: switching keeps the numbers' own transitions.
+  public func body(content: Content) -> some View {
+    content
+      .padding(.horizontal, isOn ? Self.insetH : 0)
+      .padding(.vertical, isOn ? Self.insetV : 0)
+      .frame(minHeight: isOn ? Self.minHeight : nil)
+      .background(Color.Piratic.text.opacity(isOn ? Self.opacity : 0), in: .capsule)
+  }
 }
 
 #if canImport(UIKit)
@@ -350,6 +386,7 @@ public extension MediaScoreLogo.Source {
 /// Renders available sources (IMDb, Kinopoisk, TMDb, KinoPub) ordered by audience turnout,
 /// with KinoPub placed last and known scores prioritized over unknown.
 public struct MediaScoresView: View {
+  @Environment(\.mediaScorePlates) private var plates
 
   private let scores: MediaScores
   public var limit: Int?
@@ -487,6 +524,7 @@ public struct MediaScoresView: View {
 
   public var body: some View {
     let slice = limit.map { Array(items.prefix($0)) } ?? items
+    let spacing = plates && usesLineMarks ? MediaScorePlate.spacing : rowSpacing
     // No score survives the line's filters (zeros, a lone «—»): nothing at all, so the
     // line's stack gives it no gap — `hasDisplayableScore` can be true for such a title.
     if slice.isEmpty {
@@ -498,20 +536,20 @@ public struct MediaScoresView: View {
       ViewThatFits(in: .horizontal) {
         if showsVotes {
           if slice.count >= 2 {
-            scoresRow(slice, votes: .total).fixedSize(horizontal: true, vertical: false)
+            scoresRow(slice, votes: .total, spacing: spacing).fixedSize(horizontal: true, vertical: false)
           } else {
-            scoresRow(slice, votes: .each).fixedSize(horizontal: true, vertical: false)
-            scoresRow(slice, votes: .total).fixedSize(horizontal: true, vertical: false)
+            scoresRow(slice, votes: .each, spacing: spacing).fixedSize(horizontal: true, vertical: false)
+            scoresRow(slice, votes: .total, spacing: spacing).fixedSize(horizontal: true, vertical: false)
           }
         }
-        scoresRow(slice, votes: .none).fixedSize(horizontal: true, vertical: false)
+        scoresRow(slice, votes: .none, spacing: spacing).fixedSize(horizontal: true, vertical: false)
         if slice.count > 1 {
-          scoresRow(Array(slice.prefix(1)), votes: .none)
+          scoresRow(Array(slice.prefix(1)), votes: .none, spacing: spacing)
         }
       }
       .frame(maxWidth: .infinity, alignment: fitAlignment)
     } else {
-      scoresRow(slice, votes: showsVotes ? .each : .none)
+      scoresRow(slice, votes: showsVotes ? .each : .none, spacing: spacing)
     }
   }
 
@@ -529,18 +567,18 @@ public struct MediaScoresView: View {
   /// trapped there (`_swift_task_checkIsolatedSwift` on `com.apple.SwiftUI.AsyncRenderer`,
   /// TVDetailLayoutUITests on #138). They read only this view's value properties.
   @ViewBuilder
-  nonisolated private func scoresRow(_ slice: [MediaScoreItem], votes: VoteStyle) -> some View {
+  nonisolated private func scoresRow(_ slice: [MediaScoreItem], votes: VoteStyle, spacing: CGFloat) -> some View {
     let total = slice.compactMap(\.votes).filter { $0 > 0 }.reduce(0, +)
     if phoneLine {
-      phoneRow(slice, votes: votes != .none)
+      phoneRow(slice, votes: votes != .none, spacing: spacing)
     } else if wraps {
-      ScoresWrapLayout(spacing: rowSpacing, lineSpacing: Self.wrapLineSpacing) {
+      ScoresWrapLayout(spacing: spacing, lineSpacing: Self.wrapLineSpacing) {
         ForEach(slice) { item in
           score(item: item, showsVotes: votes == .each)
         }
       }
     } else {
-    HStack(spacing: rowSpacing) {
+    HStack(spacing: spacing) {
       ForEach(slice) { item in
         score(item: item, showsVotes: votes == .each)
       }
@@ -559,16 +597,16 @@ public struct MediaScoresView: View {
   /// them; or, when those do not fit, one count for everyone who voted, after the
   /// audiences' scores (Sasha, 2026-11-16: «сумму хотя бы»).
   @ViewBuilder
-  nonisolated private func phoneRow(_ slice: [MediaScoreItem], votes: Bool) -> some View {
+  nonisolated private func phoneRow(_ slice: [MediaScoreItem], votes: Bool, spacing: CGFloat) -> some View {
     // An episode's sheet can carry eight scores with their counts: in one HStack they asked
     // for more than the sheet's width and pushed the whole sheet wider (Sasha, 2026-12-15:
     // «не переносятся а расхуяривают ширину»). With `wraps` whole scores go onto the next line.
     if wraps {
-      ScoresWrapLayout(spacing: rowSpacing, lineSpacing: Self.wrapLineSpacing) {
+      ScoresWrapLayout(spacing: spacing, lineSpacing: Self.wrapLineSpacing) {
         phoneRowItems(slice, votes: votes)
       }
     } else {
-      HStack(spacing: rowSpacing) {
+      HStack(spacing: spacing) {
         phoneRowItems(slice, votes: votes)
       }
     }
@@ -609,8 +647,16 @@ public struct MediaScoresView: View {
   @ViewBuilder
   nonisolated private func score(item: MediaScoreItem, showsVotes: Bool) -> some View {
 #if os(tvOS)
-    HStack(spacing: Self.markSpacing) {
-      scoreContent(item: item, showsVotes: showsVotes)
+    // Not under a poster: two capsules and a count don't fit its width.
+    if usesLineMarks {
+      HStack(spacing: Self.markSpacing) {
+        scoreContent(item: item, showsVotes: showsVotes)
+      }
+      .modifier(MediaScorePlate())
+    } else {
+      HStack(spacing: Self.markSpacing) {
+        scoreContent(item: item, showsVotes: showsVotes)
+      }
     }
 #else
     if detailLine || bannerLine || phoneLine {
@@ -619,6 +665,8 @@ public struct MediaScoresView: View {
       MarkFillsLineHeight(spacing: Self.markSpacing) {
         scoreContent(item: item, showsVotes: showsVotes)
       }
+      // Not under a poster: two capsules and a count don't fit its width.
+      .modifier(MediaScorePlate())
     } else {
       HStack(spacing: Self.markSpacing) {
         scoreContent(item: item, showsVotes: showsVotes)

@@ -224,7 +224,7 @@ enum DetailsEnrichmentSource {
     Integration.available.filter { integration in
       switch integration {
       case .kinopoisk, .tmdb, .omdb, .trakt, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata,
-           .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist, .wetrakr,
+           .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .yummyAnime, .myAnimeList, .anilist, .wetrakr,
            .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube:
         return true
       case .plex, .simkl, .shikimori, .openSubtitles, .subDL, .subSource:
@@ -291,6 +291,10 @@ struct WhereToWatchGroups: Equatable {
 
 enum WhereToWatchPreferences {
   static let countryKey = "settings.whereToWatch.country"
+  /// How the title page draws «Где смотреть»: cards with a line, or app icons with names
+  /// (Sasha 2026-12-23, an option beside the cards).
+  static let styleKey = "settings.whereToWatch.style"
+  enum Style: String, CaseIterable { case cards, icons }
   /// The services the viewer unticked. Unticked, not ticked: a service that appears later is on.
   static let hiddenProvidersKey = "settings.whereToWatch.hiddenProviders"
   static let allCountries = "ALL"

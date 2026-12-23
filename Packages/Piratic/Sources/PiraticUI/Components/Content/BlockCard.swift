@@ -264,6 +264,7 @@ public struct CardPressStyle: ButtonStyle {
 public struct BlockRail<Content: View>: View {
   private let height: CGFloat?
   private let inset: CGFloat
+  private let outset: CGFloat
   private let spacing: CGFloat
   private let snapLimit: ViewAlignedScrollTargetBehavior.LimitBehavior
   private let content: Content
@@ -275,12 +276,14 @@ public struct BlockRail<Content: View>: View {
   public init(
     height: CGFloat? = nil,
     inset: CGFloat,
+    outset: CGFloat = 0,
     spacing: CGFloat = BlockMetrics.spacing,
     snapLimit: ViewAlignedScrollTargetBehavior.LimitBehavior = .automatic,
     @ViewBuilder content: () -> Content
   ) {
     self.height = height
     self.inset = inset
+    self.outset = outset
     self.spacing = spacing
     self.snapLimit = snapLimit
     self.content = content()
@@ -302,6 +305,9 @@ public struct BlockRail<Content: View>: View {
       .scrollTargetLayout()
       // The page's margins where it bleeds (`PageMargins`), `inset` elsewhere.
       .pageMarginPadding(fallback: inset)
+      // Cards whose visible edge sits inside their frame (an icon over a wider name) reach
+      // past the margin by that much, so the edge, not the frame, is on it.
+      .padding(.horizontal, -outset)
       // Room above and below, as a poster shelf's rail has it: header → cards and cards →
       // the next section read the same under a block rail as under a shelf.
       .padding(.vertical, Metrics.focusPadding)

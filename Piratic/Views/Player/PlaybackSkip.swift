@@ -444,6 +444,7 @@ struct SkipSegmentsPreview: Equatable {
   private static let names: [(MetadataSourceID, String)] = [
     (.skipDB, "SkipDB"), (.introdb, "TheIntroDB"), (.introDBApp, "IntroDB"),
     (.aniSkip, "AniSkip"), (.animeSkip, "Anime Skip"), (.aniLibria, "AniLibria"),
+    (.yummyAnime, "YummyAnime"),
   ]
 
   static func title(for kind: SkipSegments.Kind) -> String {
@@ -536,7 +537,7 @@ extension PlaybackMediaContext {
       // AniSkip answered by the season's own MAL entry; the worker re-reads that one.
       var seasonMAL: Int?
       if answers[.aniSkip] != nil, let mal = identity.mal, mal > 0 {
-        seasonMAL = await SkipDBContribution.seasons.ids(mal: mal, season: season)?.mal
+        seasonMAL = await SkipDBContribution.seasons.malID(mal: mal, season: season)
       }
       SkipDBContribution.shared.offer(answers, imdb: imdb, season: season, episode: episode,
                                       seasonMAL: seasonMAL, durationMs: durationMs)

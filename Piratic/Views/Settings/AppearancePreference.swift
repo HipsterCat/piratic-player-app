@@ -143,7 +143,7 @@ extension View {
 }
 
 extension View {
-  /// Settings › Ratings › Style, for every score mark below.
+  /// Settings › Ratings › Style and Plates, for every score mark below.
   func piraticScoreStyle() -> some View {
     modifier(PiraticScoreStyleModifier())
   }
@@ -151,9 +151,12 @@ extension View {
 
 private struct PiraticScoreStyleModifier: ViewModifier {
   @AppStorage(MediaScoreStyle.storageKey) private var style = MediaScoreStyle.color
+  @AppStorage(MediaScorePlates.storageKey) private var plates = false
 
   func body(content: Content) -> some View {
-    content.environment(\.mediaScoreStyle, style)
+    content
+      .environment(\.mediaScoreStyle, style)
+      .environment(\.mediaScorePlates, plates)
   }
 }
 

@@ -46,6 +46,16 @@ public final class AnimeSeasonIDs: Sendable {
     return IDs(mal: malID, anilist: current.id)
   }
 
+  /// The season's MyAnimeList id alone. The first season is the matched entry itself, so
+  /// AniList being slow or down takes nothing from it.
+  public func malID(mal: Int, season: Int?) async -> Int? {
+    switch season ?? 1 {
+    case 0: nil
+    case 1: mal
+    default: await ids(mal: mal, season: season)?.mal
+    }
+  }
+
   private func media(mal: Int) async -> AniListMediaDTO.Media? {
     let query = """
     query($mal:Int){Media(idMal:$mal,type:ANIME){id idMal format \
@@ -103,10 +113,10 @@ public final class AniSkipSource: MetadataSource, Sendable {
                        durationMs: Int?) async throws -> SkipSegments? {
     guard isConfigured else { throw MetadataError.notConfigured }
     guard let mal = identity.mal, mal > 0,
-          let ids = await seasons.ids(mal: mal, season: season) else { return nil }
+          let seasonMAL = await seasons.malID(mal: mal, season: season) else { return nil }
     let number = episode ?? 1
-    var dto = await workerResponse(mal: ids.mal, episode: number)
-    if dto == nil { dto = await directResponse(mal: ids.mal, episode: number) }
+    var dto = await workerResponse(mal: seasonMAL, episode: number)
+    if dto == nil { dto = await directResponse(mal: seasonMAL, episode: number) }
     guard let dto else { return nil }
     let result = Self.segments(from: dto, durationMs: durationMs)
     return result.isEmpty ? nil : result
@@ -151,7 +161,8 @@ public final class AniSkipSource: MetadataSource, Sendable {
     return components.url!
   }
 
-  static func segments(from dto: AniSkipResponseDTO, durationMs: Int?) -> SkipSegments {
+  static func segments(from dto: AniSkipResponseDTO, durationMs: Int?,
+                       source: MetadataSourceID = .aniSkip) -> SkipSegments {
     let ours = durationMs.map { Double($0) / 1000 }
     let results = (dto.results ?? []).filter { result in
       guard let ours, ours > 0, let theirs = result.episodeLength, theirs > 0 else { return true }
@@ -168,7 +179,7 @@ public final class AniSkipSource: MetadataSource, Sendable {
         let start = Int((best.interval.startTime * 1000).rounded())
         var end: Int? = Int((best.interval.endTime * 1000).rounded())
         if closesTitle, let durationMs, let value = end, durationMs - value <= 10_000 { end = nil }
-        return SkipSegments.Segment(startMs: max(start, 0), endMs: end, source: .aniSkip)
+        return SkipSegments.Segment(startMs: max(start, 0), endMs: end, source: source)
       }
       return nil
     }
@@ -329,8 +340,8 @@ public final class AniLibriaSkipSource: MetadataSource, Sendable {
                        durationMs: Int?) async throws -> SkipSegments? {
     guard isConfigured else { throw MetadataError.notConfigured }
     guard let mal = identity.mal, mal > 0,
-          let ids = await seasons.ids(mal: mal, season: season),
-          let release = await releaseID(mal: ids.mal, queries: [identity.originalTitle, identity.title]) else { return nil }
+          let seasonMAL = await seasons.malID(mal: mal, season: season),
+          let release = await releaseID(mal: seasonMAL, queries: [identity.originalTitle, identity.title]) else { return nil }
     let url = Self.baseURL.appending(path: "anime/releases/\(release)")
     let entry = await cache.deduped(key: "anilibria/release/\(release)", ttl: SkipTimes.ttl, serveStale: true) { [session] in
       await SkipTimes.get(url, session: session)
@@ -378,6 +389,53 @@ public final class AniLibriaSkipSource: MetadataSource, Sendable {
     result[.intro] = segment(match.opening)
     result[.credits] = segment(match.ending, closesTitle: true)
     return result
+  }
+}
+
+/// YummyAnime (yummyani.me): the opening and the ending as its players mark them for each
+/// dub, found by the season's MAL id. The worker does the choosing (`GET
+/// {worker}/v1/skip/yummy/{mal}/{episode}?ms=`, AniSkip's answer shape): marks fit only a
+/// file as long as ours, and dubs of one length still differ, so it takes what they agree on.
+/// Asked with a known runtime only.
+public final class YummyAnimeSkipSource: MetadataSource, Sendable {
+  public let id: MetadataSourceID = .yummyAnime
+  public var isConfigured: Bool { access.isEnabled(.yummyAnime) && worker.isConfigured }
+
+  private let access: SkipTimesAccessProviding
+  private let seasons: AnimeSeasonIDs
+  private let worker: MetadataConfiguration
+  private let session: URLSession
+  private let cache: MetadataCache
+
+  public init(access: SkipTimesAccessProviding, seasons: AnimeSeasonIDs, worker: MetadataConfiguration,
+              session: URLSession = .shared, cache: MetadataCache = MetadataCache()) {
+    self.access = access
+    self.seasons = seasons
+    self.worker = worker
+    self.session = session
+    self.cache = cache
+  }
+
+  public func segments(for identity: MediaIdentity, season: Int?, episode: Int?,
+                       durationMs: Int?) async throws -> SkipSegments? {
+    guard isConfigured, let base = worker.proxyBaseURL else { throw MetadataError.notConfigured }
+    guard let mal = identity.mal, mal > 0, let durationMs, durationMs > 0,
+          let seasonMAL = await seasons.malID(mal: mal, season: season) else { return nil }
+    let url = Self.url(base: base, mal: seasonMAL, episode: episode ?? 1, durationMs: durationMs)
+    let entry = await cache.deduped(key: "yummyskip/\(url.path())?\(url.query ?? "")", ttl: SkipTimes.ttl,
+                                     serveStale: true, staleBudget: SkipTimes.staleBudget) { [session] in
+      await SkipTimes.get(url, session: session)
+    }
+    guard let entry, !entry.isNegative,
+          let dto = try? JSONDecoder().decode(AniSkipResponseDTO.self, from: entry.payload) else { return nil }
+    let result = AniSkipSource.segments(from: dto, durationMs: durationMs, source: .yummyAnime)
+    return result.isEmpty ? nil : result
+  }
+
+  /// The runtime in whole seconds: the title page and the player ask the same address.
+  static func url(base: URL, mal: Int, episode: Int, durationMs: Int) -> URL {
+    base.appending(path: "v1/skip/yummy/\(mal)/\(episode)")
+      .appending(queryItems: [URLQueryItem(name: "ms", value: String(durationMs / 1000 * 1000))])
   }
 }
 
