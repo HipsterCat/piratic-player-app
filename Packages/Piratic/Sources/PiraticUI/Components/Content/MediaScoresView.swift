@@ -216,7 +216,7 @@ public struct MediaScoreLogo: View {
   public var body: some View {
     if scoreStyle == .monochrome, style != .card {
       // Dark brand colours (MyShows, AniLibria) sank into a dark page as plain greys.
-      mark.grayscale(1).brightness(colorScheme == .dark ? 0.25 : 0)
+      mark.grayscale(1).brightness(colorScheme == .dark ? 0.35 : 0)
     } else {
       mark
     }

@@ -288,11 +288,25 @@ private struct RatingsPreview: View {
     }
     // Without Кинопаб the picker above finds nothing; any poster on the rails will do.
     let card = samples.first { !$0.posterURL.isEmpty }
-      ?? AppContext.shared.contentStore.allCards.first {
-        !$0.isLandscape && !$0.opensCollection && !$0.posterURL.isEmpty
-      }
+      ?? AppContext.shared.contentStore.allCards.first(where: isPoster)
+      ?? guestCard()
       ?? MediaCard(id: -200, posterURL: "", title: String(localized: "Card title"))
     return card.withScores(MediaScores(imdb: 8.4, imdbVotes: 412_000, kinopoisk: 8.1, kinopoiskVotes: 265_000))
+  }
+
+  /// A guest's Home keeps its rows out of the store (`HomeCatalog.guestListSeeds`).
+  /// By path, so the sample is the same one each time.
+  @MainActor
+  private static func guestCard() -> MediaCard? {
+    let posters = HomeCatalog.guestListSeeds.sorted { $0.key < $1.key }
+      .flatMap { $0.value.cards.filter(isPoster) }
+    // A film not out yet shows its date where the scores go, so an older one first.
+    let thisYear = Calendar.current.component(.year, from: Date())
+    return posters.first { ($0.year ?? thisYear) < thisYear } ?? posters.first
+  }
+
+  private static func isPoster(_ card: MediaCard) -> Bool {
+    !card.isLandscape && !card.opensCollection && !card.posterURL.isEmpty
   }
 }
 
