@@ -197,8 +197,11 @@ struct SearchPillsBar<Menus: View>: ViewModifier {
       .safeAreaBar(edge: .top) {
         if isShown { row }
       }
+#if !os(visionOS)
       // The soft scroll edge, as the library's, whatever `.automatic` picks on this iOS.
+      // visionOS has no scroll edge effect.
       .scrollEdgeEffectStyle(.soft, for: .top)
+#endif
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
   }
 

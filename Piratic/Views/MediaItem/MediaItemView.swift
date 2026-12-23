@@ -272,6 +272,8 @@ struct MediaItemView: View {
   /// The Change Images sheet, while open.
   @State private var imagePickerTarget: TitleImagePickerTarget?
   /// The Title IDs form, while open.
+  /// «Оценить» was pressed: what for.
+  @State private var ratingTarget: RatingTarget?
   @State private var idsTarget: TitleImagePickerTarget?
   /// The title's trailers and the hand choice, for the admin «Trailer ›» menu.
   @State private var trailerOptions: TrailerOptions?
@@ -343,8 +345,6 @@ struct MediaItemView: View {
   /// Its sources, asked live as the popup opens (the rows of «Выберите версию»).
   @StateObject private var episodeSourcesFeed = VersionPickerFeed()
 #endif
-  /// `loadHeroEpisodeExtras`.
-  @State private var heroEpisodeExtras: [MediaScores.Extra] = []
   /// The page's visible height (non-tvOS).
   @State private var pageHeight: CGFloat = 0
 #if os(iOS)
@@ -706,6 +706,12 @@ struct MediaItemView: View {
                               initialSeason: itemModel.mediaItem.primaryEpisode?.0.number)
       }
 #endif
+      .sheet(item: $ratingTarget) { target in
+        RatingSheet(target: target,
+                    saved: UserRatingStore.shared.score(itemID: target.itemID, season: target.season, episode: target.episode),
+                    onSubmit: { itemModel.submitRating(target, score: $0, watched: $1) },
+                    onRemove: { itemModel.removeRating(target) })
+      }
       .sheet(item: $idsTarget) { target in
         TitleIDsSheet(target: target,
                       images: appContext.metadataService.images,
@@ -718,7 +724,9 @@ struct MediaItemView: View {
       // `-PIRATICOpenItem <id> -PIRATICOpenImagePicker logo|backdrop|ids`: screenshots of
       // the Change Images sheet with the live worker catalog, or of the Title IDs form.
       .onChange(of: itemModel.itemLoaded, initial: true) { _, loaded in
-        guard loaded, imagePickerTarget == nil, idsTarget == nil else { return }
+        guard loaded, imagePickerTarget == nil, idsTarget == nil, ratingTarget == nil else { return }
+        // `-PIRATICOpenRating title` (`season`, `episode`: the rail's own): its screenshots.
+        if UserDefaults.standard.string(forKey: "PIRATICOpenRating") == "title" { rateAction?() }
         // `-PIRATICOpenDownloadSheet YES`: a series' Download sheet, for its screenshots.
         if UserDefaults.standard.bool(forKey: "PIRATICOpenDownloadSheet") {
           downloadPressed()
@@ -873,7 +881,23 @@ struct MediaItemView: View {
     trailerRevision += 1
   }
 
+  /// «Оценить» of the film or the whole series. Nil: not out yet, or a series whose
+  /// episodes, which its watched mark needs, have not come yet.
+  private var rateAction: (() -> Void)? {
+    guard !itemModel.isUnreleased, itemModel.itemLoaded || !itemModel.mediaItem.isEpisodic else { return nil }
+    return { ratingTarget = itemModel.titleRatingTarget }
+  }
+
+  private var ownScore: Int? { UserRatingStore.shared.score(itemID: itemModel.mediaItemId) }
+
 #if !os(tvOS)
+  @ViewBuilder
+  private var rateMenuItem: some View {
+    if let rateAction {
+      Button(action: rateAction) { RateLabel(score: ownScore) }
+    }
+  }
+
   /// Mark as Watched, as items of More: the plain mark, and for a series the hero's
   /// per-episode and per-season choices beside it.
   @ViewBuilder
@@ -1018,6 +1042,7 @@ struct MediaItemView: View {
   /// them. Same list the tvOS hero shows in its overflow circle.
   private var overflowMenu: some View {
     Menu { DeferredMenuContent {
+      rateMenuItem
 #if os(macOS)
       watchedMenuItems
       // The Mac's row has no «…» of its own either: the title's pages elsewhere — Кинопаб,
@@ -1154,6 +1179,7 @@ struct MediaItemView: View {
   /// Кинопоиск and the rest as the sources name them.
   private var externalOverflowMenu: some View {
     Menu {
+      rateMenuItem
       // A submenu like «Ещё», not a section: with every id of the title the list is long
       // (Sasha 2026-12-06).
       if !externalLinks.isEmpty {
@@ -1294,6 +1320,8 @@ struct MediaItemView: View {
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
                             onBrowseWatchlist: { Self.openWatchlist(navigationState) },
                             isInWatchHistory: itemModel.isInWatchHistory,
+                            ownScore: ownScore,
+                            onRate: rateAction,
                             isInWatchlist: itemModel.isInWatchlist,
                             onToggleWatchlist: { itemModel.toggleWatchlist() },
                             awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
@@ -1319,7 +1347,7 @@ struct MediaItemView: View {
                             titlePartnerLine: itemModel.heroTitlePartnerLine,
                             preferredBackdropURL: itemModel.heroBackdropURL,
                             openingBackdropURLs: openingBackdropURLs,
-                            logoBlursIn: !fromBanner,
+                            logoBlursIn: !fromBanner && !itemModel.opensOnKnownPage,
                             localCacheEpoch: itemModel.localCacheEpoch,
                             ageRating: itemModel.externalMetadata.ageRating,
                             externalMetadata: itemModel.externalMetadata,
@@ -1357,7 +1385,7 @@ struct MediaItemView: View {
                             ratingsTotal: heroRatingsTotal,
                             onShowRatings: showRatingsAction,
                             onOpenRatingsPage: openRatingsPageAction,
-                            episodeExtras: heroEpisodeExtras,
+                            episodeExtras: itemModel.heroEpisodeScores?.extras(for: itemModel.primaryEpisodeSchedule) ?? [],
                             pageHeight: pageHeight,
                             pageBottomInset: heroPageBottomInset)
             .id(Self.heroAnchor)
@@ -1581,12 +1609,10 @@ struct MediaItemView: View {
   }
 
   /// MyShows' and soap4.me's scores of the hero's episode, as its Info shows them
-  /// (Sasha, 2026-12-02).
+  /// (Sasha, 2026-12-02). Kept by the model with the rest of the page, so a series opened
+  /// again has them on its first frame.
   private func loadHeroEpisodeExtras() async {
-    guard let schedule = itemModel.primaryEpisodeSchedule else {
-      heroEpisodeExtras = []
-      return
-    }
+    guard let schedule = itemModel.primaryEpisodeSchedule else { return }
     async let myShows = itemModel.myShowsEpisode(season: schedule.seasonNumber, episode: schedule.episodeNumber)
     async let soap = itemModel.soap4meEpisode(season: schedule.seasonNumber, episode: schedule.episodeNumber)
     var extras: [MediaScores.Extra] = []
@@ -1597,7 +1623,7 @@ struct MediaItemView: View {
       extras.append(.init(source: .soap4me, score: rating, votes: info.votes))
     }
     guard !Task.isCancelled else { return }
-    heroEpisodeExtras = extras
+    itemModel.noteHeroEpisodeScores(extras, of: schedule)
   }
 
   private var ratingsSection: some View {
@@ -1607,6 +1633,8 @@ struct MediaItemView: View {
                             dislikeCount: itemModel.dislikeCount,
                             myVote: itemModel.myVote,
                             onVote: { itemModel.askToConfirmVote(up: $0) },
+                            ownScore: ownScore,
+                            onRate: rateAction,
                             showsHeader: true)
   }
 
@@ -1859,7 +1887,8 @@ struct MediaItemView: View {
                         showsChrome: true,
                         openingEpisodeID: itemModel.mediaItem.primaryEpisode?.episode.id,
                         awaitsNextEpisode: itemModel.awaitedEpisodeAirDate != nil,
-                        awaitsEpisodeGrid: !itemModel.episodeGridSettled,
+                        // A finished series has every episode it will have.
+                        awaitsEpisodeGrid: !itemModel.episodeGridSettled && !itemModel.mediaItem.finished,
                         onUnavailableSelected: { message, systemImage in
                           itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
                         },
@@ -1902,6 +1931,8 @@ struct MediaItemView: View {
                         onDownloadSeason: itemModel.isExternal ? nil : { season in
                           itemModel.downloadSeason(season)
                         },
+                        itemID: itemModel.mediaItemId,
+                        onRate: { ratingTarget = $0 },
                         onDownloadEpisode: itemModel.isExternal ? nil : { episode, season in
                           itemModel.downloadEpisode(episode, in: season)
                         },
@@ -2267,8 +2298,11 @@ struct MediaItemView: View {
     }
     // The colours the card brought, for the picture the page draws first (backdrop, then a
     // cover, then the poster): the mesh paints before any picture is fetched.
+    // Not the cover's when the cover is a thumbnail the hero turned down.
+    let kinds = MediaItemHeroView.hasOnlySmallWide(item)
+      ? ["backdrop", "poster"] : ["backdrop", "cover", "poster"]
     let colors = itemModel.externalMetadata
-      .pictureColors(kinds: ["backdrop", "cover", "poster"], languages: ["und", "ru", "en"])
+      .pictureColors(kinds: kinds, languages: ["und", "ru", "en"])
       .flatMap(ArtworkColors.init(rawValue:))
     return MediaItemBlurredBackdrop(urls: urls, placeholder: poster, cardColors: colors)
 #if os(macOS)
@@ -2643,7 +2677,7 @@ struct MediaItemView: View {
   /// нашлось»): the upload the live search found, else the service's own search; always there.
   private func concertSources(besides listed: Set<String>) -> [VersionSource] {
     let offers = itemModel.watchOffers ?? []
-    let online = itemModel.whereToWatchFeed.online
+    let online = itemModel.whereToWatchFeed.online.keepingSavedPages(of: offers)
     var rows: [VersionSource] = []
     for id in WhereToWatchPreferences.onlineProviders where !listed.contains(id) {
       guard let offer = offers.first(where: { $0.provider.id == id }) else { continue }

@@ -33,6 +33,7 @@ extension MediaCardCoverScores {
 #if !os(tvOS)
 struct RatingsSettingsView: View {
   @AppStorage(MediaScoreStyle.storageKey) private var style = MediaScoreStyle.color
+  @AppStorage(MediaScorePlates.storageKey) private var plates = false
   @AppStorage(TitleScoresPreference.showsAllKey) private var showsAll = true
   @AppStorage(TitleScoresPreference.hiddenKey) private var hidden = ""
   @AppStorage(TitleScoresPreference.ordersManuallyKey) private var ordersManually = false
@@ -65,6 +66,7 @@ struct RatingsSettingsView: View {
       Section {
         RatingsPreview(preference: preference)
           .environment(\.mediaScoreStyle, style)
+          .environment(\.mediaScorePlates, plates)
       }
 
       Section {
@@ -74,8 +76,9 @@ struct RatingsSettingsView: View {
           }
         }
         .pickerStyle(.segmented)
+        Toggle("Scores.plates", isOn: $plates.animation(.smooth))
       } footer: {
-        Text("Scores.style.footer")
+        Text("Scores.plates.footer")
       }
 
       servicesSection

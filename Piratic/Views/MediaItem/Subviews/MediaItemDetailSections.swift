@@ -872,6 +872,9 @@ struct MediaItemRatingsSection: View {
   var myVote: MediaItemUserVote = .none
   /// Pointer platforms: tap a thumb → confirm → cast. Nil on tvOS (card select asks).
   var onVote: ((Bool) -> Void)? = nil
+  /// The viewer's own 1–10, first in the row (not on tvOS: there it is in «…»).
+  var ownScore: Int? = nil
+  var onRate: (() -> Void)? = nil
   /// Hidden while the hero/trailer owns the page — same chrome gate as season tabs,
   /// so "Ratings" doesn't caption the wide art peeking under the hero.
   var showsHeader: Bool = true
@@ -909,7 +912,7 @@ struct MediaItemRatingsSection: View {
   }
 
   private var hasContent: Bool {
-    aggregate != nil || !scores.isEmpty || mediaItem.views > 0
+    aggregate != nil || !scores.isEmpty || mediaItem.views > 0 || ownScore != nil || onRate != nil
   }
 
   var body: some View {
@@ -925,6 +928,9 @@ struct MediaItemRatingsSection: View {
         // mid-word and split the view count across two lines.
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(alignment: .top, spacing: Self.spacing) {
+#if !os(tvOS)
+            if let onRate { OwnRatingTile(score: ownScore, onRate: onRate) }
+#endif
             if let aggregate {
               AggregateRatingTile(rating: aggregate,
                                   votes: aggregateVotes,
@@ -7939,6 +7945,23 @@ enum OnlineSearchState: Equatable {
   case missing
 }
 
+extension [String: OnlineSearchState] {
+  /// A page saved in Title IDs is the service's answer, whatever the live search says: its card
+  /// stays and opens that page (Sasha 2026-12-23, «Команды» as a VK Видео playlist).
+  func keepingSavedPages(of offers: [WatchOffer]?) -> Self {
+    var states = self
+    for offer in offers ?? [] where WhereToWatchPreferences.onlineProviders.contains(offer.provider.id)
+      && offer.url != nil && !offer.isSearchLink && offer.kinds != [.search] {
+      if case .found(let detail, _)? = states[offer.provider.id] {
+        states[offer.provider.id] = .found(detail, nil)
+      } else {
+        states[offer.provider.id] = .found(nil, nil)
+      }
+    }
+    return states
+  }
+}
+
 /// The worker's VK Видео and Rutube lookups, as the popup's rows read them.
 enum OnlineSearch {
   private static var base: URL? { BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)) }
@@ -8050,7 +8073,7 @@ struct MediaItemWhereToWatchSection: View {
   }
 
   var body: some View {
-    let online = feed?.onlineStates ?? [:]
+    let online = (feed?.onlineStates ?? [:]).keepingSavedPages(of: offers)
     if let all = offers ?? (kinoPubCatalogID != nil || !servers.isEmpty ? [] : nil),
        case let offers = shown(all, online: online), !offers.isEmpty || keepsEmpty || hasKinoPub {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
@@ -8930,7 +8953,7 @@ private struct WhereToWatchFeedSheet: View {
                         feed.lampacPick = id
                         playInApp(.lampac)
                       },
-                      loading: feed.loading, online: feed.onlineStates,
+                      loading: feed.loading, online: feed.onlineStates.keepingSavedPages(of: feed.offers),
                       episodeFeed: episodeFeed, episodeOnKinoPub: episodeOnKinoPub,
                       closeForEpisodeSource: closeForEpisodeSource,
                       presentEpisodeVideo: presentEpisodeVideo, navigation: navigation)

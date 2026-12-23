@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["В настройках оформления можно включить крупные карточки серий с описанием и оценкой"],
+  "en": ["Appearance settings now offer large episode cards with a summary and a score"]
+}
