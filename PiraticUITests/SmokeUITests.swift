@@ -80,7 +80,10 @@ final class SmokeUITests: XCTestCase {
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.95)).tap()
     settle()
     assertAlive("«…» menu")
-    let bookmark = app.buttons["piratic.hero.bookmark"]
+    // A title not out yet has nothing to play: Bookmarks is its main button, in Play's place
+    // and under its identifier («Вервульф» on Home the day before its release, 2026-12-23).
+    let bookmarkLeads = ["заклад", "bookmark"].contains { play.label.lowercased().contains($0) }
+    let bookmark = bookmarkLeads ? play : app.buttons["piratic.hero.bookmark"]
     XCTAssertTrue(bookmark.waitForExistence(timeout: 10), "no bookmark on the title page")
     for _ in 0..<2 { bookmark.tap(); settle() }
     assertAlive("bookmark")
