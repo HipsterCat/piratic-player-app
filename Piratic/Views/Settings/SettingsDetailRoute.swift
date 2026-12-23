@@ -23,6 +23,8 @@ enum SettingsDetailRoute: Hashable {
   case featureFlags
   /// Settings › Integrations › one source.
   case integration(Integration)
+  /// Settings › Integrations › Watch Tracking.
+  case watchTracking
   /// Settings › Details › Items › one enrichment surface.
   case detailsItem(DetailsEnrichmentItem)
   /// Settings › Details › Info › Age rating badge (upper info strip prefs).

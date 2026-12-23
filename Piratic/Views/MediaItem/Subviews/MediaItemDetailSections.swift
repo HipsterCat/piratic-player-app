@@ -8027,6 +8027,7 @@ struct MediaItemWhereToWatchSection: View {
   /// (Sasha 2026-12-22: «внизу еще рутуб всегда искать»). Read here only, so an answer
   /// redraws this row, never the page.
   var feed: WhereToWatchFeed? = nil
+  @AppStorage(WhereToWatchPreferences.styleKey) private var style = WhereToWatchPreferences.Style.cards.rawValue
 
   private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil || filmix != nil || !lampacSources.isEmpty
     || !servers.isEmpty }
@@ -8062,7 +8063,11 @@ struct MediaItemWhereToWatchSection: View {
         } else {
           // A light magnet: a flick runs past several cards, the landing aligns (Sasha
           // 2026-12-16: one card a swipe felt heavy).
-          BlockRail(height: WatchOfferCard.height, inset: MediaItemLayout.horizontalInset,
+          BlockRail(height: style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconMetrics.height : WatchOfferCard.height,
+                    inset: MediaItemLayout.horizontalInset,
+                    // Icons: the first icon's edge, not its wider name column, on the margin.
+                    outset: style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconMetrics.namePadding : 0,
+                    spacing: style == WhereToWatchPreferences.Style.icons.rawValue ? 4 : BlockMetrics.spacing,
                     snapLimit: .never) {
             if let kinoPub {
               KinoPubWatchCard(entry: kinoPub)
@@ -8158,6 +8163,9 @@ struct WhereToWatchSheet: View {
   /// kino.pub's own copy of that episode, the first row (opened from its Info).
   var episodeOnKinoPub: EpisodeOnKinoPub? = nil
   var closeForEpisodeSource: @MainActor () -> Void = {}
+  /// A source's video is ready: the popup closes, then its player goes up.
+  var presentEpisodeVideo: @MainActor (PreparedVideo) -> Void = { _ in }
+  var navigation: NavigationState? = nil
   @Environment(\.openURL) private var openURL
   @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
   @State private var showsAbroad = false
@@ -8171,7 +8179,8 @@ struct WhereToWatchSheet: View {
                             kinoPubTarget: episodeOnKinoPub?.item, kinoPubFacts: episodeOnKinoPub?.facts,
                             titleID: episodeOnKinoPub?.titleID,
                             inPanel: Self.sourcesInPanel,
-                            close: closeForEpisodeSource, playItem: { _ in episodeOnKinoPub?.play() })
+                            navigation: navigation,
+                            close: closeForEpisodeSource, present: presentEpisodeVideo)
           // The episode's sources above, the whole series' services below.
           Text("MediaItem_EpisodeSourcesSeries")
             .font(.subheadline.weight(.semibold))
@@ -8813,7 +8822,6 @@ struct EpisodeOnKinoPub {
   let facts: TitlePlaybackFacts
   /// The series: a source picked over kino.pub's copy is remembered, as «Выберите версию» does.
   let titleID: Int
-  let play: @MainActor () -> Void
 }
 
 /// «Где смотреть» in the shared info popup, as a grouped form (`WhereToWatchSheet`). Opened by
@@ -8841,6 +8849,7 @@ struct WhereToWatchPopup: ViewModifier {
   var willOpen: () -> Void = {}
 
   @State private var isPresented = false
+  @Environment(NavigationState.self) private var navigationState: NavigationState?
   @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
   /// kino.pub's row pressed: run once the popup is gone. On iPhone the popup is a sheet, and
   /// the sign-in sheet asked for while it was still up never appeared (a friend's tap on
@@ -8880,11 +8889,14 @@ struct WhereToWatchPopup: ViewModifier {
                                 isPresented = false
                               },
                               episodeFeed: episodeFeed,
-                              episodeOnKinoPub: episodeOnKinoPub.map { own in
+                              episodeOnKinoPub: episodeOnKinoPub,
+                              closeForEpisodeSource: { isPresented = false },
+                              presentEpisodeVideo: { [navigationState] video in
                                 // The player asked for while the sheet is up leaves with it.
-                                EpisodeOnKinoPub(item: own.item, facts: own.facts, titleID: own.titleID) { afterDismiss = own.play }
+                                afterDismiss = { navigationState?.openPrepared(video) }
+                                isPresented = false
                               },
-                              closeForEpisodeSource: { isPresented = false })
+                              navigation: navigationState)
       }
   }
 }
@@ -8901,6 +8913,8 @@ private struct WhereToWatchFeedSheet: View {
   var episodeFeed: VersionPickerFeed?
   var episodeOnKinoPub: EpisodeOnKinoPub?
   var closeForEpisodeSource: @MainActor () -> Void
+  var presentEpisodeVideo: @MainActor (PreparedVideo) -> Void
+  var navigation: NavigationState?
 
   var body: some View {
     WhereToWatchSheet(offers: feed.offers, kinoPubCatalogID: kinoPubCatalogID,
@@ -8918,7 +8932,8 @@ private struct WhereToWatchFeedSheet: View {
                       },
                       loading: feed.loading, online: feed.onlineStates,
                       episodeFeed: episodeFeed, episodeOnKinoPub: episodeOnKinoPub,
-                      closeForEpisodeSource: closeForEpisodeSource)
+                      closeForEpisodeSource: closeForEpisodeSource,
+                      presentEpisodeVideo: presentEpisodeVideo, navigation: navigation)
   }
 }
 
@@ -9155,7 +9170,39 @@ private struct WatchOfferCard: View {
 #endif
   }
 
+  @AppStorage(WhereToWatchPreferences.styleKey) private var style = WhereToWatchPreferences.Style.cards.rawValue
+
+  /// What a press does, for the icon tile (the card hands its kind to `BlockCard`).
+  private var action: (() -> Void)? {
+    if case .interactive(let action) = kind { return action }
+    return nil
+  }
+
   var body: some View {
+    if style == WhereToWatchPreferences.Style.icons.rawValue {
+      WatchIconTile(name: offer.provider.name, caption: caption, loading: loading, action: action) { size in
+        WatchProviderLogo(provider: offer.provider, size: size)
+      }
+      .opacity(online == .missing ? 0.5 : 1)
+#if os(iOS) || os(visionOS)
+      .sheet(isPresented: $showsIntegration) {
+        NavigationStack {
+          IntegrationDetailView(integration: .soap4me)
+            .toolbar {
+              ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { showsIntegration = false }
+              }
+            }
+        }
+        .pageColorScheme()
+      }
+#endif
+    } else {
+      cardBody
+    }
+  }
+
+  private var cardBody: some View {
     BlockCard(kind, width: Self.width(typeSize), fillsHeight: true) {
       WatchOfferLabel(title: Text(verbatim: offer.provider.name), caption: caption) { size in
         WatchProviderLogo(provider: offer.provider, size: size)
@@ -9194,6 +9241,71 @@ private struct WatchOfferCard: View {
       .pageColorScheme()
     }
 #endif
+  }
+}
+
+/// The icon tile's sizes, outside its generic view so a rail can read them.
+enum WatchIconMetrics {
+  static let iconSize: CGFloat = 64
+  static let width: CGFloat = 84
+  /// The icon, the gap and two lines of the name.
+  static let height: CGFloat = iconSize + 6 + 36
+  /// How far the name's column reaches past the icon on each side.
+  static let namePadding: CGFloat = (width - iconSize) / 2
+}
+
+/// «Где смотреть» as app icons with their names under them (Sasha 2026-12-23, Zaply's «Also
+/// available on»: «такой концепт с простыми иконками … прикольно тоже как вариант»), the
+/// Settings › «Где смотреть» › Вид option. The line under the card's name («Бесплатно», a found
+/// upload's length) is read aloud, not shown. `action` nil: a link or button round it presses.
+struct WatchIconTile<Logo: View>: View {
+  let name: String
+  let caption: Text
+  var loading = false
+  let action: (() -> Void)?
+  @ViewBuilder var logo: (CGFloat) -> Logo
+  @State private var isHovered = false
+
+  static var iconSize: CGFloat { WatchIconMetrics.iconSize }
+  static var width: CGFloat { WatchIconMetrics.width }
+  static var height: CGFloat { WatchIconMetrics.height }
+
+  var body: some View {
+    if let action {
+      Button(action: action) { face }
+        .buttonStyle(CardPressStyle())
+    } else {
+      face
+    }
+  }
+
+  private var face: some View {
+    VStack(spacing: 6) {
+      logo(Self.iconSize)
+        .overlay {
+          if loading {
+            ProgressView().controlSize(.small)
+              .frame(width: Self.iconSize, height: Self.iconSize)
+              .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Self.iconSize * 0.22, style: .continuous))
+          }
+        }
+        .scaleEffect(isHovered ? 1.05 : 1)
+        .shadow(color: .black.opacity(isHovered ? 0.18 : 0), radius: 6, y: 2)
+      Text(verbatim: name)
+        .font(TypeScale.cardMeta)
+        .foregroundStyle(Color.Piratic.text)
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+        .frame(width: Self.width)
+    }
+    .frame(width: Self.width, height: Self.height, alignment: .top)
+    .contentShape(Rectangle())
+    .onHover { inside in
+      withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(verbatim: name) + Text(verbatim: ", ") + caption)
+    .accessibilityAddTraits(.isButton)
   }
 }
 
@@ -9278,7 +9390,20 @@ private struct KinoPubWatchLabel: View {
   @Environment(\.playLaunching) private var launching
   @Environment(\.dynamicTypeSize) private var typeSize
 
+  @AppStorage(WhereToWatchPreferences.styleKey) private var style = WhereToWatchPreferences.Style.cards.rawValue
+
   var body: some View {
+    if style == WhereToWatchPreferences.Style.icons.rawValue {
+      // The press is the card's own (PlayerLink or Button round this label).
+      WatchIconTile(name: String(localized: "KinoPub"), caption: Text(verbatim: line), loading: launching, action: nil) { size in
+        KinoPubAppIcon(size: size)
+      }
+    } else {
+      cardBody
+    }
+  }
+
+  private var cardBody: some View {
     BlockCard(.flat, width: WatchOfferCard.width(typeSize), fillsHeight: true) {
       WatchOfferLabel(title: Text("KinoPub"),
                       caption: Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")) { size in

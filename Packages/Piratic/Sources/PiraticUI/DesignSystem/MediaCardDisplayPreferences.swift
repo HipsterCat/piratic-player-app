@@ -94,6 +94,23 @@ public enum MediaCardRailStyle: String, CaseIterable, Identifiable, Sendable {
   }
 }
 
+/// How the title page draws its episodes: the still with a name and a date, or a card half
+/// as large again with the synopsis, length, date and score under it. Not on tvOS, whose
+/// episodes are the system's own cells.
+public enum EpisodeCardStyle: String, CaseIterable, Identifiable, Sendable {
+  case regular
+  case large
+
+  public var id: String { rawValue }
+
+  public var titleKey: String {
+    switch self {
+    case .regular: return "EpisodeCardStyle.regular"
+    case .large: return "EpisodeCardStyle.large"
+    }
+  }
+}
+
 /// When the resume progress bar is drawn on card artwork.
 public enum MediaCardProgressVisibility: String, CaseIterable, Identifiable, Sendable {
   case always
@@ -143,6 +160,15 @@ public enum MediaScoreStyle: String, CaseIterable, Identifiable, Sendable {
   }
 }
 
+/// Each score of a line on its own translucent capsule (Settings › Ratings), whatever the
+/// marks' style (Sasha, 2026-12-23, after Zaply). Off by default.
+public enum MediaScorePlates {
+  /// Under `settings.details.`, so it follows the viewer through iCloud.
+  public static let storageKey = "settings.details.scores.plates"
+
+  public static var isOn: Bool { UserDefaults.standard.bool(forKey: storageKey) }
+}
+
 /// Which scores a cover carries: the two stored switches (IMDb, Kinopoisk) as one choice.
 public enum MediaCardCoverScores: String, CaseIterable, Identifiable, Sendable {
   case both
@@ -188,6 +214,7 @@ public enum MediaCardDisplayPreferences {
   public static let showTitleKey = "card.showTitle"
   public static let showOriginalTitleKey = "card.showOriginalTitle"
   public static let railStyleKey = "card.railStyle"
+  public static let episodeStyleKey = "card.episodeStyle"
   public static let showYearKey = "card.showYear"
   public static let showDurationKey = "card.showDuration"
   public static let showGenreKey = "card.showGenre"
@@ -219,6 +246,7 @@ public enum MediaCardDisplayPreferences {
   public static let defaultShowTitle = true
   public static let defaultShowOriginalTitle = false
   public static let defaultRailStyle: MediaCardRailStyle = .posters
+  public static let defaultEpisodeStyle: EpisodeCardStyle = .regular
   public static let defaultShowYear = true
   public static let defaultShowDuration = true
   public static let defaultShowGenre = true

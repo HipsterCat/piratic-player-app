@@ -975,6 +975,7 @@ struct MediaItemHeroView: View {
   var ageRating: String? = nil
   /// TMDB's answer — air dates and status for the synopsis popup's facts line.
   var externalMetadata: TitleMetadata = TitleMetadata()
+  @Environment(\.mediaScorePlates) private var scorePlates
   @Environment(\.openURL) private var openURL
   /// False until external metadata settles. While false, the title slot stays empty
   /// (a logo is expected). Defaults to `false` so a missed flag cannot paint the
@@ -1195,8 +1196,8 @@ struct MediaItemHeroView: View {
           variants: pickerVariants,
           fallbackStillURL: mediaItem.posters.wideURL
             ?? (mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big),
-          linkProvider: linkProvider,
           kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
+          kinoPubFacts: kinoPubRowFacts,
           stillURL: pickerStillURL,
           sources: versionSources,
           titleID: mediaItem.id,
@@ -1212,13 +1213,11 @@ struct MediaItemHeroView: View {
           variants: pickerVariants,
           fallbackStillURL: mediaItem.posters.wideURL
             ?? (mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big),
-          linkProvider: linkProvider,
           facts: { [mediaItem, externalMetadata] version in
             TitlePlaybackFacts(mediaItem: mediaItem, version: version, metadata: externalMetadata)
           },
           kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
-          kinoPubFacts: choosesKinoPubVersion ? nil
-            : TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: []),
+          kinoPubFacts: kinoPubRowFacts,
           stillURL: pickerStillURL,
           sources: versionSources,
           titleID: mediaItem.id,
@@ -1242,16 +1241,15 @@ struct MediaItemHeroView: View {
             TitlePlaybackFacts(mediaItem: mediaItem, version: version, metadata: externalMetadata)
           },
           kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
-          kinoPubFacts: choosesKinoPubVersion ? nil
-            : TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: []),
+          kinoPubFacts: kinoPubRowFacts,
           titleID: mediaItem.id,
           kinoPubDownloaded: downloadPhase == .downloaded,
           inPanel: true,
+          navigation: macNavigationState,
           close: { showsVersionPicker = false },
-          playItem: { [macNavigationState] item in
-            // `open`, not `show`: `show` only fills the player window, it does not bring it
-            // up, so «Кинопаб» did nothing unless a film was already playing (Sasha 2026-12-15).
-            PlaybackWindowState.shared.open(item: item, mode: .media, from: macNavigationState)
+          present: { [macNavigationState] video in
+            showsVersionPicker = false
+            macNavigationState.openPrepared(video)
           })
         // 12 pt into the panel's margin: the rows' own inset, so their text lines up with
         // the title (Sasha 2026-12-14: «дополнительные отступы»).
@@ -3723,7 +3721,8 @@ struct MediaItemHeroView: View {
       add(views: false, others: [], votes: true, totalVotes: total)
     }
     add(views: false, others: [])
-    for limit in [3, 2, 1] {
+    // Capsules are wider: one score at a time, not from all of them straight to three.
+    for limit in scorePlates ? [5, 4, 3, 2, 1] : [3, 2, 1] {
       add(limit: limit, views: false, others: [])
     }
     return variants
@@ -3853,13 +3852,7 @@ struct MediaItemHeroView: View {
   }
 
   /// Started — an episode watched or one in progress — and not finished.
-  private var isSeriesUnderWay: Bool {
-    guard mediaItem.playbackAction != .playAgain else { return false }
-    if case .resume = mediaItem.playbackButtonContent { return true }
-    return (mediaItem.seasons ?? []).contains { season in
-      season.episodes.contains { $0.watched > 0 || $0.watching.time > 0 }
-    }
-  }
+  private var isSeriesUnderWay: Bool { mediaItem.isSeriesUnderWay }
 
   /// The playback line, one format on every screen (Sasha, 2026-11-23: the Mac's
   /// «26 мин HD Русский, дубляж» and the iPhone's «26 мин Рус, Қаз DUB HD» were two
@@ -4159,10 +4152,12 @@ struct MediaItemHeroView: View {
     let keptCritic = otherItems.first { RatingSources.isCritic($0.source) }?.id
     // The hidden probes measure; only the shown copy links.
     let links = probes ? [:] : scoreLinks
-    return ScoresTwoLines(spacing: Self.metaSpacing, lineSpacing: Self.scoresLineSpacing,
+    return ScoresTwoLines(spacing: scorePlates ? MediaScorePlate.spacing : Self.metaSpacing,
+                          lineSpacing: Self.scoresLineSpacing,
                           centers: centersColumn, reportsOverflow: probes, lineCount: lineCount) {
       // The line's height, kept while nothing has come (`ScoresTwoLines` reads it first).
       Text(verbatim: " ")
+        .modifier(MediaScorePlate())
         .hidden()
         .accessibilityHidden(true)
       ForEach(firstItems) { item in
@@ -4559,6 +4554,15 @@ struct MediaItemHeroView: View {
   /// sheet's «Кинопаб» row then plays `playTarget`).
   private var pickerVariants: [PlaybackVariant] {
     choosesKinoPubVersion ? mediaItem.playbackVariants : []
+  }
+
+  /// The sheet's «Кинопаб» line: the episode Play opens, else the film.
+  private var kinoPubRowFacts: TitlePlaybackFacts? {
+    guard !choosesKinoPubVersion else { return nil }
+    if let (season, episode) = mediaItem.primaryEpisode {
+      return TitlePlaybackFacts(mediaItem: mediaItem, season: season, episode: episode, metadata: externalMetadata)
+    }
+    return TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: [])
   }
 
   /// The still of what Play opens: the episode's frame, else the film's wide art.
@@ -6317,5 +6321,17 @@ enum WhereToWatchAutoOpen {
     guard pendingItemID == itemID else { return false }
     pendingItemID = nil
     return true
+  }
+}
+
+extension MediaItem {
+  /// Started — an episode watched or one in progress — and not finished: the page speaks of
+  /// the episode Play opens («10 серия: …»), not of the series.
+  var isSeriesUnderWay: Bool {
+    guard playbackAction != .playAgain else { return false }
+    if case .resume = playbackButtonContent { return true }
+    return (seasons ?? []).contains { season in
+      season.episodes.contains { $0.watched > 0 || $0.watching.time > 0 }
+    }
   }
 }
