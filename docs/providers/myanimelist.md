@@ -59,6 +59,6 @@ clients are often PKCE-only).
 
 ## Code
 
-- `Packages/PiraticMetadata/.../MyAnimeList/MyAnimeListSource.swift`
+- `Packages/Piratic/Sources/PiraticMetadata/.../MyAnimeList/MyAnimeListSource.swift`
 - `MyAnimeListCredentials.swift` — name-only resolution
 - Settings › Integrations › MyAnimeList — ratings toggle when a Client ID is present
