@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  Filter & Sort sheet. Draft applies only on checkmark; X discards. Clear is
-//  extra. Root = a system grouped list (quick glass tags above it, Sort as its own
+//  extra. Root = a system grouped list (quick glass tags scroll with it, Sort as its own
 //  group, then the filters); short value sets are wrapping glass tags, selected
 //  ones tinted and moved to the front; years are a From–To pair; countries are a
 //  searchable list with flags (Sasha, 2026-12-17).
@@ -21,6 +21,16 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// Edits while open; catalog.filter is untouched until ✓.
   @State private var draft: LibraryFilter
   @State private var path = NavigationPath()
+#if !os(macOS)
+  @State private var tagsWidth: CGFloat = 0
+  @State private var cardWidth: CGFloat = 0
+
+  /// The list's own side margin, measured: it differs by screen (16 pt on a small iPhone,
+  /// 20 on a Pro Max) and neither `scenePadding` nor the environment gives it.
+  private var cardInset: CGFloat {
+    cardWidth > 0 ? max(0, (tagsWidth - cardWidth) / 2) : 0
+  }
+#endif
 
   /// `openingPage`: a debug fixture opens straight on a page (`FilterSheetFixtureRoot`).
   init(catalog: Catalog, openingPage: String? = nil) {
@@ -71,13 +81,36 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   // MARK: - Root
 
   /// A real system grouped list (Sasha, 2026-12-17): rows press like Settings rows, the
-  /// sort is its own group, glyphs are one colour. The quick tags float above the groups
-  /// on the sheet's own background, never inside a box.
+  /// sort is its own group, glyphs are one colour. The quick tags stand above the groups
+  /// on the sheet's own background, never inside a box, and scroll with them.
   private var rootContent: some View {
     Form {
+      // The tags are a header in the list: part of the scroll, leaving with the rows.
+      // Pinned above the list they lay over it once it moved (Sasha, 2026-12-23).
+#if os(macOS)
       Section {
         sortLink
+      } header: {
+        tagsHeader
       }
+#else
+      // A section of their own without side margins: inside the cards' width a swipe that
+      // starts by the sheet's edge missed the tags.
+      Section {
+      } header: {
+        tagsHeader
+      }
+      .listSectionMargins(.horizontal, 0)
+      Section {
+        sortLink
+      } header: {
+        // Nothing to see: it is as wide as the cards, which is how the tags learn their edge.
+        Color.clear
+          .frame(height: 0)
+          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
+          .listRowInsets(EdgeInsets())
+      }
+#endif
       Section {
         // The words the filter chips and menus use, plural where several can be picked;
         // quality last (Sasha, 2026-12-17).
@@ -96,31 +129,27 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     .formStyle(.grouped)
 #if !os(macOS)
     .modifier(CompactListTop())
-    // Tags right under the title bar, the list scrolling beneath them: as the first row
-    // of the grouped list they sat under its ~35 pt top inset, which contentMargins
-    // does not reach (Sasha, 2026-12-17: «че отступ такой до пилюль сверху»).
-    .safeAreaBar(edge: .top) {
-      presetTags
-        // The edge the ✕, the search field and the cards start at.
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        // With the list's 8 pt top margin: 20 pt to the Sort card, the gap between
-        // the cards too (Sasha, 2026-12-17: one even rhythm, not 16 then 48).
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
     .listSectionSpacing(20)
+    // The tags fade out under the title bar; the automatic edge cut them with a line.
+    .scrollEdgeEffectStyle(.soft, for: .top)
+#endif
+  }
+
+  /// On the cards' edge, without a header's own indent, small caps or grey.
+  private var tagsHeader: some View {
+    presetTags
+      .textCase(nil)
+      // The colour itself: `.primary` alone can mean the header's own grey.
+      .foregroundStyle(Color.primary)
+      .frame(maxWidth: .infinity, alignment: .leading)
+#if os(macOS)
+      .controlSize(.large)
+      .padding(.horizontal, -FilterSheetMacMetrics.headerIndent)
+      .padding(.bottom, 8)
 #else
-    // Above the Form, not in a section header: the header indents the tags past the
-    // cards' edge, and they sat small (Sasha, 2026-12-17: «маленькие… отступы слева»).
-    // Same edge as the cards, regular Mac button size.
-    .safeAreaInset(edge: .top, spacing: 0) {
-      presetTags
-        .controlSize(.large)
-        .padding(.horizontal, FilterSheetMacMetrics.cardInset)
-        .padding(.top, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
+      // Inside the insets: a modifier after `listRowInsets` makes the header lose them.
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tagsWidth = $0 }
+      .listRowInsets(EdgeInsets())
 #endif
   }
 
@@ -130,18 +159,32 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     }
   }
 
+  /// Two rows running off the trailing edge, scrolled sideways (Sasha, 2026-12-23).
   private var presetTags: some View {
-    let tags = presetTagModels
-    return FilterTagWrap(spacing: 8) {
-      ForEach(ordered(tags)) { tag in
-        FilterTagChip(
-          title: tag.title,
-          selected: tag.selected,
-          action: { withAnimation(.easeOut(duration: 0.22)) { tag.toggle(&draft) } }
-        )
+    // The order is set by what was on when the sheet opened: a tag tapped far to the
+    // right stays under the finger instead of jumping to a front that is out of view.
+    let first = Set(presetTagModels(for: catalog.filter).filter(\.selected).map(\.id))
+    let tags = presetTagModels(for: draft)
+    return ScrollView(.horizontal) {
+      FilterTagRows(rows: 2, spacing: 8) {
+        ForEach(tags.filter { first.contains($0.id) } + tags.filter { !first.contains($0.id) }) { tag in
+          FilterTagChip(
+            title: tag.title,
+            selected: tag.selected,
+            action: { withAnimation(.easeOut(duration: 0.22)) { tag.toggle(&draft) } }
+          )
+        }
       }
+#if !os(macOS)
+      .padding(.horizontal, cardInset)
+#endif
     }
-    .animation(.easeOut(duration: 0.22), value: draft)
+    // Starts on the cards' edge, runs under the sheet's own.
+    .scrollClipDisabled()
+#if !os(macOS)
+    // The Mac keeps the system's indicator: with a mouse it is the way to scroll sideways.
+    .scrollIndicators(.hidden)
+#endif
   }
 
   private func categoryLink(_ route: FilterSheetRoute,
@@ -167,6 +210,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     }
     .controlSize(.large)
     .buttonStyle(.glass)
+    .tint(nil)
     .buttonBorderShape(.capsule)
     .padding(.horizontal, 24)
     .padding(.bottom, 12)
@@ -243,65 +287,113 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// рейтингом»), not single facets the rows below already hold (Sasha, 2026-12-17:
   /// «популярные фильтры типа Зарубежные… Новые комедии»). Each sets only its own
   /// fields and is on while they match; tapping again clears them.
-  private var presetTagModels: [PresetTag] {
+  private func presetTagModels(for filter: LibraryFilter) -> [PresetTag] {
     let lastYear = currentYear - 1
     let home = homeCountryIDs
     let foreign = Set(catalog.countries.map(\.id)).subtracting(home)
-    let comedies = genreIDs(named: ["комедия", "комедии"])
-    let selectedCountries = draft.countryIDs.union(draft.countryID.map { [$0] } ?? [])
-    let selectedGenres = Set(draft.genreIDs).union(draft.genreID.map { [$0] } ?? [])
+    let comedies = genreIDs(of: "comedy")
 
-    func isNew(_ f: LibraryFilter) -> Bool { f.yearFrom == lastYear && f.yearTo == nil && f.years == nil }
-    func setNew(_ f: inout LibraryFilter, _ on: Bool) {
-      f.years = nil
-      f.yearFrom = on ? lastYear : nil
-      f.yearTo = nil
-    }
+    func countries(_ f: LibraryFilter) -> Set<Int> { f.countryIDs.union(f.countryID.map { [$0] } ?? []) }
+    func genres(_ f: LibraryFilter) -> Set<Int> { Set(f.genreIDs).union(f.genreID.map { [$0] } ?? []) }
     func setCountries(_ f: inout LibraryFilter, _ ids: Set<Int>) {
       f.countryID = nil
       f.countryIDs = ids
     }
+    func setGenres(_ f: inout LibraryFilter, _ ids: Set<Int>) {
+      f.genreID = nil
+      f.genreIDs = ids.sorted()
+    }
+    func hasYears(_ f: LibraryFilter, _ from: Int, _ to: Int?) -> Bool {
+      if let years = f.years, f.yearFrom == nil, f.yearTo == nil { return years.from == from && years.to == to }
+      return f.yearFrom == from && f.yearTo == to
+    }
+    func setYears(_ f: inout LibraryFilter, _ from: Int?, _ to: Int?) {
+      f.years = nil
+      f.yearFrom = from
+      f.yearTo = to
+    }
+    func yearsTag(_ id: String, _ title: String, from: Int, to: Int?) -> PresetTag {
+      PresetTag(id: id, title: title, selected: hasYears(filter, from, to)) { f in
+        let on = hasYears(f, from, to)
+        setYears(&f, on ? nil : from, on ? nil : to)
+      }
+    }
+    func decadeTag(_ decade: Int) -> PresetTag {
+      yearsTag("decade-\(decade)", String(localized: "Filter_Preset_Decade \(String(decade))"),
+               from: decade, to: decade + 9)
+    }
+    /// Genres add up (the server reads several as «any of»). Absent where the listing
+    /// has no such genre.
+    func genreTag(_ genre: String, _ title: String) -> PresetTag? {
+      let ids = genreIDs(of: genre)
+      guard !ids.isEmpty else { return nil }
+      return PresetTag(id: genre, title: title, selected: ids.isSubset(of: genres(filter))) { f in
+        let current = genres(f)
+        setGenres(&f, ids.isSubset(of: current) ? current.subtracting(ids) : current.union(ids))
+      }
+    }
+    /// Countries add up too, but take over from «Зарубежные», which holds them all.
+    func countryTag(_ country: String, _ title: String) -> PresetTag? {
+      guard let id = catalog.countries.first(where: { $0.sortTitle.lowercased() == country })?.id else { return nil }
+      func isOn(_ f: LibraryFilter) -> Bool { countries(f) != foreign && countries(f).contains(id) }
+      return PresetTag(id: "country-\(id)", title: title, selected: isOn(filter)) { f in
+        let current = countries(f) == foreign ? [] : countries(f)
+        setCountries(&f, isOn(f) ? current.subtracting([id]) : current.union([id]))
+      }
+    }
+    func countrySetTag(_ id: String, _ title: String, _ ids: Set<Int>) -> PresetTag? {
+      guard !home.isEmpty, !foreign.isEmpty else { return nil }
+      return PresetTag(id: id, title: title, selected: countries(filter) == ids) { f in
+        setCountries(&f, countries(f) == ids ? [] : ids)
+      }
+    }
 
-    var tags = [
-      PresetTag(id: "new", title: "Filter_Preset_New", selected: isNew(draft)) { f in
-        setNew(&f, !isNew(f))
-      },
+    let newComedies: PresetTag? = comedies.isEmpty ? nil : {
+      func isOn(_ f: LibraryFilter) -> Bool { hasYears(f, lastYear, nil) && genres(f) == comedies }
+      return PresetTag(id: "new-comedies", title: "Filter_Preset_NewComedies", selected: isOn(filter)) { f in
+        let wasOn = isOn(f)
+        setYears(&f, wasOn ? nil : lastYear, nil)
+        setGenres(&f, wasOn ? [] : comedies)
+      }
+    }()
+    let decade = currentYear / 10 * 10
+
+    // Read column by column: every second one lands in the lower row, so neighbours differ.
+    let tags: [PresetTag?] = [
+      yearsTag("new", "Filter_Preset_New", from: lastYear, to: nil),
+      countrySetTag("foreign", "Filter_Preset_Foreign", foreign),
       PresetTag(id: "top", title: "Filter_Preset_TopRated",
-                selected: draft.kinopoiskMin == 7.5 && draft.kinopoiskMax == nil) { f in
+                selected: filter.kinopoiskMin == 7.5 && filter.kinopoiskMax == nil) { f in
         let on = f.kinopoiskMin == 7.5 && f.kinopoiskMax == nil
         f.kinopoiskMin = on ? nil : 7.5
         f.kinopoiskMax = nil
       },
+      countrySetTag("home", "Filter_Preset_Russian", home),
+      newComedies,
+      yearsTag("this-year", "\(currentYear)", from: currentYear, to: currentYear),
+      PresetTag(id: "4k", title: "4K", selected: filter.want4K || filter.minimumQuality == .uhd4K) { f in
+        let on = f.want4K || f.minimumQuality == .uhd4K
+        f.want4K = !on
+        f.minimumQuality = on ? nil : .uhd4K
+      },
+      genreTag("action", "Filter_Preset_Action"),
+      decadeTag(decade),
+      genreTag("thriller", "Filter_Preset_Thrillers"),
+      countryTag("сша", "Filter_Preset_American"),
+      genreTag("sci-fi", "Filter_Preset_SciFi"),
+      decadeTag(decade - 10),
+      genreTag("mystery", "Filter_Preset_Detective"),
+      countryTag("великобритания", "Filter_Preset_British"),
+      genreTag("horror", "Filter_Preset_Horror"),
+      decadeTag(decade - 20),
+      genreTag("family", "Filter_Preset_Family"),
+      countryTag("корея южная", "Filter_Preset_Korean"),
+      genreTag("anime", "Filter_Preset_Anime"),
+      decadeTag(decade - 30),
+      countryTag("турция", "Filter_Preset_Turkish"),
+      countryTag("япония", "Filter_Preset_Japanese"),
     ]
-    if !home.isEmpty, !foreign.isEmpty {
-      tags.append(PresetTag(id: "foreign", title: "Filter_Preset_Foreign",
-                            selected: selectedCountries == foreign) { f in
-        let current = f.countryIDs.union(f.countryID.map { [$0] } ?? [])
-        setCountries(&f, current == foreign ? [] : foreign)
-      })
-      tags.append(PresetTag(id: "home", title: "Filter_Preset_Russian",
-                            selected: selectedCountries == home) { f in
-        let current = f.countryIDs.union(f.countryID.map { [$0] } ?? [])
-        setCountries(&f, current == home ? [] : home)
-      })
-    }
-    if !comedies.isEmpty {
-      let on = isNew(draft) && selectedGenres == comedies
-      tags.append(PresetTag(id: "new-comedies", title: "Filter_Preset_NewComedies", selected: on) { f in
-        let current = Set(f.genreIDs).union(f.genreID.map { [$0] } ?? [])
-        let wasOn = isNew(f) && current == comedies
-        setNew(&f, !wasOn)
-        f.genreID = nil
-        f.genreIDs = wasOn ? [] : comedies.sorted()
-      })
-    }
-    tags.append(PresetTag(id: "4k", title: "4K",
-                          selected: draft.want4K || draft.minimumQuality == .uhd4K) { f in
-      let on = f.want4K || f.minimumQuality == .uhd4K
-      f.want4K = !on
-      f.minimumQuality = on ? nil : .uhd4K
-    })
-    return tags
+    return tags.compactMap { $0 }
   }
 
   /// Россия and СССР, kino.pub's «наше».
@@ -309,12 +401,9 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     Set(catalog.countries.filter { ["россия", "ссср"].contains($0.sortTitle.lowercased()) }.map(\.id))
   }
 
-  private func genreIDs(named names: Set<String>) -> Set<Int> {
-    Set(catalog.genres.filter { names.contains($0.title.lowercased()) }.map(\.id))
-  }
-
-  private func ordered(_ tags: [PresetTag]) -> [PresetTag] {
-    tags.filter(\.selected) + tags.filter { !$0.selected }
+  /// kino.pub's ids of a genre of ours, those this listing offers.
+  private func genreIDs(of genre: String) -> Set<Int> {
+    Set(GenreVocabulary.kinopubIDs(ofGenre: genre)).intersection(catalog.genres.map(\.id))
   }
 
   // MARK: - Trailing summaries
@@ -432,8 +521,8 @@ private struct CompactListTop: ViewModifier {
 
 #if os(macOS)
 enum FilterSheetMacMetrics {
-  /// Where a grouped Form's cards start on the Mac (its scroll content margin).
-  static let cardInset: CGFloat = 20
+  /// How far a grouped Form indents a section header past its card's edge.
+  static let headerIndent: CGFloat = 10
 }
 
 /// The Info sheet's header on every page of the Mac sheet (Sasha, 2026-12-17: «сверху
@@ -577,7 +666,8 @@ private struct FilterCategoryRow: View {
 }
 
 /// A quick-filter tag: system Liquid Glass capsule, tinted glass when on
-/// (Sasha, 2026-12-17: «сделай кнопки эти стеклянными»).
+/// (Sasha, 2026-12-17: «сделай кнопки эти стеклянными»). Regular text, medium only when
+/// on: medium everywhere read heavy (Sasha, 2026-12-23).
 private struct FilterTagChip: View {
   let title: String
   let selected: Bool
@@ -585,9 +675,10 @@ private struct FilterTagChip: View {
 
   var body: some View {
     if selected {
-      button.buttonStyle(.glassProminent)
+      button.piraticSelectedGlassButton()
     } else {
-      button.buttonStyle(.glass)
+      // On the Mac `.glass` takes the app's black tint, and every tag looked picked.
+      button.buttonStyle(.glass).tint(nil)
     }
   }
 
@@ -595,9 +686,9 @@ private struct FilterTagChip: View {
     Button(action: action) {
       Text(LocalizedStringKey(title))
 #if os(macOS)
-        .font(.body.weight(.medium))
+        .font(.body.weight(selected ? .medium : .regular))
 #else
-        .font(.subheadline.weight(.medium))
+        .font(.subheadline.weight(selected ? .medium : .regular))
 #endif
         .lineLimit(1)
     }
@@ -644,6 +735,38 @@ private struct FilterTagWrap: Layout {
       rowHeight = max(rowHeight, size.height)
       x += size.width + spacing
     }
+  }
+}
+
+/// Rows of tags growing sideways: each tag goes to the row that is shorter so far, so the
+/// rows end about level.
+private struct FilterTagRows: Layout {
+  var rows: Int
+  var spacing: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    arrange(subviews).size
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for (subview, frame) in zip(subviews, arrange(subviews).frames) {
+      subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                    proposal: ProposedViewSize(frame.size))
+    }
+  }
+
+  private func arrange(_ subviews: Subviews) -> (size: CGSize, frames: [CGRect]) {
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    let rowHeight = sizes.map(\.height).max() ?? 0
+    var ends = Array(repeating: CGFloat(0), count: rows)
+    let frames = sizes.map { size in
+      let row = ends.indices.min { ends[$0] < ends[$1] } ?? 0
+      let x = ends[row] == 0 ? 0 : ends[row] + spacing
+      ends[row] = x + size.width
+      return CGRect(origin: CGPoint(x: x, y: CGFloat(row) * (rowHeight + spacing)), size: size)
+    }
+    let used = CGFloat(ends.filter { $0 > 0 }.count)
+    return (CGSize(width: ends.max() ?? 0, height: max(0, used * (rowHeight + spacing) - spacing)), frames)
   }
 }
 
@@ -1277,8 +1400,12 @@ enum FilterSheetFixture {
 final class FilterSheetFixtureDriver: FilterBarDriver {
   @Published private(set) var filter = LibraryFilter()
   let genres: [MediaGenre] = [
-    MediaGenre(id: 1, title: "Драма"), MediaGenre(id: 2, title: "Комедия"),
-    MediaGenre(id: 3, title: "Триллер"), MediaGenre(id: 4, title: "Фантастика"),
+    // kino.pub's own ids: the quick tags find genres by them.
+    MediaGenre(id: 9, title: "Драма"), MediaGenre(id: 1, title: "Комедия"),
+    MediaGenre(id: 7, title: "Триллер"), MediaGenre(id: 4, title: "Фантастика"),
+    MediaGenre(id: 2, title: "Боевик"), MediaGenre(id: 13, title: "Детектив"),
+    MediaGenre(id: 12, title: "Ужасы"), MediaGenre(id: 6, title: "Семейный"),
+    MediaGenre(id: 25, title: "Аниме"),
   ]
   let countries: [Country] = [
     "США", "Россия", "Великобритания", "Франция", "Корея Южная", "Германия", "Япония",

@@ -7,6 +7,7 @@ import SwiftUI
 import PiraticUI
 import KinoPubBackend
 import PiraticLogging
+import PiraticMetadata
 import OSLog
 
 /// Serials the user is following for new episodes — vertical poster grid.
@@ -19,6 +20,7 @@ struct WatchlistView: View {
   @Environment(\.appContext) var appContext
   @Environment(\.openURL) private var openURL
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
+  @ObservedObject private var localFollows = LocalFollowStore.shared
 
   /// Pushed onto another tab's stack (`Route.watchlist`) rather than a tab of its own:
   /// no stack of its own then.
@@ -33,6 +35,7 @@ struct WatchlistView: View {
   @State private var isLoaded = false
   @State private var loadFailed = false
   @State private var loadError: Error?
+  private let calendar = SubscriptionCalendar.shared
 
   var body: some View {
     if embedded {
@@ -68,6 +71,9 @@ struct WatchlistView: View {
         // repaint from it. The page used to load once per appearance and keep what it had.
         .onChange(of: WatchingListCache.shared.followedListRevision) { _, _ in
           Task { await load() }
+        }
+        .task(id: calendarKey) {
+          await calendar.refresh(cards: cards, client: appContext.metadataService.catalogTitles)
         }
         .mediaCardNewFolderAlert(cardMenu)
         .handleError(state: $errorHandler.state)
@@ -107,25 +113,57 @@ struct WatchlistView: View {
     } else if cards.isEmpty {
       UnavailableView(title: "No Results", systemImage: "text.append")
     } else {
+      let coming = calendar.cards(following: cards, images: appContext.metadataService.images)
       MediaCardsListView(
         cards: cards,
         onLoadMoreContent: { _ in },
         navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.id) },
-        contextMenuProvider: { card in
-          MediaCardContextMenus.entries(
-            for: card,
-            surface: .shelf,
-            menu: cardMenu,
-            pushRoute: { navigationState.push($0) },
-            openURL: { openURL($0) }
-          )
-        }
+        contextMenuProvider: { menuEntries(for: $0) },
+        footer: coming.isEmpty ? nil : AnyView(calendarRail(coming))
       )
     }
   }
 
+  /// When the next episodes come out: a section under the posters. The followed series come
+  /// first, straight under the page's title (Sasha, 2026-12-23).
+  private func calendarRail(_ coming: [MediaCard]) -> some View {
+    MediaPosterShelf<Int>(
+      title: "Library_Calendar".localized,
+      cards: coming,
+      navigationLinkProvider: { SubscriptionCalendar.route(for: $0) },
+      contextMenuProvider: { card in
+        guard ExternalTitle(itemID: card.itemID) != nil else {
+          // The grid's own card: the same menu for the same series.
+          return menuEntries(for: cards.first { $0.itemID == card.itemID } ?? card)
+        }
+        let route = SubscriptionCalendar.route(for: card)
+        return MediaCardContextMenus.externalEntries(for: card,
+                                                     menu: cardMenu,
+                                                     onGoToTitle: { navigationState.push(route) },
+                                                     openURL: { openURL($0) },
+                                                     pushRoute: { navigationState.push($0) })
+      }
+    )
+  }
+
+  private func menuEntries(for card: MediaCard) -> [MediaCardContextEntry] {
+    MediaCardContextMenus.entries(
+      for: card,
+      surface: .shelf,
+      menu: cardMenu,
+      pushRoute: { navigationState.push($0) },
+      openURL: { openURL($0) }
+    )
+  }
+
+  /// The followed series, device-local ones included: a change asks for the new ones' dates.
+  private var calendarKey: [Int] {
+    cards.map(\.itemID) + localFollows.follows.map(\.itemID)
+  }
+
   private func load(force: Bool = false) async {
     let store = appContext.contentStore
+    await calendar.prepare(client: appContext.metadataService.catalogTitles)
     cards = store.cards(.watchlist)
     isLoaded = !cards.isEmpty
     loadFailed = false
@@ -149,6 +187,9 @@ struct WatchlistView: View {
     isLoaded = true
     loadFailed = cards.isEmpty && store.lastError(.watchlist) != nil
     loadError = cards.isEmpty ? store.lastError(.watchlist) : nil
+    if force {
+      await calendar.refresh(cards: cards, client: appContext.metadataService.catalogTitles, force: true)
+    }
     if willFetch, !cards.isEmpty, let error = store.lastError(.watchlist) {
       errorHandler.setError(error)
     }

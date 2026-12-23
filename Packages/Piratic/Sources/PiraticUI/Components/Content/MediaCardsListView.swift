@@ -25,6 +25,9 @@ public struct MediaCardsListView: View {
   /// Content above the grid, in the same scroll (Search's people rail). Given the grid's
   /// leading page margin, so what it draws starts where the first card does.
   private let header: ((_ inset: CGFloat) -> AnyView)?
+  /// A rail under the grid, in the same scroll: it runs to the page's edges, its first card
+  /// on the grid's margin (`pageMargins`).
+  private let footer: AnyView?
   /// The heading of the section whose title has scrolled up past the top, or nil while
   /// the first heading is still on screen. History puts it in the window title.
   private let onTopSectionChange: ((String?) -> Void)?
@@ -36,6 +39,8 @@ public struct MediaCardsListView: View {
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
   @Environment(\.mediaNavigation) private var mediaNavigation
   @State private var containerWidth: CGFloat = 1920
+  /// What `.scenePadding` comes to on the Mac, for the footer's rail.
+  @State private var sceneInset: CGFloat = 20
 
 #if os(tvOS)
   @FocusState private var focusedItemID: Int?
@@ -127,6 +132,7 @@ public struct MediaCardsListView: View {
               pagination: PaginationState = .idle,
               onRetryPagination: (() -> Void)? = nil,
               header: ((_ inset: CGFloat) -> AnyView)? = nil,
+              footer: AnyView? = nil,
               onTopSectionChange: ((String?) -> Void)? = nil) {
     self.cards = cards
     self.onLoadMoreContent = onLoadMoreContent
@@ -137,6 +143,7 @@ public struct MediaCardsListView: View {
     self.pagination = pagination
     self.onRetryPagination = onRetryPagination
     self.header = header
+    self.footer = footer
     self.onTopSectionChange = onTopSectionChange
   }
 
@@ -265,6 +272,27 @@ public struct MediaCardsListView: View {
     }
   }
 
+  /// The Mac's grid sits on the scene padding, not the shelf inset: a rail beside it is told
+  /// that margin, measured, and still runs to the page's edges.
+  @ViewBuilder
+  private func bleedingRail(_ rail: AnyView) -> some View {
+    if usesScenePadding {
+      rail
+        .environment(\.pageMargins, PageMargins(leading: sceneInset, trailing: sceneInset,
+                                                contentWidth: containerWidth, base: sceneInset))
+        .background(alignment: .top) {
+          Color.clear
+            .frame(height: 0)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+              sceneInset = max(0, (containerWidth - width) / 2)
+            }
+            .scenePadding(.horizontal)
+        }
+    } else {
+      rail
+    }
+  }
+
   private var swiftUIGrid: some View {
     ScrollView {
       if let header {
@@ -293,6 +321,12 @@ public struct MediaCardsListView: View {
       }
 
       PaginationFooter(state: pagination, onRetry: onRetryPagination)
+
+      if let footer {
+        bleedingRail(footer)
+          .padding(.top, Metrics.rowSpacing)
+          .padding(.bottom, Metrics.focusPadding)
+      }
     }
 #if !os(tvOS)
     .remembersScroll()

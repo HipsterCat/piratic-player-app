@@ -1756,7 +1756,6 @@ struct CastAvatarView: View {
   var style: Style = .poster
   /// Overrides the circle diameter (list rows). Ignored for `.poster`.
   var diameter: CGFloat? = nil
-  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.openURL) private var openURL
   @State private var image: Image?
   @State private var loadedName: String?
@@ -1780,15 +1779,13 @@ struct CastAvatarView: View {
   @ViewBuilder
   private func content<S: InsettableShape>(shape: S) -> some View {
     ZStack {
-      shape.fill(Color.Piratic.placeholder)
-
       if let shown = image ?? cachedImage {
         shown
           .resizable()
           .scaledToFill()
           .transition(.opacity)
       } else {
-        placeholder(shape: shape)
+        placeholder
       }
     }
     .frame(width: width, height: height)
@@ -1851,6 +1848,10 @@ struct CastAvatarView: View {
 
   @MainActor
   private func loadPhoto() async {
+#if DEBUG
+    // As in `FallbackRemoteImage`: every portrait stays on its stand-in, for screenshots.
+    if UserDefaults.standard.bool(forKey: "debug.artwork.hold") { return }
+#endif
     if loadedName != name {
       image = nil
       loadedURL = nil
@@ -1910,23 +1911,13 @@ struct CastAvatarView: View {
     }
   }
 
-  @ViewBuilder
-  private func placeholder<S: Shape>(shape: S) -> some View {
-    ZStack {
-      shape.fill(
-        LinearGradient(
-          colors: [
-            Color.primary.opacity(colorScheme == .dark ? 0.22 : 0.14),
-            Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06)
-          ],
-          startPoint: .top,
-          endPoint: .bottom
-        )
-      )
-      Text(Self.initials(of: name))
-        .font(initialsFont)
-        .foregroundStyle(Color.Piratic.subtitle)
-    }
+  private var placeholder: some View {
+    ArtworkPlate()
+      .overlay {
+        Text(Self.initials(of: name))
+          .font(initialsFont)
+          .foregroundStyle(.secondary)
+      }
   }
 
   static func initials(of name: String) -> String {
@@ -1944,10 +1935,9 @@ struct CastAvatarView: View {
     switch style {
     case .circle:
       let side = diameter ?? Self.circleDiameter
-      let size = max(16, side * 0.32)
-      return .system(size: size, weight: .semibold, design: .rounded)
+      return .system(size: max(10, side * 0.32), weight: .semibold)
     case .poster:
-      return .system(size: 36, weight: .semibold, design: .rounded)
+      return .system(size: 36, weight: .semibold)
     }
   }
 
@@ -2163,16 +2153,14 @@ private struct MediaItemPosterShelfSkeleton: View {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(alignment: .top, spacing: metrics.gutter) {
           ForEach(0..<metrics.columns, id: \.self) { _ in
-            // The card's own empty plate (`MediaCardView`): with no fill the shape took the
-            // foreground style and drew solid white posters on the dark page (2026-12-13).
-            RoundedRectangle(cornerRadius: MediaCardView.cornerRadius, style: .continuous)
-              .fill(.fill.tertiary)
+            // The card's own empty plate (`MediaCardView`).
+            ArtworkPlate()
+              .clipShape(MediaCardView.artworkShape)
               .aspectRatio(CardAspect.poster.ratio, contentMode: .fill)
               .containerRelativeFrame(.horizontal,
                                       count: metrics.columns,
                                       span: 1,
                                       spacing: metrics.gutter)
-              .redacted(reason: .placeholder)
           }
         }
         .safeAreaPadding(.horizontal, metrics.inset)

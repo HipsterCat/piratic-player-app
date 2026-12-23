@@ -303,6 +303,8 @@ public extension TVUIKitMediaItem {
     // Playable landscape tiles (Continue, History, DV, episode rails that use `init(card:)`)
     // get the same focus Play as trailers (Sasha, 2026-11-14).
     let focusGlyph: LandscapePlayGlyph? = {
+      // «Календарь»: nothing out yet to play, Select opens the title.
+      if card.release != nil { return nil }
       switch status {
       case .ready, .inProgress, .watched, .premiere: return .play
       case .unavailable, .upcoming, .locked: return nil
@@ -324,7 +326,13 @@ public extension TVUIKitMediaItem {
     // (`directWide` is set exactly then); an episode still never carries the name.
     // Only an episode / version line stands alone: «Bookmarked» without the title
     // would name nothing (`MediaCard.overlayNamesVideo`).
-    let titledArtCaption = stackedCaption || continueWatching || directWide == nil || !card.overlayNamesVideo
+    // «Календарь» over a lettered cover: the episode in the title's place, «Завтра ∙ 5 серия».
+    let releaseCaption = card.release.map { release in
+      [card.overlayLabel, release.shortEpisode].compactMap { $0 }.joined(separator: " ∙ ")
+    }
+    let titledArtCaption = card.release != nil
+      ? (directWide == nil ? nil : releaseCaption)
+      : stackedCaption || continueWatching || directWide == nil || !card.overlayNamesVideo
       ? nil : TVUIKitCardText.caption(for: card, artworkShowsTitle: true)
     let focusedCaption: String? = {
       if stackedCaption { return nil }
@@ -340,7 +348,9 @@ public extension TVUIKitMediaItem {
               caption: caption,
               captionOverTitledArt: titledArtCaption == caption ? nil : titledArtCaption,
               focusedCaption: focusedCaption,
-              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : nil,
+              // The calendar's season and episode in full come over the picture on focus,
+              // where the system draws the second line.
+              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : card.release?.episode,
               status: status,
               timeLabel: stackedCaption ? nil : Self.timeLabel(for: card, status: status),
               badgeText: Self.badgeText(for: card),
