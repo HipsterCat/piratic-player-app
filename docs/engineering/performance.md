@@ -217,7 +217,8 @@ log show --last 3m --predicate 'eventMessage CONTAINS "perf walk"' --style compa
 ```
 
 `auto` opens the five latest listed titles (Home's), then the same five again; or pass
-`<id>,<id>…`. Each step pushes `.detailsById`, waits 4 s, pops, waits 2 s, and logs
+`<id>,<id>…`, or TMDB keys `movie/<id>,tv/<id>…`, which need no account (the iPad
+simulator, never signed in). Each step pushes the title's page, waits 4 s, pops, waits 2 s, and logs
 `open:` / `back:` with the longest main-thread wait and the waits over 50 ms added up
 (`MainThreadStallMeter`, a background thread timing the main queue's answer). On the Mac
 the window goes to the screen's corner, behind other windows; App Nap is held off for

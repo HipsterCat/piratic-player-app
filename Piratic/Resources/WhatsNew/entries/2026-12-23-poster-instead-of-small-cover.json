@@ -2,9 +2,9 @@
   "date": "2026-12-23",
   "kind": "improved",
   "ru": [
-    "Если у фильма или сериала есть только мелкая обложка, на его странице показан постер"
+    "Вместо мелкой обложки или обложки с названием на странице фильма или сериала теперь показан постер"
   ],
   "en": [
-    "When a title has only a tiny cover, its page now shows the poster instead"
+    "A title's page now shows the poster instead of a tiny cover or one with the name on it"
   ]
 }

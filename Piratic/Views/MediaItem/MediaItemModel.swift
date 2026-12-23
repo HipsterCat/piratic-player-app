@@ -133,6 +133,8 @@ struct LampacSourceFacts: Equatable {
   var voices = 0
   /// The dubs' own names («LostFilm», «ColdFilm»), in the source's order.
   var voiceNames: [String] = []
+  /// The dub it plays unless another was picked, by the source's label.
+  var openingVoice: String?
   var subtitles = false
   /// The files behind `subtitles`, for another source's video (`SubtitlePool`).
   var subtitleFiles: [Subtitle] = []
@@ -186,6 +188,13 @@ class MediaItemModel: ObservableObject {
     })
     cachedCast = data
     return data
+  }
+
+  /// The rail's leads by name, for the hero of a title whose cast kino.pub does not list.
+  /// Off the cached `castSection`; empty when kino.pub has its own list.
+  var externalCastNames: [String] {
+    guard mediaItem.castMembers.isEmpty, !externalMetadata.cast.isEmpty else { return [] }
+    return castSection.people.map(\.member.name)
   }
 
   @Published public var itemLoaded: Bool = false
@@ -1784,11 +1793,20 @@ class MediaItemModel: ObservableObject {
   }
 
   /// The voice `filmixPlay` opens without a pick: the remembered one, else the first.
-  func filmixDefaultVoice(season: Int? = nil, episode: Int? = nil) -> String? {
+  func filmixDefaultFile(season: Int? = nil, episode: Int? = nil) -> FilmixFile? {
     let files = filmixFiles(season: season, episode: episode)
     let wanted = VersionSourceMemory.voice(for: mediaItem.id)
       ?? UserDefaults.standard.string(forKey: Self.filmixVoiceKey)
-    return (files.first { FilmixFile.voiceKey($0.translation) == wanted } ?? files.first)?.displayName
+    return files.first { FilmixFile.voiceKey($0.translation) == wanted } ?? files.first
+  }
+
+  /// The label of the voice a Lampac source plays without a pick: the remembered one where
+  /// the source has it, else the source's own first.
+  func lampacOpeningVoice(_ found: LampacSourceFacts) -> String? {
+    let wanted = VersionSourceMemory.voice(for: mediaItem.id)
+      ?? UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
+    if let wanted, found.voiceNames.contains(wanted) { return wanted }
+    return found.openingVoice ?? found.voiceNames.first
   }
 
   /// Another source's copy of this film (no numbers) or of an episode (official numbering)
@@ -2306,9 +2324,11 @@ class MediaItemModel: ObservableObject {
   /// «Многоголосый закадровый · 1080p», «LostFilm и ещё 3 · 4K».
   private static func lampacLine(_ facts: LampacSourceFacts) -> String? {
     var parts: [String] = []
-    if let first = facts.voiceNames.first {
-      parts.append(facts.voiceNames.count > 1
-        ? String(format: String(localized: "WhereToWatch_VoiceAndMore"), first, facts.voiceNames.count - 1) : first)
+    // «По умолчанию» names no voice (Sasha 2026-12-23: «можно и не писать раз сказать нечего»).
+    let voices = facts.voiceNames.filter { !LampacVoiceLabel.isPlaceholder($0) }
+    if let first = voices.first {
+      parts.append(voices.count > 1
+        ? String(format: String(localized: "WhereToWatch_VoiceAndMore"), first, voices.count - 1) : first)
     }
     if let quality = facts.quality { parts.append(quality == "2160p" ? "4K" : quality) }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -2351,7 +2371,11 @@ class MediaItemModel: ObservableObject {
         let names = (voices.isEmpty ? pool.compactMap { episode == nil ? ($0.label ?? $0.voiceName) : $0.voiceName } : voices.map(\.name))
           .map { $0.trimmingCharacters(in: .whitespaces) }
           .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        // As `lampacStream` names what it plays.
+        let active = voices.first(where: \.active)?.name
+        let opening = episode == nil ? (pool.first?.label ?? active) : (active ?? pool.first?.voiceName)
         return LampacSourceFacts(state: .found, voices: max(voices.count, named.count), voiceNames: names,
+                                 openingVoice: opening,
                                  subtitles: pool.contains { !$0.subtitles.isEmpty },
                                  subtitleFiles: Self.subtitles(pool.flatMap(\.subtitles)),
                                  quality: quality.map { $0 == "2160p" ? "4K" : $0 },

@@ -1137,6 +1137,24 @@
         }
       }
     },
+    "AgeRating_FromAge" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For ages %lld and up"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С %lld лет"
+          }
+        }
+      }
+    },
     "AgeRating_Restricted" : {
       "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
       "extractionState" : "manual",
@@ -10826,6 +10844,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скрывать названия"
+          }
+        }
+      }
+    },
+    "Hub_Theme" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Theme"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тема"
+          }
+        }
+      }
+    },
+    "Hub_Expanded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expanded"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Развёрнуто"
+          }
+        }
+      }
+    },
+    "Hub_Collapsed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapsed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свёрнуто"
+          }
+        }
+      }
+    },
+    "Topic_NewMovie" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New movie: “%@”"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый фильм: «%@»"
+          }
+        }
+      }
+    },
+    "Topic_NewSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New series: “%@”"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый сериал: «%@»"
+          }
+        }
+      }
+    },
+    "Topic_NewTitles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New releases: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новинки: %@"
           }
         }
       }
@@ -38837,23 +38957,6 @@
         }
       }
     },
-    "VersionPicker_StudiosAndMore" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ and %2$lld more"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ и ещё %2$lld"
-          }
-        }
-      }
-    },
     "VersionPicker_Subtitles" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38867,23 +38970,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Субтитры: %@"
-          }
-        }
-      }
-    },
-    "VersionPicker_Voices" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voices: %lld"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Озвучек: %lld"
           }
         }
       }
