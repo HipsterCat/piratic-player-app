@@ -504,7 +504,9 @@ enum MediaCardContextMenus {
                               /// Where the quick row's «Трейлер» opens the player.
                               pushRoute: ((Route) -> Void)? = nil,
                               onQuickToggleBookmark: (() -> Void)? = nil,
-                              isBookmarked: Bool? = nil) -> [MediaCardContextEntry] {
+                              isBookmarked: Bool? = nil,
+                              /// On «Продолжить» from the viewer's own server: it plays.
+                              onPlay: (() -> Void)? = nil) -> [MediaCardContextEntry] {
     // A TMDB title goes in the device's own «Закладки» unless the caller says otherwise.
     let local = onQuickToggleBookmark == nil ? LocalBookmark(card: card) : nil
     let knownItem = ExternalTitle(itemID: card.itemID)?.item(
@@ -527,6 +529,7 @@ enum MediaCardContextMenus {
     // A TMDB series is followed on the device, with or without an account (Sasha 2026-12-18).
     let follow = LocalFollow(card: card)
     return entries(for: card, surface: surface,
+            onPlay: card.serverID == nil ? nil : onPlay,
             onFindWhereToWatch: findWhere,
             onPlayTrailer: trailer,
             onGoToTitle: onGoToTitle,
@@ -537,6 +540,7 @@ enum MediaCardContextMenus {
             onToggleWatched: external == nil ? nil : { menu.toggleLocalWatched(card) },
             isMarkedWatched: watched,
             shareURL: external?.tmdbPageURL,
+            onHide: card.serverID == nil ? nil : { menu.hideFromContinueWatching(card) },
             onChangeImages: menu.canChangeImages ? { menu.changeImages(card) } : nil,
             onOpenImageURL: openURL)
   }

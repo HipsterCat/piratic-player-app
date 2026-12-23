@@ -127,6 +127,20 @@ public final class CatalogTitlesClient: Sendable {
     return answered ? out : nil
   }
 
+  /// Ids of any catalogue (`imdb:tt0137523`, `tmdb:tv/1396`, `tvdb:81189`) → the titles the
+  /// worker holds, keyed the same way. Ids it holds nothing for are absent. Nil when some of
+  /// them could not be asked.
+  public func byAny(_ keys: [String]) async -> [String: CatalogTitle]? {
+    let unique = Array(Set(keys)).sorted()
+    var out: [String: CatalogTitle] = [:]
+    for start in stride(from: 0, to: unique.count, by: Self.batch) {
+      let slice = Array(unique[start..<min(start + Self.batch, unique.count)])
+      guard let titles = await fetch(slice, parameter: "any") else { return nil }
+      for title in titles { out[title.query] = title }
+    }
+    return out
+  }
+
   /// kino.pub cards → the titles the worker holds for them, with their `ratings` (IMDb's
   /// own daily numbers, Kinopoisk's): one request for a page of a shelf, 100 cards each.
   /// Cards it holds nothing for are absent. Nil when the worker could not be asked at all.

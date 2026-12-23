@@ -389,6 +389,7 @@ final class SearchTabsTests: XCTestCase {
     XCTAssertEqual(SearchTabs.available(signedIn: false, hasSoap4me: false), [.all, .filmix, .ivi, .shikimori])
   }
 
+#if !os(tvOS)
   func testCountIsTheSourcesTotalOrWhatHasCome() {
     func found(_ number: String) -> String { String(format: "Catalog_Found".localized, number) }
     XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, isWhole: true), found("129"))
@@ -396,6 +397,7 @@ final class SearchTabsTests: XCTestCase {
     XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: nil, isWhole: false), found("20+"))
     XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 0, total: 0, isWhole: true), "")
   }
+#endif
 
   func testFirstTabIsTMDBWithoutKinopub() {
     XCTAssertEqual(SearchTab.all.title(signedIn: false), "TMDB")

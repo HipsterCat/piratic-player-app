@@ -265,7 +265,10 @@
 		E5C3A7101C1A1C1A1C1A0004 /* PlexLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0003 /* PlexLibrary.swift */; };
 		E5C3A7101C1A1C1A1C1A0006 /* JellyfinLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0005 /* JellyfinLibrary.swift */; };
 		E5C3A7101C1A1C1A1C1A0008 /* MediaServers.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0007 /* MediaServers.swift */; };
+		E5C3A7101C1A1C1A1C1B0004 /* ServerContinue.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1B0003 /* ServerContinue.swift */; };
+		E5C3A7101C1A1C1A1C1B0002 /* MediaServerPlaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1B0001 /* MediaServerPlaces.swift */; };
 		E5C3A7101C1A1C1A1C1A000A /* MediaServersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0009 /* MediaServersTests.swift */; };
+		E5C3A7101C1A1C1A1C1B0006 /* ServerContinueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1B0005 /* ServerContinueTests.swift */; };
 		E5C9A3171C1A1C1A1C1A0002 /* PlayingDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C9A3171C1A1C1A1C1A0001 /* PlayingDevices.swift */; };
 		E5B7D2F41C1A1C1A1C1A0002 /* SubtitlePool.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5B7D2F41C1A1C1A1C1A0001 /* SubtitlePool.swift */; };
 		E5A1C0D21C1A1C1A1C1A0004 /* RememberedSourcePlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A1C0D21C1A1C1A1C1A0003 /* RememberedSourcePlayback.swift */; };
@@ -473,7 +476,10 @@
 		E5C3A7101C1A1C1A1C1A0003 /* PlexLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlexLibrary.swift; sourceTree = "<group>"; };
 		E5C3A7101C1A1C1A1C1A0005 /* JellyfinLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyfinLibrary.swift; sourceTree = "<group>"; };
 		E5C3A7101C1A1C1A1C1A0007 /* MediaServers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServers.swift; sourceTree = "<group>"; };
+		E5C3A7101C1A1C1A1C1B0003 /* ServerContinue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerContinue.swift; sourceTree = "<group>"; };
+		E5C3A7101C1A1C1A1C1B0001 /* MediaServerPlaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerPlaces.swift; sourceTree = "<group>"; };
 		E5C3A7101C1A1C1A1C1A0009 /* MediaServersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServersTests.swift; sourceTree = "<group>"; };
+		E5C3A7101C1A1C1A1C1B0005 /* ServerContinueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerContinueTests.swift; sourceTree = "<group>"; };
 		E5C9A3171C1A1C1A1C1A0001 /* PlayingDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayingDevices.swift; sourceTree = "<group>"; };
 		E5B7D2F41C1A1C1A1C1A0001 /* SubtitlePool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitlePool.swift; sourceTree = "<group>"; };
 		E5A1C0D21C1A1C1A1C1A0003 /* RememberedSourcePlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RememberedSourcePlayback.swift; sourceTree = "<group>"; };
@@ -1189,6 +1195,8 @@
 				E5C3A7101C1A1C1A1C1A0003 /* PlexLibrary.swift */,
 				E5C3A7101C1A1C1A1C1A0005 /* JellyfinLibrary.swift */,
 				E5C3A7101C1A1C1A1C1A0007 /* MediaServers.swift */,
+				E5C3A7101C1A1C1A1C1B0003 /* ServerContinue.swift */,
+				E5C3A7101C1A1C1A1C1B0001 /* MediaServerPlaces.swift */,
 			);
 			path = MediaServers;
 			sourceTree = "<group>";
@@ -1251,6 +1259,7 @@
 				E580B0FF1C1A1C1A1C1A0005 /* OfficialEpisodeAdvanceTests.swift */,
 				E580B0FF1C1A1C1A1C1A0007 /* VersionSourceMemoryTests.swift */,
 				E5C3A7101C1A1C1A1C1A0009 /* MediaServersTests.swift */,
+				E5C3A7101C1A1C1A1C1B0005 /* ServerContinueTests.swift */,
 				E5C9A3171C1A1C1A1C1A0003 /* PlayingDevicesTests.swift */,
 				E580B0FF1C1A1C1A1C1A0009 /* TVListFocusTests.swift */,
 				C7D211BEB58D9D112EBB3EC9 /* PlaybackSkipTests.swift */,
@@ -2032,6 +2041,7 @@
 				E580B0FF1C1A1C1A1C1A0006 /* OfficialEpisodeAdvanceTests.swift in Sources */,
 				E580B0FF1C1A1C1A1C1A0008 /* VersionSourceMemoryTests.swift in Sources */,
 				E5C3A7101C1A1C1A1C1A000A /* MediaServersTests.swift in Sources */,
+				E5C3A7101C1A1C1A1C1B0006 /* ServerContinueTests.swift in Sources */,
 				E5C9A3171C1A1C1A1C1A0004 /* PlayingDevicesTests.swift in Sources */,
 				E580B0FF1C1A1C1A1C1A000A /* TVListFocusTests.swift in Sources */,
 				CF18EADBC626F4D3D3FA8BA2 /* PlaybackSkipTests.swift in Sources */,
@@ -2181,6 +2191,8 @@
 				E5C3A7101C1A1C1A1C1A0004 /* PlexLibrary.swift in Sources */,
 				E5C3A7101C1A1C1A1C1A0006 /* JellyfinLibrary.swift in Sources */,
 				E5C3A7101C1A1C1A1C1A0008 /* MediaServers.swift in Sources */,
+				E5C3A7101C1A1C1A1C1B0004 /* ServerContinue.swift in Sources */,
+				E5C3A7101C1A1C1A1C1B0002 /* MediaServerPlaces.swift in Sources */,
 				E5C9A3171C1A1C1A1C1A0002 /* PlayingDevices.swift in Sources */,
 				E5B7D2F41C1A1C1A1C1A0002 /* SubtitlePool.swift in Sources */,
 				E5A1C0D21C1A1C1A1C1A0004 /* RememberedSourcePlayback.swift in Sources */,

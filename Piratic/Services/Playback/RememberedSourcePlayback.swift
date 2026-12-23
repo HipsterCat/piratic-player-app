@@ -61,6 +61,25 @@ final class RememberedSourcePlayback {
     return video
   }
 
+  /// The film or the episode a viewer's own server would go on with, from that server and
+  /// its place there. Nil when the server gives nothing in time.
+  static func copy(of place: MediaServerPlace, on source: TVSource, item: MediaItem,
+                   using service: VideoContentService) async -> ExternalVideo? {
+    let sourceID = source.kind.rawValue
+    let playback = RememberedSourcePlayback(sourceID: sourceID, item: item, service: service)
+    let video = await withinBudget {
+      await playback.model.prepareToPlay(place, on: source)
+      return await playback.model.playCopy(from: sourceID, season: place.season, episode: place.episode)
+    }
+    guard !Task.isCancelled, let video else { return nil }
+    Logger.app.notice("card play: item \(item.id) goes on from its place on \(sourceID, privacy: .public)")
+    SubtitlePool.shared.attach(playback.model)
+    PlaybackAlternatives.shared.setCard(titleID: item.id,
+                                        provider: { playback.alternatives(for: $0) },
+                                        advance: { await playback.next(after: $0) })
+    return video
+  }
+
   /// A watched mark set from a card, on the viewer's Plex and Jellyfin. The title is looked up
   /// there as a card's Play looks for it. No `episode`: the whole season; no `season`: a film,
   /// or every episode of a series.

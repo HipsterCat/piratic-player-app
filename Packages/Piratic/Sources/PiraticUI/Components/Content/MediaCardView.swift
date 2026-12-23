@@ -174,6 +174,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   public var overlayNamesVideo = false
   /// Newest interaction used to rank this card in Continue Watching.
   public var continueWatchingActivityDate: Date? = nil
+  /// The viewer's own server (Plex, Jellyfin, Emby) whose place the card shows: Play goes on
+  /// there. Not encoded; set last, when Continue Watching is painted.
+  public var serverID: UUID? = nil
   /// When true, Select opens a curated collection rather than a media title — Home /
   /// Collections grids use this so collection ids are not mistaken for item ids.
   public let opensCollection: Bool

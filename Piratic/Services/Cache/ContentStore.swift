@@ -251,6 +251,7 @@ final class ContentStore {
   /// Optimistic removal: the card disappears immediately, before the network call
   /// that caused it (hide/mark watched/...) even returns.
   func removeCard(id: Int, from key: RowKey) {
+    if key == .continueWatching { ServerContinue.shared.dismiss(itemID: id) }
     // Every Continue Watching on screen drops the card now — Home's row and the
     // «Продолжить» page, whose longer list may hold cards this row does not — not
     // when the next fetch lands.
