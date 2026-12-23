@@ -14436,6 +14436,14 @@
             "value" : "Nothing to connect. Each video is checked on YouTube before it is shown."
           }
         },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключать ничего не нужно. Каждое видео проверяется на YouTube перед показом."
+          }
+        }
+      }
+    },
     "Integration_YummyAnime_About" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14449,14 +14457,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Плееры YummyAnime размечают, где в серии аниме идут опенинг и эндинг, отдельно для каждой озвучки. Плеер берёт метки, в которых сходится большинство озвучек, из файлов той же длины, что наш."
-          }
-        }
-      }
-    },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключать ничего не нужно. Каждое видео проверяется на YouTube перед показом."
           }
         }
       }
