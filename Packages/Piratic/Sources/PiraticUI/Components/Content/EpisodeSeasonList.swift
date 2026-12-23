@@ -793,7 +793,10 @@ public extension View {
     return safeAreaBar(edge: .bottom, spacing: 0) {
       if isShown { bar }
     }
+#if !os(visionOS)
+    // visionOS has no scroll edge effect.
     .scrollEdgeEffectStyle(.soft, for: .bottom)
+#endif
   }
 }
 
