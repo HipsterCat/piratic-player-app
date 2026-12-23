@@ -121,9 +121,13 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
           FilterRowLabel(systemImage: "flag", title: "Status_Finished")
         }
         categoryLink(.year, "calendar", "Years", yearValue)
-        categoryLink(.countries, "globe", "Filter_Countries", countriesValue)
+        if catalog.offersCountryFilter {
+          categoryLink(.countries, "globe", "Filter_Countries", countriesValue)
+        }
         categoryLink(.ratings, "star", "Filter_Rating", ratingsValue)
-        categoryLink(.quality, "rectangle.badge.checkmark", "Quality", qualityValue)
+        if catalog.offersQualityFilter {
+          categoryLink(.quality, "rectangle.badge.checkmark", "Quality", qualityValue)
+        }
       }
     }
     .formStyle(.grouped)
@@ -254,7 +258,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   private func destination(_ route: FilterSheetRoute) -> some View {
     switch route {
     case .sort:
-      FilterSortTagsPage(draft: $draft)
+      FilterSortTagsPage(draft: $draft, catalog: catalog)
         .navigationTitle("Sort_By")
     case .forms:
       FilterTypeListPage(draft: $draft, types: catalog.filterTypes)
@@ -272,7 +276,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       FilterCountryListPage(draft: $draft, countries: catalog.countries)
         .navigationTitle("Filter_Countries")
     case .ratings:
-      FilterRatingRangePage(draft: $draft)
+      FilterRatingRangePage(draft: $draft, scale: catalog.ratingFilter)
         .navigationTitle("Filter_Rating")
     }
   }
@@ -365,16 +369,11 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     let tags: [PresetTag?] = [
       yearsTag("new", "Filter_Preset_New", from: lastYear, to: nil),
       countrySetTag("foreign", "Filter_Preset_Foreign", foreign),
-      PresetTag(id: "top", title: "Filter_Preset_TopRated",
-                selected: filter.kinopoiskMin == 7.5 && filter.kinopoiskMax == nil) { f in
-        let on = f.kinopoiskMin == 7.5 && f.kinopoiskMax == nil
-        f.kinopoiskMin = on ? nil : 7.5
-        f.kinopoiskMax = nil
-      },
+      topRatedTag(filter),
       countrySetTag("home", "Filter_Preset_Russian", home),
       newComedies,
       yearsTag("this-year", "\(currentYear)", from: currentYear, to: currentYear),
-      PresetTag(id: "4k", title: "4K", selected: filter.want4K || filter.minimumQuality == .uhd4K) { f in
+      !catalog.offersQualityFilter ? nil : PresetTag(id: "4k", title: "4K", selected: filter.want4K || filter.minimumQuality == .uhd4K) { f in
         let on = f.want4K || f.minimumQuality == .uhd4K
         f.want4K = !on
         f.minimumQuality = on ? nil : .uhd4K
@@ -399,6 +398,17 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     return tags.compactMap { $0 }
   }
 
+  private func topRatedTag(_ filter: LibraryFilter) -> PresetTag {
+    let isTMDB = catalog.ratingFilter == .tmdb
+    let lowest = isTMDB ? \LibraryFilter.tmdbMin : \LibraryFilter.kinopoiskMin
+    let highest = isTMDB ? \LibraryFilter.tmdbMax : \LibraryFilter.kinopoiskMax
+    func isOn(_ f: LibraryFilter) -> Bool { f[keyPath: lowest] == 7.5 && f[keyPath: highest] == nil }
+    return PresetTag(id: "top", title: "Filter_Preset_TopRated", selected: isOn(filter)) { f in
+      f[keyPath: lowest] = isOn(f) ? nil : 7.5
+      f[keyPath: highest] = nil
+    }
+  }
+
   /// Россия and СССР, kino.pub's «наше».
   private var homeCountryIDs: Set<Int> {
     Set(catalog.countries.filter { ["россия", "ссср"].contains($0.sortTitle.lowercased()) }.map(\.id))
@@ -416,7 +426,8 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   private var anyPlural: String { String(localized: "Any_Plural") }
 
   private var sortSummary: String {
-    let field = String(localized: String.LocalizationValue(draft.sort.titleKey))
+    let field = String(localized: String.LocalizationValue(catalog.sortTitleKey(draft.sort)))
+    guard catalog.sortHasDirection(draft.sort) else { return field }
     // «Дата добавления, сначала новые» — the same direction words as the Sort page
     // (Sasha 2026-12-17), not «убыв.».
     let key = draft.sortDescending ? draft.sort.descendingTitleKey : draft.sort.ascendingTitleKey
@@ -468,6 +479,9 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     }
     if draft.imdbMin != nil || draft.imdbMax != nil {
       parts.append("IMDb \(Self.range(draft.imdbMin, draft.imdbMax))")
+    }
+    if draft.tmdbMin != nil || draft.tmdbMax != nil {
+      parts.append("TMDB \(Self.range(draft.tmdbMin, draft.tmdbMax))")
     }
     return parts.isEmpty ? anyLabel : parts.joined(separator: ", ")
   }
@@ -809,32 +823,35 @@ private struct FilterTagWrapContent: View {
   }
 }
 
-private struct FilterSortTagsPage: View {
+private struct FilterSortTagsPage<Catalog: FilterBarDriver>: View {
   @Binding var draft: LibraryFilter
+  let catalog: Catalog
 
   var body: some View {
     FilterTagPage {
       VStack(alignment: .leading, spacing: 16) {
         Text("Sort_By").font(.subheadline).foregroundStyle(.secondary)
         FilterTagWrapContent(
-          tags: MediaSortOrder.allCases.map {
-            FilterSelectableTag(id: $0.rawValue, title: $0.titleKey, selected: draft.sort == $0)
+          tags: catalog.sortOrders.map {
+            FilterSelectableTag(id: $0.rawValue, title: catalog.sortTitleKey($0), selected: draft.sort == $0)
           }
         ) { id in
           guard let order = MediaSortOrder(rawValue: id) else { return }
           draft.sort = order
           draft.sortDescending = order.prefersDescending
         }
-        Text("Sort_Order").font(.subheadline).foregroundStyle(.secondary)
-        FilterTagWrapContent(
-          tags: [
-            FilterSelectableTag(id: "desc", title: draft.sort.descendingTitleKey,
-                                selected: draft.sortDescending),
-            FilterSelectableTag(id: "asc", title: draft.sort.ascendingTitleKey,
-                                selected: !draft.sortDescending)
-          ]
-        ) { id in
-          draft.sortDescending = (id == "desc")
+        if catalog.sortHasDirection(draft.sort) {
+          Text("Sort_Order").font(.subheadline).foregroundStyle(.secondary)
+          FilterTagWrapContent(
+            tags: [
+              FilterSelectableTag(id: "desc", title: draft.sort.descendingTitleKey,
+                                  selected: draft.sortDescending),
+              FilterSelectableTag(id: "asc", title: draft.sort.ascendingTitleKey,
+                                  selected: !draft.sortDescending)
+            ]
+          ) { id in
+            draft.sortDescending = (id == "desc")
+          }
         }
       }
     }
@@ -1345,16 +1362,26 @@ enum CountryFlag {
 /// Either end may stay «Любой»; picking past the other end moves it along.
 private struct FilterRatingRangePage: View {
   @Binding var draft: LibraryFilter
+  let scale: LibraryRatingFilter
 
   var body: some View {
     Form {
-      Section("Filter_Kinopoisk") {
-        RatingRangeRows(min: $draft.kinopoiskMin, max: $draft.kinopoiskMax)
-      }
-      Section {
-        RatingRangeRows(min: $draft.imdbMin, max: $draft.imdbMax)
-      } header: {
-        Text(verbatim: "IMDb")
+      switch scale {
+      case .kinopub:
+        Section("Filter_Kinopoisk") {
+          RatingRangeRows(min: $draft.kinopoiskMin, max: $draft.kinopoiskMax)
+        }
+        Section {
+          RatingRangeRows(min: $draft.imdbMin, max: $draft.imdbMax)
+        } header: {
+          Text(verbatim: "IMDb")
+        }
+      case .tmdb:
+        Section {
+          RatingRangeRows(min: $draft.tmdbMin, max: $draft.tmdbMax)
+        } header: {
+          Text(verbatim: "TMDB")
+        }
       }
     }
     .formStyle(.grouped)

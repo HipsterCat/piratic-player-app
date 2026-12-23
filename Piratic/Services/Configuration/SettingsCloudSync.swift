@@ -239,6 +239,7 @@ final class SettingsCloudSync {
     PlayingDevices.shared.setCloudSyncEnabled(enabled)
     LocalBookmarkStore.shared.setCloudSyncEnabled(enabled)
     LocalFollowStore.shared.setCloudSyncEnabled(enabled)
+    TopicFollowStore.shared.setCloudSyncEnabled(enabled)
     UserRatingStore.shared.setCloudSyncEnabled(enabled)
     WatchProgressCloudSync.shared.setEnabled(enabled)
     if enabled {
