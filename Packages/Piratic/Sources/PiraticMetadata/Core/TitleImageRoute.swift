@@ -151,7 +151,8 @@ public struct TitleImageRoute: Sendable, Hashable {
   /// `{worker}/img/{kind}/by/tmdb/{movie|tv}/{id}?w=&lang=`. A title kino.pub has answers as
   /// its kino.pub route does (one file, one cache); one it does not is picked from TMDB's
   /// own images by the same rules. Nil for a malformed key or no worker.
-  public func url(_ kind: Kind, tmdb key: String, width: Int?) -> URL? {
+  /// `wideChain`: as with a kino.pub id, a cover that is not there gives way to the backdrop.
+  public func url(_ kind: Kind, tmdb key: String, width: Int?, wideChain: Bool = false) -> URL? {
     let parts = key.split(separator: "/")
     guard let baseURL, parts.count == 2, parts[0] == "movie" || parts[0] == "tv",
           let id = Int(parts[1]), id > 0 else { return nil }
@@ -165,6 +166,9 @@ public struct TitleImageRoute: Sendable, Hashable {
     }
     if let language, kind != .backdrop {
       query.append(URLQueryItem(name: "lang", value: language))
+    }
+    if kind == .cover, wideChain {
+      query.append(URLQueryItem(name: "wide", value: "1"))
     }
     components?.queryItems = query.isEmpty ? nil : query
     return components?.url

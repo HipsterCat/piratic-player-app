@@ -559,13 +559,23 @@ struct ContinueWatchingListView: View {
         cards: cards,
         onLoadMoreContent: { _ in },
         navigationLinkProvider: { card in
-          Route.detailsById(card.itemID)
+          route(to: card)
         },
         onPlay: { card in
           cardMenu.play(card, navigation: navigationState)
         },
         contextMenuProvider: { card in
-          MediaCardContextMenus.entries(
+          // From the viewer's own server, and not on kino.pub.
+          if card.itemID < 0 {
+            return MediaCardContextMenus.externalEntries(
+              for: card, menu: cardMenu,
+              onGoToTitle: { navigationState.push(route(to: card)) },
+              openURL: { openURL($0) },
+              pushRoute: { navigationState.push($0) },
+              onPlay: { cardMenu.play(card, navigation: navigationState) }
+            )
+          }
+          return MediaCardContextMenus.entries(
             for: card,
             surface: .shelf,
             menu: cardMenu,
@@ -577,6 +587,10 @@ struct ContinueWatchingListView: View {
         }
       )
     }
+  }
+
+  private func route(to card: MediaCard) -> Route {
+    ServerContinue.shared.item(for: card.itemID).map { Route.details($0) } ?? Route.detailsById(card.itemID)
   }
 
   private func load() async {

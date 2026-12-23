@@ -128,3 +128,24 @@ kino.pub took the mark: Plex `:/scrobble` / `:/unscrobble` (each `scrobble` coun
 a watched title is left alone), Jellyfin `POST` / `DELETE UserPlayedItems/{id}`, before 10.9
 `Users/{user}/PlayedItems/{id}`. Episodes go by the official numbering; one without it is not marked.
 A server that is off misses the mark: nothing is sent again later.
+
+## Continue Watching
+
+What was started on a server is on our «Продолжить» (`ServerContinue`), at the server's place, whether
+or not kino.pub is connected. The servers and our worker are asked, kino.pub never.
+
+| | Plex | Jellyfin, Emby |
+| --- | --- | --- |
+| Stopped midway | `hubs/continueWatching/items`; older servers: `library/onDeck` | `Items?Filters=IsResumable&IncludeItemTypes=Movie,Episode` |
+| Next episode | in the same answer | `Shows/NextUp?EnableResumable=false`; Emby is empty without `LegacyNextUp=true` |
+| Its date | `lastViewedAt`, the last play of the series | none: that of the last watched episode, `Items?Filters=IsPlayed&SortBy=DatePlayed` |
+| Series' ids | `library/metadata/{id},{id}?includeGuids=1`; the episode's `Guid` is its own | `Items?Ids={id},{id}&Fields=ProviderIds` |
+
+- Emby leaves `LastPlayedDate` out unless `Fields` names `UserDataLastPlayedDate`.
+- One card a title: ids → the worker's `/v1/title?any=` → its kino.pub card or, without one, the TMDB
+  stand-in. A title with no id is not shown. `ContinueWatchingServerMerge`: the newest place of all
+  servers, never one behind what the row already shows, never over this device's own later play.
+- Read once a minute at most, on Home and when the player closes. A server that does not answer keeps
+  what it said last (Caches: titles and ids, no address or token).
+- Hiding a card or marking it watched takes it off here until it is played on the server again. The
+  server is not told of a hidden card; of a watched mark, as under «Place and marks».
