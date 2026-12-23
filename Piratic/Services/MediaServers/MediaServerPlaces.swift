@@ -149,7 +149,7 @@ extension JellyfinClient {
   }
 
   func places() async throws -> [MediaServerPlace] {
-    async let resumable = resumable()
+    async let resumable = startedItems()
     async let upcoming = page(["Shows", "NextUp"], [
       URLQueryItem(name: "EnableResumable", value: "false"),
       // Emby answers with nothing without it.
@@ -170,7 +170,7 @@ extension JellyfinClient {
     return Self.adding(titles: titles, to: found)
   }
 
-  private func resumable() async throws -> [PlaceItem] {
+  private func startedItems() async throws -> [PlaceItem] {
     if product != .emby {
       do {
         // `IsResumable` looks at a film's main file alone here: one watched in another of its
