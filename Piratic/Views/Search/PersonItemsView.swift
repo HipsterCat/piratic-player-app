@@ -16,9 +16,9 @@ import PiraticMetadata
 /// type pull-down. Elsewhere the same filters sit over the shared list.
 ///
 /// TMDB `combined_credits` fill titles Kinopub does not carry — same chronological
-/// grid as the Kinopub listing, with a «Недоступно» badge (not a second rail).
-/// Matched against the **loaded** Kinopub window only — no page prefetch, no false
-/// unavailable for titles that may still appear later. Catalog queries use
+/// grid as the Kinopub listing (not a second rail).
+/// Matched against the **loaded** Kinopub window only — no page prefetch, no TMDB-only
+/// card for titles that may still appear later. Catalog queries use
 /// `MediaPerson.catalogNames` / `also_known_as`, not display localization alone.
 struct PersonItemsView: View {
 
@@ -51,7 +51,7 @@ struct PersonItemsView: View {
   @State private var resolvedPerson: MediaPerson
   /// The listing and TMDB's credits were asked once for this page. `.task` runs again each
   /// time the page comes back into view (back from a title): `load()` then read one page
-  /// past the end, the «Недоступно» window shrank while it did, and the grid lost and
+  /// past the end, the TMDB-only window shrank while it did, and the grid lost and
   /// reshuffled half its cards under the closing zoom (Sasha, 2026-11-30: 68 → 37).
   @State private var didLoad = false
   /// TMDB's answer about the person is in (or there is no TMDB id to ask by).
@@ -149,7 +149,7 @@ struct PersonItemsView: View {
     .mediaCardNewFolderAlert(cardMenu)
   }
 
-  /// Someone is signed in to kino.pub. Without that, «на Кинопабе» and «Недоступно» say
+  /// Someone is signed in to kino.pub. Without that, «на Кинопабе» says
   /// nothing: every title is as far from playing as the next (Sasha, 2026-12-16: «все по
   /// идее одинаково мне недоступны … а значит доступны все»).
   private var kinopubConnected: Bool { authState.userState == .authorized }
@@ -372,7 +372,7 @@ struct PersonItemsView: View {
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
       .modifier(timelineMenu(card))
-    } else if card.id > 0, card.unavailableNotice == nil {
+    } else if card.id > 0 {
       // On kino.pub by its TMDB id, not on a loaded listing page: its page opens by id.
       NavigationLink(value: Route.detailsById(card.itemID)) {
         timelineLabel(card, listRow: listRow, zoomID: card.itemID)
@@ -439,7 +439,7 @@ struct PersonItemsView: View {
         openURL: { openURL($0) }
       )
     }
-    if card.id > 0, card.unavailableNotice == nil {
+    if card.id > 0 {
       return MediaCardContextMenus.entries(
         for: card,
         surface: .shelf,
@@ -478,7 +478,7 @@ struct PersonItemsView: View {
         if let media = catalog.items.first(where: { $0.id == card.itemID }),
            let route = linkProvider.link(for: media) as? Route {
           navigationState.push(route)
-        } else if card.id > 0, card.unavailableNotice == nil {
+        } else if card.id > 0 {
           // On kino.pub by its TMDB id, not on a loaded listing page.
           navigationState.push(.detailsById(card.itemID))
         } else if let external = PersonFilmography.externalItem(forCardID: card.id,

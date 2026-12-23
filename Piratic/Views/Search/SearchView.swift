@@ -409,7 +409,6 @@ struct SearchView: View {
     let current = catalog.itemsQuery == search.query ? merged : localMatches
     return UnifiedSearch.merge(hits: search.hits,
                                links: search.links,
-                               checkedKeys: search.checkedKeys,
                                kinopub: current.map { UnifiedSearch.KinopubEntry(card: $0, names: [$0.title], year: $0.year) },
                                tmdbFinished: !search.canLoadMore || search.loadFailed,
                                images: appContext.metadataService.images)
@@ -874,7 +873,6 @@ struct SearchView: View {
       ? catalog.items.map { UnifiedSearch.entry($0, images: images) } : []
     return UnifiedSearch.merge(hits: titleSearch.hits,
                                links: titleSearch.links,
-                               checkedKeys: titleSearch.checkedKeys,
                                kinopub: kinopub,
                                tmdbFinished: !titleSearch.canLoadMore || titleSearch.loadFailed,
                                images: images)

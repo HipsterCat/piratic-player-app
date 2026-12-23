@@ -153,8 +153,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// Single-click / Select on the still. Continue Watching and Recently Watched
   /// landscape use `.play`; the title under the still opens detail separately.
   public let primaryAction: MediaCardPrimaryAction
-  /// Lock chip for content not on kino.pub («Недоступно»). Artwork stays full
-  /// opacity — chip only. Not encoded; the rail / person page builds it every time.
+  /// Lock chip on an aired episode's still that kino.pub does not have («Недоступно»).
+  /// Episodes only: a title's card never carries it, other sources play it too (Sasha,
+  /// 2026-12-23). Not encoded; the rail builds it every time.
   public var unavailableNotice: String? = nil
   /// Episode still ladder (KP-23): tried when `landscapeImageURL` 404s — usually kino.pub's
   /// own thumbnail. Not encoded; the rail sets it every time.
@@ -1162,16 +1163,6 @@ public struct MediaCardView: View {
     return activeRating != nil
   }
 
-  /// Reserve the on-poster badge footprint when a lock chip is present but this title
-  /// has no score — neighbours with badges must not shove the chip upward.
-  private var showsArtworkRatingSlot: Bool {
-    guard card.unavailableNotice != nil else { return false }
-    guard RatingFeature.combinedEnabled else { return false }
-    guard ratingPlacement == .onArtwork else { return false }
-    guard showsRatingChrome else { return false }
-    return activeRating == nil
-  }
-
   @ViewBuilder
   private func playChrome(launching: Bool) -> some View {
     let glyph: LandscapePlayGlyph = launching || playLaunching ? .loading : playGlyph
@@ -1520,34 +1511,11 @@ public struct MediaCardView: View {
   private var posterOverlays: some View {
     ZStack(alignment: .topLeading) {
       Color.clear
-      // Rating then lock chip — same corner stack so a missing score does not yank the
-      // chip upward when neighbours carry a badge (filmography mixed rows).
-      VStack(alignment: .leading, spacing: 4) {
-        if showsArtworkRatingBadge, let rating = activeRating {
-          RatingBadgeView(rating: rating)
-            .padding(.leading, 3)
-            .padding(.top, 3)
-            .accessibilityLabel(Text("Rating \(rating.formatted)"))
-        } else if showsArtworkRatingSlot {
-          // Invisible footprint matching a plain badge so layout stays put.
-          Text(verbatim: "0.0")
-            .font(TypeScale.ratingBadge)
-            .fontDesign(.rounded)
-            .padding(.horizontal, RatingBadgeView.horizontalPadding)
-            .padding(.vertical, RatingBadgeView.verticalPadding)
-            .hidden()
-            .padding(.leading, 3)
-            .padding(.top, 3)
-            .accessibilityHidden(true)
-        }
-        if let notice = card.unavailableNotice {
-          unavailableBadge(notice)
-            .padding(.leading, 6)
-            // Its own gap from the top when it leads the stack: it sat on the edge
-            // (Sasha, 2026-11-30).
-            .padding(.top, (showsArtworkRatingBadge && activeRating != nil) || showsArtworkRatingSlot ? 0 : 6)
-            .padding(.bottom, 6)
-        }
+      if showsArtworkRatingBadge, let rating = activeRating {
+        RatingBadgeView(rating: rating)
+          .padding(.leading, 3)
+          .padding(.top, 3)
+          .accessibilityLabel(Text("Rating \(rating.formatted)"))
       }
     }
     .overlay(alignment: .topTrailing) {

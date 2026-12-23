@@ -77,13 +77,6 @@ public struct CatalogMediaRow: View {
             .lineLimit(2)
             .multilineTextAlignment(.leading)
         }
-
-        if let notice = card.unavailableNotice {
-          Label(notice, systemImage: "lock.fill")
-            .font(TypeScale.cardMeta)
-            .foregroundStyle(Color.Piratic.subtitle)
-            .lineLimit(1)
-        }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -115,7 +108,7 @@ public struct CatalogMediaRow: View {
   }
 
   private var hasDetailLines: Bool {
-    !creditLines.isEmpty || card.unavailableNotice != nil
+    !creditLines.isEmpty
   }
 
   /// Same ladder as the poster grid (`coverURL` → kino.pub), every step of it, decoded at
