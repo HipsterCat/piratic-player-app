@@ -181,6 +181,81 @@ final class TVmazeOverlayTests: XCTestCase {
     XCTAssertFalse(meta.schedule[1]![0].hasAirTime)
   }
 
+  // MARK: A season TMDB does not have
+
+  /// Twisted-Wonderland (Sasha 2026-12-23): TMDB has season 1 and says «Ended», its season 2
+  /// is a series of its own there. TVmaze has both, the new one with unnamed episodes.
+  private func twoSeasons() throws -> TVmazeShow {
+    try show([episode(1, 1, day: "2025-10-29", stamp: nil, time: nil),
+              episode(1, 2, day: "2025-12-17", stamp: nil, time: nil),
+              episode(2, 1, day: "2026-12-23", stamp: nil, name: "TBA", time: nil),
+              episode(2, 2, day: "2026-12-30", stamp: nil, name: "TBA", time: nil)].joined(separator: ","),
+             next: episode(2, 2, day: "2026-12-30", stamp: nil, name: "TBA", time: nil))
+  }
+
+  private func endedOnTMDB(lastEpisode: Int = 2) -> TitleMetadata {
+    var meta = TitleMetadata()
+    meta.status = "Ended"
+    meta.numberOfSeasons = 1
+    meta.numberOfEpisodes = lastEpisode
+    meta.lastAirDate = midnight("2025-12-17")
+    meta.lastEpisode = EpisodeRef(seasonNumber: 1, episodeNumber: lastEpisode, airDate: midnight("2025-12-17"))
+    meta.seasonSummaries = [SeasonSummary(seasonNumber: 1, episodeCount: lastEpisode, airDate: midnight("2025-10-29"))]
+    return meta
+  }
+
+  func testSeasonTMDBLacksComesFromTVmazeAndTheShowIsNotEnded() throws {
+    var meta = endedOnTMDB()
+    let now = midnight("2026-12-23")
+    TVmazeOverlay.apply(try twoSeasons(), to: &meta, now: now)
+    XCTAssertEqual(meta.status, "Returning Series")
+    XCTAssertEqual(meta.seasonSummaries.map(\.seasonNumber), [1, 2])
+    XCTAssertEqual(meta.seasonSummaries[1].episodeCount, 2)
+    XCTAssertEqual(meta.numberOfSeasons, 2)
+    XCTAssertEqual(meta.numberOfEpisodes, 4)
+    XCTAssertEqual(meta.nextEpisode?.episodeNumber, 2)
+    XCTAssertNil(meta.nextEpisode?.name, "«TBA» is no name")
+    let again = meta
+    TVmazeOverlay.apply(try twoSeasons(), to: &meta, now: now)
+    XCTAssertEqual(meta.seasonSummaries, again.seasonSummaries, "laid over twice, counted once")
+    XCTAssertEqual(meta.numberOfEpisodes, 4)
+  }
+
+  /// The title card lists kino.pub's new season with an undated episode.
+  func testUndatedSeasonOfTheCardIsFilled() throws {
+    var meta = endedOnTMDB()
+    meta.seasonSummaries.append(SeasonSummary(seasonNumber: 2, episodeCount: 1))
+    meta.numberOfSeasons = 2
+    meta.numberOfEpisodes = 3
+    meta.schedule = [1: [EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, airDate: midnight("2025-10-29"))],
+                     2: [EpisodeSchedule(episodeNumber: 1, seasonNumber: 2, name: "Погоня")]]
+    TVmazeOverlay.apply(try twoSeasons(), to: &meta, now: midnight("2026-12-23"))
+    XCTAssertEqual(meta.schedule[2]?.map(\.episodeNumber), [1, 2])
+    XCTAssertEqual(meta.schedule[2]?.compactMap(\.airDate).count, 2)
+    XCTAssertEqual(meta.schedule[2]?.first?.name, "Погоня")
+    XCTAssertEqual(meta.numberOfSeasons, 2)
+    XCTAssertEqual(meta.numberOfEpisodes, 4)
+  }
+
+  /// One long season on TMDB, two on TVmaze: the same episodes, not a new season.
+  func testARunTVmazeSplitsAddsNoSeason() throws {
+    var meta = endedOnTMDB(lastEpisode: 4)
+    TVmazeOverlay.apply(try twoSeasons(), to: &meta, now: midnight("2027-03-01"))
+    XCTAssertEqual(meta.seasonSummaries.map(\.seasonNumber), [1])
+    XCTAssertEqual(meta.numberOfEpisodes, 4)
+    XCTAssertEqual(meta.status, "Ended")
+  }
+
+  /// Nothing more to come: «ended» stays.
+  func testEndedShowStaysEnded() throws {
+    let done = try show([episode(1, 1, day: "2025-10-29", stamp: nil), episode(1, 2, day: "2025-12-17", stamp: nil)]
+      .joined(separator: ","))
+    var meta = endedOnTMDB()
+    TVmazeOverlay.apply(done, to: &meta, now: midnight("2026-12-23"))
+    XCTAssertEqual(meta.status, "Ended")
+    XCTAssertEqual(meta.numberOfSeasons, 1)
+  }
+
   func testMyShowsCommentsBecomeReviewsMostLikedFirst() throws {
     let json = """
     {"count": 3, "comments": [
