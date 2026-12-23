@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  Filter & Sort sheet. Draft applies only on checkmark; X discards. Clear is
-//  extra. Root = a system grouped list (quick glass tags above it, Sort as its own
+//  extra. Root = a system grouped list (quick glass tags scroll with it, Sort as its own
 //  group, then the filters); short value sets are wrapping glass tags, selected
 //  ones tinted and moved to the front; years are a From–To pair; countries are a
 //  searchable list with flags (Sasha, 2026-12-17).
@@ -71,12 +71,16 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   // MARK: - Root
 
   /// A real system grouped list (Sasha, 2026-12-17): rows press like Settings rows, the
-  /// sort is its own group, glyphs are one colour. The quick tags float above the groups
-  /// on the sheet's own background, never inside a box.
+  /// sort is its own group, glyphs are one colour. The quick tags stand above the groups
+  /// on the sheet's own background, never inside a box, and scroll with them.
   private var rootContent: some View {
     Form {
+      // The tags are the first group's header: part of the scroll, leaving with the rows.
+      // Pinned above the list they lay over it once it moved (Sasha, 2026-12-23).
       Section {
         sortLink
+      } header: {
+        tagsHeader
       }
       Section {
         // The words the filter chips and menus use, plural where several can be picked;
@@ -96,31 +100,23 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     .formStyle(.grouped)
 #if !os(macOS)
     .modifier(CompactListTop())
-    // Tags right under the title bar, the list scrolling beneath them: as the first row
-    // of the grouped list they sat under its ~35 pt top inset, which contentMargins
-    // does not reach (Sasha, 2026-12-17: «че отступ такой до пилюль сверху»).
-    .safeAreaBar(edge: .top) {
-      presetTags
-        // The edge the ✕, the search field and the cards start at.
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        // With the list's 8 pt top margin: 20 pt to the Sort card, the gap between
-        // the cards too (Sasha, 2026-12-17: one even rhythm, not 16 then 48).
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
     .listSectionSpacing(20)
+#endif
+  }
+
+  /// On the cards' edge, without a header's own indent, small caps or grey.
+  private var tagsHeader: some View {
+    presetTags
+      .textCase(nil)
+      .foregroundStyle(.primary)
+      .frame(maxWidth: .infinity, alignment: .leading)
+#if os(macOS)
+      .controlSize(.large)
+      .padding(.horizontal, -FilterSheetMacMetrics.headerIndent)
+      .padding(.bottom, 8)
 #else
-    // Above the Form, not in a section header: the header indents the tags past the
-    // cards' edge, and they sat small (Sasha, 2026-12-17: «маленькие… отступы слева»).
-    // Same edge as the cards, regular Mac button size.
-    .safeAreaInset(edge: .top, spacing: 0) {
-      presetTags
-        .controlSize(.large)
-        .padding(.horizontal, FilterSheetMacMetrics.cardInset)
-        .padding(.top, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
+      // The bottom is the gap between the cards: one even rhythm (Sasha, 2026-12-17).
+      .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 20, trailing: 0))
 #endif
   }
 
@@ -432,8 +428,8 @@ private struct CompactListTop: ViewModifier {
 
 #if os(macOS)
 enum FilterSheetMacMetrics {
-  /// Where a grouped Form's cards start on the Mac (its scroll content margin).
-  static let cardInset: CGFloat = 20
+  /// How far a grouped Form indents a section header past its card's edge.
+  static let headerIndent: CGFloat = 10
 }
 
 /// The Info sheet's header on every page of the Mac sheet (Sasha, 2026-12-17: «сверху

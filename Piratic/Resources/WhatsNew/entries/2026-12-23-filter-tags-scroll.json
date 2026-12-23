@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "platforms": ["ios", "macos"],
+  "ru": ["Быстрые фильтры прокручиваются вместе со списком и больше не ложатся поверх него"],
+  "en": ["Quick filters scroll with the list and no longer lie on top of it"]
+}
