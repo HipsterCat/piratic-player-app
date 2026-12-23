@@ -33,7 +33,7 @@ final class SubscriptionCalendar {
 
   /// Asks for the followed series that were not asked lately.
   func refresh(cards: [MediaCard], client: CatalogTitlesClient?, force: Bool = false) async {
-#if DEBUG
+#if DEBUG && (os(iOS) || os(tvOS))
     if LibraryFixture.isActive {
       known = LibraryFixture.calendar
       return
