@@ -25,12 +25,18 @@ final class PulseArchiveTests: XCTestCase {
     let body = Data((0..<200_000).map { _ in UInt8.random(in: 0...255) })
     store.storeRequest(request, response: nil, error: nil, data: body)
     store.storeMessage(label: "test", level: .info, message: "hello")
-    await store.backgroundContext.perform {}
+    // Pulse saves on a timer; until then the database on disk is empty.
+    for _ in 0..<100 {
+      if try await store.info().messageCount > 0 { break }
+      try await Task.sleep(for: .milliseconds(100))
+    }
 
     let theirs = folder.appending(path: "theirs.pulse")
     let ours = folder.appending(path: "ours.pulse")
     try await store.export(to: theirs)
     try await PulseArchive.write(store, to: ours)
+    // Before anything opens the file: the share sheet hands over this one alone.
+    XCTAssertFalse(FileManager.default.fileExists(atPath: ours.path + "-wal"))
 
     let expected = try contents(of: theirs)
     let written = try contents(of: ours)
@@ -42,9 +48,9 @@ final class PulseArchiveTests: XCTestCase {
     }
     let info = try JSONDecoder().decode(LoggerStore.Info.self, from: XCTUnwrap(written.records["info"]))
     XCTAssertEqual(info.taskCount, 1)
+    XCTAssertEqual(info.messageCount, 1)
     let database = try (XCTUnwrap(written.records["database"]) as NSData).decompressed(using: .lzfse) as Data
     XCTAssertTrue(database.starts(with: Data("SQLite format 3".utf8)))
-    XCTAssertFalse(FileManager.default.fileExists(atPath: ours.path + "-wal"))
 
     try store.close()
   }
