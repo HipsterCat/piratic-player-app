@@ -54,6 +54,9 @@ struct RatingSheet: View {
   @State private var date = Date()
   @State private var contentHeight: CGFloat = 540
   @State private var artworkShown = false
+#if os(tvOS)
+  @FocusState private var submitFocused: Bool
+#endif
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var colorScheme
   private let saved: Int?
@@ -218,7 +221,8 @@ struct RatingSheet: View {
   private var submitLabelStyle: AnyShapeStyle {
     let onFill = colorScheme == .dark ? Color.black : Color.white
 #if os(tvOS)
-    return AnyShapeStyle(onFill)
+    // In focus the system's platter is white in either theme.
+    return AnyShapeStyle(submitFocused ? Color.black : onFill)
 #else
     return canSubmit ? AnyShapeStyle(onFill) : AnyShapeStyle(.secondary)
 #endif
@@ -236,6 +240,7 @@ struct RatingSheet: View {
       }
 #if os(tvOS)
       .buttonStyle(.borderedProminent)
+      .focused($submitFocused)
       .tint(colorScheme == .dark ? Color.white : Color.black)
       .opacity(canSubmit ? 1 : 0.35)
 #else
@@ -289,7 +294,7 @@ private struct RatingStars: View {
 
   private func style(of value: Int) -> AnyShapeStyle {
     guard value <= shown else { return AnyShapeStyle(.tertiary) }
-    return value <= score ? AnyShapeStyle(.yellow) : AnyShapeStyle(Color.primary.opacity(0.35))
+    return value <= score ? AnyShapeStyle(.yellow) : AnyShapeStyle(Color.primary.opacity(0.45))
   }
 
   /// Focus follows a score picked by the pointer or a swipe: left behind, it would fill the
