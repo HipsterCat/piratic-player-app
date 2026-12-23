@@ -424,6 +424,16 @@ enum AdvisoryPictogram: String, CaseIterable, Identifiable {
     }
   }
 
+  init(_ kind: ParentsGuide.Kind) {
+    self = switch kind {
+    case .violence: .violence
+    case .sex: .sex
+    case .frightening: .fear
+    case .substances: .drugs
+    case .language: .language
+    }
+  }
+
   static let commonSenseThreshold = 3.0
   static let parentsGuideThreshold = 2
 
@@ -431,13 +441,7 @@ enum AdvisoryPictogram: String, CaseIterable, Identifiable {
     var found = Set<AdvisoryPictogram>()
     for category in metadata.parentsGuide?.categories ?? [] {
       guard let severity = category.severity, severity >= parentsGuideThreshold else { continue }
-      switch category.kind {
-      case .violence: found.insert(.violence)
-      case .sex: found.insert(.sex)
-      case .frightening: found.insert(.fear)
-      case .substances: found.insert(.drugs)
-      case .language: found.insert(.language)
-      }
+      found.insert(AdvisoryPictogram(category.kind))
     }
     for topic in metadata.commonSense?.topics ?? [] where !topic.isPositive && topic.rating >= commonSenseThreshold {
       let label = topic.label.lowercased()
