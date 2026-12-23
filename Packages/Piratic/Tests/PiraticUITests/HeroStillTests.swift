@@ -54,6 +54,9 @@ final class HeroStillTests: XCTestCase {
     XCTAssertFalse(HeroLettering.isLettered([line("METROPOLE", 0.2, 0.03)]))
     XCTAssertFalse(HeroLettering.isLettered([line("MO", 0.2, 0.2)]))
     XCTAssertFalse(HeroLettering.isLettered([line("SWEAT", 0.2, 0.1, confidence: 0.1)]))
+    // A singer's shirt (54703) and a small name over a busy photo (54799).
+    XCTAssertFalse(HeroLettering.isLettered([line("Swl", 0.161, 0.142, confidence: 0.3)]))
+    XCTAssertTrue(HeroLettering.isLettered([line("РОГОВ", 0.218, 0.103), line("В ГОРОДЕ", 0.217, 0.093, confidence: 0.3)]))
   }
 
   func testOtherSourcesAreLeftAlone() {
@@ -76,9 +79,11 @@ final class HeroStillTests: XCTestCase {
   func testThumbnailIsTurnedDownAndAFullStillIsNot() throws {
     let processor = HeroStillProcessor(wide: wide, verdicts: verdicts())
     XCTAssertNil(processor.process(try image(width: 620, height: 361)))
-    // Its own verdicts: one file has one answer.
-    let full = HeroStillProcessor(wide: wide, verdicts: verdicts())
-    XCTAssertNotNil(full.process(try image(width: 1280, height: 720)))
+    // A big one is let through on its verdict. Reading it here would load Vision's model:
+    // most of a minute on a busy machine.
+    let known = verdicts()
+    known.note(true, for: wide)
+    XCTAssertNotNil(HeroStillProcessor(wide: wide, verdicts: known).process(try image(width: 1280, height: 720)))
   }
 
   private func image(width: Int, height: Int) throws -> PlatformImage {

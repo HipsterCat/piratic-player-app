@@ -81,8 +81,10 @@ public final class HeroStill {
   nonisolated static let minimumPixelWidth: CGFloat = 1000
 
   /// The width first: it costs nothing. The lettering is read only from a big enough file.
-  nonisolated static func judge(_ bitmap: CGImage) -> Bool {
-    CGFloat(bitmap.width) >= minimumPixelWidth && !HeroLettering.isLettered(bitmap)
+  /// Nil when it could not be read: the picture is shown and asked about again next time.
+  nonisolated static func judge(_ bitmap: CGImage) -> Bool? {
+    guard CGFloat(bitmap.width) >= minimumPixelWidth else { return false }
+    return HeroLettering.isLettered(bitmap).map { !$0 }
   }
 }
 
@@ -152,7 +154,7 @@ struct HeroStillProcessor: ImageProcessing, Hashable {
   private func isFit(_ image: PlatformImage) -> Bool {
     if let known = verdicts.isFit(wide) { return known }
     guard let bitmap = ArtworkSRGB.cgImage(of: image) else { return true }
-    let isFit = HeroStill.judge(bitmap)
+    guard let isFit = HeroStill.judge(bitmap) else { return true }
     verdicts.note(isFit, for: wide)
     return isFit
   }
