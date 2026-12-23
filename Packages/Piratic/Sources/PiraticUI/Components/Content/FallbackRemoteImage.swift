@@ -36,6 +36,7 @@ public struct FallbackRemoteImage: View {
   private let resizeMode: Artwork.ResizeMode
   private let keepsImageWhileReloading: Bool
   private let paintsFromMemory: Bool
+  private let paintsLowerRungs: Bool
   private let fadesInFetched: Bool
   private let onLoaded: (() -> Void)?
   private let onFailed: (() -> Void)?
@@ -49,6 +50,9 @@ public struct FallbackRemoteImage: View {
   @State private var measured: CGSize = .zero
 
   /// `paintsFromMemory` draws the cached candidate immediately and swaps later decodes atomically.
+  /// `paintsLowerRungs` (with `paintsFromMemory`): any candidate in memory stands in while
+  /// the better ones are asked. For stills of one episode; a title's lower rung can be
+  /// another poster.
   /// `fadesInFetched` (with `paintsFromMemory`): a picture that had to be fetched still
   /// fades in over nothing — only the one already in memory paints at once.
   /// `onFailed`: every candidate failed, or there was none.
@@ -57,6 +61,7 @@ public struct FallbackRemoteImage: View {
               resizeMode: Artwork.ResizeMode = .fill,
               keepsImageWhileReloading: Bool = false,
               paintsFromMemory: Bool = false,
+              paintsLowerRungs: Bool = false,
               fadesInFetched: Bool = false,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil,
               onImage: ((CGImage) -> Void)? = nil) {
@@ -66,6 +71,7 @@ public struct FallbackRemoteImage: View {
     self.resizeMode = resizeMode
     self.keepsImageWhileReloading = keepsImageWhileReloading
     self.paintsFromMemory = paintsFromMemory
+    self.paintsLowerRungs = paintsLowerRungs
     self.fadesInFetched = fadesInFetched
     self.onLoaded = onLoaded
     self.onFailed = onFailed
@@ -132,11 +138,24 @@ public struct FallbackRemoteImage: View {
   /// is decoded at this size. Lets a caller skip building a stand-in that would be dropped
   /// a frame later.
   @MainActor
-  public static func hasCachedImage(urls: [URL], size: CGSize, resizeMode: Artwork.ResizeMode = .fill) -> Bool {
+  public static func hasCachedImage(urls: [URL], size: CGSize, resizeMode: Artwork.ResizeMode = .fill,
+                                    lowerRungs: Bool = false) -> Bool {
     guard size.width > 1, size.height > 1 else { return false }
+    return paintable(urls, size: size, resizeMode: resizeMode, lowerRungs: lowerRungs) != nil
+  }
+
+  /// What a view for these candidates has in memory at this size: the one that painted last
+  /// time, else the first, else with `lowerRungs` any other while the better are asked. A card made anew as
+  /// a better still became known stood grey for half a second with its old still in memory
+  /// (the episode rail when its seasons arrive, 2026-12-24).
+  @MainActor
+  private static func paintable(_ urls: [URL], size: CGSize, resizeMode: Artwork.ResizeMode,
+                                lowerRungs: Bool) -> PlatformImage? {
     let key = urls.map(\.absoluteString).joined(separator: "|") as NSString
-    guard let url = (winners.object(forKey: key) as URL?) ?? urls.first else { return false }
-    return Artwork.cachedImage(for: url, size: size, mode: resizeMode) != nil
+    if let known = (winners.object(forKey: key) as URL?) ?? urls.first,
+       let cached = Artwork.cachedImage(for: known, size: size, mode: resizeMode) { return cached }
+    guard lowerRungs else { return nil }
+    return urls.lazy.compactMap { Artwork.cachedImage(for: $0, size: size, mode: resizeMode) }.first
   }
 
   @MainActor
@@ -146,8 +165,9 @@ public struct FallbackRemoteImage: View {
 
   @MainActor
   private var cachedImage: Image? {
-    guard let cachedURL, decodeSize.width > 1, decodeSize.height > 1 else { return nil }
-    return Artwork.cachedImage(for: cachedURL, size: decodeSize, mode: resizeMode).map(Image.init(platformImage:))
+    guard decodeSize.width > 1, decodeSize.height > 1 else { return nil }
+    return Self.paintable(urls, size: decodeSize, resizeMode: resizeMode, lowerRungs: paintsLowerRungs)
+      .map(Image.init(platformImage:))
   }
 
   @MainActor

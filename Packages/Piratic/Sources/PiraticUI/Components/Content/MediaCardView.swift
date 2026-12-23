@@ -1777,7 +1777,7 @@ public struct MediaCardView: View {
     // — a colour mesh the Mac rasterises on the CPU, a glyph, the name — only to drop it
     // a frame later was most of a shelf's 60–90 ms hitch on Mac Home (PerfScroll,
     // 2026-12-11).
-    let painted = coverShown || FallbackRemoteImage.hasCachedImage(urls: ladder, size: size)
+    let painted = coverShown || FallbackRemoteImage.hasCachedImage(urls: ladder, size: size, lowerRungs: card.isLandscape)
     ZStack {
       // Only until the cover is in. Left under it, every poster on the page kept its
       // colour mesh — which the Mac rasterises on the CPU, one layer per card — plus a
@@ -1788,7 +1788,7 @@ public struct MediaCardView: View {
         artworkPlate
       }
       FallbackRemoteImage(urls: ladder, size: size, keepsImageWhileReloading: true,
-                          paintsFromMemory: true,
+                          paintsFromMemory: true, paintsLowerRungs: card.isLandscape,
                           onLoaded: {
                             if !coverShown { coverShown = true }
                             Self.noteColors(of: ladder)
