@@ -183,6 +183,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// False for a reason («В закладках» / «Недосмотрено») or a concert's show half: those
   /// say nothing without the title (Sasha, 2026-12-01).
   public var overlayNamesVideo = false
+  /// Which episode comes, under the day in `overlayLabel` («Завтра» / «2 сезон, 3 серия»):
+  /// the «Календарь» rail's second line. Not encoded; built when the rail is drawn.
+  public var episodeLine: String? = nil
   /// Newest interaction used to rank this card in Continue Watching.
   public var continueWatchingActivityDate: Date? = nil
   /// The viewer's own server (Plex, Jellyfin, Emby) whose place the card shows: Play goes on
@@ -1973,6 +1976,14 @@ public struct MediaCardView: View {
           .lineLimit(1)
           .multilineTextAlignment(.center)
           .help(dateHelp ?? "")
+          .frame(maxWidth: .infinity, alignment: .center)
+      }
+
+      if card.usesStillChrome, let line = card.episodeLine {
+        Text(verbatim: line)
+          .font(TypeScale.cardMeta)
+          .secondaryLabelStyle()
+          .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .center)
       }
 

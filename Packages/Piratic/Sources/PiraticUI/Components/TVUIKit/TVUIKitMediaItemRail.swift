@@ -303,6 +303,8 @@ public extension TVUIKitMediaItem {
     // Playable landscape tiles (Continue, History, DV, episode rails that use `init(card:)`)
     // get the same focus Play as trailers (Sasha, 2026-11-14).
     let focusGlyph: LandscapePlayGlyph? = {
+      // «Календарь»: nothing out yet to play, Select opens the title.
+      if card.episodeLine != nil { return nil }
       switch status {
       case .ready, .inProgress, .watched, .premiere: return .play
       case .unavailable, .upcoming, .locked: return nil
@@ -340,7 +342,9 @@ public extension TVUIKitMediaItem {
               caption: caption,
               captionOverTitledArt: titledArtCaption == caption ? nil : titledArtCaption,
               focusedCaption: focusedCaption,
-              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : nil,
+              // The calendar's «Завтра ∙ Title» stays under the tile; which episode it is
+              // comes over the picture on focus, where the system draws the second line.
+              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : card.episodeLine,
               status: status,
               timeLabel: stackedCaption ? nil : Self.timeLabel(for: card, status: status),
               badgeText: Self.badgeText(for: card),
