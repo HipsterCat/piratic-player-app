@@ -561,6 +561,60 @@
         }
       }
     },
+    "Settings_WhereToWatch_Style" : {
+      "comment" : "Settings › «Где смотреть» › view of the title page's row (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вид"
+          }
+        }
+      }
+    },
+    "Settings_WhereToWatch_StyleCards" : {
+      "comment" : "Settings › «Где смотреть» › view of the title page's row (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cards"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Карточки"
+          }
+        }
+      }
+    },
+    "Settings_WhereToWatch_StyleIcons" : {
+      "comment" : "Settings › «Где смотреть» › view of the title page's row (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значки"
+          }
+        }
+      }
+    },
     "WhereToWatch_VoiceAndMore" : {
       "comment" : "«Где смотреть» Lampac source line: first voice and how many more (2026-12-23).",
       "extractionState" : "manual",
