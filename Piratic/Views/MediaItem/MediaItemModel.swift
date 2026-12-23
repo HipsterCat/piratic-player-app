@@ -375,7 +375,8 @@ class MediaItemModel: ObservableObject {
 
   enum ServerFile: Equatable {
     case checking, missing, noAnswer
-    case found(MediaServerCopy)
+    /// Its files there, never empty.
+    case found([MediaServerCopy])
   }
 
   /// What Filmix plays of this title (its voices; links are asked again at play time), nil
@@ -2025,8 +2026,8 @@ class MediaItemModel: ObservableObject {
       Task { @MainActor [weak self] in
         let answer: ServerFile
         do {
-          answer = try await MediaServers.shared.copy(of: holder, season: season, episode: episode)
-            .map { .found($0) } ?? .missing
+          let copies = try await MediaServers.shared.copies(of: holder, season: season, episode: episode)
+          answer = copies.isEmpty ? .missing : .found(copies)
         } catch {
           answer = .noAnswer
         }
@@ -2037,8 +2038,11 @@ class MediaItemModel: ObservableObject {
     }
   }
 
-  /// The film or an episode (TMDB / TheTVDB numbering) from the viewer's server.
-  func serverPlay(_ sourceID: String, season: Int? = nil, episode: Int? = nil) async -> ExternalVideo? {
+  /// The film or an episode (TMDB / TheTVDB numbering) from the viewer's server. `file`: the
+  /// one of its files picked in «Выберите версию».
+  func serverPlay(_ sourceID: String, season: Int? = nil, episode: Int? = nil,
+                  file: MediaServerCopy? = nil) async -> ExternalVideo? {
+    if let file { MediaServerPicks.shared.record(file, for: mediaItem.id) }
     guard let title = serverTitle(sourceID, season: season, episode: episode),
           let video = await MediaServers.shared.video(of: title, item: mediaItem, season: season, episode: episode)
     else { return nil }

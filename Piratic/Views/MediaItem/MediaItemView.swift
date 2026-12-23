@@ -2797,6 +2797,7 @@ struct MediaItemView: View {
       let has = itemModel.serverHas(id, season: numbers?.season, episode: numbers?.episode)
       let file = itemModel.serverFiles[key]
       var facts: TitlePlaybackFacts?
+      var files: [VersionSourceFile] = []
       var detail: String?
       var status = VersionSourceStatus.ready
       switch file {
@@ -2809,12 +2810,18 @@ struct MediaItemView: View {
       case .checking:
         detail = String(localized: "VersionPicker_Checking")
         status = .checking
-      case .found(let copy):
-        var line = TitlePlaybackFacts(sourceQuality: copy.qualityMark, captions: copy.hasSubtitles)
-        var seen = Set<String>()
-        line.languages = copy.voices.compactMap(\.language).compactMap(Self.languageShortName)
-          .filter { seen.insert($0).inserted }
-        facts = line
+      case .found(let copies):
+        guard let best = MediaServerCopy.best(copies) else { break }
+        facts = Self.serverFacts(best, quality: best.qualityMark)
+        guard copies.count > 1 else { break }
+        files = zip(copies, MediaServerCopy.titles(copies)).map { copy, name in
+          VersionSourceFile(id: copy.id, name: name, facts: Self.serverFacts(copy, quality: nil), size: copy.sizeText) {
+            [itemModel] in
+            playSource(failure: failure) {
+              await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode, file: copy)
+            }
+          }
+        }
       case nil:
         break
       }
@@ -2828,6 +2835,7 @@ struct MediaItemView: View {
       }
       return VersionSource(
         id: id, name: title.source.kind.title, facts: facts, detail: detail, status: status, extent: extent,
+        files: files,
         play: { [itemModel] in
           playSource(failure: failure) {
             await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
@@ -2837,6 +2845,16 @@ struct MediaItemView: View {
           await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
         })
     }
+  }
+
+  /// The voices' languages and CC of a server's file; its quality where the row's name does
+  /// not say it.
+  private static func serverFacts(_ copy: MediaServerCopy, quality: String?) -> TitlePlaybackFacts {
+    var line = TitlePlaybackFacts(sourceQuality: quality, captions: copy.hasSubtitles)
+    var seen = Set<String>()
+    line.languages = copy.voices.compactMap(\.language).compactMap(languageShortName)
+      .filter { seen.insert($0).inserted }
+    return line
   }
 
   /// «Выберите версию» opened: ask each Lampac source what it has for what Play opens.

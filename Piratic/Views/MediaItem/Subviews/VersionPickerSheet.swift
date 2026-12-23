@@ -151,6 +151,8 @@ struct VersionSource: Identifiable {
   var status: VersionSourceStatus = .ready
   /// «Сезоны 1–2» / «7 серий»: what the source has of the series, when it can differ.
   var extent: String? = nil
+  /// A Plex or Jellyfin server's files when it has several: a row each, under the service's.
+  var files: [VersionSourceFile] = []
   /// Opens the service's own app or site, not our player.
   var opensOutside = false
   /// The service's logo from «Где смотреть» (else the bundled mark by `id`, else a letter).
@@ -159,6 +161,20 @@ struct VersionSource: Identifiable {
   /// The same video for the player itself, in place (its failure alert's other sources).
   /// Nil for a service that opens elsewhere.
   var resolve: (@MainActor () async -> PlaybackAlternatives.Outcome)? = nil
+}
+
+/// One file of a source that has several («4K · HDR10», «1080p»).
+struct VersionSourceFile: Identifiable {
+  let id: String
+  let name: String
+  let facts: TitlePlaybackFacts
+  let size: String?
+  let play: @MainActor () -> Void
+
+  /// The TV's one line under the name.
+  var line: String {
+    ([size].compactMap { $0 } + facts.languages + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
+  }
 }
 
 enum VersionSourceStatus: Equatable {
@@ -184,12 +200,15 @@ enum VersionPickerEntry: Identifiable {
   case variant(VersionPickerRow)
   case kinoPub(any PlayableItem)
   case source(VersionSource)
+  /// One of several files the source has, a row of its own.
+  case file(VersionSource, VersionSourceFile)
 
   var id: String {
     switch self {
     case .variant(let row): "variant-\(row.id)"
     case .kinoPub: "kinopub"
     case .source(let source): "source-\(source.id)"
+    case .file(let source, let file): "source-\(source.id)-\(file.id)"
     }
   }
 }
@@ -236,6 +255,9 @@ struct VersionPickerSheet: View {
 #endif
 #if os(tvOS)
   @FocusState private var focusedID: String?
+  /// Another source's play, run once the cover is gone: a player pushed while it still
+  /// closes gets `onDisappear`, which ends its stream, and stays on the spinner.
+  @State private var pickedPlay: (@MainActor () -> Void)?
 #endif
 #if os(iOS) || os(visionOS)
   /// The version picked, played once the sheet is gone: a player put up while the sheet
@@ -248,7 +270,9 @@ struct VersionPickerSheet: View {
     let kino: [VersionPickerEntry] = variants.count > 1
       ? VersionPickerDiff.rows(for: variants).map(VersionPickerEntry.variant)
       : (kinoPubTarget ?? variants.first).map { [.kinoPub($0)] } ?? []
-    return kino + sources.map(VersionPickerEntry.source)
+    return kino + sources.flatMap { source -> [VersionPickerEntry] in
+      source.files.isEmpty ? [.source(source)] : source.files.map { .file(source, $0) }
+    }
   }
 
   var body: some View {
@@ -258,6 +282,13 @@ struct VersionPickerSheet: View {
         guard let pickedItem else { return }
         self.pickedItem = nil
         mediaNavigation?(linkProvider.player(for: pickedItem))
+      }
+#elseif os(tvOS)
+    content
+      .onDisappear {
+        guard let pickedPlay else { return }
+        self.pickedPlay = nil
+        pickedPlay()
       }
 #else
     content
@@ -314,6 +345,7 @@ struct VersionPickerSheet: View {
     case .variant(let row): row.title
     case .kinoPub: String(localized: "VersionPicker_KinoPub")
     case .source(let source): source.name
+    case .file(let source, let file): "\(source.name) · \(file.name)"
     }
   }
 
@@ -322,6 +354,7 @@ struct VersionPickerSheet: View {
     case .variant(let row): row.subtitle
     case .kinoPub: nil
     case .source(let source): source.detail
+    case .file(_, let file): file.size
     }
   }
 
@@ -330,13 +363,14 @@ struct VersionPickerSheet: View {
     case .variant(let row): facts?(row.variant)
     case .kinoPub: kinoPubFacts
     case .source(let source): source.facts
+    case .file(_, let file): file.facts
     }
   }
 
   private func thumbURL(of entry: VersionPickerEntry) -> URL? {
     switch entry {
     case .variant(let row): thumbURL(for: row.variant)
-    case .kinoPub, .source: stillURL ?? URL(string: fallbackStillURL ?? "")
+    case .kinoPub, .source, .file: stillURL ?? URL(string: fallbackStillURL ?? "")
     }
   }
 
@@ -347,7 +381,7 @@ struct VersionPickerSheet: View {
     switch entry {
     case .variant, .kinoPub:
       KinoPubAppIcon(size: size)
-    case .source(let source):
+    case .source(let source), .file(let source, _):
       WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo), size: size)
     }
   }
@@ -423,7 +457,7 @@ struct VersionPickerSheet: View {
     case .variant(let row): PickerSheetPlayback(row.variant)
     case .kinoPub(let item): (item as? PlaybackVariant).map(PickerSheetPlayback.init)
       ?? PickerSheetPlayback(durationSeconds: 0, progress: nil, isWatched: false)
-    case .source: PickerSheetPlayback(durationSeconds: 0, progress: nil, isWatched: false)
+    case .source, .file: PickerSheetPlayback(durationSeconds: 0, progress: nil, isWatched: false)
     }
   }
 #endif
@@ -483,6 +517,7 @@ struct VersionPickerSheet: View {
       source.detail ?? source.facts.map { facts in
         (facts.quality + facts.languages + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
       }.flatMap { $0.isEmpty ? nil : $0 }
+    case .file(_, let file): file.line.isEmpty ? nil : file.line
     }
   }
 
@@ -556,6 +591,14 @@ struct VersionPickerSheet: View {
   }
 #endif
 
+  private func playAfterClosing(_ play: @escaping @MainActor () -> Void) {
+#if os(tvOS)
+    pickedPlay = play
+#else
+    play()
+#endif
+  }
+
   private func play(_ entry: VersionPickerEntry) {
     dismiss()
     if let titleID {
@@ -563,12 +606,14 @@ struct VersionPickerSheet: View {
       case .variant, .kinoPub: VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID)
       case .source(let source):
         if !source.opensOutside { VersionSourceMemory.record(source.id, for: titleID) }
+      case .file(let source, _): VersionSourceMemory.record(source.id, for: titleID)
       }
     }
     switch entry {
     case .variant(let row): play(row.variant)
     case .kinoPub(let item): play(item)
-    case .source(let source): source.play()
+    case .source(let source): playAfterClosing(source.play)
+    case .file(_, let file): playAfterClosing(file.play)
     }
   }
 
@@ -623,7 +668,7 @@ extension VersionSource {
   static func key(_ sources: [VersionSource]) -> String {
     sources.map { source in
       let facts = source.facts.map { "\($0.quality)\($0.languages)\($0.captions)" } ?? ""
-      return "\(source.id)|\(source.name)|\(source.status)|\(source.detail ?? "")|\(source.extent ?? "")|\(facts)"
+      return "\(source.id)|\(source.name)|\(source.status)|\(source.detail ?? "")|\(source.extent ?? "")|\(facts)|\(source.files.map(\.id))"
     }.joined(separator: ";")
   }
 }
@@ -732,21 +777,26 @@ struct VersionSourceList: View {
       kinoPubSourceRow
       ForEach(ordered) { source in
         let status = shownStatus(source)
-        Button {
-          if let titleID, !source.opensOutside { VersionSourceMemory.record(source.id, for: titleID) }
-          close()
-          source.play()
-        } label: {
-          SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
-                                                        size: SourceListRow.markSize)),
-                        name: source.name, extent: source.extent, facts: source.facts,
-                        detail: source.detail, status: status, opensOutside: source.opensOutside)
+        if status == .ready, !source.files.isEmpty {
+          filesRows(source)
+            .transition(.opacity)
+        } else {
+          Button {
+            if let titleID, !source.opensOutside { VersionSourceMemory.record(source.id, for: titleID) }
+            close()
+            source.play()
+          } label: {
+            SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+                                                          size: SourceListRow.markSize)),
+                          name: source.name, extent: source.extent, facts: source.facts,
+                          detail: source.detail, status: status, opensOutside: source.opensOutside)
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("piratic.source.\(source.id)")
+          .disabled(status == .missing)
+          .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)).combined(with: .scale(scale: 0.96)),
+                                  removal: .opacity))
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("piratic.source.\(source.id)")
-        .disabled(status == .missing)
-        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)).combined(with: .scale(scale: 0.96)),
-                                removal: .opacity))
       }
       if feed.searching || feed.shown.count < feed.sources.count {
         HStack(spacing: 12) {
@@ -768,6 +818,27 @@ struct VersionSourceList: View {
     }
     .task(id: feed.sources.map(\.id)) { await revealSources() }
     .task(id: feed.sources.map { "\($0.id)\($0.status)" }) { await settleSources() }
+  }
+
+  /// A server with several files: its own row, and the files under it, as Кинопаб's editions.
+  private func filesRows(_ source: VersionSource) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+                                                    size: SourceListRow.markSize)),
+                    name: source.name, extent: source.extent, facts: nil, detail: nil, status: .ready)
+      ForEach(source.files) { file in
+        Button {
+          if let titleID { VersionSourceMemory.record(source.id, for: titleID) }
+          close()
+          file.play()
+        } label: {
+          SourceListRow(mark: nil, name: file.name, extent: file.size, facts: file.facts, detail: nil, status: .ready)
+            .padding(.leading, SourceListRow.markSize + 12)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("piratic.source.\(source.id).\(file.id)")
+      }
+    }
   }
 
   /// Кинопаб first: its own row, and its editions (2D / 3D, director's cut) under it.

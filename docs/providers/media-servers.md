@@ -40,6 +40,24 @@ list read again behind it. A server that did not answer is left alone for a minu
 A Plex item cut into two parts (CD1, CD2) is skipped: the player opens one file. Of several files
 the biggest picture wins, then the one that needs no repacking.
 
+## Choosing the file and the quality
+
+Several files are rows under the server in «Выберите версию» and a list in the player («Файл»); the
+player also lists the quality («Качество»). The place, the voice and the player stay. Code:
+`MediaServerChoice`, `PlayerChoice`.
+
+- A file pick is remembered per title on this device; a series' next episode gets the file of the same name
+  («1080p»). A quality pick lives until the app quits: it is made for the connection at hand.
+- A new stream opens beside the old one and goes on after that one is stopped: checked with real
+  conversions on Plex 1.43, 4K HDR10 to 1080p, 720p and 480p and back.
+- Steps: 1080p 20 and 10 Mbps, 720p 4, 480p 1.5; only those with no bigger a picture and at most
+  80 % of the file's bitrate, since a limit just above it re-encodes for nothing.
+- Settings › Playback's quality applies until the viewer picks: a file within it first, else a conversion.
+- Plex: `videoResolution`, `maxVideoBitrate` (kbps) and `videoQuality=100`; without the last a limit
+  of 20 Mbps gives 8. Any limit re-encodes, one the file fits too. Several items of one film merge into several `Media`.
+- Jellyfin: `MaxStreamingBitrate` and a `Width` condition in the profile; the bitrate alone keeps the
+  picture's size. The versions are `MediaSources` of one item, named by what follows the film's name.
+
 ## Plex's addresses
 
 A server publishes several: at home, away, Plex's relay. The nearest that answers is used; they are
@@ -49,7 +67,7 @@ others are tried at once. Away and through the relay the server answers at home 
 those is in use a nearer one is looked for every 5 minutes (`MediaServers.returnNearer`).
 
 The relay carries about 1–2 Mbit/s (reported by users, not measured here). Through it the file is
-never opened as it is, and a stream is asked with `maxVideoBitrate=1500`. A file below that gets no
+never opened as it is, and a stream is asked at 480p with `maxVideoBitrate=1500`; the player lists no quality then. A file below that gets no
 limit: with one the server re-encodes it even when it fits (checked on 1.43). Playback through a real
 relay is not checked.
 
@@ -68,6 +86,8 @@ Plex:
 
 - `video/:/transcode/universal/start.m3u8` with a client profile. `X-Plex-Platform` must be `Generic`:
   under `iOS` the server's own HLS profile wins and HEVC is re-encoded.
+- `decision` with the same query goes before every `start.m3u8`: without it the server answers 400
+  («session lacking decision») to all but the item's first stream since it started.
 - `audioStreamID` in the address is ignored. The voice and subtitle are set with
   `PUT library/parts/{id}`, the viewer's own choice kept on the server, as Plex's apps do.
 - A bit-depth limitation marked `isRequired=true` re-encodes files whose depth is unknown.
@@ -97,6 +117,9 @@ A new request must be tried on both; Jellyfin's newer paths answer 404 on Emby.
 - `PlaybackInfo` asks the `VideoCodecTag` condition of the file, not of its own stream: an MP4 with
   HEVC under `hev1` was encoded again as H.264. With no `DirectPlayProfiles` and no such condition
   it copies the picture under `hvc1`; `LibraryProfile` sends that when a file is to be repacked.
+- A smaller picture: `MaxWidth` of the transcoding profile. The `Width` condition Jellyfin takes is
+  passed over, and a 720p pick came as 1920 wide at 4 Mbps.
+- The file's HDR kind is not in `VideoRangeType`, so a file is named by its lines alone.
 - `Sessions/Playing` must come before the first `/Progress`: without it the place is kept but not
   `LastPlayedDate` nor the play count. A second `/Stopped` for one session is ignored.
 - Skip times: `MediaSources[].Chapters[]` with `MarkerType` `IntroStart`, `IntroEnd`, `CreditsStart`
@@ -136,7 +159,7 @@ or not kino.pub is connected. The servers and our worker are asked, kino.pub nev
 
 | | Plex | Jellyfin, Emby |
 | --- | --- | --- |
-| Stopped midway | `hubs/continueWatching/items`; older servers: `library/onDeck` | `Items?Filters=IsResumable&IncludeItemTypes=Movie,Episode` |
+| Stopped midway | `hubs/continueWatching/items`; older servers: `library/onDeck` | Jellyfin `UserItems/Resume` (before 10.9 and Emby: `Items?Filters=IsResumable`, which on Jellyfin misses a film watched in a file other than its main one) |
 | Next episode | in the same answer | `Shows/NextUp?EnableResumable=false`; Emby is empty without `LegacyNextUp=true` |
 | Its date | `lastViewedAt`, the last play of the series | none: that of the last watched episode, `Items?Filters=IsPlayed&SortBy=DatePlayed` |
 | Series' ids | `library/metadata/{id},{id}?includeGuids=1`; the episode's `Guid` is its own | `Items?Ids={id},{id}&Fields=ProviderIds` |

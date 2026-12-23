@@ -149,13 +149,7 @@ extension JellyfinClient {
   }
 
   func places() async throws -> [MediaServerPlace] {
-    async let resumable = page(["Items"], [
-      URLQueryItem(name: "Recursive", value: "true"),
-      URLQueryItem(name: "IncludeItemTypes", value: "Movie,Episode"),
-      URLQueryItem(name: "Filters", value: "IsResumable"),
-      URLQueryItem(name: "SortBy", value: "DatePlayed"),
-      URLQueryItem(name: "SortOrder", value: "Descending"),
-    ])
+    async let resumable = startedItems()
     async let upcoming = page(["Shows", "NextUp"], [
       URLQueryItem(name: "EnableResumable", value: "false"),
       // Emby answers with nothing without it.
@@ -174,6 +168,25 @@ extension JellyfinClient {
     guard !series.isEmpty else { return found }
     let titles = try await page(["Items"], [URLQueryItem(name: "Ids", value: series.sorted().joined(separator: ","))])
     return Self.adding(titles: titles, to: found)
+  }
+
+  private func startedItems() async throws -> [PlaceItem] {
+    if product != .emby {
+      do {
+        // `IsResumable` looks at a film's main file alone here: one watched in another of its
+        // files is only in the server's own list.
+        return try await page(["UserItems", "Resume"], [URLQueryItem(name: "IncludeItemTypes", value: "Movie,Episode")])
+      } catch ClientError.http(404) {
+        // Before 10.9, as with favourites.
+      }
+    }
+    return try await page(["Items"], [
+      URLQueryItem(name: "Recursive", value: "true"),
+      URLQueryItem(name: "IncludeItemTypes", value: "Movie,Episode"),
+      URLQueryItem(name: "Filters", value: "IsResumable"),
+      URLQueryItem(name: "SortBy", value: "DatePlayed"),
+      URLQueryItem(name: "SortOrder", value: "Descending"),
+    ])
   }
 
   private func page(_ path: [String], _ query: [URLQueryItem], limit: Int = MediaServerPlace.limit) async throws -> [PlaceItem] {

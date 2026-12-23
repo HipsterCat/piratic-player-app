@@ -109,9 +109,14 @@ class PlayerManager: ObservableObject {
   /// for it: kino.pub's own stream, or another source's copy of a film or an episode
   /// kino.pub carries (`ExternalVideo.kinoPubMark`).
   private var marksTitle: Bool { watchMode == .media || externalTitle?.kinoPubMark != nil }
-  /// The voices of a server's stream that carries one at a time (`ExternalVideo.Voices`):
-  /// our own Audio list on every platform, AVKit's shows only what is in the stream.
-  var playerVoices: ExternalVideo.Voices? { externalTitle?.voices }
+  /// What a server's stream lets the viewer choose (`ExternalVideo.Choice`), in the order the
+  /// player lists it: our own list on every platform, AVKit's menus show only what is in the
+  /// stream.
+  var playerChoices: [PlayerChoice] {
+    guard let video = externalTitle else { return [] }
+    return [(PlayerChoice.Kind.file, video.fileChoice), (.quality, video.qualities), (.voice, video.voices)]
+      .compactMap { kind, choice in choice.map { PlayerChoice(kind: kind, choice: $0) } }
+  }
 
   /// A host for the log. The viewer's own server is never named there.
   private func logHost(_ url: URL?) -> String? {
@@ -2020,19 +2025,19 @@ class PlayerManager: ObservableObject {
     }
   }
 
-  /// Another voice of the server's file, in place: the stream is opened again with it and
+  /// Another file, quality or voice of the server's, in place: the stream is opened again and
   /// goes on from where it stood. The old one plays on until the new one is there.
   @MainActor
-  func playVoice(_ id: String) {
-    guard let voices = playerVoices, voices.current != id else { return }
+  func pick(_ id: String, of kind: PlayerChoice.Kind) {
+    guard let choice = playerChoices.first(where: { $0.kind == kind })?.choice, choice.current != id else { return }
     let generation = selectionGeneration
     alternativeTask?.cancel()
     alternativeTask = Task { @MainActor [weak self] in
-      let video = await voices.open(id)
+      let video = await choice.open(id)
       guard let self, !Task.isCancelled, generation == self.selectionGeneration,
             let current = self.externalTitle else { return }
       guard let video else {
-        Logger.app.info("voice: the server did not open it")
+        Logger.app.info("player choice: the server did not open it")
         return
       }
       let position = self.player.currentTime().seconds
@@ -3718,22 +3723,21 @@ extension PlayerManager {
   func rebuildTransportBarMenus() {
     guard let controller = playerViewController else { return }
     var items: [UIMenuElement] = []
-    if let voices = voicesMenu() { items.append(voices) }
+    items += playerChoices.map(choiceMenu)
     if FeatureFlags.tvOSSidecarSubtitles, let subtitles = subtitlesMenu() { items.append(subtitles) }
     controller.transportBarCustomMenuItems = items
   }
 
-  /// A server's stream carries one voice, so AVKit's own Audio list has nothing to choose.
-  /// Its button stays beside ours with the waveform, hence another symbol here.
-  private func voicesMenu() -> UIMenu? {
-    guard let voices = playerVoices else { return nil }
-    return UIMenu(title: "Player_Voices".localized, image: UIImage(systemName: "person.wave.2"),
-                  options: .singleSelection,
-                  children: voices.all.map { voice in
-                    UIAction(title: voice.title, state: voice.id == voices.current ? .on : .off) { [weak self] _ in
-                      self?.playVoice(voice.id)
-                    }
-                  })
+  /// The file, the quality and the voice of a server's stream, a button each. The stream
+  /// carries one voice, so AVKit's own Audio list has nothing to choose; its button stays
+  /// beside ours with the waveform, hence another symbol here.
+  private func choiceMenu(_ item: PlayerChoice) -> UIMenu {
+    UIMenu(title: item.kind.title, image: UIImage(systemName: item.kind.symbol), options: .singleSelection,
+           children: item.choice.all.map { option in
+             UIAction(title: option.title, state: option.id == item.choice.current ? .on : .off) { [weak self] _ in
+               self?.pick(option.id, of: item.kind)
+             }
+           })
   }
 
   private func subtitlesMenu() -> UIMenu? {

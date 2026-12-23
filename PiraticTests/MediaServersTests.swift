@@ -106,16 +106,104 @@ final class MediaServersTests: XCTestCase {
     XCTAssertEqual(titles, ["Dub · AC3", "Dub · AAC", "Dub · AAC 2", "Original"])
   }
 
+  // MARK: - Files and quality
+
+  func testAFileIsNamedByWhatSetsItApart() {
+    var hdr = copy("0", width: 3840)
+    hdr.range = "HDR10"
+    var cut = copy("1", width: 1920)
+    cut.edition = "Director's Cut"
+    XCTAssertEqual(MediaServerCopy.titles([hdr, cut, copy("2", width: 1920), copy("3", width: 1920, container: "mov,mp4")]),
+                   ["4K · HDR10", "Director's Cut · 1080p", "1080p · MKV", "1080p · MOV"])
+    XCTAssertEqual(MediaServerCopy.titles([copy("0", width: 0), copy("1", width: 0)]), ["MKV", "MKV 2"])
+  }
+
+  func testAVersionsNameIsAnEditionOnlyWhenItSaysMoreThanThePicture() {
+    XCTAssertNil(MediaServerCopy.edition(from: "2160p HDR", title: "Fight Club"))
+    XCTAssertNil(MediaServerCopy.edition(from: "Fight Club (1999)", title: "Fight Club"))
+    XCTAssertNil(MediaServerCopy.edition(from: "Show - S01E02 - 1080p", title: "Pilot"))
+    XCTAssertEqual(MediaServerCopy.edition(from: "Director's Cut - 1080p", title: "Fight Club"), "Director's Cut")
+  }
+
+  func testThePickedFileIsKeptAndFoundAgainInTheNextEpisode() {
+    let copies = [copy("4k", width: 3840), copy("hd", width: 1920)]
+    XCTAssertEqual(MediaServerCopy.chosen(from: copies, picked: nil, maxLines: nil)?.versionID, "4k")
+    XCTAssertEqual(MediaServerCopy.chosen(from: copies, picked: .init(id: "1-hd", key: "x"), maxLines: nil)?.versionID, "hd")
+    XCTAssertEqual(MediaServerCopy.chosen(from: copies, picked: .init(id: "other", key: "1080p"), maxLines: nil)?.versionID, "hd")
+    XCTAssertEqual(MediaServerCopy.chosen(from: copies, picked: .init(id: "other", key: "480p"), maxLines: nil)?.versionID, "4k")
+    XCTAssertEqual(MediaServerCopy.chosen(from: copies, picked: nil, maxLines: 1080)?.versionID, "hd",
+                   "a file within the size set in Settings needs no converting")
+  }
+
+  func testOnlySmallerPicturesAreOffered() {
+    var film = copy("0", width: 1920)
+    film.bitrate = 18_000_000
+    XCTAssertEqual(MediaServerQuality.steps(for: film).map(\.id), ["1080-10000", "720-4000", "480-1500"])
+    film.width = 1280
+    film.bitrate = 1_500_000
+    XCTAssertEqual(MediaServerQuality.steps(for: film), [])
+    var uhd = copy("1", width: 3840)
+    uhd.bitrate = 40_000_000
+    XCTAssertEqual(MediaServerQuality.fitting(uhd, maxLines: 720)?.id, "720-4000")
+    XCTAssertNil(MediaServerQuality.fitting(uhd, maxLines: nil))
+    XCTAssertNil(MediaServerQuality.fitting(film, maxLines: 720))
+  }
+
+  func testPlexIsAskedForTheSmallerPicture() {
+    var mp4 = copy("0", width: 1920, container: "mp4")
+    mp4.partPath = "/library/parts/7/1/file.mp4"
+    let step = MediaServerQuality(lines: 720, bitrate: 4_000_000)
+    XCTAssertTrue(plex.opensAsItIs(mp4, voice: mp4.voices.first, quality: nil))
+    XCTAssertFalse(plex.opensAsItIs(mp4, voice: mp4.voices.first, quality: step), "a file AVPlayer opens itself is converted too")
+    let query = plex.streamQuery(mp4, quality: step, withSubtitles: false, session: "s")
+    func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+    XCTAssertEqual(value("videoResolution"), "1280x720")
+    XCTAssertEqual(value("maxVideoBitrate"), "4000")
+    XCTAssertEqual(value("videoQuality"), "100")
+  }
+
+  func testJellyfinsProfileIsLimitedToTheSmallerPicture() throws {
+    var profile = JellyfinClient.LibraryProfile(product: .jellyfin, direct: false)
+    profile.limit(to: MediaServerQuality(lines: 720, bitrate: 4_000_000), product: .jellyfin)
+    let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(profile)) as? [String: Any])
+    XCTAssertEqual(json["MaxStreamingBitrate"] as? Int, 4_000_000)
+    let limit = try XCTUnwrap((json["CodecProfiles"] as? [[String: Any]])?.last)
+    XCTAssertNil(limit["Codec"], "whatever the codec")
+    XCTAssertEqual(((limit["Conditions"] as? [[String: Any]])?.first)?["Value"] as? String, "1280")
+  }
+
+  func testEmbysProfileIsLimitedByTheTranscodingWidth() throws {
+    var profile = JellyfinClient.LibraryProfile(product: .emby, direct: false)
+    profile.limit(to: MediaServerQuality(lines: 720, bitrate: 4_000_000), product: .emby)
+    let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(profile)) as? [String: Any])
+    XCTAssertEqual(json["MaxStreamingBitrate"] as? Int, 4_000_000)
+    XCTAssertEqual((json["TranscodingProfiles"] as? [[String: Any]])?.first?["MaxWidth"] as? Int, 1280)
+  }
+
+  @MainActor
+  func testAFilePickIsKeptAndAQualityGoesWithTheApp() throws {
+    let suite = "MediaServerPicksTests"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let picks = MediaServerPicks(defaults: defaults)
+    picks.recordQuality("720-4000", for: 7)
+    picks.record(copy("hd", width: 1920), for: 7)
+    XCTAssertEqual(picks.quality(for: 7), MediaServerQuality.originalID, "a file is asked for as it is")
+    let again = MediaServerPicks(defaults: defaults)
+    XCTAssertEqual(again.file(for: 7), .init(id: "1-hd", key: "1080p"))
+    XCTAssertNil(again.quality(for: 7))
+  }
+
   // MARK: - Plex
 
   func testPlexFilesOfAnItem() throws {
     let copies = plex.copies(in: [
       "viewOffset": 90_000,
       "Media": [
-        ["width": 3840, "height": 1600, "container": "mkv", "duration": 7_200_000, "Part": [[
-          "id": 7, "key": "/library/parts/7/1/file.mkv", "container": "mkv",
+        ["width": 3840, "height": 1600, "container": "mkv", "duration": 7_200_000, "bitrate": 40_473, "Part": [[
+          "id": 7, "size": 45_000_000_000, "key": "/library/parts/7/1/file.mkv", "container": "mkv",
           "Stream": [
-            ["id": 1, "streamType": 1, "codec": "hevc", "bitDepth": 10],
+            ["id": 1, "streamType": 1, "codec": "hevc", "bitDepth": 10, "colorTrc": "smpte2084"],
             ["id": 2, "streamType": 2, "codec": "ac3", "languageTag": "ru", "title": "LostFilm", "default": true],
             ["id": 3, "streamType": 2, "codec": "eac3", "languageTag": "en", "selected": true],
             ["id": 4, "streamType": 3, "codec": "srt", "languageTag": "en", "key": "/library/streams/4"],
@@ -131,6 +219,9 @@ final class MediaServersTests: XCTestCase {
     let copy = try XCTUnwrap(copies.first)
     XCTAssertEqual(copies.count, 1)
     XCTAssertEqual(copy.qualityMark, "4K")
+    XCTAssertEqual(copy.title, "4K · HDR10")
+    XCTAssertEqual(copy.bitrate, 40_473_000)
+    XCTAssertEqual(copy.size, 45_000_000_000)
     XCTAssertEqual(copy.resumeAt, 90)
     XCTAssertEqual(copy.duration, 7200)
     XCTAssertEqual(copy.voices.map(\.isDefault), [false, true], "the viewer's choice on the server, over the file's")
@@ -142,16 +233,14 @@ final class MediaServersTests: XCTestCase {
   func testPlexPlaysAnMP4AsItIs() async throws {
     var copy = copy("0", width: 1920, container: "mp4")
     copy.partPath = "/library/parts/7/1/file.mp4"
-    let stream = try await plex.open(copy, voice: copy.voices.first, subtitles: [])
+    let stream = try await plex.open(copy, voice: copy.voices.first, quality: nil, subtitles: [])
     XCTAssertFalse(stream.isHLS)
     XCTAssertEqual(stream.url.path, "/library/parts/7/1/file.mp4")
   }
 
-  func testPlexRepacksTheRest() async throws {
+  func testPlexRepacksTheRest() {
     let copy = copy("1", width: 1920)
-    let stream = try await plex.open(copy, voice: copy.voices.first, subtitles: [])
-    XCTAssertTrue(stream.isHLS)
-    XCTAssertEqual(stream.url.path, "/video/:/transcode/universal/start.m3u8")
+    XCTAssertFalse(plex.opensAsItIs(copy, voice: copy.voices.first, quality: nil))
     let query = PlexServerClient.transcodeQuery(copy, withSubtitles: true, session: "s")
     func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
     XCTAssertEqual(value("mediaIndex"), "1")
@@ -165,7 +254,7 @@ final class MediaServersTests: XCTestCase {
     let item = try JSONDecoder().decode(JellyfinClient.LibraryItem.self, from: Data(#"""
     {"Id": "abc", "ProviderIds": {"Tmdb": "550", "Imdb": "tt0137523"},
      "UserData": {"PlaybackPositionTicks": 600000000},
-     "MediaSources": [{"Id": "src", "Container": "mkv", "RunTimeTicks": 72000000000, "DefaultAudioStreamIndex": 2,
+     "MediaSources": [{"Id": "src", "Name": "1080p", "Bitrate": 18239254, "Size": 205191613, "Container": "mkv", "RunTimeTicks": 72000000000, "DefaultAudioStreamIndex": 2,
       "MediaStreams": [
        {"Index": 0, "Type": "Video", "Codec": "h264", "Width": 1920, "Height": 800, "BitDepth": 8},
        {"Index": 1, "Type": "Audio", "Codec": "ac3", "Language": "rus", "Title": "LostFilm", "IsDefault": true},
@@ -175,6 +264,8 @@ final class MediaServersTests: XCTestCase {
     """#.utf8))
     let copy = try XCTUnwrap(jellyfin.copies(in: item).first)
     XCTAssertEqual(copy.qualityMark, "HD", "a scope film is 1920×800")
+    XCTAssertEqual(copy.title, "1080p")
+    XCTAssertEqual(copy.bitrate, 18_239_254)
     XCTAssertEqual(copy.resumeAt, 60)
     XCTAssertEqual(copy.voices.map(\.language), ["ru", "en"])
     XCTAssertEqual(copy.voices.map(\.isDefault), [false, true])
@@ -258,17 +349,19 @@ final class MediaServersTests: XCTestCase {
     XCTAssertNil(none)
   }
 
-  func testTheRelayGetsAStreamThatFitsIt() async throws {
+  func testTheRelayGetsAStreamThatFitsIt() {
     let relay = PlexServerClient(baseURL: plex.baseURL, token: "secret", isRelay: true)
     var film = copy("0", width: 1920, container: "mp4")
     film.partPath = "/library/parts/7/1/file.mp4"
-    film.bitrate = 12_000
-    let stream = try await relay.open(film, voice: film.voices.first, subtitles: [])
-    XCTAssertTrue(stream.isHLS, "never the file itself")
-    XCTAssertTrue(stream.url.query()?.contains("maxVideoBitrate=1500") == true)
-    film.bitrate = 900
-    let small = try await relay.open(film, voice: film.voices.first, subtitles: [])
-    XCTAssertFalse(small.url.query()?.contains("maxVideoBitrate") == true)
+    film.bitrate = 12_000_000
+    XCTAssertFalse(relay.opensAsItIs(film, voice: film.voices.first, quality: nil), "never the file itself")
+    func limit() -> String? {
+      relay.streamQuery(film, quality: MediaServerQuality.ladder.first, withSubtitles: false, session: "s")
+        .first { $0.name == "maxVideoBitrate" }?.value
+    }
+    XCTAssertEqual(limit(), "1500", "whatever the viewer picked")
+    film.bitrate = 900_000
+    XCTAssertNil(limit())
   }
 
   func testASourceSavedBeforeItsPlaceWasKeptStillReads() throws {

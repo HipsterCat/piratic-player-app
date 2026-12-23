@@ -24,6 +24,7 @@ extension JellyfinClient: MediaServerLibrary {
       private enum CodingKeys: String, CodingKey { case positionTicks = "PlaybackPositionTicks" }
     }
     let id: String
+    let name: String?
     let providerIDs: [String: String]?
     let season: Int?
     let episode: Int?
@@ -33,7 +34,7 @@ extension JellyfinClient: MediaServerLibrary {
     let userData: UserData?
     let mediaSources: [LibrarySource]?
     private enum CodingKeys: String, CodingKey {
-      case id = "Id", providerIDs = "ProviderIds", season = "ParentIndexNumber", episode = "IndexNumber"
+      case id = "Id", name = "Name", providerIDs = "ProviderIds", season = "ParentIndexNumber", episode = "IndexNumber"
       case lastEpisode = "IndexNumberEnd", location = "LocationType", userData = "UserData", mediaSources = "MediaSources"
     }
   }
@@ -53,10 +54,12 @@ extension JellyfinClient: MediaServerLibrary {
       let width: Int?
       let height: Int?
       let bitDepth: Int?
+      let range: String?
       private enum CodingKeys: String, CodingKey {
         case index = "Index", type = "Type", codec = "Codec", codecTag = "CodecTag", language = "Language", title = "Title"
         case isDefault = "IsDefault", isForced = "IsForced", isCaptions = "IsHearingImpaired"
         case isText = "IsTextSubtitleStream", width = "Width", height = "Height", bitDepth = "BitDepth"
+        case range = "VideoRangeType"
       }
     }
     /// Emby keeps an opening and the credits as chapters of a kind of their own.
@@ -66,6 +69,9 @@ extension JellyfinClient: MediaServerLibrary {
       private enum CodingKeys: String, CodingKey { case start = "StartPositionTicks", marker = "MarkerType" }
     }
     let id: String?
+    let name: String?
+    let bitrate: Int?
+    let size: Int64?
     let container: String?
     let ticks: Int64?
     let chapters: [Chapter]?
@@ -74,7 +80,7 @@ extension JellyfinClient: MediaServerLibrary {
     let supportsDirectPlay: Bool?
     let transcodingURL: String?
     private enum CodingKeys: String, CodingKey {
-      case id = "Id", container = "Container", ticks = "RunTimeTicks", streams = "MediaStreams"
+      case id = "Id", name = "Name", bitrate = "Bitrate", size = "Size", container = "Container", ticks = "RunTimeTicks", streams = "MediaStreams"
       case chapters = "Chapters"
       case defaultAudio = "DefaultAudioStreamIndex", supportsDirectPlay = "SupportsDirectPlay"
       case transcodingURL = "TranscodingUrl"
@@ -157,6 +163,10 @@ extension JellyfinClient: MediaServerLibrary {
       copy.videoBitDepth = video?.bitDepth
       copy.width = video?.width ?? 0
       copy.height = video?.height ?? 0
+      copy.range = Self.range(video?.range)
+      copy.bitrate = source.bitrate
+      copy.size = source.size
+      copy.edition = MediaServerCopy.edition(from: source.name, title: item.name)
       copy.duration = source.ticks.map(Self.seconds)
       copy.voices = audio.map {
         MediaServerCopy.Voice(id: String($0.index), name: $0.title, language: Self.language($0.language),
@@ -173,6 +183,13 @@ extension JellyfinClient: MediaServerLibrary {
       copy.resumeAt = item.userData?.positionTicks.map(Self.seconds)
       return copy
     }
+  }
+
+  /// `VideoRangeType`: `SDR`, `HDR10`, `HDR10Plus`, `HLG`, `DOVI`, `DOVIWithHDR10`…
+  private static func range(_ type: String?) -> String? {
+    guard let type else { return nil }
+    if type.hasPrefix("DOVI") { return "Dolby Vision" }
+    return ["HDR10": "HDR10", "HDR10Plus": "HDR10+", "HLG": "HLG"][type]
   }
 
   private static func seconds(_ ticks: Int64) -> TimeInterval { TimeInterval(ticks) / 10_000_000 }
@@ -196,6 +213,7 @@ extension JellyfinClient: MediaServerLibrary {
     struct Transcoding: Encodable {
       let Container = "mp4", `Type` = "Video", VideoCodec = "hevc,h264", AudioCodec = "aac,ac3,eac3", `Protocol` = "hls"
       let Context = "Streaming", MaxAudioChannels = "8", MinSegments = 2, BreakOnNonKeyFrames = true
+      var MaxWidth: Int?
     }
     struct Condition: Encodable {
       let Condition: String, Property: String, Value: String
@@ -203,14 +221,15 @@ extension JellyfinClient: MediaServerLibrary {
     }
     struct Codec: Encodable {
       let `Type` = "Video"
-      let Codec: String
+      /// Nil: whatever the codec.
+      var Codec: String?
       let Conditions: [LibraryProfile.Condition]
     }
     let Name = "Piratic"
-    let MaxStreamingBitrate = 400_000_000
+    var MaxStreamingBitrate = 400_000_000
     let DirectPlayProfiles: [Direct]
-    let TranscodingProfiles = [Transcoding()]
-    let CodecProfiles: [Codec]
+    var TranscodingProfiles = [Transcoding()]
+    var CodecProfiles: [Codec]
 
     init(product: Product, direct: Bool) {
       // No Apple decoder takes 10-bit H.264.
@@ -222,9 +241,22 @@ extension JellyfinClient: MediaServerLibrary {
       DirectPlayProfiles = isRepacking ? [] : [Direct()]
       CodecProfiles = isRepacking ? [depth] : [tag, depth]
     }
+
+    /// The server picks no smaller picture for a low bitrate by itself. Emby passes over a
+    /// condition on the width and takes the transcoding profile's own limit.
+    mutating func limit(to quality: MediaServerQuality, product: Product) {
+      MaxStreamingBitrate = quality.bitrate
+      if product == .emby {
+        TranscodingProfiles = [Transcoding(MaxWidth: quality.width)]
+      } else {
+        CodecProfiles.append(Codec(Conditions: [.init(Condition: "LessThanEqual", Property: "Width",
+                                                      Value: String(quality.width))]))
+      }
+    }
   }
 
-  func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, subtitles _: [String]) async throws -> MediaServerStream {
+  func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, quality: MediaServerQuality?,
+            subtitles _: [String]) async throws -> MediaServerStream {
     struct Body: Encodable {
       let UserId: String?
       let MediaSourceId: String
@@ -236,7 +268,7 @@ extension JellyfinClient: MediaServerLibrary {
       let EnableTranscoding = true
       let AllowVideoStreamCopy = true
       let AllowAudioStreamCopy = true
-      let MaxStreamingBitrate = 400_000_000
+      let MaxStreamingBitrate: Int
       let DeviceProfile: LibraryProfile
     }
     struct Info: Decodable {
@@ -247,11 +279,13 @@ extension JellyfinClient: MediaServerLibrary {
         case mediaSources = "MediaSources", playSessionID = "PlaySessionId", errorCode = "ErrorCode"
       }
     }
-    let direct = copy.playsDirectly(voice: voice)
+    let direct = quality == nil && copy.playsDirectly(voice: voice)
+    var profile = LibraryProfile(product: product, direct: direct)
+    if let quality { profile.limit(to: quality, product: product) }
     let info: Info = try await send(["Items", copy.itemID, "PlaybackInfo"], method: "POST",
                                     body: Body(UserId: userID, MediaSourceId: copy.versionID,
                                                AudioStreamIndex: voice.flatMap { Int($0.id) }, EnableDirectPlay: direct,
-                                               DeviceProfile: LibraryProfile(product: product, direct: direct)),
+                                               MaxStreamingBitrate: profile.MaxStreamingBitrate, DeviceProfile: profile),
                                     query: user([]))
     if let code = info.errorCode, !code.isEmpty { throw ClientError.playback(code) }
     guard let source = info.mediaSources?.first(where: { $0.id == copy.versionID }) ?? info.mediaSources?.first else {

@@ -58,11 +58,10 @@ public struct ExternalVideo: PlayableItem, Sendable {
   }
   public let fallback: Fallback?
 
-  /// The source's voices when its stream carries only one at a time (a Plex or Jellyfin
-  /// server repacking a file): the player lists them itself, and a pick opens the stream
-  /// again in that voice where it stood.
-  public final class Voices: Hashable, Sendable {
-    public struct Voice: Hashable, Sendable, Identifiable {
+  /// What the player lists itself for a Plex or Jellyfin server's stream; a pick opens the
+  /// video again and it goes on from where it stood.
+  public final class Choice: Hashable, Sendable {
+    public struct Option: Hashable, Sendable, Identifiable {
       public let id: String
       public let title: String
 
@@ -72,21 +71,26 @@ public struct ExternalVideo: PlayableItem, Sendable {
       }
     }
 
-    public let all: [Voice]
+    public let all: [Option]
     public let current: String?
-    /// The same video in another voice; nil when the source did not open it.
+    /// The same video with another option; nil when the source did not open it.
     public let open: @MainActor @Sendable (String) async -> ExternalVideo?
 
-    public init(all: [Voice], current: String?, open: @escaping @MainActor @Sendable (String) async -> ExternalVideo?) {
+    public init(all: [Option], current: String?, open: @escaping @MainActor @Sendable (String) async -> ExternalVideo?) {
       self.all = all
       self.current = current
       self.open = open
     }
 
-    public static func == (lhs: Voices, rhs: Voices) -> Bool { lhs === rhs }
+    public static func == (lhs: Choice, rhs: Choice) -> Bool { lhs === rhs }
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
   }
-  public let voices: Voices?
+  /// The voices, when the stream carries only one at a time (the server repacks the file).
+  public let voices: Choice?
+  /// The server's files of the film or episode, when it has several.
+  public let fileChoice: Choice?
+  /// The original and the smaller pictures the server can make of it.
+  public let qualities: Choice?
 
   /// A stream its server keeps open for us and wants to hear about: every ~10 s where the
   /// viewer is, and once that they left.
@@ -149,7 +153,8 @@ public struct ExternalVideo: PlayableItem, Sendable {
               resumeAt: TimeInterval? = nil, progressKey: String? = nil, pageURL: URL? = nil,
               fallback: Fallback? = nil, content: Content = .trailer, kinoPubMark: WatchingMetadata? = nil,
               title: MediaItem? = nil, subtitleFiles: [Subtitle] = [], httpHeaders: [String: String] = [:],
-              voices: Voices? = nil, session: Session? = nil, skipMarks: SkipMarks? = nil) {
+              voices: Choice? = nil, files: Choice? = nil, qualities: Choice? = nil, session: Session? = nil,
+              skipMarks: SkipMarks? = nil) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
@@ -167,6 +172,8 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.subtitleFiles = subtitleFiles
     self.httpHeaders = httpHeaders
     self.voices = voices
+    self.fileChoice = files
+    self.qualities = qualities
     self.session = session
     self.skipMarks = skipMarks
   }
@@ -190,7 +197,8 @@ public struct ExternalVideo: PlayableItem, Sendable {
                   userAgent: userAgent, sourceKey: sourceKey, isHLS: isHLS, resumeAt: resumeAt,
                   progressKey: progressKey, pageURL: pageURL, fallback: fallback,
                   content: content, kinoPubMark: kinoPubMark, title: title, subtitleFiles: subtitleFiles,
-                  httpHeaders: httpHeaders, voices: voices, session: session, skipMarks: skipMarks)
+                  httpHeaders: httpHeaders, voices: voices, files: fileChoice, qualities: qualities,
+                  session: session, skipMarks: skipMarks)
   }
 
   public var id: Int { titleID }
