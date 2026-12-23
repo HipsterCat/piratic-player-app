@@ -33,13 +33,20 @@ public struct ReviewPager: Sendable {
   private let trakt: TraktSource
   private let must: MustSource
   private let myShows: MyShowsSource?
+  private let critics: CriticsLiveRatingsSource?
 
   public init(kinopoisk: KinopoiskProxySource, trakt: TraktSource, must: MustSource,
-              myShows: MyShowsSource? = nil) {
+              myShows: MyShowsSource? = nil, critics: CriticsLiveRatingsSource? = nil) {
     self.kinopoisk = kinopoisk
     self.trakt = trakt
     self.must = must
     self.myShows = myShows
+    self.critics = critics
+  }
+
+  /// The critics' reviews, all at once. Empty when there are none or the ask failed.
+  public func criticReviews(imdb: String, isSeries: Bool, kinopubID: Int) async -> [Review] {
+    (try? await critics?.reviews(imdb: imdb, isSeries: isSeries, kinopubID: kinopubID)) ?? []
   }
 
   /// Kinopoisk's first page with its counts (`ReviewsSummary`, total), for a ratings page that

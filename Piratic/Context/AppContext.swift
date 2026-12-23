@@ -278,14 +278,15 @@ struct AppContext: AppContextProtocol {
       PlexSource(access: PlexMetadataAccess()),
       WikidataSource(access: WikidataMetadataAccess(), language: Bundle.main.preferredLocalizations.first ?? "ru"),
       // Skip times for the player, in the order a kind is won: SkipDB's open data first,
-      // TheIntroDB (fitted to the runtime) next, then IntroDB, then the anime-only two.
+      // TheIntroDB (fitted to the runtime) next, then IntroDB, then the anime-only ones.
       SkipDBSource(access: SkipTimesMetadataAccess()),
       TheIntroDBSource(access: SkipTimesMetadataAccess()),
       IntroDBAppSource(access: SkipTimesMetadataAccess()),
       // AniSkip through the worker's KV copy, AniSkip itself when the worker cannot answer.
       AniSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons, worker: metadataConfig),
       AnimeSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons),
-      AniLibriaSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons)
+      AniLibriaSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons),
+      YummyAnimeSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons, worker: metadataConfig)
     ], images: TitleImageRoute(baseURL: metadataConfig.proxyBaseURL),
       titleCard: TitleCardSource(configuration: metadataConfig),
       whereToWatch: metadataConfig.isConfigured ? WhereToWatchClient(configuration: metadataConfig) : nil,
@@ -388,7 +389,8 @@ struct AppContext: AppContextProtocol {
       reviewPager: ReviewPager(kinopoisk: KinopoiskProxySource(),
                                trakt: TraktSource(access: traktAccess),
                                must: MustSource(configuration: metadataConfig, access: MustMetadataAccess()),
-                               myShows: MyShowsSource(access: MyShowsMetadataAccess())),
+                               myShows: MyShowsSource(access: MyShowsMetadataAccess()),
+                               critics: CriticsLiveRatingsSource(configuration: metadataConfig)),
       kinopoiskKeyProvider: kinopoiskKeyProvider,
       contentStore: contentStore,
       collectionsService: CollectionsServiceImpl(apiClient: apiClient),

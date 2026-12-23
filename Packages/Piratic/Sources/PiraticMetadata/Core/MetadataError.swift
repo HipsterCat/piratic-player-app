@@ -48,6 +48,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case kinopoiskLive
   /// Rotten Tomatoes, Metacritic and Letterboxd from their own pages, through our worker.
   case criticsLive
+  /// The critics' reviews on Rotten Tomatoes' page, read with `criticsLive`; not a source of its own.
+  case rottenTomatoes
   /// Awards (Kinopoisk), IMDb's Parents Guide and Does the Dog Die?, through our worker.
   case advisory
   /// One `/v2/title` card from our worker, by kino.pub id.
@@ -64,6 +66,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case animeSkip
   /// AniLibria (anilibria.top): anime opening and ending times of its own releases.
   case aniLibria
+  /// YummyAnime (yummyani.me): anime openings and endings its players mark, through our worker.
+  case yummyAnime
   /// The viewer's own Plex or Jellyfin server: skip times it found in the file being played.
   case mediaServer
 }

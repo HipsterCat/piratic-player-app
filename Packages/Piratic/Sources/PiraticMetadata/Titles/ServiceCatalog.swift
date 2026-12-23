@@ -13,6 +13,20 @@ public struct ServiceInfo: Sendable, Hashable, Codable, Identifiable {
     public let value: String
   }
 
+  /// How the viewer's Lampac server opens the title by this very page: its modules, the
+  /// parameter they take it in, and its form (`{value}`: the stored value).
+  public struct LampacPage: Sendable, Hashable, Codable {
+    public let modules: [String]
+    public let param: String
+    public let value: String
+
+    public init(modules: [String], param: String, value: String) {
+      self.modules = modules
+      self.param = param
+      self.value = value
+    }
+  }
+
   public let key: String
   public let name: String
   /// base · watch · tv · ratings · anime.
@@ -32,11 +46,13 @@ public struct ServiceInfo: Sendable, Hashable, Codable, Identifiable {
   public let watchName: String?
   /// The id means something else in lower case (a YouTube playlist).
   public let keepsCase: Bool?
+  /// Set for a site Lampac plays from (Kinogo, HDRezka).
+  public let lampac: LampacPage?
 
   public var id: String { key }
 
   enum CodingKeys: String, CodingKey {
-    case key, name, group, hosts, paths, value, page, search, access
+    case key, name, group, hosts, paths, value, page, search, access, lampac
     case pageSeries = "page_series"
     case watchName = "watch_name"
     case keepsCase = "keeps_case"
@@ -44,7 +60,8 @@ public struct ServiceInfo: Sendable, Hashable, Codable, Identifiable {
 
   public init(key: String, name: String, group: String, hosts: [String], paths: [PathRule] = [],
               value: String? = nil, page: String? = nil, pageSeries: String? = nil, search: String? = nil,
-              access: String? = nil, watchName: String? = nil, keepsCase: Bool? = nil) {
+              access: String? = nil, watchName: String? = nil, keepsCase: Bool? = nil,
+              lampac: LampacPage? = nil) {
     self.key = key
     self.name = name
     self.group = group
@@ -57,6 +74,7 @@ public struct ServiceInfo: Sendable, Hashable, Codable, Identifiable {
     self.access = access
     self.watchName = watchName
     self.keepsCase = keepsCase
+    self.lampac = lampac
   }
 
   public var isWatch: Bool { group == "watch" || group == "tv" }
@@ -175,6 +193,18 @@ public final class ServiceCatalog: @unchecked Sendable {
     return URL(string: text)
   }
 
+  /// The title's saved pages as Lampac's modules take them, by module id: the module opens that
+  /// page instead of looking the name up (Sasha 2026-12-23, a pasted kinogo.li page).
+  public func lampacPages(_ ids: [String: String]) -> [String: URLQueryItem] {
+    var pages: [String: URLQueryItem] = [:]
+    for service in services {
+      guard let lampac = service.lampac, let raw = ids[service.key], let value = valid(service.key, raw) else { continue }
+      let item = URLQueryItem(name: lampac.param, value: lampac.value.replacingOccurrences(of: "{value}", with: value))
+      for module in lampac.modules { pages[module] = item }
+    }
+    return pages
+  }
+
   /// The service's own search for the title: the Russian name on Russia's services, else the
   /// original. Nil when the service has none.
   public func search(_ key: String, ru: String?, title: String?) -> URL? {
@@ -291,7 +321,11 @@ public final class ServiceCatalog: @unchecked Sendable {
   }()
 
   private static func hostMatches(_ host: String, _ hosts: [String]) -> Bool {
-    hosts.contains { host == $0 || host.hasSuffix("." + $0) }
+    hosts.contains { known in
+      // «kinogo.*»: the site's mirror in any zone.
+      guard known.hasSuffix(".*") else { return host == known || host.hasSuffix("." + known) }
+      return host.split(separator: ".").dropLast().last.map(String.init) == String(known.dropLast(2))
+    }
   }
 
   /// «Иви» → «иви», «Apple TV+» → «appletv+»: names compared as /v1/watch compares them.
