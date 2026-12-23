@@ -656,8 +656,7 @@ private struct CollectionPeek: View {
                   spacing: 8) {
           ForEach(cards) { card in
             let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-            shape
-              .fill(.fill.quaternary)
+            ArtworkPlate()
               .aspectRatio(2 / 3, contentMode: .fit)
               .overlay {
                 FallbackRemoteImage(urls: card.coverLadder, paintsFromMemory: true)
