@@ -27,6 +27,20 @@ final class MediaActionCatalogTests: XCTestCase {
     XCTAssertEqual(row.first(where: { $0.id == .markWatched })?.chrome, .circle)
   }
 
+  func testDownloadStandsLeftOfPlayWithoutTrailer() {
+    func ids(trailer: Bool = false, download: MediaActionDownloadPhase? = .idle) -> [MediaActionID] {
+      let context = MediaActionContext(playback: .play(season: nil, episode: nil), kind: .fiction,
+                                       isSeries: false, showsTrailer: trailer, download: download)
+      let row = MediaActionCatalog.row(for: context).filter { $0.id != .download }
+      return MediaActionCatalog.downloadBesidePlay(row, for: context).map(\.id)
+    }
+    XCTAssertEqual(ids(), [.download, .play, .bookmark])
+    XCTAssertEqual(ids(download: .downloading(progress: 0.4)), [.download, .play, .bookmark])
+    XCTAssertEqual(ids(download: .downloaded), [.download, .play, .bookmark])
+    XCTAssertEqual(ids(trailer: true), [.play, .trailer, .bookmark])
+    XCTAssertEqual(ids(download: nil), [.play, .bookmark])
+  }
+
   /// A concert is played: «Воспроизвести» (EN fallback "Play" in package tests).
   func testConcertUsesPlayTitle() {
     let play = MediaActionCatalog.play(for: MediaActionContext(
