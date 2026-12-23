@@ -343,7 +343,10 @@ struct MainView: View {
   private func returnedToForeground() {
     catalog.repaintFromLocalProgress()
     if AppAbsence.returnedAfterLongAbsence() {
-      Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
+      Task {
+        await catalog.refreshContinueWatching(onlyIfStale: true)
+        await catalog.refreshOutdatedBanner()
+      }
     }
     flushWatchMarks()
   }

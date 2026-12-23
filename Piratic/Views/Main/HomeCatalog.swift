@@ -1660,6 +1660,13 @@ class HomeCatalog: ObservableObject {
     refreshBannerCards(from: rows)
   }
 
+  /// The app came back after a while with Home still mounted (a Mac app open for days): the
+  /// page's `.task` does not run again, so a day-old banner asks for its lists here.
+  func refreshOutdatedBanner() async {
+    guard !showsServiceLists, Self.isBannerOutdated(drawnFrom: bannerChartAt, latest: Date()) else { return }
+    await fetch()
+  }
+
   private func refreshBannerCards(from rows: [MediaRow]) {
     // The other services' lists: the hero is their first row's, not the 4K lists'.
     if showsServiceLists {
