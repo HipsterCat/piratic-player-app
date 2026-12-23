@@ -586,13 +586,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't reach %@. Check the connection and try again."
+            "value" : "Couldn't reach %@. Check the connection."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удалось связаться с %@. Проверьте подключение и попробуйте ещё раз."
+            "value" : "Нет связи с %@. Проверьте подключение."
+          }
+        }
+      }
+    },
+    "Account_Error_Refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ refused access (error %2$lld)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ отказал в доступе (ошибка %2$lld)"
           }
         }
       }
