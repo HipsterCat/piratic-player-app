@@ -1770,7 +1770,8 @@ public struct MediaCardView: View {
   /// A still that is missing or on its way: the name on the shared plate, or, on a
   /// trailer, its play button (YouTube's own mark for YouTube, Sasha, 2026-11-14).
   private var stillPlate: some View {
-    ArtworkPlate(title: plateShowsPlay ? nil : plateTitle)
+    // The trailers' rail has a Play of its own over it, and the name in the caption.
+    ArtworkPlate(title: plateShowsPlay || card.trailer != nil ? nil : plateTitle)
       .overlay {
         // Hover, focus and the loading spinner put Play in the same place.
         if plateShowsPlay, !showsPlayChrome {
