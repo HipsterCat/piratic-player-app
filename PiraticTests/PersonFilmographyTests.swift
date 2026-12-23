@@ -409,9 +409,9 @@ final class SearchTabsTests: XCTestCase {
     XCTAssertFalse(tabs.search(for: .ivi) === tabs.search(for: .tmdb))
   }
 
-  private func hit(_ id: Int, series: Bool = false, year: Int, score: Double = 5, page: Int = 1,
+  private func hit(_ id: Int, series: Bool = false, year: Int, score: Double = 5, votes: Int = 100, page: Int = 1,
                    genres: Set<String> = []) -> UnifiedSearch.Hit {
-    UnifiedSearch.Hit(card: MediaCard(id: -id, posterURL: "", title: "T\(id)", scores: MediaScores(tmdb: score),
+    UnifiedSearch.Hit(card: MediaCard(id: -id, posterURL: "", title: "T\(id)", scores: MediaScores(tmdb: score, tmdbVotes: votes),
                                       isSeries: series, year: year, primaryAction: .openDetail),
                       key: "movie/\(id)", page: page, names: [], genreIDs: genres)
   }
@@ -437,8 +437,9 @@ final class SearchTabsTests: XCTestCase {
   func testSourceSortCrossesPages() {
     let filters = SearchResultsFilter()
     filters.update { $0.sort = .rating; $0.sortDescending = true }
-    let sorted = filters.apply(to: [hit(1, year: 2000, score: 6), hit(2, year: 2001, score: 9, page: 2)])
-    XCTAssertEqual(UnifiedSearch.merge(hits: sorted, links: [:], checkedKeys: [], kinopub: []).map(\.id), [-2, -1])
+    let sorted = filters.apply(to: [hit(1, year: 2000, score: 6), hit(2, year: 2001, score: 9, page: 2),
+                                     hit(3, year: 2001, score: 10, votes: 1, page: 2)])
+    XCTAssertEqual(UnifiedSearch.merge(hits: sorted, links: [:], checkedKeys: [], kinopub: []).map(\.id), [-2, -1, -3])
   }
 }
 

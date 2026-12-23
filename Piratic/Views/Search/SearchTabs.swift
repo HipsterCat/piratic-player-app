@@ -140,6 +140,11 @@ final class SearchResultsFilter: FilterBarDriver {
     if filter != LibraryFilter() { filter = LibraryFilter() }
   }
 
+  /// One viewer's 10 is not a rating: under ten votes a title sorts with the unrated.
+  private static func score(_ card: MediaCard) -> Double {
+    (card.scores.tmdbVotes ?? 0) >= 10 ? card.scores.tmdb ?? 0 : 0
+  }
+
   func apply(to hits: [UnifiedSearch.Hit]) -> [UnifiedSearch.Hit] {
     guard isActive else { return hits }
     let types = filter.contentTypes
@@ -157,7 +162,7 @@ final class SearchResultsFilter: FilterBarDriver {
       switch filter.sort {
       case .title: first.card.title.localizedCaseInsensitiveCompare(second.card.title) == .orderedAscending
       case .year: (first.card.year ?? 0) < (second.card.year ?? 0)
-      default: (first.card.scores.tmdb ?? 0) < (second.card.scores.tmdb ?? 0)
+      default: Self.score(first.card) < Self.score(second.card)
       }
     }
     // One page: `UnifiedSearch.merge` keeps pages apart, and a sort goes across them.
@@ -336,7 +341,7 @@ struct SourceSearchResults: View {
       },
       sections: people.isEmpty || cards.isEmpty
         ? [] : [MediaCardSection(id: "titles", title: "Search_Titles".localized, cards: cards)],
-      pagination: pagination,
+      pagination: pagination(shown: cards.count),
       onRetryPagination: { search.retry() },
       header: people.isEmpty ? nil : { inset in
         AnyView(SearchPeopleRail(title: "Search_People", people: people, inset: inset))
@@ -348,8 +353,8 @@ struct SourceSearchResults: View {
     search.item(for: card).map { Route.details($0) } ?? .detailsById(card.id)
   }
 
-  private var pagination: PaginationState {
-    let count = search.cards.count
+  /// `count`: what the grid shows — a filter leaves fewer than were loaded.
+  private func pagination(shown count: Int) -> PaginationState {
     guard search.answeredQuery == search.query else { return .idle }
     if search.isLoading { return PaginationState(phase: .loading, loadedCount: count) }
     if search.loadFailed { return PaginationState(phase: .failed, loadedCount: count) }
