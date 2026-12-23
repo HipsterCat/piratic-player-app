@@ -423,7 +423,7 @@ struct LibraryShellView: View {
     return catalog.cards.map(\.itemID) + localFollows.follows.map(\.itemID)
   }
 
-  /// «Календарь» over the followed series: when their next episodes come out.
+  /// «Календарь» under the followed series: when their next episodes come out.
   private var calendarCards: [MediaCard] {
     guard model.selection == .watchlist, !catalog.cards.isEmpty else { return [] }
     return SubscriptionCalendar.shared.cards(following: catalog.cards,
@@ -433,8 +433,8 @@ struct LibraryShellView: View {
   private var librarySections: [TVPageSection] {
     let coming = calendarCards
     guard !coming.isEmpty else { return listSections }
-    return [.stills(id: "library.calendar", title: "Library_Calendar".localized, columns: 4,
-                    flow: .rail, caption: .always, cards: coming)] + listSections
+    return listSections + [.stills(id: "library.calendar", title: "Library_Calendar".localized, columns: 4,
+                                   flow: .rail, caption: .always, cards: coming)]
   }
 
   private var listSections: [TVPageSection] {

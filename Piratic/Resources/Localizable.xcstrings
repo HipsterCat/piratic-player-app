@@ -15098,24 +15098,6 @@
         }
       }
     },
-    "Library_AllSubscriptions" : {
-      "comment" : "Heading over the poster grid of Subscriptions, under the Calendar rail.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All Subscriptions"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все подписки"
-          }
-        }
-      }
-    },
     "Library_Calendar" : {
       "comment" : "Subscriptions: the rail of coming episodes of followed series, soonest first.",
       "extractionState" : "manual",
