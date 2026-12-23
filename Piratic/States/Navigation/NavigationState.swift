@@ -705,26 +705,38 @@ private struct MacSearchField: ViewModifier {
 /// Adapter — with `.searchable`'s drop-down open and no row chosen, SwiftUI spends Return on
 /// closing it and `onSubmit(of: .search)` never runs: only a second Return searched (Sasha,
 /// 2026-12-23: «ентер не спасает»; reproduced on macOS 27, Xcode 27.3). The key still goes to
-/// SwiftUI first, so a row chosen with the arrows opens; when nothing took it, it submits.
+/// SwiftUI; when nothing took it, it submits. After an arrow it is SwiftUI's alone: it opens
+/// the chosen row, and runs the row's action too late to be seen here.
 /// Expires when `onSubmit` runs for that Return.
 @MainActor
 private final class MacSearchReturnKey {
   /// A pick or a submit answered the last Return.
   var isHandled = false
+  /// The arrows moved into the drop-down since the last letter.
+  private var isChoosing = false
   private var monitor: Any?
 
   func watch(_ focused: Bool, submit: @escaping () -> Void) {
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
+    isChoosing = false
     guard focused else { return }
     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-      // Return and the keypad's Enter; an input method's own Return accepts its text.
-      guard event.keyCode == 36 || event.keyCode == 76,
-            let editor = event.window?.firstResponder as? NSTextView, editor.isFieldEditor,
-            editor.delegate is NSSearchField, !editor.hasMarkedText() else { return event }
-      self?.isHandled = false
-      DispatchQueue.main.async {
-        guard let self, !self.isHandled else { return }
+      guard let self, let editor = event.window?.firstResponder as? NSTextView, editor.isFieldEditor,
+            editor.delegate is NSSearchField else { return event }
+      switch event.keyCode {
+      case 125, 126:  // Down, Up
+        isChoosing = true
+        return event
+      case 36, 76:  // Return, the keypad's Enter; an input method's own Return accepts its text
+        guard !isChoosing, !editor.hasMarkedText() else { return event }
+      default:
+        isChoosing = false
+        return event
+      }
+      isHandled = false
+      DispatchQueue.main.async { [weak self] in
+        guard let self, !isHandled else { return }
         submit()
       }
       return event
