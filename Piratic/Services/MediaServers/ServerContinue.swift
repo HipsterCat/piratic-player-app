@@ -232,8 +232,8 @@ final class ServerContinue {
 
   // MARK: - Taken off by hand
 
-  /// The title left Continue Watching by the viewer's hand (hidden, marked watched). The
-  /// server is not told.
+  /// The title left Continue Watching by the viewer's hand (hidden, marked watched). Only a
+  /// watched mark is sent to the server, by `MediaServers.setWatched`.
   func dismiss(itemID: Int, at date: Date = Date()) {
     let keys = places.values.flatMap { $0 }.filter { $0.isTitle(itemID) }.flatMap { Self.queries(for: $0.place) }
     guard !keys.isEmpty else { return }

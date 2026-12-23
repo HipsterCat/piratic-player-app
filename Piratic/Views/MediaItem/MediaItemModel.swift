@@ -1952,7 +1952,7 @@ class MediaItemModel: ObservableObject {
     let ids = externalMetadata.catalogIDs
     return MediaServerIDs(imdb: identity.imdb ?? externalMetadata.linkedIMDb ?? ids["imdb"],
                           linkedTMDB: identity.linkedTMDB, tmdb: externalMetadata.tmdbId,
-                          tvdb: ids["tvdb"].flatMap(Int.init), isSeries: identity.isSeries)
+                          tvdb: ids["tvdb"].flatMap(Int.init), plex: externalMetadata.plexID, isSeries: identity.isSeries)
   }
 
   /// Looks the title up on the viewer's servers, again when another of its ids turned up.
@@ -2015,7 +2015,6 @@ class MediaItemModel: ObservableObject {
         continue
       }
       serverFiles[key] = .checking
-      let ids = serverIDs
       Task { @MainActor [weak self] in
         let answer: ServerFile
         do {
@@ -2024,7 +2023,8 @@ class MediaItemModel: ObservableObject {
         } catch {
           answer = .noAnswer
         }
-        guard let self, self.serverIDs == ids else { return }
+        // Another id of the same title may have come meanwhile; the file is still its own.
+        guard let self, self.allServerTitles.contains(holder) else { return }
         self.serverFiles[key] = answer
       }
     }
@@ -2036,6 +2036,20 @@ class MediaItemModel: ObservableObject {
           let video = await MediaServers.shared.video(of: title, item: mediaItem, season: season, episode: episode)
     else { return nil }
     return asTitle(video, season: season, episode: episode)
+  }
+
+  /// A mark the viewer set by hand goes to their servers too. `episodes`: kino.pub's own
+  /// numbers, nil for a film. One whose official number is unknown is left out, never guessed.
+  func markOnServers(watched: Bool, episodes: [(season: Int, episode: Int)]? = nil) {
+    let titles = allServerTitles
+    guard !titles.isEmpty else { return }
+    guard let episodes else { return MediaServers.shared.setWatched(watched, titles: titles) }
+    Task {
+      for season in Set(episodes.map(\.season)).sorted() { await ensureOfficialSeasonSchedule(season) }
+      let official = episodes.compactMap { officialNumbers(kinoSeason: $0.season, episode: $0.episode) }
+      guard !official.isEmpty else { return }
+      MediaServers.shared.setWatched(watched, titles: titles, episodes: official)
+    }
   }
 
   /// The episode a series' row of this service opens: the one Кинопаб's Play would; without
@@ -4309,6 +4323,7 @@ class MediaItemModel: ObservableObject {
       } else {
         store.clear(id: external.itemID)
       }
+      if !external.isSeries { markOnServers(watched: isWatched) }
       presentWatchedHud(nowWatched: isWatched)
       return
     }
@@ -4353,6 +4368,7 @@ class MediaItemModel: ObservableObject {
           try await actionsService.markWatch(id: mediaItemId, time: 0,
                                              video: firstVideo?.number ?? 1, season: nil)
         }
+        markOnServers(watched: !previous)
         HomeCatalog.forgetTitleDetails(mediaItemId)
         contentStore.invalidate(family: .watch)
       } catch {
@@ -4423,6 +4439,7 @@ class MediaItemModel: ObservableObject {
           setWatched([episode.id: watched])
           libraryState.setWatched(ref, watched > 0)
         }
+        markOnServers(watched: (watched ?? target) > 0, episodes: [(season.number, episode.number)])
         HomeCatalog.forgetTitleDetails(mediaItemId)
         contentStore.invalidate(family: .watch)
       } catch {
@@ -4513,6 +4530,7 @@ class MediaItemModel: ObservableObject {
           try await actionsService.markWatch(id: mediaItemId, time: 0,
                                              video: episode.number, season: season.number)
         }
+        markOnServers(watched: target > 0, episodes: season.episodes.map { (season.number, $0.number) })
         HomeCatalog.forgetTitleDetails(mediaItemId)
         contentStore.invalidate(family: .watch)
         // The optimistic flip above is a guess at what a bulk toggle did; the item's
@@ -5233,6 +5251,7 @@ class MediaItemModel: ObservableObject {
           try await actionsService.markWatch(id: mediaItemId, time: resume.duration,
                                              video: resume.number, season: seasonOf[resume.id])
         }
+        markOnServers(watched: true, episodes: marked.compactMap { one in seasonOf[one.id].map { ($0, one.number) } })
         HomeCatalog.forgetTitleDetails(mediaItemId)
         contentStore.invalidate(family: .watch)
         var refreshed = try await itemsService.fetchDetails(for: "\(mediaItemId)").item

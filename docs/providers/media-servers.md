@@ -20,6 +20,11 @@ be read there, code is not copied.
 
 ## Finding a title
 
+Plex is first asked by its own id of the title (24 hex characters, from Plex's catalogue or Trakt):
+`library/all?type=1|2&guid=plex://movie/{id}` (`show` for a series). It answers without reading the
+library. `guid=imdb://…` finds nothing there, and a library on the old agents has no such ids, so an
+empty answer falls back to the index below.
+
 Neither has a lookup by catalogue id that every version answers, so the ids of the whole library are
 read in pages of 500 and kept in memory for 10 minutes; a known title is answered at once and the
 list read again behind it. A server that did not answer is left alone for a minute.
@@ -33,6 +38,19 @@ list read again behind it. A server that did not answer is left alone for a minu
 
 A Plex item cut into two parts (CD1, CD2) is skipped: the player opens one file. Of several files
 the biggest picture wins, then the one that needs no repacking.
+
+## Plex's addresses
+
+A server publishes several: at home, away, Plex's relay. The nearest that answers is used; they are
+asked together through `/identity`, without the token, and the machine id must match (in another
+network a home address may be somebody else's machine). When the one in use stops answering the
+others are tried at once. Away and through the relay the server answers at home too, so while one of
+those is in use a nearer one is looked for every 5 minutes (`MediaServers.returnNearer`).
+
+The relay carries about 1–2 Mbit/s (reported by users, not measured here). Through it the file is
+never opened as it is, and a stream is asked with `maxVideoBitrate=1500`. A file below that gets no
+limit: with one the server re-encodes it even when it fits (checked on 1.43). Playback through a real
+relay is not checked.
 
 ## Playing
 
@@ -60,12 +78,29 @@ Jellyfin:
 - The token goes in the address as `ApiKey`; `api_key` is refused with 401 since version 12.
 - Every text subtitle, inside the file too: `Videos/{id}/{source}/Subtitles/{index}/0/Stream.srt`.
 
+## Skip times
+
+The server's own marks are used first, since they were measured on the very file; SkipDB and the rest
+fill in the kinds it lacks. They are never handed on to SkipDB. Advertisements are not skipped.
+
+- Plex: `library/metadata/{id}?includeMarkers=1` → `Marker[]` (`intro`, `credits`; milliseconds). The
+  shape is from neighbouring clients: a server without an account returns no markers, so it is not
+  checked live.
+- Jellyfin 10.10+: `MediaSegments/{id}` → `Items[]` (`Intro`, `Recap`, `Outro`, `Preview`; ticks of
+  100 ns). Empty without a plugin that finds them. Shape checked against 12.4's own API description.
+
 ## Place and marks
 
 The player reports every 10 s and once on leaving (`ExternalVideo.Session`): Plex `:/timeline`,
 Jellyfin `Sessions/Playing/Progress` and `/Stopped`. Both servers mark a title watched by themselves
 near its end. Playback opens at the furthest of the server's place, kino.pub's and this device's.
 Without a frame shown no place is sent: Jellyfin takes a stop without one as «watched».
+
+«Отметить просмотр» and «Убрать просмотр» go to every connected server that has the title, after
+kino.pub took the mark: Plex `:/scrobble` / `:/unscrobble` (each `scrobble` counts one more viewing, so
+a watched title is left alone), Jellyfin `POST` / `DELETE UserPlayedItems/{id}`, before 10.9
+`Users/{user}/PlayedItems/{id}`. Episodes go by the official numbering; one without it is not marked.
+A server that is off misses the mark: nothing is sent again later.
 
 ## Continue Watching
 
@@ -85,5 +120,5 @@ or not kino.pub is connected. The servers and our worker are asked, kino.pub nev
   servers, never one behind what the row already shows, never over this device's own later play.
 - Read once a minute at most, on Home and when the player closes. A server that does not answer keeps
   what it said last (Caches: titles and ids, no address or token).
-- Hiding a card or marking it watched takes it off here until it is played on the server again; the
-  server is not told.
+- Hiding a card or marking it watched takes it off here until it is played on the server again. The
+  server is not told of a hidden card; of a watched mark, as under «Place and marks».

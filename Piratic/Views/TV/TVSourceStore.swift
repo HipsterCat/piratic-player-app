@@ -62,6 +62,15 @@ struct TVSource: Codable, Identifiable, Hashable, Sendable {
   /// Plex server token / Jellyfin access token.
   var token: String?
   var addedAt = Date()
+  /// Plex: where `url` leads. Nil for one connected before this was kept.
+  var place: Place?
+  /// Plex: the viewer agreed to plain HTTP, though `url` may be a secure address by now.
+  var agreedToInsecure: Bool?
+
+  /// How a server is reached: in its own network, over the internet, or through Plex's relay.
+  enum Place: String, Codable, Sendable { case home, remote, relay }
+
+  var allowsInsecure: Bool { agreedToInsecure == true || url.scheme?.lowercased() == "http" }
 
   var syncsAcrossDevices: Bool { kind == .playlist }
 }
@@ -184,9 +193,12 @@ final class TVSourceStore {
   }
 
   /// The server answers at another address now (a home address changed, the viewer is away).
-  func updateAddress(_ id: UUID, to url: URL) {
-    guard let index = sources.firstIndex(where: { $0.id == id }), sources[index].url != url else { return }
+  func updateAddress(_ id: UUID, to url: URL, place: TVSource.Place) {
+    guard let index = sources.firstIndex(where: { $0.id == id }),
+          sources[index].url != url || sources[index].place != place else { return }
+    if sources[index].allowsInsecure { sources[index].agreedToInsecure = true }
     sources[index].url = url
+    sources[index].place = place
     save()
   }
 

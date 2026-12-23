@@ -586,6 +586,9 @@ public final class CatalogTitlesClient: Sendable {
     public let titles: [ListTitle]
     public let people: [SearchPerson]
     public let totalPages: Int
+    /// How many the worker says the query found, people included. A service's own search
+    /// counts only the page it answers with.
+    public let totalResults: Int?
   }
 
   /// Films, series and people for a typed query, page by page. Nil when the worker could
@@ -609,7 +612,8 @@ public final class CatalogTitlesClient: Sendable {
     let body = try? JSONDecoder().decode(SearchBody.self, from: data)
     return SearchPage(titles: titles.map(Self.latinOrOriginal),
                       people: Self.people(body?.results ?? []),
-                      totalPages: body?.total_pages ?? 1)
+                      totalPages: body?.total_pages ?? 1,
+                      totalResults: body?.total_results)
   }
 
   /// What is current right now for the empty search field (`/v1/search/trending`): people
@@ -678,6 +682,7 @@ public final class CatalogTitlesClient: Sendable {
     }
     let results: [Result]
     let total_pages: Int?
+    let total_results: Int?
   }
 
   /// A name TMDB left untranslated in a script neither Latin nor Cyrillic.

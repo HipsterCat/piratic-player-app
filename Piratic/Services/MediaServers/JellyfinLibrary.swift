@@ -264,4 +264,48 @@ extension JellyfinClient: MediaServerLibrary {
                                      URLQueryItem(name: "PlaySessionId", value: stream.sessionID)])
     }
   }
+
+  struct SkipPage: Decodable {
+    struct Segment: Decodable {
+      let type: String?
+      let start: Int64?
+      let end: Int64?
+      private enum CodingKeys: String, CodingKey { case type = "Type", start = "StartTicks", end = "EndTicks" }
+    }
+    let items: [Segment]
+    private enum CodingKeys: String, CodingKey { case items = "Items" }
+
+    /// `Commercial` and `Unknown` are left out: the player has no such parts.
+    var marks: [ExternalVideo.SkipMarks.Mark] {
+      items.compactMap { segment in
+        let kind: ExternalVideo.SkipMarks.Kind
+        switch segment.type {
+        case "Intro": kind = .intro
+        case "Recap": kind = .recap
+        case "Outro": kind = .credits
+        case "Preview": kind = .preview
+        default: return nil
+        }
+        guard let start = segment.start, let end = segment.end else { return nil }
+        return .init(kind: kind, start: JellyfinClient.seconds(start), end: JellyfinClient.seconds(end))
+      }
+    }
+  }
+
+  /// Since 10.10; an older server answers 404, and nothing is found without a plugin there.
+  func skipMarks(of itemID: String) async throws -> [ExternalVideo.SkipMarks.Mark] {
+    let page: SkipPage = try await get(["MediaSegments", itemID])
+    return page.marks
+  }
+
+  func setWatched(_ watched: Bool, itemID: String) async throws {
+    let method = watched ? "POST" : "DELETE"
+    do {
+      try await sendRaw(["UserPlayedItems", itemID], method: method, body: nil, query: user([]))
+    } catch ClientError.http(404) {
+      // Before 10.9, as with favourites.
+      guard let userID else { throw ClientError.http(404) }
+      try await sendRaw(["Users", userID, "PlayedItems", itemID], method: method, body: nil)
+    }
+  }
 }

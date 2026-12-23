@@ -468,6 +468,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
       do {
         try await actionsService.toggleWatching(id: card.itemID, video: video, season: card.season)
         watchMarkLanded(on: card.itemID)
+        await RememberedSourcePlayback.markOnServers(itemID: card.itemID, watched: markingWatched,
+                                                     season: card.season, episode: video, using: contentService)
       } catch {
         library.setWatched(ref, previous ?? !markingWatched)
         errorHandler?.setError(error)
@@ -490,6 +492,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
       do {
         _ = try await actionsService.toggleWatching(id: card.itemID, video: nil, season: season)
         watchMarkLanded(on: card.itemID)
+        await RememberedSourcePlayback.markOnServers(itemID: card.itemID, watched: true, season: season,
+                                                     using: contentService)
       } catch {
         errorHandler?.setError(error)
         if removeFromContinueWatching {
@@ -507,6 +511,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
       do {
         _ = try await actionsService.toggleWatching(id: card.itemID, video: nil, season: season)
         watchMarkLanded(on: card.itemID)
+        await RememberedSourcePlayback.markOnServers(itemID: card.itemID, watched: true, season: season,
+                                                     using: contentService)
       } catch {
         errorHandler?.setError(error)
       }
@@ -527,6 +533,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
           _ = try await actionsService.toggleWatching(id: card.itemID, video: nil, season: season.number)
         }
         watchMarkLanded(on: card.itemID)
+        await RememberedSourcePlayback.markOnServers(itemID: card.itemID, watched: true, using: contentService)
       } catch {
         errorHandler?.setError(error)
         if removeFromContinueWatching {
@@ -610,6 +617,10 @@ final class MediaCardMenuCoordinator: ObservableObject {
       if card.serverID != nil { contentStore.removeCard(id: card.itemID, from: .continueWatching) }
     } else {
       store.clear(id: card.itemID)
+    }
+    if let external = ExternalTitle(itemID: card.itemID), !external.isSeries {
+      let ids = MediaServerIDs(imdb: nil, linkedTMDB: external.tmdbKey, isSeries: false)
+      Task { MediaServers.shared.setWatched(nowWatched, titles: await MediaServers.shared.titles(for: ids)) }
     }
     presentWatchedHud(nowWatched: nowWatched)
   }
