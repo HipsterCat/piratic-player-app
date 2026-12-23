@@ -1,0 +1,36 @@
+name: visionOS probe
+on:
+  push:
+    branches: [claude/ci-vision-probe]
+jobs:
+  intel:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/scripts/select-xcode-26.sh
+      - run: |
+          xcodebuild -downloadComponent MetalToolchain || true
+          xcrun simctl list runtimes; xcrun simctl runtime list || true
+          xcodebuild -project Piratic.xcodeproj -scheme Piratic -skipMacroValidation -showdestinations 2>&1 | tail -40
+          grep -n "SUPPORTED_PLATFORMS" Piratic.xcodeproj/project.pbxproj | sort | uniq -c | head
+          try() {
+            echo "::group::$*"; local s=$SECONDS
+            xcodebuild -project Piratic.xcodeproj -scheme Piratic -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO "$@" build > /tmp/o.log 2>&1; local c=$?
+            grep -E "error:|BUILD" /tmp/o.log | sort -u | head -8; tail -5 /tmp/o.log; echo "::endgroup::"
+            echo "RESULT exit $c, $((SECONDS-s)) s: $*"; return $c
+          }
+          try -destination 'generic/platform=visionOS' && exit 0
+          try -sdk xrsimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=NO && exit 0
+          try -sdk xros ARCHS=arm64 ONLY_ACTIVE_ARCH=NO && exit 0
+          exit 1
+  arm:
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 5
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26, macos-15, macos-latest]
+    steps:
+      - run: uname -m; sw_vers; ls -d /Applications/Xcode*; xcrun simctl list runtimes
