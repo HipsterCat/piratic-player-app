@@ -61,7 +61,28 @@ final class PlayingDevices {
     // Left behind by a launch that ended mid-episode.
     if isEnabled { cloud.removeObject(forKey: Self.cloudKeyPrefix + deviceID) }
     reload()
+#if DEBUG
+    pretendElsewhere()
+#endif
   }
+
+#if DEBUG
+  /// `-PIRATICPlayingElsewhere iPad`, with `-PIRATICPlayingElsewhereAfter 10` and
+  /// `-PIRATICPlayingElsewhereFor 60` in seconds: another device starts and stops playing,
+  /// for checking the downloads' wait without a second device.
+  private func pretendElsewhere() {
+    let defaults = UserDefaults.standard
+    guard let device = defaults.string(forKey: "PIRATICPlayingElsewhere") else { return }
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(defaults.double(forKey: "PIRATICPlayingElsewhereAfter")))
+      self.elsewhere = Mark(device: device, date: Date())
+      let length = defaults.double(forKey: "PIRATICPlayingElsewhereFor")
+      guard length > 0 else { return }
+      try? await Task.sleep(for: .seconds(length))
+      self.elsewhere = nil
+    }
+  }
+#endif
 
   // MARK: - This device
 
