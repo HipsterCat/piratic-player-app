@@ -1829,9 +1829,9 @@ struct MediaItemView: View {
     facts.quality = badges.quality
     facts.languages = badges.languages
     facts.voicing = badges.voicing
-    return EpisodeOnKinoPub(item: episode, facts: facts, titleID: itemModel.mediaItem.id) { [navigationState] in
-      navigationState.push(.player(episode, token: UUID()))
-    }
+    facts.runtime = episode.duration > 0
+      ? RuntimeText(seconds: episode.duration).formatted(MediaItemHeroView.runtimeLength) : nil
+    return EpisodeOnKinoPub(item: episode, facts: facts, titleID: itemModel.mediaItem.id)
   }
 #endif
 
@@ -2427,15 +2427,20 @@ struct MediaItemView: View {
     guard !itemModel.isExternal else { return [] }
     if itemModel.mediaItem.isSeries {
       guard let schedule = itemModel.primaryEpisodeSchedule else { return [] }
-      return versionSources(for: (schedule.seasonNumber, schedule.episodeNumber))
+      return versionSources(for: (schedule.seasonNumber, schedule.episodeNumber),
+                            countsSeries: !itemModel.mediaItem.isSeriesUnderWay)
     }
     return versionSources(for: nil)
   }
 
   /// The other sources of a film (nil) or of one episode (TMDB / TVmaze numbering): what
   /// «Выберите версию» lists for what Play opens, an episode's magnifying glass for that
-  /// episode, and the player's failure alert for what failed.
-  private func versionSources(for numbers: (season: Int, episode: Int)?) -> [VersionSource] {
+  /// episode, and the player's failure alert for what failed. `countsSeries`: the page speaks
+  /// of the series, so a row says how much of it the source has («10 серий»); where it speaks
+  /// of an episode the row holds that episode's facts alone (Sasha 2026-12-23: «я же выбираю
+  /// серию… надо по одной ней данные показывать»).
+  private func versionSources(for numbers: (season: Int, episode: Int)?,
+                              countsSeries: Bool = false) -> [VersionSource] {
     guard !itemModel.isExternal else { return [] }
     var sources: [VersionSource] = []
 #if DEBUG
@@ -2445,10 +2450,12 @@ struct MediaItemView: View {
         playSource(failure: id) {
           await itemModel.playCopy(from: id, season: numbers?.season, episode: numbers?.episode)
         }
+      }, resolve: Self.resolver(failure: id) { [itemModel] in
+        await itemModel.playCopy(from: id, season: numbers?.season, episode: numbers?.episode)
       })]
     }
 #endif
-    let servers = serverSources(for: numbers)
+    let servers = serverSources(for: numbers, countsSeries: countsSeries)
     sources += servers.filter { $0.status != .missing }
     if let numbers {
       if let file = itemModel.soap4meDefaultFile(season: numbers.season, episode: numbers.episode) {
@@ -2476,7 +2483,7 @@ struct MediaItemView: View {
         sources.append(VersionSource(
           id: "soap4me", name: "soap4.me",
           facts: facts,
-          extent: Self.lampacExtent(counted),
+          extent: countsSeries ? Self.lampacExtent(counted) : nil,
           play: { [itemModel] in
             playSource(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
               await itemModel.soap4mePlay(season: numbers.season, episode: numbers.episode)
@@ -2500,7 +2507,7 @@ struct MediaItemView: View {
       let voices = itemModel.filmixFiles(season: numbers?.season, episode: numbers?.episode).count
       if voices > 1 { facts.languages = [String(format: String(localized: "VersionPicker_Voices"), voices)] }
       var extent: String?
-      if let numbers {
+      if let numbers, countsSeries {
         let found = itemModel.filmixExtent(season: numbers.season)
         var counted = LampacSourceFacts(state: .found)
         counted.seasons = found.seasons
@@ -2562,7 +2569,7 @@ struct MediaItemView: View {
         detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
         status: found == nil || found?.state == .checking ? .checking
           : (found?.state == .missing || found?.state == .noAnswer) ? .missing : .ready,
-        extent: numbers == nil ? nil : found.flatMap(Self.lampacExtent),
+        extent: countsSeries ? found.flatMap(Self.lampacExtent) : nil,
         play: { [itemModel] in
           playSource(failure: String(localized: "MediaItem_LampacPlayFailed")) {
             await itemModel.lampacPlay(balancer: balancer, season: numbers?.season, episode: numbers?.episode)
@@ -2590,7 +2597,7 @@ struct MediaItemView: View {
           id: service.id, name: service.name,
           detail: has ? nil : String(localized: "VersionPicker_NoEpisode"),
           status: has ? .ready : .missing,
-          extent: Self.lampacExtent(counted),
+          extent: countsSeries ? Self.lampacExtent(counted) : nil,
           play: { [itemModel] in
             playSource(failure: String(localized: "MediaItem_OnlinePlayFailed")) {
               await itemModel.onlinePlay(service: service.id, season: numbers.season, episode: numbers.episode)
@@ -2802,7 +2809,7 @@ struct MediaItemView: View {
 
   /// The viewer's Plex and Jellyfin servers: a row each, in the shape of Кинопаб's — quality,
   /// the voices' languages, CC — once its file is known.
-  private func serverSources(for numbers: (season: Int, episode: Int)?) -> [VersionSource] {
+  private func serverSources(for numbers: (season: Int, episode: Int)?, countsSeries: Bool) -> [VersionSource] {
     itemModel.serverTitles.map { title in
       let id = title.source.kind.rawValue
       let key = MediaItemModel.ServerFileKey(sourceID: id, season: numbers?.season, episode: numbers?.episode)
@@ -2828,18 +2835,16 @@ struct MediaItemView: View {
         facts = Self.serverFacts(best, quality: best.qualityMark)
         guard copies.count > 1 else { break }
         files = zip(copies, MediaServerCopy.titles(copies)).map { copy, name in
-          VersionSourceFile(id: copy.id, name: name, facts: Self.serverFacts(copy, quality: nil), size: copy.sizeText) {
-            [itemModel] in
-            playSource(failure: failure) {
-              await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode, file: copy)
-            }
-          }
+          VersionSourceFile(id: copy.id, name: name, facts: Self.serverFacts(copy, quality: nil), size: copy.sizeText,
+                            resolve: Self.resolver(failure: failure) { [itemModel] in
+            await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode, file: copy)
+          })
         }
       case nil:
         break
       }
       var extent: String?
-      if let numbers {
+      if let numbers, countsSeries {
         let found = itemModel.serverExtent(id, season: numbers.season)
         var counted = LampacSourceFacts(state: .found)
         counted.seasons = found.seasons

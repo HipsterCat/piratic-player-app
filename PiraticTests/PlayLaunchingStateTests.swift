@@ -99,4 +99,39 @@ final class PlayLaunchingStateTests: XCTestCase {
     launcher.cancel()
     XCTAssertFalse(PlayLaunchingState.shared.isLaunching)
   }
+
+  // MARK: A row of «Выберите версию»
+
+  func testFailedSourceSaysSoOnItsRow() async throws {
+    let loader = VersionRowLoader()
+    loader.press("filmix", navigation: nil, resolve: { .failed("нет видео") }, present: { _ in XCTFail("nothing to play") })
+    XCTAssertEqual(loader.loadingID, "filmix")
+    try await waitUntil { loader.loadingID == nil }
+    XCTAssertEqual(loader.failure(of: "filmix"), "нет видео")
+    XCTAssertNil(loader.failure(of: "kinopub"))
+  }
+
+  func testSecondPressAndClosingDropTheWait() async throws {
+    let loader = VersionRowLoader()
+    let slow: @MainActor () async -> PlaybackAlternatives.Outcome = {
+      try? await Task.sleep(for: .milliseconds(50))
+      return .failed("late")
+    }
+    loader.press("filmix", navigation: nil, resolve: slow, present: { _ in XCTFail("dropped") })
+    loader.press("filmix", navigation: nil, resolve: slow, present: { _ in XCTFail("dropped") })
+    XCTAssertNil(loader.loadingID)
+    loader.press("filmix", navigation: nil, resolve: slow, present: { _ in XCTFail("dropped") })
+    loader.press("rezka", navigation: nil, resolve: slow, present: { _ in XCTFail("dropped") })
+    XCTAssertEqual(loader.loadingID, "rezka")
+    loader.cancel()
+    try await Task.sleep(for: .milliseconds(150))
+    XCTAssertNil(loader.loadingID)
+    XCTAssertNil(loader.failure(of: "filmix"))
+    XCTAssertNil(loader.failure(of: "rezka"))
+  }
+
+  private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
+    for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertTrue(condition())
+  }
 }
