@@ -1,0 +1,215 @@
+//
+//  CatalogHubModel.swift
+//  Piratic
+//
+//  What a `CatalogHub`'s page shows: its titles under the page's filter, what is coming, and
+//  a company's own facts.
+//
+
+import Foundation
+import KinoPubBackend
+import PiraticMedia
+import PiraticMetadata
+import PiraticUI
+
+#if !os(tvOS)
+@MainActor
+final class CatalogHubModel: ObservableObject {
+  typealias Entry = (card: MediaCard, item: MediaItem?)
+
+  let hub: CatalogHub
+  private let isGuest: Bool
+
+  @Published private(set) var filter = CatalogHubModel.plainFilter
+  @Published private(set) var countries: [Country] = []
+  @Published private(set) var cards: [MediaCard] = []
+  @Published private(set) var coming: [MediaCard] = []
+  /// The first page under the current filter is on its way; what the last one gave stays up.
+  @Published private(set) var isLoading = true
+  @Published private(set) var isLoadingMore = false
+  @Published private(set) var loadFailed = false
+  /// TMDB's count, where it counts each title once.
+  @Published private(set) var total: Int?
+  @Published private(set) var company: CatalogTitlesClient.Company?
+  /// A wide picture of the first title, for a page with no logo. The first answer's: a
+  /// filter does not change what the page is about.
+  @Published private(set) var pictureURL: URL?
+
+  /// Items of the titles that open by themselves, not by a kino.pub id.
+  private var items: [Int: MediaItem] = [:]
+  private var lists: MergedTitleLists?
+  private var loading: Task<Void, Never>?
+  private var didStart = false
+
+  private var metadata: MetadataService { AppContext.shared.metadataService }
+
+  /// Popularity stands under `watchers`: kino.pub's own orders have no such one.
+  private static let plainFilter = LibraryFilter(sort: .watchers, sortDescending: true)
+  /// How many titles «Скоро» asks for: a studio's are all there, a genre's are the most awaited.
+  private static let comingCount = 40
+
+  init(hub: CatalogHub, isGuest: Bool) {
+    self.hub = hub
+    self.isGuest = isGuest
+  }
+
+  func start() async {
+    guard !didStart else { return }
+    didStart = true
+    reload()
+    async let ahead: Void = loadComing()
+    async let facts: Void = loadCompany()
+    async let places: Void = loadCountries()
+    _ = await (ahead, facts, places)
+  }
+
+  func route(for card: MediaCard) -> Route {
+    items[card.id].map { .details($0) } ?? .detailsById(card.itemID)
+  }
+
+  func item(for card: MediaCard) -> MediaItem? { items[card.id] }
+
+  // MARK: Titles
+
+  func reload() {
+    loading?.cancel()
+    isLoading = true
+    isLoadingMore = false
+    loadFailed = false
+    let codes = filter.countryIDs.union(filter.countryID.map { [$0] } ?? [])
+    let places = countries.filter { codes.contains($0.id) }.compactMap(CountryFlag.code(forCountry:))
+    let released = hub.released(filter, countries: places)
+    let lists = MergedTitleLists(paths: released.map(\.path), order: order, page: page)
+    self.lists = lists
+    // Two lists of one kind overlap, and TMDB counts a title in each.
+    let countsOnce = Set(released.map(\.isSeries)).count == released.count
+    loading = Task { [weak self] in
+      let titles = await lists.next()
+      guard !Task.isCancelled, let self else { return }
+      isLoading = false
+      guard let titles else {
+        loadFailed = true
+        cards = []
+        total = nil
+        return
+      }
+      cards = keep(titles, after: [])
+      total = countsOnce ? lists.total : nil
+      if pictureURL == nil, !hub.isCompany, let first = titles.first {
+        pictureURL = metadata.images.url(.backdrop, tmdb: first.key, width: 1280)
+      }
+    }
+  }
+
+  func loadMore(after card: MediaCard) {
+    guard card.id == cards.last?.id else { return }
+    loadMore()
+  }
+
+  func loadMore() {
+    guard !isLoading, !isLoadingMore, let lists, !lists.reachedEnd else { return }
+    isLoadingMore = true
+    loadFailed = false
+    loading = Task { [weak self] in
+      let titles = await lists.next()
+      guard !Task.isCancelled, let self else { return }
+      isLoadingMore = false
+      if let titles {
+        cards += keep(titles, after: cards)
+      } else {
+        loadFailed = true
+      }
+    }
+  }
+
+  var pagination: PaginationState {
+    guard !cards.isEmpty else { return .idle }
+    if isLoadingMore { return PaginationState(phase: .loading, loadedCount: cards.count) }
+    if loadFailed { return PaginationState(phase: .failed, loadedCount: cards.count) }
+    if lists?.reachedEnd == true { return PaginationState(phase: .complete, loadedCount: cards.count) }
+    return .idle
+  }
+
+  private var order: MergedTitleLists.Order {
+    switch filter.sort {
+    case .year: .date(descending: filter.sortDescending)
+    case .rating: .rating(descending: filter.sortDescending)
+    default: .popularity
+    }
+  }
+
+  private var page: @MainActor (String, Int) async -> CatalogTitlesClient.ListPage? {
+    let client = metadata.catalogTitles
+    return { path, number in await client?.tmdbListPage(path, page: number) }
+  }
+
+  private func keep(_ titles: [CatalogTitlesClient.ListTitle], after shown: [MediaCard]) -> [MediaCard] {
+    let seen = Set(shown.map(\.id))
+    let entries = HomeCatalog.listEntries(titles, images: metadata.images, isGuest: isGuest)
+      .filter { !seen.contains($0.card.id) }
+    for entry in entries { items[entry.card.id] = entry.item }
+    return entries.map(\.card)
+  }
+
+  // MARK: Around them
+
+  private func loadComing() async {
+    let order: MergedTitleLists.Order = hub.isCompany ? .date(descending: false) : .popularity
+    let lists = MergedTitleLists(paths: hub.coming().map(\.path), order: order, page: page)
+    guard let titles = await lists.next(Self.comingCount) else { return }
+    // A studio's announced film is news before it has a poster; in a genre it is noise.
+    let ahead = hub.isCompany ? titles.filter { !$0.isReleased() } : HomeCatalog.guestShown(titles, coming: true)
+    coming = Array(keep(ahead, after: []).prefix(Self.comingCount))
+  }
+
+  private func loadCompany() async {
+    guard let id = hub.tmdbID else { return }
+    company = await metadata.catalogTitles?.company(id: id, isNetwork: hub.kind == .network)
+  }
+
+  private func loadCountries() async {
+    guard offersCountryFilter else { return }
+    countries = await KinoPubConfig.load()?.countries.filter { CountryFlag.code(forCountry: $0) != nil } ?? []
+  }
+}
+
+extension CatalogHubModel: FilterBarDriver {
+  /// By kino.pub's ids, which the filter holds (`SearchResultsFilter`).
+  private static let allGenres: [(genre: String, media: MediaGenre)] = GenreVocabulary.tmdbGenres.compactMap { genre in
+    GenreVocabulary.kinopubIDs(ofGenre: genre.id).first.map { (genre.id, MediaGenre(id: $0, title: genre.name.ru)) }
+  }.sorted { $0.1.title.localizedCaseInsensitiveCompare($1.1.title) == .orderedAscending }
+
+  var genres: [MediaGenre] {
+    Self.allGenres.filter { hub.kind != .genre || $0.genre != hub.key }.map(\.media)
+  }
+
+  /// TMDB tells films from series and nothing finer; a network has series alone.
+  var filterTypes: [MediaType] { hub.kind == .network ? [.serial] : [.movie, .serial] }
+  var offersCountryFilter: Bool { hub.kind != .country }
+  var offersQualityFilter: Bool { false }
+  var ratingFilter: LibraryRatingFilter { .tmdb }
+
+  var sortOrders: [MediaSortOrder] { [.watchers, .year, .rating] }
+  func sortTitleKey(_ order: MediaSortOrder) -> String {
+    switch order {
+    case .watchers: "Sort_Popularity"
+    case .rating: "Sort_TmdbRating"
+    default: order.titleKey
+    }
+  }
+  func sortHasDirection(_ order: MediaSortOrder) -> Bool { order != .watchers }
+
+  func update(_ transform: (inout LibraryFilter) -> Void) {
+    var updated = filter
+    transform(&updated)
+    guard updated != filter else { return }
+    filter = updated
+    reload()
+  }
+
+  /// The filters alone; the sort stays, as in the library.
+  func clearFilters() {
+    update { $0 = LibraryFilter(sort: $0.sort, sortDescending: $0.sortDescending) }
+  }
+}
+#endif

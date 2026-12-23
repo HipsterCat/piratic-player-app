@@ -31,6 +31,16 @@ protocol FilterBarDriver: ObservableObject {
   var filterTypes: [MediaType] { get }
   /// Whether the Country menu shows: a listing filtered on the device may not know them.
   var offersCountryFilter: Bool { get }
+  /// Whether the listing can be narrowed by picture quality: only what kino.pub plays has one.
+  var offersQualityFilter: Bool { get }
+  /// Whose scores the listing is narrowed by.
+  var ratingFilter: LibraryRatingFilter { get }
+}
+
+enum LibraryRatingFilter {
+  /// Kinopoisk and IMDb, kino.pub's own fields.
+  case kinopub
+  case tmdb
 }
 
 extension FilterBarDriver {
@@ -41,6 +51,8 @@ extension FilterBarDriver {
   func sortHasDirection(_ order: MediaSortOrder) -> Bool { true }
   var filterTypes: [MediaType] { MediaType.allCases }
   var offersCountryFilter: Bool { true }
+  var offersQualityFilter: Bool { true }
+  var ratingFilter: LibraryRatingFilter { .kinopub }
 }
 
 extension LibraryCatalog: FilterBarDriver {}

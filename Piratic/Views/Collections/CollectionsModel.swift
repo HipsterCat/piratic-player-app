@@ -363,6 +363,9 @@ enum CollectionsLayout: String, CaseIterable, Identifiable {
 
   var id: String { rawValue }
   static let storageKey = "collections.layout"
+  /// The list with a fan of covers in every row, an experiment beside the plain one
+  /// (Sasha, 2026-12-23). One setting for kino.pub's page and the other services'.
+  static let listCoversKey = "collections.listShowsCovers"
 
   var titleKey: LocalizedStringKey {
     switch self {

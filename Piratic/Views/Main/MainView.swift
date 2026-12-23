@@ -250,6 +250,8 @@ struct MainView: View {
       // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's sound / expand
       // pair reads it in its own modifier.
       .environment(\.heroVideo, homeTrailer)
+      .environment(\.railVideo, rowTrailer)
+      .environment(\.railVideoIsActive, isFront)
 #if !os(tvOS)
       .modifier(HomeHeroTrailerToolbar(source: homeTrailer, showsSound: !isPhoneWidth))
 #endif
@@ -434,6 +436,7 @@ struct MainView: View {
         }
         // Only a horizontal tile plays — the shape the row draws, which its first card
         // decides; a poster opens the title page (Sasha, 2026-12-06).
+        if playRowTrailer(card) { return }
         if card.primaryAction == .play, section.kind == .still {
           cardMenu.play(card, navigation: navigationState)
         } else if card.opensCollection {
@@ -459,9 +462,10 @@ struct MainView: View {
                                                        pushRoute: { navigationState.push($0) },
                                                        onPlay: { cardMenu.play(card, navigation: navigationState) })
         }
-        return menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape)
+        return menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape && card.trailer == nil)
       },
       onPlay: { card in
+        if playRowTrailer(card) { return }
         if card.serverID == nil, openGuestTitle(card, showingSources: true) { return }
         cardMenu.play(card, navigation: navigationState)
       },
@@ -757,9 +761,7 @@ struct MainView: View {
       },
       heroBookmarkEntries: heroBookmarks,
       heroConnect: heroConnect,
-      heroIsActive: navigationState.selectedTab == tab
-        && navigationState.path(for: tab).wrappedValue.isEmpty
-        && !showsSettings,
+      heroIsActive: isFront,
       heroProfile: showsHeroChrome
         ? (label: "Settings".localized, action: {
           // The same sheet as Library's gear; a tab only where Settings is one.
@@ -786,6 +788,7 @@ struct MainView: View {
         }
       },
       onPlay: { card in
+        if playRowTrailer(card) { return }
         cardMenu.play(card, navigation: navigationState)
       },
       // Horizontal paging: the shelf reports its last card, the catalog decides whether
@@ -820,7 +823,7 @@ struct MainView: View {
                                                        pushRoute: { navigationState.push($0) },
                                                        onPlay: { cardMenu.play(card, navigation: navigationState) })
         }
-        return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)
+        return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape && card.trailer == nil)
       },
       header: sourceConnectHeader,
       footer: streamingRow
@@ -914,6 +917,23 @@ struct MainView: View {
 #else
     showsHeroChrome
 #endif
+  }
+
+  /// The trailers' row plays the card it rests on, while there is such a row.
+  private var rowTrailer: HomeHeroTrailer? {
+    catalog.rows.contains { $0.id == HomeCatalog.trailersRowID } ? catalog.rowTrailer : nil
+  }
+
+  /// This page is the one looked at: its section chosen, nothing pushed over it, no Settings.
+  private var isFront: Bool {
+    navigationState.selectedTab == tab && navigationState.path(for: tab).wrappedValue.isEmpty && !showsSettings
+  }
+
+  /// A card of the trailers' row: its trailer with sound, in our player.
+  private func playRowTrailer(_ card: MediaCard) -> Bool {
+    guard card.trailer != nil else { return false }
+    cardMenu.playTrailer(card) { navigationState.push($0) }
+    return true
   }
 
   /// The banner's trailer, while there is a banner and the switch is on.

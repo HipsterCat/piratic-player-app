@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["В «Подборках» списком можно включить обложки: меню вида, «Обложки в списке»"],
+  "en": ["Collections shown as a list can have covers: View menu, Covers in List"]
+}

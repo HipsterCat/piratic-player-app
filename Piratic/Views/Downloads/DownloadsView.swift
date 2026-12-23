@@ -39,13 +39,8 @@ struct DownloadsView: View {
   @AppStorage(DownloadsOptions.sortKey) private var sortRaw = DownloadsSort.releaseDate.rawValue
   @AppStorage(DownloadsOptions.descendingKey) private var sortDescending = true
   @AppStorage(DownloadsOptions.coverStyleKey) private var coverStyleRaw = MediaCardRailStyle.posters.rawValue
-  /// The row under the pointer (Mac): lit as a list cell, its still's Play on.
-  @State private var hoveredRow: String?
-  /// The flat list's frame in the window, for the grid's page margin on its rows.
-  @State private var listFrame: CGRect = .zero
-  /// How far in from the list's sides the Mac's table lays its cells (see
-  /// `DownloadsListMargin`), measured on the download rows.
-  @State private var cellInset = EdgeInsets()
+  /// Series folded down to their head in the list.
+  @State private var collapsed: Set<String> = []
   /// Automatic Downloads, watched so the empty page's offer turns into its «on» line.
   @AppStorage(AutoContinueDownloads.enabledKey) private var autoDownloadsOn = false
 
@@ -288,75 +283,61 @@ struct DownloadsView: View {
 
   // MARK: Flat
 
-  /// The list, grouped as the grid is (Sasha, 2026-12-17: «надо группировать и тут…
-  /// иначе группировка подзаголовками»): each series under its name, its episodes in the
-  /// order they came out; the series and films in the page's order.
+  /// The list, grouped as the grid is (Sasha, 2026-12-17: «надо группировать и тут»), in
+  /// the title page's episode list (2026-12-23): a block per series, its episodes in the
+  /// order they came out, the films between two series in one block; all in the page's order.
   private func list(_ entries: [DownloadEntry]) -> some View {
-    let groups = DownloadsLibrary.groups(entries, by: sort, descending: sortDescending)
-    let order = groups.flatMap(\.entries).map(\.id)
-    return List {
+    let blocks = DownloadsLibrary.blocks(DownloadsLibrary.groups(entries, by: sort, descending: sortDescending))
+#if os(tvOS)
+    return List(blocks) { block in
       Section {
-        DownloadsHeldBackNote(center: center)
-          .listRowInsets(.vertical, 0)
-          .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
-#if !os(tvOS)
-          .listRowSeparator(.hidden)
-#endif
-        DownloadsTipsBar(horizontalInset: 0)
-          .listRowInsets(.vertical, 0)
-          .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
-#if !os(tvOS)
-          .listRowSeparator(.hidden)
-#endif
-      }
-      ForEach(groups) { group in
-        Section {
-#if os(macOS)
-          // The heading in the page, as the series page's seasons (the Mac's pinned
-          // section bar ran edge to edge, off the rows' margin).
-          if group.isSeries {
-            listHeading(group.title)
-              .padding(.top, group.id == groups.first?.id ? 0 : 12)
-              .listRowSeparator(.hidden)
-              .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
-          }
-#endif
-          ForEach(group.entries) { entry in
-            let index = order.firstIndex(of: entry.id) ?? 0
-            DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: !group.isSeries,
-                             watch: DownloadWatched.state(of: entry.meta, in: viewing),
-                             isLit: hoveredRow == entry.id, play: play)
-              .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset, measured: $cellInset))
-#if os(iOS) || os(visionOS)
-              // No line over a section's first row: its heading is above it.
-              .listRowSeparator(entry.id == group.entries.first?.id ? .hidden : .automatic, edges: .top)
-#endif
-              .modifier(DownloadRowHoverChrome(id: entry.id,
-                                               previousID: index > 0 ? order[index - 1] : nil,
-                                               nextID: index + 1 < order.count ? order[index + 1] : nil,
-                                               hovered: $hoveredRow))
-          }
-        } header: {
-#if !os(macOS)
-          if group.isSeries { listHeading(group.title) }
-#endif
+        ForEach(block.entries) { entry in
+          DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: !block.isSeries,
+                           watch: DownloadWatched.state(of: entry.meta, in: viewing), play: play)
         }
+      } header: {
+        if block.isSeries { Text(verbatim: block.title) }
       }
     }
     .listStyle(.plain)
-    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { listFrame = $0 }
-    // The note and the tips are rows that are often empty: at the system's 44 pt
-    // minimum they left a gap under the title (Sasha, 2026-12-13: «отступ гигантский»).
-    .environment(\.defaultMinListRowHeight, 0)
-  }
-
-  /// A series' name over its episodes in the list.
-  private func listHeading(_ title: String) -> some View {
-    Text(verbatim: title)
-#if os(macOS)
-      .font(.title3.weight(.semibold))
+#else
+    return EpisodeBlockList(
+      blocks: blocks.map { block in
+        EpisodeListBlock(id: block.id, title: block.title,
+                         subtitle: block.isSeries ? Self.seriesSubtitle(block.entries) : nil,
+                         art: .poster([block.entries.first.flatMap { downloadPosterURL($0.meta) }
+                           .flatMap(URL.init(string:))].compactMap { $0 }),
+                         rows: block.entries, showsHeader: block.isSeries)
+      },
+      collapsed: $collapsed,
+      margin: .page,
+      top: {
+        DownloadsHeldBackNote(center: center)
+        DownloadsTipsBar(horizontalInset: 0)
+      },
+      row: { entry in
+        DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: false, showsSeason: true,
+                         watch: DownloadWatched.state(of: entry.meta, in: viewing), play: play)
+      },
+      trailing: { _ in EmptyView() },
+      menu: { block in
+        if let id = block.rows.first?.meta.id {
+          Button { mediaNavigation?(Route.detailsById(id)) } label: {
+            Label("Downloads_OpenSeries", systemImage: "info.circle")
+          }
+        }
+      })
 #endif
   }
+
+#if !os(tvOS)
+  /// «2 сезона · 9 серий», the seasons only when there are several.
+  private static func seriesSubtitle(_ entries: [DownloadEntry]) -> String {
+    let seasons = Set(entries.compactMap(\.season)).count
+    return [seasons > 1 ? SeasonCountText(seasons)?.formatted() : nil, episodeCount(entries.count)]
+      .compactMap { $0 }.joined(separator: " · ")
+  }
+#endif
 
   // MARK: Actions
 
@@ -516,13 +497,10 @@ struct DownloadedSeriesPage: View {
   @State private var viewing = DownloadWatched.Viewing()
   /// Bumps when watch marks change, so the rows' bars and ticks follow them.
   @State private var watchRevision = 0
-  /// The row under the pointer (Mac): lit as a list cell, its still's Play on.
-  @State private var hoveredRow: String?
+  /// Seasons folded down to their head.
+  @State private var collapsed: Set<String> = []
   /// Hosts Change Images from a row's right-click menu.
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
-  /// The list's frame and the Mac table's own cell inset: the rows on the grid's margins.
-  @State private var listFrame: CGRect = .zero
-  @State private var cellInset = EdgeInsets()
   @Environment(\.mediaNavigation) private var mediaNavigation
   @Environment(\.dismiss) private var dismiss
   @Environment(NavigationState.self) private var navigationState
@@ -544,6 +522,51 @@ struct DownloadedSeriesPage: View {
     }
   }
 
+  private func row(_ entry: DownloadEntry) -> some View {
+    DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: false,
+                     watch: DownloadWatched.state(of: entry.meta, in: viewing), play: play)
+  }
+
+  /// A block per season, as the title page's episode list.
+  private func list(_ sections: [DownloadSeasonSection]) -> some View {
+#if os(tvOS)
+    List(sections) { section in
+      Section {
+        ForEach(section.entries) { row($0) }
+      } header: {
+        if section.season > 0 { Text(verbatim: SeasonText(section.season).formatted(.long)) }
+      }
+    }
+    .listStyle(.plain)
+#else
+    EpisodeBlockList(
+      blocks: sections.map { section in
+        EpisodeListBlock(id: "season-\(section.season)",
+                         title: SeasonsRailView.seasonName(nil, number: section.season),
+                         subtitle: episodeCount(section.entries.count),
+                         art: .poster([posterURL(season: section.season)].compactMap { $0 }),
+                         rows: section.entries, showsHeader: section.season > 0)
+      },
+      collapsed: $collapsed,
+      margin: .page,
+      row: { row($0) },
+      trailing: { _ in EmptyView() },
+      menu: { _ in EmptyView() })
+#endif
+  }
+
+#if !os(tvOS)
+  /// By the same address the downloads keep for a plane: the title's poster under it.
+  private func posterURL(season: Int) -> URL? {
+    AppContext.shared.metadataService.images.url(
+      .poster, kinopubID: seriesID, imdb: nil, width: Int(PickerSheetThumb.poster.size.width * 3), season: season)
+  }
+
+  private var foldable: Set<String> {
+    Set(entries.compactMap(\.season).map { "season-\($0)" })
+  }
+#endif
+
   /// Every download of the series, hidden ones too: what Delete removes and what
   /// leaving the page goes by.
   private var allEntries: [DownloadEntry] {
@@ -561,46 +584,7 @@ struct DownloadedSeriesPage: View {
   }
 
   var body: some View {
-    let sections = DownloadsLibrary.seasons(of: entries)
-    List {
-      ForEach(sections) { section in
-        Section {
-#if os(macOS)
-          // The season as a heading in the page, as iOS's list has it: the Mac's pinned
-          // section bar ran edge to edge with a rule under it, off the rows' margin
-          // (Sasha, 2026-12-13: «убери такой заголовок… сделай как на айос»).
-          if section.season > 0 {
-            Text(verbatim: SeasonText(section.season).formatted(.long))
-              .font(.title3.weight(.semibold))
-              .padding(.top, section.id == sections.first?.id ? 0 : 12)
-              .listRowSeparator(.hidden)
-              .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset))
-          }
-#endif
-          let rows = section.entries
-          ForEach(rows.indices, id: \.self) { index in
-            let entry = rows[index]
-            DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: false,
-                             watch: DownloadWatched.state(of: entry.meta, in: viewing),
-                             isLit: hoveredRow == entry.id, play: play)
-              .modifier(DownloadsListMargin(list: listFrame, cellInset: cellInset, measured: $cellInset))
-              .modifier(DownloadRowHoverChrome(id: entry.id,
-                                               previousID: index > 0 ? rows[index - 1].id : nil,
-                                               nextID: index + 1 < rows.count ? rows[index + 1].id : nil,
-                                               hovered: $hoveredRow))
-          }
-        } header: {
-#if !os(macOS)
-          if section.season > 0 {
-            Text(verbatim: SeasonText(section.season).formatted(.long))
-          }
-#endif
-        }
-      }
-    }
-    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { listFrame = $0 }
-    .environment(\.defaultMinListRowHeight, 0)
-    .listStyle(.plain)
+    list(DownloadsLibrary.seasons(of: entries))
     .navigationTitle(Text(verbatim: title))
 #if os(iOS) || os(visionOS)
     // A series' name is often long: inline, it fits (large, it was cut off).
@@ -617,6 +601,17 @@ struct DownloadedSeriesPage: View {
           Toggle(isOn: $hidesWatched) {
             Label("Downloads_HideWatched", systemImage: "eye.slash")
           }
+#if !os(tvOS)
+          if foldable.count > 1 {
+            let allFolded = foldable.isSubset(of: collapsed)
+            Button {
+              withAnimation(.snappy(duration: 0.3)) { collapsed = allFolded ? [] : foldable }
+            } label: {
+              Label(allFolded ? "EpisodeList_ExpandAll" : "EpisodeList_CollapseAll",
+                    systemImage: allFolded ? "rectangle.expand.vertical" : "rectangle.compress.vertical")
+            }
+          }
+#endif
           Button(role: .destructive) {
             let entries = allEntries
             for entry in entries {
@@ -673,19 +668,20 @@ private struct DownloadEntryRow: View {
   let entry: DownloadEntry
   @ObservedObject var center: DownloadsCenter
   let showsSeriesTitle: Bool
+  /// «2 сезон, 6 серия»: under a series' head rather than a season's.
+  var showsSeason = false
   /// The viewing: the still's bar or watched tick, as every episode card has them.
   var watch = DownloadWatched.State(progress: nil, isWatched: false)
-  /// The pointer is on the row (Mac): the still is in its hover state — Play and the
-  /// runtime on it — wherever on the row the pointer is (Sasha, 2026-12-09).
-  var isLit: Bool = false
   let play: (DownloadMeta) -> Void
 
+#if !os(tvOS)
+  /// The pointer is on the row (Mac): the still is in its hover state — Play and the
+  /// runtime on it — wherever on the row the pointer is (Sasha, 2026-12-09).
+  @Environment(\.episodeListRowIsLit) private var isLit
+#endif
   @Environment(\.mediaNavigation) private var mediaNavigation
   @Environment(\.openURL) private var openURL
   @EnvironmentObject private var cardMenu: MediaCardMenuCoordinator
-  /// Wider than the 110 pt it was: the picture is what a row is read by (Sasha,
-  /// 2026-12-13: «увеличить по умолчанию широкую карточку»).
-  @ScaledMetric(relativeTo: .body) private var thumbWidth: CGFloat = 150
   /// `DownloadActivityControl`'s ring size, so finished and running rows line up.
   @ScaledMetric(relativeTo: .body) private var glyphSide: CGFloat = 26
   @State private var size: Int64?
@@ -699,30 +695,37 @@ private struct DownloadEntryRow: View {
     return center.activities.first { $0.id == id }
   }
 
-  var body: some View {
-    HStack(alignment: .center, spacing: 12) {
-      thumb
-      VStack(alignment: .leading, spacing: 3) {
-        if let eyebrow {
-          Text(eyebrow)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-        Text(title)
-          .font(.body.weight(.semibold))
-          .lineLimit(2)
-        if let activity {
-          DownloadActivityStatus(activity: activity)
-        } else {
-          footer
-        }
+  /// The title page's episode row, with the download's own line and controls.
+  @ViewBuilder
+  private var row: some View {
+#if os(tvOS)
+    HStack(spacing: 24) {
+      thumb.frame(width: 260)
+      VStack(alignment: .leading, spacing: 4) {
+        if let eyebrow { Text(eyebrow).font(.caption).foregroundStyle(.secondary) }
+        Text(title).lineLimit(2)
+        status
       }
-#if !os(tvOS)
-      // The separator from the text, past the picture, as Mail's rows have it.
-      .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-#endif
       Spacer(minLength: 8)
+      controls
+    }
+#else
+    EpisodeListRow(eyebrow: eyebrow, title: title,
+                   picture: { thumb }, detail: { status }, trailing: { controls })
+#endif
+  }
+
+  @ViewBuilder
+  private var status: some View {
+    if let activity {
+      DownloadActivityStatus(activity: activity)
+    } else {
+      footer
+    }
+  }
+
+  private var controls: some View {
+    HStack(spacing: 10) {
       // The status where the ring is: the ring on its way, the downloaded glyph once
       // done — here and not again on the still (Sasha, 2026-12-13).
       if let activity {
@@ -734,22 +737,12 @@ private struct DownloadEntryRow: View {
       // (Sasha, 2026-12-13: «три точки добавь еще как отдельную кнопку»).
       moreMenu
     }
-#if !os(tvOS)
-    // …and to the row's end on the margin: the Mac's table ran it to the window's edge.
-    .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
-#endif
-    .padding(.vertical, 4)
-#if os(macOS)
-    // The lit row's plate: as far past the picture on the left as above and below it
-    // (Sasha, 2026-12-13: «слева от миниатюры меньше чем сверху и снизу»).
-    .background {
-      RoundedRectangle(cornerRadius: 12, style: .continuous)
-        .fill(Color.primary.opacity(isLit ? 0.08 : 0))
-        .padding(.horizontal, -8)
-        .padding(.vertical, -4)
-    }
-#endif
-    .contentShape(Rectangle())
+  }
+
+  var body: some View {
+    row
+    // Into the row's own margins too: the lit cell answers all over.
+    .contentShape(Rectangle().inset(by: -10))
     .onTapGesture { primaryAction() }
 #if !os(tvOS)
     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -804,7 +797,7 @@ private struct DownloadEntryRow: View {
     if entry.isEpisode {
       let marker = meta.metadata.video.map {
         // Under a season header the season is said already.
-        EpisodeText(season: showsSeriesTitle ? meta.metadata.season : nil, number: $0).formatted(.long)
+        EpisodeText(season: showsSeriesTitle || showsSeason ? meta.metadata.season : nil, number: $0).formatted(.long)
       } ?? meta.episodeLabel
       let line = [showsSeriesTitle ? meta.localizedTitle : nil, marker].compactMap { $0 }.joined(separator: " · ")
       // An episode with no name is called by its number: once, not over itself (Sasha,
@@ -875,9 +868,10 @@ private struct DownloadEntryRow: View {
   /// whole row lights it. The download status trails the row, not on the picture.
   private var thumb: some View {
     MediaCardView(card: entry.isEpisode ? stillCard : coverCard, caption: .none)
+#if !os(tvOS)
       .environment(\.keyboardCardFocused, isLit)
+#endif
       .environment(\.mediaCardHidesDownloadMark, true)
-      .frame(width: thumbWidth)
 #if os(iOS) || os(visionOS)
       // The player grows out of this still (`PlayerZoomSource`).
       .playerZoomSource(key: zoomKey)
@@ -1199,7 +1193,6 @@ struct DownloadsControlsMenu: View {
   }
 }
 
-
 /// A download in flight in words: «Раскопки · 1080p · 42 % · 1,2 ГБ из 3 ГБ · 5 мин осталось».
 /// `includeDetail` keeps the series title, episode marker and quality in front.
 func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> String {
@@ -1239,78 +1232,3 @@ func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> St
     }
     return parts.joined(separator: " · ")
   }
-
-
-/// The grid's page margin on a row of the flat list, so «Загружено» keeps its edges
-/// grouped or not (Sasha, 2026-12-13: «сделай отступы просто такие же как у грида»):
-/// the Mac's scene padding, as `MediaCardsListView` has there; elsewhere the shelf
-/// inset for the list's width. Given as the row's own insets, not padding inside a row
-/// with none, so the list keeps its cell: the separator starts at the text and ends on
-/// the margin, and moves with the row on a swipe, as Mail's does (Sasha, 2026-12-13:
-/// «в ячейках по умолчанию… отодвигается полоска… а тут кастом наворотил»).
-private struct DownloadsListMargin: ViewModifier {
-  /// The list's frame in the window.
-  let list: CGRect
-  /// Mac: how far in from the list's sides the table lays its cells, which no row inset
-  /// or content margin takes away; the row's inset is the scene padding less that.
-  let cellInset: EdgeInsets
-  /// Where a row that measures writes it. The note and the tips, often empty, only read.
-  var measured: Binding<EdgeInsets>? = nil
-  @Environment(\.dynamicTypeSize) private var typeSize
-#if os(macOS)
-  /// The window's scene padding, read off a probe: the system's margin, not a number of ours.
-  @State private var scenePadding: CGFloat = 0
-#endif
-
-  func body(content: Content) -> some View {
-#if os(macOS)
-    let leading = max(0, scenePadding - cellInset.leading)
-    let trailing = max(0, scenePadding - cellInset.trailing)
-    content
-      .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { row in
-        // The row lies the table's own inset plus ours in from the list's sides.
-        guard let measured, list.width > 0 else { return }
-        let inset = EdgeInsets(top: 0, leading: max(0, (row.minX - list.minX - leading).rounded()),
-                               bottom: 0, trailing: max(0, (list.maxX - row.maxX - trailing).rounded()))
-        if inset != measured.wrappedValue { measured.wrappedValue = inset }
-      }
-      .background {
-        Color.clear.frame(width: 0, height: 0)
-          .scenePadding(.horizontal)
-          .onGeometryChange(for: CGFloat.self) { $0.size.width / 2 } action: { scenePadding = $0 }
-          .hidden()
-      }
-      .listRowInsets(.leading, leading)
-      .listRowInsets(.trailing, trailing)
-#elseif os(tvOS)
-    content
-#else
-    content
-      .listRowInsets(.horizontal, ShelfMetrics.posters(width: list.width, typeSize: typeSize).inset)
-#endif
-  }
-}
-
-/// Mac: the row under the pointer lit as a list cell — the light edge to edge in the row,
-/// the separators on both its sides gone (Sasha, 2026-12-09: a separator crossing the lit
-/// row read as unfinished). Elsewhere the list as it is.
-private struct DownloadRowHoverChrome: ViewModifier {
-  let id: String
-  let previousID: String?
-  let nextID: String?
-  @Binding var hovered: String?
-
-  func body(content: Content) -> some View {
-#if os(macOS)
-    let lit = hovered == id
-    content
-      .onHover { inside in
-        if inside { hovered = id } else if hovered == id { hovered = nil }
-      }
-      .listRowSeparator(lit || (nextID != nil && hovered == nextID) ? .hidden : .automatic, edges: .bottom)
-      .listRowSeparator(lit || previousID == nil || hovered == previousID ? .hidden : .automatic, edges: .top)
-#else
-    content
-#endif
-  }
-}

@@ -267,6 +267,9 @@ public final class CatalogTitlesClient: Sendable {
       return Self.dayFormatter.date(from: releaseDay)
     }
 
+    /// The day of our row's `release`, as a local calendar day.
+    public var homeReleaseDate: Date? { row?.release.flatMap { Self.dayFormatter.date(from: $0.date) } }
+
     /// Out already: a release day on or before today. A title with no day at all is
     /// not announced yet, so it is not out either.
     public func isReleased(today: Date = Date()) -> Bool {
@@ -312,6 +315,19 @@ public final class CatalogTitlesClient: Sendable {
     public let isLast: Bool
     /// The list's own name, where the worker sends one (a franchise: «Декстер»).
     public let name: String?
+    /// How many titles TMDB counts in a list of its own (`total_results`).
+    public let totalResults: Int?
+
+    public init(titles: [ListTitle], itemCount: Int? = nil, watchers: Int? = nil, views: Int? = nil,
+                isLast: Bool, name: String? = nil, totalResults: Int? = nil) {
+      self.titles = titles
+      self.itemCount = itemCount
+      self.watchers = watchers
+      self.views = views
+      self.isLast = isLast
+      self.name = name
+      self.totalResults = totalResults
+    }
   }
 
   /// How far any list goes: TMDB serves no page past this one, nor does the worker.
@@ -334,7 +350,8 @@ public final class CatalogTitlesClient: Sendable {
     if let query { items.append(URLQueryItem(name: "query", value: query)) }
     let kind: String? = route.hasPrefix("movie/") || route.hasSuffix("/movie/week") || route == "discover/movie" ? "movie"
       : route.hasPrefix("tv/") || route.hasSuffix("/tv/week") || route == "discover/tv" ? "tv" : nil
-    let ttl = query == nil ? Self.ttl : 60 * 10
+    // The trailers' list changes through the day (piratic-watch src/trailerfeed.js).
+    let ttl = query != nil ? 60 * 10 : route.hasPrefix("v1/lists/trailers/") ? 60 * 30 : Self.ttl
     let asked = items
     func fetch(_ language: String) async -> Data? {
       var request = components
@@ -342,8 +359,8 @@ public final class CatalogTitlesClient: Sendable {
       guard let url = request.url else { return nil }
       let suffix = language == "ru-RU" ? "" : "/\(language)"
       // A page kept from an earlier version lacks what its rows gained since (`digital`,
-      // `item_count`) for six hours: a new number asks again.
-      let version = "#3"
+      // `item_count`, `popularity`) for six hours: a new number asks again.
+      let version = "#4"
       let entry = await cache.deduped(key: "3/\(path)/\(page)/\(query ?? "")\(suffix)\(version)", ttl: ttl) { [client] in
         // This cache decides how long a page lives; URLSession's own copy would add its hours.
         (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
@@ -365,7 +382,46 @@ public final class CatalogTitlesClient: Sendable {
     // An answer that does not say where the list ends: a page short of TMDB's twenty is the last.
     let isLast = counts?.total_pages.map { page >= min($0, Self.lastListPage) } ?? (titles.count < 20)
     return ListPage(titles: titles, itemCount: counts?.item_count, watchers: counts?.watchers, views: counts?.views,
-                    isLast: isLast, name: counts?.list?.name.flatMap { $0.isEmpty ? nil : $0 })
+                    isLast: isLast, name: counts?.list?.name.flatMap { $0.isEmpty ? nil : $0 },
+                    totalResults: counts?.total_results)
+  }
+
+  /// A studio or a TV network, as much as the header of its page says.
+  public struct Company: Hashable, Sendable {
+    public let name: String
+    public let logoURL: URL?
+    /// ISO 3166 code.
+    public let country: String?
+    /// «Burbank, California», as TMDB writes it.
+    public let headquarters: String?
+  }
+
+  /// `company/11461`, `network/49` through the worker's relay. Nil when it was not answered.
+  public func company(id: Int, isNetwork: Bool) async -> Company? {
+    guard id > 0, let base = configuration.proxyBaseURL else { return nil }
+    let path = "\(isNetwork ? "network" : "company")/\(id)"
+    let url = base.appending(path: "3/\(path)")
+    let entry = await cache.deduped(key: "3/\(path)", ttl: 60 * 60 * 24 * 7) { [client] in
+      (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
+    }
+    return entry.flatMap { Self.company($0.payload) }
+  }
+
+  static func company(_ data: Data) -> Company? {
+    guard let body = try? JSONDecoder().decode(CompanyBody.self, from: data), !body.name.isEmpty else { return nil }
+    func filled(_ text: String?) -> String? {
+      text.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
+    return Company(name: body.name,
+                   logoURL: filled(body.logo_path).flatMap { URL(string: "https://image.tmdb.org/t/p/w500\($0)") },
+                   country: filled(body.origin_country), headquarters: filled(body.headquarters))
+  }
+
+  private struct CompanyBody: Decodable {
+    let name: String
+    let logo_path: String?
+    let origin_country: String?
+    let headquarters: String?
   }
 
   private struct ListCountsBody: Decodable {
@@ -373,6 +429,7 @@ public final class CatalogTitlesClient: Sendable {
     let watchers: Int?
     let views: Int?
     let total_pages: Int?
+    let total_results: Int?
     let list: Named?
 
     struct Named: Decodable { let name: String? }
@@ -433,6 +490,20 @@ public final class CatalogTitlesClient: Sendable {
       }
     }
 
+    /// When a coming title can be watched at home, from `v1/lists/trailers/upcoming`
+    /// (piratic-watch src/trailerfeed.js).
+    public struct Release: Hashable, Sendable, Decodable {
+      public enum Kind: String, Sendable, Decodable {
+        /// A film's digital release, a new series, a new season of one already on.
+        case digital, series, season
+      }
+
+      public let kind: Kind
+      /// `yyyy-MM-dd`.
+      public let date: String
+      public let season: Int?
+    }
+
     /// Our title id.
     public let id: Int?
     /// References by source: `tmdb` (`tv/1396`), `imdb`, `kinopoisk`, `tvdb`…
@@ -454,10 +525,14 @@ public final class CatalogTitlesClient: Sendable {
     public let hasPoster: Bool?
     /// TMDB trailers; nil when TMDB has no record of the title.
     public let trailers: Int?
+    /// TMDB's popularity, from a list of its own: lists shown as one are ordered by it.
+    public let popularity: Double?
     public let series: Series?
+    /// Only in the trailers' list.
+    public let release: Release?
 
     enum CodingKeys: String, CodingKey {
-      case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital
+      case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital, popularity, release
       case hasLogo = "has_logo", hasPoster = "has_poster", series = "tv"
     }
 
@@ -488,7 +563,9 @@ public final class CatalogTitlesClient: Sendable {
       digital = try? c.decodeIfPresent(Bool.self, forKey: .digital)
       hasPoster = try? c.decodeIfPresent(Bool.self, forKey: .hasPoster)
       trailers = try? c.decodeIfPresent(Int.self, forKey: .trailers)
+      popularity = try? c.decodeIfPresent(Double.self, forKey: .popularity)
       series = try? c.decodeIfPresent(Series.self, forKey: .series)
+      release = try? c.decodeIfPresent(Release.self, forKey: .release)
     }
   }
 
@@ -501,7 +578,8 @@ public final class CatalogTitlesClient: Sendable {
 
   public struct ListEntry: Decodable, Hashable, Sendable, Identifiable {
     public let id: String
-    public let title: String
+    public private(set) var title: String
+    /// Who made it, where the source says (Trakt).
     public let subtitle: String?
     public let count: Int?
     /// A TMDB poster path (`/abc.jpg`) when the source has one.
@@ -518,9 +596,22 @@ public final class CatalogTitlesClient: Sendable {
     public var subcategory: String? = nil
     /// Its first titles as TMDB keys (`movie/603`), for the card's posters.
     public var preview: [String] = []
+    /// The author's picture, likes and the day of the last change, of a list a title is in
+    /// (`listsContaining`).
+    public var avatar: URL? = nil
+    public var likes: Int? = nil
+    public var updatedAt: Date? = nil
 
     enum CodingKeys: String, CodingKey {
       case id, title, subtitle, count, poster, path, group, watchers, views, source, subcategory, preview
+      case avatar, likes, updatedAt = "updated_at"
+    }
+
+    /// The same list under another name (the app's own names for kino.pub's collections).
+    public func renamed(_ title: String) -> ListEntry {
+      var copy = self
+      copy.title = title
+      return copy
     }
 
     public init(from decoder: Decoder) throws {
@@ -537,11 +628,19 @@ public final class CatalogTitlesClient: Sendable {
       source = try? c.decodeIfPresent(String.self, forKey: .source)
       subcategory = try? c.decodeIfPresent(String.self, forKey: .subcategory)
       preview = (try? c.decodeIfPresent([String].self, forKey: .preview)) ?? []
+      avatar = (try? c.decodeIfPresent(String.self, forKey: .avatar)).flatMap(URL.init(string:))
+      likes = try? c.decodeIfPresent(Int.self, forKey: .likes)
+      updatedAt = (try? c.decodeIfPresent(String.self, forKey: .updatedAt)).flatMap(Self.date)
     }
 
     public init(id: String, title: String, subtitle: String? = nil, count: Int? = nil,
                 poster: String? = nil, path: String, group: String? = nil,
-                watchers: Int? = nil, views: Int? = nil) {
+                watchers: Int? = nil, views: Int? = nil, source: String? = nil, avatar: URL? = nil,
+                likes: Int? = nil, updatedAt: Date? = nil) {
+      self.source = source
+      self.avatar = avatar
+      self.likes = likes
+      self.updatedAt = updatedAt
       self.watchers = watchers
       self.views = views
       self.id = id
@@ -552,6 +651,31 @@ public final class CatalogTitlesClient: Sendable {
       self.path = path
       self.group = group
     }
+
+    /// `2026-10-20T05:45:15.000Z`, with or without the fraction.
+    private static func date(_ text: String) -> Date? {
+      (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+        ?? (try? Date(text, strategy: .iso8601))
+    }
+  }
+
+  /// The lists a title is in (`/v1/lists/containing/…`, piratic-watch src/titlelists.js), the
+  /// most popular first, each opening as a `tmdbList` path. Nil when the worker could not be asked.
+  public func listsContaining(tmdbID: Int, isSeries: Bool) async -> [ListEntry]? {
+    guard let base = configuration.proxyBaseURL else { return nil }
+    let path = "v1/lists/containing/\(isSeries ? "tv" : "movie")-\(tmdbID)"
+    let url = base.appending(path: path)
+    // The id a part of its own, not after a dash: `MetadataCache.removeTitle` finds it so.
+    let key = "v1/lists/containing/\(isSeries ? "tv" : "movie")/\(tmdbID)"
+    let entry = await cache.deduped(key: key, ttl: Self.ttl) { [client] in
+      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+    }
+    return entry.flatMap { Self.listEntries($0.payload) }
+  }
+
+  static func listEntries(_ data: Data) -> [ListEntry]? {
+    struct Body: Decodable { let lists: [ListEntry] }
+    return (try? JSONDecoder().decode(Body.self, from: data))?.lists
   }
 
   public func listSections() async -> [ListSection]? {

@@ -15,12 +15,10 @@ struct MediaItemReviewsTVPage: View {
 
   @State private var selectedReview: Review?
 
+  /// A MyShows film's comments, which the title page only counts.
   @State private var lateReviews: [Review] = []
   @State private var criticReviews: [Review] = []
   @Environment(\.appContext) private var appContext
-
-  /// The title page's reviews, then a MyShows film's comments, which it only counts.
-  private var reviews: [Review] { payload.reviews + lateReviews }
 
   var body: some View {
     let shown = FeatureFlags.ratingsSummaryCards ? tabbedSections : sections
@@ -40,8 +38,7 @@ struct MediaItemReviewsTVPage: View {
   }
 
   /// The viewers' sources, the critics' sources and the reviews, the side the card that led
-  /// here names first (Sasha, 2026-11-09): the viewers' card opens on their scores and the
-  /// reviews, the critics' card on the critics'.
+  /// here names first (Sasha, 2026-11-09).
   private var tabbedSections: [TVPageSection] {
     let input = MediaItemTVSections.Input(mediaItem: payload.item, metadata: payload.metadata,
                                           likeCount: payload.likeCount, dislikeCount: payload.dislikeCount)
@@ -60,28 +57,8 @@ struct MediaItemReviewsTVPage: View {
     let viewers = strip("viewers", summaries.viewers, critics: false)
     let critics = strip("critics", summaries.critics, critics: true)
     let verdicts = consensus
-    let written = criticSections
-    switch payload.tab {
-    // Reviews are the viewers' (Sasha, 2026-11-29): they follow the viewers' scores.
-    case .viewers: return viewers + verdicts + sections + critics + written
-    case .critics: return critics + verdicts + written + viewers + sections
-    case .all: return viewers + critics + verdicts + written + sections
-    }
-  }
-
-  /// The critics' own reviews, in the same grid as the viewers'.
-  private var criticSections: [TVPageSection] {
-    [MetadataSourceID.criticsLive, .rottenTomatoes].compactMap { source in
-      let written = criticReviews.enumerated().filter { $0.element.source == source }
-      guard !written.isEmpty else { return nil }
-      return TVPageSection(id: "critic-reviews.\(source.rawValue)", title: ReviewSourceKey(id: source).name,
-                           count: written.count.formatted(.number.grouping(.automatic)),
-                           kind: .infoCard, flow: .grid, columns: Self.columns,
-                           // Past the viewers' indices: an item's id is the page's, not the section's.
-                           items: written.map {
-                             .info(.review(MediaItemTVSections.review($0.element, index: 10_000 + $0.offset)))
-                           })
-    }
+    // The reviews are both sides' in one grid (Sasha, 2026-12-23), so they follow both.
+    return (payload.tab == .critics ? critics + viewers : viewers + critics) + verdicts + sections
   }
 
   /// Rotten Tomatoes' one-line verdicts beside each other, the viewers' and the critics', in
@@ -103,14 +80,21 @@ struct MediaItemReviewsTVPage: View {
   /// Two, as an iPad and a wide Mac window (Sasha, 2026-12-23: «как и на твос»).
   private static let columns = 2
 
+  /// Every site's reviews in one grid, a card from each in turn; the card carries its mark.
   private var sections: [TVPageSection] {
-    guard !reviews.isEmpty else { return [] }
-    let total = payload.summary.map(\.total) ?? 0
+    // Each list numbers its own, so a card keeps its id, and the focus on it, when the rest
+    // come in between.
+    let numbered = [(criticReviews, 20_000), (payload.reviews, 0), (lateReviews, 10_000)].flatMap { list, base in
+      list.enumerated().map { (review: $0.element, index: base + $0.offset) }
+    }
+    let mixed = numbered.interleaved { ReviewSourceKey($0.review) }
+    guard !mixed.isEmpty else { return [] }
+    let total = max((payload.summary.map(\.total) ?? 0) + criticReviews.count, mixed.count)
     return [TVPageSection(id: "reviews",
                           title: "Reviews".localized,
-                          count: (total > reviews.count ? total : reviews.count).formatted(.number.grouping(.automatic)),
+                          count: total.formatted(.number.grouping(.automatic)),
                           kind: .infoCard, flow: .grid, columns: Self.columns,
-                          items: reviews.enumerated().map { .info(.review(MediaItemTVSections.review($1, index: $0))) })]
+                          items: mixed.map { .info(.review(MediaItemTVSections.review($0.review, index: $0.index))) })]
   }
 
   private func select(_ item: TVPageItem) {

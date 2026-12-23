@@ -17,31 +17,23 @@ struct MediaItemRatingsAndReviewsPage: View {
   /// Opens where the card that led here says — the viewers', the critics' — or on all of it.
   @State private var tab: RatingsTab
   @State private var selectedReview: Review?
+  /// Every site's reviews as one list, paging on as it is scrolled.
+  @State private var feed: ReviewFeed
   /// The gauges count up and the bars grow once, when the page opens. A card brought back by
   /// the switch is drawn settled: its count-up ran inside the sliding card, and the digits and
   /// the dot flew off on their own (Sasha's iPhone, 2026-11-30).
   @State private var revealed = false
   @Environment(\.appContext) private var appContext
-  /// Kinopoisk's first page and its counts, asked when this page opens for a title whose page
-  /// did not load them (TMDB only: the id comes with the scores). The title page does not ask
-  /// its sources again for them (Sasha 2026-12-20: «повтор только при переходе на карточку
-  /// отзывов»).
-  @State private var kinopoiskPart: TitleMetadata?
-  /// First reviews of the sources the title page only counts: a MyShows film's comments.
-  @State private var lateReviews: [ReviewSourceKey: [Review]] = [:]
-  /// Those of them that did not answer, each with a way to ask again.
-  @State private var unansweredSources: [ReviewSourceKey] = []
-  @State private var lateAttempt = 0
-  /// What the critics wrote (Sasha, 2026-12-23), asked when this page opens.
-  @State private var criticReviews: [Review] = []
 #if os(iOS) || os(visionOS)
   @Environment(\.verticalSizeClass) private var verticalSizeClass
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
   @Environment(\.dynamicTypeSize) private var typeSize
 
   init(payload: RatingsAndReviews) {
     self.payload = payload
     _tab = State(initialValue: payload.tab)
+    _feed = State(initialValue: ReviewFeed(payload: payload))
   }
 
   /// The title page's metadata with Kinopoisk's late page laid in: its reviews first and its
@@ -50,36 +42,13 @@ struct MediaItemRatingsAndReviewsPage: View {
   /// instead of 49).
   private var metadata: TitleMetadata {
     var meta = payload.metadata
-    guard let late = kinopoiskPart else { return meta }
+    guard let late = feed.kinopoiskPart else { return meta }
     meta.reviews = late.reviews + meta.reviews
     if let total = late.reviewTotals[.kinopoisk] { meta.reviewTotals[.kinopoisk] = total }
     return meta
   }
 
-  private var reviews: [Review] { kinopoiskPart == nil ? payload.reviews : metadata.reviews }
-
-  private func loadKinopoiskReviews() async {
-    guard kinopoiskPart == nil, !payload.reviews.contains(where: { ReviewSourceKey($0).id == nil }),
-          case .kinopoisk(let filmID)? = payload.feed(for: ReviewSourceKey(id: nil)),
-          let pager = appContext.reviewPager else { return }
-    let part = await pager.kinopoiskFirstPage(filmID: filmID)
-    guard !part.reviews.isEmpty else { return }
-    withAnimation(.smooth) { kinopoiskPart = part }
-  }
-
-  private func loadUnreadReviews() async {
-    guard lateReviews.isEmpty, let pager = appContext.reviewPager else { return }
-    for await (key, reviews) in payload.unreadReviews(from: pager) {
-      withAnimation(.smooth) {
-        unansweredSources.removeAll { $0 == key }
-        if let reviews {
-          lateReviews[key] = reviews
-        } else {
-          unansweredSources.append(key)
-        }
-      }
-    }
-  }
+  private var reviews: [Review] { feed.kinopoiskPart == nil ? payload.reviews : metadata.reviews }
 
   /// A phone keeps one column in either orientation; the largest text needs the width.
   private var maximumColumns: Int {
@@ -124,40 +93,89 @@ struct MediaItemRatingsAndReviewsPage: View {
       // with the tab, crossfading and sliding a little, so the change reads as a filter.
       // Where the width holds two columns the sides stand beside each other and the sources'
       // cards fill the shorter one; the reviews follow under both (Sasha, 2026-12-23).
-      ColumnFlow(maximumColumns: maximumColumns) {
-        if shown != .critics {
-          viewersBlock(summaries.viewers, beside: shown == .all)
+      VStack(alignment: .leading, spacing: BlockMetrics.spacing) {
+        ColumnFlow(maximumColumns: maximumColumns) {
+          if shown != .critics {
+            viewersBlock(summaries.viewers, beside: shown == .all)
+          }
+          if shown != .viewers {
+            criticsBlock(summaries.critics, beside: shown == .all)
+          }
         }
-        if shown != .viewers {
-          criticsBlock(summaries.critics, beside: shown == .all)
-        }
+        reviewFeed(shown)
       }
       .padding(.horizontal, MediaItemLayout.horizontalInset)
       .padding(.vertical, MediaItemLayout.pageSpacing)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .onAppear { revealed = true }
-    .task { await loadKinopoiskReviews() }
-    .task(id: lateAttempt) { await loadUnreadReviews() }
-    .task {
-      guard criticReviews.isEmpty, let pager = appContext.reviewPager else { return }
-      let found = await payload.criticReviews(from: pager)
-      withAnimation(.smooth) { criticReviews = found }
+    .task { await feed.open(with: appContext.reviewPager) }
+    .onScrollGeometryChange(for: ReviewFeed.Reach.self) { geometry in
+      ReviewFeed.Reach(geometry)
+    } action: { _, reach in
+      feed.reach = reach
+      if shown != .critics { feed.loadMore() }
     }
+#if os(iOS) || os(visionOS)
+    // Inline, not `platformNavigationTitle`: its own inline-large mode is the inner one and
+    // wins over any set here, and with the switch in the bar the film's name dropped under it
+    // as a large title (Sasha, 2026-12-23).
+    .navigationTitle(Text(verbatim: payload.item.displayTitle))
+    .toolbarTitleDisplayMode(.inline)
+#if os(iOS)
+    // Under the app's own tabs even the small title took a row of its own.
+    .toolbar(removing: switchIsMenu ? .title : nil)
+#endif
+#else
     .platformNavigationTitle(payload.item.displayTitle)
+#endif
     // The switch takes the title's place in the bar, as the episode Info popup's
     // «Сериал | Сезон | Серия» and the «Недосмотрено» filter (Sasha, 2026-11-30). The
-    // title stays the page's name for the back button and the Mac's large title.
-#if os(iOS) || os(visionOS)
-    .toolbarTitleDisplayMode(both ? .inline : .inlineLarge)
-#endif
+    // title stays the page's name for the back button and the Mac's window.
     .toolbar {
       if both {
+#if os(iOS)
+        if switchIsMenu {
+          ToolbarItem(placement: .topBarTrailing) { tabMenu }
+        } else {
+          ToolbarItem(placement: .principal) { tabPicker }
+        }
+#else
         ToolbarItem(placement: .principal) { tabPicker }
+#endif
       }
     }
     .background(Color.Piratic.background.ignoresSafeArea())
   }
+
+#if os(iOS)
+  /// On a wide iPad the app's own tabs may stand in the middle of the bar (upright, or with
+  /// the sidebar closed), and the switch went to a second row right under them: two rows of
+  /// tabs (Sasha, 2026-12-23). There it is a button at the bar's trailing end, in the same
+  /// place whether the sidebar is open or not.
+  private var switchIsMenu: Bool {
+    UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
+  }
+
+  private var tabMenu: some View {
+    Menu {
+      Picker(selection: $tab.animation(.snappy)) {
+        ForEach(RatingsTab.allCases) { tab in
+          Text(verbatim: tab.title).tag(tab)
+        }
+      } label: {
+        EmptyView()
+      }
+      .pickerStyle(.inline)
+    } label: {
+      HStack(spacing: 4) {
+        Text(verbatim: tab.title)
+        Image(systemName: "chevron.up.chevron.down")
+          .imageScale(.small)
+      }
+    }
+  }
+#endif
 
   /// Segmented and sized to its labels, like `InfoPopup`'s header.
   private var tabPicker: some View {
@@ -210,90 +228,42 @@ struct MediaItemRatingsAndReviewsPage: View {
     if let insights = payload.reviewInsights, !insights.isEmpty {
       ReviewInsightsCard(insights: insights).transition(edge).columnFlow(.any, rank: 3)
     }
-    if reviewGroups.isEmpty {
-      // Under the critics' reviews «no reviews» would be untrue.
-      if criticReviews.isEmpty, unansweredSources.isEmpty {
-        emptyNote.transition(edge).columnFlow(.span, rank: 5)
-      }
+  }
+
+  // MARK: Reviews
+
+  /// One list of every site's reviews, a card from each in turn (Sasha, 2026-12-23: sections
+  /// by site were hard to read and scroll through). The switch filters it; each card carries
+  /// its site's mark.
+  @ViewBuilder
+  private func reviewFeed(_ shown: RatingsTab) -> some View {
+    let reviews = feed.reviews(shown)
+    if reviews.isEmpty, feed.isSettled, !feed.hasFailed {
+      // Under the critics' scores «no reviews» would read as theirs.
+      if shown != .critics { emptyNote }
     } else {
-      ForEach(reviewGroups) { group in
-        reviewSection(group).transition(edge).columnFlow(.span, rank: 5)
+      VStack(alignment: .leading, spacing: BlockMetrics.spacing / 2) {
+        if !reviews.isEmpty {
+          SectionHeader("Reviews", count: CompactCountFormat.string(feed.total(shown, totals: metadata.reviewTotals)))
+        }
+        ReviewColumns(reviews: reviews, maximumColumns: maximumColumns) { selectedReview = $0 }
+      }
+      if !feed.isSettled || (feed.isLoading && shown != .critics) {
+        ProgressView()
+          .frame(maxWidth: .infinity)
+          .padding(.vertical, BlockMetrics.spacing)
+      } else if feed.hasFailed, shown != .critics {
+        VStack(spacing: 8) {
+          Text("MediaItem_ReviewsPageFailed")
+            .font(TypeScale.detailBody)
+            .foregroundStyle(.secondary)
+          Button("Try Again") { feed.retry() }
+            .buttonStyle(.bordered)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, BlockMetrics.spacing)
       }
     }
-    ForEach(unansweredSources, id: \.self) { key in
-      unansweredSection(key).transition(edge).columnFlow(.span, rank: 5)
-    }
-  }
-
-  // MARK: Reviews by source
-
-  /// The first few of each source's reviews under its own header: the source, how many it
-  /// holds, a chevron to all of them (Sasha, 2026-11-30).
-  private static var previewLimit: Int {
-#if os(iOS)
-    // Whole rows of two and of three.
-    UIDevice.current.userInterfaceIdiom == .phone ? 5 : 6
-#else
-    6
-#endif
-  }
-
-  /// Sources in the order their reviews come (Kinopoisk, then the appended ones).
-  private struct ReviewGroup: Identifiable {
-    let key: ReviewSourceKey
-    let reviews: [Review]
-    var id: ReviewSourceKey { key }
-  }
-
-  private var reviewGroups: [ReviewGroup] {
-    var groups = Self.groups(of: reviews)
-    // A source the title page only counted joins once its reviews are here: a header with
-    // nothing under it read as the next block's title (Sasha, 2026-12-23).
-    for (key, late) in lateReviews where !late.isEmpty && !groups.contains(where: { $0.key == key }) {
-      groups.append(ReviewGroup(key: key, reviews: late))
-    }
-    return groups
-  }
-
-  private static func groups(of reviews: [Review]) -> [ReviewGroup] {
-    var order: [ReviewSourceKey] = []
-    var groups: [ReviewSourceKey: [Review]] = [:]
-    for review in reviews {
-      let key = ReviewSourceKey(review)
-      if groups[key] == nil { order.append(key) }
-      groups[key, default: []].append(review)
-    }
-    return order.map { ReviewGroup(key: $0, reviews: groups[$0] ?? []) }
-  }
-
-  private func reviewSection(_ group: ReviewGroup) -> some View {
-    let destination = sourceReviews(group.key, reviews: group.reviews)
-    return VStack(alignment: .leading, spacing: BlockMetrics.spacing / 2) {
-      ReviewSourceHeader(source: group.key, total: destination.total ?? group.reviews.count,
-                         destination: Route.sourceReviews(destination))
-      ReviewColumns(reviews: Array(group.reviews.prefix(Self.previewLimit)),
-                    maximumColumns: maximumColumns) { selectedReview = $0 }
-    }
-  }
-
-  /// A source that counts reviews but did not send them: its header leads to its own page.
-  private func unansweredSection(_ key: ReviewSourceKey) -> some View {
-    let destination = sourceReviews(key, reviews: [])
-    return VStack(alignment: .leading, spacing: BlockMetrics.spacing / 2) {
-      ReviewSourceHeader(source: key, total: destination.total, destination: Route.sourceReviews(destination))
-      Text("MediaItem_ReviewsPageFailed")
-        .font(TypeScale.detailBody)
-        .foregroundStyle(.secondary)
-      Button("Try Again") { lateAttempt += 1 }
-        .buttonStyle(.bordered)
-    }
-  }
-
-  private func sourceReviews(_ key: ReviewSourceKey, reviews: [Review]) -> SourceReviews {
-    let feed = payload.feed(for: key)
-    // A source that does not page has given everything it will: its count is what came.
-    let total = metadata.reviewTotals[key.totalsKey] ?? (feed == nil ? reviews.count : nil)
-    return SourceReviews(item: payload.item, source: key, reviews: reviews, total: total, feed: feed)
   }
 
   /// The sources with a card of their own on the viewers' side.
@@ -404,10 +374,6 @@ struct MediaItemRatingsAndReviewsPage: View {
     if hasConsensus(.rottenTomatoes) {
       consensusCard(.rottenTomatoes).transition(edge).columnFlow(side, rank: 2)
     }
-    ForEach(Self.groups(of: criticReviews)) { group in
-      reviewSection(group)
-        .transition(edge).columnFlow(.span, rank: 4)
-    }
   }
 
   // MARK: The combined card (Diagnostics: off)
@@ -501,52 +467,11 @@ struct MediaItemRatingsAndReviewsPage: View {
 
 }
 
-extension ReviewSourceKey {
-  var logo: MediaScoreLogo.Source {
-    switch id {
-    case .trakt: .trakt
-    case .myShows: .myShows
-    case .must: .must
-    case .yandex: .yandex
-    case .soap4me: .soap4me
-    case .okko: .okko
-    case .criticsLive: .metacritic
-    // The site's own mark, whatever this title's verdict.
-    case .rottenTomatoes: .rottenTomatoesFresh
-    default: .kinopoisk
-    }
-  }
-}
-
-/// A source's mark, its name, how many reviews it holds and a chevron: opens all of them.
-private struct ReviewSourceHeader: View {
-  let source: ReviewSourceKey
-  let total: Int?
-  let destination: Route
-
-  @ScaledMetric(relativeTo: .title3) private var markHeight: CGFloat = 20
-
-  var body: some View {
-    NavigationLink(value: destination) {
-      HStack(spacing: 8) {
-        MediaScoreLogo(source.logo, height: markHeight, style: .color)
-          .accessibilityHidden(true)
-        SectionHeader(title: source.name,
-                      count: total.map { CompactCountFormat.string($0) },
-                      showsChevron: true)
-      }
-    }
-    .buttonStyle(RowHeaderButtonStyle())
-    .accessibilityIdentifier("piratic.reviews.source.\(source.totalsKey.rawValue)")
-  }
-}
-
 /// Review cards, one under another or side by side as the width allows. Lazy by a few rows
 /// at a time: each run of six fills whole rows of one, two or three.
 private struct ReviewColumns: View {
   let reviews: [Review]
   let maximumColumns: Int
-  var onAppear: (Review) -> Void = { _ in }
   let action: (Review) -> Void
 
   private static let run = 6
@@ -557,7 +482,6 @@ private struct ReviewColumns: View {
         ColumnFlow(maximumColumns: maximumColumns) {
           ForEach(reviews[start..<min(start + Self.run, reviews.count)]) { review in
             ReviewCard(review: review, width: nil, height: BlockMetrics.textCardHeight) { action(review) }
-              .onAppear { onAppear(review) }
           }
         }
       }
@@ -565,107 +489,191 @@ private struct ReviewColumns: View {
   }
 }
 
-/// One source's reviews, paging on as the list reaches its end: Kinopoisk, Trakt and Must
-/// ask their next pages (`ReviewPager`); the rest show what the title page loaded. Nothing
-/// is kept once the page closes (Sasha, 2026-11-30).
-struct MediaItemSourceReviewsPage: View {
-  let payload: SourceReviews
+/// The ratings page's reviews: every site's in one list, a card from each in turn, then the
+/// next pages of the sites that page (Kinopoisk, Trakt, Must, a MyShows film's comments),
+/// mixed the same way. Nothing is kept once the page closes (Sasha, 2026-11-30).
+@MainActor
+@Observable
+private final class ReviewFeed {
+  /// Where the reader is: into the page, and near its end. The height is part of it, so a
+  /// page that did not fill the screen asks for the next.
+  struct Reach: Equatable {
+    var isReading = false
+    var endHeight: CGFloat?
 
-  @Environment(\.appContext) private var appContext
-  @State private var reviews: [Review]
-  @State private var seen: Set<String>
-  @State private var cursor: Int?
-  @State private var total: Int?
-  @State private var isLoading = false
-  @State private var failed = false
-  @State private var selectedReview: Review?
-#if os(iOS) || os(visionOS)
-  @Environment(\.verticalSizeClass) private var verticalSizeClass
-#endif
-  @Environment(\.dynamicTypeSize) private var typeSize
+    init() {}
 
-  init(payload: SourceReviews) {
+    init(_ geometry: ScrollGeometry) {
+      isReading = geometry.contentOffset.y + geometry.contentInsets.top > 200
+      // A screen before the end, so the next page is usually in before it is seen.
+      let left = geometry.contentSize.height - geometry.visibleRect.maxY
+      endHeight = left < geometry.containerSize.height ? geometry.contentSize.height : nil
+    }
+  }
+
+  private(set) var reviews: [Review] = []
+  /// Kinopoisk's first page and its counts, asked when the page opens for a title whose page
+  /// did not load them (TMDB only: the id comes with the scores). The title page does not ask
+  /// its sources again for them (Sasha 2026-12-20: «повтор только при переходе на карточку
+  /// отзывов»).
+  private(set) var kinopoiskPart: TitleMetadata?
+  /// The first asks have all answered: only then is the list paged on.
+  private(set) var isSettled = false
+  private(set) var isLoading = false
+  @ObservationIgnored var reach = Reach()
+
+  private let payload: RatingsAndReviews
+  @ObservationIgnored private var pager: ReviewPager?
+  /// What the sites sent when the page opened, by site.
+  @ObservationIgnored private var late: [Review] = []
+  @ObservationIgnored private var critics: [Review] = []
+  @ObservationIgnored private var seen: Set<String> = []
+  /// The next page of each site that has one.
+  private var cursors: [ReviewSourceKey: Int] = [:]
+  private var failed: Set<ReviewSourceKey> = []
+
+  init(payload: RatingsAndReviews) {
     self.payload = payload
-    _reviews = State(initialValue: payload.reviews)
-    _seen = State(initialValue: Set(payload.reviews.map(\.id)))
-    _cursor = State(initialValue: payload.feed?.firstCursor)
-    _total = State(initialValue: payload.total)
+    mix()
   }
 
-  var body: some View {
-    ScrollView {
-      LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-        ReviewColumns(reviews: reviews, maximumColumns: maximumColumns, onAppear: { review in
-          // Five cards before the end, so the next page is usually in before it is seen.
-          if let index = reviews.lastIndex(of: review), index >= reviews.count - 5 { loadMore() }
-        }, action: { selectedReview = $0 })
-        footer
-      }
-      .padding(.horizontal, MediaItemLayout.horizontalInset)
-      .padding(.vertical, MediaItemLayout.pageSpacing)
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    .platformNavigationTitle(title)
-    .background(Color.Piratic.background.ignoresSafeArea())
-    .mediaReviewSheet($selectedReview, item: payload.item)
-    .task { if reviews.count < 5 { loadMore() } }
+  /// A site did not answer and there is nothing else left to page.
+  var hasFailed: Bool { !failed.isEmpty && next.isEmpty }
+
+  private var next: [ReviewSourceKey] {
+    cursors.keys.filter { !failed.contains($0) }.sorted { $0.totalsKey.rawValue < $1.totalsKey.rawValue }
   }
 
-  private var maximumColumns: Int {
-#if os(iOS) || os(visionOS)
-    if verticalSizeClass == .compact { return 1 }
-#endif
-    return typeSize.isAccessibilitySize ? 1 : 3
-  }
-
-  private var title: String {
-    guard let total, total > 0 else { return payload.source.name }
-    return "\(payload.source.name) · \(total.formatted(.number))"
-  }
-
-  @ViewBuilder
-  private var footer: some View {
-    if isLoading {
-      ProgressView()
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, BlockMetrics.spacing)
-    } else if failed {
-      VStack(spacing: 8) {
-        Text("MediaItem_ReviewsPageFailed")
-          .font(TypeScale.detailBody)
-          .foregroundStyle(.secondary)
-        Button("Try Again") { loadMore() }
-          .buttonStyle(.bordered)
-      }
-      .frame(maxWidth: .infinity)
-      .padding(.vertical, BlockMetrics.spacing)
+  func reviews(_ tab: RatingsTab) -> [Review] {
+    switch tab {
+    case .all: reviews
+    case .viewers: reviews.filter { !$0.isByCritic }
+    case .critics: reviews.filter(\.isByCritic)
     }
   }
 
-  private func loadMore() {
-    guard !isLoading, let feed = payload.feed, let pager = appContext.reviewPager, let from = cursor else { return }
+  /// How many the shown sites hold, by their own counts where they give one.
+  func total(_ tab: RatingsTab, totals: [MetadataSourceID: Int]) -> Int {
+    Dictionary(grouping: reviews(tab), by: ReviewSourceKey.init)
+      .reduce(0) { $0 + max($1.value.count, totals[$1.key.totalsKey] ?? 0) }
+  }
+
+  // MARK: Opening
+
+  func open(with pager: ReviewPager?) async {
+    guard !isSettled else { return }
+    guard let pager else {
+      isSettled = true
+      return
+    }
+    self.pager = pager
+    async let kinopoisk: Void = loadKinopoisk(pager)
+    async let unread: Void = loadUnread(pager)
+    async let written: Void = loadCritics(pager)
+    _ = await (kinopoisk, unread, written)
+    guard !Task.isCancelled else { return }
+    for key in Set(reviews.filter { !$0.isByCritic }.map(ReviewSourceKey.init)).union(failed) {
+      cursors[key] = payload.feed(for: key)?.firstCursor
+    }
+    isSettled = true
+    if reach.endHeight != nil { loadMore() }
+  }
+
+  private func loadKinopoisk(_ pager: ReviewPager) async {
+    guard kinopoiskPart == nil, !payload.reviews.contains(where: { ReviewSourceKey($0).id == nil }),
+          case .kinopoisk(let filmID)? = payload.feed(for: ReviewSourceKey(id: nil)) else { return }
+    let part = await pager.kinopoiskFirstPage(filmID: filmID)
+    guard !part.reviews.isEmpty else { return }
+    withAnimation(.smooth) {
+      kinopoiskPart = part
+      mix()
+    }
+  }
+
+  private func loadUnread(_ pager: ReviewPager) async {
+    guard late.isEmpty else { return }
+    for await (key, reviews) in payload.unreadReviews(from: pager) {
+      guard let reviews else {
+        failed.insert(key)
+        continue
+      }
+      failed.remove(key)
+      late += reviews
+      withAnimation(.smooth) { mix() }
+    }
+  }
+
+  private func loadCritics(_ pager: ReviewPager) async {
+    guard critics.isEmpty else { return }
+    critics = await payload.criticReviews(from: pager)
+    guard !critics.isEmpty else { return }
+    withAnimation(.smooth) { mix() }
+  }
+
+  /// Lays the first answers out in turn. Under a reader already in the list nothing moves:
+  /// what came late goes to its end.
+  private func mix() {
+    let mixed = (critics + (kinopoiskPart?.reviews ?? []) + payload.reviews + late)
+      .interleaved(by: ReviewSourceKey.init)
+    if !reach.isReading {
+      reviews = []
+      seen = []
+    }
+    append(mixed)
+  }
+
+  private func append(_ more: [Review]) {
+    reviews += more.filter { seen.insert($0.id).inserted }
+  }
+
+  // MARK: Paging
+
+  func retry() {
+    failed = []
+    loadMore()
+  }
+
+  func loadMore() {
+    guard isSettled, !isLoading, reach.endHeight != nil || reviews.isEmpty, !next.isEmpty, let pager else { return }
     isLoading = true
-    failed = false
     Task {
-      do {
-        var next: Int? = from
-        var added = 0
-        // A page of nothing new (spoilers, one-liners, reviews already shown) asks the next.
-        while let page = next, added == 0 {
-          let answer = try await pager.page(feed, cursor: page)
-          let fresh = answer.reviews.filter { seen.insert($0.id).inserted }
-          reviews.append(contentsOf: fresh)
-          added += fresh.count
-          if let count = answer.total, count > 0 { total = count }
-          next = answer.next
-        }
-        cursor = next
-      } catch {
-        failed = !Task.isCancelled
+      let before = reviews.count
+      // A page of nothing new (spoilers, one-liners, reviews already shown) asks the next.
+      while reviews.count == before, !next.isEmpty {
+        await loadPages(pager)
       }
       isLoading = false
     }
   }
+
+  /// One page of every site that still has one.
+  private func loadPages(_ pager: ReviewPager) async {
+    let asked = next.compactMap { key in
+      payload.feed(for: key).flatMap { feed in cursors[key].map { (key: key, feed: feed, cursor: $0) } }
+    }
+    let answers = await withTaskGroup(of: (ReviewSourceKey, ReviewPage?).self) { group in
+      for ask in asked {
+        group.addTask { (ask.key, try? await pager.page(ask.feed, cursor: ask.cursor)) }
+      }
+      var pages: [ReviewSourceKey: ReviewPage] = [:]
+      for await (key, page) in group { pages[key] = page }
+      return pages
+    }
+    var fresh: [Review] = []
+    for ask in asked {
+      guard let page = answers[ask.key] else {
+        failed.insert(ask.key)
+        continue
+      }
+      cursors[ask.key] = page.next
+      fresh += page.reviews.filter { !seen.contains($0.id) }
+    }
+    append(fresh.interleaved(by: ReviewSourceKey.init))
+  }
+}
+
+private extension Review {
+  var isByCritic: Bool { source == .criticsLive || source == .rottenTomatoes }
 }
 
 #Preview("Ratings and reviews page") {

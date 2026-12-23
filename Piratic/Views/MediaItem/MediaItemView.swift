@@ -1876,6 +1876,15 @@ struct MediaItemView: View {
     }
   }
 
+  /// The episode list's own copy of the page's download questions: the page's sit under it.
+  private var episodeListChrome: ((AnyView) -> AnyView)? {
+#if os(tvOS)
+    nil
+#else
+    { [itemModel] list in AnyView(list.downloadPrompts(itemModel)) }
+#endif
+  }
+
   @ViewBuilder
   private var contentSections: some View {
     VStack(alignment: .leading, spacing: contentSpacing) {
@@ -1967,6 +1976,8 @@ struct MediaItemView: View {
                           summary: MediaItemSynopsisSummary(mediaItem: itemModel.mediaItem,
                                                             metadata: itemModel.externalMetadata)),
                         imdbID: itemModel.mediaItem.imdb,
+                        seriesEpisodeScores: { [itemModel] in await itemModel.seriesEpisodeScores() },
+                        episodeListChrome: episodeListChrome,
                         onSeasonVisible: { seasonNumber in
                           Task { await itemModel.ensureSeasonSchedule(seasonNumber) }
                         },
@@ -2197,6 +2208,13 @@ struct MediaItemView: View {
                                     cardMenu: relatedRowsMenu,
                                     pendingShelves: itemModel.pendingRelatedShelfTitles)
           .detailFocusSection()
+#if !os(tvOS)
+        if let tmdbID = itemModel.externalMetadata.tmdbId {
+          MediaItemListsSection(payload: TitleLists(tmdbID: tmdbID, isSeries: itemModel.mediaItem.isEpisodic,
+                                                    title: itemModel.mediaItem.displayTitle,
+                                                    lists: itemModel.titleLists))
+        }
+#endif
         MediaItemPhotosSection(stills: itemModel.externalMetadata.stills,
                                title: itemModel.mediaItem.displayTitle)
           .detailFocusSection()
@@ -3111,8 +3129,7 @@ struct MediaItemView: View {
       return showExternalPlayer(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
                                               name: nil, streamURL: best.url, userAgent: nil,
                                               sourceKey: best.url.absoluteString,
-                                              // ivi's is a plain MP4, the rest HLS.
-                                              isHLS: best.url.pathExtension.lowercased() != "mp4"))
+                                              isHLS: best.isHLS))
     }
     guard let video = externalTrailer else { return }
     if let stream = video.streamURL {

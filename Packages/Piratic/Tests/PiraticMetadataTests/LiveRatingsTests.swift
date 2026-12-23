@@ -1,3 +1,4 @@
+import Testing
 import XCTest
 @testable import PiraticMetadata
 
@@ -150,7 +151,7 @@ final class LiveRatingsTests: XCTestCase {
     live.merge(trakt)
     XCTAssertEqual(live.externalRatings.first { $0.kind == .rottenTomatoes }?.value, 95)
   }
-  func testCriticReviewsLeadWithThePublicationAndScore() throws {
+  func testCriticReviewsKeepThePublicationAndScoreApart() throws {
     let json = #"""
     {"imdb":"tt17055444","totals":{"metacritic":8},"reviews":[
      {"source":"metacritic","author":"Glenn Kenny","publication":"RogerEbert.com","text":"This will do nicely.",
@@ -161,7 +162,9 @@ final class LiveRatingsTests: XCTestCase {
     """#
     let reviews = try JSONDecoder().decode(CriticReviewsDTO.self, from: Data(json.utf8)).reviews
       .map(CriticsLiveRatingsSource.review(from:))
-    XCTAssertEqual(reviews[0].title, "RogerEbert.com · 75/100")
+    XCTAssertEqual(reviews[0].publication, "RogerEbert.com")
+    XCTAssertEqual(reviews[0].publicationScore, "75/100")
+    XCTAssertEqual(reviews[0].title, "")
     XCTAssertEqual(reviews[0].author, "Glenn Kenny")
     XCTAssertEqual(reviews[0].sentiment, "POSITIVE")
     XCTAssertEqual(reviews[0].source, .criticsLive)
@@ -169,10 +172,12 @@ final class LiveRatingsTests: XCTestCase {
     let day = try XCTUnwrap(reviews[0].postedAt)
     XCTAssertEqual(Calendar.current.component(.day, from: day), 25)
     XCTAssertEqual(Calendar.current.component(.hour, from: day), 0)
-    XCTAssertEqual(reviews[1].title, "Variety")
+    XCTAssertEqual(reviews[1].publication, "Variety")
+    XCTAssertNil(reviews[1].publicationScore)
     XCTAssertEqual(reviews[1].author, "Variety")
     XCTAssertNil(reviews[1].postedAt)
-    XCTAssertEqual(reviews[2].title, "InSession Film · D")
+    XCTAssertEqual(reviews[2].publication, "InSession Film")
+    XCTAssertEqual(reviews[2].publicationScore, "D")
     XCTAssertEqual(reviews[2].source, .rottenTomatoes)
   }
 
@@ -230,5 +235,25 @@ final class LiveRatingsTests: XCTestCase {
     first.merge(device)
     XCTAssertEqual(first.externalRatings.first?.value, 91)
     XCTAssertEqual(first.externalRatings.first?.distribution, [0, 0, 0, 0, 0, 0, 0, 0, 2, 5])
+  }
+}
+
+@Suite("Reviews of several sites in one list")
+struct ReviewInterleaveTests {
+  private func review(_ author: String, _ source: MetadataSourceID?) -> Review {
+    Review(author: author, title: "", body: "text", source: source)
+  }
+
+  @Test("One from each site in turn, each site in its own order")
+  func takesTurns() {
+    let mixed = [review("m1", .criticsLive), review("m2", .criticsLive), review("m3", .criticsLive),
+                 review("k1", nil), review("t1", .trakt), review("t2", .trakt)]
+      .interleaved(by: \.source)
+    #expect(mixed.map(\.author) == ["m1", "k1", "t1", "m2", "t2", "m3"])
+  }
+
+  @Test("Nothing in, nothing out")
+  func empty() {
+    #expect([Review]().interleaved(by: \.source).isEmpty)
   }
 }

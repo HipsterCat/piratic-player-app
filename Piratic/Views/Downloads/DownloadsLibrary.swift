@@ -111,6 +111,14 @@ struct DownloadGroup: Identifiable {
   }
 }
 
+/// One block of the list: a series, or the films that stand next to each other.
+struct DownloadListBlock: Identifiable {
+  let id: String
+  let title: String
+  let isSeries: Bool
+  var entries: [DownloadEntry]
+}
+
 /// A season of one series on its page.
 struct DownloadSeasonSection: Identifiable {
   let season: Int
@@ -168,6 +176,21 @@ enum DownloadsLibrary {
         return descending ? lhs.year > rhs.year : lhs.year < rhs.year
       }
     }
+  }
+
+  /// The groups as the list's blocks, in their order: a series on its own, films in a row
+  /// together, so ten films are one block and not ten.
+  static func blocks(_ groups: [DownloadGroup]) -> [DownloadListBlock] {
+    var blocks: [DownloadListBlock] = []
+    for group in groups {
+      if !group.isSeries, let last = blocks.indices.last, !blocks[last].isSeries {
+        blocks[last].entries += group.entries
+      } else {
+        blocks.append(DownloadListBlock(id: "title-\(group.id)", title: group.title,
+                                        isSeries: group.isSeries, entries: group.entries))
+      }
+    }
+    return blocks
   }
 
   /// Season, then episode, ascending; a tie (two copies) the newest download first.

@@ -46,14 +46,18 @@ public final class TVOETrailersClient: Sendable {
                               cacheKey: "hero-trailers/\(kinopub)")
   }
 
-  /// The same for a guest's TMDB title (`movie/603`).
-  public func heroTrailers(tmdb key: String) async -> [HeroTrailerRef] {
+  /// The same for a guest's TMDB title (`movie/603`). `season`: only the trailers that name
+  /// that season, for a series about to return.
+  public func heroTrailers(tmdb key: String, season: Int? = nil) async -> [HeroTrailerRef] {
     guard !key.isEmpty else { return [] }
-    return await heroTrailers(query: URLQueryItem(name: "tmdb", value: key), cacheKey: "hero-trailers/tmdb/\(key)")
+    let title = URLQueryItem(name: "tmdb", value: key)
+    guard let season else { return await heroTrailers(query: title, cacheKey: "hero-trailers/tmdb/\(key)") }
+    return await answer(query: [title, URLQueryItem(name: "season", value: String(season))],
+                        cacheKey: "hero-trailers/tmdb/\(key)/\(season)").map { Self.refs($0.trailers) } ?? []
   }
 
   private func heroTrailers(query: URLQueryItem, cacheKey: String) async -> [HeroTrailerRef] {
-    await answer(query: query, cacheKey: cacheKey).map { Self.refs($0.trailers) } ?? []
+    await answer(query: [query], cacheKey: cacheKey).map { Self.refs($0.trailers) } ?? []
   }
 
   /// Every trailer of a title for the hero's «Трейлер ›» menu, and the one chosen by hand
@@ -75,7 +79,7 @@ public final class TVOETrailersClient: Sendable {
   }
 
   private func options(query: URLQueryItem, cacheKey: String) async -> TrailerOptions? {
-    guard let body = await answer(query: query, cacheKey: cacheKey) else { return nil }
+    guard let body = await answer(query: [query], cacheKey: cacheKey) else { return nil }
     let choice: TrailerChoice = if body.choice?.off == true {
       .off
     } else if let link = body.choice?.url.flatMap(URL.init(string:)) {
@@ -86,11 +90,11 @@ public final class TVOETrailersClient: Sendable {
     return TrailerOptions(play: Self.refs(body.trailers), all: Self.refs(body.all ?? body.trailers), choice: choice)
   }
 
-  private func answer(query: URLQueryItem, cacheKey: String) async -> HeroTrailersDTO? {
+  private func answer(query: [URLQueryItem], cacheKey: String) async -> HeroTrailersDTO? {
     guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: "v1/trailers"),
                                          resolvingAgainstBaseURL: false) else { return nil }
-    components.queryItems = [query]
+    components.queryItems = query
     guard let url = components.url else { return nil }
     // Past URLCache: the worker's hour of max-age would hide a trailer just chosen by hand.
     let entry = await cache.deduped(key: cacheKey, ttl: Self.iviTTL) { [client] in
@@ -207,6 +211,10 @@ public struct HeroTrailerRef: Sendable, Hashable {
   public let language: String?
   /// The source's own name for it («Frisco King Season 1», «Official Teaser»), when it has one.
   public var name: String? = nil
+
+  /// ivi's and film.ru's are plain MP4 files; film.ru's come through the worker, whose
+  /// address (`/v1/trailers/filmru?f=…`) has no extension.
+  public var isHLS: Bool { source != "filmru" && url.pathExtension.lowercased() != "mp4" }
 }
 
 /// Which trailer a title's heroes play, as chosen by hand (`POST /admin/kinopub/{id}/trailer`).

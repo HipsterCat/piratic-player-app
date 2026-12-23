@@ -49,6 +49,7 @@ that scrolls as one**:
 | 3 | Similar: same actors \| this director \| by genre | one heading over up to three groups of ten Home posters, under subheadings |
 | 4 | Stills \| Facts | a mosaic that opens the gallery · trivia cards |
 | 5 | Collections | one Home poster row per collection this title is in |
+| 5a | Lists | the lists of Trakt, TMDB, Иви and Кинопаб the title is in, one rail of fanned cards («Lists» below) |
 | 6 | Audio & Subtitles \| Video \| Information | three columns at most, filling the width |
 | 7 | Creators \| Cast | a kind with no faces only (anime, cartoons, a concert…): text, no heading |
 
@@ -270,11 +271,41 @@ Taken from another app's title page on Sasha's word; `MediaItemPhoneSections.swi
 - **Подробности** are label / value rows. The age rating leads and opens a sheet with what the
   mark means, IMDb's parents guide and Common Sense's own age and topics, each signed with its logo.
 
+## The episode list (Sasha, 2026-12-23)
+
+«Это гвоздь программы»: seasons with their episodes as one list, not on tvOS. One component,
+`EpisodeBlockList` (PiraticUI), draws all three: «Все серии» on the title page, the episode picker
+of a download, «Загружено» as a list.
+
+- A season is a rounded block: poster, name, «2024 · 8 серий», the watched check, a chevron that
+  folds it. A row is the still, number and name, date, score with votes and runtime, the watched mark.
+- **Badges** over a name: highest and lowest rated of the season, season finale. They need at least
+  four rated episodes, five votes each, and one source for the whole season (`EpisodeHighlights`).
+- **«Лучшие серии»**: the ten best of a show with thirty rated episodes or more.
+- «Перейти к…» and «Свернуть все» float at the bottom when there is more than one season.
+- It opens from the season line: «…» on the iPhone, a button of its own on iPad and Mac.
+
 ## Tabbed popups on Mac
 
 Where to Watch and episode info keep the same height as tabs change and results arrive.
 The panel is 540 points tall or as tall as the window allows. Long lists scroll under
 the header so the tabs and close button stay in place.
+
+## Lists
+
+**prd — Sasha, 2026-12-23** («просмотр списков где этот сериал числится (их очень много отовсюду)»).
+
+- The worker answers `/v1/lists/containing/{tv|movie}-{tmdb id}` (piratic-watch `titlelists.js`):
+  the Иви and Кинопаб collections it keeps, then Trakt's official lists, then people's lists of Trakt
+  and TMDB, the most popular first. No list, no section.
+- iPhone, iPad, Mac: «Списки» with the count after the related shelves, before the stills: the first
+  twelve as «Подборки»' cards. The header opens all of them (`TitleListsView`): two pills, the order
+  (Популярность, Дата обновления, Количество, Название) and the look, «Сетка» or «Список».
+- A list says who made it and where from, its size, its likes, and when it last changed, each only
+  where the service tells. Liking a list is not offered: it needs a Trakt sign-in of its own.
+- Apple TV: the rail under Collections holds every list; there is no page of them.
+- «Подборки» in its list look can take the same row: View menu › «Обложки в списке», off by default
+  (`collections.listShowsCovers`), one setting for every source.
 
 ## Not on the page, on tvOS
 

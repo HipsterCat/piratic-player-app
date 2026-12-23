@@ -38,6 +38,8 @@ struct TitleTag: Identifiable, Hashable {
     case filter(LibraryFilter)
     /// A TMDB list as a grid of posters.
     case list(String)
+    /// A genre's, a theme's or a country's own page.
+    case hub(CatalogHub)
   }
 
   let id: String
@@ -50,14 +52,16 @@ struct TitleTag: Identifiable, Hashable {
   var label: String { [emoji, title].compactMap { $0 }.joined(separator: " ") }
 
   /// The title's genres, what it is about (TMDB's keywords), then its type and countries —
-  /// every tag the page's foot had, with the new ones. A guest's type, genre and country
-  /// open TMDB's list: our catalogue has nothing to show without a sign-in.
+  /// every tag the page's foot had, with the new ones. A genre, a theme and a country open
+  /// their own page (`CatalogHub`); what TMDB has no such list for opens our catalogue, which
+  /// has nothing to show without a sign-in.
   @MainActor
   static func tags(item: MediaItem, metadata: TitleMetadata, isGuest: Bool) -> [TitleTag] {
     let values = MediaItemInfoColumns.tagValues(of: item)
     func tag(_ value: InfoValue) -> TitleTag {
       TitleTag(id: value.id, emoji: emoji(for: value, item: item), title: value.title,
                destination: value.filter.flatMap { filter in
+        if let hub = CatalogHub(tag: value) { return .hub(hub) }
         // A page made from TMDB numbers its genres and countries below zero.
         let isOurs = !isGuest && (filter.genreID ?? 1) > 0 && (filter.countryID ?? 1) > 0
         return isOurs ? .filter(filter) : listPath(for: value, isSeries: item.isEpisodic).map(Destination.list)
@@ -71,46 +75,20 @@ struct TitleTag: Identifiable, Hashable {
       let title = isRussian ? word.ru : word.en
       guard seen.insert(title.lowercased()).inserted else { return nil }
       return TitleTag(id: "keyword-\(word.id)", emoji: word.emoji, title: title,
-                      destination: .list(word.discoverPath(isSeries: item.isEpisodic)))
+                      destination: .hub(CatalogHub(theme: word)))
     }
     return genres + words + rest
   }
 
   private static func listPath(for value: InfoValue, isSeries: Bool) -> String? {
-    let list = "discover/\(isSeries ? "tv" : "movie")?"
-    let popular = "sort_by=popularity.desc"
-    if value.id == "type" { return list + popular }
-    if value.id.hasPrefix("country-") {
-      return CountryName.isoCode(value.title).map { "\(list)with_origin_country=\($0)&\(popular)" }
-    }
-    guard let genre = genre(of: value) else { return nil }
-    return GenreVocabulary.tmdbIDs(ofGenre: genre.id, isSeries: isSeries).first
-      .map { "\(list)with_genres=\($0)&\(popular)" }
-  }
-
-  private static func genre(of value: InfoValue) -> Genre? {
-    guard value.id.hasPrefix("genre-") else { return nil }
-    return GenreVocabulary.named(value.title, domain: .video)
+    value.id == "type" ? "discover/\(isSeries ? "tv" : "movie")?sort_by=popularity.desc" : nil
   }
 
   private static func emoji(for value: InfoValue, item: MediaItem) -> String? {
     if value.id == "type" { return item.isEpisodic ? "📺" : "🎬" }
     if value.id.hasPrefix("country-") { return CountryFlag.emoji(forName: value.title) }
-    return genre(of: value).flatMap { genreEmoji[$0.id] }
+    return CatalogHub.genre(of: value).flatMap { GenreEmoji.of($0.id) }
   }
-
-  /// By our genre ids (genres.json). A genre not here has no emoji.
-  private static let genreEmoji: [String: String] = [
-    "action": "💥", "adventure": "🧭", "animation": "🎨", "anime": "🌸", "biography": "👤",
-    "comedy": "😂", "concert": "🎤", "tv-show": "🎙️", "crime": "🚨", "documentary": "🎥",
-    "dorama": "🌙", "drama": "🎭", "erotic": "💋", "family": "👨‍👩‍👧", "fantasy": "🧙", "history": "🏛️",
-    "horror": "😱", "kids": "🧸", "music": "🎵", "musical": "🎼", "mystery": "🕵️", "news": "🗞️",
-    "noir": "🎞️", "romance": "❤️", "sci-fi": "🛸", "short": "⏱️", "soap": "🧼", "sport": "🏆",
-    "stand-up": "🎤", "supernatural": "🔮", "theater": "🎟️", "thriller": "😰", "tv-movie": "🎬",
-    "vaudeville": "🎩", "war": "🎖️", "western": "🤠", "reality": "📹", "quiz": "🧠",
-    "cooking": "🍳", "entertainment": "🎉", "talk": "💬", "politics": "🏛️", "nature": "🌲",
-    "animals": "🐾", "science": "🔬", "travel": "🧳", "space": "🚀", "investigation": "🔎",
-  ]
 
   /// Up to three rows that scroll as one, about as long as each other: each tag goes to the
   /// row that is the shortest so far, so the first ones stay at the leading edge.
@@ -185,6 +163,7 @@ struct MediaItemTagsSection: View {
     switch destination {
     case .filter(let filter): navigationState.openSearch(filter: filter, title: name)
     case .list(let path): navigationState.push(.tmdbList(path: path, title: title, coming: false, fromRow: true))
+    case .hub(let hub): navigationState.push(.hub(hub))
     }
   }
 }
@@ -299,7 +278,7 @@ struct MediaItemTagsAndFranchise: View {
         .accessibilityHidden(true)
     }
     .padding(BlockMetrics.padding)
-    .modifier(PhoneCardBackground())
+    .modifier(CompanyCardBackground())
     .accessibilityElement(children: .combine)
   }
 
@@ -313,30 +292,16 @@ struct MediaItemTagsAndFranchise: View {
   }
 }
 
-/// The cards' own surface on this page, darker under a finger (`CardPressStyle`).
-private struct PhoneCardBackground: ViewModifier {
-  @Environment(\.cardIsPressed) private var isPressed
-
-  func body(content: Content) -> some View {
-    content
-      .background {
-        ZStack {
-          BlockMetrics.shape.fill(.fill.quaternary)
-          BlockMetrics.shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: false, pressed: isPressed)))
-        }
-      }
-      .contentShape(BlockMetrics.shape)
-  }
-}
-
 // MARK: - Companies
 
-/// Who shows it and who made it: a series' networks first, then the studios, each with the
-/// list of what else is theirs.
+/// Who shows it and who made it: a series' networks first, then the studios, each with its
+/// own page.
 struct TitleCompany: Identifiable, Hashable {
   let company: ProductionCompany
   let isNetwork: Bool
-  let path: String?
+
+  /// Its own page; nil where TMDB gave no id.
+  var hub: CatalogHub? { CatalogHub(company: company, isNetwork: isNetwork) }
 
   var id: String { "\(isNetwork ? "network" : "studio")-\(company.name)" }
 
@@ -344,14 +309,10 @@ struct TitleCompany: Identifiable, Hashable {
     let networks = isSeries ? metadata.productionCompanies : []
     let studios = isSeries || !metadata.studios.isEmpty ? metadata.studios : metadata.productionCompanies
     let names = Set(networks.map(\.name))
-    let type = isSeries ? "tv" : "movie"
-    func path(_ company: ProductionCompany, _ filter: String) -> String? {
-      company.tmdbID.map { "discover/\(type)?\(filter)=\($0)&sort_by=popularity.desc" }
-    }
     var seen = Set<String>()
-    return (networks.map { TitleCompany(company: $0, isNetwork: true, path: path($0, "with_networks")) }
+    return (networks.map { TitleCompany(company: $0, isNetwork: true) }
       + studios.filter { !names.contains($0.name) }
-        .map { TitleCompany(company: $0, isNetwork: false, path: path($0, "with_companies")) })
+        .map { TitleCompany(company: $0, isNetwork: false) })
       .filter { seen.insert($0.id).inserted }
   }
 }
@@ -367,12 +328,11 @@ struct MediaItemCompaniesSection: View {
         BlockRail(inset: MediaItemLayout.horizontalInset, snapLimit: .never) {
           ForEach(companies) { item in
             Group {
-              if let path = item.path {
-                NavigationLink(value: Route.tmdbList(path: path, title: item.company.name, coming: false,
-                                                     fromRow: true)) { tile(item) }
+              if let hub = item.hub {
+                NavigationLink(value: Route.hub(hub)) { CompanyTile(company: item.company, isNetwork: item.isNetwork) }
                   .buttonStyle(CardPressStyle())
               } else {
-                tile(item)
+                CompanyTile(company: item.company, isNetwork: item.isNetwork)
               }
             }
             .frame(width: width)
@@ -380,78 +340,6 @@ struct MediaItemCompaniesSection: View {
         }
       }
     }
-  }
-
-  private func tile(_ item: TitleCompany) -> some View {
-    VStack(spacing: Metrics.cardCaptionSpacing) {
-      Color.clear
-        .aspectRatio(16 / 10, contentMode: .fit)
-        .overlay { CompanyLogo(company: item.company).padding(20) }
-        .modifier(PhoneCardBackground())
-      VStack(spacing: 1) {
-        Text(verbatim: item.company.name)
-          .font(TypeScale.episodeCardTitle)
-          .foregroundStyle(Color.Piratic.text)
-        Text(item.isNetwork ? "SeasonInfo_Network" : "InfoSheet_Studio")
-          .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
-      }
-      .lineLimit(1)
-    }
-    .accessibilityElement(children: .combine)
-  }
-}
-
-/// The company's logo in the page's ink, its name where TMDB has none. Some of TMDB's files
-/// have no transparency (Darkwoods Productions, 801 Productions): inked, one is a blank
-/// rectangle, so it is drawn as it came.
-private struct CompanyLogo: View {
-  let company: ProductionCompany
-  @State private var logo: (image: UIImage, isOpaque: Bool)?
-
-  var body: some View {
-    if let url = company.logoURL {
-      ZStack {
-        if let logo {
-          Image(uiImage: logo.image)
-            .renderingMode(logo.isOpaque ? .original : .template)
-            .resizable()
-            .scaledToFit()
-            .foregroundStyle(Color.Piratic.text)
-            .clipShape(RoundedRectangle(cornerRadius: logo.isOpaque ? 6 : 0, style: .continuous))
-        }
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .accessibilityHidden(true)
-      .task(id: url) {
-        guard let image = try? await Artwork.image(for: url), !Task.isCancelled else { return }
-        logo = (image, Self.isOpaque(image))
-      }
-    } else {
-      Text(verbatim: company.name)
-        .font(TypeScale.actionLabel)
-        .foregroundStyle(Color.Piratic.subtitle)
-        .multilineTextAlignment(.center)
-        .lineLimit(3)
-        .minimumScaleFactor(0.7)
-        .accessibilityHidden(true)
-    }
-  }
-
-  /// By the picture and not by its format: an RGBA file can be solid all over. Sixteen
-  /// points a side say enough.
-  private static func isOpaque(_ image: UIImage) -> Bool {
-    guard let picture = image.cgImage else { return false }
-    let side = 16
-    var alpha = [UInt8](repeating: 0, count: side * side)
-    let isDrawn = alpha.withUnsafeMutableBytes { bytes -> Bool in
-      guard let context = CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8,
-                                    bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(),
-                                    bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return false }
-      context.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side))
-      return true
-    }
-    return isDrawn && alpha.allSatisfy { $0 > 240 }
   }
 }
 
@@ -769,35 +657,50 @@ private struct GuideRow: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 30
   @ScaledMetric(relativeTo: .body) private var step: CGFloat = 5
+  private let iconGap: CGFloat = 10
 
   var body: some View {
     let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                                               : AnyLayout(HStackLayout(spacing: 10))
     layout {
-      HStack(spacing: 10) {
+      HStack(spacing: iconGap) {
         Image(systemName: line.symbol)
           .foregroundStyle(.secondary)
           .frame(width: iconWidth)
         Text(verbatim: line.label)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      HStack(spacing: 10) {
-        if let word = line.word {
-          Text(verbatim: word)
-            .foregroundStyle(.secondary)
+      if typeSize.isAccessibilitySize {
+        // Under the name, not under its icon; the bars go below a word they don't fit beside.
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 10) { amount }
+          VStack(alignment: .leading, spacing: 6) { amount }
+            // «Умеренно» at the largest size is a little wider than the column.
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
-        HStack(spacing: step * 0.7) {
-          ForEach(0..<line.steps, id: \.self) { index in
-            Capsule()
-              .fill(index < line.filled ? AnyShapeStyle(line.color) : AnyShapeStyle(.fill.secondary))
-              .frame(width: step, height: step * 3.6)
-          }
-        }
+        .padding(.leading, iconWidth + iconGap)
+      } else {
+        HStack(spacing: 10) { amount }
       }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(verbatim: line.label))
     .accessibilityValue(Text(verbatim: line.word ?? "\(line.filled) / \(line.steps)"))
+  }
+
+  @ViewBuilder private var amount: some View {
+    if let word = line.word {
+      Text(verbatim: word)
+        .foregroundStyle(.secondary)
+    }
+    HStack(spacing: step * 0.7) {
+      ForEach(0..<line.steps, id: \.self) { index in
+        Capsule()
+          .fill(index < line.filled ? AnyShapeStyle(line.color) : AnyShapeStyle(.fill.secondary))
+          .frame(width: step, height: step * 3.6)
+      }
+    }
   }
 }
 #endif

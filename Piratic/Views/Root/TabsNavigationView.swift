@@ -212,7 +212,10 @@ struct TabsNavigationView: View {
       }
       .task {
 #if !os(tvOS)
-        if NewEpisodesNotifier.isEnabled { await LocalFollowCheck.run() }
+        if NewEpisodesNotifier.isEnabled {
+          await LocalFollowCheck.run()
+          await TopicFollowCheck.run()
+        }
 #endif
       }
       .task(id: authState.phase) {
@@ -243,7 +246,10 @@ struct TabsNavigationView: View {
         // at least (`LocalFollowCheck.interval`).
 #if !os(tvOS)
         if phase == .active, NewEpisodesNotifier.isEnabled {
-          Task { await LocalFollowCheck.run() }
+          Task {
+            await LocalFollowCheck.run()
+            await TopicFollowCheck.run()
+          }
         }
 #endif
         // A glance away (under `AppAbsence.recheckAfter`) leaves the folders as they were;
@@ -2781,13 +2787,10 @@ struct GuestCollectionsView: View {
   }
 
   /// A kino.pub list from the worker under the name the app shows for that collection.
-  private static func kinoPubNamed(_ list: CatalogTitlesClient.ListEntry) -> CatalogTitlesClient.ListEntry {
+  static func kinoPubNamed(_ list: CatalogTitlesClient.ListEntry) -> CatalogTitlesClient.ListEntry {
     guard list.id.hasPrefix("kinopub/"), let id = Int(list.id.dropFirst("kinopub/".count)) else { return list }
     let title = CollectionCategory.displayTitle(forCollectionID: id, serverTitle: list.title)
-    guard title != list.title else { return list }
-    return CatalogTitlesClient.ListEntry(id: list.id, title: title, subtitle: list.subtitle, count: list.count,
-                                         poster: list.poster, path: list.path, group: list.group,
-                                         watchers: list.watchers, views: list.views)
+    return title == list.title ? list : list.renamed(title)
   }
 
   /// Every kpapp category with all its collections, as the signed-in page's «По категориям»
@@ -2872,6 +2875,7 @@ extension CatalogTitlesClient.ListEntry {
     switch parts[2] {
     case "collection": return URL(string: "https://www.themoviedb.org/collection/\(parts[3])")
     case "trakt": return URL(string: "https://trakt.tv/lists/\(parts[3])")
+    case "tmdb": return URL(string: "https://www.themoviedb.org/list/\(parts[3])")
     default: return nil
     }
   }
@@ -3057,6 +3061,7 @@ private struct GuestListGrid: View {
         Text("View Options")
       }
       .pickerStyle(.inline)
+      if layout == .list { CollectionsListCoversToggle() }
       Divider()
       if offersSources { CollectionsSourcePicker() }
       if categorized != nil {
@@ -3084,7 +3089,7 @@ private struct GuestListGrid: View {
 }
 
 /// A list's right-click menu: open it, its page on TMDB / Trakt, its link.
-private struct GuestListMenu: ViewModifier {
+struct GuestListMenu: ViewModifier {
   let list: CatalogTitlesClient.ListEntry
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.openURL) private var openURL
@@ -3119,8 +3124,10 @@ private struct GuestListMenu: ViewModifier {
   }
 }
 
-private struct GuestListCard: View {
+struct GuestListCard: View {
   let list: CatalogTitlesClient.ListEntry
+  /// Who made it and when it last changed, under the counts: the lists a title is in.
+  var showsAuthor = false
   @State private var posters: [MediaCard] = []
   @State private var loaded: GuestListFirstPage.Loaded?
 
@@ -3130,8 +3137,10 @@ private struct GuestListCard: View {
       CollectionTile(title: list.title,
                      total: (list.count ?? loaded?.total).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
                      stats: CollectionCounts.stats(watchers: loaded?.watchers ?? list.watchers,
-                                                   views: loaded?.views ?? list.views),
-                     posters: posters)
+                                                   views: loaded?.views ?? list.views, likes: list.likes),
+                     posters: posters,
+                     byline: showsAuthor ? list.byline : nil,
+                     footnote: showsAuthor ? list.changed : nil)
     }
     .railCardInnerControl()
     .buttonStyle(MediaCardButtonStyle())
@@ -3174,11 +3183,21 @@ private struct GuestListShelf: View {
   }
 }
 
-/// A list as one row: its name and size, as the kino.pub page's list look.
+/// A list as one row: its name and size, as the kino.pub page's list look; with
+/// «Обложки в списке» on, the row with the fan (`GuestListCoverRow`).
 private struct GuestListRow: View {
   let list: CatalogTitlesClient.ListEntry
+  @AppStorage(CollectionsLayout.listCoversKey) private var showsCovers = false
 
   var body: some View {
+    if showsCovers {
+      GuestListCoverRow(list: list)
+    } else {
+      plain
+    }
+  }
+
+  private var plain: some View {
     NavigationLink(value: list.route) {
       MediaListRowView(title: list.title,
                        meta: [list.count.flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil }, list.subtitle]

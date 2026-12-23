@@ -53,6 +53,19 @@ public enum TrailerIntroReport {
     }
   }
 
+#if !os(macOS)
+  /// A layer for a trailer that plays before any view shows it, while its opening is read.
+  /// A layer attached to an HLS item already playing often stayed blank, with no error
+  /// (Kinopoisk's trailers, iOS and tvOS 27.3 simulators, 2026-12-23); with one there from
+  /// the start the view's own layer draws. The caller keeps it; it lets the player go once
+  /// a view has it.
+  public static func standInLayer(for player: AVPlayer) -> AVPlayerLayer {
+    let layer = AVPlayerLayer(player: player)
+    TrailerLetterboxDetector.shared(for: player).standInLayer = layer
+    return layer
+  }
+#endif
+
   @MainActor private final class Token { var id: UUID? }
 
   /// A trailer taken back where it was left: its picture is the film's already, and a
@@ -91,7 +104,8 @@ final class TrailerLetterboxDetector {
   /// card, a fade, at the start of the trailer is read past with the video kept hidden
   /// (Sasha, 2026-12-10: «раз мы смотрим трейлеры… понимать какую часть скипать»).
   private(set) var isPastIntro = false
-
+  /// `TrailerIntroReport.standInLayer(for:)`, until a view shows the player.
+  weak var standInLayer: AVPlayerLayer?
 
   private weak var player: AVPlayer?
   private var item: AVPlayerItem?
