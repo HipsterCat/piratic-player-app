@@ -7,7 +7,7 @@ def get(p,raw=False):
 def start(mi,ex):
   s=str(uuid.uuid4()); q=dict(path='/library/metadata/1',protocol='hls',mediaIndex=mi,partIndex=0,fastSeek=1,directPlay=0,directStream=1,directStreamAudio=1,subtitles='none',session=s)
   q.update({'X-Plex-Session-Identifier':s,'X-Plex-Client-Identifier':C,'X-Plex-Product':'Piratic','X-Plex-Platform':'Generic','X-Plex-Client-Profile-Extra':prof}); q.update(ex)
-  m=get('/video/:/transcode/universal/start.m3u8?'+urllib.parse.urlencode(q)); sub=[l for l in m.split('\n') if l and l[0]!='#'][0]
+  get('/video/:/transcode/universal/decision?'+urllib.parse.urlencode(q)); m=get('/video/:/transcode/universal/start.m3u8?'+urllib.parse.urlencode(q)); sub=[l for l in m.split('\n') if l and l[0]!='#'][0]
   base='/video/:/transcode/universal/'+sub.rsplit('/',1)[0]; pl=get('/video/:/transcode/universal/'+sub)
   segs=[l for l in pl.split('\n') if l and l[0]!='#']; ini=re.search(r'URI="([^"]+)"',pl)
   return s,base,segs,ini and ini.group(1)
@@ -30,35 +30,10 @@ def stop(x):
   if x: get('/video/:/transcode/universal/stop?session='+x[0])
 def fresh():
   global C; C='t'+uuid.uuid4().hex[:6]
-print('--- 1 stop first, then start at once'); fresh()
-A=go('A',lambda:start(1,{})); go(' seg',lambda:seg(A,1)); go('stop',lambda:stop(A)); B=go('B',lambda:start(1,low))
-if not B:
-  for w in (1,2,4,8,15):
-    time.sleep(w); B=go(f'B retry +{w}',lambda:start(1,low))
-    if B: break
-if B: go(' B seg',lambda:dims(B,3))
-stop(B)
-print('--- 2 parallel, another client id'); fresh()
-A=go('A',lambda:start(1,{})); go(' seg',lambda:seg(A,1)); fresh(); B=go('B',lambda:start(1,low))
-if B: go(' B seg',lambda:dims(B,3)); go(' A seg',lambda:seg(A,3)); stop(A); go(' B seg after stop A',lambda:seg(B,5))
-stop(A); stop(B)
-print('--- 3 decision before start, parallel'); fresh()
-def start3(mi,ex):
-  global uuid
-  s=str(uuid.uuid4()); q=dict(path='/library/metadata/1',protocol='hls',mediaIndex=mi,partIndex=0,fastSeek=1,directPlay=0,directStream=1,directStreamAudio=1,subtitles='none',session=s)
-  q.update({'X-Plex-Session-Identifier':s,'X-Plex-Client-Identifier':C,'X-Plex-Product':'Piratic','X-Plex-Platform':'Generic','X-Plex-Client-Profile-Extra':prof}); q.update(ex)
-  get('/video/:/transcode/universal/decision?'+urllib.parse.urlencode(q)); m=get('/video/:/transcode/universal/start.m3u8?'+urllib.parse.urlencode(q)); return (s,)
-A=go('A',lambda:start(1,{})); go(' seg',lambda:seg(A,1)); B=go('B',lambda:start3(1,low)); stop(A); stop(B)
-print('--- 4 parallel, same everything (the player today)'); fresh()
-A=go('A',lambda:start(1,{})); go(' seg',lambda:seg(A,1)); B=go('B',lambda:start(1,low)); print(' then stop A and retry'); stop(A); 
-for w in (0,1,2,4,8):
-  if B: break
-  time.sleep(w); B=go(f'B retry +{w}',lambda:start(1,low))
-stop(B)
-print('--- 5 another file, same client'); fresh()
-A=go('A',lambda:start(1,{})); go(' seg',lambda:seg(A,1)); B=go('B file 0',lambda:start(0,low)); 
-if B: go(' B seg',lambda:dims(B,2))
-stop(A); stop(B)
-print('--- 6 hdr'); fresh(); time.sleep(3)
-A=go('A 1080/20',lambda:start(0,dict(videoResolution='1920x1080',maxVideoBitrate=20000,videoQuality=100)))
-if A: go(' seg',lambda:dims(A,1)); stop(A)
+C='t'+uuid.uuid4().hex[:6]
+def log(n=4): pass
+A=go('A 1080 copy',lambda:start(1,{})); go(' seg',lambda:dims(A,1)); B=go('B 720/4',lambda:start(1,low)); go(' B seg at 1/3',lambda:dims(B,len(B[2])//3)); go(' A still plays',lambda:seg(A,3)); stop(A); go(' B after A stopped',lambda:seg(B,len(B[2])//3+1)); go(' B',lambda:seg(B,len(B[2])//3+4))
+D=go('D original again',lambda:start(1,{})); go(' seg',lambda:dims(D,len(D[2])//2)); stop(B); go(' D after B stopped',lambda:seg(D,len(D[2])//2+1))
+E=go('E another file 480',lambda:start(2,dict(videoResolution='854x480',maxVideoBitrate=1500,videoQuality=100))); go(' seg',lambda:dims(E,2)); stop(D); go(' E after D stopped',lambda:seg(E,3)); stop(E)
+F=go('F HDR 1080/20',lambda:start(0,dict(videoResolution='1920x1080',maxVideoBitrate=20000,videoQuality=100))); go(' seg',lambda:dims(F,1)); G=go('G HDR original',lambda:start(0,{})); go(' seg',lambda:dims(G,1)); stop(F); go(' G after',lambda:seg(G,2)); stop(G)
+print(subprocess.run('ffprobe -v error -show_entries stream=color_transfer /tmp/ms/s.mp4',shell=True,capture_output=True,text=True).stdout)

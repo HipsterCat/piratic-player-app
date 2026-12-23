@@ -83,6 +83,8 @@ Plex:
 
 - `video/:/transcode/universal/start.m3u8` with a client profile. `X-Plex-Platform` must be `Generic`:
   under `iOS` the server's own HLS profile wins and HEVC is re-encoded.
+- `decision` with the same query goes before every `start.m3u8`: without it the server answers 400
+  («session lacking decision») to all but the item's first stream since it started.
 - `audioStreamID` in the address is ignored. The voice and subtitle are set with
   `PUT library/parts/{id}`, the viewer's own choice kept on the server, as Plex's apps do.
 - A bit-depth limitation marked `isRequired=true` re-encodes files whose depth is unknown.

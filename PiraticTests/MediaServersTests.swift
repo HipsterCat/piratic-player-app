@@ -149,13 +149,13 @@ final class MediaServersTests: XCTestCase {
     XCTAssertNil(MediaServerQuality.fitting(film, maxLines: 720))
   }
 
-  func testPlexIsAskedForTheSmallerPicture() async throws {
+  func testPlexIsAskedForTheSmallerPicture() {
     var mp4 = copy("0", width: 1920, container: "mp4")
     mp4.partPath = "/library/parts/7/1/file.mp4"
     let step = MediaServerQuality(lines: 720, bitrate: 4_000_000)
-    let stream = try await plex.open(mp4, voice: mp4.voices.first, quality: step, subtitles: [])
-    XCTAssertTrue(stream.isHLS, "a file AVPlayer opens itself is converted too")
-    let query = URLComponents(url: stream.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    XCTAssertTrue(plex.opensAsItIs(mp4, voice: mp4.voices.first, quality: nil))
+    XCTAssertFalse(plex.opensAsItIs(mp4, voice: mp4.voices.first, quality: step), "a file AVPlayer opens itself is converted too")
+    let query = plex.streamQuery(mp4, quality: step, withSubtitles: false, session: "s")
     func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
     XCTAssertEqual(value("videoResolution"), "1280x720")
     XCTAssertEqual(value("maxVideoBitrate"), "4000")
@@ -230,11 +230,9 @@ final class MediaServersTests: XCTestCase {
     XCTAssertEqual(stream.url.path, "/library/parts/7/1/file.mp4")
   }
 
-  func testPlexRepacksTheRest() async throws {
+  func testPlexRepacksTheRest() {
     let copy = copy("1", width: 1920)
-    let stream = try await plex.open(copy, voice: copy.voices.first, quality: nil, subtitles: [])
-    XCTAssertTrue(stream.isHLS)
-    XCTAssertEqual(stream.url.path, "/video/:/transcode/universal/start.m3u8")
+    XCTAssertFalse(plex.opensAsItIs(copy, voice: copy.voices.first, quality: nil))
     let query = PlexServerClient.transcodeQuery(copy, withSubtitles: true, session: "s")
     func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
     XCTAssertEqual(value("mediaIndex"), "1")
@@ -305,17 +303,19 @@ final class MediaServersTests: XCTestCase {
     XCTAssertNil(none)
   }
 
-  func testTheRelayGetsAStreamThatFitsIt() async throws {
+  func testTheRelayGetsAStreamThatFitsIt() {
     let relay = PlexServerClient(baseURL: plex.baseURL, token: "secret", isRelay: true)
     var film = copy("0", width: 1920, container: "mp4")
     film.partPath = "/library/parts/7/1/file.mp4"
     film.bitrate = 12_000_000
-    let stream = try await relay.open(film, voice: film.voices.first, quality: MediaServerQuality.ladder.first, subtitles: [])
-    XCTAssertTrue(stream.isHLS, "never the file itself")
-    XCTAssertTrue(stream.url.query()?.contains("maxVideoBitrate=1500") == true)
+    XCTAssertFalse(relay.opensAsItIs(film, voice: film.voices.first, quality: nil), "never the file itself")
+    func limit() -> String? {
+      relay.streamQuery(film, quality: MediaServerQuality.ladder.first, withSubtitles: false, session: "s")
+        .first { $0.name == "maxVideoBitrate" }?.value
+    }
+    XCTAssertEqual(limit(), "1500", "whatever the viewer picked")
     film.bitrate = 900_000
-    let small = try await relay.open(film, voice: film.voices.first, quality: MediaServerQuality.ladder.first, subtitles: [])
-    XCTAssertFalse(small.url.query()?.contains("maxVideoBitrate") == true)
+    XCTAssertNil(limit())
   }
 
   func testASourceSavedBeforeItsPlaceWasKeptStillReads() throws {

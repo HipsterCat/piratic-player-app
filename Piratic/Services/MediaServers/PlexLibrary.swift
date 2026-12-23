@@ -172,8 +172,7 @@ extension PlexServerClient: MediaServerLibrary {
   func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, quality: MediaServerQuality?,
             subtitles: [String]) async throws -> MediaServerStream {
     let session = UUID().uuidString
-    let quality = isRelay ? Self.relayQuality(for: copy) : quality
-    if !isRelay, quality == nil, copy.playsDirectly(voice: voice), let path = copy.partPath, let url = address(of: path) {
+    if opensAsItIs(copy, voice: voice, quality: quality), let path = copy.partPath, let url = address(of: path) {
       return MediaServerStream(url: url, isHLS: false, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
     }
     // The transcoder takes the voice and the subtitles from the viewer's own choice kept on
@@ -188,12 +187,26 @@ extension PlexServerClient: MediaServerLibrary {
     } else if subtitle?.isSelected == false {
       subtitle = nil
     }
+    let query = streamQuery(copy, quality: quality, withSubtitles: subtitle != nil, session: session)
+    // The server answers 400 to a stream it was not asked to decide on first: always but for
+    // the item's first one since it started, so a second play or a change of voice, file or
+    // quality would fail (checked on 1.43).
+    _ = try await json("video/:/transcode/universal/decision", query: query)
     var parts = URLComponents(url: baseURL.appending(path: "video/:/transcode/universal/start.m3u8"),
                               resolvingAgainstBaseURL: false)
-    parts?.queryItems = Self.transcodeQuery(copy, quality: quality, withSubtitles: subtitle != nil, session: session)
-      + [URLQueryItem(name: "X-Plex-Token", value: token)]
+    parts?.queryItems = query + [URLQueryItem(name: "X-Plex-Token", value: token)]
     guard let url = parts?.url else { throw ClientError.noStream }
     return MediaServerStream(url: url, isHLS: true, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
+  }
+
+  /// The file itself, never through the relay or when a smaller picture is wanted.
+  func opensAsItIs(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, quality: MediaServerQuality?) -> Bool {
+    !isRelay && quality == nil && copy.playsDirectly(voice: voice)
+  }
+
+  func streamQuery(_ copy: MediaServerCopy, quality: MediaServerQuality?, withSubtitles: Bool, session: String) -> [URLQueryItem] {
+    Self.transcodeQuery(copy, quality: isRelay ? Self.relayQuality(for: copy) : quality,
+                        withSubtitles: withSubtitles, session: session)
   }
 
   /// What fits through Plex's relay, whatever the viewer picked; nil for a file that fits as
