@@ -5252,7 +5252,7 @@ extension MediaItem {
   var isSeriesTitle: Bool { ExternalTitle(itemID: id)?.isSeries ?? isSeries }
 }
 
-/// A title opened from its TMDB id alone: «Недоступно» in an actor's filmography (Sasha,
+/// A title opened from its TMDB id alone: not on kino.pub, in an actor's filmography (Sasha,
 /// 2026-11-29: «можем открывать полностью тайтлы которые недоступны на кинопабе»). The page
 /// is the usual one, drawn from TMDB and the sources after it; Play is «Где смотреть».
 ///

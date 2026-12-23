@@ -89,9 +89,8 @@ final class SearchTabs {
 
 extension TitleSearch {
   /// A tab's cards in its source's order; with Kinopub connected, what it has opens there.
-  /// No «Недоступно»: the tab says where the titles were found.
   func tabCards(signedIn: Bool, images: TitleImageRoute, filters: SearchResultsFilter? = nil) -> [MediaCard] {
-    UnifiedSearch.merge(hits: filters?.apply(to: hits) ?? hits, links: signedIn ? links : [:], checkedKeys: [], kinopub: [], images: images)
+    UnifiedSearch.merge(hits: filters?.apply(to: hits) ?? hits, links: signedIn ? links : [:], kinopub: [], images: images)
   }
 }
 

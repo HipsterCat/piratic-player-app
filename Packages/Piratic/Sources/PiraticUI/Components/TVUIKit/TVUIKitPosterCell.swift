@@ -170,11 +170,7 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
     }
     configureProgress(card)
     configureWatched(card)
-    // Full opacity — lock chip / accessibility name the unavailable state (Sasha 2026-11-26).
     posterView.alpha = 1
-    if let notice = card.unavailableNotice {
-      accessibilityLabel = "\(card.title). \(notice)"
-    }
     loadImage(from: card.coverLadder)
   }
 

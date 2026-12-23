@@ -2,8 +2,8 @@
 //  PersonFilmographyTests.swift
 //  PiraticTests
 //
-//  Loaded-window matching: no false «Not on Kinopub» for years still behind pagination;
-//  future titles keep no Kinopub-absence chip.
+//  Loaded-window matching: no TMDB-only card for years still behind pagination;
+//  none carries a Kinopub-absence chip.
 //
 
 import XCTest
@@ -31,9 +31,9 @@ final class PersonFilmographyTests: XCTestCase {
     let window = PersonFilmography.MatchWindow.yearSorted(items: kinopub, complete: false)
     let cards = PersonFilmography.externalCards(credits: credits, kinopubItems: kinopub,
                                                 role: .actor, window: window)
-    // 2024 matched; 2022 in window unmatched → unavailable; 2010 outside window → withheld.
+    // 2024 matched; 2022 in window unmatched → shown; 2010 outside window → withheld.
     XCTAssertEqual(cards.map(\.title), ["Missing 2022"])
-    XCTAssertEqual(cards.first?.unavailableNotice, "MediaItem_NotOnKinoPubChip".localized)
+    XCTAssertNil(cards.first?.unavailableNotice)
   }
 
   func testCompleteListingEmitsOutsideWindow() {
@@ -76,7 +76,7 @@ final class PersonFilmographyTests: XCTestCase {
                                                    role: .actor, window: complete).count, 1)
   }
 
-  func testFutureTitleHasNoNotOnKinopubBadge() {
+  func testMissingTitlesCarryNoBadge() {
     let kinopub = [sampleItem(title: "Past / Past", year: 2022)]
     let credits = [
       PersonCredit(tmdbId: 1, mediaType: "movie", title: "Avatar 5",
@@ -91,7 +91,8 @@ final class PersonFilmographyTests: XCTestCase {
     let missing = cards.first { $0.title == "Missing Now" }
     XCTAssertNotNil(avatar)
     XCTAssertNil(avatar?.unavailableNotice)
-    XCTAssertEqual(missing?.unavailableNotice, "MediaItem_NotOnKinoPubChip".localized)
+    XCTAssertNotNil(missing)
+    XCTAssertNil(missing?.unavailableNotice)
   }
 
   func testMergedTimelineInterleavesByYear() {
@@ -130,7 +131,7 @@ final class PersonFilmographyTests: XCTestCase {
   }
 
   /// The worker places a credit on kino.pub by TMDB id: a real card, outside the window,
-  /// never «Недоступно»; one already listed (any version) is not drawn twice.
+  /// never a TMDB-only one; one already listed (any version) is not drawn twice.
   func testCatalogByTMDBIdLinksCreditsToKinopub() throws {
     let kinopub = [sampleItem(title: "Listed / Listed", year: 2024, id: 50)]
     let credits = [
@@ -186,7 +187,7 @@ final class PersonFilmographyTests: XCTestCase {
     let film = try XCTUnwrap(cards.first)
     XCTAssertEqual(ExternalTitle(itemID: film.id), ExternalTitle(tmdbID: 603, isSeries: false))
     XCTAssertEqual(ExternalTitle(itemID: cards[1].id), ExternalTitle(tmdbID: 603, isSeries: true))
-    XCTAssertNotNil(film.unavailableNotice)
+    XCTAssertNil(film.unavailableNotice)
     let item = try XCTUnwrap(PersonFilmography.externalItem(forCardID: film.id, credits: credits))
     XCTAssertEqual(item.id, film.id)
     XCTAssertEqual(item.title, "Матрица / The Matrix")
@@ -194,7 +195,7 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(ExternalTitle(itemID: item.id)?.tmdbKey, "movie/603")
   }
 
-  /// Nobody signed in to kino.pub: no «Недоступно» anywhere, and a title the worker places
+  /// No «Недоступно» on any card; signed out of kino.pub, a title the worker places
   /// on kino.pub opens its TMDB page (a kino.pub page without a session was a 401), still
   /// drawn with kino.pub's name and the worker's numbers.
   @MainActor
@@ -228,7 +229,8 @@ final class PersonFilmographyTests: XCTestCase {
                                                    window: .completeOnly(true), catalog: catalog,
                                                    catalogChecked: true)
     XCTAssertEqual(signedIn.map(\.id).sorted().last, 31000)
-    XCTAssertNotNil(signedIn.first { $0.id < 0 }?.unavailableNotice)
+    XCTAssertTrue(signedIn.contains { $0.id < 0 })
+    XCTAssertTrue(signedIn.allSatisfy { $0.unavailableNotice == nil })
   }
 
   /// A credit with no day opens as not out yet («Скоро»); a dated one carries its day.
@@ -439,7 +441,7 @@ final class SearchTabsTests: XCTestCase {
     filters.update { $0.sort = .rating; $0.sortDescending = true }
     let sorted = filters.apply(to: [hit(1, year: 2000, score: 6), hit(2, year: 2001, score: 9, page: 2),
                                      hit(3, year: 2001, score: 10, votes: 1, page: 2)])
-    XCTAssertEqual(UnifiedSearch.merge(hits: sorted, links: [:], checkedKeys: [], kinopub: []).map(\.id), [-2, -1, -3])
+    XCTAssertEqual(UnifiedSearch.merge(hits: sorted, links: [:], kinopub: []).map(\.id), [-2, -1, -3])
   }
 }
 
@@ -461,29 +463,21 @@ final class UnifiedSearchTests: XCTestCase {
     let cards = UnifiedSearch.merge(
       hits: [hit(1, "Bunker", year: 2026), hit(2, "The Bunker", year: 1981)],
       links: links,
-      checkedKeys: ["movie/1", "movie/2"],
       kinopub: [kinopub(500, "Бункер", year: 1981), kinopub(600, "Бункер (сериал)", year: 2015)])
     XCTAssertEqual(cards.map(\.id), [-1, 500, 600])
-    // TMDB-only and out: «Недоступно», as on a person's page.
-    XCTAssertEqual(cards[0].unavailableNotice, "MediaItem_NotOnKinoPubChip".localized)
-    XCTAssertNil(cards[1].unavailableNotice)
-  }
-
-  func testNoMarkUntilTheWorkerAnswered() {
-    let cards = UnifiedSearch.merge(hits: [hit(1, "Bunker", year: 2026)], links: [:], checkedKeys: [], kinopub: [])
-    XCTAssertNil(cards.first?.unavailableNotice)
+    // No «Недоступно» on a title's card: other sources play it too.
+    XCTAssertTrue(cards.allSatisfy { $0.unavailableNotice == nil })
   }
 
   func testLinkedTitleNotInKinopubHitsGetsKinopubID() {
     let links = ["movie/1": CatalogTitle(query: "tmdb:movie/1", kinopubIDs: [777])]
-    let cards = UnifiedSearch.merge(hits: [hit(1, "Bunker", year: 2026)], links: links,
-                                    checkedKeys: ["movie/1"], kinopub: [])
+    let cards = UnifiedSearch.merge(hits: [hit(1, "Bunker", year: 2026)], links: links, kinopub: [])
     XCTAssertEqual(cards.map(\.id), [777])
     XCTAssertEqual(cards.first?.title, "Bunker")
   }
 
   func testNameAndYearMatchWhenTheWorkerHasNoLink() {
-    let cards = UnifiedSearch.merge(hits: [hit(1, "Бункер", year: 2023)], links: [:], checkedKeys: ["movie/1"],
+    let cards = UnifiedSearch.merge(hits: [hit(1, "Бункер", year: 2023)], links: [:],
                                     kinopub: [kinopub(42, "Бункер", year: 2024)])
     XCTAssertEqual(cards.map(\.id), [42])
   }
@@ -491,7 +485,7 @@ final class UnifiedSearchTests: XCTestCase {
   func testKinopubExtrasOfALaterPageComeAfterThatPage() {
     let page2 = (0..<20).map { kinopub(1000 + $0, "K\($0)", year: 2000) } + [kinopub(2000, "Late", year: 2001)]
     let cards = UnifiedSearch.merge(hits: [hit(1, "A", year: 2020), hit(2, "B", year: 2021, page: 2)],
-                                    links: [:], checkedKeys: [], kinopub: page2)
+                                    links: [:], kinopub: page2)
     XCTAssertEqual(cards.first?.id, -1)
     XCTAssertEqual(cards[21].id, -2)
     XCTAssertEqual(cards.last?.id, 2000)
@@ -499,7 +493,7 @@ final class UnifiedSearchTests: XCTestCase {
 
   func testKinopubExtrasOfAPageTMDBHasNotAnsweredWait() {
     let rows = (0..<21).map { kinopub(1000 + $0, "K\($0)", year: 2000) }
-    let cards = UnifiedSearch.merge(hits: [hit(1, "A", year: 2020)], links: [:], checkedKeys: [],
+    let cards = UnifiedSearch.merge(hits: [hit(1, "A", year: 2020)], links: [:],
                                     kinopub: rows, tmdbFinished: false)
     // TMDB page 1 + kino.pub page 1's twenty; page 2's one waits for TMDB page 2.
     XCTAssertEqual(cards.count, 21)

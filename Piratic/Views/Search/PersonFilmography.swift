@@ -3,15 +3,14 @@
 //  Piratic
 //
 //  Merge Kinopub person listings with TMDB combined_credits into **one chronological
-//  grid** — titles missing from the catalog keep a «Недоступно» badge in the
-//  same timeline (no second rail). Keyed by TMDB id for a later ID join.
+//  grid** — titles missing from the catalog sit in the same timeline, unmarked (no
+//  second rail): other sources play them too (Sasha, 2026-12-23). Keyed by TMDB id for a
+//  later ID join.
 //
 //  Matching uses the **loaded Kinopub window only** — never prefetch every page.
-//  On year sort, a TMDB credit is eligible as unavailable only when its year sits
+//  On year sort, a TMDB credit is eligible as TMDB-only only when its year sits
 //  inside the years already loaded (same timeline). Credits that may still appear
 //  on later pages stay out until that window covers them or the listing is complete.
-//  Future / unreleased titles keep no absence chip — art often exists nowhere yet,
-//  so the chip would falsely imply Kinopub-only absence (Sasha, 2026-11-26).
 //
 
 import Foundation
@@ -49,8 +48,8 @@ enum PersonFilmography {
       MatchWindow(coveredYears: nil, kinopubListingComplete: complete)
     }
 
-    /// Whether this TMDB credit may be shown as unavailable against the loaded set.
-    func allowsUnavailable(year: Int?) -> Bool {
+    /// Whether this TMDB credit may be shown as TMDB-only against the loaded set.
+    func allowsExternal(year: Int?) -> Bool {
       if kinopubListingComplete { return true }
       guard let year, year > 0, let coveredYears else { return false }
       return coveredYears.contains(year)
@@ -61,13 +60,12 @@ enum PersonFilmography {
   /// matched by localized / original / full title; only credits inside `window`.
   ///
   /// `catalog` is the worker's answer by TMDB id (`/v1/title`): a credit it places on
-  /// kino.pub is never «Недоступно». Already in the loaded listing → dropped; not loaded
+  /// kino.pub is never a TMDB-only card. Already in the loaded listing → dropped; not loaded
   /// (a later page, or a spelling `cast=` missed) → a real card that opens its page, shown
   /// at once, outside the window, since it is known to be there.
   ///
-  /// `kinopubConnected` false (nobody signed in to kino.pub): every title is as unavailable
-  /// as the next, so none says «Недоступно», and a title the worker places on kino.pub still
-  /// opens its page from TMDB — a kino.pub page without a session was a full-screen
+  /// `kinopubConnected` false (nobody signed in to kino.pub): a title the worker places on
+  /// kino.pub still opens its page from TMDB — a kino.pub page without a session was a full-screen
   /// «Сессия истекла · HTTP 401» (Sasha, 2026-12-16). Its card keeps kino.pub's name,
   /// poster and IMDb / Kinopoisk numbers.
   static func externalCards(credits: [PersonCredit],
@@ -106,11 +104,11 @@ enum PersonFilmography {
       }
       let titles = [credit.title, credit.originalTitle].compactMap { $0 }.map(normalize)
       if titles.contains(where: { known.contains($0) }) { continue }
-      // Still may land on a later Kinopub page — stay out of the unavailable set. Once the
+      // Still may land on a later Kinopub page — stay out of the TMDB-only set. Once the
       // worker has answered for every credit it is known now, not page by page: cards
       // then no longer drop in between the ones on screen as pages load, which shoved the
       // grid about (Sasha, 2026-11-30).
-      guard catalogChecked || window.allowsUnavailable(year: credit.year) else { continue }
+      guard catalogChecked || window.allowsExternal(year: credit.year) else { continue }
       // Its id names the TMDB title, so Select opens that title's page (`ExternalTitle`).
       // Two credits on one title (actor and producer) are one card.
       let externalID = external(credit).itemID
@@ -119,7 +117,7 @@ enum PersonFilmography {
       let poster = credit.posterURL?.absoluteString
         ?? images.url(.poster, tmdb: tmdbKey(credit), width: posterPixelWidth)?.absoluteString
         ?? ""
-      var card = MediaCard(
+      let card = MediaCard(
         id: externalID,
         posterURL: poster,
         title: credit.title,
@@ -129,12 +127,6 @@ enum PersonFilmography {
         year: credit.year,
         primaryAction: .openDetail
       )
-      // Future / unreleased (Avatar 5 · 2031): art often doesn't exist anywhere — a
-      // «Not on Kinopub» chip would imply Kinopub alone is missing it (Sasha, 2026-11-26).
-      if kinopubConnected, !isUnreleased(credit) {
-        // Same chip copy as the episode rail (`MediaItem_NotOnKinoPubChip` → «Недоступно»).
-        card.unavailableNotice = "MediaItem_NotOnKinoPubChip".localized
-      }
       out.append(annotated(card, credit))
     }
     return out
@@ -305,14 +297,6 @@ enum PersonFilmography {
   /// TMDB's character credit in the app's words, after «как»: see `CreditWording`.
   static func characterTitle(_ raw: String, gender: PersonGender? = nil) -> String {
     CreditWording.filmographyLine(raw, gender: gender)
-  }
-
-
-  /// Release date still ahead, or calendar year after this year when TMDB has no day.
-  static func isUnreleased(_ credit: PersonCredit, now: Date = Date()) -> Bool {
-    if let date = credit.releaseDate { return date > now }
-    guard let year = credit.year, year > 0 else { return false }
-    return year > Calendar.current.component(.year, from: now)
   }
 
   /// Poster pixel width for filmography tiles (the worker's `w=`; it snaps to its tiers).

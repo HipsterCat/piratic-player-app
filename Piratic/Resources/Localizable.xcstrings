@@ -18721,7 +18721,7 @@
       }
     },
     "MediaItem_NotOnKinoPubChip" : {
-      "comment" : "Lock chip on an aired episode still, or a filmography poster, that is not on kino.pub. Episode air date stays in the caption under it.",
+      "comment" : "Lock chip on an aired episode still that is not on kino.pub. Episode air date stays in the caption under it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
