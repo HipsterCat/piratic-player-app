@@ -243,6 +243,19 @@ final class MediaFragmentsTests: XCTestCase {
                                             tmdbSeasons: [1, 2]))
   }
 
+  /// A later season with more episodes than TMDB counts is new to TMDB; the same episodes
+  /// cut into more seasons are not.
+  func testPastTMDBNeedsBothANewSeasonAndMoreEpisodes() {
+    func past(_ kino: [(number: Int, episodeCount: Int)], _ count: Int?) -> Bool {
+      TMDBSeasonMatch.isPastTMDB(kinoSeasons: kino, tmdbSeasons: [0, 1], tmdbEpisodeCount: count)
+    }
+    XCTAssertTrue(past([(1, 8), (2, 1)], 8))
+    XCTAssertFalse(past([(1, 12), (2, 12)], 24))
+    XCTAssertFalse(past([(1, 9)], 8))
+    XCTAssertFalse(past([(1, 8), (2, 1)], nil))
+    XCTAssertFalse(past([(2025, 8), (2026, 1)], 8))
+  }
+
   func testUnmappedSeasonCandidatesNeverReturnsAll() {
     let summaries = [
       (number: 1, episodeCount: 10 as Int?),

@@ -2857,10 +2857,17 @@ class MediaItemModel: ObservableObject {
       let summaries = externalMetadata.seasonSummaries.map {
         (number: $0.seasonNumber, episodeCount: $0.episodeCount)
       }
-      candidates = TMDBSeasonMatch.unmappedSeasonCandidates(
-        kinoNumber: kinoNumber,
-        kinoEpisodeCount: kinoSeason(for: kinoNumber)?.episodes.count,
-        summaries: summaries)
+      let own = kinoSeason(for: kinoNumber).map { $0.titleSeasonNumber ?? $0.number } ?? kinoNumber
+      if own > (summaries.map(\.number).max() ?? 0), SeriesFacts.isPastTMDB(mediaItem, externalMetadata) {
+        // A season TMDB has not heard of: asked by its own number, and whichever source has
+        // it answers (`MetadataService.schedule`), never a TMDB season of the same length.
+        candidates = [own]
+      } else {
+        candidates = TMDBSeasonMatch.unmappedSeasonCandidates(
+          kinoNumber: kinoNumber,
+          kinoEpisodeCount: kinoSeason(for: kinoNumber)?.episodes.count,
+          summaries: summaries)
+      }
     }
     return Set(candidates).subtracting(loadedOfficialSeasonNumbers)
   }
