@@ -573,6 +573,7 @@ final class PlaybackLauncher: ObservableObject {
       item: item, mode: mode, token: token,
       downloadedFilesDatabase: context.downloadedFilesDatabase,
       actionsService: context.actionsService)
+    if list != nil { manager.stayOnPickedSource() }
     let origin = navigation.map(Self.place(of:))
     let started = clock.now
     let watch = Task { @MainActor [weak self, weak navigation] in

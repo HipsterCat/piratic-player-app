@@ -631,7 +631,8 @@ struct VersionPickerSheet: View {
         mark(of: entry, size: 44)
           .modifier(MarkOnFocusedRow())
       }
-      VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry))
+      VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry),
+                     subtitleLines: loader.failure(of: entry.id) == nil ? 1 : 2)
       Spacer(minLength: 0)
       if case .source(let source) = entry, source.opensOutside {
         Image(systemName: "arrow.up.right")
@@ -642,7 +643,7 @@ struct VersionPickerSheet: View {
       VersionRowSpinner(isLoading: loader.loadingID == entry.id)
     }
     .animation(.easeInOut(duration: 0.2), value: loader.loadingID)
-    .accessibilityValue(loader.loadingID == entry.id ? Text("Loading") : Text(""))
+    .accessibilityValue(loader.loadingID == entry.id ? Text("Loading…") : Text(""))
   }
 
   /// The focused row is white in a dark sheet: a mark with a dark and a light form
@@ -677,6 +678,7 @@ struct VersionPickerSheet: View {
   private struct VersionRowText: View {
     let title: String
     let subtitle: String?
+    let subtitleLines: Int
 
     var body: some View {
       VStack(alignment: .leading, spacing: 4) {
@@ -689,7 +691,7 @@ struct VersionPickerSheet: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.leading)
-            .lineLimit(1)
+            .lineLimit(subtitleLines)
         }
       }
     }
@@ -1097,7 +1099,7 @@ private struct SourceListRow: View {
     .background(.primary.opacity(isHovered && status != .missing ? 0.08 : 0),
                 in: .rect(cornerRadius: 10, style: .continuous))
     .contentShape(.rect(cornerRadius: 10, style: .continuous))
-    .accessibilityValue(isLoading ? Text("Loading") : Text(""))
+    .accessibilityValue(isLoading ? Text("Loading…") : Text(""))
 #if os(macOS)
     .onHover { isHovered = $0 }
 #endif
