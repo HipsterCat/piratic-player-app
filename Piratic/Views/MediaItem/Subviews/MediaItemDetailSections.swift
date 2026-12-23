@@ -872,6 +872,9 @@ struct MediaItemRatingsSection: View {
   var myVote: MediaItemUserVote = .none
   /// Pointer platforms: tap a thumb → confirm → cast. Nil on tvOS (card select asks).
   var onVote: ((Bool) -> Void)? = nil
+  /// The viewer's own 1–10, first in the row (not on tvOS: there it is in «…»).
+  var ownScore: Int? = nil
+  var onRate: (() -> Void)? = nil
   /// Hidden while the hero/trailer owns the page — same chrome gate as season tabs,
   /// so "Ratings" doesn't caption the wide art peeking under the hero.
   var showsHeader: Bool = true
@@ -909,7 +912,7 @@ struct MediaItemRatingsSection: View {
   }
 
   private var hasContent: Bool {
-    aggregate != nil || !scores.isEmpty || mediaItem.views > 0
+    aggregate != nil || !scores.isEmpty || mediaItem.views > 0 || ownScore != nil
   }
 
   var body: some View {
@@ -925,6 +928,9 @@ struct MediaItemRatingsSection: View {
         // mid-word and split the view count across two lines.
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(alignment: .top, spacing: Self.spacing) {
+#if !os(tvOS)
+            if let onRate { OwnRatingTile(score: ownScore, onRate: onRate) }
+#endif
             if let aggregate {
               AggregateRatingTile(rating: aggregate,
                                   votes: aggregateVotes,

@@ -933,6 +933,9 @@ struct MediaItemHeroView: View {
   var onBrowseWatchlist: (() -> Void)? = nil
   /// Something of the title was played or marked (`MediaItemModel.isInWatchHistory`).
   var isInWatchHistory: Bool = false
+  /// The viewer's own rating and its sheet, in the tvOS «…»; elsewhere the bar's has it.
+  var ownScore: Int? = nil
+  var onRate: (() -> Void)? = nil
   /// Series watchlist toggle for the shared context menu (not the hero checkmark).
   var isInWatchlist: Bool = false
   var onToggleWatchlist: (() -> Void)? = nil
@@ -5242,7 +5245,7 @@ struct MediaItemHeroView: View {
   /// What `moreControl` would list, without building it: an empty «…» is not drawn.
   private var moreMenuHasItems: Bool {
     // Mark as Unwatched alone is no reason: the row's filled checkmark takes the mark off.
-    if isInWatchHistory { return true }
+    if isInWatchHistory || onRate != nil { return true }
     if isSeries, isBookmarked, onBrowseWatchlist != nil { return true }
     if onBookmarkTap != nil, !isExternalTitle { return true }
     if downloadPhase == .downloaded, onDeleteDownload != nil { return true }
@@ -5252,6 +5255,9 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private func moreControl(_ appearance: MediaActionAppearance) -> some View {
     Menu { DeferredMenuContent {
+      if let onRate {
+        Button(action: onRate) { RateLabel(score: ownScore) }
+      }
       MediaItemOverflowMenu(isSeries: isSeries,
                             isWatched: isWatched,
                             isBookmarked: isBookmarked,

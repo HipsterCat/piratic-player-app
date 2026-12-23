@@ -1,0 +1,106 @@
+//
+//  MediaItemModel+Rating.swift
+//  Piratic
+//
+//  The viewer's rating from `RatingSheet`: kept here, marked watched where that was asked,
+//  and sent on to the connected services (`TrackerRatings`).
+//
+
+import Foundation
+import KinoPubBackend
+import PiraticMetadata
+import PiraticUI
+
+extension MediaItemModel {
+  private var isSeriesTitle: Bool { external?.isSeries ?? mediaItem.isEpisodic }
+
+  /// The film or the whole series.
+  var titleRatingTarget: RatingTarget {
+    let isSeries = isSeriesTitle
+    let episodes = (mediaItem.seasons ?? []).flatMap(\.episodes)
+    let images = AppContext.shared.metadataService.images
+    let route = Self.heroArtworkURL(.poster, itemID: mediaItemId, item: mediaItem, images: images)
+    return RatingTarget(
+      itemID: mediaItemId, isSeries: isSeries, name: mediaItem.displayTitle,
+      detail: mediaItem.year > 0 ? String(mediaItem.year) : nil,
+      artworkURL: route ?? URL(string: mediaItem.posters.medium),
+      isWatched: isExternal || !isSeries ? isWatched : !episodes.isEmpty && episodes.allSatisfy(\.isWatched))
+  }
+
+  func submitRating(_ target: RatingTarget, score: Int, watched: WatchedMoment?) {
+    let store = UserRatingStore.shared
+    let changed = store.score(itemID: target.itemID, season: target.season, episode: target.episode) != score
+    store.setScore(score, itemID: target.itemID, season: target.season, episode: target.episode)
+    // Before the mark below flips them.
+    let covered = watched == nil ? [] : episodesToMark(target)
+    if watched != nil, !target.isWatched { markWatchedHere(target) }
+    hudToast = HudToast(systemImage: "star.fill", title: String(format: "Rating.yours.value".localized, score))
+    Task {
+      let subject = trackerSubject(target)
+      if let watched {
+        TrackerSync.markWatched(subject, episodes: await officialNumbers(of: covered, target: target), at: watched)
+      }
+      if changed { TrackerSync.rate(subject, score: score) }
+    }
+  }
+
+  func removeRating(_ target: RatingTarget) {
+    UserRatingStore.shared.setScore(nil, itemID: target.itemID, season: target.season, episode: target.episode)
+    hudToast = HudToast(systemImage: "star.slash", title: "Rating.removed".localized)
+    Task { TrackerSync.rate(trackerSubject(target), score: nil) }
+  }
+
+  /// This app's own mark. The model's marks are toggles, so only what is not watched yet.
+  /// Кинопаб keeps no date with it: the chosen one goes to the services.
+  private func markWatchedHere(_ target: RatingTarget) {
+    guard target.isMarkable else { return }
+    guard let number = target.season else {
+      if target.isSeries, !isExternal { markAllEpisodesWatched() } else if !isWatched { toggleWatched() }
+      return
+    }
+    guard let season = mediaItem.seasons?.first(where: { $0.number == number }) else { return }
+    guard let episodeNumber = target.episode else { return markUnwatchedInSeason(season) }
+    if let episode = season.episodes.first(where: { $0.number == episodeNumber }), !episode.showsWatched {
+      toggleWatched(episode: episode, season: season)
+    }
+  }
+
+  /// The episodes a mark covers, in the page's numbers: those not watched yet, or all of
+  /// them when everything is (a second viewing with its own date).
+  private func episodesToMark(_ target: RatingTarget) -> [EpisodeNumber] {
+    guard target.isSeries, target.episode == nil else { return [] }
+    let episodes = (mediaItem.seasons ?? []).filter { target.season == nil || $0.number == target.season }
+      .flatMap { season in season.episodes.map { (number: EpisodeNumber(season: season.number, episode: $0.number), isWatched: $0.isWatched) } }
+    let unwatched = episodes.filter { !$0.isWatched }
+    return (unwatched.isEmpty ? episodes : unwatched).map(\.number)
+  }
+
+  /// The same in TMDB's numbering, as the services count. A page without Кинопаб has only
+  /// TMDB's list: what has aired of it.
+  private func officialNumbers(of covered: [EpisodeNumber], target: RatingTarget) async -> [EpisodeNumber] {
+    guard target.isSeries else { return [] }
+    if let episode = target.episode {
+      return [target.official ?? EpisodeNumber(season: target.season ?? 1, episode: episode)]
+    }
+    guard covered.isEmpty else {
+      for season in Set(covered.map(\.season)).sorted() { await ensureOfficialSeasonSchedule(season) }
+      return covered.map { one in
+        officialNumbers(kinoSeason: one.season, episode: one.episode)
+          .map { EpisodeNumber(season: $0.season, episode: $0.episode) } ?? one
+      }
+    }
+    let seasons = target.season.map { [target.official?.season ?? $0] } ?? (mediaItem.seasons ?? []).map(\.number)
+    for season in seasons { await ensureOfficialSeasonSchedule(season) }
+    let aired = officialEpisodes.filter { row in
+      seasons.contains(row.seasonNumber) && row.airDate.map { $0 <= Date() } == true
+    }
+    return Array(Set(aired.map { EpisodeNumber(season: $0.seasonNumber, episode: $0.episodeNumber) }))
+  }
+
+  private func trackerSubject(_ target: RatingTarget) -> TrackerSync.Subject {
+    TrackerSync.Subject(itemID: target.itemID, isSeries: target.isSeries,
+                        season: target.season.map { target.official?.season ?? $0 },
+                        episode: target.episode.map { target.official?.episode ?? $0 },
+                        isSingleSeason: target.isSeries && mediaItem.seasons?.count == 1)
+  }
+}

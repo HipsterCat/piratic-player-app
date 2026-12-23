@@ -794,7 +794,7 @@ extension Integration {
 
   /// What goes out to a tracker. Nothing comes back from any of them.
   enum Tracked: String, CaseIterable, Identifiable {
-    case watchingNow, watched, bookmarks
+    case watchingNow, watched, ratings, bookmarks
 
     var id: String { rawValue }
 
@@ -802,6 +802,7 @@ extension Integration {
       switch self {
       case .watchingNow: "Tracking.watchingNow"
       case .watched: "Tracking.watched"
+      case .ratings: "Tracking.ratings"
       case .bookmarks: "Bookmarks"
       }
     }
@@ -810,6 +811,7 @@ extension Integration {
       switch self {
       case .watchingNow: "play.fill"
       case .watched: "checkmark"
+      case .ratings: "star.fill"
       case .bookmarks: "bookmark.fill"
       }
     }
@@ -818,6 +820,7 @@ extension Integration {
       switch self {
       case .watchingNow: .blue
       case .watched: .green
+      case .ratings: .yellow
       case .bookmarks: .orange
       }
     }
@@ -831,6 +834,13 @@ extension Integration {
     switch (self, tracked) {
     case (.trakt, .bookmarks): TrackerPreferences.traktWatchlistKey
     case (_, .bookmarks): nil
+    case (.trakt, .ratings): TrackerPreferences.traktRatingsKey
+    case (.wetrakr, .ratings): TrackerPreferences.wetrakrRatingsKey
+    case (.simkl, .ratings): TrackerPreferences.simklRatingsKey
+    case (.shikimori, .ratings): TrackerPreferences.shikimoriRatingsKey
+    case (.anilist, .ratings): TrackerPreferences.anilistRatingsKey
+    // MyShows' key opens only what plays; its ratings are out of our reach.
+    case (_, .ratings): nil
     case (.trakt, _): TrackerPreferences.traktScrobbleKey
     case (.wetrakr, _): TrackerPreferences.wetrakrScrobbleKey
     case (_, .watchingNow): nil
@@ -866,6 +876,14 @@ extension Integration {
     default: "Tracking.anime.footer"
     }
     var switches = [TrackingSwitch(key: history, titleKey: "Integration_Trakt_ScrobbleToggle", footerKey: footer)]
+    if let ratings = trackingKey(.ratings) {
+      let footer = switch self {
+      case .simkl: "Tracking.ratings.simkl.footer"
+      case .shikimori, .anilist: "Tracking.ratings.anime.footer"
+      default: "Tracking.ratings.footer"
+      }
+      switches.append(TrackingSwitch(key: ratings, titleKey: "Tracking.ratings.toggle", footerKey: footer))
+    }
     if let bookmarks = trackingKey(.bookmarks) {
       switches.append(TrackingSwitch(key: bookmarks, titleKey: "Integration_Trakt_WatchlistToggle",
                                      footerKey: "Integration_Trakt_WatchlistFooter"))
