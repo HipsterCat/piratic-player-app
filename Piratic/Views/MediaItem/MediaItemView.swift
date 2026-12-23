@@ -1351,6 +1351,7 @@ struct MediaItemView: View {
                             localCacheEpoch: itemModel.localCacheEpoch,
                             ageRating: itemModel.externalMetadata.ageRating,
                             externalMetadata: itemModel.externalMetadata,
+                            externalCastNames: itemModel.externalCastNames,
                             externalMetadataLoaded: itemModel.heroLogoResolved,
                             onShowMoreVersions: { showMoreVersions() },
                             onFocusEntered: {

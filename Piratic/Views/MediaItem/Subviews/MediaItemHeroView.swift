@@ -978,6 +978,10 @@ struct MediaItemHeroView: View {
   var ageRating: String? = nil
   /// TMDB's answer — air dates and status for the synopsis popup's facts line.
   var externalMetadata: TitleMetadata = TitleMetadata()
+  /// TMDB's leads for a title whose cast kino.pub does not list, already ranked
+  /// (`MediaItemModel.externalCastNames`): ranking them here ran on every read, several
+  /// times a body: up to 27 % of the main thread's busy time as such a page opened.
+  var externalCastNames: [String] = []
   @Environment(\.mediaScorePlates) private var scorePlates
   @Environment(\.openURL) private var openURL
   /// False until external metadata settles. While false, the title slot stays empty
@@ -4327,14 +4331,11 @@ struct MediaItemHeroView: View {
   }
 
   /// kino.pub's own «В ролях»; a title kino.pub does not have names TMDB's leads, as its
-  /// cast rail does (`CastRanking.rail`), from the credits the page already loaded
+  /// cast rail does (`externalCastNames`), from the credits the page already loaded
   /// (Sasha, 2026-12-05: the column was missing on TMDB-only pages).
   private var heroCastNames: [String] {
     let listed = mediaItem.castMembers
-    guard listed.isEmpty, !externalMetadata.cast.isEmpty else { return listed }
-    return CastRanking.rail(names: [], metadata: externalMetadata, isEpisodic: isSeries)
-      .prefix(Self.creditNameLimit)
-      .map(\.name)
+    return listed.isEmpty ? externalCastNames : listed
   }
 
   /// kino.pub's director line, else TMDB's directors (Directing without its assistants).
