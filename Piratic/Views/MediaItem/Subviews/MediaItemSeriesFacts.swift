@@ -16,11 +16,21 @@ enum SeriesFacts {
 
   /// TMDB's word for the run when it has one, kino.pub's `finished` flag when it does not.
   static func isFinished(_ item: MediaItem, _ metadata: TitleMetadata) -> Bool {
+    if metadata.hasEpisodeAhead() { return false }
     switch metadata.status?.lowercased() {
-    case "ended", "canceled": return true
+    case "ended", "canceled": return isPastTMDB(item, metadata) ? item.finished : true
     case "returning series", "in production", "pilot", "planned": return false
     default: return item.finished
     }
+  }
+
+  /// kino.pub has a season TMDB does not list, so TMDB's «ended» is not about this run
+  /// (`TMDBSeasonMatch.isPastTMDB`; Sasha, 2026-12-23).
+  static func isPastTMDB(_ item: MediaItem, _ metadata: TitleMetadata) -> Bool {
+    TMDBSeasonMatch.isPastTMDB(
+      kinoSeasons: (item.seasons ?? []).map { ($0.titleSeasonNumber ?? $0.number, $0.episodes.count) },
+      tmdbSeasons: metadata.seasonSummaries.map(\.seasonNumber),
+      tmdbEpisodeCount: metadata.numberOfEpisodes)
   }
 
   /// The hero's word for where the series stands, after its season count: «окончен»,
@@ -31,7 +41,11 @@ enum SeriesFacts {
   /// TMDB's last episode or its next one within `airingDays` — and «продлён» /
   /// "returning" between seasons (Sasha, 2026-11-16).
   static func shortStatusKey(_ item: MediaItem, _ metadata: TitleMetadata, now: Date = Date()) -> String? {
-    switch metadata.status?.lowercased() {
+    let status = metadata.status?.lowercased()
+    if status == nil || ["ended", "canceled"].contains(status), !isFinished(item, metadata) {
+      return isAiring(metadata, now: now) ? "MediaItem_StatusAiringShort" : nil
+    }
+    switch status {
     case "ended": return "MediaItem_StatusEndedShort"
     case "canceled": return "MediaItem_StatusCanceledShort"
     case "returning series":
@@ -77,7 +91,11 @@ enum SeriesFacts {
   /// payload (it has seasons) or by its type, which a listing card has before the details land.
   static func statusKey(_ item: MediaItem, _ metadata: TitleMetadata) -> String? {
     guard item.isSeries || item.isEpisodicType else { return nil }
-    switch metadata.status?.lowercased() {
+    let status = metadata.status?.lowercased()
+    if ["ended", "canceled"].contains(status), !isFinished(item, metadata) {
+      return "MediaItem_StatusInProduction"
+    }
+    switch status {
     case "ended": return "MediaItem_StatusEnded"
     case "canceled": return "MediaItem_StatusCanceled"
     case "returning series", "in production", "pilot", "planned":
