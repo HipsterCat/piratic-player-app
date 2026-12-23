@@ -43,15 +43,18 @@ public struct ArtworkPlate: View {
 /// The name on an `ArtworkPlate`, and over a cover's own colours while it loads.
 public struct ArtworkPlateTitle: View {
   private let title: String
+  private let ink: Color
 
-  public init(_ title: String) {
+  /// `ink`: white over a cover's colours, where secondary grey is lost.
+  public init(_ title: String, ink: Color = .secondary) {
     self.title = title
+    self.ink = ink
   }
 
   public var body: some View {
     Text(verbatim: title.trimmingCharacters(in: .whitespacesAndNewlines))
       .font(Self.font)
-      .foregroundStyle(.secondary)
+      .foregroundStyle(ink)
       .multilineTextAlignment(.center)
       .lineLimit(3)
       .minimumScaleFactor(0.7)

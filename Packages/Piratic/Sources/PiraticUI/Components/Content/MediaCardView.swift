@@ -1797,12 +1797,9 @@ public struct MediaCardView: View {
     if card.isLandscape {
       stillPlate
     } else if let colors = plateColors {
-      ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
+      ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.titledBrightness)
         .overlay {
-          // Over the picture's colours the name reads as over a dark plate.
-          if let plateTitle {
-            ArtworkPlateTitle(plateTitle).environment(\.colorScheme, .dark)
-          }
+          if let plateTitle { ArtworkPlateTitle(plateTitle, ink: .white) }
         }
     } else {
       ArtworkPlate(title: plateTitle)
