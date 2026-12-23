@@ -326,11 +326,8 @@ struct OpeningVoice: Equatable {
       TitleTrackProfile.infer(presentation: MediaPresentationProfile(type: $0.type, genres: $0.genres),
                               countries: $0.countries.map(\.title), trackLanguages: menu.map(\.lang))
     } ?? PlaybackSession.trackProfile(for: item)
-    let scopes = PlaybackPreflight.shared.scopes(for: item, profile: profile)
-    // Not the preflight's kept plan: that one outlives a change of language in Settings.
-    let decision = TrackResolver.resolve(audio: menu, subtitles: [], ledgers: preferences.ledgers(for: scopes),
-                                         settings: PlaybackLanguagePreferences.current, profile: profile)
-    guard let track = decision.audio, let index = menu.firstIndex(of: track) else { return nil }
+    guard let index = Self.pick(for: item, menu: menu, profile: profile, preferences: preferences) else { return nil }
+    let track = menu[index]
     let key = SubtitleTracks.languageKey(AudioTracks.resolvingUnnamedLanguage(menu, languages: languages)[index].lang)
     if AudioTracks.isUnnamedLanguage(key) {
       language = AudioTracks.unnamedIsOriginal(menu) ? AudioTracks.originalLanguageShortName : nil
@@ -341,6 +338,39 @@ struct OpeningVoice: Equatable {
     let kind = track.typeId.flatMap(VoiceType.init(rawValue:))
     voicing = kind == .original || kind == .undetermined ? nil : kind?.shortTitle
     if language == nil, studio == nil, voicing == nil { return nil }
+  }
+
+  private struct Pick {
+    let menu: [AudioTrackInfo]
+    let profile: TitleTrackProfile
+    let settings: PlaybackLanguagePreferences
+    let revision: Int
+    let store: ObjectIdentifier
+    let index: Int?
+  }
+
+  /// The last answers by item: the hero asks on every body, and the history of every device
+  /// is merged to answer. Not `PlaybackPreflight`'s plans: those outlive a change of
+  /// language in Settings.
+  @MainActor private static var picks: [Int: Pick] = [:]
+
+  @MainActor
+  private static func pick(for item: any PlayableItem, menu: [AudioTrackInfo], profile: TitleTrackProfile,
+                           preferences: TrackPreferenceStore) -> Int? {
+    let settings = PlaybackLanguagePreferences.currentAudio
+    let revision = preferences.revision
+    if let kept = picks[item.id], kept.store == ObjectIdentifier(preferences), kept.revision == revision,
+       kept.settings == settings, kept.profile == profile, kept.menu == menu {
+      return kept.index
+    }
+    let scopes = PlaybackPreflight.shared.scopes(for: item, profile: profile)
+    let track = TrackResolver.resolve(audio: menu, subtitles: [], ledgers: preferences.ledgers(for: scopes),
+                                      settings: settings, profile: profile).audio
+    let index = track.flatMap(menu.firstIndex(of:))
+    if picks.count >= 100 { picks.removeAll() }
+    picks[item.id] = Pick(menu: menu, profile: profile, settings: settings, revision: revision,
+                          store: ObjectIdentifier(preferences), index: index)
+    return index
   }
 
   /// Another source's, from the label it gives the voice. `language` where the source says it;
