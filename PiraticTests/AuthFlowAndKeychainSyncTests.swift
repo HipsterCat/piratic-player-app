@@ -775,6 +775,18 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertFalse(keychain.isMissing(tokenKey))
   }
 
+  /// sakh.tv refusing is told apart from no connection and from its own breakage.
+  @MainActor
+  func testSakhTVSignInSaysWhatHappened() {
+    let refused = SakhTVAccount.message(for: SakhTVAccount.HTTPError(status: 403))
+    let broken = SakhTVAccount.message(for: SakhTVAccount.HTTPError(status: 502))
+    let offline = SakhTVAccount.message(for: URLError(.notConnectedToInternet))
+    XCTAssertEqual(refused, String(format: "Account_Error_Refused".localized, "sakh.tv", 403))
+    XCTAssertEqual(broken, String(format: "Account_Error_HTTP".localized, "sakh.tv", 502))
+    XCTAssertEqual(offline, String(format: "Account_Error_Network".localized, "sakh.tv"))
+    XCTAssertTrue(refused.contains("403"))
+  }
+
   /// Source sessions (soap4.me, Filmix, sakh.tv): signed in once, signed in everywhere.
   private func sourceSession(synced: InMemoryKeychainStore, old: InMemoryKeychainStore) -> SharedSourceSession<String> {
     let moved = MovedFlag()

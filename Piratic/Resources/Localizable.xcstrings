@@ -603,13 +603,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't reach %@. Check the connection and try again."
+            "value" : "Couldn't reach %@. Check the connection."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удалось связаться с %@. Проверьте подключение и попробуйте ещё раз."
+            "value" : "Нет связи с %@. Проверьте подключение."
+          }
+        }
+      }
+    },
+    "Account_Error_Refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ refused access (error %2$lld)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ отказал в доступе (ошибка %2$lld)"
           }
         }
       }
@@ -10763,13 +10780,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MyShows.me is a series tracker popular in Russia. For series, the app reads its public API: the MyShows score, how many people are watching, and fresh IMDb numbers; for films the score and comments, for episodes their own score and comments. Nothing to connect."
+            "value" : "MyShows.me is a series and film tracker popular in Russia. Its score, how many people are watching, fresh IMDb numbers, and scores and comments for episodes come without an account. Sign in, and what you watch here is added to your watch history there."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MyShows.me — трекер сериалов, популярный в России. Для сериалов приложение читает его открытый API: оценку MyShows, сколько людей смотрят и свежие цифры IMDb; для фильмов оценку и комментарии, для серий их собственную оценку и комментарии. Подключать ничего не нужно."
+            "value" : "MyShows.me — трекер сериалов и фильмов, популярный в России. Его оценка, число зрителей, свежие цифры IMDb, а для серий их собственные оценки и комментарии приходят без аккаунта. Войдите, и то, что вы смотрите здесь, попадёт в вашу историю просмотров на MyShows."
           }
         }
       }
@@ -10808,19 +10825,121 @@
         }
       }
     },
+    "Integration_MyShows_TokenPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste your token from myshows.me/profile/watch-history. It is checked before it is saved and stays in your Keychain."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставьте токен со страницы myshows.me/profile/watch-history. Перед сохранением он будет проверен; хранится в Связке ключей."
+          }
+        }
+      }
+    },
+    "Integration_MyShows_TokenRejected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MyShows did not accept this token. Copy it again from myshows.me/profile/watch-history."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MyShows не принял этот токен. Скопируйте его ещё раз на myshows.me/profile/watch-history."
+          }
+        }
+      }
+    },
+    "Integration_MyShows_ScrobbleFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you watch appears in Watch History on MyShows. With MyShows Pro, what you finish can be marked as watched automatically; without Pro, confirm it there yourself."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "То, что вы смотрите, появляется в «Истории просмотров» на MyShows. С MyShows Pro досмотренное может отмечаться само, без Pro его нужно подтвердить там вручную."
+          }
+        }
+      }
+    },
+    "Integration_MyShows_SignOutMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The token is removed from this device and from your other devices with iCloud Keychain."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен удалится с этого устройства и с других ваших устройств со Связкой ключей iCloud."
+          }
+        }
+      }
+    },
+    "Integration_Token" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен"
+          }
+        }
+      }
+    },
+    "Integration_GetToken" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get a token at %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получить токен на %@"
+          }
+        }
+      }
+    },
     "Integration_MyShows_Help" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MyShows answers without an account. Shows are found by their Kinopoisk or IMDb id; answers are kept on the device for a day."
+            "value" : "Open myshows.me/profile/watch-history on your phone or computer, sign in and copy your token, then paste it here. Your password never reaches this app. iCloud Keychain brings the token to your other devices, Apple TV included."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MyShows отвечает без аккаунта. Сериал находится по id Кинопоиска или IMDb, ответы хранятся на устройстве сутки."
+            "value" : "Откройте myshows.me/profile/watch-history на телефоне или компьютере, войдите и скопируйте токен, затем вставьте его здесь. Пароль в приложение не попадает. На другие ваши устройства, включая Apple TV, токен придёт через Связку ключей iCloud."
           }
         }
       }
@@ -11630,13 +11749,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scrobbling: what you watch, as you watch it"
+            "value" : "Watch history"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скробблинг: что вы смотрите, прямо во время просмотра"
+            "value" : "История просмотра"
           }
         }
       }
@@ -12393,13 +12512,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scrobbling"
+            "value" : "Add to Watch History"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скробблинг"
+            "value" : "Добавлять в историю просмотра"
           }
         }
       }
@@ -12563,13 +12682,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WeTrakr is a tracker for films and series. Its community score, how the votes fall and how many people track a title come through our server. Sign in to scrobble: what you play shows there as watching, and a title watched to the end is logged."
+            "value" : "WeTrakr is a tracker for films and series. Its community score, how the votes fall and how many people track a title come through our server. Sign in, and what you play shows there as watching, and what you finish is added to your history."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "WeTrakr — трекер фильмов и сериалов. Его оценка сообщества, распределение голосов и сколько людей следят за фильмом или сериалом приходят через наш сервер. Войдите для скробблинга: то, что вы смотрите, видно там как «смотрю», а досмотренное отмечается."
+            "value" : "WeTrakr — трекер фильмов и сериалов. Его оценка сообщества, распределение голосов и сколько людей следят за фильмом или сериалом приходят через наш сервер. Войдите, и то, что вы смотрите, будет видно там как «смотрю», а досмотренное отметится просмотренным."
           }
         }
       }
