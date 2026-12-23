@@ -171,6 +171,7 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
   func clearPersonalSessionData(keepingWhatTheViewerKeeps: Bool) {
     AutomaticDownloadExclusions.shared.clear()
     BookmarkMembershipStore.shared.clear()
+    TitlePageFactsStore.shared.clear()
     AppContext.shared.libraryState.clear()
     if !(keepingWhatTheViewerKeeps && KeepAfterSignOut.history.isOn()) {
       AppContext.shared.localProgressStore.clearAll()

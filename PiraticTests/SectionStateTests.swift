@@ -227,6 +227,92 @@ final class SectionStateTests: XCTestCase {
     XCTAssertNotNil(memory.copy(id: TitlePageMemory.limit))
   }
 
+  /// A memory warning leaves the titles just closed: opened again they are known pages.
+  func testAMemoryWarningKeepsTheLastTitles() {
+    let memory = TitlePageMemory()
+    let context = TitlePageCopy.Context(sources: [], usesTitleCard: false)
+    for id in 0..<TitlePageMemory.limit {
+      memory.keep(TitlePageCopy(context: context, metadata: TitleMetadata()), id: id)
+    }
+    memory.trim()
+    XCTAssertNil(memory.copy(id: 0))
+    XCTAssertNil(memory.copy(id: TitlePageMemory.limit - TitlePageMemory.kept - 1))
+    XCTAssertNotNil(memory.copy(id: TitlePageMemory.limit - TitlePageMemory.kept))
+    XCTAssertNotNil(memory.copy(id: TitlePageMemory.limit - 1))
+  }
+
+  /// The first page of a launch opens on what the disk has of it: how long the season is,
+  /// the episode's synopsis, the scores, the age and the bookmark, before anything is asked.
+  func testATitleOpensOnItsKeptFacts() throws {
+    let id = 990_052
+    let item = try markedSeries(id: id)
+    let service = MetadataService(sources: [StubSource(.tmdb, TitleMetadata())])
+    let store = TitlePageFactsStore.shared
+    defer {
+      store.remove(id: id)
+      AppContext.shared.localProgressStore.clear(id: id)
+    }
+    TitlePageMemory.shared.clear()
+    var facts = TitlePageFacts(context: .init(sources: service.configuredSourceIDs,
+                                              usesTitleCard: FeatureFlags.titleCardMetadata,
+                                              language: TitleImageRoute.appLanguage))
+    facts.folderIDs = [5]
+    facts.tmdbID = 77
+    facts.ageRating = "18+"
+    facts.ratings = [ExternalRating(kind: .trakt, value: 7, votes: 10)]
+    facts.seasons = [SeasonSummary(seasonNumber: 1, episodeCount: 3)]
+    facts.announcedSeasons = [SeasonSummary(seasonNumber: 2)]
+    facts.relayedIMDbRating = 8.1
+    facts.episodes = (1...3).map {
+      EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, name: "Name \($0)", overview: "Overview \($0)")
+    }
+    facts.heroEpisodeScores = HeroEpisodeScores(season: 1, episode: 2, extras: [.init(source: .myShows, score: 9)])
+    store.save(facts, id: id)
+    store.flush()
+
+    let make: (MetadataService) -> MediaItemModel = { metadata in
+      let model = MediaItemModel(mediaItemId: id, knownItem: item, itemsService: VideoContentServiceMock(),
+                                 downloadManager: AppContext.shared.downloadManager,
+                                 linkProvider: AppRoutesLinkProvider(),
+                                 errorHandler: ErrorHandler(), metadataService: metadata)
+      model.reopenFromMemory()
+      return model
+    }
+    let model = make(service)
+    XCTAssertTrue(model.isBookmarked)
+    XCTAssertEqual(model.externalMetadata.ageRating, "18+")
+    XCTAssertEqual(model.externalMetadata.announcedSeasons.map(\.seasonNumber), [2])
+    XCTAssertEqual(model.externalMetadata.relayedIMDbRating, 8.1)
+    XCTAssertEqual(model.externalMetadata.externalRatings.first?.value, 7)
+    XCTAssertEqual(model.externalMetadata.seasonSummaries.first?.episodeCount, 3)
+    XCTAssertEqual(model.primaryEpisodeSchedule?.overview, "Overview 2")
+    XCTAssertEqual(model.heroEpisodeScores?.extras(for: model.primaryEpisodeSchedule).map(\.score), [9])
+    XCTAssertTrue(model.opensOnKnownPage)
+    XCTAssertFalse(model.externalMetadataLoaded, "the sources are still asked")
+
+    // Another set of sources: its scores are not drawn, the bookmark still is.
+    let other = make(MetadataService(sources: []))
+    XCTAssertTrue(other.externalMetadata.externalRatings.isEmpty)
+    XCTAssertTrue(other.isBookmarked)
+  }
+
+  /// A bookmark is on the page from its first frame, and one made since the title's copy
+  /// was kept beats that copy.
+  func testABookmarkIsKnownBeforeThePageAsks() throws {
+    let id = 990_053
+    let membership = BookmarkMembershipStore.shared
+    defer {
+      membership.replace(itemID: id, folderIDs: [])
+      AppContext.shared.localProgressStore.clear(id: id)
+    }
+    membership.replace(itemID: id, folderIDs: [3])
+    let model = MediaItemModel(mediaItemId: id, knownItem: try markedSeries(id: id),
+                               itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler())
+    XCTAssertEqual(model.folderIDsContainingItem, [3])
+  }
+
   // MARK: - Watched marks
 
   private func markedSeries(id: Int) throws -> MediaItem {

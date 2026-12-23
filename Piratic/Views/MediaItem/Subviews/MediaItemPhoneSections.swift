@@ -461,31 +461,24 @@ private enum GuideSeverity {
     default: .red
     }
   }
-
-  static func symbol(_ kind: ParentsGuide.Kind) -> String {
-    switch kind {
-    case .sex: "heart.fill"
-    case .violence: "drop.fill"
-    case .language: "exclamationmark.bubble.fill"
-    case .substances: "wineglass.fill"
-    case .frightening: "theatermasks.fill"
-    }
-  }
 }
 
+/// A mark as the rest of the app draws it: the badge from `Media.xcassets/badges`, a typed tag
+/// for one that has no drawing (Sasha, 2026-12-23: «для рейтингов у нас свои бейджи»).
 private struct AgeMarkBadge: View {
   let mark: String
 
   var body: some View {
-    Text(verbatim: mark)
-      .font(.subheadline.weight(.semibold))
-      .fontDesign(.serif)
-      .foregroundStyle(Color.Piratic.text)
-      .lineLimit(1)
-      .fixedSize()
-      .padding(.horizontal, 6)
-      .padding(.vertical, 1)
-      .overlay { RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.Piratic.text, lineWidth: 1) }
+    Group {
+      if let asset = MediaBadgeImages.ageRatingAssetName(mark) {
+        MediaBadgeImages([asset])
+      } else {
+        PlaybackTag(mark)
+      }
+    }
+    .foregroundStyle(Color.Piratic.text)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(verbatim: mark))
   }
 }
 
@@ -531,6 +524,7 @@ private struct AgeRatingRow: View {
 private struct AgeRatingSheet: View {
   let title: String
   let age: TitleAgeRating
+  @ScaledMetric(relativeTo: .body) private var logoHeight: CGFloat = 14
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
 
@@ -558,7 +552,7 @@ private struct AgeRatingSheet: View {
           Section {
             Button { openURL(url) } label: {
               HStack(spacing: 10) {
-                MediaScoreLogo(.imdb, height: 14, style: .color)
+                MediaScoreLogo(.imdb, height: logoHeight, style: .color)
                 Text("MediaItem_MoreOnIMDb")
                   .foregroundStyle(.primary)
                 Spacer(minLength: 0)
@@ -587,7 +581,7 @@ private struct AgeRatingSheet: View {
 private struct GuideRow: View {
   let category: ParentsGuide.Category
   @Environment(\.dynamicTypeSize) private var typeSize
-  @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 24
+  @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 30
   @ScaledMetric(relativeTo: .body) private var step: CGFloat = 5
 
   var body: some View {
@@ -596,7 +590,7 @@ private struct GuideRow: View {
                                               : AnyLayout(HStackLayout(spacing: 10))
     layout {
       HStack(spacing: 10) {
-        Image(systemName: GuideSeverity.symbol(category.kind))
+        Image(systemName: AdvisoryPictogram(category.kind).symbol)
           .foregroundStyle(.secondary)
           .frame(width: iconWidth)
         Text(verbatim: AdvisoryText.label(category.kind))

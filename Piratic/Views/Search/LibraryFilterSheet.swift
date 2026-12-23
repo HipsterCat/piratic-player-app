@@ -134,8 +134,11 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 #if !os(macOS)
     .modifier(CompactListTop())
     .listSectionSpacing(20)
+#if !os(visionOS)
     // The tags fade out under the title bar; the automatic edge cut them with a line.
+    // visionOS has no scroll edge effect.
     .scrollEdgeEffectStyle(.soft, for: .top)
+#endif
 #endif
   }
 

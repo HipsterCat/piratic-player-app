@@ -29,6 +29,22 @@ final class SeasonRailPagingTests: XCTestCase {
     }
   }
 
+#if !os(tvOS)
+  /// Room after the last card only while nobody knows how long the season is: with the
+  /// count known, or a season already full, the row is as long as it will be.
+  func testRailKeepsTrailingRoomOnlyForAnUnknownSeason() {
+    func room(_ counts: [Int], _ official: [Int: Int] = [:], awaits: Bool = true) -> Bool {
+      SeasonsRailView.keepsTrailingRoom(in: seasons(counts), officialCounts: official, awaitsEpisodeGrid: awaits)
+    }
+    XCTAssertFalse(room([10]), "ten of ten, nothing asked yet")
+    XCTAssertFalse(room([6], [1: 10]), "placeholders fill the row")
+    XCTAssertFalse(room([10, 6], [2: 10]))
+    XCTAssertTrue(room([10, 6]), "S2E5 with the rest still to come")
+    XCTAssertFalse(room([10, 6], awaits: false))
+    XCTAssertFalse(room([]))
+  }
+#endif
+
   func testSeedWindowIsOpeningSeasonPlusNeighbors() {
     let seasons = seasons([3, 3, 3, 3, 3])
     let seed = seasons[2].id

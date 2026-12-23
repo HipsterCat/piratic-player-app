@@ -226,6 +226,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
   /// is asked only when that page opens, kept in memory while it pages, never on disk
   /// (Sasha, 2026-12-05: «внутри только, и то постранично»).
   public func movieCommentsPage(id: Int, offset: Int, pageSize: Int = 20) async throws -> ReviewPage {
+    guard isConfigured else { throw MetadataError.notConfigured }
     let all: [Review]
     if let kept = await threads.value(id) {
       all = kept

@@ -80,7 +80,13 @@ final class SmokeUITests: XCTestCase {
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.95)).tap()
     settle()
     assertAlive("«…» menu")
-    let bookmark = app.buttons["piratic.hero.bookmark"]
+    // A circle beside Play, or, on a title not out yet, the big button itself in Play's
+    // place (`MediaActionContext.bookmarkLeads`): Home's first card is whichever film
+    // leads today, and on 2026-12-23 it was one opening the next day.
+    let bookmark = app.buttons.matching(NSPredicate(
+      format: "identifier == %@ OR (identifier == %@ AND label IN %@)",
+      "piratic.hero.bookmark", "piratic.hero.play", ["Добавить в закладки", "В закладках"]
+    )).firstMatch
     XCTAssertTrue(bookmark.waitForExistence(timeout: 10), "no bookmark on the title page")
     for _ in 0..<2 { bookmark.tap(); settle() }
     assertAlive("bookmark")

@@ -157,9 +157,14 @@ struct ArtworkBadgeBackground<BadgeShape: Shape>: ViewModifier {
 /// At rest the capsule is exactly as wide as it is tall, so it is a circle, not the oval
 /// a padded glyph made. The check is drawn in the label's own font at small scale, so it
 /// stands as tall as the letters beside it.
+///
+/// A soft shadow and a thin dark outline lift it off light stills, where a white circle
+/// alone was easy to miss (Sasha, 2026-12-23). The shadow belongs to the fill, and the fill
+/// is opaque: no material to blur per card.
 public struct WatchedCornerBadge: View {
   let expanded: Bool
   @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = 20
+  private static let outline: CGFloat = 1
 
   public init(expanded: Bool) {
     self.expanded = expanded
@@ -181,7 +186,16 @@ public struct WatchedCornerBadge: View {
     .foregroundStyle(Color.black)
     .padding(.horizontal, expanded ? 7 : 0)
     .frame(minWidth: side, minHeight: side, maxHeight: side)
-    .modifier(ArtworkBadgeBackground(shape: Capsule(), tint: .white, opacity: 0.92))
+    .background {
+      Capsule()
+        .fill(Color.white.shadow(.drop(color: .black.opacity(0.35), radius: 3, y: 1)))
+        .overlay {
+          // Outside the capsule, so the white keeps its size.
+          Capsule()
+            .strokeBorder(.black.opacity(0.1), lineWidth: Self.outline)
+            .padding(-Self.outline)
+        }
+    }
     .animation(.easeOut(duration: 0.18), value: expanded)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(String(localized: "Watched")))
