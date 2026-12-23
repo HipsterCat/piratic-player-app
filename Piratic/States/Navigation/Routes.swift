@@ -162,7 +162,7 @@ enum Route: Hashable {
       hasher.combine(22)
       hasher.combine(payload)
     case .titleLists(let payload):
-      hasher.combine(31)
+      hasher.combine(32)
       hasher.combine(payload)
     case .filteredShelf(let filter, let title):
       hasher.combine(14)
