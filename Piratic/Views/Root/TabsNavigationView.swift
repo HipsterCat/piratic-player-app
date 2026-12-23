@@ -1236,18 +1236,24 @@ struct TabsNavigationView: View {
       .customizationID("tab.bookmarks")
       .customizationBehavior(.disabled, for: .sidebar, .tabBar)
 
-      // What kino.pub has, under the lists as on the Mac. Top-level tabs, not a
-      // `TabSection`, so the viewer can still drag one into the bar; by default they are
-      // sidebar rows only, and the optional ones wait unticked in its Edit.
-      ForEach(SidebarPlace.places(in: .browse)) { place in
-        Tab(place.title, systemImage: place.systemImage, value: place.tab) {
-          padPlaceContent(place)
+      // «Каталог»: what kino.pub has, under the lists as on the Mac. A `TabSection`, since
+      // the system's Edit reorders rows only inside one (`TabViewCustomization` keeps an
+      // order per section, none for the top level): as top-level tabs they had ticks but
+      // no handles (Sasha, 2026-12-23). Sidebar rows only by default; the optional ones
+      // wait unticked in Edit.
+      TabSection("Catalog".localized) {
+        ForEach(SidebarPlace.places(in: .browse)) { place in
+          Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+            padPlaceContent(place)
+          }
+          .customizationID(Self.padCustomizationID(place))
+          .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+          .defaultVisibility(.hidden, for: .tabBar)
+          .hidden(!isAvailable(place))
         }
-        .customizationID(Self.padCustomizationID(place))
-        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
-        .defaultVisibility(.hidden, for: .tabBar)
-        .hidden(!isAvailable(place))
       }
+      .customizationID(Self.padBrowseSectionID)
+      .defaultVisibility(.hidden, for: .tabBar)
 
       // «Моё»: the rest of the viewer's places, a plain section the system collapses with
       // its own chevron. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
@@ -1324,7 +1330,11 @@ struct TabsNavigationView: View {
     // same `SectionVisibilityStore` value. Settings leads when the shell appears; after
     // that whichever side changed is copied to the other (equal values write nothing).
     // Both stay on this device: neither key is in `SyncedSettings` (Mac and iPad menus differ).
-    .onAppear { copySidebarSettingsToPadEdit() }
+    .onAppear {
+      copySidebarSettingsToPadEdit()
+      copyTabOrderToPadEdit()
+    }
+    .onChange(of: padBrowseTabOrder) { _, order in copyPadEditToTabOrder(order) }
     .onChange(of: padSettingsVisibility) { copySidebarSettingsToPadEdit() }
     .onChange(of: padEditVisibility) { _, edit in copyPadEditToSidebarSettings(edit) }
     .newBookmarkFolderPrompt(isPresented: $newFolderPrompt, name: $newFolderName, create: createFolder)
@@ -1347,6 +1357,40 @@ struct TabsNavigationView: View {
   }
 
   private static func padCustomizationID(_ place: SidebarPlace) -> String { "place.\(place.rawValue)" }
+
+  private static let padBrowseSectionID = "section.browse"
+
+  /// «Каталог» as the sidebar orders it: the order dragged in Edit, then any place it does
+  /// not name yet.
+  private var padBrowsePlaces: [SidebarPlace] {
+    let places = SidebarPlace.places(in: .browse)
+    let dragged = (padCustomization[sectionID: Self.padBrowseSectionID] ?? [])
+      .compactMap { id in places.first { Self.padCustomizationID($0) == id } }
+    return dragged + places.filter { !dragged.contains($0) }
+  }
+
+  /// The places that are also tabs of the compact bar, in the sidebar's order.
+  private var padBrowseTabOrder: [String] { padBrowsePlaces.compactMap(\.browseTabID) }
+
+  /// An order dragged in the sidebar is the compact bar's too (Split View, Settings ›
+  /// Боковое меню › Вкладки): these tabs swap the slots they held among the others.
+  private func copyPadEditToTabOrder(_ order: [String]) {
+    let merged = SectionOrder.merged(sectionStore.orderedTabIDs, shown: order)
+    if merged != sectionStore.orderedTabIDs { sectionStore.setTabOrder(merged) }
+  }
+
+  /// The tabs can be reordered in Settings only while the compact bar is the shell, so the
+  /// sidebar takes that order when it comes back; its other rows keep their places.
+  private func copyTabOrderToPadEdit() {
+    guard sectionStore.hasSavedTabOrder else { return }
+    let shared = padBrowseTabOrder
+    let wanted = sectionStore.orderedTabIDs.filter { shared.contains($0) }
+    guard wanted != shared else { return }
+    let ids = SectionOrder.merged(padBrowsePlaces.map(\.rawValue), shown: wanted)
+    padCustomization[sectionID: Self.padBrowseSectionID] = ids
+      .compactMap(SidebarPlace.init(rawValue:))
+      .map(Self.padCustomizationID)
+  }
 
   private var padSettingsVisibility: [Bool] {
     Self.padTickedPlaces.map { isShown($0) }
