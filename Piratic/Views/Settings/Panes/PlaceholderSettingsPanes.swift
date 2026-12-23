@@ -9,6 +9,7 @@
 
 import SwiftUI
 import UserNotifications
+import PiraticMedia
 import PiraticUI
 import KinoPubBackend
 
