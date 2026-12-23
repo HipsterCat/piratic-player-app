@@ -1351,6 +1351,7 @@ struct MediaItemView: View {
                             localCacheEpoch: itemModel.localCacheEpoch,
                             ageRating: itemModel.externalMetadata.ageRating,
                             externalMetadata: itemModel.externalMetadata,
+                            externalCastNames: itemModel.externalCastNames,
                             externalMetadataLoaded: itemModel.heroLogoResolved,
                             onShowMoreVersions: { showMoreVersions() },
                             onFocusEntered: {
@@ -2309,8 +2310,8 @@ struct MediaItemView: View {
     }
     // The colours the card brought, for the picture the page draws first (backdrop, then a
     // cover, then the poster): the mesh paints before any picture is fetched.
-    // Not the cover's when the cover is a thumbnail the hero turned down.
-    let kinds = MediaItemHeroView.hasOnlySmallWide(item)
+    // Not the cover's when the hero turned the cover down.
+    let kinds = MediaItemHeroView.hasUnfitWide(item)
       ? ["backdrop", "poster"] : ["backdrop", "cover", "poster"]
     let colors = itemModel.externalMetadata
       .pictureColors(kinds: kinds, languages: ["und", "ru", "en"])

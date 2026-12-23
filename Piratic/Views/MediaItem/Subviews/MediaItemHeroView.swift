@@ -978,6 +978,10 @@ struct MediaItemHeroView: View {
   var ageRating: String? = nil
   /// TMDB's answer — air dates and status for the synopsis popup's facts line.
   var externalMetadata: TitleMetadata = TitleMetadata()
+  /// TMDB's leads for a title whose cast kino.pub does not list, already ranked
+  /// (`MediaItemModel.externalCastNames`): ranking them here ran on every read, several
+  /// times a body: up to 27 % of the main thread's busy time as such a page opened.
+  var externalCastNames: [String] = []
   @Environment(\.mediaScorePlates) private var scorePlates
   @Environment(\.openURL) private var openURL
   /// False until external metadata settles. While false, the title slot stays empty
@@ -2172,7 +2176,7 @@ struct MediaItemHeroView: View {
 
   /// Textless enrichment first, then kino.pub's own `wide` when the payload sent one.
   /// Portrait sizes are never stretched into the hero — they sit in `trailingPosterAccent`.
-  /// Nor is a `wide` too small to be a hero's picture (``HeroStill``).
+  /// Nor is a `wide` too small, or with the title lettered in (``HeroStill``).
   static func backdropCandidates(for mediaItem: MediaItem, preferredBackdropURL: URL? = nil) -> [URL] {
     var seen = Set<String>()
     var urls: [URL] = []
@@ -2192,14 +2196,14 @@ struct MediaItemHeroView: View {
   /// kino.pub sent a `wide` the hero can use, as far as is known before it loads.
   static func hasHeroWide(_ mediaItem: MediaItem) -> Bool {
     guard mediaItem.posters.hasSpecifiedWide else { return false }
-    return !hasOnlySmallWide(mediaItem)
+    return !hasUnfitWide(mediaItem)
   }
 
-  /// Its `wide` is known to be a thumbnail. That file is asked for only after the worker
+  /// Its `wide` is known to be a thumbnail or lettered. That file is asked for only after the worker
   /// had no backdrop, so the hero lays out for the poster until a picture does load.
-  static func hasOnlySmallWide(_ mediaItem: MediaItem) -> Bool {
+  static func hasUnfitWide(_ mediaItem: MediaItem) -> Bool {
     guard let wide = mediaItem.posters.wide.flatMap(URL.init(string:)) else { return false }
-    return HeroStill.shared.isTooSmall(wide)
+    return HeroStill.shared.isUnfit(wide)
   }
 
 #if os(tvOS)
@@ -2221,7 +2225,7 @@ struct MediaItemHeroView: View {
       return backdropOutcome.loaded
     }
 #if os(iOS) || os(visionOS)
-    if !phoneHeroGrows { return !backdropCandidates.isEmpty && !Self.hasOnlySmallWide(mediaItem) }
+    if !phoneHeroGrows { return !backdropCandidates.isEmpty && !Self.hasUnfitWide(mediaItem) }
 #else
     // The banner's picture is in hand: it is a picture hero from the first frame.
     if localCacheEpoch == 0, !openingBackdropURLs.isEmpty { return true }
@@ -4327,14 +4331,11 @@ struct MediaItemHeroView: View {
   }
 
   /// kino.pub's own «В ролях»; a title kino.pub does not have names TMDB's leads, as its
-  /// cast rail does (`CastRanking.rail`), from the credits the page already loaded
+  /// cast rail does (`externalCastNames`), from the credits the page already loaded
   /// (Sasha, 2026-12-05: the column was missing on TMDB-only pages).
   private var heroCastNames: [String] {
     let listed = mediaItem.castMembers
-    guard listed.isEmpty, !externalMetadata.cast.isEmpty else { return listed }
-    return CastRanking.rail(names: [], metadata: externalMetadata, isEpisodic: isSeries)
-      .prefix(Self.creditNameLimit)
-      .map(\.name)
+    return listed.isEmpty ? externalCastNames : listed
   }
 
   /// kino.pub's director line, else TMDB's directors (Directing without its assistants).
