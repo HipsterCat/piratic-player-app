@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "«Идентификаторы» принимают ссылки на YouTube и сразу говорят, если ссылка не подходит"
+  ],
+  "en": [
+    "Title IDs takes YouTube links and says at once when a link does not fit"
+  ]
+}

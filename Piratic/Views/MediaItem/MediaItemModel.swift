@@ -3551,11 +3551,17 @@ class MediaItemModel: ObservableObject {
                                          generation: Int, started: ContinuousClock.Instant) async {
     Logger.metadata.info("TMDB-only title fetch \(external.tmdbKey)")
     var asking = identity
+    // The ids set by hand (Title IDs) live in the worker's document of this TMDB id. TMDB often
+    // names no IMDb id at all, and the hand-set one was never read here: no IMDb score came
+    // after a save (Sasha 2026-12-23, «Home Sweet Home» tv/47123).
+    async let documentIDs = metadataService.documentIDs(standIn: external.itemID)
     var tmdb = await metadataService.metadata(for: asking, only: [.tmdb], excluding: [], base: nil)
+    let held = await documentIDs
     guard generation == metadataLoadGeneration else { return }
     if asking.imdb == nil, let imdb = tmdb.tmdbIMDb {
       asking = asking.withLinked(imdb: imdb, tmdb: nil)
     }
+    asking = asking.withDocument(held)
     self.identity = asking
     tmdb.linkedIMDb = tmdb.linkedIMDb ?? asking.imdb
     // The list's dating, when the page was opened from one, stands: no button swap.
