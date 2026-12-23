@@ -1,4 +1,5 @@
 import Foundation
+import PiraticMedia
 
 /// One title the worker holds (`GET /v1/title?tmdb=movie/603,tv/1399`), with the kino.pub
 /// cards it is watched on. Built for lists: an actor's TMDB credits → which are on kino.pub.
@@ -218,6 +219,14 @@ public final class CatalogTitlesClient: Sendable {
     /// Everything else our row says (`view=rows`, piratic-watch src/rows.js): our title id,
     /// where it is watched, logo or not, series facts. Nil from TMDB's own rows.
     public var row: CatalogRow? = nil
+    /// TMDB's own genre ids, where a search or a TMDB list says them.
+    public var tmdbGenreIDs: [Int] = []
+
+    /// Our genre ids (genres.json), from our row or TMDB's numbers.
+    public var genreIDs: Set<String> {
+      if let row, !row.genres.isEmpty { return Set(row.genres) }
+      return Set(tmdbGenreIDs.flatMap { GenreVocabulary.tmdb(id: $0, name: nil) }.map(\.id))
+    }
 
     /// Whether there is a poster to draw. Our rows carry no image paths, only the fact
     /// (`has_poster`); a row that does not say is taken to have one.
@@ -231,6 +240,7 @@ public final class CatalogTitlesClient: Sendable {
       copy.releaseDay = releaseDay
       copy.pictureColors = pictureColors
       copy.row = row
+      copy.tmdbGenreIDs = tmdbGenreIDs
       return copy
     }
 
@@ -734,6 +744,7 @@ public final class CatalogTitlesClient: Sendable {
                             overview: result.overview)
       title.releaseDay = date.count == 10 ? date : nil
       title.pictureColors = result.colors ?? [:]
+      title.tmdbGenreIDs = result.genre_ids ?? []
       return title
     }
   }
@@ -753,6 +764,7 @@ public final class CatalogTitlesClient: Sendable {
       let vote_count: Int?
       let overview: String?
       let colors: [String: String]?
+      let genre_ids: [Int]?
     }
     let results: [Result]
   }

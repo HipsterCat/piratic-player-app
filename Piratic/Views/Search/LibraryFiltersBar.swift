@@ -23,6 +23,10 @@ protocol FilterBarDriver: ObservableObject {
   /// The orders the Sort menu offers. A listing filtered on the device offers only
   /// the ones it can sort by.
   var sortOrders: [MediaSortOrder] { get }
+  /// An order's name in the Sort menu, and whether it can be turned round: a search's first
+  /// order is its source's own relevance (`SearchResultsFilter`).
+  func sortTitleKey(_ order: MediaSortOrder) -> String
+  func sortHasDirection(_ order: MediaSortOrder) -> Bool
   /// The types the Type menu offers.
   var filterTypes: [MediaType] { get }
   /// Whether the Country menu shows: a listing filtered on the device may not know them.
@@ -33,6 +37,8 @@ extension FilterBarDriver {
   var searchField: SearchItemsRequest.Field? { nil }
   func updateSearchField(_ field: SearchItemsRequest.Field?) {}
   var sortOrders: [MediaSortOrder] { MediaSortOrder.allCases }
+  func sortTitleKey(_ order: MediaSortOrder) -> String { order.titleKey }
+  func sortHasDirection(_ order: MediaSortOrder) -> Bool { true }
   var filterTypes: [MediaType] { MediaType.allCases }
   var offersCountryFilter: Bool { true }
 }
@@ -200,7 +206,7 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
 
   private var sortMenu: some View {
     glassMenu(
-      label: LocalizedStringKey(catalog.filter.sort.titleKey),
+      label: LocalizedStringKey(catalog.sortTitleKey(catalog.filter.sort)),
       icon: "arrow.up.arrow.down",
       isActive: false
     ) {
@@ -218,9 +224,10 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
                        descending: Binding(
                          get: { catalog.filter.sortDescending },
                          set: { descending in catalog.update { $0.sortDescending = descending } }),
-                       titleKey: \.titleKey,
+                       titleKey: { catalog.sortTitleKey($0) },
                        descendingTitleKey: \.descendingTitleKey,
-                       ascendingTitleKey: \.ascendingTitleKey)
+                       ascendingTitleKey: \.ascendingTitleKey,
+                       hasDirection: { catalog.sortHasDirection($0) })
     }
   }
 
