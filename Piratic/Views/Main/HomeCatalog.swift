@@ -507,7 +507,9 @@ class HomeCatalog: ObservableObject {
 #endif
   @Published public private(set) var visibleSectionLimit: Int = HomeCatalog.sectionBatch.first
   @Published public private(set) var liveChannels: [TVChannel] = []
-  private var isRevealingSections = false
+  /// More shelves are on their way (`loadMoreSections`); tvOS keeps its button until they
+  /// are in, so focus has it to go to them from.
+  @Published private(set) var isRevealingSections = false
   /// The lazy foot under the last shelf is in view (iOS / macOS).
   private var sectionsFootVisible = false
 
@@ -528,6 +530,7 @@ class HomeCatalog: ObservableObject {
         visibleSectionLimit += Self.sectionBatch.next
         Logger.app.info("HomeCatalog: revealing shelves up to \(self.visibleSectionLimit)")
         await fetch()
+        guard hasMoreSections else { break }
         // Let the new rows lay out, so the foot has moved off screen if they push it.
         try? await Task.sleep(for: .milliseconds(250))
       } while hasMoreSections && !Task.isCancelled && (sectionsFootVisible || rows.count == before)
@@ -2887,7 +2890,7 @@ class HomeCatalog: ObservableObject {
       let shown = above.reduce(into: Set<Int>()) { $0.formUnion($1) }
       let rest = row.cards.filter { !shown.contains($0.id) }
       let cards = rest.count >= firstSight ? rest : row.cards
-      above = Array((above + [Set(cards.prefix(firstSight).map(\.id))]).suffix(4))
+      above = Array((above + [Set(cards.prefix(firstSight).map(\.id))]).suffix(6))
       guard cards.count != row.cards.count else { return row }
       return MediaRow(id: row.id, title: row.title, count: row.count, cards: cards,
                       destination: row.destination, onOpen: row.onOpen)
