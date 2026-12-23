@@ -975,6 +975,10 @@ struct MediaItemHeroView: View {
   var ageRating: String? = nil
   /// TMDB's answer — air dates and status for the synopsis popup's facts line.
   var externalMetadata: TitleMetadata = TitleMetadata()
+  /// TMDB's leads for a title whose cast kino.pub does not list, already ranked
+  /// (`MediaItemModel.externalCastNames`): ranking them here ran on every read, several
+  /// times a body, and took up to a quarter of the page's opening.
+  var externalCastNames: [String] = []
   @Environment(\.mediaScorePlates) private var scorePlates
   @Environment(\.openURL) private var openURL
   /// False until external metadata settles. While false, the title slot stays empty
@@ -1681,7 +1685,7 @@ struct MediaItemHeroView: View {
     Group {
       if phoneHeroGrows {
 #if os(iOS) || os(visionOS)
-        DetailStackBreak { phoneHero }
+        DetailTypeBreak { phoneHero }
 #endif
       } else {
         VStack(spacing: 0) {
@@ -1690,7 +1694,7 @@ struct MediaItemHeroView: View {
         HeroBandLayout(aspect: resolvedBandAspect, minHeight: bandHeightOnItsSide) {
           // The picture runs under the toolbar; the title starts below it — in portrait,
           // low on the picture, with the rest of the words right under it.
-          DetailStackBreak { content }
+          DetailTypeBreak { content }
             .padding(.top, max(phase.topChromeInset, padPortraitContentTop ?? 0))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -1732,12 +1736,16 @@ struct MediaItemHeroView: View {
               // The picture keeps its 16:9 at the top and the glass carries it on under
               // the words, as the Apple TV app's portrait iPad page does (Sasha,
               // 2026-12-13: the words covered nearly all of the trailer).
-              compactBackdrop(still: { [topChromeInset = phase.topChromeInset] width in
-                                Self.padPortraitPictureHeight(width: width) - topChromeInset
-                              }, drawsPoster: false)
+              DetailTypeBreak {
+                compactBackdrop(still: { [topChromeInset = phase.topChromeInset] width in
+                                  Self.padPortraitPictureHeight(width: width) - topChromeInset
+                                }, drawsPoster: false)
+              }
             } else {
-              GeometryReader { proxy in
-                wideScrollingBackdrop(size: proxy.size)
+              DetailTypeBreak {
+                GeometryReader { proxy in
+                  wideScrollingBackdrop(size: proxy.size)
+                }
               }
               if !usesAdaptivePosterHero {
                 scrollingScrim
@@ -1770,7 +1778,7 @@ struct MediaItemHeroView: View {
         // Open at the top: the picture stretched by a pull-down shows above the hero.
         .clipShape(HeroOverscrollClip())
 #if os(iOS)
-        DetailStackBreak { landscapeBelowFold }
+        DetailTypeBreak { landscapeBelowFold }
 #endif
         }
       }
@@ -2513,9 +2521,9 @@ struct MediaItemHeroView: View {
   private var contentBody: some View {
 #if os(iOS)
     if landscapeVariant != .standard {
-      landscapeVariantBody
+      DetailTypeBreak { landscapeVariantBody }
     } else {
-      standardContentBody
+      DetailTypeBreak { standardContentBody }
     }
 #else
     standardContentBody
@@ -2884,13 +2892,22 @@ struct MediaItemHeroView: View {
   }
 #endif
 
+  /// A block of the hero whose type stays out of the hero's own (`DetailTypeBreak`). tvOS
+  /// keeps the plain view: its focus sections sit directly in the hero.
+  private func heroPart<Part: View>(@ViewBuilder _ part: @escaping () -> Part) -> some View {
+#if os(tvOS)
+    part()
+#else
+    DetailTypeBreak(content: part)
+#endif
+  }
+
   /// Title / logo at the top, synopsis and actions on the bottom — Yellowstone layout.
-  @ViewBuilder
   private var standardContentBody: some View {
     VStack(alignment: columnAlignment, spacing: 0) {
-      heroTitleRow
+      heroPart { heroTitleRow }
       Spacer(minLength: 0)
-      heroBottomBlock
+      heroPart { heroBottomBlock }
     }
     // On the page margin every section under the hero starts at — clear of the iPad's
     // sidebar and the iPhone's notch (`PageMargins`), the sections' own inset elsewhere.
@@ -2920,7 +2937,7 @@ struct MediaItemHeroView: View {
                alignment: .leading)
 #endif
       if showsCreditsColumn {
-        creditsBlock
+        heroPart { creditsBlock }
           .frame(width: creditsColumnWidth, alignment: .leading)
       }
 #if !os(tvOS)
@@ -2939,8 +2956,8 @@ struct MediaItemHeroView: View {
   private var leadingBottomColumn: some View {
 #if os(iOS) || os(visionOS)
     VStack(alignment: columnAlignment, spacing: Self.contentSpacing) {
-      detailColumn
-      actions
+      heroPart { detailColumn }
+      heroPart { actions }
         .padding(.top, Self.actionsGap)
     }
 #else
@@ -4309,14 +4326,11 @@ struct MediaItemHeroView: View {
   }
 
   /// kino.pub's own «В ролях»; a title kino.pub does not have names TMDB's leads, as its
-  /// cast rail does (`CastRanking.rail`), from the credits the page already loaded
+  /// cast rail does (`externalCastNames`), from the credits the page already loaded
   /// (Sasha, 2026-12-05: the column was missing on TMDB-only pages).
   private var heroCastNames: [String] {
     let listed = mediaItem.castMembers
-    guard listed.isEmpty, !externalMetadata.cast.isEmpty else { return listed }
-    return CastRanking.rail(names: [], metadata: externalMetadata, isEpisodic: isSeries)
-      .prefix(Self.creditNameLimit)
-      .map(\.name)
+    return listed.isEmpty ? externalCastNames : listed
   }
 
   /// kino.pub's director line, else TMDB's directors (Directing without its assistants).

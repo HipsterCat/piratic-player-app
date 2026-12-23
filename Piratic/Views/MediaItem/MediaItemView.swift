@@ -1323,6 +1323,7 @@ struct MediaItemView: View {
                             localCacheEpoch: itemModel.localCacheEpoch,
                             ageRating: itemModel.externalMetadata.ageRating,
                             externalMetadata: itemModel.externalMetadata,
+                            externalCastNames: itemModel.externalCastNames,
                             externalMetadataLoaded: itemModel.heroLogoResolved,
                             onShowMoreVersions: { showMoreVersions() },
                             onFocusEntered: {
@@ -3660,6 +3661,21 @@ struct DetailStackBreak<Content: View>: View {
 
   init(@ViewBuilder content: @escaping () -> Content) {
     self.content = content
+  }
+
+  var body: some View { content() }
+}
+
+/// `DetailStackBreak` that also keeps its content's type out of its parent's. SwiftUI looks
+/// a view's whole nested type up by name on the page's first build; with the phone's hero,
+/// the iPad's and both backdrops spelled out in one type, that lookup was a large part of
+/// the pause as a title opened on iPad (2026-12-23). `Content` is one static type per
+/// use, so the erased view keeps its identity and its state.
+struct DetailTypeBreak: View {
+  private let content: () -> AnyView
+
+  init<Content: View>(@ViewBuilder content: @escaping () -> Content) {
+    self.content = { AnyView(content()) }
   }
 
   var body: some View { content() }
