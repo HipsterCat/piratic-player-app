@@ -786,6 +786,111 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   }
 }
 
+// MARK: - Watch tracking
+
+extension Integration {
+  /// Settings › Integrations › Watch Tracking: the accounts told what the viewer watches.
+  static let trackers: [Integration] = [.trakt, .simkl, .myShows, .wetrakr, .shikimori, .anilist]
+
+  /// What goes out to a tracker. Nothing comes back from any of them.
+  enum Tracked: String, CaseIterable, Identifiable {
+    case watchingNow, watched, bookmarks
+
+    var id: String { rawValue }
+
+    var titleKey: String {
+      switch self {
+      case .watchingNow: "Tracking.watchingNow"
+      case .watched: "Tracking.watched"
+      case .bookmarks: "Bookmarks"
+      }
+    }
+
+    var symbol: String {
+      switch self {
+      case .watchingNow: "play.fill"
+      case .watched: "checkmark"
+      case .bookmarks: "bookmark.fill"
+      }
+    }
+
+    var color: Color {
+      switch self {
+      case .watchingNow: .blue
+      case .watched: .green
+      case .bookmarks: .orange
+      }
+    }
+
+    var trackers: [Integration] { Integration.trackers.filter { $0.trackingKey(self) != nil } }
+  }
+
+  /// The switch behind it; nil when the service isn't told that. «Watching now» goes with
+  /// the history: one call (`TrackerScrobbler`) reports both.
+  func trackingKey(_ tracked: Tracked) -> String? {
+    switch (self, tracked) {
+    case (.trakt, .bookmarks): TrackerPreferences.traktWatchlistKey
+    case (_, .bookmarks): nil
+    case (.trakt, _): TrackerPreferences.traktScrobbleKey
+    case (.wetrakr, _): TrackerPreferences.wetrakrScrobbleKey
+    case (_, .watchingNow): nil
+    case (.myShows, _): TrackerPreferences.myShowsScrobbleKey
+    case (.simkl, _): TrackerPreferences.simklHistoryKey
+    case (.shikimori, _): TrackerPreferences.shikimoriHistoryKey
+    case (.anilist, _): TrackerPreferences.anilistHistoryKey
+    default: nil
+    }
+  }
+
+  /// Signed in, and not switched off.
+  func isTracking(_ tracked: Tracked) -> Bool {
+    guard isConnected, let key = trackingKey(tracked) else { return false }
+    return TrackerPreferences.isOn(key)
+  }
+
+  /// What a tracker's page and Watch Tracking let the viewer switch.
+  struct TrackingSwitch: Identifiable, Hashable {
+    let key: String
+    let titleKey: String
+    let footerKey: String
+    var id: String { key }
+  }
+
+  var trackingSwitches: [TrackingSwitch] {
+    guard let history = trackingKey(.watched) else { return [] }
+    let footer = switch self {
+    case .trakt: "Integration_Trakt_ScrobbleFooter"
+    case .wetrakr: "Integration_Wetrakr_ScrobbleFooter"
+    case .myShows: "Integration_MyShows_ScrobbleFooter"
+    case .simkl: "Tracking.simkl.footer"
+    default: "Tracking.anime.footer"
+    }
+    var switches = [TrackingSwitch(key: history, titleKey: "Integration_Trakt_ScrobbleToggle", footerKey: footer)]
+    if let bookmarks = trackingKey(.bookmarks) {
+      switches.append(TrackingSwitch(key: bookmarks, titleKey: "Integration_Trakt_WatchlistToggle",
+                                     footerKey: "Integration_Trakt_WatchlistFooter"))
+    }
+    return switches
+  }
+
+  /// One line on what signing in gives, for the services not connected yet.
+  var trackingBenefitKey: String {
+    switch self {
+    case .trakt: "Tracking.trakt.benefit"
+    case .wetrakr: "Tracking.wetrakr.benefit"
+    case .myShows: "Tracking.myShows.benefit"
+    case .simkl: "Tracking.simkl.benefit"
+    default: "Tracking.anime.benefit"
+    }
+  }
+
+  /// «Trakt, Simkl»: the trackers signed in to; nil when none is.
+  static var trackingSummary: String? {
+    let names = trackers.filter(\.isConnected).map(\.name)
+    return names.isEmpty ? nil : names.joined(separator: ", ")
+  }
+}
+
 /// The source's logo in a rounded square, or its short name on the brand colour.
 struct IntegrationIconView: View {
   let integration: Integration

@@ -1,6 +1,295 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Tracking.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch Tracking"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отслеживание просмотра"
+          }
+        }
+      }
+    },
+    "Tracking.entry.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trakt, Simkl, MyShows and others: what each one gives and what goes there."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trakt, Simkl, MyShows и другие: что даёт каждый и что в него попадает."
+          }
+        }
+      }
+    },
+    "Tracking.where" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What goes where"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что куда попадает"
+          }
+        }
+      }
+    },
+    "Tracking.where.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bright logos are the services getting it now. Records only go out: history and lists from the services are not loaded into the app."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Яркие логотипы: сюда запись идёт сейчас. Записи только отправляются, история и списки из сервисов в приложение не загружаются."
+          }
+        }
+      }
+    },
+    "Tracking.oneWay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Records only go out: history and lists from the services are not loaded into the app."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записи только отправляются, история и списки из сервисов в приложение не загружаются."
+          }
+        }
+      }
+    },
+    "Tracking.watchingNow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watching now"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смотрю сейчас"
+          }
+        }
+      }
+    },
+    "Tracking.watched" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watched"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотренное"
+          }
+        }
+      }
+    },
+    "Tracking.nowhere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nowhere"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Никуда"
+          }
+        }
+      }
+    },
+    "Tracking.connect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can be connected"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Можно подключить"
+          }
+        }
+      }
+    },
+    "Tracking.connect.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You need an account with the service. You sign in on its site with a code, or with a token for MyShows; the app never sees your password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужен аккаунт в сервисе. Вход идёт на его сайте по коду, а для MyShows по токену: пароль в приложение не попадает."
+          }
+        }
+      }
+    },
+    "Tracking.simkl.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A film or episode you finish here is marked watched in Simkl."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Досмотренный здесь фильм или серия отмечается просмотренным в Simkl."
+          }
+        }
+      }
+    },
+    "Tracking.anime.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anime episodes you finish here move the progress in your list."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Досмотренные здесь серии аниме продвигают прогресс в вашем списке."
+          }
+        }
+      }
+    },
+    "Tracking.trakt.benefit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you are watching now, history and bookmarks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что вы смотрите сейчас, история и закладки"
+          }
+        }
+      }
+    },
+    "Tracking.wetrakr.benefit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you are watching now and history"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что вы смотрите сейчас и история"
+          }
+        }
+      }
+    },
+    "Tracking.myShows.benefit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch history, signing in with a token"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История просмотров, вход по токену"
+          }
+        }
+      }
+    },
+    "Tracking.simkl.benefit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watched films, series and anime"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотренные фильмы, сериалы и аниме"
+          }
+        }
+      }
+    },
+    "Tracking.anime.benefit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watched anime episodes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотренные серии аниме"
+          }
+        }
+      }
+    },
     "Scores.style" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12952,13 +13241,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shikimori is a Russian anime and manga tracker. The score of its users comes with MyAnimeList's for anime, no sign-in needed. Sign in to connect your list; marking watched episodes there is coming next."
+            "value" : "Shikimori is a Russian anime and manga tracker. The score of its users comes with MyAnimeList's for anime, no sign-in needed. Sign in, and every episode you finish here moves the progress in your list."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shikimori — русскоязычный трекер аниме и манги. Оценка его зрителей приходит вместе с оценкой MyAnimeList, без входа. Войдите, чтобы привязать свой список; отметки просмотренных серий в нём появятся следующими."
+            "value" : "Shikimori — русскоязычный трекер аниме и манги. Оценка его зрителей приходит вместе с оценкой MyAnimeList, без входа. Войдите, и каждая досмотренная здесь серия продвинет прогресс в вашем списке."
           }
         }
       }
@@ -13411,13 +13700,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trakt adds its own score, ratings from Rotten Tomatoes, Metacritic, Letterboxd and MyAnimeList, and its users' reviews to the title page. Sign in to link your account; syncing what you watch here comes next."
+            "value" : "Trakt adds its own score, ratings from Rotten Tomatoes, Metacritic, Letterboxd and MyAnimeList, and its users' reviews to the title page. Sign in, and what you watch here goes to your Trakt history, and bookmarks to your watchlist."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trakt добавляет на страницу фильма свою оценку, рейтинги Rotten Tomatoes, Metacritic, Letterboxd и MyAnimeList и отзывы своих пользователей. Войдите, чтобы привязать аккаунт; синхронизация просмотренного здесь — следующий шаг."
+            "value" : "Trakt добавляет на страницу фильма свою оценку, рейтинги Rotten Tomatoes, Metacritic, Letterboxd и MyAnimeList и отзывы своих пользователей. Войдите, и то, что вы смотрите здесь, попадёт в вашу историю на Trakt, а закладки в Watchlist."
           }
         }
       }
