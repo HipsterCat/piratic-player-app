@@ -7,7 +7,8 @@ name: CI
 #
 # What runs (2026-12-20, Sasha: «180 iOS-кейсов на лейблы, а смоука нет»):
 #   - guards (Linux, seconds): tools/ci-guards.py — unregistered .swift files, broken
-#     String Catalogs, What's New rules. Runs before any macOS minute.
+#     String Catalogs, What's New rules; tools/arch-guard.py — module layers of
+#     Packages/Piratic. Runs before any macOS minute.
 #   - smoke (push to main, every PR): compile the platforms, unit tests, package tests,
 #     SmokeUITests (every tab, a title page, real data, guest) and PlaybackHLSUITests
 #     (Apple's public HLS streams through our player) on iOS and tvOS.
@@ -78,6 +79,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: tools/ci-guards.py
         run: python3 tools/ci-guards.py
+      - name: tools/arch-guard.py
+        if: ${{ !cancelled() }}
+        run: python3 tools/arch-guard.py
 
   filter:
     name: What changed
@@ -299,7 +303,7 @@ jobs:
         run: |
           set -o pipefail
           status=0
-          for package in PiraticKit PiraticUI KinoPubBackend PiraticLogging PiraticMedia PiraticMetadata; do
+          for package in Piratic; do
             echo "::group::swift test --package-path Packages/${package}"
             if ! swift test --package-path Packages/${package} 2>&1 | tee /tmp/test-${package}.log; then
               grep -E "error:|error " /tmp/test-${package}.log | sort -u | sed -n '1,15p' | while IFS= read -r line; do

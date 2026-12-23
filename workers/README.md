@@ -8,7 +8,7 @@ to that repo. Worker changes go there; pushing to its `main` deploys.
 
 The app only knows the deployed URL (`TMDBProxyBaseURL` in `Piratic/Info.plist`); nothing here
 builds or deploys the worker any more. The worker keeps its own copy of
-`Packages/PiraticMedia/Sources/PiraticMedia/Resources/genres.json`: when you change the app's
+`Packages/Piratic/Sources/PiraticMedia/Resources/genres.json`: when you change the app's
 table, copy it to `workers/tmdb-proxy/src/genres.json` there too.
 
 The app reaches the worker at **https://api.piratic.app** (`TMDBProxyBaseURL` in `Piratic/Info.plist`,
