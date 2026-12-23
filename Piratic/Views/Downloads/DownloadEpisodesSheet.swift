@@ -88,7 +88,8 @@ struct DownloadEpisodesSheet: View {
             model.downloadSeason(season)
           }
         }
-      })
+      },
+      menu: { _ in EmptyView() })
     .episodeListBar(isShown: seasons.count > 1) {
       EpisodeListBar(isAllCollapsed: collapsed.count == blocks.count, toggleAll: {
         withAnimation(.snappy(duration: 0.3)) {

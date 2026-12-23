@@ -319,6 +319,7 @@ struct DownloadsView: View {
         DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: false, showsSeason: true,
                          watch: DownloadWatched.state(of: entry.meta, in: viewing), play: play)
       },
+      trailing: { _ in EmptyView() },
       menu: { block in
         if let id = block.rows.first?.meta.id {
           Button { mediaNavigation?(Route.detailsById(id)) } label: {
@@ -548,7 +549,9 @@ struct DownloadedSeriesPage: View {
       },
       collapsed: $collapsed,
       margin: .page,
-      row: { row($0) })
+      row: { row($0) },
+      trailing: { _ in EmptyView() },
+      menu: { _ in EmptyView() })
 #endif
   }
 

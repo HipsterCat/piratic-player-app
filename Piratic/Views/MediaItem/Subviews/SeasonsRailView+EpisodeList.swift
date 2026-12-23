@@ -536,14 +536,16 @@ struct EpisodeListSheet: View {
       row: { row($0) },
       trailing: { seasonControl($0) },
       menu: { seasonMenu($0.id) })
-    .episodeListBar(isShown: hasBar) {
-      EpisodeListBar(isAllCollapsed: isAllCollapsed, toggleAll: foldable.count > 1 ? toggleAll : nil) {
-        EpisodeListDestinations(episodes: content.episodes, seasons: content.seasonDestinations) {
-          target = EpisodeListTarget($0)
-        }
+    .episodeListBar(isShown: hasBar) { bar }
+    .accessibilityIdentifier("piratic.episodeList")
+  }
+
+  private var bar: some View {
+    EpisodeListBar(isAllCollapsed: isAllCollapsed, toggleAll: foldable.count > 1 ? { toggleAll() } : nil) {
+      EpisodeListDestinations(episodes: content.episodes, seasons: content.seasonDestinations) { id in
+        target = EpisodeListTarget(id)
       }
     }
-    .accessibilityIdentifier("piratic.episodeList")
   }
 
   // MARK: Rows

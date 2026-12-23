@@ -116,8 +116,8 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
               margin: EpisodeListMargin = .sheet,
               @ViewBuilder top: () -> Top = { EmptyView() },
               @ViewBuilder row: @escaping (Row) -> RowContent,
-              @ViewBuilder trailing: @escaping (EpisodeListBlock<Row>) -> Trailing = { _ in EmptyView() },
-              @ViewBuilder menu: @escaping (EpisodeListBlock<Row>) -> BlockMenu = { _ in EmptyView() }) {
+              @ViewBuilder trailing: @escaping (EpisodeListBlock<Row>) -> Trailing,
+              @ViewBuilder menu: @escaping (EpisodeListBlock<Row>) -> BlockMenu) {
     self.blocks = blocks
     self._collapsed = collapsed
     self._target = target
