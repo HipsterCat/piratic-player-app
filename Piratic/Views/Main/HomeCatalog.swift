@@ -130,7 +130,7 @@ class HomeCatalog: ObservableObject {
           f.contentTypes = [.movie, .serial]
           return f
         }())),
-      HomeSectionSpec(id: "recently-updated", title: "Новые серии", source: .filter({
+      HomeSectionSpec(id: "recently-updated", title: "Недавно обновлённые", source: .filter({
           var f = LibraryFilter(sort: .recentlyUpdated)
           f.contentTypes = [.serial, .docuserial, .tvshow]
           return f
@@ -311,7 +311,7 @@ class HomeCatalog: ObservableObject {
           f.contentTypes = [.serial]
           return f
         }())),
-      HomeSectionSpec(id: "series-new", title: "Новые сериалы и премьеры", source: .filter({
+      HomeSectionSpec(id: "series-new", title: "Недавно добавленные", source: .filter({
           var f = LibraryFilter(sort: .recentlyAdded)
           f.contentTypes = [.serial]
           return f
@@ -450,7 +450,7 @@ class HomeCatalog: ObservableObject {
       spec("new", "Новинки") { $0.sort = .recentlyAdded },
     ]
     if !seriesTypes.isEmpty {
-      specs.append(spec("updated", "Новые серии", only: mixed ? seriesTypes : []) {
+      specs.append(spec("updated", "Недавно обновлённые", only: mixed ? seriesTypes : []) {
         $0.sort = .recentlyUpdated
       })
     }

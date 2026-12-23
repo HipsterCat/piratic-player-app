@@ -39285,38 +39285,20 @@
         }
       }
     },
-    "Новые сериалы и премьеры" : {
+    "Недавно добавленные" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New Series & Premieres"
+            "value" : "Recently Added"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Новые сериалы и премьеры"
-          }
-        }
-      }
-    },
-    "Новые серии" : {
-      "comment" : "Home / Movies / Series shelf title.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Episodes"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новые серии"
+            "value" : "Недавно добавленные"
           }
         }
       }
