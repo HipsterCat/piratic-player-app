@@ -1,0 +1,53 @@
+import XCTest
+@testable import PiraticMetadata
+
+final class EpisodeCalendarTests: XCTestCase {
+  private var moscow: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Europe/Moscow")!
+    return calendar
+  }
+  private var now: Date { try! Date("2026-12-23T18:00:00Z", strategy: .iso8601) }
+
+  private func day(_ day: Int) -> Date {
+    moscow.date(from: DateComponents(year: 2026, month: 12, day: day))!
+  }
+
+  func testTheNearestDayFromTodayOnWithEverythingOfThatDay() {
+    let release = CalendarRelease.next(of: [
+      CalendarEpisode(season: 2, episode: 4, airDate: "2027-01-02"),
+      CalendarEpisode(season: 2, episode: 3, airDate: "2026-12-26"),
+      CalendarEpisode(season: 2, episode: 2, airDate: "2026-12-26"),
+      CalendarEpisode(season: 2, episode: 1, airDate: "2026-12-22")
+    ], now: now, calendar: moscow)
+    XCTAssertEqual(release?.day, day(26))
+    XCTAssertEqual(release?.episodes.map(\.episode), [2, 3])
+  }
+
+  func testTodayCountsAndThePastDoesNot() {
+    let today = CalendarEpisode(season: 1, episode: 5, airDate: "2026-12-23")
+    XCTAssertEqual(CalendarRelease.next(of: [today], now: now, calendar: moscow)?.day, day(23))
+    let past = CalendarEpisode(season: 1, episode: 4, airDate: "2026-12-22")
+    XCTAssertNil(CalendarRelease.next(of: [past], now: now, calendar: moscow))
+  }
+
+  func testAKnownMinuteMovesToTheViewersDay() {
+    let evening = CalendarEpisode(season: 1, episode: 1, airDate: "2026-12-24",
+                                  airStamp: "2026-12-25T02:00:00+00:00")
+    XCTAssertEqual(evening.day(calendar: moscow), day(25))
+  }
+
+  func testAnUnaskedWorkerKeepsWhatWasKnown() async {
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("EpisodeCalendarTests-\(UUID().uuidString)", isDirectory: true)
+    let client = CatalogTitlesClient(configuration: MetadataConfiguration(proxyBaseURL: nil),
+                                     cache: MetadataCache(directory: directory))
+    let answer = CatalogTitlesClient.CalendarAnswer(
+      askedAt: now.addingTimeInterval(-86_400),
+      episodes: [CalendarEpisode(season: 1, episode: 1, airDate: "2026-12-30")])
+    let known = await client.refreshedCalendar(["kinopub:1"], known: ["kinopub:1": answer, "kinopub:2": answer], now: now)
+    XCTAssertEqual(known, ["kinopub:1": answer])
+    let stored = await client.knownCalendar()
+    XCTAssertEqual(stored.keys.sorted(), ["kinopub:1"])
+  }
+}
