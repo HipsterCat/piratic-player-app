@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "ru": [
+    "«Отметить просмотр» теперь ставит отметку и на вашем сервере Plex или Jellyfin"
+  ],
+  "en": [
+    "Mark as Watched now marks the title on your Plex or Jellyfin server too"
+  ]
+}
