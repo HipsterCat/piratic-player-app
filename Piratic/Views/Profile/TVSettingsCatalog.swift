@@ -243,10 +243,11 @@ final class TVSettingsCatalog {
       },
       serverRow(.plex),
       serverRow(.jellyfin),
+      serverRow(.emby),
     ])]
   }
 
-  /// Plex and Jellyfin: the connected servers' names, their page, or the sign-in.
+  /// Plex, Jellyfin and Emby: the connected servers' names, their page, or the sign-in.
   private func serverRow(_ provider: SourceProvider) -> TSKRow {
     let servers = connectedServers(provider)
     return sourceRow(provider, value: servers.isEmpty ? nil : servers.map(\.name).formatted(.list(type: .and, width: .narrow))) { [unowned self] in
@@ -277,7 +278,7 @@ final class TVSettingsCatalog {
     case .kinopub: "Settings_Tip_Kinopub".localized
     case .soap4me: "Settings_Tip_Soap4me".localized
     case .filmix: "Source_Filmix_TVFooter".localized
-    case .plex, .jellyfin: "TVSource_Server_Footer".localized
+    case .plex, .jellyfin, .emby: "TVSource_Server_Footer".localized
     case .lampac:
       (LampacAccount.shared.usesBuiltIn ? "Source_Lampac_BuiltIn_Footer" : "Settings_Tip_Lampac").localized
     default: nil
@@ -361,7 +362,7 @@ final class TVSettingsCatalog {
     }
   }
 
-  /// A Plex or Jellyfin page: its servers, one more, disconnect.
+  /// A Plex, Jellyfin or Emby page: its servers, one more, disconnect.
   private func serverPage(_ provider: SourceProvider) -> TSKPage {
     sourcePage(provider) { [unowned self] in
       let servers = self.connectedServers(provider)

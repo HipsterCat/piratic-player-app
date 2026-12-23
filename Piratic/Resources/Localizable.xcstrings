@@ -32880,13 +32880,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Films and series on your Plex or Jellyfin server appear on their pages beside the other sources, its channels on the TV page."
+            "value" : "Films and series on your Plex, Jellyfin or Emby server appear on their pages beside the other sources, its channels on the TV page."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Фильмы и сериалы с вашего сервера Plex или Jellyfin появятся на своих страницах рядом с другими источниками, каналы — в разделе «ТВ»."
+            "value" : "Фильмы и сериалы с вашего сервера Plex, Jellyfin или Emby появятся на своих страницах рядом с другими источниками, каналы — в разделе «ТВ»."
           }
         }
       }
@@ -35441,13 +35441,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add an IPTV playlist, or the Live TV of your Plex or Jellyfin server."
+            "value" : "Add an IPTV playlist, or the Live TV of your Plex, Jellyfin or Emby server."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавьте плейлист IPTV или эфирное ТВ своего сервера Plex или Jellyfin."
+            "value" : "Добавьте плейлист IPTV или эфирное ТВ своего сервера Plex, Jellyfin или Emby."
           }
         }
       }
@@ -35458,13 +35458,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add an IPTV playlist or your Plex or Jellyfin server's live TV. Playlists added on iPhone, iPad or Mac appear here through iCloud."
+            "value" : "Add an IPTV playlist or your Plex, Jellyfin or Emby server's live TV. Playlists added on iPhone, iPad or Mac appear here through iCloud."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавьте плейлист IPTV или эфирное ТВ своего сервера Plex или Jellyfin. Плейлисты с iPhone, iPad и Mac тоже появятся здесь через iCloud."
+            "value" : "Добавьте плейлист IPTV или эфирное ТВ своего сервера Plex, Jellyfin или Emby. Плейлисты с iPhone, iPad и Mac тоже появятся здесь через iCloud."
           }
         }
       }
@@ -35543,13 +35543,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your Jellyfin account isn't allowed to watch Live TV."
+            "value" : "Your account on this server isn't allowed to watch Live TV."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вашей учётной записи Jellyfin не разрешено смотреть ТВ."
+            "value" : "Вашей учётной записи на этом сервере не разрешено смотреть ТВ."
           }
         }
       }
@@ -35560,13 +35560,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This isn't a Jellyfin server."
+            "value" : "This isn't a Jellyfin or Emby server."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Это не сервер Jellyfin."
+            "value" : "Это не сервер Jellyfin или Emby."
           }
         }
       }
@@ -35781,13 +35781,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your Jellyfin server's address, the one you open it at in a browser."
+            "value" : "Your %@ server's address, the one you open it at in a browser."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Адрес вашего сервера Jellyfin, тот, по которому он открывается в браузере."
+            "value" : "Адрес вашего сервера %@, тот, по которому он открывается в браузере."
           }
         }
       }

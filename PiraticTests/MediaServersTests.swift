@@ -266,6 +266,44 @@ final class MediaServersTests: XCTestCase {
     XCTAssertTrue(copy.hasSubtitles)
   }
 
+  // MARK: - Emby
+
+  func testAServerIsToldByItsAnswer() throws {
+    func product(_ json: String) throws -> JellyfinClient.Product? {
+      try JSONDecoder().decode(JellyfinClient.PublicInfo.self, from: Data(json.utf8)).product
+    }
+    XCTAssertEqual(try product(#"{"ServerName": "a", "Version": "4.10.3.0", "Id": "1"}"#), .emby)
+    XCTAssertEqual(try product(#"{"ProductName": "Jellyfin Server", "Version": "12.4.0", "Id": "1"}"#), .jellyfin)
+    XCTAssertEqual(try product(#"{"Version": "10.8.0", "Id": "1"}"#), .jellyfin)
+    XCTAssertNil(try product(#"{"Id": "1"}"#))
+  }
+
+  func testEmbyMarks() throws {
+    let source = try JSONDecoder().decode(JellyfinClient.LibrarySource.self, from: Data(#"""
+    {"Id": "mediasource_1", "RunTimeTicks": 1200000000, "Chapters": [
+      {"StartPositionTicks": 0, "MarkerType": "Chapter"}, {"StartPositionTicks": 50000000, "MarkerType": "IntroStart"},
+      {"StartPositionTicks": 200000000, "MarkerType": "IntroEnd"}, {"StartPositionTicks": 1100000000, "MarkerType": "CreditsStart"}]}
+    """#.utf8))
+    XCTAssertEqual(source.marks, [.init(kind: .intro, start: 5, end: 20), .init(kind: .credits, start: 110, end: 120)])
+  }
+
+  func testTheTokenIsNamedAsTheServerReadsIt() {
+    let url = jellyfin.baseURL.appending(path: "Videos/1/stream.mp4")
+    XCTAssertEqual(jellyfin.withToken(url).query(), "ApiKey=secret")
+    let emby = JellyfinClient(TVSource(kind: .emby, name: "s", url: jellyfin.baseURL, accountID: "user", token: "secret"))
+    XCTAssertEqual(emby.withToken(url).query(), "api_key=secret")
+  }
+
+  func testEmbyIsAskedToCopyThePicture() throws {
+    func profile(_ product: JellyfinClient.Product, direct: Bool) throws -> String {
+      String(decoding: try JSONEncoder().encode(JellyfinClient.LibraryProfile(product: product, direct: direct)), as: UTF8.self)
+    }
+    XCTAssertFalse(try profile(.emby, direct: false).contains("VideoCodecTag"))
+    XCTAssertTrue(try profile(.emby, direct: false).contains(#""DirectPlayProfiles":[]"#))
+    XCTAssertTrue(try profile(.emby, direct: true).contains("VideoCodecTag"))
+    XCTAssertTrue(try profile(.jellyfin, direct: false).contains("VideoCodecTag"))
+  }
+
   // MARK: - Plex's addresses
 
   private func server(_ connections: [(String, TVSource.Place)]) -> PlexServerClient.Server {
@@ -385,5 +423,6 @@ final class MediaServersTests: XCTestCase {
   func testTheRowIsRememberedByItsService() {
     XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "plex-42-0"), "plex")
     XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "jellyfin-abc-src"), "jellyfin")
+    XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "emby-21-mediasource_21"), "emby")
   }
 }

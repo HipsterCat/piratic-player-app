@@ -43,6 +43,7 @@ enum VersionSourceMemory {
     if key.hasPrefix("soap4me") { return "soap4me" }
     if key.hasPrefix("plex-") { return "plex" }
     if key.hasPrefix("jellyfin-") { return "jellyfin" }
+    if key.hasPrefix("emby-") { return "emby" }
     if key.hasPrefix("online-vk") { return "vkvideo" }
     if key.hasPrefix("online-rutube") { return "rutube" }
     if key.hasPrefix("lampac-") {

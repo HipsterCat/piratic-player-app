@@ -2,7 +2,7 @@
 //  MediaServers.swift
 //  Piratic
 //
-//  The viewer's Plex and Jellyfin servers as sources of films and series, beside soap4.me
+//  The viewer's Plex, Jellyfin and Emby servers as sources of films and series, beside soap4.me
 //  and Filmix: which of them has a title, what they have of it, and the video our player
 //  opens. The servers themselves are `TVSourceStore`'s (one sign-in for channels and films).
 //
@@ -17,7 +17,7 @@ final class MediaServers {
   static let shared = MediaServers()
 
   /// «Где смотреть», «Выберите версию» and the remembered source know a server by its kind.
-  static let sourceIDs: Set<String> = [TVSource.Kind.plex.rawValue, TVSource.Kind.jellyfin.rawValue]
+  static let sourceIDs: Set<String> = Set([TVSource.Kind.plex, .jellyfin, .emby].map(\.rawValue))
 
   private struct IndexKey: Hashable {
     let sourceID: UUID
@@ -311,7 +311,7 @@ final class MediaServers {
     switch source.kind {
     case .playlist: return nil
     case .plex: return PlexServerClient(baseURL: source.url, token: token, isRelay: source.place == .relay)
-    case .jellyfin: return JellyfinClient(baseURL: source.url, token: token, userID: source.accountID)
+    case .jellyfin, .emby: return JellyfinClient(source)
     }
   }
 
