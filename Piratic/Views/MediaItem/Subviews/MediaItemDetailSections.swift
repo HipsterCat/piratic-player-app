@@ -7807,6 +7807,13 @@ extension WatchOffer {
   static let lampac = WatchOffer(
     provider: WatchProvider(id: "lampac", name: "Lampac"),
     kinds: [.free], countries: [])
+
+  /// The viewer's own Plex or Jellyfin server: nothing to pay or subscribe to, so its line
+  /// says whose it is.
+  static func server(_ kind: TVSource.Kind) -> WatchOffer {
+    WatchOffer(provider: WatchProvider(id: kind.rawValue, name: kind.title), kinds: [], countries: [],
+               price: "WatchOffer_OwnServer".localized)
+  }
 }
 
 /// What the kino.pub card plays: the page's own Play target.
@@ -7951,6 +7958,8 @@ struct MediaItemWhereToWatchSection: View {
   /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title: first
   /// too, signing in to kino.pub or opening its page (Sasha, 2026-12-05).
   var kinoPubCatalogID: Int? = nil
+  /// The viewer's Plex and Jellyfin servers that have the title, right after kino.pub.
+  var servers: [WatchOffer] = []
   /// Filmix, right after kino.pub, where it has this film surely: plays it here (Sasha,
   /// 2026-12-09: «че тут нет филмикса»).
   var filmix: (() async -> Void)? = nil
@@ -7961,7 +7970,8 @@ struct MediaItemWhereToWatchSection: View {
   /// redraws this row, never the page.
   var feed: WhereToWatchFeed? = nil
 
-  private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil || filmix != nil || lampac != nil }
+  private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil || filmix != nil || lampac != nil
+    || !servers.isEmpty }
 
   /// A studio's own site is no place to watch (Sasha 2026-12-22: «там никогда нет ничего если
   /// это не стриминг»); a streaming service's homepage comes as that service. Not found by
@@ -7972,7 +7982,7 @@ struct MediaItemWhereToWatchSection: View {
 
   var body: some View {
     let online = feed?.onlineStates ?? [:]
-    if let all = offers ?? (kinoPubCatalogID != nil ? [] : nil),
+    if let all = offers ?? (kinoPubCatalogID != nil || !servers.isEmpty ? [] : nil),
        case let offers = shown(all, online: online), !offers.isEmpty || keepsEmpty || hasKinoPub {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         WhereToWatchHeader(country: country, countryChanged: countryChanged)
@@ -7990,6 +8000,9 @@ struct MediaItemWhereToWatchSection: View {
               KinoPubWatchCard(entry: kinoPub)
             } else if let kinoPubCatalogID {
               KinoPubConnectCard(kinopubID: kinoPubCatalogID)
+            }
+            ForEach(servers) { offer in
+              WatchOfferCard(offer: offer, country: country) { await playInApp(offer) }
             }
             if let filmix {
               WatchOfferCard(offer: .filmix, country: country, play: filmix)
@@ -8048,6 +8061,8 @@ struct WhereToWatchSheet: View {
   /// page's row (Sasha 2026-12-22: «заранее известно филмикс а в попапе его нет»).
   var filmixVoices: [FilmixVoice] = []
   var lampac = false
+  /// The viewer's Plex and Jellyfin servers that have it.
+  var servers: [WatchOffer] = []
   /// Plays Filmix in the voice picked: with several, each is a row of its own (Sasha
   /// 2026-12-22: «звук тут указан а в выборе внутри нет»).
   var playFilmix: (String) -> Void = { _ in }
@@ -8113,8 +8128,8 @@ struct WhereToWatchSheet: View {
     // Only where a page plays them (not Home's banner).
     if playsInApp != nil {
       let known = Set(offers.map(\.provider.id))
-      let ours = [filmix ? WatchOffer.filmix : nil, lampac ? WatchOffer.lampac : nil]
-        .compactMap { $0 }.filter { !known.contains($0.provider.id) }
+      let ours = (servers + [filmix ? WatchOffer.filmix : nil, lampac ? WatchOffer.lampac : nil]
+        .compactMap { $0 }).filter { !known.contains($0.provider.id) }
       offers = ours + offers
     }
     return offers
@@ -8777,7 +8792,7 @@ private struct WhereToWatchFeedSheet: View {
     WhereToWatchSheet(offers: feed.offers, kinoPubCatalogID: kinoPubCatalogID,
                       kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
                       playsInApp: playsInApp, playInApp: playInApp,
-                      filmixVoices: feed.filmixVoices, lampac: feed.lampac,
+                      filmixVoices: feed.filmixVoices, lampac: feed.lampac, servers: feed.servers,
                       playFilmix: { translation in
                         feed.filmixPick = translation
                         playInApp(.filmix)

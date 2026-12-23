@@ -241,7 +241,25 @@ final class TVSettingsCatalog {
           self.presentSourceForm(.lampac)
         }
       },
+      serverRow(.plex),
+      serverRow(.jellyfin),
     ])]
+  }
+
+  /// Plex and Jellyfin: the connected servers' names, their page, or the sign-in.
+  private func serverRow(_ provider: SourceProvider) -> TSKRow {
+    let servers = connectedServers(provider)
+    return sourceRow(provider, value: servers.isEmpty ? nil : servers.map(\.name).formatted(.list(type: .and, width: .narrow))) { [unowned self] in
+      if self.connectedServers(provider).isEmpty {
+        self.presentSourceForm(provider)
+      } else {
+        self.host.push(self.serverPage(provider))
+      }
+    }
+  }
+
+  private func connectedServers(_ provider: SourceProvider) -> [TVSource] {
+    TVSourceStore.shared.servers.filter { $0.kind == provider.tvKind }
   }
 
   private func sourceRow(_ provider: SourceProvider, value: String?,
@@ -259,6 +277,7 @@ final class TVSettingsCatalog {
     case .kinopub: "Settings_Tip_Kinopub".localized
     case .soap4me: "Settings_Tip_Soap4me".localized
     case .filmix: "Source_Filmix_TVFooter".localized
+    case .plex, .jellyfin: "TVSource_Server_Footer".localized
     case .lampac:
       (LampacAccount.shared.usesBuiltIn ? "Source_Lampac_BuiltIn_Footer" : "Settings_Tip_Lampac").localized
     default: nil
@@ -342,6 +361,23 @@ final class TVSettingsCatalog {
     }
   }
 
+  /// A Plex or Jellyfin page: its servers, one more, disconnect.
+  private func serverPage(_ provider: SourceProvider) -> TSKPage {
+    sourcePage(provider) { [unowned self] in
+      let servers = self.connectedServers(provider)
+      return [
+        TSKSection(rows: servers.map { self.info("Source_Lampac_Server", $0.name) }),
+        TSKSection(rows: [
+          TSKRow(title: "Source_Server_Another".localized,
+                 kind: .action(pushes: true) { [unowned self] in self.presentSourceForm(provider) }),
+        ]),
+        TSKSection(rows: [self.signOutRow(provider) { [unowned self] in
+          self.connectedServers(provider).forEach { TVSourceStore.shared.remove($0.id) }
+        }]),
+      ]
+    }
+  }
+
   private func sourcePage(_ provider: SourceProvider,
                           sections: @escaping @MainActor () -> [TSKSection]) -> TSKPage {
     TSKPage(
@@ -367,6 +403,9 @@ final class TVSettingsCatalog {
     let reload: () -> Void = { [weak self] in self?.host.reloadPages() }
     if provider == .filmix {
       present(FilmixSignInSheet().onDisappear(perform: reload), inStack: false)
+    } else if let kind = provider.tvKind {
+      // See-through by default: the settings showed through the form (`TVChannelsView`).
+      present(TVSourceSheet(kind: kind).background(.thickMaterial).onDisappear(perform: reload), inStack: false)
     } else {
       present(SourceSignInSheet(provider: provider).onDisappear(perform: reload), inStack: false)
     }

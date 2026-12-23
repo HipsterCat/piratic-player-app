@@ -35,6 +35,7 @@ struct MediaItemTVPage: View {
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.mediaNavigation) private var mediaNavigation
   @EnvironmentObject private var authState: AuthState
+  @Environment(ErrorHandler.self) private var errorHandler
 
   @State private var revealedFacts: Set<String> = []
   @State private var popup: Popup?
@@ -67,6 +68,7 @@ struct MediaItemTVPage: View {
           revealedFacts: revealedFacts,
           skipPreview: model.skipPreview,
           watchOffers: model.watchOffers,
+          servers: model.serverTitles.map { .server($0.source.kind) },
           watchCountry: model.watchCountry,
           kinoPubCatalogID: model.kinoPubCatalogID,
           kinoPubConnected: authState.userState == .authorized,
@@ -214,6 +216,18 @@ struct MediaItemTVPage: View {
       }
       guard track.id.hasPrefix(MediaItemTVSections.ID.watchPrefix) else { break }
       let id = String(track.id.dropFirst(MediaItemTVSections.ID.watchPrefix.count))
+      if MediaServers.sourceIDs.contains(id) {
+        Task { @MainActor in
+          let numbers = model.mediaItem.isSeriesTitle ? model.serverEpisodeToPlay(id) : nil
+          if let video = await model.serverPlay(id, season: numbers?.season, episode: numbers?.episode) {
+            mediaNavigation?(model.linkProvider.trailerPlayer(for: video))
+          } else {
+            errorHandler.setMessage(String(format: String(localized: "MediaItem_ServerPlayFailed"),
+                                           TVSource.Kind(rawValue: id)?.title ?? id))
+          }
+        }
+        break
+      }
       // soap4.me's film or episode plays in our player, on a device allowed to (Sasha, 2026-11-30).
       if let offer = model.watchOffers?.first(where: { $0.provider.id == id }), model.playsSoap4meInApp(offer) {
         Task { @MainActor in

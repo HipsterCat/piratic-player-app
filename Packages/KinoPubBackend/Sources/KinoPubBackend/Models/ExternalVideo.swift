@@ -4,7 +4,7 @@
 //
 //  A video that lives somewhere else, played in our own player: a YouTube trailer, teaser
 //  or clip about a title, or the film or an episode itself from another source (soap4.me,
-//  Filmix, Lampac). The player opens a trailer's `trailerURL`, so this is a trailer with
+//  Filmix, Lampac, the viewer's Plex or Jellyfin server). The player opens a trailer's `trailerURL`, so this is a trailer with
 //  the stream resolved for it, and it borrows the title's id so the info panel and window
 //  title describe the right film. A trailer reports nothing; the film or an episode itself
 //  (`content`) plays like kino.pub's own stream: subtitles, skip times, resume and marks.
@@ -57,6 +57,52 @@ public struct ExternalVideo: PlayableItem, Sendable {
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
   }
   public let fallback: Fallback?
+
+  /// The source's voices when its stream carries only one at a time (a Plex or Jellyfin
+  /// server repacking a file): the player lists them itself, and a pick opens the stream
+  /// again in that voice where it stood.
+  public final class Voices: Hashable, Sendable {
+    public struct Voice: Hashable, Sendable, Identifiable {
+      public let id: String
+      public let title: String
+
+      public init(id: String, title: String) {
+        self.id = id
+        self.title = title
+      }
+    }
+
+    public let all: [Voice]
+    public let current: String?
+    /// The same video in another voice; nil when the source did not open it.
+    public let open: @MainActor @Sendable (String) async -> ExternalVideo?
+
+    public init(all: [Voice], current: String?, open: @escaping @MainActor @Sendable (String) async -> ExternalVideo?) {
+      self.all = all
+      self.current = current
+      self.open = open
+    }
+
+    public static func == (lhs: Voices, rhs: Voices) -> Bool { lhs === rhs }
+    public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+  }
+  public let voices: Voices?
+
+  /// A stream its server keeps open for us and wants to hear about: every ~10 s where the
+  /// viewer is, and once that they left.
+  public final class Session: Hashable, Sendable {
+    public enum State: Sendable { case playing, paused, stopped }
+    /// `position` is nil when no picture was ever shown: the session is closed, the place
+    /// the server keeps stays as it was.
+    public typealias Report = @Sendable (_ state: State, _ position: TimeInterval?, _ duration: TimeInterval?) async -> Void
+
+    public let report: Report
+    public init(_ report: @escaping Report) { self.report = report }
+
+    public static func == (lhs: Session, rhs: Session) -> Bool { lhs === rhs }
+    public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+  }
+  public let session: Session?
   public let content: Content
   /// kino.pub's own place for the same film or episode, when kino.pub carries it: the
   /// player keeps the resume point, Continue Watching and the watched mark there, as it
@@ -77,7 +123,8 @@ public struct ExternalVideo: PlayableItem, Sendable {
               userAgent: String?, sourceKey: String, isHLS: Bool = true,
               resumeAt: TimeInterval? = nil, progressKey: String? = nil, pageURL: URL? = nil,
               fallback: Fallback? = nil, content: Content = .trailer, kinoPubMark: WatchingMetadata? = nil,
-              title: MediaItem? = nil, subtitleFiles: [Subtitle] = [], httpHeaders: [String: String] = [:]) {
+              title: MediaItem? = nil, subtitleFiles: [Subtitle] = [], httpHeaders: [String: String] = [:],
+              voices: Voices? = nil, session: Session? = nil) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
@@ -94,6 +141,8 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.title = title
     self.subtitleFiles = subtitleFiles
     self.httpHeaders = httpHeaders
+    self.voices = voices
+    self.session = session
   }
 
   /// The film or an episode itself, not a video about it.
@@ -115,7 +164,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
                   userAgent: userAgent, sourceKey: sourceKey, isHLS: isHLS, resumeAt: resumeAt,
                   progressKey: progressKey, pageURL: pageURL, fallback: fallback,
                   content: content, kinoPubMark: kinoPubMark, title: title, subtitleFiles: subtitleFiles,
-                  httpHeaders: httpHeaders)
+                  httpHeaders: httpHeaders, voices: voices, session: session)
   }
 
   public var id: Int { titleID }

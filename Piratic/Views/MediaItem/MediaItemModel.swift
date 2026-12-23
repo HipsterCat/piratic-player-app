@@ -78,6 +78,8 @@ final class WhereToWatchFeed {
   /// page's row does (Sasha 2026-12-22: «почему тут разные списки?»).
   var filmixVoices: [FilmixVoice] = []
   var lampac = false
+  /// The viewer's Plex and Jellyfin servers that have the title, as their offers.
+  var servers: [WatchOffer] = []
   /// The voice picked on the popup's Filmix row, read once by the play that follows.
   var filmixPick: String?
 
@@ -283,6 +285,7 @@ class MediaItemModel: ObservableObject {
           || externalMetadata.catalogRejected != oldValue.catalogRejected {
         recomposeWatchOffers()
       }
+      if !playsWithoutPage { loadServerTitles() }
     }
   }
 
@@ -326,6 +329,32 @@ class MediaItemModel: ObservableObject {
   /// for «Смотреть на soap4.me» in the episode's menu. Read once soap4.me is known to carry
   /// the series and this device may play from it.
   @Published public private(set) var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
+  /// The title on the viewer's Plex and Jellyfin servers, one per service: the first server
+  /// that has it.
+  @Published private(set) var serverTitles: [MediaServerTitle] = [] {
+    didSet {
+      let offers = serverTitles.map { WatchOffer.server($0.source.kind) }
+      if whereToWatchFeed.servers != offers { whereToWatchFeed.servers = offers }
+    }
+  }
+  /// Every server that has it: a series may be split between two of one service.
+  private var allServerTitles: [MediaServerTitle] = []
+  /// What the servers were last asked for.
+  private var serverIDs: MediaServerIDs?
+  /// Their files of the film or an episode, asked as «Выберите версию» opens.
+  @Published private(set) var serverFiles: [ServerFileKey: ServerFile] = [:]
+
+  struct ServerFileKey: Hashable {
+    let sourceID: String
+    let season: Int?
+    let episode: Int?
+  }
+
+  enum ServerFile: Equatable {
+    case checking, missing, noAnswer
+    case found(MediaServerCopy)
+  }
+
   /// What Filmix plays of this title (its voices; links are asked again at play time), nil
   /// while unknown or when Filmix does not carry it surely.
   @Published public private(set) var filmixPost: FilmixPost? {
@@ -466,6 +495,7 @@ class MediaItemModel: ObservableObject {
         loadLampac()
         loadOnlineEpisodes()
       }
+      if identity != oldValue, !playsWithoutPage { loadServerTitles() }
     }
   }
 
@@ -1650,6 +1680,7 @@ class MediaItemModel: ObservableObject {
     switch offer.provider.id {
     case WatchOffer.filmix.provider.id: !filmixFiles().isEmpty
     case WatchOffer.lampac.provider.id: !lampacFilmBalancers.isEmpty
+    case let id where MediaServers.sourceIDs.contains(id): serverTitles.contains { $0.source.kind.rawValue == id }
     default: playsSoap4meInApp(offer)
     }
   }
@@ -1887,6 +1918,103 @@ class MediaItemModel: ObservableObject {
     let wait = Swift.Duration.seconds(max(60, retryAfter))
       .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 1, fractionalPart: .hide(rounded: .up)))
     return String(format: String(localized: "MediaItem_FilmixRateLimitedFor"), wait)
+  }
+
+  // MARK: Plex and Jellyfin
+
+  /// The title's ids as they come in: kino.pub's, the linked TMDB title, the worker's.
+  private var currentServerIDs: MediaServerIDs? {
+    guard let identity else { return nil }
+    let ids = externalMetadata.catalogIDs
+    return MediaServerIDs(imdb: identity.imdb ?? externalMetadata.linkedIMDb ?? ids["imdb"],
+                          linkedTMDB: identity.linkedTMDB, tmdb: externalMetadata.tmdbId,
+                          tvdb: ids["tvdb"].flatMap(Int.init), isSeries: identity.isSeries)
+  }
+
+  /// Looks the title up on the viewer's servers, again when another of its ids turned up.
+  private func loadServerTitles() {
+    guard let ids = currentServerIDs, ids != serverIDs, !TVSourceStore.shared.servers.isEmpty else { return }
+    serverIDs = ids
+    Task { @MainActor [weak self] in
+      let found = await MediaServers.shared.titles(for: ids)
+      guard let self, self.serverIDs == ids else { return }
+      self.setServerTitles(found)
+    }
+  }
+
+  private func setServerTitles(_ found: [MediaServerTitle]) {
+    guard found != allServerTitles else { return }
+    allServerTitles = found
+    serverFiles = [:]
+    var kinds = Set<TVSource.Kind>()
+    serverTitles = found.filter { kinds.insert($0.source.kind).inserted }
+  }
+
+  /// The server of this service that has the film or the episode.
+  private func serverTitle(_ sourceID: String, season: Int?, episode: Int?) -> MediaServerTitle? {
+    allServerTitles.first {
+      $0.source.kind.rawValue == sourceID && !$0.items(season: season, episode: episode).isEmpty
+    }
+  }
+
+  func serverHas(_ sourceID: String, season: Int?, episode: Int?) -> Bool {
+    serverTitle(sourceID, season: season, episode: episode) != nil
+  }
+
+  /// The seasons of a series on this service, and how many episodes `season` has there.
+  func serverExtent(_ sourceID: String, season: Int) -> (seasons: [Int], episodes: Int) {
+    let episodes = allServerTitles.filter { $0.source.kind.rawValue == sourceID }.flatMap(\.episodes)
+    let numbers = episodes.filter { $0.season == season }
+      .flatMap { Array($0.episode...max($0.episode, $0.lastEpisode ?? $0.episode)) }
+    return (Set(episodes.map(\.season)).filter { $0 > 0 }.sorted(), Set(numbers).count)
+  }
+
+  /// Asks every server what file it has of the film or this episode: quality, voices,
+  /// subtitles, for its row in «Выберите версию».
+  func probeServers(season: Int?, episode: Int?) {
+    for title in serverTitles {
+      let sourceID = title.source.kind.rawValue
+      let key = ServerFileKey(sourceID: sourceID, season: season, episode: episode)
+      // One that did not answer is asked again with the next opening.
+      switch serverFiles[key] {
+      case .checking, .missing, .found: continue
+      case .noAnswer, nil: break
+      }
+      guard let holder = serverTitle(sourceID, season: season, episode: episode) else {
+        serverFiles[key] = .missing
+        continue
+      }
+      serverFiles[key] = .checking
+      let ids = serverIDs
+      Task { @MainActor [weak self] in
+        let answer: ServerFile
+        do {
+          answer = try await MediaServers.shared.copy(of: holder, season: season, episode: episode)
+            .map { .found($0) } ?? .missing
+        } catch {
+          answer = .noAnswer
+        }
+        guard let self, self.serverIDs == ids else { return }
+        self.serverFiles[key] = answer
+      }
+    }
+  }
+
+  /// The film or an episode (TMDB / TheTVDB numbering) from the viewer's server.
+  func serverPlay(_ sourceID: String, season: Int? = nil, episode: Int? = nil) async -> ExternalVideo? {
+    guard let title = serverTitle(sourceID, season: season, episode: episode),
+          let video = await MediaServers.shared.video(of: title, item: mediaItem, season: season, episode: episode)
+    else { return nil }
+    return asTitle(video, season: season, episode: episode)
+  }
+
+  /// The episode a series' row of this service opens: the one Кинопаб's Play would; without
+  /// Кинопаб the one after what was last watched here, among the server's own.
+  func serverEpisodeToPlay(_ sourceID: String) -> (season: Int, episode: Int)? {
+    if let schedule = primaryEpisodeSchedule { return (schedule.seasonNumber, schedule.episodeNumber) }
+    let keys = allServerTitles.filter { $0.source.kind.rawValue == sourceID }.flatMap(\.episodes)
+      .map { "\($0.season)x\($0.episode)" }
+    return Self.episodeToPlay(in: keys, last: ExternalTitleProgress.last(titleID: mediaItem.id))
   }
 
   // MARK: VK Видео and Rutube
@@ -2288,6 +2416,10 @@ class MediaItemModel: ObservableObject {
     async let copy: Void = findCopy(on: sourceID, identity: asking)
     if let kinoSeason { await loadOfficialNumbers(asking, sourceID: sourceID, kinoSeason: kinoSeason) }
     await copy
+    // The episode's numbers came with more of the title's ids.
+    if MediaServers.sourceIDs.contains(sourceID), allServerTitles.isEmpty, currentServerIDs != serverIDs {
+      await findCopy(on: sourceID, identity: asking)
+    }
     if sourceID == "soap4me", canPlayFromSoap4me, let sid = externalMetadata.soap4meID {
       soap4meFiles = await metadataService.soap4meFiles(sid: sid)
     }
@@ -2328,6 +2460,10 @@ class MediaItemModel: ObservableObject {
         await findLampacCopy(on: sourceID, identity: identity)
         if let server = LampacAccount.storedServer { await checkLampacOffers(server: server, key: identity.filmixKey) }
       }
+    case _ where MediaServers.sourceIDs.contains(sourceID):
+      guard let ids = currentServerIDs else { return }
+      serverIDs = ids
+      setServerTitles(await MediaServers.shared.titles(for: ids))
     default:
       await findLampacCopy(on: sourceID, identity: identity)
     }
@@ -2361,6 +2497,9 @@ class MediaItemModel: ObservableObject {
       // Only the episode soap4.me has, never another one.
       guard soap4meDefaultFile(season: season, episode: episode) != nil else { return nil }
       return await soap4mePlay(season: season, episode: episode)
+    }
+    if MediaServers.sourceIDs.contains(sourceID) {
+      return await serverPlay(sourceID, season: season, episode: episode)
     }
     if sourceID == "filmix", filmixPost != nil {
       return await filmixPlay(season: season, episode: episode).video

@@ -68,7 +68,7 @@ struct TVChannelsView: View {
     }
   }
 
-  private var isEmptyPage: Bool { !hasKinoPub && !sources.hasSources }
+  private var isEmptyPage: Bool { !hasKinoPub && sources.channelSources.isEmpty }
 
   private var barItems: [TVTabBarAccessory.Item] {
     var items: [TVTabBarAccessory.Item] = []
@@ -130,13 +130,13 @@ struct TVChannelsView: View {
 
   private var contentID: String {
     let kinoPub = hasKinoPub ? model.channels.map { String($0.id) } : []
-    let own = sources.sources.flatMap { sources.channels[$0.id] ?? [] }.map { String($0.id) }
+    let own = sources.channelSources.flatMap { sources.channels[$0.id] ?? [] }.map { String($0.id) }
     return ([sort.rawValue] + kinoPub + own).joined(separator: ",")
   }
 
   private func ownChannel(id: Int) -> TVChannel? {
     guard id < 0 else { return nil }
-    for source in sources.sources {
+    for source in sources.channelSources {
       if let found = sources.channels[source.id]?.first(where: { $0.id == id }) { return found }
     }
     return nil
@@ -144,7 +144,7 @@ struct TVChannelsView: View {
 
   /// Each own source as a titled grid under kino.pub's.
   private func ownSections(at date: Date) -> [TVPageSection] {
-    sources.sources.compactMap { source -> TVPageSection? in
+    sources.channelSources.compactMap { source -> TVPageSection? in
       let list = sort.sorted(sources.channels[source.id] ?? [], history: history)
       guard !list.isEmpty else { return nil }
       return .tiles(id: "source-\(source.id.uuidString)", title: source.name, columns: Self.columns, flow: .grid,
@@ -211,7 +211,7 @@ struct TVChannelsView: View {
 
   private var status: TVPageStatus {
     if !hasKinoPub {
-      guard sources.hasSources else {
+      guard !sources.channelSources.isEmpty else {
         return .unavailable(title: "TVSource_Empty_Title", systemImage: "antenna.radiowaves.left.and.right",
                             message: "TVSource_Empty_MessageTV".localized,
                             actionTitle: "TVSource_AddMenu".localized,
@@ -221,10 +221,10 @@ struct TVChannelsView: View {
       }
       return .content
     }
-    if !sources.hasSources, model.channels.isEmpty, let error = model.loadError {
+    if sources.channelSources.isEmpty, model.channels.isEmpty, let error = model.loadError {
       return .failed(message: error.userFacingMessage, retryTitle: "Try Again".localized)
     }
-    if model.channels.isEmpty && !model.isLoading && !sources.hasSources {
+    if model.channels.isEmpty && !model.isLoading && sources.channelSources.isEmpty {
       return .message("No channels on air right now".localized)
     }
     return .content
@@ -274,7 +274,7 @@ struct TVChannelsView: View {
   private var hasKinoPub: Bool { authState.userState == .authorized }
 
   /// Nothing connected: the page is its empty state.
-  private var isEmptyPage: Bool { !hasKinoPub && !sources.hasSources }
+  private var isEmptyPage: Bool { !hasKinoPub && sources.channelSources.isEmpty }
 
   var body: some View {
     RouteStack(tab: .tv) {
@@ -288,13 +288,13 @@ struct TVChannelsView: View {
                   channelCell(channel, at: timeline.date)
                 }
               } header: {
-                if sources.hasSources {
+                if !sources.channelSources.isEmpty {
                   sectionHeader(title: "Collection_SourceName".localized, error: model.channels.contains { !$0.stream.isEmpty }
                                 ? nil : model.loadError?.userFacingMessage)
                 }
               }
             }
-            ForEach(sources.sources) { source in
+            ForEach(sources.channelSources) { source in
               sourceSections(source, at: timeline.date)
             }
           }
@@ -354,7 +354,7 @@ struct TVChannelsView: View {
         if let index = Int(UserDefaults.standard.string(forKey: "PIRATICPlayOwnChannel") ?? "") {
           // A playlist added by `-PIRATICAddPlaylist` in this launch is still loading.
           for _ in 0..<60 {
-            if let source = sources.sources.first, let list = sources.channels[source.id], !list.isEmpty {
+            if let source = sources.channelSources.first, let list = sources.channels[source.id], !list.isEmpty {
               if list.indices.contains(index), let play = playAction(for: list[index]) { play() }
               break
             }
@@ -589,7 +589,7 @@ struct TVChannelsView: View {
         .fixedSize()
 #endif
       }
-    } else if hasKinoPub && !sources.hasSources {
+    } else if hasKinoPub && sources.channelSources.isEmpty {
       kinoPubStatus
     }
   }

@@ -24,7 +24,6 @@ struct PlexServerClient: Sendable {
   enum ClientError: LocalizedError {
     case noServer
     case unreachable
-    case noLiveTV
     case noStream
     case http(Int)
 
@@ -32,7 +31,6 @@ struct PlexServerClient: Sendable {
       switch self {
       case .noServer: "TVSource_Error_PlexNoServer".localized
       case .unreachable: "TVSource_Error_Unreachable".localized
-      case .noLiveTV: "TVSource_Error_PlexNoLiveTV".localized
       case .noStream: "TVSource_Error_NoStream".localized
       case .http(let code): String(format: "TVSource_Error_HTTP".localized, code)
       }
@@ -151,9 +149,10 @@ struct PlexServerClient: Sendable {
     let thumb: URL?
   }
 
+  /// Empty for a server with no Live TV: its films and series are the source then.
   func channels() async throws -> [Channel] {
     let lineups = try await lineups()
-    guard !lineups.isEmpty else { throw ClientError.noLiveTV }
+    guard !lineups.isEmpty else { return [] }
     var result: [Channel] = []
     var seen = Set<String>()
     var lastError: Error?
@@ -322,7 +321,7 @@ struct PlexServerClient: Sendable {
 
   // MARK: - HTTP
 
-  private func json(_ path: String, query: [URLQueryItem] = [], method: String = "GET") async throws -> [String: Any] {
+  func json(_ path: String, query: [URLQueryItem] = [], method: String = "GET") async throws -> [String: Any] {
     var url = baseURL.appending(path: path)
     if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
       // `endsAt>` goes as `endsAt%3E`: the server decodes the name back to its operator.
@@ -349,13 +348,13 @@ struct PlexServerClient: Sendable {
     return data
   }
 
-  private static func dictionaries(_ value: Any?) -> [[String: Any]] {
+  static func dictionaries(_ value: Any?) -> [[String: Any]] {
     if let list = value as? [[String: Any]] { return list }
     if let one = value as? [String: Any] { return [one] }
     return []
   }
 
-  private static func string(_ value: Any?) -> String? {
+  static func string(_ value: Any?) -> String? {
     switch value {
     case let text as String: text.isEmpty ? nil : text
     case let number as NSNumber: number.stringValue
@@ -363,7 +362,7 @@ struct PlexServerClient: Sendable {
     }
   }
 
-  private static func double(_ value: Any?) -> Double? {
+  static func double(_ value: Any?) -> Double? {
     switch value {
     case let number as NSNumber: number.doubleValue
     case let text as String: Double(text)

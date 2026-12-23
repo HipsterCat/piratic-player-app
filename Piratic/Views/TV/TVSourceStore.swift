@@ -4,7 +4,8 @@
 //
 //  The TV page's own sources (Sasha, 2026-12-04: the TV page was always going to get an
 //  add button — let it connect the viewer's own channels right away): an IPTV playlist
-//  (M3U + XMLTV guide), a Plex server's Live TV, a Jellyfin server's Live TV. kino.pub's
+//  (M3U + XMLTV guide), a Plex server's Live TV, a Jellyfin server's Live TV (the servers'
+//  films and series are `MediaServers`). kino.pub's
 //  channels stay their own section, shown while kino.pub is connected.
 //
 //  A source's channels are `TVChannel`s like kino.pub's, so the grid, the live player and
@@ -116,7 +117,14 @@ final class TVSourceStore {
 #endif
   }
 
-  var hasSources: Bool { !sources.isEmpty }
+  /// The sources with a section on the TV page: every playlist, and a server that has
+  /// channels (one with films alone is seen on the title pages).
+  var channelSources: [TVSource] {
+    sources.filter { $0.kind == .playlist || channels[$0.id]?.isEmpty == false }
+  }
+
+  /// The viewer's Plex and Jellyfin servers.
+  var servers: [TVSource] { sources.filter { $0.kind != .playlist && $0.token != nil } }
 
   func source(id: UUID) -> TVSource? { sources.first { $0.id == id } }
 
@@ -127,6 +135,11 @@ final class TVSourceStore {
   // MARK: - Editing
 
   func add(_ source: TVSource) {
+    // Signed in to the same server again: the new session takes the old one's place.
+    for old in sources where old.kind == source.kind && old.accountID != nil && old.accountID == source.accountID
+      && (old.kind == .plex || old.url == source.url) {
+      forget(old)
+    }
     sources.append(source)
     save()
     Task { await load(source, force: true) }
@@ -150,6 +163,13 @@ final class TVSourceStore {
   func rename(_ id: UUID, to name: String) {
     guard let index = sources.firstIndex(where: { $0.id == id }) else { return }
     sources[index].name = name
+    save()
+  }
+
+  /// The server answers at another address now (a home address changed, the viewer is away).
+  func updateAddress(_ id: UUID, to url: URL) {
+    guard let index = sources.firstIndex(where: { $0.id == id }), sources[index].url != url else { return }
+    sources[index].url = url
     save()
   }
 

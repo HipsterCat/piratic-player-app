@@ -1,0 +1,218 @@
+//
+//  PlexLibrary.swift
+//  Piratic
+//
+//  A Plex server's films and series (docs/providers/media-servers.md): the ids it files them
+//  under, the files behind an item, a stream, and the reports Plex keeps a viewer's place by.
+//
+
+import Foundation
+import KinoPubBackend
+
+extension PlexServerClient: MediaServerLibrary {
+  /// Every film or show with its catalogue ids, read once in pages: Plex has no lookup by a
+  /// TMDB or IMDb id that every version of the server answers.
+  func index(isSeries: Bool) async throws -> MediaServerIndex {
+    let sections = try await json("library/sections")
+    let kind = isSeries ? "show" : "movie"
+    var index = MediaServerIndex()
+    for section in Self.dictionaries(sections["Directory"]) where Self.string(section["type"]) == kind {
+      guard let key = Self.string(section["key"]) else { continue }
+      let pageSize = 500
+      var start = 0
+      while start < 50_000 {
+        let page = try await json("library/sections/\(key)/all", query: [
+          URLQueryItem(name: "type", value: isSeries ? "2" : "1"),
+          URLQueryItem(name: "includeGuids", value: "1"),
+          URLQueryItem(name: "excludeElements", value: "Media,Image,Genre,Country,Director,Writer,Role,Collection"),
+          URLQueryItem(name: "excludeFields", value: "summary,tagline"),
+          URLQueryItem(name: "X-Plex-Container-Start", value: String(start)),
+          URLQueryItem(name: "X-Plex-Container-Size", value: String(pageSize)),
+        ])
+        let items = Self.dictionaries(page["Metadata"])
+        for item in items {
+          guard let id = Self.string(item["ratingKey"]) else { continue }
+          index.add(id, keys: Self.catalogueKeys(item))
+        }
+        start += pageSize
+        let total = Self.double(page["totalSize"]).map(Int.init) ?? 0
+        if items.isEmpty || start >= total { break }
+      }
+    }
+    return index
+  }
+
+  /// `Guid: [{id: "tmdb://550"}, …]`; a library still on the old agents names one catalogue in
+  /// the item's own `guid` («com.plexapp.agents.imdb://tt0137523?lang=en»).
+  static func catalogueKeys(_ item: [String: Any]) -> [String] {
+    let guids = dictionaries(item["Guid"]).compactMap { string($0["id"]) } + [string(item["guid"])].compactMap { $0 }
+    return guids.compactMap { guid in
+      guard let split = guid.range(of: "://") else { return nil }
+      let catalogue = guid[..<split.lowerBound].split(separator: ".").last.map(String.init) ?? ""
+      let value = guid[split.upperBound...].prefix { $0 != "?" && $0 != "/" }
+      return MediaServerIDs.key(catalogue: catalogue, value: String(value))
+    }
+  }
+
+  func episodes(ofSeries itemID: String) async throws -> [MediaServerEpisode] {
+    let leaves = try await json("library/metadata/\(itemID)/allLeaves", query: [
+      URLQueryItem(name: "excludeElements", value: "Media,Image,Director,Writer,Role,Guid"),
+      URLQueryItem(name: "excludeFields", value: "summary"),
+    ])
+    return Self.dictionaries(leaves["Metadata"]).compactMap { item in
+      guard let id = Self.string(item["ratingKey"]),
+            let season = Self.double(item["parentIndex"]), let episode = Self.double(item["index"]) else { return nil }
+      return MediaServerEpisode(season: Int(season), episode: Int(episode), itemID: id)
+    }
+  }
+
+  func copies(of itemID: String) async throws -> [MediaServerCopy] {
+    let answer = try await json("library/metadata/\(itemID)")
+    guard let item = Self.dictionaries(answer["Metadata"]).first else { return [] }
+    return copies(in: item, itemID: itemID)
+  }
+
+  func copies(in item: [String: Any], itemID: String) -> [MediaServerCopy] {
+    let resume = Self.double(item["viewOffset"]).map { $0 / 1000 }
+    return Self.dictionaries(item["Media"]).enumerated().compactMap { index, media in
+      // A film cut into «CD1», «CD2» would end halfway: the player opens one file.
+      let parts = Self.dictionaries(media["Part"])
+      guard parts.count == 1, let part = parts.first, let path = Self.string(part["key"]) else { return nil }
+      let streams = Self.dictionaries(part["Stream"])
+      func all(_ type: String) -> [[String: Any]] { streams.filter { Self.string($0["streamType"]) == type } }
+      let video = all("1").first
+      let audio = all("2")
+      let picked = audio.contains { Self.flag($0["selected"]) }
+      let subtitles = all("3")
+      var copy = MediaServerCopy(itemID: itemID, versionID: String(index))
+      copy.partID = Self.string(part["id"])
+      copy.partPath = path
+      copy.container = Self.string(part["container"] ?? media["container"])
+      copy.videoCodec = Self.string(video?["codec"] ?? media["videoCodec"])
+      copy.videoTag = Self.string(video?["codecID"])
+      copy.videoBitDepth = Self.double(video?["bitDepth"]).map(Int.init)
+      copy.width = Self.double(media["width"] ?? video?["width"]).map(Int.init) ?? 0
+      copy.height = Self.double(media["height"] ?? video?["height"]).map(Int.init) ?? 0
+      copy.duration = Self.double(media["duration"] ?? item["duration"]).map { $0 / 1000 }
+      copy.voices = audio.compactMap { stream in
+        guard let id = Self.string(stream["id"]) else { return nil }
+        return MediaServerCopy.Voice(id: id, name: Self.string(stream["title"]),
+                                     language: Self.language(stream),
+                                     codec: Self.string(stream["codec"]),
+                                     isDefault: Self.flag(stream[picked ? "selected" : "default"]))
+      }
+      copy.hasSubtitles = !subtitles.isEmpty
+      // Only a file beside the video has a `key`; Plex hands out no others.
+      copy.subtitles = subtitles.compactMap { stream in
+        guard let key = Self.string(stream["key"]), let language = Self.language(stream),
+              ["srt", "subrip", "vtt", "webvtt"].contains(Self.string(stream["codec"])?.lowercased() ?? ""),
+              let url = address(of: key) else { return nil }
+        return MediaServerCopy.SubtitleFile(language: language, url: url, isForced: Self.flag(stream["forced"]),
+                                            isCaptions: Self.flag(stream["hearingImpaired"]))
+      }
+      copy.embeddedSubtitles = subtitles.compactMap { stream in
+        guard stream["key"] == nil, let id = Self.string(stream["id"]), let language = Self.language(stream),
+              ["srt", "subrip", "ass", "ssa", "mov_text", "webvtt"].contains(Self.string(stream["codec"])?.lowercased() ?? "")
+        else { return nil }
+        return MediaServerCopy.EmbeddedSubtitle(id: id, language: language, isForced: Self.flag(stream["forced"]),
+                                                isSelected: Self.flag(stream["selected"]))
+      }
+      copy.resumeAt = resume
+      return copy
+    }
+  }
+
+  private static func language(_ stream: [String: Any]) -> String? {
+    string(stream["languageTag"] ?? stream["languageCode"]).map(SubtitleTracks.languageKey).flatMap { $0.isEmpty ? nil : $0 }
+  }
+
+  private static func flag(_ value: Any?) -> Bool {
+    (value as? Bool) ?? (string(value) == "1")
+  }
+
+  /// A path of the server with the token, for AVPlayer, which sends no headers of ours.
+  private func address(of path: String) -> URL? {
+    var parts = URLComponents(url: baseURL.appending(path: path.hasPrefix("/") ? String(path.dropFirst()) : path),
+                              resolvingAgainstBaseURL: false)
+    parts?.queryItems = [URLQueryItem(name: "X-Plex-Token", value: token)]
+    return parts?.url
+  }
+
+  func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, subtitles: [String]) async throws -> MediaServerStream {
+    let session = UUID().uuidString
+    if copy.playsDirectly(voice: voice), let path = copy.partPath, let url = address(of: path) {
+      return MediaServerStream(url: url, isHLS: false, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
+    }
+    // The transcoder takes the voice and the subtitles from the viewer's own choice kept on
+    // the server and ignores ones named in its address (checked on 1.43): said there first,
+    // as Plex's own apps do. Only when it is another choice.
+    var subtitle = copy.embeddedSubtitle(languages: subtitles)
+    var choice: [URLQueryItem] = []
+    if let voice, !voice.isDefault { choice.append(URLQueryItem(name: "audioStreamID", value: voice.id)) }
+    if let subtitle, !subtitle.isSelected { choice.append(URLQueryItem(name: "subtitleStreamID", value: subtitle.id)) }
+    if !choice.isEmpty, let part = copy.partID, MediaServerReports.isEnabled {
+      _ = try await json("library/parts/\(part)", query: choice, method: "PUT")
+    } else if subtitle?.isSelected == false {
+      subtitle = nil
+    }
+    var parts = URLComponents(url: baseURL.appending(path: "video/:/transcode/universal/start.m3u8"),
+                              resolvingAgainstBaseURL: false)
+    parts?.queryItems = Self.transcodeQuery(copy, withSubtitles: subtitle != nil, session: session)
+      + [URLQueryItem(name: "X-Plex-Token", value: token)]
+    guard let url = parts?.url else { throw ClientError.noStream }
+    return MediaServerStream(url: url, isHLS: true, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
+  }
+
+  /// HLS in fragmented MP4, the picture and the sound copied where AVPlayer decodes them.
+  /// The platform is «Generic»: under «iOS» the server has a profile of its own for HLS
+  /// (H.264 in MPEG-TS), refuses ours beside it and re-encodes every HEVC film.
+  static func transcodeQuery(_ copy: MediaServerCopy, withSubtitles: Bool, session: String) -> [URLQueryItem] {
+    let profile = [
+      "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mp4"
+        + "&videoCodec=h264,hevc&audioCodec=aac,ac3,eac3)",
+      // No Apple decoder takes 10-bit H.264. Not «required»: a file whose depth the server
+      // never read would then be re-encoded too (checked on 1.43).
+      "add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8&isRequired=false)",
+      "add-transcode-target(type=subtitleProfile&context=all&protocol=hls&container=webvtt&subtitleCodec=webvtt)",
+    ].joined(separator: "+")
+    return [
+      URLQueryItem(name: "path", value: "/library/metadata/\(copy.itemID)"),
+      URLQueryItem(name: "protocol", value: "hls"),
+      URLQueryItem(name: "mediaIndex", value: copy.versionID),
+      URLQueryItem(name: "partIndex", value: "0"),
+      URLQueryItem(name: "fastSeek", value: "1"),
+      URLQueryItem(name: "directPlay", value: "0"),
+      URLQueryItem(name: "directStream", value: "1"),
+      URLQueryItem(name: "directStreamAudio", value: "1"),
+      URLQueryItem(name: "subtitles", value: withSubtitles ? "segmented" : "none"),
+      URLQueryItem(name: "session", value: session),
+      URLQueryItem(name: "X-Plex-Session-Identifier", value: session),
+      URLQueryItem(name: "X-Plex-Client-Identifier", value: PlexAccount.clientIdentifier),
+      URLQueryItem(name: "X-Plex-Product", value: "Piratic"),
+      URLQueryItem(name: "X-Plex-Platform", value: "Generic"),
+      URLQueryItem(name: "X-Plex-Client-Profile-Extra", value: profile),
+    ]
+  }
+
+  func report(_ stream: MediaServerStream, state: ExternalVideo.Session.State, seconds: TimeInterval?,
+              duration: TimeInterval?) async {
+    if let seconds, MediaServerReports.isEnabled {
+      let name = switch state { case .playing: "playing"; case .paused: "paused"; case .stopped: "stopped" }
+      _ = try? await json(":/timeline", query: [
+        URLQueryItem(name: "ratingKey", value: stream.itemID),
+        URLQueryItem(name: "key", value: "/library/metadata/\(stream.itemID)"),
+        URLQueryItem(name: "state", value: name),
+        URLQueryItem(name: "time", value: String(Int(max(seconds, 0) * 1000))),
+        URLQueryItem(name: "duration", value: String(Int((duration ?? 0) * 1000))),
+        URLQueryItem(name: "X-Plex-Session-Identifier", value: stream.sessionID),
+      ])
+    } else if stream.isHLS, state != .stopped {
+      // Keeps a paused stream's session without saying where the viewer is.
+      _ = try? await json("video/:/transcode/universal/ping", query: [URLQueryItem(name: "session", value: stream.sessionID)])
+    }
+    if stream.isHLS, state == .stopped {
+      _ = try? await json("video/:/transcode/universal/stop",
+                          query: [URLQueryItem(name: "session", value: stream.sessionID)])
+    }
+  }
+}

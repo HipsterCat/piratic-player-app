@@ -1,0 +1,191 @@
+//
+//  MediaServersTests.swift
+//  PiraticTests
+//
+//  Plex and Jellyfin as sources: finding a title by its ids, choosing its file and voice,
+//  reading the servers' answers, and what the player is asked to open.
+//
+
+import XCTest
+import KinoPubBackend
+@testable import Piratic
+
+final class MediaServersTests: XCTestCase {
+
+  private let plex = PlexServerClient(baseURL: URL(string: "https://plex.example:32400")!, token: "secret")
+  private let jellyfin = JellyfinClient(baseURL: URL(string: "https://jf.example/base")!, token: "secret", userID: "user")
+
+  // MARK: - Finding
+
+  func testAnIDOfTheOtherKindIsNotTheTitle() {
+    XCTAssertEqual(MediaServerIDs(imdb: nil, linkedTMDB: "movie/550", isSeries: false).keys, ["tmdb:550"])
+    XCTAssertEqual(MediaServerIDs(imdb: nil, linkedTMDB: "movie/550", isSeries: true).keys, [])
+    XCTAssertEqual(MediaServerIDs(imdb: "tt0903747", linkedTMDB: "tv/1396", tvdb: 81189, isSeries: true).keys,
+                   ["imdb:tt0903747", "tmdb:1396", "tvdb:81189"])
+  }
+
+  func testTheFirstCatalogueThatKnowsTheTitleAnswers() {
+    var index = MediaServerIndex()
+    index.add("10", keys: ["tmdb:550"])
+    index.add("11", keys: ["tmdb:550"])
+    index.add("12", keys: ["tvdb:9"])
+    let ids = MediaServerIDs(imdb: "tt0137523", linkedTMDB: "movie/550", tvdb: 9, isSeries: false)
+    XCTAssertEqual(index.items(for: ids), ["10", "11"])
+    XCTAssertEqual(index.items(for: MediaServerIDs(imdb: "tt1", linkedTMDB: nil, isSeries: false)), [])
+  }
+
+  func testPlexNamesCataloguesInBothAgentsShapes() {
+    XCTAssertEqual(PlexServerClient.catalogueKeys([
+      "guid": "plex://movie/5d776825880197001ec967c6",
+      "Guid": [["id": "imdb://tt0137523"], ["id": "tmdb://550"], ["id": "tvdb://237"]],
+    ]), ["imdb:tt0137523", "tmdb:550", "tvdb:237"])
+    XCTAssertEqual(PlexServerClient.catalogueKeys(["guid": "com.plexapp.agents.thetvdb://81189?lang=en"]), ["tvdb:81189"])
+  }
+
+  func testAFileOfTwoEpisodesHoldsBoth() {
+    let source = TVSource(kind: .jellyfin, name: "s", url: jellyfin.baseURL)
+    let title = MediaServerTitle(source: source, itemIDs: ["show"], episodes: [
+      MediaServerEpisode(season: 1, episode: 1, lastEpisode: 2, itemID: "a"),
+      MediaServerEpisode(season: 1, episode: 3, itemID: "b"),
+    ])
+    XCTAssertEqual(title.items(season: 1, episode: 2), ["a"])
+    XCTAssertEqual(title.items(season: 1, episode: 3), ["b"])
+    XCTAssertEqual(title.items(season: 2, episode: 1), [])
+    XCTAssertEqual(title.items(season: nil, episode: nil), [], "a series has no file of its own")
+  }
+
+  // MARK: - Choosing
+
+  private func copy(_ version: String, width: Int, container: String = "mkv", codec: String = "h264",
+                    tag: String? = nil, depth: Int? = nil, audio: String = "aac") -> MediaServerCopy {
+    var copy = MediaServerCopy(itemID: "1", versionID: version)
+    copy.width = width
+    copy.container = container
+    copy.videoCodec = codec
+    copy.videoTag = tag
+    copy.videoBitDepth = depth
+    copy.voices = [.init(id: "a", language: "ru", codec: audio, isDefault: true)]
+    return copy
+  }
+
+  func testTheBiggestPictureWinsThenTheFileThatPlaysByItself() {
+    XCTAssertEqual(MediaServerCopy.best([copy("hd", width: 1920, container: "mp4"), copy("4k", width: 3840)])?.versionID, "4k")
+    XCTAssertEqual(MediaServerCopy.best([copy("mkv", width: 1920), copy("mp4", width: 1920, container: "mp4")])?.versionID, "mp4")
+    XCTAssertEqual(MediaServerCopy.best([copy("first", width: 1920), copy("second", width: 1920)])?.versionID, "first")
+  }
+
+  func testOnlyWhatAVPlayerDecodesPlaysAsItIs() {
+    func plays(_ copy: MediaServerCopy) -> Bool { copy.playsDirectly(voice: copy.voices.first) }
+    XCTAssertTrue(plays(copy("", width: 1920, container: "mov,mp4,m4a")))
+    XCTAssertFalse(plays(copy("", width: 1920)), "MKV")
+    XCTAssertFalse(plays(copy("", width: 1920, container: "mp4", depth: 10)), "10-bit H.264")
+    XCTAssertTrue(plays(copy("", width: 3840, container: "mp4", codec: "hevc", tag: "hvc1", depth: 10)))
+    XCTAssertFalse(plays(copy("", width: 3840, container: "mp4", codec: "hevc", tag: "hev1")))
+    XCTAssertFalse(plays(copy("", width: 1920, container: "mp4", audio: "dca")), "DTS")
+  }
+
+  func testThePickedVoiceComesBeforeTheLanguages() {
+    var copy = copy("", width: 1920)
+    copy.voices = [
+      .init(id: "1", name: "Director's commentary", language: "ru"),
+      .init(id: "2", name: "LostFilm", language: "ru"),
+      .init(id: "3", name: "Original", language: "en", isDefault: true),
+    ]
+    XCTAssertEqual(copy.voice(picked: "en|original", languages: ["ru"])?.id, "3")
+    XCTAssertEqual(copy.voice(picked: "de|x", languages: ["ru", "en"])?.id, "2", "a commentary is never the voice")
+    XCTAssertEqual(copy.voice(picked: nil, languages: ["fr"])?.id, "3")
+  }
+
+  @MainActor
+  func testVoicesThatReadAlikeAreToldApart() {
+    let titles = MediaServers.titled([
+      .init(id: "1", name: "Dub", codec: "ac3"), .init(id: "2", name: "Dub", codec: "aac"),
+      .init(id: "3", name: "Dub", codec: "aac"), .init(id: "4", name: "Original"),
+    ]).map(\.title)
+    XCTAssertEqual(titles, ["Dub · AC3", "Dub · AAC", "Dub · AAC 2", "Original"])
+  }
+
+  // MARK: - Plex
+
+  func testPlexFilesOfAnItem() throws {
+    let copies = plex.copies(in: [
+      "viewOffset": 90_000,
+      "Media": [
+        ["width": 3840, "height": 1600, "container": "mkv", "duration": 7_200_000, "Part": [[
+          "id": 7, "key": "/library/parts/7/1/file.mkv", "container": "mkv",
+          "Stream": [
+            ["id": 1, "streamType": 1, "codec": "hevc", "bitDepth": 10],
+            ["id": 2, "streamType": 2, "codec": "ac3", "languageTag": "ru", "title": "LostFilm", "default": true],
+            ["id": 3, "streamType": 2, "codec": "eac3", "languageTag": "en", "selected": true],
+            ["id": 4, "streamType": 3, "codec": "srt", "languageTag": "en", "key": "/library/streams/4"],
+            ["id": 5, "streamType": 3, "codec": "srt", "languageTag": "ru", "forced": true],
+            ["id": 6, "streamType": 3, "codec": "srt", "languageTag": "ru"],
+            ["id": 8, "streamType": 3, "codec": "pgs", "languageTag": "de"],
+          ],
+        ]]],
+        // A film in two files would end halfway.
+        ["width": 720, "Part": [["id": 8, "key": "/a"], ["id": 9, "key": "/b"]]],
+      ],
+    ], itemID: "42")
+    let copy = try XCTUnwrap(copies.first)
+    XCTAssertEqual(copies.count, 1)
+    XCTAssertEqual(copy.qualityMark, "4K")
+    XCTAssertEqual(copy.resumeAt, 90)
+    XCTAssertEqual(copy.duration, 7200)
+    XCTAssertEqual(copy.voices.map(\.isDefault), [false, true], "the viewer's choice on the server, over the file's")
+    XCTAssertEqual(copy.subtitles.map(\.language), ["en"])
+    XCTAssertEqual(copy.embeddedSubtitle(languages: ["ru", "en"])?.id, "6")
+    XCTAssertNil(copy.embeddedSubtitle(languages: ["en"]), "a file beside the video already covers it")
+  }
+
+  func testPlexPlaysAnMP4AsItIs() async throws {
+    var copy = copy("0", width: 1920, container: "mp4")
+    copy.partPath = "/library/parts/7/1/file.mp4"
+    let stream = try await plex.open(copy, voice: copy.voices.first, subtitles: [])
+    XCTAssertFalse(stream.isHLS)
+    XCTAssertEqual(stream.url.path, "/library/parts/7/1/file.mp4")
+  }
+
+  func testPlexRepacksTheRest() async throws {
+    let copy = copy("1", width: 1920)
+    let stream = try await plex.open(copy, voice: copy.voices.first, subtitles: [])
+    XCTAssertTrue(stream.isHLS)
+    XCTAssertEqual(stream.url.path, "/video/:/transcode/universal/start.m3u8")
+    let query = PlexServerClient.transcodeQuery(copy, withSubtitles: true, session: "s")
+    func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+    XCTAssertEqual(value("mediaIndex"), "1")
+    XCTAssertEqual(value("subtitles"), "segmented")
+    XCTAssertEqual(value("X-Plex-Platform"), "Generic")
+  }
+
+  // MARK: - Jellyfin
+
+  func testJellyfinFilesOfAnItem() throws {
+    let item = try JSONDecoder().decode(JellyfinClient.LibraryItem.self, from: Data(#"""
+    {"Id": "abc", "ProviderIds": {"Tmdb": "550", "Imdb": "tt0137523"},
+     "UserData": {"PlaybackPositionTicks": 600000000},
+     "MediaSources": [{"Id": "src", "Container": "mkv", "RunTimeTicks": 72000000000, "DefaultAudioStreamIndex": 2,
+      "MediaStreams": [
+       {"Index": 0, "Type": "Video", "Codec": "h264", "Width": 1920, "Height": 800, "BitDepth": 8},
+       {"Index": 1, "Type": "Audio", "Codec": "ac3", "Language": "rus", "Title": "LostFilm", "IsDefault": true},
+       {"Index": 2, "Type": "Audio", "Codec": "aac", "Language": "eng"},
+       {"Index": 3, "Type": "Subtitle", "Codec": "subrip", "Language": "rus", "IsTextSubtitleStream": true},
+       {"Index": 4, "Type": "Subtitle", "Codec": "pgssub", "Language": "eng", "IsTextSubtitleStream": false}]}]}
+    """#.utf8))
+    let copy = try XCTUnwrap(jellyfin.copies(in: item).first)
+    XCTAssertEqual(copy.qualityMark, "HD", "a scope film is 1920×800")
+    XCTAssertEqual(copy.resumeAt, 60)
+    XCTAssertEqual(copy.voices.map(\.language), ["ru", "en"])
+    XCTAssertEqual(copy.voices.map(\.isDefault), [false, true])
+    XCTAssertEqual(copy.subtitles.map(\.language), ["ru"])
+    XCTAssertEqual(copy.subtitles.first?.url.path, "/base/Videos/abc/src/Subtitles/3/0/Stream.srt")
+    XCTAssertTrue(copy.hasSubtitles)
+  }
+
+  // MARK: - Remembering
+
+  func testTheRowIsRememberedByItsService() {
+    XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "plex-42-0"), "plex")
+    XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "jellyfin-abc-src"), "jellyfin")
+  }
+}

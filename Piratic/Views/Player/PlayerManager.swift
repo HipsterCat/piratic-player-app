@@ -109,6 +109,18 @@ class PlayerManager: ObservableObject {
   /// for it: kino.pub's own stream, or another source's copy of a film or an episode
   /// kino.pub carries (`ExternalVideo.kinoPubMark`).
   private var marksTitle: Bool { watchMode == .media || externalTitle?.kinoPubMark != nil }
+  /// The voices of a server's stream that carries one at a time (`ExternalVideo.Voices`):
+  /// our own Audio list on every platform, AVKit's shows only what is in the stream.
+  var playerVoices: ExternalVideo.Voices? { externalTitle?.voices }
+
+  /// A host for the log. The viewer's own server is never named there.
+  private func logHost(_ url: URL?) -> String? {
+    guard let host = url?.host else { return nil }
+    if externalTitle?.session != nil { return "own-server" }
+    if let channel = playItem as? TVChannel, TVSourceStore.isOwn(channel) { return "own-source" }
+    return host
+  }
+
   // Readable from PlayerManager extensions in other files (e.g. PlaybackSkip).
   private(set) var downloadedFilesDatabase: DownloadedFilesDatabase<DownloadMeta>
   private var rateObservation: NSKeyValueObservation?
@@ -656,7 +668,7 @@ class PlayerManager: ObservableObject {
     // CDN and "we picked the wrong link" look identical on screen otherwise.
     let chainCount = sourceChain?.count ?? 1
     Logger.app.notice(
-      "play mode=\(String(describing: self.watchMode), privacy: .public) item=\(self.playItem.id) files=\(self.playItem.files.count) host=\(source.host ?? "local", privacy: .public) kind=\(source.pathExtension, privacy: .public) link=\(self.sourceIndex + 1)/\(chainCount) after=\(self.prepareElapsed, privacy: .public)s"
+      "play mode=\(String(describing: self.watchMode), privacy: .public) item=\(self.playItem.id) files=\(self.playItem.files.count) host=\(self.logHost(source) ?? "local", privacy: .public) kind=\(source.pathExtension, privacy: .public) link=\(self.sourceIndex + 1)/\(chainCount) after=\(self.prepareElapsed, privacy: .public)s"
     )
     // A copy on disk opens in well under a second. One that is still loading after the
     // short timeout is reaching for the network — a package that is not complete, or
@@ -1044,6 +1056,7 @@ class PlayerManager: ObservableObject {
           StreamHostHealth.noteSuccess(self.fileURL)
           self.recordPlayedSource()
           self.donatePlayIfNew()
+          self.startSessionReports()
           Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s")
         case .waitingToPlayAtSpecifiedRate:
           self.watchYouTubeStall(of: item)
@@ -1061,7 +1074,7 @@ class PlayerManager: ObservableObject {
         switch item.status {
         case .readyToPlay:
           self.prepareWatchdog?.cancel()
-          Logger.app.notice("play timing: item \(self.playItem.id) ready after \(self.prepareElapsed, privacy: .public)s link=\(self.sourceIndex + 1) host=\(self.fileURL?.host ?? "-", privacy: .public) kind=\(self.fileURL?.pathExtension ?? "-", privacy: .public) resume=\(Int(self.pendingResumeTime ?? 0)) held=\(self.holdsAtReady)")
+          Logger.app.notice("play timing: item \(self.playItem.id) ready after \(self.prepareElapsed, privacy: .public)s link=\(self.sourceIndex + 1) host=\(self.logHost(self.fileURL) ?? "-", privacy: .public) kind=\(self.fileURL?.pathExtension ?? "-", privacy: .public) resume=\(Int(self.pendingResumeTime ?? 0)) held=\(self.holdsAtReady)")
           // A Flex-style stub is a playable 10 s clip of a two-hour film: treat it as a
           // failed start *before* seeking (a seek to 30:00 on a 10 s clip lands at the
           // end and looks watched) and before recording the source as the one that played.
@@ -1126,7 +1139,7 @@ class PlayerManager: ObservableObject {
     let event = player.currentItem?.errorLog()?.events.last
     let cause = "\(ns?.domain ?? "-")/\(ns?.code ?? 0)"
     let logged = "\(event?.errorDomain ?? "-")/\(event?.errorStatusCode ?? 0)"
-    let host = event?.uri.flatMap { URL(string: $0)?.host } ?? "-"
+    let host = event?.uri.flatMap { logHost(URL(string: $0)) } ?? "-"
     let comment = event?.errorComment ?? ""
     // The rows are being read again before a reload already decided on: a second report
     // of the same failure must not walk links, drop our names or raise the alert meanwhile.
@@ -1524,7 +1537,7 @@ class PlayerManager: ObservableObject {
       loadedSeconds: loaded, expectedSeconds: expected, isTrailer: isTrailer, isLive: isLive
     ) else { return false }
     Logger.app.error(
-      "stub clip: item \(self.playItem.id) loaded \(Int(loaded))s expected \(Int(expected ?? 0))s host=\(self.fileURL?.host ?? "-", privacy: .public)"
+      "stub clip: item \(self.playItem.id) loaded \(Int(loaded))s expected \(Int(expected ?? 0))s host=\(self.logHost(self.fileURL) ?? "-", privacy: .public)"
     )
     StreamHostHealth.noteFailure(fileURL)
     firstFrameWatchdog?.cancel()
@@ -1595,7 +1608,7 @@ class PlayerManager: ObservableObject {
     sourceIndex += 1
     let next = sourceChain[sourceIndex]
     Logger.app.error(
-      "stream link \(self.sourceIndex)/\(sourceChain.count) failed (\(reason, privacy: .public)) host=\(failed.host ?? "-", privacy: .public); trying \(next.host ?? "-", privacy: .public) kind=\(next.pathExtension, privacy: .public)"
+      "stream link \(self.sourceIndex)/\(sourceChain.count) failed (\(reason, privacy: .public)) host=\(self.logHost(failed) ?? "-", privacy: .public); trying \(self.logHost(next) ?? "-", privacy: .public) kind=\(next.pathExtension, privacy: .public)"
     )
     reload()
     return true
@@ -1662,6 +1675,7 @@ class PlayerManager: ObservableObject {
 
   isolated deinit {
     cueLoadTasks.forEach { $0.cancel() }
+    sessionReports?.cancel()
     liveGuideTask?.cancel()
     if let cueObserverToken {
       player.removeTimeObserver(cueObserverToken)
@@ -1745,7 +1759,10 @@ class PlayerManager: ObservableObject {
   /// the player for good; `false` when the next item will replace the current one in place.
   private func finalizeCurrentPlayback(clearItem: Bool, keepsLiveSession: Bool = false) {
     sourceStatus = nil
-    if !keepsLiveSession { externalOption = nil }
+    if !keepsLiveSession {
+      externalOption = nil
+      endSessionReports()
+    }
     resolvingFallback?.cancel()
     resolvingFallback = nil
     cardLookup?.cancel()
@@ -1875,6 +1892,62 @@ class PlayerManager: ObservableObject {
     return PlaybackAlternatives.shared.alternatives(for: playItem)
   }
 
+  /// Where the viewer is, told to the Plex or Jellyfin server whose stream this is, every
+  /// ten seconds: it keeps the stream open, resumes there on the viewer's other apps and
+  /// marks the title watched by its own rule.
+  private var sessionReports: Task<Void, Never>?
+
+  private func startSessionReports() {
+    guard sessionReports == nil, let session = externalTitle?.session else { return }
+    sessionReports = Task { @MainActor [weak self] in
+      while !Task.isCancelled {
+        guard let place = self?.sessionPlace() else { return }
+        await session.report(place.state, place.position, place.duration)
+        try? await Task.sleep(for: .seconds(10))
+      }
+    }
+  }
+
+  private func sessionPlace() -> (state: ExternalVideo.Session.State, position: TimeInterval?, duration: TimeInterval?) {
+    let position = player.currentTime().seconds
+    let duration = player.currentItem?.duration.seconds ?? .nan
+    return (player.timeControlStatus == .paused ? .paused : .playing,
+            sawFirstFrame && position.isFinite ? position : nil,
+            duration.isFinite && duration > 0 ? duration : nil)
+  }
+
+  /// The stream is being left: the server hears where, and lets go of it. Without a picture
+  /// shown no place is named, so its own stays.
+  private func endSessionReports() {
+    sessionReports?.cancel()
+    sessionReports = nil
+    guard let session = externalTitle?.session else { return }
+    let place = sessionPlace()
+    Task { await session.report(.stopped, place.position, place.duration) }
+  }
+
+  /// Another voice of the server's file, in place: the stream is opened again with it and
+  /// goes on from where it stood. The old one plays on until the new one is there.
+  @MainActor
+  func playVoice(_ id: String) {
+    guard let voices = playerVoices, voices.current != id else { return }
+    let generation = selectionGeneration
+    alternativeTask?.cancel()
+    alternativeTask = Task { @MainActor [weak self] in
+      let video = await voices.open(id)
+      guard let self, !Task.isCancelled, generation == self.selectionGeneration,
+            let current = self.externalTitle else { return }
+      guard let video else {
+        Logger.app.info("voice: the server did not open it")
+        return
+      }
+      let position = self.player.currentTime().seconds
+      self.retarget(playItem: video.with(content: current.content, kinoPubMark: current.kinoPubMark, title: current.title),
+                    watchMode: self.watchMode, trackProfile: self.trackProfile, plan: self.plan,
+                    resumeAt: position.isFinite && position > 0 ? position : nil)
+    }
+  }
+
   /// The failure alert's pick being resolved; the player's teardown cancels it.
   private var alternativeTask: Task<Void, Never>?
 
@@ -1957,7 +2030,7 @@ class PlayerManager: ObservableObject {
     let position = player.currentTime().seconds
     if position.isFinite, position > 5 { recoveryResumeTime = position }
     let generation = selectionGeneration
-    Logger.app.notice("stream links refetch video=\(videoID) (\(reason, privacy: .public)) host=\(self.fileURL?.host ?? "-", privacy: .public); fetching fresh links")
+    Logger.app.notice("stream links refetch video=\(videoID) (\(reason, privacy: .public)) host=\(self.logHost(self.fileURL) ?? "-", privacy: .public); fetching fresh links")
     playbackState = .preparing
     if episode != nil { rereadingRowsGeneration = generation }
     Task { @MainActor [weak self] in
@@ -2038,7 +2111,7 @@ class PlayerManager: ObservableObject {
     didTryOtherServer = true
     let position = player.currentTime().seconds
     if position.isFinite, position > 5 { recoveryResumeTime = position }
-    Logger.app.notice("stream links from the other server item=\(episode.id) (\(reason, privacy: .public)) host=\(self.fileURL?.host ?? "-", privacy: .public)")
+    Logger.app.notice("stream links from the other server item=\(episode.id) (\(reason, privacy: .public)) host=\(self.logHost(self.fileURL) ?? "-", privacy: .public)")
     playbackState = .preparing
     Task { @MainActor [weak self] in
       guard let self else { return }
@@ -3542,13 +3615,22 @@ extension PlayerManager {
   /// freshly-built array every time anything changes.
   func rebuildTransportBarMenus() {
     guard let controller = playerViewController else { return }
-    guard FeatureFlags.tvOSSidecarSubtitles else {
-      controller.transportBarCustomMenuItems = []
-      return
-    }
     var items: [UIMenuElement] = []
-    if let subtitles = subtitlesMenu() { items.append(subtitles) }
+    if let voices = voicesMenu() { items.append(voices) }
+    if FeatureFlags.tvOSSidecarSubtitles, let subtitles = subtitlesMenu() { items.append(subtitles) }
     controller.transportBarCustomMenuItems = items
+  }
+
+  /// A server's stream carries one voice, so AVKit's own Audio list has nothing to choose.
+  private func voicesMenu() -> UIMenu? {
+    guard let voices = playerVoices else { return nil }
+    return UIMenu(title: "Player_Voices".localized, image: UIImage(systemName: "waveform"),
+                  options: .singleSelection,
+                  children: voices.all.map { voice in
+                    UIAction(title: voice.title, state: voice.id == voices.current ? .on : .off) { [weak self] _ in
+                      self?.playVoice(voice.id)
+                    }
+                  })
   }
 
   private func subtitlesMenu() -> UIMenu? {

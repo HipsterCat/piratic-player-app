@@ -1420,6 +1420,26 @@ private struct MacVideoPlayer: NSViewRepresentable {
     // own would hand out the stream.
     let shares = manager.sharePageURL != nil
     if view.showsSharingServiceButton != shares { view.showsSharingServiceButton = shares }
+    let voices = manager.playerVoices
+    if coordinator.voices != voices {
+      coordinator.voices = voices
+      view.actionPopUpButtonMenu = voices.map { voicesMenu($0, coordinator: coordinator) }
+    }
+  }
+
+  /// AVKit's action button, with the voices of a server's stream that carries one at a time
+  /// (`playerVoices`): its own Audio menu has nothing to choose from there.
+  private func voicesMenu(_ voices: ExternalVideo.Voices, coordinator: Coordinator) -> NSMenu {
+    let menu = NSMenu(title: "Player_Voices".localized)
+    menu.addItem(.sectionHeader(title: "Player_Voices".localized))
+    for voice in voices.all {
+      let item = NSMenuItem(title: voice.title, action: #selector(Coordinator.pickVoice(_:)), keyEquivalent: "")
+      item.target = coordinator
+      item.representedObject = voice.id
+      item.state = voice.id == voices.current ? .on : .off
+      menu.addItem(item)
+    }
+    return menu
   }
 
   static func dismantleNSView(_ nsView: AVPlayerView, coordinator: Coordinator) {
@@ -1457,6 +1477,13 @@ private struct MacVideoPlayer: NSViewRepresentable {
     let windowChrome = MacPlayerWindowChrome()
     weak var liveChrome: MacLiveChrome?
     weak var manager: PlayerManager?
+    /// What the action button's menu was built from.
+    var voices: ExternalVideo.Voices?
+
+    @objc func pickVoice(_ item: NSMenuItem) {
+      guard let id = item.representedObject as? String else { return }
+      manager?.playVoice(id)
+    }
     /// The player window, held while it is ordered out (a hidden window still owns the
     /// `AVPlayerView`, so the picture can animate back into it).
     private weak var hiddenWindow: NSWindow?
