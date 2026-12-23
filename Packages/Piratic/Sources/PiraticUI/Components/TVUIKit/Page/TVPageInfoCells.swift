@@ -773,8 +773,9 @@ final class TVPageReviewCell: TVPageInfoCardCell {
     if !isFocused { cardView.contentView.backgroundColor = restingFill }
     body.configure(presentation)
     accessibilityIdentifier = "piratic.review.\(review.id)"
-    let score = presentation.scoreText.map { "\($0) / \(presentation.scale)" } ?? presentation.toneTitle
-    let details = [score, presentation.title, String(presentation.excerpt.characters),
+    let score = presentation.scoreText.map { "\($0) / \(presentation.scale)" }
+      ?? presentation.publicationScore ?? presentation.toneTitle
+    let details = [presentation.publication, score, presentation.title, String(presentation.excerpt.characters),
                    presentation.sourceName, presentation.date].compactMap { $0 }
     accessibilityLabel = (details + presentation.counters.map { "\($0.label) \($0.value)" }).joined(separator: ". ")
   }
@@ -838,6 +839,15 @@ final class TVPageReviewContent: TVPageCardContent {
                                   color: symbol == "star" ? secondary : ink))
       }
       heading.append(NSAttributedString(string: "  \(scoreText)/\(review.scale)"))
+    } else if let publication = review.publication {
+      if let logo = PublicationLogo(publication), let image = UIImage(named: logo.asset, in: .module, compatibleWith: nil) {
+        heading.append(Self.glyph(image, font: font, color: ink, scale: 1.3 * logo.relativeHeight))
+      } else {
+        heading.append(NSAttributedString(string: publication))
+      }
+      if let score = review.publicationScore {
+        heading.append(NSAttributedString(string: "   \(score)", attributes: [.foregroundColor: secondary]))
+      }
     } else {
       if let tone = review.tone {
         let image = UIImage(named: tone.asset, in: .module, compatibleWith: nil)

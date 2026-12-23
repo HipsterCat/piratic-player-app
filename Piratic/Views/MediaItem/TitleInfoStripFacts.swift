@@ -155,47 +155,75 @@ enum TitleInfoStripFacts {
   }
 }
 
-/// The playback line's facts — runtime, quality, the viewer's sound languages, the
+/// The playback line's facts — runtime, quality, the voice Play opens with, the
 /// voicing, CC, the age rating — worked out once for the hero's line under the synopsis
-/// and the Info sheet, so both read «22 мин [HD] 〰 Рус, Eng [MVO] [12+] [TV-PG]» in the
+/// and the Info sheet, so both read «22 мин [HD] 〰 Рус LostFilm [MVO] [12+] [TV-PG]» in the
 /// same order with the same labels (Sasha, 2026-12-01: the sheet had «12+ TV-PG HD»).
 struct TitlePlaybackFacts: Equatable {
   var runtime: String?
   var quality: [String] = []
+  /// «HDR10», «Dolby Vision»: after the quality, drawn where `badges/` has it.
+  var range: String?
+  /// The sound's language, «Рус», and who voiced it, «LE Prod» (`OpeningVoice`).
   var languages: [String] = []
+  var studio: String?
   var voicing: String?
   var captions = false
   /// Certifications, local then foreign; drawn where `badges/` has them, typed otherwise.
   var ratings: [String] = []
+  /// The last words, where the marks leave two rows alike: «8 ГБ».
+  var note: String?
 
   var isEmpty: Bool {
-    runtime == nil && quality.isEmpty && languages.isEmpty && voicing == nil && !captions && ratings.isEmpty
+    runtime == nil && quality.isEmpty && range == nil && languages.isEmpty && studio == nil && voicing == nil && !captions
+      && ratings.isEmpty && note == nil
   }
 
   /// The same line with pieces given up, for a row that has to fit one line.
-  func trimmed(voicing dropsVoicing: Bool = false, languagesAfterFirst: Bool = false,
+  func trimmed(voicing dropsVoicing: Bool = false, studio dropsStudio: Bool = false,
                runtime dropsRuntime: Bool = false) -> TitlePlaybackFacts {
     var copy = self
     if dropsVoicing { copy.voicing = nil }
-    if languagesAfterFirst { copy.languages = Array(languages.prefix(1)) }
+    if dropsStudio, !languages.isEmpty { copy.studio = nil }
     if dropsRuntime { copy.runtime = nil }
     return copy
   }
 
-  /// `runtime` as the caller reads it (the hero follows the version in focus); `ratings`
-  /// empty where the age rating sits in another line.
+  /// `voice`'s language, studio and badge, the badge where Settings shows them.
   @MainActor
-  init(mediaItem: MediaItem, metadata: TitleMetadata, runtime: String?, ratings: [String]) {
-    let viewer = Self.viewerLanguages
+  mutating func say(_ voice: OpeningVoice?) {
+    languages = [voice?.language].compactMap { $0 }
+    studio = voice?.studio
+    voicing = MediaItemDisplayPreferences.showVoicingBadges ? voice?.voicing : nil
+  }
+
+  /// `runtime` as the caller reads it (the hero follows the version in focus); `ratings`
+  /// empty where the age rating sits in another line; `opening` the video whose voice is
+  /// named, by default what Play opens.
+  @MainActor
+  init(mediaItem: MediaItem, metadata: TitleMetadata, runtime: String?, ratings: [String],
+       opening: (any PlayableItem)? = nil) {
     self.runtime = runtime
     quality = TitleInfoStripFacts.qualityBadgeAssets(mediaItem: mediaItem)
-    languages = Self.audioLanguageCodes(mediaItem: mediaItem, metadata: metadata, viewer: viewer)
-    voicing = MediaItemDisplayPreferences.showVoicingBadges
-      ? Self.preferredVoicingTag(mediaItem: mediaItem, viewer: viewer)
-      : nil
     captions = MediaItemDisplayPreferences.showCaptionsBadge
-      && Self.hasViewerSubtitles(mediaItem: mediaItem, viewer: viewer)
+      && Self.hasViewerSubtitles(mediaItem: mediaItem, viewer: Self.viewerLanguages)
     self.ratings = ratings
+    let opened = opening ?? Self.opened(by: mediaItem)
+    // Before details, the card's listing (`playbackLineAudioTracks`): the line is there
+    // from the first frame instead of popping in with `/v1/items`.
+    say(OpeningVoice(of: opened,
+                     tracks: opened.audioTracks.isEmpty ? mediaItem.playbackLineAudioTracks : opened.audioTracks,
+                     title: mediaItem, languages: metadata.titleLanguages))
+  }
+
+  /// What Play opens: the next episode, the first version not yet watched, else the film.
+  private static func opened(by mediaItem: MediaItem) -> any PlayableItem {
+    if let (season, episode) = mediaItem.primaryEpisode {
+      return episode.stamped(season: season.number, mediaId: season.mediaId, seriesTitle: mediaItem.displayTitle)
+    }
+    let choices = mediaItem.playChoices
+    if let version = choices.first(where: { !$0.isWatched }) ?? choices.first { return version }
+    return mediaItem
   }
 
   /// One version's line in «Выберите версию», in the hero's format (Sasha, 2026-12-09):
@@ -209,7 +237,7 @@ struct TitlePlaybackFacts: Equatable {
               runtime: version.duration > 0
                 ? RuntimeText(seconds: version.duration).formatted(MediaItemHeroView.runtimeLength)
                 : nil,
-              ratings: [])
+              ratings: [], opening: version)
     readQuality(from: version.files)
   }
 
@@ -225,7 +253,8 @@ struct TitlePlaybackFacts: Equatable {
               runtime: episode.duration > 0
                 ? RuntimeText(seconds: episode.duration).formatted(MediaItemHeroView.runtimeLength)
                 : nil,
-              ratings: [])
+              ratings: [],
+              opening: episode.stamped(season: season.number, mediaId: season.mediaId, seriesTitle: mediaItem.displayTitle))
     readQuality(from: episode.files)
   }
 
@@ -267,80 +296,145 @@ struct TitlePlaybackFacts: Equatable {
       .filter { seen.insert($0).inserted }
   }
 
-  /// The viewer's languages among the sound tracks, each by the first three letters of
-  /// its own name: «Рус», «Eng», «Укр». An original sound kino.pub left without a language
-  /// is named by TMDB («Tag») or reads «Ориг», never «Неи» (Sasha, 2026-11-28).
-  @MainActor
-  private static func audioLanguageCodes(mediaItem: MediaItem, metadata: TitleMetadata,
-                                         viewer: [String]) -> [String] {
-    let languages = metadata.titleLanguages
-    // Before details, the card's listing (`playbackLineAudioTracks`): the line is there
-    // from the first frame instead of popping in with `/v1/items`.
-    let unnamedWasOriginal = AudioTracks.unnamedIsOriginal(mediaItem.playbackLineAudioTracks)
-    let tracks = mediaItem.playbackLineAudioTracks(languages: languages).filter { !$0.isAudioDescription }
-    let unnamedIsOriginal = AudioTracks.unnamedIsOriginal(tracks)
-    // The viewer's languages, then the original sound's — «Рус, Eng» — and for a title
-    // with neither (a concert's one track), whatever language its first track is in.
-    let originals = tracks
-      .map { (track: $0, key: SubtitleTracks.languageKey($0.lang)) }
-      .filter { track, key in
-        track.typeId.flatMap(VoiceType.init(rawValue:)) == .original
-          || (unnamedIsOriginal && AudioTracks.isUnnamedLanguage(key))
-          || (unnamedWasOriginal && key == languages.originalKey)
-      }
-      .map(\.key)
-    var seen = Set<String>()
-    var keys = (viewer + originals).filter { key in
-      !key.isEmpty && tracks.contains { SubtitleTracks.languageKey($0.lang) == key } && seen.insert(key).inserted
-    }
-    if keys.isEmpty, let first = tracks.first.map({ SubtitleTracks.languageKey($0.lang) }), !first.isEmpty {
-      keys = [first]
-    }
-    return keys.prefix(MediaItemHeroView.phoneLanguageLimit).compactMap { key -> String? in
-      if unnamedIsOriginal && AudioTracks.isUnnamedLanguage(key) {
-        return AudioTracks.originalLanguageShortName
-      }
-      let own = Locale(identifier: key).localizedString(forLanguageCode: key)
-        ?? languageName(key, mediaItem: mediaItem, metadata: metadata)
-      guard let own, !own.isEmpty else { return nil }
-      let short = own.prefix(3)
-      return short.prefix(1).uppercased() + short.dropFirst()
-    }
-  }
-
-  /// kino.pub's short word for the best voicing in the viewer's first language that is
-  /// voiced at all: «DUB», «MVO», «VO». Nil for the original sound.
-  private static func preferredVoicingTag(mediaItem: MediaItem, viewer: [String]) -> String? {
-    let tracks = mediaItem.playbackLineAudioTracks.filter { !$0.isAudioDescription }
-    for key in viewer {
-      let inLanguage = tracks.filter { SubtitleTracks.languageKey($0.lang) == key }
-      guard let best = inLanguage.min(by: { rank($0) < rank($1) }),
-            let voice = best.typeId.flatMap(VoiceType.init(rawValue:)) else { continue }
-      if voice == .original || voice == .undetermined { continue }
-      return voice.shortTitle
-    }
-    return nil
-  }
-
   /// Subtitles in one of the viewer's languages.
   @MainActor
   private static func hasViewerSubtitles(mediaItem: MediaItem, viewer: [String]) -> Bool {
     let keys = Set(mediaItem.subtitleLanguageGroups(preferredLanguages: mediaItemPreferredLanguages()).map(\.key))
     return viewer.contains(where: keys.contains)
   }
+}
+
+/// The one voice a video opens with, «Рус LE Prod» [DUB]: the remembered one, else what the
+/// player picks (Sasha 2026-12-23: «вместо двух рус енг реально название озвучки… без второго
+/// языка который вероятно и не включу», «наиболее предпочтительную версию которую мы именно
+/// откроем»). The others are in the Info sheet and in the player.
+struct OpeningVoice: Equatable {
+  /// Three letters of the language's own name: «Рус», «Eng», «Укр».
+  var language: String?
+  var studio: String?
+  /// «DUB», «MVO», «VO»; nil for the original sound.
+  var voicing: String?
+
+  /// kino.pub's: the player's own choice (`TrackResolver`) over the same tracks. An original
+  /// sound left without a language is named by TMDB («Tag») or reads «Ориг», never «Неи»
+  /// (Sasha, 2026-11-28).
+  @MainActor
+  init?(of item: any PlayableItem, tracks menu: [AudioTrackInfo], title: MediaItem? = nil,
+        languages: TitleLanguages = TitleLanguages(), preferences: TrackPreferenceStore = .shared) {
+    guard !menu.isEmpty else { return nil }
+    let profile = title.map {
+      TitleTrackProfile.infer(presentation: MediaPresentationProfile(type: $0.type, genres: $0.genres),
+                              countries: $0.countries.map(\.title), trackLanguages: menu.map(\.lang))
+    } ?? PlaybackSession.trackProfile(for: item)
+    guard let index = Self.pick(for: item, menu: menu, profile: profile, preferences: preferences) else { return nil }
+    let track = menu[index]
+    let key = SubtitleTracks.languageKey(AudioTracks.resolvingUnnamedLanguage(menu, languages: languages)[index].lang)
+    if AudioTracks.isUnnamedLanguage(key) {
+      language = AudioTracks.unnamedIsOriginal(menu) ? AudioTracks.originalLanguageShortName : nil
+    } else {
+      language = Self.shortLanguage(key)
+    }
+    studio = track.authorTitle.flatMap(Self.studio(in:))
+    let kind = track.typeId.flatMap(VoiceType.init(rawValue:))
+    voicing = kind == .original || kind == .undetermined ? nil : kind?.shortTitle
+    if language == nil, studio == nil, voicing == nil { return nil }
+  }
+
+  private struct Pick {
+    let menu: [AudioTrackInfo]
+    let profile: TitleTrackProfile
+    let settings: PlaybackLanguagePreferences
+    let revision: Int
+    let store: ObjectIdentifier
+    let index: Int?
+  }
+
+  /// The last answers by item: the hero asks on every body, and the history of every device
+  /// is merged to answer. Not `PlaybackPreflight`'s plans: those outlive a change of
+  /// language in Settings.
+  @MainActor private static var picks: [Int: Pick] = [:]
 
   @MainActor
-  private static func languageName(_ key: String, mediaItem: MediaItem, metadata: TitleMetadata) -> String? {
-    let groups = mediaItem.audioLanguageGroups(preferredLanguages: mediaItemPreferredLanguages(),
-                                               languages: metadata.titleLanguages)
-      + mediaItem.subtitleLanguageGroups(preferredLanguages: mediaItemPreferredLanguages())
-    guard let name = groups.first(where: { $0.key == key })?.name, !name.isEmpty else { return nil }
-    return name.prefix(1).uppercased() + name.dropFirst()
+  private static func pick(for item: any PlayableItem, menu: [AudioTrackInfo], profile: TitleTrackProfile,
+                           preferences: TrackPreferenceStore) -> Int? {
+    let settings = PlaybackLanguagePreferences.currentAudio
+    let revision = preferences.revision
+    if let kept = picks[item.id], kept.store == ObjectIdentifier(preferences), kept.revision == revision,
+       kept.settings == settings, kept.profile == profile, kept.menu == menu {
+      return kept.index
+    }
+    let scopes = PlaybackPreflight.shared.scopes(for: item, profile: profile)
+    let track = TrackResolver.resolve(audio: menu, subtitles: [], ledgers: preferences.ledgers(for: scopes),
+                                      settings: settings, profile: profile).audio
+    let index = track.flatMap(menu.firstIndex(of:))
+    if picks.count >= 100 { picks.removeAll() }
+    picks[item.id] = Pick(menu: menu, profile: profile, settings: settings, revision: revision,
+                          store: ObjectIdentifier(preferences), index: index)
+    return index
   }
 
-  private static func rank(_ track: AudioTrackInfo) -> Int {
-    track.typeId.flatMap(VoiceType.init(rawValue:))?.preferenceRank ?? AudioTracks.kindRankUnknown
+  /// Another source's, from the label it gives the voice. `language` where the source says it;
+  /// Lampac's and Filmix's dubs are Russian unless the label names another language. Nil for a
+  /// label that says nothing («По умолчанию»).
+  init?(label: String, language known: String? = nil, titleOriginal: String? = nil, besides names: [String] = []) {
+    if let original = LampacVoiceLabel.originalLanguage(label, titleOriginal: titleOriginal) {
+      language = Self.shortLanguage(original)
+      return
+    }
+    if LampacVoiceLabel.isPlaceholder(label) {
+      guard let known else { return nil }
+      language = Self.shortLanguage(known)
+      return
+    }
+    language = Self.shortLanguage(known ?? LampacVoiceLabel.dubLanguage(label))
+    let own = Self.studio(in: label)
+    studio = own.flatMap { name in names.contains { Self.letters($0) == Self.letters(name) } ? nil : name }
+    voicing = LampacVoiceLabel.kindTag(label)
   }
+
+  init(language: String?, voicing: String? = nil) {
+    self.language = language
+    self.voicing = voicing
+  }
+
+  static func shortLanguage(_ key: String) -> String? {
+    guard let own = Locale(identifier: key).localizedString(forLanguageCode: key)
+            ?? Locale.current.localizedString(forLanguageCode: key), !own.isEmpty else { return nil }
+    let short = own.prefix(3)
+    return short.prefix(1).uppercased() + short.dropFirst()
+  }
+
+  private static func letters(_ text: String) -> String { text.lowercased().filter(\.isLetter) }
+
+  /// Who voiced it: «Дублированный (Русский) Red Head Sound» → «Red Head Sound», nil for
+  /// «Дубляж» alone; anything still long ends in «…».
+  static func studio(in label: String) -> String? {
+    let bare = label.replacingOccurrences(of: #"\s*(\([^)]*\)|\[[^\]]*\])\s*"#, with: " ", options: .regularExpression)
+    var words = bare.split(whereSeparator: \.isWhitespace).map(String.init)
+    func isGeneric(_ word: String) -> Bool {
+      let plain = word.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.symbols))
+      return plain.isEmpty || genericWords.contains(plain)
+    }
+    while let first = words.first, isGeneric(first) { words.removeFirst() }
+    while let last = words.last, isGeneric(last) { words.removeLast() }
+    var name = words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,-|/·"))
+    // A file label in Georgian or another script is no studio.
+    guard name.contains(where: \.isLetter),
+          name.range(of: #"^[\p{Latin}\p{Cyrillic}0-9 .,:'&!+\-–…|/]+$"#, options: .regularExpression) != nil
+    else { return nil }
+    // «лостфильм» as Rezka spells it: a capital letter, as every other name in the line.
+    if name == name.lowercased() { name = name.prefix(1).uppercased() + name.dropFirst() }
+    return name.count > 22 ? String(name.prefix(21)).trimmingCharacters(in: .whitespaces) + "…" : name
+  }
+
+  /// Words that say the language, the kind of dub or the sound's format, not whose it is.
+  private static let genericWords: Set<String> = [
+    "оригинал", "оригинальный", "ориг", "original", "русский", "рус", "rus", "ru", "russian", "англ", "eng", "english",
+    "английский", "по", "умолчанию", "default", "озвучка", "дубляж", "дублированный", "дублирование", "многоголосый",
+    "одноголосый", "двухголосый", "закадровый", "профессиональный", "любительский", "авторский", "субтитры",
+    "украинский", "укр", "ukr", "ua", "dub", "mvo", "dvo", "avo", "vo", "aac", "ac3", "eac3", "dts", "dts-hd", "truehd",
+    "flac", "dolby", "digital", "stereo", "surround", "стерео", "mono", "5.1", "7.1", "2.0", "1.0",
+  ]
 }
 
 /// The playback line's pieces, in the one order (`TitlePlaybackFacts`), as separate
@@ -354,14 +448,31 @@ struct TitlePlaybackItems: View {
       Text(verbatim: runtime)
         .lineLimit(1)
     }
-    if !facts.quality.isEmpty {
-      MediaBadgeImages(facts.quality)
+    if !facts.quality.isEmpty || facts.range != nil {
+      HStack(spacing: Self.badgeSpacing) {
+        // No `ForEach` here: tvOS lays the hero's line out off the main actor
+        // (`MediaBadgeImages.images`).
+        let drawn = facts.quality.filter { $0 != Self.typedQuality }
+        if !drawn.isEmpty {
+          MediaBadgeImages(drawn)
+        }
+        if facts.quality.contains(Self.typedQuality) {
+          PlaybackTag(Self.typedQuality)
+        }
+        if let range = facts.range {
+          if let asset = Self.rangeAssets[range] {
+            MediaBadgeImages([asset])
+          } else {
+            PlaybackTag(range)
+          }
+        }
+      }
     }
-    if !facts.languages.isEmpty {
-      // The sound's glyph before its languages, as the player's audio menu has it.
+    if !facts.languages.isEmpty || facts.studio != nil {
+      // The sound's glyph before the voice, as the player's audio menu has it.
       HStack(spacing: MediaItemHeroView.glyphSpacing) {
         Image(systemName: MediaItemHeroView.voicingSymbol)
-        Text(verbatim: facts.languages.joined(separator: ", "))
+        Text(verbatim: (facts.languages + [facts.studio].compactMap { $0 }).joined(separator: " "))
       }
       .lineLimit(1)
     }
@@ -384,7 +495,16 @@ struct TitlePlaybackItems: View {
         }
       }
     }
+    if let note = facts.note {
+      Text(verbatim: note)
+        .lineLimit(1)
+    }
   }
+
+  /// The one quality `badges/` has no drawing for.
+  static let typedQuality = "720p"
+  /// The HDR kinds it has one for; «HDR10» and «HLG» are typed.
+  private static let rangeAssets = ["Dolby Vision": "dolby-vision", "HDR10+": "hdr10+"]
 
   /// `MediaCapabilityBadgesView.spacing` (package-internal): the gap inside a run of marks.
   static let badgeSpacing: CGFloat = 8
@@ -454,6 +574,22 @@ enum AdvisoryPictogram: String, CaseIterable, Identifiable {
     }
   }
 
+  /// By Common Sense's English topic name; nil for one that is no warning.
+  init?(commonSense label: String) {
+    let label = label.lowercased()
+    if label.contains("violence") {
+      self = .violence
+    } else if label.contains("sex") {
+      self = .sex
+    } else if label.contains("drink") || label.contains("drug") {
+      self = .drugs
+    } else if label.contains("language") {
+      self = .language
+    } else {
+      return nil
+    }
+  }
+
   static let commonSenseThreshold = 3.0
   static let parentsGuideThreshold = 2
 
@@ -464,11 +600,7 @@ enum AdvisoryPictogram: String, CaseIterable, Identifiable {
       found.insert(AdvisoryPictogram(category.kind))
     }
     for topic in metadata.commonSense?.topics ?? [] where !topic.isPositive && topic.rating >= commonSenseThreshold {
-      let label = topic.label.lowercased()
-      if label.contains("violence") { found.insert(.violence) }
-      if label.contains("sex") { found.insert(.sex) }
-      if label.contains("drink") || label.contains("drug") { found.insert(.drugs) }
-      if label.contains("language") { found.insert(.language) }
+      if let pictogram = AdvisoryPictogram(commonSense: topic.label) { found.insert(pictogram) }
     }
     return allCases.filter(found.contains)
   }

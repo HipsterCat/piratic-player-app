@@ -106,6 +106,7 @@ public extension MediaCard {
     card.continuePeekHint = continuePeekHint
     card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate
+    card.trailer = trailer
     return card
   }
 
@@ -143,6 +144,7 @@ public extension MediaCard {
     card.continuePeekHint = continuePeekHint
     card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate
+    card.trailer = trailer
     return card
   }
 }

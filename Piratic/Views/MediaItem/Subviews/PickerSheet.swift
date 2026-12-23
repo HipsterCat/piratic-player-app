@@ -24,7 +24,7 @@ import KinoPubBackend
 
 /// Choose a Version's row: the hero's playback line (runtime, quality, sound, voicing,
 /// CC) under the title in place of a typed subtitle; what does not fit gives way as in
-/// the hero — the voicing, then all but the first language.
+/// the hero — the voicing, then the studio.
 extension PickerSheetRow {
   init(thumbURL: URL?, thumb: PickerSheetThumb = .still, eyebrow: String? = nil,
        title: String, subtitle: String? = nil, facts: TitlePlaybackFacts?,
@@ -53,7 +53,7 @@ private struct PickerSheetFactsLine: View {
     ViewThatFits(in: .horizontal) {
       row(facts)
       row(facts.trimmed(voicing: true))
-      row(facts.trimmed(voicing: true, languagesAfterFirst: true))
+      row(facts.trimmed(voicing: true, studio: true))
     }
   }
 
@@ -114,8 +114,8 @@ extension View {
   /// A picker sheet page's chrome: its title in the bar and the sheet's close button, on
   /// the root and on every pushed page alike (the TV app keeps the cross on the episodes
   /// page beside Back).
-  func pickerSheetPage(_ title: String, close: @escaping () -> Void) -> some View {
-    modifier(PickerSheetPageChrome(title: title, close: close))
+  func pickerSheetPage(_ title: String, subtitle: String? = nil, close: @escaping () -> Void) -> some View {
+    modifier(PickerSheetPageChrome(title: title, subtitle: subtitle, close: close))
   }
 }
 
@@ -175,12 +175,14 @@ extension View {
 
 private struct PickerSheetPageChrome: ViewModifier {
   let title: String
+  let subtitle: String?
   let close: () -> Void
 
   func body(content: Content) -> some View {
 #if os(iOS) || os(visionOS)
     content
       .navigationTitle(Text(verbatim: title))
+      .modifier(Subtitle(text: subtitle))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
@@ -200,6 +202,19 @@ private struct PickerSheetPageChrome: ViewModifier {
 #endif
   }
 
+#if os(iOS) || os(visionOS)
+  private struct Subtitle: ViewModifier {
+    let text: String?
+    func body(content: Content) -> some View {
+#if os(iOS)
+      if let text { content.navigationSubtitle(Text(verbatim: text)) } else { content }
+#else
+      content
+#endif
+    }
+  }
+#endif
+
 #if os(macOS)
   private var macHeader: some View {
     HStack {
@@ -207,10 +222,17 @@ private struct PickerSheetPageChrome: ViewModifier {
       Spacer(minLength: 0)
     }
     .overlay {
-      Text(verbatim: title)
-        .font(.headline)
-        .lineLimit(1)
-        .padding(.horizontal, 56)
+      VStack(spacing: 1) {
+        Text(verbatim: title)
+          .font(.headline)
+        if let subtitle {
+          Text(verbatim: subtitle)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+      }
+      .lineLimit(1)
+      .padding(.horizontal, 56)
     }
     .padding(.horizontal, SheetCloseButton.inset)
     .padding(.top, SheetCloseButton.inset)

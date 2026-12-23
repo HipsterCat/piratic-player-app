@@ -138,6 +138,9 @@ struct TabsNavigationView: View {
   /// and it laid its sections out again, expanded: the chevron did nothing for the first
   /// seconds after launch (logged on the iPadOS 27.3 simulator, 2026-12-02).
   @State private var padCustomization = PadSidebarCustomization.load()
+  /// The order «Каталог» is declared in: `SidebarPlace`'s own until the tabs are reordered
+  /// in Settings (`copyTabOrderToPadEdit`). What Edit drags lies over it.
+  @State private var padDeclaredOrder = PadSidebarCustomization.loadDeclaredOrder()
 
   /// How the sidebar orders the bookmark folders, as Music's Playlists sort. This device
   /// only: the key is not in `SyncedSettings` (Sasha, 2026-12-02).
@@ -209,7 +212,10 @@ struct TabsNavigationView: View {
       }
       .task {
 #if !os(tvOS)
-        if NewEpisodesNotifier.isEnabled { await LocalFollowCheck.run() }
+        if NewEpisodesNotifier.isEnabled {
+          await LocalFollowCheck.run()
+          await TopicFollowCheck.run()
+        }
 #endif
       }
       .task(id: authState.phase) {
@@ -240,7 +246,10 @@ struct TabsNavigationView: View {
         // at least (`LocalFollowCheck.interval`).
 #if !os(tvOS)
         if phase == .active, NewEpisodesNotifier.isEnabled {
-          Task { await LocalFollowCheck.run() }
+          Task {
+            await LocalFollowCheck.run()
+            await TopicFollowCheck.run()
+          }
         }
 #endif
         // A glance away (under `AppAbsence.recheckAfter`) leaves the folders as they were;
@@ -1236,18 +1245,24 @@ struct TabsNavigationView: View {
       .customizationID("tab.bookmarks")
       .customizationBehavior(.disabled, for: .sidebar, .tabBar)
 
-      // What kino.pub has, under the lists as on the Mac. Top-level tabs, not a
-      // `TabSection`, so the viewer can still drag one into the bar; by default they are
-      // sidebar rows only, and the optional ones wait unticked in its Edit.
-      ForEach(SidebarPlace.places(in: .browse)) { place in
-        Tab(place.title, systemImage: place.systemImage, value: place.tab) {
-          padPlaceContent(place)
+      // «Каталог»: what kino.pub has, under the lists as on the Mac. A `TabSection`, since
+      // the system's Edit reorders rows only inside one (`TabViewCustomization` keeps an
+      // order per section, none for the top level): as top-level tabs they had ticks but
+      // no handles (Sasha, 2026-12-23). Sidebar rows only by default; the optional ones
+      // wait unticked in Edit.
+      TabSection("Catalog".localized) {
+        ForEach(padDeclaredPlaces) { place in
+          Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+            padPlaceContent(place)
+          }
+          .customizationID(Self.padCustomizationID(place))
+          .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+          .defaultVisibility(.hidden, for: .tabBar)
+          .hidden(!isAvailable(place))
         }
-        .customizationID(Self.padCustomizationID(place))
-        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
-        .defaultVisibility(.hidden, for: .tabBar)
-        .hidden(!isAvailable(place))
       }
+      .customizationID(Self.padBrowseSectionID)
+      .defaultVisibility(.hidden, for: .tabBar)
 
       // «Моё»: the rest of the viewer's places, a plain section the system collapses with
       // its own chevron. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
@@ -1324,7 +1339,11 @@ struct TabsNavigationView: View {
     // same `SectionVisibilityStore` value. Settings leads when the shell appears; after
     // that whichever side changed is copied to the other (equal values write nothing).
     // Both stay on this device: neither key is in `SyncedSettings` (Mac and iPad menus differ).
-    .onAppear { copySidebarSettingsToPadEdit() }
+    .onAppear {
+      copySidebarSettingsToPadEdit()
+      copyTabOrderToPadEdit()
+    }
+    .onChange(of: padBrowseTabOrder) { _, order in copyPadEditToTabOrder(order) }
     .onChange(of: padSettingsVisibility) { copySidebarSettingsToPadEdit() }
     .onChange(of: padEditVisibility) { _, edit in copyPadEditToSidebarSettings(edit) }
     .newBookmarkFolderPrompt(isPresented: $newFolderPrompt, name: $newFolderName, create: createFolder)
@@ -1347,6 +1366,48 @@ struct TabsNavigationView: View {
   }
 
   private static func padCustomizationID(_ place: SidebarPlace) -> String { "place.\(place.rawValue)" }
+
+  private static let padBrowseSectionID = "section.browse"
+
+  /// The declared order, then any place added in a later build.
+  private var padDeclaredPlaces: [SidebarPlace] {
+    let places = SidebarPlace.places(in: .browse)
+    let declared = padDeclaredOrder.compactMap(SidebarPlace.init(rawValue:)).filter(places.contains)
+    return declared + places.filter { !declared.contains($0) }
+  }
+
+  /// «Каталог» as the sidebar orders it: the order dragged in Edit, then any place it does
+  /// not name yet.
+  private var padBrowsePlaces: [SidebarPlace] {
+    let places = padDeclaredPlaces
+    let dragged = (padCustomization[sectionID: Self.padBrowseSectionID] ?? [])
+      .compactMap { id in places.first { Self.padCustomizationID($0) == id } }
+    return dragged + places.filter { !dragged.contains($0) }
+  }
+
+  /// The places that are also tabs of the compact bar, in the sidebar's order.
+  private var padBrowseTabOrder: [String] { padBrowsePlaces.compactMap(\.browseTabID) }
+
+  /// An order dragged in the sidebar is the compact bar's too (Split View, Settings ›
+  /// Боковое меню › Вкладки): these tabs swap the slots they held among the others.
+  private func copyPadEditToTabOrder(_ order: [String]) {
+    let merged = SectionOrder.merged(sectionStore.orderedTabIDs, shown: order)
+    if merged != sectionStore.orderedTabIDs { sectionStore.setTabOrder(merged) }
+  }
+
+  /// The tabs can be reordered in Settings only while the compact bar is the shell, so the
+  /// sidebar takes that order when it comes back; its other rows keep their places.
+  /// `TabViewCustomization` lets an order be read and reset but not written (iOS 27.3 SDK),
+  /// so the rows are declared in the new order and the dragged one is reset; ticks stay.
+  private func copyTabOrderToPadEdit() {
+    guard sectionStore.hasSavedTabOrder else { return }
+    let shared = padBrowseTabOrder
+    let wanted = sectionStore.orderedTabIDs.filter { shared.contains($0) }
+    guard wanted != shared else { return }
+    padDeclaredOrder = SectionOrder.merged(padBrowsePlaces.map(\.rawValue), shown: wanted)
+    PadSidebarCustomization.saveDeclaredOrder(padDeclaredOrder)
+    padCustomization.resetSectionOrder(for: Self.padBrowseSectionID)
+  }
 
   private var padSettingsVisibility: [Bool] {
     Self.padTickedPlaces.map { isShown($0) }
@@ -2726,13 +2787,10 @@ struct GuestCollectionsView: View {
   }
 
   /// A kino.pub list from the worker under the name the app shows for that collection.
-  private static func kinoPubNamed(_ list: CatalogTitlesClient.ListEntry) -> CatalogTitlesClient.ListEntry {
+  static func kinoPubNamed(_ list: CatalogTitlesClient.ListEntry) -> CatalogTitlesClient.ListEntry {
     guard list.id.hasPrefix("kinopub/"), let id = Int(list.id.dropFirst("kinopub/".count)) else { return list }
     let title = CollectionCategory.displayTitle(forCollectionID: id, serverTitle: list.title)
-    guard title != list.title else { return list }
-    return CatalogTitlesClient.ListEntry(id: list.id, title: title, subtitle: list.subtitle, count: list.count,
-                                         poster: list.poster, path: list.path, group: list.group,
-                                         watchers: list.watchers, views: list.views)
+    return title == list.title ? list : list.renamed(title)
   }
 
   /// Every kpapp category with all its collections, as the signed-in page's «По категориям»
@@ -2817,6 +2875,7 @@ extension CatalogTitlesClient.ListEntry {
     switch parts[2] {
     case "collection": return URL(string: "https://www.themoviedb.org/collection/\(parts[3])")
     case "trakt": return URL(string: "https://trakt.tv/lists/\(parts[3])")
+    case "tmdb": return URL(string: "https://www.themoviedb.org/list/\(parts[3])")
     default: return nil
     }
   }
@@ -3002,6 +3061,7 @@ private struct GuestListGrid: View {
         Text("View Options")
       }
       .pickerStyle(.inline)
+      if layout == .list { CollectionsListCoversToggle() }
       Divider()
       if offersSources { CollectionsSourcePicker() }
       if categorized != nil {
@@ -3029,7 +3089,7 @@ private struct GuestListGrid: View {
 }
 
 /// A list's right-click menu: open it, its page on TMDB / Trakt, its link.
-private struct GuestListMenu: ViewModifier {
+struct GuestListMenu: ViewModifier {
   let list: CatalogTitlesClient.ListEntry
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.openURL) private var openURL
@@ -3064,8 +3124,10 @@ private struct GuestListMenu: ViewModifier {
   }
 }
 
-private struct GuestListCard: View {
+struct GuestListCard: View {
   let list: CatalogTitlesClient.ListEntry
+  /// Who made it and when it last changed, under the counts: the lists a title is in.
+  var showsAuthor = false
   @State private var posters: [MediaCard] = []
   @State private var loaded: GuestListFirstPage.Loaded?
 
@@ -3075,8 +3137,10 @@ private struct GuestListCard: View {
       CollectionTile(title: list.title,
                      total: (list.count ?? loaded?.total).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
                      stats: CollectionCounts.stats(watchers: loaded?.watchers ?? list.watchers,
-                                                   views: loaded?.views ?? list.views),
-                     posters: posters)
+                                                   views: loaded?.views ?? list.views, likes: list.likes),
+                     posters: posters,
+                     byline: showsAuthor ? list.byline : nil,
+                     footnote: showsAuthor ? list.changed : nil)
     }
     .railCardInnerControl()
     .buttonStyle(MediaCardButtonStyle())
@@ -3119,11 +3183,21 @@ private struct GuestListShelf: View {
   }
 }
 
-/// A list as one row: its name and size, as the kino.pub page's list look.
+/// A list as one row: its name and size, as the kino.pub page's list look; with
+/// «Обложки в списке» on, the row with the fan (`GuestListCoverRow`).
 private struct GuestListRow: View {
   let list: CatalogTitlesClient.ListEntry
+  @AppStorage(CollectionsLayout.listCoversKey) private var showsCovers = false
 
   var body: some View {
+    if showsCovers {
+      GuestListCoverRow(list: list)
+    } else {
+      plain
+    }
+  }
+
+  private var plain: some View {
     NavigationLink(value: list.route) {
       MediaListRowView(title: list.title,
                        meta: [list.count.flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil }, list.subtitle]
@@ -3653,6 +3727,16 @@ enum PadSidebarCustomization {
   // «.v4»: Подписки and Закладки are tabs of their own and «Моё» a sidebar-only section
   // (2026-12-02); a v3 layout kept «Моё» in the bar and its rows under other ids.
   static let storageKey = "padSidebarCustomization.v4"
+
+  private static let declaredOrderKey = "padSidebarDeclaredOrder"
+
+  static func loadDeclaredOrder() -> [String] {
+    UserDefaults.standard.stringArray(forKey: declaredOrderKey) ?? []
+  }
+
+  static func saveDeclaredOrder(_ ids: [String]) {
+    UserDefaults.standard.set(ids, forKey: declaredOrderKey)
+  }
 
   static func load() -> TabViewCustomization {
     guard let data = UserDefaults.standard.data(forKey: storageKey),

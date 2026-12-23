@@ -69,3 +69,23 @@ public struct ReviewPager: Sendable {
     }
   }
 }
+
+public extension Array {
+  /// One from each source in turn: the first of every one, then the second. The sources keep
+  /// the order they first come in, and each its own.
+  func interleaved<Source: Hashable>(by source: (Element) -> Source) -> [Element] {
+    var order: [Source] = []
+    var lists: [Source: [Element]] = [:]
+    for element in self {
+      let key = source(element)
+      if lists[key] == nil { order.append(key) }
+      lists[key, default: []].append(element)
+    }
+    let longest = lists.values.map(\.count).max() ?? 0
+    return (0..<longest).flatMap { index in
+      order.compactMap { key in
+        lists[key].flatMap { index < $0.count ? $0[index] : nil }
+      }
+    }
+  }
+}
