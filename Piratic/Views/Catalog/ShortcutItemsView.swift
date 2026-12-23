@@ -823,6 +823,10 @@ struct GuestListView: View {
       status: tvStatus,
       accessibilityID: "piratic.page.guestList",
       onSelect: { _, item in
+        if case .chip = item {
+          Task { await loadNext() }
+          return
+        }
         guard let card = item.card else { return }
         navigationState.push(items[card.id].map { .details($0) } ?? .detailsById(card.id))
       },
@@ -848,8 +852,14 @@ struct GuestListView: View {
       guard !loadFailed, !reachedEnd else { return [header] }
       return [header, .placeholder(id: "guest-list", title: nil, kind: .poster, columns: 6, flow: .grid)]
     }
-    return [header, .posters(id: "guest-list", title: nil, flow: .grid, caption: .always,
-                             loadsMore: !reachedEnd && !loadFailed, cards: cards)]
+    let posters = TVPageSection.posters(id: "guest-list", title: nil, flow: .grid, caption: .always,
+                                        loadsMore: !reachedEnd && !loadFailed, cards: cards)
+    guard loadFailed else { return [header, posters] }
+    // A later page failed: the posters stay, and the row under them asks for it again.
+    return [header, posters,
+            .chips(id: "guest-list-retry", title: nil,
+                   chips: [TVPageChip(id: "guest-list.retry", title: "Try Again".localized,
+                                      systemImage: "arrow.clockwise")])]
   }
 
   private var tvStatus: TVPageStatus {

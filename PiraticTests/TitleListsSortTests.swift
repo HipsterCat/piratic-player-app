@@ -8,6 +8,9 @@
 import KinoPubBackend
 import PiraticMetadata
 import XCTest
+#if canImport(UIKit)
+import UIKit
+#endif
 @testable import Piratic
 
 final class TitleListsSortTests: XCTestCase {
