@@ -50,12 +50,18 @@ struct TitleTag: Identifiable, Hashable {
   var label: String { [emoji, title].compactMap { $0 }.joined(separator: " ") }
 
   /// The title's genres, what it is about (TMDB's keywords), then its type and countries —
-  /// every tag the page's foot had, with the new ones.
-  static func tags(item: MediaItem, metadata: TitleMetadata) -> [TitleTag] {
+  /// every tag the page's foot had, with the new ones. A guest's type, genre and country
+  /// open TMDB's list: our catalogue has nothing to show without a sign-in.
+  @MainActor
+  static func tags(item: MediaItem, metadata: TitleMetadata, isGuest: Bool) -> [TitleTag] {
     let values = MediaItemInfoColumns.tagValues(of: item)
     func tag(_ value: InfoValue) -> TitleTag {
       TitleTag(id: value.id, emoji: emoji(for: value, item: item), title: value.title,
-               destination: value.filter.map(Destination.filter))
+               destination: value.filter.flatMap { filter in
+        // A page made from TMDB numbers its genres and countries below zero.
+        let isOurs = !isGuest && (filter.genreID ?? 1) > 0 && (filter.countryID ?? 1) > 0
+        return isOurs ? .filter(filter) : listPath(for: value, isSeries: item.isEpisodic).map(Destination.list)
+      })
     }
     let genres = values.filter { $0.id.hasPrefix("genre-") }.map(tag)
     let rest = values.filter { !$0.id.hasPrefix("genre-") }.map(tag)
@@ -70,13 +76,27 @@ struct TitleTag: Identifiable, Hashable {
     return genres + words + rest
   }
 
+  private static func listPath(for value: InfoValue, isSeries: Bool) -> String? {
+    let list = "discover/\(isSeries ? "tv" : "movie")?"
+    let popular = "sort_by=popularity.desc"
+    if value.id == "type" { return list + popular }
+    if value.id.hasPrefix("country-") {
+      return CountryName.isoCode(value.title).map { "\(list)with_origin_country=\($0)&\(popular)" }
+    }
+    guard let genre = genre(of: value) else { return nil }
+    return GenreVocabulary.tmdbIDs(ofGenre: genre.id, isSeries: isSeries).first
+      .map { "\(list)with_genres=\($0)&\(popular)" }
+  }
+
+  private static func genre(of value: InfoValue) -> Genre? {
+    guard value.id.hasPrefix("genre-") else { return nil }
+    return GenreVocabulary.named(value.title, domain: .video)
+  }
+
   private static func emoji(for value: InfoValue, item: MediaItem) -> String? {
     if value.id == "type" { return item.isEpisodic ? "📺" : "🎬" }
     if value.id.hasPrefix("country-") { return CountryFlag.emoji(forName: value.title) }
-    guard value.id.hasPrefix("genre-") else { return nil }
-    return genreEmoji[GenreVocabulary.definitions.first {
-      $0.genre.name.ru == value.title || $0.genre.name.en == value.title
-    }?.genre.id ?? ""]
+    return genre(of: value).flatMap { genreEmoji[$0.id] }
   }
 
   /// By our genre ids (genres.json). A genre not here has no emoji.
@@ -213,19 +233,23 @@ struct TitleFranchise: Equatable {
   }
 }
 
-struct MediaItemFranchiseSection: View {
+/// Tags, then the franchise once it is known. One view, so a title with no franchise has no
+/// empty place in the page's stack where the card would be.
+struct MediaItemTagsAndFranchise: View {
+  let tags: [TitleTag]
   let metadata: TitleMetadata
   let isSeries: Bool
 
   @Environment(\.appContext) private var appContext
   @State private var franchise: TitleFranchise?
-  @ScaledMetric(relativeTo: .headline) private var fanWidth: CGFloat = 112
+  @Environment(\.dynamicTypeSize) private var typeSize
+  private static let fanWidth: CGFloat = 112
 
   private var path: String? { TitleFranchise.path(metadata: metadata, isSeries: isSeries) }
 
   var body: some View {
-    // A view of its own whatever is known, so the question is asked before there is an answer.
-    Group {
+    VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
+      MediaItemTagsSection(tags: tags)
       if let franchise {
         VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
           MediaItemSectionHeader("MediaItem_Franchise")
@@ -238,9 +262,6 @@ struct MediaItemFranchiseSection: View {
           .padding(.vertical, MediaItemLayout.railPadding)
         }
         .transition(.opacity)
-      } else {
-        // Takes back the stack's gap: a title with no franchise leaves no empty room.
-        Color.clear.frame(height: 0).padding(.bottom, -MediaItemLayout.sectionSpacing)
       }
     }
     .animation(.easeOut(duration: 0.25), value: franchise == nil)
@@ -248,23 +269,29 @@ struct MediaItemFranchiseSection: View {
   }
 
   private func card(_ franchise: TitleFranchise) -> some View {
-    HStack(spacing: 14) {
-      CollectionCoverFan(posters: franchise.covers)
-        .frame(width: fanWidth, height: fanWidth * 0.78)
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 3) {
-        Text(verbatim: franchise.name)
-          .font(.headline)
-          .foregroundStyle(Color.Piratic.text)
-          .lineLimit(2)
-        if let years = franchise.years {
-          Text(verbatim: years)
+    // At the accessibility sizes the words go under the covers: beside them a name broke
+    // in the middle and «2006 — 2025» took three lines.
+    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                                              : AnyLayout(HStackLayout(spacing: 14))
+    return HStack(spacing: 14) {
+      layout {
+        CollectionCoverFan(posters: franchise.covers)
+          .frame(width: Self.fanWidth, height: Self.fanWidth * 0.78)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 3) {
+          Text(verbatim: franchise.name)
+            .font(.headline)
+            .foregroundStyle(Color.Piratic.text)
+            .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+          if let years = franchise.years {
+            Text(verbatim: years)
+          }
+          Text(verbatim: String(format: "Collections_Total".localized, "\(franchise.count)"))
         }
-        Text(verbatim: String(format: "Collections_Total".localized, "\(franchise.count)"))
+        .font(.subheadline)
+        .foregroundStyle(Color.Piratic.subtitle)
+        .multilineTextAlignment(.leading)
       }
-      .font(.subheadline)
-      .foregroundStyle(Color.Piratic.subtitle)
-      .multilineTextAlignment(.leading)
       Spacer(minLength: 0)
       Image(systemName: "chevron.forward")
         .font(.footnote.weight(.semibold))
@@ -375,24 +402,31 @@ struct MediaItemCompaniesSection: View {
   }
 }
 
-/// The company's logo in the page's ink, its name where TMDB has none.
+/// The company's logo in the page's ink, its name where TMDB has none. Some of TMDB's files
+/// have no transparency (Darkwoods Productions, 801 Productions): inked, one is a blank
+/// rectangle, so it is drawn as it came.
 private struct CompanyLogo: View {
   let company: ProductionCompany
+  @State private var logo: (image: UIImage, isOpaque: Bool)?
 
   var body: some View {
     if let url = company.logoURL {
-      ArtworkImage(url: url) { phase in
-        if let image = phase.image {
-          image
-            .renderingMode(.template)
+      ZStack {
+        if let logo {
+          Image(uiImage: logo.image)
+            .renderingMode(logo.isOpaque ? .original : .template)
             .resizable()
             .scaledToFit()
             .foregroundStyle(Color.Piratic.text)
-        } else {
-          Color.clear
+            .clipShape(RoundedRectangle(cornerRadius: logo.isOpaque ? 6 : 0, style: .continuous))
         }
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
       .accessibilityHidden(true)
+      .task(id: url) {
+        guard let image = try? await Artwork.image(for: url), !Task.isCancelled else { return }
+        logo = (image, Self.isOpaque(image))
+      }
     } else {
       Text(verbatim: company.name)
         .font(TypeScale.actionLabel)
@@ -402,6 +436,22 @@ private struct CompanyLogo: View {
         .minimumScaleFactor(0.7)
         .accessibilityHidden(true)
     }
+  }
+
+  /// By the picture and not by its format: an RGBA file can be solid all over. Sixteen
+  /// points a side say enough.
+  private static func isOpaque(_ image: UIImage) -> Bool {
+    guard let picture = image.cgImage else { return false }
+    let side = 16
+    var alpha = [UInt8](repeating: 0, count: side * side)
+    let isDrawn = alpha.withUnsafeMutableBytes { bytes -> Bool in
+      guard let context = CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                    bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(),
+                                    bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return false }
+      context.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side))
+      return true
+    }
+    return isDrawn && alpha.allSatisfy { $0 > 240 }
   }
 }
 
@@ -505,7 +555,7 @@ struct TitleAgeRating {
     case "PG", "TV-PG": "AgeRating_Guidance".localized
     case "TV-Y7": "AgeRating_From7".localized
     case "PG-13": "AgeRating_From13".localized
-    case "TV-14": "AgeRating_From14".localized
+    case "TV-14", "14+", "14": "AgeRating_From14".localized
     case "R": "AgeRating_Restricted".localized
     case "NC-17", "TV-MA": "AgeRating_From17".localized
     default: "MediaItem_LegendAgeRating".localized

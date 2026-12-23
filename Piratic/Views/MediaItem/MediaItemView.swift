@@ -2112,8 +2112,9 @@ struct MediaItemView: View {
         .id(Self.whereToWatchAnchor)
 #if os(iOS)
       if MediaItemPhoneSections.isOn {
-        MediaItemTagsSection(tags: TitleTag.tags(item: itemModel.mediaItem, metadata: itemModel.externalMetadata))
-        MediaItemFranchiseSection(metadata: itemModel.externalMetadata, isSeries: itemModel.mediaItem.isEpisodic)
+        MediaItemTagsAndFranchise(tags: TitleTag.tags(item: itemModel.mediaItem, metadata: itemModel.externalMetadata,
+                                                      isGuest: authState.phase != .signedIn),
+                                  metadata: itemModel.externalMetadata, isSeries: itemModel.mediaItem.isEpisodic)
       }
 #endif
 #else
