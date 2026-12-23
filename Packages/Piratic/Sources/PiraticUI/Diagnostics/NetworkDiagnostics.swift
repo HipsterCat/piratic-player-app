@@ -255,7 +255,7 @@ public enum NetworkDiagnostics {
     let url = FileManager.default.temporaryDirectory
       .appendingPathComponent("piratic-\(Int(Date().timeIntervalSince1970)).pulse")
     try? FileManager.default.removeItem(at: url)
-    try await store.export(to: url)
+    try await PulseArchive.write(store, to: url)
     return url
   }
 }

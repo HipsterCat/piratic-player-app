@@ -5,6 +5,7 @@
 //  Watched submenu shape for series CW cards; sneak-peek aspect + metadata.
 //
 
+import Combine
 import XCTest
 @testable import Piratic
 @testable import KinoPubBackend
@@ -26,6 +27,23 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     } else {
       UserDefaults.standard.removeObject(forKey: CoverArtworkPreferences.languageKey)
     }
+  }
+
+  /// Returning to a tab runs `.task` again on every mounted page: the same folders must not
+  /// publish, or each page rebuilds all its cards.
+  func testRefreshingTheSameFoldersPublishesNothing() async {
+    let store = BookmarkFoldersStore.shared
+    let before = store.folders
+    defer { store.adopt(before) }
+    store.adopt([.mock(id: 1), .mock(id: 2)])
+    let menu = MediaCardMenuCoordinator()
+    XCTAssertEqual(menu.folders.map(\.id), [2, 1])
+
+    var published = 0
+    let subscription = menu.objectWillChange.sink { published += 1 }
+    defer { subscription.cancel() }
+    await menu.refreshFolders()
+    XCTAssertEqual(published, 0)
   }
 
   private func seriesCard(watched: Bool = false) -> MediaCard {
