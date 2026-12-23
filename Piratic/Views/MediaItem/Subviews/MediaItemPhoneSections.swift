@@ -787,6 +787,9 @@ private struct GuideRow: View {
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 10) { amount }
           VStack(alignment: .leading, spacing: 6) { amount }
+            // «Умеренно» at the largest size is a little wider than the column.
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
         .padding(.leading, iconWidth + iconGap)
       } else {
