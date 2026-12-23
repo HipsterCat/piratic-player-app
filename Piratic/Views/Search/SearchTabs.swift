@@ -258,7 +258,9 @@ extension View {
   /// The sources' tabs under the window's toolbar, while there is a query. tvOS has the search
   /// controller's own scope bar (`TVSearchPage.scopes`), iPhone and iPad a menu (`SearchPillsBar`).
   func searchTabsBar(signedIn: Bool, isShown: Bool) -> some View {
-    safeAreaBar(edge: .top) {
+    // The first row stands clear of the bar's edge: the posters have no heading over them.
+    contentMargins(.top, isShown ? LibraryFilterMetrics.spacing : 0, for: .scrollContent)
+    .safeAreaBar(edge: .top) {
       if isShown { SearchTabsBar(signedIn: signedIn) }
     }
   }
@@ -268,9 +270,6 @@ extension View {
 /// «табы сделать не сегментом а стеклянными кнопками»). It scrolls in a narrow window.
 private struct SearchTabsBar: View {
   let signedIn: Bool
-
-  @Environment(\.dynamicTypeSize) private var typeSize
-  @State private var width: CGFloat = 1000
 
   private var available: [SearchTab] { SearchTabs.available(signedIn: signedIn) }
   private var current: SearchTab { SearchTabs.shared.current(signedIn: signedIn) }
@@ -290,15 +289,15 @@ private struct SearchTabsBar: View {
         }
         .fixedSize()
         .padding(.vertical, LibraryFilterMetrics.verticalPadding)
+        // The margin of every Mac grid (`MediaCardsListView`).
+        .scenePadding(.horizontal)
       }
-      .contentMargins(.horizontal, ShelfMetrics.posters(width: width, typeSize: typeSize).inset, for: .scrollContent)
       .scrollClipDisabled()
       .onAppear { proxy.scrollTo(current) }
       .onChange(of: current) { _, tab in
         withAnimation { proxy.scrollTo(tab) }
       }
     }
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
     .accessibilityIdentifier("piratic.search.tabs")
   }
 }
@@ -308,13 +307,13 @@ private struct SearchTabsBar: View {
 private struct SearchTabStyle: ButtonStyle {
   let isSelected: Bool
 
-  func makeBody(configuration: Configuration) -> some View {
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     configuration.label
       .font(LibraryFilterMetrics.font)
-      .foregroundStyle(isSelected ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
+      .foregroundStyle(isSelected ? Color.Piratic.background : Color.Piratic.text)
       .padding(.horizontal, LibraryFilterMetrics.chipHorizontalPadding)
       .padding(.vertical, LibraryFilterMetrics.chipVerticalPadding)
-      .background(.primary.opacity(isSelected ? 1 : 0), in: .capsule)
+      .background(Color.Piratic.text.opacity(isSelected ? 1 : 0), in: .capsule)
       .contentShape(.capsule)
       .piraticGlass(in: .capsule, interactive: true)
       .opacity(configuration.isPressed ? 0.7 : 1)
