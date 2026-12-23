@@ -57,12 +57,13 @@ struct IntegrationsSettingsPane: View {
   @AppStorage(SkipTimesMetadataAccess.aniSkipDefaultsKey) private var aniSkipData = true
   @AppStorage(SkipTimesMetadataAccess.animeSkipDefaultsKey) private var animeSkipData = true
   @AppStorage(SkipTimesMetadataAccess.aniLibriaDefaultsKey) private var aniLibriaData = true
+  @AppStorage(SkipTimesMetadataAccess.yummyAnimeDefaultsKey) private var yummyAnimeData = true
 
   var body: some View {
     let _ = (kinopoiskValidated, kinopoiskEnabled, tmdbValidated, tmdbEnabled, omdbValidated, omdbEnabled,
              openSubtitlesValidated, openSubtitlesEnabled, subDLValidated, subDLEnabled, subSourceValidated, subSourceEnabled,
              traktUsername, plexUsername, simklUsername, shikimoriUsername, anilistUsername, wetrakrUsername, myShowsConnected, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData, tvmazeData, myAnimeListData,
-         skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
+         skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData, yummyAnimeData)
     Form {
       Section {
         NavigationLink(value: SettingsDetailRoute.watchTracking) {
@@ -179,6 +180,7 @@ struct IntegrationDetailView: View {
   @AppStorage(SkipTimesMetadataAccess.aniSkipDefaultsKey) private var aniSkipData = true
   @AppStorage(SkipTimesMetadataAccess.animeSkipDefaultsKey) private var animeSkipData = true
   @AppStorage(SkipTimesMetadataAccess.aniLibriaDefaultsKey) private var aniLibriaData = true
+  @AppStorage(SkipTimesMetadataAccess.yummyAnimeDefaultsKey) private var yummyAnimeData = true
   @ScaledMetric(relativeTo: .title) private var iconSize: CGFloat = 64
 
   init(integration: Integration) {
@@ -207,7 +209,7 @@ struct IntegrationDetailView: View {
 
   private var status: Integration.Status {
     _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, anilistUsername, wetrakrUsername, myShowsConnected, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData,
-         tvmazeData, myAnimeListData, skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
+         tvmazeData, myAnimeListData, skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData, yummyAnimeData)
     return integration.status
   }
 
@@ -356,6 +358,7 @@ struct IntegrationDetailView: View {
     case .aniSkip: $aniSkipData
     case .animeSkip: $animeSkipData
     case .aniLibria: $aniLibriaData
+    case .yummyAnime: $yummyAnimeData
     default: $traktData
     }
   }

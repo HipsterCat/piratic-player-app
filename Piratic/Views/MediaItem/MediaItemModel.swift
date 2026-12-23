@@ -5430,7 +5430,7 @@ struct ExternalTitle: Hashable, Sendable {
 
   /// Sources not asked for such a title: skip times and Plex's files are for playing, AniLibria's releases for playing anime (kino.pub's files, never here).
   static let unaskedSources: Set<MetadataSourceID> = [
-    .skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria, .plex,
+    .skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria, .yummyAnime, .plex,
   ]
 
   /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
