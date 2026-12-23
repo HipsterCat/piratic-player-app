@@ -80,11 +80,8 @@ public extension View {
 /// The app-wide `.tint(.primary)` is an opaque black (white in Dark), and prominent glass
 /// takes an opaque tint as a solid fill: no backdrop, a flat black pill (Sasha, 2026-12-23,
 /// beside Instagram's dark glass tab). A see-through tint lets the backdrop and the
-/// highlight on the rim come through: 0.8 still reads as dark on a plain sheet (0.7 was mid
-/// grey there) and shows the colours of a poster under it.
-///
-/// The label's colour is set here because prominent glass does not pick one for this tint:
-/// it stayed white on white in Dark, and took a list header's `.primary`, black on black.
+/// highlight on the rim come through. The opacities still read as dark on a plain sheet and
+/// show the colours of a poster under them; lower ones went mid grey.
 private struct PiraticSelectedGlassButton: ViewModifier {
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
@@ -96,10 +93,20 @@ private struct PiraticSelectedGlassButton: ViewModifier {
     content.buttonStyle(.glassProminent)
 #else
     let solid = reduceTransparency || contrast == .increased
+#if os(macOS)
+    // Tinted `.glass` picks a readable label by itself, in an inactive window too (the tint
+    // goes there); prominent glass keeps a black one on this tint and ignores ours.
+    content
+      .buttonStyle(.glass)
+      .tint(Color.primary.opacity(solid ? 1 : 0.9))
+#else
+    // Prominent glass picks no label colour for this tint: white on white in Dark, and a
+    // list header's `.primary`, black on black, in Light.
     content
       .buttonStyle(.glassProminent)
       .tint(Color.primary.opacity(solid ? 1 : 0.8))
       .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+#endif
 #endif
   }
 }

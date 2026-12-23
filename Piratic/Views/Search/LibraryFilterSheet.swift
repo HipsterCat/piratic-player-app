@@ -75,13 +75,24 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// on the sheet's own background, never inside a box, and scroll with them.
   private var rootContent: some View {
     Form {
-      // The tags are the first group's header: part of the scroll, leaving with the rows.
+      // The tags are a header in the list: part of the scroll, leaving with the rows.
       // Pinned above the list they lay over it once it moved (Sasha, 2026-12-23).
+#if os(macOS)
       Section {
         sortLink
       } header: {
         tagsHeader
       }
+#else
+      // A section of their own without side margins: inside the cards' width a swipe that
+      // starts by the sheet's edge missed the tags.
+      Section {
+      } header: {
+        tagsHeader
+      }
+      .listSectionMargins(.horizontal, 0)
+      Section { sortLink }
+#endif
       Section {
         // The words the filter chips and menus use, plural where several can be picked;
         // quality last (Sasha, 2026-12-17).
@@ -117,8 +128,9 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       .padding(.horizontal, -FilterSheetMacMetrics.headerIndent)
       .padding(.bottom, 8)
 #else
-      // The bottom is the gap between the cards: one even rhythm (Sasha, 2026-12-17).
-      .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 20, trailing: 0))
+      .listRowInsets(EdgeInsets())
+      // The cards' edge, at both ends of the scroll.
+      .contentMargins(.horizontal, 16, for: .scrollContent)
 #endif
   }
 
@@ -176,6 +188,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     }
     .controlSize(.large)
     .buttonStyle(.glass)
+    .tint(nil)
     .buttonBorderShape(.capsule)
     .padding(.horizontal, 24)
     .padding(.bottom, 12)
@@ -642,7 +655,8 @@ private struct FilterTagChip: View {
     if selected {
       button.piraticSelectedGlassButton()
     } else {
-      button.buttonStyle(.glass)
+      // On the Mac `.glass` takes the app's black tint, and every tag looked picked.
+      button.buttonStyle(.glass).tint(nil)
     }
   }
 
