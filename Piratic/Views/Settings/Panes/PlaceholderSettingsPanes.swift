@@ -641,15 +641,22 @@ struct EpisodeCardStylePreview: View {
 
   @MainActor
   static func pickPictures() -> [String] {
+    pictures(from: AppContext.shared.contentStore.allCards)
+  }
+
+  /// The first three series with a wide picture, each once. A loop, not a lazy chain: a
+  /// lazy filter runs its closure again on every pass, and one that remembers what it has
+  /// seen then loses its own finds and traps.
+  static func pictures(from cards: some Sequence<MediaCard>) -> [String] {
     var seen = Set<Int>()
-    return AppContext.shared.contentStore.allCards.lazy
-      .filter { $0.isSeries && !$0.opensCollection }
-      .compactMap { card in
-        guard let url = card.backdropURL ?? card.landscapeImageURL, !url.isEmpty,
-              seen.insert(card.itemID).inserted else { return nil }
-        return url
-      }
-      .prefix(3).map { $0 }
+    var pictures: [String] = []
+    for card in cards where card.isSeries && !card.opensCollection {
+      guard let url = card.backdropURL ?? card.landscapeImageURL, !url.isEmpty,
+            seen.insert(card.itemID).inserted else { continue }
+      pictures.append(url)
+      if pictures.count == 3 { break }
+    }
+    return pictures
   }
 }
 #endif

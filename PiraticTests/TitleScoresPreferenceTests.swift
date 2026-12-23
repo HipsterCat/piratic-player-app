@@ -56,4 +56,17 @@ final class TitleScoresPreferenceTests: XCTestCase {
     XCTAssertNil(SeasonsRailView.cardScore(episode, scores: scores, now: airs.addingTimeInterval(-60)))
     XCTAssertEqual(SeasonsRailView.cardScore(episode, scores: scores, now: airs.addingTimeInterval(60)), 7.5)
   }
+
+#if !os(tvOS)
+  /// The settings preview crashed on a Home with cards in it.
+  @MainActor
+  func testEpisodeCardPreviewTakesThreeDifferentSeries() {
+    func card(_ id: Int, _ url: String, isSeries: Bool = true) -> MediaCard {
+      MediaCard(id: id, posterURL: "", title: "Card", landscapeImageURL: url, isSeries: isSeries)
+    }
+    let cards = [card(1, "a"), card(1, "a"), card(2, "", isSeries: true), card(3, "film", isSeries: false),
+                 card(4, "b"), card(5, "c"), card(6, "d")]
+    XCTAssertEqual(EpisodeCardStylePreview.pictures(from: cards), ["a", "b", "c"])
+  }
+#endif
 }
