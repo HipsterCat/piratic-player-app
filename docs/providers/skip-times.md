@@ -1,7 +1,7 @@
 # Skip times: SkipDB, TheIntroDB, IntroDB, AniSkip, Anime Skip
 
 Probed from Sasha's Mac on 2026-11-29 (the cloud runner cannot reach any of these hosts).
-Code: `Packages/PiraticMetadata/Sources/PiraticMetadata/SkipTimes/`. Order a kind is won in:
+Code: `Packages/Piratic/Sources/PiraticMetadata/SkipTimes/`. Order a kind is won in:
 `MetadataService.skipTimesOrder`.
 
 | Source | Read | Ids | Kinds | Runtime matching | Licence |

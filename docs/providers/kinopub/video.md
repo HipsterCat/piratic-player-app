@@ -867,7 +867,7 @@ Content-Type: application/js
 ### 🔎 Проверено на живом ответе — `subtype: multi` (наша заметка, не вендорская)
 
 Захвачено 2026-08-16 с `GET /v1/items/124447` («Властелины вселенной»). Копия payload'а лежит в
-`Packages/KinoPubBackend/Tests/KinoPubBackendTests/Fixtures/item_124447_multi.json`, проверки — в
+`Packages/Piratic/Tests/KinoPubBackendTests/Fixtures/item_124447_multi.json`, проверки — в
 `MultiVersionItemTests`.
 
 **Многосерийные фильмы и fps-версии — один и тот же механизм.** Никакого `seasons` у такого item'а
