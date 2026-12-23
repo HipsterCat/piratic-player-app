@@ -172,6 +172,9 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   func adoptKeychainTokenIfPresent() -> Bool {
     guard phase != .signedIn else { return true }
     guard let _: AccessToken = accessTokenService.token() else { return false }
+#if !os(tvOS)
+    AutoContinueDownloads.waitForNewsAfterSignIn()
+#endif
     markSignedIn(activated: false)
     return true
   }
@@ -190,6 +193,9 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       // Before `userState` flips, which is what starts the registration.
       DeviceProfileRegistry.reset()
       didBootstrap = true
+#if !os(tvOS)
+      AutoContinueDownloads.waitForNewsAfterSignIn()
+#endif
       // Device-code success after a ban / forced sign-out: wipe personal data only when
       // the new account is not the one we had.
       Task { await self.reconcileAccountAfterInteractiveSignIn() }

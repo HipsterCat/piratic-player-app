@@ -127,6 +127,54 @@ enum AutoContinueDownloads {
     forget(key: key)
   }
 
+  /// **Signing in is not a request to download.** Continue Watching arrives whole right
+  /// after it, and two episodes of every series started at once, on the same account the
+  /// viewer was watching with on the iPad (Sasha, 2026-12-23). So the first row after a
+  /// sign-in only notes where each series stands; a series downloads from its next move
+  /// on: an episode watched, or a new one out.
+  static func waitForNewsAfterSignIn(defaults: UserDefaults = .standard) {
+    defaults.set(true, forKey: baselinePendingKey)
+    defaults.removeObject(forKey: baselineKey)
+  }
+
+  private static let baselinePendingKey = "downloads.autoContinueWatching.baselinePending"
+  private static let baselineKey = "downloads.autoContinueWatching.baseline"
+
+  /// Where a series stands in Continue Watching.
+  struct Place: Equatable {
+    let id: Int
+    let season: Int
+    let episode: Int
+    var mark: String { "\(season)|\(episode)" }
+  }
+
+  /// The series that may download now: all of them, less those that have not moved since
+  /// the sign-in. The first call after one takes the baseline and lets nothing through.
+  static func moved(_ places: [Place], defaults: UserDefaults = .standard) -> [Place] {
+    if defaults.bool(forKey: baselinePendingKey) {
+      // An empty row says nothing yet; the baseline waits for one that does.
+      guard !places.isEmpty else { return [] }
+      defaults.set(Dictionary(places.map { (String($0.id), $0.mark) }, uniquingKeysWith: { first, _ in first }),
+                   forKey: baselineKey)
+      defaults.removeObject(forKey: baselinePendingKey)
+      return []
+    }
+    guard var baseline = defaults.dictionary(forKey: baselineKey) as? [String: String], !baseline.isEmpty else {
+      return places
+    }
+    let moved = places.filter { baseline[String($0.id)] != $0.mark }
+    let before = baseline.count
+    for place in moved { baseline[String(place.id)] = nil }
+    if baseline.count != before { defaults.set(baseline, forKey: baselineKey) }
+    return moved
+  }
+
+  /// Turning Automatic Downloads on by hand asks for what is there now.
+  private static func forgetBaseline() {
+    UserDefaults.standard.removeObject(forKey: baselinePendingKey)
+    UserDefaults.standard.removeObject(forKey: baselineKey)
+  }
+
   private static var lastRun: Date = .distantPast
   private static var running = false
   private static var observer: NSObjectProtocol?
@@ -160,23 +208,31 @@ enum AutoContinueDownloads {
   /// Looks at Continue Watching and downloads what is missing. At most every ten
   /// minutes unless `force`; never on a network Wi‑Fi only rules out.
   static func run(force: Bool = false) {
-    guard isOn, FeatureFlags.downloadsEnabled, !running else { return }
-    guard force || Date().timeIntervalSince(lastRun) > 600 else { return }
+    if force { forgetBaseline() }
+    // Before the ten-minute rule: the first row after a sign-in is the baseline.
+    let takesBaseline = UserDefaults.standard.bool(forKey: baselinePendingKey)
+    guard isOn, FeatureFlags.downloadsEnabled, takesBaseline || !running else { return }
+    guard force || takesBaseline || Date().timeIntervalSince(lastRun) > 600 else { return }
+    let places = moved(AppContext.shared.contentStore.cards(.continueWatching).compactMap { card in
+      guard let season = card.season, let video = card.video else { return nil }
+      return Place(id: card.itemID, season: season, episode: video)
+    })
+    guard !takesBaseline else {
+      Logger.app.info("[AUTO DL] signed in: waiting for the next episode of each series")
+      return
+    }
     lastRun = Date()
     running = true
-    let cards = AppContext.shared.contentStore.cards(.continueWatching)
-      .filter { $0.season != nil && $0.video != nil }
     Task { @MainActor in
       defer { running = false }
       guard await AutoDownloads.networkAllows() else {
         Logger.app.info("[AUTO DL] Continue Watching waits: network not allowed")
         return
       }
-      for card in cards {
+      for place in places {
         // Switched off meanwhile: nothing more starts (what has started keeps going).
         guard isOn else { return }
-        guard let season = card.season, let video = card.video else { continue }
-        await download(mediaId: card.itemID, from: season, episode: video)
+        await download(mediaId: place.id, from: place.season, episode: place.episode)
       }
     }
   }

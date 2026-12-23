@@ -715,6 +715,7 @@ public final class TVPageCollectionViewController: UIViewController {
       // A pull-down's Select opens its menu; the pick is the action, not the press.
       cell.onSelect = chip.menu != nil ? nil : { [weak self] in
         guard let self, let section = self.sectionsByID[id.section] else { return }
+        if chip.revealsSections { self.sectionsBeforeReveal = Set(self.sections.map(\.id)) }
         self.onSelect?(section, .chip(chip))
       }
       cell.onOption = { [weak self] option in
@@ -1195,11 +1196,16 @@ public final class TVPageCollectionViewController: UIViewController {
     case top
   }
 
+  /// The page's sections when a `revealsSections` chip was last pressed.
+  private var sectionsBeforeReveal: Set<String> = []
+
   ///
   /// With focus elsewhere — the page under a pushed title or the player, or the remote in the
   /// sidebar — the card is the one focus comes back to, so the answer waits for that return.
   private func focusHandoff(to newSections: [TVPageSection]) -> FocusHandoff? {
-    guard isViewLoaded, let path = ownsFocus ? focusedPath : lastFocusedPath,
+    // By identity first: rows that came in above moved the card without a focus update, and
+    // its last index path is another row's now.
+    guard isViewLoaded, let path = rememberedIndexPath() ?? (ownsFocus ? focusedPath : lastFocusedPath),
           sections.indices.contains(path.section),
           sections[path.section].items.indices.contains(path.item) else { return nil }
     let old = sections[path.section]
@@ -1208,6 +1214,12 @@ public final class TVPageCollectionViewController: UIViewController {
       section.items.indices.contains { section.itemID(at: $0) == focusedID }
     }
     guard !stillThere else { return nil }
+    // The button that showed the last of the page's rows goes with them: on to the first
+    // of those rows, where the engine would pick one above that was there all along.
+    if case .chip(let chip) = old.items[path.item], chip.revealsSections,
+       let revealed = newSections.firstRevealed(since: sectionsBeforeReveal) {
+      return .item(IndexPath(item: 0, section: revealed))
+    }
     guard let index = newSections.firstIndex(where: { $0.id == old.id }) else { return .top }
     let real = newSections[index].items.indices.filter { item in
       if case .placeholder = newSections[index].items[item] { return false }
@@ -1306,11 +1318,19 @@ public final class TVPageCollectionViewController: UIViewController {
     case .item(let path): handoffPath = path
     case .top: handoffPath = topIndexPath
     }
-    guard handoffPath != nil else { return }
+    guard let target = handoffPath else { return }
     collectionView.remembersLastFocusedIndexPath = false
-    lastFocusedPath = handoffPath
+    lastFocusedPath = target
     guard now else { return }
     setNeedsFocusUpdate()
+    collectionView.setNeedsFocusUpdate()
+    collectionView.updateFocusIfNeeded()
+    // With the focused cell gone, the collection takes the nearest one to it without asking
+    // `indexPathForPreferredFocusedView`. From a cell that is there, it asks.
+    guard focusedPath != target else { return }
+    handoffPath = target
+    lastFocusedPath = target
+    collectionView.remembersLastFocusedIndexPath = false
     collectionView.setNeedsFocusUpdate()
     collectionView.updateFocusIfNeeded()
   }

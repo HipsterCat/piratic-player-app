@@ -232,4 +232,67 @@ final class PlaybackStartupTests: XCTestCase {
                      inWatchlist: item.inWatchlist, subscribed: item.subscribed, ac3: item.ac3,
                      bookmarks: item.bookmarks, seasons: nil, videos: [video(duration: duration)])
   }
+
+  // MARK: - StreamRecoveryBudget
+
+  func testAStreamThatKeepsDyingIsReloadedOnce() {
+    var budget = StreamRecoveryBudget()
+    let start = Date(timeIntervalSince1970: 0)
+    budget.notePlaying(now: start)
+    XCTAssertFalse(budget.noteFailureWhilePlaying(now: start.addingTimeInterval(20)))
+    XCTAssertTrue(budget.takeSilentReload())
+    // Slow reloads used to outlive the two-minute window and earn another one, for ever.
+    budget.notePlaying(now: start.addingTimeInterval(200))
+    XCTAssertFalse(budget.noteFailureWhilePlaying(now: start.addingTimeInterval(210)))
+    XCTAssertFalse(budget.takeSilentReload())
+  }
+
+  func testHealthyPlayEarnsTheRecoveriesBack() {
+    var budget = StreamRecoveryBudget()
+    let start = Date(timeIntervalSince1970: 0)
+    XCTAssertTrue(budget.takeSilentReload())
+    budget.notePlaying(now: start)
+    XCTAssertTrue(budget.noteFailureWhilePlaying(now: start.addingTimeInterval(StreamRecoveryBudget.healthyPlay)))
+    XCTAssertTrue(budget.takeSilentReload())
+  }
+
+  func testAllLinksOfAStartShareOneClock() {
+    var budget = StreamRecoveryBudget()
+    let start = Date(timeIntervalSince1970: 0)
+    let limit = StreamRecoveryBudget.startLimit
+    XCTAssertFalse(budget.isStartSpent(now: start))
+    budget.beginStart(now: start)
+    budget.beginStart(now: start.addingTimeInterval(limit - 1))
+    XCTAssertFalse(budget.isStartSpent(now: start.addingTimeInterval(limit - 1)))
+    XCTAssertTrue(budget.isStartSpent(now: start.addingTimeInterval(limit)))
+    budget.notePlaying(now: start.addingTimeInterval(limit))
+    XCTAssertFalse(budget.isStartSpent(now: start.addingTimeInterval(limit * 3)))
+  }
+
+  // MARK: - StreamStall
+
+  func testARefusedWaitIsStuckSoonerThanASilentOne() {
+    let start = Date(timeIntervalSince1970: 0)
+    var refused = StreamStall()
+    XCTAssertFalse(refused.isStuck(waiting: true, buffered: 60, refusals: 1, now: start))
+    XCTAssertFalse(refused.isStuck(waiting: true, buffered: 60, refusals: 2, now: start.addingTimeInterval(5)))
+    XCTAssertTrue(refused.isStuck(waiting: true, buffered: 60, refusals: 2, now: start.addingTimeInterval(10)))
+
+    // A refusal from before the wait is old news.
+    var silent = StreamStall()
+    XCTAssertFalse(silent.isStuck(waiting: true, buffered: 60, refusals: 1, now: start))
+    XCTAssertFalse(silent.isStuck(waiting: true, buffered: 60, refusals: 1, now: start.addingTimeInterval(40)))
+    XCTAssertTrue(silent.isStuck(waiting: true, buffered: 60, refusals: 1, now: start.addingTimeInterval(45)))
+  }
+
+  func testASlowStreamThatStillArrivesIsNotStuck() {
+    let start = Date(timeIntervalSince1970: 0)
+    var stall = StreamStall()
+    for tick in 0..<30 {
+      XCTAssertFalse(stall.isStuck(waiting: true, buffered: 60 + Double(tick), refusals: 0,
+                                   now: start.addingTimeInterval(Double(tick) * 5)))
+    }
+    XCTAssertFalse(stall.isStuck(waiting: false, buffered: 89, refusals: 0, now: start.addingTimeInterval(200)))
+    XCTAssertFalse(stall.isStuck(waiting: true, buffered: 89, refusals: 0, now: start.addingTimeInterval(205)))
+  }
 }

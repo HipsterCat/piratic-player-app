@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "ru": [
+    "Если Кинопаб не отдаёт видео, плеер сразу говорит об этом, а не перезапускается по кругу"
+  ],
+  "en": [
+    "When Kinopub refuses to send video, the player says so instead of restarting again and again"
+  ]
+}

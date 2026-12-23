@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "После «Показать ещё секции» пульт сразу оказывается на первом новом ряду"
+  ],
+  "en": [
+    "After the last rows are shown, the remote lands on the first new one"
+  ]
+}
