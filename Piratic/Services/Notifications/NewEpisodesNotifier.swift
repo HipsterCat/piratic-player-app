@@ -343,6 +343,33 @@ final class NewEpisodesNotifier {
 #endif
   }
 
+#if !os(tvOS)
+  /// A followed person or studio has something out: one notification for all of it, its tap
+  /// opens the latest title's page.
+  func announce(_ topic: TopicFollow, releases: [TopicFollowCheck.Release]) async {
+    guard let latest = releases.first, let tmdbID = latest.tmdbID else { return }
+    let itemID = ExternalTitle(tmdbID: tmdbID, isSeries: latest.isSeries).itemID
+    let content = UNMutableNotificationContent()
+    content.title = topic.name
+    content.body = TopicFollowCheck.message(releases)
+    content.sound = .default
+    content.threadIdentifier = "topic-\(topic.id)"
+    content.userInfo = ["mediaId": itemID, "local": true]
+    if let poster = AppContext.shared.metadataService.images
+      .url(.poster, tmdb: latest.key, width: PersonFilmography.posterPixelWidth),
+      let attachment = await Self.attachment(from: poster, id: "topic-\(itemID)") {
+      content.attachments = [attachment]
+    }
+    do {
+      try await UNUserNotificationCenter.current()
+        .add(UNNotificationRequest(identifier: "topic-\(topic.id)-\(latest.key)", content: content, trigger: nil))
+      Logger.app.info("[TOPICS] \(topic.id): \(releases.count) new")
+    } catch {
+      Logger.app.error("[TOPICS] post failed: \(error.localizedDescription)")
+    }
+  }
+#endif
+
   /// The episode's name in the app's language. A fresh episode often comes from kino.pub
   /// with only its English name («How to Tell If You Are a Demigod», Sasha 2026-12-01);
   /// in Russian, TMDB's Russian name takes its place when TMDB has one.
@@ -641,7 +668,12 @@ enum NewEpisodesBackgroundRefresh {
   /// The followed list, fetched fresh — its observers post what is new.
   static func refresh() async {
     // Series followed without an account: TMDB through the worker, no kino.pub session.
-    if NewEpisodesNotifier.isEnabled { await LocalFollowCheck.run() }
+    if NewEpisodesNotifier.isEnabled {
+      await LocalFollowCheck.run()
+#if !os(tvOS)
+      await TopicFollowCheck.run()
+#endif
+    }
     guard NewEpisodesNotifier.isEnabled,
           (AppContext.shared.accessTokenService.token() as AccessToken?) != nil else { return }
     // The system may run the task early or twice in a row (a relaunch reschedules it).

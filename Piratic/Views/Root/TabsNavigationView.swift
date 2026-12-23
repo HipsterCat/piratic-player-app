@@ -212,7 +212,10 @@ struct TabsNavigationView: View {
       }
       .task {
 #if !os(tvOS)
-        if NewEpisodesNotifier.isEnabled { await LocalFollowCheck.run() }
+        if NewEpisodesNotifier.isEnabled {
+          await LocalFollowCheck.run()
+          await TopicFollowCheck.run()
+        }
 #endif
       }
       .task(id: authState.phase) {
@@ -243,7 +246,10 @@ struct TabsNavigationView: View {
         // at least (`LocalFollowCheck.interval`).
 #if !os(tvOS)
         if phase == .active, NewEpisodesNotifier.isEnabled {
-          Task { await LocalFollowCheck.run() }
+          Task {
+            await LocalFollowCheck.run()
+            await TopicFollowCheck.run()
+          }
         }
 #endif
         // A glance away (under `AppAbsence.recheckAfter`) leaves the folders as they were;

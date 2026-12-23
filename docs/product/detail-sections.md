@@ -268,7 +268,7 @@ Taken from another app's title page on Sasha's word; `MediaItemPhoneSections.swi
 - **Компании** after the cast: networks first, then studios. A logo with no transparency is drawn
   as it came, the rest in the page's ink.
 - **Подробности** are label / value rows. The age rating leads and opens a sheet with what the
-  mark means and IMDb's parents guide.
+  mark means, IMDb's parents guide and Common Sense's own age and topics, each signed with its logo.
 
 ## The episode list (Sasha, 2026-12-23)
 

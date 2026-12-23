@@ -24,6 +24,9 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   /// all. Same chevron, same hover treatment; a `Button` instead of a link. Ignored
   /// when `destination` is set, so a row never claims two ways out.
   private let onOpen: (() -> Void)?
+  /// The header folds the rail away and back, its chevron turning down while the rail is
+  /// open. Not on tvOS, whose headers take no focus: the rail is always open there.
+  private let expansion: Binding<Bool>?
   private let navigationLinkProvider: (MediaCard) -> any Hashable
   private let onPlay: ((MediaCard) -> Void)?
   private let contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
@@ -76,6 +79,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     cards: [MediaCard],
     destination: (any Hashable)? = nil,
     onOpen: (() -> Void)? = nil,
+    expansion: Binding<Bool>? = nil,
     navigationLinkProvider: @escaping (MediaCard) -> any Hashable,
     onPlay: ((MediaCard) -> Void)? = nil,
     contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])? = nil,
@@ -98,6 +102,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     self.sourceCards = cards
     self.destination = destination
     self.onOpen = onOpen
+    self.expansion = expansion
     self.navigationLinkProvider = navigationLinkProvider
     self.onPlay = onPlay
     self.contextMenuProvider = contextMenuProvider
@@ -185,6 +190,14 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 #endif
   }
 
+  private var isExpanded: Bool {
+#if os(tvOS)
+    true
+#else
+    expansion?.wrappedValue ?? true
+#endif
+  }
+
   public var body: some View {
     // CURRENT.md: `Section(title) { rail }`. Header is `SectionHeader`
     // (`.headline.weight(.semibold)` + `.secondary`). Title + rail are one
@@ -193,8 +206,12 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     Section {
       VStack(alignment: .leading, spacing: headerToRailSpacing) {
         sectionTitle
-        rail
+        if isExpanded { rail.transition(.opacity) }
       }
+#if !os(tvOS)
+      // A folded shelf is as wide as an open one: its margin comes from the width it measures.
+      .frame(maxWidth: .infinity, alignment: .leading)
+#endif
     }
 #if os(tvOS)
     .modifier(MediaPosterShelfFocusSection(enabled: allowsFocus))
@@ -285,6 +302,13 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
         SectionHeader(title: title, count: count, showsChevron: true)
       }
       .buttonStyle(RowHeaderButtonStyle())
+    } else if let expansion {
+      Button { withAnimation(.snappy) { expansion.wrappedValue.toggle() } } label: {
+        SectionHeader(title: title, count: count, showsChevron: true,
+                      chevronSymbol: expansion.wrappedValue ? "chevron.down" : "chevron.forward")
+      }
+      .buttonStyle(RowHeaderButtonStyle())
+      .accessibilityValue(Text(expansion.wrappedValue ? "Hub_Expanded" : "Hub_Collapsed"))
     } else if let onOpen {
       Button(action: onOpen) {
         SectionHeader(title: title, count: count, showsChevron: true)
