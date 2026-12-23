@@ -315,17 +315,17 @@ extension SeasonsRailView {
                            title: EpisodeText(season: nil, number: number, name: name).listItem(),
                            name: name,
                            date: date,
-                           scores: mark == .upcoming ? nil : Self.listScores(schedule),
+                           scores: mark == .upcoming ? nil : listScores(schedule),
                            runtime: seconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) },
                            mark: mark)
   }
 
-  /// One score a row: IMDb's, else TMDB's.
-  private static func listScores(_ schedule: EpisodeSchedule) -> MediaScores? {
-    if let imdb = schedule.imdbRating, imdb > 0 {
+  /// One score a row: IMDb's, else TMDB's, skipping one switched off in Settings › Ratings.
+  private func listScores(_ schedule: EpisodeSchedule) -> MediaScores? {
+    if scoresPreference.isShown(.imdb), let imdb = schedule.imdbRating, imdb > 0 {
       return MediaScores(imdb: imdb, imdbVotes: schedule.imdbVotes)
     }
-    if let tmdb = schedule.voteAverage, tmdb > 0, tmdb <= 10 {
+    if scoresPreference.isShown(.tmdb), let tmdb = schedule.voteAverage, tmdb > 0, tmdb <= 10 {
       return MediaScores(tmdb: tmdb, tmdbVotes: schedule.voteCount)
     }
     return nil
@@ -455,6 +455,13 @@ extension SeasonsRailView {
   // MARK: Still
 
   private func listCard(for item: EpisodeListItem) -> MediaCard {
+    var card = stillCard(for: item)
+    // The row has the words; with them the still would drop its Play chip.
+    card.episodeCaption = nil
+    return card
+  }
+
+  private func stillCard(for item: EpisodeListItem) -> MediaCard {
     switch item.entry {
     case .playable(let season, let episode, let schedule):
       return card(for: episode, in: season, schedule: schedule, fallbackStill: seriesBackdropURL,
