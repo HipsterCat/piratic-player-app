@@ -2301,8 +2301,11 @@ struct MediaItemView: View {
     }
     // The colours the card brought, for the picture the page draws first (backdrop, then a
     // cover, then the poster): the mesh paints before any picture is fetched.
+    // Not the cover's when the cover is a thumbnail the hero turned down.
+    let kinds = MediaItemHeroView.hasOnlySmallWide(item)
+      ? ["backdrop", "poster"] : ["backdrop", "cover", "poster"]
     let colors = itemModel.externalMetadata
-      .pictureColors(kinds: ["backdrop", "cover", "poster"], languages: ["und", "ru", "en"])
+      .pictureColors(kinds: kinds, languages: ["und", "ru", "en"])
       .flatMap(ArtworkColors.init(rawValue:))
     return MediaItemBlurredBackdrop(urls: urls, placeholder: poster, cardColors: colors)
 #if os(macOS)
