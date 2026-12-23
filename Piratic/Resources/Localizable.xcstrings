@@ -58,13 +58,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Service logos beside the scores. The large cards in Ratings on the title page stay in colour."
+            "value" : "Service logos beside the scores on covers and pages."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Логотипы сервисов рядом с оценками. Большие карточки в «Рейтингах» на странице фильма остаются цветными."
+            "value" : "Логотипы сервисов рядом с оценками на обложках и страницах."
           }
         }
       }
@@ -27709,13 +27709,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag to set the order."
+            "value" : "Hold a service and drag it to set the order."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Перетащите, чтобы задать порядок."
+            "value" : "Удерживайте сервис и перетащите, чтобы задать порядок."
           }
         }
       }

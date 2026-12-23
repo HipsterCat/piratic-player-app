@@ -284,6 +284,7 @@ struct PiraticApp: App {
     Window("Settings", id: SettingsWindow.id) {
       SettingsView()
         .listedInWindowMenu(disallowTabbing: true)
+        .piraticScoreStyle()
         .environmentObject(authState)
         .environment(errorHandler)
 //        // .preferredColorScheme(.dark)

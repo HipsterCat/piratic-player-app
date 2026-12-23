@@ -595,6 +595,9 @@ final class TVPageBannerCell: UICollectionViewCell {
       // Saturation blending with grey over the mark, then its own alpha back.
       UIColor.gray.setFill()
       context.fill(bounds, blendMode: .saturation)
+      // Lifted like `MediaScoreLogo` on a dark page: dark brand colours vanish as plain greys.
+      UIColor.white.withAlphaComponent(0.25).setFill()
+      context.fill(bounds, blendMode: .normal)
       image.draw(in: bounds, blendMode: .destinationIn, alpha: 1)
     }
   }

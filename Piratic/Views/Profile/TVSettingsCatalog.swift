@@ -1215,8 +1215,8 @@ final class TVSettingsCatalog {
   /// The services whose scores the title page shows, each on or off: the phone's tiles.
   private func scoreServicesPage() -> TSKPage {
     TSKPage(title: "Scores.services".localized, previewSymbol: "star") { [unowned self] in
-      func row(_ family: TitleScoreFamily) -> TSKRow {
-        let key = "scoreService.\(family.rawValue)"
+      @MainActor func row(_ family: TitleScoreFamily) -> TSKRow {
+        let key = "scoreService_\(family.rawValue)"
         self.host.store.bindBool(key,
                                  get: { TitleScoresPreference.current.isOn(family) },
                                  set: { on in

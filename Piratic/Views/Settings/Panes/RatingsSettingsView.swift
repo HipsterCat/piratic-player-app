@@ -54,6 +54,8 @@ struct RatingsSettingsView: View {
   @AppStorage(MediaCardDisplayPreferences.ratingSourceKey)
   private var source = MediaCardDisplayPreferences.defaultRatingSource.rawValue
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   private var preference: TitleScoresPreference {
     TitleScoresPreference(showsAll: showsAll, hidden: hidden, ordersManually: ordersManually, order: order)
   }
@@ -125,7 +127,11 @@ struct RatingsSettingsView: View {
 
   private func tiles(_ families: [TitleScoreFamily]) -> some View {
     let preference = preference
-    return LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8, alignment: .top)], spacing: 12) {
+    // One a line at the accessibility sizes: four across broke every name into syllables.
+    let column = typeSize.isAccessibilitySize
+      ? GridItem(.flexible())
+      : GridItem(.adaptive(minimum: 76), spacing: 8, alignment: .top)
+    return LazyVGrid(columns: [column], spacing: 12) {
       ForEach(families) { family in
         ScoreServiceTile(family: family, isOn: preference.isOn(family)) { toggle(family) }
       }
@@ -144,7 +150,7 @@ struct RatingsSettingsView: View {
 
   private var orderSection: some View {
     let families = preference.order.filter(preference.isOn)
-    let section = Section {
+    return Section {
       Picker("Scores.order", selection: $ordersManually.animation(.smooth)) {
         Text("Scores.order.votes").tag(false)
         Text("Scores.order.manual").tag(true)
@@ -155,6 +161,12 @@ struct RatingsSettingsView: View {
             MediaScoreLogo(family.mark, height: 16, style: .line)
               .frame(width: 32, height: 16, alignment: .leading)
             Text(verbatim: family.title)
+#if !os(macOS)
+            Spacer(minLength: 8)
+            Image(systemName: "line.3.horizontal")
+              .foregroundStyle(.tertiary)
+              .accessibilityHidden(true)
+#endif
           }
         }
         .onMove(perform: move)
@@ -162,11 +174,6 @@ struct RatingsSettingsView: View {
     } footer: {
       if ordersManually { Text("Scores.order.footer") }
     }
-#if os(iOS) || os(visionOS)
-    return section.environment(\.editMode, .constant(ordersManually ? .active : .inactive))
-#else
-    return section
-#endif
   }
 
   /// Moves among the services that are on; the ones switched off keep their places after them.
@@ -202,7 +209,7 @@ struct RatingsSettingsView: View {
     } header: {
       Text("Scores.covers")
     } footer: {
-      Text("Scores.covers.footer")
+      if coverScores.wrappedValue != .none { Text("Scores.covers.footer") }
     }
   }
 
@@ -239,22 +246,19 @@ struct RatingsSettingsView: View {
 private struct RatingsPreview: View {
   let preference: TitleScoresPreference
   @State private var card = RatingsPreview.sampleCard()
-  @Environment(\.dynamicTypeSize) private var typeSize
-  @ScaledMetric(relativeTo: .body) private var coverWidth: CGFloat = 112
 
   var body: some View {
-    let layout = typeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-      : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-    layout {
+    HStack(alignment: .top, spacing: 16) {
       MediaCardView(card: card)
-        .frame(width: coverWidth)
+        .frame(width: 112)
       MediaScoresView(scores, showsVotes: false, detailLine: true,
                       sourceOrder: preference.sourceOrder, wraps: true)
         .font(.footnote)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     .padding(.vertical, 8)
+    // A sample, not reading matter: at the accessibility sizes it pushed every choice off screen.
+    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .allowsHitTesting(false)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text("Scores.preview"))
@@ -282,7 +286,12 @@ private struct RatingsPreview: View {
     if let own = samples.first(where: { $0.scores.imdbScore != nil && $0.scores.kinopoiskScore != nil }) {
       return own
     }
-    let card = samples.first ?? MediaCard(id: -200, posterURL: "", title: String(localized: "Card title"))
+    // Without Кинопаб the picker above finds nothing; any poster on the rails will do.
+    let card = samples.first { !$0.posterURL.isEmpty }
+      ?? AppContext.shared.contentStore.allCards.first {
+        !$0.isLandscape && !$0.opensCollection && !$0.posterURL.isEmpty
+      }
+      ?? MediaCard(id: -200, posterURL: "", title: String(localized: "Card title"))
     return card.withScores(MediaScores(imdb: 8.4, imdbVotes: 412_000, kinopoisk: 8.1, kinopoiskVotes: 265_000))
   }
 }
@@ -293,35 +302,60 @@ private struct ScoreServiceTile: View {
   let isOn: Bool
   let action: () -> Void
   @State private var isHovered = false
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     Button(action: action) {
-      VStack(spacing: 6) {
-        MediaScoreLogo(family.mark, height: 24, style: .line)
-          .frame(maxWidth: 48, maxHeight: 24)
-          .opacity(isOn ? 1 : 0.4)
-          .frame(maxWidth: .infinity, minHeight: 56)
-          .background(.primary.opacity(isHovered ? 0.12 : 0.06), in: .rect(cornerRadius: 12))
-          .overlay(alignment: .topTrailing) {
-            Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-              .font(.footnote)
-              .foregroundStyle(isOn ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-              .contentTransition(.symbolEffect(.replace))
-              .padding(5)
-          }
-        Text(verbatim: family.title)
-          .font(.caption2)
-          .foregroundStyle(isOn ? .primary : .secondary)
-          .multilineTextAlignment(.center)
-          .lineLimit(2)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      .contentShape(.rect)
+      if typeSize.isAccessibilitySize { row } else { tile }
     }
     .buttonStyle(CardPressStyle())
     .onHover { isHovered = $0 }
     .accessibilityLabel(Text(verbatim: family.title))
     .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+  }
+
+  private var checkmark: some View {
+    Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+      .foregroundStyle(isOn ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+      .contentTransition(.symbolEffect(.replace))
+  }
+
+  private var row: some View {
+    HStack(spacing: 12) {
+      MediaScoreLogo(family.mark, height: 40, style: .line)
+        .frame(width: 56, height: 40)
+        .opacity(isOn ? 1 : 0.4)
+      Text(verbatim: family.title)
+        .font(.caption2)
+        .foregroundStyle(isOn ? .primary : .secondary)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      checkmark
+        .font(.caption2)
+    }
+    .contentShape(.rect)
+  }
+
+  private var tile: some View {
+    VStack(spacing: 6) {
+      MediaScoreLogo(family.mark, height: 24, style: .line)
+        .frame(maxWidth: 48, maxHeight: 24)
+        .opacity(isOn ? 1 : 0.4)
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .background(.primary.opacity(isHovered ? 0.12 : 0.06), in: .rect(cornerRadius: 12))
+        .overlay(alignment: .topTrailing) {
+          checkmark
+            .font(.footnote)
+            .padding(5)
+        }
+      Text(verbatim: family.title)
+        .font(.caption2)
+        .foregroundStyle(isOn ? .primary : .secondary)
+        .multilineTextAlignment(.center)
+        .lineLimit(3)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .contentShape(.rect)
   }
 }
 

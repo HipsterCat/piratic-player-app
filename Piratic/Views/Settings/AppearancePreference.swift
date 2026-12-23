@@ -6,6 +6,7 @@
 //  window. DEBUG `-PIRATICForceColorScheme` still wins at launch.
 //
 
+import PiraticUI
 import SwiftUI
 
 /// App-wide light / dark choice. Stored as a string in UserDefaults so

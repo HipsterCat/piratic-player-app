@@ -215,7 +215,8 @@ public struct MediaScoreLogo: View {
   /// `height × height` letterboxed the wide wordmarks down to nothing.
   public var body: some View {
     if scoreStyle == .monochrome, style != .card {
-      mark.grayscale(1)
+      // Dark brand colours (MyShows, AniLibria) sank into a dark page as plain greys.
+      mark.grayscale(1).brightness(colorScheme == .dark ? 0.25 : 0)
     } else {
       mark
     }

@@ -1,5 +1,5 @@
 import XCTest
-@testable import KinoPub
+@testable import Piratic
 import PiraticUI
 
 /// Settings › Ratings: the tiles' switching rule and the covers' one choice.
