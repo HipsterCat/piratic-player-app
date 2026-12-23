@@ -228,6 +228,8 @@ struct MediaServerStream: Sendable {
 protocol MediaServerLibrary: Sendable {
   func index(isSeries: Bool) async throws -> MediaServerIndex
   func episodes(ofSeries itemID: String) async throws -> [MediaServerEpisode]
+  /// The server's own Continue Watching: what was stopped midway and the episodes up next.
+  func places() async throws -> [MediaServerPlace]
   /// The item's files that can be played.
   func copies(of itemID: String) async throws -> [MediaServerCopy]
   /// `subtitles`: the viewer's subtitle languages, most wanted first.

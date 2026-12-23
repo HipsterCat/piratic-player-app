@@ -272,6 +272,15 @@ public enum CoverArtwork {
     return refreshedURL(url, id: id)
   }
 
+  /// The same for a title no kino.pub card stands for, by its TMDB id (`movie/603`).
+  /// `titleID`: its stand-in id, which its picture edits are kept under.
+  public static func workerWideURL(tmdb key: String, titleID: Int) -> String? {
+    guard let worker = worker.withLock({ $0 }) else { return nil }
+    let route = TitleImageRoute(baseURL: worker.route.baseURL, language: coverLanguageCode)
+    let url = route.url(.cover, tmdb: key, width: worker.widePixelWidth, wideChain: true)
+    return refreshedURL(url, id: titleID)
+  }
+
   private static var coverLanguageCode: String {
     CoverArtworkPreferences.language == .english ? "en" : "ru"
   }

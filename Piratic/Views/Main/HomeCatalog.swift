@@ -1147,6 +1147,8 @@ class HomeCatalog: ObservableObject {
   func fetch() async {
     let guest = authState.userState != .authorized
     if isGuest != guest { isGuest = guest }
+    ServerContinue.shared.usesKinoPub = !guest
+    if includesContinueWatching { Task { await ServerContinue.shared.refresh() } }
     if isGuest { subscribeForAuth() }
     guard !showsServiceLists else {
       // Leaving a session: the last account's shelves go now, not when TMDB answers.
@@ -1422,6 +1424,8 @@ class HomeCatalog: ObservableObject {
   /// While the player is active, only re-apply local progress: the watch-mark
   /// path is the only network that should run then.
   func refreshContinueWatching(onlyIfStale: Bool = false) async {
+    // The viewer's own servers keep their own minute, whatever kino.pub's row does.
+    if includesContinueWatching { Task { await ServerContinue.shared.refresh() } }
     guard includesContinueWatching, authState.userState == .authorized else {
       assembleRows()
       return
@@ -1496,6 +1500,8 @@ class HomeCatalog: ObservableObject {
   private var continueWatchingRow: MediaRow? {
     guard includesContinueWatching else { return nil }
     let cards = paintedContinueWatchingCards().filter { card in
+      // Without kino.pub the row is what the viewer's own servers go on with.
+      if isGuest, card.serverID == nil { return false }
       switch contentType {
       case .movie: return !card.isSeries
       case .serial: return card.isSeries
@@ -1506,7 +1512,8 @@ class HomeCatalog: ObservableObject {
     return MediaRow(id: Self.continueWatchingRowID,
                     title: "Continue Watching".localized,
                     cards: cards,
-                    destination: Route.continueWatching)
+                    // The page is a longer cut of kino.pub's lists.
+                    destination: isGuest ? nil : Route.continueWatching)
   }
 
   /// Without kino.pub the Top Shelf still shows something: this device's plays, the
@@ -1573,7 +1580,7 @@ class HomeCatalog: ObservableObject {
                     snapshotTakenAt: store.fetchedAt(.continueWatching))
     let storedByID = Dictionary(stored.map { ($0.itemID, $0) }, uniquingKeysWith: { _, last in last })
     let entryByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
-    return Array(plan.order.compactMap { id -> MediaCard? in
+    let painted = plan.order.compactMap { id -> MediaCard? in
       let base: MediaCard?
       if plan.insertIDs.contains(id), let entry = entryByID[id] {
         let localDetail: MediaItem? = (!entry.item.isEpisodicType && entry.item.playbackAction != .playAgain)
@@ -1622,7 +1629,75 @@ class HomeCatalog: ObservableObject {
                                        overlayLabel: updatedOverlay,
                                        durationSeconds: updatedEpisode?.duration,
                                        hoverStillURL: hideStill ? nil : updatedEpisode?.thumbnail)
-    }.prefix(ContinueWatchingPreferences.rules.maxItems))
+    }
+    return Array(withServerPlaces(painted, localProgressStore: localProgressStore, rules: rules, now: now)
+      .prefix(rules.maxItems))
+  }
+
+  /// `cards` with what the viewer started on their own servers: one card a title, whichever
+  /// source has it (`ContinueWatchingServerMerge`).
+  static func withServerPlaces(_ cards: [MediaCard], localProgressStore: LocalWatchProgressStore,
+                               rules: ContinueWatchingOrder.Rules, now: Date = Date()) -> [MediaCard] {
+    let entries = ServerContinue.shared.entries(rules: rules, now: now)
+    guard !entries.isEmpty else { return cards }
+    let lastPlayed = localProgressStore.lastPlayedByItemID()
+    let known = Set(cards.map(\.itemID)).union(lastPlayed.keys)
+    let found = entries.compactMap { entry in
+      entry.itemID(known: known, usesKinoPub: ServerContinue.shared.usesKinoPub).map { (id: $0, entry: entry) }
+    }
+    let plan = ContinueWatchingServerMerge.plan(
+      cards: cards.map { card in
+        .init(itemID: card.itemID, season: card.season, video: card.video, progress: card.progress,
+              date: [card.continueWatchingActivityDate, lastPlayed[card.itemID]?.updatedAt].compactMap { $0 }.max())
+      },
+      places: found.map {
+        .init(itemID: $0.id, season: $0.entry.place.season, episode: $0.entry.place.episode,
+              progress: $0.entry.place.progress, date: $0.entry.place.playedAt)
+      },
+      plays: lastPlayed.mapValues {
+        .init(date: $0.updatedAt, season: $0.season, episode: $0.episode,
+              isFinished: $0.watch.isFinished)
+      })
+    let cardByID = Dictionary(cards.map { ($0.itemID, $0) }, uniquingKeysWith: { first, _ in first })
+    return plan.order.compactMap { id in
+      guard let index = plan.taken[id] else { return cardByID[id] }
+      return serverCard(id, entry: found[index].entry, over: cardByID[id])
+    }
+  }
+
+  /// The card of a server's place: the title's own card at that place, or a new one.
+  private static func serverCard(_ id: Int, entry: ServerContinue.Entry, over card: MediaCard?) -> MediaCard? {
+    let place = entry.place
+    let name = EpisodeSpoilers.hidesTitle(progress: place.progress, isWatched: false) ? nil : place.episodeTitle
+    let label = overlayLabel(isSeries: place.isSeries, season: place.season, episode: place.episode,
+                             seasonCount: card?.seasonCount, name: EpisodeTitle.meaningful(name))
+    var shown: MediaCard
+    if let card {
+      let wasBookmarked = card.overlayLabel == String(localized: "Bookmarked")
+      shown = card.withContinueWatching(progress: place.progress, season: place.season ?? card.season,
+                                        video: place.episode ?? card.video,
+                                        overlayLabel: label ?? (wasBookmarked ? continueReasonLabel(for: .unfinished) : card.overlayLabel),
+                                        durationSeconds: place.duration.map { Int($0) })
+    } else {
+      let images = AppContext.shared.metadataService.images
+      let external = ExternalTitle(itemID: id)
+      let cover = external.map { CoverArtwork.workerWideURL(tmdb: $0.tmdbKey, titleID: id) }
+        ?? CoverArtwork.workerWideURL(kinopubID: id)
+      let poster = external.map { images.url(.poster, tmdb: $0.tmdbKey, width: PersonFilmography.posterPixelWidth) }
+        ?? images.url(.poster, kinopubID: id, imdb: nil, width: PersonFilmography.posterPixelWidth)
+      // With no worker there is no picture, and a card with no wide one is not this row's.
+      guard let cover else { return nil }
+      shown = MediaCard(id: id, posterURL: poster?.absoluteString ?? "", title: entry.name,
+                        progress: place.progress, landscapeImageURL: cover, overlayLabel: label,
+                        itemID: id, video: place.episode, season: place.season, isSeries: place.isSeries,
+                        year: place.year, durationSeconds: place.duration.map { Int($0) }, primaryAction: .play)
+      shown.fallbackLandscapeURL = external.flatMap { images.url(.backdrop, tmdb: $0.tmdbKey, width: ArtworkPixelWidth.wideCard) }?
+        .absoluteString
+    }
+    if place.isSeries { shown.overlayNamesVideo = true }
+    shown.continueWatchingActivityDate = max(place.playedAt, card?.continueWatchingActivityDate ?? .distantPast)
+    shown.serverID = entry.sourceID
+    return shown
   }
 
   /// A title may be featured only when kino.pub sent `posters.wide` — not a derived
@@ -1833,6 +1908,8 @@ class HomeCatalog: ObservableObject {
     store.removeCard(id: card.id, from: .continueWatching)
     localProgressStore.clear(id: card.itemID)
     assembleRows()
+    // A title kino.pub lacks has no history there.
+    guard card.itemID > 0 else { return }
     Task {
       do {
         try await actionsService.clearHistoryForItem(id: card.itemID)
@@ -1876,14 +1953,16 @@ class HomeCatalog: ObservableObject {
   /// The row stays at `rules.maxItems`. The header's page asks for a longer cut of
   /// the same ranking and writes its first `rules.maxItems` back as the row.
   func expandedContinueWatching() async throws -> [MediaCard] {
+    async let servers: Void = ServerContinue.shared.refresh()
     let cards = try await fetchContinueWatchingCards(limit: Self.expandedContinueWatchingCap)
+    await servers
     // The same ranking as Home's row, only longer: the row is its head. Home kept the
     // snapshot it had and showed «Динк» the page had just dropped (finished on the
     // iPhone; Sasha, 2026-12-09) — hand it this fresher list, no extra request.
     store.setItems(cards.prefix(ContinueWatchingPreferences.rules.maxItems).map(RowItem.card),
                    for: .continueWatching)
     NotificationCenter.default.post(name: .continueWatchingReplaced, object: nil)
-    return cards
+    return Self.withServerPlaces(cards, localProgressStore: localProgressStore, rules: ContinueWatchingPreferences.rules)
   }
 
   /// Past the sideways row, still short of a years-long abandoned list.
@@ -2774,7 +2853,7 @@ class HomeCatalog: ObservableObject {
   private var guestItems: [Int: MediaItem] = [:]
 
   /// The title page for a card on the TMDB rows, nil for any other card.
-  func guestItem(for cardID: Int) -> MediaItem? { guestItems[cardID] }
+  func guestItem(for cardID: Int) -> MediaItem? { guestItems[cardID] ?? ServerContinue.shared.item(for: cardID) }
 
   /// Tomorrow as TMDB's `yyyy-MM-dd`: what comes out today is already out.
   static func guestTomorrow(now: Date = Date()) -> String {
@@ -2906,7 +2985,7 @@ class HomeCatalog: ObservableObject {
   private func paintServiceRows() {
     guard let guestRows else { return }
     let lists = Self.withoutRepeats(Self.guestRowsUnderHero(guestRows, hero: bannerCards))
-    rows = isGuest ? lists : (continueWatchingRow.map { [$0] } ?? []) + lists
+    rows = (continueWatchingRow.map { [$0] } ?? []) + lists
     seedListPages(guestRows, shown: lists)
   }
 

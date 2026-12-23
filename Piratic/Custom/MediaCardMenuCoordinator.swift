@@ -245,6 +245,9 @@ final class MediaCardMenuCoordinator: ObservableObject {
   static func resolve(_ card: MediaCard, using contentService: VideoContentService,
                       preferCachedTitle: Bool = false)
     async throws -> (item: MediaItem, playable: any PlayableItem & Sendable) {
+    if let place = ServerContinue.shared.entry(for: card), let source = TVSourceStore.shared.source(id: place.sourceID) {
+      return try await resolveOnServer(card, place, source: source, using: contentService)
+    }
     let own: (item: MediaItem, playable: any PlayableItem & Sendable)
     do {
       own = try await resolveOnKinoPub(card, using: contentService, preferCachedTitle: preferCachedTitle)
@@ -259,6 +262,27 @@ final class MediaCardMenuCoordinator: ObservableObject {
     let copy = await RememberedSourcePlayback.copy(of: own.item, playing: own.playable, using: contentService)
     try Task.checkCancellation()
     return copy.map { (own.item, $0) } ?? own
+  }
+
+  /// A card that shows the place of the viewer's own server goes on there; kino.pub's copy
+  /// of the same film or episode plays when the server does not answer.
+  private static func resolveOnServer(_ card: MediaCard, _ entry: ServerContinue.Entry, source: TVSource,
+                                      using contentService: VideoContentService)
+    async throws -> (item: MediaItem, playable: any PlayableItem & Sendable) {
+    var own: (item: MediaItem, playable: any PlayableItem & Sendable)?
+    if card.itemID > 0 {
+      // kino.pub's item keeps the resume point and the marks; without it the server plays all the same.
+      own = try? await resolveOnKinoPub(card, using: contentService, preferCachedTitle: false)
+      try Task.checkCancellation()
+    }
+    if let item = own?.item ?? AppContext.shared.localProgressStore.snapshot(for: card.itemID) ?? entry.item,
+       let video = await RememberedSourcePlayback.copy(of: entry.place, on: source, item: item, using: contentService) {
+      return (item, video)
+    }
+    try Task.checkCancellation()
+    guard let own else { throw ServerPlaceError(kind: source.kind) }
+    VersionSourceStore.shared.noteStandIn(VersionSourceMemory.kinoPub, for: own.item.id)
+    return own
   }
 
   private static func resolveOnKinoPub(_ card: MediaCard, using contentService: VideoContentService,
@@ -583,6 +607,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     let nowWatched = !isLocallyWatched(card)
     if nowWatched {
       store.recordFinished(mediaId: card.itemID, duration: 1, season: nil, episode: nil)
+      if card.serverID != nil { contentStore.removeCard(id: card.itemID, from: .continueWatching) }
     } else {
       store.clear(id: card.itemID)
     }
@@ -636,6 +661,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
   func hideFromContinueWatching(_ card: MediaCard) {
     contentStore.removeCard(id: card.id, from: .continueWatching)
     AppContext.shared.localProgressStore.clear(id: card.itemID)
+    // A title kino.pub lacks has no history there.
+    guard card.itemID > 0 else { return }
     Task {
       do {
         try await actionsService.clearHistoryForItem(id: card.itemID)

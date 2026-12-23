@@ -66,3 +66,24 @@ The player reports every 10 s and once on leaving (`ExternalVideo.Session`): Ple
 Jellyfin `Sessions/Playing/Progress` and `/Stopped`. Both servers mark a title watched by themselves
 near its end. Playback opens at the furthest of the server's place, kino.pub's and this device's.
 Without a frame shown no place is sent: Jellyfin takes a stop without one as «watched».
+
+## Continue Watching
+
+What was started on a server is on our «Продолжить» (`ServerContinue`), at the server's place, whether
+or not kino.pub is connected. The servers and our worker are asked, kino.pub never.
+
+| | Plex | Jellyfin, Emby |
+| --- | --- | --- |
+| Stopped midway | `hubs/continueWatching/items`; older servers: `library/onDeck` | `Items?Filters=IsResumable&IncludeItemTypes=Movie,Episode` |
+| Next episode | in the same answer | `Shows/NextUp?EnableResumable=false`; Emby is empty without `LegacyNextUp=true` |
+| Its date | `lastViewedAt`, the last play of the series | none: that of the last watched episode, `Items?Filters=IsPlayed&SortBy=DatePlayed` |
+| Series' ids | `library/metadata/{id},{id}?includeGuids=1`; the episode's `Guid` is its own | `Items?Ids={id},{id}&Fields=ProviderIds` |
+
+- Emby leaves `LastPlayedDate` out unless `Fields` names `UserDataLastPlayedDate`.
+- One card a title: ids → the worker's `/v1/title?any=` → its kino.pub card or, without one, the TMDB
+  stand-in. A title with no id is not shown. `ContinueWatchingServerMerge`: the newest place of all
+  servers, never one behind what the row already shows, never over this device's own later play.
+- Read once a minute at most, on Home and when the player closes. A server that does not answer keeps
+  what it said last (Caches: titles and ids, no address or token).
+- Hiding a card or marking it watched takes it off here until it is played on the server again; the
+  server is not told.
