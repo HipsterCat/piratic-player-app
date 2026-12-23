@@ -123,7 +123,7 @@ public struct CatalogMediaRow: View {
       if let colors {
         ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
       } else {
-        Rectangle().fill(.fill.tertiary)
+        ArtworkPlate()
         Image(systemName: card.isSeries ? "tv" : "film")
           .font(.system(size: 18, weight: .regular))
           .foregroundStyle(.tertiary)

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["У серий без кадра теперь видно название, а обложки без картинки стали аккуратнее"],
+  "en": ["Episodes without a still now show their name, and covers without a picture look neater"]
+}

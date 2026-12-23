@@ -1,0 +1,91 @@
+//
+//  ArtworkPlate.swift
+//  PiraticUI
+//
+//  What stands where a picture is missing or still on its way: covers, episode stills,
+//  portraits, trailers and the skeletons before them all wear this one plate.
+//
+
+import SwiftUI
+
+/// The stand-in for a picture: a soft vertical gradient, and the name in the middle where
+/// the caller has one (Sasha, 2026-12-23). The caller clips it to its shape and draws the
+/// hairline (`piraticGlassRim`), as it does for the picture itself.
+public struct ArtworkPlate: View {
+  private let title: String?
+  @Environment(\.colorScheme) private var colorScheme
+
+  /// `title`: nil or blank draws the bare plate (a skeleton has no name yet).
+  public init(title: String? = nil) {
+    self.title = title
+  }
+
+  public var body: some View {
+    // Opaque: a plate over a page's coloured backdrop stays the same grey everywhere.
+    LinearGradient(stops: Self.stops(dark: colorScheme == .dark), startPoint: .top, endPoint: .bottom)
+      .overlay {
+        if let title { ArtworkPlateTitle(title) }
+      }
+      .accessibilityHidden(true)
+  }
+
+  /// Dark: lit at the top, settled two thirds down. Light: the page's grey at the top,
+  /// darker towards the bottom.
+  static func stops(dark: Bool) -> [Gradient.Stop] {
+    dark
+      ? [.init(color: Color(red: 72 / 255, green: 72 / 255, blue: 74 / 255), location: 0),
+         .init(color: Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255), location: 0.7)]
+      : [.init(color: Color(red: 242 / 255, green: 242 / 255, blue: 247 / 255), location: 0.3),
+         .init(color: Color(red: 218 / 255, green: 218 / 255, blue: 223 / 255), location: 1)]
+  }
+}
+
+/// The name on an `ArtworkPlate`, and over a cover's own colours while it loads.
+public struct ArtworkPlateTitle: View {
+  private let title: String
+
+  public init(_ title: String) {
+    self.title = title
+  }
+
+  public var body: some View {
+    Text(verbatim: title.trimmingCharacters(in: .whitespacesAndNewlines))
+      .font(Self.font)
+      .foregroundStyle(.secondary)
+      .multilineTextAlignment(.center)
+      .lineLimit(3)
+      .minimumScaleFactor(0.7)
+      .padding(10)
+      .accessibilityHidden(true)
+  }
+
+  private static var font: Font {
+#if os(macOS)
+    // The Mac's subheadline is 11 pt, lost on a cover.
+    .title3.weight(.semibold)
+#else
+    .subheadline.weight(.semibold)
+#endif
+  }
+}
+
+#if DEBUG
+#Preview("Artwork plates") {
+  let poster = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
+  VStack(spacing: 16) {
+    HStack(spacing: 12) {
+      ForEach(["Паника", "Как Гринч украл Рождество", " "], id: \.self) { title in
+        ArtworkPlate(title: title)
+          .aspectRatio(CardAspect.poster.ratio, contentMode: .fit)
+          .clipShape(poster)
+          .piraticGlassRim(in: poster)
+      }
+    }
+    ArtworkPlate(title: "6. Паническая атака")
+      .aspectRatio(CardAspect.landscape.ratio, contentMode: .fit)
+      .clipShape(poster)
+      .piraticGlassRim(in: poster)
+  }
+  .padding()
+}
+#endif
