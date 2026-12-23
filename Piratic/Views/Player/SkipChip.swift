@@ -249,9 +249,9 @@ private struct SkipShown: ViewModifier {
 /// (`transportBarCustomMenuItems` is tvOS only). So this glass button rides with the
 /// player chrome and leaves with it, in the empty middle of AVKit's top row. Re-check on the next SDK.
 ///
-/// The same place lists the voices of a Plex or Jellyfin server's stream (`playerVoices`):
-/// it carries one voice at a time, so AVKit's Audio menu has nothing to choose from. A film
-/// or an episode, so never both.
+/// The same place lists the file, the quality and the voice of a Plex or Jellyfin server's
+/// stream (`playerChoices`): AVKit's menus list only what is in the stream. A film or an
+/// episode, so never both.
 struct PlayerChaptersButton: View {
   @ObservedObject var manager: PlayerManager
   @ObservedObject var chrome: PlayerChromeMonitor
@@ -272,7 +272,7 @@ struct PlayerChaptersButton: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var shown: Bool {
-    (manager.playerVoices != nil || !manager.playerChapters.isEmpty) && manager.playbackState == .ready
+    (!manager.playerChoices.isEmpty || !manager.playerChapters.isEmpty) && manager.playbackState == .ready
       && (isPresented || isPressing || isLingering || (chrome.controlsVisible && !chrome.menuActive))
   }
 
@@ -315,14 +315,26 @@ struct PlayerChaptersButton: View {
       .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets ?? .zero
   }
 
+  /// The one thing there is to choose by its own symbol, several by the controls'.
+  private var symbol: String {
+    let choices = manager.playerChoices
+    guard let first = choices.first else { return "list.bullet" }
+    return choices.count == 1 ? first.kind.symbol : "slider.horizontal.3"
+  }
+
+  private var label: String {
+    let kinds = manager.playerChoices.map(\.kind.title)
+    return kinds.isEmpty ? "Player_Chapters".localized : kinds.joined(separator: ", ")
+  }
+
   private var button: some View {
     Button {
       isPresented = true
     } label: {
       // Named here: a symbol's own name («Waveform») is read over a label set on the button.
-      Image(systemName: manager.playerVoices == nil ? "list.bullet" : "person.wave.2")
+      Image(systemName: symbol)
         .font(.headline)
-        .accessibilityLabel((manager.playerVoices == nil ? "Player_Chapters" : "Player_Voices").localized)
+        .accessibilityLabel(label)
     }
     .buttonStyle(.glass)
     .buttonBorderShape(.circle)
@@ -341,13 +353,13 @@ struct PlayerChaptersButton: View {
           }
         }
     )
-    .accessibilityIdentifier(manager.playerVoices == nil ? "player.chapters" : "player.voices")
+    .accessibilityIdentifier(manager.playerChoices.isEmpty ? "player.chapters" : "player.choices")
     .popover(isPresented: $isPresented) {
       Group {
-        if let voices = manager.playerVoices {
-          PlayerVoicesList(voices: voices) { id in
+        if !manager.playerChoices.isEmpty {
+          PlayerChoicesList(choices: manager.playerChoices) { id, kind in
             isPresented = false
-            manager.playVoice(id)
+            manager.pick(id, of: kind)
           }
         } else {
           PlayerChaptersList(chapters: manager.playerChapters,
@@ -395,34 +407,44 @@ private struct ChaptersHitRegion: ViewModifier {
   }
 }
 
-/// The voices, the one playing with a checkmark, as AVKit's own Audio menu marks it.
-private struct PlayerVoicesList: View {
-  let voices: ExternalVideo.Voices
-  let onPick: (String) -> Void
+/// The file, the quality and the voice, the ones playing with a checkmark, as AVKit's own
+/// Audio menu marks them.
+private struct PlayerChoicesList: View {
+  let choices: [PlayerChoice]
+  let onPick: (String, PlayerChoice.Kind) -> Void
+
+  private var rows: Int { choices.reduce(0) { $0 + $1.choice.all.count + 1 } }
 
   var body: some View {
-    List(voices.all) { voice in
-      Button {
-        onPick(voice.id)
-      } label: {
-        HStack(spacing: 12) {
-          Image(systemName: "checkmark")
-            .opacity(voice.id == voices.current ? 1 : 0)
-          Text(verbatim: voice.title)
-            .lineLimit(2)
-          Spacer(minLength: 0)
+    List {
+      ForEach(choices) { item in
+        Section(item.kind.title) {
+          ForEach(item.choice.all) { option in
+            row(option, isCurrent: option.id == item.choice.current) { onPick(option.id, item.kind) }
+          }
         }
-        .contentShape(Rectangle())
       }
-      .buttonStyle(.plain)
-      .listRowBackground(Color.clear)
-      .accessibilityAddTraits(voice.id == voices.current ? .isSelected : [])
     }
     .listStyle(.plain)
     .scrollContentBackground(.hidden)
-    .frame(minWidth: 300, idealWidth: 340, minHeight: 120,
-           idealHeight: min(CGFloat(voices.all.count) * 52 + 24, 480))
+    .frame(minWidth: 300, idealWidth: 340, minHeight: 120, idealHeight: min(CGFloat(rows) * 46 + 16, 480))
     .environment(\.colorScheme, .dark)
+  }
+
+  private func row(_ option: ExternalVideo.Choice.Option, isCurrent: Bool, pick: @escaping () -> Void) -> some View {
+    Button(action: pick) {
+      HStack(spacing: 12) {
+        Image(systemName: "checkmark")
+          .opacity(isCurrent ? 1 : 0)
+        Text(verbatim: option.title)
+          .lineLimit(2)
+        Spacer(minLength: 0)
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .listRowBackground(Color.clear)
+    .accessibilityAddTraits(isCurrent ? .isSelected : [])
   }
 }
 

@@ -104,25 +104,39 @@ final class MediaServers {
     return index
   }
 
-  /// The best file of the film (no numbers) or the episode on this server.
-  func copy(of title: MediaServerTitle, season: Int?, episode: Int?) async throws -> MediaServerCopy? {
+  /// The files of the film (no numbers) or the episode on this server, the biggest picture first.
+  func copies(of title: MediaServerTitle, season: Int?, episode: Int?) async throws -> [MediaServerCopy] {
     var copies: [MediaServerCopy] = []
     for item in title.items(season: season, episode: episode) {
       copies += try await ask(title.source) { try await $0.copies(of: item) }
     }
-    return MediaServerCopy.best(copies)
+    return copies.enumerated().sorted { lhs, rhs in
+      let left = lhs.element.lines ?? 0, right = rhs.element.lines ?? 0
+      return left == right ? lhs.offset < rhs.offset : left > right
+    }.map(\.element)
   }
 
   // MARK: - Playing
 
-  /// The film or the episode as a video our player opens. `voice`: a pick of the viewer's
-  /// (a voice's id or its `key`), else the one remembered for the title, else by the audio
-  /// languages in Settings.
+  /// The film or the episode as a video our player opens. The file and the quality are the
+  /// viewer's picks (`MediaServerPicks`), else the best within Settings. `voice`: a pick of
+  /// the viewer's (a voice's id or its `key`), else the one remembered for the title, else by
+  /// the audio languages in Settings.
   func video(of title: MediaServerTitle, item: MediaItem, season: Int?, episode: Int?,
              voice picked: String? = nil) async -> ExternalVideo? {
     do {
-      guard let copy = try await copy(of: title, season: season, episode: episode) else { return nil }
-      return try await video(copy, from: title.source, item: item, season: season, episode: episode, picked: picked)
+      let copies = try await copies(of: title, season: season, episode: episode)
+      let maxLines = StreamQuality.current.maxHeight
+      guard let copy = MediaServerCopy.chosen(from: copies, picked: MediaServerPicks.shared.file(for: item.id),
+                                              maxLines: maxLines) else { return nil }
+      let steps = MediaServerQuality.steps(for: copy)
+      let quality: MediaServerQuality? = if let pick = MediaServerPicks.shared.quality(for: item.id) {
+        steps.first { $0.id == pick }
+      } else {
+        MediaServerPicks.shared.file(for: item.id) == nil ? MediaServerQuality.fitting(copy, maxLines: maxLines) : nil
+      }
+      return try await video(copy, among: copies, quality: quality, of: title, item: item, season: season,
+                             episode: episode, picked: picked)
     } catch {
       if !Self.isCancelled(error) {
         Logger.app.info("media server \(title.source.kind.rawValue, privacy: .public): no stream (\(Self.reason(error), privacy: .public))")
@@ -131,13 +145,17 @@ final class MediaServers {
     }
   }
 
-  private func video(_ copy: MediaServerCopy, from source: TVSource, item: MediaItem, season: Int?, episode: Int?,
+  private func video(_ copy: MediaServerCopy, among copies: [MediaServerCopy], quality: MediaServerQuality?,
+                     of title: MediaServerTitle, item: MediaItem, season: Int?, episode: Int?,
                      picked: String?) async throws -> ExternalVideo {
+    let source = title.source
     let voice = copy.voice(picked: picked ?? VersionSourceMemory.voice(for: item.id),
                            languages: PlaybackLanguageList.languages(.audio))
     let subtitles = PlaybackLanguageList.languages(.subtitles)
-    let stream = try await ask(source) { try await $0.open(copy, voice: voice, subtitles: subtitles) }
-    Logger.app.info("media server \(source.kind.rawValue, privacy: .public): \(stream.isHLS ? "HLS" : "file", privacy: .public) of \(copy.container ?? "?", privacy: .public) \(copy.videoCodec ?? "?", privacy: .public)/\(voice?.codec ?? "?", privacy: .public) \(copy.qualityMark ?? "?", privacy: .public) voices=\(copy.voices.count) subtitles=\(copy.subtitles.count)+\(copy.embeddedSubtitles.count)")
+    let stream = try await ask(source) {
+      try await $0.open(copy, voice: voice, quality: quality, subtitles: subtitles)
+    }
+    Logger.app.info("media server \(source.kind.rawValue, privacy: .public): \(stream.isHLS ? "HLS" : "file", privacy: .public) of \(copy.container ?? "?", privacy: .public) \(copy.videoCodec ?? "?", privacy: .public)/\(voice?.codec ?? "?", privacy: .public) \(copy.qualityMark ?? "?", privacy: .public) quality=\(quality?.id ?? MediaServerQuality.originalID, privacy: .public) files=\(copies.count) voices=\(copy.voices.count) subtitles=\(copy.subtitles.count)+\(copy.embeddedSubtitles.count)")
     let service = source.kind.title
     var name = service
     if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + service }
@@ -146,24 +164,51 @@ final class MediaServers {
       guard let current = await TVSourceStore.shared.source(id: source.id) else { return }
       await Self.library(of: current)?.report(stream, state: state, seconds: position, duration: duration)
     }
+    // Every pick opens the title anew, its files read again: the voice now playing is the
+    // server's own choice there. The voice stays through a change of file or quality.
+    let again: @MainActor @Sendable (String?) async -> ExternalVideo? = { [weak self] voice in
+      await self?.video(of: title, item: item, season: season, episode: episode, voice: voice)
+    }
     // The file itself brings all its voices to the player's own menu; the server's stream
     // carries the one it was opened with.
-    let voices: ExternalVideo.Voices? = !stream.isHLS || copy.voices.count < 2 ? nil
-      : ExternalVideo.Voices(all: Self.titled(copy.voices), current: voice?.id) { [weak self] id in
-        guard let self, let pick = copy.voices.first(where: { $0.id == id }) else { return nil }
+    let voices: ExternalVideo.Choice? = !stream.isHLS || copy.voices.count < 2 ? nil
+      : ExternalVideo.Choice(all: Self.titled(copy.voices), current: voice?.id) { id in
+        guard let pick = copy.voices.first(where: { $0.id == id }) else { return nil }
         VersionSourceMemory.recordVoice(pick.key, for: item.id)
-        // Read again: the voice now playing is the server's own choice there.
-        let fresh = try? await self.ask(source) { try await $0.copies(of: copy.itemID) }
-          .first { $0.versionID == copy.versionID }
-        return try? await self.video(fresh ?? copy, from: source, item: item, season: season,
-                                     episode: episode, picked: id)
+        return await again(id)
+      }
+    let files: ExternalVideo.Choice? = copies.count < 2 ? nil
+      : ExternalVideo.Choice(all: Self.listed(copies), current: copy.id) { id in
+        guard let pick = copies.first(where: { $0.id == id }) else { return nil }
+        MediaServerPicks.shared.record(pick, for: item.id)
+        return await again(voice?.key)
+      }
+    let steps = MediaServerQuality.steps(for: copy)
+    let qualities: ExternalVideo.Choice? = steps.isEmpty ? nil
+      : ExternalVideo.Choice(all: [Self.original(copy)] + steps.map { .init(id: $0.id, title: $0.title) },
+                             current: quality?.id ?? MediaServerQuality.originalID) { id in
+        MediaServerPicks.shared.recordQuality(id, for: item.id)
+        return await again(voice?.id)
       }
     return ExternalVideo(titleID: item.id, titleName: item.displayTitle, name: name,
                          streamURL: stream.url, userAgent: nil,
-                         sourceKey: "\(source.kind.rawValue)-\(copy.itemID)-\(copy.versionID)",
+                         sourceKey: "\(source.kind.rawValue)-\(copy.id)",
                          isHLS: stream.isHLS, resumeAt: copy.resumeAt,
                          subtitleFiles: Self.files(copy.subtitles),
-                         voices: voices, session: session)
+                         voices: voices, files: files, qualities: qualities, session: session)
+  }
+
+  /// The player's list of files: «4K · HDR10 · 45 ГБ».
+  private static func listed(_ copies: [MediaServerCopy]) -> [ExternalVideo.Choice.Option] {
+    zip(copies, MediaServerCopy.titles(copies)).map { copy, title in
+      .init(id: copy.id, title: [title, copy.sizeText].compactMap { $0 }.joined(separator: " · "))
+    }
+  }
+
+  private static func original(_ copy: MediaServerCopy) -> ExternalVideo.Choice.Option {
+    let speed = copy.bitrate.flatMap { $0 > 0 ? MediaServerQuality.speed($0) : nil }
+    return .init(id: MediaServerQuality.originalID,
+                 title: ["Player_QualityOriginal".localized, speed].compactMap { $0 }.joined(separator: " · "))
   }
 
   /// Subtitle files in kino.pub's shape. Signs-only ones are left out and captions go last,
@@ -176,7 +221,7 @@ final class MediaServers {
   }
 
   /// «Русский · LostFilm»; two alike are told apart by the sound («AC3»), then by number.
-  static func titled(_ voices: [MediaServerCopy.Voice]) -> [ExternalVideo.Voices.Voice] {
+  static func titled(_ voices: [MediaServerCopy.Voice]) -> [ExternalVideo.Choice.Option] {
     func plain(_ voice: MediaServerCopy.Voice) -> String {
       let language = voice.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) }
         .map { $0.prefix(1).uppercased() + $0.dropFirst() }
@@ -192,7 +237,7 @@ final class MediaServers {
       let count = (used[title] ?? 0) + 1
       used[title] = count
       if title.isEmpty || count > 1 { title = [title, String(count)].filter { !$0.isEmpty }.joined(separator: " ") }
-      return ExternalVideo.Voices.Voice(id: voice.id, title: title)
+      return ExternalVideo.Choice.Option(id: voice.id, title: title)
     }
   }
 

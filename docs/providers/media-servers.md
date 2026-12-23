@@ -34,6 +34,22 @@ list read again behind it. A server that did not answer is left alone for a minu
 A Plex item cut into two parts (CD1, CD2) is skipped: the player opens one file. Of several files
 the biggest picture wins, then the one that needs no repacking.
 
+## Choosing the file and the quality
+
+Several files are rows under the server in «Выберите версию» and a list in the player («Файл»); the
+player also lists the quality («Качество»). The place, the voice and the player stay. Code:
+`MediaServerChoice`, `PlayerChoice`.
+
+- A file pick is remembered per title on this device; a series' next episode gets the file of the same name
+  («1080p»). A quality pick lives until the app quits: it is made for the connection at hand.
+- Steps: 1080p 20 and 10 Mbps, 720p 4, 480p 1.5; only those with no bigger a picture and at most
+  80 % of the file's bitrate, since a limit just above it re-encodes for nothing.
+- Settings › Playback's quality applies until the viewer picks: a file within it first, else a conversion.
+- Plex: `videoResolution`, `maxVideoBitrate` (kbps) and `videoQuality=100`; without the last a limit
+  of 20 Mbps gives 8. Any limit re-encodes, one the file fits too. Several items of one film merge into several `Media`.
+- Jellyfin: `MaxStreamingBitrate` and a `Width` condition in the profile; the bitrate alone keeps the
+  picture's size. The versions are `MediaSources` of one item, named by what follows the film's name.
+
 ## Playing
 
 - **As it is**: MP4/MOV with H.264 (8-bit) or HEVC under `hvc1`, and AAC/AC-3/E-AC-3/MP3/ALAC.

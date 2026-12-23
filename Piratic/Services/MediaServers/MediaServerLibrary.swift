@@ -147,6 +147,13 @@ struct MediaServerCopy: Hashable, Sendable {
   var videoBitDepth: Int?
   var width = 0
   var height = 0
+  /// «HDR10», «Dolby Vision»; nil for an ordinary picture.
+  var range: String?
+  /// Bits a second, the whole file; its size in bytes.
+  var bitrate: Int?
+  var size: Int64?
+  /// «Director's Cut», when the server names one.
+  var edition: String?
   var duration: TimeInterval?
   var voices: [Voice] = []
   /// Text subtitles the server hands out as files.
@@ -230,8 +237,10 @@ protocol MediaServerLibrary: Sendable {
   func episodes(ofSeries itemID: String) async throws -> [MediaServerEpisode]
   /// The item's files that can be played.
   func copies(of itemID: String) async throws -> [MediaServerCopy]
-  /// `subtitles`: the viewer's subtitle languages, most wanted first.
-  func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, subtitles: [String]) async throws -> MediaServerStream
+  /// `quality`: a smaller picture than the file's; nil is the original. `subtitles`: the
+  /// viewer's subtitle languages, most wanted first.
+  func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, quality: MediaServerQuality?,
+            subtitles: [String]) async throws -> MediaServerStream
   /// Tells the server where the viewer is: its own apps go on from there, and it marks the
   /// film watched near the end. `stopped` also ends the server's work on the stream; with no
   /// `seconds` (nothing was shown) that alone.

@@ -93,6 +93,10 @@ extension PlexServerClient: MediaServerLibrary {
       copy.videoBitDepth = Self.double(video?["bitDepth"]).map(Int.init)
       copy.width = Self.double(media["width"] ?? video?["width"]).map(Int.init) ?? 0
       copy.height = Self.double(media["height"] ?? video?["height"]).map(Int.init) ?? 0
+      copy.range = Self.range(video)
+      copy.bitrate = Self.double(media["bitrate"]).map { Int($0 * 1000) }
+      copy.size = Self.double(part["size"]).map { Int64($0) }
+      copy.edition = Self.string(item["editionTitle"]) ?? Self.string(media["title"])
       copy.duration = Self.double(media["duration"] ?? item["duration"]).map { $0 / 1000 }
       copy.voices = audio.compactMap { stream in
         guard let id = Self.string(stream["id"]) else { return nil }
@@ -126,6 +130,16 @@ extension PlexServerClient: MediaServerLibrary {
     string(stream["languageTag"] ?? stream["languageCode"]).map(SubtitleTracks.languageKey).flatMap { $0.isEmpty ? nil : $0 }
   }
 
+  private static func range(_ video: [String: Any]?) -> String? {
+    guard let video else { return nil }
+    if flag(video["DOVIPresent"]) { return "Dolby Vision" }
+    switch string(video["colorTrc"])?.lowercased() {
+    case "smpte2084": return "HDR10"
+    case "arib-std-b67": return "HLG"
+    default: return nil
+    }
+  }
+
   private static func flag(_ value: Any?) -> Bool {
     (value as? Bool) ?? (string(value) == "1")
   }
@@ -138,9 +152,10 @@ extension PlexServerClient: MediaServerLibrary {
     return parts?.url
   }
 
-  func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, subtitles: [String]) async throws -> MediaServerStream {
+  func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, quality: MediaServerQuality?,
+            subtitles: [String]) async throws -> MediaServerStream {
     let session = UUID().uuidString
-    if copy.playsDirectly(voice: voice), let path = copy.partPath, let url = address(of: path) {
+    if quality == nil, copy.playsDirectly(voice: voice), let path = copy.partPath, let url = address(of: path) {
       return MediaServerStream(url: url, isHLS: false, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
     }
     // The transcoder takes the voice and the subtitles from the viewer's own choice kept on
@@ -157,7 +172,7 @@ extension PlexServerClient: MediaServerLibrary {
     }
     var parts = URLComponents(url: baseURL.appending(path: "video/:/transcode/universal/start.m3u8"),
                               resolvingAgainstBaseURL: false)
-    parts?.queryItems = Self.transcodeQuery(copy, withSubtitles: subtitle != nil, session: session)
+    parts?.queryItems = Self.transcodeQuery(copy, quality: quality, withSubtitles: subtitle != nil, session: session)
       + [URLQueryItem(name: "X-Plex-Token", value: token)]
     guard let url = parts?.url else { throw ClientError.noStream }
     return MediaServerStream(url: url, isHLS: true, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
@@ -166,7 +181,8 @@ extension PlexServerClient: MediaServerLibrary {
   /// HLS in fragmented MP4, the picture and the sound copied where AVPlayer decodes them.
   /// The platform is «Generic»: under «iOS» the server has a profile of its own for HLS
   /// (H.264 in MPEG-TS), refuses ours beside it and re-encodes every HEVC film.
-  static func transcodeQuery(_ copy: MediaServerCopy, withSubtitles: Bool, session: String) -> [URLQueryItem] {
+  static func transcodeQuery(_ copy: MediaServerCopy, quality: MediaServerQuality? = nil, withSubtitles: Bool,
+                             session: String) -> [URLQueryItem] {
     let profile = [
       "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mp4"
         + "&videoCodec=h264,hevc&audioCodec=aac,ac3,eac3)",
@@ -175,7 +191,13 @@ extension PlexServerClient: MediaServerLibrary {
       "add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8&isRequired=false)",
       "add-transcode-target(type=subtitleProfile&context=all&protocol=hls&container=webvtt&subtitleCodec=webvtt)",
     ].joined(separator: "+")
-    return [
+    let limits = quality.map { quality in
+      [URLQueryItem(name: "videoResolution", value: "\(quality.width)x\(quality.lines)"),
+       URLQueryItem(name: "maxVideoBitrate", value: String(quality.bitrate / 1000)),
+       // Without it the server's own middling quality wins: 8 Mbps under a limit of 20.
+       URLQueryItem(name: "videoQuality", value: "100")]
+    } ?? []
+    return limits + [
       URLQueryItem(name: "path", value: "/library/metadata/\(copy.itemID)"),
       URLQueryItem(name: "protocol", value: "hls"),
       URLQueryItem(name: "mediaIndex", value: copy.versionID),
