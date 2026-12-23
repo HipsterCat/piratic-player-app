@@ -11,6 +11,9 @@ import PiraticUI
 import PiraticMetadata
 
 #if !os(tvOS)
+/// PiraticMetadata has an `Artwork` of its own.
+private typealias Artwork = PiraticUI.Artwork
+
 struct CompanyTile: View {
   let company: ProductionCompany
   let isNetwork: Bool

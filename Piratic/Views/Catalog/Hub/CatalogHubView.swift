@@ -267,7 +267,7 @@ struct CatalogHubView: View {
     let count = model.filter.activeFilterCount
     return Button { showsFilters = true } label: {
       Label {
-        Text("Filters") + Text(verbatim: count > 0 ? " \(count)" : "")
+        Text(verbatim: count > 0 ? "\("Filters".localized) \(count)" : "Filters".localized)
       } icon: {
         Image(systemName: "line.3.horizontal.decrease")
       }
