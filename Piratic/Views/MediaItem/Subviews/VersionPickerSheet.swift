@@ -255,6 +255,9 @@ struct VersionPickerSheet: View {
 #endif
 #if os(tvOS)
   @FocusState private var focusedID: String?
+  /// Another source's play, run once the cover is gone: a player pushed while it still
+  /// closes gets `onDisappear`, which ends its stream, and stays on the spinner.
+  @State private var pickedPlay: (@MainActor () -> Void)?
 #endif
 #if os(iOS) || os(visionOS)
   /// The version picked, played once the sheet is gone: a player put up while the sheet
@@ -279,6 +282,13 @@ struct VersionPickerSheet: View {
         guard let pickedItem else { return }
         self.pickedItem = nil
         mediaNavigation?(linkProvider.player(for: pickedItem))
+      }
+#elseif os(tvOS)
+    content
+      .onDisappear {
+        guard let pickedPlay else { return }
+        self.pickedPlay = nil
+        pickedPlay()
       }
 #else
     content
@@ -581,6 +591,14 @@ struct VersionPickerSheet: View {
   }
 #endif
 
+  private func playAfterClosing(_ play: @escaping @MainActor () -> Void) {
+#if os(tvOS)
+    pickedPlay = play
+#else
+    play()
+#endif
+  }
+
   private func play(_ entry: VersionPickerEntry) {
     dismiss()
     if let titleID {
@@ -594,8 +612,8 @@ struct VersionPickerSheet: View {
     switch entry {
     case .variant(let row): play(row.variant)
     case .kinoPub(let item): play(item)
-    case .source(let source): source.play()
-    case .file(_, let file): file.play()
+    case .source(let source): playAfterClosing(source.play)
+    case .file(_, let file): playAfterClosing(file.play)
     }
   }
 
