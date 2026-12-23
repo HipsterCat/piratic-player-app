@@ -166,3 +166,90 @@ public enum PlaybackStartup: Sendable {
     return nil
   }
 }
+
+/// How often one playback may be put back on its feet without asking the viewer. Each way
+/// back (a silent reload, fresh links, the other server) is worth one try per stretch of
+/// healthy play, and a start that never shows a frame has one budget for all its links
+/// together: on Sasha's iPad (2026-12-23) kino.pub's CDN refused every link, fresh ones
+/// included, and the player reloaded ten times per press before it said anything.
+public struct StreamRecoveryBudget: Equatable, Sendable {
+  /// Playing this long earns the recoveries back: what fails after it is a new trouble.
+  public static let healthyPlay: TimeInterval = 5 * 60
+  /// All links of one start together, from the first one tried.
+  public static let startLimit: TimeInterval = 75
+
+  private var startedAt: Date?
+  private var playingSince: Date?
+  private var usedSilentReload = false
+
+  public init() {}
+
+  /// A link is being prepared. Only the first since the last frame starts the clock.
+  public mutating func beginStart(now: Date = Date()) {
+    if startedAt == nil { startedAt = now }
+  }
+
+  /// The app was away: that time is not the links' fault.
+  public mutating func restartClock(now: Date = Date()) {
+    startedAt = now
+  }
+
+  public mutating func notePlaying(now: Date = Date()) {
+    startedAt = nil
+    playingSince = now
+  }
+
+  /// The start has used its time; the next step is the message, not another link.
+  public func isStartSpent(now: Date = Date()) -> Bool {
+    guard let startedAt else { return false }
+    return now.timeIntervalSince(startedAt) >= Self.startLimit
+  }
+
+  /// A playing stream died. True when it had played well for long enough that every
+  /// recovery is available again.
+  public mutating func noteFailureWhilePlaying(now: Date = Date()) -> Bool {
+    defer { playingSince = nil }
+    guard let playingSince, now.timeIntervalSince(playingSince) >= Self.healthyPlay else { return false }
+    usedSilentReload = false
+    return true
+  }
+
+  /// One silent reload per healthy stretch.
+  public mutating func takeSilentReload() -> Bool {
+    guard !usedSilentReload else { return false }
+    usedSilentReload = true
+    return true
+  }
+}
+
+/// Whether a stream that was playing is stuck, from one look every `checkInterval`.
+/// Slow is not stuck: as long as the buffer grows the wait starts over.
+public struct StreamStall: Equatable, Sendable {
+  public static let checkInterval: TimeInterval = 5
+  /// The CDN has refused something since the wait began.
+  public static let refusedGrace: TimeInterval = 10
+  /// Nothing has arrived and nothing was refused either.
+  public static let silentLimit: TimeInterval = 45
+
+  private var since: Date?
+  private var buffered: Double = 0
+  private var refusals = 0
+
+  public init() {}
+
+  /// `refusals` counts the refused requests of the whole stream so far.
+  public mutating func isStuck(waiting: Bool, buffered: Double, refusals: Int, now: Date = Date()) -> Bool {
+    guard waiting else {
+      since = nil
+      return false
+    }
+    guard let since, abs(buffered - self.buffered) < 0.1 else {
+      self.since = now
+      self.buffered = buffered
+      self.refusals = refusals
+      return false
+    }
+    let waited = now.timeIntervalSince(since)
+    return waited >= (refusals > self.refusals ? Self.refusedGrace : Self.silentLimit)
+  }
+}
