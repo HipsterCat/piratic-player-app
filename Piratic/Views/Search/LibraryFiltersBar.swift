@@ -179,7 +179,15 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
             catalog.clearFilters()
           } label: {
             Label("Clear", systemImage: "xmark")
+#if os(iOS) || os(visionOS)
+              .lineLimit(1)
+              .frame(maxHeight: .infinity)
+#endif
           }
+#if os(iOS) || os(visionOS)
+          // A capsule as its neighbours': bare text is lost on the posters that scroll under it.
+          .modifier(LibraryFilterGlassStyle(isProminent: false))
+#endif
         }
       }
     }
