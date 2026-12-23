@@ -208,7 +208,7 @@ enum KinoEpisodeGrid {
       matched[Slot(season: hit.kino.blockID, number: hit.kino.number)] = preferredName(hit.official.titles)
     }
     let numbered = Dictionary(grouping: official) { Slot(season: $0.seasonNumber, number: $0.episodeNumber) }
-    var names: [Int: String] = [:]
+    var answers: [EpisodeNames.Answer] = []
     for season in seasons {
       let shownSeason = alignment.displaySeason(blockID: season.id, titledNumber: season.titleSeasonNumber)
         ?? KinoPubMediaMapping.seasonNumber(season)
@@ -217,10 +217,28 @@ enum KinoEpisodeGrid {
           ?? numbered[Slot(season: shownSeason, number: episode.number)]
             .flatMap { preferredName($0.compactMap(\.name)) }
         guard let metadata else { continue }
-        names[episode.id] = EpisodeTitle.preferred(kinopub: episode.title, metadata: metadata)
+        answers.append(.init(id: episode.id, supplied: episode.title,
+                             shown: EpisodeTitle.preferred(kinopub: episode.title, metadata: metadata)))
       }
     }
-    EpisodeNames.shared.remember(names)
+    EpisodeNames.shared.remember(answers)
+  }
+
+  /// A season's names from TMDB's Russian and English lists alone, without the title page's
+  /// full grid: only where kino.pub's name reads as one of TMDB's for that episode («You've Gotta…» is
+  /// «You Gotta…»), so a season
+  /// numbered differently there never lends a wrong name.
+  static func translatedNames(season: Season, rows: [EpisodeSchedule],
+                              language: MediaLanguage = .current) -> [EpisodeNames.Answer] {
+    let byNumber = Dictionary(grouping: rows, by: \.episodeNumber)
+    return season.episodes.compactMap { episode in
+      guard let supplied = EpisodeTitle.localized(episode.title, language: language),
+            !EpisodeTitle.isWritten(supplied, in: language),
+            let names = byNumber[episode.number]?.compactMap({ EpisodeTitle.meaningful($0.name) }),
+            EpisodeGridMatch.titleScore(supplied, names) >= 60,
+            let shown = names.first(where: { EpisodeTitle.isWritten($0, in: language) }) else { return nil }
+      return EpisodeNames.Answer(id: episode.id, supplied: episode.title, shown: shown)
+    }
   }
 
   static func schedule(_ episode: EpisodeGridMatch.OfficialEpisode) -> EpisodeSchedule {

@@ -66,6 +66,7 @@ final class ContentStore {
     Task.detached(priority: .utility) {
       ListedItemCache.shared.warm()
       ContinueWatchingDetailCache.shared.warm()
+      EpisodeNames.shared.warm()
     }
   }
 
@@ -586,7 +587,10 @@ final class ContinueWatchingDetailCache: Sendable {
 
   /// Fixture runs turn the disk off before Home asks (`AppContext`).
   private static let fixtureRun = Mutex(false)
-  static func keepToMemoryForFixture() { fixtureRun.withLock { $0 = true } }
+  static func keepToMemoryForFixture() {
+    fixtureRun.withLock { $0 = true }
+    EpisodeNames.shared.keepToMemory()
+  }
 
   func item(id: Int, version: String, now: Date = Date()) -> MediaItem? {
     restoreIfNeeded()

@@ -63,7 +63,12 @@ public enum EpisodeTitle {
   /// `names` come in source precedence order, placeholders already gone.
   static func inLanguage<Name>(_ names: [Name], text: (Name) -> String,
                                language: MediaLanguage = .current) -> Name? {
-    names.first { hasCyrillic(text($0)) == (language == .ru) } ?? names.first
+    names.first { isWritten(text($0), in: language) } ?? names.first
+  }
+
+  /// Whether the name is written in this language's script.
+  public static func isWritten(_ text: String, in language: MediaLanguage = .current) -> Bool {
+    hasCyrillic(text) == (language == .ru)
   }
 
   static func hasCyrillic(_ text: String) -> Bool {
@@ -76,30 +81,118 @@ public enum EpisodeTitle {
 /// kino.pub often names a fresh episode in English only; the title page finds the Russian
 /// name in TMDB's grid. The page leaves its answer here, so the player, its window title and
 /// the next page open with that name instead of asking again (Sasha, 2026-12-23: the page
-/// said the Russian name, the player opened with the English one). In memory only.
+/// said the Russian name, the player opened with the English one).
+///
+/// Only names that differ from kino.pub's own are kept, on disk too, so «Continue Watching»
+/// opens with them after a relaunch. The file is a cache: losing it costs one lookup.
 public final class EpisodeNames: Sendable {
-  public static let shared = EpisodeNames()
+  public static let shared = EpisodeNames(fileURL: defaultFileURL)
 
-  private struct Name {
+  /// One episode's answer: what kino.pub calls it and what the app shows.
+  public struct Answer: Sendable {
+    let id: Int
+    let supplied: String
+    let shown: String?
+
+    public init(id: Int, supplied: String, shown: String?) {
+      self.id = id
+      self.supplied = supplied
+      self.shown = shown
+    }
+  }
+
+  private struct Name: Codable {
     let text: String
     /// A name picked for one interface language says nothing about the other.
     let language: MediaLanguage
+    let savedAt: Date
   }
 
-  private let names = Mutex<[Int: Name]>([:])
+  private struct State {
+    var names: [Int: Name] = [:]
+    var restored = false
+    var saveScheduled = false
+    var fileURL: URL?
+  }
 
-  public init() {}
+  private static let capacity = 3000
+  private let state: Mutex<State>
 
-  public func remember(_ fresh: [Int: String], language: MediaLanguage = .current) {
-    guard !fresh.isEmpty else { return }
-    names.withLock { names in
-      for (id, text) in fresh { names[id] = Name(text: text, language: language) }
+  /// Nil keeps to memory.
+  public init(fileURL: URL? = nil) {
+    state = Mutex(State(fileURL: fileURL))
+  }
+
+  /// Unit tests stay off the disk: stand-in episodes must not reach it.
+  private static var defaultFileURL: URL? {
+    guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return nil }
+    return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+      .appendingPathComponent("episode-names-v1.json")
+  }
+
+  /// Fixture runs, before anything is asked: neither read nor write the file.
+  public func keepToMemory() {
+    state.withLock { $0.fileURL = nil }
+  }
+
+  /// Reads the file ahead of the first card.
+  public func warm() {
+    state.withLock { Self.restore(&$0) }
+  }
+
+  public func remember(_ answers: [Answer], language: MediaLanguage = .current) {
+    let now = Date()
+    let schedulesSave = state.withLock { state in
+      Self.restore(&state)
+      var changed = false
+      for answer in answers {
+        let kept = state.names[answer.id]
+        if let shown = answer.shown, shown != EpisodeTitle.localized(answer.supplied, language: language) {
+          guard kept?.text != shown || kept?.language != language else { continue }
+          state.names[answer.id] = Name(text: shown, language: language, savedAt: now)
+          changed = true
+        } else if kept?.language == language {
+          // kino.pub's own name serves now.
+          state.names[answer.id] = nil
+          changed = true
+        }
+      }
+      guard changed, state.fileURL != nil, !state.saveScheduled else { return false }
+      state.saveScheduled = true
+      return true
+    }
+    guard schedulesSave else { return }
+    Task.detached(priority: .utility) { [self] in
+      try? await Task.sleep(for: .seconds(1))
+      save()
     }
   }
 
   public func name(for episodeID: Int, language: MediaLanguage = .current) -> String? {
-    names.withLock { names in
-      names[episodeID].flatMap { $0.language == language ? $0.text : nil }
+    state.withLock { state in
+      Self.restore(&state)
+      return state.names[episodeID].flatMap { $0.language == language ? $0.text : nil }
     }
+  }
+
+  private static func restore(_ state: inout State) {
+    guard !state.restored else { return }
+    state.restored = true
+    guard let url = state.fileURL, let data = try? Data(contentsOf: url),
+          let names = try? JSONDecoder().decode([Int: Name].self, from: data) else { return }
+    state.names = names
+  }
+
+  func save() {
+    let (names, url) = state.withLock { state in
+      state.saveScheduled = false
+      if state.names.count > Self.capacity {
+        let newest = state.names.sorted { $0.value.savedAt > $1.value.savedAt }.prefix(Self.capacity)
+        state.names = Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) })
+      }
+      return (state.names, state.fileURL)
+    }
+    guard let url, let data = try? JSONEncoder().encode(names) else { return }
+    try? data.write(to: url, options: .atomic)
   }
 }
