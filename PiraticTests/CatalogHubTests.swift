@@ -79,7 +79,7 @@ final class CatalogHubTests: XCTestCase {
   }
 
   func testTwoListsComeInOneOrder() async throws {
-    let films = [try title(1, "movie", popularity: 9, day: "2020-01-01"), try title(2, "movie", popularity: 3, day: "2024-01-01")]
+    let films = [try title(2, "movie", popularity: 3, day: "2024-01-01"), try title(1, "movie", popularity: 9, day: "2020-01-01")]
     let series = [try title(3, "tv", popularity: 5, day: "2022-01-01")]
     let pages = ["films": films, "series": series]
     let lists = MergedTitleLists(paths: ["films", "series"], order: .date(descending: true)) { path, _ in

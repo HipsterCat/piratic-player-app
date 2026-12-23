@@ -41,6 +41,8 @@ struct CatalogHubView: View {
   private var inset: CGFloat { metrics.gridInset(in: width) }
   private var isWide: Bool { width > 700 }
   private static let spacing: CGFloat = 12
+  /// Between the page's sections: the header, «Скоро», the titles.
+  private static let sectionSpacing: CGFloat = 24
 
   var body: some View {
     ScrollView {
@@ -115,9 +117,13 @@ struct CatalogHubView: View {
           .background(.fill.quaternary)
       }
       VStack(alignment: .leading, spacing: 10) {
-        HStack(alignment: .center, spacing: Self.spacing) {
+        // Beside the name while there is room; at accessibility sizes under it.
+        let row = typeSize.isAccessibilitySize
+          ? AnyLayout(VStackLayout(alignment: .leading, spacing: Self.spacing))
+          : AnyLayout(HStackLayout(alignment: .center, spacing: Self.spacing))
+        row {
           nameBlock
-          Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
           if let topic = TopicFollow(hub: hub, logoURL: model.company?.logoURL) {
             FollowTopicButton(topic: topic)
           }
@@ -153,7 +159,7 @@ struct CatalogHubView: View {
           ForEach(hub.nested, id: \.self) { tag in
             NavigationLink(value: Route.hub(tag)) {
               Text(verbatim: [tag.emoji, tag.name].compactMap { $0 }.joined(separator: " "))
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
             }
             .modifier(LibraryFilterGlassStyle(isProminent: false))
           }
@@ -162,7 +168,7 @@ struct CatalogHubView: View {
     }
     .cardGridMargins(inset)
     .padding(.top, pictureHeight * 0.62)
-    .padding(.bottom, Self.spacing)
+    .padding(.bottom, Self.sectionSpacing)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(alignment: .top) { picture }
   }
@@ -172,7 +178,8 @@ struct CatalogHubView: View {
   /// The first title's wide picture, up under the bar, fading into the page.
   private var picture: some View {
     ZStack {
-      Color.clear
+      // The picture's place while it is on its way.
+      Rectangle().fill(.fill.quaternary)
       if let url = model.pictureURL {
         ArtworkImage(url: url, transaction: Transaction(animation: .easeInOut(duration: 0.3))) { phase in
           if let image = phase.image {
@@ -204,7 +211,8 @@ struct CatalogHubView: View {
         .accessibilityAddTraits(.isHeader)
       Text(LocalizedStringKey(hub.kindTitleKey))
         .font(.subheadline)
-        .foregroundStyle(Color.Piratic.subtitle)
+        // On a tag's page it lies over the end of the picture.
+        .foregroundStyle(hub.isCompany ? Color.Piratic.subtitle : Color.Piratic.text)
     }
   }
 
@@ -231,7 +239,7 @@ struct CatalogHubView: View {
           .scenePadding(.horizontal)
       }
 #endif
-      .padding(.bottom, Self.spacing)
+      .padding(.bottom, Self.sectionSpacing)
       .transition(.opacity)
     }
   }

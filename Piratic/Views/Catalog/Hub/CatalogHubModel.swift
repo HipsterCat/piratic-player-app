@@ -159,7 +159,7 @@ final class CatalogHubModel: ObservableObject {
     guard let titles = await lists.next(Self.comingCount) else { return }
     // A studio's announced film is news before it has a poster; in a genre it is noise.
     let ahead = hub.isCompany ? titles.filter { !$0.isReleased() } : HomeCatalog.guestShown(titles, coming: true)
-    coming = keep(ahead, after: [])
+    coming = Array(keep(ahead, after: []).prefix(Self.comingCount))
   }
 
   private func loadCompany() async {

@@ -59,7 +59,7 @@ struct CatalogHub: Hashable, Sendable {
   init?(tag value: InfoValue) {
     if value.id.hasPrefix("country-") {
       guard let code = CountryName.isoCode(value.title) else { return nil }
-      self.init(countryCode: code, name: value.title, emoji: CountryFlag.emoji(forName: value.title))
+      self.init(countryCode: code, name: value.title, emoji: WhereToWatchPreferences.flag(code))
     } else if let genre = Self.genre(of: value) {
       self.init(genre: genre)
     } else {
