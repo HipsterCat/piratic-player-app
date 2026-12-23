@@ -378,6 +378,38 @@ final class PersonFilmographyTests: XCTestCase {
   }
 }
 
+/// Search's tabs: the common list first, then the sources that are there for this viewer.
+@MainActor
+final class SearchTabsTests: XCTestCase {
+  func testTabsFollowWhatIsConnected() {
+    XCTAssertEqual(SearchTabs.available(signedIn: true, hasSoap4me: true),
+                   [.all, .kinopub, .tmdb, .soap4me, .filmix, .ivi, .shikimori])
+    XCTAssertEqual(SearchTabs.available(signedIn: false, hasSoap4me: false), [.all, .filmix, .ivi, .shikimori])
+  }
+
+  func testFirstTabIsTMDBWithoutKinopub() {
+    XCTAssertEqual(SearchTab.all.title(signedIn: false), "TMDB")
+    XCTAssertNotEqual(SearchTab.all.title(signedIn: true), "TMDB")
+  }
+
+  /// Signed out with «Кинопаб» open: the page falls back to the first tab.
+  func testTabWhoseSourceIsGoneGivesWay() {
+    let tabs = SearchTabs()
+    tabs.selected = .kinopub
+    XCTAssertEqual(tabs.current(signedIn: true), .kinopub)
+    XCTAssertEqual(tabs.current(signedIn: false), .all)
+  }
+
+  /// The page answers the first two itself; every other tab keeps one search of its own.
+  func testEachSourceKeepsItsOwnSearch() {
+    let tabs = SearchTabs()
+    XCTAssertNil(tabs.search(for: .all))
+    XCTAssertNil(tabs.search(for: .kinopub))
+    XCTAssertTrue(tabs.search(for: .ivi) === tabs.search(for: .ivi))
+    XCTAssertFalse(tabs.search(for: .ivi) === tabs.search(for: .tmdb))
+  }
+}
+
 /// Search with kino.pub connected: TMDB's answer with kino.pub's mixed in (`UnifiedSearch`).
 final class UnifiedSearchTests: XCTestCase {
 
