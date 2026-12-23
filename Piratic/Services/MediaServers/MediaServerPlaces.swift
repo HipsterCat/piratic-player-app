@@ -148,13 +148,6 @@ extension JellyfinClient {
     var lastPlayed: Date? { userData?.lastPlayed.flatMap(JellyfinClient.date) }
   }
 
-  /// «2026-12-23T13:35:58.6458336Z»: seven digits of a second, which no Foundation parser is
-  /// promised to take. Whole seconds are enough.
-  static func date(_ text: String) -> Date? {
-    let whole = text.prefix { $0 != "." && $0 != "Z" && $0 != "+" }
-    return try? Date(whole + "Z", strategy: .iso8601)
-  }
-
   func places() async throws -> [MediaServerPlace] {
     async let resumable = page(["Items"], [
       URLQueryItem(name: "Recursive", value: "true"),

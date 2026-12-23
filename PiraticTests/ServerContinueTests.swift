@@ -97,11 +97,12 @@ final class ServerContinueTests: XCTestCase {
     XCTAssertEqual(ServerContinue.queries(for: place(["tvdb:9", "tmdb:550"], series: false)), ["tmdb:movie/550"])
   }
 
-  func testATitleOfTheOtherKindIsNotTaken() {
-    var film = CatalogTitle(query: "imdb:tt1", title: .init(ru: "Фильм", original: nil), kinopubIDs: [5])
+  func testATitleOfTheOtherKindIsNotTaken() throws {
+    let name = try JSONDecoder().decode(CatalogTitle.Name.self, from: Data(#"{"ru":"Фильм"}"#.utf8))
+    var film = CatalogTitle(query: "imdb:tt1", title: name, kinopubIDs: [5])
     film.ids = ["tmdb": "movie/7"]
     let title = ServerContinue.title(of: place(["imdb:tt1", "tmdb:1396"], series: true), in: ["imdb:tt1": film])
-    XCTAssertEqual(title, .init(tmdb: "tv/1396", kinopubIDs: [], name: nil))
+    XCTAssertEqual(title, ServerContinue.Title(tmdb: "tv/1396", kinopubIDs: [], name: nil))
   }
 
   func testOneCardATitleWhicheverSourceHasIt() {
