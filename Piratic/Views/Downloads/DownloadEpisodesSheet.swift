@@ -2,13 +2,10 @@
 //  DownloadEpisodesSheet.swift
 //  Piratic
 //
-//  What a series' Download opens: the seasons, then a season's episodes, each with its
-//  own button, and «Все» for the season — the Apple TV app's download sheet (Sasha,
-//  2026-12-03), built from the same picker sheet as Choose a Version (`PickerSheet`).
-//
-//  iPhone and iPad: a page per level, pushed. A Mac sheet has no Back in its bar, so
-//  there the episodes are the page and the season is a picker over them. A series with
-//  one season skips the seasons page.
+//  What a series' Download opens: its seasons and their episodes in the same list as «Все
+//  серии» on the title page (`EpisodeBlockList`), each episode with its own button and «Все»
+//  on the season (Sasha, 2026-12-23: «очень похожи (и должны быть…) на наш список при
+//  загрузке»; before that, the Apple TV app's seasons page → episodes page, 2026-12-03).
 //
 
 import SwiftUI
@@ -21,158 +18,93 @@ import PiraticUI
 
 struct DownloadEpisodesSheet: View {
   @ObservedObject var model: MediaItemModel
-  /// The season the page is on (the one Play opens), for the Mac's picker.
+  /// The season the page is on (the one Play opens): where the list opens.
   let initialSeason: Int?
 
   @Environment(\.dismiss) private var dismiss
-#if os(macOS)
-  @State private var selectedSeason: Int?
-#endif
+  @State private var collapsed: Set<String> = []
+  @State private var target: EpisodeListTarget?
+
+  private struct Row: Identifiable {
+    let season: Season
+    let episode: Episode
+    var id: String { "\(season.number)-\(episode.number)" }
+  }
 
   private var item: MediaItem { model.mediaItem }
   private var seasons: [Season] { item.seasons ?? [] }
+
+  private static func blockID(_ season: Int) -> String { "season-\(season)" }
+
+  private var blocks: [EpisodeListBlock<Row>] {
+    seasons.map { season in
+      EpisodeListBlock(id: Self.blockID(season.number),
+                       title: SeasonsRailView.seasonName(season.title, number: season.number),
+                       subtitle: episodeCount(season.episodes.count),
+                       art: .poster([seasonPosterURL(item: item, season: season.number)].compactMap { $0 }),
+                       rows: season.episodes.map { Row(season: season, episode: $0) })
+    }
+  }
 
   var body: some View {
 #if os(macOS)
     // No navigation stack on the Mac: nothing is pushed, and its bar would carry the
     // title the sheet's own header draws (`pickerSheetPage`).
-    Group {
-      if let season = seasons.first(where: { $0.number == (selectedSeason ?? initialSeason) }) ?? seasons.first {
-        SeasonEpisodesDownloadPage(model: model, season: season, seasons: seasons,
-                                   selectedSeason: Binding(
-                                     get: { season.number },
-                                     set: { selectedSeason = $0 }),
-                                   close: { dismiss() })
-      }
-    }
-    .frame(minWidth: 460, idealWidth: 520, minHeight: 420, idealHeight: 560)
+    page.frame(minWidth: 500, idealWidth: 600, minHeight: 460, idealHeight: 700)
 #else
-    NavigationStack {
-      if seasons.count == 1, let only = seasons.first {
-        SeasonEpisodesDownloadPage(model: model, season: only, close: { dismiss() })
-      } else {
-        seasonsPage
-          .navigationDestination(for: Int.self) { number in
-            if let season = seasons.first(where: { $0.number == number }) {
-              SeasonEpisodesDownloadPage(model: model, season: season, close: { dismiss() })
-            }
+    NavigationStack { page }
+#endif
+  }
+
+  private var page: some View {
+    list
+      .pickerSheetPage(item.localizedTitle, subtitle: subtitle, close: { dismiss() })
+      // Asked from here: the page's own alerts sit under the sheet.
+      .downloadPrompts(model)
+  }
+
+  private var subtitle: String {
+    [SeasonCountText(seasons.count)?.formatted(),
+     EpisodesLeftText(seasons.reduce(0) { $0 + $1.episodes.count })?.formatted()]
+      .compactMap { $0 }.joined(separator: " · ")
+  }
+
+  private var list: some View {
+    let blocks = blocks
+    return EpisodeBlockList(
+      blocks: blocks,
+      collapsed: $collapsed,
+      target: $target,
+      initialID: initialSeason.flatMap { $0 == seasons.first?.number ? nil : Self.blockID($0) },
+      top: { DownloadsHeldBackNote(center: AppContext.shared.downloadsCenter) },
+      row: { row in
+        EpisodeDownloadRow(model: model, item: item, season: row.season, episode: row.episode)
+          .accessibilityIdentifier("piratic.downloadSheet.episode.\(row.season.number).\(row.episode.number)")
+      },
+      trailing: { block in
+        if let season = seasons.first(where: { Self.blockID($0.number) == block.id }) {
+          SeasonDownloadAllButton(itemID: item.id, season: season,
+                                  isPreparing: model.preparingSeasonDownloads.contains(season.number)) {
+            model.downloadSeason(season)
           }
-      }
-    }
-#endif
-  }
-
-#if !os(macOS)
-  private var seasonsPage: some View {
-    List {
-      ForEach(seasons, id: \.number) { season in
-        NavigationLink(value: season.number) {
-          PickerSheetRow(thumbURL: seasonPosterURL(item: item, season: season.number),
-                         thumb: .poster,
-                         title: SeasonText(season.number).formatted(.long),
-                         subtitle: episodeCount(season.episodes.count)) {
-            SeasonDownloadGlyph(itemID: item.id, season: season)
+        }
+      },
+      menu: { _ in EmptyView() })
+    .episodeListBar(isShown: seasons.count > 1) {
+      EpisodeListBar(isAllCollapsed: collapsed.count == blocks.count, toggleAll: {
+        withAnimation(.snappy(duration: 0.3)) {
+          collapsed = collapsed.count == blocks.count ? [] : Set(blocks.map(\.id))
+        }
+      }, goTo: {
+        ForEach(blocks) { block in
+          Button {
+            target = EpisodeListTarget(block.id)
+          } label: {
+            Text(verbatim: block.title)
+            if let subtitle = block.subtitle { Text(verbatim: subtitle) }
           }
         }
-        .accessibilityIdentifier("piratic.downloadSheet.season.\(season.number)")
-      }
-      // No hairline over the first row, under the bar.
-      .listSectionSeparator(.hidden, edges: .top)
-    }
-    .listStyle(.plain)
-    .pickerSheetPage(item.localizedTitle, close: { dismiss() })
-  }
-#endif
-}
-
-/// A season's episodes with a download button each, under a header row with the
-/// season's poster, its count and «Все».
-private struct SeasonEpisodesDownloadPage: View {
-  @ObservedObject var model: MediaItemModel
-  let season: Season
-#if os(macOS)
-  let seasons: [Season]
-  @Binding var selectedSeason: Int
-#endif
-  let close: () -> Void
-
-  private var item: MediaItem { model.mediaItem }
-
-  /// The page under its chrome: a modifier after `#endif` cannot follow a whole
-  /// expression inside `#if`.
-  @ViewBuilder
-  private var rows: some View {
-#if os(macOS)
-    // Choose a Version's rows (`PickerSheetRowStack`): its insets, hover plate and
-    // separators, the episode's still with the time chip on hover (Sasha 2026-12-09).
-    ScrollView(.vertical) {
-      VStack(alignment: .leading, spacing: 0) {
-        seasonHeader
-          .padding(.vertical, PickerSheetLayout.cellPadding)
-          .padding(.horizontal, PickerSheetLayout.sideInset)
-        if seasons.count > 1 {
-          Picker("Season", selection: $selectedSeason) {
-            ForEach(seasons, id: \.number) { season in
-              Text(verbatim: SeasonText(season.number).formatted(.long)).tag(season.number)
-            }
-          }
-          .padding(.horizontal, PickerSheetLayout.sideInset)
-          .padding(.vertical, PickerSheetLayout.cellPadding)
-        }
-        DownloadsHeldBackNote(center: AppContext.shared.downloadsCenter)
-          .padding(.horizontal, PickerSheetLayout.sideInset)
-        PickerSheetRowStack(items: season.episodes) { episode, onHighlight in
-          EpisodeDownloadRow(model: model, item: item, season: season, episode: episode,
-                             onHighlight: onHighlight)
-            .accessibilityIdentifier("piratic.downloadSheet.episode.\(season.number).\(episode.number)")
-        }
-        .padding(.top, 12)
-      }
-      .padding(.bottom, 12)
-    }
-#else
-    List {
-      Section {
-        seasonHeader
-          // The header row is no list entry: no separator stubs around it (simulator;
-          // on the Mac the short line under «Все», Sasha 2026-12-07).
-          .listRowSeparator(.hidden)
-      } footer: {
-        DownloadsHeldBackNote(center: AppContext.shared.downloadsCenter)
-      }
-      .listSectionSeparator(.hidden)
-      Section {
-        ForEach(season.episodes, id: \.number) { episode in
-          EpisodeDownloadRow(model: model, item: item, season: season, episode: episode)
-            .accessibilityIdentifier("piratic.downloadSheet.episode.\(season.number).\(episode.number)")
-        }
-      }
-    }
-    .listStyle(.plain)
-#endif
-  }
-
-  var body: some View {
-    rows
-    .pickerSheetPage(String(format: "%@, %@", item.localizedTitle,
-                            SeasonText(season.number).formatted(.long)),
-                     close: close)
-    // Asked from here: the page's own alerts sit under the sheet.
-    .downloadPrompts(model)
-  }
-}
-
-private extension SeasonEpisodesDownloadPage {
-  /// The season's poster, its count and «Все».
-  var seasonHeader: some View {
-    PickerSheetRow(thumbURL: seasonPosterURL(item: item, season: season.number),
-                   thumb: .poster,
-                   title: SeasonText(season.number).formatted(.long),
-                   subtitle: episodeCount(season.episodes.count)) {
-      SeasonDownloadAllButton(itemID: item.id, season: season,
-                              isPreparing: model.preparingSeasonDownloads.contains(season.number)) {
-        model.downloadSeason(season)
-      }
+      })
     }
   }
 }
@@ -180,15 +112,12 @@ private extension SeasonEpisodesDownloadPage {
 // MARK: - Controls
 
 /// One episode's row: the row itself is the button (one click does what the circle
-/// would: download, pause / continue), and it lights under the pointer or keyboard
-/// focus like the player sidebar's episode rows (focus = hover).
+/// would: download, pause / continue).
 private struct EpisodeDownloadRow: View {
   @ObservedObject var model: MediaItemModel
   let item: MediaItem
   let season: Season
   let episode: Episode
-  /// The Mac's row stack, told when the row lights (its separators give way).
-  var onHighlight: ((Bool) -> Void)? = nil
 
   @ObservedObject private var center = AppContext.shared.downloadsCenter
 
@@ -196,44 +125,40 @@ private struct EpisodeDownloadRow: View {
     MediaItemModel.episodeDownloadKey(season: season.number, episode: episode.number)
   }
 
+  @Environment(\.episodeListRowIsLit) private var isLit
+
   var body: some View {
     Button(action: primary) {
-      PickerSheetRow(thumbURL: episodeStillURL(item: item, season: season.number, episode: episode),
-                     thumb: Self.thumb,
-                     eyebrow: EpisodeText(season: nil, number: episode.number).listItem(),
-                     title: episode.fixedTitle,
-                     subtitle: RuntimeText(seconds: episode.duration).formatted(.medium),
-                     playback: Self.showsTimeChip ? PickerSheetPlayback(episode: episode) : nil) {
-        EpisodeDownloadControl(
-          itemID: item.id, season: season.number, episode: episode.number,
-          isPreparing: model.preparingEpisodeDownloads.contains(key),
-          onDownload: { model.downloadEpisode(episode, in: season) },
-          onDelete: { model.deleteEpisodeDownload(episode, in: season) })
-      }
-      .modifier(RowLight(onHighlight: onHighlight))
+      EpisodeListRow(
+        title: EpisodeText(season: nil, number: episode.number,
+                           name: EpisodeSpoilers.shownTitle(episode.displayName, of: episode)).listItem(),
+        picture: {
+          MediaCardView(card: card, caption: .none)
+            .environment(\.keyboardCardFocused, isLit)
+            .environment(\.mediaCardHidesDownloadMark, true)
+            .accessibilityHidden(true)
+        },
+        trailing: {
+          EpisodeDownloadControl(
+            itemID: item.id, season: season.number, episode: episode.number,
+            isPreparing: model.preparingEpisodeDownloads.contains(key),
+            onDownload: { model.downloadEpisode(episode, in: season) },
+            onDelete: { model.deleteEpisodeDownload(episode, in: season) })
+        })
+      .contentShape(Rectangle().inset(by: -10))
     }
     .buttonStyle(.plain)
   }
 
-#if os(macOS)
-  /// Choose a Version's still: tall enough for the time chip under the pointer.
-  static let thumb = PickerSheetThumb.playableStill
-  static let showsTimeChip = true
-#else
-  static let thumb = PickerSheetThumb.still
-  static let showsTimeChip = false
-#endif
-
-  /// In the Mac's row stack, its cell and separators; elsewhere the list's row.
-  private struct RowLight: ViewModifier {
-    let onHighlight: ((Bool) -> Void)?
-    func body(content: Content) -> some View {
-      if let onHighlight {
-        content.pickerSheetStackRow(onHighlight: onHighlight)
-      } else {
-        content.pickerSheetRowHighlight()
-      }
+  /// The episode's still with its watched tick, no Play: a press here downloads.
+  private var card: MediaCard {
+    let still = episodeStillURL(item: item, season: season.number, episode: episode)?.absoluteString
+    var card = MediaCard(episode: episode, in: season, stillURL: still, primaryAction: .openDetail)
+    if !episode.thumbnail.isEmpty, episode.thumbnail != still {
+      card.fallbackLandscapeURL = EpisodeSpoilers.blursStill(of: episode)
+        ? EpisodeSpoilers.blurred(episode.thumbnail) : episode.thumbnail
     }
+    return card
   }
 
   private func primary() {
@@ -342,14 +267,14 @@ private struct SeasonDownloadAllButton: View {
     }
     if isPreparing || !left.isEmpty {
       Button(action: action) {
-        Label {
-          Text("Downloads_All")
-        } icon: {
+        // Not a `Label`: in a list its icon takes the list's own icon column.
+        HStack(spacing: 4) {
           if isPreparing {
             ProgressView().controlSize(.mini)
           } else {
-            Image(systemName: "arrow.down")
+            Image(systemName: "arrow.down").imageScale(.small)
           }
+          Text("Downloads_All")
         }
         .fontWeight(.semibold)
       }
@@ -358,32 +283,6 @@ private struct SeasonDownloadAllButton: View {
       .disabled(isPreparing)
       .animation(.easeOut(duration: 0.2), value: isPreparing)
       .accessibilityIdentifier("piratic.downloadSheet.all.\(season.number)")
-    }
-  }
-}
-
-/// A season's row on the seasons page: the filled circle once every episode is on the
-/// device, the dotted one while some are on their way.
-private struct SeasonDownloadGlyph: View {
-  let itemID: Int
-  let season: Season
-
-  /// What is on the device or on its way, not progress: redraws on a start, a finish
-  /// or a delete only.
-  @ObservedObject private var badge = AppContext.shared.downloadsCenter.badge
-  private var center: DownloadsCenter { AppContext.shared.downloadsCenter }
-
-  var body: some View {
-    let numbers = season.episodes.map(\.number)
-    let going = numbers.contains { center.activity(itemID: itemID, season: season.number, video: $0) != nil }
-    let done = !numbers.isEmpty && numbers.allSatisfy {
-      center.downloadedTitle(itemID: itemID, season: season.number, video: $0) != nil
-    }
-    if going || done {
-      Image(systemName: going ? "arrow.down.circle.dotted" : "arrow.down.circle.fill")
-        .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(.secondary)
-        .accessibilityLabel(Text(going ? "Downloading" : "Downloaded"))
     }
   }
 }
@@ -403,7 +302,7 @@ func seasonPosterURL(item: MediaItem, season: Int?) -> URL? {
 func episodeStillURL(item: MediaItem, season: Int, episode: Episode) -> URL? {
   AppContext.shared.metadataService.images.episodeStill(
     kinopubID: item.id, imdb: item.imdb, season: season, episode: episode.number,
-    pixelWidth: Int(PickerSheetThumb.still.size.width * 3), kinopubThumb: episode.thumbnail)
+    pixelWidth: Int(EpisodeListMetrics.pictureWidth * 3), kinopubThumb: episode.thumbnail)
 }
 
 

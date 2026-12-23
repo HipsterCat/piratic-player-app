@@ -312,6 +312,19 @@ public final class CatalogTitlesClient: Sendable {
     public let isLast: Bool
     /// The list's own name, where the worker sends one (a franchise: «Декстер»).
     public let name: String?
+    /// How many titles TMDB counts in a list of its own (`total_results`).
+    public let totalResults: Int?
+
+    public init(titles: [ListTitle], itemCount: Int? = nil, watchers: Int? = nil, views: Int? = nil,
+                isLast: Bool, name: String? = nil, totalResults: Int? = nil) {
+      self.titles = titles
+      self.itemCount = itemCount
+      self.watchers = watchers
+      self.views = views
+      self.isLast = isLast
+      self.name = name
+      self.totalResults = totalResults
+    }
   }
 
   /// How far any list goes: TMDB serves no page past this one, nor does the worker.
@@ -342,8 +355,8 @@ public final class CatalogTitlesClient: Sendable {
       guard let url = request.url else { return nil }
       let suffix = language == "ru-RU" ? "" : "/\(language)"
       // A page kept from an earlier version lacks what its rows gained since (`digital`,
-      // `item_count`) for six hours: a new number asks again.
-      let version = "#3"
+      // `item_count`, `popularity`) for six hours: a new number asks again.
+      let version = "#4"
       let entry = await cache.deduped(key: "3/\(path)/\(page)/\(query ?? "")\(suffix)\(version)", ttl: ttl) { [client] in
         // This cache decides how long a page lives; URLSession's own copy would add its hours.
         (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
@@ -365,7 +378,46 @@ public final class CatalogTitlesClient: Sendable {
     // An answer that does not say where the list ends: a page short of TMDB's twenty is the last.
     let isLast = counts?.total_pages.map { page >= min($0, Self.lastListPage) } ?? (titles.count < 20)
     return ListPage(titles: titles, itemCount: counts?.item_count, watchers: counts?.watchers, views: counts?.views,
-                    isLast: isLast, name: counts?.list?.name.flatMap { $0.isEmpty ? nil : $0 })
+                    isLast: isLast, name: counts?.list?.name.flatMap { $0.isEmpty ? nil : $0 },
+                    totalResults: counts?.total_results)
+  }
+
+  /// A studio or a TV network, as much as the header of its page says.
+  public struct Company: Hashable, Sendable {
+    public let name: String
+    public let logoURL: URL?
+    /// ISO 3166 code.
+    public let country: String?
+    /// «Burbank, California», as TMDB writes it.
+    public let headquarters: String?
+  }
+
+  /// `company/11461`, `network/49` through the worker's relay. Nil when it was not answered.
+  public func company(id: Int, isNetwork: Bool) async -> Company? {
+    guard id > 0, let base = configuration.proxyBaseURL else { return nil }
+    let path = "\(isNetwork ? "network" : "company")/\(id)"
+    let url = base.appending(path: "3/\(path)")
+    let entry = await cache.deduped(key: "3/\(path)", ttl: 60 * 60 * 24 * 7) { [client] in
+      (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
+    }
+    return entry.flatMap { Self.company($0.payload) }
+  }
+
+  static func company(_ data: Data) -> Company? {
+    guard let body = try? JSONDecoder().decode(CompanyBody.self, from: data), !body.name.isEmpty else { return nil }
+    func filled(_ text: String?) -> String? {
+      text.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+    }
+    return Company(name: body.name,
+                   logoURL: filled(body.logo_path).flatMap { URL(string: "https://image.tmdb.org/t/p/w500\($0)") },
+                   country: filled(body.origin_country), headquarters: filled(body.headquarters))
+  }
+
+  private struct CompanyBody: Decodable {
+    let name: String
+    let logo_path: String?
+    let origin_country: String?
+    let headquarters: String?
   }
 
   private struct ListCountsBody: Decodable {
@@ -373,6 +425,7 @@ public final class CatalogTitlesClient: Sendable {
     let watchers: Int?
     let views: Int?
     let total_pages: Int?
+    let total_results: Int?
     let list: Named?
 
     struct Named: Decodable { let name: String? }
@@ -454,10 +507,12 @@ public final class CatalogTitlesClient: Sendable {
     public let hasPoster: Bool?
     /// TMDB trailers; nil when TMDB has no record of the title.
     public let trailers: Int?
+    /// TMDB's popularity, from a list of its own: lists shown as one are ordered by it.
+    public let popularity: Double?
     public let series: Series?
 
     enum CodingKeys: String, CodingKey {
-      case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital
+      case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital, popularity
       case hasLogo = "has_logo", hasPoster = "has_poster", series = "tv"
     }
 
@@ -488,6 +543,7 @@ public final class CatalogTitlesClient: Sendable {
       digital = try? c.decodeIfPresent(Bool.self, forKey: .digital)
       hasPoster = try? c.decodeIfPresent(Bool.self, forKey: .hasPoster)
       trailers = try? c.decodeIfPresent(Int.self, forKey: .trailers)
+      popularity = try? c.decodeIfPresent(Double.self, forKey: .popularity)
       series = try? c.decodeIfPresent(Series.self, forKey: .series)
     }
   }

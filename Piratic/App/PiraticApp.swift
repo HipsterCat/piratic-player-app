@@ -121,6 +121,7 @@ struct PiraticApp: App {
       // knows nothing until the store loads: tvOS offered «Подписаться» on a followed
       // series after a relaunch, and the press unfollowed it.
       _ = LocalFollowStore.shared
+      _ = TopicFollowStore.shared
       // Trailer previews report where their picture starts past a logo; kept and shared.
       TrailerIntroMemory.start { AppContext.shared.metadataService.tvoeTrailers }
     }
@@ -427,13 +428,24 @@ struct PiraticApp: App {
           photoURL: parts.count > 2 ? URL(string: parts[2]) : nil,
           tmdbPersonId: tmdbID))]
       }
-      // `-PIRATICPerfWalk auto|<id>,<id>…`: opens title pages one after another and logs
+      // `-PIRATICOpenHub "company|11461|Bad Robot"`: a studio's, a network's, a genre's, a
+      // theme's or a country's page (`CatalogHub`), as a tag of a title page opens it.
+      .task(id: authState.userState) {
+        guard let raw = UserDefaults.standard.string(forKey: "PIRATICOpenHub") else { return }
+        let parts = raw.split(separator: "|").map(String.init)
+        guard parts.count >= 3, let kind = CatalogHub.Kind(rawValue: parts[0]) else { return }
+        navigation.selectBrowseTab(.home)
+        navigation.mainRoutes = [.hub(CatalogHub(kind: kind, key: parts[1], name: parts[2],
+                                                 emoji: parts.count > 3 ? parts[3] : nil))]
+      }
+      // `-PIRATICPerfWalk auto|<id>,<id>…|movie/<tmdb>,tv/<tmdb>…` (the last signed out too,
+      // for a simulator): opens title pages one after another and logs
       // how long the main thread stalled on each (`perf walk` lines, category app). Release
       // builds too: that is where the number means something. Each title twice, the first
       // open of the run is the one that pays for first-use costs.
       .task(id: authState.userState) {
-        guard authState.userState == .authorized,
-              let raw = UserDefaults.standard.string(forKey: "PIRATICPerfWalk") else { return }
+        guard let raw = UserDefaults.standard.string(forKey: "PIRATICPerfWalk"),
+              authState.userState == .authorized || raw.contains("/") else { return }
         await PerfWalk.run(raw, navigation: navigation)
       }
 #if os(macOS)
@@ -848,20 +860,21 @@ enum PerfWalk {
 #endif
     // Home's shelves land and settle first; their listings are what a card hands the page.
     try? await Task.sleep(for: .seconds(8))
-    var ids = raw == "auto"
-      ? ListedItemCache.shared.recentIDs(limit: 5)
-      : raw.split(separator: ",").compactMap { Int($0) }
-    guard !ids.isEmpty else {
+    guard !Task.isCancelled else { return }
+    var titles: [(label: String, route: Route)] = raw == "auto"
+      ? ListedItemCache.shared.recentIDs(limit: 5).map { ("id \($0)", .detailsById($0)) }
+      : raw.split(separator: ",").compactMap(title(_:))
+    guard !titles.isEmpty else {
       Logger.app.error("perf walk: no titles")
       return
     }
-    ids += ids
+    titles += titles
     // Pages that are not a title page first, as a yardstick: what any push into this
     // window costs (the shell, the toolbar, the transition) against what the title page adds.
     let steps: [(label: String, route: Route)] =
       [("control history", .history), ("control history", .history),
        ("control collections", .collections), ("control collections", .collections)]
-      + ids.map { ("id \($0)", Route.detailsById($0)) }
+      + titles
     // Measured behind the person's windows: without this App Nap coalesced the walk's
     // timers (a 6 s step took 35 s) and the stalls it saw were the nap's.
     let activity = ProcessInfo.processInfo.beginActivity(
@@ -887,6 +900,15 @@ enum PerfWalk {
     }
     let sorted = totals.sorted()
     Logger.app.notice("perf walk done: stalled per open median \(sorted[sorted.count / 2], privacy: .public) ms, first \(totals[0], privacy: .public) ms, sum \(totals.reduce(0, +), privacy: .public) ms")
+  }
+
+  /// A kino.pub id, or a TMDB key (`movie/<id>`, `tv/<id>`), whose page needs no account.
+  private static func title(_ raw: Substring) -> (label: String, route: Route)? {
+    if let id = Int(raw) { return ("id \(id)", .detailsById(id)) }
+    let key = raw.split(separator: "/")
+    guard key.count == 2, let tmdbID = Int(key[1]) else { return nil }
+    let external = ExternalTitle(tmdbID: tmdbID, isSeries: key[0] == "tv")
+    return (String(raw), .details(external.item(title: "", originalTitle: nil, year: nil, posterURL: nil)))
   }
 }
 

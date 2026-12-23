@@ -973,6 +973,9 @@ public struct MediaCardView: View {
   @Environment(\.mediaCardDateHelp) private var dateHelp
   @Environment(\.mediaCardHidesDownloadMark) private var hidesDownloadMark
 #if !os(tvOS)
+  @Environment(\.mediaCardHidesWatchedMark) private var hidesWatchedMark
+#endif
+#if !os(tvOS)
   @State private var isHovered = false
   /// Pointer over the unwatched count chip — expands «2» → «2 серии» without hiding it.
   @State private var badgeHovered = false
@@ -1273,6 +1276,10 @@ public struct MediaCardView: View {
       includeDuration: isPointerActive
     )
 #elseif os(iOS) || os(visionOS)
+    // The row says the runtime: ▶ alone, that a press on the still plays.
+    if hidesWatchedMark, card.progress == nil || card.isWatched {
+      return playsOnSelect ? LandscapeTimeBadge(kind: .unwatched(total: "")) : nil
+    }
     return LandscapeTimeBadge(
       durationSeconds: card.durationSeconds,
       progress: card.isWatched ? nil : card.progress,
@@ -1867,7 +1874,7 @@ public struct MediaCardView: View {
           .padding(6)
       }
 #if !os(tvOS)
-      if card.unavailableNotice == nil, card.isWatched {
+      if card.unavailableNotice == nil, card.isWatched, !hidesWatchedMark {
         // Opens into «✓ Просмотрено» on hover / focus; the duration stays bottom-leading.
         WatchedCornerBadge(expanded: isEngaged)
           .padding(6)

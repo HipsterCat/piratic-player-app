@@ -196,6 +196,9 @@ public struct LibraryFilter: Equatable, Hashable, Sendable {
   /// IMDb rating range, the same way (`imdb_rating>=8` → 794).
   public var imdbMin: Double?
   public var imdbMax: Double?
+  /// TMDB's score, for the lists TMDB itself filters (`CatalogHub`); kino.pub has no such field.
+  public var tmdbMin: Double?
+  public var tmdbMax: Double?
   /// Release years, from–to, as `conditions[]=year>=…/<=…`. Wins over `years`.
   public var yearFrom: Int?
   public var yearTo: Int?
@@ -362,7 +365,8 @@ public struct LibraryFilter: Equatable, Hashable, Sendable {
     if years != nil || yearFrom != nil || yearTo != nil { count += 1 }
     if period != nil { count += 1 }
     if finishedOnly { count += 1 }
-    if kinopoiskMin != nil || kinopoiskMax != nil || imdbMin != nil || imdbMax != nil { count += 1 }
+    if kinopoiskMin != nil || kinopoiskMax != nil || imdbMin != nil || imdbMax != nil
+      || tmdbMin != nil || tmdbMax != nil { count += 1 }
     if minimumQuality != nil || wantHD || want4K || withoutHD { count += 1 }
     if wantAC3 { count += 1 }
     if withoutAdverts { count += 1 }

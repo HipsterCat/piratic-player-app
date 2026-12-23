@@ -1,0 +1,108 @@
+//
+//  CatalogHubTests.swift
+//  PiraticTests
+//
+
+import XCTest
+import KinoPubBackend
+import PiraticMetadata
+@testable import Piratic
+
+@MainActor
+final class CatalogHubTests: XCTestCase {
+  private let today = Date(timeIntervalSince1970: 1_798_000_000)
+  private let studio = CatalogHub(kind: .company, key: "11461", name: "Bad Robot")
+
+  private func query(_ list: CatalogHub.List) -> [String: String] {
+    let pairs = (list.path.split(separator: "?").last ?? "").split(separator: "&").map { $0.split(separator: "=") }
+    return Dictionary(pairs.map { (String($0[0]), $0.count > 1 ? String($0[1]) : "") }) { first, _ in first }
+  }
+
+  func testAStudioIsFilmsAndSeriesAlreadyOut() throws {
+    let lists = studio.released(LibraryFilter(sort: .watchers), today: today)
+    XCTAssertEqual(lists.map(\.isSeries), [false, true])
+    XCTAssertTrue(lists[0].path.hasPrefix("discover/movie?"))
+    let films = query(lists[0])
+    XCTAssertEqual(films["with_companies"], "11461")
+    XCTAssertEqual(films["primary_release_date.lte"], CatalogHub.day(today))
+    XCTAssertEqual(films["sort_by"], "popularity.desc")
+    XCTAssertNotNil(query(lists[1])["first_air_date.lte"])
+  }
+
+  func testANetworkHasSeriesAlone() {
+    let network = CatalogHub(kind: .network, key: "49", name: "HBO")
+    XCTAssertEqual(network.released(LibraryFilter(), today: today).map(\.isSeries), [true])
+    var films = LibraryFilter()
+    films.contentTypes = [.movie]
+    XCTAssertTrue(network.released(films, today: today).isEmpty)
+  }
+
+  func testTheFilterGoesToTMDB() throws {
+    var filter = LibraryFilter(sort: .rating)
+    filter.contentTypes = [.movie]
+    filter.yearFrom = 2010
+    filter.yearTo = 2015
+    filter.tmdbMin = 7
+    let lists = studio.released(filter, countries: ["GB", "FR"], today: today)
+    XCTAssertEqual(lists.count, 1)
+    let films = query(lists[0])
+    XCTAssertEqual(films["primary_release_date.gte"], "2010-01-01")
+    XCTAssertEqual(films["primary_release_date.lte"], "2015-12-31")
+    XCTAssertEqual(films["vote_average.gte"], "7")
+    XCTAssertEqual(films["with_origin_country"], "GB%7CFR")
+    XCTAssertEqual(films["sort_by"], "vote_average.desc")
+    XCTAssertNotNil(films["vote_count.gte"], "one viewer's 10 is not a rating")
+  }
+
+  func testComingStartsTomorrow() {
+    let ahead = query(studio.coming(today: today)[0])
+    XCTAssertEqual(ahead["primary_release_date.gte"], CatalogHub.day(today.addingTimeInterval(86_400)))
+    XCTAssertEqual(ahead["sort_by"], "primary_release_date.asc")
+  }
+
+  func testAThemeLeadsToItsNeighboursAndNotToItself() throws {
+    let murder = try XCTUnwrap(TitleTagVocabulary.words(for: [TitleKeyword(id: 9826, name: "murder")]).first)
+    let hub = CatalogHub(theme: murder)
+    XCTAssertFalse(hub.nested.isEmpty)
+    XCTAssertFalse(hub.nested.contains(hub))
+    XCTAssertEqual(query(hub.released(LibraryFilter(), today: today)[0])["with_keywords"], "9826%7C161982%7C207046")
+  }
+
+  // MARK: Films and series as one list
+
+  private func title(_ id: Int, _ kind: String, popularity: Double, day: String) throws -> CatalogTitlesClient.ListTitle {
+    let json = """
+    {"view":"rows","results":[{"id":\(id),"type":"\(kind)","title":"T\(id)","release_date":"\(day)",
+    "ids":{"tmdb":"\(kind)/\(id)"},"popularity":\(popularity)}]}
+    """
+    return try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: kind)?.first)
+  }
+
+  func testTwoListsComeInOneOrder() async throws {
+    let films = [try title(2, "movie", popularity: 3, day: "2024-01-01"), try title(1, "movie", popularity: 9, day: "2020-01-01")]
+    let series = [try title(3, "tv", popularity: 5, day: "2022-01-01")]
+    let pages = ["films": films, "series": series]
+    let lists = MergedTitleLists(paths: ["films", "series"], order: .date(descending: true)) { path, _ in
+      .init(titles: pages[path] ?? [], isLast: true, totalResults: pages[path]?.count)
+    }
+    let all = await lists.next()
+    XCTAssertEqual(all?.map(\.key), ["movie/2", "tv/3", "movie/1"])
+    XCTAssertTrue(lists.reachedEnd)
+    XCTAssertEqual(lists.total, 3)
+  }
+
+  @MainActor private final class Source { var answers = false }
+
+  func testAPageThatDidNotAnswerIsAskedAgain() async throws {
+    let film = try title(1, "movie", popularity: 1, day: "2020-01-01")
+    let source = Source()
+    let lists = MergedTitleLists(paths: ["films"], order: .popularity) { _, _ in
+      source.answers ? .init(titles: [film], isLast: true) : nil
+    }
+    let failed = await lists.next()
+    XCTAssertNil(failed)
+    source.answers = true
+    let second = await lists.next()
+    XCTAssertEqual(second?.map(\.key), ["movie/1"])
+  }
+}

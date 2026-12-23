@@ -60,6 +60,7 @@ enum SyncedSettings {
   /// stay on the device that set them.
   static let perDevice: Set<String> = [
     "hiddenSectionIDs", "orderedBrowseTabIDs", "sidebarPlaceVisibility", "padSidebarCustomization.v2",
+    "padSidebarDeclaredOrder",
   ]
 
 
@@ -238,6 +239,7 @@ final class SettingsCloudSync {
     PlayingDevices.shared.setCloudSyncEnabled(enabled)
     LocalBookmarkStore.shared.setCloudSyncEnabled(enabled)
     LocalFollowStore.shared.setCloudSyncEnabled(enabled)
+    TopicFollowStore.shared.setCloudSyncEnabled(enabled)
     UserRatingStore.shared.setCloudSyncEnabled(enabled)
     WatchProgressCloudSync.shared.setEnabled(enabled)
     if enabled {
