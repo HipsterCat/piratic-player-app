@@ -246,18 +246,22 @@ struct MediaItemRatingsAndReviewsPage: View {
   }
 
   private var reviewGroups: [ReviewGroup] {
+    var groups = Self.groups(of: reviews)
+    // A source the title page only counted joins once its reviews are here: a header with
+    // nothing under it read as the next block's title (Sasha, 2026-12-23).
+    for (key, late) in lateReviews where !late.isEmpty && !groups.contains(where: { $0.key == key }) {
+      groups.append(ReviewGroup(key: key, reviews: late))
+    }
+    return groups
+  }
+
+  private static func groups(of reviews: [Review]) -> [ReviewGroup] {
     var order: [ReviewSourceKey] = []
     var groups: [ReviewSourceKey: [Review]] = [:]
     for review in reviews {
       let key = ReviewSourceKey(review)
       if groups[key] == nil { order.append(key) }
       groups[key, default: []].append(review)
-    }
-    // A source the title page only counted joins once its reviews are here: a header with
-    // nothing under it read as the next block's title (Sasha, 2026-12-23).
-    for (key, late) in lateReviews where groups[key] == nil && !late.isEmpty {
-      order.append(key)
-      groups[key] = late
     }
     return order.map { ReviewGroup(key: $0, reviews: groups[$0] ?? []) }
   }
@@ -400,8 +404,8 @@ struct MediaItemRatingsAndReviewsPage: View {
     if hasConsensus(.rottenTomatoes) {
       consensusCard(.rottenTomatoes).transition(edge).columnFlow(side, rank: 2)
     }
-    if !criticReviews.isEmpty {
-      reviewSection(ReviewGroup(key: ReviewSourceKey(id: .criticsLive), reviews: criticReviews))
+    ForEach(Self.groups(of: criticReviews)) { group in
+      reviewSection(group)
         .transition(edge).columnFlow(.span, rank: 4)
     }
   }
@@ -507,6 +511,8 @@ extension ReviewSourceKey {
     case .soap4me: .soap4me
     case .okko: .okko
     case .criticsLive: .metacritic
+    // The site's own mark, whatever this title's verdict.
+    case .rottenTomatoes: .rottenTomatoesFresh
     default: .kinopoisk
     }
   }
@@ -726,10 +732,10 @@ extension RatingsAndReviews {
     }
   }
 
-  /// The critics' reviews, for a title Metacritic has a page for.
+  /// The critics' reviews, for a title Metacritic or Rotten Tomatoes has a page for.
   func criticReviews(from pager: ReviewPager) async -> [Review] {
     let own = item.imdb.flatMap { $0 > 0 ? TMDBIDFormatter.imdbString(from: $0) : nil }
-    guard let imdb = own ?? linkedIMDb, externalRatings.contains(where: { $0.kind == .metacritic }) else { return [] }
+    guard let imdb = own ?? linkedIMDb, externalRatings.contains(where: { $0.kind == .metacritic || $0.kind == .rottenTomatoes }) else { return [] }
     return await pager.criticReviews(imdb: imdb, isSeries: item.isSeries, kinopubID: item.id)
   }
 
@@ -802,7 +808,7 @@ private struct MediaReviewSheet: ViewModifier {
     return nil
 #else
     // A critic's whole review, on its publication's site.
-    if review.source == .criticsLive { return review.pageURL }
+    if review.source == .criticsLive || review.source == .rottenTomatoes { return review.pageURL }
     if review.isFromTrakt {
       return review.sourceId.flatMap { URL(string: "https://trakt.tv/comments/\($0)") }
     }

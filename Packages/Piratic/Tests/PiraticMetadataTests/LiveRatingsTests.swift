@@ -155,7 +155,9 @@ final class LiveRatingsTests: XCTestCase {
     {"imdb":"tt17055444","totals":{"metacritic":8},"reviews":[
      {"source":"metacritic","author":"Glenn Kenny","publication":"RogerEbert.com","text":"This will do nicely.",
       "score":75,"tone":"positive","date":"2026-11-25","url":"https://www.rogerebert.com/reviews/hershey"},
-     {"source":"metacritic","author":null,"publication":"Variety","text":"Sweet.","score":null,"tone":null,"date":null,"url":null}]}
+     {"source":"metacritic","author":null,"publication":"Variety","text":"Sweet.","score":null,"tone":null,"date":null,"url":null},
+     {"source":"rottentomatoes","author":"Adam Courtliff","publication":"InSession Film","text":"Every bit as bland.",
+      "score":null,"scoreText":"D","tone":"negative","date":"2026-12-02","url":"https://insessionfilm.com/movie-review-hershey/"}]}
     """#
     let reviews = try JSONDecoder().decode(CriticReviewsDTO.self, from: Data(json.utf8)).reviews
       .map(CriticsLiveRatingsSource.review(from:))
@@ -170,6 +172,8 @@ final class LiveRatingsTests: XCTestCase {
     XCTAssertEqual(reviews[1].title, "Variety")
     XCTAssertEqual(reviews[1].author, "Variety")
     XCTAssertNil(reviews[1].postedAt)
+    XCTAssertEqual(reviews[2].title, "InSession Film · D")
+    XCTAssertEqual(reviews[2].source, .rottenTomatoes)
   }
 
   func testCriticsLiveMapsUsersConsensusFilmRuAndBars() throws {

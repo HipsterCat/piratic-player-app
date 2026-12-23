@@ -71,14 +71,17 @@ struct MediaItemReviewsTVPage: View {
 
   /// The critics' own reviews, in the same grid as the viewers'.
   private var criticSections: [TVPageSection] {
-    guard !criticReviews.isEmpty else { return [] }
-    return [TVPageSection(id: "critic-reviews", title: "Metacritic",
-                          count: criticReviews.count.formatted(.number.grouping(.automatic)),
-                          kind: .infoCard, flow: .grid, columns: Self.columns,
-                          // Past the viewers' indices: an item's id is the page's, not the section's.
-                          items: criticReviews.enumerated().map {
-                            .info(.review(MediaItemTVSections.review($1, index: 10_000 + $0)))
-                          })]
+    [MetadataSourceID.criticsLive, .rottenTomatoes].compactMap { source in
+      let written = criticReviews.enumerated().filter { $0.element.source == source }
+      guard !written.isEmpty else { return nil }
+      return TVPageSection(id: "critic-reviews.\(source.rawValue)", title: ReviewSourceKey(id: source).name,
+                           count: written.count.formatted(.number.grouping(.automatic)),
+                           kind: .infoCard, flow: .grid, columns: Self.columns,
+                           // Past the viewers' indices: an item's id is the page's, not the section's.
+                           items: written.map {
+                             .info(.review(MediaItemTVSections.review($0.element, index: 10_000 + $0.offset)))
+                           })
+    }
   }
 
   /// Rotten Tomatoes' one-line verdicts beside each other, the viewers' and the critics', in

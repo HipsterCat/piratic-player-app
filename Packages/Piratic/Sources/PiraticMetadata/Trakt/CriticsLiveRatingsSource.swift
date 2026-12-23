@@ -172,7 +172,7 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
 // MARK: - Reviews
 
 extension CriticsLiveRatingsSource {
-  /// What the critics wrote, as Metacritic lists it (worker `/v1/ratings/critics/reviews`):
+  /// What the critics wrote, as Metacritic and Rotten Tomatoes list it (worker `/v1/ratings/critics/reviews`):
   /// asked when the ratings page opens, not with the title.
   public func reviews(imdb: String, isSeries: Bool, kinopubID: Int) async throws -> [Review] {
     guard let base = configuration.proxyBaseURL else { throw MetadataError.notConfigured }
@@ -188,12 +188,13 @@ extension CriticsLiveRatingsSource {
   /// The publication and its score head the card: a critic is read by where they write.
   static func review(from dto: CriticReviewsDTO.Review) -> Review {
     Review(author: dto.author ?? dto.publication,
-           title: dto.score.map { "\(dto.publication) · \($0)/100" } ?? dto.publication,
+           title: (dto.score.map { "\($0)/100" } ?? dto.scoreText).map { "\(dto.publication) · \($0)" }
+             ?? dto.publication,
            body: dto.text,
            sentiment: dto.tone?.uppercased(),
            date: dto.date,
            postedAt: dto.date.flatMap(day),
-           source: .criticsLive,
+           source: dto.source == "rottentomatoes" ? .rottenTomatoes : .criticsLive,
            pageURL: dto.url.flatMap(URL.init(string:)))
   }
 
@@ -207,10 +208,13 @@ extension CriticsLiveRatingsSource {
 
 struct CriticReviewsDTO: Decodable, Sendable {
   struct Review: Decodable, Sendable {
+    let source: String?
     let author: String?
     let publication: String
     let text: String
     let score: Int?
+    /// The critic's own scale, as Rotten Tomatoes prints it: «3/4», «D+».
+    let scoreText: String?
     let tone: String?
     let date: String?
     let url: String?
