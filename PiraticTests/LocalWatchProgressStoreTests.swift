@@ -144,6 +144,24 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertTrue(restored.keys.isEmpty)
   }
 
+  @MainActor
+  func testAutomaticDownloadsWaitForNewsAfterSignIn() throws {
+    let suite = "AutoContinueDownloads.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    typealias Place = AutoContinueDownloads.Place
+    let first = Place(id: 1, season: 1, episode: 3), second = Place(id: 2, season: 2, episode: 7)
+    XCTAssertEqual(AutoContinueDownloads.moved([first], defaults: defaults), [first])
+
+    AutoContinueDownloads.waitForNewsAfterSignIn(defaults: defaults)
+    XCTAssertEqual(AutoContinueDownloads.moved([first, second], defaults: defaults), [])
+    XCTAssertEqual(AutoContinueDownloads.moved([first, second], defaults: defaults), [])
+    let next = Place(id: 1, season: 1, episode: 4), added = Place(id: 3, season: 1, episode: 1)
+    XCTAssertEqual(AutoContinueDownloads.moved([next, second, added], defaults: defaults), [next, added])
+    // Once it has moved it stays free, even back on the same episode.
+    XCTAssertEqual(AutoContinueDownloads.moved([first, second], defaults: defaults), [first])
+  }
+
   func testMissingSegmentFallsBackToMuxedAudioOnlyOnce() throws {
     let links = URLInfo(http: "", hls: "https://example.invalid/video.m3u8",
                         hls4: "https://example.invalid/master.m3u8", hls2: "https://example.invalid/muxed.m3u8")

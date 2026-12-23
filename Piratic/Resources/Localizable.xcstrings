@@ -33783,6 +33783,23 @@
         }
       }
     },
+    "Playback_Refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub is refusing to send video right now. A download or another device playing on the same account may be the reason."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб сейчас не отдаёт видео. Возможно, с этого же аккаунта идёт загрузка или просмотр на другом устройстве."
+          }
+        }
+      }
+    },
     "The stream took too long to respond" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "Автозагрузка больше не качает все сериалы сразу после входа в Кинопаб"
+  ],
+  "en": [
+    "Automatic Downloads no longer fetch every series right after you sign in to Kinopub"
+  ]
+}
