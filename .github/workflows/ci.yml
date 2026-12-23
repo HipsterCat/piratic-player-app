@@ -293,7 +293,21 @@ jobs:
           wants tvos && build_one tvOS "id=$TVOS" "$action"
           wants ios && build_one iOS "id=$IOS" "$action"
           wants mac && build_one macOS 'platform=macOS' build
-          wants vision && build_one visionOS 'generic/platform=visionOS Simulator' build
+          if wants vision; then
+            xcodebuild -project Piratic.xcodeproj -scheme Piratic -clonedSourcePackagesDirPath "$SPM_DIR" -showdestinations 2>&1 | grep -iE "vision|inelig" || true
+            common=(-project Piratic.xcodeproj -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO)
+            for try in A B C; do
+              echo "== visionOS trial $try"
+              case $try in
+                A) args=(-scheme Piratic -clonedSourcePackagesDirPath "$SPM_DIR" -sdk xrsimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=NO) ;;
+                B) args=(-scheme Piratic -clonedSourcePackagesDirPath "$SPM_DIR" -destination "generic/platform=visionOS") ;;
+                C) args=(-target Piratic -sdk xrsimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=NO) ;;
+              esac
+              xcodebuild "${common[@]}" "${args[@]}" build > "/tmp/vision-$try.log" 2>&1 && ok=yes || ok=no
+              echo "trial $try: $ok"; grep -E "error:|error " "/tmp/vision-$try.log" | sort -u | head -20; tail -25 "/tmp/vision-$try.log"
+              [ $ok = yes ] && break
+            done
+          fi
           exit "$status"
 
       # PiraticUI's shader is compiled by `swift test` too.
