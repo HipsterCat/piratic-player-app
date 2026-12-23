@@ -108,9 +108,11 @@ private struct TrackedRow: View {
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(spacing: 10) {
+      // The spacer is the only gap: with the stack's own on both sides of it, six marks
+      // missed a phone's line by 11 pt.
+      HStack(spacing: 0) {
         title
-        Spacer(minLength: 8)
+        Spacer(minLength: 10)
         marks
       }
       VStack(alignment: .leading, spacing: 8) {

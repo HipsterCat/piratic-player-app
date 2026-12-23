@@ -975,6 +975,7 @@ struct MediaItemHeroView: View {
   var ageRating: String? = nil
   /// TMDB's answer — air dates and status for the synopsis popup's facts line.
   var externalMetadata: TitleMetadata = TitleMetadata()
+  @Environment(\.mediaScorePlates) private var scorePlates
   @Environment(\.openURL) private var openURL
   /// False until external metadata settles. While false, the title slot stays empty
   /// (a logo is expected). Defaults to `false` so a missed flag cannot paint the
@@ -3720,7 +3721,8 @@ struct MediaItemHeroView: View {
       add(views: false, others: [], votes: true, totalVotes: total)
     }
     add(views: false, others: [])
-    for limit in [3, 2, 1] {
+    // Capsules are wider: one score at a time, not from all of them straight to three.
+    for limit in scorePlates ? [5, 4, 3, 2, 1] : [3, 2, 1] {
       add(limit: limit, views: false, others: [])
     }
     return variants
@@ -4150,7 +4152,8 @@ struct MediaItemHeroView: View {
     let keptCritic = otherItems.first { RatingSources.isCritic($0.source) }?.id
     // The hidden probes measure; only the shown copy links.
     let links = probes ? [:] : scoreLinks
-    return ScoresTwoLines(spacing: Self.metaSpacing, lineSpacing: Self.scoresLineSpacing,
+    return ScoresTwoLines(spacing: scorePlates ? MediaScorePlate.spacing : Self.metaSpacing,
+                          lineSpacing: Self.scoresLineSpacing,
                           centers: centersColumn, reportsOverflow: probes, lineCount: lineCount) {
       // The line's height, kept while nothing has come (`ScoresTwoLines` reads it first).
       Text(verbatim: " ")
