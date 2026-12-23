@@ -303,6 +303,7 @@
 		CEFBB55893EA925B659038F6 /* TVChannelsModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10387FC2EBF668A2764F1F4 /* TVChannelsModelTests.swift */; };
 		CF096B5F82959DEECAAEE958 /* WatchlistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06F8153250BDCBCFBF187EE /* WatchlistView.swift */; };
 		7C41D09A52E84F13B6A0C301 /* SubscriptionCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C41D09A52E84F13B6A0C302 /* SubscriptionCalendar.swift */; };
+		7C41D09A52E84F13B6A0C303 /* SubscriptionCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C41D09A52E84F13B6A0C304 /* SubscriptionCalendarView.swift */; };
 		CF18EADBC626F4D3D3FA8BA2 /* PlaybackSkipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7D211BEB58D9D112EBB3EC9 /* PlaybackSkipTests.swift */; };
 		CF18EADBC626F4D3D3FA8BB7 /* TrailerHandoffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7D211BEB58D9D112EBB3EB7 /* TrailerHandoffTests.swift */; };
 		CF2CB3D80E1C98511467D7E2 /* KinopoiskKeySettingsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA71896377D526F001A10A33 /* KinopoiskKeySettingsModel.swift */; };
@@ -538,6 +539,7 @@
 		C0584FF65D44F62C85D30B49 /* ProfileModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProfileModel.swift; sourceTree = "<group>"; };
 		C06F8153250BDCBCFBF187EE /* WatchlistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchlistView.swift; sourceTree = "<group>"; };
 		7C41D09A52E84F13B6A0C302 /* SubscriptionCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionCalendar.swift; sourceTree = "<group>"; };
+		7C41D09A52E84F13B6A0C304 /* SubscriptionCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionCalendarView.swift; sourceTree = "<group>"; };
 		C075DE853C4BCA97F40E647C /* FeatureFlagsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureFlagsView.swift; sourceTree = "<group>"; };
 		858E789ACB3297923B11F728 /* PlaybackAlternatives.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlaybackAlternatives.swift; sourceTree = "<group>"; };
 		C0789425A6308B745A21246A /* PlaybackPreflight.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlaybackPreflight.swift; sourceTree = "<group>"; };
@@ -1450,6 +1452,7 @@
 				CA628EB2430BB3170A4BEB52 /* LibraryView.swift */,
 				C06F8153250BDCBCFBF187EE /* WatchlistView.swift */,
 				7C41D09A52E84F13B6A0C302 /* SubscriptionCalendar.swift */,
+				7C41D09A52E84F13B6A0C304 /* SubscriptionCalendarView.swift */,
 				CBEA9A02AF34C3E81385B7F7 /* RecentlyWatchedView.swift */,
 			);
 			path = List;
@@ -2314,6 +2317,7 @@
 				A5917DE66DB58BC11DEB9C7F /* LibraryView.swift in Sources */,
 				CF096B5F82959DEECAAEE958 /* WatchlistView.swift in Sources */,
 				7C41D09A52E84F13B6A0C301 /* SubscriptionCalendar.swift in Sources */,
+				7C41D09A52E84F13B6A0C303 /* SubscriptionCalendarView.swift in Sources */,
 				C3AB8246984D60FE8FF4B4AB /* RecentlyWatchedView.swift in Sources */,
 				C021B791DDAE66352491F415 /* LibrarySection.swift in Sources */,
 				C5BB0878160CE6AE754CCFB4 /* LibraryModel.swift in Sources */,

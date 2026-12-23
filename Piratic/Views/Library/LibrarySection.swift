@@ -6,13 +6,6 @@
 import Foundation
 import KinoPubBackend
 
-/// Following header: Unwatched (default) hides caught-up series; All keeps them
-/// in a section below.
-enum LibraryFollowingScope: Equatable, Sendable {
-  case unwatched
-  case all
-}
-
 /// One entry of the Library sidebar. Sections are the *destinations* of the Library
 /// tab — each shows its own vertical poster grid, none of them is a shelf row.
 ///
@@ -134,8 +127,8 @@ enum LibrarySection: Hashable, Codable {
   }
 }
 
-/// What an empty Library pane says. No buttons: the header chips (Unwatched / All,
-/// sort, a folder's Rename / Delete) stay, and they are the way out.
+/// What an empty Library pane says. No buttons: the header chips (sort,
+/// a folder's Rename / Delete) stay, and they are the way out.
 struct LibraryPaneEmpty: Equatable {
   var titleKey: String
   var systemImage: String
@@ -143,22 +136,14 @@ struct LibraryPaneEmpty: Equatable {
 
   /// `nil` when the pane has something to show, or it is Downloads (that screen has
   /// its own empty state). A filter that removed every card speaks for the filter.
-  /// Subscriptions on Unwatched with only caught-up series is not "you follow nothing".
   static func make(section: LibrarySection,
-                    cardCount: Int,
                     visibleCount: Int,
-                    followingScope: LibraryFollowingScope,
                     filtersActive: Bool) -> LibraryPaneEmpty? {
     guard visibleCount == 0 else { return nil }
     if filtersActive {
       return LibraryPaneEmpty(titleKey: "No Results",
                               systemImage: "magnifyingglass",
                               messageKey: "Nothing Matches These Filters")
-    }
-    if section == .watchlist, cardCount > 0, followingScope == .unwatched {
-      return LibraryPaneEmpty(titleKey: "Library_EmptyUnwatched",
-                              systemImage: section.systemImage ?? "bell",
-                              messageKey: "Library_EmptyUnwatchedMessage")
     }
     let symbol = section.systemImage ?? "bookmark"
     switch section {

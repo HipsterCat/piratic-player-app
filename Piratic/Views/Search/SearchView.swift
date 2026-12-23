@@ -1133,20 +1133,6 @@ enum TVSearchFilters {
   static let folderRename = "folder.rename"
   static let folderDelete = "folder.delete"
   static let folderActions = "folder.actions"
-  static let followingUnwatched = "following.unwatched"
-  static let followingAll = "following.all"
-
-  /// Following's Unwatched / All switch — the same `TVPageChip` Search uses, filled
-  /// when selected. Default is Unwatched.
-  @MainActor
-  static func followingScopeChips(_ scope: LibraryFollowingScope) -> [TVPageChip] {
-    [
-      TVPageChip(id: followingUnwatched, title: "Library_Unwatched".localized,
-                 isActive: scope == .unwatched),
-      TVPageChip(id: followingAll, title: "All".localized,
-                 isActive: scope == .all)
-    ]
-  }
 
   /// One ellipsis before sort: Rename / Delete in a system menu, same actions the
   /// sidebar context menu uses.
@@ -1169,15 +1155,15 @@ enum TVSearchFilters {
     ]
   }
 
-  /// Library section header: Following gets Unwatched/All instead of Type; a folder
-  /// puts the ellipsis before sort.
+  /// Library section header: sort and Type; a folder puts the ellipsis before sort.
+  /// Subscriptions sorts only: all of them are series, and kino.pub lists just the ones with
+  /// episodes left to watch, so there is no «Все» to switch to (Sasha, 2026-12-23).
   @MainActor
   static func libraryHeaderChips(catalog: LibrarySectionCatalog,
                                  section: LibrarySection) -> [TVPageChip] {
-    let sort = controlChips(catalog: catalog, includeType: false, showsTitle: false)
     switch section {
     case .watchlist:
-      return sort + followingScopeChips(catalog.followingScope)
+      return controlChips(catalog: catalog, includeType: false, showsTitle: false)
     case .folder:
       return folderActionChips() + controlChips(catalog: catalog, includeType: true, showsTitle: false)
     default:

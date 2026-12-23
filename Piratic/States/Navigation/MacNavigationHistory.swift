@@ -285,6 +285,8 @@ struct MacNavigationHistoryButtons: View {
       return ("Library_Unfinished".localized, "play.circle")
     case .watchlist:
       return ("Library_Subscriptions".localized, "bell")
+    case .calendar:
+      return ("Library_Calendar".localized, "calendar")
     default:
       return place
     }

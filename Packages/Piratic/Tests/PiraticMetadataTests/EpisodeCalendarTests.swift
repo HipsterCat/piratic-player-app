@@ -24,6 +24,17 @@ final class EpisodeCalendarTests: XCTestCase {
     XCTAssertEqual(release?.episodes.map(\.episode), [2, 3])
   }
 
+  func testAllListsEveryComingDayOnce() {
+    let releases = CalendarRelease.all(of: [
+      CalendarEpisode(season: 2, episode: 4, airDate: "2026-12-30"),
+      CalendarEpisode(season: 2, episode: 3, airDate: "2026-12-26"),
+      CalendarEpisode(season: 2, episode: 2, airDate: "2026-12-26"),
+      CalendarEpisode(season: 2, episode: 1, airDate: "2026-12-22")
+    ], now: now, calendar: moscow)
+    XCTAssertEqual(releases.map(\.day), [day(26), day(30)])
+    XCTAssertEqual(releases.map { $0.episodes.map(\.episode) }, [[2, 3], [4]])
+  }
+
   func testTodayCountsAndThePastDoesNot() {
     let today = CalendarEpisode(season: 1, episode: 5, airDate: "2026-12-23")
     XCTAssertEqual(CalendarRelease.next(of: [today], now: now, calendar: moscow)?.day, day(23))

@@ -43,43 +43,38 @@ final class LibrarySectionCardsTests: XCTestCase {
   }
 
   func testAnEmptyPaneSaysWhatBelongsThere() {
-    let subscriptions = LibraryPaneEmpty.make(section: .watchlist, cardCount: 0, visibleCount: 0,
-                                              followingScope: .unwatched, filtersActive: false)
+    let subscriptions = LibraryPaneEmpty.make(section: .watchlist, visibleCount: 0,
+                                              filtersActive: false)
     XCTAssertEqual(subscriptions?.titleKey, "Library_EmptySubscriptions")
     XCTAssertEqual(subscriptions?.systemImage, "bell.fill")
     XCTAssertEqual(subscriptions?.messageKey, "Library_EmptySubscriptionsMessage")
 
-    let caughtUp = LibraryPaneEmpty.make(section: .watchlist, cardCount: 4, visibleCount: 0,
-                                         followingScope: .unwatched, filtersActive: false)
-    XCTAssertEqual(caughtUp?.titleKey, "Library_EmptyUnwatched",
-                   "Unwatched with only finished series is not “you follow nothing”")
+    let listed = LibraryPaneEmpty.make(section: .watchlist, visibleCount: 2,
+                                            filtersActive: false)
+    XCTAssertNil(listed)
 
-    let watchingAll = LibraryPaneEmpty.make(section: .watchlist, cardCount: 4, visibleCount: 2,
-                                            followingScope: .all, filtersActive: false)
-    XCTAssertNil(watchingAll)
-
-    XCTAssertEqual(LibraryPaneEmpty.make(section: .unwatched, cardCount: 0, visibleCount: 0,
-                                         followingScope: .unwatched, filtersActive: false)?.titleKey,
+    XCTAssertEqual(LibraryPaneEmpty.make(section: .unwatched, visibleCount: 0,
+                                         filtersActive: false)?.titleKey,
                    "Library_EmptyContinue")
-    XCTAssertEqual(LibraryPaneEmpty.make(section: .history, cardCount: 0, visibleCount: 0,
-                                         followingScope: .unwatched, filtersActive: false)?.titleKey,
+    XCTAssertEqual(LibraryPaneEmpty.make(section: .history, visibleCount: 0,
+                                         filtersActive: false)?.titleKey,
                    "No History")
-    XCTAssertEqual(LibraryPaneEmpty.make(section: .folder(3), cardCount: 0, visibleCount: 0,
-                                         followingScope: .unwatched, filtersActive: false)?.titleKey,
+    XCTAssertEqual(LibraryPaneEmpty.make(section: .folder(3), visibleCount: 0,
+                                         filtersActive: false)?.titleKey,
                    "Library_EmptyFolder")
-    XCTAssertEqual(LibraryPaneEmpty.make(section: .folder(3), cardCount: 0, visibleCount: 0,
-                                         followingScope: .unwatched, filtersActive: false)?.systemImage,
+    XCTAssertEqual(LibraryPaneEmpty.make(section: .folder(3), visibleCount: 0,
+                                         filtersActive: false)?.systemImage,
                    "bookmark")
-    XCTAssertEqual(LibraryPaneEmpty.make(section: .allBookmarks, cardCount: 0, visibleCount: 0,
-                                         followingScope: .unwatched, filtersActive: false)?.titleKey,
+    XCTAssertEqual(LibraryPaneEmpty.make(section: .allBookmarks, visibleCount: 0,
+                                         filtersActive: false)?.titleKey,
                    "No Bookmarks")
-    XCTAssertNil(LibraryPaneEmpty.make(section: .downloads, cardCount: 0, visibleCount: 0,
-                                       followingScope: .unwatched, filtersActive: false))
+    XCTAssertNil(LibraryPaneEmpty.make(section: .downloads, visibleCount: 0,
+                                       filtersActive: false))
   }
 
   func testAFilterThatEmptiesThePaneSaysSo() {
-    let filtered = LibraryPaneEmpty.make(section: .folder(1), cardCount: 0, visibleCount: 0,
-                                         followingScope: .unwatched, filtersActive: true)
+    let filtered = LibraryPaneEmpty.make(section: .folder(1), visibleCount: 0,
+                                         filtersActive: true)
     XCTAssertEqual(filtered?.titleKey, "No Results")
     XCTAssertEqual(filtered?.messageKey, "Nothing Matches These Filters")
   }
@@ -141,45 +136,15 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(card.subtitle, item.originalTitle)
   }
 
-  func testFollowingUnwatchedHidesCaughtUpSeries() {
-    let waiting = MediaCard(id: 1, posterURL: "", title: "A", unwatchedEpisodes: 3)
-    let caughtUp = MediaCard(id: 2, posterURL: "", title: "B", unwatchedEpisodes: 0)
-    let unknown = MediaCard(id: 3, posterURL: "", title: "C")
-    let cards = [waiting, caughtUp, unknown]
-    let unwatched = LibrarySectionCatalog.followingPageGroups(from: cards, scope: .unwatched)
-    XCTAssertEqual(unwatched.map(\.id), ["following.unwatched"])
-    XCTAssertEqual(unwatched[0].cards.map(\.id), [1, 3],
-                   "caught-up series leave Unwatched; an unknown count stays")
-    let all = LibrarySectionCatalog.followingPageGroups(from: cards, scope: .all)
-    XCTAssertEqual(all.map(\.id), ["following.unwatched", "following.watched"])
-    XCTAssertEqual(all.map(\.isWatched), [false, true])
-    XCTAssertEqual(all[0].cards.map(\.id), [1, 3])
-    XCTAssertEqual(all[1].cards.map(\.id), [2])
-  }
-
-  func testFollowingAllOmitsAnEmptySide() {
-    let caughtUp = MediaCard(id: 2, posterURL: "", title: "B", unwatchedEpisodes: 0)
-    XCTAssertEqual(LibrarySectionCatalog.followingPageGroups(from: [caughtUp], scope: .all).map(\.id),
-                   ["following.watched"])
-    let waiting = MediaCard(id: 1, posterURL: "", title: "A", unwatchedEpisodes: 1)
-    XCTAssertEqual(LibrarySectionCatalog.followingPageGroups(from: [waiting], scope: .all).map(\.id),
-                   ["following.unwatched"])
-  }
-
 #if os(tvOS)
   @MainActor
-  func testFollowingHeaderUsesUnwatchedAllInsteadOfType() {
+  func testSubscriptionsHeaderOnlySorts() {
     let catalog = LibrarySectionCatalog(contentService: VideoContentServiceMock(),
                                         authState: AuthState(authService: AuthorizationServiceMock(),
                                                              accessTokenService: AccessTokenServiceMock()),
                                         errorHandler: ErrorHandler())
     let chips = TVSearchFilters.libraryHeaderChips(catalog: catalog, section: .watchlist)
-    XCTAssertEqual(chips.map(\.id), [
-      TVSearchFilters.sort, TVSearchFilters.followingUnwatched, TVSearchFilters.followingAll
-    ])
-    XCTAssertTrue(chips[1].isActive, "Unwatched is the default")
-    XCTAssertFalse(chips[2].isActive)
-    XCTAssertNil(chips[1].menu, "the switch is two Search chips, not a Тип pull-down")
+    XCTAssertEqual(chips.map(\.id), [TVSearchFilters.sort])
   }
 
   @MainActor
