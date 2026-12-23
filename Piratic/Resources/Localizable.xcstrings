@@ -39423,20 +39423,20 @@
         }
       }
     },
-    "Новые серии на этой неделе" : {
+    "Недавно обновлённые" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New Episodes This Week"
+            "value" : "Recently Updated"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Новые серии на этой неделе"
+            "value" : "Недавно обновлённые"
           }
         }
       }
