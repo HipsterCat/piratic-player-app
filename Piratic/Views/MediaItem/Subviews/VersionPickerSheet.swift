@@ -1071,11 +1071,13 @@ private struct SourceListRow: View {
             Text(detail ?? "").foregroundStyle(.tertiary).lineLimit(1)
               .transition(.opacity)
           case .ready:
-            // What does not fit gives way: the studio, then the extent.
+            // What does not fit gives way: the voicing, the runtime, the studio, then the extent.
             ViewThatFits(in: .horizontal) {
               factsLine(facts, extent: extent)
-              factsLine(facts?.trimmed(studio: true), extent: extent)
-              factsLine(facts?.trimmed(studio: true), extent: nil)
+              factsLine(facts?.trimmed(voicing: true), extent: extent)
+              factsLine(facts?.trimmed(voicing: true, runtime: true), extent: extent)
+              factsLine(facts?.trimmed(voicing: true, studio: true, runtime: true), extent: extent)
+              factsLine(facts?.trimmed(voicing: true, studio: true, runtime: true), extent: nil)
             }
             .transition(.opacity.combined(with: .offset(x: 8)))
           }
