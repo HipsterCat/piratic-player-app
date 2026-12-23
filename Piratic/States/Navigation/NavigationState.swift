@@ -621,6 +621,18 @@ private struct MacSearchField: ViewModifier {
   @Environment(NavigationState.self) private var navigationState
   @EnvironmentObject private var authState: AuthState
   @FocusState private var isFocused: Bool
+  @State private var returnKey = MacSearchReturnKey()
+
+  /// A row was picked or the query submitted: the drop-down goes with the field's focus.
+  private func close() {
+    returnKey.isHandled = true
+    isFocused = false
+  }
+
+  private func submit() {
+    close()
+    navigationState.submitToolbarSearch()
+  }
 
   func body(content: Content) -> some View {
     @Bindable var navigationState = navigationState
@@ -638,9 +650,8 @@ private struct MacSearchField: ViewModifier {
           Section("Recents") {
             ForEach(navigationState.macSearchRecents, id: \.self) { recent in
               Button {
-                isFocused = false
                 navigationState.macSearchFieldText = recent
-                navigationState.submitToolbarSearch()
+                submit()
               } label: {
                 Text(verbatim: recent)
               }
@@ -654,9 +665,9 @@ private struct MacSearchField: ViewModifier {
         // Empty: who and what is current right now (TMDB, IMDb, Trakt), not fixed examples.
         // Typing: quick results — people and titles that open in one click (`TitleSearch`).
         if navigationState.macSearchFieldText.trimmingCharacters(in: .whitespaces).isEmpty {
-          TitleSearchSuggestions(text: "", onPick: { isFocused = false })
+          TitleSearchSuggestions(text: "", onPick: { close() })
         } else {
-          MacTypedSuggestions(onPick: { isFocused = false })
+          MacTypedSuggestions(onPick: { close() })
         }
       }
       .onChange(of: navigationState.macSearchFieldText) { _, text in
@@ -672,20 +683,52 @@ private struct MacSearchField: ViewModifier {
         }
       }
       .onSubmit(of: .search) {
-        // The drop-down goes with the focus; the page takes the keyboard.
-        isFocused = false
-        navigationState.submitToolbarSearch()
+        submit()
       }
       .searchFocused($isFocused)
       // A click into the field opens nothing but its drop-down.
       .onChange(of: isFocused) { _, focused in
         if focused { navigationState.reloadMacSearchRecents() }
+        returnKey.watch(focused) { submit() }
       }
+      .onDisappear { returnKey.watch(false) {} }
       // Notes' magnifier menu: where the query looks.
       .background {
         MacSearchFieldMenu(field: navigationState.macSearchField,
                            onPick: { navigationState.macSearchField = $0 })
       }
+  }
+}
+
+// MARK: - Return over the drop-down (adapter)
+
+/// Adapter — with `.searchable`'s drop-down open and no row chosen, SwiftUI spends Return on
+/// closing it and `onSubmit(of: .search)` never runs: only a second Return searched (Sasha,
+/// 2026-12-23: «ентер не спасает»; reproduced on macOS 27, Xcode 27.3). The key still goes to
+/// SwiftUI first, so a row chosen with the arrows opens; when nothing took it, it submits.
+/// Expires when `onSubmit` runs for that Return.
+@MainActor
+private final class MacSearchReturnKey {
+  /// A pick or a submit answered the last Return.
+  var isHandled = false
+  private var monitor: Any?
+
+  func watch(_ focused: Bool, submit: @escaping () -> Void) {
+    if let monitor { NSEvent.removeMonitor(monitor) }
+    monitor = nil
+    guard focused else { return }
+    monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      // Return and the keypad's Enter; an input method's own Return accepts its text.
+      guard event.keyCode == 36 || event.keyCode == 76,
+            let editor = event.window?.firstResponder as? NSTextView, editor.isFieldEditor,
+            editor.delegate is NSSearchField, !editor.hasMarkedText() else { return event }
+      self?.isHandled = false
+      DispatchQueue.main.async {
+        guard let self, !self.isHandled else { return }
+        submit()
+      }
+      return event
+    }
   }
 }
 
