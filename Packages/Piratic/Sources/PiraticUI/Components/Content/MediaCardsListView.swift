@@ -25,9 +25,9 @@ public struct MediaCardsListView: View {
   /// Content above the grid, in the same scroll (Search's people rail). Given the grid's
   /// leading page margin, so what it draws starts where the first card does.
   private let header: ((_ inset: CGFloat) -> AnyView)?
-  /// The header holds a rail: it runs to the page's edges, its first card on the grid's margin
-  /// (`pageMargins`). The Mac pads a header by the scene padding otherwise.
-  private let headerBleeds: Bool
+  /// A rail under the grid, in the same scroll: it runs to the page's edges, its first card
+  /// on the grid's margin (`pageMargins`).
+  private let footer: AnyView?
   /// The heading of the section whose title has scrolled up past the top, or nil while
   /// the first heading is still on screen. History puts it in the window title.
   private let onTopSectionChange: ((String?) -> Void)?
@@ -39,7 +39,7 @@ public struct MediaCardsListView: View {
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
   @Environment(\.mediaNavigation) private var mediaNavigation
   @State private var containerWidth: CGFloat = 1920
-  /// What `.scenePadding` comes to on the Mac, for a header that bleeds.
+  /// What `.scenePadding` comes to on the Mac, for the footer's rail.
   @State private var sceneInset: CGFloat = 20
 
 #if os(tvOS)
@@ -132,7 +132,7 @@ public struct MediaCardsListView: View {
               pagination: PaginationState = .idle,
               onRetryPagination: (() -> Void)? = nil,
               header: ((_ inset: CGFloat) -> AnyView)? = nil,
-              headerBleeds: Bool = false,
+              footer: AnyView? = nil,
               onTopSectionChange: ((String?) -> Void)? = nil) {
     self.cards = cards
     self.onLoadMoreContent = onLoadMoreContent
@@ -143,7 +143,7 @@ public struct MediaCardsListView: View {
     self.pagination = pagination
     self.onRetryPagination = onRetryPagination
     self.header = header
-    self.headerBleeds = headerBleeds
+    self.footer = footer
     self.onTopSectionChange = onTopSectionChange
   }
 
@@ -272,24 +272,33 @@ public struct MediaCardsListView: View {
     }
   }
 
+  /// The Mac's grid sits on the scene padding, not the shelf inset: a rail beside it is told
+  /// that margin, measured, and still runs to the page's edges.
+  @ViewBuilder
+  private func bleedingRail(_ rail: AnyView) -> some View {
+    if usesScenePadding {
+      rail
+        .environment(\.pageMargins, PageMargins(leading: sceneInset, trailing: sceneInset,
+                                                contentWidth: containerWidth, base: sceneInset))
+        .background(alignment: .top) {
+          Color.clear
+            .frame(height: 0)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+              sceneInset = max(0, (containerWidth - width) / 2)
+            }
+            .scenePadding(.horizontal)
+        }
+    } else {
+      rail
+    }
+  }
+
   private var swiftUIGrid: some View {
     ScrollView {
       if let header {
         // The grid's own margin: on the Mac the scene padding, not the shelf inset, which
         // put the Downloads tip 25 pt inside the first card (Sasha, 2026-12-13).
-        if usesScenePadding, headerBleeds {
-          header(sceneInset)
-            .environment(\.pageMargins, PageMargins(leading: sceneInset, trailing: sceneInset,
-                                                    contentWidth: containerWidth, base: sceneInset))
-            .background(alignment: .top) {
-              Color.clear
-                .frame(height: 0)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                  sceneInset = max(0, (containerWidth - width) / 2)
-                }
-                .scenePadding(.horizontal)
-            }
-        } else if usesScenePadding {
+        if usesScenePadding {
           header(0).scenePadding(.horizontal)
         } else {
           header(metrics.inset)
@@ -312,6 +321,11 @@ public struct MediaCardsListView: View {
       }
 
       PaginationFooter(state: pagination, onRetry: onRetryPagination)
+
+      if let footer {
+        bleedingRail(footer)
+          .padding(.bottom, Metrics.focusPadding)
+      }
     }
 #if !os(tvOS)
     .remembersScroll()

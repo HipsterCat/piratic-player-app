@@ -119,36 +119,31 @@ struct WatchlistView: View {
         onLoadMoreContent: { _ in },
         navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.id) },
         contextMenuProvider: { menuEntries(for: $0) },
-        header: coming.isEmpty ? nil : { inset in AnyView(calendarRail(coming, inset: inset)) },
-        headerBleeds: true
+        footer: coming.isEmpty ? nil : AnyView(calendarRail(coming))
       )
     }
   }
 
-  /// When the next episodes come out, above the posters; those then get a heading of their
-  /// own, so they do not read as part of the calendar.
-  private func calendarRail(_ coming: [MediaCard], inset: CGFloat) -> some View {
-    VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-      MediaPosterShelf<Int>(
-        title: "Library_Calendar".localized,
-        cards: coming,
-        navigationLinkProvider: { SubscriptionCalendar.route(for: $0) },
-        contextMenuProvider: { card in
-          guard ExternalTitle(itemID: card.itemID) != nil else {
-            // The grid's own card: the same menu for the same series.
-            return menuEntries(for: cards.first { $0.itemID == card.itemID } ?? card)
-          }
-          let route = SubscriptionCalendar.route(for: card)
-          return MediaCardContextMenus.externalEntries(for: card,
-                                                       menu: cardMenu,
-                                                       onGoToTitle: { navigationState.push(route) },
-                                                       openURL: { openURL($0) },
-                                                       pushRoute: { navigationState.push($0) })
+  /// When the next episodes come out: a section under the posters. The followed series come
+  /// first, straight under the page's title (Sasha, 2026-12-23).
+  private func calendarRail(_ coming: [MediaCard]) -> some View {
+    MediaPosterShelf<Int>(
+      title: "Library_Calendar".localized,
+      cards: coming,
+      navigationLinkProvider: { SubscriptionCalendar.route(for: $0) },
+      contextMenuProvider: { card in
+        guard ExternalTitle(itemID: card.itemID) != nil else {
+          // The grid's own card: the same menu for the same series.
+          return menuEntries(for: cards.first { $0.itemID == card.itemID } ?? card)
         }
-      )
-      SectionHeader(title: "Library_AllSubscriptions".localized, leadingInset: inset)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
+        let route = SubscriptionCalendar.route(for: card)
+        return MediaCardContextMenus.externalEntries(for: card,
+                                                     menu: cardMenu,
+                                                     onGoToTitle: { navigationState.push(route) },
+                                                     openURL: { openURL($0) },
+                                                     pushRoute: { navigationState.push($0) })
+      }
+    )
   }
 
   private func menuEntries(for card: MediaCard) -> [MediaCardContextEntry] {

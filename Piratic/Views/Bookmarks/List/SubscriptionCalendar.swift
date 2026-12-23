@@ -23,7 +23,7 @@ final class SubscriptionCalendar {
   @ObservationIgnored private var didReadStored = false
 
   /// The answers kept from before. Awaited before a page's first paint, so the rail is there
-  /// with the posters and does not push them down a moment later.
+  /// with the posters and does not turn up under them a moment later.
   func prepare(client: CatalogTitlesClient?) async {
     guard !didReadStored, let client else { return }
     didReadStored = true
