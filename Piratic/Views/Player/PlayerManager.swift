@@ -1154,7 +1154,7 @@ class PlayerManager: ObservableObject {
     // phone that moved between Wi-Fi and cellular, or a VPN switched on, holds links the
     // CDN now answers 403. Fresh links, once, from where it stood (Sasha, 2026-12-10).
     if Self.isAccessDenied(ns, event: event) {
-      if refreshLinksOnce(reason: "refused \(logged) \(cause)") { return }
+      if refreshLinksOnce(reason: "refused \(logged) \(cause)", refused: true) { return }
       // Links signed a moment ago are refused too: the account is, not the link. The other
       // links of the set get the same answer, so only the other server is still worth
       // asking, and then the viewer is told (Sasha's iPad, 2026-12-23: ten reloads a press
@@ -1515,7 +1515,7 @@ class PlayerManager: ObservableObject {
   @MainActor
   private func watchForStall(of item: AVPlayerItem) {
     stallWatch?.cancel()
-    guard watchMode == .media, !(fileURL?.isFileURL ?? false), !isYouTubeTrailerStream else { return }
+    guard playsTitle, !(fileURL?.isFileURL ?? false), !isYouTubeTrailerStream else { return }
     stallWatch = Task { @MainActor [weak self] in
       var stall = StreamStall()
       while !Task.isCancelled {
@@ -2015,7 +2015,7 @@ class PlayerManager: ObservableObject {
   /// Asks kino.pub for fresh links to the current video and replays from where it stood.
   /// Once per item. Downloads and sources without a kino.pub video ID keep their own recovery.
   @MainActor
-  private func refreshLinksOnce(reason: String) -> Bool {
+  private func refreshLinksOnce(reason: String, refused: Bool = false) -> Bool {
     guard !didRefreshLinks, watchMode == .media, !(fileURL?.isFileURL ?? false) else { return false }
     let episode = playItem as? Episode
     let film = playItem as? MediaItem
@@ -2041,7 +2041,7 @@ class PlayerManager: ObservableObject {
       self.endRowsReread(generation)
       guard generation == self.selectionGeneration else { return }
       guard let links, links.files.hasPlayableURLs else {
-        self.fail("Couldn't Load".localized)
+        self.fail((refused ? "Playback_Refused" : "Couldn't Load").localized)
         return
       }
       if var episode = fresh ?? episode {

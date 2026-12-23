@@ -519,6 +519,13 @@ enum DetailFixture: String, CaseIterable, Identifiable {
         DetailFixture.allCases.first { $0.itemID == id }?.makeItem()
           ?? DetailFixture.similarItems().first { $0.id == id }
       },
+      // Fresh links are the same stream again, so a refused one stays refused.
+      mediaLinks: { _ in
+        guard DebugLaunch.fixtureRealPlayer,
+              let data = try? JSONSerialization.data(withJSONObject: DetailFixture.sampleFile),
+              let file = try? JSONDecoder().decode(FileInfo.self, from: data) else { return MediaLinks(files: []) }
+        return MediaLinks(files: [file])
+      },
       similar: { id in
         // `.awaiting` too: a season rail with a shelf under it, where Down from the
         // episodes has to reach the posters (the dead end of 2026-11-05).
