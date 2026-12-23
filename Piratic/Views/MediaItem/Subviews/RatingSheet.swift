@@ -108,7 +108,11 @@ struct RatingSheet: View {
 #endif
 #if os(macOS)
     .frame(width: 420, height: min(contentHeight, 680))
-#elseif !os(tvOS)
+#elseif os(tvOS)
+    // A sheet left to size itself is too narrow for ten stars across a room.
+    .frame(width: 1000, height: min(contentHeight, 960))
+    .presentationSizing(.fitted)
+#else
     .presentationDetents([.height(contentHeight)])
 #endif
     .animation(.smooth, value: watched)
@@ -157,7 +161,9 @@ struct RatingSheet: View {
 
   private var watchedRow: some View {
     VStack(spacing: 0) {
-      LabeledContent {
+      HStack {
+        Label("Watched", systemImage: "checkmark")
+        Spacer()
         Picker("Watched", selection: $watched) {
           ForEach(choices, id: \.self) { Text(title($0)).tag($0) }
         }
@@ -165,8 +171,6 @@ struct RatingSheet: View {
         .labelsHidden()
         .fixedSize()
         .accessibilityIdentifier("piratic.rating.watched")
-      } label: {
-        Label("Watched", systemImage: "checkmark")
       }
 #if !os(tvOS)
       if watched == .date {
@@ -201,14 +205,14 @@ struct RatingSheet: View {
 
   private var canSubmit: Bool { score > 0 && (score != saved || moment != nil) }
 
-  /// The opposite of the prominent fill. Disabled, tvOS keeps that fill and the others drop it.
+  /// The opposite of the prominent fill. Disabled, tvOS keeps that fill (the whole button is
+  /// dimmed instead) and the others drop it.
   private var submitLabelStyle: AnyShapeStyle {
     let onFill = colorScheme == .dark ? Color.black : Color.white
-    if canSubmit { return AnyShapeStyle(onFill) }
 #if os(tvOS)
-    return AnyShapeStyle(onFill.opacity(0.4))
+    return AnyShapeStyle(onFill)
 #else
-    return AnyShapeStyle(.secondary)
+    return canSubmit ? AnyShapeStyle(onFill) : AnyShapeStyle(.secondary)
 #endif
   }
 
@@ -225,6 +229,7 @@ struct RatingSheet: View {
 #if os(tvOS)
       .buttonStyle(.borderedProminent)
       .tint(colorScheme == .dark ? Color.white : Color.black)
+      .opacity(canSubmit ? 1 : 0.35)
 #else
       .monochromeProminentButtonStyle()
 #endif
@@ -255,7 +260,7 @@ struct RatingSheet: View {
   private static let spacing: CGFloat = 20
   private static let margin: CGFloat = 24
   private static let posterHeight: CGFloat = 180
-  private static let stillHeight: CGFloat = 160
+  private static let stillHeight: CGFloat = 140
 #endif
 }
 
@@ -273,6 +278,12 @@ private struct RatingStars: View {
 #endif
   }
 
+  /// The remote has not left the star it starts on: nothing to count yet.
+  private var showsHint: Bool { score == 0 && shown <= 1 }
+
+  /// Paler while the stars only follow the remote.
+  private var fill: Color { shown == score ? .yellow : .yellow.opacity(0.55) }
+
   var body: some View {
     VStack(spacing: 8) {
       HStack(spacing: 0) {
@@ -281,7 +292,7 @@ private struct RatingStars: View {
             Image(systemName: value <= shown ? "star.fill" : "star")
               .resizable()
               .scaledToFit()
-              .foregroundStyle(value <= shown ? AnyShapeStyle(.yellow) : AnyShapeStyle(.tertiary))
+              .foregroundStyle(value <= shown ? AnyShapeStyle(fill) : AnyShapeStyle(.tertiary))
               .padding(.horizontal, Self.gap / 2)
               .frame(maxWidth: Self.starWidth)
               .contentShape(.rect)
@@ -314,11 +325,12 @@ private struct RatingStars: View {
       }
 
       Group {
-        if shown == 0 {
+        if showsHint {
           Text("Rating.hint")
             .foregroundStyle(.secondary)
         } else {
           Text(String(format: "Rating.outOf".localized, shown))
+            .foregroundStyle(shown == score ? .primary : .secondary)
             .contentTransition(.numericText(value: Double(shown)))
         }
       }
