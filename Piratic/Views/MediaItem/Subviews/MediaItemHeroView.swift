@@ -933,6 +933,9 @@ struct MediaItemHeroView: View {
   var onBrowseWatchlist: (() -> Void)? = nil
   /// Something of the title was played or marked (`MediaItemModel.isInWatchHistory`).
   var isInWatchHistory: Bool = false
+  /// The viewer's own rating and its sheet, in the tvOS «…»; elsewhere the bar's has it.
+  var ownScore: Int? = nil
+  var onRate: (() -> Void)? = nil
   /// Series watchlist toggle for the shared context menu (not the hero checkmark).
   var isInWatchlist: Bool = false
   var onToggleWatchlist: (() -> Void)? = nil
@@ -1160,7 +1163,7 @@ struct MediaItemHeroView: View {
   private var heroChromeColorScheme: ColorScheme {
     guard !inDetails else { return systemColorScheme }
     let key = Route.backdropKey(itemID: mediaItem.id)
-    let onPicture = backdropStage?.hasPicture(for: key) ?? mediaItem.posters.hasSpecifiedWide
+    let onPicture = backdropStage?.hasPicture(for: key) ?? Self.hasHeroWide(mediaItem)
     return onPicture ? .dark : systemColorScheme
   }
 #endif
@@ -2173,6 +2176,7 @@ struct MediaItemHeroView: View {
 
   /// Textless enrichment first, then kino.pub's own `wide` when the payload sent one.
   /// Portrait sizes are never stretched into the hero — they sit in `trailingPosterAccent`.
+  /// Nor is a `wide` too small to be a hero's picture (``HeroStill``).
   static func backdropCandidates(for mediaItem: MediaItem, preferredBackdropURL: URL? = nil) -> [URL] {
     var seen = Set<String>()
     var urls: [URL] = []
@@ -2181,11 +2185,25 @@ struct MediaItemHeroView: View {
     }
     if mediaItem.posters.hasSpecifiedWide, let wide = mediaItem.posters.wide, !wide.isEmpty {
       let resolved = CoverArtwork.resolve(url: wide, kinopoiskID: mediaItem.kinopoisk)
-      if seen.insert(resolved).inserted, let url = URL(string: resolved) {
+      if seen.insert(resolved).inserted,
+         let url = URL(string: resolved).flatMap(HeroStill.shared.candidate) {
         urls.append(url)
       }
     }
     return urls
+  }
+
+  /// kino.pub sent a `wide` the hero can use, as far as is known before it loads.
+  static func hasHeroWide(_ mediaItem: MediaItem) -> Bool {
+    guard mediaItem.posters.hasSpecifiedWide else { return false }
+    return !hasOnlySmallWide(mediaItem)
+  }
+
+  /// Its `wide` is known to be a thumbnail. That file is asked for only after the worker
+  /// had no backdrop, so the hero lays out for the poster until a picture does load.
+  static func hasOnlySmallWide(_ mediaItem: MediaItem) -> Bool {
+    guard let wide = mediaItem.posters.wide.flatMap(URL.init(string:)) else { return false }
+    return HeroStill.shared.isTooSmall(wide)
   }
 
 #if os(tvOS)
@@ -2196,7 +2214,7 @@ struct MediaItemHeroView: View {
   /// to expect one.
   private var needsPosterAccent: Bool {
     let key = Route.backdropKey(itemID: mediaItem.id)
-    let expectsPicture = mediaItem.posters.hasSpecifiedWide || isExternalTitle
+    let expectsPicture = Self.hasHeroWide(mediaItem) || isExternalTitle
     return !(backdropStage?.hasPicture(for: key) ?? expectsPicture)
   }
 #else
@@ -2207,7 +2225,7 @@ struct MediaItemHeroView: View {
       return backdropOutcome.loaded
     }
 #if os(iOS) || os(visionOS)
-    if !phoneHeroGrows { return !backdropCandidates.isEmpty }
+    if !phoneHeroGrows { return !backdropCandidates.isEmpty && !Self.hasOnlySmallWide(mediaItem) }
 #else
     // The banner's picture is in hand: it is a picture hero from the first frame.
     if localCacheEpoch == 0, !openingBackdropURLs.isEmpty { return true }
@@ -2215,7 +2233,7 @@ struct MediaItemHeroView: View {
     // A title kino.pub does not have asks the route by its TMDB id, which nearly always has
     // a backdrop: the hero lays out for it from the start, not as a poster that then grows
     // (Sasha, 2026-11-30). The route's 404 turns it into a poster hero.
-    return (mediaItem.posters.hasSpecifiedWide || isExternalTitle) && !backdropCandidates.isEmpty
+    return (Self.hasHeroWide(mediaItem) || isExternalTitle) && !backdropCandidates.isEmpty
   }
 
   private var needsPosterAccent: Bool { !showsPicture }
@@ -5247,7 +5265,7 @@ struct MediaItemHeroView: View {
   /// What `moreControl` would list, without building it: an empty «…» is not drawn.
   private var moreMenuHasItems: Bool {
     // Mark as Unwatched alone is no reason: the row's filled checkmark takes the mark off.
-    if isInWatchHistory { return true }
+    if isInWatchHistory || onRate != nil { return true }
     if isSeries, isBookmarked, onBrowseWatchlist != nil { return true }
     if onBookmarkTap != nil, !isExternalTitle { return true }
     if downloadPhase == .downloaded, onDeleteDownload != nil { return true }
@@ -5257,6 +5275,9 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private func moreControl(_ appearance: MediaActionAppearance) -> some View {
     Menu { DeferredMenuContent {
+      if let onRate {
+        Button(action: onRate) { RateLabel(score: ownScore) }
+      }
       MediaItemOverflowMenu(isSeries: isSeries,
                             isWatched: isWatched,
                             isBookmarked: isBookmarked,
