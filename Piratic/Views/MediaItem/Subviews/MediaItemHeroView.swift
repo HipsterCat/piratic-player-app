@@ -29,6 +29,10 @@ final class TrailerPreviewModel: ObservableObject {
   @Published private(set) var isReady: Bool = false
   /// Loaded and playing hidden while the frame reader looks past an opening logo.
   private var isLoaded = false
+#if !os(macOS)
+  /// Draws the trailer while no view does (`TrailerIntroReport.standInLayer`).
+  private var standInLayer: AVPlayerLayer?
+#endif
   /// Off once someone asks for the sound — the bar's speaker (iPad) or full screen.
   @Published private(set) var isMuted: Bool = true
   /// False for a cut without a sound track (ivi's background loop): no speaker, no full
@@ -588,6 +592,9 @@ final class TrailerPreviewModel: ObservableObject {
   /// the banner's dots) waits for the film's own picture.
   private func revealPastIntro(_ player: AVPlayer) {
     isLoaded = true
+#if !os(macOS)
+    standInLayer = TrailerIntroReport.standInLayer(for: player)
+#endif
     applyPlayback()
     let playerID = ObjectIdentifier(player)
     TrailerIntroReport.whenPastIntro(of: player) { [weak self] in
@@ -611,6 +618,9 @@ final class TrailerPreviewModel: ObservableObject {
     }
     if Self.passenger === self { Self.passenger = nil }
     pendingSeek = nil
+#if !os(macOS)
+    standInLayer = nil
+#endif
     if !shared { player?.pause() }
     isReady = false
     isLoaded = false

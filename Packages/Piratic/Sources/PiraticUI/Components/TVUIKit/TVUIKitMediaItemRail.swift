@@ -315,7 +315,8 @@ public extension TVUIKitMediaItem {
     let continueWatching = !stackedCaption
       && (card.continuePeekHint != nil || card.overlayNamesVideo)
     let caption: String? = {
-      if stackedCaption { return card.title }
+      // «Трейлеры и тизеры»: the name; the day it comes out is on the picture.
+      if stackedCaption || card.trailer != nil { return card.title }
       // «Календарь»: the day and the episode, never the series' name, as on the iPhone
       // (Sasha, 2026-12-23): «Завтра ∙ 5 серия».
       if let release = card.release {
@@ -404,6 +405,8 @@ public extension TVUIKitMediaItem {
   /// — not `.inProgress`, where the bar already says "how far along"). Nil when the payload never told us how long the thing
   /// is — better an empty corner than a made-up number.
   static func timeLabel(for card: MediaCard, status: TVUIKitMediaItemStatus) -> String? {
+    // A trailer's: when the title comes out, over the still and the video alike.
+    if card.trailer != nil { return card.overlayLabel }
     guard status.showsRuntime, let duration = card.durationSeconds, duration >= 60 else { return nil }
     return RuntimeText(seconds: duration).text(for: .timeBadge)
   }
@@ -1335,6 +1338,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     self.item = item
     accessibilityIdentifier = item.accessibilityID ?? "piratic.rail.item.\(item.id)"
+    accessibilityLabel = [item.caption, item.timeLabel, item.detail].compactMap { $0 }.joined(separator: ", ")
     observePlayLaunching()
     if isFocused { loadFocusArtwork(for: item) }
     if !keepsArtwork {
@@ -1766,9 +1770,15 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     return TVUIKitTileArtwork.channelMark(mark, onPlate: plate, traits: traits)
   }
 
+  /// The tile's trailer over its still, under the badges; nil takes it off.
+  func showTrailer(_ playback: HeroVideoPlayback?) {
+    overlay.showTrailer(playback)
+  }
+
   override func prepareForReuse() {
     super.prepareForReuse()
     stopObservingPlayLaunching()
+    overlay.showTrailer(nil)
     overlay.applyFocusGlyph(nil, focused: false)
     imageTask?.cancel()
     imageTask = nil
@@ -2128,12 +2138,44 @@ final class TVUIKitMediaItemOverlayView: UIView {
     centerYouTube.center = center
   }
 
+  /// The rail's trailer (`TVPageCollectionViewController.railVideo`), under everything else.
+  private var trailerHost: TrailerCropHostView?
+  private var trailerIsShowing = false
+  private var focusGlyph: (glyph: LandscapePlayGlyph?, focused: Bool) = (nil, false)
+
+  func showTrailer(_ playback: HeroVideoPlayback?) {
+    if let playback, trailerHost?.video.playerLayer.player === playback.player { return }
+    if let host = trailerHost {
+      trailerHost = nil
+      host.showing.onShowing = nil
+      host.removeFromSuperview()
+      host.video.playerLayer.player = nil
+      trailerIsShowing = false
+      applyFocusGlyph(focusGlyph.glyph, focused: focusGlyph.focused)
+    }
+    guard let playback else { return }
+    let host = TrailerCropHostView(video: TrailerLayerHostView(player: playback.player, gravity: .resizeAspectFill),
+                                   player: playback.player, gravity: .resizeAspectFill)
+    host.frame = bounds
+    host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    insertSubview(host, at: 0)
+    trailerHost = host
+    // Play steps aside once there is a picture moving under it.
+    host.showing.onShowing = { [weak self] shown in
+      guard let self else { return }
+      trailerIsShowing = shown
+      applyFocusGlyph(focusGlyph.glyph, focused: focusGlyph.focused)
+    }
+    host.reportShowing()
+  }
+
   /// The centre Play, shown while focused, faded as the focus moves.
   func applyFocusGlyph(_ glyph: LandscapePlayGlyph?, focused: Bool) {
+    focusGlyph = (glyph, focused)
     // The spinner answers a press, so it stays when focus moves on.
     let loading = glyph == .loading
     let symbol = glyph?.systemImage
-    let glass: CGFloat = (focused && symbol != nil) || loading ? 1 : 0
+    let glass: CGFloat = (focused && symbol != nil && !trailerIsShowing) || loading ? 1 : 0
     if let symbol, glyph != centerGlassGlyphKind {
       centerGlassGlyph.image = UIImage(systemName: symbol)
       centerGlassGlyphKind = glyph

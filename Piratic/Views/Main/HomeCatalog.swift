@@ -52,6 +52,8 @@ class HomeCatalog: ObservableObject {
       case topBookmarks
       case liveTV
       case collections
+      /// The worker's list of what comes out at home soon, with trailers (`trailersPath`).
+      case trailers
     }
 
     let id: String
@@ -120,6 +122,7 @@ class HomeCatalog: ObservableObject {
           f.contentTypes = [.serial, .docuserial, .tvshow]
           return f
         }())),
+      HomeSectionSpec(id: trailersRowID, title: "Трейлеры и тизеры", source: .trailers),
       HomeSectionSpec(id: "fresh", title: "Новинки по мнению Кинопаба", source: .shortcut(.fresh, {
           var f = LibraryFilter(sort: .recentlyAdded)
           f.contentTypes = [.documovie, .docuserial, .movie, .serial, .tvshow]
@@ -864,6 +867,9 @@ class HomeCatalog: ObservableObject {
   static let collectionsRowID = "collections"
   static let liveTVRowID = "live-tv"
   static let topBookmarksRowID = "top-bookmarks"
+  /// «Трейлеры и тизеры», signed in and without kino.pub alike.
+  nonisolated static let trailersRowID = "trailers"
+  nonisolated static let trailersPath = "v1/lists/trailers/upcoming"
 
   /// How far a horizontal shelf has been paged, per row id.
   ///
@@ -984,6 +990,26 @@ class HomeCatalog: ObservableObject {
     return trailer
   }()
   private var bannerTrailers: [Int: HeroTrailerStream?] = [:]
+
+  /// Plays the trailers' row (`\.railVideo`), on the same one player as the banner.
+  lazy var rowTrailer: HomeHeroTrailer = {
+    let trailer = HomeHeroTrailer(leadIn: .zero)
+    trailer.resolve = { [weak self] cardID in
+      guard let self, let card = self.shownTrailer(cardID), let asked = card.trailer else { return nil }
+      return await self.rowTrailerStream(asked)
+    }
+    trailer.titleFor = { [weak self] cardID in self?.shownTrailer(cardID)?.title ?? "" }
+    return trailer
+  }()
+
+  /// Called straight from `resolve`, it does not compile: `lazy` loses the closure's isolation.
+  private func rowTrailerStream(_ asked: MediaCardTrailer) async -> HeroTrailerStream? {
+    await HeroTrailerSource.stream(tmdbKey: asked.tmdbKey, season: asked.season, metadata: metadataService)
+  }
+
+  private func shownTrailer(_ id: Int) -> MediaCard? {
+    rows.first { $0.id == Self.trailersRowID }?.cards.first { $0.id == id }
+  }
 
   private func bannerTrailerURL(itemID: Int) async -> HeroTrailerStream? {
     // ivi's links expire within hours: those are asked again (the client keeps them 30 min).
@@ -1218,6 +1244,8 @@ class HomeCatalog: ObservableObject {
             guard let self else { return }
             await self.fetchLiveChannelsIfNeeded()
           }
+        case .trailers:
+          group.addTask { [weak self] in await self?.fetchTrailers() }
         case .collections:
           group.addTask { [weak self, store] in
             if collectionsNeedMigration {
@@ -1340,7 +1368,7 @@ class HomeCatalog: ObservableObject {
         reconcileCursor(rowID: spec.id, key: .homeSection(spec.id))
       case .collections:
         reconcileCursor(rowID: Self.collectionsRowID, key: .collections)
-      case .topBookmarks, .liveTV:
+      case .topBookmarks, .liveTV, .trailers:
         break
       }
     }
@@ -1475,6 +1503,9 @@ class HomeCatalog: ObservableObject {
       case .liveTV:
         // Live TV renders as a dedicated 16:9 channel logo rail (`liveChannels`) on tvOS.
         break
+      case .trailers:
+        guard !trailerCards.isEmpty else { continue }
+        assembled.append(MediaRow(id: spec.id, title: spec.title, cards: trailerCards))
       case .collections:
         let collectionsCards = store.cards(.collections)
         if !collectionsCards.isEmpty {
@@ -2936,7 +2967,8 @@ class HomeCatalog: ObservableObject {
       resolveBannerImages()
       return
     }
-    let first = built.first?.cards ?? []
+    // Trailers are of what cannot be watched yet: never the banner's.
+    let first = built.first { $0.id != Self.trailersRowID }?.cards ?? []
     let picked = Array((kind == nil ? first : Self.newestFirst(first, year: \.year)).prefix(6))
     if bannerCards != picked { bannerCards = picked }
     heroIsServiceList = !picked.isEmpty
@@ -2950,7 +2982,7 @@ class HomeCatalog: ObservableObject {
     if let genre { return genre.lists().filter { !digitalOnly || !$0.isInCinemas } }
     return ServiceListStore.shared.visible(Self.guestLists(contentType: contentType, kind: kind),
                                     on: .init(contentType: contentType, kind: kind), id: \.id)
-      .filter { !digitalOnly || !($0.coming || $0.isInCinemas) }
+      .filter { !digitalOnly || !($0.coming || $0.isInCinemas || $0.isTrailers) }
   }
 
   private var digitalOnly: Bool { isGuest && ServiceListStore.shared.digitalOnly }
@@ -2993,7 +3025,8 @@ class HomeCatalog: ObservableObject {
   private func seedListPages(_ all: [MediaRow], shown: [MediaRow]) {
     let shownByID = Dictionary(shown.map { ($0.id, $0.cards) }, uniquingKeysWith: { first, _ in first })
     for row in all {
-      guard let list = serviceLists.first(where: { $0.id == row.id }), !row.cards.isEmpty else { continue }
+      guard let list = serviceLists.first(where: { $0.id == row.id }), !list.isTrailers,
+            !row.cards.isEmpty else { continue }
       // With kino.pub the row holds its own cards, which have no item for the page to list:
       // the page asks for the list itself, in the same order.
       guard isGuest else {
@@ -3027,7 +3060,8 @@ class HomeCatalog: ObservableObject {
   var placeholderRows: [MediaRow] {
     guard !hasFetched, rows.isEmpty else { return [] }
     if showsServiceLists {
-      return serviceLists.prefix(visibleSectionLimit).map { list in
+      // The trailers' row is of wide cards, not posters, and may be empty.
+      return serviceLists.prefix(visibleSectionLimit).filter { !$0.isTrailers }.map { list in
         let title = list.titleKey.localized
         return MediaRow(id: list.id, title: title, cards: [],
                         destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true),
@@ -3042,7 +3076,7 @@ class HomeCatalog: ObservableObject {
         return MediaRow(id: spec.id, title: spec.title, cards: [], isPlaceholder: true)
       case .collections:
         return MediaRow(id: Self.collectionsRowID, title: spec.title, cards: [], isPlaceholder: true)
-      case .topBookmarks, .liveTV:
+      case .topBookmarks, .liveTV, .trailers:
         return nil
       }
     }
@@ -3052,13 +3086,19 @@ class HomeCatalog: ObservableObject {
   /// row (trending), so that row starts after them instead of repeating the banner card
   /// for card (Sasha, 2026-12-04). Its «see all» still opens the whole list.
   static func guestRowsUnderHero(_ rows: [MediaRow], hero: [MediaCard]) -> [MediaRow] {
-    guard let first = rows.first, !hero.isEmpty else { return rows }
+    guard let index = rows.firstIndex(where: { $0.id != trailersRowID }), !hero.isEmpty else { return rows }
+    let first = rows[index]
     let shown = Set(hero.map(\.id))
     let rest = first.cards.filter { !shown.contains($0.id) }
-    guard !rest.isEmpty else { return Array(rows.dropFirst()) }
+    var drawn = rows
+    guard !rest.isEmpty else {
+      drawn.remove(at: index)
+      return drawn
+    }
     let trimmed = MediaRow(id: first.id, title: first.title, count: first.count, cards: rest,
                            destination: first.destination, onOpen: first.onOpen)
-    return [trimmed] + rows.dropFirst()
+    drawn[index] = trimmed
+    return drawn
   }
 
   /// How many cards of a row are seen before it is scrolled.
@@ -3069,6 +3109,8 @@ class HomeCatalog: ObservableObject {
   static func withoutRepeats(_ rows: [MediaRow]) -> [MediaRow] {
     var above: [Set<Int>] = []
     return rows.map { row in
+      // Another thing about the title, not the same shelf again.
+      guard row.id != trailersRowID else { return row }
       let shown = above.reduce(into: Set<Int>()) { $0.formUnion($1) }
       let rest = row.cards.filter { !shown.contains($0.id) }
       let cards = rest.count >= firstSight ? rest : row.cards
@@ -3114,6 +3156,9 @@ class HomeCatalog: ObservableObject {
   /// three), so the next ones are asked until there are enough, a few pages at most.
   nonisolated private static func opening(of list: GuestList, digitalOnly: Bool,
                                           lookup: CatalogTitlesClient) async -> ListOpening? {
+    if list.isTrailers {
+      return await trailerTitles(lookup).map { ListOpening(shown: $0, pages: 1, isWhole: true) }
+    }
     typealias Page = (titles: [CatalogTitlesClient.ListTitle], isLast: Bool)
     func firstPage() async -> Page? {
       if list.coming { return await comingTitles(list.path, lookup: lookup).map { ($0, true) } }
@@ -3177,9 +3222,15 @@ class HomeCatalog: ObservableObject {
       }
       guard let answered = answers[index] else { continue }
       guard !answered.shown.isEmpty else { continue }
+      let title = list.titleKey.localized
+      if list.isTrailers {
+        let entries = trailerEntries(answered.shown, images: images)
+        for entry in entries { items[entry.card.id] = entry.item }
+        built.append(MediaRow(id: list.id, title: title, cards: entries.map(\.card)))
+        continue
+      }
       let entries = listEntries(answered.shown, images: images)
       for entry in entries { items[entry.card.id] = entry.item }
-      let title = list.titleKey.localized
       // The rail pages on like the opened list (`GuestListView`): one TMDB page is 20,
       // and after the hero's six and the unreleased ones the trending rail was ~11
       // titles and ended (Sasha, 2026-12-06). «Скоро» is sorted by day across its first
@@ -3261,6 +3312,68 @@ class HomeCatalog: ObservableObject {
       }
       guard cursors[rowID]?.hasMore == true else { return }
       page += 1
+    }
+  }
+
+  // MARK: «Трейлеры и тизеры»
+
+  /// The trailers' row of the signed-in Home; the guest's is one of its lists.
+  private var trailerCards: [MediaCard] = []
+
+  /// The titles of `trailersPath`, soonest first, as the worker orders them. None of them is
+  /// out yet, so they never go through `guestShown`.
+  nonisolated private static func trailerTitles(_ lookup: CatalogTitlesClient) async -> [CatalogTitlesClient.ListTitle]? {
+    await lookup.tmdbListPage(trailersPath)?.titles.filter { $0.row?.release != nil }
+  }
+
+  private func fetchTrailers() async {
+    guard let lookup = metadataService.catalogTitles, let titles = await Self.trailerTitles(lookup) else { return }
+    let entries = trailerEntries(titles, images: metadataService.images)
+    for entry in entries { guestItems[entry.card.id] = entry.item }
+    trailerCards = entries.map(\.card)
+  }
+
+  private func trailerEntries(_ titles: [CatalogTitlesClient.ListTitle],
+                              images: TitleImageRoute) -> [(card: MediaCard, item: MediaItem?)] {
+    var seen = Set<Int>()
+    return titles.compactMap { title in
+      guard let entry = listEntries([title], images: images).first,
+            seen.insert(entry.card.id).inserted else { return nil }
+      return (Self.trailerCard(entry.card, title: title), entry.item)
+    }
+  }
+
+  /// A list's card as a wide one that plays the title's trailer: the title's page is behind
+  /// the caption, as on every still that plays.
+  static func trailerCard(_ card: MediaCard, title: CatalogTitlesClient.ListTitle) -> MediaCard {
+    let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
+    var wide = MediaCard(
+      id: card.id,
+      posterURL: card.posterURL,
+      title: card.title,
+      // A card without a wide picture's address would be drawn as a poster.
+      landscapeImageURL: CoverArtwork.workerWideURL(tmdb: title.key, titleID: external.itemID) ?? card.posterURL,
+      overlayLabel: trailerReleaseLine(title),
+      isSeries: card.isSeries,
+      year: card.year,
+      primaryAction: .play,
+      originalTitle: card.originalTitle
+    )
+    let release = title.row?.release
+    wide.trailer = MediaCardTrailer(tmdbKey: title.key, season: release?.kind == .season ? release?.season : nil)
+    return wide
+  }
+
+  /// «Цифровой релиз 29 декабря», «Премьера 13 января», «6 сезон · 24 декабря».
+  static func trailerReleaseLine(_ title: CatalogTitlesClient.ListTitle) -> String? {
+    guard let release = title.row?.release, let date = title.homeReleaseDate else { return nil }
+    let day = ReleaseDayText(date).formattedWithoutYear()
+    switch release.kind {
+    case .digital: return String(format: "Home_Trailers_Digital".localized, day)
+    case .series: return String(format: "Home_Trailers_Series".localized, day)
+    case .season:
+      guard let season = release.season else { return String(format: "Home_Trailers_Series".localized, day) }
+      return String(format: "Home_Trailers_Season".localized, String(season), day)
     }
   }
 

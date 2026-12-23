@@ -108,6 +108,21 @@ final class TrendingKeysTests: XCTestCase {
     XCTAssertEqual(titles.map(CatalogTitlesClient.needsEnglishName), [true, false, false, true])
   }
 
+  func testComingRowsSayWhenTheyAreOutAtHome() throws {
+    let json = #"""
+    {"view":"rows","results":[
+      {"id":1,"type":"tv","title":"A","ids":{"tmdb":"tv/1"},"sources":{},"release":{"kind":"season","date":"2026-12-24","season":6}},
+      {"id":2,"type":"movie","title":"B","ids":{"tmdb":"movie/2"},"sources":{},"release":{"kind":"later","date":"2026-12-24"}},
+      {"id":3,"type":"movie","title":"C","ids":{"tmdb":"movie/3"},"sources":{}}
+    ]}
+    """#
+    let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: nil))
+    XCTAssertEqual(titles.map { $0.row?.release?.kind }, [.season, nil, nil], "a kind not known here is no release")
+    XCTAssertEqual(titles[0].row?.release?.season, 6)
+    let day = try XCTUnwrap(titles[0].homeReleaseDate)
+    XCTAssertEqual(Calendar.current.dateComponents([.month, .day], from: day), DateComponents(month: 12, day: 24))
+  }
+
   /// Our rows (`view=rows`, piratic-watch src/rows.js): the card's words plus everything the
   /// title's page draws before it asks for anything.
   func testOurRowsReadAsListTitlesWithTheirFacts() throws {

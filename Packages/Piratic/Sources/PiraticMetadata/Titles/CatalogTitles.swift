@@ -267,6 +267,9 @@ public final class CatalogTitlesClient: Sendable {
       return Self.dayFormatter.date(from: releaseDay)
     }
 
+    /// The day of our row's `release`, as a local calendar day.
+    public var homeReleaseDate: Date? { row?.release.flatMap { Self.dayFormatter.date(from: $0.date) } }
+
     /// Out already: a release day on or before today. A title with no day at all is
     /// not announced yet, so it is not out either.
     public func isReleased(today: Date = Date()) -> Bool {
@@ -347,7 +350,8 @@ public final class CatalogTitlesClient: Sendable {
     if let query { items.append(URLQueryItem(name: "query", value: query)) }
     let kind: String? = route.hasPrefix("movie/") || route.hasSuffix("/movie/week") || route == "discover/movie" ? "movie"
       : route.hasPrefix("tv/") || route.hasSuffix("/tv/week") || route == "discover/tv" ? "tv" : nil
-    let ttl = query == nil ? Self.ttl : 60 * 10
+    // The trailers' list changes through the day (piratic-watch src/trailerfeed.js).
+    let ttl = query != nil ? 60 * 10 : route.hasPrefix("v1/lists/trailers/") ? 60 * 30 : Self.ttl
     let asked = items
     func fetch(_ language: String) async -> Data? {
       var request = components
@@ -486,6 +490,20 @@ public final class CatalogTitlesClient: Sendable {
       }
     }
 
+    /// When a coming title can be watched at home, from `v1/lists/trailers/upcoming`
+    /// (piratic-watch src/trailerfeed.js).
+    public struct Release: Hashable, Sendable, Decodable {
+      public enum Kind: String, Sendable, Decodable {
+        /// A film's digital release, a new series, a new season of one already on.
+        case digital, series, season
+      }
+
+      public let kind: Kind
+      /// `yyyy-MM-dd`.
+      public let date: String
+      public let season: Int?
+    }
+
     /// Our title id.
     public let id: Int?
     /// References by source: `tmdb` (`tv/1396`), `imdb`, `kinopoisk`, `tvdb`…
@@ -510,9 +528,11 @@ public final class CatalogTitlesClient: Sendable {
     /// TMDB's popularity, from a list of its own: lists shown as one are ordered by it.
     public let popularity: Double?
     public let series: Series?
+    /// Only in the trailers' list.
+    public let release: Release?
 
     enum CodingKeys: String, CodingKey {
-      case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital, popularity
+      case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital, popularity, release
       case hasLogo = "has_logo", hasPoster = "has_poster", series = "tv"
     }
 
@@ -545,6 +565,7 @@ public final class CatalogTitlesClient: Sendable {
       trailers = try? c.decodeIfPresent(Int.self, forKey: .trailers)
       popularity = try? c.decodeIfPresent(Double.self, forKey: .popularity)
       series = try? c.decodeIfPresent(Series.self, forKey: .series)
+      release = try? c.decodeIfPresent(Release.self, forKey: .release)
     }
   }
 

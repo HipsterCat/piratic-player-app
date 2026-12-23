@@ -17,6 +17,17 @@ public enum MediaCardPrimaryAction: String, Codable, Hashable, Sendable {
   case play
 }
 
+/// Whose trailer a card plays: the title by TMDB (`movie/603`), and the season it is of.
+public struct MediaCardTrailer: Hashable, Sendable {
+  public let tmdbKey: String
+  public let season: Int?
+
+  public init(tmdbKey: String, season: Int? = nil) {
+    self.tmdbKey = tmdbKey
+    self.season = season
+  }
+}
+
 /// Icon + value shown under a card title (collection watchers / views, etc.).
 public struct MediaCardCaptionStat: Hashable, Codable, Sendable {
   /// Empty: the value alone, as a plain caption line.
@@ -190,6 +201,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// The viewer's own server (Plex, Jellyfin, Emby) whose place the card shows: Play goes on
   /// there. Not encoded; set last, when Continue Watching is painted.
   public var serverID: UUID? = nil
+  /// The trailer the card stands for: its rail plays it muted over the still, Select plays
+  /// it with sound (`RailTrailerTracking`). Not encoded; the rail builds it every time.
+  public var trailer: MediaCardTrailer? = nil
   /// When true, Select opens a curated collection rather than a media title — Home /
   /// Collections grids use this so collection ids are not mistaken for item ids.
   public let opensCollection: Bool
@@ -625,6 +639,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     card.continueWatchingActivityDate = continueWatchingActivityDate
     card.fallbackLandscapeURL = fallbackLandscapeURL
     card.unavailableNotice = unavailableNotice
+    card.trailer = trailer
     return card
   }
 
@@ -730,6 +745,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     card.continueWatchingActivityDate = continueWatchingActivityDate
     card.fallbackLandscapeURL = fallbackLandscapeURL
     card.unavailableNotice = unavailableNotice
+    card.trailer = trailer
     return card
   }
 
@@ -1361,6 +1377,8 @@ public struct MediaCardView: View {
   private var accessibilityValue: String {
     var parts: [String] = []
     if let release = card.release { parts.append(release.day.formatted(date: .long, time: .omitted)) }
+    // When it comes out: under the still, not in the title.
+    if card.trailer != nil, let line = card.overlayLabel { parts.append(line) }
     if let episode = card.episodeCaption { parts += episode.spoken }
     if let rating = card.rating {
       parts.append("Rating \(rating.formatted)")
@@ -1419,6 +1437,9 @@ public struct MediaCardView: View {
   private var artworkBox: some View {
     ZStack {
       stillImage
+        .overlay {
+          if card.trailer != nil { RailCardTrailer(cardID: card.id, isEngaged: isEngaged) }
+        }
 
       if card.usesStillChrome {
         landscapeOverlays
@@ -1756,7 +1777,8 @@ public struct MediaCardView: View {
   /// A still that is missing or on its way: the name on the shared plate, or, on a
   /// trailer, its play button (YouTube's own mark for YouTube, Sasha, 2026-11-14).
   private var stillPlate: some View {
-    ArtworkPlate(title: plateShowsPlay ? nil : plateTitle)
+    // The trailers' rail has a Play of its own over it, and the name in the caption.
+    ArtworkPlate(title: plateShowsPlay || card.trailer != nil ? nil : plateTitle)
       .overlay {
         // Hover, focus and the loading spinner put Play in the same place.
         if plateShowsPlay, !showsPlayChrome {

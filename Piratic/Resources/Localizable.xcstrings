@@ -11586,6 +11586,57 @@
         }
       }
     },
+    "Home_Trailers_Digital" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digital release %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цифровой релиз %@"
+          }
+        }
+      }
+    },
+    "Home_Trailers_Season" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Season %1$@ · %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ сезон · %2$@"
+          }
+        }
+      }
+    },
+    "Home_Trailers_Series" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premieres %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Премьера %@"
+          }
+        }
+      }
+    },
     "Horizontal" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -41859,6 +41910,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Топ фильмов по просмотрам с 2020"
+          }
+        }
+      }
+    },
+    "Трейлеры и тизеры" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trailers & Teasers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трейлеры и тизеры"
           }
         }
       }

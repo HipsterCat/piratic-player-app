@@ -3129,8 +3129,7 @@ struct MediaItemView: View {
       return showExternalPlayer(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
                                               name: nil, streamURL: best.url, userAgent: nil,
                                               sourceKey: best.url.absoluteString,
-                                              // ivi's is a plain MP4, the rest HLS.
-                                              isHLS: best.url.pathExtension.lowercased() != "mp4"))
+                                              isHLS: best.isHLS))
     }
     guard let video = externalTrailer else { return }
     if let stream = video.streamURL {
