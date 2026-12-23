@@ -975,13 +975,19 @@ struct DownloadsHeldBackNote: View {
 
   var body: some View {
     if let reason = center.heldBack {
-      VStack(spacing: 6) {
+      VStack(spacing: 2) {
         Text(reason.message)
           .foregroundStyle(.secondary)
           .multilineTextAlignment(.center)
         if case .watching = reason {
-          Button("Downloads_Continue_Now") { center.continueWhileWatching() }
-            .buttonStyle(.borderless)
+          Button { center.continueWhileWatching() } label: {
+            Text("Downloads_Continue_Now")
+#if os(iOS) || os(visionOS)
+              .frame(minHeight: 44)
+              .contentShape(Rectangle())
+#endif
+          }
+          .buttonStyle(.borderless)
         }
       }
       .font(.footnote)
