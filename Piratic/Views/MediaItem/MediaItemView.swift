@@ -1319,7 +1319,7 @@ struct MediaItemView: View {
                             titlePartnerLine: itemModel.heroTitlePartnerLine,
                             preferredBackdropURL: itemModel.heroBackdropURL,
                             openingBackdropURLs: openingBackdropURLs,
-                            logoBlursIn: !fromBanner,
+                            logoBlursIn: !fromBanner && !itemModel.opensOnKnownPage,
                             localCacheEpoch: itemModel.localCacheEpoch,
                             ageRating: itemModel.externalMetadata.ageRating,
                             externalMetadata: itemModel.externalMetadata,
@@ -1859,7 +1859,8 @@ struct MediaItemView: View {
                         showsChrome: true,
                         openingEpisodeID: itemModel.mediaItem.primaryEpisode?.episode.id,
                         awaitsNextEpisode: itemModel.awaitedEpisodeAirDate != nil,
-                        awaitsEpisodeGrid: !itemModel.episodeGridSettled,
+                        // A finished series has every episode it will have.
+                        awaitsEpisodeGrid: !itemModel.episodeGridSettled && !itemModel.mediaItem.finished,
                         onUnavailableSelected: { message, systemImage in
                           itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
                         },

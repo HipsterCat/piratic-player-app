@@ -339,6 +339,7 @@
 		A7D1C0DE5EED0A11CE000001 /* DetailOverflowMenuUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D1C0DE5EED0A11CE000002 /* DetailOverflowMenuUITests.swift */; };
 		B7E2C0DE5EED0A11CE000001 /* LibraryBookmarksZoomUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E2C0DE5EED0A11CE000002 /* LibraryBookmarksZoomUITests.swift */; };
 		E34437DF20F49078B2736725 /* MediaRecordStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB90C322DD05236B0E46F22 /* MediaRecordStore.swift */; };
+		A7D3C10E5B1F4E2C9A60F1B2 /* TitlePageFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D3C10F5B1F4E2C9A60F1B2 /* TitlePageFacts.swift */; };
 		E465B4023C1CC45C30429A4F /* MediaItemTVPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDDB87CAC9C52BD6AF0FBE0E /* MediaItemTVPage.swift */; };
 		E4D96EB3D3E2A2833C849EA9 /* MainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEDF875EBB2DA6E8CE45ED62 /* MainView.swift */; };
 		E8C6948DF9787A182348EB80 /* NavigationTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6D8F9F62B69CC79B16E971D /* NavigationTabs.swift */; };
@@ -743,6 +744,7 @@
 		CE7103E5261BC854EDCA7D25 /* DetailFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailFixture.swift; sourceTree = "<group>"; };
 		CE7CFA6E9E5EA0CF8B889F64 /* MediaItemAboutLayouts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaItemAboutLayouts.swift; sourceTree = "<group>"; };
 		CEB90C322DD05236B0E46F22 /* MediaRecordStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MediaRecordStore.swift; sourceTree = "<group>"; };
+		A7D3C10F5B1F4E2C9A60F1B2 /* TitlePageFacts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TitlePageFacts.swift; sourceTree = "<group>"; };
 		CEC787A99389BE6E987C7835 /* TVChannelCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVChannelCatalog.swift; sourceTree = "<group>"; };
 		CECB29DEEE7FC49725289C62 /* LibraryCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCatalog.swift; sourceTree = "<group>"; };
 		CEDC729FC6AE061D2CB1411F /* MediaCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaCatalog.swift; sourceTree = "<group>"; };
@@ -1127,6 +1129,7 @@
 				F8D07DD4A57C9FAD1559F174 /* RowSnapshotStore.swift */,
 				F302685AD0D09AF99D57C09C /* ContentStore.swift */,
 				CEB90C322DD05236B0E46F22 /* MediaRecordStore.swift */,
+				A7D3C10F5B1F4E2C9A60F1B2 /* TitlePageFacts.swift */,
 				B2E7D0807CDAE5D001E512EF /* UserProfileCache.swift */,
 				A9AED142B9213D0EAB9010C4 /* WatchingListCache.swift */,
 			);
@@ -2242,6 +2245,7 @@
 				CB40CAB21127CE93525D37F4 /* RowSnapshotStore.swift in Sources */,
 				FC231E9ED67E7067A2B9C431 /* ContentStore.swift in Sources */,
 				E34437DF20F49078B2736725 /* MediaRecordStore.swift in Sources */,
+				A7D3C10E5B1F4E2C9A60F1B2 /* TitlePageFacts.swift in Sources */,
 				AB62AE4F7F504166DDD7EB1B /* UserProfileCache.swift in Sources */,
 				CB2D8CF4E9DACB76EDD9698A /* WatchingListCache.swift in Sources */,
 				FB106E0354574E291765BE16 /* BookmarkMembershipStore.swift in Sources */,
