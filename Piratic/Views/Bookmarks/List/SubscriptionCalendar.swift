@@ -107,18 +107,16 @@ final class SubscriptionCalendar {
     let day = SeasonsRailView.airDateLabel(release.day, now: now, context: .beginningOfSentence)
     let what = episodeLine(release.episodes)
 #if os(tvOS)
-    // The TV's caption is one line.
-    let line = "\(day) · \(what)"
+    // The TV's still has one line under the name, its `subtitle`.
+    let line: String? = "\(day) · \(what)"
 #else
-    let line = day
+    let line: String? = nil
 #endif
-    var card = MediaCard(id: itemID, posterURL: posterURL, title: title, landscapeImageURL: wide,
-                         overlayLabel: line, isSeries: true, viewerState: ViewerState(isFollowing: true),
+    var card = MediaCard(id: itemID, posterURL: posterURL, title: title, subtitle: line,
+                         landscapeImageURL: wide, overlayLabel: day, isSeries: true, viewerState: ViewerState(isFollowing: true),
                          primaryAction: .openDetail)
     card.fallbackLandscapeURL = posterURL
-#if !os(tvOS)
     card.episodeLine = what
-#endif
     return card
   }
 
