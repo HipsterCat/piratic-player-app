@@ -782,25 +782,34 @@ private struct GuideRow: View {
         Text(verbatim: line.label)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      HStack(spacing: 10) {
-        if let word = line.word {
-          Text(verbatim: word)
-            .foregroundStyle(.secondary)
+      if typeSize.isAccessibilitySize {
+        // Under the name, not under its icon; the bars go below a word they don't fit beside.
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 10) { amount }
+          VStack(alignment: .leading, spacing: 6) { amount }
         }
-        HStack(spacing: step * 0.7) {
-          ForEach(0..<line.steps, id: \.self) { index in
-            Capsule()
-              .fill(index < line.filled ? AnyShapeStyle(line.color) : AnyShapeStyle(.fill.secondary))
-              .frame(width: step, height: step * 3.6)
-          }
-        }
+        .padding(.leading, iconWidth + iconGap)
+      } else {
+        HStack(spacing: 10) { amount }
       }
-      // Under the name, not under its icon.
-      .padding(.leading, typeSize.isAccessibilitySize ? iconWidth + iconGap : 0)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(verbatim: line.label))
     .accessibilityValue(Text(verbatim: line.word ?? "\(line.filled) / \(line.steps)"))
+  }
+
+  @ViewBuilder private var amount: some View {
+    if let word = line.word {
+      Text(verbatim: word)
+        .foregroundStyle(.secondary)
+    }
+    HStack(spacing: step * 0.7) {
+      ForEach(0..<line.steps, id: \.self) { index in
+        Capsule()
+          .fill(index < line.filled ? AnyShapeStyle(line.color) : AnyShapeStyle(.fill.secondary))
+          .frame(width: step, height: step * 3.6)
+      }
+    }
   }
 }
 #endif
