@@ -484,10 +484,7 @@ final class TVPageBannerCell: UICollectionViewCell {
 
       for item in scoreItems {
         guard let mark = Self.scoreLogo(item.source, height: iconHeight, style: chrome.scoreMark) else { continue }
-        let group = UIStackView()
-        group.axis = .horizontal
-        group.alignment = .center
-        group.spacing = 6
+        let group = TVScoreGroupView()
         group.addArrangedSubview(mark)
 
         if !item.displayScore.isEmpty {
@@ -1048,6 +1045,43 @@ private final class TVScoreMarkView: UIImageView {
       context.fill(bounds, blendMode: .normal)
       image.draw(in: bounds, blendMode: .destinationIn, alpha: 1)
     }
+  }
+}
+
+/// One score, on its capsule when plates are on (`MediaScorePlate` elsewhere). Looks at the
+/// choice each time it is on screen again, as `TVScoreMarkView` does.
+@MainActor
+private final class TVScoreGroupView: UIStackView {
+  init() {
+    super.init(frame: .zero)
+    axis = .horizontal
+    alignment = .center
+    spacing = 6
+    insetsLayoutMarginsFromSafeArea = false
+    applyPlate()
+  }
+
+  @available(*, unavailable)
+  required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil { applyPlate() }
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    layer.cornerRadius = bounds.height / 2
+  }
+
+  private func applyPlate() {
+    let isOn = MediaScorePlates.isOn
+    isLayoutMarginsRelativeArrangement = isOn
+    directionalLayoutMargins = isOn
+      ? .init(top: MediaScorePlate.insetV, leading: MediaScorePlate.insetH,
+              bottom: MediaScorePlate.insetV, trailing: MediaScorePlate.insetH)
+      : .zero
+    backgroundColor = isOn ? .white.withAlphaComponent(MediaScorePlate.opacity) : nil
   }
 }
 

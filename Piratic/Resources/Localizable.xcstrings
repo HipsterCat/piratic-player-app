@@ -31114,7 +31114,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add\u2026"
+            "value" : "Add…"
           }
         },
         "ru" : {
@@ -41436,6 +41436,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Экшен и Приключения"
+          }
+        }
+      }
+    },
+    "Scores.plates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plates"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плашки"
+          }
+        }
+      }
+    },
+    "Scores.plates.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Service logos beside the scores on covers and pages. With plates, each score on a page and a banner sits on its own capsule."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Логотипы сервисов рядом с оценками на обложках и страницах. С плашками каждая оценка на странице и баннере лежит на своей подложке."
           }
         }
       }
