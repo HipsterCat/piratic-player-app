@@ -88,7 +88,7 @@ struct EpisodeScoreLabel: View {
 
   init(_ score: Double) { self.score = score }
 
-  static func text(_ score: Double) -> String { String(format: "%.1f", score) }
+  nonisolated static func text(_ score: Double) -> String { String(format: "%.1f", score) }
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 3) {
