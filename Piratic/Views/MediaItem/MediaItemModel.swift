@@ -4069,8 +4069,11 @@ class MediaItemModel: ObservableObject {
   func repaintFromLocalProgress() {
     guard itemLoaded else { return }
     let store = AppContext.shared.localProgressStore
-    let changed = store.layPositions(over: &mediaItem, writtenAfter: payloadRequestedAt)
-    guard changed else { return }
+    // On a copy: `&mediaItem` writes the published value back even when nothing changed, and
+    // every tab switch and closed player rebuilt the page for it (iPad hang, 2026-12-22).
+    var repainted = mediaItem
+    guard store.layPositions(over: &repainted, writtenAfter: payloadRequestedAt) else { return }
+    mediaItem = repainted
     store.updateSnapshot(for: mediaItemId) {
       store.layPositions(over: &$0, writtenAfter: payloadRequestedAt)
     }
