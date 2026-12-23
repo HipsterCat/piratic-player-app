@@ -222,7 +222,8 @@ struct TitlePlaybackFacts: Equatable {
       return episode.stamped(season: season.number, mediaId: season.mediaId, seriesTitle: mediaItem.displayTitle)
     }
     let choices = mediaItem.playChoices
-    return choices.first { !$0.isWatched } ?? choices.first ?? mediaItem
+    if let version = choices.first(where: { !$0.isWatched }) ?? choices.first { return version }
+    return mediaItem
   }
 
   /// One version's line in «Выберите версию», in the hero's format (Sasha, 2026-12-09):
