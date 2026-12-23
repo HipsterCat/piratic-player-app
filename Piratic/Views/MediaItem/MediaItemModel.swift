@@ -88,13 +88,16 @@ final class WhereToWatchFeed {
   var servers: [WatchOffer] = []
   /// The voice picked on the popup's Filmix row, read once by the play that follows.
   var filmixPick: String?
+  /// A concert: VK Видео's and Rutube's cards stay, as their search, when the live search
+  /// found nothing (Sasha 2026-12-23: «их карточки можно не убирать если не нашлось»).
+  var keepsSearchCards = false
 
   var filmix: Bool { !filmixVoices.isEmpty }
 
   /// The live search as the popup shows it: a film Lampac found on VK Видео or Rutube counts
   /// as found when the worker's own search missed it.
   var onlineStates: [String: OnlineSearchState] {
-    var states = online
+    var states = keepsSearchCards ? online.filter { $0.value != .missing } : online
     for id in WhereToWatchPreferences.onlineProviders where lampacFound.contains(id) {
       if case .found? = states[id] { continue }
       states[id] = .found(nil, nil)
@@ -1826,13 +1829,17 @@ class MediaItemModel: ObservableObject {
     return (hit.official.season, hit.official.number)
   }
 
+  /// A concert lives on VK Видео, Rutube and Яндекс, not on the film sites (Sasha 2026-12-23:
+  /// «не думаю что концерты где-то еще будут»): Filmix and Lampac's film sources are not asked.
+  var isConcert: Bool { mediaItem.presentation.showsSetlist }
+
   // MARK: Filmix
 
   /// Finds the title on Filmix (worker, strict match) and reads its voices as a guest.
   /// Only explicit playback uses the saved account token. A miss leaves `filmixPost` nil.
   private func loadFilmix() {
     filmixPost = nil
-    guard let identity else { return }
+    guard let identity, !isConcert else { return }
     let key = identity.filmixKey
     Task { @MainActor [weak self] in
       let post = await Self.findFilmix(identity)
@@ -2144,7 +2151,10 @@ class MediaItemModel: ObservableObject {
       // Sources come in as Lampac's check finds them, each with its checked quality.
       try? await LampacClient.liveBalancers(for: query, server: server) { [weak self] found in
         guard let self, self.identity?.lampacKey == key else { return }
-        self.lampacBalancers = Self.lampacOrdered(found.filter { !Self.lampacSkipped.contains($0.id) })
+        // A concert: only Lampac's VK Видео and Rutube searches.
+        self.lampacBalancers = Self.lampacOrdered(found.filter {
+          !Self.lampacSkipped.contains($0.id) && (!self.isConcert || Self.lampacOfferIDs[$0.id] != nil)
+        })
         if self.lampacPickerOpen { self.probeLampac(season: self.lampacProbeEpisode?.season,
                                                     episode: self.lampacProbeEpisode?.episode) }
         // A film's «Где смотреть» names the sources that really have it: each one's page is
@@ -3465,6 +3475,7 @@ class MediaItemModel: ObservableObject {
     let key = "\(identity.isSeries)|\(title)|\(identity.year)"
     guard onlineSearchKey != key else { return }
     onlineSearchKey = key
+    whereToWatchFeed.keepsSearchCards = isConcert
     whereToWatchFeed.online = OnlineSearch.checking
     let original = identity.originalTitle.isEmpty ? nil : identity.originalTitle
     let year = identity.year > 0 ? identity.year : nil

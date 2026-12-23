@@ -2590,6 +2590,7 @@ struct MediaItemView: View {
       }
     }
     sources += lampacMissing
+    if numbers == nil, itemModel.isConcert { sources += concertSources(besides: Set(sources.map(\.id))) }
     // Then the services «Где смотреть» knows (Иви, Кинопоиск, Okko…): each opens in its own
     // app or site (Sasha 2026-12-14: «наш сервер отвечает за где смотреть… в конец можно их
     // вставлять»). Searches by name (Rutube, VK) are not a copy of this episode: left out.
@@ -2615,6 +2616,39 @@ struct MediaItemView: View {
         play: { openURL(url) }))
     }
     return sources
+  }
+
+  /// A concert's VK Видео, Rutube and Яндекс (Sasha 2026-12-23: «не думаю что концерты где-то
+  /// еще будут кроме ВК видео рутуба и Яндекса … их карточки можно не убирать если не
+  /// нашлось»): the upload the live search found, else the service's own search; always there.
+  private func concertSources(besides listed: Set<String>) -> [VersionSource] {
+    let offers = itemModel.watchOffers ?? []
+    let online = itemModel.whereToWatchFeed.online
+    var rows: [VersionSource] = []
+    for id in WhereToWatchPreferences.onlineProviders where !listed.contains(id) {
+      guard let offer = offers.first(where: { $0.provider.id == id }) else { continue }
+      var detail: String?
+      var status = VersionSourceStatus.ready
+      var url = offer.url
+      switch online[id] {
+      case .found(let found, let page)?:
+        detail = found
+        url = page ?? url
+      case .checking?:
+        status = .checking
+      default:
+        break
+      }
+      guard let url else { continue }
+      rows.append(VersionSource(id: id, name: offer.provider.name, detail: detail, status: status,
+                                opensOutside: true, logo: offer.provider.logo, play: { openURL(url) }))
+    }
+    if let yandex = offers.first(where: { WhereToWatchPreferences.isYandex($0) }), !listed.contains(yandex.provider.id),
+       let url = yandex.url {
+      rows.append(VersionSource(id: yandex.provider.id, name: yandex.provider.name, detail: WatchOfferText.line(yandex),
+                                opensOutside: true, logo: yandex.provider.logo, play: { openURL(url) }))
+    }
+    return rows
   }
 
   /// Quality (Lampac's check, else the source's files), voices with the sound glyph, CC.
