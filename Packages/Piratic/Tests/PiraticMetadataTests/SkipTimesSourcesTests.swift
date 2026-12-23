@@ -142,6 +142,34 @@ final class MoreSkipTimesSourcesTests: XCTestCase {
       .absoluteString, "https://api.piratic.app/v1/skip/anime/5114/3")
   }
 
+  func testYummyAnimeReadsTheWorkersAnswer() throws {
+    let body = """
+    {"mal":54344,"episode":1,"found":true,"results":[
+     {"interval":{"startTime":102,"endTime":191},"skipType":"op","episodeLength":1430.5,"votes":1},
+     {"interval":{"startTime":1325,"endTime":1414},"skipType":"ed","episodeLength":1430.5,"votes":1}],
+     "source":{"name":"YummyAnime","url":"https://yummyani.me"}}
+    """
+    let dto = try JSONDecoder().decode(AniSkipResponseDTO.self, from: Data(body.utf8))
+    let segments = AniSkipSource.segments(from: dto, durationMs: 1_430_500, source: .yummyAnime)
+    XCTAssertEqual(segments.intro, .init(startMs: 102_000, endMs: 191_000, source: .yummyAnime))
+    XCTAssertEqual(segments.credits, .init(startMs: 1_325_000, endMs: 1_414_000, source: .yummyAnime))
+    XCTAssertEqual(YummyAnimeSkipSource.url(base: URL(string: "https://api.piratic.app")!, mal: 54344,
+                                            episode: 1, durationMs: 1_430_500).absoluteString,
+                   "https://api.piratic.app/v1/skip/yummy/54344/1?ms=1430000")
+  }
+
+  func testTheFirstSeasonNeedsNoAniList() async {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [RefusingURLProtocol.self]
+    let seasons = AnimeSeasonIDs(session: URLSession(configuration: configuration))
+    let first = await seasons.malID(mal: 54344, season: 1)
+    let entry = await seasons.malID(mal: 54344, season: nil)
+    let specials = await seasons.malID(mal: 54344, season: 0)
+    XCTAssertEqual(first, 54344)
+    XCTAssertEqual(entry, 54344)
+    XCTAssertNil(specials)
+  }
+
   func testAniSkipURL() {
     XCTAssertEqual(AniSkipSource.url(mal: 5114, episode: 1).absoluteString,
                    "https://api.aniskip.com/v2/skip-times/5114/1?types=op&types=ed&types=recap&types=mixed-op&types=mixed-ed&episodeLength=0")
@@ -246,4 +274,12 @@ private struct StubSkipSource: MetadataSource {
     result[.intro] = .init(startMs: 1_000, endMs: 60_000, source: id)
     return result
   }
+}
+
+/// Every request fails: AniList down.
+private final class RefusingURLProtocol: URLProtocol {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+  override func stopLoading() {}
 }

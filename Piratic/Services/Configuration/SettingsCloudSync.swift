@@ -110,6 +110,7 @@ enum SyncedSettings {
     SkipTimesMetadataAccess.aniSkipDefaultsKey,
     SkipTimesMetadataAccess.animeSkipDefaultsKey,
     SkipTimesMetadataAccess.aniLibriaDefaultsKey,
+    SkipTimesMetadataAccess.yummyAnimeDefaultsKey,
     NewEpisodesNotifier.enabledKey,
   ]
 
