@@ -97,7 +97,7 @@ public struct CastMember: Sendable, Hashable, Identifiable {
   }
 }
 
-public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
+public struct EpisodeSchedule: Sendable, Hashable, Identifiable, Codable {
   public var id: Int { episodeNumber }
 
   public let episodeNumber: Int
@@ -174,7 +174,7 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
 }
 
 /// One source's word on when an episode airs.
-public struct EpisodeAirDate: Sendable, Hashable {
+public struct EpisodeAirDate: Sendable, Hashable, Codable {
   /// «TMDB», «TVmaze», «MyShows».
   public let source: String
   /// Where it airs by that source, when it says: «Paramount+».
@@ -209,7 +209,7 @@ public extension Array where Element == EpisodeAirDate {
   }
 }
 
-public struct EpisodeRef: Sendable, Hashable {
+public struct EpisodeRef: Sendable, Hashable, Codable {
   public let seasonNumber: Int
   public let episodeNumber: Int
   public var name: String?
@@ -285,7 +285,7 @@ public struct SeasonDetails: Sendable, Hashable {
   }
 }
 
-public struct SeasonSummary: Sendable, Hashable {
+public struct SeasonSummary: Sendable, Hashable, Codable {
   public let seasonNumber: Int
   public var name: String?
   public var overview: String?
@@ -614,8 +614,8 @@ public struct Review: Sendable, Hashable, Identifiable {
 /// configured (Trakt's MAL copy is the fallback). Kept on each source's own scale;
 /// `score10` is the 0…10 the page sorts by. Not part of the aggregate `Rating`, which
 /// stays IMDb, Kinopoisk and TMDB.
-public struct ExternalRating: Sendable, Hashable, Identifiable {
-  public enum Kind: String, Sendable, Hashable, CaseIterable {
+public struct ExternalRating: Sendable, Hashable, Identifiable, Codable {
+  public enum Kind: String, Sendable, Hashable, CaseIterable, Codable {
     /// 0…10, with votes.
     case trakt
     /// Tomatometer, 0…100 %.
@@ -695,7 +695,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
   public var reviews: Int?
 
   /// Reviews counted by how they were meant.
-  public struct Tones: Sendable, Hashable {
+  public struct Tones: Sendable, Hashable, Codable {
     public let positive: Int
     public let mixed: Int
     public let negative: Int

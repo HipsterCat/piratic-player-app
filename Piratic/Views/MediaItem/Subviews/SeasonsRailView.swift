@@ -686,6 +686,21 @@ struct SeasonsRailView: View {
 #endif
   }
 
+  /// Whether the rail keeps a viewport of room after its last card while the grid is
+  /// asked: only when nobody knows how long the last season is. With its count known (TMDB's
+  /// list, on the page or kept from the last visit), or already as many episodes as a season
+  /// usually has, the row is as long as it will be: the room stood the last episodes at the
+  /// margin over an empty row, and they jumped to their place once the grid answered
+  /// (Sasha, 2026-12-23: «выравнивание кривое каждый раз»).
+  static func keepsTrailingRoom(in seasons: [Season], officialCounts: [Int: Int],
+                                awaitsEpisodeGrid: Bool) -> Bool {
+    guard let last = seasons.last, officialCounts[last.number] == nil,
+          let guess = provisionalEpisodeCount(for: last, in: seasons, officialCounts: officialCounts,
+                                              awaitsEpisodeGrid: awaitsEpisodeGrid)
+    else { return false }
+    return last.episodes.count < guess
+  }
+
   private static func pendingPlaceholders(
     _ season: Season,
     after built: [RailEntry],
@@ -2590,7 +2605,8 @@ struct SeasonsRailView: View {
               .id(cell.anchor)
           }
         }
-        if awaitsEpisodeGrid {
+        if Self.keepsTrailingRoom(in: seasons, officialCounts: officialEpisodeCounts,
+                                  awaitsEpisodeGrid: awaitsEpisodeGrid) {
           // Room for the episodes the grid is about to add (see `awaitsEpisodeGrid`).
           Color.clear
             .frame(width: max(0, railWidth - cardWidth), height: 1)

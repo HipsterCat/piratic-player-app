@@ -343,8 +343,6 @@ struct MediaItemView: View {
   /// Its sources, asked live as the popup opens (the rows of «Выберите версию»).
   @StateObject private var episodeSourcesFeed = VersionPickerFeed()
 #endif
-  /// `loadHeroEpisodeExtras`.
-  @State private var heroEpisodeExtras: [MediaScores.Extra] = []
   /// The page's visible height (non-tvOS).
   @State private var pageHeight: CGFloat = 0
 #if os(iOS)
@@ -1319,7 +1317,7 @@ struct MediaItemView: View {
                             titlePartnerLine: itemModel.heroTitlePartnerLine,
                             preferredBackdropURL: itemModel.heroBackdropURL,
                             openingBackdropURLs: openingBackdropURLs,
-                            logoBlursIn: !fromBanner,
+                            logoBlursIn: !fromBanner && !itemModel.opensOnKnownPage,
                             localCacheEpoch: itemModel.localCacheEpoch,
                             ageRating: itemModel.externalMetadata.ageRating,
                             externalMetadata: itemModel.externalMetadata,
@@ -1357,7 +1355,7 @@ struct MediaItemView: View {
                             ratingsTotal: heroRatingsTotal,
                             onShowRatings: showRatingsAction,
                             onOpenRatingsPage: openRatingsPageAction,
-                            episodeExtras: heroEpisodeExtras,
+                            episodeExtras: itemModel.heroEpisodeScores?.extras(for: itemModel.primaryEpisodeSchedule) ?? [],
                             pageHeight: pageHeight,
                             pageBottomInset: heroPageBottomInset)
             .id(Self.heroAnchor)
@@ -1581,12 +1579,10 @@ struct MediaItemView: View {
   }
 
   /// MyShows' and soap4.me's scores of the hero's episode, as its Info shows them
-  /// (Sasha, 2026-12-02).
+  /// (Sasha, 2026-12-02). Kept by the model with the rest of the page, so a series opened
+  /// again has them on its first frame.
   private func loadHeroEpisodeExtras() async {
-    guard let schedule = itemModel.primaryEpisodeSchedule else {
-      heroEpisodeExtras = []
-      return
-    }
+    guard let schedule = itemModel.primaryEpisodeSchedule else { return }
     async let myShows = itemModel.myShowsEpisode(season: schedule.seasonNumber, episode: schedule.episodeNumber)
     async let soap = itemModel.soap4meEpisode(season: schedule.seasonNumber, episode: schedule.episodeNumber)
     var extras: [MediaScores.Extra] = []
@@ -1597,7 +1593,7 @@ struct MediaItemView: View {
       extras.append(.init(source: .soap4me, score: rating, votes: info.votes))
     }
     guard !Task.isCancelled else { return }
-    heroEpisodeExtras = extras
+    itemModel.noteHeroEpisodeScores(extras, of: schedule)
   }
 
   private var ratingsSection: some View {
@@ -1859,7 +1855,8 @@ struct MediaItemView: View {
                         showsChrome: true,
                         openingEpisodeID: itemModel.mediaItem.primaryEpisode?.episode.id,
                         awaitsNextEpisode: itemModel.awaitedEpisodeAirDate != nil,
-                        awaitsEpisodeGrid: !itemModel.episodeGridSettled,
+                        // A finished series has every episode it will have.
+                        awaitsEpisodeGrid: !itemModel.episodeGridSettled && !itemModel.mediaItem.finished,
                         onUnavailableSelected: { message, systemImage in
                           itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
                         },
