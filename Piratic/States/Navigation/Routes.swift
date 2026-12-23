@@ -71,8 +71,6 @@ enum Route: Hashable {
   case downloadedSeries(Int)
   /// A detail page's Ratings and Reviews block, opened in full.
   case ratingsAndReviews(RatingsAndReviews)
-  /// One source's reviews from the Ratings and Reviews page, paging on as it scrolls.
-  case sourceReviews(SourceReviews)
   /// A detail page's cast rail, opened as the full cast & crew company.
   case castAndCrew(CastAndCrew)
   /// A detail page's «Награды и фестивали», every award grouped by prize.
@@ -148,9 +146,6 @@ enum Route: Hashable {
       hasher.combine(title)
     case .ratingsAndReviews(let payload):
       hasher.combine(12)
-      hasher.combine(payload)
-    case .sourceReviews(let payload):
-      hasher.combine(20)
       hasher.combine(payload)
     case .castAndCrew(let payload):
       hasher.combine(18)
@@ -241,8 +236,6 @@ enum Route: Hashable {
     case (.shortcutItems(let a, let at, let atitle), .shortcutItems(let b, let bt, let btitle)):
       return a == b && at == bt && atitle == btitle
     case (.ratingsAndReviews(let a), .ratingsAndReviews(let b)):
-      return a == b
-    case (.sourceReviews(let a), .sourceReviews(let b)):
       return a == b
     case (.castAndCrew(let a), .castAndCrew(let b)):
       return a == b
@@ -405,16 +398,6 @@ struct RatingsAndReviews: Hashable {
   }
 }
 
-/// One source's reviews, opened from its section header on the Ratings and Reviews page:
-/// what the title page loaded, how many the source holds, and where more come from.
-struct SourceReviews: Hashable {
-  let item: MediaItem
-  let source: ReviewSourceKey
-  let reviews: [Review]
-  let total: Int?
-  let feed: ReviewPager.Feed?
-}
-
 /// A review's source as the reviews page groups them: Kinopoisk is the reviews without
 /// one (`Review.source` nil, either Kinopoisk path).
 struct ReviewSourceKey: Hashable {
@@ -430,20 +413,6 @@ struct ReviewSourceKey: Hashable {
 
   /// The key `TitleMetadata.reviewTotals` counts it under.
   var totalsKey: MetadataSourceID { id ?? .kinopoisk }
-
-  var name: String {
-    switch id {
-    case .trakt: "Trakt"
-    case .myShows: "MyShows"
-    case .must: "Must"
-    case .yandex: "MediaItem_ReviewSourceYandex".localized
-    case .soap4me: "soap4.me"
-    case .okko: "Okko"
-    case .criticsLive: "Metacritic"
-    case .rottenTomatoes: "Rotten Tomatoes"
-    default: "MediaItem_ReviewSourceKinopoisk".localized
-    }
-  }
 }
 
 /// The Ratings and Reviews page's tabs.
@@ -739,7 +708,6 @@ extension Route {
       .picture(Self.backdropKey(itemID: id))
     // A title's own sub-page stays on the title's picture.
     case .ratingsAndReviews(let block): .picture(Self.backdropKey(itemID: block.item.id))
-    case .sourceReviews(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .castAndCrew(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .awards(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .titleVideos(let block): .picture(Self.backdropKey(itemID: block.item.id))
