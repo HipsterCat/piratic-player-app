@@ -127,6 +127,8 @@ public final class TVPageCollectionViewController: UIViewController {
       sections: { [weak self] in self?.sections ?? [] }
     )
     let view = TVPageCollectionView(frame: .zero, collectionViewLayout: layout)
+    // Search, the one page that spans the screen: set before its view loads.
+    view.staysAtTopUnderGrowingChrome = spansScreenWidth
     view.backgroundColor = .clear
     view.clipsToBounds = false
     view.showsVerticalScrollIndicator = false
@@ -2319,6 +2321,22 @@ final class TVPageCollectionView: UICollectionView {
       target.y = -adjustedContentInset.top
     }
     super.setContentOffset(target, animated: animated)
+  }
+
+  /// Search only: chrome that grows over a page standing at its top takes the page down with
+  /// it. The scope bar arrives with the first query, after the results are laid out, and the
+  /// system leaves the offset where it was — the first row stayed cut off under the bar
+  /// (grid keyboard, measured 26.5 and 27.3, 2026-12-23).
+  var staysAtTopUnderGrowingChrome = false
+  private var lastAdjustedTop: CGFloat = 0
+
+  override func adjustedContentInsetDidChange() {
+    super.adjustedContentInsetDidChange()
+    let top = adjustedContentInset.top
+    let old = lastAdjustedTop
+    lastAdjustedTop = top
+    guard staysAtTopUnderGrowingChrome, top > old + 0.5, abs(contentOffset.y + old) <= 1 else { return }
+    super.setContentOffset(CGPoint(x: contentOffset.x, y: -top), animated: false)
   }
 }
 
