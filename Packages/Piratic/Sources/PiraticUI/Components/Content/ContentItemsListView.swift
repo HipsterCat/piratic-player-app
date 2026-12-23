@@ -333,10 +333,11 @@ public struct ContentItemsListView<Header: View>: View {
   /// stays on the filters / search field while the page is still loading.
   private var placeholderCard: some View {
     VStack(alignment: .leading, spacing: Metrics.cardCaptionSpacing) {
-      Color.Piratic.placeholder
+      ArtworkPlate()
         .aspectRatio(CardAspect.poster.ratio, contentMode: .fit)
         .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous))
+        .clipShape(MediaCardView.artworkShape)
+        .piraticGlassRim(in: MediaCardView.artworkShape)
 
       // A caption line only while the cards will have one: with title, year, genre and
       // country off the grid's rows sit a gutter apart, so must the skeleton's.
@@ -357,7 +358,7 @@ public struct ContentItemsListView<Header: View>: View {
 
   private var placeholderListRow: some View {
     HStack(spacing: 14) {
-      Color.Piratic.placeholder
+      ArtworkPlate()
         .frame(width: 52, height: 78)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
       VStack(alignment: .leading, spacing: 6) {

@@ -137,6 +137,10 @@ public struct ArtworkColorMesh: View {
   /// Brightness for a mesh standing in for a picture that is still loading.
   public static let placeholderBrightness = 0.7
 
+  /// The same with the title's name over it. White on the lightest grey this lets
+  /// through is 4.7:1; at `placeholderBrightness` names on pale covers were lost.
+  public static let titledBrightness = 0.45
+
   public var body: some View {
     let toned = colors.backdrop(brightness: contrast == .increased ? brightness * 0.65 : brightness)
     MeshGradient(
