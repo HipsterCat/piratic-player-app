@@ -27360,6 +27360,24 @@
         }
       }
     },
+    "Search_Tab_Ivi" : {
+      "comment" : "Search tab: the ivi.ru service",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ivi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Иви"
+          }
+        }
+      }
+    },
     "Search_Titles" : {
       "extractionState" : "manual",
       "localizations" : {
