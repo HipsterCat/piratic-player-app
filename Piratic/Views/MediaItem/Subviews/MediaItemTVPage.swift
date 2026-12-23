@@ -74,7 +74,8 @@ struct MediaItemTVPage: View {
           kinoPubConnected: authState.userState == .authorized,
           collectionAwards: model.collectionAwards,
           characters: model.characters,
-          concertMusic: model.concertMusic)
+          concertMusic: model.concertMusic,
+          titleLists: model.titleLists)
   }
 
   var body: some View {
@@ -158,8 +159,13 @@ struct MediaItemTVPage: View {
 
     // The pills of type, year, country and genre that opened a narrowed search are gone: the
     // table under the page says what they said.
-    case .chip, .feature, .hero, .masthead, .groupTitle, .placeholder, .tile:
+    case .chip, .feature, .hero, .masthead, .groupTitle, .placeholder:
       break
+
+    case .tile(let tile):
+      guard let list = model.titleLists.first(where: { MediaItemTVSections.ID.listPrefix + $0.id == tile.id })
+      else { break }
+      mediaNavigation?(list.route)
     }
   }
 

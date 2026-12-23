@@ -96,6 +96,7 @@ struct GuestCollectionsTVPage: View {
     case "kinopub": return id
     case "ivi": return 1_000_000_000_000 + id
     case "trakt": return 2_000_000_000_000 + id
+    case "tmdb": return 4_000_000_000_000 + id
     default: return 3_000_000_000_000 + id
     }
   }

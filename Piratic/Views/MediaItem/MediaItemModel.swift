@@ -452,6 +452,9 @@ class MediaItemModel: ObservableObject {
   /// voice cast). Empty for everything not animated, while asked, and when Settings turns
   /// Characters off.
   @Published var characters: [TitleCharacter] = []
+  /// The lists the title is in (`listsContaining`): Trakt's, TMDB's, ivi's and kino.pub's own.
+  /// Empty while asked and when there are none.
+  @Published var titleLists: [CatalogTitlesClient.ListEntry] = []
   /// A concert's music (`/v1/music/concert`): each set-list song's Apple Music cover and
   /// link, the artist (a group or a person), a group's members with photos, the event.
   /// Nil for everything not a concert, while asked, and when the worker has nothing.
@@ -3040,6 +3043,7 @@ class MediaItemModel: ObservableObject {
     copy.videoAvailable = videoAvailable
     copy.videoTVOE = videoTVOE
     copy.characters = characters
+    copy.titleLists = titleLists
     copy.concertMusic = concertMusic
     copy.concertMusicSettled = concertMusicSettled
     copy.albumRating = appliedAlbumRating
@@ -3102,6 +3106,7 @@ class MediaItemModel: ObservableObject {
     videoTVOE = copy.videoTVOE
     publishTitlePageVideos()
     characters = copy.characters
+    titleLists = copy.titleLists
     concertMusic = copy.concertMusic
     concertMusicSettled = copy.concertMusicSettled
     appliedAlbumRating = copy.albumRating
@@ -3304,6 +3309,7 @@ class MediaItemModel: ObservableObject {
       Task { [weak self, meta] in await self?.loadWatchOffers(meta, generation: generation) }
     }
     Task { [weak self, meta] in await self?.loadCharacters(meta, generation: generation) }
+    Task { [weak self, meta] in await self?.loadTitleLists(meta, generation: generation) }
     externalMetadataLoaded = true
     var times = metadataPathMilliseconds
     times[usesTitleCard] = MetadataTiming.milliseconds(since: started)
@@ -3608,6 +3614,19 @@ class MediaItemModel: ObservableObject {
     if list != characters { characters = list }
   }
 
+  /// «Списки»: the lists the title is in. No answer keeps what a reopened page brought along.
+  private func loadTitleLists(_ meta: TitleMetadata, generation: Int) async {
+    guard let tmdbID = meta.tmdbId, let client = metadataService.catalogTitles,
+          let found = await client.listsContaining(tmdbID: tmdbID, isSeries: mediaItem.isEpisodic),
+          generation == metadataLoadGeneration else { return }
+    let lists = found.map(GuestCollectionsView.kinoPubNamed)
+#if os(tvOS)
+    TitleListFans.register(lists)
+#endif
+    if lists != titleLists { titleLists = lists }
+    remember()
+  }
+
   /// A title kino.pub does not have, in two steps (Sasha, 2026-11-30: «так долго всё грузит»):
   /// TMDB alone by the id the page was opened with, drawn at once — text, picture ids, cast,
   /// trailers, «Где смотреть»; then the other sources with the IMDb id TMDB lists, over it.
@@ -3716,6 +3735,7 @@ class MediaItemModel: ObservableObject {
       Task { [weak self] in await self?.checkTitlePageVideos(all, generation: generation) }
     }
     Task { [weak self] in await self?.loadCharacters(all, generation: generation) }
+    Task { [weak self] in await self?.loadTitleLists(all, generation: generation) }
     var times = metadataPathMilliseconds
     times[false] = MetadataTiming.milliseconds(since: started)
     metadataPathMilliseconds = times
@@ -5802,6 +5822,7 @@ struct TitlePageCopy {
   var videoAvailable: [TrailerRef] = []
   var videoTVOE: [TrailerRef] = []
   var characters: [TitleCharacter] = []
+  var titleLists: [CatalogTitlesClient.ListEntry] = []
   var concertMusic: ConcertMusic?
   var concertMusicSettled = false
   var albumRating: ExternalRating?
