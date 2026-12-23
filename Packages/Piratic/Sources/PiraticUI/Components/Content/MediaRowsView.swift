@@ -927,6 +927,14 @@ public struct MediaCardContextMenuItems: View {
       .labelStyle(.titleAndIcon)
     case .divider:
       Divider()
+    case .section(_, let title, let actions):
+      Section {
+        ForEach(actions) { action in
+          contextControl(action)
+        }
+      } header: {
+        Text(verbatim: title)
+      }
     case .quickRow(_, let actions):
 #if os(iOS) || os(visionOS)
       // The system's row of icon-over-word buttons at the top of a menu (Apple Podcasts:

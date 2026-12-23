@@ -21,10 +21,15 @@ public enum MediaCardPrimaryAction: String, Codable, Hashable, Sendable {
 public struct MediaCardTrailer: Hashable, Sendable {
   public let tmdbKey: String
   public let season: Int?
+  /// The title's trailer on YouTube, for the card's menu; nil when TMDB knows none.
+  public let youTubeKey: String?
+  public let youTubeName: String?
 
-  public init(tmdbKey: String, season: Int? = nil) {
+  public init(tmdbKey: String, season: Int? = nil, youTubeKey: String? = nil, youTubeName: String? = nil) {
     self.tmdbKey = tmdbKey
     self.season = season
+    self.youTubeKey = youTubeKey
+    self.youTubeName = youTubeName
   }
 }
 

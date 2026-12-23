@@ -106,14 +106,14 @@ final class HomeCatalogListsTests: XCTestCase {
     let json = #"""
     {"view":"rows","results":[
       {"id":5,"type":"tv","title":"Эмили в Париже","ids":{"tmdb":"tv/82596"},"sources":{},
-       "release":{"kind":"season","date":"2026-12-24","season":6}},
+       "release":{"kind":"season","date":"2026-12-24","season":6},"youtube":{"key":"yt","name":"Сезон 6"}},
       {"id":6,"type":"movie","title":"Клифф Бут","ids":{"tmdb":"movie/1"},"sources":{},
        "release":{"kind":"digital","date":"2026-12-28","season":null}}
     ]}
     """#
     let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: nil))
     let cards = titles.map { HomeCatalog.trailerCard(MediaCard(id: 9, posterURL: "p", title: $0.title), title: $0) }
-    XCTAssertEqual(cards.map(\.trailer), [MediaCardTrailer(tmdbKey: "tv/82596", season: 6),
+    XCTAssertEqual(cards.map(\.trailer), [MediaCardTrailer(tmdbKey: "tv/82596", season: 6, youTubeKey: "yt", youTubeName: "Сезон 6"),
                                           MediaCardTrailer(tmdbKey: "movie/1", season: nil)])
     XCTAssertTrue(cards.allSatisfy { $0.isLandscape && $0.primaryAction == .play })
     XCTAssertTrue(try XCTUnwrap(cards[0].overlayLabel).contains("24"))
