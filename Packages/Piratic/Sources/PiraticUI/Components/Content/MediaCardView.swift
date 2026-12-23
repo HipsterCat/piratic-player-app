@@ -1816,13 +1816,8 @@ public struct MediaCardView: View {
   private var artworkPlate: some View {
     if card.isLandscape {
       stillPlate
-    } else if let colors = plateColors {
-      ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.titledBrightness)
-        .overlay {
-          if let plateTitle { ArtworkPlateTitle(plateTitle, ink: .white) }
-        }
     } else {
-      ArtworkPlate(title: plateTitle)
+      ArtworkPlate(title: plateTitle, colors: plateColors)
     }
   }
 

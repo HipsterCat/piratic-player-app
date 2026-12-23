@@ -26,7 +26,8 @@ struct RatingTarget: Identifiable, Equatable {
   var name: String
   /// Under it: the date or the years.
   var detail: String?
-  var artworkURL: URL?
+  /// Pictures to try, in order: the same requests its card makes.
+  var artwork: [URL] = []
   /// Already watched here, all of it.
   var isWatched = false
   /// This app has a mark for it (Кинопаб's, or the device's for a title it lacks).
@@ -52,6 +53,7 @@ struct RatingSheet: View {
   @State private var watched: Watched
   @State private var date = Date()
   @State private var contentHeight: CGFloat = 540
+  @State private var artworkShown = false
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var colorScheme
   private let saved: Int?
@@ -123,18 +125,24 @@ struct RatingSheet: View {
     let aspect: CardAspect = target.episode == nil ? .poster : .landscape
     let height = aspect == .poster ? Self.posterHeight : Self.stillHeight
     let size = CGSize(width: height * aspect.ratio, height: height)
-    return CachedRemoteImage(url: target.artworkURL, size: size) {
-      Rectangle().fill(.fill.tertiary)
-    } failure: {
-      Rectangle().fill(.fill.tertiary)
-        .overlay {
-          Image(systemName: target.isSeries ? "tv" : "film")
-            .font(.largeTitle)
-            .foregroundStyle(.secondary)
-        }
+    let shape = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
+#if os(macOS)
+    // The cards' decode of a cover (`MediaCardView.stillImage`): already in memory here.
+    let decoded = aspect == .poster ? CGSize(width: 256, height: 256 / aspect.ratio) : size
+#else
+    let decoded = size
+#endif
+    return ZStack {
+      if !artworkShown, !FallbackRemoteImage.hasCachedImage(urls: target.artwork, size: decoded) {
+        ArtworkPlate(title: target.name,
+                     colors: target.artwork.lazy.compactMap { Artwork.colors(for: $0) }.first)
+      }
+      FallbackRemoteImage(urls: target.artwork, size: decoded, keepsImageWhileReloading: true,
+                          paintsFromMemory: true, onLoaded: { artworkShown = true })
     }
     .frame(width: size.width, height: size.height)
-    .clipShape(.rect(cornerRadius: 12, style: .continuous))
+    .clipShape(shape)
+    .piraticGlassRim(in: shape)
     .accessibilityHidden(true)
   }
 
