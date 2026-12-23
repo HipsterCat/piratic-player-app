@@ -8487,6 +8487,142 @@
         }
       }
     },
+    "EpisodeCard_SpokenScore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rating %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка %@"
+          }
+        }
+      }
+    },
+    "EpisodeCardStyle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Style"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вид"
+          }
+        }
+      }
+    },
+    "EpisodeCardStyle.header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episode cards"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Карточки серий"
+          }
+        }
+      }
+    },
+    "EpisodeCardStyle.regular" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regular"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обычные"
+          }
+        }
+      }
+    },
+    "EpisodeCardStyle.large" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large, with summary"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Крупные с описанием"
+          }
+        }
+      }
+    },
+    "EpisodeCardStyle.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A large card also shows a short summary, the length and the score. With Hide descriptions on, episodes you haven’t started keep their summary hidden."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На крупной карточке есть ещё краткое описание, длительность и оценка. Если включено «Скрывать описания», у серий, которые вы ещё не начали, описания не будет."
+          }
+        }
+      }
+    },
+    "EpisodeCardStyle.sampleName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episode name"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название серии"
+          }
+        }
+      }
+    },
+    "EpisodeCardStyle.sampleSummary" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What happens in this episode, in a couple of lines, so you can tell one from another."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О чём эта серия: пара строк, чтобы вспомнить её или выбрать, с какой начать."
+          }
+        }
+      }
+    },
     "Episodes" : {
       "extractionState" : "manual",
       "localizations" : {
