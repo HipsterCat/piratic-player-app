@@ -38,6 +38,7 @@ public final class MediaCardDisplaySettings {
     public var showTitle: Bool
     public var showOriginalTitle: Bool
     public var railStyleRaw: String
+    public var episodeStyleRaw: String
     public var showYear: Bool
     public var showDuration: Bool
     public var showGenre: Bool
@@ -46,6 +47,14 @@ public final class MediaCardDisplaySettings {
     public var progressVisibilityRaw: String
     public var watchedStyleRaw: String
     public var coverLanguage: String
+
+    public var episodeStyle: EpisodeCardStyle {
+#if os(tvOS)
+      .regular
+#else
+      EpisodeCardStyle(rawValue: episodeStyleRaw) ?? MediaCardDisplayPreferences.defaultEpisodeStyle
+#endif
+    }
   }
 
   public private(set) var snapshot: Snapshot
@@ -93,6 +102,7 @@ public final class MediaCardDisplaySettings {
       showTitle: d.bool(MediaCardDisplayPreferences.showTitleKey, MediaCardDisplayPreferences.defaultShowTitle),
       showOriginalTitle: d.bool(MediaCardDisplayPreferences.showOriginalTitleKey, MediaCardDisplayPreferences.defaultShowOriginalTitle),
       railStyleRaw: d.string(MediaCardDisplayPreferences.railStyleKey, MediaCardDisplayPreferences.defaultRailStyle.rawValue),
+      episodeStyleRaw: d.string(MediaCardDisplayPreferences.episodeStyleKey, MediaCardDisplayPreferences.defaultEpisodeStyle.rawValue),
       showYear: d.bool(MediaCardDisplayPreferences.showYearKey, MediaCardDisplayPreferences.defaultShowYear),
       showDuration: d.bool(MediaCardDisplayPreferences.showDurationKey, MediaCardDisplayPreferences.defaultShowDuration),
       showGenre: d.bool(MediaCardDisplayPreferences.showGenreKey, MediaCardDisplayPreferences.defaultShowGenre),

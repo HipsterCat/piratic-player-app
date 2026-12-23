@@ -65,6 +65,22 @@ struct IntegrationsSettingsPane: View {
          skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     Form {
       Section {
+        NavigationLink(value: SettingsDetailRoute.watchTracking) {
+          HStack(spacing: 10) {
+            SettingsIconView(systemImage: "checkmark.circle.fill", color: .green)
+            Text("Tracking.title")
+            Spacer(minLength: 8)
+            Text(verbatim: Integration.trackingSummary ?? "")
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+          }
+          .accessibilityElement(children: .combine)
+        }
+      } footer: {
+        Text("Tracking.entry.footer")
+      }
+
+      Section {
         ForEach(Integration.available) { integration in
           NavigationLink(value: SettingsDetailRoute.integration(integration)) {
             IntegrationRowLabel(integration: integration, status: integration.status)
@@ -141,12 +157,6 @@ struct IntegrationDetailView: View {
   @AppStorage(AniListAccount.usernameDefaultsKey) private var anilistUsername: String?
   @AppStorage(WetrakrAccount.usernameDefaultsKey) private var wetrakrUsername: String?
   @AppStorage(MyShowsAccount.connectedDefaultsKey) private var myShowsConnected = false
-  /// What plays going to the account's history, and the watchlist copy, once signed in
-  /// (Sasha, 2026-12-18).
-  @AppStorage(TrackerPreferences.traktScrobbleKey) private var traktScrobble = true
-  @AppStorage(TrackerPreferences.traktWatchlistKey) private var traktWatchlist = true
-  @AppStorage(TrackerPreferences.wetrakrScrobbleKey) private var wetrakrScrobble = true
-  @AppStorage(TrackerPreferences.myShowsScrobbleKey) private var myShowsScrobble = true
   /// Trakt's ratings and reviews on the title page; no sign-in needed.
   @AppStorage(TraktMetadataAccess.enabledDefaultsKey) private var traktData = true
   /// Douban's scores on the title page; nothing to connect.
@@ -265,28 +275,13 @@ struct IntegrationDetailView: View {
         }
       }
 
-      if isConnected, integration == .trakt {
-        Section {
-          Toggle("Integration_Trakt_ScrobbleToggle", isOn: $traktScrobble)
-        } footer: {
-          Text("Integration_Trakt_ScrobbleFooter")
-        }
-        Section {
-          Toggle("Integration_Trakt_WatchlistToggle", isOn: $traktWatchlist)
-        } footer: {
-          Text("Integration_Trakt_WatchlistFooter")
-        }
-      } else if isConnected, integration == .wetrakr {
-        Section {
-          Toggle("Integration_Trakt_ScrobbleToggle", isOn: $wetrakrScrobble)
-        } footer: {
-          Text("Integration_Wetrakr_ScrobbleFooter")
-        }
-      } else if isConnected, integration == .myShows {
-        Section {
-          Toggle("Integration_Trakt_ScrobbleToggle", isOn: $myShowsScrobble)
-        } footer: {
-          Text("Integration_MyShows_ScrobbleFooter")
+      if isConnected {
+        ForEach(integration.trackingSwitches) { item in
+          Section {
+            TrackingToggle(item: item)
+          } footer: {
+            Text(LocalizedStringKey(item.footerKey))
+          }
         }
       }
     }

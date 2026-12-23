@@ -87,9 +87,12 @@ public struct LampacQuery: Sendable, Equatable {
   public var year: Int?
   public var isSeries: Bool
   public var originalLanguage: String?
+  /// The title's own page at a source, by module id (`ServiceCatalog.lampacPages`).
+  public var pages: [String: URLQueryItem]
 
   public init(kinopoiskID: Int? = nil, imdbID: String? = nil, tmdbID: Int? = nil, title: String? = nil,
-              originalTitle: String? = nil, year: Int? = nil, isSeries: Bool, originalLanguage: String? = nil) {
+              originalTitle: String? = nil, year: Int? = nil, isSeries: Bool, originalLanguage: String? = nil,
+              pages: [String: URLQueryItem] = [:]) {
     self.kinopoiskID = kinopoiskID
     self.imdbID = imdbID
     self.tmdbID = tmdbID
@@ -98,6 +101,7 @@ public struct LampacQuery: Sendable, Equatable {
     self.year = year
     self.isSeries = isSeries
     self.originalLanguage = originalLanguage
+    self.pages = pages
   }
 
   var queryItems: [URLQueryItem] {
@@ -268,7 +272,7 @@ public enum LampacClient {
     guard let url = parts.url else { return [] }
     // With `id` Lampac checks every source before answering (up to 10 s each, in parallel).
     let data = try await get(url, session: session, timeout: 30)
-    return parseBalancers(try JSONSerialization.jsonObject(with: data), server: server, query: query.queryItems)
+    return parseBalancers(try JSONSerialization.jsonObject(with: data), server: server, query: query.queryItems, pages: query.pages)
   }
 
   /// Which sources have the title, as Lampac's check finds them (`life=true`): `/lite/events`
@@ -287,7 +291,7 @@ public enum LampacClient {
     guard let url = parts.url else { return }
     let first = try JSONSerialization.jsonObject(with: try await get(url, session: session, timeout: 30))
     guard let head = first as? [String: Any], let memkey = head["memkey"] as? String else {
-      await update(parseBalancers(first, server: server, query: query.queryItems))
+      await update(parseBalancers(first, server: server, query: query.queryItems, pages: query.pages))
       return
     }
     let deadline = Date().addingTimeInterval(budget)
@@ -304,7 +308,7 @@ public enum LampacClient {
       else { try? await Task.sleep(for: .milliseconds(500)); continue }
       let online = answer["online"] as? [[String: Any]] ?? []
       seen = online.count
-      let found = parseBalancers(online, server: server, query: query.queryItems)
+      let found = parseBalancers(online, server: server, query: query.queryItems, pages: query.pages)
       if found != last {
         last = found
         await update(found)
@@ -349,18 +353,22 @@ public enum LampacClient {
   /// `query`: the title's items asked with. Lampac lists each source's page bare
   /// (`…/lite/phantom`); without the title's ids and names the source answers 503, so they
   /// are added to every page that doesn't carry them (seen 2026-12-11, «Раскопки»).
-  static func parseBalancers(_ object: Any, server: LampacServer, query: [URLQueryItem] = []) -> [LampacBalancer] {
+  /// `pages`: a source whose page of the title is known is asked for that page, and stays
+  /// listed when Lampac's own check, which goes by the name, found nothing.
+  static func parseBalancers(_ object: Any, server: LampacServer, query: [URLQueryItem] = [],
+                             pages: [String: URLQueryItem] = [:]) -> [LampacBalancer] {
     guard let rows = object as? [[String: Any]] else { return [] }
     var seen = Set<URL>()
     return rows.compactMap { row in
       guard let name = (row["name"] as? String)?.trimmingCharacters(in: .whitespaces), !name.isEmpty,
             let link = row["url"] as? String, let url = server.absolute(link),
-            // With Lampac's online check on, a source it found empty comes as `show: false`.
-            (row["show"] as? Bool) != false, seen.insert(url).inserted
-      else { return nil }
-      let id = (row["balanser"] as? String) ?? url.lastPathComponent
+            seen.insert(url).inserted else { return nil }
+      let id = ((row["balanser"] as? String) ?? url.lastPathComponent).lowercased()
+      let page = pages[id]
+      // With Lampac's online check on, a source it found empty comes as `show: false`.
+      guard page != nil || (row["show"] as? Bool) != false else { return nil }
       let (bare, quality) = splitQuality(name)
-      return LampacBalancer(name: bare, id: id.lowercased(), url: withItems(url, query),
+      return LampacBalancer(name: bare, id: id, url: withItems(url, query + (page.map { [$0] } ?? [])),
                             quality: quality, needsDevice: (row["rch"] as? Bool) == true)
     }
   }

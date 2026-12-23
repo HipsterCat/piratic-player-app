@@ -2264,8 +2264,11 @@ struct MediaItemView: View {
     }
     // The colours the card brought, for the picture the page draws first (backdrop, then a
     // cover, then the poster): the mesh paints before any picture is fetched.
+    // Not the cover's when the cover is a thumbnail the hero turned down.
+    let kinds = MediaItemHeroView.hasOnlySmallWide(item)
+      ? ["backdrop", "poster"] : ["backdrop", "cover", "poster"]
     let colors = itemModel.externalMetadata
-      .pictureColors(kinds: ["backdrop", "cover", "poster"], languages: ["und", "ru", "en"])
+      .pictureColors(kinds: kinds, languages: ["und", "ru", "en"])
       .flatMap(ArtworkColors.init(rawValue:))
     return MediaItemBlurredBackdrop(urls: urls, placeholder: poster, cardColors: colors)
 #if os(macOS)
@@ -2640,7 +2643,7 @@ struct MediaItemView: View {
   /// нашлось»): the upload the live search found, else the service's own search; always there.
   private func concertSources(besides listed: Set<String>) -> [VersionSource] {
     let offers = itemModel.watchOffers ?? []
-    let online = itemModel.whereToWatchFeed.online
+    let online = itemModel.whereToWatchFeed.online.keepingSavedPages(of: offers)
     var rows: [VersionSource] = []
     for id in WhereToWatchPreferences.onlineProviders where !listed.contains(id) {
       guard let offer = offers.first(where: { $0.provider.id == id }) else { continue }

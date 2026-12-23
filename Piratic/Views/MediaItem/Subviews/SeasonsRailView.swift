@@ -377,6 +377,12 @@ struct SeasonsRailView: View {
 #if os(macOS)
   @Environment(\.openWindow) private var openWindow
 #endif
+  /// Settings › Ratings, observed: a service switched off leaves the large cards at once.
+  @AppStorage(TitleScoresPreference.showsAllKey) private var scoresShowAll = true
+  @AppStorage(TitleScoresPreference.hiddenKey) private var scoresHidden = ""
+  private var scoresPreference: TitleScoresPreference {
+    TitleScoresPreference(showsAll: scoresShowAll, hidden: scoresHidden, ordersManually: false, order: "")
+  }
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   /// Measured rail width, so cards land on the same `ShelfMetrics` grid as every
   /// other landscape shelf (Continue Watching, History) rather than a fixed size.
@@ -962,7 +968,18 @@ struct SeasonsRailView: View {
   private var layoutWidth: CGFloat { pageMargins?.contentWidth ?? railWidth }
 
   private var metrics: ShelfMetrics {
-    .landscape(width: layoutWidth, typeSize: typeSize)
+    Self.cardMetrics(width: layoutWidth, typeSize: typeSize)
+  }
+
+  /// Settings › Appearance › Episode cards. Never on tvOS.
+  static var showsLargeCards: Bool {
+    MediaCardDisplaySettings.shared.snapshot.episodeStyle == .large
+  }
+
+  /// The rail's grid, and its placeholder's.
+  static func cardMetrics(width: CGFloat, typeSize: DynamicTypeSize) -> ShelfMetrics {
+    let base = ShelfMetrics.landscape(width: width, typeSize: typeSize)
+    return showsLargeCards ? base.enlarged(in: width) : base
   }
 
   private var cardWidth: CGFloat {
@@ -2521,8 +2538,10 @@ struct SeasonsRailView: View {
   /// An episode card with nothing in it, only to take an episode card's height: the caption
   /// always reserves the same lines (`MediaCardView.reservedCaptionLines`).
   private static var captionTemplate: MediaCard {
-    MediaCard(unavailableEpisodeID: -1, number: 1, title: nil, episodeLabel: nil,
-              dateLabel: nil, stillURL: nil)
+    var card = MediaCard(unavailableEpisodeID: -1, number: 1, title: nil, episodeLabel: nil,
+                         dateLabel: nil, stillURL: nil)
+    if showsLargeCards { card.episodeCaption = .blank }
+    return card
   }
 
   /// The season card is as tall as an episode's still and a poster's 2:3 across.
@@ -2693,6 +2712,49 @@ struct SeasonsRailView: View {
     }
   }
 #endif
+
+  /// The words of a large episode card, nil with the usual ones.
+  ///
+  /// `hidesSummary` is Settings › Spoilers' «Hide descriptions», the rule the episode's
+  /// Info and the hero follow: only an episode not started yet keeps its synopsis back.
+  private func largeCaption(season: Season, number: Int, name: String?, schedule: EpisodeSchedule?,
+                            durationSeconds: Int?, dateLabel: String?,
+                            hidesSummary: Bool) -> EpisodeCardCaption? {
+    guard Self.showsLargeCards else { return nil }
+    let seasonNumber = tabs.first { $0.id == season.id }?.first ?? KinoPubMediaMapping.seasonNumber(season)
+    let overview = schedule?.overview?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    let summary: EpisodeCardCaption.Summary = if hidesSummary {
+      .none
+    } else if let overview {
+      .text(overview)
+    } else {
+      awaitsEpisodeGrid ? .awaited : .none
+    }
+    return EpisodeCardCaption(season: seasonNumber, number: number, seasonCount: seasons.count,
+                              name: name, summary: summary, durationSeconds: durationSeconds,
+                              dateLabel: dateLabel,
+                              score: Self.cardScore(schedule, scores: scoresPreference))
+  }
+
+  /// The one score on a large card: IMDb's, else TMDB's, skipping a service switched off in
+  /// Settings › Ratings. None before the episode airs: those are votes for nothing seen.
+  static func cardScore(_ schedule: EpisodeSchedule?, scores: TitleScoresPreference,
+                        now: Date = Date()) -> Double? {
+    guard let schedule else { return nil }
+    // With the minute known, an episode due tonight is still ahead this morning.
+    let isAhead = if schedule.hasAirTime, let airDate = schedule.airDate {
+      airDate > now
+    } else {
+      schedule.isUpcoming
+    }
+    guard !isAhead else { return nil }
+    let candidates: [(MediaScoreLogo.Source, Double?)] = [(.imdb, schedule.imdbRating),
+                                                          (.tmdb, schedule.voteAverage)]
+    return candidates.lazy
+      .filter { scores.isShown($0.0) }
+      .compactMap { $0.1.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil } }
+      .first
+  }
 
   /// A focusable card for something that has not aired. Not dimmed: the date or the lock
   /// on it says so, and a half-transparent card read as broken (Sasha, 2026-10-30). Uses
@@ -2920,9 +2982,9 @@ struct SeasonsRailView: View {
         card: card
       )
 
-    case .unavailable(_, let schedule):
+    case .unavailable(let season, let schedule):
       let state = MissingEpisodeAirState(airDate: schedule.airDate)
-      let card = MediaCard(unavailableEpisodeID: entry.id,
+      let base = MediaCard(unavailableEpisodeID: entry.id,
                            number: schedule.episodeNumber,
                            title: schedule.name,
                            episodeLabel: Self.episodeLabel(number: schedule.episodeNumber),
@@ -2938,6 +3000,11 @@ struct SeasonsRailView: View {
                            // Not beside a Play that plays it from soap4.me.
                            unavailableNotice: state.isAired && !isCatalogOnly && !soap4meHas(schedule)
                              ? "MediaItem_NotOnKinoPubChip".localized : nil)
+      let card = base.withEpisodeCaption(largeCaption(
+        season: season, number: schedule.episodeNumber, name: schedule.name,
+        schedule: Self.showsLargeCards ? Self.enrichedSchedule(schedule, from: officialEpisodes) : nil,
+        durationSeconds: base.durationSeconds, dateLabel: base.overlayLabel,
+        hidesSummary: EpisodeSpoilers.hidesDescriptions))
       let message = state.message(withTime: schedule.hasAirTime)
       unavailableCard(
         entry: entry,
@@ -2964,13 +3031,16 @@ struct SeasonsRailView: View {
       // real one — the still, the corners, the caption lines. A still-high plate with a
       // whole card drawn over it overflowed both ways: the grey boxes Sasha saw
       // (2026-12-02). The real card fills it in place (same id).
-      MediaCardView(card: MediaCard(unavailableEpisodeID: episode.id,
-                                    number: episode.number,
-                                    title: nil,
-                                    episodeLabel: Self.episodeLabel(number: episode.number),
-                                    dateLabel: nil,
-                                    stillURL: nil),
-                    caption: .always)
+      let card = MediaCard(unavailableEpisodeID: episode.id,
+                           number: episode.number,
+                           title: nil,
+                           episodeLabel: Self.episodeLabel(number: episode.number),
+                           dateLabel: nil,
+                           stillURL: nil)
+        .withEpisodeCaption(largeCaption(season: season, number: episode.number, name: nil,
+                                         schedule: nil, durationSeconds: nil, dateLabel: nil,
+                                         hidesSummary: false))
+      MediaCardView(card: card, caption: .always)
         .onAppear {
           // A jump past the viewport can still materialise the placeholders it
           // crosses. Hydrating those opens every season in between. The destination
@@ -3475,6 +3545,13 @@ struct SeasonsRailView: View {
     if let backdrop, backdrop != card.landscapeImageURL, backdrop != card.fallbackLandscapeURL {
       card = card.withBackdropURL(backdrop)
     }
+    let runtime = schedule?.runtime.flatMap { (1...1_000).contains($0) ? $0 * 60 : nil }
+    card.episodeCaption = largeCaption(
+      season: season, number: episode.number,
+      name: EpisodeSpoilers.hidesTitle(of: episode) ? nil : Self.displayTitle(episode: episode, schedule: schedule),
+      schedule: schedule, durationSeconds: card.durationSeconds ?? runtime,
+      dateLabel: card.overlayLabel,
+      hidesSummary: EpisodeSpoilers.hidesDescription(of: episode))
     return card
   }
 
@@ -3670,13 +3747,17 @@ extension SeasonsRailView {
     @State private var railWidth: CGFloat = SeasonsRailView.referenceWidth
 
     private var layoutWidth: CGFloat { pageMargins?.contentWidth ?? railWidth }
-    private var metrics: ShelfMetrics { .landscape(width: layoutWidth, typeSize: typeSize) }
+    private var metrics: ShelfMetrics { SeasonsRailView.cardMetrics(width: layoutWidth, typeSize: typeSize) }
     private var pageInset: CGFloat { pageMargins?.leading ?? MediaItemLayout.horizontalInset }
 
     /// An episode card with an empty caption line: the caption's height, no words. The
     /// caption template said «1 серия» under every card (Sasha, 2026-12-05).
-    static let blankCard = MediaCard(id: -1, posterURL: "", title: "\u{00A0}",
-                                     landscapeImageURL: "", isSeries: true)
+    static var blankCard: MediaCard {
+      var card = MediaCard(id: -1, posterURL: "", title: "\u{00A0}",
+                           landscapeImageURL: "", isSeries: true)
+      if SeasonsRailView.showsLargeCards { card.episodeCaption = .blank }
+      return card
+    }
 
     var body: some View {
       VStack(alignment: .leading, spacing: SeasonsRailView.stripToRailSpacing) {

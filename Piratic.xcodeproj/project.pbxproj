@@ -357,6 +357,7 @@
 		ED5D30551C3D7B68E42F1C17 /* Configuration.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB6FDCC1FD9D133CFF422C4C /* Configuration.swift */; };
 		ED890AD31A61054FA95C30CD /* TitleInfoStripSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C743EF37E9CFD1DB9044F /* TitleInfoStripSettingsView.swift */; };
 		A17C5E0D9B3F48216D0E7C01 /* RatingsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17C5E0D9B3F48216D0E7C02 /* RatingsSettingsView.swift */; };
+		A17C5E0D9B3F48216D0E7D01 /* WatchTrackingSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17C5E0D9B3F48216D0E7D02 /* WatchTrackingSettingsView.swift */; };
 		EDBD32D1DA8DC303D5252EB6 /* MediaItemSeriesFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF6C21DED37D54160A3A3013 /* MediaItemSeriesFacts.swift */; };
 		EDE51E5843D5181193ECFD4A /* AdvancedSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA79558A1AB7C9D51E59C848 /* AdvancedSettingsPane.swift */; };
 		EEB0029D992141AA1D313AF2 /* LibraryBrowserChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4C9ECE49388845CD3EFDE33 /* LibraryBrowserChrome.swift */; };
@@ -462,6 +463,7 @@
 		2CD15503A2E1A3C3E504DA28 /* AppIconBadgePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconBadgePreferences.swift; sourceTree = "<group>"; };
 		4C0C743EF37E9CFD1DB9044F /* TitleInfoStripSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleInfoStripSettingsView.swift; sourceTree = "<group>"; };
 		A17C5E0D9B3F48216D0E7C02 /* RatingsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingsSettingsView.swift; sourceTree = "<group>"; };
+		A17C5E0D9B3F48216D0E7D02 /* WatchTrackingSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchTrackingSettingsView.swift; sourceTree = "<group>"; };
 		6425B3D8E34E95128B7BD1C0 /* PersonFilmography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonFilmography.swift; sourceTree = "<group>"; };
 		64D5350F769D9CFA87008579 /* MediaPerson+CastMember.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MediaPerson+CastMember.swift"; sourceTree = "<group>"; };
 		A0E8B8032722373EC2BA3161 /* TVUIKitTileArtworkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVUIKitTileArtworkTests.swift; sourceTree = "<group>"; };
@@ -1419,6 +1421,7 @@
 				CDA9952A21443E59651A168F /* PlaceholderSettingsPanes.swift */,
 				4C0C743EF37E9CFD1DB9044F /* TitleInfoStripSettingsView.swift */,
 				A17C5E0D9B3F48216D0E7C02 /* RatingsSettingsView.swift */,
+				A17C5E0D9B3F48216D0E7D02 /* WatchTrackingSettingsView.swift */,
 				E376EF083B26F33E8B5422E9 /* DetailsEnrichmentItemView.swift */,
 				FBC45B7F4BD8A0FC87EDE68A /* DevicesSettingsPane.swift */,
 			);
@@ -2294,6 +2297,7 @@
 				36E9876B86969455D5EF919F /* DetailsEnrichmentPreferences.swift in Sources */,
 				ED890AD31A61054FA95C30CD /* TitleInfoStripSettingsView.swift in Sources */,
 				A17C5E0D9B3F48216D0E7C01 /* RatingsSettingsView.swift in Sources */,
+				A17C5E0D9B3F48216D0E7D01 /* WatchTrackingSettingsView.swift in Sources */,
 				D4509EFF342AEA61A251A1FE /* DetailsEnrichmentItemView.swift in Sources */,
 				C415449FFA3974094F66839C /* SettingsSearch.swift in Sources */,
 				CA980414CBFB666B647A7289 /* SettingsIconView.swift in Sources */,
