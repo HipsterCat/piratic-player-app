@@ -279,8 +279,8 @@ final class TitleSearch {
 /// по умолчанию подмешивая результаты кинопаба»): TMDB's results in TMDB's order, each that
 /// kino.pub has as its kino.pub card, the rest as TMDB's, unmarked: other sources play them too
 /// (Sasha, 2026-12-23); then what kino.pub found that TMDB did not (a Russian show TMDB
-/// misses). Page by page — TMDB's page 1, kino.pub's extras from its page 1, TMDB's page 2… — so a page that arrives only
-/// adds at the end, never moves what is on screen.
+/// misses). Page by page — TMDB's page 1, kino.pub's extras from its page 1, TMDB's page 2… —
+/// so a page that arrives only adds at the end, never moves what is on screen.
 ///
 /// Matched by TMDB id through the worker's catalogue; by name and year when the worker
 /// holds no link (a kino.pub card it has not matched yet).
