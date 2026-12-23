@@ -94,14 +94,25 @@ final class Soap4meAccount {
     var till: Date?
   }
 
-  enum SignInError: LocalizedError {
-    case rejected(String)
+  enum SignInError: LocalizedError, Equatable {
+    case wrongCredentials
+    case http(Int)
     case unreachable
 
     var errorDescription: String? {
       switch self {
-      case .rejected(let reason): reason
+      case .wrongCredentials: "Source_Soap4me_Error_Credentials".localized
+      case .http(let status): String(format: "Account_Error_HTTP".localized, "soap4.me", status)
       case .unreachable: String(format: "Account_Error_Network".localized, "soap4.me")
+      }
+    }
+
+    /// What a sign-in without `ok` means. soap4.me's own words («forbiden») never reach the
+    /// viewer. `isAnswer`: soap4.me's JSON came back; a bare 403 is a block page on the way.
+    static func refusal(status: Int, isAnswer: Bool) -> SignInError {
+      switch status {
+      case 200, 400, 401, 403, 422: isAnswer ? .wrongCredentials : .http(status)
+      default: .http(status)
       }
     }
   }
@@ -145,11 +156,11 @@ final class Soap4meAccount {
       let anonymous = Self.json(checkData)?["token"] as? String
       let (data, status) = try await Self.call("auth/", method: "POST", token: anonymous, jar: &jar,
                                                form: ["login": login, "password": password])
-      let answer = Self.json(data) ?? [:]
+      let object = Self.json(data)
+      let answer = object ?? [:]
       guard Self.isTrue(answer["ok"]), let token = (answer["token"] as? String) ?? anonymous else {
-        let reason = (answer["msg"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        throw SignInError.rejected(reason ?? (status == 403 ? "Source_Soap4me_Error_Credentials".localized
-                                                          : String(format: "Account_Error_HTTP".localized, "soap4.me", status)))
+        Logger.app.info("soap4.me sign-in refused: HTTP \(status), \(answer["msg"] as? String ?? "no message")")
+        throw SignInError.refusal(status: status, isAnswer: object != nil)
       }
       let till = (answer["till"] as? NSNumber)?.doubleValue ?? Double(answer["till"] as? String ?? "")
       let session = Session(token: token, cookies: jar,
