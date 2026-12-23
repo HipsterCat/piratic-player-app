@@ -525,6 +525,24 @@
         }
       }
     },
+    "AgeRating_FromAge" : {
+      "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For ages %lld and up"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С %lld лет"
+          }
+        }
+      }
+    },
     "AgeRating_Restricted" : {
       "comment" : "iPhone title page: tags, franchise, companies, age rating sheet (2026-12-23).",
       "extractionState" : "manual",
