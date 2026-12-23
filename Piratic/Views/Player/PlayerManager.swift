@@ -114,7 +114,7 @@ class PlayerManager: ObservableObject {
   /// stream.
   var playerChoices: [PlayerChoice] {
     guard let video = externalTitle else { return [] }
-    return [(PlayerChoice.Kind.file, video.files), (.quality, video.qualities), (.voice, video.voices)]
+    return [(PlayerChoice.Kind.file, video.fileChoice), (.quality, video.qualities), (.voice, video.voices)]
       .compactMap { kind, choice in choice.map { PlayerChoice(kind: kind, choice: $0) } }
   }
 

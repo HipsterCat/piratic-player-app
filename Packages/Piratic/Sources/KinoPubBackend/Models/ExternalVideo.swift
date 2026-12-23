@@ -88,7 +88,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
   /// The voices, when the stream carries only one at a time (the server repacks the file).
   public let voices: Choice?
   /// The server's files of the film or episode, when it has several.
-  public let files: Choice?
+  public let fileChoice: Choice?
   /// The original and the smaller pictures the server can make of it.
   public let qualities: Choice?
 
@@ -172,7 +172,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.subtitleFiles = subtitleFiles
     self.httpHeaders = httpHeaders
     self.voices = voices
-    self.files = files
+    self.fileChoice = files
     self.qualities = qualities
     self.session = session
     self.skipMarks = skipMarks
@@ -197,7 +197,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
                   userAgent: userAgent, sourceKey: sourceKey, isHLS: isHLS, resumeAt: resumeAt,
                   progressKey: progressKey, pageURL: pageURL, fallback: fallback,
                   content: content, kinoPubMark: kinoPubMark, title: title, subtitleFiles: subtitleFiles,
-                  httpHeaders: httpHeaders, voices: voices, files: files, qualities: qualities,
+                  httpHeaders: httpHeaders, voices: voices, files: fileChoice, qualities: qualities,
                   session: session, skipMarks: skipMarks)
   }
 
