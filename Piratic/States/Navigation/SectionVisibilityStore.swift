@@ -447,8 +447,8 @@ final class SectionVisibilityStore: ObservableObject {
   /// Configurable sections on the Series & Shows tab (`contentType == .serial`).
   static let allSeriesSections: [HomeSectionMeta] = [
     HomeSectionMeta(id: "series-updated",
-                    title: "Новые серии на этой неделе",
-                    subtitle: "Свежие эпизоды (-updated)",
+                    title: "Недавно обновлённые",
+                    subtitle: "По дате обновления на Кинопабе (-updated)",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-new",
                     title: "Новые сериалы и премьеры",

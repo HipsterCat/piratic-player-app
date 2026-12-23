@@ -304,7 +304,9 @@ class HomeCatalog: ObservableObject {
         }())),
 
       // MARK: Series tab (`contentType == .serial`)
-      HomeSectionSpec(id: "series-updated", title: "Новые серии на этой неделе", source: .filter({
+      // Only kino.pub's update date, no week limit: long-ended shows («Клан Сопрано») come up
+      // too, so the name promises no new episodes (Sasha, 2026-12-23).
+      HomeSectionSpec(id: "series-updated", title: "Недавно обновлённые", source: .filter({
           var f = LibraryFilter(sort: .recentlyUpdated)
           f.contentTypes = [.serial]
           return f
