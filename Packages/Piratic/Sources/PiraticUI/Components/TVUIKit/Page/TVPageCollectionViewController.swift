@@ -691,8 +691,7 @@ public final class TVPageCollectionViewController: UIViewController {
       let stacked = section?.flow == .grid
       switch self.itemsByID[id] {
       case .card(let card)?:
-        // The calendar's card says the day and the episode under the name, in a rail too.
-        cell.configure(TVUIKitMediaItem(card: card, stackedCaption: stacked || card.episodeLine != nil)
+        cell.configure(TVUIKitMediaItem(card: card, stackedCaption: stacked)
                          .focusingStill(of: card, images: self.titleImageRoute),
                        captionOnFocus: captionOnFocus,
                        overlayOnFocus: section?.overlayOnFocus ?? false)
