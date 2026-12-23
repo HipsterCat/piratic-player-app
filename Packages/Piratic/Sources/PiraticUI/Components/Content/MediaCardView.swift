@@ -1614,6 +1614,12 @@ public struct MediaCardView: View {
 //#endif
           .accessibilityLabel(Text("Bookmarked"))
       }
+#if !os(tvOS)
+      // Not the leading corner: a wide cover's lettering mostly sits on the left.
+      if let release = card.release {
+        CalendarDayTile(day: release.day)
+      }
+#endif
     }
     .padding(6)
   }
@@ -1860,10 +1866,6 @@ public struct MediaCardView: View {
       if card.unavailableNotice == nil, card.isWatched {
         // Opens into «✓ Просмотрено» on hover / focus; the duration stays bottom-leading.
         WatchedCornerBadge(expanded: isEngaged)
-          .padding(6)
-      }
-      if let release = card.release {
-        CalendarDayTile(day: release.day)
           .padding(6)
       }
 #endif

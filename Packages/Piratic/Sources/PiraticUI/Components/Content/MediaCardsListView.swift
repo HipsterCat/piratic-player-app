@@ -324,6 +324,7 @@ public struct MediaCardsListView: View {
 
       if let footer {
         bleedingRail(footer)
+          .padding(.top, Metrics.rowSpacing)
           .padding(.bottom, Metrics.focusPadding)
       }
     }
