@@ -5,6 +5,7 @@
 //  Watched submenu shape for series CW cards; sneak-peek aspect + metadata.
 //
 
+import Combine
 import XCTest
 @testable import Piratic
 @testable import KinoPubBackend
