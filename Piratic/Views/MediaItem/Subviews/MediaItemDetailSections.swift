@@ -8064,7 +8064,9 @@ struct MediaItemWhereToWatchSection: View {
           // A light magnet: a flick runs past several cards, the landing aligns (Sasha
           // 2026-12-16: one card a swipe felt heavy).
           BlockRail(height: style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconMetrics.height : WatchOfferCard.height,
-                    inset: MediaItemLayout.horizontalInset,
+                    // Icons: the first icon's edge, not its wider name column, on the margin.
+                    inset: MediaItemLayout.horizontalInset
+                      - (style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconMetrics.namePadding : 0),
                     snapLimit: .never) {
             if let kinoPub {
               KinoPubWatchCard(entry: kinoPub)
@@ -9237,6 +9239,8 @@ enum WatchIconMetrics {
   static let width: CGFloat = 84
   /// The icon, the gap and two lines of the name.
   static let height: CGFloat = iconSize + 6 + 36
+  /// How far the name's column reaches past the icon on each side.
+  static let namePadding: CGFloat = (width - iconSize) / 2
 }
 
 /// «Где смотреть» as app icons with their names under them (Sasha 2026-12-23, Zaply's «Also
@@ -9380,7 +9384,7 @@ private struct KinoPubWatchLabel: View {
   var body: some View {
     if style == WhereToWatchPreferences.Style.icons.rawValue {
       // The press is the card's own (PlayerLink or Button round this label).
-      WatchIconTile(name: "KinoPub", caption: Text(verbatim: line), loading: launching, action: nil) { size in
+      WatchIconTile(name: String(localized: "KinoPub"), caption: Text(verbatim: line), loading: launching, action: nil) { size in
         KinoPubAppIcon(size: size)
       }
     } else {
