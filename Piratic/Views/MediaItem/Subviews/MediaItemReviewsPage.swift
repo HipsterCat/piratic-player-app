@@ -29,6 +29,9 @@ struct MediaItemRatingsAndReviewsPage: View {
   @State private var kinopoiskPart: TitleMetadata?
   /// First reviews of the sources the title page only counts: a MyShows film's comments.
   @State private var lateReviews: [ReviewSourceKey: [Review]] = [:]
+  /// Those of them that did not answer, each with a way to ask again.
+  @State private var unansweredSources: [ReviewSourceKey] = []
+  @State private var lateAttempt = 0
   /// What the critics wrote (Sasha, 2026-12-23), asked when this page opens.
   @State private var criticReviews: [Review] = []
 #if os(iOS) || os(visionOS)
@@ -67,7 +70,14 @@ struct MediaItemRatingsAndReviewsPage: View {
   private func loadUnreadReviews() async {
     guard lateReviews.isEmpty, let pager = appContext.reviewPager else { return }
     for await (key, reviews) in payload.unreadReviews(from: pager) {
-      withAnimation(.smooth) { lateReviews[key] = reviews }
+      withAnimation(.smooth) {
+        unansweredSources.removeAll { $0 == key }
+        if let reviews {
+          lateReviews[key] = reviews
+        } else {
+          unansweredSources.append(key)
+        }
+      }
     }
   }
 
@@ -128,7 +138,7 @@ struct MediaItemRatingsAndReviewsPage: View {
     }
     .onAppear { revealed = true }
     .task { await loadKinopoiskReviews() }
-    .task { await loadUnreadReviews() }
+    .task(id: lateAttempt) { await loadUnreadReviews() }
     .task {
       guard criticReviews.isEmpty, let pager = appContext.reviewPager else { return }
       let found = await payload.criticReviews(from: pager)
@@ -202,13 +212,16 @@ struct MediaItemRatingsAndReviewsPage: View {
     }
     if reviewGroups.isEmpty {
       // Under the critics' reviews «no reviews» would be untrue.
-      if criticReviews.isEmpty {
+      if criticReviews.isEmpty, unansweredSources.isEmpty {
         emptyNote.transition(edge).columnFlow(.span, rank: 5)
       }
     } else {
       ForEach(reviewGroups) { group in
         reviewSection(group).transition(edge).columnFlow(.span, rank: 5)
       }
+    }
+    ForEach(unansweredSources, id: \.self) { key in
+      unansweredSection(key).transition(edge).columnFlow(.span, rank: 5)
     }
   }
 
@@ -256,6 +269,19 @@ struct MediaItemRatingsAndReviewsPage: View {
                          destination: Route.sourceReviews(destination))
       ReviewColumns(reviews: Array(group.reviews.prefix(Self.previewLimit)),
                     maximumColumns: maximumColumns) { selectedReview = $0 }
+    }
+  }
+
+  /// A source that counts reviews but did not send them: its header leads to its own page.
+  private func unansweredSection(_ key: ReviewSourceKey) -> some View {
+    let destination = sourceReviews(key, reviews: [])
+    return VStack(alignment: .leading, spacing: BlockMetrics.spacing / 2) {
+      ReviewSourceHeader(source: key, total: destination.total, destination: Route.sourceReviews(destination))
+      Text("MediaItem_ReviewsPageFailed")
+        .font(TypeScale.detailBody)
+        .foregroundStyle(.secondary)
+      Button("Try Again") { lateAttempt += 1 }
+        .buttonStyle(.bordered)
     }
   }
 
@@ -708,9 +734,9 @@ extension RatingsAndReviews {
   }
 
   /// The first reviews of the sources the title page counts but does not read: a MyShows
-  /// film's comments. The ratings page asks when it opens; one that fails or has nothing
-  /// readable is not sent.
-  func unreadReviews(from pager: ReviewPager) -> AsyncStream<(ReviewSourceKey, [Review])> {
+  /// film's comments. The ratings page asks when it opens; nil: the source did not
+  /// answer. One with nothing readable, or switched off in Settings since, is not sent.
+  func unreadReviews(from pager: ReviewPager) -> AsyncStream<(ReviewSourceKey, [Review]?)> {
     let asked: [(key: ReviewSourceKey, feed: ReviewPager.Feed)] = [ReviewSourceKey(id: .myShows)].compactMap { key in
       guard (reviewTotals[key.totalsKey] ?? 0) > 0, !reviews.contains(where: { ReviewSourceKey($0) == key }),
             let source = feed(for: key) else { return nil }
@@ -719,9 +745,15 @@ extension RatingsAndReviews {
     return AsyncStream { continuation in
       let task = Task {
         for (key, source) in asked {
-          guard let page = try? await pager.page(source, cursor: source.firstCursor),
-                !page.reviews.isEmpty else { continue }
-          continuation.yield((key, page.reviews))
+          do {
+            let page = try await pager.page(source, cursor: source.firstCursor)
+            if !page.reviews.isEmpty { continuation.yield((key, page.reviews)) }
+          } catch MetadataError.notConfigured {
+            continue
+          } catch {
+            guard !Task.isCancelled else { break }
+            continuation.yield((key, nil))
+          }
         }
         continuation.finish()
       }
@@ -774,6 +806,8 @@ private struct MediaReviewSheet: ViewModifier {
     if review.isFromTrakt {
       return review.sourceId.flatMap { URL(string: "https://trakt.tv/comments/\($0)") }
     }
+    // MyShows' comments have no page of their own either.
+    if review.source == .myShows { return nil }
     // Must's reviews have no page of their own; Kinopoisk's link is not theirs.
     if review.source == .must { return nil }
     // Nor do Yandex's; they sit on its search card.

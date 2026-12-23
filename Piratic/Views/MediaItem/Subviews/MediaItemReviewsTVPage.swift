@@ -31,7 +31,7 @@ struct MediaItemReviewsTVPage: View {
       .mediaReviewSheet($selectedReview, item: payload.item)
       .task {
         guard lateReviews.isEmpty, let pager = appContext.reviewPager else { return }
-        for await (_, late) in payload.unreadReviews(from: pager) { lateReviews += late }
+        for await (_, late) in payload.unreadReviews(from: pager) { lateReviews += late ?? [] }
       }
       .task {
         guard criticReviews.isEmpty, let pager = appContext.reviewPager else { return }
