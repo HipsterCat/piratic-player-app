@@ -248,6 +248,10 @@ private struct SkipShown: ViewModifier {
 /// not even an MP4's own (iPadOS 26) — and has no menu of its own to add to
 /// (`transportBarCustomMenuItems` is tvOS only). So this glass button rides with the
 /// player chrome and leaves with it, in the empty middle of AVKit's top row. Re-check on the next SDK.
+///
+/// The same place lists the voices of a Plex or Jellyfin server's stream (`playerVoices`):
+/// it carries one voice at a time, so AVKit's Audio menu has nothing to choose from. A film
+/// or an episode, so never both.
 struct PlayerChaptersButton: View {
   @ObservedObject var manager: PlayerManager
   @ObservedObject var chrome: PlayerChromeMonitor
@@ -268,7 +272,7 @@ struct PlayerChaptersButton: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var shown: Bool {
-    !manager.playerChapters.isEmpty && manager.playbackState == .ready
+    (manager.playerVoices != nil || !manager.playerChapters.isEmpty) && manager.playbackState == .ready
       && (isPresented || isPressing || isLingering || (chrome.controlsVisible && !chrome.menuActive))
   }
 
@@ -315,8 +319,10 @@ struct PlayerChaptersButton: View {
     Button {
       isPresented = true
     } label: {
-      Image(systemName: "list.bullet")
+      // Named here: a symbol's own name («Waveform») is read over a label set on the button.
+      Image(systemName: manager.playerVoices == nil ? "list.bullet" : "person.wave.2")
         .font(.headline)
+        .accessibilityLabel((manager.playerVoices == nil ? "Player_Chapters" : "Player_Voices").localized)
     }
     .buttonStyle(.glass)
     .buttonBorderShape(.circle)
@@ -335,13 +341,21 @@ struct PlayerChaptersButton: View {
           }
         }
     )
-    .accessibilityLabel("Player_Chapters".localized)
-    .accessibilityIdentifier("player.chapters")
+    .accessibilityIdentifier(manager.playerVoices == nil ? "player.chapters" : "player.voices")
     .popover(isPresented: $isPresented) {
-      PlayerChaptersList(chapters: manager.playerChapters,
-                         current: manager.currentChapterStart) { chapter in
-        isPresented = false
-        manager.playChapter(chapter)
+      Group {
+        if let voices = manager.playerVoices {
+          PlayerVoicesList(voices: voices) { id in
+            isPresented = false
+            manager.playVoice(id)
+          }
+        } else {
+          PlayerChaptersList(chapters: manager.playerChapters,
+                             current: manager.currentChapterStart) { chapter in
+            isPresented = false
+            manager.playChapter(chapter)
+          }
+        }
       }
       .presentationCompactAdaptation(.popover)
       .onDisappear { chrome.ownPopoverOpen = false }
@@ -378,6 +392,37 @@ private struct ChaptersHitRegion: ViewModifier {
         regions.remove(SkipHitRegions.chaptersID)
         regions.chaptersEnabled = false
       }
+  }
+}
+
+/// The voices, the one playing with a checkmark, as AVKit's own Audio menu marks it.
+private struct PlayerVoicesList: View {
+  let voices: ExternalVideo.Voices
+  let onPick: (String) -> Void
+
+  var body: some View {
+    List(voices.all) { voice in
+      Button {
+        onPick(voice.id)
+      } label: {
+        HStack(spacing: 12) {
+          Image(systemName: "checkmark")
+            .opacity(voice.id == voices.current ? 1 : 0)
+          Text(verbatim: voice.title)
+            .lineLimit(2)
+          Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .listRowBackground(Color.clear)
+      .accessibilityAddTraits(voice.id == voices.current ? .isSelected : [])
+    }
+    .listStyle(.plain)
+    .scrollContentBackground(.hidden)
+    .frame(minWidth: 300, idealWidth: 340, minHeight: 120,
+           idealHeight: min(CGFloat(voices.all.count) * 52 + 24, 480))
+    .environment(\.colorScheme, .dark)
   }
 }
 

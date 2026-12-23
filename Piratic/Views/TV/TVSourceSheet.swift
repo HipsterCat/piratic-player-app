@@ -540,7 +540,7 @@ private struct JellyfinSourceForm: View {
     defer { isWorking = false }
     do {
       let session = try await JellyfinClient(baseURL: server.url).signIn(user: user, password: password)
-      try await finish(session)
+      finish(session)
     } catch {
       self.error = error.localizedDescription
     }
@@ -560,7 +560,7 @@ private struct JellyfinSourceForm: View {
           try await Task.sleep(for: .seconds(3))
           if try await client.quickConnectState(secret: started.secret).authenticated == true {
             let session = try await client.finishQuickConnect(secret: started.secret)
-            try await finish(session)
+            finish(session)
             return
           }
         }
@@ -573,15 +573,8 @@ private struct JellyfinSourceForm: View {
     }
   }
 
-  /// Signed in: the server must have Live TV before it becomes a source.
-  private func finish(_ session: JellyfinClient.Session) async throws {
+  private func finish(_ session: JellyfinClient.Session) {
     guard let server else { return }
-    let client = JellyfinClient(baseURL: server.url, token: session.token, userID: session.userID)
-    let channels = try await client.channels()
-    guard !channels.isEmpty else {
-      await client.signOut()
-      throw TVSourceSheetError.noLiveTV
-    }
     TVSourceStore.shared.add(TVSource(kind: .jellyfin, name: server.name, url: server.url,
                                       accountID: session.userID, userName: session.userName,
                                       token: session.token))
@@ -635,7 +628,7 @@ private struct PlexSourceForm: View {
         } header: {
           Text(String(format: "TVSource_Plex_Servers".localized, account.username ?? "Plex"))
         } footer: {
-          if let error { Text(error).foregroundStyle(.red) } else { Text("TVSource_Plex_LiveTVFooter") }
+          if let error { Text(error).foregroundStyle(.red) } else { Text("TVSource_Server_Footer") }
         }
       }
     }
@@ -689,22 +682,11 @@ private struct PlexSourceForm: View {
       }
       return
     }
-    do {
-      let lineups = try await PlexServerClient(baseURL: address, token: server.token).lineups()
-      guard !lineups.isEmpty else { throw PlexServerClient.ClientError.noLiveTV }
-      TVSourceStore.shared.add(TVSource(kind: .plex, name: server.name, url: address,
-                                        accountID: server.id, userName: account.username,
-                                        token: server.token))
-      done()
-    } catch {
-      self.error = error.localizedDescription
-    }
+    TVSourceStore.shared.add(TVSource(kind: .plex, name: server.name, url: address,
+                                      accountID: server.id, userName: account.username,
+                                      token: server.token))
+    done()
   }
-}
-
-private enum TVSourceSheetError: LocalizedError {
-  case noLiveTV
-  var errorDescription: String? { "TVSource_Error_JellyfinNoLiveTV".localized }
 }
 
 // MARK: - Helpers

@@ -60,6 +60,8 @@ enum MediaItemTVSections {
     var skipPreview: SkipSegmentsPreview?
     /// «Где смотреть» (`MediaItemModel.watchOffers`) and the country it was asked for.
     var watchOffers: [WatchOffer]?
+    /// The viewer's Plex and Jellyfin servers that have the title, ahead of the services.
+    var servers: [WatchOffer] = []
     var watchCountry: String = WhereToWatchPreferences.country
     /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title
     /// (`MediaItemModel.kinoPubCatalogID`): first on «Где смотреть» (Sasha, 2026-12-05).
@@ -163,7 +165,7 @@ enum MediaItemTVSections {
   /// One card per service, best way in first, its logo where the number of a song would be;
   /// the country beside the title. Absent while asked and where nobody has the title.
   static func whereToWatch(_ input: Input) -> [TVPageSection] {
-    let offers = input.watchOffers ?? []
+    let offers = input.servers + (input.watchOffers ?? [])
     guard !offers.isEmpty || input.kinoPubCatalogID != nil else { return [] }
     var items: [TVPageItem] = []
     if input.kinoPubCatalogID != nil {

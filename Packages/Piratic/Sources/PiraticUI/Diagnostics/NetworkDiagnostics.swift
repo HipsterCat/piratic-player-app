@@ -146,7 +146,9 @@ public enum NetworkDiagnostics {
     configuration.sensitiveHeaders = ["Authorization", "Cookie", "Set-Cookie", "X-Api-Token", "X-Plex-Token"]
     configuration.sensitiveQueryItems = Set(LogRedaction.sensitiveQueryItems)
     configuration.sensitiveDataFields = ["access_token", "refresh_token", "password", "token",
-                                         "client_secret", "code", "device_code"]
+                                         "client_secret", "code", "device_code",
+                                         // Plex and Jellyfin; Jellyfin's stream path carries the token.
+                                         "accessToken", "authToken", "AccessToken", "Pw", "Secret", "TranscodingUrl"]
 
     // Exact catalogue hosts keep the sibling API hosts visible in diagnostics.
     // The extension patterns also catch artwork on new hosts.

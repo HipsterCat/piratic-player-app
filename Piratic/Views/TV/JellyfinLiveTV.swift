@@ -307,8 +307,7 @@ struct JellyfinClient: Sendable {
       LiveStream(url: url, itemID: channelID, playSessionID: info.playSessionID, mediaSourceID: source.id,
                  liveStreamID: source.liveStreamID, isTranscoding: transcoding)
     }
-    if let transcoding = source.transcodingURL,
-       let url = URL(string: transcoding, relativeTo: baseURL.appending(path: "/"))?.absoluteURL {
+    if let transcoding = source.transcodingURL, let url = address(ofServerPath: transcoding) {
       return stream(withToken(url), transcoding: true)
     }
     if let path = source.path, let url = URL(string: path), ["http", "https"].contains(url.scheme?.lowercased()),
@@ -359,16 +358,26 @@ struct JellyfinClient: Sendable {
     }
   }
 
-  /// AVPlayer sends no headers of ours, so a stream from the server carries `api_key`.
-  private func withToken(_ url: URL) -> URL {
+  /// AVPlayer sends no headers of ours, so a stream from the server carries the token in its
+  /// address: `ApiKey`, the one name every version takes (12 answers `api_key` with a 401).
+  func withToken(_ url: URL) -> URL {
     guard let token, Self.sameOrigin(url, baseURL),
           var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
     var items = parts.queryItems ?? []
-    if !items.contains(where: { $0.name.lowercased() == "api_key" }) {
-      items.append(URLQueryItem(name: "api_key", value: token))
+    if !items.contains(where: { ["api_key", "apikey"].contains($0.name.lowercased()) }) {
+      items.append(URLQueryItem(name: "ApiKey", value: token))
     }
     parts.queryItems = items
     return parts.url ?? url
+  }
+
+  /// A path the server answered with («/videos/…»). It is relative to the server, which may
+  /// itself live under a path («https://home.example/jellyfin»).
+  func address(ofServerPath path: String) -> URL? {
+    if let url = URL(string: path), url.scheme != nil { return url }
+    var base = baseURL.absoluteString
+    while base.hasSuffix("/") { base.removeLast() }
+    return URL(string: base + (path.hasPrefix("/") ? path : "/" + path))
   }
 
   /// Scheme, host and effective port all match: the token goes to this server only.
@@ -450,19 +459,19 @@ struct JellyfinClient: Sendable {
     }
   }
 
-  private func get<Value: Decodable>(_ path: [String], query: [URLQueryItem] = []) async throws -> Value {
+  func get<Value: Decodable>(_ path: [String], query: [URLQueryItem] = []) async throws -> Value {
     let data = try await sendRaw(path, method: "GET", body: nil, query: query)
     return try JSONDecoder().decode(Value.self, from: data)
   }
 
-  private func send<Value: Decodable, Body: Encodable>(_ path: [String], method: String, body: Body?,
+  func send<Value: Decodable, Body: Encodable>(_ path: [String], method: String, body: Body?,
                                                       query: [URLQueryItem] = []) async throws -> Value {
     let data = try await sendRaw(path, method: method, body: try body.map { try JSONEncoder().encode($0) }, query: query)
     return try JSONDecoder().decode(Value.self, from: data)
   }
 
   @discardableResult
-  private func sendRaw(_ path: [String], method: String, body: Data?, query: [URLQueryItem] = []) async throws -> Data {
+  func sendRaw(_ path: [String], method: String, body: Data?, query: [URLQueryItem] = []) async throws -> Data {
     var url = baseURL
     for component in path { url.append(path: component) }
     if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {

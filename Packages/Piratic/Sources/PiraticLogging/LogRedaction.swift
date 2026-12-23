@@ -15,6 +15,7 @@ public enum LogRedaction {
   public static let sensitiveQueryItems: Set<String> = [
     "client_secret", "code", "device_code", "access_token", "refresh_token",
     "api_key", "apikey", "token", "password",
+    "x-plex-token", "secret",  // a Plex server's token, Jellyfin's Quick Connect secret
     "uid", "account_email"  // a private Lampac server's viewer id
   ]
 

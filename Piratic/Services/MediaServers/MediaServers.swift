@@ -1,0 +1,261 @@
+//
+//  MediaServers.swift
+//  Piratic
+//
+//  The viewer's Plex and Jellyfin servers as sources of films and series, beside soap4.me
+//  and Filmix: which of them has a title, what they have of it, and the video our player
+//  opens. The servers themselves are `TVSourceStore`'s (one sign-in for channels and films).
+//
+
+import Foundation
+import KinoPubBackend
+import OSLog
+import PiraticLogging
+
+@MainActor
+final class MediaServers {
+  static let shared = MediaServers()
+
+  /// «Где смотреть», «Выберите версию» and the remembered source know a server by its kind.
+  static let sourceIDs: Set<String> = [TVSource.Kind.plex.rawValue, TVSource.Kind.jellyfin.rawValue]
+
+  private struct IndexKey: Hashable {
+    let sourceID: UUID
+    let isSeries: Bool
+  }
+
+  private struct Loaded {
+    let index: MediaServerIndex
+    let date: Date
+  }
+
+  /// A library is read again after this long; till then a title is looked up in memory.
+  private static let freshness: TimeInterval = 10 * 60
+  /// A server that did not answer is left alone for this long: every page would wait for it.
+  private static let silence: TimeInterval = 60
+
+  private var indexes: [IndexKey: Loaded] = [:]
+  private var loading: [IndexKey: Task<MediaServerIndex, Error>] = [:]
+  private var silentUntil: [UUID: Date] = [:]
+  private var relocating: [UUID: Task<TVSource?, Never>] = [:]
+
+  // MARK: - Finding
+
+  /// The title on every connected server that has it, in the order they were added.
+  func titles(for ids: MediaServerIDs) async -> [MediaServerTitle] {
+    guard !ids.keys.isEmpty else { return [] }
+    let sources = TVSourceStore.shared.servers
+    let found = await withTaskGroup(of: (Int, MediaServerTitle?).self) { group in
+      for (offset, source) in sources.enumerated() {
+        group.addTask { (offset, await self.title(for: ids, on: source)) }
+      }
+      var found: [Int: MediaServerTitle] = [:]
+      for await (offset, title) in group { found[offset] = title }
+      return found
+    }
+    return sources.indices.compactMap { found[$0] }
+  }
+
+  private func title(for ids: MediaServerIDs, on source: TVSource) async -> MediaServerTitle? {
+    do {
+      let items = try await items(for: ids, on: source)
+      guard !items.isEmpty else { return nil }
+      var title = MediaServerTitle(source: source, itemIDs: items)
+      if ids.isSeries {
+        for item in items {
+          title.episodes += try await ask(source) { try await $0.episodes(ofSeries: item) }
+        }
+        guard !title.episodes.isEmpty else { return nil }
+      }
+      return title
+    } catch {
+      if !Self.isCancelled(error) {
+        Logger.app.info("media server \(source.kind.rawValue, privacy: .public): lookup failed (\(Self.reason(error), privacy: .public))")
+      }
+      return nil
+    }
+  }
+
+  /// A known item is answered from memory, however old, while a stale list is read again
+  /// behind it; one not in a stale list waits for the fresh one (it may have just been added).
+  private func items(for ids: MediaServerIDs, on source: TVSource) async throws -> [String] {
+    let key = IndexKey(sourceID: source.id, isSeries: ids.isSeries)
+    if let loaded = indexes[key] {
+      let known = loaded.index.items(for: ids)
+      if Date().timeIntervalSince(loaded.date) < Self.freshness { return known }
+      if !known.isEmpty {
+        Task { _ = try? await index(key, of: source) }
+        return known
+      }
+    }
+    return try await index(key, of: source).items(for: ids)
+  }
+
+  private func index(_ key: IndexKey, of source: TVSource) async throws -> MediaServerIndex {
+    if let task = loading[key] { return try await task.value }
+    if let until = silentUntil[source.id], until > Date() { throw URLError(.cannotConnectToHost) }
+    let task = Task { try await self.ask(source) { try await $0.index(isSeries: key.isSeries) } }
+    loading[key] = task
+    defer { loading[key] = nil }
+    let index = try await task.value
+    // Counts alone: names and addresses of the viewer's servers stay out of the log.
+    Logger.app.info("media server \(source.kind.rawValue, privacy: .public): \(index.items.count) ids of \(key.isSeries ? "series" : "films", privacy: .public)")
+    indexes[key] = Loaded(index: index, date: Date())
+    return index
+  }
+
+  /// The best file of the film (no numbers) or the episode on this server.
+  func copy(of title: MediaServerTitle, season: Int?, episode: Int?) async throws -> MediaServerCopy? {
+    var copies: [MediaServerCopy] = []
+    for item in title.items(season: season, episode: episode) {
+      copies += try await ask(title.source) { try await $0.copies(of: item) }
+    }
+    return MediaServerCopy.best(copies)
+  }
+
+  // MARK: - Playing
+
+  /// The film or the episode as a video our player opens. `voice`: a pick of the viewer's
+  /// (a voice's id or its `key`), else the one remembered for the title, else by the audio
+  /// languages in Settings.
+  func video(of title: MediaServerTitle, item: MediaItem, season: Int?, episode: Int?,
+             voice picked: String? = nil) async -> ExternalVideo? {
+    do {
+      guard let copy = try await copy(of: title, season: season, episode: episode) else { return nil }
+      return try await video(copy, from: title.source, item: item, season: season, episode: episode, picked: picked)
+    } catch {
+      if !Self.isCancelled(error) {
+        Logger.app.info("media server \(title.source.kind.rawValue, privacy: .public): no stream (\(Self.reason(error), privacy: .public))")
+      }
+      return nil
+    }
+  }
+
+  private func video(_ copy: MediaServerCopy, from source: TVSource, item: MediaItem, season: Int?, episode: Int?,
+                     picked: String?) async throws -> ExternalVideo {
+    let voice = copy.voice(picked: picked ?? VersionSourceMemory.voice(for: item.id),
+                           languages: PlaybackLanguageList.languages(.audio))
+    let subtitles = PlaybackLanguageList.languages(.subtitles)
+    let stream = try await ask(source) { try await $0.open(copy, voice: voice, subtitles: subtitles) }
+    Logger.app.info("media server \(source.kind.rawValue, privacy: .public): \(stream.isHLS ? "HLS" : "file", privacy: .public) of \(copy.container ?? "?", privacy: .public) \(copy.videoCodec ?? "?", privacy: .public)/\(voice?.codec ?? "?", privacy: .public) \(copy.qualityMark ?? "?", privacy: .public) voices=\(copy.voices.count) subtitles=\(copy.subtitles.count)+\(copy.embeddedSubtitles.count)")
+    let service = source.kind.title
+    var name = service
+    if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + service }
+    // Asked for the server's address when it is used: it may have moved since.
+    let session = ExternalVideo.Session { state, position, duration in
+      guard let current = await TVSourceStore.shared.source(id: source.id) else { return }
+      await Self.library(of: current)?.report(stream, state: state, seconds: position, duration: duration)
+    }
+    // The file itself brings all its voices to the player's own menu; the server's stream
+    // carries the one it was opened with.
+    let voices: ExternalVideo.Voices? = !stream.isHLS || copy.voices.count < 2 ? nil
+      : ExternalVideo.Voices(all: Self.titled(copy.voices), current: voice?.id) { [weak self] id in
+        guard let self, let pick = copy.voices.first(where: { $0.id == id }) else { return nil }
+        VersionSourceMemory.recordVoice(pick.key, for: item.id)
+        // Read again: the voice now playing is the server's own choice there.
+        let fresh = try? await self.ask(source) { try await $0.copies(of: copy.itemID) }
+          .first { $0.versionID == copy.versionID }
+        return try? await self.video(fresh ?? copy, from: source, item: item, season: season,
+                                     episode: episode, picked: id)
+      }
+    return ExternalVideo(titleID: item.id, titleName: item.displayTitle, name: name,
+                         streamURL: stream.url, userAgent: nil,
+                         sourceKey: "\(source.kind.rawValue)-\(copy.itemID)-\(copy.versionID)",
+                         isHLS: stream.isHLS, resumeAt: copy.resumeAt,
+                         subtitleFiles: Self.files(copy.subtitles),
+                         voices: voices, session: session)
+  }
+
+  /// Subtitle files in kino.pub's shape. Signs-only ones are left out and captions go last,
+  /// as with Lampac's: nothing in the shape says which is which.
+  private static func files(_ subtitles: [MediaServerCopy.SubtitleFile]) -> [Subtitle] {
+    let whole = subtitles.filter { !$0.isForced }
+    return (whole.filter { !$0.isCaptions } + whole.filter(\.isCaptions)).map {
+      Subtitle(lang: $0.language, shift: 0, embed: false, url: $0.url.absoluteString)
+    }
+  }
+
+  /// «Русский · LostFilm»; two alike are told apart by the sound («AC3»), then by number.
+  static func titled(_ voices: [MediaServerCopy.Voice]) -> [ExternalVideo.Voices.Voice] {
+    func plain(_ voice: MediaServerCopy.Voice) -> String {
+      let language = voice.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) }
+        .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+      return [language, voice.name].compactMap { $0 }.joined(separator: " · ")
+    }
+    let names = voices.map(plain)
+    var used: [String: Int] = [:]
+    return zip(voices, names).map { voice, name in
+      var title = name
+      if name.isEmpty || names.filter({ $0 == name }).count > 1 {
+        title = [name, voice.codec?.uppercased() ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+      }
+      let count = (used[title] ?? 0) + 1
+      used[title] = count
+      if title.isEmpty || count > 1 { title = [title, String(count)].filter { !$0.isEmpty }.joined(separator: " ") }
+      return ExternalVideo.Voices.Voice(id: voice.id, title: title)
+    }
+  }
+
+  // MARK: - Asking
+
+  nonisolated static func library(of source: TVSource) -> (any MediaServerLibrary)? {
+    guard let token = source.token else { return nil }
+    switch source.kind {
+    case .playlist: return nil
+    case .plex: return PlexServerClient(baseURL: source.url, token: token)
+    case .jellyfin: return JellyfinClient(baseURL: source.url, token: token, userID: source.accountID)
+    }
+  }
+
+  /// One request to a server. A Plex server that does not answer at the address it was
+  /// connected at is looked for at its others (at home, away, Plex's relay) and asked again.
+  private func ask<Value: Sendable>(_ source: TVSource,
+                                    _ request: @Sendable (any MediaServerLibrary) async throws -> Value) async throws -> Value {
+    let current = TVSourceStore.shared.source(id: source.id) ?? source
+    guard let library = Self.library(of: current) else { throw URLError(.userAuthenticationRequired) }
+    do {
+      let value = try await request(library)
+      silentUntil[source.id] = nil
+      return value
+    } catch let error as URLError where error.code != .cancelled {
+      guard current.kind == .plex, let moved = await relocate(current), let library = Self.library(of: moved) else {
+        silentUntil[source.id] = Date() + Self.silence
+        throw error
+      }
+      return try await request(library)
+    }
+  }
+
+  private func relocate(_ source: TVSource) async -> TVSource? {
+    if let task = relocating[source.id] { return await task.value }
+    if let until = silentUntil[source.id], until > Date() { return nil }
+    let task = Task { () -> TVSource? in
+      guard let token = PlexAccount.storedToken,
+            let server = try? await PlexServerClient.servers(accountToken: token).first(where: { $0.id == source.accountID }),
+            // Plain HTTP only where the viewer already agreed to it.
+            let address = await PlexServerClient.reachableAddress(
+              of: server, allowsInsecure: source.url.scheme?.lowercased() == "http"),
+            address != source.url else { return nil }
+      TVSourceStore.shared.updateAddress(source.id, to: address)
+      return TVSourceStore.shared.source(id: source.id)
+    }
+    relocating[source.id] = task
+    defer { relocating[source.id] = nil }
+    return await task.value
+  }
+
+  private static func isCancelled(_ error: Error) -> Bool {
+    error is CancellationError || (error as? URLError)?.code == .cancelled
+  }
+
+  /// The error's kind alone: its text names the server's address.
+  private static func reason(_ error: Error) -> String {
+    switch error {
+    case let error as URLError: "network \(error.code.rawValue)"
+    case PlexServerClient.ClientError.http(let code): "HTTP \(code)"
+    case JellyfinClient.ClientError.http(let code): "HTTP \(code)"
+    case is DecodingError: "unreadable answer"
+    default: String(describing: type(of: error))
+    }
+  }
+}

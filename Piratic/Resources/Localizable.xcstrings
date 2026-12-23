@@ -19715,6 +19715,40 @@
         }
       }
     },
+    "MediaItem_ServerPlayFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t play this from %@. Check that the server is on."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось воспроизвести с %@. Проверьте, включён ли сервер."
+          }
+        }
+      }
+    },
+    "MediaItem_ServerNoEpisode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ doesn’t have season %2$d, episode %3$d."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На %1$@ нет серии %3$d сезона %2$d."
+          }
+        }
+      }
+    },
     "MediaItem_Setlist" : {
       "comment" : "Header of a concert's setlist, the cards of its songs under the videos.",
       "extractionState" : "manual",
@@ -25360,6 +25394,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пропустить пересказ"
+          }
+        }
+      }
+    },
+    "Player_Voices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Озвучка"
           }
         }
       }
@@ -32726,13 +32777,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plex and Jellyfin connect their Live TV channels for now."
+            "value" : "Films and series on your Plex or Jellyfin server appear on their pages beside the other sources, its channels on the TV page."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plex и Jellyfin пока подключают только телеканалы (Live TV)."
+            "value" : "Фильмы и сериалы с вашего сервера Plex или Jellyfin появятся на своих страницах рядом с другими источниками, каналы — в разделе «ТВ»."
           }
         }
       }
@@ -33210,6 +33261,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Источники"
+          }
+        }
+      }
+    },
+    "Source_Server_Another" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect Another Server…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключить другой сервер…"
           }
         }
       }
@@ -35349,23 +35417,6 @@
         }
       }
     },
-    "TVSource_Error_JellyfinNoLiveTV" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This server has no Live TV channels: add a tuner or an M3U tuner in the server's Dashboard."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На этом сервере нет ТВ-каналов: добавьте тюнер или M3U-тюнер в панели управления сервера."
-          }
-        }
-      }
-    },
     "TVSource_Error_NoStream" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -35447,23 +35498,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сервер не стал воспроизводить этот канал (%@)."
-          }
-        }
-      }
-    },
-    "TVSource_Error_PlexNoLiveTV" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This server has no Live TV: set up Live TV & DVR in Plex first."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На этом сервере нет эфирного ТВ: сначала настройте «Live TV и DVR» в Plex."
           }
         }
       }
@@ -35848,13 +35882,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in with a code at plex.tv/link, then pick the server whose Live TV you watch."
+            "value" : "Sign in with a code at plex.tv/link, then pick your server."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Войдите по коду на plex.tv/link и выберите сервер, чьё эфирное ТВ хотите смотреть."
+            "value" : "Войдите по коду на plex.tv/link и выберите свой сервер."
           }
         }
       }
@@ -35889,23 +35923,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подключиться по обычному HTTP?"
-          }
-        }
-      }
-    },
-    "TVSource_Plex_LiveTVFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Channels come from the server's Live TV & DVR (a tuner, or an M3U tuner)."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Каналы берутся из «Live TV и DVR» сервера (тюнер или M3U-тюнер)."
           }
         }
       }
@@ -36177,6 +36194,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Удалить…"
+          }
+        }
+      }
+    },
+    "TVSource_Server_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server’s films and series appear on their pages beside the other sources; its channels, if it has any, on the TV page."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильмы и сериалы с сервера появятся на своих страницах рядом с другими источниками, а каналы, если они есть, в разделе «ТВ»."
           }
         }
       }
@@ -38048,6 +38082,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В Пиратике"
+          }
+        }
+      }
+    },
+    "WatchOffer_OwnServer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш сервер"
           }
         }
       }

@@ -4925,6 +4925,7 @@ struct MediaItemHeroView: View {
 #endif
 #if os(tvOS)
     .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers,
+                                 feed: whereToWatchFeed, playInApp: whereToWatchPlayInApp,
                                  kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
                                  openKinoPub: openKinoPub))
 #else
@@ -5763,15 +5764,26 @@ struct HeroVibrantLabel: ViewModifier {
 private struct WhereToWatchDialog: ViewModifier {
   @Binding var isPresented: Bool
   let offers: [WatchOffer]?
+  var feed: WhereToWatchFeed? = nil
+  var playInApp: (WatchOffer) async -> Void = { _ in }
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
+  /// The server row pressed. It plays once the cover is gone: a player pushed while the
+  /// cover was still leaving got `onDisappear` at once, which ended its stream and left a
+  /// spinner on black (2026-12-23).
+  @State private var picked: WatchOffer?
 
   func body(content: Content) -> some View {
     content
-      .fullScreenCover(isPresented: $isPresented) {
+      .fullScreenCover(isPresented: $isPresented, onDismiss: {
+        guard let offer = picked else { return }
+        picked = nil
+        Task { await playInApp(offer) }
+      }) {
         WhereToWatchTVSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
-                            kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub)
+                            kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
+                            servers: feed?.servers ?? [], pick: { picked = $0 })
           .presentationBackground(.clear)
           .pageColorScheme()
       }
@@ -5783,6 +5795,9 @@ struct WhereToWatchTVSheet: View {
   let kinoPubCatalogID: Int?
   let kinoPubConnected: Bool
   let openKinoPub: (Int) -> Void
+  /// The viewer's Plex and Jellyfin servers that have it: these rows play here.
+  var servers: [WatchOffer] = []
+  var pick: (WatchOffer) -> Void = { _ in }
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
@@ -5792,7 +5807,9 @@ struct WhereToWatchTVSheet: View {
   private static let logoSide: CGFloat = 76
 
   private var country: String { WhereToWatchPreferences.country }
-  private var rows: [WatchOffer] { offers ?? [] }
+  private var rows: [WatchOffer] { servers + (offers ?? []) }
+
+  private func isServer(_ offer: WatchOffer) -> Bool { MediaServers.sourceIDs.contains(offer.provider.id) }
 
   private static let closeID = "close"
 
@@ -5805,7 +5822,7 @@ struct WhereToWatchTVSheet: View {
   private var firstID: String? {
     if kinoPubCatalogID != nil { return Self.kinoPubID }
     if needsClose { return Self.closeID }
-    return rows.first { MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
+    return rows.first { isServer($0) || MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
   }
 
   /// Every focusable row, in paint order. Used to keep focus put while offers stream in.
@@ -5843,19 +5860,26 @@ struct WhereToWatchTVSheet: View {
         }
         ForEach(rows) { offer in
           let link = MediaItemHeroView.link(for: offer)
+          let plays = isServer(offer)
           Button {
+            if plays {
+              pick(offer)
+              dismiss()
+              return
+            }
             guard let link else { return }
             dismiss()
             openURL(link)
           } label: {
             row(title: offer.provider.name,
-                caption: link == nil
+                caption: plays ? WatchOfferText.caption(offer, country: country, inApp: true)
+                  : link == nil
                   ? Text(verbatim: WatchOfferText.line(offer, country: country) + " · "
                          + "WhereToWatch_NoTVApp".localized.lowercased(with: .current))
                   : WatchOfferText.caption(offer, country: country, inApp: false)) {
               WatchProviderLogo(provider: offer.provider, size: Self.logoSide)
             }
-            .opacity(link == nil ? 0.55 : 1)
+            .opacity(link == nil && !plays ? 0.55 : 1)
           }
           .buttonStyle(.card)
           .fixedSize(horizontal: false, vertical: true)
