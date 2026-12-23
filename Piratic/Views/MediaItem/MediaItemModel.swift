@@ -456,6 +456,8 @@ class MediaItemModel: ObservableObject {
   /// The lists the title is in (`listsContaining`): Trakt's, TMDB's, ivi's and kino.pub's own.
   /// Empty while asked and when there are none.
   @Published var titleLists: [CatalogTitlesClient.ListEntry] = []
+  /// Whose lists `titleLists` are: another TMDB id from «ID» must not keep the old title's.
+  private var titleListsID: Int?
   /// A concert's music (`/v1/music/concert`): each set-list song's Apple Music cover and
   /// link, the artist (a group or a person), a group's members with photos, the event.
   /// Nil for everything not a concert, while asked, and when the worker has nothing.
@@ -3235,6 +3237,7 @@ class MediaItemModel: ObservableObject {
     publishTitlePageVideos()
     characters = copy.characters
     titleLists = copy.titleLists
+    titleListsID = copy.metadata.tmdbId
     concertMusic = copy.concertMusic
     concertMusicSettled = copy.concertMusicSettled
     appliedAlbumRating = copy.albumRating
@@ -3745,7 +3748,15 @@ class MediaItemModel: ObservableObject {
   /// «Списки»: the lists the title is in. No answer keeps what a reopened page brought along.
   private func loadTitleLists(_ meta: TitleMetadata, generation: Int) async {
     guard let tmdbID = meta.tmdbId, let client = metadataService.catalogTitles,
-          let found = await client.listsContaining(tmdbID: tmdbID, isSeries: mediaItem.isEpisodic),
+          generation == metadataLoadGeneration else { return }
+    if titleListsID != tmdbID {
+      titleListsID = tmdbID
+      if !titleLists.isEmpty {
+        titleLists = []
+        remember()
+      }
+    }
+    guard let found = await client.listsContaining(tmdbID: tmdbID, isSeries: mediaItem.isEpisodic),
           generation == metadataLoadGeneration else { return }
     let lists = found.map(GuestCollectionsView.kinoPubNamed)
 #if os(tvOS)

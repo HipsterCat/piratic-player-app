@@ -100,7 +100,7 @@ public struct CollectionByline: Hashable, Sendable {
     self.source = source
   }
 
-  var text: String { [name, source].compactMap { $0 }.joined(separator: " · ") }
+  public var text: String { [name, source].compactMap { $0 }.joined(separator: " · ") }
 }
 
 /// The byline as a card and a row draw it: the round picture (the name's initial where there
@@ -118,7 +118,7 @@ struct CollectionBylineView: View {
             .font(.caption2.weight(.semibold))
             .foregroundStyle(.secondary)
           if let avatar = byline.avatar {
-            CachedRemoteImage(url: avatar, contentMode: .fill)
+            CachedRemoteImage(url: avatar, size: CGSize(width: side, height: side), contentMode: .fill)
           }
         }
         .frame(width: side, height: side)

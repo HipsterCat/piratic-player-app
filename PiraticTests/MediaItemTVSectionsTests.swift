@@ -93,7 +93,7 @@ final class MediaItemTVSectionsTests: XCTestCase {
     }
     XCTAssertEqual(tiles.map(\.id), ["titleList.kinopub/178", "titleList.tmdb/9"])
     XCTAssertEqual(tiles.map(\.fanID), [178, 4_000_000_000_009])
-    XCTAssertEqual(tiles[1].subtitle, "ann")
+    XCTAssertEqual(tiles[1].subtitle, "ann · TMDB")
   }
 
   func testRowsOfTwoAreOneStripOfTitledGroups() {

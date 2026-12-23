@@ -588,7 +588,9 @@ public final class CatalogTitlesClient: Sendable {
     guard let base = configuration.proxyBaseURL else { return nil }
     let path = "v1/lists/containing/\(isSeries ? "tv" : "movie")-\(tmdbID)"
     let url = base.appending(path: path)
-    let entry = await cache.deduped(key: path, ttl: Self.ttl) { [client] in
+    // The id a part of its own, not after a dash: `MetadataCache.removeTitle` finds it so.
+    let key = "v1/lists/containing/\(isSeries ? "tv" : "movie")/\(tmdbID)"
+    let entry = await cache.deduped(key: key, ttl: Self.ttl) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     return entry.flatMap { Self.listEntries($0.payload) }
