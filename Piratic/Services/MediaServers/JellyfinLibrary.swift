@@ -1,0 +1,267 @@
+//
+//  JellyfinLibrary.swift
+//  Piratic
+//
+//  A Jellyfin server's films and series (docs/providers/media-servers.md): the ids it files
+//  them under, the files behind an item, a stream, and the reports it keeps a viewer's place by.
+//
+
+import Foundation
+import KinoPubBackend
+
+extension JellyfinClient: MediaServerLibrary {
+  struct LibraryPage: Decodable {
+    let items: [LibraryItem]
+    let total: Int?
+    private enum CodingKeys: String, CodingKey { case items = "Items", total = "TotalRecordCount" }
+  }
+
+  struct LibraryItem: Decodable {
+    struct UserData: Decodable {
+      let positionTicks: Int64?
+      private enum CodingKeys: String, CodingKey { case positionTicks = "PlaybackPositionTicks" }
+    }
+    let id: String
+    let providerIDs: [String: String]?
+    let season: Int?
+    let episode: Int?
+    let lastEpisode: Int?
+    /// `Virtual`: an episode the server only knows of, with no file.
+    let location: String?
+    let userData: UserData?
+    let mediaSources: [LibrarySource]?
+    private enum CodingKeys: String, CodingKey {
+      case id = "Id", providerIDs = "ProviderIds", season = "ParentIndexNumber", episode = "IndexNumber"
+      case lastEpisode = "IndexNumberEnd", location = "LocationType", userData = "UserData", mediaSources = "MediaSources"
+    }
+  }
+
+  struct LibrarySource: Decodable {
+    struct Stream: Decodable {
+      let index: Int
+      let type: String?
+      let codec: String?
+      let codecTag: String?
+      let language: String?
+      let title: String?
+      let isDefault: Bool?
+      let isForced: Bool?
+      let isCaptions: Bool?
+      let isText: Bool?
+      let width: Int?
+      let height: Int?
+      let bitDepth: Int?
+      private enum CodingKeys: String, CodingKey {
+        case index = "Index", type = "Type", codec = "Codec", codecTag = "CodecTag", language = "Language", title = "Title"
+        case isDefault = "IsDefault", isForced = "IsForced", isCaptions = "IsHearingImpaired"
+        case isText = "IsTextSubtitleStream", width = "Width", height = "Height", bitDepth = "BitDepth"
+      }
+    }
+    let id: String?
+    let container: String?
+    let ticks: Int64?
+    let streams: [Stream]?
+    let defaultAudio: Int?
+    let supportsDirectPlay: Bool?
+    let transcodingURL: String?
+    private enum CodingKeys: String, CodingKey {
+      case id = "Id", container = "Container", ticks = "RunTimeTicks", streams = "MediaStreams"
+      case defaultAudio = "DefaultAudioStreamIndex", supportsDirectPlay = "SupportsDirectPlay"
+      case transcodingURL = "TranscodingUrl"
+    }
+  }
+
+  func index(isSeries: Bool) async throws -> MediaServerIndex {
+    var index = MediaServerIndex()
+    let pageSize = 500
+    var start = 0
+    while start < 50_000 {
+      let page: LibraryPage = try await get(["Items"], query: user([
+        URLQueryItem(name: "Recursive", value: "true"),
+        URLQueryItem(name: "IncludeItemTypes", value: isSeries ? "Series" : "Movie"),
+        URLQueryItem(name: "Fields", value: "ProviderIds"),
+        URLQueryItem(name: "EnableImages", value: "false"),
+        URLQueryItem(name: "EnableUserData", value: "false"),
+        URLQueryItem(name: "SortBy", value: "DateCreated"),
+        URLQueryItem(name: "StartIndex", value: String(start)),
+        URLQueryItem(name: "Limit", value: String(pageSize)),
+      ]))
+      for item in page.items {
+        index.add(item.id, keys: (item.providerIDs ?? [:]).compactMap { MediaServerIDs.key(catalogue: $0.key, value: $0.value) })
+      }
+      start += pageSize
+      if page.items.isEmpty || start >= (page.total ?? 0) { break }
+    }
+    return index
+  }
+
+  func episodes(ofSeries itemID: String) async throws -> [MediaServerEpisode] {
+    let page: LibraryPage = try await get(["Shows", itemID, "Episodes"], query: user([
+      URLQueryItem(name: "EnableImages", value: "false"),
+      URLQueryItem(name: "EnableUserData", value: "false"),
+      URLQueryItem(name: "IsMissing", value: "false"),
+    ]))
+    return page.items.compactMap { item in
+      guard item.location != "Virtual", let season = item.season, let episode = item.episode else { return nil }
+      return MediaServerEpisode(season: season, episode: episode, lastEpisode: item.lastEpisode, itemID: item.id)
+    }
+  }
+
+  func copies(of itemID: String) async throws -> [MediaServerCopy] {
+    let item: LibraryItem = try await get(["Items", itemID], query: user([]))
+    return copies(in: item)
+  }
+
+  func copies(in item: LibraryItem) -> [MediaServerCopy] {
+    (item.mediaSources ?? []).compactMap { source in
+      guard let id = source.id else { return nil }
+      let streams = source.streams ?? []
+      let video = streams.first { $0.type == "Video" }
+      let audio = streams.filter { $0.type == "Audio" }
+      let subtitles = streams.filter { $0.type == "Subtitle" }
+      let chosen = source.defaultAudio ?? audio.first { $0.isDefault == true }?.index
+      var copy = MediaServerCopy(itemID: item.id, versionID: id)
+      copy.container = source.container
+      copy.videoCodec = video?.codec
+      copy.videoTag = video?.codecTag
+      copy.videoBitDepth = video?.bitDepth
+      copy.width = video?.width ?? 0
+      copy.height = video?.height ?? 0
+      copy.duration = source.ticks.map(Self.seconds)
+      copy.voices = audio.map {
+        MediaServerCopy.Voice(id: String($0.index), name: $0.title, language: Self.language($0.language),
+                              codec: $0.codec, isDefault: $0.index == chosen)
+      }
+      copy.hasSubtitles = !subtitles.isEmpty
+      // Text subtitles inside the file too: the server extracts them.
+      copy.subtitles = subtitles.compactMap { stream in
+        guard stream.isText == true, let language = Self.language(stream.language) else { return nil }
+        let url = baseURL.appending(path: "Videos/\(item.id)/\(id)/Subtitles/\(stream.index)/0/Stream.srt")
+        return MediaServerCopy.SubtitleFile(language: language, url: withToken(url), isForced: stream.isForced == true,
+                                            isCaptions: stream.isCaptions == true)
+      }
+      copy.resumeAt = item.userData?.positionTicks.map(Self.seconds)
+      return copy
+    }
+  }
+
+  private static func seconds(_ ticks: Int64) -> TimeInterval { TimeInterval(ticks) / 10_000_000 }
+
+  private static func language(_ code: String?) -> String? {
+    guard let code, !code.isEmpty, code.lowercased() != "und" else { return nil }
+    let key = SubtitleTracks.languageKey(code)
+    return key.isEmpty ? nil : key
+  }
+
+  private func user(_ query: [URLQueryItem]) -> [URLQueryItem] {
+    guard let userID else { return query }
+    return query + [URLQueryItem(name: "userId", value: userID)]
+  }
+
+  /// What AVPlayer opens itself, and what the server should repack the rest into.
+  struct LibraryProfile: Encodable {
+    struct Direct: Encodable {
+      let Container = "mp4,m4v,mov", `Type` = "Video", VideoCodec = "h264,hevc", AudioCodec = "aac,ac3,eac3,mp3,alac"
+    }
+    struct Transcoding: Encodable {
+      let Container = "mp4", `Type` = "Video", VideoCodec = "hevc,h264", AudioCodec = "aac,ac3,eac3", `Protocol` = "hls"
+      let Context = "Streaming", MaxAudioChannels = "8", MinSegments = 2, BreakOnNonKeyFrames = true
+    }
+    struct Condition: Encodable {
+      let Condition: String, Property: String, Value: String
+      let IsRequired = false
+    }
+    struct Codec: Encodable {
+      let `Type` = "Video"
+      let Codec: String
+      let Conditions: [LibraryProfile.Condition]
+    }
+    let Name = "Piratic"
+    let MaxStreamingBitrate = 400_000_000
+    let DirectPlayProfiles = [Direct()]
+    let TranscodingProfiles = [Transcoding()]
+    let CodecProfiles = [
+      Codec(Codec: "hevc", Conditions: [.init(Condition: "EqualsAny", Property: "VideoCodecTag", Value: "hvc1|dvh1")]),
+      // No Apple decoder takes 10-bit H.264.
+      Codec(Codec: "h264", Conditions: [.init(Condition: "LessThanEqual", Property: "VideoBitDepth", Value: "8")]),
+    ]
+  }
+
+  func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, subtitles _: [String]) async throws -> MediaServerStream {
+    struct Body: Encodable {
+      let UserId: String?
+      let MediaSourceId: String
+      let AudioStreamIndex: Int?
+      let SubtitleStreamIndex = -1
+      let IsPlayback = true
+      let EnableDirectPlay: Bool
+      let EnableDirectStream = true
+      let EnableTranscoding = true
+      let AllowVideoStreamCopy = true
+      let AllowAudioStreamCopy = true
+      let MaxStreamingBitrate = 400_000_000
+      let DeviceProfile = LibraryProfile()
+    }
+    struct Info: Decodable {
+      let mediaSources: [LibrarySource]?
+      let playSessionID: String?
+      let errorCode: String?
+      private enum CodingKeys: String, CodingKey {
+        case mediaSources = "MediaSources", playSessionID = "PlaySessionId", errorCode = "ErrorCode"
+      }
+    }
+    let direct = copy.playsDirectly(voice: voice)
+    let info: Info = try await send(["Items", copy.itemID, "PlaybackInfo"], method: "POST",
+                                    body: Body(UserId: userID, MediaSourceId: copy.versionID,
+                                               AudioStreamIndex: voice.flatMap { Int($0.id) }, EnableDirectPlay: direct),
+                                    query: user([]))
+    if let code = info.errorCode, !code.isEmpty { throw ClientError.playback(code) }
+    guard let source = info.mediaSources?.first(where: { $0.id == copy.versionID }) ?? info.mediaSources?.first else {
+      throw ClientError.noStream
+    }
+    let session = info.playSessionID ?? UUID().uuidString
+    func stream(_ url: URL, isHLS: Bool) -> MediaServerStream {
+      MediaServerStream(url: url, isHLS: isHLS, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
+    }
+    if direct, source.supportsDirectPlay == true,
+       var parts = URLComponents(url: baseURL.appending(path: "Videos/\(copy.itemID)/stream.mp4"), resolvingAgainstBaseURL: false) {
+      parts.queryItems = [URLQueryItem(name: "static", value: "true"),
+                          URLQueryItem(name: "mediaSourceId", value: copy.versionID),
+                          URLQueryItem(name: "playSessionId", value: session)]
+      if let url = parts.url { return stream(withToken(url), isHLS: false) }
+    }
+    guard let path = source.transcodingURL, let url = address(ofServerPath: path) else { throw ClientError.noStream }
+    return stream(withToken(url), isHLS: true)
+  }
+
+  func report(_ stream: MediaServerStream, state: ExternalVideo.Session.State, seconds: TimeInterval?,
+              duration: TimeInterval?) async {
+    struct Body: Encodable {
+      let ItemId: String
+      let MediaSourceId: String
+      let PlaySessionId: String
+      let PositionTicks: Int64
+      let IsPaused: Bool
+      let CanSeek = true
+      let PlayMethod: String
+    }
+    if let seconds, MediaServerReports.isEnabled {
+      let body = try? JSONEncoder().encode(Body(ItemId: stream.itemID, MediaSourceId: stream.versionID,
+                                                PlaySessionId: stream.sessionID,
+                                                PositionTicks: Int64(max(seconds, 0) * 10_000_000),
+                                                IsPaused: state == .paused,
+                                                PlayMethod: stream.isHLS ? "Transcode" : "DirectPlay"))
+      _ = try? await sendRaw(state == .stopped ? ["Sessions", "Playing", "Stopped"] : ["Sessions", "Playing", "Progress"],
+                             method: "POST", body: body)
+    } else if stream.isHLS, state != .stopped {
+      // Keeps a paused stream's session without saying where the viewer is.
+      _ = try? await sendRaw(["Sessions", "Playing", "Ping"], method: "POST", body: nil,
+                             query: [URLQueryItem(name: "playSessionId", value: stream.sessionID)])
+    }
+    if stream.isHLS, state == .stopped {
+      _ = try? await sendRaw(["Videos", "ActiveEncodings"], method: "DELETE", body: nil,
+                             query: [URLQueryItem(name: "DeviceId", value: Self.deviceID),
+                                     URLQueryItem(name: "PlaySessionId", value: stream.sessionID)])
+    }
+  }
+}

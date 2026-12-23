@@ -788,6 +788,8 @@ struct MediaItemView: View {
         showExternalPlayer(video)
       }
 #endif
+      // A Plex or Jellyfin server connected while the page is open: ask it now.
+      .onChange(of: TVSourceStore.shared.servers.map(\.id)) { itemModel.serversChanged() }
       .task {
         relatedRowsMenu.bind(errorHandler: errorHandler)
         await relatedRowsMenu.refreshFolders()
@@ -1809,6 +1811,7 @@ struct MediaItemView: View {
     return { [itemModel] season, episode in
       whereToWatchEpisode = EpisodeNumbers(season: season, episode: episode)
       itemModel.probeLampac(season: season, episode: episode)
+      itemModel.probeServers(season: season, episode: episode)
       episodeWhereToWatchRequest = true
     }
 #endif
@@ -1965,6 +1968,14 @@ struct MediaItemView: View {
                                     kinoPubCatalogID: itemModel.kinoPubCatalogID,
                                     kinoPubConnected: authState.userState == .authorized,
                                     openKinoPub: openKinoPub,
+                                    // A page without Кинопаб has no list of the episode's own
+                                    // sources: the viewer's servers play it from their rows.
+                                    playsInApp: !itemModel.isExternal ? nil : { [itemModel] offer in
+                                      MediaServers.sourceIDs.contains(offer.provider.id) && itemModel.playsInPiratic(offer)
+                                    },
+                                    playInApp: { [episode = whereToWatchEpisode] offer in
+                                      await playFromServer(offer, episode: episode)
+                                    },
                                     episodeFeed: whereToWatchEpisode == nil || itemModel.isExternal
                                       ? nil : episodeSourcesFeed,
                                     episodeOnKinoPub: whereToWatchEpisodeOnKinoPub,
@@ -2105,6 +2116,7 @@ struct MediaItemView: View {
                                    playInApp: { offer in await playServiceInApp(offer) },
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.kinoPubCatalogID,
+                                   servers: itemModel.serverTitles.map { .server($0.source.kind) },
                                    filmix: itemModel.filmixFiles().isEmpty ? nil : {
                                      let outcome = await itemModel.filmixPlay(translation: nil)
                                      guard let video = outcome.video else {
@@ -2461,6 +2473,8 @@ struct MediaItemView: View {
       })]
     }
 #endif
+    let servers = serverSources(for: numbers)
+    sources += servers.filter { $0.status != .missing }
     if let numbers {
       if let file = itemModel.soap4meDefaultFile(season: numbers.season, episode: numbers.episode) {
         // What the episode has on soap4.me (Sasha 2026-12-14: «по соап4ме озвучки не
@@ -2540,7 +2554,7 @@ struct MediaItemView: View {
     }
     let balancers = Self.oneAllohaRow(numbers == nil ? itemModel.lampacFilmBalancers : itemModel.lampacBalancers,
                                       facts: factsOf)
-    var lampacMissing: [VersionSource] = []
+    var lampacMissing = servers.filter { $0.status == .missing }
     for balancer in balancers {
       let service = Self.lampacServiceID(balancer.id)
       // Rutube and VK search by name: a row only when a video named as the film turned up.
@@ -2777,13 +2791,67 @@ struct MediaItemView: View {
     VersionSourceMemory.lampacServiceID(module)
   }
 
+  /// The viewer's Plex and Jellyfin servers: a row each, in the shape of Кинопаб's — quality,
+  /// the voices' languages, CC — once its file is known.
+  private func serverSources(for numbers: (season: Int, episode: Int)?) -> [VersionSource] {
+    itemModel.serverTitles.map { title in
+      let id = title.source.kind.rawValue
+      let key = MediaItemModel.ServerFileKey(sourceID: id, season: numbers?.season, episode: numbers?.episode)
+      let failure = String(format: String(localized: "MediaItem_ServerPlayFailed"), title.source.kind.title)
+      let has = itemModel.serverHas(id, season: numbers?.season, episode: numbers?.episode)
+      let file = itemModel.serverFiles[key]
+      var facts: TitlePlaybackFacts?
+      var detail: String?
+      var status = VersionSourceStatus.ready
+      switch file {
+      case _ where !has, .missing:
+        detail = String(localized: numbers == nil ? "VersionPicker_NoFilm" : "VersionPicker_NoEpisode")
+        status = .missing
+      case .noAnswer:
+        detail = String(localized: "VersionPicker_NoAnswer")
+        status = .missing
+      case .checking:
+        detail = String(localized: "VersionPicker_Checking")
+        status = .checking
+      case .found(let copy):
+        var line = TitlePlaybackFacts(sourceQuality: copy.qualityMark, captions: copy.hasSubtitles)
+        var seen = Set<String>()
+        line.languages = copy.voices.compactMap(\.language).compactMap(Self.languageShortName)
+          .filter { seen.insert($0).inserted }
+        facts = line
+      case nil:
+        break
+      }
+      var extent: String?
+      if let numbers {
+        let found = itemModel.serverExtent(id, season: numbers.season)
+        var counted = LampacSourceFacts(state: .found)
+        counted.seasons = found.seasons
+        counted.episodes = found.episodes
+        extent = Self.lampacExtent(counted)
+      }
+      return VersionSource(
+        id: id, name: title.source.kind.title, facts: facts, detail: detail, status: status, extent: extent,
+        play: { [itemModel] in
+          playSource(failure: failure) {
+            await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
+          }
+        },
+        resolve: Self.resolver(failure: failure) { [itemModel] in
+          await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
+        })
+    }
+  }
+
   /// «Выберите версию» opened: ask each Lampac source what it has for what Play opens.
   private func probeVersionSources() {
     if itemModel.mediaItem.isSeries {
       guard let schedule = itemModel.primaryEpisodeSchedule else { return }
       itemModel.probeLampac(season: schedule.seasonNumber, episode: schedule.episodeNumber)
+      itemModel.probeServers(season: schedule.seasonNumber, episode: schedule.episodeNumber)
     } else {
       itemModel.probeLampac(season: nil, episode: nil)
+      itemModel.probeServers(season: nil, episode: nil)
     }
   }
 
@@ -2963,6 +3031,8 @@ struct MediaItemView: View {
         return
       }
       showExternalPlayer(video)
+    } else if MediaServers.sourceIDs.contains(offer.provider.id) {
+      await playFromServer(offer)
     } else if offer.provider.id == WatchOffer.lampac.provider.id {
       await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
         await itemModel.lampacPlay(balancer: nil)
@@ -2977,6 +3047,25 @@ struct MediaItemView: View {
       await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
         await itemModel.soap4mePlayMovie()
       }
+    }
+  }
+
+  /// The viewer's Plex or Jellyfin server: the film, or an episode — `picked`, whose popup it
+  /// was (its magnifying glass), else the one Play would open.
+  private func playFromServer(_ offer: WatchOffer, episode picked: EpisodeNumbers? = nil) async {
+    let id = offer.provider.id
+    var numbers = picked.map { (season: $0.season, episode: $0.episode) }
+    if numbers == nil, itemModel.mediaItem.isSeriesTitle {
+      numbers = itemModel.serverEpisodeToPlay(id)
+      guard numbers != nil else { return }
+    }
+    if let numbers, !itemModel.serverHas(id, season: numbers.season, episode: numbers.episode) {
+      errorHandler.setMessage(String(format: String(localized: "MediaItem_ServerNoEpisode"),
+                                     offer.provider.name, numbers.season, numbers.episode))
+      return
+    }
+    await playResolved(failure: String(format: String(localized: "MediaItem_ServerPlayFailed"), offer.provider.name)) {
+      await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
     }
   }
 
