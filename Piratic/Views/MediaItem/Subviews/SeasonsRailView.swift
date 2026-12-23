@@ -1054,6 +1054,9 @@ struct SeasonsRailView: View {
                          onSelect: { tab in pick(tab, proxy: proxy) },
                          tabMenu: { tab in tabMenu(tab) },
                          block: blockEngagement)
+            .modifier(SeasonLineMenu(inset: pageMargins?.trailing ?? MediaItemLayout.horizontalInset) {
+              if let selectedTab { tabMenu(selectedTab) }
+            })
             .transition(.opacity)
         }
 
@@ -1125,6 +1128,43 @@ struct SeasonsRailView: View {
     }
 #endif
   }
+
+#if !os(tvOS)
+  /// iPhone: «…» at the trailing end of the seasons' line, with what a long press on the
+  /// selected season offers (Sasha, 2026-12-23: «три точки у эпизодов справа чтобы действия
+  /// открыть»). The pills scroll beside it, not under it.
+  private struct SeasonLineMenu<Items: View>: ViewModifier {
+    let inset: CGFloat
+    @ViewBuilder let items: () -> Items
+
+    func body(content: Content) -> some View {
+      if MediaItemPhoneSections.isOn {
+        HStack(spacing: 0) {
+          content
+            // The strip draws past its bounds for a focused pill; here that is under «…».
+            .clipShape(Rectangle())
+          Menu {
+            DeferredMenuContent { items() }
+          } label: {
+            Label("More", systemImage: "ellipsis")
+              .labelStyle(.iconOnly)
+              .font(SeasonTabMetrics.font)
+              .foregroundStyle(Color.Piratic.text)
+              .frame(width: SeasonTabMetrics.menuSide, height: SeasonTabMetrics.menuSide)
+              .background(Circle().fill(.fill.tertiary))
+              .contentShape(Circle().inset(by: -6))
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("piratic.title.seasonMenu")
+          .padding(.leading, 8)
+          .padding(.trailing, inset)
+        }
+      } else {
+        content
+      }
+    }
+  }
+#endif
 
   // MARK: - Season tabs
 

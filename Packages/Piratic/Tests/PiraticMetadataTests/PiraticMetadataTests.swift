@@ -40,6 +40,8 @@ final class TMDBDTODecodingTests: XCTestCase {
     XCTAssertEqual(details.images?.bestLogoPath(preferring: ["ru", "en", nil]), "/ruLogo.png")
     XCTAssertEqual(details.images?.bestLogoPath(preferring: ["en", nil]), "/enLogo.png")
     XCTAssertEqual(details.tagline, "Mischief. Mayhem. Soap.")
+    XCTAssertEqual(details.belongsToCollection?.id, 1241)
+    XCTAssertEqual(details.keywords?.all.first?.id, 1)
   }
 
   func testTVAggregateCreditsAndAgeRating() throws {
