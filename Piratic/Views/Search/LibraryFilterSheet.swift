@@ -573,7 +573,8 @@ private struct FilterCategoryRow: View {
 }
 
 /// A quick-filter tag: system Liquid Glass capsule, tinted glass when on
-/// (Sasha, 2026-12-17: «сделай кнопки эти стеклянными»).
+/// (Sasha, 2026-12-17: «сделай кнопки эти стеклянными»). Regular text, medium only when
+/// on: medium everywhere read heavy (Sasha, 2026-12-23).
 private struct FilterTagChip: View {
   let title: String
   let selected: Bool
@@ -591,9 +592,9 @@ private struct FilterTagChip: View {
     Button(action: action) {
       Text(LocalizedStringKey(title))
 #if os(macOS)
-        .font(.body.weight(.medium))
+        .font(.body.weight(selected ? .medium : .regular))
 #else
-        .font(.subheadline.weight(.medium))
+        .font(.subheadline.weight(selected ? .medium : .regular))
 #endif
         .lineLimit(1)
     }
