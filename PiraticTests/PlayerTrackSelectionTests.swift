@@ -409,16 +409,20 @@ final class PlayerTrackSelectionTests: XCTestCase {
     }
     let season = Season(id: 987, title: "", number: 1,
                         watching: try JSONDecoder().decode(SeasonWatching.self, from: Data(#"{"status":0}"#.utf8)),
-                        episodes: [episode(1, "Young Blood"), episode(2, "Another Show's Name"), episode(3, "Пилот")])
+                        episodes: [episode(1, "Young Blood"), episode(2, "Another Show's Name"), episode(3, "Пилот"),
+                                   episode(4, "You've Gotta Give a Little to Get a Little")])
     let rows = [EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, name: "Свежая кровь"),
                 EpisodeSchedule(episodeNumber: 2, seasonNumber: 1, name: "Вторая"),
                 EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, name: "Young Blood!"),
-                EpisodeSchedule(episodeNumber: 2, seasonNumber: 1, name: "Second")]
+                EpisodeSchedule(episodeNumber: 2, seasonNumber: 1, name: "Second"),
+                EpisodeSchedule(episodeNumber: 4, seasonNumber: 1, name: "Чтобы что-то получить, нужно немного отдать"),
+                EpisodeSchedule(episodeNumber: 4, seasonNumber: 1, name: "You Gotta Give a Little to Get a Little")]
     let names = EpisodeNames()
     names.remember(KinoEpisodeGrid.translatedNames(season: season, rows: rows, language: .ru), language: .ru)
     XCTAssertEqual(names.name(for: 987_001, language: .ru), "Свежая кровь")
     XCTAssertNil(names.name(for: 987_002, language: .ru))
     XCTAssertNil(names.name(for: 987_003, language: .ru))
+    XCTAssertEqual(names.name(for: 987_004, language: .ru), "Чтобы что-то получить, нужно немного отдать")
   }
 
   /// A downloaded episode names itself in the player as the same episode does online —

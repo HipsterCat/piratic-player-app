@@ -225,20 +225,17 @@ enum KinoEpisodeGrid {
   }
 
   /// A season's names from TMDB's Russian and English lists alone, without the title page's
-  /// full grid: only where kino.pub's name is one of TMDB's for that episode, so a season
+  /// full grid: only where kino.pub's name reads as one of TMDB's for that episode («You've Gotta…» is
+  /// «You Gotta…»), so a season
   /// numbered differently there never lends a wrong name.
   static func translatedNames(season: Season, rows: [EpisodeSchedule],
                               language: MediaLanguage = .current) -> [EpisodeNames.Answer] {
-    func key(_ name: String) -> String {
-      String(name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-        .filter { $0.isLetter || $0.isNumber })
-    }
     let byNumber = Dictionary(grouping: rows, by: \.episodeNumber)
     return season.episodes.compactMap { episode in
       guard let supplied = EpisodeTitle.localized(episode.title, language: language),
             !EpisodeTitle.isWritten(supplied, in: language),
             let names = byNumber[episode.number]?.compactMap({ EpisodeTitle.meaningful($0.name) }),
-            names.contains(where: { key($0) == key(supplied) }),
+            EpisodeGridMatch.titleScore(supplied, names) >= 60,
             let shown = names.first(where: { EpisodeTitle.isWritten($0, in: language) }) else { return nil }
       return EpisodeNames.Answer(id: episode.id, supplied: episode.title, shown: shown)
     }
