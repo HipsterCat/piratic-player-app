@@ -381,6 +381,25 @@ final class PlayerTrackSelectionTests: XCTestCase {
     XCTAssertNil(type, "genres went here once, and never showed")
   }
 
+  /// The name the title page found opens the player at once, before any request
+  /// (Sasha, 2026-12-23).
+  func testTheNameFromTheTitlePageOpensThePlayer() throws {
+    let episode = Episode(id: 987_654_321, title: "Young Blood", thumbnail: "", duration: 1500, tracks: 1,
+                          number: 2, ac3: 0, audios: [], watched: 0,
+                          watching: EpisodeWatching(status: 0, time: 0), subtitles: [], files: [])
+    let season = Season(id: 987_654, title: "", number: 1,
+                        watching: try JSONDecoder().decode(SeasonWatching.self, from: Data(#"{"status":0}"#.utf8)),
+                        episodes: [episode])
+    var schedule = EpisodeSchedule(episodeNumber: 2, seasonNumber: 1, name: "Свежая кровь", runtime: 25)
+    // The names are kept for the interface language the test runs in.
+    if MediaLanguage.current == .en { schedule.name = "Fresh Blood" }
+    let alignment = KinoEpisodeGrid.alignment(seasons: [season], official: [schedule])
+    KinoEpisodeGrid.rememberNames(seasons: [season], official: [schedule], alignment: alignment)
+    let draft = PlaybackMediaContext.draft(playing: episode.stamped(season: 1, mediaId: 5, seriesTitle: "Show"),
+                                           title: nil, isTrailer: false)
+    XCTAssertEqual(MediaAggregator.merge(draft)?.item.title, schedule.name)
+  }
+
   /// A downloaded episode names itself in the player as the same episode does online —
   /// «2 сезон, 6 серия: Name», not the bare reference (Sasha 2026-12-15, «Загружено»).
   func testADownloadedEpisodeCarriesItsNameIntoThePlayer() async throws {

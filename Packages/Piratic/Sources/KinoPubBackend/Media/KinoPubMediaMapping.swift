@@ -149,7 +149,7 @@ public enum KinoPubMediaMapping {
         entity.seasonNumber = numbers.season
         entity.episodeNumber = numbers.episode
         if let kinoEpisode {
-          entity.title = kinoEpisode.title
+          entity.title = kinoEpisode.displayName
           entity.artwork = ArtworkSet(still: ArtworkSet.url(kinoEpisode.thumbnail))
         }
       }
@@ -272,7 +272,7 @@ public extension Episode {
   /// it came from, and only the season knows the real season number.
   func mediaFragment(in season: Season? = nil) -> MediaFragment {
     MediaFragment(.kinopub, .episode, language: KinoPubMediaMapping.language) { entity in
-      entity.title = title
+      entity.title = displayName
       entity.seasonNumber = season.map(KinoPubMediaMapping.seasonNumber) ?? seasonNumber
       entity.episodeNumber = number
       entity.runtime = duration > 0 ? TimeInterval(duration) : nil

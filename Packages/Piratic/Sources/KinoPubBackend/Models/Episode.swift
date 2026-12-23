@@ -32,7 +32,10 @@ public struct Episode: Codable, Hashable, Identifiable, Sendable {
   /// title line can read "Breaking Bad" instead of just the episode's own title.
   public var seriesTitle: String?
 
-  public var displayName: String? { EpisodeTitle.localized(title) }
+  /// The name to show: the one the title page settled on (`EpisodeNames`), else kino.pub's.
+  public var displayName: String? {
+    EpisodeNames.shared.name(for: id) ?? EpisodeTitle.localized(title)
+  }
 
   public var fixedTitle: String {
     displayName ?? EpisodeText(season: nil, number: number).listItem()
