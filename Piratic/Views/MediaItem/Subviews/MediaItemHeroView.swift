@@ -2169,7 +2169,7 @@ struct MediaItemHeroView: View {
 
   /// Textless enrichment first, then kino.pub's own `wide` when the payload sent one.
   /// Portrait sizes are never stretched into the hero — they sit in `trailingPosterAccent`.
-  /// Nor is a `wide` too small to be a hero's picture (``HeroStill``).
+  /// Nor is a `wide` too small, or with the title lettered in (``HeroStill``).
   static func backdropCandidates(for mediaItem: MediaItem, preferredBackdropURL: URL? = nil) -> [URL] {
     var seen = Set<String>()
     var urls: [URL] = []
@@ -2189,14 +2189,14 @@ struct MediaItemHeroView: View {
   /// kino.pub sent a `wide` the hero can use, as far as is known before it loads.
   static func hasHeroWide(_ mediaItem: MediaItem) -> Bool {
     guard mediaItem.posters.hasSpecifiedWide else { return false }
-    return !hasOnlySmallWide(mediaItem)
+    return !hasUnfitWide(mediaItem)
   }
 
-  /// Its `wide` is known to be a thumbnail. That file is asked for only after the worker
+  /// Its `wide` is known to be a thumbnail or lettered. That file is asked for only after the worker
   /// had no backdrop, so the hero lays out for the poster until a picture does load.
-  static func hasOnlySmallWide(_ mediaItem: MediaItem) -> Bool {
+  static func hasUnfitWide(_ mediaItem: MediaItem) -> Bool {
     guard let wide = mediaItem.posters.wide.flatMap(URL.init(string:)) else { return false }
-    return HeroStill.shared.isTooSmall(wide)
+    return HeroStill.shared.isUnfit(wide)
   }
 
 #if os(tvOS)
@@ -2218,7 +2218,7 @@ struct MediaItemHeroView: View {
       return backdropOutcome.loaded
     }
 #if os(iOS) || os(visionOS)
-    if !phoneHeroGrows { return !backdropCandidates.isEmpty && !Self.hasOnlySmallWide(mediaItem) }
+    if !phoneHeroGrows { return !backdropCandidates.isEmpty && !Self.hasUnfitWide(mediaItem) }
 #else
     // The banner's picture is in hand: it is a picture hero from the first frame.
     if localCacheEpoch == 0, !openingBackdropURLs.isEmpty { return true }
