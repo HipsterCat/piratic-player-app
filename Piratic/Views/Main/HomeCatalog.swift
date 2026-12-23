@@ -3122,19 +3122,15 @@ class HomeCatalog: ObservableObject {
   }
 
   /// A list's titles as cards, each once. For a viewer with kino.pub a title it has is
-  /// kino.pub's own card (its page, menu and marks; no stand-in item), and one it lacks says
-  /// so, as search does (`UnifiedSearch`).
+  /// kino.pub's own card (its page, menu and marks; no stand-in item), as in search
+  /// (`UnifiedSearch`).
   private func listEntries(_ titles: [CatalogTitlesClient.ListTitle],
                            images: TitleImageRoute) -> [(card: MediaCard, item: MediaItem?)] {
     var seen = Set<Int>()
     return titles.map { title -> (card: MediaCard, item: MediaItem?) in
-      var entry = Self.guestEntry(title, images: images)
+      let entry = Self.guestEntry(title, images: images)
       guard !isGuest else { return (entry.card, entry.item) }
       if let id = title.row?.sources.kinopub { return (Self.kinopubCard(entry.card, id: id, images: images), nil) }
-      // Only what the worker looked up, and not what is still to come.
-      if title.row != nil, title.isReleased() {
-        entry.card.unavailableNotice = "MediaItem_NotOnKinoPubChip".localized
-      }
       return (entry.card, entry.item)
     }.filter { seen.insert($0.card.id).inserted }
   }

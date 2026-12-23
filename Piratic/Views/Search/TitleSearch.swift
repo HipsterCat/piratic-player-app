@@ -277,9 +277,9 @@ final class TitleSearch {
 
 /// One answer for a typed query with kino.pub connected (Sasha 2026-12-13: «искать через тмдб
 /// по умолчанию подмешивая результаты кинопаба»): TMDB's results in TMDB's order, each that
-/// kino.pub has as its kino.pub card, the rest marked «Недоступно» as on a person's page; then
-/// what kino.pub found that TMDB did not (a Russian show TMDB misses). Page by page — TMDB's
-/// page 1, kino.pub's extras from its page 1, TMDB's page 2… — so a page that arrives only
+/// kino.pub has as its kino.pub card, the rest as TMDB's, unmarked: other sources play them too
+/// (Sasha, 2026-12-23); then what kino.pub found that TMDB did not (a Russian show TMDB
+/// misses). Page by page — TMDB's page 1, kino.pub's extras from its page 1, TMDB's page 2… — so a page that arrives only
 /// adds at the end, never moves what is on screen.
 ///
 /// Matched by TMDB id through the worker's catalogue; by name and year when the worker
@@ -305,12 +305,10 @@ enum UnifiedSearch {
   /// above them and push them down.
   static func merge(hits: [Hit],
                     links: [String: CatalogTitle],
-                    checkedKeys: Set<String>,
                     kinopub: [KinopubEntry],
                     kinopubPageSize: Int = 20,  // `LibraryCatalog.pageSize`
                     tmdbFinished: Bool = true,
-                    images: TitleImageRoute = TitleImageRoute(baseURL: nil),
-                    now: Date = Date()) -> [MediaCard] {
+                    images: TitleImageRoute = TitleImageRoute(baseURL: nil)) -> [MediaCard] {
     let byID = Dictionary(kinopub.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
     var placed = Set<Int>()
     var out: [MediaCard] = []
@@ -330,13 +328,7 @@ enum UnifiedSearch {
           placed.insert(entry.card.id)
           out.append(entry.card)
         } else {
-          var card = hit.card
-          // Only once the worker has said so, and not for what is not out yet: an
-          // announced film is nowhere, not missing from kino.pub alone.
-          if checkedKeys.contains(hit.key), !isUnreleased(card, now: now) {
-            card.unavailableNotice = "MediaItem_NotOnKinoPubChip".localized
-          }
-          out.append(card)
+          out.append(hit.card)
         }
       }
       let pageEntries = kinopub.enumerated()
@@ -359,12 +351,6 @@ enum UnifiedSearch {
       guard !placed.contains(entry.card.id), let other = entry.year, abs(other - year) <= 1 else { return false }
       return entry.names.contains { wanted.contains(normalize($0)) }
     }
-  }
-
-  private static func isUnreleased(_ card: MediaCard, now: Date) -> Bool {
-    if let day = card.releaseDate { return day > now }
-    guard let year = card.year, year > 0 else { return false }
-    return year > Calendar.current.component(.year, from: now)
   }
 
   /// A TMDB result kino.pub has but whose card is not among kino.pub's own hits: kino.pub's

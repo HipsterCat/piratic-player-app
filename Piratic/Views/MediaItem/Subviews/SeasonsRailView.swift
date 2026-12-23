@@ -2333,9 +2333,10 @@ struct SeasonsRailView: View {
     case .unavailable(_, let schedule):
       // An episode kino.pub has not uploaded must not read differently from one it has —
       // only the corner says so: its date while it is still ahead («Позже» with none),
-      // the lock once it has aired. Never both (Sasha, 2026-10-04).
+      // the lock once it has aired. Never both (Sasha, 2026-10-04). No lock when soap4.me
+      // plays it.
       let status: TVUIKitMediaItemStatus = MissingEpisodeAirState(airDate: schedule.airDate)
-        .badgeText.map { .upcoming($0) } ?? .locked
+        .badgeText.map { .upcoming($0) } ?? (soap4meHas(schedule) ? .ready : .locked)
       // Same factory as a playable episode and the player's Episodes tab: unique still,
       // series backdrop as the last rung — never as the primary (that skipped the iconic
       // plate, Sasha 2026-11-14).
@@ -2878,7 +2879,8 @@ struct SeasonsRailView: View {
                            stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
                            // TMDB's runtime: the same duration chip a Kinopub episode wears.
                            durationSeconds: schedule.runtime.flatMap { (1...1_000).contains($0) ? $0 * 60 : nil },
-                           unavailableNotice: state.isAired && !isCatalogOnly
+                           // Not beside a Play that plays it from soap4.me.
+                           unavailableNotice: state.isAired && !isCatalogOnly && !soap4meHas(schedule)
                              ? "MediaItem_NotOnKinoPubChip".localized : nil)
       let message = state.message(withTime: schedule.hasAirTime)
       unavailableCard(
