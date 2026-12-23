@@ -67,7 +67,9 @@ public struct EpisodeCardCaption: Hashable, Sendable {
     var parts: [String] = []
     if case .text(let text) = summary { parts.append(text) }
     if let facts { parts.append(facts) }
-    if let scoreText { parts.append("Rating \(scoreText)") }
+    if let scoreText {
+      parts.append(String(format: MediaActionCopy.localized("EpisodeCard_SpokenScore"), scoreText))
+    }
     return parts
   }
 }

@@ -377,6 +377,12 @@ struct SeasonsRailView: View {
 #if os(macOS)
   @Environment(\.openWindow) private var openWindow
 #endif
+  /// Settings › Ratings, observed: a service switched off leaves the large cards at once.
+  @AppStorage(TitleScoresPreference.showsAllKey) private var scoresShowAll = true
+  @AppStorage(TitleScoresPreference.hiddenKey) private var scoresHidden = ""
+  private var scoresPreference: TitleScoresPreference {
+    TitleScoresPreference(showsAll: scoresShowAll, hidden: scoresHidden, ordersManually: false, order: "")
+  }
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   /// Measured rail width, so cards land on the same `ShelfMetrics` grid as every
   /// other landscape shelf (Continue Watching, History) rather than a fixed size.
@@ -2523,41 +2529,6 @@ struct SeasonsRailView: View {
     return card
   }
 
-  /// The words of a large episode card, nil with the usual ones.
-  ///
-  /// `hidesSummary` is Settings › Spoilers' «Hide descriptions», the rule the episode's
-  /// Info and the hero follow: only an episode not started yet keeps its synopsis back.
-  private func largeCaption(season: Season, number: Int, name: String?, schedule: EpisodeSchedule?,
-                            durationSeconds: Int?, dateLabel: String?,
-                            hidesSummary: Bool) -> EpisodeCardCaption? {
-    guard Self.showsLargeCards else { return nil }
-    let seasonNumber = tabs.first { $0.id == season.id }?.first ?? KinoPubMediaMapping.seasonNumber(season)
-    let overview = schedule?.overview?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-    let summary: EpisodeCardCaption.Summary = if hidesSummary {
-      .none
-    } else if let overview {
-      .text(overview)
-    } else {
-      awaitsEpisodeGrid ? .awaited : .none
-    }
-    return EpisodeCardCaption(season: seasonNumber, number: number, seasonCount: seasons.count,
-                              name: name, summary: summary, durationSeconds: durationSeconds,
-                              dateLabel: dateLabel,
-                              score: Self.cardScore(schedule, scores: .current))
-  }
-
-  /// The one score on a large card: IMDb's, else TMDB's, skipping a service switched off in
-  /// Settings › Ratings. None before the episode airs: those are votes for nothing seen.
-  static func cardScore(_ schedule: EpisodeSchedule?, scores: TitleScoresPreference) -> Double? {
-    guard let schedule, !schedule.isUpcoming else { return nil }
-    let candidates: [(MediaScoreLogo.Source, Double?)] = [(.imdb, schedule.imdbRating),
-                                                          (.tmdb, schedule.voteAverage)]
-    return candidates.lazy
-      .filter { scores.isShown($0.0) }
-      .compactMap { $0.1.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil } }
-      .first
-  }
-
   /// The season card is as tall as an episode's still and a poster's 2:3 across.
   private var seasonCardWidth: CGFloat {
     (stillHeight * CardAspect.poster.ratio).rounded()
@@ -2725,6 +2696,49 @@ struct SeasonsRailView: View {
     }
   }
 #endif
+
+  /// The words of a large episode card, nil with the usual ones.
+  ///
+  /// `hidesSummary` is Settings › Spoilers' «Hide descriptions», the rule the episode's
+  /// Info and the hero follow: only an episode not started yet keeps its synopsis back.
+  private func largeCaption(season: Season, number: Int, name: String?, schedule: EpisodeSchedule?,
+                            durationSeconds: Int?, dateLabel: String?,
+                            hidesSummary: Bool) -> EpisodeCardCaption? {
+    guard Self.showsLargeCards else { return nil }
+    let seasonNumber = tabs.first { $0.id == season.id }?.first ?? KinoPubMediaMapping.seasonNumber(season)
+    let overview = schedule?.overview?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    let summary: EpisodeCardCaption.Summary = if hidesSummary {
+      .none
+    } else if let overview {
+      .text(overview)
+    } else {
+      awaitsEpisodeGrid ? .awaited : .none
+    }
+    return EpisodeCardCaption(season: seasonNumber, number: number, seasonCount: seasons.count,
+                              name: name, summary: summary, durationSeconds: durationSeconds,
+                              dateLabel: dateLabel,
+                              score: Self.cardScore(schedule, scores: scoresPreference))
+  }
+
+  /// The one score on a large card: IMDb's, else TMDB's, skipping a service switched off in
+  /// Settings › Ratings. None before the episode airs: those are votes for nothing seen.
+  static func cardScore(_ schedule: EpisodeSchedule?, scores: TitleScoresPreference,
+                        now: Date = Date()) -> Double? {
+    guard let schedule else { return nil }
+    // With the minute known, an episode due tonight is still ahead this morning.
+    let isAhead = if schedule.hasAirTime, let airDate = schedule.airDate {
+      airDate > now
+    } else {
+      schedule.isUpcoming
+    }
+    guard !isAhead else { return nil }
+    let candidates: [(MediaScoreLogo.Source, Double?)] = [(.imdb, schedule.imdbRating),
+                                                          (.tmdb, schedule.voteAverage)]
+    return candidates.lazy
+      .filter { scores.isShown($0.0) }
+      .compactMap { $0.1.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil } }
+      .first
+  }
 
   /// A focusable card for something that has not aired. Not dimmed: the date or the lock
   /// on it says so, and a half-transparent card read as broken (Sasha, 2026-10-30). Uses
