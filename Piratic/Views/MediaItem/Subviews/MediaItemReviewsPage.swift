@@ -651,11 +651,13 @@ private final class ReviewFeed {
       for ask in asked {
         group.addTask { (ask.key, try? await pager.page(ask.feed, cursor: ask.cursor)) }
       }
-      return await group.reduce(into: [ReviewSourceKey: ReviewPage?]()) { $0[$1.0] = .some($1.1) }
+      var pages: [ReviewSourceKey: ReviewPage] = [:]
+      for await (key, page) in group { pages[key] = page }
+      return pages
     }
     var fresh: [Review] = []
     for ask in asked {
-      guard let page = answers[ask.key] ?? nil else {
+      guard let page = answers[ask.key] else {
         failed.insert(ask.key)
         continue
       }
