@@ -122,6 +122,10 @@ struct MediaItemRatingsAndReviewsPage: View {
     // as a large title (Sasha, 2026-12-23).
     .navigationTitle(Text(verbatim: payload.item.displayTitle))
     .toolbarTitleDisplayMode(.inline)
+#if os(iOS)
+    // Under the app's own tabs even the small title took a row of its own.
+    .toolbar(removing: switchIsMenu ? .title : nil)
+#endif
 #else
     .platformNavigationTitle(payload.item.displayTitle)
 #endif
