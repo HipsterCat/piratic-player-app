@@ -683,6 +683,8 @@ private struct MacSearchField: ViewModifier {
         }
       }
       .onSubmit(of: .search) {
+        // The chosen row's own action follows and opens its page.
+        guard !returnKey.takesChosenRow else { return }
         submit()
       }
       .searchFocused($isFocused)
@@ -705,8 +707,8 @@ private struct MacSearchField: ViewModifier {
 /// Adapter — with `.searchable`'s drop-down open and no row chosen, SwiftUI spends Return on
 /// closing it and `onSubmit(of: .search)` never runs: only a second Return searched (Sasha,
 /// 2026-12-23: «ентер не спасает»; reproduced on macOS 27, Xcode 27.3). The key still goes to
-/// SwiftUI; when nothing took it, it submits. After an arrow it is SwiftUI's alone: it opens
-/// the chosen row, and runs the row's action too late to be seen here.
+/// SwiftUI; when nothing took it, it submits. After an arrow it is the chosen row's alone:
+/// SwiftUI runs `onSubmit` for it as well, and the row's action later.
 /// Expires when `onSubmit` runs for that Return.
 @MainActor
 private final class MacSearchReturnKey {
@@ -714,6 +716,8 @@ private final class MacSearchReturnKey {
   var isHandled = false
   /// The arrows moved into the drop-down since the last letter.
   private var isChoosing = false
+  /// The last key was a Return on a row chosen with the arrows.
+  private(set) var takesChosenRow = false
   private var monitor: Any?
 
   func watch(_ focused: Bool, submit: @escaping () -> Void) {
@@ -724,12 +728,19 @@ private final class MacSearchReturnKey {
     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       guard let self, let editor = event.window?.firstResponder as? NSTextView, editor.isFieldEditor,
             editor.delegate is NSSearchField else { return event }
+      takesChosenRow = false
       switch event.keyCode {
       case 125, 126:  // Down, Up
         isChoosing = true
         return event
       case 36, 76:  // Return, the keypad's Enter; an input method's own Return accepts its text
-        guard !isChoosing, !editor.hasMarkedText() else { return event }
+        guard !editor.hasMarkedText() else { return event }
+        if isChoosing {
+          // Once: a second Return, with the drop-down closed, searches.
+          isChoosing = false
+          takesChosenRow = true
+          return event
+        }
       default:
         isChoosing = false
         return event
