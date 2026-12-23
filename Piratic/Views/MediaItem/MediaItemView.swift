@@ -2110,6 +2110,13 @@ struct MediaItemView: View {
                                    },
                                    feed: itemModel.whereToWatchFeed)
         .id(Self.whereToWatchAnchor)
+#if os(iOS)
+      if MediaItemPhoneSections.isOn {
+        MediaItemTagsAndFranchise(tags: TitleTag.tags(item: itemModel.mediaItem, metadata: itemModel.externalMetadata,
+                                                      isGuest: authState.phase != .signedIn),
+                                  metadata: itemModel.externalMetadata, isSeries: itemModel.mediaItem.isEpisodic)
+      }
+#endif
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
       MediaItemCommunityVoteSection(likeCount: itemModel.likeCount,
@@ -2134,6 +2141,12 @@ struct MediaItemView: View {
                                      mediaItemID: itemModel.mediaItem.id,
                                      linkProvider: itemModel.linkProvider)
         }
+#if os(iOS)
+        if MediaItemPhoneSections.isOn {
+          MediaItemCompaniesSection(companies: TitleCompany.companies(itemModel.externalMetadata,
+                                                                      isSeries: itemModel.mediaItem.isEpisodic))
+        }
+#endif
 #endif
         MediaItemAwardsSection(awards: itemModel.awards,
                                destination: itemModel.awards.isEmpty ? nil

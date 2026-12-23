@@ -72,6 +72,14 @@ final class GenreVocabularyTests: XCTestCase {
     XCTAssertEqual(GenreVocabulary.tmdb(id: 18, name: "Drama").map(\.id), ["drama"])
   }
 
+  /// The way back: what to ask TMDB for, by which of its two lists the title is on.
+  func testAGenreIsAskedForByTheRightTMDBList() {
+    XCTAssertEqual(GenreVocabulary.tmdbIDs(ofGenre: "action", isSeries: false), [28])
+    XCTAssertEqual(GenreVocabulary.tmdbIDs(ofGenre: "action", isSeries: true), [10759])
+    XCTAssertEqual(GenreVocabulary.tmdbIDs(ofGenre: "crime", isSeries: true), [80])
+    XCTAssertEqual(GenreVocabulary.tmdbIDs(ofGenre: "thriller", isSeries: true), [])
+  }
+
   /// kino.pub's genre id and TMDB's are different numbers for one idea.
   func testSourcesAgreeThroughTheTable() {
     XCTAssertEqual(GenreVocabulary.kinopub(id: 9, title: nil, domain: .video),

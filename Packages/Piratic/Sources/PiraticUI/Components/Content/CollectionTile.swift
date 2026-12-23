@@ -270,6 +270,22 @@ public struct CollectionTileArt: View {
   }
 }
 
+/// The fan alone, with no plate under it: for a card that has its own (the title page's
+/// franchise). As big as it is given; covers hop apart only on a `CollectionTile`.
+public struct CollectionCoverFan: View {
+  private let posters: [MediaCard]
+
+  public init(posters: [MediaCard]) {
+    self.posters = Array(posters.prefix(CollectionFanStyle.fan.coverCount))
+  }
+
+  public var body: some View {
+    GeometryReader { proxy in
+      CollectionFan(posters: posters, plate: proxy.size, isEngaged: false, style: .fan)
+    }
+  }
+}
+
 /// Up to three covers fanned from the plate's centre. Sizes come from the plate, so the
 /// fan is the same shape at every card width (no fixed point sizes).
 ///
