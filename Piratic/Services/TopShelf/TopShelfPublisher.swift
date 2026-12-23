@@ -30,7 +30,7 @@ enum TopShelfPublisher {
       sections.append(section(row, shape: .wide, store: store))
     }
     let catalog = rows.filter {
-      $0.id != HomeCatalog.continueWatchingRowID && $0.id != HomeCatalog.collectionsRowID
+      ![HomeCatalog.continueWatchingRowID, HomeCatalog.collectionsRowID, HomeCatalog.trailersRowID].contains($0.id)
     }
     sections += catalog.prefix(catalogSections).map { section($0, shape: .poster, store: store) }
     update(TopShelfFeed(sections: sections.filter { !$0.items.isEmpty }))
@@ -61,7 +61,7 @@ enum TopShelfPublisher {
       sections.append(TopShelfFeed.Section(title: "Bookmarks".localized, shape: .poster,
                                            items: Array(marked.prefix(itemsPerSection))))
     }
-    sections += rows.prefix(catalogSections).map { section($0, shape: .poster, store: store) }
+    sections += rows.filter { $0.id != HomeCatalog.trailersRowID }.prefix(catalogSections).map { section($0, shape: .poster, store: store) }
     update(TopShelfFeed(sections: sections.filter { !$0.items.isEmpty }))
   }
 

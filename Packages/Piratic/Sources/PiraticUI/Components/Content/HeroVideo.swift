@@ -41,6 +41,9 @@ public protocol HeroVideoSource: AnyObject {
   /// meanwhile, as the Apple TV app's banner waits for its preview. The source lets go
   /// of a video that takes too long to come.
   var holdingID: Int? { get }
+  /// The hero asks for a video now: it is on screen and settled. A rail's trailer waits
+  /// meanwhile, the app has one trailer player (`RailTrailerTracking`).
+  var isWanted: Bool { get }
   /// The title the hero would play: settled (no turn running), its picture presented,
   /// the hero on screen in a page someone is looking at. Nil whenever it must not play.
   func want(_ cardID: Int?)

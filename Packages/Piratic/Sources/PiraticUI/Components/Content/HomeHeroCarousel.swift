@@ -2063,7 +2063,7 @@ public extension EnvironmentValues {
 /// Whether a sheet hangs over this view's window. SwiftUI has no environment value for it
 /// (`controlActiveState` / `appearsActive` also go off for a window that is merely not key),
 /// so the window's own sheet notifications say it.
-private struct WindowSheetProbe: NSViewRepresentable {
+struct WindowSheetProbe: NSViewRepresentable {
   @Binding var isWindowHeld: Bool
 
   func makeNSView(context: Context) -> Probe {

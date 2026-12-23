@@ -578,12 +578,15 @@ final class MediaCardMenuCoordinator: ObservableObject {
       let external = ExternalTitle(itemID: card.itemID)
       if let client = AppContext.shared.metadataService.tvoeTrailers {
         var refs: [HeroTrailerRef]
-        if let external {
+        if let trailer = card.trailer {
+          refs = await client.heroTrailers(tmdb: trailer.tmdbKey, season: trailer.season)
+        } else if let external {
           refs = await client.heroTrailers(tmdb: external.tmdbKey)
         } else {
           refs = await client.heroTrailers(kinopub: card.itemID)
         }
-        if let best = refs.first(where: \.hasSound) {
+        // A card of the trailers' rail plays even a silent cut rather than nothing.
+        if let best = refs.first(where: \.hasSound) ?? (card.trailer == nil ? nil : refs.first) {
           let video = ExternalVideo(titleID: card.itemID, titleName: card.title, name: nil,
                                     streamURL: best.url, userAgent: nil,
                                     sourceKey: best.url.absoluteString,

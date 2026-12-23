@@ -61,9 +61,10 @@ enum HeroTrailerSource {
   static let iviIntro: Double = 4
 
   /// A guest's TMDB title: TVOE's trailer through the worker, no account needed.
-  static func stream(tmdbKey: String, metadata: MetadataService) async -> HeroTrailerStream? {
+  /// `season`: that season's trailer, never an older one.
+  static func stream(tmdbKey: String, season: Int? = nil, metadata: MetadataService) async -> HeroTrailerStream? {
     guard let client = metadata.tvoeTrailers else { return nil }
-    return await client.heroTrailers(tmdb: tmdbKey).first.map(HeroTrailerStream.init)
+    return await client.heroTrailers(tmdb: tmdbKey, season: season).first.map(HeroTrailerStream.init)
   }
 }
 
@@ -117,6 +118,7 @@ final class HomeHeroTrailer: HeroVideoSource {
 
   private(set) var playing: HeroVideoPlayback?
   private(set) var holdingID: Int?
+  private(set) var isWanted = false
 
   /// The stream for a banner title, nil when it has none (set by the page).
   @ObservationIgnored var resolve: @MainActor (Int) async -> HeroTrailerStream? = { _ in nil }
@@ -136,10 +138,13 @@ final class HomeHeroTrailer: HeroVideoSource {
 
   /// A beat on the picture before the video, as the Apple TV app's banner leaves.
   static let leadInDelay: Swift.Duration = .seconds(2)
+  /// The rail of trailers waits for its card to settle by itself (`RailTrailers.settle`).
+  @ObservationIgnored private let leadInDelay: Swift.Duration
   /// A video not ready by then lets the banner turn on.
   static let patience: Swift.Duration = .seconds(8)
 
-  init() {
+  init(leadIn: Swift.Duration = HomeHeroTrailer.leadInDelay) {
+    leadInDelay = leadIn
     model.surface = .home
     model.$player.combineLatest(model.$isReady, model.$isExpanded)
       .sink { [weak self] _ in
@@ -190,6 +195,7 @@ final class HomeHeroTrailer: HeroVideoSource {
     guard cardID != wantedID else { return }
     let previous = wantedID
     wantedID = cardID
+    if isWanted != (cardID != nil) { isWanted = cardID != nil }
     // Expanded, the trailer is what someone chose to watch: the banner under it changes
     // nothing until it comes back.
     guard !model.isExpanded else { return }
@@ -252,7 +258,7 @@ final class HomeHeroTrailer: HeroVideoSource {
         if self.holdingID == cardID { self.holdingID = nil }
         return
       }
-      try? await Task.sleep(until: start + Self.leadInDelay)
+      try? await Task.sleep(until: start + self.leadInDelay)
       guard !Task.isCancelled, self.wantedID == cardID else { return }
       self.leadIn = nil
       self.loadedID = cardID
@@ -268,6 +274,7 @@ final class HomeHeroTrailer: HeroVideoSource {
     leadIn?.cancel()
     leadIn = nil
     wantedID = nil
+    isWanted = false
     loadedID = nil
     holdingID = nil
     model.stop()

@@ -80,6 +80,46 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(SectionOrder.merged(["a", "b", "c", "d"], shown: ["d", "a", "c"]), ["d", "b", "a", "c"])
   }
 
+  // MARK: - «Трейлеры и тизеры»
+
+  private func row(_ id: String, _ cards: [Int]) -> MediaRow {
+    MediaRow(id: id, title: id, cards: cards.map { MediaCard(id: $0, posterURL: "", title: "\($0)") })
+  }
+
+  func testTrailersRowIsNeitherTheBannersNorDeduplicated() {
+    let rows = [row(HomeCatalog.trailersRowID, [1, 2]), row("trending", [1, 2, 3])]
+    let hero = [MediaCard(id: 1, posterURL: "", title: "1")]
+    let under = HomeCatalog.guestRowsUnderHero(rows, hero: hero)
+    XCTAssertEqual(under.map(\.id), rows.map(\.id))
+    XCTAssertEqual(under.map { $0.cards.map(\.id) }, [[1, 2], [2, 3]])
+    XCTAssertEqual(HomeCatalog.withoutRepeats(rows.reversed()).last?.cards.map(\.id), [1, 2])
+  }
+
+  func testNewSectionComesAfterTheOneItFollowsByDefault() {
+    let defaults = ["a", "b", "new", "c"]
+    XCTAssertEqual(SectionVisibilityStore.merged(["c", "b", "a"], defaults: defaults), ["c", "b", "new", "a"])
+    XCTAssertEqual(SectionVisibilityStore.merged(["b", "c"], defaults: ["new", "b", "c"]), ["new", "b", "c"])
+    XCTAssertEqual(SectionVisibilityStore.merged(["c", "new", "b", "a"], defaults: defaults), ["c", "new", "b", "a"])
+  }
+
+  func testTrailerCardIsWideAndPlaysItsOwnSeason() throws {
+    let json = #"""
+    {"view":"rows","results":[
+      {"id":5,"type":"tv","title":"Эмили в Париже","ids":{"tmdb":"tv/82596"},"sources":{},
+       "release":{"kind":"season","date":"2026-12-24","season":6}},
+      {"id":6,"type":"movie","title":"Клифф Бут","ids":{"tmdb":"movie/1"},"sources":{},
+       "release":{"kind":"digital","date":"2026-12-28","season":null}}
+    ]}
+    """#
+    let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: nil))
+    let cards = titles.map { HomeCatalog.trailerCard(MediaCard(id: 9, posterURL: "p", title: $0.title), title: $0) }
+    XCTAssertEqual(cards.map(\.trailer), [MediaCardTrailer(tmdbKey: "tv/82596", season: 6),
+                                          MediaCardTrailer(tmdbKey: "movie/1", season: nil)])
+    XCTAssertTrue(cards.allSatisfy { $0.isLandscape && $0.primaryAction == .play })
+    XCTAssertTrue(try XCTUnwrap(cards[0].overlayLabel).contains("24"))
+    XCTAssertTrue(try XCTUnwrap(cards[1].overlayLabel).contains("28"))
+  }
+
   // MARK: - Lists of the other services (`ServiceLists.swift`)
 
   func testEveryPagesListsHaveTheirOwnIdsAndNames() {

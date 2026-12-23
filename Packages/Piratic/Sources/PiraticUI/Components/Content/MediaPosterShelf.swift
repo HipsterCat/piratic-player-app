@@ -418,6 +418,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 #else
     .pageContentMargins(fallback: metrics.inset)
     .modifier(LandscapeRailSnap(isEnabled: isLandscape))
+    .modifier(RailTrailerTracking(cards: cards))
     .modifier(ContextMenuLiftRoom())
 #endif
   }

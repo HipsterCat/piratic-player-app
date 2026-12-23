@@ -17,6 +17,17 @@ public enum MediaCardPrimaryAction: String, Codable, Hashable, Sendable {
   case play
 }
 
+/// Whose trailer a card plays: the title by TMDB (`movie/603`), and the season it is of.
+public struct MediaCardTrailer: Hashable, Sendable {
+  public let tmdbKey: String
+  public let season: Int?
+
+  public init(tmdbKey: String, season: Int? = nil) {
+    self.tmdbKey = tmdbKey
+    self.season = season
+  }
+}
+
 /// Icon + value shown under a card title (collection watchers / views, etc.).
 public struct MediaCardCaptionStat: Hashable, Codable, Sendable {
   /// Empty: the value alone, as a plain caption line.
@@ -177,6 +188,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// The viewer's own server (Plex, Jellyfin, Emby) whose place the card shows: Play goes on
   /// there. Not encoded; set last, when Continue Watching is painted.
   public var serverID: UUID? = nil
+  /// The trailer the card stands for: its rail plays it muted over the still, Select plays
+  /// it with sound (`RailTrailerTracking`). Not encoded; the rail builds it every time.
+  public var trailer: MediaCardTrailer? = nil
   /// When true, Select opens a curated collection rather than a media title — Home /
   /// Collections grids use this so collection ids are not mistaken for item ids.
   public let opensCollection: Bool
@@ -1392,6 +1406,9 @@ public struct MediaCardView: View {
   private var artworkBox: some View {
     ZStack {
       stillImage
+        .overlay {
+          if card.trailer != nil { RailCardTrailer(cardID: card.id, isEngaged: isEngaged) }
+        }
 
       if card.usesStillChrome {
         landscapeOverlays
