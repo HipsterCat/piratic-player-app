@@ -264,38 +264,18 @@ extension View {
   }
 }
 
-/// The system's segmented control where it fits. Where it does not (seven sources in a narrow
-/// window), a row of glass capsules that scrolls: a segmented control inside a scroll view takes
-/// the drag for itself.
+/// One row of glass capsules from the posters' own edge, as the filters' (Sasha, 2026-12-23:
+/// «табы сделать не сегментом а стеклянными кнопками»). It scrolls in a narrow window.
 private struct SearchTabsBar: View {
   let signedIn: Bool
 
-  var body: some View {
-    ViewThatFits(in: .horizontal) {
-      picker
-      capsules
-    }
-    .frame(maxWidth: .infinity)
-    .accessibilityIdentifier("piratic.search.tabs")
-  }
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @State private var width: CGFloat = 1000
 
   private var available: [SearchTab] { SearchTabs.available(signedIn: signedIn) }
   private var current: SearchTab { SearchTabs.shared.current(signedIn: signedIn) }
 
-  private var picker: some View {
-    Picker("Source", selection: Binding(get: { current }, set: { SearchTabs.shared.selected = $0 })) {
-      ForEach(available) { tab in
-        Text(verbatim: tab.title(signedIn: signedIn)).tag(tab)
-      }
-    }
-    .pickerStyle(.segmented)
-    .labelsHidden()
-    .fixedSize()
-    .padding(.horizontal, LibraryFilterMetrics.horizontalInset)
-    .padding(.vertical, LibraryFilterMetrics.verticalPadding)
-  }
-
-  private var capsules: some View {
+  var body: some View {
     ScrollViewReader { proxy in
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: LibraryFilterMetrics.spacing) {
@@ -303,27 +283,65 @@ private struct SearchTabsBar: View {
             Button { SearchTabs.shared.selected = tab } label: {
               Text(verbatim: tab.title(signedIn: signedIn)).lineLimit(1)
             }
-            .modifier(LibraryFilterGlassStyle(isProminent: tab == current))
+            .buttonStyle(SearchTabStyle(isSelected: tab == current))
             .accessibilityAddTraits(tab == current ? .isSelected : [])
             .id(tab)
           }
         }
         .fixedSize()
-        .padding(.horizontal, LibraryFilterMetrics.horizontalInset)
         .padding(.vertical, LibraryFilterMetrics.verticalPadding)
       }
+      .contentMargins(.horizontal, ShelfMetrics.posters(width: width, typeSize: typeSize).inset, for: .scrollContent)
       .scrollClipDisabled()
-      .onAppear { proxy.scrollTo(current, anchor: .center) }
+      .onAppear { proxy.scrollTo(current) }
       .onChange(of: current) { _, tab in
-        withAnimation { proxy.scrollTo(tab, anchor: .center) }
+        withAnimation { proxy.scrollTo(tab) }
       }
     }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
+    .accessibilityIdentifier("piratic.search.tabs")
+  }
+}
+
+/// The filter chips' glass and size; the open tab is filled over the same glass, so the row
+/// does not shift with the pick. Not a glass tint: an inactive window draws glass without it.
+private struct SearchTabStyle: ButtonStyle {
+  let isSelected: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(LibraryFilterMetrics.font)
+      .foregroundStyle(isSelected ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
+      .padding(.horizontal, LibraryFilterMetrics.chipHorizontalPadding)
+      .padding(.vertical, LibraryFilterMetrics.chipVerticalPadding)
+      .background(.primary.opacity(isSelected ? 1 : 0), in: .capsule)
+      .contentShape(.capsule)
+      .piraticGlass(in: .capsule, interactive: true)
+      .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }
 
 #endif
 
 #if !os(tvOS)
+extension MediaCardSection {
+  /// The found titles under a heading, or bare without one.
+  static func titles(_ cards: [MediaCard], title: String?) -> [MediaCardSection] {
+    guard let title, !cards.isEmpty else { return [] }
+    return [MediaCardSection(id: "titles", title: title, cards: cards)]
+  }
+
+  /// «Фильмы и сериалы» tells them from the people above; alone on the Mac it says nothing
+  /// (Sasha, 2026-12-23: «только они же и найдены»).
+  static func searchTitle(besidePeople: Bool) -> String? {
+#if os(macOS)
+    besidePeople ? "Search_Titles".localized : nil
+#else
+    "Search_Titles".localized
+#endif
+  }
+}
+
 /// One source's answer: its titles as the common list's cards, with its people above when it
 /// has them (TMDB).
 struct SourceSearchResults: View {
@@ -411,8 +429,7 @@ struct SourceSearchResults: View {
           openURL: { openURL($0) },
           pushRoute: { navigationState.push($0) })
       },
-      sections: people.isEmpty || cards.isEmpty
-        ? [] : [MediaCardSection(id: "titles", title: "Search_Titles".localized, cards: cards)],
+      sections: MediaCardSection.titles(cards, title: people.isEmpty ? nil : "Search_Titles".localized),
       pagination: pagination(shown: cards.count),
       onRetryPagination: { search.retry() },
       header: people.isEmpty ? nil : { inset in
