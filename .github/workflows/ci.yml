@@ -353,6 +353,8 @@ jobs:
           set -o pipefail
           # Stacks of a main thread that never idles (printed by «Hang samples»).
           .github/scripts/hang-sampler.sh /tmp/test-app-ios.log "$UDID" >>/tmp/hang-sampler.log 2>&1 &
+          # xcodebuild gives a simulator 60 s to boot; the first boot of a new one takes longer.
+          perl -e 'alarm 600; exec @ARGV' xcrun simctl bootstatus "$UDID" -b || echo "::warning::The simulator did not report a finished boot"
           if ! xcodebuild \
             -project Piratic.xcodeproj \
             -scheme Piratic \
@@ -381,6 +383,8 @@ jobs:
           set -o pipefail
           # Stacks of a main thread that never idles (printed by «Hang samples»).
           .github/scripts/hang-sampler.sh /tmp/test-app.log "$UDID" >>/tmp/hang-sampler.log 2>&1 &
+          # xcodebuild gives a simulator 60 s to boot; the first boot of a new one takes longer.
+          perl -e 'alarm 600; exec @ARGV' xcrun simctl bootstatus "$UDID" -b || echo "::warning::The simulator did not report a finished boot"
           if ! xcodebuild \
             -project Piratic.xcodeproj \
             -scheme Piratic \
