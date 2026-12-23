@@ -147,6 +147,8 @@ struct VersionSource: Identifiable {
   var facts: TitlePlaybackFacts? = nil
   /// A typed line where there are no facts: the voice, the sources Lampac tries.
   var detail: String? = nil
+  /// How many voices it has, for the order of the rows.
+  var voices = 0
   /// Where the source's own search stands (Lampac's sources are asked as the sheet opens).
   var status: VersionSourceStatus = .ready
   /// «Сезоны 1–2» / «7 серий»: what the source has of the series, when it can differ.
@@ -684,7 +686,7 @@ struct VersionPickerSheet: View {
         } else if let facts {
           ViewThatFits(in: .horizontal) {
             line(facts)
-            line(facts.trimmed(languagesAfterFirst: true))
+            line(facts.trimmed(studio: true))
           }
           .font(.subheadline)
           .foregroundStyle(.secondary)
@@ -796,7 +798,7 @@ extension VersionSource {
   /// What a row draws, to notice a change (the play closure aside).
   static func key(_ sources: [VersionSource]) -> String {
     sources.map { source in
-      let facts = source.facts.map { "\($0.quality)\($0.languages)\($0.captions)" } ?? ""
+      let facts = source.facts.map { "\($0)" } ?? ""
       return "\(source.id)|\(source.name)|\(source.status)|\(source.detail ?? "")|\(source.extent ?? "")|\(facts)|\(source.files.map(\.id))"
     }.joined(separator: ";")
   }
@@ -854,8 +856,7 @@ struct VersionSourceList: View {
       switch source.facts?.quality.first { case "4K": return 3; case "HD": return 2; case "SD": return 1; default: return 0 }
     }
     func voices(_ source: VersionSource) -> Int {
-      guard shownStatus(source) == .ready, let line = source.facts?.languages.first else { return 0 }
-      return Int(line.filter(\.isNumber)) ?? 0
+      shownStatus(source) == .ready ? source.voices : 0
     }
     let byID = Dictionary(feed.sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let sorted = feed.shown.compactMap { byID[$0] }.enumerated()
@@ -1070,11 +1071,11 @@ private struct SourceListRow: View {
             Text(detail ?? "").foregroundStyle(.tertiary).lineLimit(1)
               .transition(.opacity)
           case .ready:
-            // What does not fit gives way: all but the first language, then the extent.
+            // What does not fit gives way: the studio, then the extent.
             ViewThatFits(in: .horizontal) {
               factsLine(facts, extent: extent)
-              factsLine(facts?.trimmed(languagesAfterFirst: true), extent: extent)
-              factsLine(facts?.trimmed(languagesAfterFirst: true), extent: nil)
+              factsLine(facts?.trimmed(studio: true), extent: extent)
+              factsLine(facts?.trimmed(studio: true), extent: nil)
             }
             .transition(.opacity.combined(with: .offset(x: 8)))
           }

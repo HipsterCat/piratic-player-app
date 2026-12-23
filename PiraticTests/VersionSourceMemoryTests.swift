@@ -120,14 +120,46 @@ final class VersionSourceMemoryTests: XCTestCase {
     let alloha = LampacBalancer(name: "Alloha", id: "alloha", url: url)
     let vibix = LampacBalancer(name: "Vibix", id: "vibix", url: url)
     let lift = LampacBalancer(name: "Lift", id: "lift", url: url)
-    func found(_ label: String) -> LampacSourceFacts {
-      LampacSourceFacts(state: .found, voices: 1, voiceNames: [label])
-    }
     XCTAssertEqual(MediaItemView.lampacRowName(vibix), "Vibix")
-    XCTAssertEqual(MediaItemView.lampacStudiosLine(found("ColdFilm"), balancer: vibix), "ColdFilm")
-    XCTAssertEqual(MediaItemView.lampacStudiosLine(found("Рус. Оригинальный"), balancer: lift), "Рус")
-    XCTAssertEqual(MediaItemView.lampacStudiosLine(found("Не требуется"), balancer: alloha, originalLanguage: "ru"), "Рус")
-    XCTAssertNil(MediaItemView.lampacStudiosLine(found("Не требуется"), balancer: alloha))
-    XCTAssertNil(MediaItemView.lampacStudiosLine(found("По умолчанию"), balancer: alloha, originalLanguage: "ru"))
+    let studio = try XCTUnwrap(MediaItemView.lampacVoice("ColdFilm", balancer: vibix))
+    XCTAssertEqual([studio.language, studio.studio, studio.voicing], ["Рус", "ColdFilm", nil])
+    XCTAssertEqual(MediaItemView.lampacVoice("Рус. Оригинальный", balancer: lift), OpeningVoice(language: "Рус"))
+    XCTAssertEqual(MediaItemView.lampacVoice("Не требуется", balancer: alloha, originalLanguage: "ru"), OpeningVoice(language: "Рус"))
+    XCTAssertNil(MediaItemView.lampacVoice("Не требуется", balancer: alloha))
+    XCTAssertNil(MediaItemView.lampacVoice("По умолчанию", balancer: alloha, originalLanguage: "ru"))
+    XCTAssertNil(MediaItemView.lampacVoice("Vibix", balancer: vibix)?.studio, "the source's own name is no studio")
+  }
+
+  func testAVoicesLabelIsReadAsLanguageStudioAndKind() {
+    func read(_ label: String, _ language: String? = nil) -> [String?] {
+      let voice = OpeningVoice(label: label, language: language)
+      return [voice?.language, voice?.studio, voice?.voicing]
+    }
+    XCTAssertEqual(read("Дублированный (Русский) Red Head Sound"), ["Рус", "Red Head Sound", "DUB"])
+    XCTAssertEqual(read("Дубляж"), ["Рус", nil, "DUB"])
+    XCTAssertEqual(read("Синема УС (MVO)"), ["Рус", "Синема УС", "MVO"])
+    XCTAssertEqual(read("LostFilm (Укр)"), ["Укр", "LostFilm", nil])
+    XCTAssertEqual(read("Cartoon Network"), ["Рус", "Cartoon Network", nil])
+    XCTAssertEqual(read("English 5.1", "en"), ["Eng", nil, nil])
+  }
+
+  /// The hero's voice is the player's: the best dub, or the one remembered for the series.
+  @MainActor
+  func testTheOpeningVoiceIsTheOneThePlayerPicks() throws {
+    let suite = "OpeningVoiceTests"
+    UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+    let store = TrackPreferenceStore(defaults: .suite(suite))
+    let tracks = [
+      AudioTrackInfo(lang: "rus", typeId: 2, authorTitle: "LE-Production", index: 1),
+      AudioTrackInfo(lang: "rus", typeId: 2, authorTitle: "LostFilm", index: 2),
+      AudioTrackInfo(lang: "eng", typeId: 6, index: 3),
+    ]
+    let episode = Episode(id: 7, title: "", thumbnail: "", duration: 60, tracks: 3, number: 1, ac3: 0, audios: [], watched: 0,
+                          watching: EpisodeWatching(status: -1, time: 0), subtitles: [], files: [])
+      .stamped(season: 1, mediaId: 70, seriesTitle: "")
+    let scope = TrackMemoryScope.season(titleID: 70, season: 1)
+    store.recordAudio(AudioTrackSignature(tracks[1]), in: [scope], picked: true)
+    let voice = try XCTUnwrap(OpeningVoice(of: episode, tracks: tracks, preferences: store))
+    XCTAssertEqual([voice.language, voice.studio, voice.voicing], ["Рус", "LostFilm", "MVO"])
   }
 }

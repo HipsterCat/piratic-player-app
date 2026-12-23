@@ -81,13 +81,14 @@ extension MediaServerCopy {
   /// What tells files of one title apart where the picture does not: a voice only one of the
   /// alike has («LostFilm»), and last the size, only beside another file of the same quality
   /// (Sasha 2026-12-23: «не как номер один метрика и не когда два разных качества»).
-  static func notes(_ copies: [MediaServerCopy]) -> [String?] {
+  /// Rows that name their voice already pass `voices: false`.
+  static func notes(_ copies: [MediaServerCopy], voices: Bool = true) -> [String?] {
     var used: [String: Int] = [:]
     return copies.map { copy in
       let others = copies.filter { $0.id != copy.id }
       let alike = others.filter { $0.title == copy.title }
       var parts: [String] = []
-      if !alike.isEmpty {
+      if voices, !alike.isEmpty {
         let heard = Set(alike.flatMap(\.voices).compactMap { $0.name?.lowercased() })
         let own = copy.voices.first { voice in
           guard let name = voice.name, !name.isEmpty, !voice.isCommentary else { return false }

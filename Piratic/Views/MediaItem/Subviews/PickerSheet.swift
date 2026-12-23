@@ -24,7 +24,7 @@ import KinoPubBackend
 
 /// Choose a Version's row: the hero's playback line (runtime, quality, sound, voicing,
 /// CC) under the title in place of a typed subtitle; what does not fit gives way as in
-/// the hero — the voicing, then all but the first language.
+/// the hero — the voicing, then the studio.
 extension PickerSheetRow {
   init(thumbURL: URL?, thumb: PickerSheetThumb = .still, eyebrow: String? = nil,
        title: String, subtitle: String? = nil, facts: TitlePlaybackFacts?,
@@ -53,7 +53,7 @@ private struct PickerSheetFactsLine: View {
     ViewThatFits(in: .horizontal) {
       row(facts)
       row(facts.trimmed(voicing: true))
-      row(facts.trimmed(voicing: true, languagesAfterFirst: true))
+      row(facts.trimmed(voicing: true, studio: true))
     }
   }
 
