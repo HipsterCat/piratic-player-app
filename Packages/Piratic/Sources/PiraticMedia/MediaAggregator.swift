@@ -155,7 +155,8 @@ public enum MediaAggregator {
 
   /// One entity from every fragment about it. Nil when there is nothing to merge.
   public static func merge(_ fragments: [MediaFragment],
-                           precedence: MediaPrecedence = .standard) -> MediaEntity? {
+                           precedence: MediaPrecedence = .standard,
+                           language: MediaLanguage = .current) -> MediaEntity? {
     guard !fragments.isEmpty else { return nil }
     // Identity (kind, numbering) is the same fact whoever states it; a fixed order only
     // keeps the answer independent of arrival order.
@@ -203,9 +204,18 @@ public enum MediaAggregator {
     // kino.pub ships `""` for every episode it never named.
     // An episode's "Эпизод 1" is its number, not its name (`EpisodeTitle`) — it loses to a
     // real name from any source, and is never shown as one.
-    entity.title = first.kind == .episode
-      ? pick(.title) { EpisodeTitle.meaningful($0.title) }
-      : pick(.title) { $0.title.nonBlank }
+    // Its name in the viewer's language beats the source order, as on the title page
+    // (`EpisodeTitle.preferred`): kino.pub names fresh episodes in English only.
+    if first.kind == .episode {
+      let names = ranked(.title).compactMap { fragment in
+        EpisodeTitle.meaningful(fragment.entity.title).map { (name: $0, source: fragment.source) }
+      }
+      let chosen = EpisodeTitle.inLanguage(names, text: \.name, language: language)
+      entity.title = chosen?.name
+      if let chosen { provenance[.title] = chosen.source }
+    } else {
+      entity.title = pick(.title) { $0.title.nonBlank }
+    }
     entity.originalTitle = pick(.originalTitle) { $0.originalTitle.nonBlank }
     entity.edition = pick(.edition) { $0.edition.nonBlank }
     entity.seasonCount = pick(.seasonCount) { $0.seasonCount }
@@ -253,8 +263,9 @@ public enum MediaAggregator {
 
   /// A whole playback: the thing, its season, its parent. Nil without the thing itself.
   public static func merge(_ draft: MediaContextDraft,
-                           precedence: MediaPrecedence = .standard) -> MediaContext? {
-    guard let item = merge(draft.item, precedence: precedence) else { return nil }
+                           precedence: MediaPrecedence = .standard,
+                           language: MediaLanguage = .current) -> MediaContext? {
+    guard let item = merge(draft.item, precedence: precedence, language: language) else { return nil }
     return MediaContext(item: item,
                         season: merge(draft.season, precedence: precedence),
                         parent: merge(draft.parent, precedence: precedence))

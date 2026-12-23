@@ -2540,6 +2540,7 @@ class MediaItemModel: ObservableObject {
         .filter { $0.season == seasonNumber }
         .map(KinoEpisodeGrid.schedule)
     }
+    KinoEpisodeGrid.rememberNames(seasons: mediaItem.seasons ?? [], official: episodes, alignment: alignment)
     seasonLabels = labels
     seasonSchedules = byBlock
     Logger.metadata.info(

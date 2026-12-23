@@ -124,7 +124,7 @@ final class SeasonDownloadManager: ObservableObject {
       season.episodes
         .filter {
           origin.allows(id: mediaId, season: season.number, episode: $0, excluded: excluded)
-            && center.activity(itemID: mediaId, season: season.number, video: $0.number) == nil
+            && center.activity(itemID: mediaId, season: season.number, video: $0.number).map { $0.phase == .failed } ?? true
             && center.downloadedTitle(itemID: mediaId, season: season.number, video: $0.number) == nil
         }
         .map { (season: season, episode: $0) }

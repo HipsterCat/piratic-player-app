@@ -238,7 +238,7 @@ private struct EpisodeDownloadRow: View {
 
   private func primary() {
     if let activity = center.activity(itemID: item.id, season: season.number, video: episode.number) {
-      if activity.phase == .interrupted {
+      if activity.needsRetry {
         center.retry(activity)
       } else if activity.isActive {
         center.pause(activity)

@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "ru": ["Плеер сразу называет серию по-русски, как на детальной странице, а не по-английски"],
+  "en": ["The player names an episode in your language right away, as its page does"]
+}
