@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Галочка просмотра на кадрах серий заметнее: у неё появились тень и тонкая обводка"
+  ],
+  "en": [
+    "The watched mark on episode stills is easier to see, with a shadow and a thin outline"
+  ]
+}

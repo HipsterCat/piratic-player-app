@@ -75,6 +75,8 @@ struct WhereToWatchSettingsSections: View {
   private var country = WhereToWatchPreferences.defaultCountry
   @AppStorage(SearchEnginePreferences.key)
   private var searchEngine = SearchEnginePreferences.defaultEngine.rawValue
+  @AppStorage(WhereToWatchPreferences.styleKey)
+  private var style = WhereToWatchPreferences.Style.cards.rawValue
   @State private var hidden = WhereToWatchPreferences.hiddenProviders
   @State private var providers: [WatchProvider]?
 
@@ -90,6 +92,15 @@ struct WhereToWatchSettingsSections: View {
 #endif
     } footer: {
       Text("Settings_WhereToWatch_CountryFooter")
+    }
+    .disabled(!enabled)
+
+    // The title page's row: cards with a line, or app icons with names under them.
+    Section {
+      Picker("Settings_WhereToWatch_Style", selection: $style) {
+        Text("Settings_WhereToWatch_StyleCards").tag(WhereToWatchPreferences.Style.cards.rawValue)
+        Text("Settings_WhereToWatch_StyleIcons").tag(WhereToWatchPreferences.Style.icons.rawValue)
+      }
     }
     .disabled(!enabled)
 
