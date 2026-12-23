@@ -70,6 +70,34 @@ public extension View {
   }
 }
 
+public extension View {
+  /// A picked filter chip: the system's prominent glass, tinted so it stays glass.
+  func piraticSelectedGlassButton() -> some View {
+    modifier(PiraticSelectedGlassButton())
+  }
+}
+
+/// The app-wide `.tint(.primary)` is an opaque black (white in Dark), and prominent glass
+/// takes an opaque tint as a solid fill: no backdrop, a flat black pill (Sasha, 2026-12-23,
+/// beside Instagram's dark glass tab). A see-through tint lets the backdrop and the
+/// highlight on the rim come through.
+private struct PiraticSelectedGlassButton: ViewModifier {
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  func body(content: Content) -> some View {
+#if os(tvOS) || os(visionOS)
+    // No app-wide tint there: the system's own prominent look.
+    content.buttonStyle(.glassProminent)
+#else
+    let solid = reduceTransparency || contrast == .increased
+    content
+      .buttonStyle(.glassProminent)
+      .tint(Color.primary.opacity(solid ? 1 : 0.7))
+#endif
+  }
+}
+
 /// Groups sibling `piraticGlass` / `piraticPlayerGlass` surfaces into one `GlassEffectContainer`
 /// so the system renders them in a single pass instead of re-sampling the backdrop once
 /// per surface. Only worth reaching for where two or more such surfaces are actually

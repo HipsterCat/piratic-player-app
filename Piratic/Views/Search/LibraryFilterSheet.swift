@@ -581,7 +581,7 @@ private struct FilterTagChip: View {
 
   var body: some View {
     if selected {
-      button.buttonStyle(.glassProminent)
+      button.piraticSelectedGlassButton()
     } else {
       button.buttonStyle(.glass)
     }
