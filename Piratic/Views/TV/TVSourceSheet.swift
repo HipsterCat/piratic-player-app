@@ -680,7 +680,7 @@ private struct PlexSourceForm: View {
     guard account.isSignedIn, session != nil, servers?.contains(server) == true else { return }
     connecting = server.id
     defer { connecting = nil }
-    let address = await PlexServerClient.reachableAddress(of: server, allowsInsecure: allowsInsecure)
+    let address = await PlexServerClient.reachable(server.candidates(allowsInsecure: allowsInsecure), of: server)
     guard account.isSignedIn, PlexAccount.storedToken == session, servers?.contains(server) == true else { return }
     guard let address else {
       // No secure address answers: plain HTTP only after the viewer agrees.
@@ -691,9 +691,9 @@ private struct PlexSourceForm: View {
       }
       return
     }
-    TVSourceStore.shared.add(TVSource(kind: .plex, name: server.name, url: address,
+    TVSourceStore.shared.add(TVSource(kind: .plex, name: server.name, url: address.url,
                                       accountID: server.id, userName: account.username,
-                                      token: server.token))
+                                      token: server.token, place: address.place))
     done()
   }
 }

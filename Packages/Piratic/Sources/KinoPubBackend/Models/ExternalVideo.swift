@@ -107,6 +107,31 @@ public struct ExternalVideo: PlayableItem, Sendable {
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
   }
   public let session: Session?
+
+  /// The openings and credits the source itself found in this very file (a Plex or Jellyfin
+  /// server), asked once it plays.
+  public final class SkipMarks: Hashable, Sendable {
+    public enum Kind: Sendable { case intro, recap, credits, preview }
+    /// Seconds of the stream.
+    public struct Mark: Hashable, Sendable {
+      public let kind: Kind
+      public let start: TimeInterval
+      public let end: TimeInterval
+
+      public init(kind: Kind, start: TimeInterval, end: TimeInterval) {
+        self.kind = kind
+        self.start = start
+        self.end = end
+      }
+    }
+
+    public let load: @Sendable () async -> [Mark]
+    public init(_ load: @escaping @Sendable () async -> [Mark]) { self.load = load }
+
+    public static func == (lhs: SkipMarks, rhs: SkipMarks) -> Bool { lhs === rhs }
+    public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+  }
+  public let skipMarks: SkipMarks?
   public let content: Content
   /// kino.pub's own place for the same film or episode, when kino.pub carries it: the
   /// player keeps the resume point, Continue Watching and the watched mark there, as it
@@ -128,7 +153,8 @@ public struct ExternalVideo: PlayableItem, Sendable {
               resumeAt: TimeInterval? = nil, progressKey: String? = nil, pageURL: URL? = nil,
               fallback: Fallback? = nil, content: Content = .trailer, kinoPubMark: WatchingMetadata? = nil,
               title: MediaItem? = nil, subtitleFiles: [Subtitle] = [], httpHeaders: [String: String] = [:],
-              voices: Choice? = nil, files: Choice? = nil, qualities: Choice? = nil, session: Session? = nil) {
+              voices: Choice? = nil, files: Choice? = nil, qualities: Choice? = nil, session: Session? = nil,
+              skipMarks: SkipMarks? = nil) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
@@ -149,6 +175,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.files = files
     self.qualities = qualities
     self.session = session
+    self.skipMarks = skipMarks
   }
 
   /// The film or an episode itself, not a video about it.
@@ -171,7 +198,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
                   progressKey: progressKey, pageURL: pageURL, fallback: fallback,
                   content: content, kinoPubMark: kinoPubMark, title: title, subtitleFiles: subtitleFiles,
                   httpHeaders: httpHeaders, voices: voices, files: files, qualities: qualities,
-                  session: session)
+                  session: session, skipMarks: skipMarks)
   }
 
   public var id: Int { titleID }

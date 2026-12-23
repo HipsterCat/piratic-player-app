@@ -62,6 +62,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case animeSkip
   /// AniLibria (anilibria.top): anime opening and ending times of its own releases.
   case aniLibria
+  /// The viewer's own Plex or Jellyfin server: skip times it found in the file being played.
+  case mediaServer
 }
 
 public enum MetadataError: Error, Sendable, Equatable {

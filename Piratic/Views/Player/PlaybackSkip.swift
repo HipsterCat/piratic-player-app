@@ -545,6 +545,26 @@ extension PlaybackMediaContext {
   }
 }
 
+extension SkipSegments {
+  /// A server's marks; nil without any. Of several credits the last count: a scene between
+  /// two is not skipped, and only the closing ones lead to the next episode.
+  init?(serverMarks marks: [ExternalVideo.SkipMarks.Mark]) {
+    self.init()
+    for mark in marks.sorted(by: { $0.start < $1.start }) {
+      let kind: Kind = switch mark.kind {
+      case .intro: .intro
+      case .recap: .recap
+      case .credits: .credits
+      case .preview: .preview
+      }
+      guard self[kind] == nil || kind == .credits else { continue }
+      self[kind] = Segment(startMs: Int((mark.start * 1000).rounded()), endMs: Int((mark.end * 1000).rounded()),
+                           source: .mediaServer)
+    }
+    if isEmpty { return nil }
+  }
+}
+
 extension PlayerManager {
 
   /// Asks the skip-times sources about the item once it is ready (its runtime known), then
@@ -590,6 +610,14 @@ extension PlayerManager {
     skipSegmentsTask = Task { [weak self] in
       // Read inside the task: the playable is not Sendable.
       guard let playing = self?.playItem else { return }
+      // The viewer's own server measured this very file: its times come first, at once, and
+      // the databases fill in what it does not mark.
+      var own: SkipSegments?
+      if let marks = (playing as? ExternalVideo)?.skipMarks {
+        own = SkipSegments(serverMarks: await marks.load())
+        guard !Task.isCancelled else { return }
+        if let own { self?.applySkipSegments(own, durationSeconds: duration, on: item) }
+      }
       let id = playing.metadata.id
       var title = (playing as? MediaItem)
         ?? (playing as? ExternalVideo)?.title
@@ -603,22 +631,24 @@ extension PlayerManager {
       let segments = await PlaybackMediaContext.skipSegments(for: enrichment, durationSeconds: duration,
                                                              service: service)
       guard !Task.isCancelled, let segments else { return }
-      await MainActor.run {
-        guard let self, self.player.currentItem === item else { return }
-        let kinds = SkipSegments.Kind.allCases.filter { segments[$0] != nil }.map(\.rawValue).joined(separator: ",")
-        Logger.app.info("Skip times: \(kinds, privacy: .public)")
-        self.skipSegments = segments
-        self.skipDurationSeconds = duration
-        self.addSkipTimeObserver()
-#if os(tvOS)
-        // Closing credits known: their Skip takes over from the Up Next panel.
-        if self.pendingNextEpisode != nil,
-           PlaybackSkip.closingCreditsStart(in: segments, durationSeconds: duration) != nil {
-          self.installNextEpisodeProposal(on: item)
-        }
-#endif
-      }
+      self?.applySkipSegments(own?.filling(from: segments) ?? segments, durationSeconds: duration, on: item)
     }
+  }
+
+  private func applySkipSegments(_ segments: SkipSegments, durationSeconds duration: Double, on item: AVPlayerItem) {
+    guard player.currentItem === item else { return }
+    let kinds = SkipSegments.Kind.allCases.filter { segments[$0] != nil }.map(\.rawValue).joined(separator: ",")
+    Logger.app.info("Skip times: \(kinds, privacy: .public)")
+    skipSegments = segments
+    skipDurationSeconds = duration
+    addSkipTimeObserver()
+#if os(tvOS)
+    // Closing credits known: their Skip takes over from the Up Next panel.
+    if pendingNextEpisode != nil,
+       PlaybackSkip.closingCreditsStart(in: segments, durationSeconds: duration) != nil {
+      installNextEpisodeProposal(on: item)
+    }
+#endif
   }
 
   /// `-PIRATICFixtureCreditsAt`: closing credits from that second to the end.

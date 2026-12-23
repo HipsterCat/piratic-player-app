@@ -42,6 +42,23 @@ extension PlexServerClient: MediaServerLibrary {
     return index
   }
 
+  /// By Plex's own id, which its present agents file every title under. A library on the old
+  /// agents has none, and the catalogues' ids are not looked up here (checked on 1.43).
+  func lookup(_ ids: MediaServerIDs) async throws -> [String] {
+    guard let plex = ids.plex else { return [] }
+    let answer = try await json("library/all", query: [
+      URLQueryItem(name: "type", value: ids.isSeries ? "2" : "1"),
+      URLQueryItem(name: "guid", value: "plex://\(ids.isSeries ? "show" : "movie")/\(plex)"),
+    ])
+    return Self.items(in: answer, withPlexID: plex)
+  }
+
+  /// Only items that do carry the id: a server that ignores the filter answers with everything.
+  static func items(in answer: [String: Any], withPlexID plex: String) -> [String] {
+    dictionaries(answer["Metadata"]).filter { string($0["guid"])?.hasSuffix("/\(plex)") == true }
+      .compactMap { string($0["ratingKey"]) }
+  }
+
   /// `Guid: [{id: "tmdb://550"}, …]`; a library still on the old agents names one catalogue in
   /// the item's own `guid` («com.plexapp.agents.imdb://tt0137523?lang=en»).
   static func catalogueKeys(_ item: [String: Any]) -> [String] {
@@ -155,7 +172,8 @@ extension PlexServerClient: MediaServerLibrary {
   func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, quality: MediaServerQuality?,
             subtitles: [String]) async throws -> MediaServerStream {
     let session = UUID().uuidString
-    if quality == nil, copy.playsDirectly(voice: voice), let path = copy.partPath, let url = address(of: path) {
+    let quality = isRelay ? Self.relayQuality(for: copy) : quality
+    if !isRelay, quality == nil, copy.playsDirectly(voice: voice), let path = copy.partPath, let url = address(of: path) {
       return MediaServerStream(url: url, isHLS: false, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
     }
     // The transcoder takes the voice and the subtitles from the viewer's own choice kept on
@@ -176,6 +194,14 @@ extension PlexServerClient: MediaServerLibrary {
       + [URLQueryItem(name: "X-Plex-Token", value: token)]
     guard let url = parts?.url else { throw ClientError.noStream }
     return MediaServerStream(url: url, isHLS: true, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
+  }
+
+  /// What fits through Plex's relay, whatever the viewer picked; nil for a file that fits as
+  /// it is. The limit is named only when needed: with one the server re-encodes even a file
+  /// below it (1.43).
+  static func relayQuality(for copy: MediaServerCopy) -> MediaServerQuality? {
+    let limit = MediaServerQuality(lines: 480, bitrate: 1_500_000)
+    return copy.bitrate.map { $0 <= limit.bitrate } == true ? nil : limit
   }
 
   /// HLS in fragmented MP4, the picture and the sound copied where AVPlayer decodes them.
@@ -236,5 +262,39 @@ extension PlexServerClient: MediaServerLibrary {
       _ = try? await json("video/:/transcode/universal/stop",
                           query: [URLQueryItem(name: "session", value: stream.sessionID)])
     }
+  }
+
+  func skipMarks(of itemID: String) async throws -> [ExternalVideo.SkipMarks.Mark] {
+    let answer = try await json("library/metadata/\(itemID)", query: [URLQueryItem(name: "includeMarkers", value: "1")])
+    guard let item = Self.dictionaries(answer["Metadata"]).first else { return [] }
+    return Self.skipMarks(in: item)
+  }
+
+  /// `Marker: [{type: "intro", startTimeOffset: 1000, endTimeOffset: 61000}, …]`, in
+  /// milliseconds. Its `commercial` ones are left out: the player has no such part.
+  static func skipMarks(in item: [String: Any]) -> [ExternalVideo.SkipMarks.Mark] {
+    dictionaries(item["Marker"]).compactMap { marker in
+      let kind: ExternalVideo.SkipMarks.Kind
+      switch string(marker["type"]) {
+      case "intro": kind = .intro
+      case "credits": kind = .credits
+      default: return nil
+      }
+      guard let start = double(marker["startTimeOffset"]), let end = double(marker["endTimeOffset"]) else { return nil }
+      return .init(kind: kind, start: start / 1000, end: end / 1000)
+    }
+  }
+
+  func setWatched(_ watched: Bool, itemID: String) async throws {
+    if watched {
+      // Every mark counts as one more viewing there, so a watched title is left as it is.
+      let answer = try await json("library/metadata/\(itemID)")
+      let item = Self.dictionaries(answer["Metadata"]).first ?? [:]
+      if (Self.double(item["viewCount"]) ?? 0) > 0, (Self.double(item["viewOffset"]) ?? 0) == 0 { return }
+    }
+    try await send(":/\(watched ? "scrobble" : "unscrobble")", query: [
+      URLQueryItem(name: "identifier", value: "com.plexapp.plugins.library"),
+      URLQueryItem(name: "key", value: itemID),
+    ])
   }
 }

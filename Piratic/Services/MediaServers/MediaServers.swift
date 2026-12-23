@@ -38,6 +38,10 @@ final class MediaServers {
   private var loading: [IndexKey: Task<MediaServerIndex, Error>] = [:]
   private var silentUntil: [UUID: Date] = [:]
   private var relocating: [UUID: Task<TVSource?, Never>] = [:]
+  /// When a server used away from home was last looked for nearer.
+  private var lookedNearer: [UUID: Date] = [:]
+  private static let nearerInterval: TimeInterval = 5 * 60
+  private var marking: Task<Void, Never>?
 
   // MARK: - Finding
 
@@ -45,6 +49,7 @@ final class MediaServers {
   func titles(for ids: MediaServerIDs) async -> [MediaServerTitle] {
     guard !ids.keys.isEmpty else { return [] }
     let sources = TVSourceStore.shared.servers
+    for source in sources { returnNearer(source) }
     let found = await withTaskGroup(of: (Int, MediaServerTitle?).self) { group in
       for (offset, source) in sources.enumerated() {
         group.addTask { (offset, await self.title(for: ids, on: source)) }
@@ -88,6 +93,13 @@ final class MediaServers {
         return known
       }
     }
+    if let until = silentUntil[source.id], until > Date() { throw URLError(.cannotConnectToHost) }
+    // A server that looks the title up itself spares the first page a big library's index. An
+    // error other than the network's (an old version) leaves it to the index.
+    do {
+      let found = try await ask(source) { try await $0.lookup(ids) }
+      if !found.isEmpty { return found }
+    } catch let error where !(error is URLError || error is CancellationError) {}
     return try await index(key, of: source).items(for: ids)
   }
 
@@ -183,7 +195,8 @@ final class MediaServers {
         MediaServerPicks.shared.record(pick, for: item.id)
         return await again(voice?.key)
       }
-    let steps = MediaServerQuality.steps(for: copy)
+    // Plex's relay carries one quality alone.
+    let steps = TVSourceStore.shared.source(id: source.id)?.place == .relay ? [] : MediaServerQuality.steps(for: copy)
     let qualities: ExternalVideo.Choice? = steps.isEmpty ? nil
       : ExternalVideo.Choice(all: [Self.original(copy)] + steps.map { .init(id: $0.id, title: $0.title) },
                              current: quality?.id ?? MediaServerQuality.originalID) { id in
@@ -195,7 +208,10 @@ final class MediaServers {
                          sourceKey: "\(source.kind.rawValue)-\(copy.id)",
                          isHLS: stream.isHLS, resumeAt: copy.resumeAt,
                          subtitleFiles: Self.files(copy.subtitles),
-                         voices: voices, files: files, qualities: qualities, session: session)
+                         voices: voices, files: files, qualities: qualities, session: session,
+                         skipMarks: ExternalVideo.SkipMarks { [weak self] in
+                           (try? await self?.ask(source) { try await $0.skipMarks(of: copy.itemID) }) ?? []
+                         })
   }
 
   /// The player's list of files: «4K · HDR10 · 45 ГБ».
@@ -209,6 +225,32 @@ final class MediaServers {
     let speed = copy.bitrate.flatMap { $0 > 0 ? MediaServerQuality.speed($0) : nil }
     return .init(id: MediaServerQuality.originalID,
                  title: ["Player_QualityOriginal".localized, speed].compactMap { $0 }.joined(separator: " · "))
+  }
+
+  // MARK: - Marks
+
+  /// «Отметить просмотр» / «Убрать просмотр» on every server that has the film (no `episodes`)
+  /// or the episodes, in the servers' own numbering. One after another, so a mark and its undo
+  /// arrive in that order. A server that is off misses the mark.
+  func setWatched(_ watched: Bool, titles: [MediaServerTitle], episodes: [(season: Int, episode: Int)]? = nil) {
+    guard MediaServerReports.isEnabled, !titles.isEmpty else { return }
+    let previous = marking
+    marking = Task {
+      await previous?.value
+      for title in titles {
+        let items = episodes.map { $0.flatMap { title.itemsToMark(watched: watched, season: $0.season, episode: $0.episode) } }
+          ?? title.itemsToMark(watched: watched, season: nil, episode: nil)
+        var sent = Set<String>()
+        for item in items where sent.insert(item).inserted {
+          do {
+            try await ask(title.source) { try await $0.setWatched(watched, itemID: item) }
+          } catch {
+            Logger.app.info("media server \(title.source.kind.rawValue, privacy: .public): watched mark failed (\(Self.reason(error), privacy: .public))")
+            if error is URLError { break }
+          }
+        }
+      }
+    }
   }
 
   /// Subtitle files in kino.pub's shape. Signs-only ones are left out and captions go last,
@@ -247,7 +289,7 @@ final class MediaServers {
     guard let token = source.token else { return nil }
     switch source.kind {
     case .playlist: return nil
-    case .plex: return PlexServerClient(baseURL: source.url, token: token)
+    case .plex: return PlexServerClient(baseURL: source.url, token: token, isRelay: source.place == .relay)
     case .jellyfin: return JellyfinClient(baseURL: source.url, token: token, userID: source.accountID)
     }
   }
@@ -278,15 +320,36 @@ final class MediaServers {
       guard let token = PlexAccount.storedToken,
             let server = try? await PlexServerClient.servers(accountToken: token).first(where: { $0.id == source.accountID }),
             // Plain HTTP only where the viewer already agreed to it.
-            let address = await PlexServerClient.reachableAddress(
-              of: server, allowsInsecure: source.url.scheme?.lowercased() == "http"),
-            address != source.url else { return nil }
-      TVSourceStore.shared.updateAddress(source.id, to: address)
+            let address = await PlexServerClient.reachable(
+              server.candidates(allowsInsecure: source.allowsInsecure), of: server),
+            address.url != source.url else { return nil }
+      TVSourceStore.shared.updateAddress(source.id, to: address.url, place: address.place)
       return TVSourceStore.shared.source(id: source.id)
     }
     relocating[source.id] = task
     defer { relocating[source.id] = nil }
     return await task.value
+  }
+
+  /// A Plex server answers at its remote address and through the relay at home too, so nothing
+  /// fails there and `relocate` never runs: while one of those is in use, a nearer address is
+  /// looked for now and then, behind whatever was asked.
+  private func returnNearer(_ source: TVSource) {
+    guard source.kind == .plex, source.place != .home, let token = PlexAccount.storedToken,
+          relocating[source.id] == nil,
+          lookedNearer[source.id].map({ Date().timeIntervalSince($0) > Self.nearerInterval }) ?? true else { return }
+    lookedNearer[source.id] = Date()
+    Task {
+      guard let server = try? await PlexServerClient.servers(accountToken: token).first(where: { $0.id == source.accountID })
+      else { return }
+      let nearer = await PlexServerClient.reachable(
+        server.candidates(nearerThan: source.url, allowsInsecure: source.allowsInsecure), of: server)
+      guard let address = nearer ?? server.connections.first(where: { $0.url == source.url }),
+            // Moved or signed out meanwhile.
+            TVSourceStore.shared.source(id: source.id)?.url == source.url else { return }
+      TVSourceStore.shared.updateAddress(source.id, to: address.url, place: address.place)
+      if nearer != nil { Logger.app.info("media server plex: nearer address (\(address.place.rawValue, privacy: .public))") }
+    }
   }
 
   private static func isCancelled(_ error: Error) -> Bool {

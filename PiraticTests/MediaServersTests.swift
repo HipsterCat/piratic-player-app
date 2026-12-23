@@ -8,6 +8,7 @@
 
 import XCTest
 import KinoPubBackend
+import PiraticMetadata
 @testable import Piratic
 
 final class MediaServersTests: XCTestCase {
@@ -265,6 +266,118 @@ final class MediaServersTests: XCTestCase {
     XCTAssertEqual(copy.subtitles.map(\.language), ["ru"])
     XCTAssertEqual(copy.subtitles.first?.url.path, "/base/Videos/abc/src/Subtitles/3/0/Stream.srt")
     XCTAssertTrue(copy.hasSubtitles)
+  }
+
+  // MARK: - Plex's addresses
+
+  private func server(_ connections: [(String, TVSource.Place)]) -> PlexServerClient.Server {
+    .init(id: "s", name: "s", token: "t",
+          connections: connections.map { .init(url: URL(string: $0.0)!, place: $0.1) }, owned: true)
+  }
+
+  func testTheNearestAddressIsTriedFirst() {
+    let server = server([("https://relay", .relay), ("http://home", .home), ("https://away", .remote), ("https://home", .home)])
+    XCTAssertEqual(server.candidates(allowsInsecure: false).map(\.url.absoluteString), ["https://home", "https://away", "https://relay"])
+    XCTAssertEqual(server.candidates(allowsInsecure: true).map(\.url.absoluteString),
+                   ["https://home", "http://home", "https://away", "https://relay"])
+  }
+
+  func testAServerInUseIsOnlyLookedForNearer() {
+    let server = server([("https://relay", .relay), ("https://away", .remote), ("https://home", .home)])
+    func nearer(than url: String) -> [String] {
+      server.candidates(nearerThan: URL(string: url)!, allowsInsecure: false).map(\.url.absoluteString)
+    }
+    XCTAssertEqual(nearer(than: "https://relay"), ["https://home", "https://away"])
+    XCTAssertEqual(nearer(than: "https://home"), [])
+    XCTAssertEqual(nearer(than: "https://old"), ["https://home", "https://away"], "an address that still answers never gives way to the relay")
+  }
+
+  func testAFasterFartherAddressWaitsForTheNearer() async {
+    let all = server([("https://home", .home), ("https://away", .remote), ("https://relay", .relay)]).candidates(allowsInsecure: false)
+    let home = await PlexServerClient.nearest(all) { address in
+      if address.place == .home { try? await Task.sleep(for: .milliseconds(50)) }
+      return true
+    }
+    XCTAssertEqual(home?.place, .home)
+    let away = await PlexServerClient.nearest(all) { $0.place != .home }
+    XCTAssertEqual(away?.place, .remote)
+    let none = await PlexServerClient.nearest(all) { _ in false }
+    XCTAssertNil(none)
+  }
+
+  func testTheRelayGetsAStreamThatFitsIt() async throws {
+    let relay = PlexServerClient(baseURL: plex.baseURL, token: "secret", isRelay: true)
+    var film = copy("0", width: 1920, container: "mp4")
+    film.partPath = "/library/parts/7/1/file.mp4"
+    film.bitrate = 12_000_000
+    let stream = try await relay.open(film, voice: film.voices.first, quality: MediaServerQuality.ladder.first, subtitles: [])
+    XCTAssertTrue(stream.isHLS, "never the file itself")
+    XCTAssertTrue(stream.url.query()?.contains("maxVideoBitrate=1500") == true)
+    film.bitrate = 900_000
+    let small = try await relay.open(film, voice: film.voices.first, quality: MediaServerQuality.ladder.first, subtitles: [])
+    XCTAssertFalse(small.url.query()?.contains("maxVideoBitrate") == true)
+  }
+
+  func testASourceSavedBeforeItsPlaceWasKeptStillReads() throws {
+    let source = TVSource(kind: .plex, name: "s", url: URL(string: "http://home")!, token: "t")
+    var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as? [String: Any])
+    saved["place"] = nil
+    let read = try JSONDecoder().decode(TVSource.self, from: JSONSerialization.data(withJSONObject: saved))
+    XCTAssertNil(read.place)
+    XCTAssertTrue(read.allowsInsecure)
+  }
+
+  // MARK: - Plex's own id
+
+  func testOnlyAPlexIDIsLookedUp() {
+    XCTAssertNil(MediaServerIDs(imdb: nil, linkedTMDB: nil, plex: "603", isSeries: false).plex)
+    XCTAssertEqual(MediaServerIDs(imdb: nil, linkedTMDB: nil, plex: "5D776825880197001ec967c6", isSeries: false).plex,
+                   "5d776825880197001ec967c6")
+  }
+
+  func testAnAnswerThatIgnoredTheFilterFindsNothingElse() {
+    let answer: [String: Any] = ["Metadata": [
+      ["ratingKey": "5", "guid": "plex://movie/5d776825880197001ec967c6"],
+      ["ratingKey": "6", "guid": "plex://movie/5d776825880197001ec967c7"],
+      ["ratingKey": "7", "guid": "local://7"],
+    ]]
+    XCTAssertEqual(PlexServerClient.items(in: answer, withPlexID: "5d776825880197001ec967c6"), ["5"])
+  }
+
+  // MARK: - Skip marks
+
+  func testPlexMarks() {
+    let marks = PlexServerClient.skipMarks(in: ["Marker": [
+      ["type": "intro", "startTimeOffset": 1000, "endTimeOffset": 61_000],
+      ["type": "commercial", "startTimeOffset": 70_000, "endTimeOffset": 80_000],
+      ["type": "credits", "startTimeOffset": 7_000_000, "endTimeOffset": 7_100_000],
+      ["type": "credits", "startTimeOffset": 7_150_000, "endTimeOffset": 7_200_000, "final": true],
+    ]])
+    XCTAssertEqual(marks.map(\.kind), [.intro, .credits, .credits])
+    let segments = SkipSegments(serverMarks: marks)
+    XCTAssertEqual(segments?.intro?.endMs, 61_000)
+    XCTAssertEqual(segments?.credits?.startMs, 7_150_000, "the closing credits, not the ones before a last scene")
+    XCTAssertNil(SkipSegments(serverMarks: []))
+  }
+
+  func testJellyfinMarks() throws {
+    let page = try JSONDecoder().decode(JellyfinClient.SkipPage.self, from: Data(#"""
+    {"Items": [{"Id": "1", "ItemId": "2", "Type": "Intro", "StartTicks": 50000000, "EndTicks": 200000000},
+               {"Id": "3", "ItemId": "2", "Type": "Commercial", "StartTicks": 300000000, "EndTicks": 400000000},
+               {"Id": "4", "ItemId": "2", "Type": "Outro", "StartTicks": 1100000000, "EndTicks": 1200000000}],
+     "TotalRecordCount": 3, "StartIndex": 0}
+    """#.utf8))
+    XCTAssertEqual(page.marks, [.init(kind: .intro, start: 5, end: 20), .init(kind: .credits, start: 110, end: 120)])
+  }
+
+  // MARK: - Watched marks
+
+  func testAFileOfTwoEpisodesIsWatchedWithItsLast() {
+    let title = MediaServerTitle(source: TVSource(kind: .jellyfin, name: "s", url: jellyfin.baseURL), itemIDs: ["show"],
+                                 episodes: [MediaServerEpisode(season: 1, episode: 1, lastEpisode: 2, itemID: "a")])
+    XCTAssertEqual(title.itemsToMark(watched: true, season: 1, episode: 1), [])
+    XCTAssertEqual(title.itemsToMark(watched: true, season: 1, episode: 2), ["a"])
+    XCTAssertEqual(title.itemsToMark(watched: false, season: 1, episode: 1), ["a"])
   }
 
   // MARK: - Remembering

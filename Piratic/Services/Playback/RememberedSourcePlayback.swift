@@ -61,6 +61,24 @@ final class RememberedSourcePlayback {
     return video
   }
 
+  /// A watched mark set from a card, on the viewer's Plex and Jellyfin. The title is looked up
+  /// there as a card's Play looks for it. No `episode`: the whole season; no `season`: a film,
+  /// or every episode of a series.
+  static func markOnServers(itemID: Int, watched: Bool, season: Int? = nil, episode: Int? = nil,
+                            using service: VideoContentService) async {
+    guard MediaServerReports.isEnabled, let server = TVSourceStore.shared.servers.first,
+          var item = try? await service.fetchDetails(for: "\(itemID)", excludeLinks: true).item else { return }
+    item.stampSeasons()
+    let model = RememberedSourcePlayback(sourceID: server.kind.rawValue, item: item, service: service).model
+    let seasons = (item.seasons ?? []).filter { season == nil || $0.number == season }
+    // Any server's id finds the title on all of them.
+    await model.prepareToPlay(from: server.kind.rawValue, kinoSeason: seasons.first?.number)
+    guard item.isSeries else { return model.markOnServers(watched: watched) }
+    model.markOnServers(watched: watched, episodes: seasons.flatMap { one in
+      one.episodes.filter { episode == nil || $0.number == episode }.map { (one.number, $0.number) }
+    })
+  }
+
   /// What a card plays, as the other sources see it.
   enum Target: Equatable {
     case film
