@@ -29,10 +29,16 @@ struct WatchTrackingSettingsView: View {
   @AppStorage(TrackerPreferences.wetrakrScrobbleKey) private var wetrakrHistory = true
   @AppStorage(TrackerPreferences.shikimoriHistoryKey) private var shikimoriHistory = true
   @AppStorage(TrackerPreferences.anilistHistoryKey) private var anilistHistory = true
+  @AppStorage(TrackerPreferences.traktRatingsKey) private var traktRatings = true
+  @AppStorage(TrackerPreferences.wetrakrRatingsKey) private var wetrakrRatings = true
+  @AppStorage(TrackerPreferences.simklRatingsKey) private var simklRatings = true
+  @AppStorage(TrackerPreferences.shikimoriRatingsKey) private var shikimoriRatings = true
+  @AppStorage(TrackerPreferences.anilistRatingsKey) private var anilistRatings = true
 
   var body: some View {
     let _ = (trakt, simkl, myShows, wetrakr, shikimori, anilist)
     let _ = (traktHistory, traktWatchlist, simklHistory, myShowsHistory, wetrakrHistory, shikimoriHistory, anilistHistory)
+    let _ = (traktRatings, wetrakrRatings, simklRatings, shikimoriRatings, anilistRatings)
     let connected = Integration.trackers.filter(\.isConnected)
     let others = Integration.trackers.filter { !$0.isConnected }
     Form {

@@ -1,4 +1,4 @@
-# Skip times: SkipDB, TheIntroDB, IntroDB, AniSkip, Anime Skip
+# Skip times: SkipDB, TheIntroDB, IntroDB, AniSkip, Anime Skip, YummyAnime
 
 Probed from Sasha's Mac on 2026-11-29 (the cloud runner cannot reach any of these hosts).
 Code: `Packages/Piratic/Sources/PiraticMetadata/SkipTimes/`. Order a kind is won in:
@@ -11,9 +11,21 @@ Code: `Packages/Piratic/Sources/PiraticMetadata/SkipTimes/`. Order a kind is won
 | IntroDB (introdb.app) | `GET api.introdb.app/segments?imdb_id&season&episode` (films `&is_movie=true`), keyless | IMDb | intro, recap, outro, post_credits (a scene, not read) | no | ODbL; daily open-data export; no bulk crawling of the API |
 | AniSkip (aniskip.com) | `GET api.aniskip.com/v2/skip-times/{mal}/{ep}?types=op&types=ed&types=recap&types=mixed-op&types=mixed-ed&episodeLength=0` (a real length a few dozen s off gets 404), keyless | MyAnimeList, per season entry | op → intro, ed → credits, recap | `episodeLength` per result; we drop cuts > 20 s off | open source |
 | Anime Skip (anime-skip.com) | `POST api.anime-skip.com/graphql`, `X-Client-ID` (Info.plist `AnimeSkipClientID`, public) | AniList (`findShowsByExternalId(service: ANILIST)`) | timestamps mark section starts: Intro / New Intro / Mixed Intro, Recap, Credits / New Credits / Mixed Credits, Preview (+ Canon, Filler, Title Card…) | `baseDuration` per episode; we drop cuts > 30 s off | — |
+| YummyAnime (yummyani.me) | worker `GET /v1/skip/yummy/{mal}/{ep}?ms=` ← `api.yani.tv/anime?mal_ids=`, `/anime/{id}/videos` | MyAnimeList, per season entry | opening → intro, ending → credits | only files within 5 s of ours | API for personal use only, application token required (`X-Application`) |
+
+YummyAnime (measured 2026-12-23): each video carries `number`, `duration`, `data.dubbing`,
+`data.player`, `skips.opening` / `skips.ending` `{time, length}` in seconds. The marks are the
+players' (Kodik, Alloha, CVH), made by machine for each dub's own file: StudioBand's cut can run
+56 s shorter, endings are often cut to 14–29 s, dubs of one length disagree. The worker takes the
+mark most dubs agree on, or a lone whole 1:30 theme; a tie answers nothing. Token: worker secret
+`YUMMYANIME_APPLICATION`; without it the route answers 503. Never handed on to SkipDB.
+
+Looked at and left out (2026-12-23): SkipMe.db answers «Client not supported» to anyone but its
+own plugins; open-anime-timestamps ends in 2021 (AniDB 16384).
 
 Season N of an anime is found by walking N − 1 `SEQUEL` links (TV / TV_SHORT / ONA) on
-AniList's public GraphQL (`graphql.anilist.co`, `Media(idMal:)`), `AnimeSeasonIDs`.
+AniList's public GraphQL (`graphql.anilist.co`, `Media(idMal:)`), `AnimeSeasonIDs`. Season 1 is
+the matched entry itself; only Anime Skip still needs AniList for it (its id).
 Anime Skip episodes often have `number: null` and only `absoluteNumber`; we match either.
 
 ## Matching notes
@@ -36,7 +48,7 @@ Moved from `docs/research/upcoming/skip-intro/data-sources.md` (2026-11-30), plu
 ## Handing data on to SkipDB
 
 IntroDB's (ODbL → ODbL) and AniSkip's (its author allowed it, aniskip/aniskip-api#728,
-2026-12-04). Never TheIntroDB's, Anime Skip's or AniLibria's. The app posts ids to the worker,
+2026-12-04). Never TheIntroDB's, Anime Skip's, AniLibria's or YummyAnime's. The app posts ids to the worker,
 `POST /v1/skipdb/contribute?imdb=&s=&e=` (`workers/tmdb-proxy/src/skipdb.js`); the worker reads
 IntroDB and SkipDB itself and posts what SkipDB lacks with `SKIPDB_API_KEY` (a worker secret),
 without `duration_ms` because IntroDB does not say which cut it timed. ODbL asks that IntroDB is

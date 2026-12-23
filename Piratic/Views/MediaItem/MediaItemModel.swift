@@ -938,6 +938,7 @@ class MediaItemModel: ObservableObject {
         .savedWatch(forId: external.itemID, season: nil, episode: nil)?.isFinished == true
       isInWatchlist = external.isSeries && LocalFollowStore.shared.contains(external.itemID)
     }
+    showKnownBookmarks()
     // Out or not before the first frame: set later in `load()`, the hero drew «Где смотреть»
     // for a beat and its glyph lagged into «Открыть на TMDB» (Sasha, 2026-12-05).
     if let external {
@@ -1069,7 +1070,7 @@ class MediaItemModel: ObservableObject {
     // Draw the library controls from what is already on disk, then correct them from
     // the payload below. The old version raced the details call from its own Task and
     // read `mediaItem.bookmarks` before it had arrived.
-    applyBookmarkState()
+    showKnownBookmarks()
     followBookmarkFolders()
     seedFromKeptCopy()
     startMetadataAheadOfKinopub()
@@ -1134,6 +1135,8 @@ class MediaItemModel: ObservableObject {
           loadError = nil
           isRetrying = false
           repaintFromLocalProgress()
+          // Kept episodes laid over a card that had no seasons yet.
+          if !officialEpisodes.isEmpty, seasonLabels.isEmpty { applyEpisodeGridLabels(officialEpisodes) }
           identity = identityAfterDetails(MediaIdentity(mediaItem: mediaItem))
         }
         // People shelves need credit names from the details payload — kick them
@@ -2231,6 +2234,7 @@ class MediaItemModel: ObservableObject {
     guard let server = LampacAccount.storedServer else { return }
     let id = mediaItem.id
     let year = identity?.year ?? 0
+    let titles = lampacTitles
     let pending = lampacBalancers.filter { lampacFacts[$0.playbackKey(id, season: season, episode: episode)] == nil }
     guard !pending.isEmpty else { return }
     for balancer in pending {
@@ -2239,7 +2243,7 @@ class MediaItemModel: ObservableObject {
     let key = identity?.lampacKey
     for balancer in pending {
       Task { @MainActor [weak self] in
-        let facts = await Self.lampacFacts(balancer, server: server, year: year, season: season, episode: episode)
+        let facts = await Self.lampacFacts(balancer, server: server, titles: titles, year: year, season: season, episode: episode)
         guard let self, self.identity?.lampacKey == key else { return }
         self.lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = facts
         self.lampacFactsServer = server
@@ -2247,12 +2251,9 @@ class MediaItemModel: ObservableObject {
     }
   }
 
-  /// The one possible match a source offers, only when its year is the film's (within one) or
-  /// unknown: a lone «Home Sweet Home (2012)» is not the 1981 film.
-  static func lampacLoneMatch(_ matches: [LampacLink], year: Int) -> LampacLink? {
-    guard matches.count == 1, let match = matches.first else { return nil }
-    guard year > 0, let number = match.number else { return match }
-    return abs(number - year) <= 1 ? match : nil
+  /// The names a source's list is matched by.
+  private var lampacTitles: [String] {
+    [identity?.title, identity?.originalTitle].compactMap { $0 }.filter { !$0.isEmpty }
   }
 
   /// `probeLampac` for the film itself, without opening the version picker's state.
@@ -2260,12 +2261,13 @@ class MediaItemModel: ObservableObject {
     guard let server = LampacAccount.storedServer else { return }
     let id = mediaItem.id
     let year = identity?.year ?? 0
+    let titles = lampacTitles
     let key = identity?.lampacKey
     for balancer in lampacFilmBalancers where Self.lampacOfferIDs[balancer.id] == nil
       && lampacFacts[balancer.playbackKey(id)] == nil {
       lampacFacts[balancer.playbackKey(id)] = .checking
       Task { @MainActor [weak self] in
-        let facts = await Self.lampacFacts(balancer, server: server, year: year, season: nil, episode: nil)
+        let facts = await Self.lampacFacts(balancer, server: server, titles: titles, year: year, season: nil, episode: nil)
         guard let self, self.identity?.lampacKey == key else { return }
         self.lampacFacts[balancer.playbackKey(id)] = facts
         self.lampacFactsServer = server
@@ -2308,7 +2310,7 @@ class MediaItemModel: ObservableObject {
   }
 
   /// Walks a source's pages to the film or the episode without resolving a stream.
-  static func lampacFacts(_ balancer: LampacBalancer, server: LampacServer, year: Int,
+  static func lampacFacts(_ balancer: LampacBalancer, server: LampacServer, titles: [String], year: Int,
                           season: Int?, episode: Int?) async -> LampacSourceFacts {
     var url = balancer.url
     var seasonNumbers: [Int] = []
@@ -2318,7 +2320,7 @@ class MediaItemModel: ObservableObject {
       case .empty:
         return .missing
       case let .similar(matches):
-        guard let match = matches.first(where: { $0.number == year }) ?? Self.lampacLoneMatch(matches, year: year)
+        guard let match = LampacTitleMatch.pick(matches, titles: titles, year: year)
         else { return .missing }
         url = match.url
       case let .seasons(_, seasons):
@@ -2418,20 +2420,20 @@ class MediaItemModel: ObservableObject {
     }.prefix(4))
     defer { lampacStatus = nil }
     let found = await Self.lampacVideo(candidates[...], server: server, id: id, title: mediaItem.displayTitle,
-                                       year: identity?.year ?? 0, season: season, episode: episode) { [weak self] name in
+                                       titles: lampacTitles, year: identity?.year ?? 0, season: season, episode: episode) { [weak self] name in
       self?.lampacStatus = String(format: String(localized: "Lampac_Checking"), name)
     }
     return found.map { asTitle($0, season: season, episode: episode) }
   }
 
   static func lampacVideo(_ candidates: ArraySlice<LampacBalancer>, server: LampacServer, id: Int,
-                          title: String, year: Int, season: Int?, episode: Int?,
+                          title: String, titles: [String], year: Int, season: Int?, episode: Int?,
                           progress: @escaping ExternalVideo.Fallback.Progress) async -> ExternalVideo? {
     for index in candidates.indices {
       guard !Task.isCancelled else { return nil }
       let candidate = candidates[index]
       progress(candidate.name)
-      guard let found = await lampacStream(candidate, server: server, titleID: id, year: year, season: season, episode: episode),
+      guard let found = await lampacStream(candidate, server: server, titleID: id, titles: titles, year: year, season: season, episode: episode),
             !Task.isCancelled else {
         guard !Task.isCancelled else { return nil }
         LampacPlaybackHistory.shared.record(.failed, key: candidate.playbackKey(id, season: season, episode: episode))
@@ -2439,7 +2441,7 @@ class MediaItemModel: ObservableObject {
       }
       let remaining = candidates[(index + 1)...]
       let fallback = remaining.isEmpty ? nil : ExternalVideo.Fallback { report in
-        await lampacVideo(remaining, server: server, id: id, title: title, year: year,
+        await lampacVideo(remaining, server: server, id: id, title: title, titles: titles, year: year,
                           season: season, episode: episode, progress: report)
       }
       // «Не требуется» / «По умолчанию» is no voice: not shown, and not remembered over a real one.
@@ -2463,7 +2465,7 @@ class MediaItemModel: ObservableObject {
 
   /// Walks one source's pages to a stream: the closest match when it isn't sure, the season,
   /// the remembered voice when offered, then the film's or the episode's file.
-  private static func lampacStream(_ balancer: LampacBalancer, server: LampacServer, titleID: Int, year: Int,
+  private static func lampacStream(_ balancer: LampacBalancer, server: LampacServer, titleID: Int, titles: [String], year: Int,
                                    season: Int?, episode: Int?) async -> (url: URL, voice: String?, subtitles: [LampacSubtitle])? {
     let wantedVoice = VersionSourceMemory.voice(for: titleID)
       ?? UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
@@ -2475,7 +2477,7 @@ class MediaItemModel: ObservableObject {
       case .empty:
         return nil
       case let .similar(matches):
-        guard let match = matches.first(where: { $0.number == year }) ?? Self.lampacLoneMatch(matches, year: year)
+        guard let match = LampacTitleMatch.pick(matches, titles: titles, year: year)
         else { return nil }
         url = match.url
       case let .seasons(_, seasons):
@@ -2862,6 +2864,11 @@ class MediaItemModel: ObservableObject {
   private func mergingOfficialEpisodes(_ existing: [EpisodeSchedule],
                                        _ fresh: [EpisodeSchedule]) -> [EpisodeSchedule] {
     guard !existing.isEmpty else { return fresh }
+    let answered = seasonsFromFacts.intersection(fresh.map(\.seasonNumber))
+    if !answered.isEmpty {
+      seasonsFromFacts.subtract(answered)
+      return mergingOfficialEpisodes(existing.filter { !answered.contains($0.seasonNumber) }, fresh)
+    }
     if replacesOfficialSeasons {
       let seasons = Set(fresh.map(\.seasonNumber))
       return existing.filter { !seasons.contains($0.seasonNumber) } + fresh
@@ -2929,6 +2936,7 @@ class MediaItemModel: ObservableObject {
       kinopoisk: mediaItem.kinopoisk,
       tmdbID: externalMetadata.tmdbId
     )
+    TitlePageFactsStore.shared.remove(id: mediaItemId)
     // The worker title's ids («Перейти в») are kept six hours by the catalogue client.
     await metadataService.catalogTitles?.forget(kinopub: mediaItemId, tmdbKey: external?.tmdbKey)
     // A concert's music is keyed by its query, not a title id: drop it by name.
@@ -3019,6 +3027,21 @@ class MediaItemModel: ObservableObject {
 
   /// The page opened on its last visit's copy: its scores do not count up from zero again.
   private(set) var wasReopened = false
+  /// Outside scores of the episode Play opens, for the hero's line.
+  @Published private(set) var heroEpisodeScores: HeroEpisodeScores?
+
+  /// A site that did not answer this time keeps the score it gave this episode before.
+  func noteHeroEpisodeScores(_ extras: [MediaScores.Extra], of schedule: EpisodeSchedule) {
+    let missing = (heroEpisodeScores?.extras(for: schedule) ?? [])
+      .filter { old in !extras.contains { $0.source == old.source } }
+    let scores = HeroEpisodeScores(season: schedule.seasonNumber, episode: schedule.episodeNumber,
+                                   extras: (extras + missing).sorted { $0.source.rawValue < $1.source.rawValue })
+    if scores != heroEpisodeScores { heroEpisodeScores = scores }
+  }
+
+  /// The page opened on something kept of it (`TitlePageMemory`, `TitlePageFacts`): its logo
+  /// stands on the first frame instead of arriving.
+  private(set) var opensOnKnownPage = false
   /// Set by `reopenFromMemory`, read once by `fetchData`.
   private var reopenedFromMemory = false
   private var shelvesFromMemory = false
@@ -3037,6 +3060,7 @@ class MediaItemModel: ObservableObject {
   /// Keeps what the page shows for the next visit (`TitlePageMemory`): once its metadata is
   /// whole, and when the page leaves its stack.
   func remember() {
+    keepFacts()
     guard externalMetadata.tmdbId != nil, !externalMetadata.parts.isEmpty else { return }
     var copy = TitlePageCopy(context: memoryContext, metadata: externalMetadata)
     if let recentPartsKeptAt { copy.keptAt = recentPartsKeptAt }
@@ -3048,6 +3072,7 @@ class MediaItemModel: ObservableObject {
     copy.seasonSchedules = seasonSchedules
     copy.episodeGridSettled = episodeGridSettled
     copy.sourceTrailers = sourceTrailers
+    copy.heroEpisodeScores = heroEpisodeScores
     copy.videoCandidates = videoCandidates
     copy.videoChecked = videoChecked
     copy.videoAvailable = videoAvailable
@@ -3074,6 +3099,91 @@ class MediaItemModel: ObservableObject {
     TitlePageMemory.shared.keep(copy, id: mediaItemId)
   }
 
+  private var factsContext: TitlePageFacts.Context {
+    .init(sources: memoryContext.sources, usesTitleCard: usesTitleCard, language: TitleImageRoute.appLanguage)
+  }
+
+  /// The part of the page its first frame depends on, for the next launch (`TitlePageFacts`).
+  private func keepFacts() {
+    guard external == nil, itemLoaded, externalMetadata.tmdbId != nil else { return }
+    var facts = TitlePageFacts(context: factsContext)
+    facts.folderIDs = folderIDsContainingItem
+    facts.tmdbID = externalMetadata.tmdbId
+    facts.status = externalMetadata.status
+    facts.ageRating = externalMetadata.ageRating
+    facts.tmdbRating = externalMetadata.tmdbRating
+    facts.tmdbVotes = externalMetadata.tmdbVotes
+    facts.ratings = externalMetadata.externalRatings.filter { $0 != appliedAlbumRating }
+    facts.seasons = externalMetadata.seasonSummaries
+    facts.seriesType = externalMetadata.seriesType
+    facts.inProduction = externalMetadata.inProduction
+    facts.numberOfSeasons = externalMetadata.numberOfSeasons
+    facts.numberOfEpisodes = externalMetadata.numberOfEpisodes
+    facts.firstAirDate = externalMetadata.firstAirDate
+    facts.lastAirDate = externalMetadata.lastAirDate
+    facts.nextEpisode = externalMetadata.nextEpisode
+    facts.lastEpisode = externalMetadata.lastEpisode
+    facts.announcedSeasons = externalMetadata.announcedSeasons
+    facts.relayedIMDbRating = externalMetadata.relayedIMDbRating
+    facts.relayedIMDbVotes = externalMetadata.relayedIMDbVotes
+    facts.relayedKinopoiskRating = externalMetadata.relayedKinopoiskRating
+    facts.relayedKinopoiskVotes = externalMetadata.relayedKinopoiskVotes
+    if let season = primaryEpisodeSchedule?.seasonNumber ?? officialEpisodes.last?.seasonNumber {
+      let episodes = officialEpisodes.filter { $0.seasonNumber == season }
+      if episodes.count <= TitlePageFacts.maximumEpisodes { facts.episodes = episodes }
+    }
+    facts.heroEpisodeScores = heroEpisodeScores
+    TitlePageFactsStore.shared.save(facts, id: mediaItemId)
+  }
+
+  /// No copy of the page in this session: what is on disk of it. Nothing counts as loaded,
+  /// every source is asked as on a first visit.
+  private func openOnFacts() {
+    guard external == nil, let facts = TitlePageFactsStore.shared.facts(id: mediaItemId) else { return }
+    // Bookmarks are the account's, whatever the sources.
+    if BookmarkMembershipStore.shared.knownFolderIDs(for: mediaItemId) == nil,
+       !hasPaintedItem || mediaItem.bookmarks == nil {
+      folderIDsContainingItem = facts.folderIDs
+    }
+    guard facts.context == factsContext, !facts.context.sources.isEmpty else { return }
+    opensOnKnownPage = true
+    wasReopened = !facts.ratings.isEmpty
+    seedFromKeptCopy()
+    var meta = externalMetadata
+    meta.tmdbId = facts.tmdbID
+    meta.status = facts.status
+    meta.ageRating = facts.ageRating
+    meta.tmdbRating = facts.tmdbRating
+    meta.tmdbVotes = facts.tmdbVotes
+    meta.externalRatings = facts.ratings
+    meta.seasonSummaries = facts.seasons
+    meta.seriesType = facts.seriesType
+    meta.inProduction = facts.inProduction
+    meta.numberOfSeasons = facts.numberOfSeasons
+    meta.numberOfEpisodes = facts.numberOfEpisodes
+    meta.firstAirDate = facts.firstAirDate
+    meta.lastAirDate = facts.lastAirDate
+    meta.nextEpisode = facts.nextEpisode
+    meta.lastEpisode = facts.lastEpisode
+    meta.announcedSeasons = facts.announcedSeasons
+    meta.relayedIMDbRating = facts.relayedIMDbRating
+    meta.relayedIMDbVotes = facts.relayedIMDbVotes
+    meta.relayedKinopoiskRating = facts.relayedKinopoiskRating
+    meta.relayedKinopoiskVotes = facts.relayedKinopoiskVotes
+    externalMetadata = meta
+    refreshingFrom = meta
+    heroEpisodeScores = facts.heroEpisodeScores
+    if !facts.episodes.isEmpty {
+      officialEpisodes = facts.episodes
+      seasonsFromFacts = Set(facts.episodes.map(\.seasonNumber))
+      applyEpisodeGridLabels(facts.episodes)
+    }
+  }
+
+  /// Seasons of `officialEpisodes` that are `TitlePageFacts`' copy: the answer replaces them
+  /// whole (a renamed episode would be there twice).
+  private var seasonsFromFacts = Set<Int>()
+
   /// A title opened again: the page draws what the last visit had from its first frame,
   /// and the sources, asked again as always, update it in place (Sasha, 2026-12-23: «каждый
   /// раз оценки заново появляются хотя только что же их получал»). Each source's answer was
@@ -3082,7 +3192,11 @@ class MediaItemModel: ObservableObject {
   ///
   /// Called right after the model is made for a page, before anything observes it.
   func reopenFromMemory(now: Date = Date()) {
-    guard let copy = TitlePageMemory.shared.copy(id: mediaItemId), copy.context == memoryContext else { return }
+    guard let copy = TitlePageMemory.shared.copy(id: mediaItemId), copy.context == memoryContext else {
+      openOnFacts()
+      return
+    }
+    opensOnKnownPage = true
     catalogIDs = copy.catalogIDs
     catalogRejected = copy.catalogRejected
     if let external {
@@ -3095,6 +3209,7 @@ class MediaItemModel: ObservableObject {
     }
     refreshingFrom = copy.metadata
     externalMetadataLoaded = true
+    heroEpisodeScores = copy.heroEpisodeScores
     reopenedFromMemory = true
     wasReopened = !copy.metadata.externalRatings.isEmpty
     Logger.metadata.info("title reopened kinopub=\(self.mediaItemId) scores=\(copy.metadata.externalRatings.count) age=\(Int(now.timeIntervalSince(copy.keptAt))) s")
@@ -4098,6 +4213,18 @@ class MediaItemModel: ObservableObject {
     AppContext.shared.viewerState.state(for: item.titleRef, reported: ViewerState(reportedBy: item))
   }
 
+  /// The folders this device already knows the title is in, before anything is asked: a
+  /// toggle made anywhere since beats a copy of the title kept from before it. Runs in
+  /// `init`, so the glyph is filled on the page's first frame; filled a beat later it drew
+  /// the outline and animated on every opening, as if the page had forgotten the bookmark
+  /// (Sasha, 2026-12-23).
+  private func showKnownBookmarks() {
+    guard external == nil else { return applyBookmarkState() }
+    let known = BookmarkMembershipStore.shared.knownFolderIDs(for: mediaItemId)
+      ?? (hasPaintedItem ? mediaItem.bookmarks.map { Set($0.map(\.id)) } : nil)
+    if let known, known != folderIDsContainingItem { folderIDsContainingItem = known }
+  }
+
   private func applyBookmarkState() {
     if external != nil {
       // A TMDB page is bookmarked on the device (`LocalBookmarkStore`), account or not.
@@ -4108,7 +4235,7 @@ class MediaItemModel: ObservableObject {
       folderIDsContainingItem = ids
       BookmarkMembershipStore.shared.replace(itemID: mediaItemId, folderIDs: ids)
     } else {
-      folderIDsContainingItem = BookmarkMembershipStore.shared.folderIDs(for: mediaItemId)
+      showKnownBookmarks()
     }
   }
 
@@ -5430,7 +5557,7 @@ struct ExternalTitle: Hashable, Sendable {
 
   /// Sources not asked for such a title: skip times and Plex's files are for playing, AniLibria's releases for playing anime (kino.pub's files, never here).
   static let unaskedSources: Set<MetadataSourceID> = [
-    .skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria, .plex,
+    .skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria, .yummyAnime, .plex,
   ]
 
   /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
@@ -5625,6 +5752,10 @@ enum TitlePagePrefetch {
   private static var warmed: Set<Int> = []
   private static var pending: Task<Void, Never>?
 
+  /// A memory warning emptied the picture cache: what was warmed is warmed again when its
+  /// card is next on screen.
+  static func forgetPictures() { warmed = [] }
+
   /// Something covers every card — What's New over a fresh launch: the cards under it are
   /// not seen, so nothing is warmed until it goes (Sasha, 2026-12-20: «Лол префетч… не было
   /// на экране нихуя кроме… попапа новинок»).
@@ -5809,6 +5940,7 @@ struct TitlePageCopy {
   var seasonLabels: [Int: Int] = [:]
   var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
   var episodeGridSettled = false
+  var heroEpisodeScores: HeroEpisodeScores?
   var sourceTrailers: [TrailerRef] = []
   var videoCandidates: [TrailerRef] = []
   var videoChecked = 0
@@ -5843,6 +5975,8 @@ final class TitlePageMemory {
   /// How long what is not refreshed on every visit (shelves, episode dates) is reused.
   static let recent: TimeInterval = 15 * 60
   static let limit = 24
+  /// How many stay through a memory warning.
+  static let kept = 8
 
   private var copies: [Int: TitlePageCopy] = [:]
   /// Oldest first.
@@ -5852,7 +5986,12 @@ final class TitlePageMemory {
 #if canImport(UIKit)
     NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification,
                                            object: nil, queue: .main) { [weak self] _ in
-      MainActor.assumeIsolated { self?.clear() }
+      MainActor.assumeIsolated {
+        self?.trim()
+#if os(iOS) || os(visionOS)
+        TitlePagePrefetch.forgetPictures()
+#endif
+      }
     }
 #endif
   }
@@ -5864,6 +6003,12 @@ final class TitlePageMemory {
     order.removeAll { $0 == id }
     order.append(id)
     if order.count > Self.limit { copies[order.removeFirst()] = nil }
+  }
+
+  /// Low on memory: the titles just left stay, small beside the pictures the same warning
+  /// drops. Emptied whole, a page closed a second ago opened as an unknown one.
+  func trim() {
+    while order.count > Self.kept { copies[order.removeFirst()] = nil }
   }
 
   func clear() {

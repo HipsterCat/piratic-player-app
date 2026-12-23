@@ -120,6 +120,19 @@ Tap idle download = start current title/episode.
   taller focus plate lifted the whole hero). Finer unwatched-count rules deferred.
 - **Follow:** circle by default; **labelled primary** in the awaiting-next-episode case above.
 
+## Rate («Оценить», 2026-12-23)
+
+One sheet (`RatingSheet`) for a film, a series, a season and an episode: ten stars, when it was
+watched, and the button on its own under them. Once rated, every entry reads «Ваша оценка: 8».
+
+- **Where:** first in the title page's «…» (on tvOS the hero's); first tile of the ratings row
+  (not tvOS); the menu of an episode and of a season; their Info (not tvOS). Not for what is not out.
+- **Просмотрено:** «Сейчас» by default for a film or episode not watched yet. A whole season or
+  series, and anything already watched, stays unmarked unless asked. tvOS has no date picker, so no
+  «Выбрать дату».
+- The rating is ours (`UserRatingStore`, iCloud); it never becomes Кинопаб's thumb. What the
+  services take: [viewer-ratings.md](../providers/viewer-ratings.md).
+
 ## Card menu (prd)
 
 One order on every card, on Кинопаб or not (Sasha, 2026-12-22), a divider between groups, an

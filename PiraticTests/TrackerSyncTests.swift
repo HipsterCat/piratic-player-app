@@ -104,8 +104,10 @@ final class TrackerSyncTests: XCTestCase {
     XCTAssertEqual(Integration.Tracked.watched.trackers, Integration.trackers)
     XCTAssertEqual(Integration.Tracked.bookmarks.trackers, [.trakt])
     XCTAssertNil(Integration.plex.trackingKey(.watched))
-    XCTAssertEqual(Integration.trakt.trackingSwitches.count, 2)
-    XCTAssertEqual(Integration.simkl.trackingSwitches.count, 1)
+    XCTAssertEqual(Integration.Tracked.ratings.trackers, Integration.trackers.filter { $0 != .myShows })
+    XCTAssertEqual(Integration.trakt.trackingSwitches.count, 3)
+    XCTAssertEqual(Integration.simkl.trackingSwitches.count, 2)
+    XCTAssertEqual(Integration.myShows.trackingSwitches.count, 1)
   }
 
   func testOutcomeOfAnAnswer() {

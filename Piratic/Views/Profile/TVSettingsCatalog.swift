@@ -3047,6 +3047,12 @@ final class TVSettingsCatalog {
                      UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.aniLibriaDefaultsKey)
                      self.host.reloadPages()
                    })
+    store.bindBool("yummyAnimeData",
+                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.yummyAnimeDefaultsKey) },
+                   set: { [unowned self] isOn in
+                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.yummyAnimeDefaultsKey)
+                     self.host.reloadPages()
+                   })
     store.bindBool("myShowsData",
                    get: { MyShowsMetadataAccess.isEnabled },
                    set: { [unowned self] isOn in

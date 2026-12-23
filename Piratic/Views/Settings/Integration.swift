@@ -58,6 +58,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   case aniSkip
   case animeSkip
   case aniLibria
+  /// Openings and endings marked for each dub, through our worker (Sasha, 2026-12-23).
+  case yummyAnime
   /// Subtitles for a language the stream lacks, with the viewer's own key; their account
   /// lifts the daily download quota (Sasha, 2026-12-01).
   case openSubtitles
@@ -90,7 +92,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// links are settled; their pages say they are coming.
   var isSupported: Bool {
     switch self {
-    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist, .simkl, .shikimori, .wetrakr,
+    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .yummyAnime, .myAnimeList, .anilist, .simkl, .shikimori, .wetrakr,
          .rottenTomatoes, .metacritic, .letterboxd,
          .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube,
          .openSubtitles, .subDL, .subSource: true
@@ -102,7 +104,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// scores come through our worker, nothing to configure (Sasha, 2026-11-29).
   var worksByDefault: Bool {
     switch self {
-    case .kinopoisk, .tmdb, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria,
+    case .kinopoisk, .tmdb, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .yummyAnime,
          .myAnimeList, .anilist, .wetrakr, .rottenTomatoes, .metacritic, .letterboxd,
          .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: true
     case .trakt: TraktAccount.clientID != nil
@@ -137,6 +139,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .aniSkip: SkipTimesMetadataAccess.aniSkipDefaultsKey
     case .animeSkip: SkipTimesMetadataAccess.animeSkipDefaultsKey
     case .aniLibria: SkipTimesMetadataAccess.aniLibriaDefaultsKey
+    case .yummyAnime: SkipTimesMetadataAccess.yummyAnimeDefaultsKey
     default: nil
     }
   }
@@ -156,7 +159,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .amediateka: "Integration_Amediateka_DataToggle"
     case .tvmaze: "Integration_TVmaze_DataToggle"
     case .myAnimeList: "Integration_MyAnimeList_DataToggle"
-    case .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria: "Integration_SkipTimes_DataToggle"
+    case .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .yummyAnime: "Integration_SkipTimes_DataToggle"
     default: "Integration_Trakt_DataToggle"
     }
   }
@@ -179,6 +182,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .skipDB, .theIntroDB, .introDB: "Integration_SkipTimes_DataFooter"
     case .aniSkip, .animeSkip: "Integration_AnimeSkipTimes_DataFooter"
     case .aniLibria: "Integration_AniLibria_DataFooter"
+    case .yummyAnime: "Integration_AnimeSkipTimes_DataFooter"
     default: "Integration_Trakt_DataFooter"
     }
   }
@@ -241,7 +245,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     // MyShows' too, with a token from its site instead of a code (Sasha, 2026-12-22).
     case .trakt, .plex, .simkl, .shikimori, .anilist, .wetrakr, .myShows: .account
     // Ratings use the Client ID alone today; account OAuth (`piratic://myanimelist`) is prepared.
-    case .myAnimeList, .douban, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria,
+    case .myAnimeList, .douban, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .yummyAnime,
          .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: .builtIn
     }
   }
@@ -271,6 +275,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .aniSkip: "AniSkip"
     case .animeSkip: "Anime Skip"
     case .aniLibria: "AniLibria"
+    case .yummyAnime: "YummyAnime"
     case .simkl: "Simkl"
     case .wetrakr: "WeTrakr"
     case .anilist: "AniList"
@@ -318,6 +323,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .aniSkip: "Integration_AniSkip_About".localized
     case .animeSkip: "Integration_AnimeSkip_About".localized
     case .aniLibria: "Integration_AniLibria_About".localized
+    case .yummyAnime: "Integration_YummyAnime_About".localized
     case .simkl: "Integration_Simkl_About".localized
     case .wetrakr: "Integration_Wetrakr_About".localized
     case .anilist: "Integration_AniList_About".localized
@@ -360,7 +366,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .tvmaze: "Integration_TVmaze_Help".localized
     case .wikidata: "Integration_Wikidata_Help".localized
     case .skipDB, .theIntroDB, .introDB: "Integration_SkipTimes_Help".localized
-    case .aniSkip, .animeSkip, .aniLibria: "Integration_AnimeSkipTimes_Help".localized
+    case .aniSkip, .animeSkip, .aniLibria, .yummyAnime: "Integration_AnimeSkipTimes_Help".localized
     case .simkl: "Integration_Simkl_SignInHelp".localized
     case .shikimori: "Integration_Shikimori_SignInHelp".localized
     case .wetrakr: "Integration_Wetrakr_SignInHelp".localized
@@ -401,6 +407,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .aniSkip: URL(string: "https://aniskip.com")!
     case .animeSkip: URL(string: "https://anime-skip.com")!
     case .aniLibria: URL(string: "https://anilibria.top")!
+    case .yummyAnime: URL(string: "https://yummyani.me")!
     case .simkl: URL(string: "https://simkl.com")!
     case .wetrakr: URL(string: "https://wetrakr.com")!
     case .anilist: URL(string: "https://anilist.co")!
@@ -496,7 +503,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .letterboxd: "letterboxd"
     case .imdb: "imdb_big_color"
     case .tvdb: "tvdb"
-    case .omdb, .tvmaze, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .shikimori,
+    case .omdb, .tvmaze, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .yummyAnime, .shikimori,
          .tvoe, .fanart, .posterDB, .musicBrainz, .youTube, .openSubtitles, .subDL, .subSource, .wetrakr: nil
     }
   }
@@ -548,6 +555,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .aniSkip: "forward.frame.fill"
     case .animeSkip: "rectangle.split.3x1.fill"
     case .aniLibria: "forward.end.alt.fill"
+    case .yummyAnime: "goforward.90"
     case .openSubtitles: "captions.bubble.fill"
     case .subDL: "text.bubble.fill"
     case .subSource: "character.bubble.fill"
@@ -621,7 +629,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata:
       return [Provided(titleKey: "Integration_Provides_Links", symbol: "link", color: .blue), boxOffice,
               Provided(titleKey: "Integration_Provides_Budget", symbol: "banknote.fill", color: .green), awards]
-    case .aniLibria:
+    case .aniLibria, .yummyAnime:
       return [Provided(titleKey: "Integration_Provides_SkipIntro", symbol: "forward.end.fill", color: .indigo),
               Provided(titleKey: "Integration_Provides_SkipCredits", symbol: "text.line.last.and.arrowtriangle.forward", color: .purple)]
     case .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip:
@@ -691,6 +699,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .aniSkip: Color(red: 0.85, green: 0.20, blue: 0.45)
     case .animeSkip: Color(red: 0.25, green: 0.65, blue: 0.40)
     case .aniLibria: Color(red: 1.00, green: 0.21, blue: 0.21)
+    case .yummyAnime: Color(red: 0.95, green: 0.45, blue: 0.15)
     case .simkl: Color(red: 0.10, green: 0.10, blue: 0.12)
     case .wetrakr: Color(red: 0.45, green: 0.27, blue: 0.95)
     case .anilist: Color(red: 0.01, green: 0.66, blue: 1.00)
@@ -794,7 +803,7 @@ extension Integration {
 
   /// What goes out to a tracker. Nothing comes back from any of them.
   enum Tracked: String, CaseIterable, Identifiable {
-    case watchingNow, watched, bookmarks
+    case watchingNow, watched, ratings, bookmarks
 
     var id: String { rawValue }
 
@@ -802,6 +811,7 @@ extension Integration {
       switch self {
       case .watchingNow: "Tracking.watchingNow"
       case .watched: "Tracking.watched"
+      case .ratings: "Tracking.ratings"
       case .bookmarks: "Bookmarks"
       }
     }
@@ -810,6 +820,7 @@ extension Integration {
       switch self {
       case .watchingNow: "play.fill"
       case .watched: "checkmark"
+      case .ratings: "star.fill"
       case .bookmarks: "bookmark.fill"
       }
     }
@@ -818,6 +829,7 @@ extension Integration {
       switch self {
       case .watchingNow: .blue
       case .watched: .green
+      case .ratings: .yellow
       case .bookmarks: .orange
       }
     }
@@ -831,6 +843,13 @@ extension Integration {
     switch (self, tracked) {
     case (.trakt, .bookmarks): TrackerPreferences.traktWatchlistKey
     case (_, .bookmarks): nil
+    case (.trakt, .ratings): TrackerPreferences.traktRatingsKey
+    case (.wetrakr, .ratings): TrackerPreferences.wetrakrRatingsKey
+    case (.simkl, .ratings): TrackerPreferences.simklRatingsKey
+    case (.shikimori, .ratings): TrackerPreferences.shikimoriRatingsKey
+    case (.anilist, .ratings): TrackerPreferences.anilistRatingsKey
+    // MyShows' key opens only what plays; its ratings are out of our reach.
+    case (_, .ratings): nil
     case (.trakt, _): TrackerPreferences.traktScrobbleKey
     case (.wetrakr, _): TrackerPreferences.wetrakrScrobbleKey
     case (_, .watchingNow): nil
@@ -866,6 +885,14 @@ extension Integration {
     default: "Tracking.anime.footer"
     }
     var switches = [TrackingSwitch(key: history, titleKey: "Integration_Trakt_ScrobbleToggle", footerKey: footer)]
+    if let ratings = trackingKey(.ratings) {
+      let footer = switch self {
+      case .simkl: "Tracking.ratings.simkl.footer"
+      case .shikimori, .anilist: "Tracking.ratings.anime.footer"
+      default: "Tracking.ratings.footer"
+      }
+      switches.append(TrackingSwitch(key: ratings, titleKey: "Tracking.ratings.toggle", footerKey: footer))
+    }
     if let bookmarks = trackingKey(.bookmarks) {
       switches.append(TrackingSwitch(key: bookmarks, titleKey: "Integration_Trakt_WatchlistToggle",
                                      footerKey: "Integration_Trakt_WatchlistFooter"))
