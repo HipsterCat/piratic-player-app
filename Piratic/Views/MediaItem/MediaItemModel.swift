@@ -3103,6 +3103,19 @@ class MediaItemModel: ObservableObject {
     facts.tmdbVotes = externalMetadata.tmdbVotes
     facts.ratings = externalMetadata.externalRatings.filter { $0 != appliedAlbumRating }
     facts.seasons = externalMetadata.seasonSummaries
+    facts.seriesType = externalMetadata.seriesType
+    facts.inProduction = externalMetadata.inProduction
+    facts.numberOfSeasons = externalMetadata.numberOfSeasons
+    facts.numberOfEpisodes = externalMetadata.numberOfEpisodes
+    facts.firstAirDate = externalMetadata.firstAirDate
+    facts.lastAirDate = externalMetadata.lastAirDate
+    facts.nextEpisode = externalMetadata.nextEpisode
+    facts.lastEpisode = externalMetadata.lastEpisode
+    facts.announcedSeasons = externalMetadata.announcedSeasons
+    facts.relayedIMDbRating = externalMetadata.relayedIMDbRating
+    facts.relayedIMDbVotes = externalMetadata.relayedIMDbVotes
+    facts.relayedKinopoiskRating = externalMetadata.relayedKinopoiskRating
+    facts.relayedKinopoiskVotes = externalMetadata.relayedKinopoiskVotes
     if let season = primaryEpisodeSchedule?.seasonNumber ?? officialEpisodes.last?.seasonNumber {
       let episodes = officialEpisodes.filter { $0.seasonNumber == season }
       if episodes.count <= TitlePageFacts.maximumEpisodes { facts.episodes = episodes }
@@ -3132,6 +3145,19 @@ class MediaItemModel: ObservableObject {
     meta.tmdbVotes = facts.tmdbVotes
     meta.externalRatings = facts.ratings
     meta.seasonSummaries = facts.seasons
+    meta.seriesType = facts.seriesType
+    meta.inProduction = facts.inProduction
+    meta.numberOfSeasons = facts.numberOfSeasons
+    meta.numberOfEpisodes = facts.numberOfEpisodes
+    meta.firstAirDate = facts.firstAirDate
+    meta.lastAirDate = facts.lastAirDate
+    meta.nextEpisode = facts.nextEpisode
+    meta.lastEpisode = facts.lastEpisode
+    meta.announcedSeasons = facts.announcedSeasons
+    meta.relayedIMDbRating = facts.relayedIMDbRating
+    meta.relayedIMDbVotes = facts.relayedIMDbVotes
+    meta.relayedKinopoiskRating = facts.relayedKinopoiskRating
+    meta.relayedKinopoiskVotes = facts.relayedKinopoiskVotes
     externalMetadata = meta
     refreshingFrom = meta
     heroEpisodeScores = facts.heroEpisodeScores

@@ -261,6 +261,8 @@ final class SectionStateTests: XCTestCase {
     facts.ageRating = "18+"
     facts.ratings = [ExternalRating(kind: .trakt, value: 7, votes: 10)]
     facts.seasons = [SeasonSummary(seasonNumber: 1, episodeCount: 3)]
+    facts.announcedSeasons = [SeasonSummary(seasonNumber: 2)]
+    facts.relayedIMDbRating = 8.1
     facts.episodes = (1...3).map {
       EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, name: "Name \($0)", overview: "Overview \($0)")
     }
@@ -279,6 +281,8 @@ final class SectionStateTests: XCTestCase {
     let model = make(service)
     XCTAssertTrue(model.isBookmarked)
     XCTAssertEqual(model.externalMetadata.ageRating, "18+")
+    XCTAssertEqual(model.externalMetadata.announcedSeasons.map(\.seasonNumber), [2])
+    XCTAssertEqual(model.externalMetadata.relayedIMDbRating, 8.1)
     XCTAssertEqual(model.externalMetadata.externalRatings.first?.value, 7)
     XCTAssertEqual(model.externalMetadata.seasonSummaries.first?.episodeCount, 3)
     XCTAssertEqual(model.primaryEpisodeSchedule?.overview, "Overview 2")

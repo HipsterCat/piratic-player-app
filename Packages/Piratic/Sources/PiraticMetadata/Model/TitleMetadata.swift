@@ -209,7 +209,7 @@ public extension Array where Element == EpisodeAirDate {
   }
 }
 
-public struct EpisodeRef: Sendable, Hashable {
+public struct EpisodeRef: Sendable, Hashable, Codable {
   public let seasonNumber: Int
   public let episodeNumber: Int
   public var name: String?

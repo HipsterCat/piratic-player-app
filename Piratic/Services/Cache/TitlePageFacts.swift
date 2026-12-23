@@ -35,8 +35,25 @@ struct TitlePageFacts: Codable {
   var ageRating: String?
   var tmdbRating: Double?
   var tmdbVotes: Int?
+  /// IMDb's and Kinopoisk's newer numbers, drawn over the ones Кинопаб sends.
+  var relayedIMDbRating: Double?
+  var relayedIMDbVotes: Int?
+  var relayedKinopoiskRating: Double?
+  var relayedKinopoiskVotes: Int?
   var ratings: [ExternalRating] = []
   var seasons: [SeasonSummary] = []
+  /// Seasons to come and the run of the show: the rail's season cards and the hero's status.
+  /// Coming after the first frame, a second season put season cards before the episodes and
+  /// pushed the whole row aside.
+  var announcedSeasons: [SeasonSummary] = []
+  var nextEpisode: EpisodeRef?
+  var lastEpisode: EpisodeRef?
+  var seriesType: String?
+  var inProduction: Bool?
+  var numberOfSeasons: Int?
+  var numberOfEpisodes: Int?
+  var firstAirDate: Date?
+  var lastAirDate: Date?
   /// One season's episodes: the one Play opens.
   var episodes: [EpisodeSchedule] = []
   var heroEpisodeScores: HeroEpisodeScores?

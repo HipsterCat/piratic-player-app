@@ -2633,6 +2633,14 @@ struct SeasonsRailView: View {
       }
       scrollRail(to: landing, animated: false)
     }
+    .onChange(of: cells.first?.anchor) { _, _ in
+      // Season cards came before the episodes (a second season became known): the card the
+      // rail opened on keeps its place instead of being pushed aside, unless someone has
+      // scrolled the rail since.
+      guard railVisibility.hasFinalInsets, !isScrollingFromTab,
+            let landing = railVisibility.landing else { return }
+      scrollRail(to: landing, animated: false)
+    }
     .onScrollPhaseChange { _, phase in
       // Scrolled by hand (a swipe, the paging arrows): the visibility picks the season
       // from here on. A pill's own animated scroll keeps its landing.
