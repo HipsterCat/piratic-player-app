@@ -785,6 +785,7 @@ class PlayerManager: ObservableObject {
       preSeekedResumeTime = nil
     }
     observePlaybackState(of: item)
+    announceKinopubPlayback()
     observeEndOfPlayback(of: item)
     observeMediaSelection(of: item)
     // Set before the item is handed over: automatic criteria are applied as it loads.
@@ -1014,6 +1015,19 @@ class PlayerManager: ObservableObject {
     let title = (playItem as? MediaItem) ?? (playItem as? ExternalVideo)?.title
       ?? AppContext.shared.localProgressStore.snapshot(for: mark.id)
     TitleIntentDonation.donatePlay(of: playItem, title: title)
+  }
+
+  /// Tells the viewer's other devices that Kinopub plays here, so their downloads wait
+  /// (`PlayingDevices`). Another source or a file on disk takes nothing from Kinopub.
+  private func announceKinopubPlayback() {
+    guard watchMode == .media, !(playItem is ExternalVideo), !(fileURL?.isFileURL ?? false) else {
+      PlayingDevices.shared.end()
+      return
+    }
+    PlayingDevices.shared.begin { [weak self] in
+      guard let self else { return false }
+      return self.player.currentItem != nil && self.player.timeControlStatus != .paused
+    }
   }
 
   /// Keeps `playbackState` honest: ready when the item is, failed — with the reason —
@@ -1899,6 +1913,7 @@ class PlayerManager: ObservableObject {
       PlaybackAudioSession.deactivate()
     }
 #endif
+    if clearItem { PlayingDevices.shared.end() }
     isPlaying = false
     playbackState = .preparing
   }

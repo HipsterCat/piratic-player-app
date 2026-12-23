@@ -6224,6 +6224,23 @@
         }
       }
     },
+    "Downloads_Continue_Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue Now"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить сейчас"
+          }
+        }
+      }
+    },
     "Downloads_Held_Battery" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6271,6 +6288,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Загрузки продолжатся, когда устройство остынет"
+          }
+        }
+      }
+    },
+    "Downloads_Held_Watching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting while you watch on %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ждёт, пока вы смотрите на %@"
           }
         }
       }

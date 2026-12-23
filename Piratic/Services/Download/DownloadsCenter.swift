@@ -33,6 +33,8 @@ enum DownloadHoldReason: Equatable {
   case lowPowerMode
   case thermal
   case lowBattery
+  /// Kinopub is playing on another of the viewer's devices, by its name (`PlayingDevices`).
+  case watching(on: String)
 
   /// The line the Downloads UI shows.
   var message: String {
@@ -40,6 +42,7 @@ enum DownloadHoldReason: Equatable {
     case .lowPowerMode: "Downloads_Held_LowPower".localized
     case .thermal: "Downloads_Held_Thermal".localized
     case .lowBattery: "Downloads_Held_Battery".localized
+    case .watching(let device): String(format: "Downloads_Held_Watching".localized, device)
     }
   }
 
@@ -248,6 +251,29 @@ final class DownloadsCenter: ObservableObject {
   /// How many downloads run at once now.
   var runLimit: Int { simultaneous ? gate.limit : 1 }
 
+  /// Downloads the viewer sent on although another device is playing; forgotten once it
+  /// stops, so the next episode there holds them again.
+  private var releasedWhileWatching: Set<String> = []
+
+  /// Kinopub is playing on another device and this download waits for it. By hand too:
+  /// it is the picture there that freezes (Sasha, 2026-12-23).
+  private func waitsForWatching(_ id: String) -> Bool {
+    PlayingDevices.shared.elsewhere != nil && !releasedWhileWatching.contains(id)
+  }
+
+  private func playingElsewhereChanged() {
+    if PlayingDevices.shared.elsewhere == nil { releasedWhileWatching = [] }
+    rebalance()
+    updateHeldBack()
+  }
+
+  /// «Продолжить сейчас» in the note: everything waiting goes on despite the other device.
+  func continueWhileWatching() {
+    releasedWhileWatching.formUnion(activities.map(\.id))
+    rebalance()
+    updateHeldBack()
+  }
+
   private var activeCount: Int { activities.filter(\.isActive).count }
 
   /// Downloads waiting for a free slot (Simultaneous Downloads off, or the limit reached),
@@ -310,6 +336,7 @@ final class DownloadsCenter: ObservableObject {
         }
         .store(in: &cancellables)
     }
+    PlayingDevices.shared.onChange = { [weak self] in self?.playingElsewhereChanged() }
     rebuild()
     reloadDownloaded()
   }
@@ -335,7 +362,9 @@ final class DownloadsCenter: ObservableObject {
     stalledSince = stalledSince.filter { ids.contains($0.key) }
     for id in ids where stalledSince[id] == nil { stalledSince[id] = now }
     let waiting = stalledSince.values.contains { now.timeIntervalSince($0) >= Self.heldBackGrace }
-    let reason = waiting ? DownloadHoldReason.current() : nil
+    let watching = activities.contains { $0.phase == .queued && waitsForWatching($0.id) }
+      ? PlayingDevices.shared.elsewhere.map { DownloadHoldReason.watching(on: $0.device) } : nil
+    let reason = watching ?? (waiting ? DownloadHoldReason.current() : nil)
     if reason != heldBack { heldBack = reason }
     // Nothing changes while a download waits, so look again a little later.
     heldBackCheck?.cancel()
@@ -486,7 +515,7 @@ final class DownloadsCenter: ObservableObject {
     if estimatedBytes > 0 {
       reservations[HLSDownloadKey.make(for: meta)] = Reservation(bytes: estimatedBytes, since: Date())
     }
-    let waits = activeCount >= runLimit
+    let waits = PlayingDevices.shared.elsewhere != nil || activeCount >= runLimit
     // Its pictures now, while the network is here (`DownloadArtworkKeeper`).
     DownloadArtworkKeeper.keep(meta)
     return Task { @MainActor in
@@ -532,7 +561,7 @@ final class DownloadsCenter: ObservableObject {
       var meta = download.metadata
       meta.files = [file]
       let ready = await SubtitleSidecarStore.localize(meta)
-      let waits = activeCount >= runLimit
+      let waits = PlayingDevices.shared.elsewhere != nil || activeCount >= runLimit
       // The stream first, the file dropped only once it has started. Dropping it first
       // lost the download whenever HLS refused, or — by hand — brought it back as an
       // mp4 with «Не удалось загрузить» posted, at every launch («Раскопки» 1×10,
@@ -589,6 +618,7 @@ final class DownloadsCenter: ObservableObject {
   /// Continues a paused download — or lines it up next, when only one may run at a time.
   func resume(_ activity: DownloadActivity) {
     DownloadFailureNotices.clear(activity.meta)
+    if PlayingDevices.shared.elsewhere != nil { releasedWhileWatching.insert(activity.id) }
     if activity.phase == .interrupted {
       retry(activity)
       return
@@ -644,6 +674,7 @@ final class DownloadsCenter: ObservableObject {
 
   /// «Resume Downloads»: everything paused lines up and continues as slots free.
   func resumeAll() {
+    if PlayingDevices.shared.elsewhere != nil { releasedWhileWatching.formUnion(activities.map(\.id)) }
     for activity in activities where activity.phase == .paused || activity.phase == .queued {
       if !queued.contains(activity.id) { queued.append(activity.id) }
     }
@@ -833,26 +864,36 @@ final class DownloadsCenter: ObservableObject {
   private func rebalance() {
     if gate.recover() { Logger.app.info("[DOWNLOADS] no 429 lately: \(self.gate.limit) at once now") }
     let limit = runLimit
+    // Back in the order they ran, ahead of the ones that were already waiting.
+    let held = activities.filter { $0.phase == .downloading && waitsForWatching($0.id) }
+    if !held.isEmpty {
+      Logger.app.info("[DOWNLOADS] \(held.count) waiting for another device")
+      for download in held.reversed() { pauseForItsTurn(download) }
+      changes.send()
+      return
+    }
     let running = activities.filter(\.isActive)
     if running.count > limit {
       let retrying = running.filter { $0.phase == .retrying }
       let extras = running.filter { $0.phase == .downloading }.dropFirst(max(0, limit - retrying.count))
       guard !extras.isEmpty else { return }
-      for extra in extras.reversed() {
-        switch extra.engine {
-        case .stream(let key): hlsManager.pauseDownload(key: key)
-        case .file(let url): downloadManager.activeDownloads[url]?.pause()
-        }
-        if !queued.contains(extra.id) { queued.insert(extra.id, at: 0) }
-      }
+      for extra in extras.reversed() { pauseForItsTurn(extra) }
       changes.send()
     } else if running.count < limit {
-      for next in queued.prefix(limit - running.count) {
+      for next in queued.filter({ !waitsForWatching($0) }).prefix(limit - running.count) {
         guard let activity = activities.first(where: { $0.id == next }) else { continue }
         queued.removeAll { $0 == next }
         resumeNow(activity)
       }
     }
+  }
+
+  private func pauseForItsTurn(_ activity: DownloadActivity) {
+    switch activity.engine {
+    case .stream(let key): hlsManager.pauseDownload(key: key)
+    case .file(let url): downloadManager.activeDownloads[url]?.pause()
+    }
+    if !queued.contains(activity.id) { queued.insert(activity.id, at: 0) }
   }
 }
 

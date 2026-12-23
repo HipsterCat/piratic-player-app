@@ -975,13 +975,19 @@ struct DownloadsHeldBackNote: View {
 
   var body: some View {
     if let reason = center.heldBack {
-      Text(reason.message)
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-        .transition(.opacity)
+      VStack(spacing: 6) {
+        Text(reason.message)
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+        if case .watching = reason {
+          Button("Downloads_Continue_Now") { center.continueWhileWatching() }
+            .buttonStyle(.borderless)
+        }
+      }
+      .font(.footnote)
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 6)
+      .transition(.opacity)
     }
   }
 }
