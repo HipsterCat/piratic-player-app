@@ -2879,7 +2879,7 @@ class HomeCatalog: ObservableObject {
   /// How many cards of a row are seen before it is scrolled.
   private static let firstSight = 8
 
-  /// Several services call the same titles popular: a row leaves out what the two rows above
+  /// Several services call the same titles popular: a row leaves out what the few rows above
   /// it begin with, where it has enough besides. Its page still has them all (`guestSeedCards`).
   static func withoutRepeats(_ rows: [MediaRow]) -> [MediaRow] {
     var above: [Set<Int>] = []
@@ -2887,7 +2887,7 @@ class HomeCatalog: ObservableObject {
       let shown = above.reduce(into: Set<Int>()) { $0.formUnion($1) }
       let rest = row.cards.filter { !shown.contains($0.id) }
       let cards = rest.count >= firstSight ? rest : row.cards
-      above = Array((above + [Set(cards.prefix(firstSight).map(\.id))]).suffix(2))
+      above = Array((above + [Set(cards.prefix(firstSight).map(\.id))]).suffix(4))
       guard cards.count != row.cards.count else { return row }
       return MediaRow(id: row.id, title: row.title, count: row.count, cards: cards,
                       destination: row.destination, onOpen: row.onOpen)

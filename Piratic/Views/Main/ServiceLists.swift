@@ -194,13 +194,13 @@ extension HomeCatalog {
               list("movies", "v1/lists/mal/movies", "Service_AnimeMovies"),
               list("top", "v1/lists/mal/top", "Service_AnimeTop"),
               list("favorites", "v1/lists/mal/favorites", "Service_AnimeFavorites"),
+              decade(2020), decade(2010), decade(2000), decade(1990), decade(1980),
               // MyAnimeList's charts have no genres; Shikimori's have.
               genre("action", "Service_AnimeAction"), genre("romance", "Service_AnimeRomance"),
               genre("fantasy", "Service_AnimeFantasy"), genre("comedy", "Service_Comedies"),
               genre("sci-fi", "Service_AnimeSciFi"), genre("supernatural", "Service_AnimeSupernatural"),
               genre("mystery", "Service_AnimeMystery"), genre("horror", "Service_Horror"),
-              genre("drama", "Service_Dramas"), genre("sport", "Service_AnimeSport"),
-              decade(2020), decade(2010), decade(2000), decade(1990), decade(1980)]
+              genre("drama", "Service_Dramas"), genre("sport", "Service_AnimeSport")]
     case .cartoons:
       let cartoons = "with_genres=16&without_keywords=210024"
       return [list("new", "discover/movie?\(cartoons)&\(newFilms)", "Service_NewFilms"),
