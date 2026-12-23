@@ -473,6 +473,7 @@ public enum LampacVoiceLabel {
     "не требуется", "перевод не требуется", "без перевода", "по умолчанию", "default", "неизвестно",
     "unknown", "озвучка", "перевод", "delete",
   ]
+  private static let qualityWords: Set<String> = ["p", "k", "hd", "fhd", "uhd", "fullhd"]
   private static let notNeeded: Set<String> = ["не требуется", "перевод не требуется", "без перевода"]
   private static let originalWords: Set<String> = ["оригинал", "оригинальный", "оригинальная", "ориг", "original"]
   private static let soundWords: Set<String> = ["озвучка", "дорожка", "звук", "язык"]
@@ -487,7 +488,10 @@ public enum LampacVoiceLabel {
   public static func isPlaceholder(_ label: String) -> Bool {
     // «1+1» is a channel: only a label with nothing in it is empty.
     if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
-    return placeholders.contains(split(label).joined(separator: " "))
+    let words = split(label)
+    // «По умолчанию (1080p)», «HD»: the picture's quality names no voice either.
+    let voiced = words.filter { !qualityWords.contains($0) }
+    return !words.isEmpty && voiced.isEmpty || placeholders.contains(voiced.joined(separator: " "))
   }
 
   /// The language of the original sound a label stands for: named by it («Рус. Оригинальный»),

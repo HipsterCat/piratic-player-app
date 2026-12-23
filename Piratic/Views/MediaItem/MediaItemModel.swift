@@ -2287,9 +2287,11 @@ class MediaItemModel: ObservableObject {
   /// «Многоголосый закадровый · 1080p», «LostFilm и ещё 3 · 4K».
   private static func lampacLine(_ facts: LampacSourceFacts) -> String? {
     var parts: [String] = []
-    if let first = facts.voiceNames.first {
-      parts.append(facts.voiceNames.count > 1
-        ? String(format: String(localized: "WhereToWatch_VoiceAndMore"), first, facts.voiceNames.count - 1) : first)
+    // «По умолчанию» names no voice (Sasha 2026-12-23: «можно и не писать раз сказать нечего»).
+    let voices = facts.voiceNames.filter { !LampacVoiceLabel.isPlaceholder($0) }
+    if let first = voices.first {
+      parts.append(voices.count > 1
+        ? String(format: String(localized: "WhereToWatch_VoiceAndMore"), first, voices.count - 1) : first)
     }
     if let quality = facts.quality { parts.append(quality == "2160p" ? "4K" : quality) }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
