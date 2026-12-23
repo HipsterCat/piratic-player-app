@@ -236,7 +236,8 @@ struct RatingsSettingsView: View {
       Toggle("Sort by vote count", isOn: $sortsByVotes)
       Toggle("Faded rating icons", isOn: $fadesIcons)
     }
-    .disabled(coverScores.wrappedValue == .none)
+    // The combined rating is drawn whatever the services' choice is, so it keeps its controls.
+    .disabled(coverScores.wrappedValue == .none && !FeatureFlags.combinedRatingEnabled)
   }
 }
 
