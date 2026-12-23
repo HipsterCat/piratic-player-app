@@ -539,7 +539,7 @@ class PlayerManager: ObservableObject {
         // A pause marks the position now rather than at the next 30 s tick: a viewer who
         // pauses and switches device finds the same spot there.
         if wasPlaying, !self.isPlaying { self.markWatchPositionNow() }
-        // Trakt / WeTrakr: «смотрит сейчас» on play, held on pause.
+        // Trakt / WeTrakr / MyShows: «смотрит сейчас» on play, held on pause.
         if wasPlaying != self.isPlaying { self.scrobble(self.isPlaying ? .start : .pause) }
       }
     }
@@ -2615,11 +2615,11 @@ class PlayerManager: ObservableObject {
     }
   }
 
-  /// What plays, told to Trakt and WeTrakr when the viewer is signed in there and keeps
-  /// scrobbling on (`TrackerScrobbler`). The end goes through `markFinished` instead.
+  /// What plays, told to Trakt, WeTrakr and MyShows when the viewer is signed in there
+  /// and keeps it on (`TrackerScrobbler`). The end goes through `markFinished` instead.
   private func scrobble(_ action: TrackerScrobbler.Action) {
     guard marksTitle, !reportedFinished,
-          TrackerPreferences.scrobblesToTrakt || TrackerPreferences.scrobblesToWetrakr,
+          !TrackerPreferences.scrobbleServices.isEmpty,
           canReportWatching else { return }
     let duration = player.currentItem?.duration.seconds ?? 0
     let position = player.currentTime().seconds
@@ -2648,7 +2648,7 @@ class PlayerManager: ObservableObject {
     let id = playItem.metadata.id
     let video = playItem.metadata.video
     let season = playItem.metadata.season
-    // Simkl, Shikimori, AniList (queued), Trakt and WeTrakr (the scrobble's end).
+    // Simkl, Shikimori, AniList (queued), Trakt, WeTrakr and MyShows (the scrobble's end).
     let isSeries = season != nil
     Task { await TrackerSync.markWatched(kinopubID: id, season: season, episode: video, isSeries: isSeries) }
     // Same outbox as the 30 s ticks: a finish the server does not take is kept and
