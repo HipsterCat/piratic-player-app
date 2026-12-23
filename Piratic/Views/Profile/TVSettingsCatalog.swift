@@ -456,9 +456,15 @@ final class TVSettingsCatalog {
       if let mark {
         // Aspect-fit on white: the marks are drawn for a light plate. Kinopub's mark is a
         // dark disc with a grey rim: its plate is the disc's own black and the rim is
-        // clipped off, or the rounded square shows white corners and a ring.
+        // clipped off, or the rounded square shows white corners and a ring. Plex's is a
+        // dark rounded square of its own: the plate takes its colour (#282A2D).
         let isDisc = provider == .kinopub
-        (isDisc ? UIColor(white: 0.07, alpha: 1) : UIColor.white).setFill()
+        let plate: UIColor = switch provider {
+        case .kinopub: UIColor(white: 0.07, alpha: 1)
+        case .plex: UIColor(red: 0x28 / 255, green: 0x2A / 255, blue: 0x2D / 255, alpha: 1)
+        default: .white
+        }
+        plate.setFill()
         UIRectFill(rect)
         if isDisc {
           UIBezierPath(ovalIn: rect.insetBy(dx: side * 0.02, dy: side * 0.02)).addClip()

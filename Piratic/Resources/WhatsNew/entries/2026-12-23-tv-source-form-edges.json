@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "На Apple TV строки в форме подключения Plex, Jellyfin и плейлиста больше не обрезаются по краям"
+  ],
+  "en": [
+    "On Apple TV, rows in the Plex, Jellyfin and playlist forms are no longer cut at the edges"
+  ]
+}

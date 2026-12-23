@@ -46,6 +46,9 @@ struct TVSourceSheet: View {
 struct SourceFormSheet<Content: View>: View {
 #if os(tvOS)
   static var tvColumnWidth: CGFloat { 1100 }
+  /// Room on both sides of the column: a focused row grows past it, and the form's own
+  /// clip cut the row's rounded ends.
+  private static var tvFocusRoom: CGFloat { 40 }
 #endif
   let title: String
   @ViewBuilder let content: Content
@@ -77,6 +80,12 @@ struct SourceFormSheet<Content: View>: View {
     NavigationStack {
       VStack(spacing: 0) {
         form
+          // The clip moves out by the focus room at the sides only: above and below it stays
+          // at the form's edge, or a long form would scroll over the title and the button.
+          // (`contentMargins` does nothing on a tvOS Form.)
+          .scrollClipDisabled()
+          .padding(.horizontal, Self.tvFocusRoom)
+          .clipped()
         if let confirm {
           TVSourcePrimaryButton(title: confirm.title, isEnabled: confirm.isEnabled,
                                 isBusy: confirm.isBusy, action: confirm.action)
@@ -86,7 +95,7 @@ struct SourceFormSheet<Content: View>: View {
       // A column of the Settings app's width, centred on the full-screen page: the
       // system sheet was a small platter that cut the title and the focused rows
       // (Sasha 2026-12-17), so on Apple TV the form opens full screen.
-      .frame(maxWidth: Self.tvColumnWidth)
+      .frame(maxWidth: Self.tvColumnWidth + 2 * Self.tvFocusRoom)
       .frame(maxWidth: .infinity)
       .navigationTitle(title)
       .onPreferenceChange(TVSourceConfirmKey.self) { confirm = $0 }
