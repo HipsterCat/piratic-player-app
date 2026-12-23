@@ -49,6 +49,25 @@ enum LibraryBrowserSubtitle {
                                   names.formatted(.list(type: .and, width: .narrow)))
   }
 
+  /// A search's answer: the total its source gives, else what has come so far, «20+» while
+  /// there is more. `added`: another source's finds listed after it, `addsMore`: with more
+  /// of those to come.
+  @MainActor
+  static func text(for search: TitleSearch, added: Int = 0, addsMore: Bool = false) -> String {
+    guard search.answeredQuery == search.query else {
+      return search.loadFailed ? "" : String(localized: "Loading")
+    }
+    return foundText(loaded: search.cards.count, total: search.foundTitles, added: added,
+                     isWhole: !addsMore && (search.foundTitles != nil || search.reachedEnd))
+  }
+
+  static func foundText(loaded: Int, total: Int?, added: Int = 0, isWhole: Bool) -> String {
+    let count = max(loaded, total ?? 0) + added
+    guard count > 0 else { return "" }
+    let formatted = count.formatted(.number.grouping(.automatic)) + (isWhole ? "" : "+")
+    return String(format: String(localized: "Catalog_Found"), formatted)
+  }
+
   /// What narrows the listing, in words: types, genres, countries, years, the rest.
   static func filterNames(_ filter: LibraryFilter, genres: [MediaGenre], countries: [Country]) -> [String] {
     var names: [String] = []
