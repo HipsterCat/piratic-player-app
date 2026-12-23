@@ -60,7 +60,7 @@ public struct EpisodeCardCaption: Hashable, Sendable {
     score = nil
   }
 
-  var scoreText: String? { score.map { String(format: "%.1f", $0) } }
+  var scoreText: String? { score.map(EpisodeScoreLabel.text) }
 
   /// Everything but the title, for VoiceOver.
   var spoken: [String] {
@@ -79,6 +79,26 @@ public extension MediaCard {
     var card = self
     card.episodeCaption = caption
     return card
+  }
+}
+
+/// «★ 8.4»: an episode's one score (`EpisodeScore`), on the large card and in the list.
+struct EpisodeScoreLabel: View {
+  let score: Double
+
+  init(_ score: Double) { self.score = score }
+
+  static func text(_ score: Double) -> String { String(format: "%.1f", score) }
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 3) {
+      Image(systemName: "star.fill")
+        .imageScale(.small)
+      Text(verbatim: Self.text(score))
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(verbatim: String(format: MediaActionCopy.localized("EpisodeCard_SpokenScore"),
+                                              Self.text(score))))
   }
 }
 
@@ -136,13 +156,11 @@ struct EpisodeCardCaptionView: View {
             .lineLimit(1)
             .help(dateHelp ?? "")
         }
-        if let score = caption.scoreText {
+        if let score = caption.score {
           // Never the part that is cut: a long date gives way first.
           HStack(alignment: .firstTextBaseline, spacing: 3) {
             if caption.facts != nil { Text(verbatim: "·") }
-            Image(systemName: "star.fill")
-              .imageScale(.small)
-            Text(verbatim: score)
+            EpisodeScoreLabel(score)
           }
           .fixedSize()
         }

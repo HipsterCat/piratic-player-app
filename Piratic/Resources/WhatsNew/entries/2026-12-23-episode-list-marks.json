@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "vision"
+  ],
+  "ru": [
+    "Просмотр отмечается у любой серии из списка, сразу и с предыдущими",
+    "Спецвыпуски сериала в списке серий",
+    "Одна общая оценка серии по голосам всех сервисов"
+  ],
+  "en": [
+    "Mark any episode in the list as watched, with the previous ones too",
+    "A series' specials in the episode list",
+    "One overall episode score from every service's votes"
+  ]
+}

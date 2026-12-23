@@ -1830,8 +1830,7 @@ struct MediaItemView: View {
   private var whereToWatchSubtitle: String {
     let title = itemModel.mediaItem.displayTitle
     guard let episode = whereToWatchEpisode else { return title }
-    let numbers = String(format: "MediaItem_EpisodeLeadSeasonNumber".localized, episode.season, episode.episode)
-    return "\(title) · \(numbers)"
+    return "\(title) · \(EpisodeText(season: episode.season, number: episode.episode).formatted(.long))"
   }
 
   /// The sources of the magnifying glass's episode that play here.
@@ -1915,6 +1914,12 @@ struct MediaItemView: View {
                         onToggleWatched: { episode, season in
                           itemModel.toggleWatched(episode: episode, season: season)
                         },
+                        onMarkWatchedUpTo: { episode, season in
+                          itemModel.markWatched(upTo: episode, in: season)
+                        },
+                        onMarkMissing: { numbers, watched in
+                          itemModel.setWatched(watched, missingEpisodes: numbers)
+                        },
                         seasonSchedules: itemModel.seasonSchedules,
                         officialEpisodes: itemModel.officialEpisodes,
                         externalMetadata: itemModel.externalMetadata,
@@ -1977,6 +1982,7 @@ struct MediaItemView: View {
                                                             metadata: itemModel.externalMetadata)),
                         imdbID: itemModel.mediaItem.imdb,
                         seriesEpisodeScores: { [itemModel] in await itemModel.seriesEpisodeScores() },
+                        loadSpecials: { [itemModel] in await itemModel.specialEpisodes() },
                         episodeListChrome: episodeListChrome,
                         onSeasonVisible: { seasonNumber in
                           Task { await itemModel.ensureSeasonSchedule(seasonNumber) }

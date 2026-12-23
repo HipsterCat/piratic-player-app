@@ -66,6 +66,11 @@ public struct EpisodeText: Hashable, Sendable {
 
   private func reference(_ length: TextLength, _ language: MediaLanguage) -> String {
     switch (language, season) {
+    // TMDB's and the media servers' season 0 is no season to anyone reading it.
+    case (.ru, 0?):
+      return "Спецвыпуск \(number)"
+    case (.en, 0?):
+      return length == .short ? "Special \(number)" : "Special Episode \(number)"
     case (.ru, let season?):
       return "\(season) сезон, \(number) серия"
     case (.ru, nil):
@@ -90,6 +95,8 @@ public struct SeasonText: Hashable, Sendable {
 
   public func formatted(_ length: TextLength, language: MediaLanguage = .current) -> String {
     switch language {
+    case .ru where number == 0: return "Спецвыпуски"
+    case .en where number == 0: return "Specials"
     case .ru: return "\(number) сезон"
     case .en: return length == .short ? "S\(number)" : "Season \(number)"
     }
