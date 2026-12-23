@@ -74,6 +74,10 @@ final class RailVisibility {
   /// edge, until the rail is scrolled by hand. While it is set the rail stands where the
   /// code put it, so no card the visibility reports may pick the season instead.
   var landing: String?
+  /// The card at the margin while the rail stands at its end with `landing` in view further
+  /// along (S1E5 of ten, S1E7 the one to watch, on a wide iPad): cards that come later leave
+  /// the rail standing on it.
+  var standing: String?
   /// The rail grew while a pill's jump was still in flight; its correction runs when the
   /// jump ends.
   var grewDuringJump = false
@@ -90,6 +94,12 @@ struct RailScrollReading: Equatable {
   /// The rail cannot scroll further toward its end. A jump to a card near the end of what
   /// is built stops here, short of putting that card on the page margin.
   var isPinnedAtEnd: Bool
+
+  init(visibleLeadingX: CGFloat, contentWidth: CGFloat, isPinnedAtEnd: Bool) {
+    self.visibleLeadingX = visibleLeadingX
+    self.contentWidth = contentWidth
+    self.isPinnedAtEnd = isPinnedAtEnd
+  }
 
   init(_ geometry: ScrollGeometry) {
     visibleLeadingX = geometry.contentOffset.x + geometry.contentInsets.leading
@@ -2831,20 +2841,24 @@ struct SeasonsRailView: View {
     .onScrollGeometryChange(for: RailScrollReading.self) { geometry in
       RailScrollReading(geometry)
     } action: { old, new in
+      let standing = railVisibility.standing
       railVisibility.scroll = new
+      railVisibility.standing = standingAnchor(in: cells, reading: new)
       if railVisibility.hasFinalInsets { applyPendingLanding() }
       // A jump to an episode near the end of what was built stopped at the rail's end:
       // the opening S2E5 with only S2E1–E6 there yet, the strip on «1 сезон» and the
       // season dimmed (Sasha, 2026-12-02). Once the TMDB schedule adds the episodes after
       // it, the rail can put that card on the page margin — so it does, unless someone
-      // has scrolled the rail since.
+      // has scrolled the rail since, or the card was in view all along: then the rail stays
+      // as it stood (Sasha, 2026-12-23).
       guard new.contentWidth > old.contentWidth + 0.5, old.isPinnedAtEnd,
             let landing = railVisibility.landing else { return }
       guard !isScrollingFromTab else {
         railVisibility.grewDuringJump = true
         return
       }
-      scrollRail(to: landing, animated: false)
+      if let standing { stand(on: standing) }
+      scrollRail(to: standing ?? landing, animated: false)
     }
     .onScrollPhaseChange { _, phase in
       // Scrolled by hand (a swipe, the paging arrows): the visibility picks the season
@@ -2910,6 +2924,32 @@ struct SeasonsRailView: View {
     }
   }
 
+  /// The card at the margin becomes the one the rail holds, here and when the page is drawn
+  /// again.
+  private func stand(on anchor: String) {
+    railVisibility.landing = anchor
+    rail.leadingAnchor = anchor
+  }
+
+  private func standingAnchor(in cells: [RailCell], reading: RailScrollReading) -> String? {
+    guard railVisibility.hasFinalInsets, pendingLanding == nil, !isScrollingFromTab,
+          reading.isPinnedAtEnd, let landing = railVisibility.landing else { return nil }
+    let mids = Self.cellMidXs(cells, cardWidth: cardWidth,
+                              seasonCardWidth: seasonCardWidth, spacing: metrics.gutter)
+    guard let index = Self.standingIndex(midXs: mids, reading: reading,
+                                         landing: cells.firstIndex { $0.anchor == landing }),
+          case .entry(let entry) = cells[index], entry.isPlayable, entry.tabID == selectedTabID
+    else { return nil }
+    return cells[index].anchor
+  }
+
+  /// The first cell past the margin, when the landing card is at it or after it.
+  static func standingIndex(midXs: [CGFloat], reading: RailScrollReading, landing: Int?) -> Int? {
+    guard let landing, let first = midXs.firstIndex(where: { reading.pastLeadingMargin($0) }),
+          first <= landing else { return nil }
+    return first
+  }
+
   /// Season cards that come in front of the episodes (the seasons were not known on the
   /// first opening) leave the lazy row standing on an estimate of their width: the offset
   /// is right, the cards are drawn half a card aside, and no scroll puts them back
@@ -2918,9 +2958,12 @@ struct SeasonsRailView: View {
   private func rebuildRowIfSeasonCardsCameFirst(old: String?, new: String?) {
     guard old?.hasPrefix("episode-") == true, new?.hasPrefix("season-") == true,
           let landing = railVisibility.landing, !isScrollingFromTab else { return }
+    let standing = railVisibility.standing
+    if let standing { stand(on: standing) }
     railVisibility.hasFinalInsets = false
     railVisibility.scroll = nil
-    pendingLanding = landing
+    railVisibility.standing = nil
+    pendingLanding = standing ?? landing
     railPosition = ScrollPosition(idType: String.self)
     rowGeneration += 1
   }
