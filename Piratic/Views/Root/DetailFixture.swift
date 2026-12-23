@@ -905,6 +905,20 @@ enum LibraryFixture {
     }
   }
 
+  /// What «Календарь» says of them: today, tomorrow, a whole season in one day, next month.
+  static var calendar: CatalogTitlesClient.CalendarKnown {
+    let rows: [(index: Int, season: Int, episodes: ClosedRange<Int>, days: Int)] = [
+      (7, 3, 1...1, 0), (0, 3, 5...5, 1), (2, 3, 4...4, 2), (6, 2, 1...8, 5), (5, 3, 2...2, 9), (10, 4, 1...1, 40)
+    ]
+    let style = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
+    return rows.reduce(into: [:]) { known, row in
+      let day = Calendar.current.date(byAdding: .day, value: row.days, to: Date()) ?? Date()
+      known["kinopub:\(9_903_000 + row.index)"] = .init(askedAt: Date(), episodes: row.episodes.map {
+        CalendarEpisode(season: row.season, episode: $0, airDate: day.formatted(style))
+      })
+    }
+  }
+
   /// `subscribed=0`: every series with episodes left — the followed ones that are not
   /// caught up, then series the account never followed (what Continue shows).
   static var unfinished: [WatchingItem] {

@@ -172,6 +172,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// False for a reason («В закладках» / «Недосмотрено») or a concert's show half: those
   /// say nothing without the title (Sasha, 2026-12-01).
   public var overlayNamesVideo = false
+  /// Which episode comes, under the day in `overlayLabel` («Завтра» / «2 сезон, 3 серия»):
+  /// the «Календарь» rail's second line. Not encoded; built when the rail is drawn.
+  public var episodeLine: String? = nil
   /// Newest interaction used to rank this card in Continue Watching.
   public var continueWatchingActivityDate: Date? = nil
   /// The viewer's own server (Plex, Jellyfin, Emby) whose place the card shows: Play goes on
@@ -929,6 +932,9 @@ public struct MediaCardView: View {
   /// What the play chrome is: our glass Play, or YouTube's own button for a card that
   /// opens YouTube (the title page's videos).
   private let playGlyph: LandscapePlayGlyph
+  /// Without a picture the plate shows Play instead of the name: a trailer's name is
+  /// nearly always «Трейлер».
+  private let plateShowsPlay: Bool
   @Environment(\.playLaunching) private var playLaunching
 
   public init(card: MediaCard,
@@ -936,13 +942,15 @@ public struct MediaCardView: View {
               showsArtwork: Bool = true,
               playChromeStyle: LandscapePlayChromeStyle = .glass,
               forcePlayChrome: Bool = false,
-              playGlyph: LandscapePlayGlyph = .play) {
+              playGlyph: LandscapePlayGlyph = .play,
+              plateShowsPlay: Bool = false) {
     self.card = card
     self.caption = caption
     self.showsArtwork = showsArtwork
     self.playChromeStyle = playChromeStyle
     self.forcePlayChrome = forcePlayChrome
     self.playGlyph = playGlyph
+    self.plateShowsPlay = plateShowsPlay
   }
 
   @Environment(\.isFocused) private var isFocusedInPage
@@ -980,7 +988,6 @@ public struct MediaCardView: View {
   /// The cover has painted: the plate under it goes (`cardArtwork`).
   @State private var coverShown = false
   /// The plate's glyph and name keep it, except over the cover's colours (dark there).
-  @Environment(\.colorScheme) private var colorScheme
 
   private var ratingPlacementRaw: String { displaySettings.ratingPlacementRaw }
   private var ratingSourceRaw: String { displaySettings.ratingSourceRaw }
@@ -1506,7 +1513,7 @@ public struct MediaCardView: View {
   }
 #endif
 
-  private static var artworkShape: RoundedRectangle {
+  public static var artworkShape: RoundedRectangle {
     RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
   }
 
@@ -1722,26 +1729,26 @@ public struct MediaCardView: View {
       .clipped()
   }
 
-  /// Iconic plate until a photograph arrives — not an empty grey forever.
-  /// YouTube cards use the brand mark instead of a play SF Symbol (Sasha, 2026-11-14).
-  private var landscapeIconicPlaceholder: some View {
-    ZStack {
-      // fill.tertiary — same quiet family as «Сезон», not bright white (Sasha, 2026-11-14).
-      Rectangle().fill(.fill.tertiary)
-      if playGlyph == .youtube || playGlyph == .loading {
-        Image("youtube-play", bundle: .module)
-          .resizable()
-          .aspectRatio(contentMode: .fit)
-          .frame(width: 56)
-          .accessibilityHidden(true)
-      } else {
-        Image(systemName: "play.rectangle.on.rectangle")
-          .font(.system(size: 28, weight: .regular))
-          .foregroundStyle(.tertiary)
-          .accessibilityHidden(true)
+  /// A still that is missing or on its way: the name on the shared plate, or, on a
+  /// trailer, its play button (YouTube's own mark for YouTube, Sasha, 2026-11-14).
+  private var stillPlate: some View {
+    ArtworkPlate(title: plateShowsPlay ? nil : plateTitle)
+      .overlay {
+        // Hover, focus and the loading spinner put Play in the same place.
+        if plateShowsPlay, !showsPlayChrome {
+          LandscapePlayChromeView(style: playChromeStyle, glyph: playGlyph)
+        }
       }
-    }
   }
+
+  /// The name on the plate. Not on a list row's thumbnail, whose name stands beside it,
+  /// and not under the play circle that hover, focus or loading puts in the middle.
+  private var plateTitle: String? {
+    guard let artworkWidth, artworkWidth >= Self.plateTitleMinWidth, !showsPlayChrome else { return nil }
+    return card.title
+  }
+
+  private static let plateTitleMinWidth: CGFloat = 96
 
   /// A single loader holds the last successful image while trying the updated ladder.
   @ViewBuilder
@@ -1791,41 +1798,15 @@ public struct MediaCardView: View {
   @ViewBuilder
   private var artworkPlate: some View {
     if card.isLandscape {
-      landscapeIconicPlaceholder
-    } else if card.title.isEmpty {
-      // Skeleton cards: geometry only.
-      Rectangle().fill(.fill.tertiary)
+      stillPlate
+    } else if let colors = plateColors {
+      ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.titledBrightness)
+        .overlay {
+          if let plateTitle { ArtworkPlateTitle(plateTitle, ink: .white) }
+        }
     } else {
-      posterIconicPlaceholder
+      ArtworkPlate(title: plateTitle)
     }
-  }
-
-  /// A poster nobody has (or that has not come yet): the kind's glyph and the name on the
-  /// plate, as the TV app draws it — not a blank grey tile (Sasha, 2026-11-30).
-  private var posterIconicPlaceholder: some View {
-    let colors = plateColors
-    return ZStack {
-      if let colors {
-        ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
-      } else {
-        Rectangle().fill(.fill.tertiary)
-      }
-      VStack(spacing: 8) {
-        Image(systemName: card.isSeries ? "tv" : "film")
-          .font(.system(size: 26, weight: .regular))
-          .foregroundStyle(.tertiary)
-        Text(verbatim: card.title)
-          .font(.caption.weight(.medium))
-          .foregroundStyle(.secondary)
-          .multilineTextAlignment(.center)
-          .lineLimit(3)
-          .minimumScaleFactor(0.8)
-      }
-      .padding(10)
-      // Over the picture's colours the glyph and name read as over a dark plate.
-      .environment(\.colorScheme, colors == nil ? colorScheme : .dark)
-    }
-    .accessibilityHidden(true)
   }
 
   /// What the pointer brings up over the title's cover. Sneak Peek shares this
@@ -1978,6 +1959,14 @@ public struct MediaCardView: View {
           .lineLimit(1)
           .multilineTextAlignment(.center)
           .help(dateHelp ?? "")
+          .frame(maxWidth: .infinity, alignment: .center)
+      }
+
+      if card.usesStillChrome, let line = card.episodeLine {
+        Text(verbatim: line)
+          .font(TypeScale.cardMeta)
+          .secondaryLabelStyle()
+          .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .center)
       }
 

@@ -501,9 +501,9 @@ private struct SearchSuggestionPoster: View {
 
   var body: some View {
     CachedRemoteImage(url: url, size: CGSize(width: Self.side * 2 / 3, height: Self.side)) {
-      Color.Piratic.placeholder
+      ArtworkPlate()
     } failure: {
-      Color.Piratic.placeholder
+      ArtworkPlate()
     }
     .frame(width: Self.side * 2 / 3, height: Self.side)
     .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))

@@ -3842,8 +3842,8 @@ private struct UpcomingSeasonCard: View {
       CachedRemoteImage(
         url: poster,
         contentMode: .fill,
-        placeholder: { Color.Piratic.placeholder },
-        failure: { Color.Piratic.placeholder }
+        placeholder: { ArtworkPlate() },
+        failure: { ArtworkPlate() }
       )
       .frame(maxWidth: .infinity)
       .frame(height: stillHeight)
@@ -4492,14 +4492,10 @@ struct EpisodeFramesRow: View {
 #endif
 
   private func frame(_ url: URL) -> some View {
-    Color.Piratic.placeholder
+    ArtworkPlate()
       .aspectRatio(aspect.ratio, contentMode: .fit)
       .overlay {
-        CachedRemoteImage(url: url, contentMode: .fill) {
-          Color.Piratic.placeholder
-        } failure: {
-          Color.Piratic.placeholder
-        }
+        CachedRemoteImage(url: url, contentMode: .fill)
       }
       .clipShape(RoundedRectangle(cornerRadius: InfoPopupMetrics.frameCornerRadius, style: .continuous))
   }
@@ -4849,8 +4845,7 @@ private struct SeasonRailCard: View {
 
   /// A season not in view: what it is, in the card's own place.
   private var plate: some View {
-    shape
-      .fill(.fill.tertiary)
+    ArtworkPlate()
       .overlay(alignment: .bottomLeading) { plateContent }
   }
 
@@ -4878,8 +4873,7 @@ private struct SeasonRailCard: View {
   /// The worker's season poster; TMDB's when the worker has none. Placeholder is the
   /// same plate (number / count / years) until artwork paints — not an empty episode.
   private var poster: some View {
-    let placeholder = shape
-      .fill(Color.Piratic.placeholder)
+    let placeholder = ArtworkPlate()
       .overlay(alignment: .bottomLeading) { plateContent }
     return CachedRemoteImage(
       url: info.posterURL,
@@ -5611,12 +5605,13 @@ struct TrailersRailView: View {
       case .kinopub:
         PlayerLink(route: linkProvider.trailerPlayer(for: item), item: item, mode: .trailer,
                    keyboardID: entry.id) {
-          MediaCardView(card: card, caption: .always)
+          MediaCardView(card: card, caption: .always, plateShowsPlay: true)
         }
       case .external(let video):
         // No `.help` with the link: a URL tooltip over the still read as debris.
         Button { press(video) } label: {
-          MediaCardView(card: card, caption: .always, playGlyph: glyph(for: video))
+          MediaCardView(card: card, caption: .always, playGlyph: glyph(for: video),
+                        plateShowsPlay: true)
         }
         .railCardInnerControl()
         .keyboardFocusCard(entry.id) { press(video) }
