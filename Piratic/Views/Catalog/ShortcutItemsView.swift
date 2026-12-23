@@ -648,8 +648,9 @@ struct GuestListView: View {
   /// Hosts Change Images for the cards' menus (admin only).
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
 
-  /// TMDB serves at most 500 pages; a grid nobody scrolls that far needs far fewer.
-  private static let lastPage = 20
+  /// Pages asked in a row that add nothing (all still in cinemas, say) before the list is
+  /// taken as ended.
+  private static let emptyPagesInARow = 10
 
   /// Posters or rows, the one switch every listing shares (`MediaGridLayout`).
   @AppStorage(MediaGridLayout.storageKey) private var layoutRaw = MediaGridLayout.posters.rawValue
@@ -876,9 +877,11 @@ struct GuestListView: View {
       return
     }
     let list = serverPath
-    while nextPage <= Self.lastPage {
+    var asked = 0
+    while nextPage <= CatalogTitlesClient.lastListPage, asked < Self.emptyPagesInARow {
+      asked += 1
       let number = nextPage
-      guard let page = await lookup.tmdbList(list, page: number) else {
+      guard let page = await lookup.tmdbListPage(list, page: number) else {
         guard list == serverPath else { return }
         loadFailed = true
         return
@@ -887,15 +890,13 @@ struct GuestListView: View {
       guard list == serverPath, number == nextPage else { return }
       loadFailed = false
       nextPage += 1
-      if page.isEmpty { break }
       let seen = Set(cards.map(\.id))
-      let fresh = HomeCatalog.guestShown(page, coming: false, digitalOnly: digitalOnly)
+      let fresh = HomeCatalog.guestShown(page.titles, coming: false, digitalOnly: digitalOnly)
         .map { HomeCatalog.guestEntry($0, images: metadata.images) }
         .filter { !seen.contains($0.card.id) }
       for entry in fresh { items[entry.card.id] = entry.item }
       cards += fresh.map(\.card)
-      // A short page is the last (a franchise, a list's tail): no empty page asked after it.
-      if page.count < 20 { break }
+      if page.isLast { break }
       if !fresh.isEmpty { return }
     }
     reachedEnd = true
@@ -960,12 +961,14 @@ enum GuestListItemSort: String, CaseIterable, Hashable {
     /// The worker's own lists (`v1/lists/…`: franchises, Trakt, Кинопаб's copies) are
     /// short: loaded whole, sorted here.
     case device
-    /// TMDB's trending / popular / top rated / now playing and «Скоро»: one order.
+    /// TMDB's trending / popular / top rated / now playing, «Скоро» and a service's whole
+    /// catalogue, which has no end to load it to: one order.
     case none
 
     static func of(path: String, coming: Bool) -> Source {
       if coming { return .none }
       if path.hasPrefix("discover/") { return .server }
+      if HomeCatalog.GuestList.isCatalogue(path) { return .none }
       if path.hasPrefix("v1/lists/") { return .device }
       return .none
     }

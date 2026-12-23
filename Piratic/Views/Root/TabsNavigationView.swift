@@ -382,9 +382,9 @@ struct TabsNavigationView: View {
 
   private var activeBrowseTabs: [TabSpec] {
     sectionStore.visibleBrowseTabs
-      // No source: the bars keep what works without one (Home, Movies, Series, TV), as the
-      // sidebars do (`SidebarPlace.worksWithoutSource`).
-      .filter { hasSource || [.home, .movies, .series, .tv, .library].contains($0.tab) }
+      // No source: the bars keep what works without one (Home, Movies, Series, TV, and
+      // Collections once ticked on), as the sidebars do (`SidebarPlace.worksWithoutSource`).
+      .filter { hasSource || [.home, .movies, .series, .collections, .tv, .library].contains($0.tab) }
       // «Моё» with or without kino.pub: without it the page lists the device's own
       // Закладки, История and Загружено (`GuestLibraryView`, Sasha 2026-12-14).
       .map { TabSpec(tab: $0.tab, title: $0.titleKey, systemImage: $0.systemImage) }
@@ -417,13 +417,10 @@ struct TabsNavigationView: View {
     case .catalog: catalogContent.requiresKinoPub()
     case .movies: moviesContent
     case .series: seriesContent
-#if os(tvOS)
-    case .collections: collectionsContent.requiresKinoPub()
-#else
-    // Without kino.pub: TMDB's franchises, Trakt's lists and kino.pub's own, by the worker.
+    // Without kino.pub: TMDB's franchises, Trakt's and ivi's lists and kino.pub's own, by the
+    // worker.
     case .collections:
       if hasSource { collectionsContent } else { GuestCollectionsView() }
-#endif
     // The page where the viewer's own channels are added, so it is there without kino.pub.
     case .tv: tvContent
     // Anime, cartoons, documentaries and TV shows list TMDB by genre without kino.pub.
@@ -1580,7 +1577,8 @@ struct TabsNavigationView: View {
     RouteStack(tab: .collections, zoom: true) {
       CollectionsView.make(context: appContext,
                            authState: authState,
-                           errorHandler: errorHandler)
+                           errorHandler: errorHandler,
+                           offersSources: true)
     }
   }
 
@@ -2311,6 +2309,12 @@ private struct GuestSectionsView: View {
     let subtitle: String?
     let symbol: String
     let path: String
+    /// A genre opens its page of shelves instead of the one list at `path`.
+    var genre: ServiceGenre?
+
+    var route: Route {
+      genre.map(Route.serviceGenre) ?? Route.tmdbList(path: path, title: title, coming: false)
+    }
   }
 
   struct Section: Identifiable {
@@ -2356,7 +2360,7 @@ private struct GuestSectionsView: View {
       List(sections) { section in
         SwiftUI.Section(section.title) {
           ForEach(section.rows) { row in
-            NavigationLink(value: Route.tmdbList(path: row.path, title: row.title, coming: false)) {
+            NavigationLink(value: row.route) {
               label(row)
             }
           }
@@ -2388,8 +2392,14 @@ private struct GuestSectionsView: View {
     } detail: {
       RouteStack(tab: tab) {
         if let row = rows.first(where: { $0.id == selection }) ?? rows.first {
-          GuestListView(path: row.path, title: row.title, coming: false)
-            .id(row.id)
+          Group {
+            if let genre = row.genre {
+              ServiceGenreView(genre: genre)
+            } else {
+              GuestListView(path: row.path, title: row.title, coming: false)
+            }
+          }
+          .id(row.id)
         } else {
           Color.clear
         }
@@ -2411,7 +2421,7 @@ private struct GuestSectionsView: View {
 }
 
 /// Genres without kino.pub: TMDB's film and series genres, named and drawn as ours
-/// (genres.json), each opening TMDB's titles of that genre, the most popular first (Sasha,
+/// (genres.json), each opening the genre's shelves from every service (`ServiceGenre`; Sasha,
 /// 2026-12-04: «никогда не поверю что не можем повторить разделы кинопаба без него»).
 private enum GuestGenres {
   /// TMDB's `/genre/movie/list` and `/genre/tv/list`, less TV Movie, News and Soap (no
@@ -2435,7 +2445,23 @@ private enum GuestGenres {
     let title = GenrePluralName.title(of: genres, languageCode: MediaLanguage.current.rawValue)
     return .init(id: "\(type)-\(id)", title: title, subtitle: nil,
                  symbol: MacGenreSymbol.name(genreID: genres.first?.id, title: title),
-                 path: "discover/\(type)?with_genres=\(id)&sort_by=popularity.desc&vote_count.gte=20")
+                 path: "discover/\(type)?with_genres=\(id)&sort_by=popularity.desc&vote_count.gte=20",
+                 genre: ServiceGenre(tmdbID: id, isSeries: type == "tv", title: title))
+  }
+}
+
+/// kino.pub's genres when it is connected, unless the viewer chose the other services for the
+/// sections (`ServiceListStore.replacesKinopub`): theirs then, and without kino.pub.
+private struct GenresRoot: View {
+  let hasSource: Bool
+  @ObservedObject private var lists = ServiceListStore.shared
+
+  var body: some View {
+    if hasSource && !lists.replacesKinopub {
+      MacGenresView()
+    } else {
+      GuestGenresView()
+    }
   }
 }
 
@@ -2445,6 +2471,8 @@ private struct GuestGenresView: View {
                       selectionKey: "guestGenreSelection", sections: GuestGenres.sections)
   }
 }
+
+#endif
 
 /// The worker's lists for «Подборки», loaded once and shared by the page and the Mac
 /// sidebar's subcategory rows under it.
@@ -2503,6 +2531,7 @@ struct GuestCollectionsView: View {
       SubcategoryInfo(id: "tmdb-franchises", source: "TMDB", titleKey: "Collections_Franchises", symbol: "film.stack"),
       SubcategoryInfo(id: "trakt-popular", source: "Trakt", titleKey: "Collections_Popular", symbol: "star"),
       SubcategoryInfo(id: "trakt-trending", source: "Trakt", titleKey: "Collections_Trending", symbol: "flame"),
+      SubcategoryInfo(id: "ivi-collections", source: "Иви", titleKey: "Bundles", symbol: "rectangle.stack"),
       SubcategoryInfo(id: "kinopub-popular", source: "Collection_SourceName".localized, titleKey: "Collections_Popular", symbol: "star"),
       SubcategoryInfo(id: "kinopub-categories", source: "Collection_SourceName".localized, titleKey: "Collections_Categories",
                       symbol: "square.grid.2x2"),
@@ -2533,6 +2562,7 @@ struct GuestCollectionsView: View {
     let title: String
     let subcategories: [Subcategory]
     var id: String { title }
+    var isKinoPub: Bool { subcategories.contains { $0.info.isKinoPub } }
   }
 
   /// The Mac sidebar's rows under «Подборки»: kino.pub's own are the page itself while it is
@@ -2560,10 +2590,24 @@ struct GuestCollectionsView: View {
                         message: "Check your connection and try again.".localized,
                         retryTitle: "Try Again", onRetry: { Task { await store.load() } })
       } else {
-        LoadingIndicatorView()
+        LoadingIndicatorView(takesFocus: false)
       }
     }
     .task { await store.loadIfNeeded() }
+  }
+
+  /// One source's lists in place of kino.pub's own page (`CollectionsView`), inside its stack.
+  @ViewBuilder
+  static func page(of source: Source) -> some View {
+    let groups = source.subcategories.count == 1 ? source.subcategories[0].groups
+      : overviewGroups(source.subcategories, categorized: false)
+#if os(tvOS)
+    GuestCollectionsTVPage(groups: groups, offersSources: true)
+#else
+    GuestListGrid(groups: groups, offersSources: true)
+      .platformNavigationTitle(source.title)
+      .id(source.id)
+#endif
   }
 
   @ViewBuilder
@@ -2576,10 +2620,15 @@ struct GuestCollectionsView: View {
           .platformNavigationTitle(selected.info.sidebarTitle)
           .id(selected.id)
       } else {
-        GuestListGrid(groups: overviewGroups(categorized: false), categorized: overviewCategorized)
+        GuestListGrid(groups: Self.overviewGroups(subcategories, categorized: false),
+                      categorized: Self.overviewCategorized(subcategories))
           .platformNavigationTitle("Bundles".localized)
           .id("all")
       }
+    }
+#elseif os(tvOS)
+    RouteStack(tab: .collections, zoom: true) {
+      GuestCollectionsTVPage(groups: Self.overviewGroups(subcategories, categorized: false))
     }
 #else
     RouteStack(tab: .collections) {
@@ -2602,12 +2651,12 @@ struct GuestCollectionsView: View {
   /// The overview with «По категориям» on: kino.pub's popular lists in their categories, in
   /// place of the one long run (and of the whole-snapshot categories, which would repeat the
   /// headings). nil while no subcategory has a grouping.
-  private var overviewCategorized: [Group]? {
-    subcategories.contains { $0.categorized != nil } ? overviewGroups(categorized: true) : nil
+  private static func overviewCategorized(_ subcategories: [Subcategory]) -> [Group]? {
+    subcategories.contains { $0.categorized != nil } ? overviewGroups(subcategories, categorized: true) : nil
   }
 
   /// Every subcategory's lists under its own heading (kino.pub's categories under theirs).
-  private func overviewGroups(categorized: Bool) -> [Group] {
+  private static func overviewGroups(_ subcategories: [Subcategory], categorized: Bool) -> [Group] {
     let replaced = categorized && subcategories.contains { $0.categorized != nil }
     return subcategories.flatMap { sub -> [Group] in
       if replaced {
@@ -2617,11 +2666,14 @@ struct GuestCollectionsView: View {
       if sub.groups.count == 1, sub.groups[0].title == nil {
         return [Group(title: sub.info.sidebarTitle, lists: sub.groups[0].lists)]
       }
+      if sub.id == "ivi-collections" {
+        return sub.groups.map { Group(title: [sub.info.source, $0.title].compactMap { $0 }.joined(separator: " › "), lists: $0.lists) }
+      }
       return sub.groups
     }
   }
 
-  static func makeSources(from sections: [CatalogTitlesClient.ListSection]) -> [Source] {
+  static func makeSources(from sections: [CatalogTitlesClient.ListSection], now: Date = Date()) -> [Source] {
     func lists(_ id: String) -> [CatalogTitlesClient.ListEntry] { sections.first { $0.id == id }?.lists ?? [] }
     var out: [Source] = []
     let franchises = lists("franchises")
@@ -2639,6 +2691,10 @@ struct GuestCollectionsView: View {
         Subcategory("trakt-trending", groups: [Group(title: nil, lists: trending)]),
       ].filter { $0.count > 0 }))
     }
+    let ivi = iviGroups(lists("ivi"), now: now)
+    if !ivi.isEmpty {
+      out.append(Source(title: "Иви", subcategories: [Subcategory("ivi-collections", groups: ivi)]))
+    }
     // kino.pub's lists come through the worker's own session: none while it has none.
     // The worker copies kino.pub's raw names; Sasha's own (the snapshot's) win, as on the
     // signed-in page (2026-12-06: «лейблы тут не такие как локально я писал»).
@@ -2654,6 +2710,19 @@ struct GuestCollectionsView: View {
       ].filter { $0.count > 0 }))
     }
     return out
+  }
+
+  /// ivi's lists under the worker's groups (src/ivilists.js), the New Year's first while it is
+  /// December or January. A group this version has no name for is left out.
+  private static func iviGroups(_ lists: [CatalogTitlesClient.ListEntry], now: Date) -> [Group] {
+    var order = ["best", "awards", "themes", "series", "animation", "holidays"]
+    if [12, 1].contains(Calendar(identifier: .gregorian).component(.month, from: now)) {
+      order.insert(order.removeLast(), at: 0)
+    }
+    return order.compactMap { group in
+      let members = lists.filter { $0.group == group }
+      return members.isEmpty ? nil : Group(title: "Collections_Ivi_\(group)".localized, lists: members)
+    }
   }
 
   /// A kino.pub list from the worker under the name the app shows for that collection.
@@ -2697,7 +2766,11 @@ struct GuestCollectionsSubcategoryView: View {
     let info = GuestCollectionsView.SubcategoryInfo.find(id)
     Group {
       if let sub = store.sources.flatMap(\.subcategories).first(where: { $0.id == id }) {
+#if os(tvOS)
+        GuestCollectionsTVPage(groups: sub.groups)
+#else
         GuestListGrid(groups: sub.groups, categorized: sub.categorized)
+#endif
       } else if store.failed {
         UnavailableView(title: "Couldn't Load", systemImage: "wifi.exclamationmark",
                         message: "Check your connection and try again.".localized,
@@ -2730,6 +2803,44 @@ struct GuestCollectionsSidebarRows: View {
 }
 #endif
 
+/// Whose lists «Подборки» shows with kino.pub connected, where no sidebar rows offer the
+/// others (iPhone, iPad, Apple TV): the source's name, empty for kino.pub's own page.
+enum CollectionsSourceChoice {
+  static let storageKey = "collections.source"
+}
+
+extension CatalogTitlesClient.ListEntry {
+  /// The list's own page on its site, where it has one: a TMDB collection, a Trakt list.
+  var webURL: URL? {
+    let parts = path.split(separator: "/")
+    guard parts.count == 4, parts[0] == "v1", parts[1] == "lists" else { return nil }
+    switch parts[2] {
+    case "collection": return URL(string: "https://www.themoviedb.org/collection/\(parts[3])")
+    case "trakt": return URL(string: "https://trakt.tv/lists/\(parts[3])")
+    default: return nil
+    }
+  }
+
+  var route: Route { Route.tmdbList(path: path, title: title, coming: false) }
+}
+
+#if !os(tvOS)
+/// The View menu's «Источник» submenu, the same in kino.pub's page and another source's.
+struct CollectionsSourcePicker: View {
+  @AppStorage(CollectionsSourceChoice.storageKey) private var source = ""
+  @ObservedObject private var store = GuestCollectionsStore.shared
+
+  var body: some View {
+    Picker(selection: $source) {
+      Text("Collection_SourceName").tag("")
+      ForEach(store.sources.filter { !$0.isKinoPub }) { Text($0.title).tag($0.title) }
+    } label: {
+      Label("Collections_Source", systemImage: "square.stack.3d.up")
+    }
+    .pickerStyle(.menu)
+  }
+}
+
 /// How the guest «Подборки» order a subcategory's lists (the View menu's Sort submenu).
 /// Popularity is the source's own order (TMDB, Trakt, kino.pub views).
 enum GuestListsSort: String, CaseIterable, Hashable {
@@ -2752,21 +2863,6 @@ enum GuestListsSort: String, CaseIterable, Hashable {
   var prefersDescending: Bool { self != .title }
 }
 
-extension CatalogTitlesClient.ListEntry {
-  /// The list's own page on its site, where it has one: a TMDB collection, a Trakt list.
-  var webURL: URL? {
-    let parts = path.split(separator: "/")
-    guard parts.count == 4, parts[0] == "v1", parts[1] == "lists" else { return nil }
-    switch parts[2] {
-    case "collection": return URL(string: "https://www.themoviedb.org/collection/\(parts[3])")
-    case "trakt": return URL(string: "https://trakt.tv/lists/\(parts[3])")
-    default: return nil
-    }
-  }
-
-  var route: Route { Route.tmdbList(path: path, title: title, coming: false) }
-}
-
 /// A subcategory's lists in the look the kino.pub «Подборки» page offers (`CollectionsLayout`:
 /// fanned cards, shelves or rows), under the group's heading where it has one (kino.pub's
 /// categories), with the same View menu: look, then Sort. A list's covers are asked for only
@@ -2774,8 +2870,11 @@ extension CatalogTitlesClient.ListEntry {
 private struct GuestListGrid: View {
   private let ungrouped: [GuestCollectionsView.Group]
   private let categorized: [GuestCollectionsView.Group]?
+  private let offersSources: Bool
 
-  init(groups: [GuestCollectionsView.Group], categorized: [GuestCollectionsView.Group]? = nil) {
+  init(groups: [GuestCollectionsView.Group], categorized: [GuestCollectionsView.Group]? = nil,
+       offersSources: Bool = false) {
+    self.offersSources = offersSources
     ungrouped = groups
     self.categorized = categorized
   }
@@ -2904,6 +3003,7 @@ private struct GuestListGrid: View {
       }
       .pickerStyle(.inline)
       Divider()
+      if offersSources { CollectionsSourcePicker() }
       if categorized != nil {
         Toggle(isOn: $groupsByCategory) {
           Text("Collections_GroupCategories")
@@ -2961,29 +3061,6 @@ private struct GuestListMenu: ViewModifier {
         }
       }
     }
-  }
-}
-
-/// A list's first page (cached by the worker and here): what its card fans and its shelf shows,
-/// and the counts under its name. The worker sends the whole list's size (`item_count`) and
-/// kino.pub's subscribers and views; a page from before it did is sized only when it is the
-/// whole list (fewer than 20 rows).
-@MainActor
-private enum GuestListFirstPage {
-  struct Loaded {
-    let cards: [MediaCard]
-    let total: Int?
-    let watchers: Int?
-    let views: Int?
-  }
-
-  static func load(_ list: CatalogTitlesClient.ListEntry) async -> Loaded? {
-    let metadata = AppContext.shared.metadataService
-    guard let page = await metadata.catalogTitles?.tmdbListPage(list.path, page: 1), !Task.isCancelled else { return nil }
-    let cards = page.titles.filter(\.hasPoster).map { HomeCatalog.guestCard($0, images: metadata.images) }
-    // Trakt pages drop people, so a short page alone proves nothing when the index has a size.
-    let total = page.itemCount ?? (list.count == nil && page.titles.count < 20 ? page.titles.count : nil)
-    return Loaded(cards: cards, total: total, watchers: page.watchers, views: page.views)
   }
 }
 
@@ -3594,15 +3671,7 @@ enum PadSidebarCustomization {
 
 #if !os(tvOS)
 extension TabsNavigationView {
-  /// kino.pub's genres when it is connected, TMDB's without it.
-  @ViewBuilder
-  fileprivate var genresContent: some View {
-    if hasSource {
-      MacGenresView()
-    } else {
-      GuestGenresView()
-    }
-  }
+  fileprivate var genresContent: some View { GenresRoot(hasSource: hasSource) }
 }
 #endif
 

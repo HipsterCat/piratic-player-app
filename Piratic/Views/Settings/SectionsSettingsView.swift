@@ -93,7 +93,7 @@ struct SectionsSettingsSections: View {
         Section {
           Picker("Service_Source", selection: $lists.replacesKinopub) {
             Text("Service_SourceKinopub").tag(false)
-            Text(verbatim: "TMDB, MyAnimeList, TheTVDB").tag(true)
+            Text("Service_SourceOthers").tag(true)
           }
         } footer: {
           Text("Service_SourceFooter")

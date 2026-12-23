@@ -753,6 +753,28 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(keychain.object(for: tokenKey), fresh)
   }
 
+  func testKeychainTellsALostWriteAndAMissingItemFromAnUnreadableOne() {
+    let syncedStore = InMemoryKeychainStore()
+    let localStore = InMemoryKeychainStore()
+    let keychain = KeychainStorageImpl(synchronizableStore: syncedStore, localStore: localStore)
+    let tokenKey = Key<AccessToken>(rawValue: "com.soda.kinopub.token.lost")
+    let token = AccessToken(accessToken: "access", refreshToken: "refresh", expiresIn: 3600)
+
+    XCTAssertTrue(keychain.isMissing(tokenKey))
+    XCTAssertTrue(keychain.save(token, for: tokenKey))
+    XCTAssertFalse(keychain.isMissing(tokenKey))
+
+    // Neither store takes the value: the sign-in must hear about it.
+    keychain.setObject(nil as AccessToken?, for: tokenKey)
+    syncedStore.shouldThrowOnWrite = true
+    localStore.shouldThrowOnWrite = true
+    XCTAssertFalse(keychain.save(token, for: tokenKey))
+
+    // A store that can't be read says nothing about the item.
+    syncedStore.shouldThrowOnRead = true
+    XCTAssertFalse(keychain.isMissing(tokenKey))
+  }
+
   /// sakh.tv refusing is told apart from no connection and from its own breakage.
   @MainActor
   func testSakhTVSignInSaysWhatHappened() {
@@ -763,6 +785,27 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(broken, String(format: "Account_Error_HTTP".localized, "sakh.tv", 502))
     XCTAssertEqual(offline, String(format: "Account_Error_Network".localized, "sakh.tv"))
     XCTAssertTrue(refused.contains("403"))
+  }
+
+  /// A mistyped soap4.me login reads as one, never as the server's own «forbiden»
+  /// (Sasha 2026-12-23); a block page or a broken site is not blamed on the password.
+  @MainActor
+  func testSoap4meSignInNeverShowsServerText() {
+    typealias Failure = Soap4meAccount.SignInError
+    XCTAssertEqual(Failure.refusal(status: 403, isAnswer: true), .wrongCredentials)
+    XCTAssertEqual(Failure.refusal(status: 200, isAnswer: true), .wrongCredentials)
+    XCTAssertEqual(Failure.refusal(status: 403, isAnswer: false), .http(403))
+    XCTAssertEqual(Failure.refusal(status: 502, isAnswer: true), .http(502))
+    XCTAssertEqual(Failure.wrongCredentials.localizedDescription, "Source_Soap4me_Error_Credentials".localized)
+  }
+
+  /// The Кинопаб sign-in screen says an unknown refusal in its own words.
+  func testKinopubSignInNeverShowsServerText() throws {
+    let raw = Data(#"{"error":"invalid_scope","error_description":"scope is wrong"}"#.utf8)
+    let unknown = APIClientError.networkError(try JSONDecoder().decode(BackendError.self, from: raw))
+    XCTAssertEqual(unknown.signInMessage, "Auth_Error_Refused".localized)
+    let offline = APIClientError.networkError(URLError(.notConnectedToInternet))
+    XCTAssertEqual(offline.signInMessage, offline.userFacingMessage)
   }
 
   /// Source sessions (soap4.me, Filmix, sakh.tv): signed in once, signed in everywhere.

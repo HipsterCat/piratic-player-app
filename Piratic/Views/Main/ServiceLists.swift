@@ -2,8 +2,8 @@
 //  ServiceLists.swift
 //  Piratic
 //
-//  The shelves of a page built without kino.pub: TMDB's, MyAnimeList's and TheTVDB's
-//  lists, and the streaming services under them.
+//  The shelves of a page built without kino.pub: the lists of TMDB, MyAnimeList, TheTVDB,
+//  Trakt, Ivi, soap4.me and Shikimori, a genre's page of them, and the streaming services.
 //
 
 import Foundation
@@ -25,7 +25,18 @@ extension HomeCatalog {
     var source: String {
       if path.hasPrefix("v1/lists/mal/") { return "MyAnimeList" }
       if path.hasPrefix("v1/lists/tvdb/") { return "TheTVDB" }
+      if path.hasPrefix("v1/lists/soap4me/") { return "soap4.me" }
+      if path.hasPrefix("v1/lists/ivi/") { return "Service_Ivi".localized }
+      if path.hasPrefix("v1/lists/trakt/") { return "Trakt" }
+      if path.hasPrefix("v1/lists/shikimori/") { return "Shikimori" }
       return "TMDB"
+    }
+
+    /// A service's whole catalogue in one order (piratic-watch src/catalogs.js), hundreds of
+    /// pages long; the worker's other lists are short and end soon.
+    static func isCatalogue(_ path: String) -> Bool {
+      guard path.hasPrefix("v1/lists/"), let id = path.split(separator: "/").last else { return false }
+      return ["films-", "series-", "anime-"].contains { id.hasPrefix($0) }
     }
   }
 
@@ -77,15 +88,23 @@ extension HomeCatalog {
     return [
       GuestList(id: "guest-trending-movie", path: "trending/movie/week", titleKey: "Home_Guest_Trending"),
       GuestList(id: "guest-now-playing", path: "movie/now_playing", titleKey: "Home_Guest_NowPlaying"),
+      // Other services' own charts between TMDB's, each to its end (Sasha, 2026-12-23: «чтобы
+      // это не было ограничено тупым тмдб и кинопабом»).
+      GuestList(id: "guest-trakt-movie", path: "v1/lists/trakt/films-trending", titleKey: "Service_TraktTrending"),
+      // What soap4.me added last, this year's and the last's (Sasha, 2026-12-22).
+      GuestList(id: "guest-soap4me-movie", path: "v1/lists/soap4me/movies", titleKey: "Service_NewOnSoap4me"),
+      GuestList(id: "guest-ivi-movie", path: "v1/lists/ivi/films-popular", titleKey: "Service_PopularOnIvi"),
       GuestList(id: "guest-tvdb-movie", path: "v1/lists/tvdb/movies", titleKey: "Service_YearsBest"),
       upcomingFilms(now: now),
       GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_Popular"),
       genre("action", "28%7C12", "Service_ActionAdventure",
             extra: "&without_genres=16%7C878%7C14&vote_count.gte=20"),
+      GuestList(id: "guest-soap4me-movie-top", path: "v1/lists/soap4me/films-top", titleKey: "Service_BestOnSoap4me"),
       genre("scifi", "878%7C14", "Service_SciFiFantasy", extra: "&without_genres=16"),
       genre("thriller", "53%7C80%7C9648", "Service_ThrillersCrime", extra: "&without_genres=16%7C28%7C12%7C878%7C14%7C27&vote_count.gte=20"),
       genre("comedy", "35", "Service_Comedies",
             extra: "&without_genres=16%7C28%7C12%7C878%7C14%7C53%7C80%7C9648%7C27&vote_count.gte=20"),
+      GuestList(id: "guest-ivi-movie-new", path: "v1/lists/ivi/films-new", titleKey: "Service_NewOnIvi"),
       genre("horror", "27", "Service_Horror"),
       genre("drama", "18", "Service_Dramas", 
             extra: "&without_genres=16%7C28%7C12%7C878%7C14%7C53%7C80%7C9648%7C27%7C35&vote_count.gte=100"),
@@ -110,16 +129,22 @@ extension HomeCatalog {
     return [
       GuestList(id: "guest-trending-tv", path: "trending/tv/week", titleKey: "Home_Guest_Trending"),
       GuestList(id: "guest-on-air", path: "tv/on_the_air", titleKey: "Home_Guest_OnTheAir"),
+      GuestList(id: "guest-trakt-tv", path: "v1/lists/trakt/series-trending", titleKey: "Service_TraktTrending"),
+      GuestList(id: "guest-soap4me-tv", path: "v1/lists/soap4me/series", titleKey: "Service_NewOnSoap4me"),
+      GuestList(id: "guest-ivi-tv", path: "v1/lists/ivi/series-popular", titleKey: "Service_PopularOnIvi"),
       GuestList(id: "guest-new-tv",
                 path: "discover/tv?first_air_date.gte=\(yearsAgo(1, from: now))&first_air_date.lte=\(today)"
                   + "&\(scripted)&vote_count.gte=10&\(popular)",
                 titleKey: "Service_NewSeries"),
       GuestList(id: "guest-tvdb-tv", path: "v1/lists/tvdb/series", titleKey: "Service_YearsBest"),
       GuestList(id: "guest-popular-tv", path: "tv/popular", titleKey: "Home_Guest_Popular"),
+      GuestList(id: "guest-soap4me-tv-popular", path: "v1/lists/soap4me/series-popular", titleKey: "Service_PopularOnSoap4me"),
       genre("crime", "80%7C9648", "Service_CrimeDetective"),
       genre("scifi", "10765", "Service_SciFiFantasy"),
       // Without wrestling shows (keywords «pro wrestling», «sports entertainment»).
       genre("action", "10759&without_keywords=206441%7C191498", "Service_ActionAdventure"),
+      GuestList(id: "guest-soap4me-tv-top", path: "v1/lists/soap4me/series-top", titleKey: "Service_BestOnSoap4me"),
+      GuestList(id: "guest-ivi-tv-new", path: "v1/lists/ivi/series-new", titleKey: "Service_NewOnIvi"),
       genre("comedy", "35", "Service_Comedies", without: "\(kids)%7C18%7C80%7C9648%7C10759%7C10765"),
       genre("drama", "18", "Service_Dramas", without: "\(kids)%7C35%7C80%7C9648%7C10759%7C10765"),
       GuestList(id: "guest-tv-mini", path: "discover/tv?with_type=2&\(scripted)&\(recent)&\(popular)",
@@ -159,6 +184,9 @@ extension HomeCatalog {
         list("\(start)s", "discover/tv?\(anime)&first_air_date.gte=\(start)-01-01&first_air_date.lte=\(start + 9)-12-31"
               + "&vote_count.gte=100&\(best)", "Service_Anime\(start)s")
       }
+      func genre(_ id: String, _ key: String) -> GuestList {
+        list("genre-\(id)", "v1/lists/shikimori/anime-popular-\(id)", key)
+      }
       return [list("season", "v1/lists/mal/season", "Service_AnimeSeason"),
               list("airing", "v1/lists/mal/airing", "Service_AnimeAiring"),
               list("upcoming", "v1/lists/mal/upcoming", "Service_ComingSoon", coming: true),
@@ -166,7 +194,13 @@ extension HomeCatalog {
               list("movies", "v1/lists/mal/movies", "Service_AnimeMovies"),
               list("top", "v1/lists/mal/top", "Service_AnimeTop"),
               list("favorites", "v1/lists/mal/favorites", "Service_AnimeFavorites"),
-              decade(2020), decade(2010), decade(2000), decade(1990), decade(1980)]
+              decade(2020), decade(2010), decade(2000), decade(1990), decade(1980),
+              // MyAnimeList's charts have no genres; Shikimori's have.
+              genre("action", "Service_AnimeAction"), genre("romance", "Service_AnimeRomance"),
+              genre("fantasy", "Service_AnimeFantasy"), genre("comedy", "Service_Comedies"),
+              genre("sci-fi", "Service_AnimeSciFi"), genre("supernatural", "Service_AnimeSupernatural"),
+              genre("mystery", "Service_AnimeMystery"), genre("horror", "Service_Horror"),
+              genre("drama", "Service_Dramas"), genre("sport", "Service_AnimeSport")]
     case .cartoons:
       let cartoons = "with_genres=16&without_keywords=210024"
       return [list("new", "discover/movie?\(cartoons)&\(newFilms)", "Service_NewFilms"),
@@ -201,6 +235,57 @@ extension HomeCatalog {
     default:
       return []
     }
+  }
+}
+
+/// A genre of films or series as a page of shelves: the genre in every service that files
+/// its titles by one, each shelf opening its whole list (Sasha, 2026-12-23).
+struct ServiceGenre: Hashable, Identifiable {
+  /// TMDB's genre id. Its TV genres fold two of ours into one («Боевики и приключения»).
+  let tmdbID: Int
+  let isSeries: Bool
+  let title: String
+
+  var id: String { "\(isSeries ? "tv" : "movie")-\(tmdbID)" }
+  var contentType: MediaType { isSeries ? .serial : .movie }
+
+  /// The other services' name for it (piratic-watch src/catalogs.js, `GENRES`).
+  private static let names: [Int: String] = [
+    28: "action", 12: "adventure", 35: "comedy", 80: "crime", 18: "drama", 10751: "family", 14: "fantasy",
+    36: "history", 27: "horror", 10402: "music", 9648: "mystery", 10749: "romance", 878: "sci-fi",
+    53: "thriller", 10752: "war", 37: "western",
+    10759: "action", 10765: "sci-fi", 10768: "war", 10762: "kids",
+  ]
+
+  func lists(now: Date = Date()) -> [HomeCatalog.GuestList] {
+    let type = isSeries ? "tv" : "movie"
+    let services = isSeries ? "series" : "films"
+    let day = isSeries ? "first_air_date" : "primary_release_date"
+    let discover = "discover/\(type)?with_genres=\(tmdbID)"
+    func tmdb(_ list: String, _ query: String, _ key: String) -> HomeCatalog.GuestList {
+      .init(id: "genre-\(id)-\(list)", path: "\(discover)&\(query)", titleKey: key)
+    }
+    let year = HomeCatalog.guestDay(now.addingTimeInterval(-365 * 86_400))
+    let popular = tmdb("popular", "sort_by=popularity.desc&vote_count.gte=20", "Home_Guest_Popular")
+    let new = tmdb("new", "sort_by=popularity.desc&\(day).gte=\(year)&\(day).lte=\(HomeCatalog.guestDay(now))&vote_count.gte=10",
+                   isSeries ? "Service_NewSeries" : "Service_NewFilms")
+    let best = tmdb("top", "sort_by=vote_average.desc&vote_count.gte=\(isSeries ? 200 : 500)", "Home_Guest_TopRated")
+    guard let name = Self.names[tmdbID] else { return [popular, new, best] }
+    func service(_ source: String, _ order: String, _ key: String) -> HomeCatalog.GuestList {
+      .init(id: "genre-\(id)-\(source)-\(order)", path: "v1/lists/\(source)/\(services)-\(order)-\(name)", titleKey: key)
+    }
+    // Ivi files no children's series, and no westerns or musicals among series; soap4.me has
+    // genres for series only, none for children.
+    let onIvi = name != "kids" && !(isSeries && ["western", "music"].contains(name))
+    let onSoap4me = isSeries && name != "kids"
+    return [popular, service("trakt", "trending", "Service_TraktTrending")]
+      + (onIvi ? [service("ivi", "popular", "Service_PopularOnIvi")] : [])
+      + (onSoap4me ? [service("soap4me", "new", "Service_NewOnSoap4me")] : [])
+      + [new]
+      + (onSoap4me ? [service("soap4me", "popular", "Service_PopularOnSoap4me")] : [])
+      + (onIvi ? [service("ivi", "new", "Service_NewOnIvi")] : [])
+      + (onSoap4me ? [service("soap4me", "top", "Service_BestOnSoap4me")] : [])
+      + [best]
   }
 }
 
