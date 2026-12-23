@@ -87,19 +87,10 @@ struct RailScrollReading: Equatable {
   /// margin, which on the Mac runs under the glass sidebar.
   var visibleLeadingX: CGFloat
   var contentWidth: CGFloat
-  /// The rail cannot scroll further toward its end. A jump to a card near the end of what
-  /// is built stops here, short of putting that card on the page margin.
-  var isPinnedAtEnd: Bool
 
   init(_ geometry: ScrollGeometry) {
     visibleLeadingX = geometry.contentOffset.x + geometry.contentInsets.leading
     contentWidth = geometry.contentSize.width
-    // `containerSize` is the frame less both content insets, and the offset starts at
-    // -insets.leading (measured on the Mac 2026-12-02: frame 1472, insets 260 / 40,
-    // container 1172, the rail stopped at 3122 - 1172 - 260 = 1690).
-    let maxOffset = geometry.contentSize.width - geometry.containerSize.width
-      - geometry.contentInsets.leading
-    isPinnedAtEnd = geometry.contentOffset.x >= maxOffset - 1
   }
 
   /// Of the cards SwiftUI reports visible, those that show at least half of themselves
@@ -2625,7 +2616,10 @@ struct SeasonsRailView: View {
       // season dimmed (Sasha, 2026-12-02). Once the TMDB schedule adds the episodes after
       // it, the rail can put that card on the page margin — so it does, unless someone
       // has scrolled the rail since.
-      guard new.contentWidth > old.contentWidth + 0.5, old.isPinnedAtEnd,
+      // Any other change of the row's length too: season cards that came before the episodes
+      // are laid out by an estimate first, and the real widths, a pass later, left the
+      // opening card half a card aside (2026-12-23). Already in place, it does not move.
+      guard railVisibility.hasFinalInsets, abs(new.contentWidth - old.contentWidth) > 0.5,
             let landing = railVisibility.landing else { return }
       guard !isScrollingFromTab else {
         railVisibility.grewDuringJump = true
