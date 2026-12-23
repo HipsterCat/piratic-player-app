@@ -198,8 +198,7 @@ struct SearchPillsBar<Menus: View>: ViewModifier {
       .safeAreaBar(edge: .top) {
         if isShown { row }
       }
-      // The soft scroll edge, as the library's: `.automatic` put a hard opaque plate under the
-      // field and the pills once posters went under them.
+      // The soft scroll edge, as the library's, whatever `.automatic` picks on this iOS.
       .scrollEdgeEffectStyle(.soft, for: .top)
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
   }
