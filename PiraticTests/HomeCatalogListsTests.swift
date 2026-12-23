@@ -48,6 +48,34 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(HomeCatalog.newestFirst([2017, 2026, 2022, 2025], year: { $0 }, now: now), [2026, 2025, 2017, 2022])
   }
 
+  func testBannerTakesOnlyWhatIsNewOnKinopub() {
+    // kino.pub's own dates on 2026-12-23.
+    XCTAssertFalse(HomeCatalog.isCurrent(title(.movie, year: 2026, created: 1_791_200_484), now: now), "Человек-паук, 5 октября")
+    XCTAssertFalse(HomeCatalog.isCurrent(title(.movie, year: 2026, created: 1_794_074_895), now: now), "Одиссея, 7 ноября")
+    XCTAssertTrue(HomeCatalog.isCurrent(title(.movie, year: 2026, created: 1_797_571_939), now: now), "Рэй Ганн, 18 декабря")
+    XCTAssertFalse(HomeCatalog.isCurrent(title(.movie, year: 1994, created: 1_797_571_939), now: now), "an old film added lately")
+    XCTAssertTrue(HomeCatalog.isCurrent(title(.serial, year: 2022, created: 1_668_408_484, updated: 1_797_607_852), now: now),
+                  "Король Талсы: new episodes")
+    XCTAssertFalse(HomeCatalog.isCurrent(title(.serial, year: 2026, created: 1_790_000_000, updated: 1_795_000_000), now: now))
+    XCTAssertTrue(HomeCatalog.isCurrent(title(.movie, year: 2026, created: 0), now: now), "no date")
+  }
+
+  func testBannerIsDrawnAgainAfterADay() {
+    XCTAssertTrue(HomeCatalog.isBannerOutdated(drawnFrom: now.addingTimeInterval(-90_000), latest: now))
+    XCTAssertFalse(HomeCatalog.isBannerOutdated(drawnFrom: now.addingTimeInterval(-4 * 3600), latest: now))
+    XCTAssertFalse(HomeCatalog.isBannerOutdated(drawnFrom: nil, latest: now))
+  }
+
+  private func title(_ type: MediaType, year: Int, created: Int, updated: Int = 0) -> MediaItem {
+    MediaItem(id: 1, type: type.rawValue, subtype: "", title: "T", year: year, cast: "", director: "",
+              genres: [], countries: [], voice: nil, duration: KinoPubBackend.Duration(average: 0, total: 0), langs: 0, quality: 0,
+              plot: "", imdb: 1, imdbRating: nil, imdbVotes: nil, kinopoisk: nil, kinopoiskRating: nil,
+              kinopoiskVotes: nil, rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
+              posters: Posters(small: "", medium: "", big: "", wide: ""), trailer: nil, finished: false,
+              advert: false, poorQuality: false, createdAt: created, updatedAt: updated, inWatchlist: nil,
+              subscribed: nil, ac3: nil, bookmarks: nil, seasons: nil, videos: nil)
+  }
+
   func testHiddenRowsKeepTheirPlacesWhenShownOnesMove() {
     XCTAssertEqual(SectionOrder.merged(["a", "b", "c", "d"], shown: ["d", "a", "c"]), ["d", "b", "a", "c"])
   }

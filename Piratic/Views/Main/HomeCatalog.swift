@@ -568,10 +568,13 @@ class HomeCatalog: ObservableObject {
   ///
   /// `trending` (Sasha, 2026-11-30): TMDB's trending of the week that kino.pub has, ahead
   /// of the 4K lists — a film he waited for sat deep in «Новинки» and he only learned it
-  /// was there from soap4.me. The 4K lists fill what it leaves. Off with
+  /// was there from soap4.me. Only what is new on kino.pub (`isCurrent`): a summer hit stays
+  /// in TMDB's chart for months. The 4K lists fill what it leaves. Off with
   /// `FeatureFlag.homeHeroTrending`.
   enum HeroSource: String, CaseIterable, Sendable {
-    case trending = "hero-tmdb-trending"
+    // Not `hero-tmdb-trending`: the store holds the charts with old films those keys drew
+    // until 2026-12-23.
+    case trending = "hero-current-trending"
     case movies = "hero-4k-movies"
     case series = "hero-4k-series"
     // A kind page's hero: what of the kind is out now (`currentLists`), any quality. Not
@@ -688,8 +691,7 @@ class HomeCatalog: ObservableObject {
     guard let imdb = item.imdb, imdb > 0, item.type != MediaType.concert.rawValue else { return false }
     switch source {
     case .trending:
-      // Trending already means "now"; an old series back in the charts with a new
-      // season belongs here too.
+      // What is old in the chart is dropped by `isCurrent`, by date and not by year.
       return true
     case .movies:
       return item.year >= now - 2
@@ -699,6 +701,25 @@ class HomeCatalog: ObservableObject {
       // A kind's current charts, or the lately added: the list itself is what is recent.
       return true
     }
+  }
+
+  /// New on kino.pub: a film of this year or last that came in the last 30 days, a series
+  /// with an episode in the last 14 (`updated_at`), whatever its age. TMDB's weekly trending
+  /// kept July's «Человек-паук» and «Одиссея» in the banner in December, months after
+  /// kino.pub had them (Sasha, 2026-12-23: «старье»). A card without dates passes.
+  nonisolated static func isCurrent(_ item: MediaItem, now: Date = Date()) -> Bool {
+    let isSeries = item.isEpisodicType
+    let stamp = isSeries ? item.updatedAt : item.createdAt
+    if !isSeries, item.year > 0, item.year < Calendar.current.component(.year, from: now) - 1 { return false }
+    guard stamp > 0 else { return true }
+    let days: TimeInterval = isSeries ? 14 : 30
+    return now.timeIntervalSince1970 - TimeInterval(stamp) <= days * 86_400
+  }
+
+  /// A banner drawn from a chart this old gives way to the new one (`refreshBannerCards`).
+  nonisolated static func isBannerOutdated(drawnFrom drawn: Date?, latest: Date?) -> Bool {
+    guard let drawn, let latest else { return false }
+    return latest.timeIntervalSince(drawn) > 86_400
   }
 
   /// The hero shows six and draws them once per launch from the head of each list
@@ -775,9 +796,11 @@ class HomeCatalog: ObservableObject {
     return worthy
   }
 
-  /// How many trending titles are looked up on kino.pub: the six slots and a few spare
-  /// for the ones `isHeroWorthy` drops.
+  /// How many trending titles are looked up on kino.pub at a time: the six slots and a few
+  /// spare for the ones `isHeroWorthy` and `isCurrent` drop. A second lot only when the
+  /// first left fewer than six.
   private static let trendingDetails = 9
+  private static let trendingLots = 2
 
   /// TMDB's trending of the week on kino.pub, in TMDB's order (`trendingOnKinopub`: two
   /// worker calls, edge-cached), then each title's kino.pub card without links — kino.pub
@@ -792,9 +815,20 @@ class HomeCatalog: ObservableObject {
     // The list already carries each title's worker numbers: the details below wear them.
     WorkerScores.remember(titles)
     logBanner("trending \(trendingKind.rawValue): \(titles.count) on kino.pub")
-    let worthy = await kinopubItems(ids, source: .trending)
-    if worthy.isEmpty, !ids.isEmpty { throw URLError(.badServerResponse) }
-    return worthy.map(Self.item(for:))
+    var current: [MediaItem] = []
+    var answered = false
+    for lot in 0..<Self.trendingLots where current.count < Self.heroWanted {
+      let next = Array(ids.dropFirst(lot * Self.trendingDetails).prefix(Self.trendingDetails))
+      guard !next.isEmpty else { break }
+      let worthy = await kinopubItems(next, source: .trending)
+      answered = answered || !worthy.isEmpty
+      current += worthy.filter { Self.isCurrent($0) }
+    }
+    // Nothing new in the chart is an answer (the 4K lists fill the banner); no card at all
+    // is kino.pub not answering.
+    if !answered, !ids.isEmpty { throw URLError(.badServerResponse) }
+    logBanner("trending \(trendingKind.rawValue): \(current.count) new on kino.pub")
+    return current.map(Self.item(for:))
   }
 
   /// The kino.pub cards of a chart's first titles, in its order, those the hero may show.
@@ -805,7 +839,10 @@ class HomeCatalog: ObservableObject {
     // `/v1/items` at a launch with nothing but What's New on screen).
     var heldItems: [Int: MediaItem] = [:]
     for (index, id) in wanted.enumerated() {
-      if let held = ListedItemCache.shared.item(id: id) { heldItems[index] = WorkerScores.known(held) }
+      guard let held = ListedItemCache.shared.item(id: id) else { continue }
+      // A series' last episode is as old as the held card: asked again before it is dropped.
+      if source == .trending, held.isEpisodicType, !Self.isCurrent(held) { continue }
+      heldItems[index] = WorkerScores.known(held)
     }
     let held = heldItems
     logBanner("\(source.rawValue): looking up \(wanted.count - held.count) of \(wanted.count)")
@@ -927,6 +964,8 @@ class HomeCatalog: ObservableObject {
   private var store: ContentStore
   private var localProgressStore: LocalWatchProgressStore
   private let metadataService: MetadataService
+  /// When the trending chart behind the banner on screen was read (`isBannerOutdated`).
+  private var bannerChartAt: Date?
   /// Banner cards whose images were already set up.
   private var bannerLookups: Set<Int> = []
 
@@ -1621,6 +1660,13 @@ class HomeCatalog: ObservableObject {
     refreshBannerCards(from: rows)
   }
 
+  /// The app came back after a while with Home still mounted (a Mac app open for days): the
+  /// page's `.task` does not run again, so a day-old banner asks for its lists here.
+  func refreshOutdatedBanner() async {
+    guard !showsServiceLists, Self.isBannerOutdated(drawnFrom: bannerChartAt, latest: Date()) else { return }
+    await fetch()
+  }
+
   private func refreshBannerCards(from rows: [MediaRow]) {
     // The other services' lists: the hero is their first row's, not the 4K lists'.
     if showsServiceLists {
@@ -1676,9 +1722,24 @@ class HomeCatalog: ObservableObject {
     // tops a short banner up to six (Sasha, 2026-10-22).
     // The one exception: trending landed after a first launch had drawn only from the
     // 4K lists. Drawn again once; from then on the hero holds trending and stays put.
+    let chartAt = heroSources.contains(.trending)
+      ? store.fetchedAt(.homeSection(HeroSource.trending.rawValue)) : nil
     if !bannerCards.isEmpty, !trending.isEmpty, !bannerCards.contains(where: { trendingIDs.contains($0.id) }) {
       bannerCards = Array(pool.prefix(6))
+      bannerChartAt = chartAt
       logBanner("trending arrived — redrawn \(bannerCards.count): \(bannerCards.map { "\($0.id)" }.joined(separator: ", "))")
+      return
+    }
+
+    // And once a day: the first launch in a while draws last time's chart, and a Mac app
+    // stays open for days (Sasha, 2026-12-23).
+    if !bannerCards.isEmpty, Self.isBannerOutdated(drawnFrom: bannerChartAt, latest: chartAt) {
+      bannerChartAt = chartAt
+      let fresh = Array(pool.prefix(6))
+      if fresh.map(\.id) != bannerCards.map(\.id) {
+        bannerCards = fresh
+        logBanner("a day old — redrawn \(fresh.count): \(fresh.map { "\($0.id)" }.joined(separator: ", "))")
+      }
       return
     }
 
@@ -1693,6 +1754,7 @@ class HomeCatalog: ObservableObject {
     }
 
     bannerCards = Array(pool.prefix(6))
+    bannerChartAt = chartAt
     logBanner("picked \(bannerCards.count): \(bannerCards.map { "\($0.id)" }.joined(separator: ", "))")
   }
 
