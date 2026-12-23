@@ -310,6 +310,8 @@ final class TraktAccount: AccountSigningIn, NamedAccount {
     storage.setObject(nil as TraktToken?, for: .traktToken)
     UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
     username = nil
+    // What still waits is this account's, not the next one's.
+    TrackerOutbox.shared.removeJobs(for: .trakt)
   }
 
   private struct DeviceCode: Decodable {

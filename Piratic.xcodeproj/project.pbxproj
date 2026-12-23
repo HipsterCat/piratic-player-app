@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		2E3C0A495640D263D6BE4BE3 /* UserRatingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E85F6F02FC04C5E72807DF24 /* UserRatingTests.swift */; };
+		BE5FCA0955581FE0A85EB685 /* TrackerRatings.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC9F4D0BA9117A64AFE0F564 /* TrackerRatings.swift */; };
+		06980D42172215FF735FC1C5 /* UserRatingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4666AB4931C30006FA0E7010 /* UserRatingStore.swift */; };
+		18DC392F1181F9C4EDDFF5CC /* MediaItemModel+Rating.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA6B6EB6D66C0417307B6EDA /* MediaItemModel+Rating.swift */; };
+		1B2AEBDFFDD699FA5E0098F2 /* RatingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA26FF052A18CE06806AA7DF /* RatingSheet.swift */; };
 		A1C0DE22122026AA00000002 /* GuestCollectionsTVPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE22122026AA00000001 /* GuestCollectionsTVPage.swift */; };
 		4E95A7F0CA1E3EE12A18BFA3 /* TitleSpotlightIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 317756A20365D0FEB6695E20 /* TitleSpotlightIndex.swift */; };
 		99F49AEEF41B8AF8B1F882EC /* TitleIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A21460B1AC3706323F87B401 /* TitleIntents.swift */; };
@@ -450,6 +455,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		E85F6F02FC04C5E72807DF24 /* UserRatingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UserRatingTests.swift"; sourceTree = "<group>"; };
+		EC9F4D0BA9117A64AFE0F564 /* TrackerRatings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TrackerRatings.swift"; sourceTree = "<group>"; };
+		4666AB4931C30006FA0E7010 /* UserRatingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UserRatingStore.swift"; sourceTree = "<group>"; };
+		CA6B6EB6D66C0417307B6EDA /* MediaItemModel+Rating.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MediaItemModel+Rating.swift"; sourceTree = "<group>"; };
+		CA26FF052A18CE06806AA7DF /* RatingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RatingSheet.swift"; sourceTree = "<group>"; };
 		A1C0DE22122026AA00000001 /* GuestCollectionsTVPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GuestCollectionsTVPage.swift; sourceTree = "<group>"; };
 		317756A20365D0FEB6695E20 /* TitleSpotlightIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleSpotlightIndex.swift; sourceTree = "<group>"; };
 		A21460B1AC3706323F87B401 /* TitleIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleIntents.swift; sourceTree = "<group>"; };
@@ -1100,6 +1110,7 @@
 				C7341EAD2B2D979428CB4CDB /* WhatsNew */,
 				E1305F4E5537D4A5F3053727 /* Download */,
 				D5A9C1E2F3B4A5968778696C /* Notifications */,
+				45AFAEBDCEECA3BB8B2FB19E /* Ratings */,
 				D3CC6F41E6DD828E95A7B295 /* Filtering */,
 				C7C764F5EC3DD3E90CDB58C0 /* KeychainStorage */,
 				EFDD3C7BF281D58DF19BD11F /* LocalWatchProgress */,
@@ -1120,6 +1131,15 @@
 				679A1794F23960350F013EB2 /* SystemIntegration */,
 			);
 			path = Services;
+			sourceTree = "<group>";
+		};
+		45AFAEBDCEECA3BB8B2FB19E /* Ratings */ = {
+			isa = PBXGroup;
+			children = (
+				EC9F4D0BA9117A64AFE0F564 /* TrackerRatings.swift */,
+				4666AB4931C30006FA0E7010 /* UserRatingStore.swift */,
+			);
+			path = Ratings;
 			sourceTree = "<group>";
 		};
 		D5A9C1E2F3B4A5968778696C /* Notifications */ = {
@@ -1197,6 +1217,7 @@
 				C70E31889C79DCA2A0BF543E /* Subviews */,
 				C6A6DA289309C232EA41C197 /* MediaItemView.swift */,
 				D41A6D0C7796D0E6A1E1C138 /* MediaItemModel.swift */,
+				CA6B6EB6D66C0417307B6EDA /* MediaItemModel+Rating.swift */,
 				C4BA455BD4B2A43C0866C7C8 /* MediaItemDisplayPreferences.swift */,
 				EF2EBA0303824E6086535510 /* TitleInfoStripFacts.swift */,
 			);
@@ -1325,6 +1346,7 @@
 				E13F5E0A7F705D16844C6E1F /* SeasonTabStripTests.swift */,
 				B8E4F02D3D2E5C9F0B1A23E4 /* PersonFilmographyTests.swift */,
 				13A4057C1BFF42A5AC1BBBA7 /* TrackerSyncTests.swift */,
+				E85F6F02FC04C5E72807DF24 /* UserRatingTests.swift */,
 				D1E2F3A4B5C6D7E8091A2B3C /* SeasonRailPagingTests.swift */,
 				C8BB7B738C58793842B52174 /* EpisodeRailContextMenuTests.swift */,
 				17FCCB323F2576391511C447 /* MediaCardContextMenuWatchedTests.swift */,
@@ -1348,6 +1370,7 @@
 				AC580DFC7B4D2BD424316874 /* MediaItemReviewsTVPage.swift */,
 				C13CF5F08A0CAB8B91713065 /* SeasonTabStrip.swift */,
 				CEF6E6BDCEA07F1EFA2390B5 /* MediaItemPhoneSections.swift */,
+				CA26FF052A18CE06806AA7DF /* RatingSheet.swift */,
 				C9BB66ED4BB438F8981D4DA7 /* MediaItemDetailSections.swift */,
 				CE7CFA6E9E5EA0CF8B889F64 /* MediaItemAboutLayouts.swift */,
 				C094DFFEB923ABB1B117DFA4 /* CastRanking.swift */,
@@ -2114,6 +2137,7 @@
 				CABAE75DF7E53EB2DA615864 /* SeasonTabStripTests.swift in Sources */,
 				A7F3E91C2C1D4B8E9A0F12D3 /* PersonFilmographyTests.swift in Sources */,
 				06E9A7F0D03CCC356C680253 /* TrackerSyncTests.swift in Sources */,
+				2E3C0A495640D263D6BE4BE3 /* UserRatingTests.swift in Sources */,
 				C8F0A1B2C3D4E5F607182930 /* SeasonRailPagingTests.swift in Sources */,
 				C416E118678579177ABF4640 /* EpisodeRailContextMenuTests.swift in Sources */,
 				905E28AC0B6BDE5A052A40C3 /* MediaCardContextMenuWatchedTests.swift in Sources */,
@@ -2214,6 +2238,8 @@
 				0B1A4E5F6A7B8C9D0E1F2A3C /* OnboardingView.swift in Sources */,
 				7A51C0DE20261222A0000001 /* MyShowsAccount.swift in Sources */,
 				518D1A4B19D3360DB6D4EE27 /* TrackerAccounts.swift in Sources */,
+				BE5FCA0955581FE0A85EB685 /* TrackerRatings.swift in Sources */,
+				06980D42172215FF735FC1C5 /* UserRatingStore.swift in Sources */,
 				C30C21AD05F0B45A565956CB /* TraktAccount.swift in Sources */,
 				CEF9037FE1C8C4E4FD4856B8 /* LocalWatchProgressStore.swift in Sources */,
 				C7648F74598055AA27C3A33B /* WatchLibrary.swift in Sources */,
@@ -2372,6 +2398,7 @@
 				CC5BCB9B70D6A6149B1532C3 /* MediaItemReviewsTVPage.swift in Sources */,
 				D7A31F4DDF2F95D069DE071A /* SeasonTabStrip.swift in Sources */,
 				B9EE484200D154DB80A02861 /* MediaItemPhoneSections.swift in Sources */,
+				1B2AEBDFFDD699FA5E0098F2 /* RatingSheet.swift in Sources */,
 				C99EC5E4989FA887E3237647 /* MediaItemDetailSections.swift in Sources */,
 				C49544BC66D6AC90361D0AE0 /* MediaItemAboutLayouts.swift in Sources */,
 				CE0941E72141B5214F73AE7E /* CastRanking.swift in Sources */,
@@ -2386,6 +2413,7 @@
 				CB24DA15AE0D420DA4726208 /* TitleIDsSheet.swift in Sources */,
 				C365FB1E089BD4668D52485A /* MediaItemView.swift in Sources */,
 				C6F8861237F0C03B14FB7FC8 /* MediaItemModel.swift in Sources */,
+				18DC392F1181F9C4EDDFF5CC /* MediaItemModel+Rating.swift in Sources */,
 				CD868B7611B69222DDF27F71 /* MediaItemDisplayPreferences.swift in Sources */,
 				3A6805CCB72B490A8726A8B2 /* TitleInfoStripFacts.swift in Sources */,
 				CB1CA7675B13A043CB96A012 /* PlayerView.swift in Sources */,
