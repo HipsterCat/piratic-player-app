@@ -160,6 +160,15 @@ public enum MediaScoreStyle: String, CaseIterable, Identifiable, Sendable {
   }
 }
 
+/// Each score of a line on its own translucent capsule (Settings › Ratings), whatever the
+/// marks' style (Sasha, 2026-12-23, after Zaply). Off by default.
+public enum MediaScorePlates {
+  /// Under `settings.details.`, so it follows the viewer through iCloud.
+  public static let storageKey = "settings.details.scores.plates"
+
+  public static var isOn: Bool { UserDefaults.standard.bool(forKey: storageKey) }
+}
+
 /// Which scores a cover carries: the two stored switches (IMDb, Kinopoisk) as one choice.
 public enum MediaCardCoverScores: String, CaseIterable, Identifiable, Sendable {
   case both
