@@ -563,7 +563,8 @@ public struct CollectionRow: View {
     }
     .padding(.vertical, 12)
     .overlay(alignment: .bottom) {
-      Divider()
+      // In a stack of its own: bare in an overlay of a row, a Divider stands upright.
+      VStack(spacing: 0) { Divider() }
         .padding(.leading, typeSize.isAccessibilitySize ? 0 : Self.fan.width + Self.gap)
     }
     .background {

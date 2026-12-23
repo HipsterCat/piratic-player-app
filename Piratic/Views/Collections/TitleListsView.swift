@@ -44,7 +44,10 @@ extension CatalogTitlesClient.ListEntry {
 
   var byline: CollectionByline? {
     guard subtitle != nil || sourceName != nil else { return nil }
-    return CollectionByline(name: subtitle, avatar: avatar, source: sourceName)
+    // Trakt's own mark is an SVG, which the system does not decode: the initial stands instead.
+    return CollectionByline(name: subtitle, avatar: avatar?.pathExtension == "svg" ? nil : avatar,
+                            // A service's own list is by the service: its name once.
+                            source: sourceName == subtitle ? nil : sourceName)
   }
 
   /// «3 месяца назад»: when the list last changed.

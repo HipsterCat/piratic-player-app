@@ -88,7 +88,7 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(sections.map(\.id),
                    ["ratings", "credits", "similar", "stills-facts",
                     "collection-178", "titleLists", "advisory", "specs"])
-    let tiles = try XCTUnwrap(sections.first { $0.id == "titleLists" }).groups.flatMap(\.items).compactMap { item in
+    let tiles = try XCTUnwrap(sections.first { $0.id == "titleLists" }).items.compactMap { item in
       if case .tile(let tile) = item { return tile } else { return nil }
     }
     XCTAssertEqual(tiles.map(\.id), ["titleList.kinopub/178", "titleList.tmdb/9"])
