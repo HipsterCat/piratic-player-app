@@ -15,6 +15,24 @@ import PiraticUI
 
 final class PersonFilmographyTests: XCTestCase {
 
+  /// The number beside a choice is what the grid shows once it is picked.
+  func testNarrowingCombinesSourcePartAndKind() {
+    let film = MediaCard(id: 1, posterURL: "", title: "Film", isSeries: false, primaryAction: .openDetail)
+    let series = MediaCard(id: 2, posterURL: "", title: "Series", isSeries: true, primaryAction: .openDetail)
+    let elsewhere = MediaCard(id: -3, posterURL: "", title: "Elsewhere", isSeries: false, primaryAction: .openDetail)
+    let cards = [film, series, elsewhere]
+    let roles: [Int: Set<PersonCreditRole>] = [1: [.acting, .directing], 2: [.acting], -3: [.directing]]
+
+    var narrowing = PersonFilmography.Narrowing()
+    XCTAssertEqual(narrowing.cards(cards, roles: roles).map(\.id), [1, 2, -3])
+    narrowing.kind = .movies
+    XCTAssertEqual(narrowing.cards(cards, roles: roles).map(\.id), [1, -3])
+    XCTAssertEqual(narrowing.with(\.department, .acting).cards(cards, roles: roles).map(\.id), [1])
+    XCTAssertEqual(narrowing.with(\.kind, .series).cards(cards, roles: roles).map(\.id), [2])
+    narrowing.source = .elsewhere
+    XCTAssertEqual(narrowing.cards(cards, roles: roles).map(\.id), [-3])
+  }
+
   func testYearWindowWithholdsOlderCreditsUntilLoaded() {
     let kinopub = [
       sampleItem(title: "New Film / New Film", year: 2024),

@@ -13,6 +13,14 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   tags only. The number is Claude's.
 - **idea** — The number beside «Фильмы и сериалы» is hidden when a picked genre makes TMDB count a
   title twice.
+- **prd** — «Подписаться» on people and companies has a plus, then a quiet checkmark: the bell is a
+  series' own.
+- **prd** — A studio's plate fills the top of the screen, under the bar and the clock. Its name stands
+  there until the logo comes, or instead of it.
+- **prd** — A bar menu that only leads elsewhere («Перейти в») is an arrow; with anything to do in it,
+  it is «…».
+- **prd** — A person's filmography narrows by part and by films or series, each choice with its number:
+  what the grid shows once it is picked.
 - **prd** — People can be followed as well, from their page. Followed people and companies stand under
   the calendar on «Подписки».
 - **idea** — A followed person or company is looked at twice a day at most; one notification names
