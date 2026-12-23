@@ -43,6 +43,17 @@ final class SeasonRailPagingTests: XCTestCase {
     XCTAssertFalse(room([10, 6], awaits: false))
     XCTAssertFalse(room([]))
   }
+
+  /// Five cards of ten fit a wide iPad: the row ends with the fifth at the margin and the
+  /// seventh, the one to watch, in view. It is the fifth the rail then holds.
+  func testRailAtItsEndHoldsTheCardAtTheMargin() {
+    let mids = (0..<10).map { CGFloat($0) * 100 + 45 }
+    let reading = RailScrollReading(visibleLeadingX: 400, contentWidth: 990, isPinnedAtEnd: true)
+    XCTAssertEqual(SeasonsRailView.standingIndex(midXs: mids, reading: reading, landing: 6), 4)
+    XCTAssertEqual(SeasonsRailView.standingIndex(midXs: mids, reading: reading, landing: 4), 4)
+    XCTAssertNil(SeasonsRailView.standingIndex(midXs: mids, reading: reading, landing: 2))
+    XCTAssertNil(SeasonsRailView.standingIndex(midXs: mids, reading: reading, landing: nil))
+  }
 #endif
 
   func testSeedWindowIsOpeningSeasonPlusNeighbors() {
