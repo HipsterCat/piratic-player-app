@@ -62,7 +62,7 @@ struct CatalogHubView: View {
     .background(Color.Piratic.background)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
-    .modifier(HubBar(title: hub.name, showsTitle: headerScrolledAway))
+    .modifier(ScrolledTitleBar(title: hub.name, showsTitle: headerScrolledAway))
     .toolbar {
       ToolbarItem(placement: .primaryAction) { LibraryViewOptionsMenu() }
       if let url = hub.tmdbURL {
@@ -390,7 +390,7 @@ struct CatalogHubView: View {
 }
 
 /// The bar names the page only once the header has scrolled away (`PersonItemsView`).
-private struct HubBar: ViewModifier {
+struct ScrolledTitleBar: ViewModifier {
   let title: String
   let showsTitle: Bool
 

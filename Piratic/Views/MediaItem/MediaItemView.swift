@@ -399,9 +399,35 @@ struct MediaItemView: View {
     _itemModel = StateObject(wrappedValue: model())
   }
 
+#if !os(tvOS)
+  /// One season's own page (`Route.titleSeason`), over its title's and on the same model.
+  private var season: TitleSeason?
+  /// Its rail's selection, apart from the title page's.
+  @State private var seasonPageRail = SeasonsRailMemory()
+  @State private var seasonHeaderPassed = false
+
+  init(season: TitleSeason, model: @autoclosure @escaping () -> MediaItemModel) {
+    self.init(model: model())
+    self.season = season
+  }
+#endif
+
+  var body: some View {
+#if os(tvOS)
+    titlePage
+#else
+    if let season {
+      seasonPage(season)
+    } else {
+      titlePage
+    }
+#endif
+  }
+
   // The page's modifiers in three parts: one chain this long ran past the Swift 6.3
   // type checker's time limit (Xcode 26.6, CI and TestFlight).
-  var body: some View {
+  @ViewBuilder
+  private var titlePage: some View {
     let _ = PerfCounters.bump("page.body")
     @Bindable var errorHandler = errorHandler
     pageWithSheets
@@ -502,6 +528,72 @@ struct MediaItemView: View {
 #if !os(tvOS)
       .downloadPrompts(itemModel)
 #endif
+  }
+
+#if !os(tvOS)
+  // MARK: - A season's page
+
+  /// The season's header, episodes, people and videos (Sasha, 2026-12-23: «можно перейти в
+  /// сезон и посмотреть инфу»). The title's page stays under it in the stack.
+  private func seasonPage(_ season: TitleSeason) -> some View {
+    @Bindable var errorHandler = errorHandler
+    return ScrollView {
+      Group {
+        if let all = seasonsForDisplay, !all.isEmpty {
+          seasonsRail(all, season: season)
+        } else if itemModel.loadFailed {
+          detailsFailure
+        } else {
+          SeasonsRailView.Placeholder()
+        }
+      }
+      .padding(.vertical, MediaItemLayout.pageSpacing)
+#if os(iOS)
+      .modifier(ProposedWidth())
+#endif
+    }
+    .remembersScroll()
+    // The bar takes the season's name once the header's has gone under it.
+    .onScrollGeometryChange(for: Bool.self) { geometry in
+      geometry.contentOffset.y + geometry.contentInsets.top > Self.seasonNameDepth
+    } action: { _, passed in seasonHeaderPassed = passed }
+    .background(Color.Piratic.background)
+    .modifier(ScrolledTitleBar(title: season.title, showsTitle: seasonHeaderPassed))
+#if os(iOS) || os(visionOS)
+    .ignoresSafeArea(edges: .horizontal)
+    .providesPageMargins()
+#elseif os(macOS)
+    .hostsInfoPopups()
+#endif
+    .sheet(item: $ratingTarget) { ratingSheet($0) }
+    .handleError(state: $errorHandler.state)
+    .hudToast($itemModel.hudToast)
+    .task {
+      guard !itemModel.itemLoaded else { return }
+      itemModel.fetchData()
+    }
+    .onAppear { itemModel.repaintFromLocalProgress() }
+#if os(macOS)
+    .onChange(of: controlActiveState) { _, state in
+      if state == .key { itemModel.repaintFromLocalProgress() }
+    }
+#endif
+  }
+
+  /// Where the header's name ends, from the top of the page.
+  private static let seasonNameDepth: CGFloat = 60
+
+  private func openSeason(_ info: SeasonsRailView.SeasonCardInfo) {
+    navigationState.push(.titleSeason(TitleSeason(item: itemModel.mediaItem, seasonID: info.seasonID,
+                                                  number: info.number, title: info.title)))
+  }
+#endif
+
+  private func ratingSheet(_ target: RatingTarget) -> some View {
+    RatingSheet(target: target,
+                saved: UserRatingStore.shared.score(itemID: target.itemID, season: target.season, episode: target.episode),
+                onSubmit: { itemModel.submitRating(target, score: $0, watched: $1) },
+                onRemove: { itemModel.removeRating(target) })
   }
 
   /// `body`'s first part: the page, its background, safe area and bars.
@@ -706,12 +798,7 @@ struct MediaItemView: View {
                               initialSeason: itemModel.mediaItem.primaryEpisode?.0.number)
       }
 #endif
-      .sheet(item: $ratingTarget) { target in
-        RatingSheet(target: target,
-                    saved: UserRatingStore.shared.score(itemID: target.itemID, season: target.season, episode: target.episode),
-                    onSubmit: { itemModel.submitRating(target, score: $0, watched: $1) },
-                    onRemove: { itemModel.removeRating(target) })
-      }
+      .sheet(item: $ratingTarget) { ratingSheet($0) }
       .sheet(item: $idsTarget) { target in
         TitleIDsSheet(target: target,
                       images: appContext.metadataService.images,
@@ -1885,138 +1972,162 @@ struct MediaItemView: View {
 #endif
   }
 
+  /// The seasons and episodes, on the title's page and, narrowed to one, on a season's.
+  private func seasonsRail(_ seasons: [Season], season: TitleSeason? = nil) -> some View {
+    // The seasons kino.pub lacks before the announced one, each as a season of its own.
+    let all = seasons + SeasonsRailView.gapSeasons(after: seasons, metadata: itemModel.externalMetadata)
+#if os(tvOS)
+    return seasonsRailView(all, memory: itemModel.seasonsRail)
+#else
+    var rail: SeasonsRailView
+    if let season {
+      let (shown, seasonID) = SeasonsRailView.seasons(all, including: season)
+      rail = seasonsRailView(shown, memory: seasonPageRail)
+      rail.page = SeasonsRailView.Page(seasonID: seasonID, number: season.number) { info in
+        AnyView(SeasonPageSections(info: info, item: itemModel.mediaItem, titleCast: itemModel.castSection,
+                                   originalLanguage: itemModel.externalMetadata.originalLanguage,
+                                   linkProvider: itemModel.linkProvider))
+      }
+    } else {
+      rail = seasonsRailView(all, memory: itemModel.seasonsRail)
+      rail.onOpenSeason = openSeason
+    }
+    return rail
+    .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
+                                title: whereToWatchSubtitle,
+                                feed: itemModel.whereToWatchFeed,
+                                kinoPubCatalogID: itemModel.kinoPubCatalogID,
+                                kinoPubConnected: authState.userState == .authorized,
+                                openKinoPub: openKinoPub,
+                                // A page without Кинопаб has no list of the episode's own
+                                // sources: the viewer's servers play it from their rows.
+                                playsInApp: !itemModel.isExternal ? nil : { [itemModel] offer in
+                                  MediaServers.sourceIDs.contains(offer.provider.id) && itemModel.playsInPiratic(offer)
+                                },
+                                playInApp: { [episode = whereToWatchEpisode] offer in
+                                  await playFromServer(offer, episode: episode)
+                                },
+                                episodeFeed: whereToWatchEpisode == nil || itemModel.isExternal
+                                  ? nil : episodeSourcesFeed,
+                                episodeOnKinoPub: whereToWatchEpisodeOnKinoPub,
+                                willOpen: { [itemModel] in itemModel.prepareWhereToWatch() }))
+    // The popup's list follows the page, as «Выберите версию»'s does.
+    .onChange(of: VersionSource.key(whereToWatchEpisodeSources), initial: true) { _, _ in
+      episodeSourcesFeed.sources = whereToWatchEpisodeSources
+    }
+    .onChange(of: itemModel.lampacSearching, initial: true) { _, searching in
+      episodeSourcesFeed.searching = searching
+    }
+    .onChange(of: episodeWhereToWatchRequest) { _, open in
+      guard !open else { return }
+      whereToWatchEpisode = nil
+      episodeSourcesFeed.reset()
+    }
+#endif
+  }
+
+  private func seasonsRailView(_ shown: [Season], memory: SeasonsRailMemory) -> SeasonsRailView {
+    SeasonsRailView(seasons: shown,
+                    memory: memory,
+                    linkProvider: itemModel.linkProvider,
+                    seriesTitle: itemModel.mediaItem.displayTitle,
+                    showsChrome: true,
+                    openingEpisodeID: itemModel.mediaItem.primaryEpisode?.episode.id,
+                    awaitsNextEpisode: itemModel.awaitedEpisodeAirDate != nil,
+                    // A finished series has every episode it will have.
+                    awaitsEpisodeGrid: !itemModel.episodeGridSettled && !itemModel.mediaItem.finished,
+                    onUnavailableSelected: { message, systemImage in
+                      itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
+                    },
+                    isFollowing: itemModel.isInWatchlist,
+                    // A TMDB series is followed on the device (`LocalFollowStore`).
+                    onToggleFollow: itemModel.itemLoaded
+                      ? { itemModel.toggleWatchlist() } : nil,
+                    onFindElsewhere: findElsewhereAction,
+                    isCatalogOnly: itemModel.isExternal,
+                    onHide: { episode, season in
+                      itemModel.hide(episode: episode, season: season)
+                    },
+                    onToggleWatched: { episode, season in
+                      itemModel.toggleWatched(episode: episode, season: season)
+                    },
+                    seasonSchedules: itemModel.seasonSchedules,
+                    officialEpisodes: itemModel.officialEpisodes,
+                    externalMetadata: itemModel.externalMetadata,
+                    seriesBackdropURL: MediaItemHeroView.backdropCandidates(
+                      for: itemModel.mediaItem,
+                      preferredBackdropURL: itemModel.heroBackdropURL
+                    ).first,
+                    titleLogoURL: itemModel.heroLogoURL,
+                    seasonPosterURL: { [images = appContext.metadataService.images,
+                                        item = itemModel.mediaItem] season, pixels in
+                      images.url(.poster, kinopubID: item.id, imdb: item.imdb,
+                                 width: pixels, season: season)
+                    },
+                    episodeStillURL: { [images = appContext.metadataService.images,
+                                        item = itemModel.mediaItem] season, episode, pixels, thumb, tmdbStill in
+                      images.episodeStill(kinopubID: item.id, imdb: item.imdb,
+                                          season: season, episode: episode,
+                                          pixelWidth: pixels, kinopubThumb: thumb, tmdbStill: tmdbStill)
+                    },
+                    // Kinopub's own season actions: nothing to mark or download on a page
+                    // built from TMDB.
+                    onToggleSeasonWatched: itemModel.isExternal ? nil : { season in
+                      itemModel.toggleWatched(season: season)
+                    },
+                    onDownloadSeason: itemModel.isExternal ? nil : { season in
+                      itemModel.downloadSeason(season)
+                    },
+                    itemID: itemModel.mediaItemId,
+                    onRate: { ratingTarget = $0 },
+                    onDownloadEpisode: itemModel.isExternal ? nil : { episode, season in
+                      itemModel.downloadEpisode(episode, in: season)
+                    },
+                    seasonPosters: { [itemModel] number in
+                      await itemModel.seasonPosters(number)
+                    },
+                    myShowsEpisode: { [itemModel] season, episode in
+                      await itemModel.myShowsEpisode(season: season, episode: episode)
+                    },
+                    soap4meEpisode: { [itemModel] season, episode in
+                      await itemModel.soap4meEpisode(season: season, episode: episode)
+                    },
+                    soap4mePlay: itemModel.canPlayFromSoap4me ? { [itemModel] season, episode, eid in
+                      await itemModel.soap4mePlay(season: season, episode: episode, eid: eid)
+                    } : nil,
+                    soap4meFiles: itemModel.soap4meFiles,
+                    episodeStills: { [itemModel] season, episode in
+                      await itemModel.episodeStills(season: season, episode: episode)
+                    },
+                    episodeSiteRatings: { [itemModel] season, episode in
+                      await itemModel.episodeSiteRatings(season: season, episode: episode)
+                    },
+                    seasonDetails: { [itemModel] number in
+                      await itemModel.seasonDetails(number)
+                    },
+                    seriesInfo: SeriesInfoPopupContent.Model(
+                      title: itemModel.mediaItem.displayTitle,
+                      originalTitle: itemModel.mediaItem.originalTitle != itemModel.mediaItem.displayTitle
+                        ? itemModel.mediaItem.originalTitle : nil,
+                      summary: MediaItemSynopsisSummary(mediaItem: itemModel.mediaItem,
+                                                        metadata: itemModel.externalMetadata)),
+                    imdbID: itemModel.mediaItem.imdb,
+                    seriesEpisodeScores: { [itemModel] in await itemModel.seriesEpisodeScores() },
+                    episodeListChrome: episodeListChrome,
+                    onSeasonVisible: { seasonNumber in
+                      Task { await itemModel.ensureSeasonSchedule(seasonNumber) }
+                    },
+                    onOfficialSeasonVisible: { seasonNumber in
+                      Task { await itemModel.ensureOfficialSeasonSchedule(seasonNumber) }
+                    },
+                    onPageOffset: { pageScrollMinY = -$0 })
+  }
+
   @ViewBuilder
   private var contentSections: some View {
     VStack(alignment: .leading, spacing: contentSpacing) {
       if let seasons = seasonsForDisplay, !seasons.isEmpty {
-        // The seasons kino.pub lacks before the announced one, each as a season of its own.
-        SeasonsRailView(seasons: seasons + SeasonsRailView.gapSeasons(after: seasons,
-                                                                      metadata: itemModel.externalMetadata),
-                        memory: itemModel.seasonsRail,
-                        linkProvider: itemModel.linkProvider,
-                        seriesTitle: itemModel.mediaItem.displayTitle,
-                        showsChrome: true,
-                        openingEpisodeID: itemModel.mediaItem.primaryEpisode?.episode.id,
-                        awaitsNextEpisode: itemModel.awaitedEpisodeAirDate != nil,
-                        // A finished series has every episode it will have.
-                        awaitsEpisodeGrid: !itemModel.episodeGridSettled && !itemModel.mediaItem.finished,
-                        onUnavailableSelected: { message, systemImage in
-                          itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
-                        },
-                        isFollowing: itemModel.isInWatchlist,
-                        // A TMDB series is followed on the device (`LocalFollowStore`).
-                        onToggleFollow: itemModel.itemLoaded
-                          ? { itemModel.toggleWatchlist() } : nil,
-                        onFindElsewhere: findElsewhereAction,
-                        isCatalogOnly: itemModel.isExternal,
-                        onHide: { episode, season in
-                          itemModel.hide(episode: episode, season: season)
-                        },
-                        onToggleWatched: { episode, season in
-                          itemModel.toggleWatched(episode: episode, season: season)
-                        },
-                        seasonSchedules: itemModel.seasonSchedules,
-                        officialEpisodes: itemModel.officialEpisodes,
-                        externalMetadata: itemModel.externalMetadata,
-                        seriesBackdropURL: MediaItemHeroView.backdropCandidates(
-                          for: itemModel.mediaItem,
-                          preferredBackdropURL: itemModel.heroBackdropURL
-                        ).first,
-                        titleLogoURL: itemModel.heroLogoURL,
-                        seasonPosterURL: { [images = appContext.metadataService.images,
-                                            item = itemModel.mediaItem] season, pixels in
-                          images.url(.poster, kinopubID: item.id, imdb: item.imdb,
-                                     width: pixels, season: season)
-                        },
-                        episodeStillURL: { [images = appContext.metadataService.images,
-                                            item = itemModel.mediaItem] season, episode, pixels, thumb, tmdbStill in
-                          images.episodeStill(kinopubID: item.id, imdb: item.imdb,
-                                              season: season, episode: episode,
-                                              pixelWidth: pixels, kinopubThumb: thumb, tmdbStill: tmdbStill)
-                        },
-                        // Kinopub's own season actions: nothing to mark or download on a page
-                        // built from TMDB.
-                        onToggleSeasonWatched: itemModel.isExternal ? nil : { season in
-                          itemModel.toggleWatched(season: season)
-                        },
-                        onDownloadSeason: itemModel.isExternal ? nil : { season in
-                          itemModel.downloadSeason(season)
-                        },
-                        itemID: itemModel.mediaItemId,
-                        onRate: { ratingTarget = $0 },
-                        onDownloadEpisode: itemModel.isExternal ? nil : { episode, season in
-                          itemModel.downloadEpisode(episode, in: season)
-                        },
-                        seasonPosters: { [itemModel] number in
-                          await itemModel.seasonPosters(number)
-                        },
-                        myShowsEpisode: { [itemModel] season, episode in
-                          await itemModel.myShowsEpisode(season: season, episode: episode)
-                        },
-                        soap4meEpisode: { [itemModel] season, episode in
-                          await itemModel.soap4meEpisode(season: season, episode: episode)
-                        },
-                        soap4mePlay: itemModel.canPlayFromSoap4me ? { [itemModel] season, episode, eid in
-                          await itemModel.soap4mePlay(season: season, episode: episode, eid: eid)
-                        } : nil,
-                        soap4meFiles: itemModel.soap4meFiles,
-                        episodeStills: { [itemModel] season, episode in
-                          await itemModel.episodeStills(season: season, episode: episode)
-                        },
-                        episodeSiteRatings: { [itemModel] season, episode in
-                          await itemModel.episodeSiteRatings(season: season, episode: episode)
-                        },
-                        seasonDetails: { [itemModel] number in
-                          await itemModel.seasonDetails(number)
-                        },
-                        seriesInfo: SeriesInfoPopupContent.Model(
-                          title: itemModel.mediaItem.displayTitle,
-                          originalTitle: itemModel.mediaItem.originalTitle != itemModel.mediaItem.displayTitle
-                            ? itemModel.mediaItem.originalTitle : nil,
-                          summary: MediaItemSynopsisSummary(mediaItem: itemModel.mediaItem,
-                                                            metadata: itemModel.externalMetadata)),
-                        imdbID: itemModel.mediaItem.imdb,
-                        seriesEpisodeScores: { [itemModel] in await itemModel.seriesEpisodeScores() },
-                        episodeListChrome: episodeListChrome,
-                        onSeasonVisible: { seasonNumber in
-                          Task { await itemModel.ensureSeasonSchedule(seasonNumber) }
-                        },
-                        onOfficialSeasonVisible: { seasonNumber in
-                          Task { await itemModel.ensureOfficialSeasonSchedule(seasonNumber) }
-                        },
-                        onPageOffset: { pageScrollMinY = -$0 })
-#if !os(tvOS)
-        .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
-                                    title: whereToWatchSubtitle,
-                                    feed: itemModel.whereToWatchFeed,
-                                    kinoPubCatalogID: itemModel.kinoPubCatalogID,
-                                    kinoPubConnected: authState.userState == .authorized,
-                                    openKinoPub: openKinoPub,
-                                    // A page without Кинопаб has no list of the episode's own
-                                    // sources: the viewer's servers play it from their rows.
-                                    playsInApp: !itemModel.isExternal ? nil : { [itemModel] offer in
-                                      MediaServers.sourceIDs.contains(offer.provider.id) && itemModel.playsInPiratic(offer)
-                                    },
-                                    playInApp: { [episode = whereToWatchEpisode] offer in
-                                      await playFromServer(offer, episode: episode)
-                                    },
-                                    episodeFeed: whereToWatchEpisode == nil || itemModel.isExternal
-                                      ? nil : episodeSourcesFeed,
-                                    episodeOnKinoPub: whereToWatchEpisodeOnKinoPub,
-                                    willOpen: { [itemModel] in itemModel.prepareWhereToWatch() }))
-        // The popup's list follows the page, as «Выберите версию»'s does.
-        .onChange(of: VersionSource.key(whereToWatchEpisodeSources), initial: true) { _, _ in
-          episodeSourcesFeed.sources = whereToWatchEpisodeSources
-        }
-        .onChange(of: itemModel.lampacSearching, initial: true) { _, searching in
-          episodeSourcesFeed.searching = searching
-        }
-        .onChange(of: episodeWhereToWatchRequest) { _, open in
-          guard !open else { return }
-          whereToWatchEpisode = nil
-          episodeSourcesFeed.reset()
-        }
-#endif
+        seasonsRail(seasons)
       }
 #if !os(tvOS)
       if seasonsForDisplay?.isEmpty ?? true, itemModel.kinopubEpisodesPending, !itemModel.loadFailed,

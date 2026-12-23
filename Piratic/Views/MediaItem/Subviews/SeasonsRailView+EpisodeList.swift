@@ -170,7 +170,9 @@ extension SeasonsRailView {
     let poster = PickerSheetThumb.poster.size.width
 
     var content = EpisodeListContent()
-    for season in seasons {
+    // A season's page lists that season alone.
+    let listed = page.map { page in seasons.filter { $0.id == page.seasonID } } ?? seasons
+    for season in listed {
       let items = badged(bySeason[season.id] ?? [])
       let number = Self.isGapSeason(season.id) ? season.number : chips[season.id] ?? season.number
       let info = seasonCardInfo(seasonID: season.id, number: number, entries: items.map(\.entry), posterWidth: poster)
@@ -188,12 +190,12 @@ extension SeasonsRailView {
     }
 
     let count = knownListCount(content)
-    let kinoCount = seasons.filter { !$0.episodes.isEmpty || isCatalogOnly }.count
+    let kinoCount = listed.filter { !$0.episodes.isEmpty || isCatalogOnly }.count
     content.subtitle = [SeasonCountText(kinoCount)?.formatted(), EpisodesLeftText(count)?.formatted()]
       .compactMap { $0 }.joined(separator: " · ").nilIfEmpty
 
     let all = content.blocks.flatMap(\.rows)
-    if let tab = tabs.last, tab.status == .soon {
+    if page == nil, let tab = tabs.last, tab.status == .soon {
       let info = standInInfo(for: tab)
       let id = Self.blockID(tab.id)
       content.upcomingTab = tab
@@ -448,7 +450,7 @@ extension SeasonsRailView {
     if let block = content.seasons[blockID] {
       seasonMenu(season: block.season, number: block.number, inList: true)
     } else if let tab = content.upcomingTab, blockID != EpisodeListContent.bestBlockID {
-      Button { presentSeasonInfo(standInInfo(for: tab)) } label: {
+      Button { openSeason(standInInfo(for: tab)) } label: {
         Label("Season Details", systemImage: "info.circle")
       }
     }

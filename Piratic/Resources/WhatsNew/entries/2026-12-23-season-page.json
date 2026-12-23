@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "platforms": ["ios", "macos"],
+  "ru": [
+    "У сезона своя страница: описание, серии, актёры и команда, трейлеры"
+  ],
+  "en": [
+    "Every season has its own page: story, episodes, cast and crew, trailers"
+  ]
+}

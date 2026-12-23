@@ -273,15 +273,19 @@ public struct SeasonDetails: Sendable, Hashable {
   public var cast: [Credit]
   /// One row per job, the most episodes first.
   public var crew: [Credit]
+  /// The season's own trailers and teasers, every site and language as TMDB lists them.
+  public var videos: [TrailerRef]
 
   public init(name: String? = nil, overview: String? = nil, airDate: Date? = nil,
-              networks: [ProductionCompany] = [], cast: [Credit] = [], crew: [Credit] = []) {
+              networks: [ProductionCompany] = [], cast: [Credit] = [], crew: [Credit] = [],
+              videos: [TrailerRef] = []) {
     self.name = name
     self.overview = overview
     self.airDate = airDate
     self.networks = networks
     self.cast = cast
     self.crew = crew
+    self.videos = videos
   }
 }
 
