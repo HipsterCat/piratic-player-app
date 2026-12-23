@@ -1108,6 +1108,9 @@ class MediaItemModel: ObservableObject {
             libraryState.reconcileWatchlist([mediaItem.id: serverFollowing], requestedAt: requestedAt)
           }
           isInWatchlist = viewerState(of: mediaItem).isFollowing ?? false
+          if reported.isFollowing != nil {
+            FollowedSeriesStore.shared.observe(MediaCard(mediaItem), isFollowed: isInWatchlist)
+          }
           seedVoteCounts()
           var reportedWatched: [MediaRef: Bool] = [
             mediaItem.titleRef: mediaItem.playbackAction == .playAgain
@@ -4664,6 +4667,7 @@ class MediaItemModel: ObservableObject {
     isInWatchlist.toggle()
     libraryState.setWatchlist(itemId: mediaItemId, value: isInWatchlist)
     if isInWatchlist {
+      FollowedSeriesStore.shared.observe(MediaCard(mediaItem), isFollowed: true)
       // Following is what new-episode notifications are for — ask now, not at launch.
       NotificationPermission.shared.requestInContext()
       presentHud(systemImage: "plus", title: "Added to Watchlist")
