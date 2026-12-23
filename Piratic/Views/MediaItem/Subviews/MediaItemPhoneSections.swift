@@ -636,6 +636,7 @@ private struct AgeRatingRow: View {
 private struct AgeRatingSheet: View {
   let title: String
   let age: TitleAgeRating
+  @ScaledMetric(relativeTo: .body) private var logoHeight: CGFloat = 14
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
 
@@ -663,7 +664,7 @@ private struct AgeRatingSheet: View {
           Section {
             Button { openURL(url) } label: {
               HStack(spacing: 10) {
-                MediaScoreLogo(.imdb, height: 14, style: .color)
+                MediaScoreLogo(.imdb, height: logoHeight, style: .color)
                 Text("MediaItem_MoreOnIMDb")
                   .foregroundStyle(.primary)
                 Spacer(minLength: 0)
@@ -692,7 +693,7 @@ private struct AgeRatingSheet: View {
 private struct GuideRow: View {
   let category: ParentsGuide.Category
   @Environment(\.dynamicTypeSize) private var typeSize
-  @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 24
+  @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 30
   @ScaledMetric(relativeTo: .body) private var step: CGFloat = 5
 
   var body: some View {
