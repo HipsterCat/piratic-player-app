@@ -79,6 +79,8 @@ enum Route: Hashable {
   case awards(TitleAwards)
   /// A detail page's «Трейлеры и видео», every video in a grid.
   case titleVideos(TitleVideos)
+  /// A detail page's «Списки», every list the title is in.
+  case titleLists(TitleLists)
 
   var isPlayerRoute: Bool {
     switch self {
@@ -158,6 +160,9 @@ enum Route: Hashable {
       hasher.combine(payload)
     case .titleVideos(let payload):
       hasher.combine(22)
+      hasher.combine(payload)
+    case .titleLists(let payload):
+      hasher.combine(32)
       hasher.combine(payload)
     case .filteredShelf(let filter, let title):
       hasher.combine(14)
@@ -244,6 +249,8 @@ enum Route: Hashable {
     case (.awards(let a), .awards(let b)):
       return a == b
     case (.titleVideos(let a), .titleVideos(let b)):
+      return a == b
+    case (.titleLists(let a), .titleLists(let b)):
       return a == b
     case (.filteredShelf(let a, let atitle), .filteredShelf(let b, let btitle)):
       return a == b && atitle == btitle

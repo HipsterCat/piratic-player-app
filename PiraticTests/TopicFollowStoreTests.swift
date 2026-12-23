@@ -42,8 +42,8 @@ final class TopicFollowStoreTests: XCTestCase {
     XCTAssertNil(TopicFollow(hub: CatalogHub(kind: .genre, key: "drama", name: "Драма")))
   }
 
-  // The check itself is not built for tvOS.
-  #if !os(tvOS)
+  // The check itself is not built for tvOS: no notifications there.
+#if !os(tvOS)
   func testTheFirstLookOnlyLearns() {
     let old = TopicFollowCheck.Release(key: "movie/1", title: "A", day: now)
     let first = TopicFollowCheck.news(in: [old], seen: nil)
@@ -53,5 +53,5 @@ final class TopicFollowStoreTests: XCTestCase {
     XCTAssertEqual(second.fresh, [new])
     XCTAssertTrue(TopicFollowCheck.news(in: [old, new], seen: second.seen).fresh.isEmpty)
   }
-  #endif
+#endif
 }

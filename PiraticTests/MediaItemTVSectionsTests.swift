@@ -75,6 +75,27 @@ final class MediaItemTVSectionsTests: XCTestCase {
                     "collection-178", "advisory", "specs"])
   }
 
+  /// The lists the title is in come under its collections, one rail of fanned cards holding them
+  /// all; a kino.pub list keeps its collection's id, so its covers are the ones «Подборки» drew.
+  func testListsAreOneRailUnderTheCollections() throws {
+    let lists = [
+      CatalogTitlesClient.ListEntry(id: "kinopub/178", title: "Криминал", subtitle: nil, count: 22, poster: nil,
+                                    path: "v1/lists/kinopub/178", group: nil, source: "kinopub"),
+      CatalogTitlesClient.ListEntry(id: "tmdb/9", title: "Mine", subtitle: "ann", count: nil, poster: nil,
+                                    path: "v1/lists/tmdb/9", group: nil, source: "tmdb")
+    ]
+    let sections = MediaItemTVSections.make(input { $0.titleLists = lists })
+    XCTAssertEqual(sections.map(\.id),
+                   ["ratings", "credits", "similar", "stills-facts",
+                    "collection-178", "titleLists", "advisory", "specs"])
+    let tiles = try XCTUnwrap(sections.first { $0.id == "titleLists" }).items.compactMap { item in
+      if case .tile(let tile) = item { return tile } else { return nil }
+    }
+    XCTAssertEqual(tiles.map(\.id), ["titleList.kinopub/178", "titleList.tmdb/9"])
+    XCTAssertEqual(tiles.map(\.fanID), [178, 4_000_000_000_009])
+    XCTAssertEqual(tiles[1].subtitle, "ann · TMDB")
+  }
+
   func testRowsOfTwoAreOneStripOfTitledGroups() {
     let sections = MediaItemTVSections.make(input())
     func strip(_ id: String) -> TVPageSection { sections.first { $0.id == id }! }
