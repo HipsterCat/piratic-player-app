@@ -1193,6 +1193,9 @@ public final class TVPageCollectionViewController: UIViewController {
     case top
   }
 
+  /// The page's sections when a `revealsSections` chip was last pressed.
+  private var sectionsBeforeReveal: Set<String> = []
+
   ///
   /// With focus elsewhere — the page under a pushed title or the player, or the remote in the
   /// sidebar — the card is the one focus comes back to, so the answer waits for that return.
@@ -1206,6 +1209,12 @@ public final class TVPageCollectionViewController: UIViewController {
       section.items.indices.contains { section.itemID(at: $0) == focusedID }
     }
     guard !stillThere else { return nil }
+    // The button that showed the last of the page's rows goes with them: on to the first
+    // of those rows, where the engine would pick one above that was there all along.
+    if case .chip(let chip) = old.items[path.item], chip.revealsSections,
+       let revealed = newSections.firstRevealed(since: sectionsBeforeReveal) {
+      return .item(IndexPath(item: 0, section: revealed))
+    }
     guard let index = newSections.firstIndex(where: { $0.id == old.id }) else { return .top }
     let real = newSections[index].items.indices.filter { item in
       if case .placeholder = newSections[index].items[item] { return false }
@@ -1803,6 +1812,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
           let section = sectionsByID[id.section],
           let item = itemsByID[id] else { return }
     if case .placeholder = item { return }
+    if case .chip(let chip) = item, chip.revealsSections { sectionsBeforeReveal = Set(sections.map(\.id)) }
     onSelect?(section, item)
   }
 

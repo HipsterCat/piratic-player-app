@@ -90,6 +90,9 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
   /// Off: an icon-only round button — the title is its accessibility label ("Reset
   /// Filters" as ×).
   public let showsTitle: Bool
+  /// Select puts more sections on the page, and the chip leaves with the last of them:
+  /// focus goes on to the first one it showed.
+  public let revealsSections: Bool
 
   public enum Alignment: Hashable, Sendable {
     case leading
@@ -206,7 +209,8 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
               isActive: Bool = false,
               isEnabled: Bool = true,
               alignment: Alignment = .leading,
-              showsTitle: Bool = true) {
+              showsTitle: Bool = true,
+              revealsSections: Bool = false) {
     self.id = id
     self.title = title
     self.systemImage = systemImage
@@ -215,6 +219,7 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
     self.isEnabled = isEnabled
     self.alignment = alignment
     self.showsTitle = showsTitle
+    self.revealsSections = revealsSections
   }
 }
 
@@ -907,6 +912,13 @@ public struct TVPageSection: Identifiable, Hashable {
                           registration: registration)
     }
     return TVPageItemID(section: id, item: items[index].localID, registration: registration)
+  }
+}
+
+extension [TVPageSection] {
+  /// The first section with real items that was not among `previous`.
+  func firstRevealed(since previous: Set<String>) -> Int? {
+    firstIndex { !previous.contains($0.id) && !$0.isPlaceholder }
   }
 }
 #endif

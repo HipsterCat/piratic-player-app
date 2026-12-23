@@ -608,11 +608,12 @@ struct MainView: View {
 
   private var footerActionsSection: TVPageSection {
     var chips: [TVPageChip] = []
-    if catalog.hasMoreSections {
+    if catalog.hasMoreSections || catalog.isRevealingSections {
       chips.append(
         TVPageChip(id: "footer-load-more",
                    title: "Показать ещё секции",
-                   systemImage: "plus.circle")
+                   systemImage: "plus.circle",
+                   revealsSections: true)
       )
     }
     if tab == .home {
