@@ -2,8 +2,8 @@
 //  MediaServerLibrary.swift
 //  Piratic
 //
-//  The viewer's own Plex or Jellyfin server as a source of films and series: what a server
-//  answers, in one shape for both (`PlexLibrary`, `JellyfinLibrary`), and the choices made
+//  The viewer's own Plex, Jellyfin or Emby server as a source of films and series: what a server
+//  answers, in one shape for all (`PlexLibrary`, `JellyfinLibrary`), and the choices made
 //  over it — which file, which voice, played as it is or through the server.
 //
 
@@ -224,7 +224,7 @@ struct MediaServerStream: Sendable {
   let sessionID: String
 }
 
-/// What Plex and Jellyfin both do for us.
+/// What Plex, Jellyfin and Emby all do for us.
 protocol MediaServerLibrary: Sendable {
   func index(isSeries: Bool) async throws -> MediaServerIndex
   func episodes(ofSeries itemID: String) async throws -> [MediaServerEpisode]

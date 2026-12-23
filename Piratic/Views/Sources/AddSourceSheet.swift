@@ -7,7 +7,7 @@
 //  logo, large; a cell darkens under the pointer and on press; each opens that source's
 //  own sign-in over this sheet, as Add Account stacks the provider's page over itself:
 //  kino.pub's and sakh.tv's device codes, soap4.me's login and password, Plex's PIN with
-//  its servers, Jellyfin's server and account, an IPTV playlist's address (the TV page's
+//  its servers, Jellyfin's or Emby's server and account, an IPTV playlist's address (the TV page's
 //  forms, `TVSourceSheet`). The Info sheet's glass header instead of a Cancel button.
 //
 //  Full wordmarks: an image named `source_<id>` in PiraticUI's Media.xcassets replaces
@@ -27,13 +27,14 @@ enum SourceProvider: String, CaseIterable, Identifiable {
   case lampac
   case plex
   case jellyfin
+  case emby
   case playlist
 
   var id: String { rawValue }
 
   /// The cells, top to bottom; the playlist is the group's last line, as Add Account's
   /// «Add Other Account…».
-  static let cells: [SourceProvider] = [.kinopub, .soap4me, .sakhtv, .filmix, .lampac, .plex, .jellyfin]
+  static let cells: [SourceProvider] = [.kinopub, .soap4me, .sakhtv, .filmix, .lampac, .plex, .jellyfin, .emby]
 
   /// Brand names as their owners write them; kino.pub is «Кинопаб» / Kinopub in the UI.
   var name: String {
@@ -45,6 +46,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
     case .lampac: "Lampac"
     case .plex: "Plex"
     case .jellyfin: "Jellyfin"
+    case .emby: "Emby"
     case .playlist: "IPTV"
     }
   }
@@ -60,6 +62,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
     case .sakhtv: "sakhtv"
     case .plex: "plex"
     case .jellyfin: "jellyfin"
+    case .emby: "emby"
     case .filmix, .lampac, .playlist: nil
     }
   }
@@ -81,6 +84,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
     switch self {
     case .plex: .plex
     case .jellyfin: .jellyfin
+    case .emby: .emby
     case .playlist: .playlist
     default: nil
     }
@@ -314,6 +318,7 @@ extension ConnectedSource {
       let provider: SourceProvider = switch source.kind {
       case .plex: .plex
       case .jellyfin: .jellyfin
+      case .emby: .emby
       case .playlist: .playlist
       }
       rows.append(ConnectedSource(id: source.id.uuidString, provider: provider, title: source.name,
@@ -553,7 +558,7 @@ struct SourceSignInFlow: View {
       SourceFormSheet(title: String(format: "Account_SignIn_Title".localized, provider.name)) {
         LampacConnectForm(done: onCompleted)
       }
-    case .plex, .jellyfin, .playlist:
+    case .plex, .jellyfin, .emby, .playlist:
       if let kind = provider.tvKind {
         TVSourceSheet(kind: kind, onAdded: onCompleted)
       }
@@ -572,7 +577,7 @@ extension SourceProvider {
     case .sakhtv: SakhTVAccount.shared.isSignedIn
     case .filmix: FilmixAccount.shared.isSignedIn
     case .lampac: LampacAccount.shared.isSignedIn
-    case .plex, .jellyfin, .playlist:
+    case .plex, .jellyfin, .emby, .playlist:
       TVSourceStore.shared.sources.contains { $0.kind == tvKind }
     }
   }

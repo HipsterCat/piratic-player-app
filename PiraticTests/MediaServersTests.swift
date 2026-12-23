@@ -182,10 +182,40 @@ final class MediaServersTests: XCTestCase {
     XCTAssertTrue(copy.hasSubtitles)
   }
 
+  // MARK: - Emby
+
+  func testAServerIsToldByItsAnswer() throws {
+    func product(_ json: String) throws -> JellyfinClient.Product? {
+      try JSONDecoder().decode(JellyfinClient.PublicInfo.self, from: Data(json.utf8)).product
+    }
+    XCTAssertEqual(try product(#"{"ServerName": "a", "Version": "4.10.3.0", "Id": "1"}"#), .emby)
+    XCTAssertEqual(try product(#"{"ProductName": "Jellyfin Server", "Version": "12.4.0", "Id": "1"}"#), .jellyfin)
+    XCTAssertEqual(try product(#"{"Version": "10.8.0", "Id": "1"}"#), .jellyfin)
+    XCTAssertNil(try product(#"{"Id": "1"}"#))
+  }
+
+  func testTheTokenIsNamedAsTheServerReadsIt() {
+    let url = jellyfin.baseURL.appending(path: "Videos/1/stream.mp4")
+    XCTAssertEqual(jellyfin.withToken(url).query(), "ApiKey=secret")
+    let emby = JellyfinClient(TVSource(kind: .emby, name: "s", url: jellyfin.baseURL, accountID: "user", token: "secret"))
+    XCTAssertEqual(emby.withToken(url).query(), "api_key=secret")
+  }
+
+  func testEmbyIsAskedToCopyThePicture() throws {
+    func profile(_ product: JellyfinClient.Product, direct: Bool) throws -> String {
+      String(decoding: try JSONEncoder().encode(JellyfinClient.LibraryProfile(product: product, direct: direct)), as: UTF8.self)
+    }
+    XCTAssertFalse(try profile(.emby, direct: false).contains("VideoCodecTag"))
+    XCTAssertTrue(try profile(.emby, direct: false).contains(#""DirectPlayProfiles":[]"#))
+    XCTAssertTrue(try profile(.emby, direct: true).contains("VideoCodecTag"))
+    XCTAssertTrue(try profile(.jellyfin, direct: false).contains("VideoCodecTag"))
+  }
+
   // MARK: - Remembering
 
   func testTheRowIsRememberedByItsService() {
     XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "plex-42-0"), "plex")
     XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "jellyfin-abc-src"), "jellyfin")
+    XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "emby-21-mediasource_21"), "emby")
   }
 }

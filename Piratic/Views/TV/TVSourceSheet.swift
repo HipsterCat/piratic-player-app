@@ -6,7 +6,8 @@
 //  kind, as Settings › Accounts asks for an account — system Form, close X / Add in the
 //  bar (on the Mac the Info sheet's header: glass xmark, title, glass checkmark), the
 //  error under the field that caused it. Plex signs in with its PIN on the shared
-//  code screen (`AccountSignInView`), Jellyfin with name + password or Quick Connect.
+//  code screen (`AccountSignInView`), Jellyfin with name + password or Quick Connect, Emby with
+//  name + password.
 //
 
 import SwiftUI
@@ -23,7 +24,7 @@ struct TVSourceSheet: View {
     SourceFormSheet(title: sheetTitle) {
       switch kind {
       case .playlist: PlaylistSourceForm(done: added)
-      case .jellyfin: JellyfinSourceForm(done: added)
+      case .jellyfin, .emby: JellyfinSourceForm(kind: kind, done: added)
       case .plex: PlexSourceForm(done: added)
       }
     }
@@ -447,12 +448,14 @@ private struct FieldIssue: Identifiable {
   var id: String { text }
 }
 
-// MARK: - Jellyfin
+// MARK: - Jellyfin and Emby
 
+/// `kind`: the service the viewer chose; a server of the other one is added as what it is.
 private struct JellyfinSourceForm: View {
+  let kind: TVSource.Kind
   let done: () -> Void
   @State private var address = ""
-  @State private var server: (url: URL, name: String)?
+  @State private var server: (url: URL, name: String, kind: TVSource.Kind)?
   @State private var user = ""
   @State private var password = ""
   @State private var quickCode: String?
@@ -464,13 +467,13 @@ private struct JellyfinSourceForm: View {
     Form {
       Section {
         TextField("TVSource_ServerURL".localized, text: $address,
-                  prompt: tvPrompt("TVSource_ServerURL_TVPrompt", else: Text(verbatim: "http://jellyfin.local:8096")))
+                  prompt: tvPrompt("TVSource_ServerURL_TVPrompt", else: Text(verbatim: "http://\(kind.rawValue).local:8096")))
           .urlField()
           .disabled(server != nil)
           .tvFieldRow()
       } footer: {
         if server == nil {
-          if let error { Text(error).foregroundStyle(.red) } else { Text("TVSource_Jellyfin_Footer") }
+          if let error { Text(error).foregroundStyle(.red) } else { Text(String(format: "TVSource_Jellyfin_Footer".localized, kind.title)) }
         } else if let server {
           Label(server.name, systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
         }
@@ -500,6 +503,9 @@ private struct JellyfinSourceForm: View {
             }
           }
         }
+      }
+      // Emby has no Quick Connect.
+      if server?.kind == .jellyfin {
         Section {
           if let quickCode {
             LabeledContent("TVSource_QuickConnect_Code".localized) {
@@ -535,7 +541,12 @@ private struct JellyfinSourceForm: View {
     do {
       let info = try await JellyfinClient(baseURL: url).publicInfo()
       error = nil
-      server = (url, info.serverName ?? url.host() ?? "Jellyfin")
+      let found: TVSource.Kind = switch info.product {
+      case .jellyfin: .jellyfin
+      case .emby: .emby
+      case nil: kind
+      }
+      server = (url, info.serverName ?? url.host() ?? found.title, found)
     } catch let failure as JellyfinClient.ClientError {
       error = failure.localizedDescription
     } catch {
@@ -584,7 +595,7 @@ private struct JellyfinSourceForm: View {
 
   private func finish(_ session: JellyfinClient.Session) {
     guard let server else { return }
-    TVSourceStore.shared.add(TVSource(kind: .jellyfin, name: server.name, url: server.url,
+    TVSourceStore.shared.add(TVSource(kind: server.kind, name: server.name, url: server.url,
                                       accountID: session.userID, userName: session.userName,
                                       token: session.token))
     done()
