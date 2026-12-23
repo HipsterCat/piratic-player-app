@@ -237,6 +237,8 @@ public struct ReviewPresentation: Hashable, Sendable {
 /// colour, so it reads on the green and the red card alike. The rest are named in text.
 struct PublicationLogo: Equatable {
   let asset: String
+  /// Width over height.
+  let aspect: CGFloat
 
   /// The name as Metacritic and Rotten Tomatoes print it: «The Telegraph (UK)», «TheWrap».
   init?(_ publication: String) {
@@ -244,17 +246,48 @@ struct PublicationLogo: Equatable {
     if let bracket = name.range(of: " (") { name = String(name[..<bracket.lowerBound]) }
     if name.hasPrefix("the ") { name.removeFirst(4) }
     name = name.filter { $0.isLetter || $0.isNumber }
-    name = Self.aliases[name] ?? name
-    guard Self.names.contains(name) else { return nil }
-    asset = "publications/\(name)"
+    guard let logo = Self.logos[name] else { return nil }
+    asset = "publications/\(logo.0)"
+    aspect = logo.1
   }
 
-  private static let aliases = ["rogerebertcom": "rogerebert", "nytimes": "newyorktimes",
-                                "screeninternational": "screendaily", "dailytelegraph": "telegraph",
-                                "slantmagazine": "slant", "timemagazine": "time",
-                                "commonsense": "commonsensemedia"]
-  /// The logos in Media.xcassets/publications.
-  static let names: Set<String> = []
+  /// The height that gives every wordmark about the same area: a long one is lower, one in
+  /// two or three lines taller. 1 at five to one.
+  var relativeHeight: CGFloat { min(max((5 / aspect).squareRoot(), 0.65), 1.35) }
+
+  /// Media.xcassets/publications, each with its own proportions.
+  private static let logos: [String: (String, CGFloat)] = [
+    "avclub": ("avclub", 2.53),
+    "chicagosuntimes": ("chicagosuntimes", 12.05),
+    "collider": ("collider", 3.07),
+    "commonsensemedia": ("commonsensemedia", 2.43),
+    "dailytelegraph": ("telegraph", 6.11),
+    "empire": ("empire", 3.79),
+    "entertainmentweekly": ("entertainmentweekly", 4.71),
+    "guardian": ("theguardian", 3.04),
+    "hollywoodreporter": ("hollywoodreporter", 4.29),
+    "ign": ("ign", 3.32),
+    "indiewire": ("indiewire", 5.24),
+    "losangelestimes": ("latimes", 8.41),
+    "newyorkmagazine": ("vulture", 4.35),
+    "newyorktimes": ("newyorktimes", 7.61),
+    "rollingstone": ("rollingstone", 5.66),
+    "sanfranciscochronicle": ("sfchronicle", 9.75),
+    "screendaily": ("screendaily", 3.53),
+    "screeninternational": ("screendaily", 3.53),
+    "slant": ("slantmagazine", 4.49),
+    "slantmagazine": ("slantmagazine", 4.49),
+    "telegraph": ("telegraph", 6.11),
+    "thewrap": ("thewrap", 7.60),
+    "time": ("time", 3.28),
+    "timemagazine": ("time", 3.28),
+    "usatoday": ("usatoday", 6.68),
+    "variety": ("variety", 3.53),
+    "vulture": ("vulture", 4.35),
+    "wallstreetjournal": ("wsj", 11.80),
+    "washingtonpost": ("washingtonpost", 6.53),
+    "wrap": ("thewrap", 7.60),
+  ]
 }
 
 // MARK: - Card
@@ -563,6 +596,8 @@ private struct PublicationHeading: View {
         face.font(.system(textStyle))
       }
     }
+    // One height for logos and names, so the texts under them start level.
+    .frame(height: logoHeight * 1.35)
     .foregroundStyle(Color.Piratic.text)
   }
 
@@ -574,8 +609,8 @@ private struct PublicationHeading: View {
         .renderingMode(.template)
         .resizable()
         .scaledToFit()
-        .frame(maxWidth: logoHeight * 9, maxHeight: logoHeight, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: logoHeight * logo.relativeHeight * logo.aspect, maxHeight: logoHeight * logo.relativeHeight,
+               alignment: .leading)
         .accessibilityLabel(Text(verbatim: publication))
     } else {
       Text(verbatim: publication)

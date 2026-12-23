@@ -46,4 +46,13 @@ final class ReviewPresentationTests: XCTestCase {
     XCTAssertEqual(card.score, 9)
     XCTAssertEqual(card.counters.map(\.symbol), ["hand.raised"])
   }
+
+  func testPublicationsAreFoundUnderTheNamesTheSitesPrint() {
+    for name in ["The Hollywood Reporter", "Variety", "IndieWire", "The New York Times", "Common Sense Media",
+                 "The A.V. Club", "The Telegraph (UK)", "TheWrap", "Wall Street Journal", "Los Angeles Times"] {
+      XCTAssertNotNil(PublicationLogo(name), name)
+    }
+    XCTAssertNil(PublicationLogo("Time Out"))
+    XCTAssertNil(PublicationLogo("InSession Film"))
+  }
 }

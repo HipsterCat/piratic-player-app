@@ -841,7 +841,7 @@ final class TVPageReviewContent: TVPageCardContent {
       heading.append(NSAttributedString(string: "  \(scoreText)/\(review.scale)"))
     } else if let publication = review.publication {
       if let logo = PublicationLogo(publication), let image = UIImage(named: logo.asset, in: .module, compatibleWith: nil) {
-        heading.append(Self.glyph(image, font: font, color: ink, scale: 1.3))
+        heading.append(Self.glyph(image, font: font, color: ink, scale: 1.3 * logo.relativeHeight))
       } else {
         heading.append(NSAttributedString(string: publication))
       }
