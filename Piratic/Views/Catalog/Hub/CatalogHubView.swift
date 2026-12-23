@@ -149,7 +149,7 @@ struct CatalogHubView: View {
     VStack(alignment: .leading, spacing: Self.spacing) {
       nameBlock
       if !hub.nested.isEmpty {
-        AboutFlowLayout(spacing: LibraryFilterSelf.spacing) {
+        AboutFlowLayout(spacing: LibraryFilterMetrics.spacing) {
           ForEach(hub.nested, id: \.self) { tag in
             NavigationLink(value: Route.hub(tag)) {
               Text(verbatim: [tag.emoji, tag.name].compactMap { $0 }.joined(separator: " "))
@@ -244,7 +244,7 @@ struct CatalogHubView: View {
         .contentTransition(.numericText())
         .cardGridMargins(inset)
       ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: LibraryFilterSelf.spacing) {
+        HStack(spacing: LibraryFilterMetrics.spacing) {
           filtersButton
           if model.filterTypes.count > 1 { typeMenu }
           LibrarySortMenu(catalog: model, inPage: true)
