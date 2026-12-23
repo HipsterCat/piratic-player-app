@@ -165,7 +165,7 @@ jobs:
     if: needs.filter.outputs.compile == 'true'
     # Every run goes to GitHub's Intel Macs (2026-12-23). Sasha's second MacBook took the
     # jobs one at a time, so a dozen PRs waited for hours; GitHub's arm64 `macos-26` often
-    # hands out no machine and drops the job after 15 minutes (three nightly runs in a row).
+    # hands out no machine and drops the job after 15 minutes (two nightly runs in a row).
     # Same image, Xcode 26.6, as TestFlight.
     runs-on: ${{ inputs.runner == 'hosted' && 'macos-26' || 'macos-26-intel' }}
     # Counts from the moment a Mac takes the job, not the wait before it. Smoke took 76 min
