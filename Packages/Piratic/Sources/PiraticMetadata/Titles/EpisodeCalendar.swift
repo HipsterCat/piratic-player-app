@@ -44,13 +44,22 @@ public struct CalendarRelease: Hashable, Sendable {
 
   public static func next(of episodes: [CalendarEpisode], now: Date = Date(),
                           calendar: Calendar = .current) -> CalendarRelease? {
+    all(of: episodes, now: now, calendar: calendar).first
+  }
+
+  /// Every coming day of the series, soonest first.
+  public static func all(of episodes: [CalendarEpisode], now: Date = Date(),
+                         calendar: Calendar = .current) -> [CalendarRelease] {
     let today = calendar.startOfDay(for: now)
     let coming = episodes.compactMap { episode in
       episode.day(calendar: calendar).flatMap { $0 >= today ? (day: $0, episode: episode) : nil }
     }
-    guard let day = coming.map(\.day).min() else { return nil }
-    return CalendarRelease(day: day, episodes: coming.filter { $0.day == day }.map(\.episode)
-      .sorted { ($0.season, $0.episode) < ($1.season, $1.episode) })
+    return Dictionary(grouping: coming, by: \.day)
+      .map { day, entries in
+        CalendarRelease(day: day, episodes: entries.map(\.episode)
+          .sorted { ($0.season, $0.episode) < ($1.season, $1.episode) })
+      }
+      .sorted { $0.day < $1.day }
   }
 }
 

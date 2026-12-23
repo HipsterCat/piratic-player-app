@@ -110,6 +110,13 @@ struct RouteDestination: View {
       LocalBookmarksView()
     case .watchlist:
       WatchlistView(embedded: true)
+    case .calendar:
+#if os(tvOS)
+      // tvOS headers do not navigate; the rail is the whole list.
+      EmptyView()
+#else
+      SubscriptionCalendarView()
+#endif
     case .bookmarkFolders(let folders):
       BookmarkFoldersView(folders: folders)
     case .downloads:
