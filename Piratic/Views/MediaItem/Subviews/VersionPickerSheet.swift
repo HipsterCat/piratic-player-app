@@ -169,7 +169,7 @@ struct VersionSourceFile: Identifiable {
   let name: String
   let facts: TitlePlaybackFacts
   let size: String?
-  let play: @MainActor () -> Void
+  let resolve: @MainActor () async -> PlaybackAlternatives.Outcome
 
   /// The TV's one line under the name.
   var line: String {
@@ -213,12 +213,110 @@ enum VersionPickerEntry: Identifiable {
   }
 }
 
+/// A video whose stream is ready behind its row, for the player that takes it.
+struct PreparedVideo {
+  let item: any PlayableItem
+  let mode: WatchMode
+  /// The route's token; nil on the Mac, whose player window has no route.
+  let token: UUID?
+}
+
+/// The pressed row of «Выберите версию» loads its video with the list still up (Sasha,
+/// 2026-12-23: «попап сразу закрывается, я думаю что это баг… надо подгружать на ячейке»):
+/// a spinner on the row, the list closes when the stream is ready, and a source that gives
+/// nothing says so on its row. A second press or closing the list drops the wait.
+@MainActor
+final class VersionRowLoader: ObservableObject {
+  @Published private(set) var loadingID: String?
+  @Published private(set) var failure: (id: String, text: String)?
+
+  /// This list, for the resume question asked over it.
+  let listID = UUID()
+  private var attempt: UUID?
+  private var task: Task<Void, Never>?
+
+  func failure(of id: String) -> String? { failure?.id == id ? failure?.text : nil }
+
+  func press(_ id: String, navigation: NavigationState?,
+             resolve: @escaping @MainActor () async -> PlaybackAlternatives.Outcome,
+             present: @escaping @MainActor (PreparedVideo) -> Void) {
+    let isSecondPress = loadingID == id
+    cancel()
+    guard !isSecondPress else { return }
+    failure = nil
+    loadingID = id
+    let attempt = UUID()
+    self.attempt = attempt
+    task = Task { [weak self, weak navigation] in
+      let outcome = await resolve()
+      guard let self, self.attempt == attempt else { return }
+      switch outcome {
+      case .failed(let text):
+        self.fail(id, text, attempt: attempt)
+      case .play(let item, let mode):
+#if os(macOS)
+        let token: UUID? = nil
+#else
+        let token: UUID? = UUID()
+#endif
+        let wait = PlaybackLauncher.ListWait(
+          id: self.listID,
+          dropped: { [weak self] in self?.end(attempt) },
+          failed: { [weak self] in self?.fail(id, $0, attempt: nil) })
+        PlaybackLauncher.shared.launch(item: item, mode: mode, token: token, list: wait,
+                                       navigation: navigation) { [weak self] in
+          guard let self, self.attempt == attempt else { return }
+          // The spinner stays while the list closes; the stream is the player's now.
+          self.attempt = nil
+          present(PreparedVideo(item: item, mode: mode, token: token))
+        }
+      }
+    }
+  }
+
+  /// Drops the wait, with the stream loading behind it.
+  func cancel() {
+    task?.cancel()
+    task = nil
+    guard attempt != nil else { return }
+    attempt = nil
+    loadingID = nil
+    PlaybackLauncher.shared.cancel()
+  }
+
+  private func end(_ attempt: UUID) {
+    guard self.attempt == attempt else { return }
+    self.attempt = nil
+    loadingID = nil
+  }
+
+  /// `attempt` nil: the launcher has already ended it (`dropped`).
+  private func fail(_ id: String, _ text: String, attempt: UUID?) {
+    if let attempt { end(attempt) }
+    failure = (id, text)
+  }
+}
+
+/// The spinner at the end of the row that is loading.
+private struct VersionRowSpinner: View {
+  let isLoading: Bool
+
+  var body: some View {
+    if isLoading {
+      ProgressView()
+#if !os(tvOS)
+        .controlSize(.small)
+#endif
+        .transition(.opacity)
+    }
+  }
+}
+
 /// «Choose a Version» — first row focused by default; Select plays that edition, kino.pub's
 /// stream or another source's.
 struct VersionPickerSheet: View {
   let variants: [PlaybackVariant]
   let fallbackStillURL: String?
-  let linkProvider: NavigationLinkProvider
   /// A version's playback line in the hero's format; nil keeps the typed diff subtitle.
   var facts: (@MainActor (PlaybackVariant) -> TitlePlaybackFacts)? = nil
   /// What Play opens on kino.pub when the film has one edition (or it is an episode):
@@ -249,21 +347,22 @@ struct VersionPickerSheet: View {
 #endif
 
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.mediaNavigation) private var mediaNavigation
-#if os(macOS)
-  @Environment(NavigationState.self) private var navigationState
-#endif
+  @Environment(NavigationState.self) private var navigationState: NavigationState?
+  @StateObject private var loader = VersionRowLoader()
 #if os(tvOS)
   @FocusState private var focusedID: String?
-  /// Another source's play, run once the cover is gone: a player pushed while it still
-  /// closes gets `onDisappear`, which ends its stream, and stays on the spinner.
-  @State private var pickedPlay: (@MainActor () -> Void)?
+  @State private var rowsHeight: CGFloat?
+  /// Two looks on trial (Sasha, 2026-12-23: «сделай оба варианта, посмотрим»): the system
+  /// menu's bare rows, or a glass button per row
+  /// (`defaults write com.soda.kinopub versionPickerTVGlass -bool YES`).
+  @AppStorage("versionPickerTVGlass") private var glassRows = false
 #endif
-#if os(iOS) || os(visionOS)
-  /// The version picked, played once the sheet is gone: a player put up while the sheet
-  /// is still on screen is presented over it and leaves with it (iPhone 17 sim, 27.3,
-  /// 2026-12-15: the row closed the sheet and nothing played).
-  @State private var pickedItem: (any PlayableItem)?
+#if !os(macOS)
+  /// The video a row prepared, played once the sheet is gone: a player put up while the
+  /// sheet is still on screen is presented over it and leaves with it (iPhone 17 sim, 27.3,
+  /// 2026-12-15); on tvOS one pushed while the cover closes gets `onDisappear`, which ends
+  /// its stream.
+  @State private var prepared: PreparedVideo?
 #endif
 
   private var entries: [VersionPickerEntry] {
@@ -276,22 +375,26 @@ struct VersionPickerSheet: View {
   }
 
   var body: some View {
-#if os(iOS) || os(visionOS)
     content
+      .resumeQuestionDialog(list: loader.listID)
       .onDisappear {
-        guard let pickedItem else { return }
-        self.pickedItem = nil
-        mediaNavigation?(linkProvider.player(for: pickedItem))
+        loader.cancel()
+#if !os(macOS)
+        guard let prepared else { return }
+        self.prepared = nil
+        navigationState?.openPrepared(prepared)
+#endif
       }
-#elseif os(tvOS)
-    content
-      .onDisappear {
-        guard let pickedPlay else { return }
-        self.pickedPlay = nil
-        pickedPlay()
-      }
+  }
+
+  /// A row's video is ready: the sheet closes and its player goes up.
+  private func present(_ video: PreparedVideo) {
+#if os(macOS)
+    dismiss()
+    navigationState?.openPrepared(video)
 #else
-    content
+    prepared = video
+    dismiss()
 #endif
   }
 
@@ -350,7 +453,8 @@ struct VersionPickerSheet: View {
   }
 
   private func subtitle(of entry: VersionPickerEntry) -> String? {
-    switch entry {
+    if let failure = loader.failure(of: entry.id) { return failure }
+    return switch entry {
     case .variant(let row): row.subtitle
     case .kinoPub: nil
     case .source(let source): source.detail
@@ -359,7 +463,9 @@ struct VersionPickerSheet: View {
   }
 
   private func rowFacts(of entry: VersionPickerEntry) -> TitlePlaybackFacts? {
-    switch entry {
+    // The failure takes the line.
+    if loader.failure(of: entry.id) != nil { return nil }
+    return switch entry {
     case .variant(let row): facts?(row.variant)
     case .kinoPub: kinoPubFacts
     case .source(let source): source.facts
@@ -397,32 +503,48 @@ struct VersionPickerSheet: View {
   }
 
 #if os(tvOS)
-  /// Compact rows over the hero: a centred title, then poster + name + one audio line.
-  /// No navigation bar — that bar was the green truncated header.
+  /// The tvOS menu's look over the hero (Sasha, 2026-12-23: «эти кнопки же даже совсем не
+  /// кнопки»): a centred title, then the system's own rows, bare until focused and white
+  /// in focus. No navigation bar — that bar was the green truncated header.
   private var tvSheet: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(spacing: 18) {
       Text("Choose a Version")
         .font(.title3)
         .foregroundStyle(Color.Piratic.text)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-      VStack(spacing: 12) {
-        ForEach(entries) { entry in
-          Button {
-            play(entry)
-          } label: {
-            rowLabel(entry)
+      ScrollView(.vertical) {
+        if glassRows {
+          VStack(spacing: 16) {
+            rowButtons
+              .buttonStyle(.glass)
+              .buttonBorderShape(.roundedRectangle(radius: 28))
           }
-          .buttonStyle(.card)
-          // The card style paints the focused row white and recolors the label.
-          // A vertical `fixedSize` keeps that row at the poster's height: without
-          // it the button accepts the card's spare height and the sheet grows a
-          // blank band under the last edition.
-          .fixedSize(horizontal: false, vertical: true)
-          .focused($focusedID, equals: entry.id)
-          .accessibilityIdentifier("piratic.versionPicker.\(entry.id)")
+        } else {
+          // Not a `List`: on tvOS it reports no content size, so the sheet can't fit it. The
+          // plain button draws the same row: bare, and the system's white platter in focus.
+          VStack(spacing: 40) {
+            rowButtons
+              .buttonStyle(.plain)
+          }
         }
       }
+      // The focused platter grows past its row (a plain button's lies wholly outside its
+      // label): room for it inside the scroll view's clip, at the sides 20 of it taken back
+      // from the sheet's padding.
+      .contentMargins(.vertical, glassRows ? 8 : 22, for: .scrollContent)
+      .contentMargins(.horizontal, glassRows ? 20 : 52, for: .scrollContent)
+      .padding(.horizontal, -20)
+      // A scroll view has no height of its own: its rows' and margins', up to what the
+      // screen holds.
+      .onScrollGeometryChange(for: CGFloat.self) {
+        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+      } action: { _, height in
+        rowsHeight = height
+      }
+      .frame(height: min(rowsHeight ?? CGFloat(entries.count) * 100, Self.maxRowsHeight))
+      // The focused row grows past the list's edge; a list that scrolls keeps its clip.
+      .scrollClipDisabled((rowsHeight ?? 0) <= Self.maxRowsHeight)
     }
     .padding(40)
     .tvHeroSheet()
@@ -432,6 +554,20 @@ struct VersionPickerSheet: View {
       focusedID = TVListFocus.anchored(focusedID, in: ids)
     }
     .onExitCommand { dismiss() }
+  }
+
+  private static let maxRowsHeight: CGFloat = 760
+
+  private var rowButtons: some View {
+    ForEach(entries) { entry in
+      Button {
+        play(entry)
+      } label: {
+        rowLabel(entry)
+      }
+      .focused($focusedID, equals: entry.id)
+      .accessibilityIdentifier("piratic.versionPicker.\(entry.id)")
+    }
   }
 #endif
 
@@ -444,6 +580,7 @@ struct VersionPickerSheet: View {
         PickerSheetRow(thumbURL: thumbURL(of: entry), thumb: .playableStill,
                        title: title(of: entry), subtitle: subtitle(of: entry), facts: rowFacts(of: entry),
                        playback: playback(of: entry), badge: badge(of: entry), isDownloaded: isDownloaded(entry))
+          .overlay(alignment: .trailing) { VersionRowSpinner(isLoading: loader.loadingID == entry.id) }
           .pickerSheetStackRow(onHighlight: onHighlight)
       }
       .buttonStyle(.plain)
@@ -473,6 +610,7 @@ struct VersionPickerSheet: View {
           PickerSheetRow(thumbURL: thumbURL(of: entry), title: title(of: entry),
                          subtitle: subtitle(of: entry), facts: rowFacts(of: entry), badge: badge(of: entry),
                          isDownloaded: isDownloaded(entry))
+            .overlay(alignment: .trailing) { VersionRowSpinner(isLoading: loader.loadingID == entry.id) }
             .pickerSheetRowHighlight()
         }
         .buttonStyle(.plain)
@@ -488,75 +626,72 @@ struct VersionPickerSheet: View {
 
 #if os(tvOS)
   private func rowLabel(_ entry: VersionPickerEntry) -> some View {
-    HStack(alignment: .center, spacing: 16) {
-      thumb(for: entry)
-        .frame(width: thumbSize.width, height: thumbSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(alignment: .bottomTrailing) {
-          if isDownloaded(entry) { MediaCardDownloadGlyph(.downloaded).padding(8) }
-        }
-      VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry))
+    HStack(alignment: .center, spacing: 20) {
+      if !sources.isEmpty {
+        mark(of: entry, size: 44)
+          .modifier(MarkOnFocusedRow())
+      }
+      VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry),
+                     subtitleLines: loader.failure(of: entry.id) == nil ? 1 : 2)
       Spacer(minLength: 0)
       if case .source(let source) = entry, source.opensOutside {
         Image(systemName: "arrow.up.right")
           .font(.subheadline.weight(.semibold))
           .accessibilityLabel(Text("VersionPicker_OpensOutside"))
       }
-      if !sources.isEmpty { mark(of: entry, size: 40) }
+      if isDownloaded(entry) { MediaCardDownloadGlyph(.downloaded) }
+      VersionRowSpinner(isLoading: loader.loadingID == entry.id)
     }
-    .padding(.vertical, 6)
-    .contentShape(Rectangle())
+    .animation(.easeInOut(duration: 0.2), value: loader.loadingID)
+    .accessibilityValue(loader.loadingID == entry.id ? Text("Loading…") : Text(""))
+  }
+
+  /// The focused row is white in a dark sheet: a mark with a dark and a light form
+  /// (Кинопаб's disc) takes the one for a light page there.
+  private struct MarkOnFocusedRow: ViewModifier {
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+      content.environment(\.colorScheme, isFocused ? .light : colorScheme)
+    }
   }
 
   /// The TV's one line: an edition's audio, a source's own words.
   private func tvSubtitle(of entry: VersionPickerEntry) -> String? {
-    switch entry {
+    if let failure = loader.failure(of: entry.id) { return failure }
+    return switch entry {
     case .variant(let row): row.subtitle
-    case .kinoPub(let item): (item as? PlaybackVariant).flatMap { VersionPickerDiff.subtitle(for: $0, among: [$0]) }
-    case .source(let source):
-      source.detail ?? source.facts.map { facts in
-        (facts.quality + facts.languages + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
-      }.flatMap { $0.isEmpty ? nil : $0 }
+    case .kinoPub: tvLine(kinoPubFacts)
+    case .source(let source): source.detail ?? tvLine(source.facts)
     case .file(_, let file): file.line.isEmpty ? nil : file.line
     }
   }
 
-  @ViewBuilder
-  private func thumb(for entry: VersionPickerEntry) -> some View {
-    CachedRemoteImage(
-      url: thumbURL(of: entry),
-      size: thumbSize,
-      contentMode: .fill,
-      placeholder: { Color.clear },
-      failure: { Color.clear }
-    )
+  private func tvLine(_ facts: TitlePlaybackFacts?) -> String? {
+    guard let facts else { return nil }
+    let line = (facts.quality + facts.languages + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
+    return line.isEmpty ? nil : line
   }
 
-  private var thumbSize: CGSize {
-    CGSize(width: 136, height: 76)
-  }
-
-  /// `.buttonStyle(.card)` paints the focused row white and does not recolor a
-  /// custom label, so the title would be white on white. The style still owns
-  /// the platter, the lift and the parallax.
+  /// The words take the button's own ink, which the system turns dark on the focused row.
   private struct VersionRowText: View {
     let title: String
     let subtitle: String?
-    @Environment(\.isFocused) private var isFocused
+    let subtitleLines: Int
 
     var body: some View {
       VStack(alignment: .leading, spacing: 4) {
         Text(title)
           .font(.headline)
-          .foregroundStyle(isFocused ? Color.black : Color.primary)
           .multilineTextAlignment(.leading)
           .lineLimit(2)
         if let subtitle {
           Text(subtitle)
             .font(.subheadline)
-            .foregroundStyle(isFocused ? Color.black.opacity(0.6) : Color.secondary)
+            .foregroundStyle(.secondary)
             .multilineTextAlignment(.leading)
-            .lineLimit(1)
+            .lineLimit(subtitleLines)
         }
       }
     }
@@ -572,7 +707,7 @@ struct VersionPickerSheet: View {
     return ScrollView(.vertical) {
       VersionSourceList(feed: listFeed, variants: variants, facts: facts, kinoPubTarget: kinoPubTarget,
                         kinoPubFacts: kinoPubFacts, titleID: titleID, kinoPubDownloaded: kinoPubDownloaded,
-                        close: { dismiss() }, playItem: { play($0) })
+                        navigation: navigationState, close: { dismiss() }, present: present)
     }
     .onScrollPhaseChange { _, phase in
       if phase == .interacting { listFeed.freeze() }
@@ -591,42 +726,32 @@ struct VersionPickerSheet: View {
   }
 #endif
 
-  private func playAfterClosing(_ play: @escaping @MainActor () -> Void) {
-#if os(tvOS)
-    pickedPlay = play
-#else
-    play()
-#endif
-  }
-
   private func play(_ entry: VersionPickerEntry) {
-    dismiss()
-    if let titleID {
-      switch entry {
-      case .variant, .kinoPub: VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID)
-      case .source(let source):
-        if !source.opensOutside { VersionSourceMemory.record(source.id, for: titleID) }
-      case .file(let source, _): VersionSourceMemory.record(source.id, for: titleID)
-      }
-    }
+    let sourceID: String
+    let resolve: @MainActor () async -> PlaybackAlternatives.Outcome
     switch entry {
-    case .variant(let row): play(row.variant)
-    case .kinoPub(let item): play(item)
-    case .source(let source): playAfterClosing(source.play)
-    case .file(_, let file): playAfterClosing(file.play)
+    case .variant(let row):
+      sourceID = VersionSourceMemory.kinoPub
+      resolve = { .play(row.variant, .media) }
+    case .kinoPub(let item):
+      sourceID = VersionSourceMemory.kinoPub
+      resolve = { .play(item, .media) }
+    case .source(let source):
+      guard let own = source.resolve else {
+        dismiss()
+        source.play()
+        return
+      }
+      sourceID = source.id
+      resolve = own
+    case .file(let source, let file):
+      sourceID = source.id
+      resolve = file.resolve
     }
-  }
-
-  private func play(_ item: any PlayableItem) {
-#if os(macOS)
-    // `open`: `show` alone leaves a closed player window closed.
-    PlaybackWindowState.shared.open(item: item, mode: .media, from: navigationState)
-#elseif os(iOS) || os(visionOS)
-    // Played from `onDisappear`, once the sheet `play(_ entry:)` dismissed is gone.
-    pickedItem = item
-#else
-    mediaNavigation?(linkProvider.player(for: item))
-#endif
+    loader.press(entry.id, navigation: navigationState, resolve: resolve) { [titleID] video in
+      if let titleID { VersionSourceMemory.record(sourceID, for: titleID) }
+      present(video)
+    }
   }
 }
 
@@ -688,8 +813,21 @@ struct VersionSourceList: View {
   /// in the margin) (Sasha 2026-12-14: «дополнительные
   /// отступы»). The sheet keeps its own margins.
   var inPanel = false
+  var navigation: NavigationState? = nil
+  /// Closes the list with nothing to play here: a service that opens elsewhere.
   let close: @MainActor () -> Void
-  let playItem: @MainActor (any PlayableItem) -> Void
+  /// A row's video is ready: close the list and put its player up.
+  let present: @MainActor (PreparedVideo) -> Void
+  @StateObject private var loader = VersionRowLoader()
+
+  /// Loads the row's video on the row; `sourceID` is remembered once it plays.
+  private func press(_ id: String, sourceID: String,
+                     resolve: @escaping @MainActor () async -> PlaybackAlternatives.Outcome) {
+    loader.press(id, navigation: navigation, resolve: resolve) { [titleID, present] video in
+      if let titleID { VersionSourceMemory.record(sourceID, for: titleID) }
+      present(video)
+    }
+  }
 
   /// A row's status as shown: «checking» until it has been on screen a moment, so an answer
   /// that came at once still reads as found, not as a jump.
@@ -782,14 +920,18 @@ struct VersionSourceList: View {
             .transition(.opacity)
         } else {
           Button {
-            if let titleID, !source.opensOutside { VersionSourceMemory.record(source.id, for: titleID) }
-            close()
-            source.play()
+            if let resolve = source.resolve {
+              press(source.id, sourceID: source.id, resolve: resolve)
+            } else {
+              close()
+              source.play()
+            }
           } label: {
             SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
                                                           size: SourceListRow.markSize)),
                           name: source.name, extent: source.extent, facts: source.facts,
-                          detail: source.detail, status: status, opensOutside: source.opensOutside)
+                          detail: source.detail, status: status, opensOutside: source.opensOutside,
+                          isLoading: loader.loadingID == source.id, failure: loader.failure(of: source.id))
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("piratic.source.\(source.id)")
@@ -813,6 +955,9 @@ struct VersionSourceList: View {
     .padding(.horizontal, inPanel ? 0 : 12)
     .padding(.bottom, inPanel ? 0 : 16)
     .animation(.easeOut(duration: 0.25), value: feed.searching)
+    .animation(.easeInOut(duration: 0.2), value: loader.loadingID)
+    .resumeQuestionDialog(list: loader.listID)
+    .onDisappear { loader.cancel() }
     .onChange(of: feed.freezeRequested) { _, requested in
       if requested, feed.frozen == nil { feed.frozen = orderedSources.map(\.id) }
     }
@@ -827,12 +972,12 @@ struct VersionSourceList: View {
                                                     size: SourceListRow.markSize)),
                     name: source.name, extent: source.extent, facts: nil, detail: nil, status: .ready)
       ForEach(source.files) { file in
+        let rowID = "\(source.id).\(file.id)"
         Button {
-          if let titleID { VersionSourceMemory.record(source.id, for: titleID) }
-          close()
-          file.play()
+          press(rowID, sourceID: source.id, resolve: file.resolve)
         } label: {
-          SourceListRow(mark: nil, name: file.name, extent: file.size, facts: file.facts, detail: nil, status: .ready)
+          SourceListRow(mark: nil, name: file.name, extent: file.size, facts: file.facts, detail: nil, status: .ready,
+                        isLoading: loader.loadingID == rowID, failure: loader.failure(of: rowID))
             .padding(.leading, SourceListRow.markSize + 12)
         }
         .buttonStyle(.plain)
@@ -849,25 +994,25 @@ struct VersionSourceList: View {
       SourceListRow(mark: kinoMark, name: String(localized: "VersionPicker_KinoPub"),
                     extent: nil, facts: nil, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
       ForEach(VersionPickerDiff.rows(for: variants)) { row in
+        let rowID = "kinopub.\(row.id)"
         Button {
-          if let titleID { VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID) }
-          close()
-          playItem(row.variant)
+          press(rowID, sourceID: VersionSourceMemory.kinoPub) { .play(row.variant, .media) }
         } label: {
           SourceListRow(mark: nil, name: row.title, extent: nil, facts: facts?(row.variant),
-                        detail: row.subtitle, status: .ready)
+                        detail: row.subtitle, status: .ready,
+                        isLoading: loader.loadingID == rowID, failure: loader.failure(of: rowID))
             .padding(.leading, SourceListRow.markSize + 12)
         }
         .buttonStyle(.plain)
       }
     } else if let target = kinoPubTarget ?? variants.first {
+      let rowID = VersionSourceMemory.kinoPub
       Button {
-        if let titleID { VersionSourceMemory.record(VersionSourceMemory.kinoPub, for: titleID) }
-        close()
-        playItem(target)
+        press(rowID, sourceID: VersionSourceMemory.kinoPub) { .play(target, .media) }
       } label: {
         SourceListRow(mark: kinoMark, name: String(localized: "VersionPicker_KinoPub"), extent: nil,
-                      facts: kinoPubFacts, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
+                      facts: kinoPubFacts, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded,
+                      isLoading: loader.loadingID == rowID, failure: loader.failure(of: rowID))
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("piratic.source.kinopub")
@@ -890,6 +1035,9 @@ private struct SourceListRow: View {
   let status: VersionSourceStatus
   var isDownloaded = false
   var opensOutside = false
+  var isLoading = false
+  /// Why this row's video did not start, in place of its facts.
+  var failure: String? = nil
   @State private var isHovered = false
 
   var body: some View {
@@ -906,6 +1054,9 @@ private struct SourceListRow: View {
         }
         Group {
           switch status {
+          case .ready where failure != nil:
+            Text(failure ?? "").lineLimit(3)
+              .transition(.opacity)
           case .checking:
             // The loader where the facts will be, with what is going on.
             HStack(spacing: 6) {
@@ -934,6 +1085,7 @@ private struct SourceListRow: View {
         .foregroundStyle(.secondary)
       }
       Spacer(minLength: 8)
+      VersionRowSpinner(isLoading: isLoading)
       if opensOutside {
         Image(systemName: "arrow.up.right")
           .font(.subheadline.weight(.semibold))
@@ -947,6 +1099,7 @@ private struct SourceListRow: View {
     .background(.primary.opacity(isHovered && status != .missing ? 0.08 : 0),
                 in: .rect(cornerRadius: 10, style: .continuous))
     .contentShape(.rect(cornerRadius: 10, style: .continuous))
+    .accessibilityValue(isLoading ? Text("Loading…") : Text(""))
 #if os(macOS)
     .onHover { isHovered = $0 }
 #endif
@@ -969,8 +1122,7 @@ private struct SourceListRow: View {
         movieTitle: "Amadeus"
       )
     ],
-    fallbackStillURL: nil,
-    linkProvider: AppRoutesLinkProvider()
+    fallbackStillURL: nil
   )
 }
 
