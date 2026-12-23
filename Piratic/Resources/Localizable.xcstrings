@@ -15046,19 +15046,37 @@
         }
       }
     },
+    "Library_EmptyCalendar" : {
+      "comment" : "The Calendar page of Subscriptions with no dated episode ahead.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Upcoming Episodes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ближайших серий пока нет"
+          }
+        }
+      }
+    },
     "Library_EmptySubscriptions" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Subscriptions"
+            "value" : "No New Episodes"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет подписок"
+            "value" : "Новых серий нет"
           }
         }
       }
@@ -15069,47 +15087,31 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Series you follow will show up here. Nothing yet."
+            "value" : "Series you follow show up here when they have episodes left to watch."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сериалы, на которые вы подпишетесь, появятся здесь. Пока ничего."
+            "value" : "Здесь появляются ваши подписки, в которых есть непросмотренные серии."
           }
         }
       }
     },
-    "Library_EmptyUnwatched" : {
+    "Library_EpisodeRange" : {
+      "comment" : "Several episodes in a row that come out on one day.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing Unwatched"
+            "value" : "Episodes %1$lld–%2$lld"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет непросмотренных"
-          }
-        }
-      }
-    },
-    "Library_EmptyUnwatchedMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You've caught up with everything you follow."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вы досмотрели всё, на что подписаны."
+            "value" : "%1$lld–%2$lld серии"
           }
         }
       }
@@ -15215,42 +15217,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Недосмотрено"
-          }
-        }
-      }
-    },
-    "Library_Unwatched" : {
-      "comment" : "Following header segment: series that still have episodes left.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unwatched"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Непросмотренные"
-          }
-        }
-      }
-    },
-    "Library_WatchedSeries" : {
-      "comment" : "Following header for fully watched series when All is on.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watched"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Просмотренные"
           }
         }
       }

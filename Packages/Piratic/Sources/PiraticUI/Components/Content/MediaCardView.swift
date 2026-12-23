@@ -1642,29 +1642,23 @@ public struct MediaCardView: View {
     }
   }
 
-  /// Round count chip: the background is at least as wide as it is tall, so a single
-  /// digit is a circle at every Dynamic Type size. Horizontal padding 5 (7 until Sasha,
+  /// Round count chip: at least as wide as it is tall, so a single digit is a circle at
+  /// every Dynamic Type size, with the digit in its centre and the same gap to the edge
+  /// as a wider count. Horizontal padding 5 (7 until Sasha,
   /// 2026-12-17: «−2 с каждой стороны»); «10» and up grow into a capsule from the same
   /// padding. Proportional digits: a count is read, not lined up in a column.
   private func editorialBadge(_ badge: String) -> some View {
-    Text(badge)
+    let text = Text(badge)
       .font(.caption.weight(.bold))
       .foregroundStyle(.black)
       .padding(.horizontal, 5)
       .padding(.vertical, 3)
-      .background {
-        GeometryReader { geo in
-          Color.clear
-            .frame(width: max(geo.size.width, geo.size.height),
-                   height: geo.size.height)
-            .modifier(ArtworkBadgeBackground(
-              shape: Capsule(),
-              tint: Color.Piratic.accent,
-              opacity: editorialBadgeOpacity
-            ))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-      }
+    return AtLeastSquareLayout { text }
+      .modifier(ArtworkBadgeBackground(
+        shape: Capsule(),
+        tint: Color.Piratic.accent,
+        opacity: editorialBadgeOpacity
+      ))
       .accessibilityLabel(Text(EpisodesLeftText(Int(badge.filter(\.isNumber)))?.formatted() ?? badge))
 //#if !os(tvOS)
 //      .shadow(radius: 4)
@@ -2498,4 +2492,17 @@ public extension EnvironmentValues {
   /// The worker's image route, so a card's hover picture comes from the same place the
   /// title page takes it (`MediaCardView.hoverArtwork`). Unconfigured: kino.pub's own.
   @Entry var titleImageRoute: TitleImageRoute = TitleImageRoute(baseURL: nil, language: nil)
+}
+
+/// Widens its content to its own height. The width is the view's real one: a background
+/// drawn wider than the text ran out past the text's right edge.
+private struct AtLeastSquareLayout: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let size = subviews.first?.sizeThatFits(proposal) else { return .zero }
+    return CGSize(width: max(size.width, size.height), height: size.height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: proposal)
+  }
 }

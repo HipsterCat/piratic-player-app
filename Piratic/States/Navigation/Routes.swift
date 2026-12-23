@@ -59,6 +59,8 @@ enum Route: Hashable {
   case unfinished
   /// The followed serials in full, pushed from the Library's Watchlist row.
   case watchlist
+  /// When the next episodes of the followed series come out, from «Подписки».
+  case calendar
   /// Every bookmark folder as a tile, pushed from the Library's Collections row.
   case bookmarkFolders([Bookmark])
   /// The downloads, pushed from the iPhone Library's «Загружено» row.
@@ -188,6 +190,8 @@ enum Route: Hashable {
       hasher.combine(id)
     case .watchlist:
       hasher.combine(16)
+    case .calendar:
+      hasher.combine(30)
     case .bookmarkFolders(let folders):
       hasher.combine(17)
       hasher.combine(folders)
@@ -251,7 +255,8 @@ enum Route: Hashable {
     case (.bookmarkFolders(let a), .bookmarkFolders(let b)):
       return a == b
     case (.continueWatching, .continueWatching), (.unfinished, .unfinished),
-         (.downloads, .downloads), (.localBookmarks, .localBookmarks):
+         (.downloads, .downloads), (.localBookmarks, .localBookmarks),
+         (.calendar, .calendar):
       return true
     case (.downloadedSeries(let a), .downloadedSeries(let b)):
       return a == b

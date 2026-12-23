@@ -349,10 +349,6 @@ struct LibraryShellView: View {
       },
       onChipOption: { chip, option in
         switch chip {
-        case TVSearchFilters.followingUnwatched:
-          catalog.followingScope = .unwatched
-        case TVSearchFilters.followingAll:
-          catalog.followingScope = .all
         case TVSearchFilters.folderActions:
           guard case .folder(let id) = model.selection else { return }
           switch option {
@@ -452,10 +448,6 @@ struct LibraryShellView: View {
     let grouped: [(id: String, title: String?, cards: [MediaCard])]
     if model.selection == .history {
       grouped = sectioning.sections(for: cards).map { ($0.id, $0.title, $0.cards) }
-    } else if model.selection == .watchlist {
-      grouped = LibrarySectionCatalog.followingPageGroups(from: cards, scope: catalog.followingScope).map {
-        ($0.id, $0.isWatched ? "Library_WatchedSeries".localized : nil, $0.cards)
-      }
     } else {
       grouped = []
     }
@@ -487,8 +479,7 @@ struct LibraryShellView: View {
                        ?? "Check your connection and try again.".localized,
                      retryTitle: "Try Again".localized)
     }
-    // Everything watched, on «Unwatched»: the calendar is still there to read.
-    if calendarCards.isEmpty, let empty = paneEmpty(visibleCount: visibleLibraryCards.count) {
+    if let empty = paneEmpty(visibleCount: cards.count) {
       return .unavailable(title: empty.titleKey,
                           systemImage: empty.systemImage,
                           message: empty.messageKey.localized)
@@ -496,14 +487,6 @@ struct LibraryShellView: View {
     return .content
   }
 
-  /// Cards the grid actually draws. Subscriptions on Unwatched hides caught-up series,
-  /// so the pane can be empty while `catalog.cards` is not.
-  private var visibleLibraryCards: [MediaCard] {
-    let cards = catalog.cards
-    guard model.selection == .watchlist else { return cards }
-    return LibrarySectionCatalog.followingPageGroups(from: cards, scope: catalog.followingScope)
-      .flatMap(\.cards)
-  }
 #else
   @ViewBuilder
   private var sectionContent: some View {
@@ -550,9 +533,7 @@ struct LibraryShellView: View {
   private func paneEmpty(visibleCount: Int) -> LibraryPaneEmpty? {
     guard !catalog.isLoading, catalog.isLoaded, !catalog.loadFailed else { return nil }
     return LibraryPaneEmpty.make(section: model.selection,
-                                 cardCount: catalog.cards.count,
                                  visibleCount: visibleCount,
-                                 followingScope: catalog.followingScope,
                                  filtersActive: catalog.filter.hasActiveFilters)
   }
 
