@@ -2028,7 +2028,7 @@ struct SeasonsRailView: View {
       synopsisSource: synopsis == nil ? nil : (schedule?.overviewSource ?? "TMDB"),
       tmdbScore: tmdbScore,
       tmdbVotes: tmdbScore == nil ? nil : schedule?.voteCount,
-      playback: EpisodePlaybackBadges(episode: episode),
+      playback: EpisodePlaybackBadges(episode: filled(episode, in: season)),
       audioLines: Self.audioLines(for: episode),
       subtitleNames: Self.subtitleNames(for: episode),
       qualityLines: Self.qualityLines(for: episode)
@@ -4331,21 +4331,24 @@ struct EpisodeInfoContent: Equatable {
   }
 }
 
-/// The title page's playback badges for one episode: quality, the viewer's sound
-/// languages, the voicing, CC (`MediaItemHeroView.playbackLine`, one format everywhere).
+/// The title page's playback badges for one episode: quality, the voice it opens with,
+/// its kind, CC (`MediaItemHeroView.playbackLine`, one format everywhere).
 struct EpisodePlaybackBadges: Equatable {
   var quality: [String] = []
+  /// «Рус», and the studio after it (`OpeningVoice`).
   var languages: [String] = []
+  var studio: String?
   var voicing: String?
   var captions = false
 
-  var isEmpty: Bool { quality.isEmpty && languages.isEmpty && voicing == nil && !captions }
+  var isEmpty: Bool { quality.isEmpty && languages.isEmpty && studio == nil && voicing == nil && !captions }
 
   /// None: an episode kino.pub does not have.
   init() {}
 
+  /// `episode` stamped with its series, whose remembered voice counts.
   @MainActor
-  init(episode: Episode) {
+  init(episode: Episode, languages titleLanguages: TitleLanguages = TitleLanguages()) {
     let tracks = episode.audioTracks
     if MediaItemDisplayPreferences.showQualityBadges {
       let height = episode.files.map(\.h).max() ?? 0
@@ -4354,41 +4357,10 @@ struct EpisodePlaybackBadges: Equatable {
     }
     var seen = Set<String>()
     let viewer = mediaItemPreferredLanguages().map(SubtitleTracks.languageKey).filter { seen.insert($0).inserted }
-    let sound = tracks.filter { !$0.isAudioDescription }
-    let unnamedIsOriginal = AudioTracks.unnamedIsOriginal(sound)
-    let originals = sound
-      .filter { track in
-        track.typeId.flatMap(VoiceType.init(rawValue:)) == .original
-          || (unnamedIsOriginal && AudioTracks.isUnnamedLanguage(SubtitleTracks.languageKey(track.lang)))
-      }
-      .map { SubtitleTracks.languageKey($0.lang) }
-    var shown = Set<String>()
-    var keys = (viewer + originals).filter { key in
-      !key.isEmpty && sound.contains { SubtitleTracks.languageKey($0.lang) == key } && shown.insert(key).inserted
-    }
-    if keys.isEmpty, let first = sound.first.map({ SubtitleTracks.languageKey($0.lang) }), !first.isEmpty {
-      keys = [first]
-    }
-    languages = keys.prefix(MediaItemHeroView.phoneLanguageLimit).compactMap { key in
-      if AudioTracks.isUnnamedLanguage(key) {
-        return unnamedIsOriginal ? AudioTracks.originalLanguageShortName : nil
-      }
-      guard let own = Locale(identifier: key).localizedString(forLanguageCode: key), !own.isEmpty else { return nil }
-      let short = own.prefix(3)
-      return short.prefix(1).uppercased() + short.dropFirst()
-    }
-    if MediaItemDisplayPreferences.showVoicingBadges {
-      func rank(_ track: AudioTrackInfo) -> Int {
-        track.typeId.flatMap(VoiceType.init(rawValue:))?.preferenceRank ?? AudioTracks.kindRankUnknown
-      }
-      for key in viewer {
-        guard let best = sound.filter({ SubtitleTracks.languageKey($0.lang) == key }).min(by: { rank($0) < rank($1) }),
-              let voice = best.typeId.flatMap(VoiceType.init(rawValue:)) else { continue }
-        if voice == .original || voice == .undetermined { continue }
-        voicing = voice.shortTitle
-        break
-      }
-    }
+    let voice = OpeningVoice(of: episode, tracks: tracks, languages: titleLanguages)
+    languages = [voice?.language].compactMap { $0 }
+    studio = voice?.studio
+    voicing = MediaItemDisplayPreferences.showVoicingBadges ? voice?.voicing : nil
     if MediaItemDisplayPreferences.showCaptionsBadge {
       let subtitleKeys = Set(SubtitleTracks.catalog(episode.subtitles).map { SubtitleTracks.languageKey($0.lang) })
       captions = viewer.contains(where: subtitleKeys.contains)
@@ -4502,12 +4474,14 @@ struct EpisodeInfoPopupContent: View {
         if scores.hasDisplayableScore {
           MediaScoresView(scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true, wraps: true)
         }
-        // Wraps rather than drop a language or the date on a narrow sheet.
+        // Wraps rather than drop the voice or the date on a narrow sheet.
         AboutFlowLayout(spacing: MediaItemHeroView.metaSpacing, lineSpacing: 6) {
           if let runtime {
             runtime.lineLimit(1)
           }
-          playbackRow(badges.languages)
+          if !badges.isEmpty {
+            playbackBadges(badges)
+          }
           if let date {
             Text(verbatim: date).lineLimit(1)
           }
@@ -4522,23 +4496,15 @@ struct EpisodeInfoPopupContent: View {
     }
   }
 
-  @ViewBuilder
-  private func playbackRow(_ languages: [String]) -> some View {
-    let badges = content.playback
-    if !badges.isEmpty {
-      playbackBadges(badges, languages: languages)
-    }
-  }
-
-  private func playbackBadges(_ badges: EpisodePlaybackBadges, languages: [String]) -> some View {
+  private func playbackBadges(_ badges: EpisodePlaybackBadges) -> some View {
     HStack(spacing: MediaItemHeroView.metaSpacing) {
       if !badges.quality.isEmpty {
         MediaBadgeImages(badges.quality)
       }
-      if !languages.isEmpty {
+      if !badges.languages.isEmpty || badges.studio != nil {
         HStack(spacing: MediaItemHeroView.glyphSpacing) {
           Image(systemName: MediaItemHeroView.voicingSymbol)
-          Text(verbatim: languages.joined(separator: ", "))
+          Text(verbatim: (badges.languages + [badges.studio].compactMap { $0 }).joined(separator: " "))
         }
       }
       if let voicing = badges.voicing {

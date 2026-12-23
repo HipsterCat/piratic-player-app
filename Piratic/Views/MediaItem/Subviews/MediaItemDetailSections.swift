@@ -6022,9 +6022,8 @@ struct MediaItemInfoColumns: View {
 
   // MARK: Tags
 
-  /// Type · country · genre as one line of capsules, above the table. Each tag that
-  /// has a filter opens Search on it — the same destination the table rows used to
-  /// have, but reachable in one place instead of scattered through three columns.
+  /// Type · country · genre as one line of capsules, above the table. A genre and a country
+  /// open their own page (`CatalogHub`), what has none opens Search on its filter.
   private struct TagStrip: View {
     let values: [InfoValue]
     @Environment(NavigationState.self) var navigationState
@@ -6036,6 +6035,12 @@ struct MediaItemInfoColumns: View {
         ForEach(values) { value in
           if let filter = value.filter {
             Button {
+#if !os(tvOS)
+              if let hub = CatalogHub(tag: value) {
+                navigationState.push(.hub(hub))
+                return
+              }
+#endif
               navigationState.openSearch(filter: filter, title: value.title)
             } label: {
               TagCapsule(title: value.title)
@@ -7364,7 +7369,7 @@ struct MediaItemSynopsisPopupContent: View {
             ForEach(facts, id: \.label) { fact in
               if fact.companies.contains(where: { $0.logoURL != nil }) {
                 InfoPopupCompaniesFact(label: Text(LocalizedStringKey(fact.label)),
-                                       companies: fact.companies)
+                                       companies: fact.companies, areNetworks: fact.label.hasPrefix("SeasonInfo_Network"))
               } else {
                 InfoPopupFact(Text(LocalizedStringKey(fact.label)), value: fact.value)
               }
@@ -7382,7 +7387,7 @@ struct MediaItemSynopsisPopupContent: View {
   // MARK: Strip (mirrors the title page)
 
   /// The hero's two lines: kind · years · genres · country, then the playback line under
-  /// the synopsis — «22 мин [HD] 〰 Рус, Eng [MVO] [12+] [TV-PG]» — in its order and with
+  /// the synopsis — «22 мин [HD] 〰 Рус LostFilm [MVO] [12+] [TV-PG]» — in its order and with
   /// its labels (`TitlePlaybackFacts`; Sasha, 2026-12-01). Here it wraps rather than give
   /// pieces up as the hero's one line does.
   @ViewBuilder
@@ -7396,7 +7401,7 @@ struct MediaItemSynopsisPopupContent: View {
     // Only marks left for the second line (an age, pictograms): they go at the end of the
     // first, wrapping when they do not fit (Sasha, 2026-12-07: «18+ влезет в первую строку»).
     let marksOnly = playback.runtime == nil && playback.quality.isEmpty && playback.languages.isEmpty
-      && playback.voicing == nil && !playback.captions
+      && playback.studio == nil && playback.voicing == nil && !playback.captions
     if !blocks.isEmpty || !playback.isEmpty || !pictograms.isEmpty {
       VStack(alignment: .leading, spacing: 6) {
         if !blocks.isEmpty {
@@ -7634,6 +7639,12 @@ enum SeriesKindText {
 struct InfoPopupCompaniesFact: View {
   let label: Text
   let companies: [ProductionCompany]
+  /// The companies are TV networks: their pages list what they show.
+  var areNetworks = false
+#if !os(tvOS)
+  @Environment(NavigationState.self) private var navigationState: NavigationState?
+  @Environment(\.closeInfoPopup) private var closePopup
+#endif
 
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.factLabelSpacing) {
@@ -7646,7 +7657,22 @@ struct InfoPopupCompaniesFact: View {
         .foregroundStyle(Color.Piratic.subtitle)
       AboutFlowLayout(spacing: 14, lineSpacing: 8) {
         ForEach(companies) { company in
+#if os(tvOS)
           InfoPopupCompany(company: company)
+#else
+          if let navigationState, let hub = CatalogHub(company: company, isNetwork: areNetworks) {
+            Button {
+              closePopup()
+              navigationState.push(.hub(hub))
+            } label: {
+              InfoPopupCompany(company: company).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text(LocalizedStringKey(hub.kindTitleKey)))
+          } else {
+            InfoPopupCompany(company: company)
+          }
+#endif
         }
       }
     }

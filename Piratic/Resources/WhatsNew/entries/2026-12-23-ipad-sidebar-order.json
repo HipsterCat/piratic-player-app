@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "platforms": ["ipad"],
+  "ru": [
+    "Разделы каталога в боковом меню iPad теперь можно расставить в своём порядке"
+  ],
+  "en": [
+    "Catalog sections in the iPad sidebar can now be put in your own order"
+  ]
+}

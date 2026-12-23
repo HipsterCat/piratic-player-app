@@ -487,6 +487,7 @@ public enum LampacVoiceLabel {
     "не требуется", "перевод не требуется", "без перевода", "по умолчанию", "default", "неизвестно",
     "unknown", "озвучка", "перевод", "delete",
   ]
+  private static let qualityWords: Set<String> = ["p", "k", "hd", "fhd", "uhd", "fullhd"]
   private static let notNeeded: Set<String> = ["не требуется", "перевод не требуется", "без перевода"]
   private static let originalWords: Set<String> = ["оригинал", "оригинальный", "оригинальная", "ориг", "original"]
   private static let soundWords: Set<String> = ["озвучка", "дорожка", "звук", "язык"]
@@ -501,7 +502,10 @@ public enum LampacVoiceLabel {
   public static func isPlaceholder(_ label: String) -> Bool {
     // «1+1» is a channel: only a label with nothing in it is empty.
     if label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
-    return placeholders.contains(split(label).joined(separator: " "))
+    let words = split(label)
+    // «По умолчанию (1080p)», «HD»: the picture's quality names no voice either.
+    let voiced = words.filter { !qualityWords.contains($0) }
+    return !words.isEmpty && voiced.isEmpty || placeholders.contains(voiced.joined(separator: " "))
   }
 
   /// The language of the original sound a label stands for: named by it («Рус. Оригинальный»),
@@ -513,6 +517,35 @@ public enum LampacVoiceLabel {
           words.allSatisfy({ originalWords.contains($0) || soundWords.contains($0) || languages[$0] != nil })
     else { return nil }
     return words.lazy.compactMap { languages[$0] }.first
+  }
+
+  /// The language a dub is in: Russian unless its label names another one («Українська»,
+  /// «LostFilm (Укр)») or is written in Georgian.
+  public static func dubLanguage(_ label: String) -> String {
+    if label.unicodeScalars.contains(where: { (0x10A0...0x10FF).contains($0.value) }) { return "ka" }
+    let words = split(label)
+    let others: [(id: String, codes: Set<String>, stems: [String])] = [
+      ("uk", ["ukr", "ua", "укр"], ["украин", "україн", "ukrain"]),
+      ("ka", ["geo", "груз"], ["грузин", "georgia"]),
+      ("kk", ["kaz", "каз"], ["казах", "қазақ", "kazakh"]),
+      ("en", ["eng", "англ"], ["английск", "english"]),
+    ]
+    return others.first { other in
+      words.contains { word in other.codes.contains(word) || other.stems.contains { word.hasPrefix($0) } }
+    }?.id ?? "ru"
+  }
+
+  /// «DUB», «MVO», «DVO», «VO», «AVO» where the label says the kind, by whole words: «Network»
+  /// is no two-voice dub.
+  public static func kindTag(_ label: String) -> String? {
+    for word in split(label) {
+      if word == "dub" || word.hasPrefix("дублир") || word == "дубляж" { return "DUB" }
+      if word == "mvo" || word.hasPrefix("многоголос") { return "MVO" }
+      if word == "dvo" || word.hasPrefix("двухголос") || word.hasPrefix("двуголос") { return "DVO" }
+      if word == "avo" || word.hasPrefix("авторск") { return "AVO" }
+      if word == "vo" || word.hasPrefix("одноголос") { return "VO" }
+    }
+    return nil
   }
 }
 

@@ -1,0 +1,417 @@
+//
+//  CatalogHubView.swift
+//  Piratic
+//
+//  The page of a studio, a TV network, a genre, a theme or a country (Sasha, 2026-12-23):
+//  the logo or the first title's picture, what is coming folded away, then the titles under
+//  the app's own filters.
+//
+
+import SwiftUI
+import KinoPubBackend
+import PiraticMetadata
+import PiraticUI
+
+#if !os(tvOS)
+struct CatalogHubView: View {
+  private let hub: CatalogHub
+  @StateObject private var model: CatalogHubModel
+  @StateObject private var cardMenu = MediaCardMenuCoordinator()
+
+  @Environment(NavigationState.self) private var navigationState
+  @Environment(ErrorHandler.self) private var errorHandler
+  @Environment(\.openURL) private var openURL
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @AppStorage(MediaGridLayout.storageKey) private var layoutRaw = MediaGridLayout.posters.rawValue
+
+  @State private var width: CGFloat = 390
+  /// What `.scenePadding` comes to on the Mac, for the rail in the header.
+  @State private var sceneInset: CGFloat = 20
+  @State private var topInset: CGFloat = 0
+  @State private var showsComing = false
+  @State private var showsFilters = false
+  @State private var headerScrolledAway = false
+
+  init(hub: CatalogHub, isGuest: Bool) {
+    self.hub = hub
+    _model = StateObject(wrappedValue: CatalogHubModel(hub: hub, isGuest: isGuest))
+  }
+
+  private var metrics: ShelfMetrics { .posters(width: width, typeSize: typeSize) }
+  /// The poster grids' and the shelves' own margin, so «Скоро» stands over the titles.
+  private var inset: CGFloat { metrics.inset }
+  private var isWide: Bool { width > 700 }
+  private static let spacing: CGFloat = 12
+  /// Between the page's sections: the header, «Скоро», the titles.
+  private static let sectionSpacing: CGFloat = 24
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        header
+          .onGeometryChange(for: Bool.self) { proxy in
+            proxy.frame(in: .scrollView(axis: .vertical)).maxY < 0
+          } action: { headerScrolledAway = $0 }
+        comingShelf
+        titlesHeader
+        titles
+        PaginationFooter(state: model.pagination, onRetry: { model.loadMore() })
+      }
+    }
+    .remembersScroll()
+    .background(Color.Piratic.background)
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
+    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+    .modifier(HubBar(title: hub.name, showsTitle: headerScrolledAway))
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) { LibraryViewOptionsMenu() }
+      if let url = hub.tmdbURL {
+        ToolbarItem(placement: .primaryAction) { overflowMenu(url) }
+      }
+    }
+    .catalogGridChrome()
+    .sheet(isPresented: $showsFilters) {
+      LibraryFilterSheet(catalog: model)
+#if os(macOS)
+        .frame(minWidth: 420, minHeight: 560)
+#endif
+    }
+    .task {
+      cardMenu.bind(errorHandler: errorHandler)
+      await model.start()
+    }
+    .task { await cardMenu.refreshFolders() }
+    .mediaCardNewFolderAlert(cardMenu)
+  }
+
+  private func overflowMenu(_ url: URL) -> some View {
+    Menu {
+      Button(String(format: "Open %@".localized, "TMDB")) { openURL(url) }
+    } label: {
+      Label("More", systemImage: "ellipsis")
+    }
+#if os(macOS)
+    .menuIndicator(.hidden)
+    .help("More")
+#endif
+  }
+
+  // MARK: - Header
+
+  @ViewBuilder
+  private var header: some View {
+    if hub.isCompany {
+      companyHeader
+    } else {
+      tagHeader
+    }
+  }
+
+  private var companyHeader: some View {
+    VStack(alignment: .leading, spacing: Self.spacing) {
+      if let logoURL = model.company?.logoURL ?? hub.logoURL {
+        CompanyLogo(company: ProductionCompany(name: hub.name, logoURL: logoURL))
+          .frame(maxWidth: width * (isWide ? 0.3 : 0.6))
+          .padding(.vertical, isWide ? 28 : 24)
+          .frame(maxWidth: .infinity)
+          .aspectRatio(isWide ? 7 : 2.6, contentMode: .fit)
+          .background(.fill.quaternary)
+      }
+      VStack(alignment: .leading, spacing: 10) {
+        // Beside the name while there is room; at accessibility sizes under it.
+        let row = typeSize.isAccessibilitySize
+          ? AnyLayout(VStackLayout(alignment: .leading, spacing: Self.spacing))
+          : AnyLayout(HStackLayout(alignment: .center, spacing: Self.spacing))
+        row {
+          nameBlock
+            .frame(maxWidth: .infinity, alignment: .leading)
+          if let topic = TopicFollow(hub: hub, logoURL: model.company?.logoURL) {
+            FollowTopicButton(topic: topic)
+          }
+        }
+        if let place {
+          Text(verbatim: place)
+            .font(.subheadline)
+            .foregroundStyle(Color.Piratic.subtitle)
+            .transition(.opacity)
+        }
+      }
+      .cardGridMargins(inset)
+      .animation(.easeInOut(duration: 0.25), value: model.company)
+    }
+    .padding(.bottom, Self.spacing)
+  }
+
+  /// «🇺🇸 Burbank, California»; the country alone where TMDB has no address.
+  private var place: String? {
+    guard let company = model.company else { return nil }
+    let flag = company.country.map(WhereToWatchPreferences.flag)
+    let name = company.headquarters
+      ?? company.country.map { AppLanguage.lookupLocale.localizedString(forRegionCode: $0) ?? $0 }
+    let line = [flag, name].compactMap { $0 }.joined(separator: " ")
+    return line.isEmpty ? nil : line
+  }
+
+  private var tagHeader: some View {
+    VStack(alignment: .leading, spacing: Self.spacing) {
+      nameBlock
+      if !hub.nested.isEmpty {
+        AboutFlowLayout(spacing: LibraryFilterMetrics.spacing) {
+          ForEach(hub.nested, id: \.self) { tag in
+            NavigationLink(value: Route.hub(tag)) {
+              // At accessibility sizes the name needs the whole width, on as many lines as it takes.
+              Text(verbatim: typeSize.isAccessibilitySize
+                ? tag.name : [tag.emoji, tag.name].compactMap { $0 }.joined(separator: " "))
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .multilineTextAlignment(.leading)
+            }
+            .modifier(LibraryFilterGlassStyle(isProminent: false))
+          }
+        }
+      }
+    }
+    .cardGridMargins(inset)
+    .padding(.top, pictureHeight * 0.62)
+    .padding(.bottom, Self.sectionSpacing)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(alignment: .top) { picture }
+  }
+
+  private var pictureHeight: CGFloat { width * (isWide ? 0.32 : 9 / 16) }
+
+  /// The first title's wide picture, up under the bar, fading into the page.
+  private var picture: some View {
+    ZStack {
+      // The picture's place while it is on its way.
+      Rectangle().fill(.fill.quaternary)
+      if let url = model.pictureURL {
+        ArtworkImage(url: url, transaction: Transaction(animation: .easeInOut(duration: 0.3))) { phase in
+          if let image = phase.image {
+            image.resizable().scaledToFill()
+          } else {
+            Color.clear
+          }
+        }
+      }
+    }
+    .frame(width: width, height: pictureHeight + topInset, alignment: .center)
+    .clipped()
+    .mask {
+      LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.45),
+                             .init(color: .clear, location: 1)],
+                     startPoint: .top, endPoint: .bottom)
+    }
+    .offset(y: -topInset)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+
+  private var nameBlock: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(verbatim: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "))
+        .font(.largeTitle.weight(.bold))
+        .foregroundStyle(Color.Piratic.text)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityAddTraits(.isHeader)
+      Text(LocalizedStringKey(hub.kindTitleKey))
+        .font(.subheadline)
+        // On a tag's page it lies over the end of the picture.
+        .foregroundStyle(hub.isCompany ? Color.Piratic.subtitle : Color.Piratic.text)
+    }
+  }
+
+  // MARK: - Coming
+
+  @ViewBuilder
+  private var comingShelf: some View {
+    if !model.coming.isEmpty {
+      MediaPosterShelf<Int>(
+        title: "Coming soon".localized,
+        count: "\(model.coming.count)",
+        cards: model.coming,
+        expansion: $showsComing,
+        navigationLinkProvider: { model.route(for: $0) },
+        contextMenuProvider: { menuEntries(for: $0) }
+      )
+#if os(macOS)
+      .environment(\.pageMargins, PageMargins(leading: sceneInset, trailing: sceneInset,
+                                              contentWidth: width, base: sceneInset))
+      .background(alignment: .top) {
+        Color.clear
+          .frame(height: 0)
+          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sceneInset = max(0, (width - $0) / 2) }
+          .scenePadding(.horizontal)
+      }
+#endif
+      .padding(.bottom, Self.sectionSpacing)
+      .transition(.opacity)
+    }
+  }
+
+  // MARK: - Titles
+
+  private var titlesHeader: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      SectionHeader(hub.kind == .network ? "Series" : "Search_Titles", count: titlesCount)
+        .contentTransition(.numericText())
+        .cardGridMargins(inset)
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: LibraryFilterMetrics.spacing) {
+          filtersButton
+          if model.filterTypes.count > 1 { typeMenu }
+          LibrarySortMenu(catalog: model, inPage: true)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, LibraryFilterMetrics.verticalPadding)
+        .cardGridMargins(inset)
+      }
+      .accessibilityIdentifier("piratic.filter-bar")
+    }
+    .animation(.default, value: model.total)
+  }
+
+  private var titlesCount: String? {
+    guard let total = model.total, total > 0 else { return nil }
+    return total.formatted(.number.grouping(.automatic))
+  }
+
+  private var filtersButton: some View {
+    let count = model.filter.activeFilterCount
+    return Button { showsFilters = true } label: {
+      Label {
+        Text(verbatim: count > 0 ? "\("Filters".localized) \(count)" : "Filters".localized)
+      } icon: {
+        Image(systemName: "line.3.horizontal.decrease")
+      }
+      .labelStyle(.titleAndIcon)
+      .lineLimit(1)
+    }
+    .modifier(LibraryFilterGlassStyle(isProminent: count > 0))
+    .accessibilityValue(count > 0 ? Text(verbatim: "\(count)") : Text("None"))
+  }
+
+  private var typeMenu: some View {
+    let picked = model.filter.contentTypes.count == 1 ? model.filter.contentTypes.first : nil
+    return Menu {
+      Picker("Type", selection: Binding(get: { picked }, set: { type in
+        model.update {
+          $0.contentType = nil
+          $0.contentTypes = type.map { [$0] } ?? []
+        }
+      })) {
+        Text("All").tag(MediaType?.none)
+        Text("Movies").tag(MediaType?.some(.movie))
+        Text("Series").tag(MediaType?.some(.serial))
+      }
+      .pickerStyle(.inline)
+      .labelsHidden()
+    } label: {
+      Text(picked == .movie ? "Movies" : picked == .serial ? "Series" : "Type")
+        .lineLimit(1)
+    }
+    .fixedSize()
+    .modifier(LibraryFilterGlassStyle(isProminent: picked != nil))
+  }
+
+  @ViewBuilder
+  private var titles: some View {
+    if model.cards.isEmpty {
+      status
+        .frame(maxWidth: .infinity)
+        .padding(.top, 40)
+    } else {
+      grid
+        .cardGridMargins(inset)
+        .padding(.vertical, 8)
+        // The old answer steps back while the filter's new one is on its way.
+        .opacity(model.isLoading ? 0.4 : 1)
+        .animation(.easeInOut(duration: 0.2), value: model.isLoading)
+    }
+  }
+
+  @ViewBuilder
+  private var status: some View {
+    if model.isLoading {
+      ProgressView()
+    } else if model.loadFailed {
+      UnavailableView(title: "Couldn't Load", systemImage: "wifi.exclamationmark",
+                      message: "Check your connection and try again.".localized,
+                      retryTitle: "Try Again", onRetry: { model.reload() })
+    } else if model.filter.hasActiveFilters {
+      UnavailableView(title: "Nothing Matches These Filters", systemImage: "line.3.horizontal.decrease",
+                      retryTitle: "Clear All Filters", onRetry: { model.clearFilters() })
+    } else {
+      UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+    }
+  }
+
+  @ViewBuilder
+  private var grid: some View {
+    if MediaGridLayout.resolved(from: layoutRaw) == .list {
+      LazyVStack(alignment: .leading, spacing: 0) {
+        ForEach(model.cards) { card in
+          link(card) { CatalogMediaRow(card: card) }
+            .buttonStyle(.plain)
+          Divider().opacity(0.35)
+        }
+      }
+    } else {
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: metrics.gutter, alignment: .top),
+                               count: metrics.columns),
+                spacing: metrics.gutter) {
+        ForEach(model.cards) { card in
+          link(card) {
+            MediaCardView(card: card, caption: .always)
+              .mediaZoomSource(id: "media-\(card.itemID)")
+          }
+          .buttonStyle(MediaCardButtonStyle())
+        }
+      }
+    }
+  }
+
+  private func link(_ card: MediaCard, @ViewBuilder label: () -> some View) -> some View {
+    NavigationLink(value: model.route(for: card), label: label)
+      .onAppear { model.loadMore(after: card) }
+      .modifier(MediaCardContextMenuModifier(isEnabled: true, entriesProvider: { menuEntries(for: card) },
+                                             previewCard: card, previewSurface: .shelf))
+  }
+
+  private func menuEntries(for card: MediaCard) -> [MediaCardContextEntry] {
+    guard let item = model.item(for: card) else {
+      return MediaCardContextMenus.entries(for: card, surface: .shelf, menu: cardMenu,
+                                           pushRoute: { navigationState.push($0) }, openURL: { openURL($0) })
+    }
+    return MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
+                                                 onGoToTitle: { navigationState.push(.details(item)) },
+                                                 openURL: { openURL($0) },
+                                                 pushRoute: { navigationState.push($0) })
+  }
+}
+
+/// The bar names the page only once the header has scrolled away (`PersonItemsView`).
+private struct HubBar: ViewModifier {
+  let title: String
+  let showsTitle: Bool
+
+  func body(content: Content) -> some View {
+#if os(macOS)
+    content.macPageTitle(Text(verbatim: title), isBlank: true, windowTitle: title)
+#else
+    content
+      .navigationTitle(title)
+      .toolbarTitleDisplayMode(.inline)
+      .scrollEdgeEffectStyle(.soft, for: .top)
+      .toolbar {
+        ToolbarItem(placement: .principal) {
+          Text(verbatim: title)
+            .font(.headline)
+            .lineLimit(1)
+            .opacity(showsTitle ? 1 : 0)
+            .animation(.easeInOut(duration: 0.2), value: showsTitle)
+        }
+      }
+#endif
+  }
+}
+#endif

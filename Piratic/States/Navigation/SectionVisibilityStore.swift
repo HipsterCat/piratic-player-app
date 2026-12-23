@@ -712,6 +712,11 @@ final class SectionVisibilityStore: ObservableObject {
     UserDefaults.standard.set(ids, forKey: orderedTabsKey)
   }
 
+  /// The viewer has put the tabs in an order of their own.
+  var hasSavedTabOrder: Bool {
+    UserDefaults.standard.stringArray(forKey: orderedTabsKey)?.isEmpty == false
+  }
+
   func moveTab(id: String, toPosition oneBasedPosition: Int) {
     guard let currentIndex = orderedTabIDs.firstIndex(of: id) else { return }
     let targetIndex = max(0, min(orderedTabIDs.count - 1, oneBasedPosition - 1))
