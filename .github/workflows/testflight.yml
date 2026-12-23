@@ -3,8 +3,13 @@
 # Secrets, first-time Apple setup, and how to trigger a run: docs/testflight.md.
 # Missing secrets skip this workflow with a notice; they do not fail the run.
 #
-# Archives run on `macos-26` (arm64, Xcode 26.x GM). App Store
+# Archives run on `macos-26-intel` (Xcode 26.x GM, same image as `macos-26`). App Store
 # Connect rejects beta Xcodes; do not move these jobs onto `xcode-27`.
+# Why Intel: from 2026-12-22 the hosted arm64 `macos-26` pool often never hands out a
+# machine («The job was not acquired by Runner of type hosted even after multiple
+# attempts / Due to capacity constraints…»); every upload was cancelled after ~15 min
+# and nothing reached TestFlight. The Intel pool starts at once. Dispatch with
+# runner=arm64 to try the arm64 pool again.
 
 name: TestFlight
 
@@ -33,6 +38,14 @@ on:
         description: What to Test (WhatsNew entries + legacy whats-new.json if empty)
         required: false
         type: string
+      runner:
+        description: Machine pool for the archives
+        required: false
+        default: intel
+        type: choice
+        options:
+          - intel
+          - arm64
 
 permissions:
   contents: read
@@ -109,8 +122,9 @@ jobs:
     name: Upload ${{ matrix.platform }}
     needs: [gate, prepare]
     if: needs.gate.outputs.should_upload == 'true'
-    runs-on: macos-26
-    timeout-minutes: 75
+    runs-on: ${{ inputs.runner == 'arm64' && 'macos-26' || 'macos-26-intel' }}
+    # Intel archives are slower than arm64 ones; 75 min was sized for arm64.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.gate.outputs.matrix) }}
