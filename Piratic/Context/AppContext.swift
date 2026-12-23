@@ -164,12 +164,16 @@ struct AppContext: AppContextProtocol {
       // A new episode in: older ones past «хранить» go, once the list holds it.
       DownloadsCleanup.trimNewEpisodes(after: 2)
     }
-    hlsDownloadManager.onDownloadFailed = { meta in
+    hlsDownloadManager.onDownloadFailed = { meta, error in
+      let reason = DownloadFailureReason(error)
+      // Before the automation forgets it: it stays on the Downloads page, with why.
+      AppContext.shared.downloadsCenter.noteFailure(of: meta, reason: reason)
       AutoContinueDownloads.failed(meta)
       seasonDownloadManager.handleFailed(meta: meta)
       // Once per download, not at every attempt (`DownloadFailureNotices`).
       if DownloadFailureNotices.shouldNotify(meta) {
-        downloadNotificationManager.notifyFailed(title: meta.notificationTitle, identifier: "\(meta.id)")
+        downloadNotificationManager.notifyFailed(title: "\(meta.notificationTitle)\n\(reason.message)",
+                                                 identifier: "\(meta.id)")
       }
     }
     // Deferred a tick: reattaching to a background AVAssetDownloadURLSession is an XPC round
@@ -192,12 +196,15 @@ struct AppContext: AppContextProtocol {
         downloadNotificationManager.notifyFinished(title: meta.notificationTitle, identifier: "\(meta.id)")
       }
     }
-    downloadManager.onDownloadFailed = { _, meta, _ in
+    downloadManager.onDownloadFailed = { _, meta, error in
+      let reason = DownloadFailureReason(error as NSError)
+      AppContext.shared.downloadsCenter.noteFailure(of: meta, reason: reason)
       AutoContinueDownloads.failed(meta)
       seasonDownloadManager.handleFailed(meta: meta)
       // Once per download, not at every attempt (`DownloadFailureNotices`).
       if DownloadFailureNotices.shouldNotify(meta) {
-        downloadNotificationManager.notifyFailed(title: meta.notificationTitle, identifier: "\(meta.id)")
+        downloadNotificationManager.notifyFailed(title: "\(meta.notificationTitle)\n\(reason.message)",
+                                                 identifier: "\(meta.id)")
       }
     }
 

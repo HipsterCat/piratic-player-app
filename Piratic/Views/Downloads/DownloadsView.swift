@@ -930,9 +930,9 @@ private struct DownloadEntryRow: View {
     if let activity {
       if activity.isActive {
         action("pause", "Pause Download", "pause") { center.pause(activity) }
-      } else if activity.phase == .interrupted {
+      } else if activity.needsRetry {
         action("retry", "Retry Download", "arrow.clockwise") { center.retry(activity) }
-      } else {
+      } else if activity.phase != .preparing {
         action("resume", "Resume Download", "arrow.down") { center.resume(activity) }
       }
       action("cancel", "Cancel Download", "xmark", role: .destructive) { center.cancel(activity) }
@@ -1081,7 +1081,7 @@ struct DownloadActivityControl: View {
       if activity.isActive { center.pause(activity) } else { center.resume(activity) }
     } label: {
       ZStack {
-        CircularProgressRing(progress: activity.phase == .interrupted ? 0 : activity.progress,
+        CircularProgressRing(progress: activity.needsRetry ? 0 : activity.progress,
                              lineWidth: 2, color: .accentColor, track: .secondary.opacity(0.3))
         Image(systemName: glyph)
           .font(.system(size: size * 0.38, weight: .bold))
@@ -1099,7 +1099,8 @@ struct DownloadActivityControl: View {
     switch activity.phase {
     case .downloading, .retrying: "pause.fill"
     case .paused, .queued: "arrow.down"
-    case .interrupted: "arrow.clockwise"
+    case .interrupted, .failed: "arrow.clockwise"
+    case .preparing: "ellipsis"
     }
   }
 
@@ -1107,7 +1108,8 @@ struct DownloadActivityControl: View {
     switch activity.phase {
     case .downloading, .retrying: "Pause Download"
     case .paused, .queued: "Resume Download"
-    case .interrupted: "Retry Download"
+    case .interrupted, .failed: "Retry Download"
+    case .preparing: "Downloads_Preparing"
     }
   }
 }
@@ -1120,9 +1122,9 @@ struct DownloadActivityMenuItems: View {
   var body: some View {
     if activity.isActive {
       Button { center.pause(activity) } label: { Label("Pause Download", systemImage: "pause") }
-    } else if activity.phase == .interrupted {
+    } else if activity.needsRetry {
       Button { center.retry(activity) } label: { Label("Retry Download", systemImage: "arrow.clockwise") }
-    } else {
+    } else if activity.phase != .preparing {
       Button { center.resume(activity) } label: { Label("Resume Download", systemImage: "arrow.down") }
     }
     Button(role: .destructive) { center.cancel(activity) } label: {
@@ -1184,6 +1186,10 @@ func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> St
       parts.append("Server is busy, retrying soon".localized)
     case .interrupted:
       parts.append("Interrupted".localized)
+    case .preparing:
+      parts.append("Downloads_Preparing".localized)
+    case .failed:
+      parts.append((activity.failure ?? .other).message)
     }
     return parts.joined(separator: " · ")
   }
