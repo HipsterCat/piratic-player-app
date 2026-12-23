@@ -554,13 +554,16 @@ struct VersionPickerSheet: View {
   private func tvSubtitle(of entry: VersionPickerEntry) -> String? {
     switch entry {
     case .variant(let row): row.subtitle
-    case .kinoPub(let item): (item as? PlaybackVariant).flatMap { VersionPickerDiff.subtitle(for: $0, among: [$0]) }
-    case .source(let source):
-      source.detail ?? source.facts.map { facts in
-        (facts.quality + facts.languages + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
-      }.flatMap { $0.isEmpty ? nil : $0 }
+    case .kinoPub: tvLine(kinoPubFacts)
+    case .source(let source): source.detail ?? tvLine(source.facts)
     case .file(_, let file): file.line.isEmpty ? nil : file.line
     }
+  }
+
+  private func tvLine(_ facts: TitlePlaybackFacts?) -> String? {
+    guard let facts else { return nil }
+    let line = (facts.quality + facts.languages + (facts.captions ? ["CC"] : [])).joined(separator: " · ")
+    return line.isEmpty ? nil : line
   }
 
   /// The words take the button's own ink, which the system turns dark on the focused row.

@@ -1197,6 +1197,8 @@ struct MediaItemHeroView: View {
             ?? (mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big),
           linkProvider: linkProvider,
           kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
+          kinoPubFacts: choosesKinoPubVersion ? nil
+            : TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: []),
           stillURL: pickerStillURL,
           sources: versionSources,
           titleID: mediaItem.id,
