@@ -138,6 +138,9 @@ struct TabsNavigationView: View {
   /// and it laid its sections out again, expanded: the chevron did nothing for the first
   /// seconds after launch (logged on the iPadOS 27.3 simulator, 2026-12-02).
   @State private var padCustomization = PadSidebarCustomization.load()
+  /// The order «Каталог» is declared in: `SidebarPlace`'s own until the tabs are reordered
+  /// in Settings (`copyTabOrderToPadEdit`). What Edit drags lies over it.
+  @State private var padDeclaredOrder = PadSidebarCustomization.loadDeclaredOrder()
 
   /// How the sidebar orders the bookmark folders, as Music's Playlists sort. This device
   /// only: the key is not in `SyncedSettings` (Sasha, 2026-12-02).
@@ -1242,7 +1245,7 @@ struct TabsNavigationView: View {
       // no handles (Sasha, 2026-12-23). Sidebar rows only by default; the optional ones
       // wait unticked in Edit.
       TabSection("Catalog".localized) {
-        ForEach(SidebarPlace.places(in: .browse)) { place in
+        ForEach(padDeclaredPlaces) { place in
           Tab(place.title, systemImage: place.systemImage, value: place.tab) {
             padPlaceContent(place)
           }
@@ -1360,10 +1363,17 @@ struct TabsNavigationView: View {
 
   private static let padBrowseSectionID = "section.browse"
 
+  /// The declared order, then any place added in a later build.
+  private var padDeclaredPlaces: [SidebarPlace] {
+    let places = SidebarPlace.places(in: .browse)
+    let declared = padDeclaredOrder.compactMap(SidebarPlace.init(rawValue:)).filter(places.contains)
+    return declared + places.filter { !declared.contains($0) }
+  }
+
   /// «Каталог» as the sidebar orders it: the order dragged in Edit, then any place it does
   /// not name yet.
   private var padBrowsePlaces: [SidebarPlace] {
-    let places = SidebarPlace.places(in: .browse)
+    let places = padDeclaredPlaces
     let dragged = (padCustomization[sectionID: Self.padBrowseSectionID] ?? [])
       .compactMap { id in places.first { Self.padCustomizationID($0) == id } }
     return dragged + places.filter { !dragged.contains($0) }
@@ -1381,15 +1391,16 @@ struct TabsNavigationView: View {
 
   /// The tabs can be reordered in Settings only while the compact bar is the shell, so the
   /// sidebar takes that order when it comes back; its other rows keep their places.
+  /// `TabViewCustomization` lets an order be read and reset but not written (iOS 27.3 SDK),
+  /// so the rows are declared in the new order and the dragged one is reset; ticks stay.
   private func copyTabOrderToPadEdit() {
     guard sectionStore.hasSavedTabOrder else { return }
     let shared = padBrowseTabOrder
     let wanted = sectionStore.orderedTabIDs.filter { shared.contains($0) }
     guard wanted != shared else { return }
-    let ids = SectionOrder.merged(padBrowsePlaces.map(\.rawValue), shown: wanted)
-    padCustomization[sectionID: Self.padBrowseSectionID] = ids
-      .compactMap(SidebarPlace.init(rawValue:))
-      .map(Self.padCustomizationID)
+    padDeclaredOrder = SectionOrder.merged(padBrowsePlaces.map(\.rawValue), shown: wanted)
+    PadSidebarCustomization.saveDeclaredOrder(padDeclaredOrder)
+    padCustomization.resetSectionOrder(for: Self.padBrowseSectionID)
   }
 
   private var padSettingsVisibility: [Bool] {
@@ -3697,6 +3708,16 @@ enum PadSidebarCustomization {
   // «.v4»: Подписки and Закладки are tabs of their own and «Моё» a sidebar-only section
   // (2026-12-02); a v3 layout kept «Моё» in the bar and its rows under other ids.
   static let storageKey = "padSidebarCustomization.v4"
+
+  private static let declaredOrderKey = "padSidebarDeclaredOrder"
+
+  static func loadDeclaredOrder() -> [String] {
+    UserDefaults.standard.stringArray(forKey: declaredOrderKey) ?? []
+  }
+
+  static func saveDeclaredOrder(_ ids: [String]) {
+    UserDefaults.standard.set(ids, forKey: declaredOrderKey)
+  }
 
   static func load() -> TabViewCustomization {
     guard let data = UserDefaults.standard.data(forKey: storageKey),

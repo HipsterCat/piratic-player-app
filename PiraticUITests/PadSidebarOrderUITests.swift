@@ -24,12 +24,19 @@ final class PadSidebarOrderUITests: XCTestCase {
 
     let moviesFirst = row("Movies", app).frame.minY < row("Series", app).frame.minY
     let (upper, lower) = moviesFirst ? ("Movies", "Series") : ("Series", "Movies")
-    let from = row(lower, app).coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-    let to = row(upper, app).coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.1))
+    let handle = app.buttons["Reorder \(lower)"].firstMatch
+    XCTAssertTrue(handle.waitForExistence(timeout: 5), "no reorder handle on \(lower)")
+    let from = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    let to = app.buttons["Reorder \(upper)"].firstMatch
+      .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
     from.press(forDuration: 1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1)
     sleep(1)
     shot("edit-after")
     XCTAssertLessThan(row(lower, app).frame.minY, row(upper, app).frame.minY, "the row did not move")
+    // The system hands the new layout over when Edit is closed, not on the drop.
+    app.buttons["Done"].firstMatch.tap()
+    sleep(1)
+    shot("done")
 
     app.terminate()
     app = launch()
@@ -38,18 +45,34 @@ final class PadSidebarOrderUITests: XCTestCase {
     XCTAssertLessThan(row(lower, app).frame.minY, row(upper, app).frame.minY, "the order was lost")
   }
 
-  @MainActor private func launch() -> XCUIApplication {
+  /// The compact bar's order, as Settings saves it, is the sidebar's when it comes back.
+  @MainActor func testTabOrderFromSettingsReachesTheSidebar() {
+    for order in [["movies", "catalog", "series"], ["series", "movies", "catalog"]] {
+      let app = launch(["-orderedBrowseTabIDs",
+                        "(home,watching,library,\(order.joined(separator: ",")),collections)"])
+      openSidebar(app)
+      sleep(1)
+      shot("settings-\(order[0])-first")
+      let titles = ["series": "Series", "movies": "Movies", "catalog": "All Titles"]
+      let tops = order.map { row(titles[$0]!, app).frame.minY }
+      XCTAssertEqual(tops, tops.sorted(), "the sidebar ignored \(order)")
+      XCTAssertEqual(Set(tops).count, tops.count)
+      app.terminate()
+    }
+  }
+
+  @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICLibraryFixture", "YES",
                             "-PIRATICFixtureInTabs", "YES", "-PIRATICNoWhatsNew", "YES",
-                            "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                            "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + extra
     app.launch()
     return app
   }
 
   @MainActor private func openSidebar(_ app: XCUIApplication) {
     guard !row("Series", app).waitForExistence(timeout: 10) else { return }
-    app.buttons["Toggle Sidebar"].firstMatch.tap()
+    app.buttons["ToggleSideBar"].firstMatch.tap()
     _ = row("Series", app).waitForExistence(timeout: 5)
   }
 
