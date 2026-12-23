@@ -74,7 +74,7 @@ final class UserRatingStore {
 
   // MARK: - Storage
 
-  static func key(itemID: Int, season: Int?, episode: Int?) -> String {
+  nonisolated static func key(itemID: Int, season: Int?, episode: Int?) -> String {
     [itemID, season, episode].compactMap { $0.map(String.init) }.joined(separator: ":")
   }
 

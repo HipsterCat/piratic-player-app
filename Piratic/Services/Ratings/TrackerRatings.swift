@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import PiraticMetadata
 
 /// When the viewer says they watched what they rate.
 enum WatchedMoment: Equatable, Sendable {

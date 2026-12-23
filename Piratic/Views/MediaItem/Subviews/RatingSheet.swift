@@ -53,6 +53,7 @@ struct RatingSheet: View {
   @State private var date = Date()
   @State private var contentHeight: CGFloat = 540
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.colorScheme) private var colorScheme
   private let saved: Int?
 
   init(target: RatingTarget, saved: Int?, onSubmit: @escaping (Int, WatchedMoment?) -> Void,
@@ -198,6 +199,19 @@ struct RatingSheet: View {
     }
   }
 
+  private var canSubmit: Bool { score > 0 && (score != saved || moment != nil) }
+
+  /// The opposite of the prominent fill. Disabled, tvOS keeps that fill and the others drop it.
+  private var submitLabelStyle: AnyShapeStyle {
+    let onFill = colorScheme == .dark ? Color.black : Color.white
+    if canSubmit { return AnyShapeStyle(onFill) }
+#if os(tvOS)
+    return AnyShapeStyle(onFill.opacity(0.4))
+#else
+    return AnyShapeStyle(.secondary)
+#endif
+  }
+
   private var buttons: some View {
     VStack(spacing: 12) {
       Button {
@@ -205,14 +219,20 @@ struct RatingSheet: View {
         dismiss()
       } label: {
         Text("Rating.rate")
+          .foregroundStyle(submitLabelStyle)
           .frame(maxWidth: .infinity)
       }
+#if os(tvOS)
+      .buttonStyle(.borderedProminent)
+      .tint(colorScheme == .dark ? Color.white : Color.black)
+#else
       .monochromeProminentButtonStyle()
+#endif
       .controlSize(.large)
 #if !os(tvOS)
       .keyboardShortcut(.defaultAction)
 #endif
-      .disabled(score == 0 || (score == saved && moment == nil))
+      .disabled(!canSubmit)
       .accessibilityIdentifier("piratic.rating.submit")
 
       if saved != nil {

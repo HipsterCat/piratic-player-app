@@ -1676,7 +1676,7 @@ struct SeasonsRailView: View {
                           official: schedule.map { EpisodeNumber(season: $0.seasonNumber, episode: $0.episodeNumber) },
                           heading: name == nil ? seriesTitle : numbers, name: name ?? numbers,
                           detail: schedule?.airDate.map { Self.absoluteAirDate($0, fullMonth: true) },
-                          artworkURL: URL(string: shown.landscapeImageURL), isWatched: episode.showsWatched)
+                          artworkURL: shown.landscapeImageURL.flatMap(URL.init(string:)), isWatched: episode.showsWatched)
     case .unavailable(let season, let schedule):
       guard MissingEpisodeAirState(airDate: schedule.airDate).isAired else { return nil }
       let numbers = EpisodeText(season: schedule.seasonNumber, number: schedule.episodeNumber).formatted(.long)
