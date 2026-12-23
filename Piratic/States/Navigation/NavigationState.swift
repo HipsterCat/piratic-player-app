@@ -548,6 +548,20 @@ final class NavigationState {
     append(route)
   }
 
+  /// The player for a video a list's row has already prepared (`VersionRowLoader`): goes up
+  /// at once, and takes the waiting stream by its token.
+  @MainActor
+  func openPrepared(_ video: PreparedVideo) {
+#if os(macOS)
+    // `open`, not `show`: `show` only fills the player window, it does not bring it up, so
+    // «Кинопаб» did nothing unless a film was already playing (Sasha 2026-12-15).
+    PlaybackWindowState.shared.open(item: video.item, mode: video.mode, from: self)
+#else
+    guard let token = video.token else { return }
+    append(video.mode == .media ? .player(video.item, token: token) : .trailerPlayer(video.item, token: token))
+#endif
+  }
+
   @MainActor
   private func append(_ route: Route) {
 #if os(iOS) || os(visionOS)

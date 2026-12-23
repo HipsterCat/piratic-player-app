@@ -137,6 +137,8 @@ final class PlaybackSession: ObservableObject {
     // that one, ready and at its position, instead of starting the load over.
     if let warm = prewarmed, warm.request == next {
       prewarmed = nil
+      // The same title from another source: its place moves on.
+      if mode != .media { WarmPlaybackCache.shared.clear() }
       if let activeRequest {
         rememberTombstone(activeRequest)
         stoppedManager = activeManager
@@ -428,6 +430,9 @@ final class PlaybackLauncher: ObservableObject {
     let prefersStart: Bool
     /// The window that asked, so another library window does not show it too.
     let navigation: ObjectIdentifier?
+    /// The list the press came from (`ListWait.id`): it asks over itself, since a window
+    /// can't put a dialog up over its own sheet.
+    let list: UUID?
     let answer: @MainActor (_ fromStart: Bool) -> Void
   }
   @Published var resumeQuestion: ResumeQuestion?
@@ -439,12 +444,24 @@ final class PlaybackLauncher: ObservableObject {
     let itemID: Int
     let manager: PlayerManager
     let watch: Task<Void, Never>
+    let list: ListWait?
+  }
+
+  /// A press on a row of «Выберите версию»: the list stays up until the video is ready, so
+  /// the wait is longer than a card's, and a stream that fails says so on the row.
+  struct ListWait {
+    let id: UUID
+    /// The wait ended with nothing to show: cancelled, or the page was left.
+    let dropped: @MainActor () -> Void
+    let failed: @MainActor (String) -> Void
   }
   private var pending: Pending?
 
   /// Longest the card holds the press: past this the player comes up and shows its own
   /// progress — the link chain's fallbacks can take that long on a bad network.
   static let longestWait: Swift.Duration = .seconds(5)
+  /// The same for a list's row.
+  static let longestListWait: Swift.Duration = .seconds(30)
 
   private init() {}
 
@@ -452,7 +469,7 @@ final class PlaybackLauncher: ObservableObject {
   /// (a player is already up, not a kino.pub film). `navigation`: the page the press came
   /// from — the wait ends quietly when it is left.
   func launch(item: any PlayableItem, mode: WatchMode, token: UUID?,
-              cardTicket: UUID? = nil,
+              cardTicket: UUID? = nil, list: ListWait? = nil,
               navigation: NavigationState?, present: @escaping @MainActor () -> Void) {
     let source = nextSource
     nextSource = nil
@@ -469,7 +486,7 @@ final class PlaybackLauncher: ObservableObject {
       return
     }
     // A second press on what is already loading: the same wait, not a second one.
-    if let pending, pending.itemID == item.id { return }
+    if list == nil, let pending, pending.itemID == item.id { return }
     // The same film or episode just closed: its links and playhead are still here, so no
     // media-links wait and no resume question. The playlist is fetched again, so the card
     // keeps its spinner until the stream is ready, as on the first press.
@@ -489,7 +506,7 @@ final class PlaybackLauncher: ObservableObject {
       if watched.atEnd {
         PlaybackSession.shared.start(itemID: item.id, at: 0)
         nextSource = source
-        launch(item: item, mode: mode, token: token, cardTicket: cardTicket,
+        launch(item: item, mode: mode, token: token, cardTicket: cardTicket, list: list,
                navigation: navigation, present: present)
         return
       }
@@ -500,7 +517,7 @@ final class PlaybackLauncher: ObservableObject {
       // Loads from where the default answer opens, so the default costs no second wait.
       PlaybackSession.shared.start(itemID: item.id, at: prefersStart ? 0 : watched.place)
       nextSource = source
-      launch(item: item, mode: mode, token: token, cardTicket: cardTicket,
+      launch(item: item, mode: mode, token: token, cardTicket: cardTicket, list: list,
              navigation: navigation, present: present)
       guard let pending = self.pending, pending.itemID == item.id else { return }
       awaitingAnswer = pending.id
@@ -522,6 +539,7 @@ final class PlaybackLauncher: ObservableObject {
           position: watched.place,
           prefersStart: prefersStart,
           navigation: navigation.map(ObjectIdentifier.init),
+          list: list?.id,
           answer: { [weak self] fromStart in
             guard let self, self.awaitingAnswer == pending.id else { return }
             self.resumeQuestion = nil
@@ -535,7 +553,7 @@ final class PlaybackLauncher: ObservableObject {
     }
     let clock = ContinuousClock()
     let followsLookup = cardTicket != nil && resolvingTicket == cardTicket
-    let deadline = (followsLookup ? resolvingDeadline : nil) ?? clock.now.advanced(by: Self.longestWait)
+    let deadline = (followsLookup ? resolvingDeadline : nil) ?? clock.now.advanced(by: list == nil ? Self.longestWait : Self.longestListWait)
     if followsLookup {
       resolvingTicket = nil
       resolvingDeadline = nil
@@ -543,7 +561,9 @@ final class PlaybackLauncher: ObservableObject {
     } else {
       cancel()
     }
-    guard mode == .media, PlaybackSession.shared.currentManager == nil else {
+    // Another source's film or episode is prepared too when a list waits for it.
+    let holds = mode == .media || (list != nil && (item as? ExternalVideo)?.isTitle == true)
+    guard holds, PlaybackSession.shared.currentManager == nil else {
       finish()
       present()
       return
@@ -567,6 +587,12 @@ final class PlaybackLauncher: ObservableObject {
           self?.cancel()
           return
         }
+        if let list, case .failed(let message) = manager.playbackState {
+          Logger.app.notice("play launch: item \(item.id) failed on its row")
+          self?.cancel()
+          list.failed(message)
+          return
+        }
         let now = clock.now
         // The credits lookup is optional. Only a question already visible to the
         // viewer can keep the handoff waiting after the loading budget.
@@ -582,7 +608,7 @@ final class PlaybackLauncher: ObservableObject {
         try? await clock.sleep(until: now < deadline ? min(nextCheck, deadline) : nextCheck)
       }
     }
-    pending = Pending(itemID: item.id, manager: manager, watch: watch)
+    pending = Pending(itemID: item.id, manager: manager, watch: watch, list: list)
     pendingItemID = item.id
     pendingSource = source
     publishLaunching()
@@ -700,6 +726,7 @@ final class PlaybackLauncher: ObservableObject {
     pending.watch.cancel()
     PlaybackSession.shared.discardPrewarm(pending.manager)
     publishLaunching()
+    pending.list?.dropped()
   }
 
   /// The wait is over and the screen is about to take the stream: only the spinner goes.
@@ -754,12 +781,15 @@ struct MediaCardLaunchSpinner: View {
 /// The «Продолжить с … / Смотреть сначала» question of `PlaybackLauncher`, on the window
 /// whose press asked it. Dismissing it drops the stream that was loading behind it.
 struct ResumeQuestionDialog: ViewModifier {
+  /// The list it is asked over (`PlaybackLauncher.ListWait.id`); nil on a window.
+  var list: UUID?
   @ObservedObject private var launcher = PlaybackLauncher.shared
-  @Environment(NavigationState.self) private var navigation
+  @Environment(NavigationState.self) private var navigation: NavigationState?
 
   private var question: PlaybackLauncher.ResumeQuestion? {
-    guard let question = launcher.resumeQuestion,
-          question.navigation == nil || question.navigation == ObjectIdentifier(navigation) else { return nil }
+    guard let question = launcher.resumeQuestion, question.list == list,
+          list != nil || question.navigation == nil
+            || question.navigation == navigation.map(ObjectIdentifier.init) else { return nil }
     return question
   }
 
@@ -792,7 +822,7 @@ struct ResumeQuestionDialog: ViewModifier {
 }
 
 extension View {
-  func resumeQuestionDialog() -> some View { modifier(ResumeQuestionDialog()) }
+  func resumeQuestionDialog(list: UUID? = nil) -> some View { modifier(ResumeQuestionDialog(list: list)) }
 }
 
 private extension PlayableItem {
