@@ -39,6 +39,9 @@ public struct MediaCardsListView: View {
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
   @Environment(\.mediaNavigation) private var mediaNavigation
   @State private var containerWidth: CGFloat = 1920
+#if !os(tvOS)
+  @State private var isWidthMeasured = false
+#endif
   /// What `.scenePadding` comes to on the Mac, for the footer's rail.
   @State private var sceneInset: CGFloat = 20
 
@@ -293,6 +296,25 @@ public struct MediaCardsListView: View {
     }
   }
 
+  @ViewBuilder
+  private var cardGrid: some View {
+    if sections.isEmpty {
+      pageInset(grid(of: cards))
+        .padding(.vertical, Metrics.focusPadding)
+    } else {
+      // One `LazyVGrid` per section rather than pinned headers over a single grid:
+      // a section header inside a grid spans one column, not the row.
+      LazyVStack(alignment: .leading, spacing: metrics.gutter) {
+        ForEach(sections) { section in
+          sectionHeader(section)
+          pageInset(grid(of: section.cards))
+            .environment(\.mediaCardWatchedStyle, section.watchedStyle)
+        }
+      }
+      .padding(.vertical, Metrics.focusPadding)
+    }
+  }
+
   private var swiftUIGrid: some View {
     ScrollView {
       if let header {
@@ -304,27 +326,25 @@ public struct MediaCardsListView: View {
           header(metrics.inset)
         }
       }
-      if sections.isEmpty {
-        pageInset(grid(of: cards))
-          .padding(.vertical, Metrics.focusPadding)
-      } else {
-        // One `LazyVGrid` per section rather than pinned headers over a single grid:
-        // a section header inside a grid spans one column, not the row.
-        LazyVStack(alignment: .leading, spacing: metrics.gutter) {
-          ForEach(sections) { section in
-            sectionHeader(section)
-            pageInset(grid(of: section.cards))
-              .environment(\.mediaCardWatchedStyle, section.watchedStyle)
-          }
-        }
-        .padding(.vertical, Metrics.focusPadding)
+      // No cards, no empty grid: the footer's section is then the page's first.
+      if !cards.isEmpty || footer == nil {
+        cardGrid
+#if !os(tvOS)
+          // The first pass lays the grid out in the columns of the stand-in width, and the
+          // lazy grid kept those row heights after the real one came: too short on iPad, so
+          // the footer's heading ran into the captions. Built anew once, when it is known.
+          .id(isWidthMeasured)
+#endif
       }
 
       PaginationFooter(state: pagination, onRetry: onRetryPagination)
 
       if let footer {
+        // `rowSpacing` in all, as between the sections of any page: the grid's own padding
+        // and the scroll view's spacing are part of that gap, not on top of it (Sasha,
+        // 2026-12-23).
         bleedingRail(footer)
-          .padding(.top, Metrics.rowSpacing)
+          .padding(.top, cards.isEmpty ? 0 : Metrics.rowSpacing - Metrics.focusPadding * 2)
           .padding(.bottom, Metrics.focusPadding)
       }
     }
@@ -335,7 +355,11 @@ public struct MediaCardsListView: View {
     .onGeometryChange(for: CGFloat.self) { proxy in
       proxy.size.width
     } action: { width in
-      if width > 0 { containerWidth = width }
+      guard width > 0 else { return }
+      containerWidth = width
+#if !os(tvOS)
+      isWidthMeasured = true
+#endif
     }
 #if os(tvOS)
     .defaultFocus($focusedItemID, cards.first?.id)
