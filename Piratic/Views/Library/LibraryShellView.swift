@@ -179,7 +179,7 @@ struct LibraryShellView: View {
         detail
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           // «Календарь» is a rail: its passed cards slide off to the left, over the sidebar.
-          .clipShape(LeadingEdgeClip(inset: TVHIGGrid.sideInset * 0.4))
+          .clipShape(LeadingEdgeClip(inset: TVHIGGrid.sideInset / 2))
           .focusSection()
           .onExitCommand { sidebarFocused = true }
     }
