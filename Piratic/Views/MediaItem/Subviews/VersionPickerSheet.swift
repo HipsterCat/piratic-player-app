@@ -258,6 +258,9 @@ struct VersionPickerSheet: View {
   /// Another source's play, run once the cover is gone: a player pushed while it still
   /// closes gets `onDisappear`, which ends its stream, and stays on the spinner.
   @State private var pickedPlay: (@MainActor () -> Void)?
+  @State private var rowsHeight: CGFloat?
+  /// The film's still in every row, as before 2026-12-23: the same picture on each.
+  @AppStorage("versionPickerTVStills") private var showsStills = false
 #endif
 #if os(iOS) || os(visionOS)
   /// The version picked, played once the sheet is gone: a player put up while the sheet
@@ -397,34 +400,35 @@ struct VersionPickerSheet: View {
   }
 
 #if os(tvOS)
-  /// Compact rows over the hero: a centred title, then poster + name + one audio line.
-  /// No navigation bar — that bar was the green truncated header.
+  /// The tvOS menu's look over the hero (Sasha, 2026-12-23: «эти кнопки же даже совсем не
+  /// кнопки»): a centred title, then the system list's own rows, bare until focused and white
+  /// in focus. No navigation bar — that bar was the green truncated header.
   private var tvSheet: some View {
-    VStack(alignment: .leading, spacing: 18) {
+    VStack(spacing: 18) {
       Text("Choose a Version")
         .font(.title3)
         .foregroundStyle(Color.Piratic.text)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-      VStack(spacing: 12) {
+      List {
         ForEach(entries) { entry in
           Button {
             play(entry)
           } label: {
             rowLabel(entry)
           }
-          // The system's button, not `.card`: a card's focus is a lift over its own picture,
-          // and with no picture filling it the focused row was a dull grey plate with black
-          // words (Sasha, 2026-12-23: «эти кнопки же даже совсем не кнопки»).
-          .buttonStyle(.bordered)
-          .buttonBorderShape(.roundedRectangle(radius: 24))
-          // Without it the button accepts the sheet's spare height, and a blank band grows
-          // under the last edition.
-          .fixedSize(horizontal: false, vertical: true)
           .focused($focusedID, equals: entry.id)
           .accessibilityIdentifier("piratic.versionPicker.\(entry.id)")
         }
       }
+      .listStyle(.plain)
+      // A list has no height of its own: its rows', up to what the screen holds.
+      .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+        rowsHeight = height
+      }
+      .frame(height: min(rowsHeight ?? CGFloat(entries.count) * 100, Self.maxRowsHeight))
+      // The focused row grows past the list's edge; a list that scrolls keeps its clip.
+      .scrollClipDisabled((rowsHeight ?? 0) <= Self.maxRowsHeight)
     }
     .padding(40)
     .tvHeroSheet()
@@ -435,6 +439,8 @@ struct VersionPickerSheet: View {
     }
     .onExitCommand { dismiss() }
   }
+
+  private static let maxRowsHeight: CGFloat = 760
 #endif
 
 #if os(macOS)
@@ -490,13 +496,16 @@ struct VersionPickerSheet: View {
 
 #if os(tvOS)
   private func rowLabel(_ entry: VersionPickerEntry) -> some View {
-    HStack(alignment: .center, spacing: 16) {
-      thumb(for: entry)
-        .frame(width: thumbSize.width, height: thumbSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(alignment: .bottomTrailing) {
-          if isDownloaded(entry) { MediaCardDownloadGlyph(.downloaded).padding(8) }
-        }
+    HStack(alignment: .center, spacing: 20) {
+      if showsStills {
+        thumb(for: entry)
+          .frame(width: thumbSize.width, height: thumbSize.height)
+          .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+      }
+      if !sources.isEmpty {
+        mark(of: entry, size: 44)
+          .modifier(MarkOnFocusedRow())
+      }
       VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry))
       Spacer(minLength: 0)
       if case .source(let source) = entry, source.opensOutside {
@@ -504,12 +513,8 @@ struct VersionPickerSheet: View {
           .font(.subheadline.weight(.semibold))
           .accessibilityLabel(Text("VersionPicker_OpensOutside"))
       }
-      if !sources.isEmpty {
-        mark(of: entry, size: 40)
-          .modifier(MarkOnFocusedRow())
-      }
+      if isDownloaded(entry) { MediaCardDownloadGlyph(.downloaded) }
     }
-    .frame(maxWidth: .infinity)
   }
 
   /// The focused row is white in a dark sheet: a mark with a dark and a light form
