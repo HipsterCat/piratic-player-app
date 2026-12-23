@@ -47,6 +47,8 @@ player also lists the quality («Качество»). The place, the voice and t
 
 - A file pick is remembered per title on this device; a series' next episode gets the file of the same name
   («1080p»). A quality pick lives until the app quits: it is made for the connection at hand.
+- A new stream opens beside the old one and goes on after that one is stopped: checked with real
+  conversions on Plex 1.43, 4K HDR10 to 1080p, 720p and 480p and back.
 - Steps: 1080p 20 and 10 Mbps, 720p 4, 480p 1.5; only those with no bigger a picture and at most
   80 % of the file's bitrate, since a limit just above it re-encodes for nothing.
 - Settings › Playback's quality applies until the viewer picks: a file within it first, else a conversion.
