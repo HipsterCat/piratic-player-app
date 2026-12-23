@@ -8,6 +8,7 @@
 
 import XCTest
 import KinoPubBackend
+import PiraticMetadata
 @testable import Piratic
 
 final class MediaServersTests: XCTestCase {
