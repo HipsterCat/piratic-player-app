@@ -126,6 +126,45 @@ public enum MediaCardRatingVisibility: String, CaseIterable, Identifiable, Senda
   }
 }
 
+/// How score marks are drawn on lines, banners and cards: the services' own colours, or
+/// grey (Settings › Ratings). The big marks of the title page's «Рейтинги» keep their
+/// colours: there the colour is the verdict.
+public enum MediaScoreStyle: String, CaseIterable, Identifiable, Sendable {
+  case color
+  case monochrome
+
+  /// Under `settings.details.`, so it follows the viewer through iCloud.
+  public static let storageKey = "settings.details.scores.style"
+
+  public var id: String { rawValue }
+
+  public static var current: MediaScoreStyle {
+    UserDefaults.standard.string(forKey: storageKey).flatMap(MediaScoreStyle.init(rawValue:)) ?? .color
+  }
+}
+
+/// Which scores a cover carries: the two stored switches (IMDb, Kinopoisk) as one choice.
+public enum MediaCardCoverScores: String, CaseIterable, Identifiable, Sendable {
+  case both
+  case imdb
+  case kinopoisk
+  case none
+
+  public var id: String { rawValue }
+
+  public init(imdb: Bool, kinopoisk: Bool) {
+    switch (imdb, kinopoisk) {
+    case (true, true): self = .both
+    case (true, false): self = .imdb
+    case (false, true): self = .kinopoisk
+    case (false, false): self = .none
+    }
+  }
+
+  public var showsIMDb: Bool { self == .both || self == .imdb }
+  public var showsKinopoisk: Bool { self == .both || self == .kinopoisk }
+}
+
 /// Catalog / shelf card chrome preferences.
 public enum MediaCardDisplayPreferences {
 

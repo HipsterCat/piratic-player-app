@@ -6,6 +6,7 @@
 //  window. DEBUG `-PIRATICForceColorScheme` still wins at launch.
 //
 
+import PiraticUI
 import SwiftUI
 
 /// App-wide light / dark choice. Stored as a string in UserDefaults so
@@ -138,6 +139,21 @@ extension View {
   /// Applies the user's Appearance preference, after DEBUG launch force.
   func piraticAppearancePreference() -> some View {
     modifier(PiraticAppearancePreferenceModifier())
+  }
+}
+
+extension View {
+  /// Settings › Ratings › Style, for every score mark below.
+  func piraticScoreStyle() -> some View {
+    modifier(PiraticScoreStyleModifier())
+  }
+}
+
+private struct PiraticScoreStyleModifier: ViewModifier {
+  @AppStorage(MediaScoreStyle.storageKey) private var style = MediaScoreStyle.color
+
+  func body(content: Content) -> some View {
+    content.environment(\.mediaScoreStyle, style)
   }
 }
 
