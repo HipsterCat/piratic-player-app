@@ -49,7 +49,8 @@ public enum LogExport {
 
   /// The text log and the Pulse store, in a fresh temporary folder, for a share sheet.
   /// `hours`: how far back the request list goes (the store keeps more).
-  @MainActor
+  /// Off the main actor: reading and packing the network log froze the iPad for 0.7 s.
+  @concurrent
   public static func makeFiles(header: Header, hours: Double = 6) async throws -> [URL] {
     let folder = FileManager.default.temporaryDirectory
       .appending(path: "piratic-log-\(Int(Date().timeIntervalSince1970))", directoryHint: .isDirectory)
@@ -58,10 +59,8 @@ public enum LogExport {
 
     let since = Date().addingTimeInterval(-hours * 3600)
     let subsystem = Bundle.main.bundleIdentifier ?? ""
-    let messages = await Task.detached(priority: .userInitiated) {
-      appMessages(subsystem: subsystem, since: since)
-    }.value
-    let requests = networkLines(since: since)
+    let messages = appMessages(subsystem: subsystem, since: since)
+    let requests = await networkLines(since: since)
 
     var text = headerText(header)
     text += "\n== Сообщения приложения (этот запуск) ==\n"
@@ -74,7 +73,7 @@ public enum LogExport {
 
     var files = [textURL]
     let pulseURL = folder.appending(path: "piratic-network-\(stamp).pulse")
-    if (try? await NetworkDiagnostics.store.export(to: pulseURL)) != nil {
+    if (try? await PulseArchive.write(NetworkDiagnostics.store, to: pulseURL)) != nil {
       files.append(pulseURL)
     }
     return files
@@ -138,32 +137,37 @@ public enum LogExport {
 
   /// One line per request: time, duration, status (or error), method, URL, size. Failed
   /// answers carry the start of their body, where the server says why.
-  @MainActor
-  private static func networkLines(since: Date) -> [String] {
-    let predicate = NSPredicate(format: "createdAt >= %@", since as NSDate)
-    guard let tasks = try? NetworkDiagnostics.store.tasks(predicate: predicate) else { return [] }
-    return tasks.map { task in
-      let status: String
-      if task.errorCode != 0 {
-        status = "ERR \(task.errorDomain ?? "") \(task.errorCode)"
-      } else if task.statusCode > 0 {
-        status = "\(task.statusCode)"
-      } else {
-        status = "…"
-      }
-      let milliseconds = Int((task.duration * 1000).rounded())
-      let url = LogRedaction.redacted(task.url.flatMap(URL.init(string:)))
-      var line = "\(timestamp(task.createdAt)) \(milliseconds) ms \(status) \(task.httpMethod ?? "GET") \(url) \(task.responseBodySize) B"
-      if task.isFromCache { line += " (cache)" }
-      if task.errorCode != 0 || task.statusCode >= 400 {
-        if let error = task.errorDebugDescription, !error.isEmpty {
-          line += "\n    \(error.prefix(300).replacingOccurrences(of: "\n", with: " "))"
-        }
-        if let data = task.responseBody?.data, let body = String(data: data.prefix(400), encoding: .utf8) {
-          line += "\n    \(body.replacingOccurrences(of: "\n", with: " "))"
-        }
-      }
-      return line
+  private static func networkLines(since: Date) async -> [String] {
+    let store = NetworkDiagnostics.store
+    let context = store.newBackgroundContext()
+    return await context.perform {
+      let predicate = NSPredicate(format: "createdAt >= %@", since as NSDate)
+      guard let tasks = try? store.tasks(predicate: predicate, context: context) else { return [] }
+      return tasks.map(line(for:))
     }
+  }
+
+  private static func line(for task: NetworkTaskEntity) -> String {
+    let status: String
+    if task.errorCode != 0 {
+      status = "ERR \(task.errorDomain ?? "") \(task.errorCode)"
+    } else if task.statusCode > 0 {
+      status = "\(task.statusCode)"
+    } else {
+      status = "…"
+    }
+    let milliseconds = Int((task.duration * 1000).rounded())
+    let url = LogRedaction.redacted(task.url.flatMap(URL.init(string:)))
+    var line = "\(timestamp(task.createdAt)) \(milliseconds) ms \(status) \(task.httpMethod ?? "GET") \(url) \(task.responseBodySize) B"
+    if task.isFromCache { line += " (cache)" }
+    if task.errorCode != 0 || task.statusCode >= 400 {
+      if let error = task.errorDebugDescription, !error.isEmpty {
+        line += "\n    \(error.prefix(300).replacingOccurrences(of: "\n", with: " "))"
+      }
+      if let data = task.responseBody?.data, let body = String(data: data.prefix(400), encoding: .utf8) {
+        line += "\n    \(body.replacingOccurrences(of: "\n", with: " "))"
+      }
+    }
+    return line
   }
 }

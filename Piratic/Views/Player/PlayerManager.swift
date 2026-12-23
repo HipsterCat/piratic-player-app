@@ -296,10 +296,16 @@ class PlayerManager: ObservableObject {
   /// Prepared ahead of its screen: ready stops short of playing until `releaseHold`.
   func holdAtReady() { holdsAtReady = true }
 
+  /// Prepared for a row of «Выберите версию»: the viewer picked this source, so a start
+  /// that fails is told on the row, not replaced by another source. Until the player is up.
+  private(set) var staysOnPickedSource = false
+  func stayOnPickedSource() { staysOnPickedSource = true }
+
   /// The player screen has taken this stream: play if it is ready, or as soon as it is.
   func releaseHold() {
     guard holdsAtReady else { return }
     holdsAtReady = false
+    staysOnPickedSource = false
     if playbackState == .ready {
       player.play()
       armFirstFrameWatchdog()
@@ -1592,7 +1598,7 @@ class PlayerManager: ObservableObject {
   private func tryNextAlternative(reason: String, isStubClip: Bool = false) -> Bool {
     guard PlaybackStartup.shouldFallbackToNextCandidate(
       isPreparing: playbackState == .preparing, sawFirstFrame: hasPlayed, isStubClip: isStubClip
-    ), playsTitle else { return false }
+    ), playsTitle, !staysOnPickedSource else { return false }
     triedAlternativeIDs.insert(currentAlternativeID)
     let candidates = failureAlternatives
     guard let nextID = PlaybackStartup.nextCandidate(tried: triedAlternativeIDs, among: candidates.map(\.id)),
