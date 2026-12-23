@@ -215,7 +215,8 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
       // The rows of a block just opened, or of a list just shown, are in place first.
       try? await Task.sleep(for: .milliseconds(50))
       withAnimation(animated ? .smooth(duration: 0.35) : nil) {
-        proxy.scrollTo(anchorID, anchor: isBlock ? .top : .center)
+        // A block stops a little short of the bar, as the first one stands.
+        proxy.scrollTo(anchorID, anchor: isBlock ? UnitPoint(x: 0.5, y: 0.012) : .center)
       }
     }
   }
