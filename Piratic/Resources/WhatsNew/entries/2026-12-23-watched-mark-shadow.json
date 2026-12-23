@@ -1,7 +1,7 @@
 {
   "date": "2026-12-23",
   "kind": "improved",
-  "platforms": ["iOS", "iPadOS", "macOS"],
+  "platforms": ["iphone", "ipad", "mac"],
   "ru": [
     "Галочка просмотра на кадрах серий заметнее: у неё появились тень и тонкая обводка"
   ],
