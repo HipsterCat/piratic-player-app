@@ -355,12 +355,15 @@ struct MainView: View {
     // Trackers' watched marks that could not go out earlier (`TrackerOutbox`).
     MyShowsAccount.shared.syncWithKeychain()
     TrackerOutbox.shared.flush()
+    // The path callback comes on the monitor's queue; the session lives on the main actor.
     WatchMarkNetworkRecovery.start {
-      guard (AppContext.shared.accessTokenService.token() as AccessToken?) != nil,
-            !AuthState.isReconcilingAccount else { return }
-      let service = AppContext.shared.actionsService
-      Task.detached(priority: .utility) {
-        await WatchMarkOutbox.shared.handlePathBecameSatisfied(using: service)
+      Task { @MainActor in
+        guard (AppContext.shared.accessTokenService.token() as AccessToken?) != nil,
+              !AuthState.isReconcilingAccount else { return }
+        let service = AppContext.shared.actionsService
+        Task.detached(priority: .utility) {
+          await WatchMarkOutbox.shared.handlePathBecameSatisfied(using: service)
+        }
       }
     }
     // No kino.pub session: the marks wait for one instead of each going out to a 401.

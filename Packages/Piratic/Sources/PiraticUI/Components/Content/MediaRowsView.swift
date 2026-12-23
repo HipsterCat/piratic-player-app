@@ -638,7 +638,9 @@ public struct MediaRowsView: View {
 
   /// One Home shelf. Equatable so a hero artwork / tint / carousel turn — which
   /// re-runs `MediaRowsView.body` — does not rebuild every rail below it.
-  private struct IsolatedHomeRow: View, Equatable {
+  // `@MainActor Equatable`: `MediaRow` holds closures, so it is not Sendable and its
+  // `row` can't be read from a nonisolated `==` (Xcode 27 flags that).
+  private struct IsolatedHomeRow: View, @MainActor Equatable {
     let row: MediaRow
     let pagination: PaginationState
     let containerWidth: CGFloat
@@ -654,7 +656,7 @@ public struct MediaRowsView: View {
     let onRetryPagination: ((MediaRow) -> Void)?
     let onRowAppear: ((MediaRow) -> Void)?
 
-    nonisolated static func == (lhs: IsolatedHomeRow, rhs: IsolatedHomeRow) -> Bool {
+    static func == (lhs: IsolatedHomeRow, rhs: IsolatedHomeRow) -> Bool {
       lhs.row == rhs.row
         && lhs.pagination == rhs.pagination
         && lhs.containerWidth == rhs.containerWidth
