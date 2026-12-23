@@ -469,6 +469,12 @@ enum WhereToWatchPreferences {
   /// VK Видео and Rutube: always on the popup, searched live (Sasha 2026-12-20).
   static let onlineProviders = ["vkvideo", "rutube"]
 
+  /// Яндекс's offer, under whichever id the worker gave it.
+  static func isYandex(_ offer: WatchOffer) -> Bool {
+    let id = offer.provider.id.lowercased()
+    return id.contains("yandex") || offer.provider.name == "Яндекс" || offer.provider.name == "Yandex"
+  }
+
   /// The popup's sections (Sasha 2026-12-20: «будем всегда показывать весь мир, но сортировать
   /// по выбранной стране … остальные свернем вниз»): what plays here, which works from any
   /// country; VK Видео, Rutube and the title's own site; the services of `country`; the rest
