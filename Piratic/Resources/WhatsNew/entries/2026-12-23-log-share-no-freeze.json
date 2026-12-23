@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Приложение больше не замирает, когда вы делитесь журналом из настроек"],
+  "en": ["The app no longer freezes while you share its log from Settings"]
+}

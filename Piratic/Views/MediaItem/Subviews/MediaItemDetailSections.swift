@@ -8163,6 +8163,9 @@ struct WhereToWatchSheet: View {
   /// kino.pub's own copy of that episode, the first row (opened from its Info).
   var episodeOnKinoPub: EpisodeOnKinoPub? = nil
   var closeForEpisodeSource: @MainActor () -> Void = {}
+  /// A source's video is ready: the popup closes, then its player goes up.
+  var presentEpisodeVideo: @MainActor (PreparedVideo) -> Void = { _ in }
+  var navigation: NavigationState? = nil
   @Environment(\.openURL) private var openURL
   @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
   @State private var showsAbroad = false
@@ -8176,7 +8179,8 @@ struct WhereToWatchSheet: View {
                             kinoPubTarget: episodeOnKinoPub?.item, kinoPubFacts: episodeOnKinoPub?.facts,
                             titleID: episodeOnKinoPub?.titleID,
                             inPanel: Self.sourcesInPanel,
-                            close: closeForEpisodeSource, playItem: { _ in episodeOnKinoPub?.play() })
+                            navigation: navigation,
+                            close: closeForEpisodeSource, present: presentEpisodeVideo)
           // The episode's sources above, the whole series' services below.
           Text("MediaItem_EpisodeSourcesSeries")
             .font(.subheadline.weight(.semibold))
@@ -8818,7 +8822,6 @@ struct EpisodeOnKinoPub {
   let facts: TitlePlaybackFacts
   /// The series: a source picked over kino.pub's copy is remembered, as «Выберите версию» does.
   let titleID: Int
-  let play: @MainActor () -> Void
 }
 
 /// «Где смотреть» in the shared info popup, as a grouped form (`WhereToWatchSheet`). Opened by
@@ -8846,6 +8849,7 @@ struct WhereToWatchPopup: ViewModifier {
   var willOpen: () -> Void = {}
 
   @State private var isPresented = false
+  @Environment(NavigationState.self) private var navigationState: NavigationState?
   @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
   /// kino.pub's row pressed: run once the popup is gone. On iPhone the popup is a sheet, and
   /// the sign-in sheet asked for while it was still up never appeared (a friend's tap on
@@ -8885,11 +8889,14 @@ struct WhereToWatchPopup: ViewModifier {
                                 isPresented = false
                               },
                               episodeFeed: episodeFeed,
-                              episodeOnKinoPub: episodeOnKinoPub.map { own in
+                              episodeOnKinoPub: episodeOnKinoPub,
+                              closeForEpisodeSource: { isPresented = false },
+                              presentEpisodeVideo: { [navigationState] video in
                                 // The player asked for while the sheet is up leaves with it.
-                                EpisodeOnKinoPub(item: own.item, facts: own.facts, titleID: own.titleID) { afterDismiss = own.play }
+                                afterDismiss = { navigationState?.openPrepared(video) }
+                                isPresented = false
                               },
-                              closeForEpisodeSource: { isPresented = false })
+                              navigation: navigationState)
       }
   }
 }
@@ -8906,6 +8913,8 @@ private struct WhereToWatchFeedSheet: View {
   var episodeFeed: VersionPickerFeed?
   var episodeOnKinoPub: EpisodeOnKinoPub?
   var closeForEpisodeSource: @MainActor () -> Void
+  var presentEpisodeVideo: @MainActor (PreparedVideo) -> Void
+  var navigation: NavigationState?
 
   var body: some View {
     WhereToWatchSheet(offers: feed.offers, kinoPubCatalogID: kinoPubCatalogID,
@@ -8923,7 +8932,8 @@ private struct WhereToWatchFeedSheet: View {
                       },
                       loading: feed.loading, online: feed.onlineStates,
                       episodeFeed: episodeFeed, episodeOnKinoPub: episodeOnKinoPub,
-                      closeForEpisodeSource: closeForEpisodeSource)
+                      closeForEpisodeSource: closeForEpisodeSource,
+                      presentEpisodeVideo: presentEpisodeVideo, navigation: navigation)
   }
 }
 
