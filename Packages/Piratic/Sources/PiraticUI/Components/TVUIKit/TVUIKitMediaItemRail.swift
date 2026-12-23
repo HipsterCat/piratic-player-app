@@ -2140,18 +2140,13 @@ final class TVUIKitMediaItemOverlayView: UIView {
 
   /// The rail's trailer (`TVPageCollectionViewController.railVideo`), under everything else.
   private var trailerHost: TrailerCropHostView?
-  private var trailerIsShowing = false
-  private var focusGlyph: (glyph: LandscapePlayGlyph?, focused: Bool) = (nil, false)
 
   func showTrailer(_ playback: HeroVideoPlayback?) {
     if let playback, trailerHost?.video.playerLayer.player === playback.player { return }
     if let host = trailerHost {
       trailerHost = nil
-      host.showing.onShowing = nil
       host.removeFromSuperview()
       host.video.playerLayer.player = nil
-      trailerIsShowing = false
-      applyFocusGlyph(focusGlyph.glyph, focused: focusGlyph.focused)
     }
     guard let playback else { return }
     let host = TrailerCropHostView(video: TrailerLayerHostView(player: playback.player, gravity: .resizeAspectFill),
@@ -2160,22 +2155,15 @@ final class TVUIKitMediaItemOverlayView: UIView {
     host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     insertSubview(host, at: 0)
     trailerHost = host
-    // Play steps aside once there is a picture moving under it.
-    host.showing.onShowing = { [weak self] shown in
-      guard let self else { return }
-      trailerIsShowing = shown
-      applyFocusGlyph(focusGlyph.glyph, focused: focusGlyph.focused)
-    }
-    host.reportShowing()
   }
 
-  /// The centre Play, shown while focused, faded as the focus moves.
+  /// The centre Play, shown while focused, faded as the focus moves. Over a trailer that
+  /// plays too, as under the pointer on the Mac (Sasha, 2026-12-24).
   func applyFocusGlyph(_ glyph: LandscapePlayGlyph?, focused: Bool) {
-    focusGlyph = (glyph, focused)
     // The spinner answers a press, so it stays when focus moves on.
     let loading = glyph == .loading
     let symbol = glyph?.systemImage
-    let glass: CGFloat = (focused && symbol != nil && !trailerIsShowing) || loading ? 1 : 0
+    let glass: CGFloat = (focused && symbol != nil) || loading ? 1 : 0
     if let symbol, glyph != centerGlassGlyphKind {
       centerGlassGlyph.image = UIImage(systemName: symbol)
       centerGlassGlyphKind = glyph

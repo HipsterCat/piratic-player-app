@@ -146,3 +146,7 @@ empty group skipped (`MediaCardContextMenus.entries`):
 4. Go and share: Перейти к деталям · Открыть в новом окне (Mac) · Поделиться.
 5. Убрать из «Продолжить просмотр».
 6. Admin: Сменить изображения, picture links.
+
+A video's card has «Открыть в YouTube» under the video's full name when it has a YouTube page:
+on the title page with Play and the link, on Home («Трейлеры и тизеры») on top of the groups above.
+It works while ours is still loading and stops that (Sasha, 2026-12-24).
