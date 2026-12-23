@@ -403,7 +403,7 @@ struct VersionPickerSheet: View {
 
 #if os(tvOS)
   /// The tvOS menu's look over the hero (Sasha, 2026-12-23: «эти кнопки же даже совсем не
-  /// кнопки»): a centred title, then the system list's own rows, bare until focused and white
+  /// кнопки»): a centred title, then the system's own rows, bare until focused and white
   /// in focus. No navigation bar — that bar was the green truncated header.
   private var tvSheet: some View {
     VStack(spacing: 18) {
@@ -412,22 +412,33 @@ struct VersionPickerSheet: View {
         .foregroundStyle(Color.Piratic.text)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-      Group {
+      ScrollView(.vertical) {
         if glassRows {
-          ScrollView(.vertical) {
-            VStack(spacing: 16) {
-              rowButtons
-                .buttonStyle(.glass)
-                .buttonBorderShape(.roundedRectangle(radius: 28))
-            }
+          VStack(spacing: 16) {
+            rowButtons
+              .buttonStyle(.glass)
+              .buttonBorderShape(.roundedRectangle(radius: 28))
           }
         } else {
-          List { rowButtons }
-            .listStyle(.plain)
+          // Not a `List`: on tvOS it reports no content size, so the sheet can't fit it. The
+          // plain button draws the same row: bare, and the system's white platter in focus.
+          VStack(spacing: 40) {
+            rowButtons
+              .buttonStyle(.plain)
+          }
         }
       }
-      // A list has no height of its own: its rows', up to what the screen holds.
-      .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+      // The focused platter grows past its row (a plain button's lies wholly outside its
+      // label): room for it inside the scroll view's clip, at the sides 20 of it taken back
+      // from the sheet's padding.
+      .contentMargins(.vertical, glassRows ? 8 : 22, for: .scrollContent)
+      .contentMargins(.horizontal, glassRows ? 20 : 52, for: .scrollContent)
+      .padding(.horizontal, -20)
+      // A scroll view has no height of its own: its rows' and margins', up to what the
+      // screen holds.
+      .onScrollGeometryChange(for: CGFloat.self) {
+        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+      } action: { _, height in
         rowsHeight = height
       }
       .frame(height: min(rowsHeight ?? CGFloat(entries.count) * 100, Self.maxRowsHeight))
