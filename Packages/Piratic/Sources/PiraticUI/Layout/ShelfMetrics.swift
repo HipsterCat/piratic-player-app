@@ -222,6 +222,16 @@ public struct ShelfMetrics: Equatable, Sendable {
 #endif
   }
 
+  /// The same shelf with larger cards (`EpisodeCardStyle.large`): two of them, with their
+  /// gap, are as wide as three of the usual ones, so every second card still stands on
+  /// the grid of the rails around it, and the next one always peeks in.
+  public func enlarged(in containerWidth: CGFloat) -> Self {
+    .init(inset: inset,
+          gutter: gutter,
+          columns: max(1, columns * 2 / 3),
+          fixedCardWidth: cardWidth(in: containerWidth) * 1.5 + gutter / 2)
+  }
+
   /// Contained 16:9 Home banner cards. Phone fills the width (1 column); wide
   /// canvases keep ~2 columns so each card stays a padded hero with neighbors
   /// peeking — not a full-bleed mural.

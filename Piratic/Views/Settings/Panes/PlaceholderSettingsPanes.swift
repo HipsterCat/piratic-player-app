@@ -357,6 +357,8 @@ struct AppearanceSettingsPane: View {
   private var showOriginalTitle = MediaCardDisplayPreferences.defaultShowOriginalTitle
   @AppStorage(MediaCardDisplayPreferences.railStyleKey)
   private var railStyle = MediaCardDisplayPreferences.defaultRailStyle.rawValue
+  @AppStorage(MediaCardDisplayPreferences.episodeStyleKey)
+  private var episodeStyle = MediaCardDisplayPreferences.defaultEpisodeStyle.rawValue
   @AppStorage(MediaCardDisplayPreferences.showYearKey)
   private var showYear = MediaCardDisplayPreferences.defaultShowYear
   @AppStorage(MediaCardDisplayPreferences.showDurationKey)
@@ -484,6 +486,22 @@ struct AppearanceSettingsPane: View {
         Text("Horizontal rails show each title’s wide cover in the cover language. Continue Watching is always horizontal and never shows the original title.")
       }
 
+#if !os(tvOS)
+      Section {
+        EpisodeCardStylePreview(style: EpisodeCardStyle(rawValue: episodeStyle) ?? .regular)
+        Picker("EpisodeCardStyle", selection: $episodeStyle.animation(.smooth)) {
+          ForEach(EpisodeCardStyle.allCases) { style in
+            Text(LocalizedStringKey(style.titleKey)).tag(style.rawValue)
+          }
+        }
+        .pickerStyle(.segmented)
+      } header: {
+        Text("EpisodeCardStyle.header")
+      } footer: {
+        Text("EpisodeCardStyle.footer")
+      }
+#endif
+
       Section {
         Toggle("Duration chip", isOn: $showDuration)
         Picker("Progress bar", selection: $progressVisibility) {
@@ -567,6 +585,73 @@ struct MediaCardStylePreview: View {
     return Array((picked + fallback).prefix(3))
   }
 }
+
+#if !os(tvOS)
+/// The Appearance › Episode cards preview: the start of a season's rail in the chosen
+/// view, on the rail's own proportions, with pictures of series already on Home.
+struct EpisodeCardStylePreview: View {
+  let style: EpisodeCardStyle
+  @State private var pictures: [String] = []
+  @State private var width: CGFloat = 0
+
+  private var metrics: ShelfMetrics {
+    let base = ShelfMetrics(inset: 0, gutter: 12, columns: width < 480 ? 2 : 3)
+    return style == .large ? base.enlarged(in: width) : base
+  }
+
+  var body: some View {
+    // The row's own width, whatever the cards ask for: the last one is cut like a rail's.
+    Color.clear
+      .frame(maxWidth: .infinity)
+      .frame(height: 0)
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    if width > 0 {
+      HStack(alignment: .top, spacing: metrics.gutter) {
+        ForEach(0..<3, id: \.self) { index in
+          MediaCardView(card: card(index))
+            .frame(width: metrics.cardWidth(in: width))
+        }
+      }
+      .frame(width: width, alignment: .leading)
+      .clipped()
+      .padding(.vertical, 8)
+      .allowsHitTesting(false)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(Text("Preview"))
+      .onAppear { if pictures.isEmpty { pictures = Self.pickPictures() } }
+    }
+  }
+
+  private func card(_ index: Int) -> MediaCard {
+    let name = String(localized: "EpisodeCardStyle.sampleName")
+    let picture = pictures.indices.contains(index) ? pictures[index] : ""
+    let date = SeasonsRailView.absoluteAirDate(Date(timeIntervalSince1970: 1_700_000_000 + Double(index) * 604_800))
+    var card = MediaCard(id: -200 - index, posterURL: picture,
+                         title: EpisodeText(season: nil, number: index + 1, name: name).listItem(),
+                         landscapeImageURL: picture, overlayLabel: date, isSeries: true)
+    if style == .large {
+      card.episodeCaption = EpisodeCardCaption(
+        season: 1, number: index + 1, name: name,
+        summary: .text(String(localized: "EpisodeCardStyle.sampleSummary")),
+        durationSeconds: 45 * 60, dateLabel: date, score: [8.4, 7.9, 8.8][index])
+    }
+    return card
+  }
+
+  @MainActor
+  static func pickPictures() -> [String] {
+    var seen = Set<Int>()
+    return AppContext.shared.contentStore.allCards.lazy
+      .filter { $0.isSeries && !$0.opensCollection }
+      .compactMap { card in
+        guard let url = card.backdropURL ?? card.landscapeImageURL, !url.isEmpty,
+              seen.insert(card.itemID).inserted else { return nil }
+        return url
+      }
+      .prefix(3).map { $0 }
+  }
+}
+#endif
 
 /// Finder's Settings › Sidebar: a tick per place, the same value the sidebar's own Edit
 /// writes (`SectionVisibilityStore`). On iPhone, which has no sidebar, the tabs. Then the
