@@ -5266,6 +5266,23 @@
         }
       }
     },
+    "Automatic download started" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic download started"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автозагрузка началась"
+          }
+        }
+      }
+    },
     "Download complete" : {
       "extractionState" : "manual",
       "localizations" : {

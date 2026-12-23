@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "Автозагрузка ждёт час после подписки, отметки или просмотра серии и сообщает, когда начала"
+  ],
+  "en": [
+    "Automatic Downloads wait an hour after you follow, mark or watch, and tell you when they start"
+  ]
+}
