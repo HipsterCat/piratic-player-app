@@ -24,6 +24,14 @@ public struct EpisodeScore: Hashable, Sendable {
     return EpisodeScore(sum / Double(votes), votes: votes)
   }
 
+  /// The average of a season's or a whole series' episodes, by votes as `combined`; the plain
+  /// one where nobody tells a count.
+  public static func average(_ episodes: [EpisodeScore]) -> EpisodeScore? {
+    guard !episodes.isEmpty else { return nil }
+    guard episodes.allSatisfy({ $0.votes == 0 }) else { return combined(episodes) }
+    return EpisodeScore(episodes.reduce(0) { $0 + $1.value } / Double(episodes.count))
+  }
+
   /// As the star shows it: 8.43 and 8.41 are both «8.4».
   var tenths: Int { Int((value * 10).rounded()) }
 }
@@ -52,6 +60,8 @@ public enum EpisodeHighlights {
   /// How far from the series' average a badge needs, in points: a show even throughout has
   /// neither a best nor a worst.
   public static let minimumDistance = 0.3
+  /// More episodes with one score are no longer the best or the worst.
+  public static let leaderLimit = 5
   /// How many rated episodes make a show long enough for its own list of the best.
   public static let minimumRatedForBest = 30
   public static let bestLimit = 10
@@ -63,14 +73,23 @@ public enum EpisodeHighlights {
   /// - Parameter episodeCount: episodes out so far. With many of them unrated (or not loaded
   ///   yet) nobody knows the worst.
   public static func extremes(of episodes: [Episode], episodeCount: Int) -> (highest: String?, lowest: String?) {
+    let leaders = leaders(of: episodes, episodeCount: episodeCount)
+    return (leaders.highest.count == 1 ? leaders.highest[0] : nil, leaders.lowest.count == 1 ? leaders.lowest[0] : nil)
+  }
+
+  /// Every episode at the top score and every one at the bottom, the most voted first: the
+  /// same rules as `extremes`, for a page with room to name them all («Игра престолов» has
+  /// three at 9.9). Empty where more than `leaderLimit` share it: that is no distinction.
+  public static func leaders(of episodes: [Episode], episodeCount: Int) -> (highest: [String], lowest: [String]) {
     let ranked = ranked(episodes)
-    guard ranked.count >= minimumRatedForExtremes, episodes.count * 5 >= episodeCount * 4 else { return (nil, nil) }
+    guard ranked.count >= minimumRatedForExtremes, episodes.count * 5 >= episodeCount * 4 else { return ([], []) }
     let average = ranked.reduce(0) { $0 + $1.score.value } / Double(ranked.count)
-    let (first, second) = (ranked[0], ranked[1])
-    let (last, beforeLast) = (ranked[ranked.count - 1], ranked[ranked.count - 2])
-    let highest = first.score.tenths > second.score.tenths && first.score.value - average >= minimumDistance
-    let lowest = last.score.tenths < beforeLast.score.tenths && average - last.score.value >= minimumDistance
-    return (highest ? first.id : nil, lowest ? last.id : nil)
+    func sharing(_ leader: Episode) -> [String] {
+      guard abs(leader.score.value - average) >= minimumDistance else { return [] }
+      let same = ranked.filter { $0.score.tenths == leader.score.tenths }
+      return same.count <= leaderLimit ? same.map(\.id) : []
+    }
+    return (sharing(ranked[0]), sharing(ranked[ranked.count - 1]))
   }
 
   /// The best episodes of a long show, best first; empty for a short one.

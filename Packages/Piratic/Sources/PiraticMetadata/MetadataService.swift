@@ -1073,6 +1073,24 @@ public actor MetadataService {
     return await live.imdbEpisodeScores(series: imdb)
   }
 
+  /// Every other service's scores of a whole series' episodes: one cached answer.
+  public func seriesServiceScores(kinopub: Int) async -> [EpisodeServiceScores.Key: [EpisodeServiceScore]] {
+    guard let live = sources.compactMap({ $0 as? KinopoiskLiveRatingsSource }).first, live.isConfigured else { return [:] }
+    return await Self.episodeServiceScores(live, kinopub: kinopub)
+  }
+
+  /// Every episode of a series with every service's score, numbered as TMDB numbers them: two
+  /// cached answers for the whole series, where the schedule asks a season at a time.
+  /// - Parameter known: the episodes already loaded, with their names, dates and own scores.
+  public func seriesEpisodes(seriesIMDb imdb: String?, kinopub: Int?,
+                             known: [EpisodeSchedule]) async -> [EpisodeSchedule] {
+    guard let live = sources.compactMap({ $0 as? KinopoiskLiveRatingsSource }).first, live.isConfigured else { return known }
+    async let imdbAnswer = Self.imdbEpisodeScores(live, series: imdb)
+    async let serviceAnswer = Self.episodeServiceScores(live, kinopub: kinopub ?? 0)
+    let (imdbScores, services) = await (imdbAnswer.scores, serviceAnswer)
+    return EpisodeServiceScores.series(known: known, imdb: imdbScores, services: services)
+  }
+
   /// Rotten Tomatoes' and Metacritic's scores of one episode (worker `/v1/ratings/episode`).
   public func episodeSiteRatings(seriesIMDb imdb: String, season: Int, episode: Int,
                                  kinopub: Int?) async -> EpisodeSiteRatings? {

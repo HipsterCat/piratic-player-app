@@ -1543,10 +1543,25 @@ class MediaItemModel: ObservableObject {
                                                     kinopub: isExternal ? nil : mediaItemId)
   }
 
+  /// What «Оценки серий» is opened with; nil for a film and for a series not out yet.
+  var episodeScores: EpisodeScores? {
+    guard mediaItem.isSeries, !isUnreleased else { return nil }
+    return EpisodeScores(item: mediaItem, identity: identity,
+                         imdb: identity?.imdb ?? externalMetadata.linkedIMDb,
+                         kinopub: isExternal ? nil : mediaItemId, known: officialEpisodes,
+                         seasons: externalMetadata.seasonSummaries, next: externalMetadata.nextEpisode)
+  }
+
   /// IMDb's scores of every episode of the series, for the episode list and its best.
   func seriesEpisodeScores() async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
     guard let imdb = identity?.imdb ?? externalMetadata.linkedIMDb else { return [:] }
     return await metadataService.seriesEpisodeScores(seriesIMDb: imdb)
+  }
+
+  /// The other services' scores of every episode of the series.
+  func seriesServiceScores() async -> [EpisodeServiceScores.Key: [EpisodeServiceScore]] {
+    guard !isExternal else { return [:] }
+    return await metadataService.seriesServiceScores(kinopub: mediaItemId)
   }
 
   /// TMDB's season 0, a row per language, for the episode list. Never among

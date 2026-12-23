@@ -220,6 +220,10 @@
 		41ECC5C9DDF237C7DE267AF9 /* TVSourceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33CADAD57A443061E344A49 /* TVSourceSheet.swift */; };
 		C1D2E3F4A5B6C7D8E9F0A1B2 /* TVProgrammeInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */; };
 		CA1FE7BF7586F6D197B4D1A6 /* MediaItemReviewsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F08AC6BBC138668423394F /* MediaItemReviewsPage.swift */; };
+		6269CC0F28F097C131E96F63 /* EpisodeScores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 090EDD5CEBAB538D0F9AA6F5 /* EpisodeScores.swift */; };
+		378A7F2F221C10C87844BC0B /* EpisodeScoresChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = BED31575E387D25BB741657C /* EpisodeScoresChart.swift */; };
+		F2D84821BAB38DBFEF06164F /* EpisodeScoresGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09FF95783240DA59416160F7 /* EpisodeScoresGrid.swift */; };
+		BABE2D4F994BC03DA41CBB93 /* EpisodeScoresPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33EFB1A127449767BAA61950 /* EpisodeScoresPage.swift */; };
 		CA75434E771FBB030F7AD136 /* KeychainStorageImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BB7663DE91B46579420A54 /* KeychainStorageImpl.swift */; };
 		CA980414CBFB666B647A7289 /* SettingsIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD1EA626478F4579A66D8170 /* SettingsIconView.swift */; };
 		CAAD58540D135892E75BD7E6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E0E27618A2D2A8FEBDD49F35 /* Assets.xcassets */; };
@@ -606,6 +610,10 @@
 		D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVProgrammeInfoView.swift; sourceTree = "<group>"; };
 		C0CE57A7F5BB785053439600 /* LibrarySectionCardsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySectionCardsTests.swift; sourceTree = "<group>"; };
 		C0F08AC6BBC138668423394F /* MediaItemReviewsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaItemReviewsPage.swift; sourceTree = "<group>"; };
+		090EDD5CEBAB538D0F9AA6F5 /* EpisodeScores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeScores.swift; sourceTree = "<group>"; };
+		BED31575E387D25BB741657C /* EpisodeScoresChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeScoresChart.swift; sourceTree = "<group>"; };
+		09FF95783240DA59416160F7 /* EpisodeScoresGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeScoresGrid.swift; sourceTree = "<group>"; };
+		33EFB1A127449767BAA61950 /* EpisodeScoresPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeScoresPage.swift; sourceTree = "<group>"; };
 		C10387FC2EBF668A2764F1F4 /* TVChannelsModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVChannelsModelTests.swift; sourceTree = "<group>"; };
 		C127BD2735A7A3205277A681 /* HLSManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HLSManifest.swift; sourceTree = "<group>"; };
 		C13270F81C6E283B4A918604 /* AuthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthView.swift; sourceTree = "<group>"; };
@@ -1427,6 +1435,10 @@
 				C094DFFEB923ABB1B117DFA4 /* CastRanking.swift */,
 				CD36FD52879D4D6F7A5F9DA3 /* MediaItemCastAndCrewPage.swift */,
 				C0F08AC6BBC138668423394F /* MediaItemReviewsPage.swift */,
+				090EDD5CEBAB538D0F9AA6F5 /* EpisodeScores.swift */,
+				BED31575E387D25BB741657C /* EpisodeScoresChart.swift */,
+				09FF95783240DA59416160F7 /* EpisodeScoresGrid.swift */,
+				33EFB1A127449767BAA61950 /* EpisodeScoresPage.swift */,
 				CFBCC5D5E31A677CE10F91CF /* MediaItemTVSections.swift */,
 				EDDB87CAC9C52BD6AF0FBE0E /* MediaItemTVPage.swift */,
 				FF6FBBF00224C8C77C1B276C /* MediaItemHeroView.swift */,
@@ -2471,6 +2483,10 @@
 				CE0941E72141B5214F73AE7E /* CastRanking.swift in Sources */,
 				A9837FA9A31E3A4DF74D22FC /* MediaItemCastAndCrewPage.swift in Sources */,
 				CA1FE7BF7586F6D197B4D1A6 /* MediaItemReviewsPage.swift in Sources */,
+				6269CC0F28F097C131E96F63 /* EpisodeScores.swift in Sources */,
+				378A7F2F221C10C87844BC0B /* EpisodeScoresChart.swift in Sources */,
+				F2D84821BAB38DBFEF06164F /* EpisodeScoresGrid.swift in Sources */,
+				BABE2D4F994BC03DA41CBB93 /* EpisodeScoresPage.swift in Sources */,
 				CBB5D6ED844ED12FEB03BF87 /* MediaItemTVSections.swift in Sources */,
 				E465B4023C1CC45C30429A4F /* MediaItemTVPage.swift in Sources */,
 				C1BC6B720D252ABD4F0526CA /* MediaItemHeroView.swift in Sources */,

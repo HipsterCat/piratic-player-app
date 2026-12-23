@@ -49,4 +49,21 @@ final class EpisodeServiceScoresTests: XCTestCase {
     XCTAssertEqual(out[1].serviceScores.first?.source, "mal")
     XCTAssertTrue(out[2].serviceScores.isEmpty)
   }
+
+  /// The whole series from two answers: what is known keeps its name, the rest are numbers
+  /// with scores, and IMDb adds only a season nobody else numbers.
+  func testSeriesOfKnownAndScoredEpisodes() throws {
+    let known = [EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, name: "Pilot")]
+    let imdb: [EpisodeServiceScores.Key: IMDbEpisodeScores.Score] = [
+      .init(season: 1, episode: 1): .init(rating: 9, votes: 10),
+      .init(season: 1, episode: 3): .init(rating: 8, votes: 10),
+      .init(season: 2, episode: 1): .init(rating: 7, votes: 10),
+    ]
+    let all = EpisodeServiceScores.series(known: known, imdb: imdb, services: try scores())
+    XCTAssertEqual(all.map { "\($0.seasonNumber)x\($0.episodeNumber)" }, ["1x1", "1x2", "2x1"])
+    XCTAssertEqual(all[0].name, "Pilot")
+    XCTAssertEqual(all[0].imdbRating, 9)
+    XCTAssertEqual(all[1].serviceScores.map(\.source), ["mal"])
+    XCTAssertEqual(all[2].imdbRating, 7)
+  }
 }

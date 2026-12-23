@@ -112,6 +112,25 @@ public enum EpisodeServiceScores {
       return out
     }
   }
+
+  /// The whole series' episodes: those known, the rest by their numbers alone, each with the
+  /// scores of IMDb and every service laid over it. IMDb numbers a season only where nobody
+  /// else does.
+  static func series(known: [EpisodeSchedule], imdb: [Key: IMDbEpisodeScores.Score],
+                     services: [Key: [EpisodeServiceScore]]) -> [EpisodeSchedule] {
+    var held = Set(known.map { Key(season: $0.seasonNumber, episode: $0.episodeNumber) })
+    var episodes = known
+    func add(_ keys: some Sequence<Key>) {
+      for key in keys where key.season > 0 && key.episode > 0 && held.insert(key).inserted {
+        episodes.append(EpisodeSchedule(episodeNumber: key.episode, seasonNumber: key.season))
+      }
+    }
+    add(services.keys)
+    let numbered = Set(episodes.map(\.seasonNumber))
+    add(imdb.keys.filter { !numbered.contains($0.season) })
+    return overlay(IMDbEpisodeScores.overlay(episodes, with: imdb), with: services)
+      .sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }
+  }
 }
 
 extension KinopoiskLiveRatingsSource {

@@ -377,6 +377,9 @@ struct SeasonsRailView: View {
   var imdbID: Int? = nil
   /// IMDb's scores of every episode of the series at once, for the episode list.
   var seriesEpisodeScores: (() async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score])? = nil
+  /// The other services' scores of the whole series, so an episode's one score is the same
+  /// before its season's schedule is in, and on «Оценки серий».
+  var seriesServiceScores: (() async -> [EpisodeServiceScores.Key: [EpisodeServiceScore]])? = nil
   /// TMDB's specials (its season 0), for the episode list alone.
   var loadSpecials: (() async -> [EpisodeSchedule])? = nil
   /// What the page's sheets wear around the episode list: the questions a download asks.
@@ -495,6 +498,7 @@ struct SeasonsRailView: View {
   /// What was pressed in the list and belongs to the page: done once the list is gone.
   @State var afterEpisodeList: (() -> Void)?
   @State var episodeScores: [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] = [:]
+  @State var episodeServiceScores: [EpisodeServiceScores.Key: [EpisodeServiceScore]] = [:]
   /// TMDB's specials, a row per language, asked for with the episode list.
   @State var specials: [EpisodeSchedule] = []
 #if DEBUG

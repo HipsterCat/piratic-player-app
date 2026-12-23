@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "vision"
+  ],
+  "ru": [
+    "Оценки всех серий на одной странице: график, лучшие и худшие, таблица по сезонам"
+  ],
+  "en": [
+    "Every episode's rating on one page: a chart, the best and worst, a table by season"
+  ]
+}
