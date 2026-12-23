@@ -140,6 +140,8 @@ final class GuestListServerSortTests: XCTestCase {
   func testSourceOffersOnlyWorkingOrders() {
     XCTAssertEqual(GuestListItemSort.Source.of(path: "discover/movie?with_genres=10752", coming: false), .server)
     XCTAssertEqual(GuestListItemSort.Source.of(path: "v1/lists/collection/131292", coming: false), .device)
+    // A service's whole catalogue has no end to load it to.
+    XCTAssertEqual(GuestListItemSort.Source.of(path: "v1/lists/ivi/films-popular-drama", coming: false), .none)
     XCTAssertEqual(GuestListItemSort.Source.of(path: "trending/all/week", coming: false), .none)
     XCTAssertEqual(GuestListItemSort.Source.of(path: "discover/movie?sort_by=popularity.desc", coming: true), .none)
     XCTAssertFalse(GuestListItemSort.Source.server.offered.contains(.title))

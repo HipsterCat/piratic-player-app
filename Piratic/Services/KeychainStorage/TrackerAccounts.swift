@@ -41,11 +41,30 @@ private extension Key where Value == TrackerToken {
   static var trackerToken: Key<TrackerToken> { .init(rawValue: "token") }
 }
 
+/// An account whose name is kept in settings and whose key is in Keychain.
+@MainActor
+protocol NamedAccount: AnyObject {
+  func forgetNameWithoutKey() async
+}
+
+/// Settings restored from a backup or moved to a new device can bring an account's name
+/// without its key: Settings would show a sign-in that doesn't work.
+enum NamedAccounts {
+  @MainActor
+  static func forgetNamesWithoutKeys() async {
+    let accounts: [any NamedAccount] = [
+      TraktAccount.shared, PlexAccount.shared, SimklAccount.shared,
+      ShikimoriAccount.shared, WetrakrAccount.shared, AniListAccount.shared,
+    ]
+    for account in accounts { await account.forgetNameWithoutKey() }
+  }
+}
+
 // MARK: - Simkl
 
 @Observable
 @MainActor
-final class SimklAccount: AccountSigningIn {
+final class SimklAccount: AccountSigningIn, NamedAccount {
   static let shared = SimklAccount()
 
   private(set) var signIn: AccountSignIn = .idle
@@ -78,6 +97,13 @@ final class SimklAccount: AccountSigningIn {
     signInTask?.cancel()
     signInTask = nil
     signIn = .idle
+  }
+
+  func forgetNameWithoutKey() async {
+    let storage = Self.storage
+    guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
   }
 
   func signOut() {
@@ -169,7 +195,10 @@ final class SimklAccount: AccountSigningIn {
         ])
         let answer = try? JSONDecoder().decode(TokenAnswer.self, from: data)
         if let token = answer?.token {
-          Self.storage.setObject(token, for: .trackerToken)
+          guard Self.storage.save(token, for: .trackerToken) else {
+            signIn = .failed("Account_Error_KeyNotSaved".localized)
+            return
+          }
           await loadUsername(token: token.accessToken, clientID: clientID)
           signIn = .idle
           return
@@ -237,7 +266,7 @@ final class SimklAccount: AccountSigningIn {
 
 @Observable
 @MainActor
-final class ShikimoriAccount: AccountSigningIn {
+final class ShikimoriAccount: AccountSigningIn, NamedAccount {
   static let shared = ShikimoriAccount()
 
   private(set) var signIn: AccountSignIn = .idle
@@ -266,6 +295,13 @@ final class ShikimoriAccount: AccountSigningIn {
     signInTask?.cancel()
     signInTask = nil
     signIn = .idle
+  }
+
+  func forgetNameWithoutKey() async {
+    let storage = Self.storage
+    guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
   }
 
   func signOut() {
@@ -339,7 +375,10 @@ final class ShikimoriAccount: AccountSigningIn {
         switch status {
         case 200:
           guard let answer = try? JSONDecoder().decode(TokenAnswer.self, from: data) else { continue }
-          Self.storage.setObject(answer.token, for: .trackerToken)
+          guard Self.storage.save(answer.token, for: .trackerToken) else {
+            signIn = .failed("Account_Error_KeyNotSaved".localized)
+            return
+          }
           await loadUsername(token: answer.accessToken)
           signIn = .idle
           return
@@ -412,7 +451,7 @@ final class ShikimoriAccount: AccountSigningIn {
 /// tokens 180 (rotated on refresh). Used for scrobbling (`TrackerScrobbler`).
 @Observable
 @MainActor
-final class WetrakrAccount: AccountSigningIn {
+final class WetrakrAccount: AccountSigningIn, NamedAccount {
   static let shared = WetrakrAccount()
 
   private(set) var signIn: AccountSignIn = .idle
@@ -441,6 +480,13 @@ final class WetrakrAccount: AccountSigningIn {
     signInTask?.cancel()
     signInTask = nil
     signIn = .idle
+  }
+
+  func forgetNameWithoutKey() async {
+    let storage = Self.storage
+    guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
   }
 
   func signOut() {
@@ -526,7 +572,10 @@ final class WetrakrAccount: AccountSigningIn {
         let (data, status) = try await post("oauth/device/token", ["code": device.deviceCode, "client_id": clientID])
         let answer = try? JSONDecoder().decode(TokenAnswer.self, from: data)
         if status == 200, let token = answer?.token {
-          Self.storage.setObject(token, for: .trackerToken)
+          guard Self.storage.save(token, for: .trackerToken) else {
+            signIn = .failed("Account_Error_KeyNotSaved".localized)
+            return
+          }
           await loadUsername(token: token.accessToken, clientID: clientID)
           signIn = .idle
           return
@@ -585,7 +634,7 @@ final class WetrakrAccount: AccountSigningIn {
 /// a year and have no refresh: the viewer signs in again then.
 @Observable
 @MainActor
-final class AniListAccount: AccountSigningIn {
+final class AniListAccount: AccountSigningIn, NamedAccount {
   static let shared = AniListAccount()
 
   private(set) var signIn: AccountSignIn = .idle
@@ -608,6 +657,13 @@ final class AniListAccount: AccountSigningIn {
     signInTask?.cancel()
     signInTask = nil
     signIn = .idle
+  }
+
+  func forgetNameWithoutKey() async {
+    let storage = Self.storage
+    guard username != nil, await Task.detached(operation: { storage.isMissing(.trackerToken) }).value else { return }
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
   }
 
   func signOut() {
@@ -657,9 +713,11 @@ final class AniListAccount: AccountSigningIn {
         switch status {
         case 200:
           guard let answer = try? JSONDecoder().decode(TokenAnswer.self, from: data) else { continue }
-          Self.storage.setObject(TrackerToken(accessToken: answer.accessToken, refreshToken: nil,
-                                              expiresAt: Date().addingTimeInterval(answer.expiresIn ?? 365 * 86_400)),
-                                 for: .trackerToken)
+          guard Self.storage.save(TrackerToken(accessToken: answer.accessToken, refreshToken: nil,
+                                              expiresAt: Date().addingTimeInterval(answer.expiresIn ?? 365 * 86_400)), for: .trackerToken) else {
+            signIn = .failed("Account_Error_KeyNotSaved".localized)
+            return
+          }
           await loadUsername(token: answer.accessToken)
           signIn = .idle
           return

@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "ru": [
+    "Интеграции не показывают вход в сервис, если его ключ на этом устройстве не сохранился"
+  ],
+  "en": [
+    "Integrations no longer show a service as signed in when its key is not on this device"
+  ]
+}

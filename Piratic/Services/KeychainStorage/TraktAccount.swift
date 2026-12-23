@@ -244,7 +244,7 @@ extension Key where Value == TraktToken {
 
 @Observable
 @MainActor
-final class TraktAccount: AccountSigningIn {
+final class TraktAccount: AccountSigningIn, NamedAccount {
   static let shared = TraktAccount()
 
   typealias SignIn = AccountSignIn
@@ -288,6 +288,13 @@ final class TraktAccount: AccountSigningIn {
     signInTask?.cancel()
     signInTask = nil
     signIn = .idle
+  }
+
+  func forgetNameWithoutKey() async {
+    let storage = self.storage
+    guard username != nil, await Task.detached(operation: { storage.isMissing(.traktToken) }).value else { return }
+    UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    username = nil
   }
 
   func signOut() {
@@ -342,7 +349,10 @@ final class TraktAccount: AccountSigningIn {
         switch status {
         case 200:
           let token = try decoder.decode(TokenResponse.self, from: data)
-          store(token)
+          guard store(token) else {
+            signIn = .failed("Account_Error_KeyNotSaved".localized)
+            return
+          }
           await loadUsername()
           signIn = .idle
           return
@@ -368,13 +378,14 @@ final class TraktAccount: AccountSigningIn {
     }
   }
 
-  private func store(_ response: TokenResponse) {
+  @discardableResult
+  private func store(_ response: TokenResponse) -> Bool {
     let token = TraktToken(
       accessToken: response.accessToken,
       refreshToken: response.refreshToken,
       expiresAt: Date(timeIntervalSince1970: response.createdAt + response.expiresIn)
     )
-    storage.setObject(token, for: .traktToken)
+    return storage.save(token, for: .traktToken)
   }
 
   private func loadUsername() async {
