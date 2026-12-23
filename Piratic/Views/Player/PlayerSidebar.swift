@@ -188,6 +188,8 @@ final class PlayerSidebarModel {
           await loadSchedules(for: series),
           !Task.isCancelled, manager.playItem.id == item.id else { return }
     rebuild(playing: item, title: series, manager: manager)
+    // The window title names the episode too, and its name may have just arrived.
+    manager.objectWillChange.send()
   }
 
   /// A channel's list: the grid's channels (the one on screen first if the grid had none),
@@ -245,6 +247,7 @@ final class PlayerSidebarModel {
         }
       }
     }
+    KinoEpisodeGrid.rememberNames(seasons: kinoSeasons, official: grid, alignment: alignment)
     self.schedules = schedules
     self.holes = holes
     return true
