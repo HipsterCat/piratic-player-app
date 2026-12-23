@@ -1225,7 +1225,9 @@ enum DetailFixtureArt {
 }
 #endif
 
-#if os(tvOS)
+// DEBUG too: the file's imports sit inside `#if DEBUG`, so outside it a Release archive
+// sees no SwiftUI here (tvOS TestFlight archive 190 failed on this).
+#if DEBUG && os(tvOS)
 /// The fixture's tabs in the style Settings › Navigation picks (`TVNavigationStyle`): the
 /// sidebar the shipped app shows (`TabsNavigationView.tvSidebar`) or the top bar.
 private struct FixtureTabStyle: ViewModifier {
