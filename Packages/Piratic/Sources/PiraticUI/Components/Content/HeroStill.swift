@@ -15,6 +15,7 @@ import CoreGraphics
 import Foundation
 import Nuke
 import Observation
+import Synchronization
 
 @MainActor
 @Observable
@@ -114,6 +115,13 @@ struct HeroStillVerdicts: Sendable {
       .appendingPathComponent("piratic-hero-stills-2.json"))
   static let days = 14
   private let memo: ArtworkStampMemo<Verdict>
+  private let shown = Shown()
+
+  /// Files painted before their verdict came: they stay until the app is opened again, so
+  /// a late «lettered» never swaps the picture under a page already on screen.
+  private final class Shown: Sendable {
+    let paths = Mutex<Set<String>>([])
+  }
 
   init(file: URL?) {
     memo = ArtworkStampMemo(file: file, queueLabel: "com.soda.piratic.hero-stills", key: { $0.path })
@@ -121,9 +129,14 @@ struct HeroStillVerdicts: Sendable {
 
   /// Nil when not judged yet, or too long ago.
   func isFit(_ wide: URL, now: Date = Date()) -> Bool? {
+    if shown.paths.withLock({ $0.contains(wide.path) }) { return true }
     guard let verdict = memo.value(for: wide),
           ArtworkColorMisses.day(now) - verdict.day < Self.days else { return nil }
     return verdict.isFit
+  }
+
+  func notePaintedUnjudged(_ wide: URL) {
+    shown.paths.withLock { _ = $0.insert(wide.path) }
   }
 
   func note(_ isFit: Bool, for wide: URL, now: Date = Date()) {
@@ -136,6 +149,13 @@ struct HeroStillVerdicts: Sendable {
 struct HeroStillProcessor: ImageProcessing, Hashable {
   let wide: URL
   var verdicts = HeroStillVerdicts.shared
+  var judge: @Sendable (CGImage) -> Bool? = { HeroStill.judge($0) }
+
+  /// How long the picture may wait for its verdict. Usually 0.6–0.8 s on a first visit
+  /// (simulators, 2026-12-23), but up to half a minute while the system first loads its
+  /// text model: then the picture is painted, and the verdict serves the next launch.
+  var patience: DispatchTimeInterval = .milliseconds(1500)
+  private static let queue = DispatchQueue(label: "com.soda.piratic.hero-still-judge", qos: .userInitiated)
 
   var identifier: String { "com.piratic.artwork.hero-still/2" }
 
@@ -154,8 +174,27 @@ struct HeroStillProcessor: ImageProcessing, Hashable {
   private func isFit(_ image: PlatformImage) -> Bool {
     if let known = verdicts.isFit(wide) { return known }
     guard let bitmap = ArtworkSRGB.cgImage(of: image) else { return true }
-    guard let isFit = HeroStill.judge(bitmap) else { return true }
-    verdicts.note(isFit, for: wide)
-    return isFit
+    // Known from the header: nothing to wait for.
+    guard CGFloat(bitmap.width) >= HeroStill.minimumPixelWidth else {
+      verdicts.note(false, for: wide)
+      return false
+    }
+    let answer = Answer()
+    Self.queue.async { [wide, verdicts, judge] in
+      let isFit = judge(bitmap)
+      if let isFit { verdicts.note(isFit, for: wide) }
+      answer.isFit.withLock { $0 = isFit }
+      answer.ready.signal()
+    }
+    guard answer.ready.wait(timeout: .now() + patience) == .success else {
+      verdicts.notePaintedUnjudged(wide)
+      return true
+    }
+    return answer.isFit.withLock { $0 } ?? true
+  }
+
+  private final class Answer: Sendable {
+    let ready = DispatchSemaphore(value: 0)
+    let isFit = Mutex<Bool?>(nil)
   }
 }

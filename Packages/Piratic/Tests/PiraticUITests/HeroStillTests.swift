@@ -86,6 +86,28 @@ final class HeroStillTests: XCTestCase {
     XCTAssertNotNil(HeroStillProcessor(wide: wide, verdicts: known).process(try image(width: 1280, height: 720)))
   }
 
+  func testLetteredStillIsTurnedDown() throws {
+    let verdicts = verdicts()
+    let processor = HeroStillProcessor(wide: wide, verdicts: verdicts, judge: { _ in false })
+    XCTAssertNil(processor.process(try image(width: 1280, height: 720)))
+    XCTAssertEqual(verdicts.isFit(wide), false)
+  }
+
+  func testSlowVerdictLetsThePictureThroughAndLeavesItUp() throws {
+    let verdicts = verdicts()
+    let judged = expectation(description: "judged")
+    let release = DispatchSemaphore(value: 0)
+    let processor = HeroStillProcessor(wide: wide, verdicts: verdicts, judge: { _ in
+      release.wait()
+      defer { judged.fulfill() }
+      return false
+    }, patience: .milliseconds(50))
+    XCTAssertNotNil(processor.process(try image(width: 1280, height: 720)))
+    release.signal()
+    wait(for: [judged], timeout: 5)
+    XCTAssertFalse(HeroStill(verdicts: verdicts).isUnfit(wide))
+  }
+
   private func image(width: Int, height: Int) throws -> PlatformImage {
     let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                           bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
