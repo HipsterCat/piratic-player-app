@@ -3123,7 +3123,7 @@ extension PlayerManager {
         guard self.player.currentItem === item else { return }
         self.stamp(enriched, on: item)
         if let episode = self.playItem as? Episode, let name = self.externalMetadataContext?.item.title {
-          EpisodeNames.shared.remember([episode.id: name])
+          EpisodeNames.shared.remember([.init(id: episode.id, supplied: episode.title, shown: name)])
         }
       }
     }
@@ -4414,7 +4414,9 @@ extension PlayerManager {
       await MainActor.run {
         guard let self else { return }
         self.upNextEnriched.merge(found) { _, new in new }
-        EpisodeNames.shared.remember(found.compactMapValues(\.item.title))
+        EpisodeNames.shared.remember(found.compactMap { id, context in
+          context.item.title.map { .init(id: id, supplied: episode.title, shown: $0) }
+        })
         self.rebuildContentTabs()
       }
     }

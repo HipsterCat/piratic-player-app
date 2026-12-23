@@ -2023,6 +2023,7 @@ class HomeCatalog: ObservableObject {
       let items = batch.map(\.item)
       let versions = Dictionary(uniqueKeysWithValues: items.map { ($0.id, version($0)) })
       details.merge(await titleDetails(for: items, serverListed: serverListed, versions: versions)) { _, new in new }
+      await nameOfferedEpisodes(in: items.compactMap { details[$0.id] })
       cards += batch.compactMap { entry in
         let item = entry.item
         var card = Self.card(for: item,
@@ -2247,6 +2248,44 @@ class HomeCatalog: ObservableObject {
       }
       return byID
     }
+  }
+
+  /// How long the row waits for names before drawing. Late ones are kept for the player
+  /// and the next refresh.
+  private static let namingWait: Duration = .seconds(1)
+
+  /// Translates the offered episodes kino.pub names in the other language, so the card and
+  /// the player opened from it say the name the title page would (Sasha, 2026-12-23).
+  /// Nothing is asked for a name already known; TMDB's lists come from the metadata cache.
+  private func nameOfferedEpisodes(in titles: [MediaItem]) async {
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
+    let service = metadataService
+    let jobs = titles.compactMap { title -> (identity: MediaIdentity, season: Season)? in
+      guard title.isSeries, let (season, episode) = title.primaryEpisode,
+            let name = episode.displayName, !EpisodeTitle.isWritten(name) else { return nil }
+      return (MediaIdentity(mediaItem: title), season)
+    }
+    guard !jobs.isEmpty else { return }
+    let (finished, done) = AsyncStream<Void>.makeStream()
+    Task {
+      await withTaskGroup(of: Void.self) { group in
+        for job in jobs {
+          group.addTask {
+            let number = KinoPubMediaMapping.seasonNumber(job.season)
+            async let russian = service.schedule(for: job.identity, season: number, language: "ru")
+            async let english = service.schedule(for: job.identity, season: number, language: "en-US")
+            let rows = await russian + english
+            EpisodeNames.shared.remember(KinoEpisodeGrid.translatedNames(season: job.season, rows: rows))
+          }
+        }
+      }
+      done.finish()
+    }
+    Task {
+      try? await Task.sleep(for: Self.namingWait)
+      done.finish()
+    }
+    for await _ in finished {}
   }
 
   nonisolated private static func fetchTitleDetail(id: Int, over base: MediaItem?,
