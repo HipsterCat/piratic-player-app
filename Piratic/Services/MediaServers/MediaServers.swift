@@ -49,7 +49,9 @@ final class MediaServers {
       for (offset, source) in sources.enumerated() {
         group.addTask { (offset, await self.title(for: ids, on: source)) }
       }
-      return await group.reduce(into: [Int: MediaServerTitle]()) { $0[$1.0] = $1.1 }
+      var found: [Int: MediaServerTitle] = [:]
+      for await (offset, title) in group { found[offset] = title }
+      return found
     }
     return sources.indices.compactMap { found[$0] }
   }
