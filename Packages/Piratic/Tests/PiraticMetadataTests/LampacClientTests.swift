@@ -53,6 +53,17 @@ final class LampacClientTests: XCTestCase {
     XCTAssertEqual(rows.map(\.needsDevice), [false, false, true, false])
   }
 
+  /// A saved page leads its module there, listed even when the check by name found nothing.
+  func testSavedPageOpensAtItsSource() throws {
+    let json = #"[{"name":"Kinogo ~ 1080p","url":"/lite/kinogo","balanser":"kinogo","show":false},{"name":"RHS","url":"/lite/redheadsound","balanser":"redheadsound","show":false},{"name":"Collaps","url":"/lite/collaps","balanser":"collaps","show":true}]"#
+    let page = URLQueryItem(name: "href", value: "97408-komandy-15-12-2026.html")
+    let rows = LampacClient.parseBalancers(try object(json), server: server, pages: ["kinogo": page])
+    XCTAssertEqual(rows.map(\.id), ["kinogo", "collaps"])
+    let items = rows.map { URLComponents(url: $0.url, resolvingAgainstBaseURL: false)?.queryItems ?? [] }
+    XCTAssertEqual(items[0], [page])
+    XCTAssertFalse(items[1].contains(page))
+  }
+
   func testQueryAsksForTheCheckWithAnID() {
     let tmdb = LampacQuery(kinopoiskID: 6058297, tmdbID: 259909, isSeries: true).queryItems
     XCTAssertEqual(tmdb.first { $0.name == "id" }?.value, "259909")

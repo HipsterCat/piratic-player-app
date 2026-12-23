@@ -786,6 +786,10 @@ enum TrackerPreferences {
   static let wetrakrScrobbleKey = "wetrakrScrobbleEnabled"
   /// MyShows: the same (Sasha, 2026-12-22).
   static let myShowsScrobbleKey = "myShowsScrobbleEnabled"
+  /// Simkl, Shikimori, AniList: what is watched to the end, marked there.
+  static let simklHistoryKey = "simklHistoryEnabled"
+  static let shikimoriHistoryKey = "shikimoriHistoryEnabled"
+  static let anilistHistoryKey = "anilistHistoryEnabled"
 
   static func isOn(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
@@ -1000,9 +1004,9 @@ enum TrackerSync {
                                      episode: isSeries ? episode : nil)
     TrackerScrobbler.shared.finished(item: item)
     var services: [TrackerOutbox.Service] = []
-    if SimklAccount.shared.isSignedIn { services.append(.simkl) }
-    if ShikimoriAccount.shared.isSignedIn { services.append(.shikimori) }
-    if AniListAccount.shared.isSignedIn { services.append(.anilist) }
+    if SimklAccount.shared.isSignedIn, TrackerPreferences.isOn(TrackerPreferences.simklHistoryKey) { services.append(.simkl) }
+    if ShikimoriAccount.shared.isSignedIn, TrackerPreferences.isOn(TrackerPreferences.shikimoriHistoryKey) { services.append(.shikimori) }
+    if AniListAccount.shared.isSignedIn, TrackerPreferences.isOn(TrackerPreferences.anilistHistoryKey) { services.append(.anilist) }
     TrackerOutbox.shared.enqueue(services, item: item, watchedAt: Date())
   }
 
