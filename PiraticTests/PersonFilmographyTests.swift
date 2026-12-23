@@ -408,6 +408,38 @@ final class SearchTabsTests: XCTestCase {
     XCTAssertTrue(tabs.search(for: .ivi) === tabs.search(for: .ivi))
     XCTAssertFalse(tabs.search(for: .ivi) === tabs.search(for: .tmdb))
   }
+
+  private func hit(_ id: Int, series: Bool = false, year: Int, score: Double = 5, page: Int = 1,
+                   genres: Set<String> = []) -> UnifiedSearch.Hit {
+    UnifiedSearch.Hit(card: MediaCard(id: -id, posterURL: "", title: "T\(id)", scores: MediaScores(tmdb: score),
+                                      isSeries: series, year: year, primaryAction: .openDetail),
+                      key: "movie/\(id)", page: page, names: [], genreIDs: genres)
+  }
+
+  func testSourceFilterNarrowsByTypeGenreAndYears() throws {
+    let filters = SearchResultsFilter()
+    let hits = [hit(1, year: 1999, genres: ["sci-fi"]), hit(2, series: true, year: 2003, genres: ["drama"]),
+                hit(3, year: 2003, genres: ["sci-fi", "action"])]
+    XCTAssertEqual(filters.apply(to: hits).map(\.card.id), [-1, -2, -3])
+    let sciFi = try XCTUnwrap(filters.genres.first { $0.genreID == "sci-fi" })
+    filters.update { $0.genreIDs = [sciFi.id] }
+    XCTAssertEqual(filters.apply(to: hits).map(\.card.id), [-1, -3])
+    filters.update { $0.years = YearRange(from: 2000, to: 2009) }
+    XCTAssertEqual(filters.apply(to: hits).map(\.card.id), [-3])
+    filters.clearFilters()
+    filters.update { $0.contentTypes = [.serial] }
+    XCTAssertEqual(filters.apply(to: hits).map(\.card.id), [-2])
+    filters.reset()
+    XCTAssertFalse(filters.isActive)
+  }
+
+  /// A sort goes across the pages the merge otherwise keeps apart.
+  func testSourceSortCrossesPages() {
+    let filters = SearchResultsFilter()
+    filters.update { $0.sort = .rating; $0.sortDescending = true }
+    let sorted = filters.apply(to: [hit(1, year: 2000, score: 6), hit(2, year: 2001, score: 9, page: 2)])
+    XCTAssertEqual(UnifiedSearch.merge(hits: sorted, links: [:], checkedKeys: [], kinopub: []).map(\.id), [-2, -1])
+  }
 }
 
 /// Search with kino.pub connected: TMDB's answer with kino.pub's mixed in (`UnifiedSearch`).

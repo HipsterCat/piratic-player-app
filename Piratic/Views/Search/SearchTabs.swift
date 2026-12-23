@@ -10,6 +10,8 @@
 import SwiftUI
 import PiraticUI
 import PiraticMetadata
+import PiraticMedia
+import KinoPubBackend
 
 enum SearchTab: String, CaseIterable, Identifiable, Hashable {
   /// TMDB's order with Kinopub mixed in (`UnifiedSearch`); without Kinopub, TMDB alone.
@@ -47,6 +49,8 @@ final class SearchTabs {
   static let shared = SearchTabs()
 
   var selected: SearchTab = .all
+  /// One for all the sources' tabs: «Сериалы» picked on one stays on the next.
+  @ObservationIgnored let filters = SearchResultsFilter()
 
   /// As far as the worker pages one source (`MAX_PAGE`, src/sourcesearch.js).
   private static let maxPages = 20
@@ -85,13 +89,98 @@ final class SearchTabs {
 extension TitleSearch {
   /// A tab's cards in its source's order; with Kinopub connected, what it has opens there.
   /// No «Недоступно»: the tab says where the titles were found.
-  func tabCards(signedIn: Bool, images: TitleImageRoute) -> [MediaCard] {
-    UnifiedSearch.merge(hits: hits, links: signedIn ? links : [:], checkedKeys: [], kinopub: [], images: images)
+  func tabCards(signedIn: Bool, images: TitleImageRoute, filters: SearchResultsFilter? = nil) -> [MediaCard] {
+    UnifiedSearch.merge(hits: filters?.apply(to: hits) ?? hits, links: signedIn ? links : [:], checkedKeys: [], kinopub: [], images: images)
+  }
+}
+
+/// Type, genre, years and sort over a source's own answer. No service's search takes them, so
+/// they are applied here, by what TMDB says of each title, over the pages that are in. Countries
+/// are not offered: TMDB's search does not say a film's.
+@MainActor
+final class SearchResultsFilter: FilterBarDriver {
+  /// `recentlyAdded` stands for the order the source answered in.
+  @Published private(set) var filter = LibraryFilter()
+
+  /// Something narrows or reorders the answer.
+  var isActive: Bool { filter.hasActiveFilters || filter.sort != .recentlyAdded }
+
+  /// By kino.pub's ids, which the filter holds; a genre kino.pub lacks is not offered.
+  let genres: [MediaGenre] = GenreVocabulary.tmdbGenres.compactMap { genre in
+    GenreVocabulary.kinopubIDs(ofGenre: genre.id).first.map { MediaGenre(id: $0, title: genre.name.ru) }
+  }.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+  let countries: [Country] = []
+  var offersCountryFilter: Bool { false }
+  /// TMDB tells films from series and nothing finer.
+  var filterTypes: [MediaType] { [.movie, .serial] }
+
+  var sortOrders: [MediaSortOrder] { [.recentlyAdded, .title, .year, .rating] }
+  func sortTitleKey(_ order: MediaSortOrder) -> String {
+    switch order {
+    case .recentlyAdded: "Relevance"
+    case .rating: "Sort_TmdbRating"
+    default: order.titleKey
+    }
+  }
+  func sortHasDirection(_ order: MediaSortOrder) -> Bool { order != .recentlyAdded }
+
+  func update(_ transform: (inout LibraryFilter) -> Void) {
+    var updated = filter
+    transform(&updated)
+    if updated != filter { filter = updated }
+  }
+
+  /// The filters alone; the sort stays, as in the library.
+  func clearFilters() {
+    filter = LibraryFilter(sort: filter.sort, sortDescending: filter.sortDescending)
+  }
+
+  /// The field was emptied: the next search starts plain.
+  func reset() {
+    if filter != LibraryFilter() { filter = LibraryFilter() }
+  }
+
+  func apply(to hits: [UnifiedSearch.Hit]) -> [UnifiedSearch.Hit] {
+    guard isActive else { return hits }
+    let types = filter.contentTypes
+    let wanted = Set(filter.genreIDs)
+    let kept = hits.filter { hit in
+      if !types.isEmpty, !types.contains(hit.card.isSeries ? .serial : .movie) { return false }
+      if let years = filter.years {
+        guard let year = hit.card.year, (years.from...years.to).contains(year) else { return false }
+      }
+      return wanted.isEmpty
+        || hit.genreIDs.contains { !wanted.isDisjoint(with: GenreVocabulary.kinopubIDs(ofGenre: $0)) }
+    }
+    guard filter.sort != .recentlyAdded else { return kept }
+    let ascending = kept.sorted { first, second in
+      switch filter.sort {
+      case .title: first.card.title.localizedCaseInsensitiveCompare(second.card.title) == .orderedAscending
+      case .year: (first.card.year ?? 0) < (second.card.year ?? 0)
+      default: (first.card.scores.tmdb ?? 0) < (second.card.scores.tmdb ?? 0)
+      }
+    }
+    // One page: `UnifiedSearch.merge` keeps pages apart, and a sort goes across them.
+    return (filter.sortDescending ? ascending.reversed() : ascending).map {
+      UnifiedSearch.Hit(card: $0.card, key: $0.key, page: 1, names: $0.names, genreIDs: $0.genreIDs)
+    }
   }
 }
 
 #if !os(tvOS)
 extension View {
+  /// The sources' filter pills under the tabs, on iPhone and iPad; the Mac has its filters in
+  /// the window's toolbar.
+  func searchResultsFilterBar(_ filters: SearchResultsFilter, isShown: Bool) -> some View {
+#if os(macOS)
+    self
+#else
+    safeAreaBar(edge: .top) {
+      if isShown { LibraryFiltersBar(catalog: filters) }
+    }
+#endif
+  }
+
   /// The sources' tabs under the search field, while there is a query. tvOS has the search
   /// controller's own scope bar (`TVSearchPage.scopes`).
   func searchTabsBar(signedIn: Bool, isShown: Bool) -> some View {
@@ -163,6 +252,7 @@ private struct SearchTabsBar: View {
 struct SourceSearchResults: View {
   let search: TitleSearch
   let signedIn: Bool
+  @ObservedObject var filters: SearchResultsFilter
 
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.openURL) private var openURL
@@ -173,6 +263,21 @@ struct SourceSearchResults: View {
     content
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .mediaCardNewFolderAlert(cardMenu)
+      // A pick asks a few more pages, one at a time: each that lands asks the next.
+      .onChange(of: FillState(isActive: filters.isActive, loaded: search.cards.count,
+                              isLoading: search.isLoading), initial: true) { _, state in
+        if state.isActive, !state.isLoading { search.fillForFilter() }
+      }
+  }
+
+  private struct FillState: Equatable {
+    let isActive: Bool
+    let loaded: Int
+    let isLoading: Bool
+  }
+
+  private var cards: [MediaCard] {
+    search.tabCards(signedIn: signedIn, images: appContext.metadataService.images, filters: filters)
   }
 
   @ViewBuilder
@@ -190,13 +295,26 @@ struct SourceSearchResults: View {
         ContentUnavailableView.search(text: search.query)
       }
     } else {
-      grid
+      let cards = cards
+      if filters.isActive, cards.isEmpty {
+        if search.isLoading {
+          LoadingIndicatorView()
+        } else {
+          ContentUnavailableView {
+            Text("Nothing Matches These Filters")
+          } actions: {
+            Button("Clear All Filters") { filters.clearFilters() }
+          }
+        }
+      } else {
+        grid(cards)
+      }
     }
   }
 
-  private var grid: some View {
-    let cards = search.tabCards(signedIn: signedIn, images: appContext.metadataService.images)
-    let people = search.people
+  private func grid(_ cards: [MediaCard]) -> some View {
+    // The filters are about titles.
+    let people = filters.isActive ? [] : search.people
     return MediaCardsListView(
       cards: cards,
       onLoadMoreContent: { card in

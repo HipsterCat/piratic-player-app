@@ -54,6 +54,13 @@ public enum GenreVocabulary {
     table.definitions.first { $0.genre.id == id }?.kinopub ?? []
   }
 
+  /// The genres TMDB files titles under, its folded pairs taken apart — what a list known
+  /// only by TMDB's genres can be filtered by.
+  public static var tmdbGenres: [Genre] {
+    let paired = Set(table.tmdbPairs.values.joined())
+    return table.definitions.filter { !$0.tmdb.isEmpty || paired.contains($0.genre.id) }.map(\.genre)
+  }
+
   public static func group(of genre: Genre) -> GenreGroup? {
     table.groups[genre.id]
   }
