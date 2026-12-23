@@ -1551,7 +1551,7 @@ class PlayerManager: ObservableObject {
         let waits = self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate
           && self.player.reasonForWaitingToPlay == .toMinimizeStalls
           && self.playbackState == .ready && Self.appIsActive
-          && !self.player.isExternalPlaybackActive && !DownloadNetwork.isOffline
+          && !self.playsOverAirPlay && !DownloadNetwork.isOffline
         let refusals = waits ? item.errorLog()?.events.filter {
           [403, 410, -12660].contains($0.errorStatusCode)
         }.count ?? 0 : 0
@@ -1562,6 +1562,15 @@ class PlayerManager: ObservableObject {
         return
       }
     }
+  }
+
+  /// visionOS has no external playback.
+  private var playsOverAirPlay: Bool {
+#if os(visionOS)
+    false
+#else
+    player.isExternalPlaybackActive
+#endif
   }
 
   /// The «Выберите версию» id of what is playing, so a stall can skip it and try another.
