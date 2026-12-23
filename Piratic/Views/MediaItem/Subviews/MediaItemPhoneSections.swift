@@ -520,10 +520,22 @@ private struct AboutRow<Value: View>: View {
 struct TitleAgeRating {
   /// The Russian mark first, then the title's own country's: «18+», «TV-MA».
   let marks: [String]
-  let guide: [ParentsGuide.Category]
+  /// IMDb's Parents Guide, a line a category.
+  let guide: [GuideLine]
+  /// Common Sense's topics, what to be wary of first and the good after it.
+  let commonSense: [GuideLine]
+  /// The age Common Sense itself gives, which is not a certificate.
+  let commonSenseAge: Int?
   let imdbURL: URL?
 
-  var isEmpty: Bool { marks.isEmpty && guide.isEmpty }
+  var isEmpty: Bool { marks.isEmpty && guide.isEmpty && commonSense.isEmpty && commonSenseAge == nil }
+
+  /// The row's marks: Common Sense's age stands in for a title nobody has certified.
+  var rowMarks: [String] { marks.isEmpty ? commonSenseAge.map { [Self.mark($0)] } ?? [] : marks }
+  /// The row's bars: IMDb's, else Common Sense's without the good.
+  var rowLines: [GuideLine] { guide.isEmpty ? commonSense.filter { !$0.isPositive } : guide }
+
+  static func mark(_ age: Int) -> String { String(format: "MediaItem_CommonSenseAge".localized, age) }
 
   init(metadata: TitleMetadata, imdbID: String?) {
     var marks: [String] = []
@@ -537,7 +549,10 @@ struct TitleAgeRating {
       marks.append(mark)
     }
     self.marks = marks
-    guide = (metadata.parentsGuide?.categories ?? []).filter { $0.severity != nil }
+    guide = (metadata.parentsGuide?.categories ?? []).compactMap(GuideLine.init(category:))
+    commonSense = metadata.commonSense.map { AdvisoryText.scales(commonSense: $0, guide: nil) }?
+      .map(GuideLine.init(scale:)) ?? []
+    commonSenseAge = metadata.commonSense?.age
     imdbURL = guide.isEmpty ? nil
       : imdbID.flatMap { URL(string: "https://www.imdb.com/title/\($0)/parentalguide/") }
   }
@@ -563,13 +578,46 @@ struct TitleAgeRating {
   }
 }
 
-/// How much of a thing there is, as IMDb's four words: none, mild, moderate, severe.
-private enum GuideSeverity {
-  static func color(_ severity: Int) -> Color {
-    switch severity {
+/// How much of one thing there is: a name and bars. IMDb says it in four words, none, mild,
+/// moderate and severe, of which the first already fills a bar; Common Sense in 0…5.
+struct GuideLine: Identifiable {
+  let id: String
+  let symbol: String
+  let label: String
+  var word: String?
+  let filled: Int
+  let steps: Int
+  let color: Color
+  var isPositive = false
+
+  init?(category: ParentsGuide.Category) {
+    guard let severity = category.severity else { return nil }
+    id = category.kind.rawValue
+    symbol = AdvisoryPictogram(category.kind).symbol
+    label = AdvisoryText.label(category.kind)
+    word = AdvisoryText.severityName(severity)
+    filled = severity + 1
+    steps = ParentsGuide.maxSeverity + 1
+    color = switch severity {
     case ..<1: .green
     case 1: .yellow
     case 2: .orange
+    default: .red
+    }
+  }
+
+  init(scale: AdvisoryScale) {
+    id = scale.id
+    symbol = scale.isPositive ? "face.smiling" : AdvisoryPictogram(commonSense: scale.id)?.symbol ?? "info.circle"
+    label = scale.label
+    filled = scale.level
+    steps = scale.outOf
+    isPositive = scale.isPositive
+    color = switch scale.level {
+    case _ where scale.isPositive: .green
+    case ..<1: .green
+    case 1...2: .yellow
+    case 3: .orange
     default: .red
     }
   }
@@ -604,12 +652,12 @@ private struct AgeRatingRow: View {
     Button { showsSheet = true } label: {
       AboutRow(caption: Text("MediaItem_AgeRating")) {
         HStack(spacing: 8) {
-          ForEach(age.marks, id: \.self) { AgeMarkBadge(mark: $0) }
-          if !age.guide.isEmpty {
+          ForEach(age.rowMarks, id: \.self) { AgeMarkBadge(mark: $0) }
+          if !age.rowLines.isEmpty {
             HStack(spacing: barHeight * 0.2) {
-              ForEach(age.guide) { category in
+              ForEach(age.rowLines) { line in
                 Capsule()
-                  .fill(GuideSeverity.color(category.severity ?? 0))
+                  .fill(line.color)
                   .frame(width: barHeight * 0.27, height: barHeight)
               }
             }
@@ -624,7 +672,7 @@ private struct AgeRatingRow: View {
     .accessibilityElement(children: .ignore)
     .accessibilityAddTraits(.isButton)
     .accessibilityLabel(Text("MediaItem_AgeRating"))
-    .accessibilityValue(Text(verbatim: age.marks.joined(separator: ", ")))
+    .accessibilityValue(Text(verbatim: age.rowMarks.joined(separator: ", ")))
     .accessibilityAction { showsSheet = true }
     .sheet(isPresented: $showsSheet) {
       AgeRatingSheet(title: title, age: age)
@@ -656,8 +704,10 @@ private struct AgeRatingSheet: View {
           }
         }
         if !age.guide.isEmpty {
-          Section("MediaItem_ParentsGuide") {
-            ForEach(age.guide) { GuideRow(category: $0) }
+          Section {
+            ForEach(age.guide) { GuideRow(line: $0) }
+          } header: {
+            header(Text("MediaItem_ParentsGuide"), source: .imdb)
           }
         }
         if let url = age.imdbURL {
@@ -676,6 +726,21 @@ private struct AgeRatingSheet: View {
             .buttonStyle(.plain)
           }
         }
+        if !age.commonSense.isEmpty || age.commonSenseAge != nil {
+          Section {
+            if let years = age.commonSenseAge {
+              HStack(spacing: 12) {
+                AgeMarkBadge(mark: TitleAgeRating.mark(years))
+                Text(verbatim: String(format: "AgeRating_FromAge".localized, years))
+                  .foregroundStyle(.primary)
+              }
+              .accessibilityElement(children: .combine)
+            }
+            ForEach(age.commonSense) { GuideRow(line: $0) }
+          } header: {
+            header(Text(verbatim: "Common Sense"), source: .commonSense)
+          }
+        }
       }
       .formStyle(.grouped)
       .navigationTitle(Text(verbatim: title))
@@ -688,41 +753,51 @@ private struct AgeRatingSheet: View {
     }
     .presentationDetents([.medium, .large])
   }
+
+  /// Whose bars they are: the two sources often disagree, so each is signed.
+  private func header(_ title: Text, source: AdvisoryText.ScaleSource) -> some View {
+    HStack(spacing: 6) {
+      AdvisorySourceLogo(source: source, height: logoHeight * 1.2)
+        .accessibilityHidden(true)
+      title
+    }
+  }
 }
 
 private struct GuideRow: View {
-  let category: ParentsGuide.Category
+  let line: GuideLine
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 30
   @ScaledMetric(relativeTo: .body) private var step: CGFloat = 5
 
   var body: some View {
-    let severity = category.severity ?? 0
     let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                                               : AnyLayout(HStackLayout(spacing: 10))
     layout {
       HStack(spacing: 10) {
-        Image(systemName: AdvisoryPictogram(category.kind).symbol)
+        Image(systemName: line.symbol)
           .foregroundStyle(.secondary)
           .frame(width: iconWidth)
-        Text(verbatim: AdvisoryText.label(category.kind))
+        Text(verbatim: line.label)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       HStack(spacing: 10) {
-        Text(verbatim: AdvisoryText.severityName(severity) ?? "")
-          .foregroundStyle(.secondary)
+        if let word = line.word {
+          Text(verbatim: word)
+            .foregroundStyle(.secondary)
+        }
         HStack(spacing: step * 0.7) {
-          ForEach(0...ParentsGuide.maxSeverity, id: \.self) { index in
+          ForEach(0..<line.steps, id: \.self) { index in
             Capsule()
-              .fill(index <= severity ? AnyShapeStyle(GuideSeverity.color(severity)) : AnyShapeStyle(.fill.secondary))
+              .fill(index < line.filled ? AnyShapeStyle(line.color) : AnyShapeStyle(.fill.secondary))
               .frame(width: step, height: step * 3.6)
           }
         }
       }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: AdvisoryText.label(category.kind)))
-    .accessibilityValue(Text(verbatim: AdvisoryText.severityName(severity) ?? ""))
+    .accessibilityLabel(Text(verbatim: line.label))
+    .accessibilityValue(Text(verbatim: line.word ?? "\(line.filled) / \(line.steps)"))
   }
 }
 #endif

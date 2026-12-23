@@ -7382,7 +7382,7 @@ struct MediaItemSynopsisPopupContent: View {
   // MARK: Strip (mirrors the title page)
 
   /// The hero's two lines: kind · years · genres · country, then the playback line under
-  /// the synopsis — «22 мин [HD] 〰 Рус, Eng [MVO] [12+] [TV-PG]» — in its order and with
+  /// the synopsis — «22 мин [HD] 〰 Рус LostFilm [MVO] [12+] [TV-PG]» — in its order and with
   /// its labels (`TitlePlaybackFacts`; Sasha, 2026-12-01). Here it wraps rather than give
   /// pieces up as the hero's one line does.
   @ViewBuilder
@@ -7396,7 +7396,7 @@ struct MediaItemSynopsisPopupContent: View {
     // Only marks left for the second line (an age, pictograms): they go at the end of the
     // first, wrapping when they do not fit (Sasha, 2026-12-07: «18+ влезет в первую строку»).
     let marksOnly = playback.runtime == nil && playback.quality.isEmpty && playback.languages.isEmpty
-      && playback.voicing == nil && !playback.captions
+      && playback.studio == nil && playback.voicing == nil && !playback.captions
     if !blocks.isEmpty || !playback.isEmpty || !pictograms.isEmpty {
       VStack(alignment: .leading, spacing: 6) {
         if !blocks.isEmpty {

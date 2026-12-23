@@ -1853,10 +1853,11 @@ struct MediaItemView: View {
           let episode = itemModel.kinoPubEpisode(season: numbers.season, episode: numbers.episode),
           EpisodePlayability.onService(fileCount: episode.files.count, durationSeconds: episode.duration)
     else { return nil }
-    let badges = EpisodePlaybackBadges(episode: episode)
+    let badges = EpisodePlaybackBadges(episode: episode, languages: itemModel.externalMetadata.titleLanguages)
     var facts = TitlePlaybackFacts(sourceQuality: nil, captions: badges.captions)
     facts.quality = badges.quality
     facts.languages = badges.languages
+    facts.studio = badges.studio
     facts.voicing = badges.voicing
     facts.runtime = episode.duration > 0
       ? RuntimeText(seconds: episode.duration).formatted(MediaItemHeroView.runtimeLength) : nil
@@ -2499,15 +2500,13 @@ struct MediaItemView: View {
         let files = itemModel.soap4meFiles[Soap4meSource.episodeKey(season: numbers.season, episode: numbers.episode)] ?? [file]
         var facts = TitlePlaybackFacts(sourceQuality: Self.soap4meQualityMark(files.map(\.quality).max() ?? file.quality),
                                        captions: files.contains { $0.translate == 2 || $0.translate == 3 })
-        let kinds = Set(files.map(\.translate))
         // Written like Кинопаб's line (Sasha: «DUB Рус»): soap4.me's voice-over is a Russian
-        // dub, «Рус · DUB»; the original sound by its own short name («Eng»), or «Ориг».
-        let voiced = kinds.contains(3) || kinds.contains(4)
-        let original = kinds.contains(1) || kinds.contains(2)
-        facts.languages = (voiced ? [Self.languageShortName("ru")].compactMap { $0 } : [])
-          + (original ? [itemModel.externalMetadata.titleLanguages.originalKey.flatMap(Self.languageShortName)
-                          ?? AudioTracks.originalLanguageShortName] : [])
-        facts.voicing = voiced ? "DUB" : nil
+        // dub, «Рус · DUB»; the original sound by its own short name («Eng»), or «Ориг». Of the
+        // file that opens alone.
+        let voiced = file.translate == 3 || file.translate == 4
+        facts.say(voiced ? OpeningVoice(language: OpeningVoice.shortLanguage("ru"), voicing: "DUB")
+                    : OpeningVoice(language: itemModel.externalMetadata.titleLanguages.originalKey
+                                     .flatMap(OpeningVoice.shortLanguage) ?? AudioTracks.originalLanguageShortName))
         var counted = LampacSourceFacts(state: .found)
         let keys = itemModel.soap4meFiles.keys.compactMap { key -> (Int, Int)? in
           let parts = key.split(separator: "x").compactMap { Int($0) }
@@ -2536,11 +2535,10 @@ struct MediaItemView: View {
           await itemModel.soap4mePlayMovie()
         }))
     }
-    if let voice = itemModel.filmixDefaultVoice(season: numbers?.season, episode: numbers?.episode) {
+    if let file = itemModel.filmixDefaultFile(season: numbers?.season, episode: numbers?.episode) {
       let limit = FilmixAccount.shared.qualityLimit
       var facts = TitlePlaybackFacts(sourceQuality: limit >= 2160 ? "4K" : limit >= 720 ? "HD" : "SD", captions: false)
-      let voices = itemModel.filmixFiles(season: numbers?.season, episode: numbers?.episode).count
-      if voices > 1 { facts.languages = [String(format: String(localized: "VersionPicker_Voices"), voices)] }
+      facts.say(OpeningVoice(label: file.displayName, language: file.isUkrainian ? "uk" : nil))
       var extent: String?
       if let numbers, countsSeries {
         let found = itemModel.filmixExtent(season: numbers.season)
@@ -2552,7 +2550,8 @@ struct MediaItemView: View {
       sources.append(VersionSource(
         id: "filmix", name: "Filmix",
         facts: facts,
-        detail: voice,
+        detail: file.displayName,
+        voices: itemModel.filmixFiles(season: numbers?.season, episode: numbers?.episode).count,
         extent: extent,
         play: { [itemModel] in
           playFilmix { await itemModel.filmixPlay(season: numbers?.season, episode: numbers?.episode) }
@@ -2599,9 +2598,10 @@ struct MediaItemView: View {
       // «колдфилм это студия озвучки как раз а vibix видимо сервис»).
       let row = VersionSource(
         id: service, name: Self.lampacRowName(balancer),
-        facts: Self.lampacRowFacts(balancer, found,
+        facts: Self.lampacRowFacts(balancer, found, voice: found.flatMap { itemModel.lampacOpeningVoice($0) },
                                    originalLanguage: itemModel.externalMetadata.titleLanguages.originalKey),
         detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
+        voices: found?.voices ?? 0,
         status: found == nil || found?.state == .checking ? .checking
           : (found?.state == .missing || found?.state == .noAnswer) ? .missing : .ready,
         extent: countsSeries ? found.flatMap(Self.lampacExtent) : nil,
@@ -2706,81 +2706,20 @@ struct MediaItemView: View {
     return rows
   }
 
-  /// Quality (Lampac's check, else the source's files), voices with the sound glyph, CC.
-  private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?,
+  /// Quality (Lampac's check, else the source's files), the voice it opens with, CC.
+  private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?, voice: String?,
                                      originalLanguage: String?) -> TitlePlaybackFacts? {
-    guard found?.state != .missing, found?.state != .noAnswer else { return nil }
     // No quality before the source has shown it has the film or episode.
     guard let found, found.state == .found else { return nil }
-    let quality = found.quality.map(Self.qualityMark)
-    var facts = TitlePlaybackFacts(sourceQuality: quality, captions: found.subtitles)
-    if let line = lampacStudiosLine(found, balancer: balancer, originalLanguage: originalLanguage) {
-      facts.languages = [line]
-    }
+    var facts = TitlePlaybackFacts(sourceQuality: found.quality.map(Self.qualityMark), captions: found.subtitles)
+    facts.say(voice.flatMap { lampacVoice($0, balancer: balancer, originalLanguage: originalLanguage) })
     return facts.isEmpty ? nil : facts
   }
 
-  /// The dubs by name, not counted (Sasha 2026-12-15): «LostFilm, ColdFilm и ещё 3».
-  /// Lampa shows them the same way, in its «Перевод» list inside each source. Kept short:
-  /// the line never wraps («Дублированный (Русский) Bravo Records Georgia, …» pushed the
-  /// whole list off the panel's edge).
-  static func lampacStudiosLine(_ found: LampacSourceFacts, balancer: LampacBalancer,
-                                originalLanguage: String? = nil) -> String? {
-    guard !found.voiceNames.isEmpty else {
-      return found.voices > 0 ? String(format: String(localized: "VersionPicker_Voices"), found.voices) : nil
-    }
-    // Shortened first, then told apart: «Дубляж (неофициальный)» and «Дубляж» are one.
-    // The source's own name and a file label in another script (a Georgian film title)
-    // are no dub to list.
-    let own = [balancer.name, lampacRowName(balancer)].map(letters)
-    var seen = Set<String>()
-    // «Рус. Оригинальный» is the sound's language, «Рус» as on Кинопаб's row; «Не требуется»
-    // and «По умолчанию» name nothing (Sasha 2026-12-23).
-    let labels = found.voiceNames.compactMap { raw -> String? in
-      if let language = LampacVoiceLabel.originalLanguage(raw, titleOriginal: originalLanguage) {
-        return languageShortName(language)
-      }
-      return LampacVoiceLabel.isPlaceholder(raw) ? nil : shortVoiceName(raw)
-    }
-    let names = labels.filter { name in
-      isReadableVoiceName(name) && !own.contains(letters(name)) && seen.insert(name.lowercased()).inserted
-    }
-    guard let first = names.first else { return nil }
-    let shownCount = names.count > 1 && first.count + names[1].count <= 30 ? 2 : 1
-    let shown = names.prefix(shownCount).joined(separator: ", ")
-    guard names.count > shownCount else { return shown }
-    return String(format: String(localized: "VersionPicker_StudiosAndMore"), shown, names.count - shownCount)
+  /// The voice as Кинопаб's row says it. The source's own name is no studio.
+  static func lampacVoice(_ label: String, balancer: LampacBalancer, originalLanguage: String? = nil) -> OpeningVoice? {
+    OpeningVoice(label: label, titleOriginal: originalLanguage, besides: [balancer.name, lampacRowName(balancer)])
   }
-
-  /// «Дублированный (Русский) Red Head Sound» → «Red Head Sound»; anything still long ends in «…».
-  static func shortVoiceName(_ name: String) -> String {
-    var short = name.replacingOccurrences(of: #"\s*(\([^)]*\)|\[[^\]]*\])\s*"#, with: " ", options: .regularExpression)
-      .trimmingCharacters(in: .whitespaces)
-    let words = short.split(separator: " ")
-    if let lead = words.first, genericVoiceWords.contains(lead.lowercased()), words.count > 1 {
-      short = words.dropFirst().joined(separator: " ")
-    }
-    if short.isEmpty { short = name }
-    // «лостфильм» as Rezka spells it: a capital letter, as every other name in the line.
-    if short == short.lowercased(), let first = short.first, first.isLetter {
-      short = first.uppercased() + short.dropFirst()
-    }
-    return short.count > 22 ? String(short.prefix(21)).trimmingCharacters(in: .whitespaces) + "…" : short
-  }
-
-  private static func letters(_ text: String) -> String { text.lowercased().filter(\.isLetter) }
-
-  /// Latin or Cyrillic letters only: a file label in Georgian or another script is no studio.
-  private static func isReadableVoiceName(_ name: String) -> Bool {
-    name.range(of: #"^[\p{Latin}\p{Cyrillic}0-9 .,:'&!+\-–…]+$"#, options: .regularExpression) != nil
-  }
-
-  /// Words that say what kind of dub it is, not whose.
-  private static let genericVoiceWords: Set<String> = [
-    "оригинал", "оригинальный", "ориг", "original", "русский", "рус", "rus", "russian", "англ", "eng", "english", "английский", "по", "умолчанию",
-    "default", "озвучка", "дубляж", "дублированный", "дублирование", "многоголосый", "одноголосый",
-    "двухголосый", "закадровый", "профессиональный", "любительский", "авторский", "субтитры", "украинский",
-  ]
 
   /// Phantom, Aladin, Spectre and Mirage are four ways into one catalogue, Alloha's
   /// (api.apbugall.org in Lampac's modules): one row «Alloha» with the best of them.
@@ -2843,7 +2782,7 @@ struct MediaItemView: View {
   }
 
   /// The viewer's Plex and Jellyfin servers: a row each, in the shape of Кинопаб's — quality,
-  /// the voices' languages, CC — once its file is known.
+  /// the voice, CC — once its file is known.
   private func serverSources(for numbers: (season: Int, episode: Int)?, countsSeries: Bool) -> [VersionSource] {
     itemModel.serverTitles.map { title in
       let id = title.source.kind.rawValue
@@ -2867,10 +2806,14 @@ struct MediaItemView: View {
         status = .checking
       case .found(let copies):
         guard let best = MediaServerCopy.best(copies) else { break }
-        facts = Self.serverFacts(best, quality: best.qualityMark)
+        facts = Self.serverFacts(best, titleID: itemModel.mediaItem.id, quality: best.qualityMark)
         guard copies.count > 1 else { break }
-        files = zip(copies, MediaServerCopy.titles(copies)).map { copy, name in
-          VersionSourceFile(id: copy.id, name: name, facts: Self.serverFacts(copy, quality: nil), size: copy.sizeText,
+        files = zip(copies, MediaServerCopy.notes(copies, voices: false)).map { copy, note in
+          // «HD» is said of 1080 and 720 lines alike: beside other files the smaller says its own.
+          var facts = Self.serverFacts(copy, titleID: itemModel.mediaItem.id,
+                                       quality: copy.lines == 720 ? TitlePlaybackItems.typedQuality : copy.qualityMark)
+          facts.note = note
+          return VersionSourceFile(id: copy.id, edition: copy.edition, facts: facts,
                             resolve: Self.resolver(failure: failure) { [itemModel] in
             await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode, file: copy)
           })
@@ -2900,13 +2843,17 @@ struct MediaItemView: View {
     }
   }
 
-  /// The voices' languages and CC of a server's file; its quality where the row's name does
-  /// not say it.
-  private static func serverFacts(_ copy: MediaServerCopy, quality: String?) -> TitlePlaybackFacts {
+  /// A server's file as marks: its quality and HDR, the voice it opens with, CC.
+  private static func serverFacts(_ copy: MediaServerCopy, titleID: Int, quality: String?) -> TitlePlaybackFacts {
     var line = TitlePlaybackFacts(sourceQuality: quality, captions: copy.hasSubtitles)
-    var seen = Set<String>()
-    line.languages = copy.voices.compactMap(\.language).compactMap(languageShortName)
-      .filter { seen.insert($0).inserted }
+    line.range = copy.range
+    // The voice `MediaServers.video` asks for.
+    let voice = copy.voice(picked: VersionSourceMemory.voice(for: titleID), languages: PlaybackLanguageList.languages(.audio))
+    if let name = voice?.name {
+      line.say(OpeningVoice(label: name, language: voice?.language))
+    } else {
+      line.say(voice?.language.map { OpeningVoice(language: OpeningVoice.shortLanguage($0)) })
+    }
     return line
   }
 
@@ -3034,13 +2981,6 @@ struct MediaItemView: View {
   }
 
   /// soap4.me's quality number as the hero's quality mark.
-  /// A language by the first three letters of its own name, as Кинопаб writes it: «Рус», «Eng».
-  private static func languageShortName(_ key: String) -> String? {
-    guard let own = Locale(identifier: key).localizedString(forLanguageCode: key), !own.isEmpty else { return nil }
-    let short = own.prefix(3)
-    return short.prefix(1).uppercased() + short.dropFirst()
-  }
-
   private static func soap4meQualityMark(_ quality: Int) -> String? {
     switch quality {
     case 4: "4K"

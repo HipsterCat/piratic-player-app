@@ -115,7 +115,26 @@ final class MediaServersTests: XCTestCase {
     cut.edition = "Director's Cut"
     XCTAssertEqual(MediaServerCopy.titles([hdr, cut, copy("2", width: 1920), copy("3", width: 1920, container: "mov,mp4")]),
                    ["4K · HDR10", "Director's Cut · 1080p", "1080p · MKV", "1080p · MOV"])
-    XCTAssertEqual(MediaServerCopy.titles([copy("0", width: 0), copy("1", width: 0)]), ["MKV", "MKV 2"])
+    XCTAssertEqual(MediaServerCopy.titles([copy("0", width: 0), copy("1", width: 0)]), ["MKV", "MKV · 2"])
+    var lost = copy("0", width: 1920), dubbed = copy("1", width: 1920)
+    lost.voices = [.init(id: "1", name: "LostFilm", language: "ru"), .init(id: "2", name: "Original", language: "en")]
+    dubbed.voices = [.init(id: "1", name: "Дубляж", language: "ru"), .init(id: "2", name: "Original", language: "en")]
+    XCTAssertEqual(MediaServerCopy.titles([lost, dubbed]), ["1080p · LostFilm", "1080p · Дубляж"])
+  }
+
+  func testAFilesSizeIsSaidOnlyBesideAnotherOfTheSameQualityAndLast() {
+    var big = copy("0", width: 3840), small = copy("1", width: 3840), hd = copy("2", width: 1920)
+    big.size = 60_000_000_000
+    small.size = 20_000_000_000
+    hd.size = 8_000_000_000
+    let text = { (bytes: Int64) in bytes.formatted(.byteCount(style: .file)) }
+    XCTAssertEqual(MediaServerCopy.notes([big, hd]), [nil, nil])
+    XCTAssertEqual(MediaServerCopy.notes([big, small, hd]), [text(60_000_000_000), text(20_000_000_000), nil])
+    big.range = "HDR10"
+    XCTAssertEqual(MediaServerCopy.notes([big, small, hd]), [text(60_000_000_000), text(20_000_000_000), nil])
+    big.range = nil
+    big.voices = [.init(id: "1", name: "LostFilm", language: "ru")]
+    XCTAssertEqual(MediaServerCopy.titles([big, small])[0], "4K · LostFilm · " + text(60_000_000_000))
   }
 
   func testAVersionsNameIsAnEditionOnlyWhenItSaysMoreThanThePicture() {
