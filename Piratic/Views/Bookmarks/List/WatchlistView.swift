@@ -74,6 +74,7 @@ struct WatchlistView: View {
         }
         .task(id: calendarKey) {
           await calendar.refresh(cards: cards, client: appContext.metadataService.catalogTitles)
+          if isLoaded, !loadFailed { calendar.confirmFollows(listed: cards, service: appContext.contentService) }
         }
         .mediaCardNewFolderAlert(cardMenu)
         .handleError(state: $errorHandler.state)
@@ -104,17 +105,18 @@ struct WatchlistView: View {
 
   @ViewBuilder
   private var content: some View {
+    // Everything watched leaves the list empty, and the calendar is still there to read.
+    let coming = calendar.cards(following: cards, images: appContext.metadataService.images)
     if cards.isEmpty && !isLoaded {
       LoadingIndicatorView()
     } else if cards.isEmpty && loadFailed {
       UnavailableView(loadError: loadError) {
         Task { await load(force: true) }
       }
-    } else if cards.isEmpty {
+    } else if cards.isEmpty, coming.isEmpty {
       UnavailableView(title: "Library_EmptySubscriptions", systemImage: "bell",
                       message: "Library_EmptySubscriptionsMessage".localized)
     } else {
-      let coming = calendar.cards(following: cards, images: appContext.metadataService.images)
       MediaCardsListView(
         cards: cards,
         onLoadMoreContent: { _ in },
@@ -154,6 +156,7 @@ struct WatchlistView: View {
   /// The followed series, device-local ones included: a change asks for the new ones' dates.
   private var calendarKey: [Int] {
     cards.map(\.itemID) + localFollows.follows.map(\.itemID)
+      + FollowedSeriesStore.shared.followed.map(\.itemID).sorted() + [isLoaded ? 1 : 0]
   }
 
   private func load(force: Bool = false) async {

@@ -576,7 +576,7 @@ final class TVPageBannerCell: UICollectionViewCell {
   ) -> UIImageView? {
     guard let image = source.uiImage(style: style), image.size.height > 0 else { return nil }
     let drawHeight = source.opticalHeight(for: height, style: style)
-    let view = UIImageView(image: image.withRenderingMode(.alwaysOriginal))
+    let view = TVScoreMarkView(mark: image)
     view.contentMode = .scaleAspectFit
     view.translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([
@@ -1007,6 +1007,50 @@ final class TVPageBannerCell: UICollectionViewCell {
 #endif
 
 #if os(tvOS)
+/// A service's mark in the chosen `MediaScoreStyle`. The page isn't rebuilt when the viewer
+/// comes back from Settings, so the mark looks at the choice each time it is on screen again.
+@MainActor
+private final class TVScoreMarkView: UIImageView {
+  private let mark: UIImage
+  private var drawnStyle: MediaScoreStyle?
+
+  init(mark: UIImage) {
+    self.mark = mark
+    super.init(frame: .zero)
+    applyStyle()
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { nil }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil { applyStyle() }
+  }
+
+  private func applyStyle() {
+    let style = MediaScoreStyle.current
+    guard style != drawnStyle else { return }
+    drawnStyle = style
+    image = (style == .monochrome ? Self.grey(mark) : mark).withRenderingMode(.alwaysOriginal)
+  }
+
+  /// The mark without its colours (`MediaScoreStyle.monochrome`), at the size it has.
+  private static func grey(_ image: UIImage) -> UIImage {
+    let bounds = CGRect(origin: .zero, size: image.size)
+    return UIGraphicsImageRenderer(size: image.size).image { context in
+      image.draw(in: bounds)
+      // Saturation blending with grey over the mark, then its own alpha back.
+      UIColor.gray.setFill()
+      context.fill(bounds, blendMode: .saturation)
+      // Lifted like `MediaScoreLogo` on a dark page: dark brand colours vanish as plain greys.
+      UIColor.white.withAlphaComponent(0.35).setFill()
+      context.fill(bounds, blendMode: .normal)
+      image.draw(in: bounds, blendMode: .destinationIn, alpha: 1)
+    }
+  }
+}
+
 /// A gradient that follows its view's bounds — sized by Auto Layout like any view.
 @MainActor
 private final class GradientView: UIView {

@@ -316,6 +316,11 @@ public extension TVUIKitMediaItem {
       && (card.continuePeekHint != nil || card.overlayNamesVideo)
     let caption: String? = {
       if stackedCaption { return card.title }
+      // «Календарь»: the day and the episode, never the series' name, as on the iPhone
+      // (Sasha, 2026-12-23): «Завтра ∙ 5 серия».
+      if let release = card.release {
+        return [card.overlayLabel, release.shortEpisode].compactMap { $0 }.joined(separator: " ∙ ")
+      }
       if continueWatching {
         let title = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return title.isEmpty ? nil : title
@@ -326,13 +331,7 @@ public extension TVUIKitMediaItem {
     // (`directWide` is set exactly then); an episode still never carries the name.
     // Only an episode / version line stands alone: «Bookmarked» without the title
     // would name nothing (`MediaCard.overlayNamesVideo`).
-    // «Календарь» over a lettered cover: the episode in the title's place, «Завтра ∙ 5 серия».
-    let releaseCaption = card.release.map { release in
-      [card.overlayLabel, release.shortEpisode].compactMap { $0 }.joined(separator: " ∙ ")
-    }
-    let titledArtCaption = card.release != nil
-      ? (directWide == nil ? nil : releaseCaption)
-      : stackedCaption || continueWatching || directWide == nil || !card.overlayNamesVideo
+    let titledArtCaption = stackedCaption || continueWatching || card.release != nil || directWide == nil || !card.overlayNamesVideo
       ? nil : TVUIKitCardText.caption(for: card, artworkShowsTitle: true)
     let focusedCaption: String? = {
       if stackedCaption { return nil }

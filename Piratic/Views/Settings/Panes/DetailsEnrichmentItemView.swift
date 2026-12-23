@@ -300,8 +300,11 @@ struct DetailsEnrichmentItemRow: View {
         SettingsLeadingIcon(systemImage: item.systemImage)
         Text(LocalizedStringKey(item.titleKey))
         Spacer(minLength: 8)
-        Text(isEnabled ? "On" : "Off")
-          .foregroundStyle(.secondary)
+        // Ratings have a page of choices, not one switch.
+        if item != .ratings {
+          Text(isEnabled ? "On" : "Off")
+            .foregroundStyle(.secondary)
+        }
       }
     }
     .disabled(!masterEnabled)

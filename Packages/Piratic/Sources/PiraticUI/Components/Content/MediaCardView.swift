@@ -49,7 +49,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// list entirely into the "Earlier" section.
   public let watchedAt: Date?
   /// External catalogue scores. Prefer this over pulling fields off `MediaItem`.
-  public let scores: MediaScores
+  public private(set) var scores: MediaScores
   /// A person's filmography: after the year, what kind of credit it is («Сериал · 4 эпизода»).
   /// Set after building the card; not stored.
   public var creditDetail: String? = nil
@@ -67,6 +67,13 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// Convenience for call sites / Codable that still speak in loose doubles.
   public var imdbRating: Double? { scores.imdb }
   public var kinopoiskRating: Double? { scores.kinopoisk }
+
+  /// The same card with other scores, for the settings' preview.
+  public func withScores(_ scores: MediaScores) -> MediaCard {
+    var card = self
+    card.scores = scores
+    return card
+  }
 
   /// The combined score shown on the poster, or nil when neither source rated it.
   public var rating: Rating? { scores.aggregate }
@@ -2147,8 +2154,7 @@ public struct MediaCardView: View {
   }
 
   /// A scores line is kept for every card of the row while the main poster sources
-  /// (IMDb, Kinopoisk) are on. With both off a stray TMDB score still draws, but only
-  /// on its own card, rather than every card keeping an empty line for it.
+  /// (IMDb, Kinopoisk) are on. With both off no card has one.
   private var reservesScoresLine: Bool {
     guard showIMDbRating || showKinopoiskRating else { return false }
     if RatingFeature.combinedEnabled {

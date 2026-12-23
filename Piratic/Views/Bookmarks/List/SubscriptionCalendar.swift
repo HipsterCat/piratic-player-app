@@ -23,6 +23,9 @@ final class SubscriptionCalendar {
   /// The followed series as «Подписки» last had them, for the calendar's own page.
   var following: [MediaCard] = []
   @ObservationIgnored private var didReadStored = false
+  @ObservationIgnored private var confirmation: Task<Void, Never>?
+  /// Past the burst of requests a launch into «Подписки» makes.
+  private static let confirmationDelay: Swift.Duration = .seconds(20)
 
   /// The answers kept from before. Awaited before a page's first paint, so the rail is there
   /// with the posters and does not turn up under them a moment later.
@@ -43,11 +46,44 @@ final class SubscriptionCalendar {
     }
 #endif
     await prepare(client: client)
-    // An empty list is a list not loaded yet: it must not empty what is kept.
-    guard let client, !cards.isEmpty else { return }
-    let refs = cards.map(Self.ref) + LocalFollowStore.shared.follows.compactMap(Self.ref)
+    let refs = (cards + Self.finished(besides: cards)).map(Self.ref)
+      + LocalFollowStore.shared.follows.compactMap(Self.ref)
+    // Nothing followed is a list not loaded yet: it must not empty what is kept.
+    guard let client, !refs.isEmpty else { return }
     let answer = await client.refreshedCalendar(refs, known: known, force: force)
     if !Task.isCancelled, answer != known { known = answer }
+  }
+
+  /// Followed series Кинопаб's list no longer has: watched to the end.
+  private static func finished(besides cards: [MediaCard]) -> [MediaCard] {
+    let listed = Set(cards.map(\.itemID))
+    return FollowedSeriesStore.shared.followed.filter { !listed.contains($0.itemID) }.map(\.card)
+  }
+
+  /// Asks Кинопаб whether the series that left its list, and are on the calendar, are still
+  /// followed: one unfollowed on the site looks the same as one watched to the end. One small
+  /// answer a series, once a day at most, a few at a time, and never among the launch requests.
+  func confirmFollows(listed cards: [MediaCard], service: VideoContentService) {
+    guard confirmation == nil else { return }
+    let listed = Set(cards.map(\.itemID))
+    confirmation = Task {
+      defer { confirmation = nil }
+      try? await Task.sleep(for: Self.confirmationDelay)
+      let now = Date()
+      let dated = Set(FollowedSeriesStore.shared.followed.map(\.itemID).filter {
+        !CalendarRelease.all(of: known["kinopub:\($0)"]?.episodes ?? [], now: now).isEmpty
+      })
+      for id in FollowedSeriesStore.shared.unconfirmed(among: dated, listed: listed).prefix(5) {
+        let requestedAt = Date()
+        guard let item = try? await service.fetchDetails(for: "\(id)", excludeLinks: true).item else { return }
+        guard let isFollowed = ViewerState(reportedBy: item).isFollowing else { continue }
+        FollowedSeriesStore.shared.confirm(id)
+        AppContext.shared.libraryState.reconcileWatchlist([id: isFollowed], requestedAt: requestedAt)
+        // The mark may have said so already; what is kept follows it.
+        FollowedSeriesStore.shared.mark(
+          id, isFollowed: AppContext.shared.libraryState.inWatchlist(itemId: id) ?? isFollowed)
+      }
+    }
   }
 
 #if os(tvOS)
@@ -109,6 +145,9 @@ final class SubscriptionCalendar {
     let label = label ?? { Self.dayLabel($0, now: now) }
     func coming(_ ref: String?) -> EnumeratedSequence<[CalendarRelease]> {
       releases(ref.flatMap { known[$0]?.episodes } ?? []).enumerated()
+    }
+    let cards = (cards + Self.finished(besides: cards)).filter {
+      !FollowedSeriesStore.shared.isUnfollowed($0.itemID)
     }
     var entries: [(day: Date, card: MediaCard)] = cards.flatMap { card in
       coming(Self.ref(card)).map { ($1.day, Self.card(for: card, release: $1, place: $0, label: label($1.day))) }
