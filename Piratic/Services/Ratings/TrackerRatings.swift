@@ -127,6 +127,8 @@ extension TrackerSync {
   // MARK: Sending
 
   static func sendRating(_ job: TrackerOutbox.Job, score: Int, ids: [String: String]) async -> TrackerOutbox.Outcome {
+    // The switch may have been turned off while the job waited.
+    guard job.service.integration.isTracking(.ratings) else { return .drop }
     let isSeries = job.isSeries ?? (job.season != nil)
     let path = score > 0 ? "sync/ratings" : "sync/ratings/remove"
     func body(_ known: [String: Any], dated: Bool) -> [String: Any]? {
@@ -217,7 +219,10 @@ extension TrackerSync {
   /// The list entry's score. With no entry yet one is made: a film as completed, a season
   /// as being watched.
   private static func rateOnShikimori(ids: [String: String], season: Int?, score: Int) async -> TrackerOutbox.Outcome {
-    guard let token = await ShikimoriAccount.shared.validAccessToken(), let userID = ShikimoriAccount.storedUserID,
+    guard let token = await ShikimoriAccount.shared.validAccessToken() else {
+      return withoutToken(ShikimoriAccount.shared.isSignedIn)
+    }
+    guard let userID = ShikimoriAccount.storedUserID,
           let mal = ids["mal"].flatMap(Int.init), let target = await animeEntry(mal: mal, season: season)?.mal else { return .drop }
     struct Rate: Decodable { let id: Int }
     let api = ShikimoriOAuth.apiBaseURL.appending(path: "v2/user_rates")
@@ -261,10 +266,22 @@ extension TrackerSync {
     guard let media = (try? JSONDecoder().decode(Answer.self, from: data))?.data?.Media else { return .drop }
     if media.mediaListEntry == nil, score == 0 { return .done }
     let mutation = "mutation($id:Int,$score:Int,$status:MediaListStatus){SaveMediaListEntry(mediaId:$id,scoreRaw:$score,status:$status){id}}"
-    return outcome(status: try? await AniListAccount.graphQL(mutation, variables: [
+    guard let (saved, savedStatus) = try? await AniListAccount.graphQL(mutation, variables: [
       "id": media.id, "score": score * 10,
       "status": media.mediaListEntry?.status ?? (season == nil ? "COMPLETED" : "CURRENT"),
-    ], token: token).1)
+    ], token: token) else { return .retry }
+    return graphQLOutcome(saved, status: savedStatus)
+  }
+
+  /// GraphQL can refuse inside a 200: its own `errors`, each with a status or none.
+  static func graphQLOutcome(_ data: Data, status: Int) -> TrackerOutbox.Outcome {
+    struct Answer: Decodable {
+      struct Failure: Decodable { let status: Int? }
+      let errors: [Failure]?
+    }
+    guard (200..<300).contains(status), let errors = (try? JSONDecoder().decode(Answer.self, from: data))?.errors,
+          !errors.isEmpty else { return outcome(status: status) }
+    return errors.allSatisfy { outcome(status: $0.status) == .drop } ? .drop : .retry
   }
 }
 

@@ -924,10 +924,12 @@ final class TrackerOutbox {
     /// When it was watched; nil with `plays` when the viewer doesn't remember.
     var playedAt: Date?
 
-    /// The same thing told to the same service.
+    /// The same thing told to the same service, so `other` can stand in for this. A dated
+    /// mark only when `other` covers all its episodes: a season's next mark has just the new ones.
     func repeats(_ other: Job) -> Bool {
-      service == other.service && kinopubID == other.kinopubID && season == other.season && episode == other.episode
-        && (score == nil) == (other.score == nil) && (plays == nil) == (other.plays == nil)
+      guard service == other.service, kinopubID == other.kinopubID, season == other.season, episode == other.episode,
+            (score == nil) == (other.score == nil), (plays == nil) == (other.plays == nil) else { return false }
+      return Set(plays ?? []).isSubset(of: other.plays ?? [])
     }
   }
 
@@ -1054,7 +1056,10 @@ enum TrackerSync {
                                     watchedAt: job.watchedAt) else { return .drop }
       return await postSimkl("sync/history", body: body)
     case .shikimori:
-      guard let token = await ShikimoriAccount.shared.validAccessToken(), let userID = ShikimoriAccount.storedUserID else { return .drop }
+      guard let token = await ShikimoriAccount.shared.validAccessToken() else {
+        return withoutToken(ShikimoriAccount.shared.isSignedIn)
+      }
+      guard let userID = ShikimoriAccount.storedUserID else { return .drop }
       guard let mal = ids["mal"].flatMap(Int.init) else { return .drop }
       return await markOnShikimori(token: token, userID: userID, mal: mal, season: job.season,
                                    episode: isSeries ? job.episode : 1)
@@ -1124,8 +1129,12 @@ enum TrackerSync {
     }
   }
 
+  /// No token to send with. While signed in, its renewal did not get through: later.
+  static func withoutToken(_ isSignedIn: Bool) -> TrackerOutbox.Outcome { isSignedIn ? .retry : .drop }
+
   static func postTrakt(_ path: String, body: [String: Any]) async -> TrackerOutbox.Outcome {
-    guard let token = await TraktAccount.shared.validAccessToken(), let clientID = TraktAccount.clientID else { return .drop }
+    guard let clientID = TraktAccount.clientID else { return .drop }
+    guard let token = await TraktAccount.shared.validAccessToken() else { return withoutToken(TraktAccount.shared.isSignedIn) }
     var request = URLRequest(url: URL(string: "https://api.trakt.tv")!.appending(path: path))
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1137,7 +1146,8 @@ enum TrackerSync {
   }
 
   static func postWetrakr(_ path: String, body: [String: Any]) async -> TrackerOutbox.Outcome {
-    guard let token = await WetrakrAccount.shared.validAccessToken(), let clientID = WetrakrAccount.clientID else { return .drop }
+    guard let clientID = WetrakrAccount.clientID else { return .drop }
+    guard let token = await WetrakrAccount.shared.validAccessToken() else { return withoutToken(WetrakrAccount.shared.isSignedIn) }
     var request = URLRequest(url: WetrakrAccount.apiURL.appending(path: path))
     request.httpMethod = "POST"
     WetrakrAccount.headers(clientID: clientID, token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
@@ -1201,8 +1211,9 @@ enum TrackerSync {
   }
 
   static func postSimkl(_ path: String, body: [String: Any]) async -> TrackerOutbox.Outcome {
-    guard let token = await SimklAccount.shared.validAccessToken(), let clientID = SimklAccount.clientID,
+    guard let clientID = SimklAccount.clientID,
           var components = URLComponents(string: "https://api.simkl.com/\(path)") else { return .drop }
+    guard let token = await SimklAccount.shared.validAccessToken() else { return withoutToken(SimklAccount.shared.isSignedIn) }
     components.queryItems = SimklAccount.appParameters(clientID: clientID)
     var request = URLRequest(url: components.url!)
     request.httpMethod = "POST"

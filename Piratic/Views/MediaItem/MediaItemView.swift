@@ -883,9 +883,11 @@ struct MediaItemView: View {
     trailerRevision += 1
   }
 
-  /// «Оценить» of the film or the whole series. Nil: not out yet.
+  /// «Оценить» of the film or the whole series. Nil: not out yet, or a series whose
+  /// episodes, which its watched mark needs, have not come yet.
   private var rateAction: (() -> Void)? {
-    itemModel.isUnreleased ? nil : { ratingTarget = itemModel.titleRatingTarget }
+    guard !itemModel.isUnreleased, itemModel.itemLoaded || !itemModel.mediaItem.isEpisodic else { return nil }
+    return { ratingTarget = itemModel.titleRatingTarget }
   }
 
   private var ownScore: Int? { UserRatingStore.shared.score(itemID: itemModel.mediaItemId) }

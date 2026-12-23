@@ -1695,7 +1695,9 @@ struct SeasonsRailView: View {
                           detail: schedule?.airDate.map { Self.absoluteAirDate($0, fullMonth: true) },
                           artworkURL: shown.landscapeImageURL.flatMap(URL.init(string:)), isWatched: episode.showsWatched)
     case .unavailable(let season, let schedule):
-      guard MissingEpisodeAirState(airDate: schedule.airDate).isAired else { return nil }
+      // Beside a Кинопаб extra of the same number both would share one stored rating.
+      guard MissingEpisodeAirState(airDate: schedule.airDate).isAired,
+            !season.episodes.contains(where: { $0.number == schedule.episodeNumber }) else { return nil }
       let numbers = EpisodeText(season: schedule.seasonNumber, number: schedule.episodeNumber).formatted(.long)
       let name = EpisodeTitle.meaningful(schedule.name)
       return RatingTarget(itemID: itemID, isSeries: true, season: season.number, episode: schedule.episodeNumber,
@@ -1711,11 +1713,19 @@ struct SeasonsRailView: View {
   /// A season's rating, once any of it is out.
   private func seasonRatingTarget(_ info: SeasonCardInfo) -> RatingTarget? {
     guard onRate != nil, let season = seasons.first(where: { $0.id == info.seasonID }) else { return nil }
-    let isOut = !season.episodes.isEmpty || entries.contains {
-      guard case .unavailable(let own, let schedule) = $0, own.id == season.id else { return false }
-      return MissingEpisodeAirState(airDate: schedule.airDate).isAired
+    // Nil: no cards yet, only the item's own list to go by.
+    var isOut: Bool?
+    for entry in entries where isOut != true {
+      switch entry {
+      case .playable(let own, let episode, let schedule) where own.id == season.id:
+        isOut = !Self.clocksOut(episode, schedule)
+      case .unavailable(let own, let schedule) where own.id == season.id:
+        isOut = MissingEpisodeAirState(airDate: schedule.airDate).isAired
+      default:
+        continue
+      }
     }
-    guard isOut else { return nil }
+    guard isOut ?? !season.episodes.isEmpty else { return nil }
     return RatingTarget(itemID: itemID, isSeries: true, season: season.number,
                         official: EpisodeNumber(season: info.number, episode: 0),
                         heading: seriesTitle, name: info.title, detail: Self.detailsSubtitle(info),

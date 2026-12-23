@@ -128,4 +128,33 @@ final class UserRatingTests: XCTestCase {
     XCTAssertFalse(mark.repeats(rating))
     XCTAssertTrue(newer.repeats(rating))
   }
+
+  /// Episodes 1–3 still wait when 4 is marked: both have to arrive.
+  func testAWaitingMarkIsReplacedOnlyByOneThatCoversIt() {
+    func mark(_ episodes: ClosedRange<Int>) -> TrackerOutbox.Job {
+      var job = TrackerOutbox.Job(service: .trakt, kinopubID: 5, season: 1, watchedAt: day)
+      job.plays = episodes.map { EpisodeNumber(season: 1, episode: $0) }
+      return job
+    }
+    XCTAssertFalse(mark(1...3).repeats(mark(4...4)))
+    XCTAssertTrue(mark(1...3).repeats(mark(1...4)))
+    XCTAssertTrue(mark(1...3).repeats(mark(1...3)))
+  }
+
+  func testAniListRefusingInsideA200IsNotTakenForSaved() {
+    func outcome(_ body: String, _ status: Int = 200) -> TrackerOutbox.Outcome {
+      TrackerSync.graphQLOutcome(Data(body.utf8), status: status)
+    }
+    XCTAssertEqual(outcome(#"{"data":{"SaveMediaListEntry":{"id":1}}}"#), .done)
+    XCTAssertEqual(outcome(#"{"errors":[{"message":"validation","status":400}]}"#), .drop)
+    XCTAssertEqual(outcome(#"{"errors":[{"message":"Too Many Requests.","status":429}]}"#), .retry)
+    XCTAssertEqual(outcome(#"{"errors":[{"message":"?"}]}"#), .retry)
+    XCTAssertEqual(outcome("", 500), .retry)
+  }
+
+  func testARatingIsDatedInWholeSecondsAsItIsStored() {
+    let (store, defaults) = makeStore()
+    store.setScore(9, itemID: 7, at: Date(timeIntervalSince1970: 100.9))
+    XCTAssertEqual(store.records, UserRatingStore(defaults: defaults, cloud: nil).records)
+  }
 }

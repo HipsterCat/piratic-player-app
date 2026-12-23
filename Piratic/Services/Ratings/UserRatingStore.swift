@@ -66,7 +66,8 @@ final class UserRatingStore {
     let score = score.map { min(max($0, Self.scores.lowerBound), Self.scores.upperBound) } ?? 0
     let key = Self.key(itemID: itemID, season: season, episode: episode)
     guard score != records[key]?.score ?? 0 else { return }
-    records[key] = UserRating(score: score, ratedAt: date)
+    // Whole seconds, as stored: a fraction only here would beat a newer change read back.
+    records[key] = UserRating(score: score, ratedAt: Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down)))
     let data = Self.encode(records)
     defaults.set(data, forKey: Self.storageKey)
     cloud?.set(data, forKey: Self.storageKey)

@@ -912,7 +912,7 @@ struct MediaItemRatingsSection: View {
   }
 
   private var hasContent: Bool {
-    aggregate != nil || !scores.isEmpty || mediaItem.views > 0 || ownScore != nil
+    aggregate != nil || !scores.isEmpty || mediaItem.views > 0 || ownScore != nil || onRate != nil
   }
 
   var body: some View {
