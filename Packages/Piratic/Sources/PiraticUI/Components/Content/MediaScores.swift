@@ -256,15 +256,20 @@ public struct MediaScores: Hashable, Codable, Sendable {
     }
   }
 
-  /// Poster caption toggles: drop IMDb / Kinopoisk while leaving TMDB and kino.pub alone.
+  /// Settings › Ratings › On covers. Both off is no score at all. With one chosen, TMDB
+  /// stands in only where the chosen one has no score.
   public func filteringPosterSources(imdb showIMDb: Bool, kinopoisk showKinopoisk: Bool) -> MediaScores {
-    MediaScores(
+    guard showIMDb || showKinopoisk else { return .empty }
+    let showsBoth = showIMDb && showKinopoisk
+    let chosen = showIMDb ? imdbScore : kinopoiskScore
+    let showsTMDB = showsBoth || chosen == nil
+    return MediaScores(
       imdb: showIMDb ? imdb : nil,
       imdbVotes: showIMDb ? imdbVotes : nil,
       kinopoisk: showKinopoisk ? kinopoisk : nil,
       kinopoiskVotes: showKinopoisk ? kinopoiskVotes : nil,
-      tmdb: tmdb,
-      tmdbVotes: tmdbVotes,
+      tmdb: showsTMDB ? tmdb : nil,
+      tmdbVotes: showsTMDB ? tmdbVotes : nil,
       kinopubLikes: kinopubLikes,
       kinopubDislikes: kinopubDislikes,
       extras: extras
