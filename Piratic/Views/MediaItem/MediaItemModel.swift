@@ -5631,7 +5631,7 @@ struct ExternalTitle: Hashable, Sendable {
   /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
   /// it, and those that find a title by its name matched the wrong film.
   static let unreleasedUnaskedSources: Set<MetadataSourceID> = [
-    .soap4me, .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .wetrakr, .myAnimeList,
+    .soap4me, .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .wetrakr, .kinoMail, .myAnimeList,
     .kinopoiskLive, .criticsLive, .advisory,
   ]
 

@@ -81,6 +81,8 @@ public enum MediaCardContextEntry: Identifiable {
   /// iPhone/iPad draw it with a `ControlGroup` (icon over word); elsewhere its actions are
   /// plain rows.
   case quickRow(id: String, actions: [MediaCardContextAction])
+  /// Rows under a small grey heading: a video's full name, which its card cuts short.
+  case section(id: String, title: String, actions: [MediaCardContextAction])
 
   public var id: String {
     switch self {
@@ -88,6 +90,7 @@ public enum MediaCardContextEntry: Identifiable {
     case .submenu(let id, _, _, _, _): return id
     case .divider(let id): return id
     case .quickRow(let id, _): return id
+    case .section(let id, _, _): return id
     }
   }
 

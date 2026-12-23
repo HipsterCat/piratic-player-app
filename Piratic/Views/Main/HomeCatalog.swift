@@ -3360,7 +3360,8 @@ class HomeCatalog: ObservableObject {
       originalTitle: card.originalTitle
     )
     let release = title.row?.release
-    wide.trailer = MediaCardTrailer(tmdbKey: title.key, season: release?.kind == .season ? release?.season : nil)
+    wide.trailer = MediaCardTrailer(tmdbKey: title.key, season: release?.kind == .season ? release?.season : nil,
+                                    youTubeKey: title.row?.youtube?.key, youTubeName: title.row?.youtube?.name)
     return wide
   }
 
