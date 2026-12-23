@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "vision"
+  ],
+  "ru": [
+    "Выбор серий для загрузки и «Загружено» теперь списком с обложками сезонов"
+  ],
+  "en": [
+    "Choosing episodes to download and Downloads are now a list with season posters"
+  ]
+}

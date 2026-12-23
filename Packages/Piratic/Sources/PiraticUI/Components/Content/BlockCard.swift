@@ -223,6 +223,9 @@ public extension EnvironmentValues {
   /// The card leaves its download glyph to its row: a Downloads list row says the status
   /// at its trailing edge, where a download's ring is, not twice (Sasha, 2026-12-13).
   @Entry var mediaCardHidesDownloadMark: Bool = false
+
+  /// The same for the watched tick and the bare runtime: an episode list's row says both.
+  @Entry var mediaCardHidesWatchedMark: Bool = false
 }
 
 /// Press feedback for every card-shaped control on the pointer platforms (`BlockCard`,
