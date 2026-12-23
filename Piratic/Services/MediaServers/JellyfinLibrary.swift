@@ -269,7 +269,12 @@ extension JellyfinClient: MediaServerLibrary {
       // Without a start Emby keeps the place but not the date: the title has no turn in its
       // own Continue Watching.
       if product == .emby, Self.started.withLock({ $0.insert(stream.sessionID).inserted }) {
-        _ = try? await sendRaw(["Sessions", "Playing"], method: "POST", body: body)
+        do {
+          try await sendRaw(["Sessions", "Playing"], method: "POST", body: body)
+        } catch {
+          // Said again with the next report.
+          Self.started.withLock { _ = $0.remove(stream.sessionID) }
+        }
       }
       _ = try? await sendRaw(state == .stopped ? ["Sessions", "Playing", "Stopped"] : ["Sessions", "Playing", "Progress"],
                              method: "POST", body: body)
