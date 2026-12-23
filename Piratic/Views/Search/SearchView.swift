@@ -724,6 +724,7 @@ struct SearchView: View {
 #elseif os(iOS) || os(visionOS)
       .modifier(SearchFilterPills(catalog: catalog, query: searchFieldText,
                                   showsFilters: sourceSearch == nil))
+      .searchResultsFilterBar(tabs.filters, isShown: sourceSearch != nil)
       .searchTabsBar(signedIn: true, isShown: showsTabs)
       // App Store / Music / TV Search: field always under the large title — not pull-to-reveal
       // (`.automatic`), which on iPhone with `.inlineLarge` often painted a dead, non-tappable
@@ -808,6 +809,7 @@ struct SearchView: View {
 #else
       .onChange(of: searchFieldText) { _, newValue in
         handleSearchFieldChange(newValue)
+        if newValue.isEmpty { tabs.filters.reset() }
         // Only the open tab asks; «Кинопаб» has the catalog alone.
         if tab == .all || newValue.isEmpty { TitleSearch.shared.update(query: newValue) }
         sourceSearch?.update(query: newValue)
@@ -838,7 +840,7 @@ struct SearchView: View {
   private var sourceSearch: TitleSearch? { showsTabs ? tabs.search(for: tab) : nil }
 
   private func sourceResults(_ search: TitleSearch) -> some View {
-    SourceSearchResults(search: search, signedIn: true)
+    SourceSearchResults(search: search, signedIn: true, filters: tabs.filters)
   }
 
   /// Kinopub's rows still answer the empty field: the tab opened on a query it was not
@@ -1646,7 +1648,7 @@ struct TVSearchSessionContainer<Content: View>: View {
 private struct SearchFilterPills: ViewModifier {
   @ObservedObject var catalog: LibraryCatalog
   let query: String
-  /// The filters are kino.pub's: another source's tab has none.
+  /// These filters are kino.pub's: another source's tab has its own (`SearchResultsFilter`).
   let showsFilters: Bool
   @Environment(\.isSearching) private var isSearching
 

@@ -32413,6 +32413,23 @@
         }
       }
     },
+    "Sort_TmdbRating" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TMDB Rating"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рейтинг TMDB"
+          }
+        }
+      }
+    },
     "Sort_Title" : {
       "extractionState" : "manual",
       "localizations" : {

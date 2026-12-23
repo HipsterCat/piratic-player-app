@@ -58,10 +58,21 @@ final class EpisodeTitleTests: XCTestCase {
 
   func testARememberedNameBelongsToItsLanguage() {
     let names = EpisodeNames()
-    names.remember([1: "Свежая кровь"], language: .ru)
+    names.remember([.init(id: 1, supplied: "Young Blood", shown: "Свежая кровь")], language: .ru)
     XCTAssertEqual(names.name(for: 1, language: .ru), "Свежая кровь")
     XCTAssertNil(names.name(for: 1, language: .en))
-    XCTAssertNil(names.name(for: 2, language: .ru))
+    // Once kino.pub has the name itself, its own serves.
+    names.remember([.init(id: 1, supplied: "Свежая кровь", shown: "Свежая кровь")], language: .ru)
+    XCTAssertNil(names.name(for: 1, language: .ru))
+  }
+
+  func testNamesSurviveARelaunch() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let names = EpisodeNames(fileURL: url)
+    names.remember([.init(id: 1, supplied: "Young Blood", shown: "Свежая кровь")], language: .ru)
+    names.save()
+    XCTAssertEqual(EpisodeNames(fileURL: url).name(for: 1, language: .ru), "Свежая кровь")
   }
 
   /// With no name anywhere, the episode line is just its number.

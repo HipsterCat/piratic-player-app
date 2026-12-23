@@ -461,7 +461,8 @@ public enum EpisodeGridMatch {
     return total
   }
 
-  static func titleScore(_ kino: String, _ titles: [String]) -> Int {
+  /// How alike an episode's name and its official ones are, 0…100.
+  public static func titleScore(_ kino: String, _ titles: [String]) -> Int {
     var vocabulary: [Substring: Int] = [:]
     func prepare(_ raw: String) -> PreparedTitle? { PreparedTitle(raw, vocabulary: &vocabulary) }
     guard let left = prepare(kino) else { return 0 }

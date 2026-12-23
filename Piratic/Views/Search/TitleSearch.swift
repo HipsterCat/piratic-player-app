@@ -67,6 +67,8 @@ final class TitleSearch {
   /// The page each card came on and its names, for `UnifiedSearch`.
   private var pages: [Int: Int] = [:]
   private var names: [Int: [String]] = [:]
+  /// Each card's genres (genres.json ids), for `SearchResultsFilter`.
+  private var genres: [Int: Set<String>] = [:]
   /// Which results kino.pub has, by TMDB key — the worker's catalogue (`/v1/title`), so it
   /// answers while kino.pub's own API is down. `checkedKeys`: keys the worker has answered
   /// for, there or not. Kept for the launch (keys only, a few hundred at most), never saved.
@@ -131,7 +133,7 @@ final class TitleSearch {
   var hits: [UnifiedSearch.Hit] {
     cards.map { card in
       UnifiedSearch.Hit(card: card, key: keys[card.id] ?? "", page: pages[card.id] ?? 1,
-                        names: names[card.id] ?? [card.title])
+                        names: names[card.id] ?? [card.title], genreIDs: genres[card.id] ?? [])
     }
   }
 
@@ -174,6 +176,7 @@ final class TitleSearch {
       items[entry.card.id] = entry.item
       keys[entry.card.id] = title.key
       pages[entry.card.id] = page
+      genres[entry.card.id] = title.genreIDs
       names[entry.card.id] = [title.title, title.originalTitle].compactMap { $0 }
     }
     linkKinopub(result.titles.map(\.key))
@@ -191,6 +194,16 @@ final class TitleSearch {
       isLoading = true
       await load(page: nextPage, for: asked)
     }
+  }
+
+  /// Pages a filter or a sort is applied over before the grid is scrolled: what narrows or
+  /// orders the first twenty alone would leave a near-empty grid with nothing to scroll.
+  private static let filteredPages = 5
+
+  /// The next page while a filter or a sort is on and fewer than `filteredPages` are in.
+  func fillForFilter() {
+    guard canLoadMore, !isLoading, !loadFailed, nextPage <= Self.filteredPages else { return }
+    loadNextPage()
   }
 
   /// Pages in a row that added no card.
@@ -278,6 +291,7 @@ enum UnifiedSearch {
     let key: String
     let page: Int
     let names: [String]
+    var genreIDs: Set<String> = []
   }
 
   struct KinopubEntry {
@@ -518,6 +532,7 @@ struct GuestSearchView: View {
   @State private var searchFieldText = ""
 #endif
   private var search: TitleSearch { .shared }
+  @ObservedObject private var filters = SearchTabs.shared.filters
   private var tab: SearchTab { SearchTabs.shared.current(signedIn: false) }
   private var hasQuery: Bool { !fieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   /// The open tab's own search; nil on the first tab, TMDB.
@@ -526,6 +541,7 @@ struct GuestSearchView: View {
   /// The field changed or a tab was opened: only the open tab asks.
   private func updateSearch(tabOpened: Bool = false) {
     let query = fieldText.trimmingCharacters(in: .whitespacesAndNewlines)
+    if query.isEmpty { filters.reset() }
     guard let sourceSearch else {
       search.update(query: query)
       return
@@ -538,12 +554,13 @@ struct GuestSearchView: View {
     RouteStack(tab: .search) {
       Group {
         if let sourceSearch {
-          SourceSearchResults(search: sourceSearch, signedIn: false)
+          SourceSearchResults(search: sourceSearch, signedIn: false, filters: filters)
         } else {
           content
         }
       }
         .background(Color.Piratic.background)
+        .searchResultsFilterBar(filters, isShown: hasQuery)
         .searchTabsBar(signedIn: false, isShown: hasQuery)
 #if os(macOS)
         .macToolbarSearch()
@@ -586,6 +603,9 @@ struct GuestSearchView: View {
       if search.loadFailed { failed } else { LoadingIndicatorView() }
     } else if search.cards.isEmpty && search.people.isEmpty {
       ContentUnavailableView.search(text: search.query)
+    } else if filters.isActive {
+      // Filtered or sorted, TMDB's answer is a source's like any other.
+      SourceSearchResults(search: search, signedIn: false, filters: filters)
     } else {
       results
     }
