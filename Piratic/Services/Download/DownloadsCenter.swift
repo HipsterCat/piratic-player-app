@@ -535,6 +535,8 @@ final class DownloadsCenter: ObservableObject {
     meta.files = []
     let entry = FailedDownload(meta: meta, reason: reason)
     failed = Array((failed.filter { $0.key != entry.key } + [entry]).suffix(50))
+    // The space held for it is free again; no row changes after a failure to prune it later.
+    reservations[entry.key] = nil
     changes.send()
   }
 
