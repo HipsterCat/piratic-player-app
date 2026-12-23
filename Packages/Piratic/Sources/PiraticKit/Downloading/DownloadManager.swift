@@ -375,7 +375,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
 
   /// A link refused for good with no fresh one to take its place: the row goes, reported.
   private func dropRefused(_ url: URL, _ download: Download<Meta>) {
-    onDownloadFailed?(url, download.metadata, URLError(.badServerResponse))
+    onDownloadFailed?(url, download.metadata, URLError(.noPermissionsToReadFile))
     download.cancel()
     completeDownload(url)
   }

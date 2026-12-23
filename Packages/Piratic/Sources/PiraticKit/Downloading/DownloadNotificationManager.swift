@@ -60,6 +60,14 @@ public final class DownloadNotificationManager: NSObject, ObservableObject {
     post(content, identifier: "download_done_\(identifier)")
   }
 
+  /// Automatic Downloads began by itself: which titles, without a sound.
+  public func notifyAutomaticStarted(titles: [String]) {
+    let content = UNMutableNotificationContent()
+    content.title = NSLocalizedString("Automatic download started", comment: "")
+    content.body = titles.formatted(.list(type: .and))
+    post(content, identifier: "download_auto_started")
+  }
+
   /// Notifies the user that a download failed.
   public func notifyFailed(title: String, identifier: String) {
     let content = UNMutableNotificationContent()
@@ -138,6 +146,7 @@ public final class DownloadNotificationManager: NSObject, ObservableObject {
   @discardableResult public func requestPermission() async -> Bool { false }
   public func notifyFinished(title: String, identifier: String) {}
   public func notifyFailed(title: String, identifier: String) {}
+  public func notifyAutomaticStarted(titles: [String]) {}
   public func notifySeasonFinished(title: String, identifier: String) {}
 }
 

@@ -33,6 +33,8 @@ enum DownloadHoldReason: Equatable {
   case lowPowerMode
   case thermal
   case lowBattery
+  /// Kinopub is playing on another of the viewer's devices, by its name (`PlayingDevices`).
+  case watching(on: String)
 
   /// The line the Downloads UI shows.
   var message: String {
@@ -40,6 +42,7 @@ enum DownloadHoldReason: Equatable {
     case .lowPowerMode: "Downloads_Held_LowPower".localized
     case .thermal: "Downloads_Held_Thermal".localized
     case .lowBattery: "Downloads_Held_Battery".localized
+    case .watching(let device): String(format: "Downloads_Held_Watching".localized, device)
     }
   }
 
@@ -78,6 +81,59 @@ enum DownloadHoldReason: Equatable {
   }
 }
 
+/// Why a download failed, as far as the Downloads UI tells it.
+enum DownloadFailureReason: String, Codable {
+  /// Kinopub's CDN answered 403 or the like.
+  case refused
+  case offline
+  case other
+
+  init(_ error: NSError?) {
+    self = .other
+    var current = error
+    while let ns = current {
+      if ns.domain == NSURLErrorDomain,
+         [NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost,
+          NSURLErrorDataNotAllowed].contains(ns.code) {
+        self = .offline
+        return
+      }
+      if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorNoPermissionsToReadFile || ns.code == -12660 {
+        self = .refused
+        return
+      }
+      current = ns.userInfo[NSUnderlyingErrorKey] as? NSError
+    }
+  }
+
+  var message: String {
+    switch self {
+    case .refused: "Downloads_Failed_Refused".localized
+    case .offline: "Downloads_Failed_Offline".localized
+    case .other: "Downloads_Failed_Other".localized
+    }
+  }
+
+  /// Under a cover there is room for about 18 characters.
+  var shortMessage: String {
+    switch self {
+    case .refused: "Downloads_Failed_Refused_Short".localized
+    case .offline: message
+    case .other: "Downloads_Failed_Other_Short".localized
+    }
+  }
+}
+
+/// A download that ended in an error. It stays on the Downloads page until it is tried
+/// again or taken off: one that failed used to vanish, and all that was left was a
+/// notification about something never seen there (Sasha, 2026-12-23).
+struct FailedDownload: Codable, Equatable {
+  let meta: DownloadMeta
+  let reason: DownloadFailureReason
+
+  var key: String { HLSDownloadKey.make(for: meta) }
+}
+
 /// A download that has not finished yet, whichever engine runs it.
 struct DownloadActivity: Identifiable, Equatable {
   enum Engine: Equatable {
@@ -96,6 +152,10 @@ struct DownloadActivity: Identifiable, Equatable {
     case retrying
     /// The app was force quit and the system dropped the transfer: it can only start over.
     case interrupted
+    /// Asked for; its links and playlist are being read.
+    case preparing
+    /// Ended in an error (`failure`).
+    case failed
   }
 
   let id: String
@@ -108,6 +168,10 @@ struct DownloadActivity: Identifiable, Equatable {
   var totalBytes: Int64 = 0
   var speed: Double = 0
   var remaining: TimeInterval?
+  var failure: DownloadFailureReason?
+
+  /// Nothing of it is on its way: it can only start over.
+  var needsRetry: Bool { phase == .interrupted || phase == .failed }
 
   var isActive: Bool { phase == .downloading || phase == .retrying }
 }
@@ -153,7 +217,7 @@ struct DownloadedTitle: Identifiable {
 @MainActor
 final class DownloadsBadge: ObservableObject {
   @Published private(set) var count = 0
-  /// Bumps when a download starts, finishes or goes — not on progress. What the
+  /// Bumps when a download starts, waits, fails, finishes or goes — not on progress. What the
   /// Downloads page redraws its list on; the rows read progress themselves.
   @Published private(set) var revision = 0
   private var signature: [String] = []
@@ -183,16 +247,16 @@ final class DownloadsCenter: ObservableObject {
   /// starts, finishes or goes, so a progress tick republishes neither (the cards' progress
   /// rings read a separate value).
   private func publishCounts() {
-    badge.update(activities.count + downloaded.count)
-    badge.update(signature: activities.map { "a:\($0.id)" } + downloaded.map { "d:\($0.id)" })
+    badge.update(activities.filter { $0.phase != .failed }.count + downloaded.count)
+    badge.update(signature: activities.map { "a:\($0.id):\($0.phase)" } + downloaded.map { "d:\($0.id)" })
     let entry = { (meta: DownloadMeta) in
       MediaCardDownloadMarks.Entry(itemID: meta.id, season: meta.metadata.season, video: meta.metadata.video)
     }
     MediaCardDownloadMarks.shared.update(downloaded: downloaded.map { entry($0.meta) },
-                                         downloading: activities.map { entry($0.meta) })
+                                         downloading: activities.filter { $0.phase != .failed }.map { entry($0.meta) })
     // The cards' rings: only the few downloading cards read this, so a tick is cheap.
     MediaCardDownloadMarks.shared.update(progress: activities.map {
-      (entry: entry($0.meta), progress: $0.phase == .interrupted ? 0 : $0.progress)
+      (entry: entry($0.meta), progress: $0.needsRetry ? 0 : $0.progress)
     })
   }
   let badge = DownloadsBadge()
@@ -247,6 +311,29 @@ final class DownloadsCenter: ObservableObject {
 
   /// How many downloads run at once now.
   var runLimit: Int { simultaneous ? gate.limit : 1 }
+
+  /// Downloads the viewer sent on although another device is playing; forgotten once it
+  /// stops, so the next episode there holds them again.
+  private var releasedWhileWatching: Set<String> = []
+
+  /// Kinopub is playing on another device and this download waits for it. By hand too:
+  /// it is the picture there that freezes (Sasha, 2026-12-23).
+  private func waitsForWatching(_ id: String) -> Bool {
+    PlayingDevices.shared.elsewhere != nil && !releasedWhileWatching.contains(id)
+  }
+
+  private func playingElsewhereChanged() {
+    if PlayingDevices.shared.elsewhere == nil { releasedWhileWatching = [] }
+    rebalance()
+    updateHeldBack()
+  }
+
+  /// «Продолжить сейчас» in the note: everything waiting goes on despite the other device.
+  func continueWhileWatching() {
+    releasedWhileWatching.formUnion(activities.map(\.id))
+    rebalance()
+    updateHeldBack()
+  }
 
   private var activeCount: Int { activities.filter(\.isActive).count }
 
@@ -310,6 +397,7 @@ final class DownloadsCenter: ObservableObject {
         }
         .store(in: &cancellables)
     }
+    PlayingDevices.shared.onChange = { [weak self] in self?.playingElsewhereChanged() }
     rebuild()
     reloadDownloaded()
   }
@@ -335,7 +423,9 @@ final class DownloadsCenter: ObservableObject {
     stalledSince = stalledSince.filter { ids.contains($0.key) }
     for id in ids where stalledSince[id] == nil { stalledSince[id] = now }
     let waiting = stalledSince.values.contains { now.timeIntervalSince($0) >= Self.heldBackGrace }
-    let reason = waiting ? DownloadHoldReason.current() : nil
+    let watching = activities.contains { $0.phase == .queued && waitsForWatching($0.id) }
+      ? PlayingDevices.shared.elsewhere.map { DownloadHoldReason.watching(on: $0.device) } : nil
+    let reason = watching ?? (waiting ? DownloadHoldReason.current() : nil)
     if reason != heldBack { heldBack = reason }
     // Nothing changes while a download waits, so look again a little later.
     heldBackCheck?.cancel()
@@ -361,7 +451,7 @@ final class DownloadsCenter: ObservableObject {
 
   /// One fraction for everything in flight, for a progress ring.
   var overallProgress: Double {
-    let running = activities.filter { $0.phase != .interrupted }
+    let running = activities.filter { !$0.needsRetry }
     guard !running.isEmpty else { return 0 }
     return running.map(\.progress).reduce(0, +) / Double(running.count)
   }
@@ -371,7 +461,7 @@ final class DownloadsCenter: ObservableObject {
   /// Bytes the downloads already started still have to write.
   var committedBytes: Int64 {
     var live: [String: DownloadActivity] = [:]
-    for activity in activities where activity.phase != .interrupted {
+    for activity in activities where !activity.needsRetry {
       live[HLSDownloadKey.make(for: activity.meta)] = activity
     }
     var total: Int64 = 0
@@ -415,7 +505,7 @@ final class DownloadsCenter: ObservableObject {
   func isDownloadedOrActive(_ meta: DownloadMeta) -> Bool {
     let key = HLSDownloadKey.make(for: meta)
     return isLiveOrStarting(key: key)
-      || activities.contains { HLSDownloadKey.make(for: $0.meta) == key }
+      || activities.contains { $0.phase != .failed && HLSDownloadKey.make(for: $0.meta) == key }
       || downloaded.contains { HLSDownloadKey.make(for: $0.meta) == key }
   }
 
@@ -428,13 +518,58 @@ final class DownloadsCenter: ObservableObject {
 
   /// By `HLSDownloadKey`.
   func isLiveOrStarting(key: String) -> Bool {
-    starting.contains(key)
+    starting[key] != nil
       || hlsManager.activeDownloads.contains { HLSDownloadKey.make(for: $0.meta) == key }
       || downloadManager.activeDownloads.values.contains { HLSDownloadKey.make(for: $0.metadata) == key }
   }
 
   /// Playables handed to `start` whose engine has not taken them yet (links, sidecars).
-  private var starting: Set<String> = []
+  private var starting: [String: DownloadMeta] = [:]
+
+  // MARK: - Failed
+
+  private static let failedKey = "downloads.failed"
+
+  private var failed: [FailedDownload] = UserDefaults.standard.data(forKey: DownloadsCenter.failedKey)
+    .flatMap { try? JSONDecoder().decode([FailedDownload].self, from: $0) } ?? [] {
+    didSet {
+      guard failed != oldValue else { return }
+      UserDefaults.standard.set(try? JSONEncoder().encode(failed), forKey: Self.failedKey)
+    }
+  }
+
+  func noteFailure(of meta: DownloadMeta, reason: DownloadFailureReason) {
+    // Its links are signed and stale by the time anyone retries: fresh ones are asked for.
+    var meta = meta
+    meta.files = []
+    let entry = FailedDownload(meta: meta, reason: reason)
+    failed = Array((failed.filter { $0.key != entry.key } + [entry]).suffix(50))
+    // The space held for it is free again; no row changes after a failure to prune it later.
+    reservations[entry.key] = nil
+    changes.send()
+  }
+
+  private func retryFailed(_ activity: DownloadActivity) {
+    let meta = activity.meta
+    let key = HLSDownloadKey.make(for: meta)
+    guard starting[key] == nil else { return }
+    starting[key] = meta
+    changes.send()
+    Task { @MainActor in
+      let file = await MediaLinksResolver.shared.freshFile(
+        for: meta, replacing: URL(fileURLWithPath: "/"), using: AppContext.shared.contentService)
+      // Cancelled meanwhile.
+      guard starting[key] != nil else { return }
+      starting[key] = nil
+      if let file {
+        var ready = meta
+        ready.files = [file]
+        start(meta: ready, file: file)
+      } else {
+        noteFailure(of: meta, reason: DownloadNetwork.isOffline ? .offline : .other)
+      }
+    }
+  }
 
   /// Reservations whose download is gone — finished, cancelled, failed. One not running
   /// yet keeps its place for a minute, while its links and playlist load.
@@ -482,16 +617,23 @@ final class DownloadsCenter: ObservableObject {
       if origin == .newEpisodes { NewEpisodesKeep.downloadedKeys.insert(libraryKey) }
     }
     let cellular = CellularDownloadPolicy.allowsCellular(meta, origin: origin)
-    starting.insert(key)
+    starting[key] = meta
+    failed.removeAll { $0.key == key }
+    changes.send()
     if estimatedBytes > 0 {
       reservations[HLSDownloadKey.make(for: meta)] = Reservation(bytes: estimatedBytes, since: Date())
     }
-    let waits = activeCount >= runLimit
+    let waits = PlayingDevices.shared.elsewhere != nil || activeCount >= runLimit
     // Its pictures now, while the network is here (`DownloadArtworkKeeper`).
     DownloadArtworkKeeper.keep(meta)
     return Task { @MainActor in
-      defer { starting.remove(key) }
+      defer {
+        starting[key] = nil
+        changes.send()
+      }
       let ready = await SubtitleSidecarStore.localize(meta)
+      // Cancelled while its subtitles loaded.
+      guard starting[key] != nil else { return }
       // The Mac too: its mp4 downloads never finished (kino.pub's CDN cuts each response
       // at ~60 s and answers deep resumes with 504 or nothing, «Раскопки» 2026-12-11),
       // while HLS segments are short requests that all finish.
@@ -503,11 +645,15 @@ final class DownloadsCenter: ObservableObject {
                                                     allowsCellular: cellular)
         switch result {
         case .started:
-          if waits { enqueue(HLSDownloadKey.make(for: ready)) }
+          if starting[key] == nil {
+            hlsManager.cancelDownload(key: key)
+          } else if waits {
+            enqueue(key)
+          }
         case .alreadyDownloading, .alreadyDownloaded:
           return
         case .failed(let reason):
-          guard origin == .manual else { return }
+          guard origin == .manual, starting[key] != nil else { return }
           Logger.app.error("[DOWNLOADS] HLS refused \(ready.notificationTitle): \(reason); trying the file")
           startFile(meta: ready, file: file, waits: waits)
         }
@@ -532,7 +678,7 @@ final class DownloadsCenter: ObservableObject {
       var meta = download.metadata
       meta.files = [file]
       let ready = await SubtitleSidecarStore.localize(meta)
-      let waits = activeCount >= runLimit
+      let waits = PlayingDevices.shared.elsewhere != nil || activeCount >= runLimit
       // The stream first, the file dropped only once it has started. Dropping it first
       // lost the download whenever HLS refused, or — by hand — brought it back as an
       // mp4 with «Не удалось загрузить» posted, at every launch («Раскопки» 1×10,
@@ -556,6 +702,7 @@ final class DownloadsCenter: ObservableObject {
   private func startFile(meta: DownloadMeta, file: FileInfo, waits: Bool) {
     guard let url = URL(string: file.url.http), !file.url.http.isEmpty else {
       Logger.app.error("[DOWNLOADS] no link to download \(meta.notificationTitle)")
+      noteFailure(of: meta, reason: .other)
       return
     }
     guard downloadManager.activeDownloads[url] == nil else { return }
@@ -589,7 +736,9 @@ final class DownloadsCenter: ObservableObject {
   /// Continues a paused download — or lines it up next, when only one may run at a time.
   func resume(_ activity: DownloadActivity) {
     DownloadFailureNotices.clear(activity.meta)
-    if activity.phase == .interrupted {
+    if PlayingDevices.shared.elsewhere != nil { releasedWhileWatching.insert(activity.id) }
+    if activity.phase == .preparing { return }
+    if activity.needsRetry {
       retry(activity)
       return
     }
@@ -616,6 +765,13 @@ final class DownloadsCenter: ObservableObject {
     if byUser { AutomaticDownloadExclusions.shared.set(DownloadsLibrary.key(activity.meta), excluded: true) }
     queued.removeAll { $0 == activity.id }
     AutoContinueDownloads.forget(activity.meta)
+    let key = HLSDownloadKey.make(for: activity.meta)
+    starting[key] = nil
+    failed.removeAll { $0.key == key }
+    if activity.phase == .failed || activity.phase == .preparing {
+      changes.send()
+      return
+    }
     switch activity.engine {
     case .stream(let key):
       if activity.phase == .interrupted {
@@ -630,6 +786,10 @@ final class DownloadsCenter: ObservableObject {
   }
 
   func retry(_ activity: DownloadActivity) {
+    if activity.phase == .failed {
+      retryFailed(activity)
+      return
+    }
     guard case .stream(let key) = activity.engine else { return }
     hlsManager.retryInterrupted(key)
   }
@@ -644,6 +804,7 @@ final class DownloadsCenter: ObservableObject {
 
   /// «Resume Downloads»: everything paused lines up and continues as slots free.
   func resumeAll() {
+    if PlayingDevices.shared.elsewhere != nil { releasedWhileWatching.formUnion(activities.map(\.id)) }
     for activity in activities where activity.phase == .paused || activity.phase == .queued {
       if !queued.contains(activity.id) { queued.append(activity.id) }
     }
@@ -779,6 +940,16 @@ final class DownloadsCenter: ObservableObject {
                                    bytesWritten: download.bytesWritten, totalBytes: download.totalBytes,
                                    speed: download.speed, remaining: download.remainingTime))
     }
+    // Asked for a moment ago, and what ended in an error: neither is with an engine.
+    var listed = Set(rows.map { HLSDownloadKey.make(for: $0.meta) })
+    for (key, meta) in starting where listed.insert(key).inserted {
+      rows.append(DownloadActivity(id: key, engine: .stream(key: key), meta: meta, progress: 0, phase: .preparing))
+    }
+    let finished = Set(downloaded.map { HLSDownloadKey.make(for: $0.meta) })
+    for entry in failed where !finished.contains(entry.key) && listed.insert(entry.key).inserted {
+      rows.append(DownloadActivity(id: "failed:" + entry.key, engine: .stream(key: entry.key), meta: entry.meta,
+                                   progress: 0, phase: .failed, failure: entry.reason))
+    }
     // Waiting ones in the order they wait, after whatever runs.
     let order = Dictionary(queued.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
     // Episodes by number, not by text: «S1E10» sorted before «S1E2» (Sasha 2026-12-07).
@@ -833,26 +1004,36 @@ final class DownloadsCenter: ObservableObject {
   private func rebalance() {
     if gate.recover() { Logger.app.info("[DOWNLOADS] no 429 lately: \(self.gate.limit) at once now") }
     let limit = runLimit
+    // Back in the order they ran, ahead of the ones that were already waiting.
+    let held = activities.filter { $0.phase == .downloading && waitsForWatching($0.id) }
+    if !held.isEmpty {
+      Logger.app.info("[DOWNLOADS] \(held.count) waiting for another device")
+      for download in held.reversed() { pauseForItsTurn(download) }
+      changes.send()
+      return
+    }
     let running = activities.filter(\.isActive)
     if running.count > limit {
       let retrying = running.filter { $0.phase == .retrying }
       let extras = running.filter { $0.phase == .downloading }.dropFirst(max(0, limit - retrying.count))
       guard !extras.isEmpty else { return }
-      for extra in extras.reversed() {
-        switch extra.engine {
-        case .stream(let key): hlsManager.pauseDownload(key: key)
-        case .file(let url): downloadManager.activeDownloads[url]?.pause()
-        }
-        if !queued.contains(extra.id) { queued.insert(extra.id, at: 0) }
-      }
+      for extra in extras.reversed() { pauseForItsTurn(extra) }
       changes.send()
     } else if running.count < limit {
-      for next in queued.prefix(limit - running.count) {
+      for next in queued.filter({ !waitsForWatching($0) }).prefix(limit - running.count) {
         guard let activity = activities.first(where: { $0.id == next }) else { continue }
         queued.removeAll { $0 == next }
         resumeNow(activity)
       }
     }
+  }
+
+  private func pauseForItsTurn(_ activity: DownloadActivity) {
+    switch activity.engine {
+    case .stream(let key): hlsManager.pauseDownload(key: key)
+    case .file(let url): downloadManager.activeDownloads[url]?.pause()
+    }
+    if !queued.contains(activity.id) { queued.insert(activity.id, at: 0) }
   }
 }
 
