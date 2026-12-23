@@ -16,15 +16,18 @@ struct MediaServerIDs: Hashable, Sendable {
   var imdb: String?
   var tmdb: Int?
   var tvdb: Int?
+  /// Plex's own id of the title, the same on every server (24 hex characters).
+  var plex: String?
   let isSeries: Bool
 
   /// `linkedTMDB` is «movie/550» or «tv/1396»; one of the other kind is not this title.
-  init(imdb: String?, linkedTMDB: String?, tmdb: Int? = nil, tvdb: Int? = nil, isSeries: Bool) {
+  init(imdb: String?, linkedTMDB: String?, tmdb: Int? = nil, tvdb: Int? = nil, plex: String? = nil, isSeries: Bool) {
     self.imdb = imdb.flatMap { $0.hasPrefix("tt") ? $0 : nil }
     let parts = linkedTMDB?.split(separator: "/") ?? []
     let linked = parts.count == 2 && parts[0] == (isSeries ? "tv" : "movie") ? Int(parts[1]) : nil
     self.tmdb = linked ?? tmdb
     self.tvdb = tvdb
+    self.plex = plex.flatMap { $0.count == 24 && $0.allSatisfy(\.isHexDigit) ? $0.lowercased() : nil }
     self.isSeries = isSeries
   }
 
@@ -87,6 +90,13 @@ struct MediaServerTitle: Hashable, Sendable {
     return episodes.filter { $0.covers(season: season, episode: episode) }.map(\.itemID)
   }
 
+  /// The items a watched mark on the film or the episode goes to. A file of several episodes
+  /// is watched with its last one.
+  func itemsToMark(watched: Bool, season: Int?, episode: Int?) -> [String] {
+    guard watched, let season, let episode else { return items(season: season, episode: episode) }
+    return episodes.filter { $0.covers(season: season, episode: episode) && episode >= ($0.lastEpisode ?? 0) }.map(\.itemID)
+  }
+
   static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.source.id == rhs.source.id && lhs.itemIDs == rhs.itemIDs && lhs.episodes == rhs.episodes
   }
@@ -147,6 +157,8 @@ struct MediaServerCopy: Hashable, Sendable {
   var videoBitDepth: Int?
   var width = 0
   var height = 0
+  /// Of the whole file, kbit/s.
+  var bitrate: Int?
   var duration: TimeInterval?
   var voices: [Voice] = []
   /// Text subtitles the server hands out as files.
@@ -227,6 +239,9 @@ struct MediaServerStream: Sendable {
 /// What Plex, Jellyfin and Emby all do for us.
 protocol MediaServerLibrary: Sendable {
   func index(isSeries: Bool) async throws -> MediaServerIndex
+  /// The title asked by an id the server looks up itself, without the whole index. Empty when
+  /// it can't tell: the index then answers.
+  func lookup(_ ids: MediaServerIDs) async throws -> [String]
   func episodes(ofSeries itemID: String) async throws -> [MediaServerEpisode]
   /// The item's files that can be played.
   func copies(of itemID: String) async throws -> [MediaServerCopy]
@@ -237,6 +252,14 @@ protocol MediaServerLibrary: Sendable {
   /// `seconds` (nothing was shown) that alone.
   func report(_ stream: MediaServerStream, state: ExternalVideo.Session.State, seconds: TimeInterval?,
               duration: TimeInterval?) async
+  /// The openings, recaps and credits the server found in the item's file.
+  func skipMarks(of itemID: String) async throws -> [ExternalVideo.SkipMarks.Mark]
+  /// Marks the film or episode watched or not, as the server's own apps do.
+  func setWatched(_ watched: Bool, itemID: String) async throws
+}
+
+extension MediaServerLibrary {
+  func lookup(_ ids: MediaServerIDs) async throws -> [String] { [] }
 }
 
 /// `-PIRATICServerReports NO` (DEBUG): a check on a real server leaves nothing there — no

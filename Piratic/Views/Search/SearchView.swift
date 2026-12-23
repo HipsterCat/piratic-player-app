@@ -770,8 +770,7 @@ struct SearchView: View {
       // Notes-style count under the title (Всего / Найдено) — restored on Mac + iPad
       // (Sasha, 2026-11-26). Search scopes stay under the centered field.
 #if !os(visionOS)
-      // The merged answer has no one total to give (TMDB's and kino.pub's overlap).
-      .navigationSubtitle(showsUnifiedResults || sourceSearch != nil ? "" : LibraryBrowserSubtitle.text(for: catalog))
+      .navigationSubtitle(resultsSubtitle)
 #endif
       .toolbar {
         LibraryFiltersToolbar(catalog: catalog,
@@ -851,6 +850,21 @@ struct SearchView: View {
     SourceSearchResults(search: search, signedIn: true, filters: tabs.filters)
   }
 
+  private var resultsSubtitle: String {
+#if os(macOS)
+    if let sourceSearch { return LibraryBrowserSubtitle.text(for: sourceSearch) }
+    if showsUnifiedResults {
+      // Kinopub's own finds come on top of TMDB's total; the overlap is counted once.
+      return LibraryBrowserSubtitle.text(for: titleSearch,
+                                         added: max(0, unifiedCards.count - titleSearch.cards.count),
+                                         addsMore: catalog.hasMorePages)
+    }
+#else
+    if showsUnifiedResults || sourceSearch != nil { return "" }
+#endif
+    return LibraryBrowserSubtitle.text(for: catalog)
+  }
+
   /// Kinopub's rows still answer the empty field: the tab opened on a query it was not
   /// asked while another source was up.
   private var waitsForKinopub: Bool {
@@ -928,7 +942,7 @@ struct SearchView: View {
             openURL: { openURL($0) },
             pushRoute: { navigationState.push($0) })
         },
-        sections: cards.isEmpty ? [] : [MediaCardSection(id: "titles", title: "Search_Titles".localized, cards: cards)],
+        sections: MediaCardSection.titles(cards, title: MediaCardSection.searchTitle(besidePeople: !people.isEmpty)),
         pagination: unifiedPagination(count: cards.count),
         onRetryPagination: {
           if titleSearch.loadFailed { titleSearch.retry() }

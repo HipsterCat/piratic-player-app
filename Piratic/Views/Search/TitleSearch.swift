@@ -56,6 +56,8 @@ final class TitleSearch {
   private(set) var isLoading = false
   private(set) var loadFailed = false
   private(set) var reachedEnd = false
+  /// How many titles the whole answer holds; nil when its source does not say.
+  private(set) var foundTitles: Int?
 
   private(set) var trendingPeople: [Person] = []
   private(set) var trendingCards: [MediaCard] = []
@@ -169,6 +171,8 @@ final class TitleSearch {
       emptyPages = 0
       people = result.people.map { Self.person($0, images: metadata.images) }
       answeredQuery = asked
+      foundTitles = source == nil
+        ? result.totalResults.map { max(result.titles.count, $0 - result.people.count) } : nil
     }
     var seen = Set(cards.map(\.id))
     let shown = cards.count
@@ -621,6 +625,7 @@ struct GuestSearchView: View {
         .searchTabsBar(signedIn: false, isShown: hasQuery)
         .macToolbarSearch()
         .navigationTitle("Search")
+        .navigationSubtitle(subtitle)
 #else
         .modifier(SearchPillsBar(signedIn: false, showsSource: hasQuery, hasQuery: hasQuery) {
           FilterBarMenus(catalog: filters)
@@ -653,6 +658,13 @@ struct GuestSearchView: View {
     searchFieldText
 #endif
   }
+
+#if os(macOS)
+  /// «Найдено 129»; nothing over the trending rows of an empty field.
+  private var subtitle: String {
+    hasQuery ? LibraryBrowserSubtitle.text(for: sourceSearch ?? search) : ""
+  }
+#endif
 
   @ViewBuilder
   private var content: some View {
@@ -699,7 +711,7 @@ struct GuestSearchView: View {
 
   private var results: some View {
     grid(people: search.people, peopleTitle: "Search_People",
-         cards: search.cards, cardsTitle: "Search_Titles".localized,
+         cards: search.cards, cardsTitle: MediaCardSection.searchTitle(besidePeople: !search.people.isEmpty),
          pagination: pagination)
   }
 
@@ -711,7 +723,7 @@ struct GuestSearchView: View {
   }
 
   private func grid(people: [TitleSearch.Person], peopleTitle: LocalizedStringKey,
-                    cards: [MediaCard], cardsTitle: String,
+                    cards: [MediaCard], cardsTitle: String?,
                     pagination: PaginationState) -> some View {
     MediaCardsListView(
       cards: cards,
@@ -727,7 +739,7 @@ struct GuestSearchView: View {
           openURL: { openURL($0) },
           pushRoute: { navigationState.push($0) })
       },
-      sections: cards.isEmpty ? [] : [MediaCardSection(id: "titles", title: cardsTitle, cards: cards)],
+      sections: MediaCardSection.titles(cards, title: cardsTitle),
       pagination: pagination,
       onRetryPagination: { search.retry() },
       header: people.isEmpty ? nil : { inset in

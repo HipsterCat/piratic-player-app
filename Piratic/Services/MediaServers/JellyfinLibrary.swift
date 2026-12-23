@@ -59,17 +59,40 @@ extension JellyfinClient: MediaServerLibrary {
         case isText = "IsTextSubtitleStream", width = "Width", height = "Height", bitDepth = "BitDepth"
       }
     }
+    /// Emby keeps an opening and the credits as chapters of a kind of their own.
+    struct Chapter: Decodable {
+      let start: Int64?
+      let marker: String?
+      private enum CodingKeys: String, CodingKey { case start = "StartPositionTicks", marker = "MarkerType" }
+    }
     let id: String?
     let container: String?
     let ticks: Int64?
+    let chapters: [Chapter]?
     let streams: [Stream]?
     let defaultAudio: Int?
     let supportsDirectPlay: Bool?
     let transcodingURL: String?
     private enum CodingKeys: String, CodingKey {
       case id = "Id", container = "Container", ticks = "RunTimeTicks", streams = "MediaStreams"
+      case chapters = "Chapters"
       case defaultAudio = "DefaultAudioStreamIndex", supportsDirectPlay = "SupportsDirectPlay"
       case transcodingURL = "TranscodingUrl"
+    }
+
+    /// `IntroStart` … `IntroEnd`; `CreditsStart` has no end of its own and runs to the file's.
+    var marks: [ExternalVideo.SkipMarks.Mark] {
+      func place(_ marker: String) -> TimeInterval? {
+        chapters?.first { $0.marker == marker }?.start.map(JellyfinClient.seconds)
+      }
+      var marks: [ExternalVideo.SkipMarks.Mark] = []
+      if let start = place("IntroStart"), let end = place("IntroEnd"), end > start {
+        marks.append(.init(kind: .intro, start: start, end: end))
+      }
+      if let start = place("CreditsStart"), let end = ticks.map(JellyfinClient.seconds), end > start {
+        marks.append(.init(kind: .credits, start: start, end: end))
+      }
+      return marks
     }
   }
 
@@ -110,10 +133,13 @@ extension JellyfinClient: MediaServerLibrary {
   }
 
   func copies(of itemID: String) async throws -> [MediaServerCopy] {
+    copies(in: try await item(itemID))
+  }
+
+  private func item(_ itemID: String) async throws -> LibraryItem {
     // Emby has an item under its user alone.
     let path = product == .emby ? ["Users", userID ?? "", "Items", itemID] : ["Items", itemID]
-    let item: LibraryItem = try await get(path, query: user([]))
-    return copies(in: item)
+    return try await get(path, query: user([]))
   }
 
   func copies(in item: LibraryItem) -> [MediaServerCopy] {
@@ -288,6 +314,55 @@ extension JellyfinClient: MediaServerLibrary {
       _ = try? await sendRaw(["Videos", "ActiveEncodings"], method: "DELETE", body: nil,
                              query: [URLQueryItem(name: "DeviceId", value: Self.deviceID),
                                      URLQueryItem(name: "PlaySessionId", value: stream.sessionID)])
+    }
+  }
+
+  struct SkipPage: Decodable {
+    struct Segment: Decodable {
+      let type: String?
+      let start: Int64?
+      let end: Int64?
+      private enum CodingKeys: String, CodingKey { case type = "Type", start = "StartTicks", end = "EndTicks" }
+    }
+    let items: [Segment]
+    private enum CodingKeys: String, CodingKey { case items = "Items" }
+
+    /// `Commercial` and `Unknown` are left out: the player has no such parts.
+    var marks: [ExternalVideo.SkipMarks.Mark] {
+      items.compactMap { segment in
+        let kind: ExternalVideo.SkipMarks.Kind
+        switch segment.type {
+        case "Intro": kind = .intro
+        case "Recap": kind = .recap
+        case "Outro": kind = .credits
+        case "Preview": kind = .preview
+        default: return nil
+        }
+        guard let start = segment.start, let end = segment.end else { return nil }
+        return .init(kind: kind, start: JellyfinClient.seconds(start), end: JellyfinClient.seconds(end))
+      }
+    }
+  }
+
+  /// Jellyfin since 10.10; an older server answers 404, and nothing is found without a plugin there.
+  func skipMarks(of itemID: String) async throws -> [ExternalVideo.SkipMarks.Mark] {
+    if product == .emby {
+      // Of several files nothing says here which one is playing.
+      let sources = try await item(itemID).mediaSources ?? []
+      return sources.count == 1 ? sources[0].marks : []
+    }
+    let page: SkipPage = try await get(["MediaSegments", itemID])
+    return page.marks
+  }
+
+  func setWatched(_ watched: Bool, itemID: String) async throws {
+    let method = watched ? "POST" : "DELETE"
+    do {
+      try await sendRaw(["UserPlayedItems", itemID], method: method, body: nil, query: user([]))
+    } catch ClientError.http(404) {
+      // Before 10.9, as with favourites.
+      guard let userID else { throw ClientError.http(404) }
+      try await sendRaw(["Users", userID, "PlayedItems", itemID], method: method, body: nil)
     }
   }
 }

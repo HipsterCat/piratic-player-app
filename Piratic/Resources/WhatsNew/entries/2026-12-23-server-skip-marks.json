@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "ru": [
+    "Заставку и титры можно пропускать по меткам вашего сервера Plex или Jellyfin"
+  ],
+  "en": [
+    "Skip intros and credits by the marks of your own Plex or Jellyfin server"
+  ]
+}

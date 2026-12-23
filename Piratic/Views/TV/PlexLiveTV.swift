@@ -20,6 +20,8 @@ import Foundation
 struct PlexServerClient: Sendable {
   let baseURL: URL
   let token: String
+  /// `baseURL` is Plex's relay: about 1–2 Mbit/s, whatever the server and the viewer have.
+  var isRelay = false
 
   enum ClientError: LocalizedError {
     case noServer
@@ -43,9 +45,42 @@ struct PlexServerClient: Sendable {
     let id: String
     let name: String
     let token: String
-    /// Local first, then remote, relay last.
-    let addresses: [URL]
+    let connections: [Connection]
     let owned: Bool
+
+    var addresses: [URL] { connections.map(\.url) }
+
+    /// The addresses to try, the nearest first: at home, away, Plex's relay. Plain HTTP ones
+    /// (the token travels in the clear) only when the viewer agreed; at home such an address
+    /// then goes before any road over the internet.
+    func candidates(allowsInsecure: Bool) -> [Connection] {
+      func rank(_ connection: Connection) -> Int {
+        switch (connection.place, connection.isSecure) {
+        case (.home, true): 0
+        case (.home, false): 1
+        case (.remote, true): 2
+        case (.relay, true): 3
+        case (.remote, false): 4
+        case (.relay, false): 5
+        }
+      }
+      return connections.filter { allowsInsecure || $0.isSecure }.sorted { rank($0) < rank($1) }
+    }
+
+    /// The addresses nearer than the one in use. One the server no longer publishes still
+    /// answers, so it only gives way to an address of the server's own, not to the relay.
+    func candidates(nearerThan current: URL, allowsInsecure: Bool) -> [Connection] {
+      let all = candidates(allowsInsecure: allowsInsecure)
+      guard let place = all.firstIndex(where: { $0.url == current }) else { return all.filter { $0.place != .relay } }
+      return Array(all[..<place])
+    }
+  }
+
+  struct Connection: Hashable, Sendable {
+    let url: URL
+    let place: TVSource.Place
+
+    var isSecure: Bool { url.scheme?.lowercased() == "https" }
   }
 
   static func servers(accountToken: String) async throws -> [Server] {
@@ -56,33 +91,55 @@ struct PlexServerClient: Sendable {
     return list.compactMap { device in
       guard (device["provides"] as? String)?.contains("server") == true,
             let id = device["clientIdentifier"] as? String else { return nil }
-      let connections = (device["connections"] as? [[String: Any]] ?? []).sorted { lhs, rhs in
-        // Every HTTPS address (local, remote, relay) before any plain HTTP one, so the token
-        // goes in the clear only to a server that publishes nothing secure.
-        func rank(_ c: [String: Any]) -> Int {
-          let secure = (c["protocol"] as? String) == "https" ? 0 : 3
-          if (c["relay"] as? Bool) == true { return secure + 2 }
-          return secure + ((c["local"] as? Bool) == true ? 0 : 1)
-        }
-        return rank(lhs) < rank(rhs)
+      let connections = (device["connections"] as? [[String: Any]] ?? []).compactMap { connection -> Connection? in
+        guard let url = (connection["uri"] as? String).flatMap(URL.init(string:)) else { return nil }
+        let place: TVSource.Place = (connection["relay"] as? Bool) == true ? .relay
+          : (connection["local"] as? Bool) == true ? .home : .remote
+        return Connection(url: url, place: place)
       }
       return Server(id: id,
                     name: device["name"] as? String ?? "Plex",
                     token: device["accessToken"] as? String ?? accountToken,
-                    addresses: connections.compactMap { ($0["uri"] as? String).flatMap(URL.init(string:)) },
+                    connections: connections,
                     owned: (device["owned"] as? Bool) ?? false)
     }
   }
 
-  /// The first address of `server` that answers, tried in its order. Plain HTTP ones
-  /// (the token would travel in the clear) only when `allowsInsecure`: the viewer agreed.
-  static func reachableAddress(of server: Server, allowsInsecure: Bool = false) async -> URL? {
-    for address in server.addresses where allowsInsecure || address.scheme?.lowercased() == "https" {
-      if (try? await request(address.appending(path: "identity"), token: server.token, timeout: 5)) != nil {
-        return address
+  /// The nearest of `candidates` where this very server answers. They are asked together, so
+  /// the addresses at home cost a viewer who is away one timeout, not one each.
+  static func reachable(_ candidates: [Connection], of server: Server) async -> Connection? {
+    await nearest(candidates) { await identity(at: $0.url) == server.id }
+  }
+
+  /// The first of `candidates` that answers, in their order: a farther one that was quicker
+  /// waits until every nearer one has said no.
+  static func nearest(_ candidates: [Connection],
+                      answers: @escaping @Sendable (Connection) async -> Bool) async -> Connection? {
+    await withTaskGroup(of: (Int, Bool).self) { group in
+      for (offset, candidate) in candidates.enumerated() {
+        group.addTask { (offset, await answers(candidate)) }
       }
+      var answered: [Int: Bool] = [:]
+      for await (offset, isThere) in group {
+        answered[offset] = isThere
+        for place in candidates.indices {
+          guard let known = answered[place] else { break }
+          if known {
+            group.cancelAll()
+            return candidates[place]
+          }
+        }
+      }
+      return nil
     }
-    return nil
+  }
+
+  /// The machine id of whatever answers there. Asked without the token: in another network a
+  /// home address may belong to somebody else's machine.
+  private static func identity(at address: URL) async -> String? {
+    guard let data = try? await request(address.appending(path: "identity"), token: nil, timeout: 5),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+    return string((root["MediaContainer"] as? [String: Any])?["machineIdentifier"])
   }
 
   // MARK: - Live TV
@@ -322,24 +379,30 @@ struct PlexServerClient: Sendable {
   // MARK: - HTTP
 
   func json(_ path: String, query: [URLQueryItem] = [], method: String = "GET") async throws -> [String: Any] {
+    let data = try await send(path, query: query, method: method)
+    let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    return root?["MediaContainer"] as? [String: Any] ?? [:]
+  }
+
+  /// For a call whose answer is empty or not JSON.
+  @discardableResult
+  func send(_ path: String, query: [URLQueryItem] = [], method: String = "GET") async throws -> Data {
     var url = baseURL.appending(path: path)
     if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
       // `endsAt>` goes as `endsAt%3E`: the server decodes the name back to its operator.
       parts.queryItems = query
       url = parts.url ?? url
     }
-    let data = try await Self.request(url, token: token, method: method)
-    let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-    return root?["MediaContainer"] as? [String: Any] ?? [:]
+    return try await Self.request(url, token: token, method: method)
   }
 
-  private static func request(_ url: URL, token: String, method: String = "GET",
+  private static func request(_ url: URL, token: String?, method: String = "GET",
                               timeout: TimeInterval = 20) async throws -> Data {
     var request = URLRequest(url: url)
     request.httpMethod = method
     request.timeoutInterval = timeout
     request.setValue("application/json", forHTTPHeaderField: "Accept")
-    request.setValue(token, forHTTPHeaderField: "X-Plex-Token")
+    if let token { request.setValue(token, forHTTPHeaderField: "X-Plex-Token") }
     request.setValue("Piratic", forHTTPHeaderField: "X-Plex-Product")
     request.setValue(PlexAccount.clientIdentifier, forHTTPHeaderField: "X-Plex-Client-Identifier")
     let (data, response) = try await URLSession.shared.data(for: request, delegate: NoDowngradeRedirects.shared)
