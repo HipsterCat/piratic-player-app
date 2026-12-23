@@ -60,3 +60,7 @@ mutations are not enough; prefer GraphQL for catalogue and list reads.
 - `Packages/PiraticMetadata/.../Shikimori/ShikimoriOAuth.swift` — URLs, User-Agent, credential names, redirect, GraphQL starter
 - Settings › Integrations › Shikimori — listed as coming soon
 - App URL scheme `piratic` absorbs `piratic://shikimori` (token exchange TBD)
+
+## Genre shelves of Anime (2026-12-23)
+
+`/api/animes?genre=&order=popularity` through the worker (`src/catalogs.js`, `/v1/lists/shikimori/anime-{popular|top|new}[-{genre}]`): Anime's genre shelves, which MyAnimeList's charts lack.

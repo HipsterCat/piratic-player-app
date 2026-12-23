@@ -65,7 +65,7 @@ final class MyShowsAccount {
     }
     switch status {
     case 200..<300:
-      Self.storage.setObject(token, for: .myShowsToken)
+      guard Self.storage.save(token, for: .myShowsToken) else { return "Account_Error_KeyNotSaved".localized }
       setConnected(true)
       return nil
     case 401, 403:

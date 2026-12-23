@@ -226,10 +226,27 @@ final class KeychainStorageImpl: KeychainStorage {
   }
 
   public func setObject<Value>(_ object: Value?, for key: Key<Value>) where Value: Decodable, Value: Encodable {
+    save(object, for: key)
+  }
+
+  /// Whether nothing is stored under the key. A store that can't be read right now (a locked
+  /// device, an interrupted read) is not an empty one: false.
+  func isMissing<Value>(_ key: Key<Value>) -> Bool {
+    do {
+      if try synchronizableStore.getData(key.rawValue) != nil { return false }
+      return try localStore.getData(key.rawValue) == nil
+    } catch {
+      return false
+    }
+  }
+
+  /// `setObject` that tells whether the value was kept.
+  @discardableResult
+  func save<Value>(_ object: Value?, for key: Key<Value>) -> Bool where Value: Decodable, Value: Encodable {
     guard let object else {
       try? synchronizableStore.remove(key.rawValue)
       try? localStore.remove(key.rawValue)
-      return
+      return true
     }
 
     do {
@@ -237,7 +254,7 @@ final class KeychainStorageImpl: KeychainStorage {
       if !syncsAcrossDevices {
         try localStore.set(data, key: key.rawValue)
         try? synchronizableStore.remove(key.rawValue)
-        return
+        return true
       }
       do {
         try synchronizableStore.set(data, key: key.rawValue)
@@ -249,8 +266,10 @@ final class KeychainStorageImpl: KeychainStorage {
         // back to the local store transparently.
         try localStore.set(data, key: key.rawValue)
       }
+      return true
     } catch {
-      Logger.app.debug("Keychain write failed for \(key.rawValue): \(String(describing: error))")
+      Logger.app.error("Keychain write failed for \(key.rawValue): \(String(describing: error))")
+      return false
     }
   }
   

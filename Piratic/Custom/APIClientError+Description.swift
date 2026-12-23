@@ -131,6 +131,24 @@ extension Error {
   var userFacingMessage: String {
     (self as? APIClientError)?.userFacingMessage ?? localizedDescription
   }
+
+  /// The Кинопаб sign-in screen's words: the causes we know as they are; for anything else
+  /// one plain sentence instead of the server's own text (`invalid_scope`, «HTTP 500»).
+  var signInMessage: String {
+    guard let error = self as? APIClientError else { return userFacingMessage }
+    let isKnown = switch error {
+    case .networkError(let cause as BackendError):
+      switch cause.errorCode {
+      case .userBanned, .invalidGrant, .unauthorized, .invalidClient: true
+      case .unknown(let raw): raw.lowercased() == "user_banned"
+      case .authorizationPending, .slowDown: false
+      }
+    case .networkError: true
+    case .httpStatus(let code, _): code == 401 || error.isGatewayFailure
+    case .urlError, .invalidUrlParams, .decodingError: false
+    }
+    return isKnown ? error.userFacingMessage : "Auth_Error_Refused".localized
+  }
 }
 
 // MARK: - Load failure text
