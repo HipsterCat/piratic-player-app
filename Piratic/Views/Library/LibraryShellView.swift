@@ -24,6 +24,9 @@ struct LibraryShellView: View {
   @StateObject private var model: LibraryModel
   @StateObject private var catalog: LibrarySectionCatalog
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
+#if os(tvOS)
+  @ObservedObject private var localFollows = LocalFollowStore.shared
+#endif
   @AppStorage(HistoryGrouping.storageKey) private var historyGrouping: String = HistoryGrouping.none.rawValue
   @AppStorage(HistorySectioning.storageKey) private var historySectioning: String = HistorySectioning.byDate.rawValue
 #if os(tvOS)
@@ -85,6 +88,15 @@ struct LibraryShellView: View {
     .task(id: model.selection) {
       await catalog.activate(model.selection)
     }
+#if os(tvOS)
+    .task(id: calendarKey) {
+      guard model.selection == .watchlist else { return }
+      await SubscriptionCalendar.shared.refresh(cards: catalog.cards,
+                                                client: appContext.metadataService.catalogTitles)
+      guard catalog.isLoaded, !catalog.loadFailed else { return }
+      SubscriptionCalendar.shared.confirmFollows(listed: catalog.cards, service: appContext.contentService)
+    }
+#endif
     // Back at the Library's own root from a pushed title (and whatever it opened): the
     // grid underneath never went away, so nothing above runs again. Activating repaints
     // from the store and refetches what went stale meanwhile — a title watched to the
@@ -168,6 +180,8 @@ struct LibraryShellView: View {
         sidebar
         detail
           .frame(maxWidth: .infinity, maxHeight: .infinity)
+          // «Календарь» is a rail: its passed cards slide off to the left, over the sidebar.
+          .clipShape(LeadingEdgeClip(inset: TVHIGGrid.sideInset / 2))
           .focusSection()
           .onExitCommand { sidebarFocused = true }
     }
@@ -337,10 +351,6 @@ struct LibraryShellView: View {
       },
       onChipOption: { chip, option in
         switch chip {
-        case TVSearchFilters.followingUnwatched:
-          catalog.followingScope = .unwatched
-        case TVSearchFilters.followingAll:
-          catalog.followingScope = .all
         case TVSearchFilters.folderActions:
           guard case .folder(let id) = model.selection else { return }
           switch option {
@@ -397,7 +407,7 @@ struct LibraryShellView: View {
   private func externalRoute(for card: MediaCard) -> Route? {
     guard ExternalTitle(itemID: card.itemID) != nil else { return nil }
     guard let bookmark = LocalBookmarkStore.shared.bookmarks.first(where: { $0.itemID == card.itemID }),
-          let item = LocalBookmarksView.item(for: bookmark) else { return .detailsById(card.itemID) }
+          let item = LocalBookmarksView.item(for: bookmark) else { return SubscriptionCalendar.route(for: card) }
     return .details(item)
   }
 
@@ -405,7 +415,30 @@ struct LibraryShellView: View {
     TVSearchFilters.libraryHeaderChips(catalog: catalog, section: model.selection)
   }
 
+  /// The followed series, device-local ones included: a change asks for the new ones' dates.
+  private var calendarKey: [Int] {
+    guard model.selection == .watchlist else { return [] }
+    return catalog.cards.map(\.itemID) + localFollows.follows.map(\.itemID)
+      + FollowedSeriesStore.shared.followed.map(\.itemID).sorted() + [catalog.isLoaded ? 1 : 0]
+  }
+
+  /// «Календарь» under the followed series: when their next episodes come out.
+  private var calendarCards: [MediaCard] {
+    guard model.selection == .watchlist, catalog.isLoaded || !catalog.cards.isEmpty else { return [] }
+    return SubscriptionCalendar.shared.cards(following: catalog.cards,
+                                             images: appContext.metadataService.images)
+  }
+
   private var librarySections: [TVPageSection] {
+    let coming = calendarCards
+    guard !coming.isEmpty else { return listSections }
+    // Everything watched: the calendar alone, with no empty grid above it.
+    let list = catalog.cards.isEmpty ? [] : listSections
+    return list + [.stills(id: "library.calendar", title: "Library_Calendar".localized, columns: 4,
+                                   flow: .rail, caption: .always, cards: coming)]
+  }
+
+  private var listSections: [TVPageSection] {
     let cards = catalog.cards
     let sectionID = "library.\(model.selection.persistenceID)"
     let title = model.headerTitle(for: model.selection, cards: cards)
@@ -420,10 +453,6 @@ struct LibraryShellView: View {
     let grouped: [(id: String, title: String?, cards: [MediaCard])]
     if model.selection == .history {
       grouped = sectioning.sections(for: cards).map { ($0.id, $0.title, $0.cards) }
-    } else if model.selection == .watchlist {
-      grouped = LibrarySectionCatalog.followingPageGroups(from: cards, scope: catalog.followingScope).map {
-        ($0.id, $0.isWatched ? "Library_WatchedSeries".localized : nil, $0.cards)
-      }
     } else {
       grouped = []
     }
@@ -455,7 +484,7 @@ struct LibraryShellView: View {
                        ?? "Check your connection and try again.".localized,
                      retryTitle: "Try Again".localized)
     }
-    if let empty = paneEmpty(visibleCount: visibleLibraryCards.count) {
+    if calendarCards.isEmpty, let empty = paneEmpty(visibleCount: cards.count) {
       return .unavailable(title: empty.titleKey,
                           systemImage: empty.systemImage,
                           message: empty.messageKey.localized)
@@ -463,14 +492,6 @@ struct LibraryShellView: View {
     return .content
   }
 
-  /// Cards the grid actually draws. Subscriptions on Unwatched hides caught-up series,
-  /// so the pane can be empty while `catalog.cards` is not.
-  private var visibleLibraryCards: [MediaCard] {
-    let cards = catalog.cards
-    guard model.selection == .watchlist else { return cards }
-    return LibrarySectionCatalog.followingPageGroups(from: cards, scope: catalog.followingScope)
-      .flatMap(\.cards)
-  }
 #else
   @ViewBuilder
   private var sectionContent: some View {
@@ -517,9 +538,7 @@ struct LibraryShellView: View {
   private func paneEmpty(visibleCount: Int) -> LibraryPaneEmpty? {
     guard !catalog.isLoading, catalog.isLoaded, !catalog.loadFailed else { return nil }
     return LibraryPaneEmpty.make(section: model.selection,
-                                 cardCount: catalog.cards.count,
                                  visibleCount: visibleCount,
-                                 followingScope: catalog.followingScope,
                                  filtersActive: catalog.filter.hasActiveFilters)
   }
 
@@ -531,6 +550,19 @@ struct LibraryShellView: View {
 }
 
 #if os(tvOS)
+/// Cuts only what leaves by the leading edge; the other edges keep painting past the frame,
+/// where the screen is what cuts. `inset` leaves the rest of the side margin for the first
+/// column's focus growth.
+private struct LeadingEdgeClip: Shape {
+  let inset: CGFloat
+
+  func path(in rect: CGRect) -> Path {
+    let reach: CGFloat = 4000
+    return Path(CGRect(x: rect.minX + inset, y: rect.minY - reach,
+                       width: rect.width + reach, height: rect.height + 2 * reach))
+  }
+}
+
 /// What the sidebar tells the columns beside it: how wide it is, and how much of that is
 /// the trailing margin a focused row grows into rather than rows.
 struct LibrarySidebarLayout: Equatable {

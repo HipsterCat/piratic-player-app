@@ -270,6 +270,22 @@ public struct CollectionTileArt: View {
   }
 }
 
+/// The fan alone, with no plate under it: for a card that has its own (the title page's
+/// franchise). As big as it is given; covers hop apart only on a `CollectionTile`.
+public struct CollectionCoverFan: View {
+  private let posters: [MediaCard]
+
+  public init(posters: [MediaCard]) {
+    self.posters = Array(posters.prefix(CollectionFanStyle.fan.coverCount))
+  }
+
+  public var body: some View {
+    GeometryReader { proxy in
+      CollectionFan(posters: posters, plate: proxy.size, isEngaged: false, style: .fan)
+    }
+  }
+}
+
 /// Up to three covers fanned from the plate's centre. Sizes come from the plate, so the
 /// fan is the same shape at every card width (no fixed point sizes).
 ///
@@ -390,16 +406,17 @@ private struct CollectionFanCover: View {
   var body: some View {
     let _ = coverLanguage
     let shape = Self.shape(for: size)
-    shape
-      .fill(.background)
-      // Tertiary, not quaternary: the grey cards behind the front one have to read on a
-      // light plate too (quaternary nearly vanished on white).
-      .overlay { shape.fill(.fill.tertiary) }
+    ArtworkPlate()
       .overlay {
         if let card, failed {
-          Image(systemName: card.isSeries ? "tv" : "film")
-            .font(.system(size: size.width * 0.22, weight: .regular))
-            .foregroundStyle(.tertiary)
+          // Sized by the cover: a fanned card is far smaller than a shelf's.
+          Text(verbatim: card.title)
+            .font(.system(size: size.width * 0.12, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .lineLimit(4)
+            .minimumScaleFactor(0.7)
+            .padding(size.width * 0.08)
             .accessibilityHidden(true)
         }
       }

@@ -351,7 +351,8 @@ struct AppContext: AppContextProtocol {
     let isUnitTestRun = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     if !isFixtureRun, !isUnitTestRun {
       MainActor.assumeIsolated {
-        WatchingListCache.shared.onFollowedListFetched = { items in
+        WatchingListCache.shared.onFollowedListFetched = { [libraryState] items in
+          FollowedSeriesStore.shared.observe(items) { libraryState.inWatchlist(itemId: $0) ?? true }
           NewEpisodesNotifier.shared.observe(items)
           // Every fetch of the list, not only the sidebar's sync: following a series or
           // a background check moves the app icon number too.

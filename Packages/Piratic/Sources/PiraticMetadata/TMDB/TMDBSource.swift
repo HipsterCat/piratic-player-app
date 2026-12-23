@@ -359,7 +359,7 @@ public final class TMDBSource: MetadataSource, Sendable {
     let networks: [ProductionCompany] = (primary.networks ?? []).compactMap { company in
       guard let name = company.name, !name.isEmpty else { return nil }
       return ProductionCompany(name: name, logoURL: imageURL(path: company.logoPath, size: .logoW500),
-                               originCountry: company.originCountry)
+                               originCountry: company.originCountry, tmdbID: company.id)
     }
     let people = primary.aggregateCredits
     let cast: [SeasonDetails.Credit] = (people?.cast ?? [])
@@ -791,7 +791,13 @@ public final class TMDBSource: MetadataSource, Sendable {
     meta.status = details.status
     meta.inProduction = details.inProduction
     meta.seriesType = details.type
-    meta.keywords = details.keywords?.all.compactMap(\.name) ?? []
+    meta.keywords = (details.keywords?.all ?? []).compactMap { keyword in
+      guard let id = keyword.id, let name = keyword.name, !name.isEmpty else { return nil }
+      return TitleKeyword(id: id, name: name)
+    }
+    if let collection = details.belongsToCollection, let id = collection.id {
+      meta.collection = TitleCollection(id: id, name: collection.name ?? "")
+    }
     meta.tagline = details.tagline?.isEmpty == false ? details.tagline : nil
     meta.overview = details.overview?.isEmpty == false ? details.overview : nil
     // English, else the original language's own (a Malaysian or Chinese title often has
@@ -830,7 +836,8 @@ public final class TMDBSource: MetadataSource, Sendable {
       return ProductionCompany(
         name: name,
         logoURL: imageURL(path: company.logoPath, size: .logoW500),
-        originCountry: company.originCountry
+        originCountry: company.originCountry,
+        tmdbID: company.id
       )
     }
     meta.studios = (details.productionCompanies ?? []).compactMap { company in
@@ -838,7 +845,8 @@ public final class TMDBSource: MetadataSource, Sendable {
       return ProductionCompany(
         name: name,
         logoURL: imageURL(path: company.logoPath, size: .logoW500),
-        originCountry: company.originCountry
+        originCountry: company.originCountry,
+        tmdbID: company.id
       )
     }
     func handle(_ value: String?) -> String? {

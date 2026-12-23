@@ -517,19 +517,14 @@ struct LibraryFilterGlassStyle: ViewModifier {
     Group {
       if useSolid {
         if isProminent {
-          content
-                .buttonStyle(.glassProminent)
-//            .tint(Color.Piratic.accent)
+          content.piraticSelectedGlassButton()
         } else {
           content
 //              /* */ .buttonStyle(.glass)
             .buttonStyle(.bordered)
         }
       } else if isProminent {
-        content
-          .buttonStyle(.glassProminent)
-//          .tint(Color.Piratic.accent)
-//          .piraticGlass(in: .capsule, tint: Color.Piratic.accent, interactive: true)
+        content.piraticSelectedGlassButton()
       } else {
 #if os(macOS)
         // On the Mac `.buttonStyle(.glass)` over a page draws a solid light-grey slab, not

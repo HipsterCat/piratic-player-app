@@ -172,6 +172,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// False for a reason («В закладках» / «Недосмотрено») or a concert's show half: those
   /// say nothing without the title (Sasha, 2026-12-01).
   public var overlayNamesVideo = false
+  /// What comes out next and when: a «Календарь» card, captioned by the episode as every
+  /// episode card is, not by the title. Not encoded; built when the rail is drawn.
+  public var release: MediaCardRelease? = nil
   /// Newest interaction used to rank this card in Continue Watching.
   public var continueWatchingActivityDate: Date? = nil
   /// The viewer's own server (Plex, Jellyfin, Emby) whose place the card shows: Play goes on
@@ -929,6 +932,9 @@ public struct MediaCardView: View {
   /// What the play chrome is: our glass Play, or YouTube's own button for a card that
   /// opens YouTube (the title page's videos).
   private let playGlyph: LandscapePlayGlyph
+  /// Without a picture the plate shows Play instead of the name: a trailer's name is
+  /// nearly always «Трейлер».
+  private let plateShowsPlay: Bool
   @Environment(\.playLaunching) private var playLaunching
 
   public init(card: MediaCard,
@@ -936,13 +942,15 @@ public struct MediaCardView: View {
               showsArtwork: Bool = true,
               playChromeStyle: LandscapePlayChromeStyle = .glass,
               forcePlayChrome: Bool = false,
-              playGlyph: LandscapePlayGlyph = .play) {
+              playGlyph: LandscapePlayGlyph = .play,
+              plateShowsPlay: Bool = false) {
     self.card = card
     self.caption = caption
     self.showsArtwork = showsArtwork
     self.playChromeStyle = playChromeStyle
     self.forcePlayChrome = forcePlayChrome
     self.playGlyph = playGlyph
+    self.plateShowsPlay = plateShowsPlay
   }
 
   @Environment(\.isFocused) private var isFocusedInPage
@@ -980,7 +988,6 @@ public struct MediaCardView: View {
   /// The cover has painted: the plate under it goes (`cardArtwork`).
   @State private var coverShown = false
   /// The plate's glyph and name keep it, except over the cover's colours (dark there).
-  @Environment(\.colorScheme) private var colorScheme
 
   private var ratingPlacementRaw: String { displaySettings.ratingPlacementRaw }
   private var ratingSourceRaw: String { displaySettings.ratingSourceRaw }
@@ -1323,6 +1330,7 @@ public struct MediaCardView: View {
   }
 
   private var accessibilityTitle: String {
+    if let release = card.release { return "\(card.title), \(release.episode)" }
     if let subtitle = card.subtitle, !subtitle.isEmpty, subtitle != card.title {
       return "\(card.title), \(subtitle)"
     }
@@ -1331,6 +1339,7 @@ public struct MediaCardView: View {
 
   private var accessibilityValue: String {
     var parts: [String] = []
+    if let release = card.release { parts.append(release.day.formatted(date: .long, time: .omitted)) }
     if let rating = card.rating {
       parts.append("Rating \(rating.formatted)")
     }
@@ -1506,7 +1515,7 @@ public struct MediaCardView: View {
   }
 #endif
 
-  private static var artworkShape: RoundedRectangle {
+  public static var artworkShape: RoundedRectangle {
     RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
   }
 
@@ -1605,6 +1614,12 @@ public struct MediaCardView: View {
 //#endif
           .accessibilityLabel(Text("Bookmarked"))
       }
+#if !os(tvOS)
+      // Not the leading corner: a wide cover's lettering mostly sits on the left.
+      if let release = card.release {
+        CalendarDayTile(day: release.day)
+      }
+#endif
     }
     .padding(6)
   }
@@ -1627,29 +1642,23 @@ public struct MediaCardView: View {
     }
   }
 
-  /// Round count chip: the background is at least as wide as it is tall, so a single
-  /// digit is a circle at every Dynamic Type size. Horizontal padding 5 (7 until Sasha,
+  /// Round count chip: at least as wide as it is tall, so a single digit is a circle at
+  /// every Dynamic Type size, with the digit in its centre and the same gap to the edge
+  /// as a wider count. Horizontal padding 5 (7 until Sasha,
   /// 2026-12-17: «−2 с каждой стороны»); «10» and up grow into a capsule from the same
   /// padding. Proportional digits: a count is read, not lined up in a column.
   private func editorialBadge(_ badge: String) -> some View {
-    Text(badge)
+    let text = Text(badge)
       .font(.caption.weight(.bold))
       .foregroundStyle(.black)
       .padding(.horizontal, 5)
       .padding(.vertical, 3)
-      .background {
-        GeometryReader { geo in
-          Color.clear
-            .frame(width: max(geo.size.width, geo.size.height),
-                   height: geo.size.height)
-            .modifier(ArtworkBadgeBackground(
-              shape: Capsule(),
-              tint: Color.Piratic.accent,
-              opacity: editorialBadgeOpacity
-            ))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-      }
+    return AtLeastSquareLayout { text }
+      .modifier(ArtworkBadgeBackground(
+        shape: Capsule(),
+        tint: Color.Piratic.accent,
+        opacity: editorialBadgeOpacity
+      ))
       .accessibilityLabel(Text(EpisodesLeftText(Int(badge.filter(\.isNumber)))?.formatted() ?? badge))
 //#if !os(tvOS)
 //      .shadow(radius: 4)
@@ -1722,26 +1731,26 @@ public struct MediaCardView: View {
       .clipped()
   }
 
-  /// Iconic plate until a photograph arrives — not an empty grey forever.
-  /// YouTube cards use the brand mark instead of a play SF Symbol (Sasha, 2026-11-14).
-  private var landscapeIconicPlaceholder: some View {
-    ZStack {
-      // fill.tertiary — same quiet family as «Сезон», not bright white (Sasha, 2026-11-14).
-      Rectangle().fill(.fill.tertiary)
-      if playGlyph == .youtube || playGlyph == .loading {
-        Image("youtube-play", bundle: .module)
-          .resizable()
-          .aspectRatio(contentMode: .fit)
-          .frame(width: 56)
-          .accessibilityHidden(true)
-      } else {
-        Image(systemName: "play.rectangle.on.rectangle")
-          .font(.system(size: 28, weight: .regular))
-          .foregroundStyle(.tertiary)
-          .accessibilityHidden(true)
+  /// A still that is missing or on its way: the name on the shared plate, or, on a
+  /// trailer, its play button (YouTube's own mark for YouTube, Sasha, 2026-11-14).
+  private var stillPlate: some View {
+    ArtworkPlate(title: plateShowsPlay ? nil : plateTitle)
+      .overlay {
+        // Hover, focus and the loading spinner put Play in the same place.
+        if plateShowsPlay, !showsPlayChrome {
+          LandscapePlayChromeView(style: playChromeStyle, glyph: playGlyph)
+        }
       }
-    }
   }
+
+  /// The name on the plate. Not on a list row's thumbnail, whose name stands beside it,
+  /// and not under the play circle that hover, focus or loading puts in the middle.
+  private var plateTitle: String? {
+    guard let artworkWidth, artworkWidth >= Self.plateTitleMinWidth, !showsPlayChrome else { return nil }
+    return card.title
+  }
+
+  private static let plateTitleMinWidth: CGFloat = 96
 
   /// A single loader holds the last successful image while trying the updated ladder.
   @ViewBuilder
@@ -1791,41 +1800,15 @@ public struct MediaCardView: View {
   @ViewBuilder
   private var artworkPlate: some View {
     if card.isLandscape {
-      landscapeIconicPlaceholder
-    } else if card.title.isEmpty {
-      // Skeleton cards: geometry only.
-      Rectangle().fill(.fill.tertiary)
+      stillPlate
+    } else if let colors = plateColors {
+      ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.titledBrightness)
+        .overlay {
+          if let plateTitle { ArtworkPlateTitle(plateTitle, ink: .white) }
+        }
     } else {
-      posterIconicPlaceholder
+      ArtworkPlate(title: plateTitle)
     }
-  }
-
-  /// A poster nobody has (or that has not come yet): the kind's glyph and the name on the
-  /// plate, as the TV app draws it — not a blank grey tile (Sasha, 2026-11-30).
-  private var posterIconicPlaceholder: some View {
-    let colors = plateColors
-    return ZStack {
-      if let colors {
-        ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
-      } else {
-        Rectangle().fill(.fill.tertiary)
-      }
-      VStack(spacing: 8) {
-        Image(systemName: card.isSeries ? "tv" : "film")
-          .font(.system(size: 26, weight: .regular))
-          .foregroundStyle(.tertiary)
-        Text(verbatim: card.title)
-          .font(.caption.weight(.medium))
-          .foregroundStyle(.secondary)
-          .multilineTextAlignment(.center)
-          .lineLimit(3)
-          .minimumScaleFactor(0.8)
-      }
-      .padding(10)
-      // Over the picture's colours the glyph and name read as over a dark plate.
-      .environment(\.colorScheme, colors == nil ? colorScheme : .dark)
-    }
-    .accessibilityHidden(true)
   }
 
   /// What the pointer brings up over the title's cover. Sneak Peek shares this
@@ -2182,7 +2165,9 @@ public struct MediaCardView: View {
   /// A history still names the show on its cover, so the caption is only which
   /// episode: «5 сезон, 3 серия», as tvOS does over a lettered cover (Sasha,
   /// 2026-12-02). Films and posters keep the title; the hover help keeps it too.
+  /// «Календарь» the same (Sasha, 2026-12-23).
   private var captionTitle: String {
+    if card.usesStillChrome, let release = card.release { return release.episode }
     guard card.usesStillChrome, card.watchedAt != nil,
           let season = card.season, let episode = card.video else { return card.title }
     return EpisodeText(season: season, number: episode).text(for: .historyRow)
@@ -2507,4 +2492,17 @@ public extension EnvironmentValues {
   /// The worker's image route, so a card's hover picture comes from the same place the
   /// title page takes it (`MediaCardView.hoverArtwork`). Unconfigured: kino.pub's own.
   @Entry var titleImageRoute: TitleImageRoute = TitleImageRoute(baseURL: nil, language: nil)
+}
+
+/// Widens its content to its own height. The width is the view's real one: a background
+/// drawn wider than the text ran out past the text's right edge.
+private struct AtLeastSquareLayout: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let size = subviews.first?.sizeThatFits(proposal) else { return .zero }
+    return CGSize(width: max(size.width, size.height), height: size.height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: proposal)
+  }
 }

@@ -869,7 +869,8 @@ enum LibraryFixture {
   static func context(replacingServicesOf base: AppContext) -> AppContext {
     var context = base
     context.contentService = VideoContentServiceMock(watchingSerials: { subscribedOnly in
-      subscribedOnly ? subscriptions : unfinished
+      // As kino.pub answers: a followed series with nothing left to watch is not listed.
+      subscribedOnly ? subscriptions.filter { ($0.unwatchedCount ?? 0) > 0 } : unfinished
     }, watchingMovies: { films }, bookmarks: { folders }, bookmarkItems: { folderItems(id: $0, page: $1) },
        history: { history(page: $0) })
     context.actionsService = UserActionsServiceMock()
@@ -902,6 +903,23 @@ enum LibraryFixture {
       return WatchingItem(id: id, type: "serial", title: row.title,
                           posters: posters(seed: index + 60, label: row.title),
                           total: row.total, watched: watched, new: row.total - watched)
+    }
+  }
+
+  /// What «Календарь» says of them: today, tomorrow, a week apart, a whole season in one day,
+  /// next month.
+  static var calendar: CatalogTitlesClient.CalendarKnown {
+    let rows: [(index: Int, season: Int, episodes: ClosedRange<Int>, days: Int)] = [
+      (7, 3, 1...1, 0), (0, 3, 5...5, 1), (0, 3, 6...6, 8), (0, 3, 7...7, 15), (2, 3, 4...4, 2),
+      (6, 2, 1...8, 5), (5, 3, 2...2, 9), (10, 4, 1...1, 40)
+    ]
+    let style = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
+    return rows.reduce(into: [:]) { known, row in
+      let day = Calendar.current.date(byAdding: .day, value: row.days, to: Date()) ?? Date()
+      let key = "kinopub:\(9_903_000 + row.index)"
+      known[key] = .init(askedAt: Date(), episodes: (known[key]?.episodes ?? []) + row.episodes.map {
+        CalendarEpisode(season: row.season, episode: $0, airDate: day.formatted(style))
+      })
     }
   }
 

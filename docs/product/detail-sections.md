@@ -247,6 +247,21 @@ the cast. The cards of words are only read: they take no focus.
 | the stills | opens the gallery |
 | the kino.pub rating | offers a vote (see below) |
 
+## iPhone sections (Sasha, 2026-12-23)
+
+Taken from another app's title page on Sasha's word; `MediaItemPhoneSections.swift`, iPhone only.
+
+- **«…» at the end of the season line** opens the selected season's own menu.
+- **Теги** under «Где смотреть»: genres, then TMDB keywords we have a word for
+  (`TitleTagVocabulary`), then type and countries. The page's foot has no tags any more. A
+  keyword opens a TMDB list. Type, genre and country open our search, and TMDB's list for a guest.
+- **Франшиза**: a film's TMDB collection, otherwise what Wikidata says (worker,
+  `/v1/lists/franchise/…`). A list of one title is not shown.
+- **Компании** after the cast: networks first, then studios. A logo with no transparency is drawn
+  as it came, the rest in the page's ink.
+- **Подробности** are label / value rows. The age rating leads and opens a sheet with what the
+  mark means and IMDb's parents guide.
+
 ## Tabbed popups on Mac
 
 Where to Watch and episode info keep the same height as tabs change and results arrive.

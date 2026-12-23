@@ -1054,6 +1054,9 @@ struct SeasonsRailView: View {
                          onSelect: { tab in pick(tab, proxy: proxy) },
                          tabMenu: { tab in tabMenu(tab) },
                          block: blockEngagement)
+            .modifier(SeasonLineMenu(inset: pageMargins?.trailing ?? MediaItemLayout.horizontalInset) {
+              if let selectedTab { tabMenu(selectedTab) }
+            })
             .transition(.opacity)
         }
 
@@ -1125,6 +1128,43 @@ struct SeasonsRailView: View {
     }
 #endif
   }
+
+#if !os(tvOS)
+  /// iPhone: «…» at the trailing end of the seasons' line, with what a long press on the
+  /// selected season offers (Sasha, 2026-12-23: «три точки у эпизодов справа чтобы действия
+  /// открыть»). The pills scroll beside it, not under it.
+  private struct SeasonLineMenu<Items: View>: ViewModifier {
+    let inset: CGFloat
+    @ViewBuilder let items: () -> Items
+
+    func body(content: Content) -> some View {
+      if MediaItemPhoneSections.isOn {
+        HStack(spacing: 0) {
+          content
+            // The strip draws past its bounds for a focused pill; here that is under «…».
+            .clipShape(Rectangle())
+          Menu {
+            DeferredMenuContent { items() }
+          } label: {
+            Label("More", systemImage: "ellipsis")
+              .labelStyle(.iconOnly)
+              .font(SeasonTabMetrics.font)
+              .foregroundStyle(Color.Piratic.text)
+              .frame(width: SeasonTabMetrics.menuSide, height: SeasonTabMetrics.menuSide)
+              .background(Circle().fill(.fill.tertiary))
+              .contentShape(Circle().inset(by: -6))
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("piratic.title.seasonMenu")
+          .padding(.leading, 8)
+          .padding(.trailing, inset)
+        }
+      } else {
+        content
+      }
+    }
+  }
+#endif
 
   // MARK: - Season tabs
 
@@ -3842,8 +3882,8 @@ private struct UpcomingSeasonCard: View {
       CachedRemoteImage(
         url: poster,
         contentMode: .fill,
-        placeholder: { Color.Piratic.placeholder },
-        failure: { Color.Piratic.placeholder }
+        placeholder: { ArtworkPlate() },
+        failure: { ArtworkPlate() }
       )
       .frame(maxWidth: .infinity)
       .frame(height: stillHeight)
@@ -4492,14 +4532,10 @@ struct EpisodeFramesRow: View {
 #endif
 
   private func frame(_ url: URL) -> some View {
-    Color.Piratic.placeholder
+    ArtworkPlate()
       .aspectRatio(aspect.ratio, contentMode: .fit)
       .overlay {
-        CachedRemoteImage(url: url, contentMode: .fill) {
-          Color.Piratic.placeholder
-        } failure: {
-          Color.Piratic.placeholder
-        }
+        CachedRemoteImage(url: url, contentMode: .fill)
       }
       .clipShape(RoundedRectangle(cornerRadius: InfoPopupMetrics.frameCornerRadius, style: .continuous))
   }
@@ -4849,8 +4885,7 @@ private struct SeasonRailCard: View {
 
   /// A season not in view: what it is, in the card's own place.
   private var plate: some View {
-    shape
-      .fill(.fill.tertiary)
+    ArtworkPlate()
       .overlay(alignment: .bottomLeading) { plateContent }
   }
 
@@ -4878,8 +4913,7 @@ private struct SeasonRailCard: View {
   /// The worker's season poster; TMDB's when the worker has none. Placeholder is the
   /// same plate (number / count / years) until artwork paints — not an empty episode.
   private var poster: some View {
-    let placeholder = shape
-      .fill(Color.Piratic.placeholder)
+    let placeholder = ArtworkPlate()
       .overlay(alignment: .bottomLeading) { plateContent }
     return CachedRemoteImage(
       url: info.posterURL,
@@ -5611,12 +5645,13 @@ struct TrailersRailView: View {
       case .kinopub:
         PlayerLink(route: linkProvider.trailerPlayer(for: item), item: item, mode: .trailer,
                    keyboardID: entry.id) {
-          MediaCardView(card: card, caption: .always)
+          MediaCardView(card: card, caption: .always, plateShowsPlay: true)
         }
       case .external(let video):
         // No `.help` with the link: a URL tooltip over the still read as debris.
         Button { press(video) } label: {
-          MediaCardView(card: card, caption: .always, playGlyph: glyph(for: video))
+          MediaCardView(card: card, caption: .always, playGlyph: glyph(for: video),
+                        plateShowsPlay: true)
         }
         .railCardInnerControl()
         .keyboardFocusCard(entry.id) { press(video) }

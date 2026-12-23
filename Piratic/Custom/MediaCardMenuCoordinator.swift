@@ -359,6 +359,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     let next = !previous
     // Optimistic: the next menu open must already say «Подписаться» / «Отписаться».
     library.setWatchlist(itemId: card.itemID, value: next)
+    if next { FollowedSeriesStore.shared.observe(card, isFollowed: true) }
     // Following is what new-episode notifications are for — ask now, not at launch.
     if next { NotificationPermission.shared.requestInContext() }
     hudToast = HudToast(

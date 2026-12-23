@@ -1,0 +1,137 @@
+import Foundation
+
+/// One coming episode as the worker's `/v1/calendar` says it (piratic-watch src/calendar.js):
+/// TVmaze's day where it numbers the series as TMDB does, else TMDB's next episode, the same
+/// rule as the title page's episode rail.
+public struct CalendarEpisode: Hashable, Sendable, Codable {
+  public let season: Int
+  public let episode: Int
+  /// `yyyy-MM-dd`, the day it airs where it airs.
+  public let airDate: String
+  /// The minute it airs, only when it is known.
+  public let airStamp: String?
+
+  enum CodingKeys: String, CodingKey {
+    case season, episode, airDate = "air_date", airStamp = "air_stamp"
+  }
+
+  public init(season: Int, episode: Int, airDate: String, airStamp: String? = nil) {
+    self.season = season
+    self.episode = episode
+    self.airDate = airDate
+    self.airStamp = airStamp
+  }
+
+  /// The start of the viewer's day it comes out on: a US evening show with a known minute
+  /// falls on the next day in Moscow; a day alone stays that day everywhere.
+  public func day(calendar: Calendar = .current) -> Date? {
+    if let airStamp, let date = try? Date(airStamp, strategy: .iso8601) {
+      return calendar.startOfDay(for: date)
+    }
+    let parts = airDate.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    var gregorian = Calendar(identifier: .gregorian)
+    gregorian.timeZone = calendar.timeZone
+    return gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+  }
+}
+
+/// What a series puts out next: the nearest day from today on, and everything of that day
+/// (a season dropped whole is one entry, not ten).
+public struct CalendarRelease: Hashable, Sendable {
+  public let day: Date
+  public let episodes: [CalendarEpisode]
+
+  public static func next(of episodes: [CalendarEpisode], now: Date = Date(),
+                          calendar: Calendar = .current) -> CalendarRelease? {
+    all(of: episodes, now: now, calendar: calendar).first
+  }
+
+  /// Every coming day of the series, soonest first.
+  public static func all(of episodes: [CalendarEpisode], now: Date = Date(),
+                         calendar: Calendar = .current) -> [CalendarRelease] {
+    let today = calendar.startOfDay(for: now)
+    let coming = episodes.compactMap { episode in
+      episode.day(calendar: calendar).flatMap { $0 >= today ? (day: $0, episode: episode) : nil }
+    }
+    return Dictionary(grouping: coming, by: \.day)
+      .map { day, entries in
+        CalendarRelease(day: day, episodes: entries.map(\.episode)
+          .sorted { ($0.season, $0.episode) < ($1.season, $1.episode) })
+      }
+      .sorted { $0.day < $1.day }
+  }
+}
+
+extension CatalogTitlesClient {
+  /// A series is named as the worker names it back: `kinopub:82852`, `tmdb:tv/1396`.
+  public typealias CalendarKnown = [String: CalendarAnswer]
+
+  public struct CalendarAnswer: Codable, Sendable, Equatable {
+    public let askedAt: Date
+    public let episodes: [CalendarEpisode]
+
+    public init(askedAt: Date, episodes: [CalendarEpisode]) {
+      self.askedAt = askedAt
+      self.episodes = episodes
+    }
+  }
+
+  static let calendarBatch = 50
+  private static let calendarKey = "v1/calendar/known"
+  /// Dates move rarely; the worker's own copies live about as long.
+  private static let calendarTTL: TimeInterval = 60 * 60 * 2
+
+  /// Every answer kept from before, at any age: the page draws it at once.
+  public func knownCalendar() async -> CalendarKnown {
+    guard let entry = await cache.entry(for: Self.calendarKey, ttl: .infinity) else { return [:] }
+    return (try? JSONDecoder().decode(CalendarKnown.self, from: entry.payload)) ?? [:]
+  }
+
+  /// `known` with the series among `refs` that were never asked, or not lately, asked anew,
+  /// 50 a request. A series the worker could not answer keeps what it had.
+  public func refreshedCalendar(_ refs: [String], known: CalendarKnown, force: Bool = false,
+                                now: Date = Date()) async -> CalendarKnown {
+    let wanted = Array(Set(refs)).sorted()
+    let due = wanted.filter { ref in
+      force || known[ref].map { now.timeIntervalSince($0.askedAt) > Self.calendarTTL } ?? true
+    }
+    guard !due.isEmpty else { return known }
+    // Unfollowed series leave with the next answer.
+    let kept = Set(wanted)
+    var out = known.filter { kept.contains($0.key) }
+    let slices = stride(from: 0, to: due.count, by: Self.calendarBatch).map {
+      Array(due[$0..<min($0 + Self.calendarBatch, due.count)])
+    }
+    await withTaskGroup(of: [CalendarBody.Row]?.self) { group in
+      for slice in slices { group.addTask { [self] in await fetchCalendar(slice) } }
+      for await rows in group {
+        for row in rows ?? [] { out[row.query] = CalendarAnswer(askedAt: now, episodes: row.episodes) }
+      }
+    }
+    if let payload = try? JSONEncoder().encode(out) {
+      await cache.store(MetadataCache.Entry(payload: payload), for: Self.calendarKey)
+    }
+    return out
+  }
+
+  struct CalendarBody: Decodable {
+    struct Row: Decodable {
+      let query: String
+      let episodes: [CalendarEpisode]
+    }
+    let results: [Row]
+  }
+
+  private func fetchCalendar(_ refs: [String]) async -> [CalendarBody.Row]? {
+    guard let base = configuration.proxyBaseURL,
+          var components = URLComponents(url: base.appending(path: "v1/calendar"), resolvingAgainstBaseURL: false)
+    else { return nil }
+    components.queryItems = ["kinopub", "tmdb"].compactMap { source in
+      let values = refs.filter { $0.hasPrefix("\(source):") }.map { String($0.dropFirst(source.count + 1)) }
+      return values.isEmpty ? nil : URLQueryItem(name: source, value: values.joined(separator: ","))
+    }
+    guard let url = components.url, let data = try? await client.getData(url: url) else { return nil }
+    return (try? JSONDecoder().decode(CalendarBody.self, from: data))?.results
+  }
+}

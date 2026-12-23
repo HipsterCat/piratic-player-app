@@ -141,6 +141,7 @@ final class MediaLibraryStore: ObservableObject {
   func setWatchlist(itemId: Int, value: Bool) {
     watchlistToggledAt[itemId] = Date()
     writeWatchlist(itemId: itemId, value: value)
+    FollowedSeriesStore.shared.mark(itemId, isFollowed: value)
   }
 
   /// Seed from a payload in hand the first time we see it — a card's copy, before the
@@ -169,6 +170,7 @@ final class MediaLibraryStore: ObservableObject {
       record.inWatchlist = kept
       records[id] = record
       changed = true
+      if let kept { FollowedSeriesStore.shared.mark(id, isFollowed: kept) }
     }
     if changed { persist() }
   }
@@ -319,6 +321,7 @@ final class MediaLibraryStore: ObservableObject {
     records = [:]
     watchedOverride = [:]
     userVotes = [:]
+    FollowedSeriesStore.shared.clear()
     try? FileManager.default.removeItem(at: fileURL)
     UserDefaults.standard.removeObject(forKey: Self.legacyVoteDefaultsKey)
     objectWillChange.send()

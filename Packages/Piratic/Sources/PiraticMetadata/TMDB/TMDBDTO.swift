@@ -69,6 +69,8 @@ struct TMDBTitleDetails: Codable, Sendable {
   let images: TMDBImages?
   let videos: TMDBVideos?
   let keywords: TMDBKeywords?
+  /// Movie-only: the franchise the film is part of (`collection/{id}`).
+  let belongsToCollection: TMDBNamed?
   let externalIds: TMDBExternalIDs?
   let releaseDates: TMDBReleaseDates?
   let contentRatings: TMDBContentRatings?
@@ -121,6 +123,7 @@ struct TMDBTitleDetails: Codable, Sendable {
     case originalLanguage = "original_language"
     case spokenLanguages = "spoken_languages"
     case credits, images, videos, keywords
+    case belongsToCollection = "belongs_to_collection"
     case inProduction = "in_production"
     case productionCompanies = "production_companies"
     case aggregateCredits = "aggregate_credits"
@@ -267,12 +270,13 @@ struct TMDBSeasonRef: Codable, Sendable {
 }
 
 struct TMDBCompany: Codable, Sendable {
+  let id: Int?
   let name: String?
   let logoPath: String?
   let originCountry: String?
 
   enum CodingKeys: String, CodingKey {
-    case name
+    case id, name
     case logoPath = "logo_path"
     case originCountry = "origin_country"
   }

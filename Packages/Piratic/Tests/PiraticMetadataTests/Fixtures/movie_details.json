@@ -75,6 +75,7 @@
       }
     ]
   },
+  "belongs_to_collection": { "id": 1241, "name": "Гарри Поттер (Коллекция)", "poster_path": "/hp.jpg" },
   "keywords": {
     "keywords": [
       { "id": 1, "name": "dual identity" }

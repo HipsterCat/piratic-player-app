@@ -19,11 +19,37 @@ public struct ProductionCompany: Sendable, Hashable, Identifiable {
   public let name: String
   public let logoURL: URL?
   public let originCountry: String?
+  /// TMDB's id: what `discover` filters by (`with_companies`, a network's `with_networks`).
+  public let tmdbID: Int?
 
-  public init(name: String, logoURL: URL? = nil, originCountry: String? = nil) {
+  public init(name: String, logoURL: URL? = nil, originCountry: String? = nil, tmdbID: Int? = nil) {
     self.name = name
     self.logoURL = logoURL
     self.originCountry = originCountry
+    self.tmdbID = tmdbID
+  }
+}
+
+/// A TMDB keyword: what a title is about («serial killer»), in English. `discover` filters
+/// by its id (`with_keywords`).
+public struct TitleKeyword: Sendable, Hashable, Identifiable {
+  public let id: Int
+  public let name: String
+
+  public init(id: Int, name: String) {
+    self.id = id
+    self.name = name
+  }
+}
+
+/// The TMDB collection a film belongs to: its franchise.
+public struct TitleCollection: Sendable, Hashable, Identifiable {
+  public let id: Int
+  public let name: String
+
+  public init(id: Int, name: String) {
+    self.id = id
+    self.name = name
   }
 }
 
@@ -1201,7 +1227,9 @@ public struct TitleMetadata: Sendable {
   public var runtime: Int?
   /// Where it was made, ISO 3166-1 codes, the first the main one (TMDB).
   public var productionCountries: [String] = []
-  public var keywords: [String] = []
+  public var keywords: [TitleKeyword] = []
+  /// Movie-only: the franchise the film is part of (TMDB `belongs_to_collection`).
+  public var collection: TitleCollection?
   public var trailers: [TrailerRef] = []
   /// ISO 639-1 of the original production, when the source says.
   public var originalLanguage: String?
@@ -1393,6 +1421,7 @@ public struct TitleMetadata: Sendable {
     if productionCountries.isEmpty { productionCountries = other.productionCountries }
     if genres.isEmpty { genres = other.genres }
     if keywords.isEmpty { keywords = other.keywords }
+    if collection == nil { collection = other.collection }
     if trailers.isEmpty { trailers = other.trailers }
     if originalLanguage == nil { originalLanguage = other.originalLanguage }
     if localizedName == nil { localizedName = other.localizedName }

@@ -1756,7 +1756,6 @@ struct CastAvatarView: View {
   var style: Style = .poster
   /// Overrides the circle diameter (list rows). Ignored for `.poster`.
   var diameter: CGFloat? = nil
-  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.openURL) private var openURL
   @State private var image: Image?
   @State private var loadedName: String?
@@ -1780,15 +1779,13 @@ struct CastAvatarView: View {
   @ViewBuilder
   private func content<S: InsettableShape>(shape: S) -> some View {
     ZStack {
-      shape.fill(Color.Piratic.placeholder)
-
       if let shown = image ?? cachedImage {
         shown
           .resizable()
           .scaledToFill()
           .transition(.opacity)
       } else {
-        placeholder(shape: shape)
+        placeholder
       }
     }
     .frame(width: width, height: height)
@@ -1851,6 +1848,10 @@ struct CastAvatarView: View {
 
   @MainActor
   private func loadPhoto() async {
+#if DEBUG
+    // As in `FallbackRemoteImage`: every portrait stays on its stand-in, for screenshots.
+    if UserDefaults.standard.bool(forKey: "debug.artwork.hold") { return }
+#endif
     if loadedName != name {
       image = nil
       loadedURL = nil
@@ -1910,23 +1911,13 @@ struct CastAvatarView: View {
     }
   }
 
-  @ViewBuilder
-  private func placeholder<S: Shape>(shape: S) -> some View {
-    ZStack {
-      shape.fill(
-        LinearGradient(
-          colors: [
-            Color.primary.opacity(colorScheme == .dark ? 0.22 : 0.14),
-            Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.06)
-          ],
-          startPoint: .top,
-          endPoint: .bottom
-        )
-      )
-      Text(Self.initials(of: name))
-        .font(initialsFont)
-        .foregroundStyle(Color.Piratic.subtitle)
-    }
+  private var placeholder: some View {
+    ArtworkPlate()
+      .overlay {
+        Text(Self.initials(of: name))
+          .font(initialsFont)
+          .foregroundStyle(.secondary)
+      }
   }
 
   static func initials(of name: String) -> String {
@@ -1944,10 +1935,9 @@ struct CastAvatarView: View {
     switch style {
     case .circle:
       let side = diameter ?? Self.circleDiameter
-      let size = max(16, side * 0.32)
-      return .system(size: size, weight: .semibold, design: .rounded)
+      return .system(size: max(10, side * 0.32), weight: .semibold)
     case .poster:
-      return .system(size: 36, weight: .semibold, design: .rounded)
+      return .system(size: 36, weight: .semibold)
     }
   }
 
@@ -2163,16 +2153,14 @@ private struct MediaItemPosterShelfSkeleton: View {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(alignment: .top, spacing: metrics.gutter) {
           ForEach(0..<metrics.columns, id: \.self) { _ in
-            // The card's own empty plate (`MediaCardView`): with no fill the shape took the
-            // foreground style and drew solid white posters on the dark page (2026-12-13).
-            RoundedRectangle(cornerRadius: MediaCardView.cornerRadius, style: .continuous)
-              .fill(.fill.tertiary)
+            // The card's own empty plate (`MediaCardView`).
+            ArtworkPlate()
+              .clipShape(MediaCardView.artworkShape)
               .aspectRatio(CardAspect.poster.ratio, contentMode: .fill)
               .containerRelativeFrame(.horizontal,
                                       count: metrics.columns,
                                       span: 1,
                                       spacing: metrics.gutter)
-              .redacted(reason: .placeholder)
           }
         }
         .safeAreaPadding(.horizontal, metrics.inset)
@@ -5413,7 +5401,9 @@ struct MediaItemInfoColumns: View {
   /// Values with no filter (a subtype kino.pub has no query for) still render — as
   /// plain, unfocusable capsules — so the line reads the same whether or not every
   /// tag happens to be actionable.
-  private var tagValues: [InfoValue] {
+  private var tagValues: [InfoValue] { Self.tagValues(of: mediaItem) }
+
+  static func tagValues(of mediaItem: MediaItem) -> [InfoValue] {
     var tags: [InfoValue] = [
       InfoValue(id: "type",
                 title: mediaItem.contentTypeTitleKey.localized,
@@ -5830,16 +5820,18 @@ struct MediaItemInfoColumns: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Self.footerSpacing) {
-      if !tagValues.isEmpty {
-        TagStrip(values: tagValues)
+#if os(iOS)
+      if MediaItemPhoneSections.isOn {
+        // The tags have a section of their own up the page (`MediaItemTagsSection`).
+        MediaItemAboutRows(title: mediaItem.displayTitle,
+                           age: TitleAgeRating(metadata: externalMetadata, imdbID: imdbID),
+                           sections: phoneSections)
+      } else {
+        tagsAndLayout
       }
-
-      switch layout {
-      case .appleShape: AboutLayoutAppleShape(content: aboutContent)
-      case .legend: AboutLayoutLegend(content: aboutContent)
-      case .tiers: AboutLayoutTiers(content: aboutContent)
-      case .specSheet: AboutLayoutSpecSheet(content: aboutContent)
-      }
+#else
+      tagsAndLayout
+#endif
 
       InfoFooter(mediaItem: mediaItem,
                  attribution: externalMetadata.attribution,
@@ -5857,6 +5849,78 @@ struct MediaItemInfoColumns: View {
         .accessibilityHidden(!Self.showsInfoFooter)
     }
     .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
+  }
+
+  @ViewBuilder
+  private var tagsAndLayout: some View {
+    if !tagValues.isEmpty {
+      TagStrip(values: tagValues)
+    }
+
+    switch layout {
+    case .appleShape: AboutLayoutAppleShape(content: aboutContent)
+    case .legend: AboutLayoutLegend(content: aboutContent)
+    case .tiers: AboutLayoutTiers(content: aboutContent)
+    case .specSheet: AboutLayoutSpecSheet(content: aboutContent)
+    }
+  }
+
+#if os(iOS)
+  private var imdbID: String? {
+    if let id = mediaItem.imdb, id > 0 { return "tt" + String(format: "%07d", id) }
+    return externalMetadata.linkedIMDb ?? externalMetadata.tmdbIMDb
+  }
+
+  /// The iPhone's rows: every fact of the table and its tiles, with the money, the countries
+  /// and the languages the reference page lists. The age rating is the block's first row.
+  private var phoneSections: [InfoSection] {
+    func row(_ id: String, _ caption: String, _ values: [String]) -> InfoSection? {
+      let text = values.filter { !$0.isEmpty }.joined(separator: ", ")
+      return text.isEmpty ? nil : InfoSection(id: id, caption: caption, values: [InfoValue(id: id, title: text)])
+    }
+    let money = externalMetadata.resolvedBoxOffice
+    let budget = money?.budget ?? externalMetadata.boxOffice?.budget
+      ?? externalMetadata.budget.flatMap { $0 > 0 ? BoxOffice.Money($0) : nil }
+    let countries = phoneCountries
+    let moneyRows = ["box-office", "box-office-world", "budget"]
+    let facts = detailsCardSections.filter { !moneyRows.contains($0.id) }
+    var sections = releaseCardSections + facts
+    sections += [
+      row("budget", "MediaItem_Budget", [budget.map(MediaItemBoxOffice.text) ?? ""]),
+      row("box-office-world", "MediaItem_BoxOfficeWorldwide", [money?.worldwide.map(MediaItemBoxOffice.text) ?? ""]),
+      row("box-office", "MediaItem_BoxOffice",
+          [money?.worldwide == nil ? money?.domestic.map(MediaItemBoxOffice.text) ?? "" : ""]),
+      row("countries", countries.count == 1 ? "MediaItem_CountryOfOrigin" : "MediaItem_CountriesOfOrigin", countries),
+      row("original-language", "InfoSheet_OriginalLanguage",
+          [Self.languageName(externalMetadata.originalLanguage) ?? ""]),
+      row("voice", "MediaItem_Voice", audioGroups.map(\.name)),
+      row("subtitles", "Subtitles", subtitleGroups.map(\.name)),
+    ].compactMap { $0 }
+    return sections + creditsCardSections + technicalSections.filter { $0.id != "age" }
+  }
+
+  /// «🇺🇸 США»; a country that is no more has no flag.
+  private var phoneCountries: [String] {
+    let named = mediaItem.countries.filter { !$0.title.isEmpty }
+    guard named.isEmpty else {
+      return named.map { country in
+        [CountryFlag.emoji(forCountry: country), country.title].compactMap { $0 }.joined(separator: " ")
+      }
+    }
+    return externalMetadata.productionCountries.map {
+      "\(WhereToWatchPreferences.flag($0)) \(CountryName.name(forCode: $0))"
+    }
+  }
+
+#endif
+
+  /// «Английский», in the app's language, from an ISO 639-1 code.
+  static func languageName(_ raw: String?) -> String? {
+    guard let code = raw?.trimmingCharacters(in: .whitespaces).lowercased(),
+          !code.isEmpty, code != "xx", code != "und" else { return nil }
+    let locale = AppLanguage.lookupLocale
+    guard let name = locale.localizedString(forLanguageCode: code), !name.isEmpty else { return nil }
+    return name.prefix(1).uppercased(with: locale) + name.dropFirst()
   }
 
   /// One value the four layouts share, so switching between them can only change the
@@ -7513,14 +7577,7 @@ struct MediaItemSynopsisPopupContent: View {
     return rows
   }
 
-  /// «Английский», in the app's language, from TMDB's `original_language`.
-  private var originalLanguageName: String? {
-    guard let code = metadata.originalLanguage?.trimmingCharacters(in: .whitespaces).lowercased(),
-          !code.isEmpty, code != "xx", code != "und" else { return nil }
-    let locale = AppLanguage.lookupLocale
-    guard let name = locale.localizedString(forLanguageCode: code), !name.isEmpty else { return nil }
-    return name.prefix(1).uppercased(with: locale) + name.dropFirst()
-  }
+  private var originalLanguageName: String? { MediaItemInfoColumns.languageName(metadata.originalLanguage) }
 
   /// A film's release day; a series' run — «с 21 сентября 2020», «2019 – 2023» by dates;
   /// «Ожидается» with the day for a series that has not started.

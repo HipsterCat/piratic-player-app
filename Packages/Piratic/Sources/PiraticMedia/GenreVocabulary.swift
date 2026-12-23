@@ -54,6 +54,19 @@ public enum GenreVocabulary {
     table.definitions.first { $0.genre.id == id }?.kinopub ?? []
   }
 
+  /// How TMDB asks for a genre of ours. Its films and its series have lists of their own:
+  /// «Боевик» is 28 among films and 10759 among series, «Триллер» is a film's only.
+  public static func tmdbIDs(ofGenre id: String, isSeries: Bool) -> [Int] {
+    if isSeries, let pair = table.tmdbPairs.first(where: { $0.value.contains(id) }) { return [pair.key] }
+    let known = isSeries ? tmdbSeriesIDs : tmdbFilmIDs
+    return (table.definitions.first { $0.genre.id == id }?.tmdb ?? []).filter(known.contains)
+  }
+
+  /// `/genre/tv/list` and `/genre/movie/list`, without the series' pairs.
+  private static let tmdbSeriesIDs: Set<Int> = [16, 35, 80, 99, 18, 10751, 10762, 9648, 10763, 10764, 10766, 10767, 37]
+  private static let tmdbFilmIDs: Set<Int> = [28, 12, 16, 35, 80, 99, 18, 10751, 14, 36, 27, 10402, 9648, 10749, 878,
+                                              10770, 53, 10752, 37]
+
   /// The genres TMDB files titles under, its folded pairs taken apart — what a list known
   /// only by TMDB's genres can be filtered by.
   public static var tmdbGenres: [Genre] {
