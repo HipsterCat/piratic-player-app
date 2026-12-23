@@ -15,6 +15,8 @@
 
 import Foundation
 import Observation
+import OSLog
+import PiraticLogging
 import PiraticMetadata
 
 // MARK: - Shared session
