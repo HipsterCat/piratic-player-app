@@ -2252,7 +2252,7 @@ class HomeCatalog: ObservableObject {
 
   /// How long the row waits for names before drawing. Late ones are kept for the player
   /// and the next refresh.
-  private static let namingWait: Duration = .seconds(1)
+  private static let namingWait: Swift.Duration = .seconds(1)
 
   /// Translates the offered episodes kino.pub names in the other language, so the card and
   /// the player opened from it say the name the title page would (Sasha, 2026-12-23).
