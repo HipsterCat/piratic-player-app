@@ -277,7 +277,7 @@ enum MediaItemBoxOffice {
 
 enum RatingSources {
 
-  struct Score: Identifiable {
+  struct Score: Identifiable, Equatable {
     let id: String
     let logo: MediaScoreLogo.Source
     /// Nil when the source has voters but has not published a score yet — Kinopoisk
@@ -931,12 +931,16 @@ struct MediaItemRatingsSection: View {
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(alignment: .top, spacing: Self.spacing) {
 #if !os(tvOS)
-            if let onRate { OwnRatingTile(score: ownScore, onRate: onRate) }
+            if let onRate {
+              OwnRatingTile(score: ownScore, onRate: onRate)
+                .heroScorePlace(value: ownScore)
+            }
 #endif
             if let aggregate {
               AggregateRatingTile(rating: aggregate,
                                   votes: aggregateVotes,
                                   pageEntryFocus: pageEntryFocus)
+                .heroScorePlace(value: aggregate.value)
             }
             ForEach(Array(scores.enumerated()), id: \.element.id) { index, score in
               RatingTile(score: score,
@@ -946,18 +950,18 @@ struct MediaItemRatingsSection: View {
                            ? (likeCount, dislikeCount, myVote) : nil,
                          onVote: score.logo == .kinopub ? onVote : nil,
                          pageEntryFocus: aggregate == nil && index == 0 ? pageEntryFocus : nil)
+                .heroScorePlace(value: score)
             }
             if mediaItem.views > 0 {
               ViewsRatingTile(views: mediaItem.views,
                               pageEntryFocus: aggregate == nil && scores.isEmpty ? pageEntryFocus : nil)
+                .heroScorePlace(value: mediaItem.views)
             }
           }
-#if os(tvOS)
           .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
-#else
+#if !os(tvOS)
           // The tiles carry no padding of their own here, so the first mark starts where
           // the section's header does (Sasha, 2026-10-30).
-          .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
           // The marks sit centred in a line as tall as the number's, so they start that
           // much lower than a card would: the top inset gives it back, and the marks land
           // where every other section's cards start (measured 2026-11-30: 22 pt vs 15).
@@ -966,10 +970,12 @@ struct MediaItemRatingsSection: View {
           // Room for the hovered tile's service name, inside the row so it is not clipped;
           // the row reaches up into the header gap by as much, so the marks stay put.
           .padding(.top, nameRoom)
-#endif
+#else
+          // Only here: elsewhere each tile takes its new place at once (`heroScorePlace`).
+          // Animated, the tiles glided there over the ones fading in on their way
+          // (iPad, 2026-12-24).
           .animation(.easeOut(duration: 0.35),
                      value: scores.map { "\($0.id):\($0.isPlaceholder)" }.joined(separator: "|"))
-#if os(tvOS)
           // Slack for the focus-scale grow, so a focused tile is not clipped by the
           // section above/below it.
           .padding(.vertical, DetailTileStyle.focusPadding)

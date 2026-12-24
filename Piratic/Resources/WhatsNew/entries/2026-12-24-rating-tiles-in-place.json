@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Плитки в «Рейтингах» больше не наезжают друг на друга, когда приходят новые оценки"
+  ],
+  "en": [
+    "Tiles in Ratings no longer slide over each other when new scores arrive"
+  ]
+}

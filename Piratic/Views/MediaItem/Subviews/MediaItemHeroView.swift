@@ -5803,10 +5803,10 @@ extension View {
 #endif
   }
 
-  /// A score in the hero's lines: it fades in where it stands and takes a new place at
-  /// once, while its own number still rolls. Animated, the way there led over its
-  /// neighbours — most of all to and from `ScoresTwoLines`' parking 10 000 pt away, where a
-  /// score goes for the one update in which it does not fit («66%» of TMDB, iPad,
+  /// A score in the hero's lines or a tile in «Рейтинги»: it fades in where it stands and
+  /// takes a new place at once, while its own number still rolls. Animated, the way there led
+  /// over its neighbours — most of all to and from `ScoresTwoLines`' parking 10 000 pt away,
+  /// where a score goes for the one update in which it does not fit («66%» of TMDB, iPad,
   /// 2026-12-24). One that is gone leaves at once: its place is already another's.
   @ViewBuilder
   func heroScorePlace(value: some Equatable) -> some View {
