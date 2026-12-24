@@ -283,8 +283,8 @@ of a download, «Загружено» as a list.
   all votes of every service we have for the episode, without those switched off in Settings ›
   Ratings. The large episode card shows the same number.
 - **Badges** over a name: one highest and one lowest rated for the whole series, and each season's
-  finale. An episode that shares its score with another, or is within 0.3 of the average, gets none
-  (`EpisodeHighlights.extremes`).
+  finale. Of several with the same score as shown, the one with more votes gets it; within 0.3 of the
+  average none does (`EpisodeHighlights.extremes`).
 - **The circle on the right is always the watched mark**, also on an episode Кинопаб does not have
   (`EpisodeMarkStore`, on the device and in iCloud). With unwatched episodes before it, it asks: «Только эту
   серию» or «И предыдущие тоже». «Где смотреть» is the still's press and in the menu.
@@ -303,8 +303,7 @@ best and worst episode and season, then the season × episode grid. Where it ope
 below are Claude's reading of «в рамках овервью», not Sasha's words.
 
 - The score is the episode list's own (`SeasonsRailView.episodeScore`), best and worst are
-  `EpisodeHighlights`; the page never works out its own. Here every episode sharing the top score is
-  named, while the list's badge wants one alone.
+  `EpisodeHighlights`; the page never works out its own.
 - A season's and the series' average are by votes (`EpisodeScore.average`). Specials don't count.
 - The number is always printed in the cell; the colour (5 red … 9.5 green) only helps.
 - A season longer than 40 episodes is laid out in rows of ten instead of a column.

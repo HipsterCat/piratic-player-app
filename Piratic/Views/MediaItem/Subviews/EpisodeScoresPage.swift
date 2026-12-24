@@ -67,13 +67,13 @@ struct EpisodeScoresPage: View {
 
   @ViewBuilder
   private func highlights(_ board: EpisodeScoreBoard) -> some View {
-    if !board.highest.isEmpty {
+    if let highest = board.highest, let cell = board.cell(highest) {
       EpisodeHighlightCard(badge: .highestRated, title: "EpisodeScores_BestEpisode",
-                           positions: board.highest, board: board, model: model)
+                           cell: cell, model: model)
     }
-    if !board.lowest.isEmpty {
+    if let lowest = board.lowest, let cell = board.cell(lowest) {
       EpisodeHighlightCard(badge: .lowestRated, title: "EpisodeScores_WorstEpisode",
-                           positions: board.lowest, board: board, model: model)
+                           cell: cell, model: model)
     }
     if let seasons = board.seasonExtremes {
       SeasonHighlightCard(badge: .highestRated, title: "EpisodeScores_BestSeason", season: seasons.best, model: model)
@@ -191,16 +191,15 @@ private struct ScoreHighlightPicture: View {
 private struct EpisodeHighlightCard: View {
   let badge: EpisodeListBadge
   let title: LocalizedStringKey
-  /// Several when they share the score, the most voted first.
-  let positions: [EpisodeScoreBoard.Position]
-  let board: EpisodeScoreBoard
+  let cell: EpisodeScoreBoard.Cell
   let model: EpisodeScoresModel
   @Environment(\.appContext) private var appContext
   @Environment(\.displayScale) private var displayScale
 
   private static let size = CGSize(width: 136, height: 76.5)
 
-  private func still(_ position: EpisodeScoreBoard.Position) -> [URL] {
+  private var stills: [URL] {
+    let position = cell.position
     let own = model.episode(position)?.still
     let worker = model.payload.kinopub.flatMap {
       appContext.metadataService.images.episodeStill(
@@ -212,20 +211,16 @@ private struct EpisodeHighlightCard: View {
   }
 
   var body: some View {
-    if let first = positions.first, let cell = board.cell(first) {
-      ScoreHighlightCard(badge: badge, title: title, score: cell.score) {
-        ScoreHighlightPicture(urls: still(first), size: Self.size)
-      } details: {
-        ForEach(positions, id: \.self) { position in
-          Text(verbatim: [model.reference(position), model.name(position)].compactMap { $0 }.joined(separator: ": "))
-            .font(position == first ? .headline : .subheadline)
-            .lineLimit(2)
-        }
-        if positions.count == 1, let date = model.episode(first)?.airDate {
-          Text(verbatim: date.formattedForDisplay(.dateTime.day().month(.wide).year()))
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-        }
+    ScoreHighlightCard(badge: badge, title: title, score: cell.score) {
+      ScoreHighlightPicture(urls: stills, size: Self.size)
+    } details: {
+      Text(verbatim: [model.reference(cell.position), model.name(cell.position)].compactMap { $0 }.joined(separator: ": "))
+        .font(.headline)
+        .lineLimit(2)
+      if let date = model.episode(cell.position)?.airDate {
+        Text(verbatim: date.formattedForDisplay(.dateTime.day().month(.wide).year()))
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
       }
     }
   }

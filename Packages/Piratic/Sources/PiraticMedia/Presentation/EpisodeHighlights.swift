@@ -60,36 +60,23 @@ public enum EpisodeHighlights {
   /// How far from the series' average a badge needs, in points: a show even throughout has
   /// neither a best nor a worst.
   public static let minimumDistance = 0.3
-  /// More episodes with one score are no longer the best or the worst.
-  public static let leaderLimit = 5
   /// How many rated episodes make a show long enough for its own list of the best.
   public static let minimumRatedForBest = 30
   public static let bestLimit = 10
 
-  /// The series' highest and lowest rated episode, each only when it stands alone: beside
-  /// another with the same score it is neither («почему худшая оценка у 8.2, когда рядом
-  /// такой же 8.2»).
+  /// The series' one highest and one lowest rated episode. Of several with the same score as
+  /// shown, the one more people vouch for (Sasha, 2026-12-23: «средневзвешенно»).
   ///
   /// - Parameter episodeCount: episodes out so far. With many of them unrated (or not loaded
   ///   yet) nobody knows the worst.
   public static func extremes(of episodes: [Episode], episodeCount: Int) -> (highest: String?, lowest: String?) {
-    let leaders = leaders(of: episodes, episodeCount: episodeCount)
-    return (leaders.highest.count == 1 ? leaders.highest[0] : nil, leaders.lowest.count == 1 ? leaders.lowest[0] : nil)
-  }
-
-  /// Every episode at the top score and every one at the bottom, the most voted first: the
-  /// same rules as `extremes`, for a page with room to name them all («Игра престолов» has
-  /// three at 9.9). Empty where more than `leaderLimit` share it: that is no distinction.
-  public static func leaders(of episodes: [Episode], episodeCount: Int) -> (highest: [String], lowest: [String]) {
     let ranked = ranked(episodes)
-    guard ranked.count >= minimumRatedForExtremes, episodes.count * 5 >= episodeCount * 4 else { return ([], []) }
+    guard ranked.count >= minimumRatedForExtremes, episodes.count * 5 >= episodeCount * 4 else { return (nil, nil) }
     let average = ranked.reduce(0) { $0 + $1.score.value } / Double(ranked.count)
-    func sharing(_ leader: Episode) -> [String] {
-      guard abs(leader.score.value - average) >= minimumDistance else { return [] }
-      let same = ranked.filter { $0.score.tenths == leader.score.tenths }
-      return same.count <= leaderLimit ? same.map(\.id) : []
-    }
-    return (sharing(ranked[0]), sharing(ranked[ranked.count - 1]))
+    let (first, last) = (ranked[0], ranked[ranked.count - 1])
+    let highest = first.score.value - average >= minimumDistance
+    let lowest = average - last.score.value >= minimumDistance
+    return (highest ? first.id : nil, lowest ? last.id : nil)
   }
 
   /// The best episodes of a long show, best first; empty for a short one.
@@ -98,17 +85,24 @@ public enum EpisodeHighlights {
     return ranked(episodes).prefix(limit).map(\.id)
   }
 
-  /// The best first; ties go to the bigger audience, then the order given. Without the
-  /// barely rated: a new episode's first hundred fans, beside episodes with thousands of
-  /// votes, make no best and no worst.
+  /// The best first. Episodes with one score as shown stand by it weighed with their votes:
+  /// drawn to the series' average the more, the fewer they are, so the most voted leads at
+  /// the top and closes the list at the bottom. Without the barely rated: a new episode's
+  /// first hundred fans, beside episodes with thousands of votes, make no best and no worst.
   private static func ranked(_ episodes: [Episode]) -> [Episode] {
     guard !episodes.isEmpty else { return [] }
     let votes = episodes.map(\.score.votes).sorted()
-    let floor = votes[votes.count / 2] / 10
-    return episodes.filter { $0.score.votes >= floor }.enumerated().sorted { lhs, rhs in
+    let usual = votes[votes.count / 2]
+    let rated = episodes.filter { $0.score.votes >= usual / 10 }
+    let average = rated.reduce(0) { $0 + $1.score.value } / Double(rated.count)
+    func weighed(_ score: EpisodeScore) -> Double {
+      average + (score.value - average) * Double(score.votes) / Double(score.votes + usual)
+    }
+    return rated.enumerated().sorted { lhs, rhs in
       let (a, b) = (lhs.element.score, rhs.element.score)
       if a.tenths != b.tenths { return a.tenths > b.tenths }
-      if a.votes != b.votes { return a.votes > b.votes }
+      let (first, second) = (weighed(a), weighed(b))
+      if first != second { return first > second }
       return lhs.offset < rhs.offset
     }.map(\.element)
   }

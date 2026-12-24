@@ -100,7 +100,7 @@ final class EpisodeScoresModel {
     loaded = answer
     isEmpty = answer == nil
     guard let board = answer?.board else { return }
-    for season in Set((board.highest + board.lowest).map(\.season)).sorted() {
+    for season in Set([board.highest, board.lowest].compactMap { $0?.season }).sorted() {
       await loadDetails(season: season, from: service)
     }
   }

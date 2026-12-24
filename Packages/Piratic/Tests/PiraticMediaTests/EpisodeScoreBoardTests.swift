@@ -53,16 +53,18 @@ final class EpisodeScoreBoardTests: XCTestCase {
     XCTAssertEqual(board?.cells.count, 4)
   }
 
-  /// The page names every episode that shares the top score; the list's badge wants one alone.
-  func testEpisodesSharingTheTopScoreAreAllNamed() {
-    let board = self.board(cells(1, [8, 9.9, 8, 8]) + cells(2, [9.9, 8, 8, 4]))
-    XCTAssertEqual(board?.highest, [.init(season: 1, episode: 2), .init(season: 2, episode: 1)])
-    XCTAssertEqual(board?.lowest, [.init(season: 2, episode: 4)])
+  /// Those the episode list marks (`EpisodeHighlights`): one each, whoever else has the score.
+  func testTheHighestAndTheLowestAreTheListsOwn() {
+    let voted = Board.Cell(season: 2, episode: 1, score: EpisodeScore(9.9, votes: 300)!)
+    let board = self.board(cells(1, [8, 9.9, 8, 8]) + [voted] + cells(3, [8, 8, 4]))
+    XCTAssertEqual(board?.highest, .init(season: 2, episode: 1))
+    XCTAssertEqual(board?.lowest, .init(season: 3, episode: 3))
   }
 
   func testAnEvenShowHasNoBestOrWorst() {
     let board = self.board(cells(1, [8, 8.1, 8, 8.1, 8, 8.1, 8]))
-    XCTAssertEqual(board?.highest, [])
-    XCTAssertEqual(board?.lowest, [])
+    XCTAssertNotNil(board)
+    XCTAssertNil(board?.highest)
+    XCTAssertNil(board?.lowest)
   }
 }

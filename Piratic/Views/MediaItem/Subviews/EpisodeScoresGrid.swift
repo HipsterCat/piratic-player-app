@@ -140,8 +140,8 @@ struct EpisodeScoresGrid: View {
 
   private func scoreCell(_ cell: EpisodeScoreBoard.Cell) -> some View {
     EpisodeScoreCell(cell: cell,
-                     badge: board.highest.contains(cell.position) ? .highestRated
-                       : board.lowest.contains(cell.position) ? .lowestRated : nil,
+                     badge: board.highest == cell.position ? .highestRated
+                       : board.lowest == cell.position ? .lowestRated : nil,
                      height: metrics.cellHeight,
                      model: model,
                      selected: $selected)

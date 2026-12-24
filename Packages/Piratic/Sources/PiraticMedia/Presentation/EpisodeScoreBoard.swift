@@ -2,7 +2,7 @@ import Foundation
 
 /// A series' episode scores laid out for the chart and the season × episode grid (Sasha,
 /// 2026-12-23). Built from scores already combined by `EpisodeHighlights`, and marks the
-/// highest and lowest episodes it names, so the page and the episode list agree.
+/// highest and lowest episode it names, so the page and the episode list agree.
 public struct EpisodeScoreBoard: Hashable, Sendable {
 
   public struct Position: Hashable, Sendable, Comparable {
@@ -49,9 +49,8 @@ public struct EpisodeScoreBoard: Hashable, Sendable {
 
   public let seasons: [Season]
   public let average: EpisodeScore
-  /// The highest rated, the most voted first: several when they share the score.
-  public let highest: [Position]
-  public let lowest: [Position]
+  public let highest: Position?
+  public let lowest: Position?
 
   /// - Parameter episodeCount: episodes out so far (`EpisodeHighlights.extremes`).
   /// Nil with too few rated episodes. Specials (season 0) are left out.
@@ -68,11 +67,11 @@ public struct EpisodeScoreBoard: Hashable, Sendable {
       }
       .sorted { $0.number < $1.number }
     let ids = Dictionary(uniqueKeysWithValues: cells.map { (Self.id($0.position), $0.position) })
-    let leaders = EpisodeHighlights.leaders(
+    let extremes = EpisodeHighlights.extremes(
       of: cells.compactMap { EpisodeHighlights.Episode(id: Self.id($0.position), score: $0.score) },
       episodeCount: episodeCount)
-    highest = leaders.highest.compactMap { ids[$0] }
-    lowest = leaders.lowest.compactMap { ids[$0] }
+    highest = extremes.highest.flatMap { ids[$0] }
+    lowest = extremes.lowest.flatMap { ids[$0] }
   }
 
   private static func id(_ position: Position) -> String { "\(position.season)x\(position.episode)" }
