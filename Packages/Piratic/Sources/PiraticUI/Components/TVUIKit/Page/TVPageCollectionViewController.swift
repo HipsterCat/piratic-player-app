@@ -266,7 +266,9 @@ public final class TVPageCollectionViewController: UIViewController {
     collectionView.remembersLastFocusedIndexPath = remembersFocusNow && !prefersFirstPosterFocus
     // Dynamic Type: captions and card text change height, so every recipe is re-measured.
     registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
-      self.collectionView.collectionViewLayout.invalidateLayout()
+      self.scheduleLayoutWork { [weak self] in
+        self?.collectionView.collectionViewLayout.invalidateLayout()
+      }
     }
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
       self.heroBackdrop.pageIsDark = self.traitCollection.userInterfaceStyle != .light
@@ -348,6 +350,7 @@ public final class TVPageCollectionViewController: UIViewController {
     if boundsChanged {
       scheduleLayoutWork { [weak self] in self?.refreshLoadingTails() }
     }
+    publishHeroBackdropGeometry()
     if !statusView.isHidden {
       updateStatusPlacementBelowChrome()
     }
@@ -714,6 +717,18 @@ public final class TVPageCollectionViewController: UIViewController {
     let insets = UIEdgeInsets(top: top, left: 0, bottom: TVHIGGrid.verticalInset + bottom, right: 0)
     guard collectionView.contentInset != insets else { return }
     collectionView.contentInset = insets
+    publishHeroBackdropGeometry()
+  }
+
+  /// The hero picture is a screen tall from the page's top, including the tab bar's
+  /// region. The cell gets that size from here so it never reads the scroll view.
+  private func publishHeroBackdropGeometry() {
+    guard isViewLoaded, sections.first?.kind == .hero else { return }
+    let pageSize = collectionView.bounds.size
+    let topInset = collectionView.adjustedContentInset.top
+    for cell in collectionView.visibleCells {
+      (cell as? TVPageHeroCell)?.applyBackdropGeometry(pageSize: pageSize, topInset: topInset)
+    }
   }
 
   // MARK: - Data source
@@ -820,6 +835,8 @@ public final class TVPageCollectionViewController: UIViewController {
       cell.bookmarkEntries = self.heroBookmarkEntries.map { entries in { entries($0.card) } }
       cell.configure(carousel: self.heroCarousel, sideInset: self.resolvedSideInset)
       cell.host(backdrop: self.heroBackdrop)
+      cell.applyBackdropGeometry(pageSize: self.collectionView.bounds.size,
+                                 topInset: self.collectionView.adjustedContentInset.top)
     }
 
     let masthead = UICollectionView.CellRegistration<TVPageMastheadCell, TVPageItemID> {
@@ -1016,16 +1033,25 @@ public final class TVPageCollectionViewController: UIViewController {
   }
 
   /// How tall the sections are at `width` — what an embedded page tells its host. The
-  /// layout answers it: lay the collection out at that width and read the content size,
-  /// so the host's number can never disagree with what the cells are given.
+  /// layout answers it. Absolute item sizes (grids, rails) yield a content size from
+  /// the layout alone; a masthead still self-sizes, so that page lays out once.
   public func contentHeight(forWidth width: CGFloat) -> CGFloat {
     loadViewIfNeeded()
-    if abs(view.bounds.width - width) > 0.5 {
+    let widthChanged = abs(view.bounds.width - width) > 0.5
+    if widthChanged {
       view.frame = CGRect(x: 0, y: 0, width: width, height: max(view.bounds.height, 1))
     }
+    // Constraints first so the collection takes the new width. Cells stay unlaid
+    // unless a masthead still has to self-size.
     view.layoutIfNeeded()
-    collectionView.layoutIfNeeded()
-    return ceil(collectionView.collectionViewLayout.collectionViewContentSize.height)
+    let layout = collectionView.collectionViewLayout
+    if widthChanged {
+      layout.invalidateLayout()
+    }
+    if sections.contains(where: { $0.kind == .masthead }) {
+      collectionView.layoutIfNeeded()
+    }
+    return ceil(layout.collectionViewContentSize.height)
   }
 
   /// The sections as the owner gave them; `sections` is these plus each grid's loading
@@ -1087,6 +1113,8 @@ public final class TVPageCollectionViewController: UIViewController {
       pendingReconfigure = changed
       if layoutAffecting, isViewLoaded {
         // Column count / kind / flow moved: the section provider must run again.
+        // A grid growing by a page of items is not in the signature — repeating
+        // row groups pick the new count up from the snapshot.
         collectionView.collectionViewLayout.invalidateLayout()
       }
       let nextRatings = newSections.first { $0.id == "ratings" }
@@ -1548,12 +1576,9 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private static func layoutSignature(_ section: TVPageSection) -> String {
     var signature = "\(section.id)|\(section.kind)|\(section.flow)|\(section.columns)|\(section.caption)|\(section.title != nil)|\(section.rows)|\(section.loadsMore)|\(section.kind == .chip ? chipSignature(section) : "")|\(section.headerActions.map(\.title).joined(separator: ","))"
-    // Grid height is one custom group sized from item count — a page of results
-    // must remeasure. Masthead rest geometry is fixed per style; detail / bio /
+    // Repeating grid rows take their height from the item count the snapshot
+    // already applied. Masthead rest geometry is fixed per style; detail / bio /
     // stats text must not invalidate (that jump stole focus off the first poster).
-    if section.flow == .grid {
-      signature += "|\(section.items.count)"
-    }
     if case .masthead(let header) = section.items.first {
       signature += "|\(header.style)|\(header.stats.isEmpty ? 0 : 1)"
     }
@@ -1606,10 +1631,23 @@ public final class TVPageCollectionViewController: UIViewController {
     }
   }
 
+  /// True when a chrome row is on the page but the layout has not produced its
+  /// attributes yet — the one case status placement still needs a layout pass.
+  private func chromeLayoutAttributesMissing() -> Bool {
+    for (index, section) in sections.enumerated()
+    where section.kind == .chip || section.kind == .masthead {
+      guard !section.items.isEmpty else { continue }
+      let last = IndexPath(item: section.items.count - 1, section: index)
+      if collectionView.layoutAttributesForItem(at: last) == nil { return true }
+    }
+    return false
+  }
+
   /// Center the status in the space under masthead + chip rows when those stay visible.
   private func updateStatusPlacementBelowChrome() {
-    view.layoutIfNeeded()
-    collectionView.layoutIfNeeded()
+    if chromeLayoutAttributesMissing() {
+      collectionView.layoutIfNeeded()
+    }
     var chromeBottomInView: CGFloat = view.safeAreaInsets.top
     for (index, section) in sections.enumerated()
     where section.kind == .chip || section.kind == .masthead {

@@ -850,6 +850,12 @@ final class TVPageHeroCell: UICollectionViewCell {
   override var canBecomeFocused: Bool { false }
 
   private weak var backdrop: UIView?
+  /// Page size and the top inset the picture runs under. The collection view
+  /// controller publishes these; the cell never walks up to a scroll view.
+  private var backdropPageSize: CGSize = .zero
+  private var backdropTopInset: CGFloat = 0
+  /// The item frame from the last layout attributes, in collection content space.
+  private var backdropItemFrame: CGRect = .zero
 
   /// The picture rides in this cell, behind the words, so it scrolls with the page: a
   /// screen tall from the page's top, past the cell's foot under the row below.
@@ -859,10 +865,38 @@ final class TVPageHeroCell: UICollectionViewCell {
     setNeedsLayout()
   }
 
+  /// Geometry the picture needs: the collection's bounds and the inset above the
+  /// first row (tab bar / overscan). Called by the page, not read off `superview`.
+  func applyBackdropGeometry(pageSize: CGSize, topInset: CGFloat) {
+    let sizeMoved = abs(pageSize.width - backdropPageSize.width) > 0.5
+      || abs(pageSize.height - backdropPageSize.height) > 0.5
+    let insetMoved = abs(topInset - backdropTopInset) > 0.5
+    guard sizeMoved || insetMoved else { return }
+    backdropPageSize = pageSize
+    backdropTopInset = topInset
+    setNeedsLayout()
+  }
+
   /// Under the rows: the picture's foot reaches into the next row's place.
   override func apply(_ layoutAttributes: UICollectionViewLayoutAttributes) {
     super.apply(layoutAttributes)
     layer.zPosition = -1
+    backdropItemFrame = layoutAttributes.frame
+    layoutBackdrop()
+  }
+
+  /// Places the hosted picture from the item frame, the page size the controller
+  /// published, and the top inset. Falls back to this cell's `safeAreaInsets` until
+  /// the page has published a size.
+  private func layoutBackdrop() {
+    guard let backdrop else { return }
+    let item = backdropItemFrame.isEmpty ? frame : backdropItemFrame
+    let pageWidth = backdropPageSize.width > 1 ? backdropPageSize.width : bounds.width
+    let pageHeight = backdropPageSize.height > 1 ? backdropPageSize.height : bounds.height
+    let topInset = backdropPageSize.height > 1 ? backdropTopInset : safeAreaInsets.top
+    let placed = CGRect(x: -item.minX, y: -(item.minY + topInset),
+                        width: pageWidth, height: pageHeight)
+    if backdrop.frame != placed { backdrop.frame = placed }
   }
 
   /// Where focus enters the hero when the page asks for it — down from the tab bar the
@@ -905,13 +939,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     super.layoutSubviews()
     // Play's glyph is drawn at the button's own title size, known once it has laid out.
     if playButton.titleLabel?.font != paintedPlayFont { paintPlayImage() }
-    if let backdrop, let page = superview as? UIScrollView {
-      // The page's top is where the content inset starts: the picture runs under the
-      // tab bar's region, a whole screen tall.
-      let frame = CGRect(x: -self.frame.minX, y: -(self.frame.minY + page.adjustedContentInset.top),
-                         width: page.bounds.width, height: page.bounds.height)
-      if backdrop.frame != frame { backdrop.frame = frame }
-    }
+    layoutBackdrop()
     let width = bounds.width
     guard width > 0 else { return }
     // A third of the screen for the words — Apple TV's column; the buttons may run
