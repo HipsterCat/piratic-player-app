@@ -118,6 +118,7 @@ public final class ServiceCatalog: @unchecked Sendable {
   private static let defaultsDateKey = "metadata.serviceCatalog.v2.date"
   private static let ttl: TimeInterval = 60 * 60 * 24
 
+  private let defaults: UserDefaults?
   private let lock = NSLock()
   private var list: [ServiceInfo] = []
   private var byKey: [String: ServiceInfo] = [:]
@@ -125,7 +126,9 @@ public final class ServiceCatalog: @unchecked Sendable {
   private var inFlight: Task<Void, Never>?
   private var regexes: [String: NSRegularExpression] = [:]
 
-  init(defaults: UserDefaults? = .standard) {
+  /// Without `defaults` the table starts empty and is kept nowhere (tests).
+  public init(defaults: UserDefaults? = .standard) {
+    self.defaults = defaults
     if let defaults, let data = defaults.data(forKey: Self.defaultsKey),
        let stored = try? JSONDecoder().decode([ServiceInfo].self, from: data) {
       install(stored, at: defaults.object(forKey: Self.defaultsDateKey) as? Date)
@@ -170,9 +173,9 @@ public final class ServiceCatalog: @unchecked Sendable {
           (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true,
           let body = try? JSONDecoder().decode(Answer.self, from: data), !body.services.isEmpty else { return }
     install(body.services)
-    if let encoded = try? JSONEncoder().encode(body.services) {
-      UserDefaults.standard.set(encoded, forKey: Self.defaultsKey)
-      UserDefaults.standard.set(Date(), forKey: Self.defaultsDateKey)
+    if let defaults, let encoded = try? JSONEncoder().encode(body.services) {
+      defaults.set(encoded, forKey: Self.defaultsKey)
+      defaults.set(Date(), forKey: Self.defaultsDateKey)
     }
   }
 

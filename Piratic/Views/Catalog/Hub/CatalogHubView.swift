@@ -395,7 +395,10 @@ struct ScrolledTitleBar: ViewModifier {
     content
       .navigationTitle(title)
       .toolbarTitleDisplayMode(.inline)
+#if !os(visionOS)
+      // visionOS has no scroll edge effect.
       .scrollEdgeEffectStyle(.soft, for: .top)
+#endif
       .toolbar {
         ToolbarItem(placement: .principal) {
           Text(verbatim: title)
