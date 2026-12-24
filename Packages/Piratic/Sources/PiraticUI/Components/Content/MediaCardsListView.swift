@@ -31,6 +31,10 @@ public struct MediaCardsListView: View {
   /// The heading of the section whose title has scrolled up past the top, or nil while
   /// the first heading is still on screen. History puts it in the window title.
   private let onTopSectionChange: ((String?) -> Void)?
+  /// The page has the posters / list switch in its toolbar: its cards become rows with it.
+  /// Pages that only share the listing chrome (the calendar, local bookmarks) stay a grid:
+  /// they have no switch to turn it back.
+  private let offersListLayout: Bool
   /// Section ids whose heading is above the top edge. Plain state, written only when a
   /// heading crosses that edge.
   @State private var sectionsAboveTop: Set<String> = []
@@ -38,6 +42,7 @@ public struct MediaCardsListView: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
   @Environment(\.mediaNavigation) private var mediaNavigation
+  @Environment(\.mediaGridLayout) private var gridLayout
   @State private var containerWidth: CGFloat = 1920
 #if !os(tvOS)
   @State private var isWidthMeasured = false
@@ -54,6 +59,8 @@ public struct MediaCardsListView: View {
 #else
   static var cardCaption: MediaCardCaption { .always }
 #endif
+
+  private var usesListLayout: Bool { offersListLayout && gridLayout == .list }
 
   /// Poster cards: the same columns as `ContentItemsListView` / Movies. A grid of
   /// landscape stills (Continue Watching, History) takes the landscape shelf's columns
@@ -136,7 +143,8 @@ public struct MediaCardsListView: View {
               onRetryPagination: (() -> Void)? = nil,
               header: ((_ inset: CGFloat) -> AnyView)? = nil,
               footer: AnyView? = nil,
-              onTopSectionChange: ((String?) -> Void)? = nil) {
+              onTopSectionChange: ((String?) -> Void)? = nil,
+              offersListLayout: Bool = false) {
     self.cards = cards
     self.onLoadMoreContent = onLoadMoreContent
     self.navigationLinkProvider = navigationLinkProvider
@@ -148,6 +156,7 @@ public struct MediaCardsListView: View {
     self.header = header
     self.footer = footer
     self.onTopSectionChange = onTopSectionChange
+    self.offersListLayout = offersListLayout
   }
 
   public var body: some View {
@@ -212,6 +221,41 @@ public struct MediaCardsListView: View {
             previewSurface: .shelf
           ))
       }
+    }
+  }
+
+  /// The same rows as `ContentItemsListView`'s list.
+  private func rows(of cards: [MediaCard]) -> some View {
+    LazyVStack(alignment: .leading, spacing: 0) {
+      ForEach(cards) { card in
+        NavigationLink(value: navigationLinkProvider(card)) {
+          CatalogMediaRow(card: card)
+        }
+#if os(tvOS)
+        .buttonStyle(.borderless)
+        .focused($focusedItemID, equals: card.id)
+#else
+        .buttonStyle(.plain)
+#endif
+        .onAppear { onLoadMoreContent(card) }
+        .mediaZoomSource(id: "media-\(card.itemID)")
+        .modifier(MediaCardContextMenuModifier(
+          isEnabled: contextMenuProvider != nil,
+          entriesProvider: { contextMenuProvider?(card) ?? [] },
+          previewCard: card,
+          previewSurface: .shelf
+        ))
+        Divider().opacity(0.35)
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func titles(_ cards: [MediaCard]) -> some View {
+    if usesListLayout {
+      rows(of: cards)
+    } else {
+      grid(of: cards)
     }
   }
 
@@ -299,7 +343,7 @@ public struct MediaCardsListView: View {
   @ViewBuilder
   private var cardGrid: some View {
     if sections.isEmpty {
-      pageInset(grid(of: cards))
+      pageInset(titles(cards))
         .padding(.vertical, Metrics.focusPadding)
     } else {
       // One `LazyVGrid` per section rather than pinned headers over a single grid:
@@ -307,7 +351,7 @@ public struct MediaCardsListView: View {
       LazyVStack(alignment: .leading, spacing: metrics.gutter) {
         ForEach(sections) { section in
           sectionHeader(section)
-          pageInset(grid(of: section.cards))
+          pageInset(titles(section.cards))
             .environment(\.mediaCardWatchedStyle, section.watchedStyle)
         }
       }
