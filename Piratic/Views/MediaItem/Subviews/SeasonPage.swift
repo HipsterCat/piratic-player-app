@@ -22,6 +22,8 @@ struct SeasonPageHeader: View {
   private static let descriptionLines = 4
 
   let info: SeasonsRailView.SeasonCardInfo
+  /// Over the season's name.
+  let seriesTitle: String?
   var ownScore: Int?
   var onRate: (() -> Void)?
   /// Looks through the season's posters.
@@ -45,8 +47,15 @@ struct SeasonPageHeader: View {
       row {
         poster
         VStack(alignment: .leading, spacing: 10) {
-          InfoPopupHeading(title: info.title, subtitle: SeasonsRailView.detailsSubtitle(info))
-            .accessibilityAddTraits(.isHeader)
+          VStack(alignment: .leading, spacing: 2) {
+            if let seriesTitle {
+              Text(verbatim: seriesTitle)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            }
+            InfoPopupHeading(title: info.title, subtitle: SeasonsRailView.detailsSubtitle(info))
+              .accessibilityAddTraits(.isHeader)
+          }
           if info.scores.hasDisplayableScore {
             // The counts go first when they do not fit, then the last scores.
             ViewThatFits(in: .horizontal) {
@@ -140,6 +149,20 @@ struct SeasonPageSections: View {
   private var facts: [SeasonInfoPopupContent.Fact] {
     let people = item.presentation.showsCastPortraits ? nil : info.details.map(SeasonInfoPopupContent.people)
     return SeasonInfoPopupContent.facts(info) + (people ?? [])
+  }
+}
+
+/// The tab bar in the page's own light or dark. Without it a page over the title's keeps the
+/// dark one the hero asked for, a grey plate with white labels on white.
+struct PageTabBarScheme: ViewModifier {
+  @Environment(\.colorScheme) private var colorScheme
+
+  func body(content: Content) -> some View {
+#if os(iOS)
+    content.toolbarColorScheme(colorScheme, for: .tabBar)
+#else
+    content
+#endif
   }
 }
 

@@ -1376,7 +1376,7 @@ struct SeasonsRailView: View {
                             ? "\(count) \("MediaItem_EpisodesShort".localized)" : info.episodesShort,
                           years: tab.status == .soon ? (tab.premiereDateLabel ?? info.years) : info.years,
                           posterURL: info.posterURL, fallbackPosterURL: info.fallbackPosterURL,
-                          scores: info.scores)
+                          scores: info.scores, premiere: info.premiere)
   }
 #endif
 
@@ -1532,6 +1532,9 @@ struct SeasonsRailView: View {
     var posters: [URL] = []
     /// Who aired it: the season's networks, else the series'.
     var networks: [ProductionCompany] = []
+    /// The first episode's day as its card has it. TMDB's own is the network's day, one
+    /// before the viewer's for an evening premiere in the US.
+    var premiere: Date? = nil
 
     var id: Int { seasonID }
     /// «2 сезон»: what the plate of a season not in view says first.
@@ -1576,7 +1579,8 @@ struct SeasonsRailView: View {
                           fallbackPosterURL: worker == nil ? nil : summary?.poster,
                           scores: Self.seasonScores(tmdb: summary?.voteAverage,
                                                     imdb: externalMetadata.seasonIMDb[number]?.rating, imdbVotes: externalMetadata.seasonIMDb[number]?.votes,
-                                                    ratings: externalMetadata.seasonRatings[number] ?? []))
+                                                    ratings: externalMetadata.seasonRatings[number] ?? []),
+                          premiere: entries.lazy.compactMap(\.schedule).first { $0.episodeNumber == 1 }?.airDate)
   }
 
   /// A season's scores: IMDb by its episodes (weighted by votes), TMDB's average (no count on
@@ -2005,7 +2009,7 @@ struct SeasonsRailView: View {
     let target = seasonRatingTarget(info)
     let count = knownEpisodeCount(entries)
     return VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
-      SeasonPageHeader(info: info, ownScore: ownScore(target),
+      SeasonPageHeader(info: info, seriesTitle: seriesTitle, ownScore: ownScore(target),
                        onRate: target.flatMap { target in onRate.map { rate in { rate(target) } } },
                        onPosters: seasonPosters == nil ? nil : { browsingSeason = info },
                        onOverview: { presentSeasonInfo(info) })
@@ -4923,7 +4927,7 @@ struct SeasonInfoPopupContent: View {
   /// «Дата выхода · 30 ноября 2026», «Телесеть · Prime Video».
   static func facts(_ info: SeasonsRailView.SeasonCardInfo) -> [Fact] {
     var rows: [Fact] = []
-    if let date = info.details?.airDate {
+    if let date = info.premiere ?? info.details?.airDate {
       rows.append(("Air Date".localized, SeasonsRailView.absoluteAirDate(date, fullMonth: true)))
     }
     let networks = info.networks.map(\.name)
@@ -4957,7 +4961,7 @@ struct SeasonInfoPopupContent: View {
   }
 
   /// The jobs worth naming, in the order they are named.
-  static let crewGroups: [(jobs: Set<String>, one: String, many: String)] = [
+  nonisolated static let crewGroups: [(jobs: Set<String>, one: String, many: String)] = [
     (["Director", "Co-Director", "Series Director"], "Person_Role_Director", "MediaItem_Directors"),
     (["Writer", "Screenplay", "Teleplay", "Story", "Novel", "Author", "Head Writer"],
      "Person_Role_Writer", "SeasonInfo_Writers"),

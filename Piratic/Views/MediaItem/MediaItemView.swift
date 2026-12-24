@@ -570,6 +570,7 @@ struct MediaItemView: View {
     } action: { _, passed in seasonHeaderPassed = passed }
     .background(Color.Piratic.background)
     .modifier(ScrolledTitleBar(title: season.title, showsTitle: seasonHeaderPassed))
+    .modifier(PageTabBarScheme())
 #if os(iOS) || os(visionOS)
     .ignoresSafeArea(edges: .horizontal)
     .providesPageMargins()
