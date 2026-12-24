@@ -273,6 +273,8 @@ struct AppContext: AppContextProtocol {
       // Episode air times to the minute (worker, keyless). After TMDB and Kinopoisk: in the
       // schedule it only answers a season nobody else has; otherwise it is laid over them.
       TVmazeSource(configuration: metadataConfig, access: TVmazeMetadataAccess()),
+      // Russian episode names and synopses TMDB lacks, and episodes dated further ahead.
+      TVDBSource(configuration: metadataConfig),
       // Awards (Kinopoisk with the worker's keys), IMDb's Parents Guide, Does the Dog Die?.
       AdvisorySource(configuration: metadataConfig),
       PlexSource(access: PlexMetadataAccess()),

@@ -650,7 +650,10 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
       return [imdb]
     case .tvdb:
       return [Provided(titleKey: "Integration_Provides_Images", symbol: "photo.fill", color: .indigo),
-              Provided(titleKey: "Integration_Provides_Episodes", symbol: "list.bullet", color: .purple)]
+              Provided(titleKey: "Integration_Provides_Episodes", symbol: "list.bullet", color: .purple),
+              Provided(titleKey: "Integration_Provides_UpcomingEpisodes", symbol: "calendar", color: .red),
+              Provided(titleKey: "Integration_Provides_Characters", symbol: "theatermasks.fill", color: .orange),
+              Provided(titleKey: "Integration_Provides_Trailers", symbol: "play.rectangle.fill", color: .blue)]
     case .tvoe:
       return [Provided(titleKey: "Integration_Provides_RussianArtwork", symbol: "photo.fill", color: .indigo)]
     case .fanart, .posterDB:

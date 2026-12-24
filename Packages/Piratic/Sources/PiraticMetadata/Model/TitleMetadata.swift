@@ -1332,6 +1332,8 @@ public struct TitleMetadata: Sendable {
   /// TVmaze's show with every episode's air time (`TVmazeSource`), laid over the schedule
   /// by `MetadataService`.
   public var tvmaze: TVmazeShow?
+  /// TheTVDB's show (`TVDBSource`), laid over the schedule after TVmaze's by `MetadataService`.
+  public var tvdb: TVDBShow?
   /// Official MyAnimeList anime id and list-status / rank side-channel.
   public var malID: Int?
   public var myAnimeListStats: MyAnimeListStats?
@@ -1512,6 +1514,7 @@ public struct TitleMetadata: Sendable {
     }
     if soap4meID == nil { soap4meID = other.soap4meID }
     if tvmaze == nil { tvmaze = other.tvmaze }
+    if tvdb == nil { tvdb = other.tvdb }
     if malID == nil { malID = other.malID }
     if myAnimeListStats == nil { myAnimeListStats = other.myAnimeListStats }
     if plexID == nil { plexID = other.plexID }

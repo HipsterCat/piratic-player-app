@@ -13769,6 +13769,23 @@
         }
       }
     },
+    "Integration_Provides_Characters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Characters and voice actors"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Персонажи и актёры озвучки"
+          }
+        }
+      }
+    },
     "Integration_Provides_CommonSense" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14309,6 +14326,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Оценка Trakt и её разбивка"
+          }
+        }
+      }
+    },
+    "Integration_Provides_UpcomingEpisodes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upcoming episode dates"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Даты будущих серий"
           }
         }
       }
@@ -14997,13 +15031,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TheTVDB is a community database of series. Our server takes its posters, backgrounds and logos for Change Images, and its ids help match series and episodes."
+            "value" : "TheTVDB is a community database of series. We take its posters, backgrounds and logos, characters and trailers. It also fills in episode names, descriptions and dates that other sources lack."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TheTVDB — общая база сериалов. Наш сервер берёт из неё постеры, фоны и логотипы для «Сменить изображения», а её id помогают сопоставлять сериалы и серии."
+            "value" : "TheTVDB — общая база сериалов. Из неё мы берём постеры, фоны и логотипы, персонажей и трейлеры. Ещё она дополняет названия, описания и даты серий, которых нет в других источниках."
           }
         }
       }
