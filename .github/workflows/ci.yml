@@ -343,6 +343,8 @@ jobs:
           cat /tmp/slow-hls-server.log
           exit 1
 
+      # Seven minutes a test, not three: GitHub's Intel Macs have no GPU, and there the smoke
+      # test was cut off at 180 s halfway through, while an HLS test passed at 147 s (2026-12-23).
       - name: Test iOS
         id: ios
         if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' ios ') && steps.compile.outputs.iOS == 'success' }}
@@ -359,7 +361,7 @@ jobs:
             -clonedSourcePackagesDirPath "$SPM_DIR" \
             -skipMacroValidation \
             -test-timeouts-enabled YES \
-            -maximum-test-execution-time-allowance 180 \
+            -maximum-test-execution-time-allowance 420 \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
             $ONLY_TESTING \
@@ -387,7 +389,7 @@ jobs:
             -clonedSourcePackagesDirPath "$SPM_DIR" \
             -skipMacroValidation \
             -test-timeouts-enabled YES \
-            -maximum-test-execution-time-allowance 180 \
+            -maximum-test-execution-time-allowance 420 \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
             $ONLY_TESTING \
