@@ -108,6 +108,10 @@ Available on **any** title (when downloads are enabled on the platform) — not 
 | Downloading | same slot: **circular progress + pause** | — |
 | Downloaded | **gone** from the row | **Delete download** |
 
+iPhone keeps Download in the bar beside «…». Over a **poster** hero with no Trailer it stands in the
+row instead: `(download)` · `[Смотреть]` · `(bookmark)`; there a downloaded film keeps its circle
+(filled disc), which asks before deleting (Sasha, 2026-12-24).
+
 Tap idle download = start current title/episode.  
 **Long-press** on series download: whole season · all unwatched in season · all episodes.
 
