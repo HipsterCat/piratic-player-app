@@ -460,7 +460,7 @@ public struct MediaRowsView: View {
     // being in view and out of it, and the catalog keeps loading while it is in view —
     // an appear per batch alone missed one and left the spinner spinning.
     if onLoadMoreSections != nil || onSectionsFootVisible != nil, hasLoadedRows {
-      ProgressView()
+      ShelvesFootSpinner()
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
         .onAppear {
@@ -762,6 +762,30 @@ private struct HeroUnderChrome: ViewModifier {
 #endif
   }
 }
+#endif
+
+#if os(iOS)
+/// The spinner at the page's foot: UIKit's own, the one `ProgressView` draws on iOS.
+/// On iOS 26.5 a SwiftUI `ProgressView` made by the lazy stack under the «Главная ⌄»
+/// toolbar menu updates itself without end: the main thread never leaves that update and
+/// the page freezes mid-scroll. Not on iOS 27.3. Back to `ProgressView` once 26 is dropped.
+private struct ShelvesFootSpinner: UIViewRepresentable {
+  func makeUIView(context: Context) -> UIActivityIndicatorView {
+    let spinner = UIActivityIndicatorView(style: .medium)
+    spinner.color = .label  // the app's `.tint(.primary)`, which `ProgressView` took
+    spinner.startAnimating()
+    return spinner
+  }
+
+  func updateUIView(_ spinner: UIActivityIndicatorView, context: Context) {}
+
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIActivityIndicatorView,
+                    context: Context) -> CGSize? {
+    uiView.intrinsicContentSize
+  }
+}
+#elseif !os(tvOS)
+private typealias ShelvesFootSpinner = ProgressView<EmptyView, EmptyView>
 #endif
 
 /// Lifts the row title on focus. The stock tvOS button styles would wrap it in a filled
