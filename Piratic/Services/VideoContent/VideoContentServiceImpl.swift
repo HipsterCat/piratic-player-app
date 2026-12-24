@@ -24,17 +24,19 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
 
   func fetch(shortcut: MediaShortcut, contentType: MediaType, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
     let request = ShortcutItemsRequest(shortcut: shortcut, contentType: contentType, page: page, perPage: perPage)
+    let listing = ListedItemCache.shared.generation
     var response = try await apiClient.sharedRead(request, as: PaginatedData<MediaItem>.self)
     response.items = await fresh(response.items)
-    ListedItemCache.shared.remember(response.items)
+    ListedItemCache.shared.remember(response.items, generation: listing)
     return response
   }
 
   func fetch(shortcut: MediaShortcut, filter: LibraryFilter, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
     let request = ShortcutItemsRequest(shortcut: shortcut, filter: filter, page: page, perPage: perPage)
+    let listing = ListedItemCache.shared.generation
     var response = try await apiClient.sharedRead(request, as: PaginatedData<MediaItem>.self)
     response.items = await fresh(response.items)
-    ListedItemCache.shared.remember(response.items)
+    ListedItemCache.shared.remember(response.items, generation: listing)
     return response
   }
 
@@ -43,12 +45,13 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
               page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
     let request = SearchItemsRequest(query: query, filter: filter, sort: sort, field: field,
                                      page: page, perPage: perPage)
+    let listing = ListedItemCache.shared.generation
     var response = try await apiClient.sharedRead(request, as: PaginatedData<MediaItem>.self)
     if let filter, filter.hasClientSideFacets {
       response.items = response.items.filter { filter.clientSideMatches($0) }
     }
     response.items = await fresh(response.items)
-    ListedItemCache.shared.remember(response.items)
+    ListedItemCache.shared.remember(response.items, generation: listing)
     return response
   }
 
@@ -74,9 +77,10 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
 
   func fetchSimilar(for id: String) async throws -> ArrayData<MediaItem> {
     let request = SimilarItemsRequest(id: id)
+    let listing = ListedItemCache.shared.generation
     var response = try await apiClient.sharedRead(request, as: ArrayData<MediaItem>.self)
     response.items = await fresh(response.items)
-    ListedItemCache.shared.remember(response.items)
+    ListedItemCache.shared.remember(response.items, generation: listing)
     return response
   }
 
@@ -90,6 +94,7 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
     let request = BookmarkItemsRequest(id: id, page: page, perPage: perPage)
     let membership = BookmarkMembershipStore.shared
     let epoch = membership.epoch, askedAt = Date()
+    let listing = ListedItemCache.shared.generation
     var response = try await apiClient.sharedRead(request, as: BookmarkFolderItemsData.self)
     // Whoever asked, the folder's titles are now known to be in it: every card menu,
     // title page and banner reads that (`BookmarkMembershipStore`).
@@ -98,7 +103,7 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
                       pagination: response.pagination, askedAt: askedAt, epoch: epoch)
     }
     response.items = await fresh(response.items)
-    ListedItemCache.shared.remember(response.items)
+    ListedItemCache.shared.remember(response.items, generation: listing)
     return response
   }
 
@@ -123,13 +128,14 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
 
   func fetchItems(filter: LibraryFilter, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
     let request = ItemsRequest(filter: filter, page: page, perPage: perPage)
+    let listing = ListedItemCache.shared.generation
     var response = try await apiClient.sharedRead(request, as: PaginatedData<MediaItem>.self)
     // Rating / quality / AC3 query params are silently ignored by /v1/items — filter locally.
     if filter.hasClientSideFacets {
       response.items = response.items.filter { filter.clientSideMatches($0) }
     }
     response.items = await fresh(response.items)
-    ListedItemCache.shared.remember(response.items)
+    ListedItemCache.shared.remember(response.items, generation: listing)
     return response
   }
 

@@ -68,6 +68,20 @@ final class PlaybackActionTests: XCTestCase {
 
   // MARK: - isSeries
 
+  /// What an account leaves in a shared cache: the title, none of its marks.
+  func testATitleWithoutViewerStateStartsFromTheBeginning() {
+    let film = item(videos: [video(watched: 1, time: 500)])
+    XCTAssertEqual(film.withoutViewerState().playbackAction, .play)
+    XCTAssertEqual(film.withoutViewerState().videos?.first?.watching.time, 0)
+
+    let series = item(seasons: [season(1, episodes: [episode(number: 1, watched: 1),
+                                                     episode(number: 2, watched: 0, time: 500)])])
+    let clean = series.withoutViewerState()
+    XCTAssertEqual(clean.playbackAction, .play)
+    XCTAssertEqual(clean.seasons?.first?.episodes.map(\.isWatched), [false, false])
+    XCTAssertEqual(clean.seasons?.first?.episodes.map(\.number), [1, 2])
+  }
+
   /// Regression: `seasons` is nil for films, and the old `?? false` default made
   /// every film report as a series.
   func testFilmIsNotASeries() {

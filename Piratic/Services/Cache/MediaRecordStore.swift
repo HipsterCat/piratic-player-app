@@ -57,6 +57,11 @@ final class MediaRecordStore {
     return ref
   }
 
+  /// Another account: the facts stay, what the payloads said about the last viewer goes.
+  func forgetViewer() {
+    for ref in records.keys { records[ref]?.reported = .unknown }
+  }
+
   /// Drops every record no row refers to any more, then writes what is left.
   func keepOnly(_ refs: Set<MediaRef>) {
     records = records.filter { refs.contains($0.key) }
