@@ -52,7 +52,17 @@ enum AppIconBadgePreferences {
 /// Pushes the Home Screen / Dock badge from the watching-serials list.
 @MainActor
 enum AppIconBadgeController {
+  private static var lastSerials: [WatchingItem]?
+
+  /// Another number of episodes left on the followed series Кинопаб lacks.
+  static func localFollowsChanged() {
+    // Signed out since, or not fetched yet: no list to add them to.
+    guard let lastSerials, WatchingListCache.shared.followedEpisodeTotal != nil else { return }
+    apply(serials: lastSerials)
+  }
+
   static func apply(serials: [WatchingItem]) {
+    lastSerials = serials
     guard AppIconBadgePreferences.isEnabled else {
       clear()
       return
@@ -61,9 +71,10 @@ enum AppIconBadgeController {
     switch AppIconBadgePreferences.mode {
     case .unwatchedEpisodes:
       // Same total as the Watchlist tab / New Episodes subtitle (`unwatchedCount`).
-      count = serials.unwatchedEpisodeTotal
+      count = serials.unwatchedEpisodeTotal + SubscriptionCalendar.shared.localUnwatchedTotal
     case .showsWithNewEpisodes:
       count = serials.filter { ($0.unwatchedCount ?? 0) > 0 }.count
+        + SubscriptionCalendar.shared.localUnwatched.count
     }
     // Never asks here: this runs at launch. Without permission the system just shows no
     // badge; the ask comes from following a series or the Settings toggle

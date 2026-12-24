@@ -4565,6 +4565,7 @@ class MediaItemModel: ObservableObject {
       } else {
         store.clear(id: external.itemID)
       }
+      SubscriptionCalendar.shared.setWatched(isWatched, itemID: external.itemID)
       if !external.isSeries { markOnServers(watched: isWatched) }
       presentWatchedHud(nowWatched: isWatched)
       return
