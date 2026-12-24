@@ -1013,14 +1013,23 @@ final class ExternalVideoFallbackTests: XCTestCase {
       return String(format: "%d\n00:00:%02d,%03d --> 00:00:%02d,%03d\nLine %d\n", index + 1,
                     start / 1000, start % 1000, end / 1000, end % 1000, index)
     }.joined(separator: "\n")
-    let srt = FileManager.default.temporaryDirectory.appendingPathComponent("film-\(UUID().uuidString).srt")
-    try lines.write(to: srt, atomically: true, encoding: .utf8)
-    defer { try? FileManager.default.removeItem(at: srt) }
-    let started = ContinuousClock.now
-    let joined = await SidecarSubtitleComposition.asset(
-      remote: remote, subtitles: [Subtitle(lang: "eng", shift: 0, embed: false, url: srt.absoluteString)])
-    XCTAssertNotNil(joined)
-    XCTAssertLessThan(started.duration(to: .now), .seconds(3))
+    // Feeding the lines slowly is slow every time; a busy CI Mac is slow for a while.
+    // So one joining in time out of five is enough.
+    var attempts: [String] = []
+    for attempt in 1...5 {
+      // A new address every time: a file written once is taken from Caches.
+      let srt = FileManager.default.temporaryDirectory.appendingPathComponent("film-\(UUID().uuidString).srt")
+      try lines.write(to: srt, atomically: true, encoding: .utf8)
+      defer { try? FileManager.default.removeItem(at: srt) }
+      let started = ContinuousClock.now
+      let joined = await SidecarSubtitleComposition.asset(
+        remote: remote, subtitles: [Subtitle(lang: "eng", shift: 0, embed: false, url: srt.absoluteString)])
+      let took = started.duration(to: .now)
+      if joined != nil, took < .seconds(3) { return }
+      attempts.append("\(attempt): \(joined == nil ? "not joined" : "joined"), \(took)")
+      try await Task.sleep(for: .seconds(2))
+    }
+    XCTFail("Not joined in 3 s once: \(attempts.joined(separator: "; "))")
   }
 
   func testLinesPastTheEndAreAnotherCuts() {

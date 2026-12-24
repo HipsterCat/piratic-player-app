@@ -169,8 +169,8 @@ jobs:
     # Same image, Xcode 26.6, as TestFlight.
     runs-on: ${{ inputs.runner == 'hosted' && 'macos-26' || 'macos-26-intel' }}
     # Counts from the moment a Mac takes the job, not the wait before it. Smoke took 76 min
-    # on an Intel Mac.
-    timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 150 || 120 }}
+    # on an Intel Mac, two hours on a slow one.
+    timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 150 || 140 }}
     # Write only for the screenshot / focus-log refs below.
     permissions:
       contents: write
@@ -266,16 +266,18 @@ jobs:
           [ "$TEST_APP" = "true" ] && action=build-for-testing
           build_one() {
             local platform="$1" destination="$2" what="$3"
+            shift 3
             echo "::group::${platform} ${what}"
             local start=$SECONDS
             if ! xcodebuild \
               -project Piratic.xcodeproj \
               -scheme Piratic \
-              -destination "$destination" \
+              ${destination:+-destination "$destination"} \
               -clonedSourcePackagesDirPath "$SPM_DIR" \
               -skipMacroValidation \
               CODE_SIGNING_ALLOWED=NO \
               COMPILER_INDEX_STORE_ENABLE=NO \
+              "$@" \
               "$what" 2>&1 | tee "/tmp/build-${platform}.log"
             then
               grep -E "error:|error " "/tmp/build-${platform}.log" | sort -u | sed -n '1,15p' | while IFS= read -r line; do
@@ -293,7 +295,17 @@ jobs:
           wants tvos && build_one tvOS "id=$TVOS" "$action"
           wants ios && build_one iOS "id=$IOS" "$action"
           wants mac && build_one macOS 'platform=macOS' build
-          wants vision && build_one visionOS 'generic/platform=visionOS Simulator' build
+          if wants vision; then
+            if [ "$(uname -m)" = arm64 ]; then
+              build_one visionOS 'generic/platform=visionOS Simulator' build
+            else
+              # An Intel Mac has the visionOS SDK but no visionOS destination, and actool there
+              # can't build an asset catalog for it: the Swift code is compiled without them.
+              echo "::notice::visionOS on an Intel Mac: code only, asset catalogs are not compiled"
+              build_one visionOS '' build -sdk xrsimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+                'EXCLUDED_SOURCE_FILE_NAMES=*.xcassets *.icon'
+            fi
+          fi
           exit "$status"
 
       # PiraticUI's shader is compiled by `swift test` too.
@@ -347,6 +359,8 @@ jobs:
       # test was cut off at 180 s halfway through, while an HLS test passed at 147 s (2026-12-23).
       - name: Test iOS
         id: ios
+        # A job stopped by its own limit leaves no log; a step stopped by this one does.
+        timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 90 || 45 }}
         if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' ios ') && steps.compile.outputs.iOS == 'success' }}
         env:
           UDID: ${{ steps.sim.outputs.ios }}
@@ -354,6 +368,8 @@ jobs:
           set -o pipefail
           # Stacks of a main thread that never idles (printed by «Hang samples»).
           .github/scripts/hang-sampler.sh /tmp/test-app-ios.log "$UDID" >>/tmp/hang-sampler.log 2>&1 &
+          # xcodebuild gives a simulator 60 s to boot; the first boot of a new one takes longer.
+          perl -e 'alarm 600; exec @ARGV' xcrun simctl bootstatus "$UDID" -b || echo "::warning::The simulator did not report a finished boot"
           if ! xcodebuild \
             -project Piratic.xcodeproj \
             -scheme Piratic \
@@ -375,6 +391,7 @@ jobs:
 
       - name: Test tvOS
         id: tvos
+        timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 90 || 35 }}
         if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' tvos ') && steps.compile.outputs.tvOS == 'success' }}
         env:
           UDID: ${{ steps.sim.outputs.tvos }}
@@ -382,6 +399,8 @@ jobs:
           set -o pipefail
           # Stacks of a main thread that never idles (printed by «Hang samples»).
           .github/scripts/hang-sampler.sh /tmp/test-app.log "$UDID" >>/tmp/hang-sampler.log 2>&1 &
+          # xcodebuild gives a simulator 60 s to boot; the first boot of a new one takes longer.
+          perl -e 'alarm 600; exec @ARGV' xcrun simctl bootstatus "$UDID" -b || echo "::warning::The simulator did not report a finished boot"
           if ! xcodebuild \
             -project Piratic.xcodeproj \
             -scheme Piratic \

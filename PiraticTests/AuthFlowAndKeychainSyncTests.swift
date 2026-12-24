@@ -1021,7 +1021,8 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
   func testLogoutClearsTheTokenWithoutWaitingForUnlink() async {
     let session = RecordingURLSession()
     session.handler = { request in
-      try await Task.sleep(for: .seconds(2))
+      // Far longer than a busy CI Mac takes to sign out (1.2 s, 2026-12-24).
+      try await Task.sleep(for: .seconds(20))
       let response = HTTPURLResponse(
         url: request.url ?? URL(string: "https://api.example.com/v1/device/unlink")!,
         statusCode: 200, httpVersion: nil, headerFields: nil
@@ -1041,7 +1042,7 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
 
     let started = Date()
     authService.logout(userInitiated: false)
-    XCTAssertLessThan(Date().timeIntervalSince(started), 1,
+    XCTAssertLessThan(Date().timeIntervalSince(started), 10,
                       "local sign-out must not wait for device/unlink")
     let cleared: AccessToken? = tokenService.token()
     XCTAssertNil(cleared)
