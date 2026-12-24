@@ -21,10 +21,15 @@ public enum MediaCardPrimaryAction: String, Codable, Hashable, Sendable {
 public struct MediaCardTrailer: Hashable, Sendable {
   public let tmdbKey: String
   public let season: Int?
+  /// The title's trailer on YouTube, for the card's menu; nil when TMDB knows none.
+  public let youTubeKey: String?
+  public let youTubeName: String?
 
-  public init(tmdbKey: String, season: Int? = nil) {
+  public init(tmdbKey: String, season: Int? = nil, youTubeKey: String? = nil, youTubeName: String? = nil) {
     self.tmdbKey = tmdbKey
     self.season = season
+    self.youTubeKey = youTubeKey
+    self.youTubeName = youTubeName
   }
 }
 
@@ -1777,8 +1782,7 @@ public struct MediaCardView: View {
   /// A still that is missing or on its way: the name on the shared plate, or, on a
   /// trailer, its play button (YouTube's own mark for YouTube, Sasha, 2026-11-14).
   private var stillPlate: some View {
-    // The trailers' rail has a Play of its own over it, and the name in the caption.
-    ArtworkPlate(title: plateShowsPlay || card.trailer != nil ? nil : plateTitle)
+    ArtworkPlate(title: plateShowsPlay ? nil : plateTitle)
       .overlay {
         // Hover, focus and the loading spinner put Play in the same place.
         if plateShowsPlay, !showsPlayChrome {
