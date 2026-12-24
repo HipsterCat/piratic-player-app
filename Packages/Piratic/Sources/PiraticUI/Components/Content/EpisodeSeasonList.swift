@@ -63,6 +63,8 @@ public enum EpisodeListMetrics {
   /// The Mac's blocks; iOS has the system's.
   static let blockCornerRadius: CGFloat = 14
   static let blockSpacing: CGFloat = 16
+  /// Between the sheet's bar and the first block.
+  static let topMargin: CGFloat = 8
   /// A sheet's side margin on the Mac, as every picker sheet's.
   static let sheetMargin: CGFloat = 16
   /// A trailing mark or control, whatever it is.
@@ -231,13 +233,21 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
                     isFirst: Bool, isLast: Bool, separatorInset: CGFloat) -> some ViewModifier {
 #if os(macOS)
     MacBlockCell(id: id, isFirst: isFirst, isLast: isLast,
-                 gap: isFirst && block.id != blocks.first?.id ? EpisodeListMetrics.blockSpacing : 0,
+                 gap: isFirst ? gap(above: block) : 0,
                  separatorInset: separatorInset, margin: margin, list: listFrame,
                  hovered: $hovered, cellInset: $cellInset)
 #else
     SystemBlockCell()
 #endif
   }
+
+#if os(macOS)
+  /// A sheet's first block stands off the bar over it, as iOS's does.
+  private func gap(above block: EpisodeListBlock<Row>) -> CGFloat {
+    guard block.id == blocks.first?.id else { return EpisodeListMetrics.blockSpacing }
+    return margin == .sheet && Top.self == EmptyView.self ? EpisodeListMetrics.topMargin : 0
+  }
+#endif
 
   private var topCell: some ViewModifier {
 #if os(macOS)
@@ -257,7 +267,7 @@ private struct ListLook: ViewModifier {
       .listStyle(.insetGrouped)
       .listSectionSpacing(16)
       // The first block stands under the bar as the blocks do under each other.
-      .contentMargins(.top, 8, for: .scrollContent)
+      .contentMargins(.top, EpisodeListMetrics.topMargin, for: .scrollContent)
 #endif
   }
 }
