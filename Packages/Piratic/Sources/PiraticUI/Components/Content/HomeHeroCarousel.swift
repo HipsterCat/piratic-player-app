@@ -42,6 +42,7 @@ public struct HomeHeroCarousel: View {
   private let isCompact: Bool
   /// The window's shorter side, which the iPad sizes the wide logo by (`markBox`).
   private let logoBasis: CGFloat?
+  private let showsWholePicture: Bool
   private let onPlay: (MediaCard) -> Void
   private let onWarmPlay: ((MediaCard) -> Void)?
   private let onDetails: (MediaCard) -> Void
@@ -141,6 +142,7 @@ public struct HomeHeroCarousel: View {
   ///   - sideInset: the page's leading margin, so the words start where the rows do.
   ///   - isCompact: the phone's centred column instead of the leading one.
   ///   - logoBasis: the window's shorter side; the iPad's wide logo box is a share of it.
+  ///   - showsWholePicture: the wide picture edge to edge (`WideHeroPicture`): an iPad in portrait.
   ///   - isActive: the page is the one on screen — its tab selected and nothing pushed
   ///     over it. A Mac keeps the page under a pushed one alive and "appeared".
   ///   - shownIndex: the title on screen, owned by the page, so back from a pushed page
@@ -151,6 +153,7 @@ public struct HomeHeroCarousel: View {
               sideInset: CGFloat,
               isCompact: Bool,
               logoBasis: CGFloat? = nil,
+              showsWholePicture: Bool = false,
               onPlay: @escaping (MediaCard) -> Void,
               onWarmPlay: ((MediaCard) -> Void)? = nil,
               onDetails: @escaping (MediaCard) -> Void,
@@ -164,6 +167,7 @@ public struct HomeHeroCarousel: View {
     self.sideInset = sideInset
     self.isCompact = isCompact
     self.logoBasis = logoBasis
+    self.showsWholePicture = showsWholePicture
     self.onPlay = onPlay
     self.onWarmPlay = onWarmPlay
     self.onDetails = onDetails
@@ -411,6 +415,7 @@ public struct HomeHeroCarousel: View {
                               presentedID: $artworkID,
                               width: size.width, height: size.height + topBleed,
                               topBleed: topBleed, isCompact: isCompact,
+                              showsWholePicture: showsWholePicture,
                               video: heroVideo?.playing)
 #if os(macOS)
           .modifier(HeroStretchEffect(stretch: heroStretch, height: size.height + topBleed))
@@ -586,7 +591,8 @@ public struct HomeHeroCarousel: View {
   /// memory cache on the first paint of a neighbour.
   private var warmupBackdropSize: CGSize {
     HeroPagePicture.decodeSize(width: size.width, height: size.height + topBleed,
-                            topBleed: topBleed, isCompact: isCompact)
+                            topBleed: topBleed, isCompact: isCompact,
+                            showsWholePicture: showsWholePicture)
   }
 
   /// How long one title stays before the next — tvOS's `TVPageHeroCarousel.dwell`.
@@ -1296,6 +1302,7 @@ private struct HeroArtworkTransition: View {
   let height: CGFloat
   let topBleed: CGFloat
   let isCompact: Bool
+  let showsWholePicture: Bool
   /// The trailer playing over the settled title's picture.
   let video: HeroVideoPlayback?
 
@@ -1338,7 +1345,7 @@ private struct HeroArtworkTransition: View {
         let isIncoming = feature.card.id != current.card.id
         let waits = isIncoming && !revealsIncoming
         HeroPagePicture(feature: feature, width: width, height: height, topBleed: topBleed,
-                        isCompact: isCompact,
+                        isCompact: isCompact, showsWholePicture: showsWholePicture,
                         underVideo: hand == nil && !isIncoming && incoming == nil && video?.cardID == feature.card.id,
                         onReady: { pictureReady(feature) })
           // The turn reads as movement, with no edge in the frame: both pictures drift
@@ -1529,6 +1536,7 @@ private struct HeroPagePicture: View {
   let height: CGFloat
   let topBleed: CGFloat
   let isCompact: Bool
+  let showsWholePicture: Bool
   /// A trailer plays over it: the phone's sharp still steps aside, as on the title page —
   /// both fading out over the same run were a double exposure (Sasha, 2026-11-30).
   var underVideo = false
@@ -1538,13 +1546,13 @@ private struct HeroPagePicture: View {
   @Environment(\.pageMargins) private var pageMargins
 
   static func decodeSize(width: CGFloat, height: CGFloat, topBleed: CGFloat,
-                         isCompact: Bool) -> CGSize {
+                         isCompact: Bool, showsWholePicture: Bool) -> CGSize {
 #if os(iOS) || os(visionOS)
     if isCompact {
       let still = min((width * CompactHeroStill.tallness).rounded(), max(height - topBleed, 0))
       return CGSize(width: width, height: topBleed + still)
     }
-    return WideHeroPicture.decodeSize(width: width)
+    return WideHeroPicture.decodeSize(width: width, showsWhole: showsWholePicture)
 #else
     return CGSize(width: width, height: height)
 #endif
@@ -1576,6 +1584,7 @@ private struct HeroPagePicture: View {
     } else {
       WideHeroPicture(urls: feature.backdropCandidates, width: width, height: height,
                       coveredLeading: pageMargins?.coveredLeading ?? 0,
+                      showsWhole: showsWholePicture,
                       onLoaded: onReady, onFailed: onReady)
     }
 #else

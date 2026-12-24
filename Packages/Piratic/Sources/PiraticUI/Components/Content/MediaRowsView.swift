@@ -421,6 +421,7 @@ public struct MediaRowsView: View {
             sideInset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset,
             isCompact: heroIsCompact,
             logoBasis: heroLogoBasis,
+            showsWholePicture: heroShowsWholePicture,
             onPlay: { onHeroPlay?($0) },
             onWarmPlay: onHeroWarmPlay,
             onDetails: { onHeroDetails?($0) },
@@ -583,6 +584,16 @@ public struct MediaRowsView: View {
     return min(containerWidth, screen)
 #else
     nil
+#endif
+  }
+
+  /// An iPad in portrait, by the title page's own rule (`padPortraitHero`): both draw the
+  /// picture whole there, so it stands still as the banner opens.
+  private var heroShowsWholePicture: Bool {
+#if os(iOS)
+    !heroIsCompact && containerHeight + barInsets.top + barInsets.bottom > containerWidth
+#else
+    false
 #endif
   }
 

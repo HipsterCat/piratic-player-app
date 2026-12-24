@@ -163,25 +163,33 @@ public struct WideHeroPicture: View {
   let width: CGFloat
   let height: CGFloat
   let coveredLeading: CGFloat
+  let showsWhole: Bool
   let onLoaded: (() -> Void)?
   let onFailed: (() -> Void)?
 
+  /// `showsWhole`: the 16:9 picture edge to edge — the Home banner of an iPad in portrait,
+  /// as the title page draws it there (`padPortraitHero`). On the wider canvas it was cut
+  /// at the sides and shrank by a fifth as the page opened (Sasha, 2026-12-24).
   public init(urls: [URL], width: CGFloat, height: CGFloat, coveredLeading: CGFloat,
+              showsWhole: Bool = false,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil) {
     self.urls = urls
     self.width = width
     self.height = height
     self.coveredLeading = coveredLeading
+    self.showsWhole = showsWhole
     self.onLoaded = onLoaded
     self.onFailed = onFailed
   }
 
-  public static func decodeSize(width: CGFloat) -> CGSize {
-    CGSize(width: (width * 1.24).rounded(), height: (width * 11 / 16).rounded())
+  public static func decodeSize(width: CGFloat, showsWhole: Bool = false) -> CGSize {
+    // The title page's portrait size to the point, so it opens on the banner's own decode.
+    if showsWhole { return CGSize(width: width, height: (width * 9 / 16).rounded()) }
+    return CGSize(width: (width * 1.24).rounded(), height: (width * 11 / 16).rounded())
   }
 
   public var body: some View {
-    let canvas = Self.decodeSize(width: width)
+    let canvas = Self.decodeSize(width: width, showsWhole: showsWhole)
     let offset = coveredLeading >= 40 ? (coveredLeading / 2).rounded() : 0
     Color.black
       .overlay(alignment: .top) {
