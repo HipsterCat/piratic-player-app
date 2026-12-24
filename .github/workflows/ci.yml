@@ -171,8 +171,9 @@ jobs:
     # Same image, Xcode 26.6, as TestFlight.
     runs-on: ${{ inputs.runner == 'hosted' && 'macos-26' || 'macos-26-intel' }}
     # Counts from the moment a Mac takes the job, not the wait before it. Smoke took 76 min
-    # on an Intel Mac, two hours on a slow one.
-    timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 150 || 140 }}
+    # on an Intel Mac; on a slow one main needed 57 min to compile four platforms, 45 for iOS
+    # and 37 for tvOS, and was stopped at the end of both (2026-12-24).
+    timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 240 || 190 }}
     # Write only for the screenshot / focus-log refs below.
     permissions:
       contents: write
@@ -345,7 +346,7 @@ jobs:
         if: ${{ !cancelled() && env.TEST_APP == 'true' && env.SUITE == 'full' }}
         run: |
           python3 tools/slow-hls-server.py 6 >/tmp/slow-hls-server.log 2>&1 &
-          for _ in 1 2 3 4 5 6 7 8 9 10; do
+          for _ in $(seq 60); do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 http://127.0.0.1:8765/ok || true)
             if [ "$code" = "200" ]; then
               echo "slow HLS listening on :8765"
@@ -357,12 +358,12 @@ jobs:
           cat /tmp/slow-hls-server.log
           exit 1
 
-      # Seven minutes a test, not three: GitHub's Intel Macs have no GPU, and there the smoke
-      # test was cut off at 180 s halfway through, while an HLS test passed at 147 s (2026-12-23).
+      # Ten minutes a test: GitHub's Intel Macs have no GPU. On a slow one the smoke test was
+      # on its last step at 7 min, 2.5 of them spent opening the app (2026-12-24).
       - name: Test iOS
         id: ios
         # A job stopped by its own limit leaves no log; a step stopped by this one does.
-        timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 90 || 45 }}
+        timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 90 || 60 }}
         if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' ios ') && steps.compile.outputs.iOS == 'success' }}
         env:
           UDID: ${{ steps.sim.outputs.ios }}
@@ -379,7 +380,7 @@ jobs:
             -clonedSourcePackagesDirPath "$SPM_DIR" \
             -skipMacroValidation \
             -test-timeouts-enabled YES \
-            -maximum-test-execution-time-allowance 420 \
+            -maximum-test-execution-time-allowance 600 \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
             $ONLY_TESTING \
@@ -393,7 +394,7 @@ jobs:
 
       - name: Test tvOS
         id: tvos
-        timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 90 || 35 }}
+        timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 90 || 55 }}
         if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' tvos ') && steps.compile.outputs.tvOS == 'success' }}
         env:
           UDID: ${{ steps.sim.outputs.tvos }}
@@ -410,7 +411,7 @@ jobs:
             -clonedSourcePackagesDirPath "$SPM_DIR" \
             -skipMacroValidation \
             -test-timeouts-enabled YES \
-            -maximum-test-execution-time-allowance 420 \
+            -maximum-test-execution-time-allowance 600 \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
             $ONLY_TESTING \

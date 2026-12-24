@@ -25,6 +25,10 @@ final class PlaybackHLSUITests: XCTestCase {
   /// queries timed out (2026-12-24). The playlist, the player and the marks are the same.
   private static let quality = "sd480"
 
+  /// How long a stream may take to play. A slow Intel Mac was still preparing the advanced
+  /// one after 45 s (tvOS, 2026-12-24).
+  private static let startLimit: TimeInterval = 120
+
   override func setUpWithError() throws {
     continueAfterFailure = false
 #if os(macOS)
@@ -59,8 +63,8 @@ final class PlaybackHLSUITests: XCTestCase {
 #endif
     let probe = app.staticTexts["piratic.player.probe"]
     XCTAssertTrue(probe.waitForExistence(timeout: 20), "the player screen never opened")
-    // The picture moves: ready, rate > 0, and the clock past 3 s within 45 s.
-    let deadline = Date().addingTimeInterval(45)
+    // The picture moves: ready, rate > 0, and the clock past 3 s within `startLimit`.
+    let deadline = Date().addingTimeInterval(Self.startLimit)
     var last = ""
     while Date() < deadline {
       last = probe.label
@@ -74,7 +78,7 @@ final class PlaybackHLSUITests: XCTestCase {
       }
       Thread.sleep(forTimeInterval: 1)
     }
-    XCTFail("\(stream) did not play within 45 s; player said «\(last)»")
+    XCTFail("\(stream) did not play within \(Int(Self.startLimit)) s; player said «\(last)»")
   }
 
   // MARK: - A card's Play (`RememberedSourcePlayback`)
@@ -160,7 +164,7 @@ final class PlaybackHLSUITests: XCTestCase {
   private func expectPlaying(_ app: XCUIApplication, source expected: String?) throws {
     let probe = app.staticTexts["piratic.player.probe"]
     XCTAssertTrue(probe.waitForExistence(timeout: 45), "the player never opened")
-    let deadline = Date().addingTimeInterval(45)
+    let deadline = Date().addingTimeInterval(Self.startLimit)
     var last = ""
     while Date() < deadline {
       last = probe.label
@@ -173,6 +177,6 @@ final class PlaybackHLSUITests: XCTestCase {
       }
       Thread.sleep(forTimeInterval: 1)
     }
-    XCTFail("the video did not play within 45 s; player said «\(last)»")
+    XCTFail("the video did not play within \(Int(Self.startLimit)) s; player said «\(last)»")
   }
 }
