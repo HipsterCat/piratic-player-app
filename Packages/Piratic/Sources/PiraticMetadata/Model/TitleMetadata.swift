@@ -684,6 +684,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable, Codable {
     case simkl
     /// WeTrakr's community, 0…10, with votes and ten bars, through our worker (`/v1/ratings/wetrakr`).
     case wetrakr
+    /// Кино Mail's viewers, 0…10, with votes, through our worker (`/v1/ratings/kinomail`).
+    case kinoMail
   }
 
   public var id: Kind { kind }
@@ -738,7 +740,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable, Codable {
     case .letterboxd, .myShows, .yandex, .crunchyroll: value * 2
     case .rogerEbert: value * 2.5
     case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .shikimori, .aniDB,
-         .metacriticUser, .filmRu, .aniLibria, .simkl, .wetrakr: value
+         .metacriticUser, .filmRu, .aniLibria, .simkl, .wetrakr, .kinoMail: value
     }
   }
 
@@ -1382,6 +1384,14 @@ public struct TitleMetadata: Sendable {
   public init() {}
 
   public var titleLogoURL: URL? { artwork.titleLogo }
+
+  /// A regular episode comes out today or later, by whichever source knows.
+  public func hasEpisodeAhead(now: Date = Date()) -> Bool {
+    guard let next = nextEpisode, next.seasonNumber > 0, let date = next.airDate else { return false }
+    let calendar = Calendar.current
+    return calendar.startOfDay(for: date) >= calendar.startOfDay(for: now)
+  }
+
   public var backdropURL: URL? { artwork.backdrop }
 
   public mutating func merge(_ other: TitleMetadata) {

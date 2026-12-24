@@ -140,30 +140,16 @@ struct RailCardTrailer: View {
   let isEngaged: Bool
   @Environment(\.railVideo) private var source
   @Environment(\.railTrailerState) private var state
-#if !os(macOS)
-  /// A frame of the video is on screen.
-  @State private var isShowing = false
-#endif
 
   var body: some View {
     let playing = source?.playing.flatMap { $0.cardID == cardID ? $0 : nil }
     ZStack {
-#if os(macOS)
-      // The pointer brings the card's own Play up.
+      // No Play of its own: the card's comes up on hover and focus, as on every still
+      // that plays (Sasha, 2026-12-24).
       if let playing {
         TrailerVideoLayer(player: playing.player)
           .id(ObjectIdentifier(playing.player))
       }
-#else
-      if let playing {
-        TrailerVideoLayer(player: playing.player, onShowing: { isShowing = $0 })
-          .id(ObjectIdentifier(playing.player))
-      }
-      // Touch has no hover: a still that is a trailer says so until it moves.
-      if playing == nil || !isShowing {
-        LandscapePlayChromeView()
-      }
-#endif
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)

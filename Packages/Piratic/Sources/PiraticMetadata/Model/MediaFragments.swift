@@ -93,6 +93,18 @@ public enum TMDBSeasonMatch {
     return nil
   }
 
+  /// kino.pub is past everything TMDB lists: a later season, and more episodes in all than
+  /// TMDB counts. The count tells it from a run kino.pub merely cuts into more seasons. Then
+  /// TMDB's «ended» is about the seasons before, and its list lacks the new one.
+  public static func isPastTMDB(kinoSeasons: [(number: Int, episodeCount: Int)],
+                                tmdbSeasons: [Int], tmdbEpisodeCount: Int?) -> Bool {
+    let regular = kinoSeasons.filter { $0.number > 0 && !EpisodeGridMatch.isYear($0.number) }
+    guard regular.count == kinoSeasons.filter({ $0.number > 0 }).count,
+          let latest = regular.map(\.number).max(), let known = tmdbSeasons.filter({ $0 > 0 }).max(),
+          let tmdbEpisodeCount, tmdbEpisodeCount > 0 else { return false }
+    return latest > known && regular.reduce(0) { $0 + $1.episodeCount } > tmdbEpisodeCount
+  }
+
   /// One TMDB season for an unmapped kino block — never every remaining summary
   /// (15-season hang on open, Sasha 2026-11-14).
   public static func unmappedSeasonCandidates(kinoNumber: Int,

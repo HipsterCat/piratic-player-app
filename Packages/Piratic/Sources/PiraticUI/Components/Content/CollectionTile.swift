@@ -87,48 +87,18 @@ public struct CollectionStatsLine: View {
   }
 }
 
-/// Who made a list: their name and picture; `source` (Trakt…) follows the name, or stands
-/// alone when the service does not say who.
+/// Who made a list; `source` (Trakt…) follows the name, or stands alone when the service does
+/// not say who. Words only, no picture of the author (Sasha, 2026-12-23).
 public struct CollectionByline: Hashable, Sendable {
   public let name: String?
-  public let avatar: URL?
   public let source: String?
 
-  public init(name: String?, avatar: URL?, source: String?) {
+  public init(name: String?, source: String?) {
     self.name = name
-    self.avatar = avatar
     self.source = source
   }
 
   public var text: String { [name, source].compactMap { $0 }.joined(separator: " · ") }
-}
-
-/// The byline as a card and a row draw it: the round picture (the name's initial where there
-/// is none) and the words.
-struct CollectionBylineView: View {
-  let byline: CollectionByline
-  @ScaledMetric(relativeTo: .footnote) private var side: CGFloat = 18
-
-  var body: some View {
-    HStack(spacing: 6) {
-      if let name = byline.name {
-        ZStack {
-          Circle().fill(.fill.tertiary)
-          Text(verbatim: String(name.prefix(1)).uppercased())
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-          if let avatar = byline.avatar {
-            CachedRemoteImage(url: avatar, size: CGSize(width: side, height: side), contentMode: .fill)
-          }
-        }
-        .frame(width: side, height: side)
-        .clipShape(Circle())
-        .accessibilityHidden(true)
-      }
-      Text(verbatim: byline.text)
-        .lineLimit(1)
-    }
-  }
 }
 
 /// A collection as a horizontal card.
@@ -229,7 +199,8 @@ private struct CollectionTileCaption: View, Equatable {
         .help(title)
 #endif
       if let byline {
-        CollectionBylineView(byline: byline)
+        Text(verbatim: byline.text)
+          .lineLimit(1)
           .font(TypeScale.cardMeta)
           .foregroundStyle(Color.Piratic.text)
       }
@@ -543,7 +514,8 @@ public struct CollectionRow: View {
           .foregroundStyle(Color.Piratic.text)
           .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
         if let byline {
-          CollectionBylineView(byline: byline)
+          Text(verbatim: byline.text)
+            .lineLimit(1)
             .font(.subheadline)
             .foregroundStyle(Color.Piratic.text)
         }

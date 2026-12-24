@@ -79,6 +79,8 @@ public struct MediaScoreLogo: View {
     case simkl
     /// WeTrakr's community, out of 10, through our worker.
     case wetrakr
+    /// Кино Mail's viewers, out of 10, through our worker.
+    case kinoMail
 
     /// Sasha's full-colour marks for the sources that have no small set.
     fileprivate var extraAssetName: String? {
@@ -119,6 +121,7 @@ public struct MediaScoreLogo: View {
       case .aniLibria: return "anilibria"
       case .simkl: return "simkl"
       case .wetrakr: return "wetrakr"
+      case .kinoMail: return "kinomail"
       }
     }
 

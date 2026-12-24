@@ -1211,6 +1211,7 @@ enum TVSearchFilters {
     .init(options: MediaSortOrder.allCases.map { order in
       let direction = filter.sortDescending ? order.descendingTitleKey : order.ascendingTitleKey
       return .init(id: order.rawValue, title: order.titleKey.localized,
+                   systemImage: SortMenuIcon.symbol(for: order.titleKey),
                    subtitle: order == filter.sort ? direction.localized : nil)
     }, selectedID: filter.sort.rawValue)
   }
