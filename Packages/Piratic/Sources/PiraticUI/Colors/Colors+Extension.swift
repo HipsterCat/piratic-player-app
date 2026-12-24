@@ -53,9 +53,12 @@ extension Color {
 
     /// Opaque stand-in for Liquid Glass when sampling the backdrop is wrong:
     /// Reduce Transparency, Increase Contrast, or an A12-class Apple TV drawing
-    /// over live video. See `piraticGlass` / `piraticPlayerGlass`. Revisit at the
-    /// light-theme stage — the app is dark-only today.
+    /// over live video. See `piraticGlass` / `piraticPlayerGlass`. The dark one; in the
+    /// light scheme glass over a page takes `glassSubstituteLight`.
     public static let glassSubstitute = Color(white: 0.12)
+
+    /// The same stand-in under the light scheme's dark glyphs.
+    public static let glassSubstituteLight = Color(white: 0.92)
 
     /// Fills the frame of artwork that has not downloaded yet.
     public static let placeholder = Color.primary.opacity(0.08)
