@@ -1112,6 +1112,8 @@ struct MediaItemHeroView: View {
   @State private var heroBandSize: CGSize = Self.initialBandSize
   /// Trailer pressed before the details call brought its stream (iOS).
   @State private var awaitsTrailer = false
+  /// The words above Play on the phone, as tall as they are: the poster ends over them.
+  @State private var phoneTitleHeight: CGFloat = 0
 #endif
 #if os(iOS) || os(visionOS)
   @Environment(NavigationState.self) private var navigationState
@@ -1855,6 +1857,10 @@ struct MediaItemHeroView: View {
         factsLine
       }
       .fixedSize(horizontal: false, vertical: true)
+      .onGeometryChange(for: CGFloat.self, of: \.size.height) { phoneTitleHeight = $0 }
+      // Words so tall that the poster above them would be a stamp push Play down instead.
+      .padding(.top, showsCornerPoster
+               ? (phoneStillHeight * Self.phonePosterMinShare).rounded() + Self.phonePosterGap : 0)
       .frame(maxWidth: .infinity)
       .frame(minHeight: phoneAbovePlayHeight, alignment: .bottom)
 
@@ -1989,7 +1995,7 @@ struct MediaItemHeroView: View {
           .transition(.opacity)
       }
       if drawsPoster, showsCornerPoster, let url = heroPosterURL, still > 0 {
-        let posterHeight = (still * Self.phonePosterShare).rounded()
+        let posterHeight = Self.phonePosterHeight(still: still, titleHeight: phoneTitleHeight)
         CachedRemoteImage(url: url, contentMode: .fit)
           .frame(width: (posterHeight * CardAspect.poster.ratio).rounded(), height: posterHeight)
           .clipShape(RoundedRectangle(cornerRadius: Self.trailingPosterCornerRadius, style: .continuous))
@@ -2034,6 +2040,17 @@ struct MediaItemHeroView: View {
 
   /// A poster-only title's poster, as a share of the picture's height.
   static let phonePosterShare: CGFloat = 0.5
+  /// …and the least it shrinks to for a tall title (large text, a long name).
+  static let phonePosterMinShare: CGFloat = 0.3
+  /// The least room between the poster and the words under it.
+  static let phonePosterGap: CGFloat = 12
+
+  /// The poster's height above a title block `titleHeight` tall. The words grow upward from
+  /// Play and ran onto the poster's foot at a large text size (seen 2026-12-24).
+  static func phonePosterHeight(still: CGFloat, titleHeight: CGFloat) -> CGFloat {
+    let room = (still * phonePlayAt).rounded() - actionsGap - titleHeight - phonePosterGap
+    return min((still * phonePosterShare).rounded(), max((still * phonePosterMinShare).rounded(), room))
+  }
   /// A title kino.pub does not have that is not out yet: nobody has rated it.
   private var hasNoScoresToCome: Bool { isExternalTitle && isUnreleasedTitle }
 
