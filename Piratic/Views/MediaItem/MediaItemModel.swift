@@ -149,21 +149,134 @@ struct LampacSourceFacts: Equatable {
 }
 
 @MainActor
-class MediaItemModel: ObservableObject {
+@Observable
+final class MediaItemModel {
 
+  @ObservationIgnored
   private var itemsService: VideoContentService
+  @ObservationIgnored
   private var downloadManager: DownloadManager<DownloadMeta>
+  @ObservationIgnored
   private var errorHandler: ErrorHandler
+  @ObservationIgnored
   private var metadataService: MetadataService
   public var linkProvider: NavigationLinkProvider
   public var mediaItemId: Int
-  
-  @Published public var mediaItem: MediaItem = MediaItem.mock() {
-    didSet {
-      if mediaItem.id != oldValue.id || mediaItem.cast != oldValue.cast
-        || mediaItem.isEpisodicType != oldValue.isEpisodicType {
-        cachedCast = nil
-      }
+
+  /// Hero / metadata / library chrome. Sections that draw the title read this, not the page.
+  let hero = MediaItemHeroState()
+  /// Seasons, episode grid, download-prep sets for the rail.
+  let seasons = MediaItemSeasonsState()
+  /// Offers, streams, trailers, «Где смотреть».
+  let playback = MediaItemPlaybackState()
+  /// Similar, people shelves, collections, characters, lists, concert music.
+  let extras = MediaItemExtrasState()
+  /// Bumped when library / kino.pub status / download chrome change without a published field.
+  var libraryRevision = 0
+
+  /// Generation of the current page load. Reload and teardown bump it so stale tasks drop.
+  @ObservationIgnored private var pageLoadGeneration = 0
+  /// Unstructured page work. Cancelled on reload and when the cache drops this model.
+  /// Keyed by UUID so a finished task leaves the map in `defer` — keeping completed
+  /// tasks until `cancelPageLoads()` retains the model when a closure captures `self`.
+  @ObservationIgnored private var pageTasks: [UUID: Task<Void, Never>] = [:]
+  @ObservationIgnored private var applyingExternalMetadata = false
+  /// `didSet` did not run during `init`; computed setters do. Side effects wait until init ends.
+  @ObservationIgnored private var didFinishInit = false
+
+  private func noteMediaItemChanged(from oldValue: MediaItem) {
+    if mediaItem.id != oldValue.id || mediaItem.cast != oldValue.cast
+      || mediaItem.isEpisodicType != oldValue.isEpisodicType {
+      cachedCast = nil
+    }
+  }
+
+  private func noteExternalMetadataChanged(from oldValue: TitleMetadata) {
+    guard didFinishInit, !applyingExternalMetadata else { return }
+    applyingExternalMetadata = true
+    defer { applyingExternalMetadata = false }
+    if externalMetadata.cast != oldValue.cast || externalMetadata.crew != oldValue.crew {
+      cachedCast = nil
+    }
+    if externalMetadata.soap4meID != oldValue.soap4meID, !playsWithoutPage { loadSoap4meFiles() }
+    // The worker title's ids ride on every copy the page draws (sources never carry them).
+    if externalMetadata.catalogIDs.isEmpty, !catalogIDs.isEmpty { externalMetadata.catalogIDs = catalogIDs }
+    if externalMetadata.catalogRejected.isEmpty, !catalogRejected.isEmpty { externalMetadata.catalogRejected = catalogRejected }
+    if externalMetadata.externalRatings != oldValue.externalRatings || externalMetadata.catalogIDs != oldValue.catalogIDs
+        || externalMetadata.catalogRejected != oldValue.catalogRejected {
+      recomposeWatchOffers()
+    }
+    if !playsWithoutPage { loadServerTitles() }
+  }
+
+  private func noteServerTitlesChanged() {
+    let offers = serverTitles.map { WatchOffer.server($0.source.kind) }
+    if whereToWatchFeed.servers != offers { whereToWatchFeed.servers = offers }
+  }
+
+  private func noteFilmixPostChanged() {
+    let voices = filmixFiles().map { FilmixVoice(name: $0.displayName, translation: $0.translation) }
+    if whereToWatchFeed.filmixVoices != voices { whereToWatchFeed.filmixVoices = voices }
+  }
+
+  private func noteLampacOffersChanged() {
+    let found = Set(lampacOffers.keys)
+    if whereToWatchFeed.lampacFound != found { whereToWatchFeed.lampacFound = found }
+  }
+
+  private func libraryRevisionSinkForPerf() {
+    // Observation has no `objectWillChange`; PerfCounters still wants a page-change bump
+    // when library chrome republishes.
+  }
+
+  /// Drop every in-flight page load. Reload and cache eviction call this so a late
+  /// answer cannot paint the previous title or leak past the page.
+  func cancelPageLoads() {
+    pageLoadGeneration += 1
+    pageTasks.values.forEach { $0.cancel() }
+    pageTasks.removeAll()
+    soap4meFilesLoad?.cancel()
+    soap4meFilesLoad = nil
+    videoProbe?.cancel()
+    videoProbe = nil
+    lampacSearch?.cancel()
+    lampacSearch = nil
+    metadataAheadOfKinopub?.task.cancel()
+    metadataAheadOfKinopub = nil
+  }
+
+  /// Store an unstructured page task and drop it when the load generation moves on.
+  @discardableResult
+  func trackPageTask(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+    trackPageTask { _ in await operation() }
+  }
+
+  /// Same as `trackPageTask(_:)`, with the page passed in so the closure need not
+  /// capture `self` — an escaping capture would keep the model alive past cache eviction.
+  @discardableResult
+  func trackPageTask(_ operation: @escaping @MainActor (MediaItemModel) async -> Void) -> Task<Void, Never> {
+    let generation = pageLoadGeneration
+    let id = UUID()
+    let task = Task { @MainActor [weak self] in
+      defer { self?.pageTasks.removeValue(forKey: id) }
+      guard let self, self.pageLoadGeneration == generation, !Task.isCancelled else { return }
+      await operation(self)
+    }
+    pageTasks[id] = task
+    return task
+  }
+
+  isolated deinit {
+    cancelPageLoads()
+  }
+
+
+  public var mediaItem: MediaItem {
+    get { hero.mediaItem }
+    set {
+      let oldValue = hero.mediaItem
+      hero.mediaItem = newValue
+      noteMediaItemChanged(from: oldValue)
     }
   }
 
@@ -173,6 +286,7 @@ class MediaItemModel: ObservableObject {
     let people: [(person: MediaPerson, member: CastMember)]
   }
 
+  @ObservationIgnored
   private var cachedCast: CastSectionData?
 
   var castSection: CastSectionData {
@@ -197,16 +311,28 @@ class MediaItemModel: ObservableObject {
     return castSection.people.map(\.member.name)
   }
 
-  @Published public var itemLoaded: Bool = false
+  public var itemLoaded: Bool  {
+    get { hero.itemLoaded }
+    set { hero.itemLoaded = newValue }
+  }
   /// True after `fetchDetails` fails. The page says so where the details would have
   /// been: under a hero painted from the card (`hasPaintedItem`), or over the whole
   /// page when there is nothing to paint — never only as a toast, which left an empty
   /// page with a message that was gone in a moment (Sasha, 2026-11-08).
-  @Published public var loadFailed: Bool = false
+  public var loadFailed: Bool  {
+    get { hero.loadFailed }
+    set { hero.loadFailed = newValue }
+  }
   /// The failure behind `loadFailed`, so the retry state can say what actually went wrong.
-  @Published public var loadError: Error?
+  public var loadError: Error? {
+    get { hero.loadError }
+    set { hero.loadError = newValue }
+  }
   /// Try Again is out: the failure stays on screen until the answer (`retry()`).
-  @Published public var isRetrying: Bool = false
+  public var isRetrying: Bool  {
+    get { hero.isRetrying }
+    set { hero.isRetrying = newValue }
+  }
 
   /// Card → detail already handed us the item, or a previous fetch succeeded.
   /// Auth blips and revalidation failures must not wipe this paint.
@@ -214,23 +340,44 @@ class MediaItemModel: ObservableObject {
 
   /// "More like this", loaded alongside the page. Empty until it arrives, and left
   /// empty when it fails — the section hides itself rather than erroring over the art.
-  @Published public var similarItems: [MediaItem] = []
+  public var similarItems: [MediaItem]  {
+    get { extras.similarItems }
+    set { extras.similarItems = newValue }
+  }
 
   /// The author shelf — every credited director/creator at once, `/v1/items?director=`.
   /// Empty + loaded hides the section; not-yet-loaded shows a skeleton rail.
-  @Published public var moreFromDirector: [MediaItem] = []
-  @Published public var moreFromDirectorLoaded: Bool = false
+  public var moreFromDirector: [MediaItem]  {
+    get { extras.moreFromDirector }
+    set { extras.moreFromDirector = newValue }
+  }
+  public var moreFromDirectorLoaded: Bool  {
+    get { extras.moreFromDirectorLoaded }
+    set { extras.moreFromDirectorLoaded = newValue }
+  }
   /// The cast shelf — `/v1/items?cast=`, scoped by `CastShelfPolicy`: one actor for a
   /// film, every performer for a concert or a stand-up set.
-  @Published public var moreWithActor: [MediaItem] = []
-  @Published public var moreWithActorLoaded: Bool = false
+  public var moreWithActor: [MediaItem]  {
+    get { extras.moreWithActor }
+    set { extras.moreWithActor = newValue }
+  }
+  public var moreWithActorLoaded: Bool  {
+    get { extras.moreWithActorLoaded }
+    set { extras.moreWithActorLoaded = newValue }
+  }
 
   /// The collections this title sits in, each with its own items — one shelf per
   /// collection, and the page's only editorial recommendation.
-  @Published public var collectionShelves: [CollectionShelf] = []
+  public var collectionShelves: [CollectionShelf]  {
+    get { extras.collectionShelves }
+    set { extras.collectionShelves = newValue }
+  }
   /// The Oscar and festival collections kino.pub files this title in, as awards: the
   /// fallback where Kinopoisk lists none (Sasha, 2026-11-29).
-  @Published public var collectionAwards: [Award] = []
+  public var collectionAwards: [Award]  {
+    get { extras.collectionAwards }
+    set { extras.collectionAwards = newValue }
+  }
 
   /// Kinopoisk's list where it has one, else kino.pub's award collections.
   var awards: [Award] {
@@ -240,16 +387,25 @@ class MediaItemModel: ObservableObject {
   /// The floor under the related area: more of the same type and genre, asked for only
   /// when everything above came back empty, so a concert or a TV show is never a page
   /// that recommends nothing.
-  @Published public var moreInGenre: [MediaItem] = []
-  @Published public var moreInGenreTitle: String?
+  public var moreInGenre: [MediaItem]  {
+    get { extras.moreInGenre }
+    set { extras.moreInGenre = newValue }
+  }
+  public var moreInGenreTitle: String? {
+    get { extras.moreInGenreTitle }
+    set { extras.moreInGenreTitle = newValue }
+  }
   /// The genres actually asked for — part of the row's id, so a shelf can never be
   /// mistaken for the previous page's.
+  @ObservationIgnored
   private(set) var moreInGenreGenreIDs: [Int] = []
 
   /// Answered-or-failed flags. The genre floor waits on **all** of them: "still empty"
   /// and "came back empty" are different states, and firing on the first one asked for
   /// comedies while a concert's payload was still in flight.
+  @ObservationIgnored
   private var similarLoaded = false
+  @ObservationIgnored
   private var collectionsLoaded = false
 
   /// One collection the current title belongs to, with what is in it.
@@ -260,9 +416,18 @@ class MediaItemModel: ObservableObject {
   }
 
   /// All bookmark folders, and the ids of those already holding this item.
-  @Published public var folders: [Bookmark] = []
-  @Published public var folderIDsContainingItem: Set<Int> = []
-  @Published public var isWatched: Bool = false
+  public var folders: [Bookmark]  {
+    get { hero.folders }
+    set { hero.folders = newValue }
+  }
+  public var folderIDsContainingItem: Set<Int>  {
+    get { hero.folderIDsContainingItem }
+    set { hero.folderIDsContainingItem = newValue }
+  }
+  public var isWatched: Bool  {
+    get { hero.isWatched }
+    set { hero.isWatched = newValue }
+  }
   /// Where the page was scrolled to, for coming back to it (`MediaItemModelCache`).
   let scrollMemory = ScrollMemory()
   /// What the hero settled on (picture or poster, logo or lettered title) and how the
@@ -272,56 +437,91 @@ class MediaItemModel: ObservableObject {
   let seasonsRail = SeasonsRailMemory()
   /// The hero's ambient trailer (macOS), kept with the page: coming back resumes it.
   let trailer = TrailerPreviewModel()
-  @Published public var myVote: MediaItemUserVote = .none
+  public var myVote: MediaItemUserVote  {
+    get { hero.myVote }
+    set { hero.myVote = newValue }
+  }
   /// The chooser, before a thumb is cast. kino.pub will not take it back.
-  @Published var showsVoteChoice = false
+  var showsVoteChoice: Bool {
+    get { hero.showsVoteChoice }
+    set { hero.showsVoteChoice = newValue }
+  }
   /// Confirm a specific thumb (iOS / iPadOS / macOS ratings tile) before casting.
-  @Published var showsVoteConfirm = false
+  var showsVoteConfirm: Bool {
+    get { hero.showsVoteConfirm }
+    set { hero.showsVoteConfirm = newValue }
+  }
   /// A download asked for that the device has no room for; the page shows it as an alert.
-  @Published var downloadShortage: DownloadSpaceShortage?
+  var downloadShortage: DownloadSpaceShortage? {
+    get { hero.downloadShortage }
+    set { hero.downloadShortage = newValue }
+  }
   /// A question before a download starts: which quality, or whether cellular may carry it.
-  @Published var downloadPrompt: DownloadPrompt?
+  var downloadPrompt: DownloadPrompt? {
+    get { hero.downloadPrompt }
+    set { hero.downloadPrompt = newValue }
+  }
   /// The hero's download was pressed and is being got ready (links, skip timings, size):
   /// the circle spins from the press, not from when the network answers.
-  @Published private(set) var isPreparingDownload = false
+  private(set) var isPreparingDownload: Bool {
+    get { hero.isPreparingDownload }
+    set { hero.isPreparingDownload = newValue }
+  }
   /// Episodes the download sheet has asked for that are still being got ready
   /// (`"<season>|<episode>"`): their buttons spin from the press.
-  @Published private(set) var preparingEpisodeDownloads: Set<String> = []
+  private(set) var preparingEpisodeDownloads: Set<String>  {
+    get { seasons.preparingEpisodeDownloads }
+    set { seasons.preparingEpisodeDownloads = newValue }
+  }
   /// Seasons whose «Все» is gathering links and sizes: its button spins and a second
   /// press is ignored (Sasha's six presses gathered the season six times, 2026-12-07).
-  @Published private(set) var preparingSeasonDownloads: Set<Int> = []
+  private(set) var preparingSeasonDownloads: Set<Int>  {
+    get { seasons.preparingSeasonDownloads }
+    set { seasons.preparingSeasonDownloads = newValue }
+  }
   /// Direction waiting on `showsVoteConfirm` (`true` = like).
-  @Published var pendingVoteUp = true
+  var pendingVoteUp: Bool {
+    get { hero.pendingVoteUp }
+    set { hero.pendingVoteUp = newValue }
+  }
   /// Said again after the vote, once the chooser has gone.
-  @Published var showsVoteLockedNotice = false
-  @Published public var likeCount: Int = 0
-  @Published public var dislikeCount: Int = 0
+  var showsVoteLockedNotice: Bool {
+    get { hero.showsVoteLockedNotice }
+    set { hero.showsVoteLockedNotice = newValue }
+  }
+  public var likeCount: Int  {
+    get { hero.likeCount }
+    set { hero.likeCount = newValue }
+  }
+  public var dislikeCount: Int  {
+    get { hero.dislikeCount }
+    set { hero.dislikeCount = newValue }
+  }
   /// Glyph + Title confirmation for hero library actions. Cleared by the view
   /// modifier as soon as presentation starts.
-  @Published public var hudToast: HudToast?
+  public var hudToast: HudToast? {
+    get { hero.hudToast }
+    set { hero.hudToast = newValue }
+  }
   /// «Добавлено в Закладки ⌄» after a one-press add (`BookmarkQuickAdd`).
-  @Published var bookmarkBanner: BookmarkAddedBanner?
+  var bookmarkBanner: BookmarkAddedBanner? {
+    get { hero.bookmarkBanner }
+    set { hero.bookmarkBanner = newValue }
+  }
 
   /// TMDB (and later other sources) overlay. Empty when the proxy is unset or the
   /// title has no IMDb id — the page then draws exactly as before.
-  @Published public var externalMetadata: TitleMetadata = TitleMetadata() {
-    didSet {
-      if externalMetadata.cast != oldValue.cast || externalMetadata.crew != oldValue.crew {
-        cachedCast = nil
-      }
-      if externalMetadata.soap4meID != oldValue.soap4meID, !playsWithoutPage { loadSoap4meFiles() }
-      // The worker title's ids ride on every copy the page draws (sources never carry them).
-      if externalMetadata.catalogIDs.isEmpty, !catalogIDs.isEmpty { externalMetadata.catalogIDs = catalogIDs }
-      if externalMetadata.catalogRejected.isEmpty, !catalogRejected.isEmpty { externalMetadata.catalogRejected = catalogRejected }
-      if externalMetadata.externalRatings != oldValue.externalRatings || externalMetadata.catalogIDs != oldValue.catalogIDs
-          || externalMetadata.catalogRejected != oldValue.catalogRejected {
-        recomposeWatchOffers()
-      }
-      if !playsWithoutPage { loadServerTitles() }
+  public var externalMetadata: TitleMetadata {
+    get { hero.externalMetadata }
+    set {
+      let oldValue = hero.externalMetadata
+      hero.externalMetadata = newValue
+      noteExternalMetadataChanged(from: oldValue)
     }
   }
 
   /// Keys rejected for the worker title (`/v1/title` `rejected`): their scores are not drawn.
+  @ObservationIgnored
   private var catalogRejected: Set<String> = [] {
     didSet {
       if catalogRejected != oldValue, externalMetadata.catalogRejected != catalogRejected {
@@ -331,6 +531,7 @@ class MediaItemModel: ObservableObject {
   }
 
   /// The worker title's ids (`/v1/title`), hand-set ones included, for «Перейти в».
+  @ObservationIgnored
   private var catalogIDs: [String: String] = [:] {
     didSet {
       if catalogIDs != oldValue, externalMetadata.catalogIDs != catalogIDs { externalMetadata.catalogIDs = catalogIDs }
@@ -361,21 +562,31 @@ class MediaItemModel: ObservableObject {
   /// soap4.me's files of each episode (audio × quality), keyed `Soap4meSource.episodeKey`,
   /// for «Смотреть на soap4.me» in the episode's menu. Read once soap4.me is known to carry
   /// the series and this device may play from it.
-  @Published public private(set) var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
+  public private(set) var soap4meFiles: [String: [Soap4mePlayback.File]]  {
+    get { playback.soap4meFiles }
+    set { playback.soap4meFiles = newValue }
+  }
   /// The title on the viewer's Plex and Jellyfin servers, one per service: the first server
   /// that has it.
-  @Published private(set) var serverTitles: [MediaServerTitle] = [] {
-    didSet {
-      let offers = serverTitles.map { WatchOffer.server($0.source.kind) }
-      if whereToWatchFeed.servers != offers { whereToWatchFeed.servers = offers }
+  private(set) var serverTitles: [MediaServerTitle] {
+    get { playback.serverTitles }
+    set {
+      let oldValue = playback.serverTitles
+      playback.serverTitles = newValue
+      noteServerTitlesChanged()
     }
   }
   /// Every server that has it: a series may be split between two of one service.
+  @ObservationIgnored
   private var allServerTitles: [MediaServerTitle] = []
   /// What the servers were last asked for.
+  @ObservationIgnored
   private var serverIDs: MediaServerIDs?
   /// Their files of the film or an episode, asked as «Выберите версию» opens.
-  @Published private(set) var serverFiles: [ServerFileKey: ServerFile] = [:]
+  private(set) var serverFiles: [ServerFileKey: ServerFile]  {
+    get { playback.serverFiles }
+    set { playback.serverFiles = newValue }
+  }
 
   struct ServerFileKey: Hashable {
     let sourceID: String
@@ -391,81 +602,141 @@ class MediaItemModel: ObservableObject {
 
   /// What Filmix plays of this title (its voices; links are asked again at play time), nil
   /// while unknown or when Filmix does not carry it surely.
-  @Published public private(set) var filmixPost: FilmixPost? {
-    didSet {
-      let voices = filmixFiles().map { FilmixVoice(name: $0.displayName, translation: $0.translation) }
-      if whereToWatchFeed.filmixVoices != voices { whereToWatchFeed.filmixVoices = voices }
+  public private(set) var filmixPost: FilmixPost? {
+    get { playback.filmixPost }
+    set {
+      let oldValue = playback.filmixPost
+      playback.filmixPost = newValue
+      noteFilmixPostChanged()
     }
   }
   /// The sources the viewer's own Lampac server lists for this title (Rezka's voices through
   /// phantom, Collaps, Kodik…), best first; empty without a server or while unknown.
-  @Published public private(set) var lampacBalancers: [LampacBalancer] = [] {
-    didSet { syncLampacFeed() }
+  public private(set) var lampacBalancers: [LampacBalancer] {
+    get { playback.lampacBalancers }
+    set {
+      let oldValue = playback.lampacBalancers
+      playback.lampacBalancers = newValue
+      syncLampacFeed()
+    }
   }
-  @Published private(set) var lampacStatus: String?
+  private(set) var lampacStatus: String? {
+    get { playback.lampacStatus }
+    set { playback.lampacStatus = newValue }
+  }
   /// «Где смотреть» services Lampac found this film on, by offer id (`rutube`, `vkvideo`,
   /// `anilibria`): their cards play that video here instead of searching the site.
-  @Published public private(set) var lampacOffers: [String: LampacOffer] = [:] {
-    didSet {
-      let found = Set(lampacOffers.keys)
-      if whereToWatchFeed.lampacFound != found { whereToWatchFeed.lampacFound = found }
+  public private(set) var lampacOffers: [String: LampacOffer] {
+    get { playback.lampacOffers }
+    set {
+      let oldValue = playback.lampacOffers
+      playback.lampacOffers = newValue
+      noteLampacOffersChanged()
     }
   }
   /// What each Lampac source has for the film or the episode Play opens, asked when
   /// «Выберите версию» opens (`probeLampac`), by `LampacBalancer.playbackKey`.
-  @Published private(set) var lampacFacts: [String: LampacSourceFacts] = [:] {
-    didSet { syncLampacFeed() }
+  private(set) var lampacFacts: [String: LampacSourceFacts] {
+    get { playback.lampacFacts }
+    set {
+      let oldValue = playback.lampacFacts
+      playback.lampacFacts = newValue
+      syncLampacFeed()
+    }
   }
   /// The server that gave them.
+  @ObservationIgnored
   private var lampacFactsServer: LampacServer?
   /// Lampac is still checking which of its sources have the title.
-  @Published private(set) var lampacSearching = false {
-    didSet { syncLampacFeed() }
+  private(set) var lampacSearching: Bool {
+    get { playback.lampacSearching }
+    set {
+      let oldValue = playback.lampacSearching
+      playback.lampacSearching = newValue
+      syncLampacFeed()
+    }
   }
   /// The series' episodes on VK Видео and Rutube, from its playlists (worker
   /// `/v1/online/episodes`, Sasha 2026-12-14). Nil until asked, for films and without a worker.
-  @Published private(set) var onlineEpisodes: OnlineEpisodes?
+  private(set) var onlineEpisodes: OnlineEpisodes? {
+    get { playback.onlineEpisodes }
+    set { playback.onlineEpisodes = newValue }
+  }
   /// «Выберите версию» was opened on this page: sources arriving later are asked too.
+  @ObservationIgnored
   private var lampacPickerOpen = false
+  @ObservationIgnored
   private var lampacProbeEpisode: (season: Int, episode: Int)?
 
   /// The title page's YouTube videos: `TrailerRef.forTitlePage`'s languages and order,
   /// without the removed ones (`YouTubeThumbnailProbe`). Empty until they are checked, so
   /// a rail never shows a card it is about to drop.
-  @Published public private(set) var titlePageVideos: [TrailerRef] = []
+  public private(set) var titlePageVideos: [TrailerRef]  {
+    get { playback.titlePageVideos }
+    set { playback.titlePageVideos = newValue }
+  }
   /// On: the page reads `/v2/title` and the Kinopoisk proxy without staff, and does not
   /// call TMDB. Off: the calls the page has always made. Starts from
   /// `FeatureFlags.titleCardMetadata` (Settings › Diagnostics); the Debug sheet can flip
   /// it for this page only, to compare the two on one title.
-  @Published public var usesTitleCard: Bool
+  public var usesTitleCard: Bool {
+    get { hero.usesTitleCard }
+    set { hero.usesTitleCard = newValue }
+  }
   /// Last measured load of each path, including the episode grid. Keyed by `usesTitleCard`.
-  @Published public var metadataPathMilliseconds: [Bool: Int] = [:]
+  public var metadataPathMilliseconds: [Bool: Int]  {
+    get { hero.metadataPathMilliseconds }
+    set { hero.metadataPathMilliseconds = newValue }
+  }
+  @ObservationIgnored
   private var metadataLoadGeneration = 0
   /// Bumped when this title's local pictures are dropped, so the hero reloads them.
-  @Published var localCacheEpoch = 0
+  var localCacheEpoch: Int {
+    get { hero.localCacheEpoch }
+    set { hero.localCacheEpoch = newValue }
+  }
 
   /// True once `loadExternalMetadata` finishes or is skipped. Cast photos wait on
   /// this before falling back to the pushbr CDN so URLs don't swap mid-paint.
-  @Published public var externalMetadataLoaded: Bool = false
+  public var externalMetadataLoaded: Bool  {
+    get { hero.externalMetadataLoaded }
+    set { hero.externalMetadataLoaded = newValue }
+  }
   /// What the player will offer to skip on this title (`SkipSegmentsPreview`); nil while
   /// it is being asked or when no skip-times source is on.
-  @Published var skipPreview: SkipSegmentsPreview?
+  var skipPreview: SkipSegmentsPreview? {
+    get { playback.skipPreview }
+    set { playback.skipPreview = newValue }
+  }
   /// «Где смотреть» in the country Settings names, without the services the viewer unticked.
   /// Nil while asked, when it is off, or when the worker could not be reached.
-  @Published var watchOffers: [WatchOffer]?
+  var watchOffers: [WatchOffer]? {
+    get { playback.watchOffers }
+    set { playback.watchOffers = newValue }
+  }
   /// The kino.pub card of a page opened without kino.pub (a TMDB list, a guest), when the
   /// worker's catalogue has the title there: «Где смотреть» then offers kino.pub too, to sign
   /// in to or to open (Sasha, 2026-12-05: «че он кинопаб то не предлагает … когда он не
   /// подключен»). Nil on kino.pub's own pages, while asked and when kino.pub lacks it.
-  @Published var kinoPubCatalogID: Int?
+  var kinoPubCatalogID: Int? {
+    get { playback.kinoPubCatalogID }
+    set { playback.kinoPubCatalogID = newValue }
+  }
   /// An animated title's characters with their art and voices (`/v1/characters`, else TMDB's
   /// voice cast). Empty for everything not animated, while asked, and when Settings turns
   /// Characters off.
-  @Published var characters: [TitleCharacter] = []
+  var characters: [TitleCharacter]  {
+    get { extras.characters }
+    set { extras.characters = newValue }
+  }
   /// The lists the title is in (`listsContaining`): Trakt's, TMDB's, ivi's and kino.pub's own.
   /// Empty while asked and when there are none.
-  @Published var titleLists: [CatalogTitlesClient.ListEntry] = []
+  var titleLists: [CatalogTitlesClient.ListEntry]  {
+    get { extras.titleLists }
+    set { extras.titleLists = newValue }
+  }
   /// Whose lists `titleLists` are: another TMDB id from «ID» must not keep the old title's.
+  @ObservationIgnored
   private var titleListsID: Int?
   /// The page of those lists, for the counter in the information block; nil without any.
   var titleListsPage: TitleLists? {
@@ -476,20 +747,36 @@ class MediaItemModel: ObservableObject {
   /// A concert's music (`/v1/music/concert`): each set-list song's Apple Music cover and
   /// link, the artist (a group or a person), a group's members with photos, the event.
   /// Nil for everything not a concert, while asked, and when the worker has nothing.
-  @Published var concertMusic: ConcertMusic?
+  var concertMusic: ConcertMusic? {
+    get { extras.concertMusic }
+    set { extras.concertMusic = newValue }
+  }
   /// The worker answered (or could not) for `concertMusic`: until then the set list keeps a
   /// cover slot on every row, so the covers land without moving the names.
-  @Published var concertMusicSettled = false
+  var concertMusicSettled: Bool {
+    get { extras.concertMusicSettled }
+    set { extras.concertMusicSettled = newValue }
+  }
   /// Trailers the characters' sources carry (MAL's PV, TheTVDB) beyond the metadata's own;
   /// `checkTitlePageVideos` adds them to «Трейлеры и видео».
+  @ObservationIgnored
   private var sourceTrailers: [TrailerRef] = []
   /// The country `watchOffers` was asked for (`WhereToWatchPreferences.country` then).
-  @Published var watchCountry: String = WhereToWatchPreferences.country
+  var watchCountry: String  {
+    get { playback.watchCountry }
+    set { playback.watchCountry = newValue }
+  }
   /// The country was switched on this page: the block stays, empty or not, so the switch back
   /// is still there (otherwise a block with nothing in it is absent).
-  @Published var watchCountryChanged = false
+  var watchCountryChanged: Bool {
+    get { playback.watchCountryChanged }
+    set { playback.watchCountryChanged = newValue }
+  }
   /// The worker is being asked for `requestedWatchCountry`'s services.
-  @Published private(set) var watchOffersLoading = false
+  private(set) var watchOffersLoading: Bool {
+    get { playback.watchOffersLoading }
+    set { playback.watchOffersLoading = newValue }
+  }
 
   /// The country «Где смотреть» is asked for: Settings' own, one country remembered in one
   /// place (Sasha 2026-12-20: the popup's own pick «забывает в одном месте а в другом помнит»).
@@ -503,37 +790,62 @@ class MediaItemModel: ObservableObject {
   /// The page load the world was asked for.
   /// The page load and Kinopoisk id the popup's world list was asked with: a Kinopoisk id that
   /// comes later asks again (its own services, «Кино1ТВ», come only with it).
+  @ObservationIgnored
   private var worldWatchAsked: String?
   /// The title VK Видео and Rutube were searched for, once a title.
+  @ObservationIgnored
   private var onlineSearchKey: String?
 
   /// Season number → episode schedules from TMDB. Loaded on demand per season.
-  @Published public var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
+  public var seasonSchedules: [Int: [EpisodeSchedule]]  {
+    get { seasons.seasonSchedules }
+    set { seasons.seasonSchedules = newValue }
+  }
   /// Official episodes (configured language and English) aligned onto the kino.pub
   /// blocks by `EpisodeGridMatch`. Empty until that grid has been fetched.
-  @Published public var officialEpisodes: [EpisodeSchedule] = []
+  public var officialEpisodes: [EpisodeSchedule]  {
+    get { seasons.officialEpisodes }
+    set { seasons.officialEpisodes = newValue }
+  }
   /// TMDB seasons being fetched for the rail's stand-ins, so a season is asked for once.
+  @ObservationIgnored
   private var requestedOfficialSeasons = Set<Int>()
   /// Season chip / play-button number per `Season.id`, once the grid has a confident
   /// season. Absent means the title's own number still stands.
-  @Published public var seasonLabels: [Int: Int] = [:]
+  public var seasonLabels: [Int: Int]  {
+    get { seasons.seasonLabels }
+    set { seasons.seasonLabels = newValue }
+  }
   /// A series kino.pub does not have: TMDB's seasons, with no episodes of their own, so the
   /// episode rail draws every episode as one there is nothing to play for — still, name,
   /// synopsis, air date — and Play leads to «Где смотреть» (Sasha, 2026-12-06: «а че где
   /// серии то на тмдб??»). Nil for every kino.pub title.
-  @Published private(set) var externalSeasons: [Season]?
+  private(set) var externalSeasons: [Season]? {
+    get { seasons.externalSeasons }
+    set { seasons.externalSeasons = newValue }
+  }
+  @ObservationIgnored
   private var didLoadEpisodeGrid = false
   /// The first pass at the official episode grid has answered — found, empty or failed.
   /// Until then the episode rail keeps room after its last card for the episodes the
   /// grid adds, so the opening episode stands on the page margin from the first frame.
-  @Published public private(set) var episodeGridSettled = false
+  public private(set) var episodeGridSettled: Bool {
+    get { seasons.episodeGridSettled }
+    set { seasons.episodeGridSettled = newValue }
+  }
   /// TMDB season numbers already merged into `officialEpisodes` (lazy grid).
+  @ObservationIgnored
   private var loadedOfficialSeasonNumbers = Set<Int>()
 
+  @ObservationIgnored
   private var actionsService: UserActionsService
+  @ObservationIgnored
   private var contentStore: ContentStore
+  @ObservationIgnored
   private var collectionsService: CollectionsService
+  @ObservationIgnored
   private var libraryState: MediaLibraryStore
+  @ObservationIgnored
   private var identity: MediaIdentity? {
     didSet {
       if identity?.filmixKey != oldValue?.filmixKey, !playsWithoutPage {
@@ -623,6 +935,7 @@ class MediaItemModel: ObservableObject {
   func setUsesTitleCard(_ enabled: Bool) {
     // `/v2/title` is asked by kino.pub id: a title kino.pub lacks has none.
     guard usesTitleCard != enabled, external == nil else { return }
+    cancelPageLoads()
     usesTitleCard = enabled
     seasonSchedules = [:]
     officialEpisodes = []
@@ -631,10 +944,11 @@ class MediaItemModel: ObservableObject {
     loadedOfficialSeasonNumbers = []
     externalMetadataLoaded = false
     guard identity != nil else { return }
-    Task {
-      await loadExternalMetadata()
-      if let lastSeason = mediaItem.seasons?.last?.number {
-        await ensureSeasonSchedule(lastSeason)
+    trackPageTask { [weak self] in
+      guard let self else { return }
+      await self.loadExternalMetadata()
+      if let lastSeason = self.mediaItem.seasons?.last?.number {
+        await self.ensureSeasonSchedule(lastSeason)
       }
     }
   }
@@ -660,6 +974,7 @@ class MediaItemModel: ObservableObject {
   /// title the worker has never seen; every listing carries it, so the URL is the very
   /// one the card's banner built. Kept, never rebuilt: an id that arrived later must not
   /// swap the URL — and the picture — under a hero that already shows it.
+  @ObservationIgnored
   private var heroURLs: [String: URL] = [:]
 
   /// A concert's artist, so the worker can find a concert with no IMDb id on fanart.tv.
@@ -680,6 +995,7 @@ class MediaItemModel: ObservableObject {
   /// the file it serves now (Sasha 2026-11-29: the backdrop stayed the old one). The time
   /// of the change, not a counter: `edit=1` from an earlier launch may still sit in the
   /// edge cache with the picture before.
+  @ObservationIgnored
   private var artworkEdit: Int64 = 0
 
   private func withArtworkEdit(_ url: URL) -> URL {
@@ -788,6 +1104,7 @@ class MediaItemModel: ObservableObject {
   }
 
   /// Two names per shelf: each one is its own request.
+  @ObservationIgnored
   private static let creditQueryLimit = 2
 
   /// Similar + person-credit shelves as one data-driven list — the same `MediaRow`
@@ -981,18 +1298,18 @@ class MediaItemModel: ObservableObject {
     // Only changes that may concern this title: another title's download ticking used
     // to redraw this page several times a second.
     if PerfCounters.isOn {
-      objectWillChange.sink { _ in PerfCounters.bump("model.change") }.store(in: &libraryCancellables)
+      libraryRevisionSinkForPerf()
     }
     // `kinopubIsDown` is read from the monitor, which SwiftUI does not watch: a new answer
     // redraws the page, so shelf skeletons leave the moment an outage is reported.
     NotificationCenter.default.publisher(for: KinopubStatusMonitor.didChangeNotification)
       .receive(on: RunLoop.main)
-      .sink { [weak self] _ in self?.objectWillChange.send() }
+      .sink { [weak self] _ in self?.libraryRevision += 1 }
       .store(in: &libraryCancellables)
     let pageItemID = mediaItemId
     libraryState.changes
       .filter { $0 == nil || $0 == pageItemID }
-      .sink { [weak self] _ in self?.objectWillChange.send() }
+      .sink { [weak self] _ in self?.libraryRevision += 1 }
       .store(in: &libraryCancellables)
     // The player closing is a return to this page even when the page never left the
     // screen: the macOS player is its own window, and Picture in Picture ends long after
@@ -1011,19 +1328,22 @@ class MediaItemModel: ObservableObject {
           self.repaintFromLocalProgress()
           // The copy's progress lives on its own card; ask it again after a play.
           if !self.mediaItem.otherCopies.isEmpty {
-            Task { await self.loadOtherCopies() }
+            self.trackPageTask { await self.loadOtherCopies() }
           }
         }
       }
       .store(in: &libraryCancellables)
+    didFinishInit = true
   }
 
   /// True when this page fetched its item with `nolinks=1` — episode links then arrive
   /// per episode, through `MediaLinksResolver`.
+  @ObservationIgnored
   private let excludeLinksOnFetch: Bool
 
   /// Set when this page is a title kino.pub does not have, opened by its TMDB id: no
   /// kino.pub call, no library, no player; Play is «Где смотреть».
+  @ObservationIgnored
   let external: ExternalTitle?
 
   var isExternal: Bool { external != nil }
@@ -1031,10 +1351,16 @@ class MediaItemModel: ObservableObject {
   /// A title kino.pub does not have that is not out yet (TMDB's status and dates; until
   /// TMDB answers, a year ahead of this one): no ratings to look for, no «Где смотреть» —
   /// its Play opens TMDB instead (Sasha, 2026-11-30).
-  @Published private(set) var isUnreleased = false
+  private(set) var isUnreleased: Bool {
+    get { hero.isUnreleased }
+    set { hero.isUnreleased = newValue }
+  }
 
   /// Its release day, as the opener or TMDB named it: the hero's date for one not out yet.
-  @Published private(set) var releaseDay: Date?
+  private(set) var releaseDay: Date? {
+    get { hero.releaseDay }
+    set { hero.releaseDay = newValue }
+  }
 
   /// In place of the year in the hero's facts, for a title not out yet: its day, its year,
   /// or «Скоро».
@@ -1052,6 +1378,7 @@ class MediaItemModel: ObservableObject {
   }
 
   func fetchData(keepingFailure: Bool = false) {
+    cancelPageLoads()
     // What the last visit left on the page stays while it is asked again.
     let reopened = reopenedFromMemory
     reopenedFromMemory = false
@@ -1094,118 +1421,124 @@ class MediaItemModel: ObservableObject {
     followBookmarkFolders()
     seedFromKeptCopy()
     startMetadataAheadOfKinopub()
-    Task {
-      do {
-        let requestedAt = Date()
-        guard isKinopubSignedIn() else { throw KinopubSignedOut() }
-        var details = try await itemsService.fetchDetails(for: "\(mediaItemId)",
-                                                          excludeLinks: excludeLinksOnFetch).item
-        details.stampSeasons()
-        // The other card's copy stays on screen until its own refresh below answers —
-        // dropping it here blinked the version picker away on every return from the player.
-        details.otherCopies = mediaItem.id == details.id ? mediaItem.otherCopies : []
-        // The details land in one update with no animation: the hero's own morphs (caption,
-        // facts line, button-row membership) are for changes on a page already settled. Run
-        // as the card's hero turned into the title's, they drew the old and the new facts
-        // lines and both button rows over each other for a quarter second (2026-11-30).
-        // Finishes from the last day that kino.pub may not have yet (another device's,
-        // through iCloud): the copy painted first had them, and the hero went back to the
-        // episode just finished over a rail standing on the next one.
-        AppContext.shared.localProgressStore.layFinishedEpisodes(
-          over: &details, since: requestedAt.addingTimeInterval(-24 * 3600))
-        withTransaction(\.disablesAnimations, true) {
-          mediaItem = details
-          payloadRequestedAt = requestedAt
-          AppContext.shared.localProgressStore.cacheItem(mediaItem)
-          contentStore.refreshRecord(with: mediaItem)
-          isWatched = viewerState(of: mediaItem).isWatched
-          applyBookmarkState()
-          // Without this the hero's follow control opened as "not following" on every
-          // visit, whatever the account actually had, and the first tap unfollowed.
-          // Follow is a series' alone; a film has bookmarks (user's call, 2026-10-03).
-          // The details are the server's word: they correct a mark seeded from a card or
-          // left from another device, and lose only to a toggle made since they were asked.
-          let reported = ViewerState(reportedBy: mediaItem)
-          if let serverFollowing = reported.isFollowing {
-            libraryState.reconcileWatchlist([mediaItem.id: serverFollowing], requestedAt: requestedAt)
-          }
-          isInWatchlist = viewerState(of: mediaItem).isFollowing ?? false
-          if reported.isFollowing != nil {
-            FollowedSeriesStore.shared.observe(MediaCard(mediaItem), isFollowed: isInWatchlist)
-          }
-          seedVoteCounts()
-          var reportedWatched: [MediaRef: Bool] = [
-            mediaItem.titleRef: mediaItem.playbackAction == .playAgain
-          ]
-          for season in mediaItem.seasons ?? [] {
-            for episode in season.episodes {
-              reportedWatched[.episode(mediaItem.id, season: season.number,
-                                       number: episode.number)] = episode.watched > 0
-            }
-          }
-          libraryState.reconcileWatched(reportedWatched)
-          // What the payload actually carried, so a "nothing plays" report can be told
-          // apart from a link-resolution one without guessing.
-          Logger.app.info(
-            "details id=\(self.mediaItemId) nolinks=\(self.excludeLinksOnFetch) type=\(self.mediaItem.type) seasons=\(self.mediaItem.seasons?.count ?? 0) firstEpisodeFiles=\(self.mediaItem.seasons?.first?.episodes.first?.files.count ?? -1) videoFiles=\(self.mediaItem.videos?.first?.files.count ?? -1) trailer=\(self.mediaItem.trailerURL?.host ?? "none")"
-          )
-          itemLoaded = true
-          kinopubDetailsMissing = false
-          loadFailed = false
-          loadError = nil
-          isRetrying = false
-          repaintFromLocalProgress()
-          // Kept episodes laid over a card that had no seasons yet.
-          if !officialEpisodes.isEmpty, seasonLabels.isEmpty { applyEpisodeGridLabels(officialEpisodes) }
-          identity = identityAfterDetails(MediaIdentity(mediaItem: mediaItem))
-        }
-        // People shelves need credit names from the details payload — kick them
-        // off as soon as we have them, in parallel with TMDB enrichment. The
-        // collections only need the id, but they run here too so the genre floor
-        // below them sees whether they found anything.
-        if !shelvesKept {
-          Task {
-            await loadCollectionShelves()
-            await ensureSomethingRelated()
-          }
-          Task { await loadPeopleShelves() }
-        }
-        Task { await loadOtherCopies() }
-        await loadExternalMetadataAfterKinopub()
-        // Settled once the external metadata has answered too, and only after the update
-        // that drew it: the original title, «в эфире» and the logo come from it, and it
-        // landing under the hero's morphs was the doubled caption / facts line / button
-        // row (`detailsSettled`).
-        if !heroPhase.detailsSettled {
-          Task { @MainActor [heroPhase] in heroPhase.detailsSettled = true }
-        }
-        // The "what's next" data lives on the latest season, not the first one —
-        // and a long-running show should not fan out schedule fetches for every
-        // published season (the rest load lazily when their tab is selected).
-        if let lastSeason = mediaItem.seasons?.last?.number {
-          await ensureSeasonSchedule(lastSeason)
-        }
-        episodeGridSettled = true
-      } catch {
-        Logger.app.error("Failed to load item \(self.mediaItemId): \(error)")
-        if await continueWithoutKinopub(after: error) { return }
-        loadError = error
-        // The card's hero stays; the view puts the failure under it, not over it.
-        loadFailed = true
-        isRetrying = false
-        externalMetadataLoaded = true
-        episodeGridSettled = true
-        moreFromDirectorLoaded = true
-        moreWithActorLoaded = true
-        collectionsLoaded = true
-      }
+    trackPageTask { model in
+      await model.loadKinopubDetails(shelvesKept: shelvesKept)
     }
     guard !shelvesKept else { return }
-    Task {
-      await loadSimilar()
+    trackPageTask { model in
+      await model.loadSimilar()
       // Whichever query answers last is the one that fires the floor — every one of
       // them has to have answered before "nothing to recommend" is true.
-      await ensureSomethingRelated()
+      await model.ensureSomethingRelated()
+    }
+  }
+
+  /// Кинопаб details for this page. Lives on the model so the unstructured
+  /// load task can call it without capturing `self` in an escaping closure.
+  private func loadKinopubDetails(shelvesKept: Bool) async {
+    do {
+      let requestedAt = Date()
+      guard isKinopubSignedIn() else { throw KinopubSignedOut() }
+      var details = try await itemsService.fetchDetails(for: "\(mediaItemId)",
+                                                        excludeLinks: excludeLinksOnFetch).item
+      details.stampSeasons()
+      // The other card's copy stays on screen until its own refresh below answers —
+      // dropping it here blinked the version picker away on every return from the player.
+      details.otherCopies = mediaItem.id == details.id ? mediaItem.otherCopies : []
+      // The details land in one update with no animation: the hero's own morphs (caption,
+      // facts line, button-row membership) are for changes on a page already settled. Run
+      // as the card's hero turned into the title's, they drew the old and the new facts
+      // lines and both button rows over each other for a quarter second (2026-11-30).
+      // Finishes from the last day that kino.pub may not have yet (another device's,
+      // through iCloud): the copy painted first had them, and the hero went back to the
+      // episode just finished over a rail standing on the next one.
+      AppContext.shared.localProgressStore.layFinishedEpisodes(
+        over: &details, since: requestedAt.addingTimeInterval(-24 * 3600))
+      withTransaction(\.disablesAnimations, true) {
+        mediaItem = details
+        payloadRequestedAt = requestedAt
+        AppContext.shared.localProgressStore.cacheItem(mediaItem)
+        contentStore.refreshRecord(with: mediaItem)
+        isWatched = viewerState(of: mediaItem).isWatched
+        applyBookmarkState()
+        // Without this the hero's follow control opened as "not following" on every
+        // visit, whatever the account actually had, and the first tap unfollowed.
+        // Follow is a series' alone; a film has bookmarks (user's call, 2026-10-03).
+        // The details are the server's word: they correct a mark seeded from a card or
+        // left from another device, and lose only to a toggle made since they were asked.
+        let reported = ViewerState(reportedBy: mediaItem)
+        if let serverFollowing = reported.isFollowing {
+          libraryState.reconcileWatchlist([mediaItem.id: serverFollowing], requestedAt: requestedAt)
+        }
+        isInWatchlist = viewerState(of: mediaItem).isFollowing ?? false
+        if reported.isFollowing != nil {
+          FollowedSeriesStore.shared.observe(MediaCard(mediaItem), isFollowed: isInWatchlist)
+        }
+        seedVoteCounts()
+        var reportedWatched: [MediaRef: Bool] = [
+          mediaItem.titleRef: mediaItem.playbackAction == .playAgain
+        ]
+        for season in mediaItem.seasons ?? [] {
+          for episode in season.episodes {
+            reportedWatched[.episode(mediaItem.id, season: season.number,
+                                     number: episode.number)] = episode.watched > 0
+          }
+        }
+        libraryState.reconcileWatched(reportedWatched)
+        // What the payload actually carried, so a "nothing plays" report can be told
+        // apart from a link-resolution one without guessing.
+        Logger.app.info(
+          "details id=\(self.mediaItemId) nolinks=\(self.excludeLinksOnFetch) type=\(self.mediaItem.type) seasons=\(self.mediaItem.seasons?.count ?? 0) firstEpisodeFiles=\(self.mediaItem.seasons?.first?.episodes.first?.files.count ?? -1) videoFiles=\(self.mediaItem.videos?.first?.files.count ?? -1) trailer=\(self.mediaItem.trailerURL?.host ?? "none")"
+        )
+        itemLoaded = true
+        kinopubDetailsMissing = false
+        loadFailed = false
+        loadError = nil
+        isRetrying = false
+        repaintFromLocalProgress()
+        // Kept episodes laid over a card that had no seasons yet.
+        if !officialEpisodes.isEmpty, seasonLabels.isEmpty { applyEpisodeGridLabels(officialEpisodes) }
+        identity = identityAfterDetails(MediaIdentity(mediaItem: mediaItem))
+      }
+      // People shelves need credit names from the details payload — kick them
+      // off as soon as we have them, in parallel with TMDB enrichment. The
+      // collections only need the id, but they run here too so the genre floor
+      // below them sees whether they found anything.
+      if !shelvesKept {
+        trackPageTask { model in
+          await model.loadCollectionShelves()
+          await model.ensureSomethingRelated()
+        }
+        trackPageTask { model in await model.loadPeopleShelves() }
+      }
+      trackPageTask { model in await model.loadOtherCopies() }
+      await loadExternalMetadataAfterKinopub()
+      // Settled once the external metadata has answered too, and only after the update
+      // that drew it: the original title, «в эфире» and the logo come from it, and it
+      // landing under the hero's morphs was the doubled caption / facts line / button
+      // row (`detailsSettled`).
+      if !heroPhase.detailsSettled {
+        trackPageTask { [heroPhase] in heroPhase.detailsSettled = true }
+      }
+      // The "what's next" data lives on the latest season, not the first one —
+      // and a long-running show should not fan out schedule fetches for every
+      // published season (the rest load lazily when their tab is selected).
+      if let lastSeason = mediaItem.seasons?.last?.number {
+        await ensureSeasonSchedule(lastSeason)
+      }
+      episodeGridSettled = true
+    } catch {
+      Logger.app.error("Failed to load item \(self.mediaItemId): \(error)")
+      if await continueWithoutKinopub(after: error) { return }
+      loadError = error
+      // The card's hero stays; the view puts the failure under it, not over it.
+      loadFailed = true
+      isRetrying = false
+      externalMetadataLoaded = true
+      episodeGridSettled = true
+      moreFromDirectorLoaded = true
+      moreWithActorLoaded = true
+      collectionsLoaded = true
     }
   }
 
@@ -1262,7 +1595,7 @@ class MediaItemModel: ObservableObject {
     if !signedOut, !deadSession { scheduleQuietDetailsRetry() }
     await loadExternalMetadataAfterKinopub()
     if !heroPhase.detailsSettled {
-      Task { @MainActor [heroPhase] in heroPhase.detailsSettled = true }
+      trackPageTask { [heroPhase] in heroPhase.detailsSettled = true }
     }
     if let lastSeason = mediaItem.seasons?.last?.number {
       await ensureSeasonSchedule(lastSeason)
@@ -1273,6 +1606,7 @@ class MediaItemModel: ObservableObject {
 
   /// The metadata pass started from the card before Кинопаб answered, and the ids it asked
   /// with (`metadataAskKey`).
+  @ObservationIgnored
   private var metadataAheadOfKinopub: (key: String, task: Task<Void, Never>)?
 
   /// What decides the answer of the metadata pass: the ids it looks the title up by.
@@ -1296,7 +1630,7 @@ class MediaItemModel: ObservableObject {
     guard hasPaintedItem, !itemLoaded else { return }
     let known = MediaIdentity(mediaItem: mediaItem)
     if identity == nil { identity = known }
-    let task = Task { @MainActor [weak self] in
+    let task = trackPageTask { [weak self] in
       guard let self else { return }
       await self.loadExternalMetadata(aheadOfKinopub: true)
       // Ours is in and Кинопаб is not: give it a moment, then draw the page on ours.
@@ -1356,7 +1690,7 @@ class MediaItemModel: ObservableObject {
     metadataAheadOfKinopub = nil
     let generation = metadataLoadGeneration
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
-    Task { [weak self] in await self?.loadConcertMusic(generation: generation) }
+    trackPageTask { [weak self] in await self?.loadConcertMusic(generation: generation) }
     let prefer = mediaItem.primaryEpisode?.season.number ?? mediaItem.seasons?.first?.number
     if let prefer {
       await ensureSeasonSchedule(prefer)
@@ -1416,12 +1750,16 @@ class MediaItemModel: ObservableObject {
 
   /// The details were not had from Кинопаб this visit; the page runs on the card and the
   /// other sources until a quiet retry answers.
-  @Published private(set) var kinopubDetailsMissing = false
+  private(set) var kinopubDetailsMissing: Bool {
+    get { hero.kinopubDetailsMissing }
+    set { hero.kinopubDetailsMissing = newValue }
+  }
 
   /// Someone is signed in to Кинопаб (set by the route from `AuthState`). Without that its
   /// details are not asked at all: the answer is a 401 that drew «Сессия истекла» over a
   /// page our own sources fill, for a person who never signed in (Sasha, 2026-12-16:
   /// «кринж перекрывать такой ошибкой то что мы и так можем показать»).
+  @ObservationIgnored
   var isKinopubSignedIn: @MainActor () -> Bool = { true }
 
   /// Thrown in place of the details call while nobody is signed in to Кинопаб.
@@ -1439,9 +1777,16 @@ class MediaItemModel: ObservableObject {
 
   /// Painted from this title's kept full copy (this session's, or Continue Watching's on
   /// disk) before Кинопаб answered.
-  @Published private(set) var seededFromKeptCopy = false
+  private(set) var seededFromKeptCopy: Bool {
+    get { hero.seededFromKeptCopy }
+    set { hero.seededFromKeptCopy = newValue }
+  }
   /// Our metadata answered and Кинопаб had not, a moment later: the page draws on ours.
-  @Published private(set) var kinopubLate = false
+  private(set) var kinopubLate: Bool {
+    get { hero.kinopubLate }
+    set { hero.kinopubLate = newValue }
+  }
+  @ObservationIgnored
   private var quietRetryAttempt = 0
 
   /// Asks Кинопаб again at 20 s, 1 min, then every 3 min while the page is open, without
@@ -1450,7 +1795,7 @@ class MediaItemModel: ObservableObject {
     let delays: [Double] = [20, 60, 180]
     let delay = delays[min(quietRetryAttempt, delays.count - 1)]
     quietRetryAttempt += 1
-    Task { [weak self] in
+    trackPageTask { [weak self] in
       try? await Task.sleep(for: .seconds(delay))
       guard let self, self.kinopubDetailsMissing else { return }
       await self.quietDetailsRetry()
@@ -1517,7 +1862,7 @@ class MediaItemModel: ObservableObject {
                              title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
                              year: mediaItem.year, isSeries: external.isSeries,
                              linkedTMDB: external.tmdbKey)
-    Task { await loadExternalMetadata() }
+    trackPageTask { [weak self] in await self?.loadExternalMetadata() }
   }
 
   /// How the opener dated the title (`ExternalTitle.releasedHints`, `undatedHints`), else a
@@ -1610,6 +1955,7 @@ class MediaItemModel: ObservableObject {
   }
 
   /// The episode list being fetched, for who can't take «not there yet» for «not there».
+  @ObservationIgnored
   private var soap4meFilesLoad: Task<Void, Never>?
 
   private func loadSoap4meFiles() {
@@ -1618,10 +1964,11 @@ class MediaItemModel: ObservableObject {
       soap4meFiles = [:]
       return
     }
-    soap4meFilesLoad = Task { @MainActor [metadataService] in
+    soap4meFilesLoad = trackPageTask { [weak self, metadataService] in
+      guard let self else { return }
       let files = await metadataService.soap4meFiles(sid: sid)
-      guard externalMetadata.soap4meID == sid else { return }
-      soap4meFiles = files
+      guard self.externalMetadata.soap4meID == sid else { return }
+      self.soap4meFiles = files
     }
   }
 
@@ -1906,7 +2253,7 @@ class MediaItemModel: ObservableObject {
     filmixPost = nil
     guard let identity, !isConcert else { return }
     let key = identity.filmixKey
-    Task { @MainActor [weak self] in
+    trackPageTask { [weak self] in
       let post = await Self.findFilmix(identity)
       guard let self, self.identity?.filmixKey == key, let post else { return }
       self.filmixPost = post
@@ -2031,7 +2378,7 @@ class MediaItemModel: ObservableObject {
   private func loadServerTitles() {
     guard let ids = currentServerIDs, ids != serverIDs, !TVSourceStore.shared.servers.isEmpty else { return }
     serverIDs = ids
-    Task { @MainActor [weak self] in
+    trackPageTask { [weak self] in
       let found = await MediaServers.shared.titles(for: ids)
       guard let self, self.serverIDs == ids else { return }
       self.setServerTitles(found)
@@ -2087,7 +2434,7 @@ class MediaItemModel: ObservableObject {
         continue
       }
       serverFiles[key] = .checking
-      Task { @MainActor [weak self] in
+      trackPageTask { [weak self] in
         let answer: ServerFile
         do {
           let copies = try await MediaServers.shared.copies(of: holder, season: season, episode: episode)
@@ -2119,9 +2466,10 @@ class MediaItemModel: ObservableObject {
     let titles = allServerTitles
     guard !titles.isEmpty else { return }
     guard let episodes else { return MediaServers.shared.setWatched(watched, titles: titles) }
-    Task {
-      for season in Set(episodes.map(\.season)).sorted() { await ensureOfficialSeasonSchedule(season) }
-      let official = episodes.compactMap { officialNumbers(kinoSeason: $0.season, episode: $0.episode) }
+    trackPageTask { [weak self] in
+      guard let self else { return }
+      for season in Set(episodes.map(\.season)).sorted() { await self.ensureOfficialSeasonSchedule(season) }
+      let official = episodes.compactMap { self.officialNumbers(kinoSeason: $0.season, episode: $0.episode) }
       guard !official.isEmpty else { return }
       MediaServers.shared.setWatched(watched, titles: titles, episodes: official)
     }
@@ -2155,7 +2503,7 @@ class MediaItemModel: ObservableObject {
     onlineEpisodes = nil
     guard let identity, identity.isSeries else { return }
     let key = identity.filmixKey
-    Task { @MainActor [weak self] in
+    trackPageTask { [weak self] in
       let found = await Self.findOnlineEpisodes(identity)
       guard let self, self.identity?.filmixKey == key else { return }
       self.onlineEpisodes = found
@@ -2217,7 +2565,7 @@ class MediaItemModel: ObservableObject {
     let query = Self.lampacQuery(identity, pages: pages)
     lampacPages = pages
     lampacSearching = true
-    Task { @MainActor [weak self] in
+    trackPageTask { [weak self] in
       // Sources come in as Lampac's check finds them, each with its checked quality.
       try? await LampacClient.liveBalancers(for: query, server: server) { [weak self] found in
         guard let self, self.identity?.lampacKey == key, self.lampacPages == pages else { return }
@@ -2239,6 +2587,7 @@ class MediaItemModel: ObservableObject {
 
   /// The pages Lampac was last asked by. A page saved in Title IDs, or read after the first
   /// ask, asks again.
+  @ObservationIgnored
   private var lampacPages: [String: URLQueryItem] = [:]
   private func reloadLampacForPages() {
     guard !playsWithoutPage, LampacAccount.storedServer != nil,
@@ -2256,6 +2605,7 @@ class MediaItemModel: ObservableObject {
 
   /// Lampac lists Rutube, VK Видео and AniLiberty for every film; a service has it only when a
   /// video it found is named as the film (Rutube and VK search the title and year; films only).
+  @ObservationIgnored
   private static let lampacOfferIDs = ["rutubemovie": "rutube", "vkmovie": "vkvideo", "aniliberty": "anilibria"]
   private func checkLampacOffers(server: LampacServer, key: String) async {
     guard let identity, !identity.isSeries else { return }
@@ -2299,7 +2649,7 @@ class MediaItemModel: ObservableObject {
     }
     let key = identity?.lampacKey
     for balancer in pending {
-      Task { @MainActor [weak self] in
+      trackPageTask { [weak self] in
         let facts = await Self.lampacFacts(balancer, server: server, titles: titles, year: year, season: season, episode: episode)
         guard let self, self.identity?.lampacKey == key else { return }
         self.lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = facts
@@ -2323,7 +2673,7 @@ class MediaItemModel: ObservableObject {
     for balancer in lampacFilmBalancers where Self.lampacOfferIDs[balancer.id] == nil
       && lampacFacts[balancer.playbackKey(id)] == nil {
       lampacFacts[balancer.playbackKey(id)] = .checking
-      Task { @MainActor [weak self] in
+      trackPageTask { [weak self] in
         let facts = await Self.lampacFacts(balancer, server: server, titles: titles, year: year, season: nil, episode: nil)
         guard let self, self.identity?.lampacKey == key else { return }
         self.lampacFacts[balancer.playbackKey(id)] = facts
@@ -2446,9 +2796,11 @@ class MediaItemModel: ObservableObject {
   var lampacFilmBalancers: [LampacBalancer] { identity?.isSeries == false ? lampacBalancers : [] }
 
   /// Played elsewhere or not by AVPlayer: torrents.
+  @ObservationIgnored
   private static let lampacSkipped: Set<String> = ["pidtor"]
   /// Prefer sources that reached playback in AVPlayer. A valid master alone is
   /// insufficient (Phantom: incompatible asset, Collaps: empty variant playlists).
+  @ObservationIgnored
   private static let lampacPreferred = ["veoveo", "filmix", "aniliberty", "anidub", "phantom", "collaps",
                                         "hdvb", "vibix", "cdnvideohub", "lift", "kodik", "rutubemovie", "vkmovie"]
   /// Lampac names a dub in another language in brackets: «UaKino (Украинский)».
@@ -2602,7 +2954,9 @@ class MediaItemModel: ObservableObject {
 
   /// This model has no page: it was made to play one source (`RememberedSourcePlayback`),
   /// so knowing the title's ids does not send it asking every other one.
+  @ObservationIgnored
   private var playsWithoutPage = false
+  @ObservationIgnored
   private var lampacSearch: Task<Void, Never>?
 
   /// Finds this title in one source and nothing else. `kinoSeason`: the kino.pub season
@@ -2644,15 +2998,16 @@ class MediaItemModel: ObservableObject {
     setServerTitles([MediaServerTitle(source: source, itemIDs: title.itemIDs,
                                       episodes: [MediaServerEpisode(season: season, episode: episode, itemID: place.itemID)])])
     // The rest of the series, for the next episode.
-    Task { [weak self] in
+    trackPageTask { [weak self] in
       let episodes = await MediaServers.shared.episodes(ofSeries: seriesID, on: source)
       guard let self, episodes.contains(where: { $0.itemID == place.itemID }) else { return }
       self.setServerTitles([MediaServerTitle(source: source, itemIDs: title.itemIDs, episodes: episodes)])
     }
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
-    let schedule = Task {
-      await loadOfficialMetadata(asking, sourceID: source.kind.rawValue)
-      await ensureOfficialSeasonSchedule(season)
+    let schedule = trackPageTask { [weak self] in
+      guard let self else { return }
+      await self.loadOfficialMetadata(asking, sourceID: source.kind.rawValue)
+      await self.ensureOfficialSeasonSchedule(season)
     }
     if external == nil { await schedule.value }
   }
@@ -2709,7 +3064,7 @@ class MediaItemModel: ObservableObject {
   private func findLampacCopy(on service: String, identity: MediaIdentity) async {
     guard let server = LampacAccount.storedServer, identity.year > 0 else { return }
     let query = Self.lampacQuery(identity, pages: ServiceCatalog.shared.lampacPages(catalogIDs))
-    let search = Task { @MainActor [weak self] in
+    let search = trackPageTask { [weak self] in
       _ = try? await LampacClient.liveBalancers(for: query, server: server) { [weak self] found in
         guard let self else { return }
         self.lampacBalancers = Self.lampacOrdered(found.filter { VersionSourceMemory.lampacServiceID($0.id) == service })
@@ -2754,13 +3109,17 @@ class MediaItemModel: ObservableObject {
     return nil
   }
 
+  @ObservationIgnored
   private static let lampacVoiceKey = "lampacVoice"
 
   /// The Filmix voice last picked (any title), as `FilmixFile.voiceKey`.
+  @ObservationIgnored
   private static let filmixVoiceKey = "filmixVoice"
 
   /// The voice-over kind and quality last picked for soap4.me (any series).
+  @ObservationIgnored
   private static let soap4meTranslateKey = "soap4meTranslate"
+  @ObservationIgnored
   private static let soap4meQualityKey = "soap4meQuality"
 
   /// TMDB's posters for a season, to look through from the season card's menu.
@@ -3046,10 +3405,12 @@ class MediaItemModel: ObservableObject {
 
   /// During ``resetLocalCache``: a season asked again replaces the copy already on the rail
   /// whole, rather than merging by name (a renamed episode would be there twice).
+  @ObservationIgnored
   private var replacesOfficialSeasons = false
 
   /// The page's metadata before a reload (`resetLocalCache`) or from the last visit
   /// (`reopenFromMemory`), until the full answer replaces it.
+  @ObservationIgnored
   private var refreshingFrom: TitleMetadata?
 
   /// `refreshingFrom` when it is about the same title as `meta`: a relink to another TMDB
@@ -3100,7 +3461,10 @@ class MediaItemModel: ObservableObject {
   /// The page opened on its last visit's copy: its scores do not count up from zero again.
   private(set) var wasReopened = false
   /// Outside scores of the episode Play opens, for the hero's line.
-  @Published private(set) var heroEpisodeScores: HeroEpisodeScores?
+  private(set) var heroEpisodeScores: HeroEpisodeScores? {
+    get { hero.heroEpisodeScores }
+    set { hero.heroEpisodeScores = newValue }
+  }
 
   /// A site that did not answer this time keeps the score it gave this episode before.
   func noteHeroEpisodeScores(_ extras: [MediaScores.Extra], of schedule: EpisodeSchedule) {
@@ -3115,11 +3479,15 @@ class MediaItemModel: ObservableObject {
   /// stands on the first frame instead of arriving.
   private(set) var opensOnKnownPage = false
   /// Set by `reopenFromMemory`, read once by `fetchData`.
+  @ObservationIgnored
   private var reopenedFromMemory = false
+  @ObservationIgnored
   private var shelvesFromMemory = false
+  @ObservationIgnored
   private var keepsSourceTrailers = false
   /// When what this page took from a recent visit without asking again was first kept: its
   /// age goes on through every reopening.
+  @ObservationIgnored
   private var recentPartsKeptAt: Date?
 
   /// Sources asked for this page now: a copy made with other ones (a source switched off in
@@ -3255,6 +3623,7 @@ class MediaItemModel: ObservableObject {
 
   /// Seasons of `officialEpisodes` that are `TitlePageFacts`' copy: the answer replaces them
   /// whole (a renamed episode would be there twice).
+  @ObservationIgnored
   private var seasonsFromFacts = Set<Int>()
 
   /// A title opened again: the page draws what the last visit had from its first frame,
@@ -3439,8 +3808,8 @@ class MediaItemModel: ObservableObject {
     }
     // Needs only kino.pub's own fields, so it does not wait for the other sources. Off with
     // Settings › Details, like every other outside source.
-    Task { [weak self] in await self?.loadConcertMusic(generation: generation) }
-    Task { [weak self] in await self?.loadCatalogIDs(generation: generation) }
+    trackPageTask { [weak self] in await self?.loadConcertMusic(generation: generation) }
+    trackPageTask { [weak self] in await self?.loadCatalogIDs(generation: generation) }
     guard let identity else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no identity")
       return
@@ -3456,7 +3825,7 @@ class MediaItemModel: ObservableObject {
     // its seasons (`knowsKinopubShape`), else the Play episode is not known yet.
     let skipPreviewWaitsForGrid = mediaItem.primaryEpisode != nil
     if !skipPreviewWaitsForGrid, !aheadOfKinopub || knowsKinopubShape {
-      Task { [weak self] in await self?.loadSkipPreview(generation: generation) }
+      trackPageTask { [weak self] in await self?.loadSkipPreview(generation: generation) }
     }
     var meta: TitleMetadata
     if usesTitleCard {
@@ -3501,13 +3870,13 @@ class MediaItemModel: ObservableObject {
     remember()
     // Drawn early already: only what the late sources changed is asked again.
     if early == nil || early?.trailers != meta.trailers {
-      Task { [weak self, meta] in await self?.checkTitlePageVideos(meta, generation: generation) }
+      trackPageTask { [weak self, meta] in await self?.checkTitlePageVideos(meta, generation: generation) }
     }
     if early == nil || early?.tmdbId != meta.tmdbId {
-      Task { [weak self, meta] in await self?.loadWatchOffers(meta, generation: generation) }
+      trackPageTask { [weak self, meta] in await self?.loadWatchOffers(meta, generation: generation) }
     }
-    Task { [weak self, meta] in await self?.loadCharacters(meta, generation: generation) }
-    Task { [weak self, meta] in await self?.loadTitleLists(meta, generation: generation) }
+    trackPageTask { [weak self, meta] in await self?.loadCharacters(meta, generation: generation) }
+    trackPageTask { [weak self, meta] in await self?.loadTitleLists(meta, generation: generation) }
     externalMetadataLoaded = true
     var times = metadataPathMilliseconds
     times[usesTitleCard] = MetadataTiming.milliseconds(since: started)
@@ -3551,10 +3920,12 @@ class MediaItemModel: ObservableObject {
   }
 
   /// What the early step drew, while the late sources are still out; nil otherwise.
+  @ObservationIgnored
   private var earlyMetadata: TitleMetadata?
 
   /// How long a kino.pub title page waits for all its sources before it draws what is in
   /// and lets the rest join (MetadataService's early step). TMDB must be in either way.
+  @ObservationIgnored
   private static let metadataEarlyAfter: Double = 2
 
   /// Every source for a kino.pub title: what answered within `metadataEarlyAfter`, then
@@ -3580,6 +3951,7 @@ class MediaItemModel: ObservableObject {
   }
 
   /// When `showEarlyMetadata` drew the page, for the result line.
+  @ObservationIgnored
   private var earlyDrawnMilliseconds: Int?
 
   private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int,
@@ -3594,11 +3966,11 @@ class MediaItemModel: ObservableObject {
     earlyMetadata = early
     externalMetadata = withConcertRatings(early)
     externalMetadataLoaded = true
-    Task { [weak self, early] in await self?.checkTitlePageVideos(early, generation: generation) }
-    Task { [weak self, early] in await self?.loadWatchOffers(early, generation: generation) }
+    trackPageTask { [weak self, early] in await self?.checkTitlePageVideos(early, generation: generation) }
+    trackPageTask { [weak self, early] in await self?.loadWatchOffers(early, generation: generation) }
     let prefer = mediaItem.primaryEpisode?.season.number ?? mediaItem.seasons?.first?.number
     if let prefer {
-      Task { [weak self] in await self?.ensureSeasonSchedule(prefer) }
+      trackPageTask { [weak self] in await self?.ensureSeasonSchedule(prefer) }
     }
   }
 
@@ -3624,7 +3996,7 @@ class MediaItemModel: ObservableObject {
     watchCountryChanged = true
     let meta = externalMetadata
     let generation = metadataLoadGeneration
-    Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
+    trackPageTask { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
   }
 
   /// Settings' country changed (the section header's menu, the popup's country heading).
@@ -3666,7 +4038,7 @@ class MediaItemModel: ObservableObject {
       let seed = watchOffers ?? watchSearchOffers(country: world)
       if !seed.isEmpty { feed.offers = seed }
     }
-    Task { [weak self] in
+    trackPageTask { [weak self] in
       await client.refreshServices()
       let found = await client.offers(query)
       // A later ask (the Kinopoisk id came) answers instead.
@@ -3691,7 +4063,7 @@ class MediaItemModel: ObservableObject {
     let original = identity.originalTitle.isEmpty ? nil : identity.originalTitle
     let year = identity.year > 0 ? identity.year : nil
     let runtime = identity.runtimeMinutes ?? externalMetadata.runtime
-    Task { [weak self] in
+    trackPageTask { [weak self] in
       let states = await OnlineSearch.states(series: identity.isSeries, title: title, original: original,
                                              year: year, runtime: runtime)
       guard let self, self.onlineSearchKey == key else { return }
@@ -3778,6 +4150,7 @@ class MediaItemModel: ObservableObject {
   }
 
   /// The album Metascore `withConcertRatings` put among the page's ratings, to take it back out.
+  @ObservationIgnored
   private var appliedAlbumRating: ExternalRating?
 
   /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
@@ -3884,24 +4257,24 @@ class MediaItemModel: ObservableObject {
     }
     // Only «Где смотреть» shows it, and a title not out yet has none.
     if !unreleased {
-      Task { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
+      trackPageTask { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
     } else if kinoPubCatalogID != nil {
       kinoPubCatalogID = nil
     }
     if !unreleased {
-      Task { [weak self] in await self?.loadWatchOffers(tmdb, generation: generation) }
+      trackPageTask { [weak self] in await self?.loadWatchOffers(tmdb, generation: generation) }
     } else if watchOffers != nil {
       watchOffers = nil
     }
     let tmdbShown = interim(tmdb)
-    Task { [weak self] in await self?.checkTitlePageVideos(tmdbShown, generation: generation) }
+    trackPageTask { [weak self] in await self?.checkTitlePageVideos(tmdbShown, generation: generation) }
     // «Главы и сегменты» are asked by the IMDb id, so they need no Кинопаб: soap4.me, Filmix
     // and Lampac play the title with the same skips. Without this they said «Загрузка…»
     // for good (Sasha, 2026-12-16). A title not out yet has no markup: settled at once.
     if unreleased {
       skipPreview = .none(anime: mediaItem.presentation.isAnime)
     } else {
-      Task { [weak self] in await self?.loadSkipPreview(generation: generation) }
+      trackPageTask { [weak self] in await self?.loadSkipPreview(generation: generation) }
     }
     externalMetadataLoaded = true
     let tmdbMilliseconds = MetadataTiming.milliseconds(since: started)
@@ -3933,15 +4306,15 @@ class MediaItemModel: ObservableObject {
       asking = asking.withKinopoisk(kinopoisk)
       self.identity = asking
       let shown = all
-      Task { [weak self] in await self?.loadWatchOffers(shown, generation: generation) }
+      trackPageTask { [weak self] in await self?.loadWatchOffers(shown, generation: generation) }
       // The popup's world list, if it was asked already, takes Kinopoisk's services too.
       if worldWatchAsked != nil { loadWorldWatchOffers() }
     }
     if all.trailers != tmdb.trailers {
-      Task { [weak self] in await self?.checkTitlePageVideos(all, generation: generation) }
+      trackPageTask { [weak self] in await self?.checkTitlePageVideos(all, generation: generation) }
     }
-    Task { [weak self] in await self?.loadCharacters(all, generation: generation) }
-    Task { [weak self] in await self?.loadTitleLists(all, generation: generation) }
+    trackPageTask { [weak self] in await self?.loadCharacters(all, generation: generation) }
+    trackPageTask { [weak self] in await self?.loadTitleLists(all, generation: generation) }
     var times = metadataPathMilliseconds
     times[false] = MetadataTiming.milliseconds(since: started)
     metadataPathMilliseconds = times
@@ -4039,6 +4412,7 @@ class MediaItemModel: ObservableObject {
     let country: String
   }
 
+  @ObservationIgnored
   private var watchOffersAsked: WatchOffersAsked?
 
   private func composedWatchOffers() -> [WatchOffer] {
@@ -4174,20 +4548,30 @@ class MediaItemModel: ObservableObject {
   }
 
   /// Checked past the last card on screen; before the rail shows, the first ones.
+  @ObservationIgnored
   private static let titlePageVideosAhead = 2
 
   /// TMDB's YouTube videos in rail order, not yet all checked (`YouTubeThumbnailProbe`).
+  @ObservationIgnored
   private var videoCandidates: [TrailerRef] = []
   /// How many of `videoCandidates` are checked; `videoAvailable` the ones that stay.
+  @ObservationIgnored
   private var videoChecked = 0
+  @ObservationIgnored
   private var videoAvailable: [TrailerRef] = []
+  @ObservationIgnored
   private var videoTVOE: [TrailerRef] = []
   /// How many cards the rail wants ready: grows as it scrolls.
+  @ObservationIgnored
   private var videoWanted = 1 + MediaItemModel.titlePageVideosAhead
+  @ObservationIgnored
   private var videoProbe: Task<Void, Never>?
 
   /// Every video the header counts: the checked ones that stay, plus those not checked yet.
-  @Published public private(set) var titlePageVideosTotal = 0
+  public private(set) var titlePageVideosTotal: Int {
+    get { playback.titlePageVideosTotal }
+    set { playback.titlePageVideosTotal = newValue }
+  }
   /// The ones not checked yet, for the videos page, which checks them itself.
   var titlePageVideosPending: [TrailerRef] { Array(videoCandidates.dropFirst(videoChecked)) }
 
@@ -4197,7 +4581,7 @@ class MediaItemModel: ObservableObject {
     let end = min(videoCandidates.count, videoChecked + (videoWanted - ready))
     let batch = Array(videoCandidates[videoChecked..<end])
     let candidates = videoCandidates
-    videoProbe = Task { [weak self] in
+    videoProbe = trackPageTask { [weak self] in
       let available = await YouTubeThumbnailProbe.available(batch)
       guard let self, generation == self.metadataLoadGeneration, candidates == self.videoCandidates,
             !Task.isCancelled else { return }
@@ -4272,14 +4656,19 @@ class MediaItemModel: ObservableObject {
     folders = loaded
   }
 
+  @ObservationIgnored
   private var folderSubscription: AnyCancellable?
+  @ObservationIgnored
   private var membershipSubscription: AnyCancellable?
+  @ObservationIgnored
   private var followSubscription: AnyCancellable?
+  @ObservationIgnored
   private var libraryCancellables = Set<AnyCancellable>()
 
   // MARK: - Local watch progress
 
   /// When the payload on this page was asked for. The server's positions are as of then.
+  @ObservationIgnored
   private var payloadRequestedAt = Date.distantPast
 
   /// Lays the player's local positions over the payload. Only what was written after the
@@ -4546,6 +4935,7 @@ class MediaItemModel: ObservableObject {
     }
   }
 
+  @ObservationIgnored
   private static let genreQueryLimit = 4
   /// One screen of posters, as a Home rail asks for (8 on tvOS, 12 on iOS and macOS);
   /// a tvOS «Похожие» group holds the same (`MediaItemTVSections.similarLimit`).
@@ -4554,6 +4944,7 @@ class MediaItemModel: ObservableObject {
   /// title, its 3D copy, titles the cast group already showed). Without it the server
   /// sends its default 50 (~7 KB a person).
   private static var shelfFetchSize: Int { peopleShelfLimit + 4 }
+  @ObservationIgnored
   private static let collectionShelfLimit = 3
 
   /// Something of this title was played or marked here or on kino.pub: only then does
@@ -4619,27 +5010,27 @@ class MediaItemModel: ObservableObject {
     } else {
       AppContext.shared.localProgressStore.clear(id: mediaItemId)
     }
-    Task {
+    trackPageTask { model in
       do {
         if togglesFlag {
-          try await actionsService.toggleWatching(id: mediaItemId, video: 1, season: nil)
+          try await model.actionsService.toggleWatching(id: model.mediaItemId, video: 1, season: nil)
         }
         if previous, playedToEnd {
-          try await actionsService.markWatch(id: mediaItemId, time: 0,
+          try await model.actionsService.markWatch(id: model.mediaItemId, time: 0,
                                              video: firstVideo?.number ?? 1, season: nil)
         }
-        markOnServers(watched: !previous)
-        HomeCatalog.forgetTitleDetails(mediaItemId)
-        contentStore.invalidate(family: .watch)
+        model.markOnServers(watched: !previous)
+        HomeCatalog.forgetTitleDetails(model.mediaItemId)
+        model.contentStore.invalidate(family: .watch)
       } catch {
-        isWatched = previous
-        libraryState.setWatched(.title(mediaItemId), previous)
-        if var videos = mediaItem.videos, !videos.isEmpty {
+        model.isWatched = previous
+        model.libraryState.setWatched(.title(model.mediaItemId), previous)
+        if var videos = model.mediaItem.videos, !videos.isEmpty {
           videos[videos.startIndex].watched = previous ? 1 : 0
-          mediaItem.videos = videos
-          mediaItem = mediaItem
+          model.mediaItem.videos = videos
+          model.mediaItem = model.mediaItem
         }
-        errorHandler.setError(error)
+        model.errorHandler.setError(error)
       }
     }
   }
@@ -4688,45 +5079,45 @@ class MediaItemModel: ObservableObject {
         mediaId: mediaItemId, duration: Double(max(episode.duration, 1)),
         season: season.number, episode: episode.number)
     }
-    Task {
+    trackPageTask { model in
       do {
         let watched = togglesFlag
-          ? try await actionsService.toggleWatching(id: mediaItemId,
+          ? try await model.actionsService.toggleWatching(id: model.mediaItemId,
                                                     video: episode.number,
                                                     season: season.number)
           : nil
         // kino.pub reads watched from the play head too (`WatchProgress.watchedFraction`):
         // back to the start, or the next payload says watched again.
         if target == 0, playedToEnd {
-          try await actionsService.markWatch(id: mediaItemId, time: 0,
+          try await model.actionsService.markWatch(id: model.mediaItemId, time: 0,
                                              video: episode.number, season: season.number)
         }
         if dropsResumePoint {
-          try await actionsService.markWatch(id: mediaItemId, time: episode.duration,
+          try await model.actionsService.markWatch(id: model.mediaItemId, time: episode.duration,
                                              video: episode.number, season: season.number)
         }
         if let watched {
-          setWatched([episode.id: watched])
-          libraryState.setWatched(ref, watched > 0)
+          model.setWatched([episode.id: watched])
+          model.libraryState.setWatched(ref, watched > 0)
         }
-        markOnServers(watched: (watched ?? target) > 0, episodes: [(season.number, episode.number)])
-        HomeCatalog.forgetTitleDetails(mediaItemId)
-        contentStore.invalidate(family: .watch)
+        model.markOnServers(watched: (watched ?? target) > 0, episodes: [(season.number, episode.number)])
+        HomeCatalog.forgetTitleDetails(model.mediaItemId)
+        model.contentStore.invalidate(family: .watch)
       } catch {
-        setWatched([episode.id: previous])
-        revertLocalFinish(finish)
+        model.setWatched([episode.id: previous])
+        model.revertLocalFinish(finish)
         if dropsResumePoint {
           // The place mid-way, as it was: the mark moved it to the end.
           let restore: (inout MediaItem) -> Void = {
             $0.updateEpisode(id: episode.id) { $0.watching = previousWatching }
           }
-          var item = mediaItem
+          var item = model.mediaItem
           restore(&item)
-          mediaItem = item
-          AppContext.shared.localProgressStore.updateSnapshot(for: mediaItemId, restore)
+          model.mediaItem = item
+          AppContext.shared.localProgressStore.updateSnapshot(for: model.mediaItemId, restore)
         }
-        libraryState.setWatched(ref, previous > 0)
-        errorHandler.setError(error)
+        model.libraryState.setWatched(ref, previous > 0)
+        model.errorHandler.setError(error)
       }
     }
   }
@@ -4789,30 +5180,30 @@ class MediaItemModel: ObservableObject {
                                    episode: last.number,
                                    durationSeconds: last.duration)
     }
-    Task {
+    trackPageTask { model in
       do {
-        _ = try await actionsService.toggleWatching(id: mediaItemId, video: nil, season: season.number)
+        _ = try await model.actionsService.toggleWatching(id: model.mediaItemId, video: nil, season: season.number)
         for episode in resumePoints {
-          try await actionsService.markWatch(id: mediaItemId, time: episode.duration,
+          try await model.actionsService.markWatch(id: model.mediaItemId, time: episode.duration,
                                              video: episode.number, season: season.number)
         }
         for episode in playedToEnd {
-          try await actionsService.markWatch(id: mediaItemId, time: 0,
+          try await model.actionsService.markWatch(id: model.mediaItemId, time: 0,
                                              video: episode.number, season: season.number)
         }
-        markOnServers(watched: target > 0, episodes: season.episodes.map { (season.number, $0.number) })
-        HomeCatalog.forgetTitleDetails(mediaItemId)
-        contentStore.invalidate(family: .watch)
+        model.markOnServers(watched: target > 0, episodes: season.episodes.map { (season.number, $0.number) })
+        HomeCatalog.forgetTitleDetails(model.mediaItemId)
+        model.contentStore.invalidate(family: .watch)
         // The optimistic flip above is a guess at what a bulk toggle did; the item's
         // own episode flags are the answer.
-        var refreshed = try await itemsService.fetchDetails(for: "\(mediaItemId)").item
+        var refreshed = try await model.itemsService.fetchDetails(for: "\(model.mediaItemId)").item
         refreshed.stampSeasons()
-        mediaItem = refreshed
+        model.mediaItem = refreshed
         AppContext.shared.localProgressStore.cacheItem(refreshed)
-        isWatched = mediaItem.playbackAction == .playAgain
+        model.isWatched = model.mediaItem.playbackAction == .playAgain
       } catch {
-        setWatched(previous)
-        revertLocalFinish(finish)
+        model.setWatched(previous)
+        model.revertLocalFinish(finish)
         if !previousWatching.isEmpty {
           // The places mid-way, as they were: the mark moved them to the end.
           let restore: (inout MediaItem) -> Void = { item in
@@ -4820,12 +5211,12 @@ class MediaItemModel: ObservableObject {
               item.updateEpisode(id: id) { $0.watching = watching }
             }
           }
-          var item = mediaItem
+          var item = model.mediaItem
           restore(&item)
-          mediaItem = item
-          AppContext.shared.localProgressStore.updateSnapshot(for: mediaItemId, restore)
+          model.mediaItem = item
+          AppContext.shared.localProgressStore.updateSnapshot(for: model.mediaItemId, restore)
         }
-        errorHandler.setError(error)
+        model.errorHandler.setError(error)
       }
     }
   }
@@ -4838,12 +5229,12 @@ class MediaItemModel: ObservableObject {
     // cannot re-insert it. The store notify on `clear` is what Home assembles on.
     contentStore.removeCard(id: mediaItemId, from: .continueWatching)
     AppContext.shared.localProgressStore.clear(id: mediaItemId)
-    Task {
+    trackPageTask { model in
       do {
-        try await actionsService.clearHistoryForItem(id: mediaItemId)
-        contentStore.invalidate(family: .watch)
+        try await model.actionsService.clearHistoryForItem(id: model.mediaItemId)
+        model.contentStore.invalidate(family: .watch)
       } catch {
-        errorHandler.setError(error)
+        model.errorHandler.setError(error)
       }
     }
   }
@@ -4879,12 +5270,12 @@ class MediaItemModel: ObservableObject {
 
   /// Drops one episode from history so it stops cluttering Continue Watching.
   func hide(episode: Episode, season: Season) {
-    Task {
+    trackPageTask { model in
       do {
-        try await actionsService.clearHistoryForMedia(id: episode.id)
-        contentStore.invalidate(family: .watch)
+        try await model.actionsService.clearHistoryForMedia(id: episode.id)
+        model.contentStore.invalidate(family: .watch)
       } catch {
-        errorHandler.setError(error)
+        model.errorHandler.setError(error)
       }
     }
   }
@@ -4908,7 +5299,10 @@ class MediaItemModel: ObservableObject {
   /// Series follow state — `/v1/watching/togglewatchlist`, seeded from the item's own
   /// `in_watchlist` / `subscribed` flags. Distinct from bookmark folders (a shelf you
   /// file things on) and from watched (how far you got).
-  @Published public var isInWatchlist: Bool = false
+  public var isInWatchlist: Bool  {
+    get { hero.isInWatchlist }
+    set { hero.isInWatchlist = newValue }
+  }
 
   func toggleWatchlist() {
     if external != nil {
@@ -4926,17 +5320,17 @@ class MediaItemModel: ObservableObject {
     } else {
       presentHud(systemImage: "minus", title: "Removed from Watchlist")
     }
-    Task {
+    trackPageTask { model in
       do {
-        try await actionsService.toggleWatchlist(id: mediaItemId)
-        contentStore.invalidate(family: .watch)
+        try await model.actionsService.toggleWatchlist(id: model.mediaItemId)
+        model.contentStore.invalidate(family: .watch)
         // The badge and «Новые серии» count from this list: fetch it now, not at the
         // next tab switch or launch (2026-11-24).
-        await WatchingListCache.shared.refreshFollowed(using: itemsService)
+        await WatchingListCache.shared.refreshFollowed(using: model.itemsService)
       } catch {
-        isInWatchlist = previous
-        libraryState.setWatchlist(itemId: mediaItemId, value: previous)
-        errorHandler.setError(error)
+        model.isInWatchlist = previous
+        model.libraryState.setWatchlist(itemId: model.mediaItemId, value: previous)
+        model.errorHandler.setError(error)
       }
     }
   }
@@ -4999,22 +5393,22 @@ class MediaItemModel: ObservableObject {
   func createFolderAndAdd(named name: String) {
     let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !title.isEmpty else { return }
-    Task {
+    trackPageTask { model in
       do {
-        let folderId = try await actionsService.createBookmarkFolder(title: title)
-        try await itemsService.toggleBookmark(itemId: mediaItemId, folderId: folderId)
+        let folderId = try await model.actionsService.createBookmarkFolder(title: title)
+        try await model.itemsService.toggleBookmark(itemId: model.mediaItemId, folderId: folderId)
         NotificationPermission.shared.requestInContext()
-        let wasSaved = !folderIDsContainingItem.isEmpty
-        folderIDsContainingItem = BookmarkMembershipStore.shared.toggle(
-          itemID: mediaItemId, folderID: folderId, serverHint: folderIDsContainingItem)
-        if !wasSaved { DownloadWhenSaving.saved(itemID: mediaItemId) }
+        let wasSaved = !model.folderIDsContainingItem.isEmpty
+        model.folderIDsContainingItem = BookmarkMembershipStore.shared.toggle(
+          itemID: model.mediaItemId, folderID: folderId, serverHint: model.folderIDsContainingItem)
+        if !wasSaved { DownloadWhenSaving.saved(itemID: model.mediaItemId) }
         // The folder list itself changed — the one case where this page fetches it.
         // `folders` follows the store, so the new folder lands in the menu here.
-        await BookmarkFoldersStore.shared.reload(using: itemsService)
-        contentStore.invalidateBookmarkMembership()
-        presentHud(systemImage: "bookmark.fill", title: "Bookmarked")
+        await BookmarkFoldersStore.shared.reload(using: model.itemsService)
+        model.contentStore.invalidateBookmarkMembership()
+        model.presentHud(systemImage: "bookmark.fill", title: "Bookmarked")
       } catch {
-        errorHandler.setError(error)
+        model.errorHandler.setError(error)
       }
     }
   }
@@ -5098,18 +5492,18 @@ class MediaItemModel: ObservableObject {
     if up { likeCount += 1 } else { dislikeCount += 1 }
     hudToast = HudToast(systemImage: up ? "hand.thumbsup.fill" : "hand.thumbsdown.fill",
                         title: (up ? "Like" : "Dislike").localized)
-    Task {
+    trackPageTask { model in
       do {
-        _ = try await actionsService.vote(id: mediaItemId, like: up ? 1 : 0)
+        _ = try await model.actionsService.vote(id: model.mediaItemId, like: up ? 1 : 0)
         // The optimistic +1 is the viewer's own thumb on top of the item tally, the way
         // `seedVoteCounts` counts it on the next open; the reply's counts are not taken,
         // so the number does not jump between now and then. `voted == false` means it was
         // already cast elsewhere: still the viewer's thumb, still counted.
       } catch {
-        myVote = .none
-        libraryState.clearUserVote(itemId: mediaItemId)
-        if up { likeCount = max(0, likeCount - 1) } else { dislikeCount = max(0, dislikeCount - 1) }
-        errorHandler.setError(error)
+        model.myVote = .none
+        model.libraryState.clearUserVote(itemId: model.mediaItemId)
+        if up { model.likeCount = max(0, model.likeCount - 1) } else { model.dislikeCount = max(0, model.dislikeCount - 1) }
+        model.errorHandler.setError(error)
       }
     }
   }
@@ -5219,16 +5613,16 @@ class MediaItemModel: ObservableObject {
     preparingEpisodeDownloads.formUnion(keys)
     let service = itemsService
     let title = mediaItem
-    Task { @MainActor in
+    trackPageTask { model in
       defer {
-        self.preparingSeasonDownloads.subtract(numbers)
-        self.preparingEpisodeDownloads.subtract(keys)
+        model.preparingSeasonDownloads.subtract(numbers)
+        model.preparingEpisodeDownloads.subtract(keys)
       }
       var quality = quality
       if quality == nil, DownloadAsk.quality {
         let labels = SeasonDownloadManager.availableQualities(in: seasons.flatMap(\.episodes))
         if labels.count > 1 {
-          guard let picked = await self.ask(.quality(labels.map { DownloadQualityOption(label: $0, bytes: nil) }))
+          guard let picked = await model.ask(.quality(labels.map { DownloadQualityOption(label: $0, bytes: nil) }))
           else { return }
           quality = picked
         }
@@ -5240,10 +5634,10 @@ class MediaItemModel: ObservableObject {
         quality: quality,
         using: service,
         title: title,
-        confirmCellular: { bytes in await self.ask(.cellular(bytes: bytes)) != nil }
+        confirmCellular: { bytes in await model.ask(.cellular(bytes: bytes)) != nil }
       )
       if case .notEnoughSpace(let shortage) = outcome {
-        self.downloadShortage = shortage
+        model.downloadShortage = shortage
       }
     }
 #endif
@@ -5339,23 +5733,23 @@ class MediaItemModel: ObservableObject {
     let primaryEpisode = mediaItem.primaryEpisode
     let primaryVideo = mediaItem.primaryVideo
     let service = itemsService
-    Task { @MainActor in
-      defer { self.isPreparingDownload = false }
+    trackPageTask { model in
+      defer { model.isPreparingDownload = false }
       let item: DownloadableMediaItem
       if let (season, episode) = primaryEpisode {
-        guard let prepared = await self.downloadableEpisode(episode, in: season, using: service) else { return }
+        guard let prepared = await model.downloadableEpisode(episode, in: season, using: service) else { return }
         item = prepared.0
       } else {
         guard let video = primaryVideo, Self.preferredDownloadFile(in: video.files) != nil else { return }
         item = DownloadableMediaItem(
-          name: self.mediaItem.localizedTitle,
+          name: model.mediaItem.localizedTitle,
           files: video.files,
-          mediaItem: self.mediaItem,
-          watchingMetadata: WatchingMetadata(id: self.mediaItemId, video: video.number, season: nil)
+          mediaItem: model.mediaItem,
+          watchingMetadata: WatchingMetadata(id: model.mediaItemId, video: video.number, season: nil)
         )
       }
-      if await self.prepareAndStartDownload(item: item) {
-        self.presentHud(systemImage: "arrow.down.circle", title: "Downloading")
+      if await model.prepareAndStartDownload(item: item) {
+        model.presentHud(systemImage: "arrow.down.circle", title: "Downloading")
       }
     }
 #endif
@@ -5388,10 +5782,10 @@ class MediaItemModel: ObservableObject {
     guard !preparingEpisodeDownloads.contains(key) else { return }
     preparingEpisodeDownloads.insert(key)
     let service = itemsService
-    Task { @MainActor in
-      defer { self.preparingEpisodeDownloads.remove(key) }
-      guard let prepared = await self.downloadableEpisode(episode, in: season, using: service) else { return }
-      _ = await self.prepareAndStartDownload(item: prepared.0)
+    trackPageTask { model in
+      defer { model.preparingEpisodeDownloads.remove(key) }
+      guard let prepared = await model.downloadableEpisode(episode, in: season, using: service) else { return }
+      _ = await model.prepareAndStartDownload(item: prepared.0)
     }
 #endif
   }
@@ -5509,43 +5903,43 @@ class MediaItemModel: ObservableObject {
     presentWatchedHud(nowWatched: true)
     let finish = recordLocalFinished(season: season.number, episode: episode.number,
                                      durationSeconds: episode.duration)
-    Task {
+    trackPageTask { model in
       do {
         for one in earlier {
-          _ = try await actionsService.toggleWatching(id: mediaItemId, video: nil, season: one.number)
+          _ = try await model.actionsService.toggleWatching(id: model.mediaItemId, video: nil, season: one.number)
         }
         for one in current where one.watched <= 0 {
-          _ = try await actionsService.toggleWatching(id: mediaItemId, video: one.number,
+          _ = try await model.actionsService.toggleWatching(id: model.mediaItemId, video: one.number,
                                                       season: season.number)
         }
         for resume in resumePoints {
-          try await actionsService.markWatch(id: mediaItemId, time: resume.duration,
+          try await model.actionsService.markWatch(id: model.mediaItemId, time: resume.duration,
                                              video: resume.number, season: seasonOf[resume.id])
         }
-        markOnServers(watched: true, episodes: marked.compactMap { one in seasonOf[one.id].map { ($0, one.number) } })
-        HomeCatalog.forgetTitleDetails(mediaItemId)
-        contentStore.invalidate(family: .watch)
-        var refreshed = try await itemsService.fetchDetails(for: "\(mediaItemId)").item
+        model.markOnServers(watched: true, episodes: marked.compactMap { one in seasonOf[one.id].map { ($0, one.number) } })
+        HomeCatalog.forgetTitleDetails(model.mediaItemId)
+        model.contentStore.invalidate(family: .watch)
+        var refreshed = try await model.itemsService.fetchDetails(for: "\(model.mediaItemId)").item
         refreshed.stampSeasons()
-        mediaItem = refreshed
+        model.mediaItem = refreshed
         AppContext.shared.localProgressStore.cacheItem(refreshed)
-        isWatched = mediaItem.playbackAction == .playAgain
+        model.isWatched = model.mediaItem.playbackAction == .playAgain
       } catch {
         // Some toggles may have landed: kino.pub's own flags, not the old ones, or a retry
         // would flip those back. Without them the marks stay as shown (the next load
         // corrects them), never the old flags.
-        if var refreshed = try? await itemsService.fetchDetails(for: "\(mediaItemId)").item {
+        if var refreshed = try? await model.itemsService.fetchDetails(for: "\(model.mediaItemId)").item {
           refreshed.stampSeasons()
           // The last mark did not land: its local finish goes, or the next copy opened
           // here or on another device would start past it.
           let landed = refreshed.seasons?.first { $0.number == season.number }?.episodes
             .first { $0.number == episode.number }?.isWatched ?? true
-          if !landed { revertLocalFinish(finish) }
-          mediaItem = refreshed
+          if !landed { model.revertLocalFinish(finish) }
+          model.mediaItem = refreshed
           AppContext.shared.localProgressStore.cacheItem(refreshed)
-          isWatched = mediaItem.playbackAction == .playAgain
+          model.isWatched = model.mediaItem.playbackAction == .playAgain
         }
-        errorHandler.setError(error)
+        model.errorHandler.setError(error)
       }
     }
   }

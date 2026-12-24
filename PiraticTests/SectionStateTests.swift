@@ -7,6 +7,7 @@
 //
 
 import XCTest
+import Observation
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
@@ -206,14 +207,13 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(value(again, .trakt), 7, "drawn before anything is asked")
     XCTAssertEqual(value(again, .must), 6)
     XCTAssertEqual(again.mediaItem.plot, "Plot")
-    var blinked = false
-    let watch = again.$externalMetadata.sink { if $0.externalRatings.count < 2 { blinked = true } }
+    let watch = RatingsBlinkWatch(again)
+    watch.arm()
     again.fetchData()
     XCTAssertTrue(again.externalMetadataLoaded)
     try await waitUntil { value(again, .trakt) == 8 }
     XCTAssertEqual(value(again, .must), 6, "a source that failed keeps its last score")
-    XCTAssertFalse(blinked)
-    watch.cancel()
+    XCTAssertFalse(watch.blinked)
   }
 
   /// The memory holds the last titles only.
@@ -354,6 +354,23 @@ final class SectionStateTests: XCTestCase {
 
     model.toggleWatched(episode: second, season: season)
     XCTAssertEqual(model.mediaItem.seasons?[0].episodes.map(\.isWatched), [true, false, false])
+  }
+}
+
+/// Re-arms `withObservationTracking` so a ratings blink during refetch is seen.
+@MainActor
+private final class RatingsBlinkWatch {
+  var blinked = false
+  private let model: MediaItemModel
+
+  init(_ model: MediaItemModel) { self.model = model }
+
+  func arm() {
+    withObservationTracking {
+      if model.externalMetadata.externalRatings.count < 2 { blinked = true }
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.arm() }
+    }
   }
 }
 
