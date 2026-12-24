@@ -49,4 +49,51 @@ final class EpisodeServiceScoresTests: XCTestCase {
     XCTAssertEqual(out[1].serviceScores.first?.source, "mal")
     XCTAssertTrue(out[2].serviceScores.isEmpty)
   }
+
+  /// The whole series from two answers: what is known keeps its name, the rest are numbers
+  /// with scores, and IMDb adds only a season nobody else numbers.
+  func testSeriesOfKnownAndScoredEpisodes() throws {
+    let known = [EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, name: "Pilot")]
+    let imdb: [EpisodeServiceScores.Key: IMDbEpisodeScores.Score] = [
+      .init(season: 1, episode: 1): .init(rating: 9, votes: 10),
+      .init(season: 1, episode: 3): .init(rating: 8, votes: 10),
+      .init(season: 2, episode: 1): .init(rating: 7, votes: 10),
+    ]
+    let all = EpisodeServiceScores.series(known: known, imdb: imdb, services: try scores()).episodes
+    XCTAssertEqual(all.map { "\($0.seasonNumber)x\($0.episodeNumber)" }, ["1x1", "1x2", "2x1"])
+    XCTAssertEqual(all[0].name, "Pilot")
+    XCTAssertEqual(all[0].imdbRating, 9)
+    XCTAssertEqual(all[1].serviceScores.map(\.source), ["mal"])
+    XCTAssertEqual(all[2].imdbRating, 7)
+  }
+
+  /// One Piece: one season on IMDb, many on TMDB, two of them opened. All of IMDb's, not two seasons.
+  func testASeriesIMDbNumbersAnotherWayKeepsEveryEpisode() {
+    let known = (1...2).flatMap { season in
+      (1...10).map { EpisodeSchedule(episodeNumber: $0, seasonNumber: season, voteAverage: 8, voteCount: 20) }
+    }
+    let imdb = Dictionary(uniqueKeysWithValues: (1...100).map {
+      (EpisodeServiceScores.Key(season: 1, episode: $0), IMDbEpisodeScores.Score(rating: 8.5, votes: 1000))
+    })
+    let all = EpisodeServiceScores.series(known: known, imdb: imdb, services: [:])
+    XCTAssertTrue(all.isIMDbNumbered)
+    XCTAssertEqual(all.episodes.count, 100)
+    XCTAssertTrue(all.episodes.allSatisfy { $0.seasonNumber == 1 && $0.imdbRating == 8.5 })
+  }
+
+  /// A service that rated six of ten episodes does not make the season six long.
+  func testAPartlyScoredSeasonKeepsIMDbsEpisodes() {
+    let imdb = Dictionary(uniqueKeysWithValues: (1...10).map {
+      (EpisodeServiceScores.Key(season: 1, episode: $0), IMDbEpisodeScores.Score(rating: 8, votes: 100))
+    })
+    let services = Dictionary(uniqueKeysWithValues: (1...6).map {
+      (EpisodeServiceScores.Key(season: 1, episode: $0),
+       [EpisodeServiceScore(source: "trakt", label: "Trakt", logo: nil, score: 7, votes: 10, id: nil, url: nil)])
+    })
+    let all = EpisodeServiceScores.series(known: [], imdb: imdb, services: services)
+    XCTAssertFalse(all.isIMDbNumbered)
+    XCTAssertEqual(all.episodes.count, 10)
+    XCTAssertTrue(all.episodes.allSatisfy { $0.imdbRating == 8 })
+    XCTAssertEqual(all.episodes.filter { !$0.serviceScores.isEmpty }.count, 6)
+  }
 }

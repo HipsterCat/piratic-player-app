@@ -112,6 +112,55 @@ public enum EpisodeServiceScores {
       return out
     }
   }
+
+  /// A whole series' episodes, and whose numbers they carry.
+  public struct Series: Sendable, Equatable {
+    public var episodes: [EpisodeSchedule]
+    /// IMDb's own numbers, not the schedule's: names, dates and stills of the same numbers
+    /// belong to other episodes.
+    public var isIMDbNumbered = false
+  }
+
+  /// The whole series' episodes: those known, the rest by their numbers alone, each with the
+  /// scores of IMDb and every service laid over it. IMDb fills in a season nobody else numbers,
+  /// and one the services score only in part when it has every season the others have. It
+  /// numbers the whole series where its numbering is another one and the rest have scores for
+  /// less than half of it: One Piece is one season of 1180 there and 23 on TMDB, of which only
+  /// the seasons already opened were left.
+  static func series(known: [EpisodeSchedule], imdb: [Key: IMDbEpisodeScores.Score],
+                     services: [Key: [EpisodeServiceScore]]) -> Series {
+    var held = Set(known.map { Key(season: $0.seasonNumber, episode: $0.episodeNumber) })
+    var episodes = known
+    func add(_ keys: some Sequence<Key>) {
+      for key in keys where key.season > 0 && key.episode > 0 && held.insert(key).inserted {
+        episodes.append(EpisodeSchedule(episodeNumber: key.episode, seasonNumber: key.season))
+      }
+    }
+    add(services.keys)
+    let sameSeasons = Set(episodes.map(\.seasonNumber).filter { $0 > 0 }).isSubset(of: imdb.keys.map(\.season))
+    // Scores alone do not say how long a season is; a schedule does.
+    let numbered = Set((sameSeasons ? known : episodes).map(\.seasonNumber))
+    add(imdb.keys.filter { !numbered.contains($0.season) })
+    var scored = overlay(IMDbEpisodeScores.overlay(episodes, with: imdb), with: services)
+    let rated = Set(scored.filter(\.hasScore).map { Key(season: $0.seasonNumber, episode: $0.episodeNumber) })
+    let own = imdb.keys.filter { $0.season > 0 && $0.episode > 0 }
+    let isIMDbNumbered = rated.count * 2 < own.count
+    if isIMDbNumbered {
+      scored = IMDbEpisodeScores.overlay(
+        own.map { EpisodeSchedule(episodeNumber: $0.episode, seasonNumber: $0.season) }, with: imdb)
+    }
+    return Series(
+      episodes: scored.sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) },
+      isIMDbNumbered: isIMDbNumbered)
+  }
+}
+
+private extension EpisodeSchedule {
+  /// Any service has rated it.
+  var hasScore: Bool {
+    [voteAverage, imdbRating, soapRating, tvmazeRating].contains { ($0 ?? 0) > 0 }
+      || serviceScores.contains { ($0.score ?? 0) > 0 }
+  }
 }
 
 extension KinopoiskLiveRatingsSource {

@@ -133,13 +133,16 @@ extension SeasonsRailView {
     Divider()
   }
 
-  /// IMDb's scores of the whole series, for the badges of seasons whose schedule is not in
-  /// yet and for the best of a long show. One cached answer.
+  /// The scores of the whole series, for the badges of seasons whose schedule is not in
+  /// yet and for the best of a long show. Two cached answers.
   func loadEpisodeScores() async {
-    guard episodeScores.isEmpty, let seriesEpisodeScores else { return }
-    let scores = await seriesEpisodeScores()
-    guard !Task.isCancelled, !scores.isEmpty else { return }
-    episodeScores = scores
+    guard episodeScores.isEmpty || episodeServiceScores.isEmpty, let seriesEpisodeScores else { return }
+    async let services = seriesServiceScores?() ?? [:]
+    let scores = episodeScores.isEmpty ? await seriesEpisodeScores() : [:]
+    let serviceScores = await services
+    guard !Task.isCancelled else { return }
+    if !scores.isEmpty { episodeScores = scores }
+    if !serviceScores.isEmpty { episodeServiceScores = serviceScores }
   }
 
   // MARK: Specials
@@ -371,7 +374,8 @@ extension SeasonsRailView {
         ?? EpisodeSchedule(episodeNumber: key.episode, seasonNumber: key.season)
     }
     // The seasons whose schedule has not been asked for yet have their scores already.
-    let scored = IMDbEpisodeScores.overlay(schedules, with: episodeScores)
+    let scored = EpisodeServiceScores.overlay(IMDbEpisodeScores.overlay(schedules, with: episodeScores),
+                                              with: episodeServiceScores)
     return zip(shown, scored).map { listItem($0, schedule: $1, marked: marked) }
   }
 

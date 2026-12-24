@@ -273,6 +273,8 @@ struct MacNavigationHistoryButtons: View {
       return (season.title, "tv")
     case .ratingsAndReviews(let payload):
       return (payload.item.displayTitle, "star")
+    case .episodeScores(let payload):
+      return (payload.item.displayTitle, "chart.xyaxis.line")
     case .castAndCrew(let payload):
       return (payload.item.displayTitle, "person.2")
     case .awards(let payload):

@@ -83,14 +83,14 @@ public extension MediaCard {
 }
 
 /// «★ 8.4»: an episode's one score (`EpisodeScore`), on the large card and in the list.
-struct EpisodeScoreLabel: View {
+public struct EpisodeScoreLabel: View {
   let score: Double
 
-  init(_ score: Double) { self.score = score }
+  public init(_ score: Double) { self.score = score }
 
-  nonisolated static func text(_ score: Double) -> String { String(format: "%.1f", score) }
+  public nonisolated static func text(_ score: Double) -> String { String(format: "%.1f", score) }
 
-  var body: some View {
+  public var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 3) {
       Image(systemName: "star.fill")
         .imageScale(.small)

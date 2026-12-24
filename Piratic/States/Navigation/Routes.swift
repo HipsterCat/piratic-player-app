@@ -72,6 +72,8 @@ enum Route: Hashable {
   case downloadedSeries(Int)
   /// A detail page's Ratings and Reviews block, opened in full.
   case ratingsAndReviews(RatingsAndReviews)
+  /// «Оценки серий»: a series' scores episode by episode.
+  case episodeScores(EpisodeScores)
   /// A detail page's cast rail, opened as the full cast & crew company.
   case castAndCrew(CastAndCrew)
   /// A detail page's «Награды и фестивали», every award grouped by prize.
@@ -149,6 +151,9 @@ enum Route: Hashable {
       hasher.combine(title)
     case .ratingsAndReviews(let payload):
       hasher.combine(12)
+      hasher.combine(payload)
+    case .episodeScores(let payload):
+      hasher.combine(33)
       hasher.combine(payload)
     case .castAndCrew(let payload):
       hasher.combine(18)
@@ -243,6 +248,8 @@ enum Route: Hashable {
       return a == b && at == bt && atitle == btitle
     case (.ratingsAndReviews(let a), .ratingsAndReviews(let b)):
       return a == b
+    case (.episodeScores(let a), .episodeScores(let b)):
+      return a == b
     case (.castAndCrew(let a), .castAndCrew(let b)):
       return a == b
     case (.awards(let a), .awards(let b)):
@@ -289,6 +296,8 @@ enum Route: Hashable {
 /// Only the fields the page renders travel.
 struct RatingsAndReviews: Hashable {
   let item: MediaItem
+  /// A series' «Оценки серий», for the card that leads there.
+  var episodeScores: EpisodeScores? = nil
   let reviews: [Review]
   let summary: ReviewsSummary?
   let tmdbRating: Double?
@@ -728,6 +737,7 @@ extension Route {
       .picture(Self.backdropKey(itemID: id))
     // A title's own sub-page stays on the title's picture.
     case .ratingsAndReviews(let block): .picture(Self.backdropKey(itemID: block.item.id))
+    case .episodeScores(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .castAndCrew(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .awards(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .titleVideos(let block): .picture(Self.backdropKey(itemID: block.item.id))

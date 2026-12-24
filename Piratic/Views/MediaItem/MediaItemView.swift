@@ -885,10 +885,14 @@ struct MediaItemView: View {
               let tab = RatingsTab(rawValue: raw) else { return }
         Self.debugOpenedRatings = true
         try? await Task.sleep(for: .seconds(6))
-        navigationState.push(.ratingsAndReviews(
-          RatingsAndReviews(item: itemModel.mediaItem, metadata: itemModel.externalMetadata,
-                            likeCount: itemModel.likeCount, dislikeCount: itemModel.dislikeCount,
-                            tab: tab)))
+        navigationState.push(.ratingsAndReviews(Self.ratingsPayload(itemModel, tab: tab)))
+      }
+      // `-PIRATICOpenEpisodeScores YES`, likewise: «Оценки серий».
+      .task {
+        guard UserDefaults.standard.bool(forKey: "PIRATICOpenEpisodeScores"), !Self.debugOpenedRatings else { return }
+        Self.debugOpenedRatings = true
+        try? await Task.sleep(for: .seconds(6))
+        if let scores = itemModel.episodeScores { navigationState.push(.episodeScores(scores)) }
       }
       // `-PIRATICPlayFilmix YES` (with `-PIRATICOpenTMDB …`): Filmix's copy plays by itself
       // once found. It needs no account, so another source's subtitles can be checked signed out.
@@ -1753,9 +1757,7 @@ struct MediaItemView: View {
     nil
 #else
     itemModel.isUnreleased ? nil : { [navigationState, itemModel] in
-      navigationState.push(.ratingsAndReviews(
-        RatingsAndReviews(item: itemModel.mediaItem, metadata: itemModel.externalMetadata,
-                          likeCount: itemModel.likeCount, dislikeCount: itemModel.dislikeCount)))
+      navigationState.push(.ratingsAndReviews(Self.ratingsPayload(itemModel)))
     }
 #endif
   }
@@ -2126,6 +2128,7 @@ struct MediaItemView: View {
                                                         metadata: itemModel.externalMetadata)),
                     imdbID: itemModel.mediaItem.imdb,
                     seriesEpisodeScores: { [itemModel] in await itemModel.seriesEpisodeScores() },
+                    seriesServiceScores: { [itemModel] in await itemModel.seriesServiceScores() },
                     loadSpecials: { [itemModel] in await itemModel.specialEpisodes() },
                     episodeListChrome: episodeListChrome,
                     onSeasonVisible: { seasonNumber in
@@ -2253,7 +2256,8 @@ struct MediaItemView: View {
                                           likeCount: itemModel.likeCount,
                                           dislikeCount: itemModel.dislikeCount,
                                           destination: ratingsAndReviewsDestination,
-                                          tabDestination: { ratingsAndReviewsDestination(tab: $0) })
+                                          tabDestination: { ratingsAndReviewsDestination(tab: $0) },
+                                          episodeScores: itemModel.episodeScores)
 #endif
       }
 #if !os(tvOS)
@@ -2391,13 +2395,15 @@ struct MediaItemView: View {
   }
 
   private func ratingsAndReviewsDestination(tab: RatingsTab) -> any Hashable {
-    itemModel.linkProvider.ratingsAndReviews(
-      RatingsAndReviews(item: itemModel.mediaItem,
-                        metadata: itemModel.externalMetadata,
-                        likeCount: itemModel.likeCount,
-                        dislikeCount: itemModel.dislikeCount,
-                        tab: tab)
-    )
+    itemModel.linkProvider.ratingsAndReviews(Self.ratingsPayload(itemModel, tab: tab))
+  }
+
+  /// The ratings page's payload, with the way on to «Оценки серий».
+  private static func ratingsPayload(_ model: MediaItemModel, tab: RatingsTab = .all) -> RatingsAndReviews {
+    var payload = RatingsAndReviews(item: model.mediaItem, metadata: model.externalMetadata,
+                                    likeCount: model.likeCount, dislikeCount: model.dislikeCount, tab: tab)
+    payload.episodeScores = model.episodeScores
+    return payload
   }
 
   /// tvOS: the plain page — it draws nothing behind itself; the stack's backdrop is
