@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "platforms": ["ipad"],
+  "ru": [
+    "На iPad в портретной ориентации баннер на «Главной» показывает картинку целиком"
+  ],
+  "en": [
+    "On iPad in portrait, the Home banner shows the whole picture"
+  ]
+}
