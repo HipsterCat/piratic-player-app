@@ -258,6 +258,8 @@ private struct EpisodeScoreCell: View {
     .popover(isPresented: isSelected) {
       EpisodeScoreDetails(cell: cell, badge: badge, model: model)
         .presentationCompactAdaptation(.popover)
+        // Glass took the cells' colours, and the grey text was lost on them.
+        .presentationBackground(.background)
     }
     .accessibilityLabel(Text(verbatim: model.reference(cell.position)))
     .accessibilityValue(Text(verbatim: EpisodeScoreLabel.text(cell.score.value)))

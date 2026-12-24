@@ -66,4 +66,17 @@ final class EpisodeServiceScoresTests: XCTestCase {
     XCTAssertEqual(all[1].serviceScores.map(\.source), ["mal"])
     XCTAssertEqual(all[2].imdbRating, 7)
   }
+
+  /// One Piece: one season on IMDb, many on TMDB, two of them opened. All of IMDb's, not two seasons.
+  func testASeriesIMDbNumbersAnotherWayKeepsEveryEpisode() {
+    let known = (1...2).flatMap { season in
+      (1...10).map { EpisodeSchedule(episodeNumber: $0, seasonNumber: season, voteAverage: 8, voteCount: 20) }
+    }
+    let imdb = Dictionary(uniqueKeysWithValues: (1...100).map {
+      (EpisodeServiceScores.Key(season: 1, episode: $0), IMDbEpisodeScores.Score(rating: 8.5, votes: 1000))
+    })
+    let all = EpisodeServiceScores.series(known: known, imdb: imdb, services: [:])
+    XCTAssertEqual(all.count, 100)
+    XCTAssertTrue(all.allSatisfy { $0.seasonNumber == 1 && $0.imdbRating == 8.5 })
+  }
 }

@@ -94,6 +94,7 @@ private struct EpisodeScoresChartCard: View {
   let board: EpisodeScoreBoard
   let model: EpisodeScoresModel
   @State private var selected: Int?
+  @Environment(\.appContext) private var appContext
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .body) private var height: CGFloat = 220
 
@@ -116,6 +117,15 @@ private struct EpisodeScoresChartCard: View {
           .accessibilityHidden(true)
       }
     }
+    .task(id: cell?.position.season) { await loadNames() }
+  }
+
+  /// The names of the season the finger rests in; one swept past is not asked for.
+  private func loadNames() async {
+    guard let season = cell?.position.season else { return }
+    try? await Task.sleep(for: .milliseconds(200))
+    guard !Task.isCancelled else { return }
+    await model.loadDetails(season: season, from: appContext.metadataService)
   }
 
   /// The series' average; the episode under the pointer or the finger while there is one.

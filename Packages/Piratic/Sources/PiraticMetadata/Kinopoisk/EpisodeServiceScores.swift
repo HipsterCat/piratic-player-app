@@ -115,7 +115,9 @@ public enum EpisodeServiceScores {
 
   /// The whole series' episodes: those known, the rest by their numbers alone, each with the
   /// scores of IMDb and every service laid over it. IMDb numbers a season only where nobody
-  /// else does.
+  /// else does, and the whole series where its numbering is another one and the rest have
+  /// scores for less than half of it: One Piece is one season of 1180 there and 23 on TMDB,
+  /// of which only the seasons already opened were left.
   static func series(known: [EpisodeSchedule], imdb: [Key: IMDbEpisodeScores.Score],
                      services: [Key: [EpisodeServiceScore]]) -> [EpisodeSchedule] {
     var held = Set(known.map { Key(season: $0.seasonNumber, episode: $0.episodeNumber) })
@@ -128,8 +130,22 @@ public enum EpisodeServiceScores {
     add(services.keys)
     let numbered = Set(episodes.map(\.seasonNumber))
     add(imdb.keys.filter { !numbered.contains($0.season) })
-    return overlay(IMDbEpisodeScores.overlay(episodes, with: imdb), with: services)
-      .sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }
+    var scored = overlay(IMDbEpisodeScores.overlay(episodes, with: imdb), with: services)
+    let rated = Set(scored.filter(\.hasScore).map { Key(season: $0.seasonNumber, episode: $0.episodeNumber) })
+    let own = imdb.keys.filter { $0.season > 0 && $0.episode > 0 }
+    if rated.count * 2 < own.count {
+      scored = IMDbEpisodeScores.overlay(
+        own.map { EpisodeSchedule(episodeNumber: $0.episode, seasonNumber: $0.season) }, with: imdb)
+    }
+    return scored.sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }
+  }
+}
+
+private extension EpisodeSchedule {
+  /// Any service has rated it.
+  var hasScore: Bool {
+    [voteAverage, imdbRating, soapRating, tvmazeRating].contains { ($0 ?? 0) > 0 }
+      || serviceScores.contains { ($0.score ?? 0) > 0 }
   }
 }
 

@@ -126,8 +126,9 @@ struct EpisodeScoresChart: View {
     let edges: [Double]
     let numbers: [AxisNumber]
     let floor: Double
-    /// The least gap between two season numbers: «1» and «2» must never read as «12».
-    @ScaledMetric(relativeTo: .caption) private var labelGap: CGFloat = 4
+    /// The numbers' line, and the room one digit takes: «1» and «2» must never read as «12».
+    @ScaledMetric(relativeTo: .caption) private var line: CGFloat = 18
+    @ScaledMetric(relativeTo: .caption) private var digit: CGFloat = 8
 
     func body(content: Content) -> some View {
       if isPlain {
@@ -140,10 +141,23 @@ struct EpisodeScoresChart: View {
                 AxisGridLine().foregroundStyle(Color.primary.opacity(0.08))
               }
             }
-            AxisMarks(values: numbers.map(\.middle)) { value in
-              if numbers.indices.contains(value.index) { numberLabel(value) }
-            }
           }
+          .chartOverlay { proxy in
+            GeometryReader { geometry in
+              if let plot = proxy.plotFrame.map({ geometry[$0] }) {
+                ForEach(shown(proxy)) { place in
+                  Text(verbatim: place.label)
+                    .font(.caption)
+                    .foregroundStyle(Color.secondary)
+                    .fixedSize()
+                    .position(x: plot.minX + place.x, y: plot.maxY + line / 2 + 2)
+                }
+              }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+          }
+          .padding(.bottom, line + 2)
           .chartYAxis {
             AxisMarks(position: .leading, values: Array(stride(from: floor, through: 10, by: floor < 4 ? 2 : 1))) { value in
               AxisGridLine().foregroundStyle(Color.primary.opacity(0.12))
@@ -157,17 +171,24 @@ struct EpisodeScoresChart: View {
       }
     }
 
-    /// The ends keep their numbers first; the rest fill in where they fit. A label starts at
-    /// its value whatever anchor it is given, so it steps back by half its width.
-    private func numberLabel(_ value: AxisValue) -> some AxisMark {
-      let isEnd = value.index == 0 || value.index == numbers.count - 1
-      return AxisValueLabel(collisionResolution: .greedy(priority: isEnd ? 1 : 0, minimumSpacing: labelGap),
-                            horizontalSpacing: 0) {
-        Text(verbatim: numbers[value.index].label)
-          .font(.caption)
-          .foregroundStyle(Color.secondary)
-          .visualEffect { label, frame in label.offset(x: -frame.size.width / 2) }
+    private struct Place: Identifiable {
+      let label: String
+      let x: CGFloat
+      var id: String { label }
+    }
+
+    /// The first and the last number always, those between where they fit. Not the axis' own
+    /// labels: they start at their value, and the last one, past the plot's end, was dropped.
+    private func shown(_ proxy: ChartProxy) -> [Place] {
+      let places = numbers.compactMap { number in proxy.position(forX: number.middle).map { Place(label: number.label, x: $0) } }
+      guard let first = places.first, let last = places.last, places.count > 1 else { return places }
+      let gap = digit * CGFloat(last.label.count) + digit / 2
+      var kept = [first]
+      for place in places.dropFirst().dropLast()
+      where place.x - kept[kept.count - 1].x >= gap && last.x - place.x >= gap {
+        kept.append(place)
       }
+      return kept + [last]
     }
   }
 
