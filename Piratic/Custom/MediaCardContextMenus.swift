@@ -101,7 +101,8 @@ enum MediaCardContextMenus {
     // MARK: Quick row
     // iPhone/iPad: Скачать · Сохранить · Трейлер, or without Кинопаб Найти · Сохранить ·
     // Трейлер, as the row of small buttons on top, Apple Podcasts' Download · Save · Share
-    // (Sasha, 2026-12-06 and 2026-12-18; no Info: a press on the card already opens the
+    // (Sasha, 2026-12-06 and 2026-12-18; a bookmarked title's Save is a filled «Убрать»,
+    // 2026-12-24; no Info: a press on the card already opens the
     // page). One short word each; the rows below don't repeat them. A series' Follow is a
     // plain row below: «Подписаться» does not fit a third of the menu's width, the system
     // broke it as «Подпи-саться» (2026-12-23).
@@ -556,14 +557,14 @@ enum MediaCardContextMenus {
     isContinueWatchingStyle: Bool = false,
     onPlay: (() -> Void)? = nil,
     includeGoToTitle: Bool = true,
-    /// The folder this card was listed from: kino.pub's own word that the title is in it,
+    /// The folders this card was listed from: kino.pub's own word that the title is in them,
     /// for a listing payload that carries no `bookmarks`.
-    listedInFolder: Int? = nil,
+    listedInFolders: Set<Int> = [],
     /// An episode card's watched marks outside Continue Watching (Downloads rows).
     marksEpisodes: Bool = false
   ) -> [MediaCardContextEntry] {
     let hint = (card.reportedState.bookmarkFolderIDs ?? [])
-      .union(listedInFolder.map { [$0] } ?? [])
+      .union(listedInFolders)
     let containing = menu.containingFolders(itemID: card.itemID, serverHint: hint)
     let folderOptions = menu.folders.map {
       BookmarkFolderOption(id: $0.id, title: $0.title, isContaining: containing.contains($0.id))
@@ -638,14 +639,14 @@ enum MediaCardContextMenus {
     menu: MediaCardMenuCoordinator,
     pushRoute: @escaping (Route) -> Void,
     openURL: @escaping (URL) -> Void,
-    listedInFolder: Int? = nil
+    listedInFolders: Set<Int> = []
   ) -> [MediaCardContextEntry] {
     entries(for: MediaCard(item),
             surface: .shelf,
             menu: menu,
             pushRoute: pushRoute,
             openURL: openURL,
-            listedInFolder: listedInFolder)
+            listedInFolders: listedInFolders)
   }
 
   /// «Открыть в YouTube» on a trailer's card, on Home and on the title page.

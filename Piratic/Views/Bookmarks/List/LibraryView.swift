@@ -316,7 +316,8 @@ struct LibraryView: View {
       surface: .shelf,
       menu: cardMenu,
       pushRoute: { navigationState.push($0) },
-      openURL: { openURL($0) }
+      openURL: { openURL($0) },
+      listedInFolders: catalog.foldersListing(card.itemID)
     )
   }
 }

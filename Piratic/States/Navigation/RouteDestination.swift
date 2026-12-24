@@ -170,6 +170,13 @@ struct RouteDestination: View {
 #else
       TitleListsView(payload: payload)
 #endif
+    case .titleSeason(let season):
+#if os(tvOS)
+      // tvOS shows a season in the Info popup.
+      EmptyView()
+#else
+      MediaItemView(season: season, model: titleModel(for: season.item.id, knownItem: season.item))
+#endif
     case .player(let item, let token):
 #if os(macOS)
       MacPlayerRouteGuard(item: item, mode: .media)
@@ -261,11 +268,15 @@ struct RouteDestination: View {
   private func kinopubOrExternalDetails(for id: Int, knownItem: MediaItem?,
                                         openingBackdropURLs: [URL],
                                         bannerItemID: Int?) -> some View {
-    // One model per title on a section's stack, kept while it is on the stack: a section
-    // left and come back to rebuilds the page around the same model, loaded and
-    // scrolled where it was (Sasha, 2026-10-31).
-    let tab = navigationState.selectedTab
-    return MediaItemView(openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID, model: MediaItemModelCache.shared.model(tab: tab, itemID: id) {
+    MediaItemView(openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID,
+                  model: titleModel(for: id, knownItem: knownItem))
+  }
+
+  /// One model per title on a section's stack, kept while it is on the stack: a section
+  /// left and come back to rebuilds the page around the same model, loaded and
+  /// scrolled where it was (Sasha, 2026-10-31). A season's page shares its title's.
+  private func titleModel(for id: Int, knownItem: MediaItem?) -> MediaItemModel {
+    MediaItemModelCache.shared.model(tab: navigationState.selectedTab, itemID: id) {
       // Opened by id (Home, search, bookmarks, Go to Title): the fullest copy of the
       // title this session already has paints the page while the details load — the
       // last details payload, else the listing the card was drawn from.
@@ -278,7 +289,7 @@ struct RouteDestination: View {
       model.isKinopubSignedIn = { [weak authState] in authState.map(Self.kinopubAnswers) ?? false }
       model.reopenFromMemory()
       return model
-    })
+    }
   }
 
   /// Someone is signed in to Кинопаб — or the detail fixture's stand-in Кинопаб answers
@@ -445,6 +456,7 @@ final class MediaItemModelCache {
     Set(routes.compactMap { route -> Int? in
       switch route {
       case .details(let item): item.id
+      case .titleSeason(let season): season.item.id
       case .detailsById(let id), .detailsFromBanner(let id, _, _): id
       default: nil
       }

@@ -34,6 +34,12 @@ public struct CalendarEpisode: Hashable, Sendable, Codable {
     gregorian.timeZone = calendar.timeZone
     return gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
   }
+
+  /// Out already: past its minute when that is known, else from the start of its day.
+  func isOut(now: Date, calendar: Calendar) -> Bool {
+    if let airStamp, let date = try? Date(airStamp, strategy: .iso8601) { return date <= now }
+    return day(calendar: calendar).map { $0 <= now } ?? false
+  }
 }
 
 /// What a series puts out next: the nearest day from today on, and everything of that day
@@ -70,15 +76,35 @@ extension CatalogTitlesClient {
   public struct CalendarAnswer: Codable, Sendable, Equatable {
     public let askedAt: Date
     public let episodes: [CalendarEpisode]
+    /// How many episodes of each season came out before `episodes`, specials left out. Nil
+    /// when the worker does not know.
+    public let aired: [Int: Int]?
 
-    public init(askedAt: Date, episodes: [CalendarEpisode]) {
+    public init(askedAt: Date, episodes: [CalendarEpisode], aired: [Int: Int]? = nil) {
       self.askedAt = askedAt
       self.episodes = episodes
+      self.aired = aired
+    }
+
+    /// How many episodes of each season are out by now, the listed ones included.
+    public func released(now: Date = Date(), calendar: Calendar = .current) -> [Int: Int]? {
+      guard let aired else { return nil }
+      return episodes.reduce(into: aired) { counts, episode in
+        if episode.isOut(now: now, calendar: calendar) { counts[episode.season, default: 0] += 1 }
+      }
+    }
+
+    /// Episodes out and not among `watched` (season → episode numbers).
+    public func unwatchedCount(watched: [Int: Set<Int>], now: Date = Date(),
+                               calendar: Calendar = .current) -> Int? {
+      released(now: now, calendar: calendar)?.reduce(0) { total, season in
+        total + max(0, season.value - (watched[season.key]?.count ?? 0))
+      }
     }
   }
 
   static let calendarBatch = 50
-  private static let calendarKey = "v1/calendar/known"
+  private static let calendarKey = "v1/calendar/known/2"
   /// Dates move rarely; the worker's own copies live about as long.
   private static let calendarTTL: TimeInterval = 60 * 60 * 2
 
@@ -106,7 +132,7 @@ extension CatalogTitlesClient {
     await withTaskGroup(of: [CalendarBody.Row]?.self) { group in
       for slice in slices { group.addTask { [self] in await fetchCalendar(slice) } }
       for await rows in group {
-        for row in rows ?? [] { out[row.query] = CalendarAnswer(askedAt: now, episodes: row.episodes) }
+        for row in rows ?? [] { out[row.query] = CalendarAnswer(askedAt: now, episodes: row.episodes, aired: row.aired) }
       }
     }
     if let payload = try? JSONEncoder().encode(out) {
@@ -119,6 +145,7 @@ extension CatalogTitlesClient {
     struct Row: Decodable {
       let query: String
       let episodes: [CalendarEpisode]
+      let aired: [Int: Int]?
     }
     let results: [Row]
   }

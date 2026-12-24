@@ -44,6 +44,24 @@ class PersonalLibraryCatalog: ObservableObject {
     self.authState = authState
     self.errorHandler = errorHandler
     self.store = store
+    NotificationCenter.default.publisher(for: .bookmarkMembershipDidChange)
+      .compactMap { BookmarkFolderToggle.change(from: $0) }
+      .receive(on: RunLoop.main)
+      .sink { [weak self] in self?.membershipChanged(itemID: $0.itemID, folderIDs: $0.folderIDs) }
+      .store(in: &bag)
+  }
+
+  private var shelfMembership = FolderShelfMembership()
+
+  private func membershipChanged(itemID: Int, folderIDs: Set<Int>) {
+    let refetch = shelfMembership.apply(itemID: itemID, folderIDs: folderIDs, folders: &folders, store: store)
+    assembleRows()
+    if refetch { Task { await fetch() } }
+  }
+
+  /// The folders whose shelf shows this title: its menu says «Убрать» from the first press.
+  func foldersListing(_ itemID: Int) -> Set<Int> {
+    Set(folders.map(\.id).filter { id in store.cards(.folder(id)).contains { $0.itemID == itemID } })
   }
 
   func fetch() async {

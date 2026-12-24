@@ -82,4 +82,20 @@ final class HeroCreditLineLayoutTests: XCTestCase {
     return CGSize(width: CGFloat(image.width) / renderer.scale,
                   height: CGFloat(image.height) / renderer.scale)
   }
+
+#if os(iOS)
+  /// The phone's poster ends above the words, which grow upward from Play.
+  @MainActor
+  func testPhonePosterMakesRoomForATallTitle() {
+    let still: CGFloat = 382
+    let full = (still * MediaItemHeroView.phonePosterShare).rounded()
+    let box = (still * MediaItemHeroView.phonePlayAt).rounded() - MediaItemHeroView.actionsGap
+    XCTAssertEqual(MediaItemHeroView.phonePosterHeight(still: still, titleHeight: 0), full)
+    let tall = MediaItemHeroView.phonePosterHeight(still: still, titleHeight: 160)
+    XCTAssertLessThan(tall, full)
+    XCTAssertEqual(tall + MediaItemHeroView.phonePosterGap + 160, box)
+    XCTAssertEqual(MediaItemHeroView.phonePosterHeight(still: still, titleHeight: 900),
+                   (still * MediaItemHeroView.phonePosterMinShare).rounded())
+  }
+#endif
 }

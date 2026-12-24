@@ -2754,10 +2754,12 @@ class MediaItemModel: ObservableObject {
     return await metadataService.seasonPosters(for: identity, season: seasonNumber)
   }
 
-  /// TMDB's page of one season (its number on TMDB), for the Info popup's «Сезон» tab.
+  /// TMDB's page of one season (its number on TMDB), for the season's page and the Info
+  /// popup's «Сезон» tab.
   func seasonDetails(_ seasonNumber: Int) async -> SeasonDetails? {
     guard let identity else { return nil }
-    return await metadataService.seasonDetails(for: identity, season: seasonNumber)
+    return await metadataService.seasonDetails(for: identity, season: seasonNumber,
+                                               originalLanguage: externalMetadata.originalLanguage)
   }
 
   /// TMDB's frames of one episode (TMDB / TVmaze numbering), for its Info sheet.
@@ -4565,6 +4567,7 @@ class MediaItemModel: ObservableObject {
       } else {
         store.clear(id: external.itemID)
       }
+      SubscriptionCalendar.shared.setWatched(isWatched, itemID: external.itemID)
       if !external.isSeries { markOnServers(watched: isWatched) }
       presentWatchedHud(nowWatched: isWatched)
       return

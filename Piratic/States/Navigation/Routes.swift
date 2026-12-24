@@ -80,6 +80,8 @@ enum Route: Hashable {
   case titleVideos(TitleVideos)
   /// A detail page's «Списки», every list the title is in.
   case titleLists(TitleLists)
+  /// One season's own page, pushed over its title's.
+  case titleSeason(TitleSeason)
 
   var isPlayerRoute: Bool {
     switch self {
@@ -160,6 +162,9 @@ enum Route: Hashable {
     case .titleLists(let payload):
       hasher.combine(32)
       hasher.combine(payload)
+    case .titleSeason(let season):
+      hasher.combine(33)
+      hasher.combine(season)
     case .filteredShelf(let filter, let title):
       hasher.combine(14)
       hasher.combine(filter)
@@ -245,6 +250,8 @@ enum Route: Hashable {
     case (.titleVideos(let a), .titleVideos(let b)):
       return a == b
     case (.titleLists(let a), .titleLists(let b)):
+      return a == b
+    case (.titleSeason(let a), .titleSeason(let b)):
       return a == b
     case (.filteredShelf(let a, let atitle), .filteredShelf(let b, let btitle)):
       return a == b && atitle == btitle
@@ -440,12 +447,24 @@ struct TitleAwards: Hashable {
 }
 
 /// Everything the videos page needs: the title rail's own videos and stills.
+/// A season's page (`Route.titleSeason`): which title's, and which season of it.
+struct TitleSeason: Hashable {
+  let item: MediaItem
+  /// Its id in the title page's rail; the rail's pill for one only announced.
+  let seasonID: Int
+  /// Its number as the pills show it (TMDB's when the grid matched).
+  let number: Int
+  let title: String
+}
+
 struct TitleVideos: Hashable {
   let item: MediaItem
   let videos: [TrailerRef]
   let stillURLs: [URL]
   /// YouTube videos the title page had not checked yet (`MediaItemVideosPage` does).
   var pending: [TrailerRef] = []
+  /// False for a season's videos: the title's own trailer is not among them.
+  var showsTitleTrailer = true
 }
 
 struct CastAndCrew: Hashable {

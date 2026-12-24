@@ -61,7 +61,8 @@ struct BookmarksView: View {
           surface: surface,
           menu: cardMenu,
           pushRoute: { navigationState.push($0) },
-          openURL: { openURL($0) }
+          openURL: { openURL($0) },
+          listedInFolders: catalog.foldersListing(card.itemID)
         )
       }
     )
