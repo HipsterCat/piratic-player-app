@@ -9380,7 +9380,7 @@ struct WatchIconTile<Logo: View>: View {
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: name) + Text(verbatim: ", ") + caption)
+    .accessibilityLabel(Text("\(Text(verbatim: name)), \(caption)"))
     .accessibilityAddTraits(.isButton)
   }
 }
