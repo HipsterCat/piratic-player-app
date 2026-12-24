@@ -806,6 +806,12 @@ struct EpisodeListSheet: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text(mark == .watched ? "Mark Season Unwatched" : "Mark Season Watched"))
       }
+    } else if content.seasons[block.id] != nil, let first = block.rows.first {
+      // Folded, it has no rows to ask for its episodes, and without them no mark: its head asks.
+      Color.clear
+        .frame(width: EpisodeListMetrics.markSide, height: EpisodeListMetrics.markSide)
+        .accessibilityHidden(true)
+        .onAppear { actions.appeared(first) }
     } else if block.id == content.blocks.last?.id, content.upcomingTab != nil {
       EpisodeListMarkView(.upcoming).accessibilityHidden(true)
     }
