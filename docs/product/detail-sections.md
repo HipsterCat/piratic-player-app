@@ -279,10 +279,20 @@ Taken from another app's title page on Sasha's word; `MediaItemPhoneSections.swi
 of a download, «Загружено» as a list.
 
 - A season is a rounded block: poster, name, «2024 · 8 серий», the watched check, a chevron that
-  folds it. A row is the still, number and name, date, score with votes and runtime, the watched mark.
-- **Badges** over a name: highest and lowest rated of the season, season finale. They need at least
-  four rated episodes, five votes each, and one source for the whole season (`EpisodeHighlights`).
-- **«Лучшие серии»**: the ten best of a show with thirty rated episodes or more.
+  folds it. A row is the still, number and name, date, «★ 8.4 · 58 мин», the watched mark.
+- **The star is one score** (`EpisodeScore.combined`, `SeasonsRailView.episodeScore`): the average of
+  all votes of every service we have for the episode, without those switched off in Settings ›
+  Ratings. The large episode card shows the same number.
+- **Badges** over a name: one highest and one lowest rated for the whole series, and each season's
+  finale. Of several with the same score as shown, the one with more votes gets it; within 0.3 of the
+  average none does (`EpisodeHighlights.extremes`).
+- **The circle on the right is always the watched mark**, also on an episode Кинопаб does not have
+  (`EpisodeMarkStore`, on the device and in iCloud). With unwatched episodes before it, it asks: «Только эту
+  серию» or «И предыдущие тоже». «Где смотреть» is the still's press and in the menu.
+- **«Лучшие»** is a tab beside «Все серии», not a block of the list: the ten best of a show with
+  thirty rated episodes or more.
+- **Specials** (TMDB's season 0) are a folded block over the first season. They are not in the count
+  of seasons and episodes, the badges, the rail, Play or the next episode.
 - «Перейти к…» and «Свернуть все» float at the bottom when there is more than one season.
 - It opens from the season line: «…» on the iPhone, a button of its own on iPad and Mac.
 

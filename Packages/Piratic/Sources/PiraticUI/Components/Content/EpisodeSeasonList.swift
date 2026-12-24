@@ -22,28 +22,21 @@ import SwiftUI
 
 /// One block of the list: a season, a downloaded series, or rows with no head of their own.
 public struct EpisodeListBlock<Row: Identifiable>: Identifiable where Row.ID == String {
-  /// What the head's picture is.
-  public enum Art: Equatable {
-    /// The first that loads.
-    case poster([URL])
-    /// A block that is no season («Лучшие серии»).
-    case symbol(String)
-  }
-
   public let id: String
   public let title: String
   public let subtitle: String?
-  public let art: Art
+  /// The head's picture: the first that loads.
+  public let posters: [URL]
   public let rows: [Row]
   /// Off: the rows alone (films in «Загружено»), nothing to fold.
   public let showsHeader: Bool
 
-  public init(id: String, title: String, subtitle: String? = nil, art: Art = .poster([]),
+  public init(id: String, title: String, subtitle: String? = nil, posters: [URL] = [],
               rows: [Row], showsHeader: Bool = true) {
     self.id = id
     self.title = title
     self.subtitle = subtitle
-    self.art = art
+    self.posters = posters
     self.rows = rows
     self.showsHeader = showsHeader
   }
@@ -70,10 +63,14 @@ public enum EpisodeListMetrics {
   /// The Mac's blocks; iOS has the system's.
   static let blockCornerRadius: CGFloat = 14
   static let blockSpacing: CGFloat = 16
+  /// Between the sheet's bar and the first block.
+  static let topMargin: CGFloat = 8
   /// A sheet's side margin on the Mac, as every picker sheet's.
   static let sheetMargin: CGFloat = 16
   /// A trailing mark or control, whatever it is.
   public static let markSide: CGFloat = 26
+  /// A finger's room around a mark.
+  public static let markTouchInset: CGFloat = 9
 }
 
 /// The list's side margin on the Mac. iOS keeps the inset grouped list's own.
@@ -172,7 +169,7 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
     let folded = block.showsHeader && collapsed.contains(block.id)
     let rows = folded ? [] : block.rows
     if block.showsHeader {
-      EpisodeBlockHeader(title: block.title, subtitle: block.subtitle, art: block.art,
+      EpisodeBlockHeader(title: block.title, subtitle: block.subtitle, posters: block.posters,
                          isCollapsed: folded, canCollapse: !block.rows.isEmpty,
                          toggle: { toggle(block.id) }) {
         trailing(block)
@@ -203,8 +200,8 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
   /// Opens the block a row is folded in first.
   private func go(to id: String, proxy: ScrollViewProxy, animated: Bool) {
     let isBlock = blocks.contains { $0.id == id }
-    // Opened on its first block it is there already, with the margin over it.
-    if !animated, id == blocks.first?.id { return }
+    // Opened on one of the first cells it is there already, with the margin over the list.
+    if !animated, isAtTop(id) { return }
     if let holder = blocks.first(where: { block in
       block.id == id || block.rows.contains { $0.id == id }
     }), collapsed.contains(holder.id) {
@@ -221,19 +218,36 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
     }
   }
 
+  /// Among the cells every sheet shows unscrolled.
+  private func isAtTop(_ id: String) -> Bool {
+    let cells = blocks.prefix(3).flatMap { block in
+      (block.showsHeader ? [block.id] : [])
+        + (block.showsHeader && collapsed.contains(block.id) ? [] : block.rows.prefix(3).map(\.id))
+    }
+    return cells.prefix(3).contains(id)
+  }
+
   // MARK: Cells
 
   private func cell(id: String, in block: EpisodeListBlock<Row>, next: String?,
                     isFirst: Bool, isLast: Bool, separatorInset: CGFloat) -> some ViewModifier {
 #if os(macOS)
     MacBlockCell(id: id, isFirst: isFirst, isLast: isLast,
-                 gap: isFirst && block.id != blocks.first?.id ? EpisodeListMetrics.blockSpacing : 0,
+                 gap: isFirst ? gap(above: block) : 0,
                  separatorInset: separatorInset, margin: margin, list: listFrame,
                  hovered: $hovered, cellInset: $cellInset)
 #else
     SystemBlockCell()
 #endif
   }
+
+#if os(macOS)
+  /// A sheet's first block stands off the bar over it, as iOS's does.
+  private func gap(above block: EpisodeListBlock<Row>) -> CGFloat {
+    guard block.id == blocks.first?.id else { return EpisodeListMetrics.blockSpacing }
+    return margin == .sheet && Top.self == EmptyView.self ? EpisodeListMetrics.topMargin : 0
+  }
+#endif
 
   private var topCell: some ViewModifier {
 #if os(macOS)
@@ -253,7 +267,7 @@ private struct ListLook: ViewModifier {
       .listStyle(.insetGrouped)
       .listSectionSpacing(16)
       // The first block stands under the bar as the blocks do under each other.
-      .contentMargins(.top, 8, for: .scrollContent)
+      .contentMargins(.top, EpisodeListMetrics.topMargin, for: .scrollContent)
 #endif
   }
 }
@@ -363,10 +377,10 @@ public extension EnvironmentValues {
 
 /// Poster, name with its chevron, years and count; pressing it folds the block. The
 /// trailing mark is a control of its own.
-private struct EpisodeBlockHeader<Trailing: View, Row: Identifiable>: View where Row.ID == String {
+private struct EpisodeBlockHeader<Trailing: View>: View {
   let title: String
   let subtitle: String?
-  let art: EpisodeListBlock<Row>.Art
+  let posters: [URL]
   let isCollapsed: Bool
   let canCollapse: Bool
   let toggle: () -> Void
@@ -422,22 +436,11 @@ private struct EpisodeBlockHeader<Trailing: View, Row: Identifiable>: View where
 #endif
   }
 
-  @ViewBuilder
   private var picture: some View {
-    switch art {
-    case .poster(let urls):
-      ZStack {
-        ArtworkPlate()
-        FallbackRemoteImage(urls: urls,
-                            size: CGSize(width: artWidth, height: artWidth * 3 / 2))
-      }
-    case .symbol(let name):
-      ZStack {
-        Rectangle().fill(.fill.tertiary)
-        Image(systemName: name)
-          .font(.title3)
-          .foregroundStyle(.secondary)
-      }
+    ZStack {
+      ArtworkPlate()
+      FallbackRemoteImage(urls: posters,
+                          size: CGSize(width: artWidth, height: artWidth * 3 / 2))
     }
   }
 }
@@ -515,7 +518,7 @@ public struct EpisodeListRow<Picture: View, Detail: View, Trailing: View>: View 
   private let eyebrow: String?
   private let title: String
   private let date: String?
-  private let scores: MediaScores?
+  private let score: Double?
   private let runtime: String?
   private let onPicture: (() -> Void)?
   private let onText: (() -> Void)?
@@ -526,10 +529,11 @@ public struct EpisodeListRow<Picture: View, Detail: View, Trailing: View>: View 
   @Environment(\.dynamicTypeSize) private var typeSize
 
   /// - Parameters:
+  ///   - score: 0…10, every service's together (`EpisodeScore`).
   ///   - detail: a line in place of the score and runtime (a download's size, its progress).
   ///   - onPicture / onText: the halves' own presses; nil leaves the press to the row.
   public init(badges: [EpisodeListBadge] = [], eyebrow: String? = nil, title: String,
-              date: String? = nil, scores: MediaScores? = nil, runtime: String? = nil,
+              date: String? = nil, score: Double? = nil, runtime: String? = nil,
               onPicture: (() -> Void)? = nil, onText: (() -> Void)? = nil,
               @ViewBuilder picture: () -> Picture,
               @ViewBuilder detail: () -> Detail = { EmptyView() },
@@ -538,7 +542,7 @@ public struct EpisodeListRow<Picture: View, Detail: View, Trailing: View>: View 
     self.eyebrow = eyebrow
     self.title = title
     self.date = date
-    self.scores = scores
+    self.score = score
     self.runtime = runtime
     self.onPicture = onPicture
     self.onText = onText
@@ -632,28 +636,18 @@ public struct EpisodeListRow<Picture: View, Detail: View, Trailing: View>: View 
     ForEach(badges) { EpisodeListBadgeView($0) }
   }
 
-  /// «IMDb 8.4 (11K) · 58 мин»; the count goes first when the line is short.
+  /// «★ 8.4 · 58 мин».
   @ViewBuilder
   private var facts: some View {
-    if scores != nil || runtime != nil {
-      ViewThatFits(in: .horizontal) {
-        factsLine(votes: true).fixedSize()
-        factsLine(votes: false).fixedSize()
-        factsLine(votes: false)
+    if score != nil || runtime != nil {
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        if let score { EpisodeScoreLabel(score).fixedSize() }
+        if score != nil, runtime != nil { Text(verbatim: "·") }
+        if let runtime { Text(verbatim: runtime) }
       }
       .font(.subheadline)
       .foregroundStyle(Color.Piratic.subtitle)
       .lineLimit(1)
-    }
-  }
-
-  private func factsLine(votes: Bool) -> some View {
-    HStack(spacing: 5) {
-      if let scores {
-        MediaScoresView(scores, showsVotes: votes, phoneLine: true, phoneLineAllCounts: true)
-      }
-      if scores != nil, runtime != nil { Text(verbatim: "·") }
-      if let runtime { Text(verbatim: runtime) }
     }
   }
 }
@@ -668,10 +662,6 @@ public enum EpisodeListMark: Equatable {
   case partly(Double)
   /// Not out yet.
   case upcoming
-  /// Out, and not here: where else it is.
-  case findElsewhere
-  /// Out, and not here, with nowhere to look.
-  case missing
 }
 
 public struct EpisodeListMarkView: View {
@@ -693,13 +683,11 @@ public struct EpisodeListMarkView: View {
                              track: .secondary.opacity(0.3))
           .padding(1.25)
       case .upcoming: glyph("clock").foregroundStyle(.secondary)
-      case .findElsewhere: glyph("magnifyingglass").foregroundStyle(.secondary)
-      case .missing: glyph("lock.fill").foregroundStyle(.secondary)
       }
     }
     .frame(width: side, height: side)
     // A finger's room around it, without moving the row.
-    .contentShape(Rectangle().inset(by: -9))
+    .contentShape(Rectangle().inset(by: -EpisodeListMetrics.markTouchInset))
     .animation(.easeOut(duration: 0.2), value: mark)
   }
 
@@ -780,6 +768,9 @@ private struct GlassButton: ViewModifier {
   func body(content: Content) -> some View {
 #if os(visionOS)
     content.buttonStyle(.bordered)
+#elseif os(macOS)
+    // The Mac fills a glass button with the app's `.tint(.primary)`: solid black.
+    content.buttonStyle(.glass).tint(nil)
 #else
     content.buttonStyle(.glass)
 #endif

@@ -1555,6 +1555,13 @@ class MediaItemModel: ObservableObject {
     return await metadataService.seriesEpisodeScores(seriesIMDb: imdb)
   }
 
+  /// TMDB's season 0, a row per language, for the episode list. Never among
+  /// `officialEpisodes`: the page counts, matches and plays on from those.
+  func specialEpisodes() async -> [EpisodeSchedule] {
+    guard let identity, identity.imdb != nil || identity.linkedTMDB != nil else { return [] }
+    return await metadataService.episodeGrid(for: identity, seasons: [0]).filter { $0.seasonNumber == 0 }
+  }
+
   /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
   func soap4meEpisode(season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
     guard let sid = externalMetadata.soap4meID else { return nil }
@@ -4619,6 +4626,16 @@ class MediaItemModel: ObservableObject {
     }
   }
 
+  /// Episodes Кинопаб does not have, in TMDB's numbers: marked on the device and on the
+  /// viewer's own servers.
+  func setWatched(_ watched: Bool, missingEpisodes numbers: [EpisodeNumber]) {
+    guard !numbers.isEmpty else { return }
+    EpisodeMarkStore.shared.setWatched(watched, itemID: mediaItemId, episodes: numbers)
+    presentWatchedHud(nowWatched: watched)
+    MediaServers.shared.setWatched(watched, titles: allServerTitles,
+                                   episodes: numbers.map { (season: $0.season, episode: $0.episode) })
+  }
+
   /// Marks one episode watched/unwatched from the season rail's context menu.
   func toggleWatched(episode: Episode, season: Season) {
     let ref = MediaRef.episode(mediaItemId, season: season.number, number: episode.number)
@@ -5620,6 +5637,12 @@ struct ExternalTitle: Hashable, Sendable {
     return numbered.map {
       Season(id: $0.seasonNumber, title: "", number: $0.seasonNumber, watching: watching, episodes: [])
     }
+  }
+
+  /// Stands over TMDB's specials in the episode list. Its id is outside kino.pub's, TMDB's
+  /// and the rail's own stand-ins (`SeasonsRailView.gapSeasons`).
+  static let specialsSeason: Season? = unwatchedSeason.map {
+    Season(id: -1_900_000_000, title: "", number: 0, watching: $0, episodes: [])
   }
 
   /// `SeasonWatching`'s memberwise init is internal to `KinoPubBackend`.
