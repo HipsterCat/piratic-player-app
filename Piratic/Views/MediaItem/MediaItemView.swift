@@ -285,6 +285,8 @@ struct MediaItemView: View {
   @State private var trailerRevision = 0
   /// A series' Download: the seasons → episodes sheet (`DownloadEpisodesSheet`).
   @State private var showsDownloadSheet = false
+  /// The downloaded film's circle in the iPhone hero was pressed: delete it?
+  @State private var confirmsDownloadDeletion = false
   /// «Новая папка» from the «…» menu's «Добавить в папку…».
   @State private var showsNewFolderPrompt = false
   @State private var newFolderName = ""
@@ -505,6 +507,11 @@ struct MediaItemView: View {
       }
 #if !os(tvOS)
       .downloadPrompts(itemModel)
+#endif
+#if os(iOS) || os(visionOS)
+      .modifier(DeleteDownloadAlert(isPresented: $confirmsDownloadDeletion,
+                                    title: itemModel.mediaItem.displayTitle,
+                                    onDelete: { itemModel.deleteCurrentDownload() }))
 #endif
   }
 
@@ -1339,6 +1346,7 @@ struct MediaItemView: View {
                               else { itemModel.pauseCurrentDownload() }
                             },
                             onDeleteDownload: { itemModel.deleteCurrentDownload() },
+                            onAskDeleteDownload: { confirmsDownloadDeletion = true },
                             onDownloadSeason: { itemModel.downloadSeason($0) },
                             onDownloadUnwatchedInSeason: { itemModel.downloadUnwatchedInSeason($0) },
                             onDownloadAllEpisodes: { itemModel.downloadAllEpisodes() },
@@ -3660,6 +3668,21 @@ struct DetailStackBreak<Content: View>: View {
 }
 
 #if os(iOS) || os(visionOS)
+/// «Удалить загрузку» for the downloaded film's circle in the hero's row. On the page, over
+/// its forced dark scheme, so the alert's buttons take the system's own appearance.
+private struct DeleteDownloadAlert: ViewModifier {
+  @Binding var isPresented: Bool
+  let title: String
+  let onDelete: () -> Void
+
+  func body(content: Content) -> some View {
+    content.alert(Text(verbatim: title), isPresented: $isPresented) {
+      Button("Delete Download", role: .destructive, action: onDelete)
+      Button("Cancel", role: .cancel) {}
+    }
+  }
+}
+
 /// The bar's Download, left out while the hero's row has it. Reads the hero phase itself,
 /// so the move re-runs this and not the page; hidden in place, as the bell is.
 private struct HeroDownloadToolbarItem<Control: View>: ToolbarContent {
