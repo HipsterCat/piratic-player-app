@@ -65,19 +65,25 @@ struct EpisodeScoresPage: View {
     .background(Color.Piratic.background.ignoresSafeArea())
   }
 
+  /// The best on the left and the worst on the right: by height alone the two seasons changed
+  /// places when an episode's name came.
   @ViewBuilder
   private func highlights(_ board: EpisodeScoreBoard) -> some View {
     if let highest = board.highest, let cell = board.cell(highest) {
       EpisodeHighlightCard(badge: .highestRated, title: "EpisodeScores_BestEpisode",
                            cell: cell, model: model)
+        .columnFlow(.leading)
     }
     if let lowest = board.lowest, let cell = board.cell(lowest) {
       EpisodeHighlightCard(badge: .lowestRated, title: "EpisodeScores_WorstEpisode",
                            cell: cell, model: model)
+        .columnFlow(.trailing)
     }
     if let seasons = board.seasonExtremes {
       SeasonHighlightCard(badge: .highestRated, title: "EpisodeScores_BestSeason", season: seasons.best, model: model)
+        .columnFlow(.leading)
       SeasonHighlightCard(badge: .lowestRated, title: "EpisodeScores_WorstSeason", season: seasons.worst, model: model)
+        .columnFlow(.trailing)
     }
   }
 }
@@ -88,6 +94,7 @@ private struct EpisodeScoresChartCard: View {
   let board: EpisodeScoreBoard
   let model: EpisodeScoresModel
   @State private var selected: Int?
+  @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .body) private var height: CGFloat = 220
 
   private var cell: EpisodeScoreBoard.Cell? {
@@ -116,20 +123,25 @@ private struct EpisodeScoresChartCard: View {
   private var header: some View {
     let score = cell?.score ?? board.average
     let votes = EpisodeVotesText.string(score.votes)
-    let title = cell.map { [model.reference($0.position), model.name($0.position)].compactMap { $0 }.joined(separator: ": ") }
-      ?? "EpisodeScores_Average".localized
-    let detail = cell == nil
-      ? [EpisodesLeftText(board.cells.count)?.formatted(), votes].compactMap { $0 }.joined(separator: " · ")
-      : votes ?? " "
-    return HStack(alignment: .center, spacing: 12) {
+    // The name has the line to itself: after «6 сезон, 4 серия» a phone had no room for it.
+    let name = cell.flatMap { model.name($0.position) }
+    let reference = cell.map { model.reference($0.position) }
+    let title = name ?? reference ?? "EpisodeScores_Average".localized
+    let detail = [cell == nil ? EpisodesLeftText(board.cells.count)?.formatted() : name == nil ? nil : reference, votes]
+      .compactMap { $0 }.joined(separator: " · ")
+    let layout = typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+    return layout {
       EpisodeScoreLabel(score.value)
         .font(.title.weight(.bold))
         .monospacedDigit()
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: title).font(.headline)
-        Text(verbatim: detail).font(.subheadline).foregroundStyle(.secondary)
+        Text(verbatim: detail.isEmpty ? " " : detail).font(.subheadline).foregroundStyle(.secondary)
       }
-      .lineLimit(1)
+      .lineLimit(typeSize.isAccessibilitySize ? 2 : 1, reservesSpace: true)
+      .minimumScaleFactor(0.75)
       Spacer(minLength: 0)
     }
     .accessibilityElement(children: .combine)
@@ -194,6 +206,7 @@ private struct EpisodeHighlightCard: View {
   let cell: EpisodeScoreBoard.Cell
   let model: EpisodeScoresModel
   @Environment(\.appContext) private var appContext
+  @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.displayScale) private var displayScale
 
   private static let size = CGSize(width: 136, height: 76.5)
@@ -216,7 +229,7 @@ private struct EpisodeHighlightCard: View {
     } details: {
       Text(verbatim: [model.reference(cell.position), model.name(cell.position)].compactMap { $0 }.joined(separator: ": "))
         .font(.headline)
-        .lineLimit(2)
+        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
       if let date = model.episode(cell.position)?.airDate {
         Text(verbatim: date.formattedForDisplay(.dateTime.day().month(.wide).year()))
           .font(.subheadline)

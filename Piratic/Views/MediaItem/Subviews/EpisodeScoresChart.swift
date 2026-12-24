@@ -25,9 +25,10 @@ struct EpisodeScoresChart: View {
     let score: Double
   }
 
-  /// Where a season (or, in a series of one, an episode) begins on the axis.
-  private struct Start {
-    let edge: Double
+  /// A number under the axis: a season's in the middle of its episodes or, in a series of
+  /// one season, an episode's under its dot.
+  struct AxisNumber {
+    let middle: Double
     let label: String
   }
 
@@ -38,14 +39,25 @@ struct EpisodeScoresChart: View {
     board.cells.enumerated().map { Point(id: $0.offset, position: $0.element.position, score: $0.element.score.value) }
   }
 
-  private var starts: [Start] {
-    if board.seasons.count == 1 {
-      return board.cells.enumerated().map { Start(edge: Double($0.offset) - 0.5, label: "\($0.element.position.episode)") }
+  /// The seasons' edges, the last one's end too; none in a series of one season.
+  private var edges: [Double] {
+    guard board.seasons.count > 1 else { return [] }
+    return board.seasons.reduce(into: [-0.5]) { $0.append($0[$0.count - 1] + Double($1.cells.count)) }
+  }
+
+  private var numbers: [AxisNumber] {
+    let edges = edges
+    guard !edges.isEmpty else {
+      let cells = board.cells
+      // Round numbers in a long season, not whichever happen to fit.
+      let step = [1, 5, 10, 20, 50, 100, 200].first { cells.count / $0 <= 15 } ?? 500
+      return cells.enumerated().compactMap { index, cell in
+        let episode = cell.position.episode
+        return episode == 1 || episode % step == 0 ? AxisNumber(middle: Double(index), label: "\(episode)") : nil
+      }
     }
-    var index = 0
-    return board.seasons.map { season in
-      defer { index += season.cells.count }
-      return Start(edge: Double(index) - 0.5, label: "\(season.number)")
+    return board.seasons.enumerated().map { index, season in
+      AxisNumber(middle: (edges[index] + edges[index + 1]) / 2, label: "\(season.number)")
     }
   }
 
@@ -70,7 +82,7 @@ struct EpisodeScoresChart: View {
     // A little room over a ten, or its dot is cut in half.
     .chartYScale(domain: floor...10.15)
     .chartLegend(.hidden)
-    .modifier(Axes(isPlain: isPlain, starts: starts.map(\.edge), labels: starts.map(\.label), last: last, floor: floor))
+    .modifier(Axes(isPlain: isPlain, edges: edges, numbers: numbers, floor: floor))
     .modifier(Selection(isOn: !isPlain, count: points.count, selected: $selected))
     .accessibilityElement(children: isPlain ? .ignore : .contain)
   }
@@ -111,9 +123,8 @@ struct EpisodeScoresChart: View {
 
   private struct Axes: ViewModifier {
     let isPlain: Bool
-    let starts: [Double]
-    let labels: [String]
-    let last: Double
+    let edges: [Double]
+    let numbers: [AxisNumber]
     let floor: Double
     /// The least gap between two season numbers: «1» and «2» must never read as «12».
     @ScaledMetric(relativeTo: .caption) private var labelGap: CGFloat = 4
@@ -124,12 +135,13 @@ struct EpisodeScoresChart: View {
       } else {
         content
           .chartXAxis {
-            // The end closes the last season, so its number stands in its middle too.
-            AxisMarks(values: starts + [last]) { value in
-              if starts.count > 1, labels.count <= 40 {
+            if edges.count <= 41 {
+              AxisMarks(values: edges) { _ in
                 AxisGridLine().foregroundStyle(Color.primary.opacity(0.08))
               }
-              if value.index < labels.count { seasonLabel(value) }
+            }
+            AxisMarks(values: numbers.map(\.middle)) { value in
+              if numbers.indices.contains(value.index) { numberLabel(value) }
             }
           }
           .chartYAxis {
@@ -138,21 +150,23 @@ struct EpisodeScoresChart: View {
               AxisValueLabel {
                 Text(verbatim: "\(Int(value.as(Double.self) ?? 0))")
                   .font(.caption)
-                  .foregroundStyle(.secondary)
+                  .foregroundStyle(Color.secondary)
               }
             }
           }
       }
     }
 
-    /// The ends keep their numbers first; the rest fill in where they fit.
-    private func seasonLabel(_ value: AxisValue) -> some AxisMark {
-      let isEnd = value.index == 0 || value.index == labels.count - 1
-      return AxisValueLabel(centered: true,
-                            collisionResolution: .greedy(priority: isEnd ? 1 : 0, minimumSpacing: labelGap)) {
-        Text(verbatim: labels[value.index])
+    /// The ends keep their numbers first; the rest fill in where they fit. A label starts at
+    /// its value whatever anchor it is given, so it steps back by half its width.
+    private func numberLabel(_ value: AxisValue) -> some AxisMark {
+      let isEnd = value.index == 0 || value.index == numbers.count - 1
+      return AxisValueLabel(collisionResolution: .greedy(priority: isEnd ? 1 : 0, minimumSpacing: labelGap),
+                            horizontalSpacing: 0) {
+        Text(verbatim: numbers[value.index].label)
           .font(.caption)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(Color.secondary)
+          .visualEffect { label, frame in label.offset(x: -frame.size.width / 2) }
       }
     }
   }

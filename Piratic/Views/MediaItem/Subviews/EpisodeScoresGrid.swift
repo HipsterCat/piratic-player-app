@@ -28,8 +28,10 @@ struct EpisodeScoresGrid: View {
     @ScaledMetric(relativeTo: .footnote) var cellHeight: CGFloat = 32
     @ScaledMetric(relativeTo: .footnote) var numberWidth: CGFloat = 26
     @ScaledMetric(relativeTo: .footnote) var rangeWidth: CGFloat = 58
-    static let widestCell: CGFloat = 92
+    static let widestCell: CGFloat = 160
     static let gap: CGFloat = 3
+    /// How far a mark hangs over its cell's corner: the scroll view would cut the last one's.
+    static let markOverhang: CGFloat = 4
   }
 
   private var metrics = CellMetrics()
@@ -60,7 +62,7 @@ struct EpisodeScoresGrid: View {
   /// The seasons share the width where they all fit, up to a cell no wider than it is worth.
   private var columnWidth: CGFloat {
     let count = CGFloat(board.seasons.count)
-    let room = (width - metrics.numberWidth - M.gap * count) / count
+    let room = (width - metrics.numberWidth - M.gap * count - M.markOverhang) / count
     return min(max(room.rounded(.down), metrics.cellWidth), M.widestCell)
   }
 
@@ -88,6 +90,7 @@ struct EpisodeScoresGrid: View {
             column(season, rows: rows, extremes: extremes)
           }
         }
+        .padding(.trailing, M.markOverhang)
       }
       .scrollIndicators(.automatic)
       .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
@@ -314,9 +317,13 @@ private struct EpisodeScoreDetails: View {
 /// «★ 9.9 · 318K оценок».
 struct EpisodeScoreLine: View {
   let score: EpisodeScore
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    HStack(spacing: 6) {
+    let layout = typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(spacing: 6))
+    layout {
       EpisodeScoreLabel(score.value).fontWeight(.semibold)
       if let votes = EpisodeVotesText.string(score.votes) {
         Text(verbatim: votes).foregroundStyle(.secondary)

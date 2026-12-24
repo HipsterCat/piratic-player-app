@@ -1545,7 +1545,7 @@ class MediaItemModel: ObservableObject {
 
   /// What «Оценки серий» is opened with; nil for a film and for a series not out yet.
   var episodeScores: EpisodeScores? {
-    guard mediaItem.isSeries, !isUnreleased else { return nil }
+    guard mediaItem.isEpisodic, !isUnreleased else { return nil }
     return EpisodeScores(item: mediaItem, identity: identity,
                          imdb: identity?.imdb ?? externalMetadata.linkedIMDb,
                          kinopub: isExternal ? nil : mediaItemId, known: officialEpisodes,
