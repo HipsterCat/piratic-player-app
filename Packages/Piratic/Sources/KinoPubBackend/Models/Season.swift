@@ -10,7 +10,7 @@ public struct Season: Codable, Hashable, Identifiable, Sendable {
   public let id: Int
   public let title: String
   public let number: Int
-  public let watching: SeasonWatching
+  public private(set) var watching: SeasonWatching
   public var episodes: [Episode]
   /// The **item** id this season belongs to — the id every `/v1/watching*` call wants.
   /// Setting it stamps the episodes too: an `Episode` holds no reference to its season,
@@ -66,5 +66,19 @@ public struct Season: Codable, Hashable, Identifiable, Sendable {
       return "Сезон \(number)"
     }
     return title
+  }
+}
+
+extension Season {
+  func withoutViewerState() -> Season {
+    var copy = self
+    copy.watching = SeasonWatching(status: -1)
+    copy.episodes = episodes.map { episode in
+      var episode = episode
+      episode.watched = 0
+      episode.watching = .none
+      return episode
+    }
+    return copy
   }
 }

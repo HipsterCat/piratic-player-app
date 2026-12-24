@@ -28,6 +28,17 @@ enum RowKey: Hashable, Codable {
   /// A filter-backed shelf on Watch Now (`new-arrivals`, `weekly-top`, `binge-worthy`, etc.).
   case homeSection(String)
 
+  /// Made of this account's own lists: goes with the account
+  /// (`ContentStore.clearPersonalAccountData`). Wider than the watch and bookmark
+  /// families — Home's «Топовые закладки» is a shelf filled from the viewer's folders.
+  var isPersonal: Bool {
+    switch self {
+    case .homeSection(let id): return id == HomeCatalog.topBookmarksRowID
+    case .shortcut, .collections: return false
+    case .continueWatching, .history, .watchlist, .unfinishedSerials, .folder, .allBookmarks: return true
+    }
+  }
+
   /// Group for prefix invalidation: clearing history shouldn't blow away catalog
   /// shelves, and toggling a bookmark shouldn't touch continue-watching.
   enum Family {

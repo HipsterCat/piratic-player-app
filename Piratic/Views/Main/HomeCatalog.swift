@@ -866,7 +866,7 @@ class HomeCatalog: ObservableObject {
 
   static let collectionsRowID = "collections"
   static let liveTVRowID = "live-tv"
-  static let topBookmarksRowID = "top-bookmarks"
+  nonisolated static let topBookmarksRowID = "top-bookmarks"
   /// «Трейлеры и тизеры», signed in and without kino.pub alike.
   nonisolated static let trailersRowID = "trailers"
   nonisolated static let trailersPath = "v1/lists/trailers/upcoming"
@@ -1984,9 +1984,12 @@ class HomeCatalog: ObservableObject {
   /// The row stays at `rules.maxItems`. The header's page asks for a longer cut of
   /// the same ranking and writes its first `rules.maxItems` back as the row.
   func expandedContinueWatching() async throws -> [MediaCard] {
+    let account = store.accountEpoch
     async let servers: Void = ServerContinue.shared.refresh()
     let cards = try await fetchContinueWatchingCards(limit: Self.expandedContinueWatchingCap)
     await servers
+    // The account changed meanwhile: these are the last one's.
+    guard store.accountEpoch == account else { throw CancellationError() }
     // The same ranking as Home's row, only longer: the row is its head. Home kept the
     // snapshot it had and showed «Динк» the page had just dropped (finished on the
     // iPhone; Sasha, 2026-12-09) — hand it this fresher list, no extra request.
