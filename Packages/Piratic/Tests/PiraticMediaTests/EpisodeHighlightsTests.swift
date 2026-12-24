@@ -3,56 +3,68 @@ import XCTest
 
 final class EpisodeHighlightsTests: XCTestCase {
 
-  private func episode(_ id: String, imdb: Double? = nil, votes: Int = 1_000,
-                       tmdb: Double? = nil, tmdbVotes: Int = 50) -> EpisodeHighlights.Episode {
-    EpisodeHighlights.Episode(id: id, imdb: .init(imdb, votes: votes), tmdb: .init(tmdb, votes: tmdbVotes))
+  private func episodes(_ scores: [Double], votes: Int = 1_000) -> [EpisodeHighlights.Episode] {
+    scores.enumerated().compactMap { .init(id: "\($0.offset + 1)", score: EpisodeScore($0.element, votes: votes)) }
   }
 
-  func testASeasonNamesItsBestAndItsWorst() {
-    let extremes = EpisodeHighlights.extremes(of: [
-      episode("1", imdb: 8.1), episode("2", imdb: 9.2), episode("3", imdb: 7.0), episode("4", imdb: 8.0),
-    ])
-    XCTAssertEqual(extremes?.highest, "2")
-    XCTAssertEqual(extremes?.lowest, "3")
+  private func extremes(_ scores: [Double]) -> [String?] {
+    let found = EpisodeHighlights.extremes(of: episodes(scores), episodeCount: scores.count)
+    return [found.highest, found.lowest]
   }
 
-  func testTiesGoToTheBiggerAudienceAtBothEnds() {
-    let extremes = EpisodeHighlights.extremes(of: [
-      episode("1", imdb: 9.0, votes: 100), episode("2", imdb: 9.0, votes: 900),
-      episode("3", imdb: 7.0, votes: 100), episode("4", imdb: 7.0, votes: 900),
-    ])
-    XCTAssertEqual(extremes?.highest, "2")
-    XCTAssertEqual(extremes?.lowest, "4")
+  // MARK: The one score
+
+  func testTheOneScoreCountsEveryVote() {
+    let scores = [EpisodeScore(9, votes: 300), EpisodeScore(7, votes: 100)].compactMap(\.self)
+    XCTAssertEqual(EpisodeScore.combined(scores), EpisodeScore(8.5, votes: 400))
   }
 
-  func testAShortOrAnEvenSeasonHasNoBadges() {
-    XCTAssertNil(EpisodeHighlights.extremes(of: [
-      episode("1", imdb: 8), episode("2", imdb: 9), episode("3", imdb: 7),
-    ]))
-    XCTAssertNil(EpisodeHighlights.extremes(of: (1...8).map { episode("\($0)", imdb: 8) }))
+  func testAServiceWithoutACountSpeaksOnlyWhereNobodyTellsOne() {
+    let counted = [EpisodeScore(5), EpisodeScore(8, votes: 10)].compactMap(\.self)
+    XCTAssertEqual(EpisodeScore.combined(counted)?.value, 8)
+    XCTAssertEqual(EpisodeScore.combined([EpisodeScore(8.1), EpisodeScore(7.5)].compactMap(\.self))?.value, 8.1)
+    XCTAssertNil(EpisodeScore.combined([]))
   }
 
-  func testAHandfulOfVotesIsNoScore() {
-    XCTAssertNil(EpisodeHighlights.Score(9.9, votes: 4))
-    XCTAssertNil(EpisodeHighlights.Score(0, votes: 400))
-    XCTAssertNil(EpisodeHighlights.Score(8, votes: nil))
+  // MARK: The badges
+
+  func testASeriesHasOneBestAndOneWorst() {
+    XCTAssertEqual(extremes([8.1, 9.2, 7, 8, 8.2, 8.3]), ["2", "3"])
   }
 
-  /// IMDb's and TMDB's scores never meet in one ranking.
-  func testOneSourceRanksASeason() {
-    let extremes = EpisodeHighlights.extremes(of: [
-      episode("1", imdb: 8.1, tmdb: 9.9), episode("2", imdb: 8.4, tmdb: 7), episode("3", imdb: 8.2, tmdb: 7),
-      episode("4", imdb: 8.0, tmdb: 8), episode("5", tmdb: 10),
-    ])
-    XCTAssertEqual(extremes?.highest, "2")
-    XCTAssertEqual(extremes?.lowest, "4")
+  /// Sasha, 2026-12-23: the worst at 8.2 beside another 8.2.
+  func testASharedScoreIsNeitherBestNorWorst() {
+    XCTAssertEqual(extremes([8.2, 8.2, 8.9, 9, 9.1, 9.8]), ["6", nil])
+    XCTAssertEqual(extremes([7, 8.6, 8.9, 9, 9.8, 9.8]), [nil, "1"])
   }
+
+  func testAnEvenOrAShortSeriesHasNoBadges() {
+    XCTAssertEqual(extremes([8.5, 8.6, 8.6, 8.6, 8.6, 8.7]), [nil, nil])
+    XCTAssertEqual(extremes([7, 8, 9]), [nil, nil])
+  }
+
+  func testNoBadgesWhileManyEpisodesHaveNoScore() {
+    let found = EpisodeHighlights.extremes(of: episodes([8.1, 9.2, 7, 8, 8.2, 8.3]), episodeCount: 20)
+    XCTAssertNil(found.highest)
+    XCTAssertNil(found.lowest)
+  }
+
+  func testABarelyRatedEpisodeIsNotTheWorst() {
+    let fresh = EpisodeHighlights.Episode(id: "new", score: EpisodeScore(3, votes: 20))
+    let found = EpisodeHighlights.extremes(of: episodes([8.1, 9.2, 7, 8, 8.2, 8.3]) + [fresh].compactMap(\.self),
+                                           episodeCount: 7)
+    XCTAssertEqual(found.lowest, "3")
+    XCTAssertNil(EpisodeHighlights.Episode(id: "x", score: EpisodeScore(9.9, votes: 4)))
+  }
+
+  // MARK: The best
 
   func testTheBestAreOnlyForALongShowAndSkipTheBarelyRated() {
-    let long = (1...40).map { episode("\($0)", imdb: 5 + Double($0) / 10) }
-    XCTAssertEqual(EpisodeHighlights.best(of: long).prefix(3), ["40", "39", "38"])
+    let long = episodes((1...40).map { 5 + Double($0) / 10 })
+    let fresh = [EpisodeHighlights.Episode(id: "new", score: EpisodeScore(9.9, votes: 20))].compactMap(\.self)
+    XCTAssertEqual(Array(EpisodeHighlights.best(of: long).prefix(3)), ["40", "39", "38"])
     XCTAssertEqual(EpisodeHighlights.best(of: long).count, 10)
-    XCTAssertEqual(EpisodeHighlights.best(of: long + [episode("new", imdb: 9.9, votes: 20)]).first, "40")
+    XCTAssertEqual(EpisodeHighlights.best(of: long + fresh).first, "40")
     XCTAssertTrue(EpisodeHighlights.best(of: Array(long.prefix(12))).isEmpty)
   }
 }

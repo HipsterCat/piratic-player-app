@@ -241,6 +241,7 @@ final class SettingsCloudSync {
     LocalFollowStore.shared.setCloudSyncEnabled(enabled)
     TopicFollowStore.shared.setCloudSyncEnabled(enabled)
     UserRatingStore.shared.setCloudSyncEnabled(enabled)
+    EpisodeMarkStore.shared.setCloudSyncEnabled(enabled)
     WatchProgressCloudSync.shared.setEnabled(enabled)
     if enabled {
       started = true
