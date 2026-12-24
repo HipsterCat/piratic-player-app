@@ -43,7 +43,7 @@ struct EpisodeScoresPage: View {
           }
           BlockCard {
             VStack(alignment: .leading, spacing: 12) {
-              Text("EpisodeScores_ByEpisode").font(ScoreSummaryMetrics.titleFont)
+              Text(board.seasons.count > 1 ? "EpisodeScores_ByEpisode" : "Episodes").font(ScoreSummaryMetrics.titleFont)
               EpisodeScoresGrid(board: board, model: model)
             }
           }

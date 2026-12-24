@@ -153,10 +153,12 @@ enum EpisodeScoreTint {
   }
 }
 
-/// «311K оценок».
+/// «311K оценок»: a shortened count takes the word for many, whatever its last digit was.
 enum EpisodeVotesText {
   static func string(_ votes: Int) -> String? {
-    votes > 0 ? "\(CompactCountFormat.string(votes)) \(TraktDistributionCard.unit(votes))" : nil
+    guard votes > 0 else { return nil }
+    let unit = votes < 1000 ? TraktDistributionCard.unit(votes) : "MediaItem_UnitRatingMany".localized
+    return "\(CompactCountFormat.string(votes)) \(unit)"
   }
 }
 #endif
