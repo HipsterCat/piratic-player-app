@@ -372,12 +372,30 @@ public struct MediaRowsView: View {
     VStack(alignment: .leading, spacing: Self.rowSpacing) {
       scrollContent
     }
-#else
-    LazyVStack(alignment: .leading, spacing: Self.rowSpacing) {
-      scrollContent
+#elseif os(iOS)
+    if #available(iOS 27, *) {
+      lazyStack
+    } else {
+      // Not lazy: on iOS 26.5 a `LazyVStack` of these rails sometimes never finished laying
+      // itself out, and the page froze mid-scroll (2026-12-24). The rails are lazy inside.
+      VStack(alignment: .leading, spacing: Self.rowSpacing) {
+        scrollContent
+        pageFoot
+      }
     }
+#else
+    lazyStack
 #endif
   }
+
+#if !os(tvOS)
+  private var lazyStack: some View {
+    LazyVStack(alignment: .leading, spacing: Self.rowSpacing) {
+      scrollContent
+      pageFoot
+    }
+  }
+#endif
 
   @ViewBuilder
   private var scrollContent: some View {
@@ -454,26 +472,34 @@ public struct MediaRowsView: View {
       .pageMarginPadding(fallback: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
       .padding(.top, 8)
     }
-#else
-    // The stack is lazy, so this is made when the page scrolls near its foot: the next
-    // shelves load then, instead of behind a button (Sasha, 2026-12-01). It reports
-    // being in view and out of it, and the catalog keeps loading while it is in view —
-    // an appear per batch alone missed one and left the spinner spinning.
+#endif
+  }
+
+#if !os(tvOS)
+  /// Under the last shelf. The next shelves load as the page scrolls to it, instead of
+  /// behind a button (Sasha, 2026-12-01). It reports being in view and out of it, and the
+  /// catalog keeps loading while it is in view — an appear per batch alone missed one and
+  /// left the spinner spinning.
+  @ViewBuilder
+  private var pageFoot: some View {
     if onLoadMoreSections != nil || onSectionsFootVisible != nil, hasLoadedRows {
       ProgressView()
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
-        .onAppear {
-          if let onSectionsFootVisible { onSectionsFootVisible(true) } else { onLoadMoreSections?() }
-        }
-        .onDisappear { onSectionsFootVisible?(false) }
+        .modifier(FootInView { isVisible in
+          if let onSectionsFootVisible {
+            onSectionsFootVisible(isVisible)
+          } else if isVisible {
+            onLoadMoreSections?()
+          }
+        })
     }
 
     if let footer {
       MediaTileShelf(row: footer, containerWidth: containerWidth)
     }
-#endif
   }
+#endif
 
 #if os(tvOS)
   private var firstCardKey: CardKey? {
@@ -760,6 +786,37 @@ private struct HeroUnderChrome: ViewModifier {
       .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
       .toolbarBackgroundVisibility(showsArtworkUnderBar ? .hidden : .automatic, for: .windowToolbar)
 #endif
+  }
+}
+#endif
+
+#if !os(tvOS)
+/// Tells when the page's foot comes into view and leaves it. A lazy stack makes the foot
+/// only near the viewport, so appearing is enough there; the iOS 26 stack is not lazy
+/// (`MediaRowsView.stack`), and the scroll view is asked instead.
+private struct FootInView: ViewModifier {
+  let report: (Bool) -> Void
+
+  init(_ report: @escaping (Bool) -> Void) {
+    self.report = report
+  }
+
+  func body(content: Content) -> some View {
+#if os(iOS)
+    if #available(iOS 27, *) {
+      lazy(content)
+    } else {
+      content.onScrollVisibilityChange(threshold: 0.01) { report($0) }
+    }
+#else
+    lazy(content)
+#endif
+  }
+
+  private func lazy(_ content: Content) -> some View {
+    content
+      .onAppear { report(true) }
+      .onDisappear { report(false) }
   }
 }
 #endif

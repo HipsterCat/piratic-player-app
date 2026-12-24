@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad"],
+  "ru": ["«Главная» больше не зависает при прокрутке на iOS 26"],
+  "en": ["Home no longer freezes while you scroll on iOS 26"]
+}
