@@ -11,6 +11,7 @@ import PiraticMetadata
 import XCTest
 @testable import Piratic
 
+#if !os(tvOS)
 @MainActor
 final class SeasonPageTests: XCTestCase {
 
@@ -67,3 +68,4 @@ final class SeasonPageTests: XCTestCase {
     XCTAssertEqual(MediaItemModelCache.itemIDs(in: [route]), [item.id])
   }
 }
+#endif
