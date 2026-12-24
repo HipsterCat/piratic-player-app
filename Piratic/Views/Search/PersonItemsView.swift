@@ -576,7 +576,11 @@ struct PersonItemsView: View {
 
   private var heroBody: some View {
     VStack(alignment: .leading, spacing: Self.heroSpacing) {
-      HStack(alignment: .center, spacing: Self.heroSpacing) {
+      // At accessibility sizes the name and «Подписаться» need the whole width, under the photo.
+      let row = dynamicTypeSize.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: Self.heroSpacing))
+        : AnyLayout(HStackLayout(alignment: .center, spacing: Self.heroSpacing))
+      row {
         // Prefer the rail URL already on screen — upgrading w185 → w342 only
         // swaps the cache key and blinks the avatar for a sharper copy. The others are
         // its fallbacks: a Kinopoisk face can be its «no photo» card (Ella Stiller).
