@@ -5793,6 +5793,10 @@ extension View {
       transaction.disablesAnimations = false
       transaction.animation = MediaItemHeroView.textArrival
     }
+    // The line's place is its neighbours': they snap to a new layout in this update, and a
+    // line gliding there alone ran over the synopsis («2026» on its first words as the
+    // runtime line came in under it, iPad, 2026-12-24). Only what is inside animates.
+    .geometryGroup()
 #endif
   }
 
