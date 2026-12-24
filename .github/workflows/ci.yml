@@ -301,6 +301,7 @@ jobs:
             else
               # An Intel Mac has the visionOS SDK but no visionOS destination, and actool there
               # can't build an asset catalog for it: the Swift code is compiled without them.
+              echo "::notice::visionOS on an Intel Mac: code only, asset catalogs are not compiled"
               build_one visionOS '' build -sdk xrsimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
                 'EXCLUDED_SOURCE_FILE_NAMES=*.xcassets *.icon'
             fi
