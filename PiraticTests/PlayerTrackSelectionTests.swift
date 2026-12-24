@@ -1014,22 +1014,32 @@ final class ExternalVideoFallbackTests: XCTestCase {
                     start / 1000, start % 1000, end / 1000, end % 1000, index)
     }.joined(separator: "\n")
     // Feeding the lines slowly is slow every time; a busy CI Mac is slow for a while.
-    // So one joining in time out of five is enough.
+    // So one joining in time out of five is enough. In time is 3 s, or 12 s while the Mac
+    // needs over a second for a file of one line: GitHub's Intel Macs do, and there the
+    // film's file took more than the player's own four seconds (2026-12-24).
     var attempts: [String] = []
     for attempt in 1...5 {
-      // A new address every time: a file written once is taken from Caches.
-      let srt = FileManager.default.temporaryDirectory.appendingPathComponent("film-\(UUID().uuidString).srt")
-      try lines.write(to: srt, atomically: true, encoding: .utf8)
-      defer { try? FileManager.default.removeItem(at: srt) }
-      let started = ContinuousClock.now
-      let joined = await SidecarSubtitleComposition.asset(
-        remote: remote, subtitles: [Subtitle(lang: "eng", shift: 0, embed: false, url: srt.absoluteString)])
-      let took = started.duration(to: .now)
-      if joined != nil, took < .seconds(3) { return }
-      attempts.append("\(attempt): \(joined == nil ? "not joined" : "joined"), \(took)")
+      let (_, one) = try await join("1\n00:00:01,000 --> 00:00:02,000\nLine\n", to: remote, within: .seconds(12))
+      let limit: Swift.Duration = one < .seconds(1) ? .seconds(3) : .seconds(12)
+      let (joined, took) = try await join(lines, to: remote, within: limit)
+      if joined, took < limit { return }
+      attempts.append("\(attempt): \(joined ? "joined" : "not joined"), \(took) of \(limit), one line \(one)")
       try await Task.sleep(for: .seconds(2))
     }
-    XCTFail("Not joined in 3 s once: \(attempts.joined(separator: "; "))")
+    XCTFail("Not joined in time once: \(attempts.joined(separator: "; "))")
+  }
+
+  private func join(_ srt: String, to remote: AVURLAsset,
+                    within deadline: Swift.Duration) async throws -> (joined: Bool, took: Swift.Duration) {
+    // A new address every time: a file written once is taken from Caches.
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("film-\(UUID().uuidString).srt")
+    try srt.write(to: file, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let started = ContinuousClock.now
+    let asset = await SidecarSubtitleComposition.asset(
+      remote: remote, subtitles: [Subtitle(lang: "eng", shift: 0, embed: false, url: file.absoluteString)],
+      deadline: deadline)
+    return (asset != nil, started.duration(to: .now))
   }
 
   func testLinesPastTheEndAreAnotherCuts() {
