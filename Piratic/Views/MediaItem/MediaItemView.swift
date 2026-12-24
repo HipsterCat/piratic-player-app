@@ -243,6 +243,10 @@ final class MediaItemHeroPhase {
   /// iOS: the hero puts the title's logo in the bar's middle itself (a landscape trial
   /// hero, `PhoneLandscapeHeroVariant.logoInBar`); the page's own principal item steps aside.
   var heroOwnsPrincipal = false
+  /// iPhone: Download stands in the hero's row, left of Play (a poster hero with no
+  /// Trailer), so the bar leaves it out (`HeroDownloadToolbarItem`). Written by the hero
+  /// once per change.
+  var downloadInRow = false
   /// The hero has a picture behind its chrome (it loaded), so the toolbar over it goes
   /// dark. Written by the hero once per change.
   var showsPicture = false
@@ -281,6 +285,8 @@ struct MediaItemView: View {
   @State private var trailerRevision = 0
   /// A series' Download: the seasons → episodes sheet (`DownloadEpisodesSheet`).
   @State private var showsDownloadSheet = false
+  /// The downloaded film's circle in the iPhone hero was pressed: delete it?
+  @State private var confirmsDownloadDeletion = false
   /// «Новая папка» from the «…» menu's «Добавить в папку…».
   @State private var showsNewFolderPrompt = false
   @State private var newFolderName = ""
@@ -502,6 +508,11 @@ struct MediaItemView: View {
 #if !os(tvOS)
       .downloadPrompts(itemModel)
 #endif
+#if os(iOS) || os(visionOS)
+      .modifier(DeleteDownloadAlert(isPresented: $confirmsDownloadDeletion,
+                                    title: itemModel.mediaItem.displayTitle,
+                                    onDelete: { itemModel.deleteCurrentDownload() }))
+#endif
   }
 
   /// `body`'s first part: the page, its background, safe area and bars.
@@ -666,9 +677,7 @@ struct MediaItemView: View {
         }
 #endif
         if barCarriesDownload {
-          ToolbarItem(placement: .primaryAction) {
-            downloadToolbarButton
-          }
+          HeroDownloadToolbarItem(phase: itemModel.heroPhase) { downloadToolbarButton }
         }
         ToolbarItem(placement: .primaryAction) {
           overflowMenu
@@ -1341,6 +1350,7 @@ struct MediaItemView: View {
                               else { itemModel.pauseCurrentDownload() }
                             },
                             onDeleteDownload: { itemModel.deleteCurrentDownload() },
+                            onAskDeleteDownload: { confirmsDownloadDeletion = true },
                             onDownloadSeason: { itemModel.downloadSeason($0) },
                             onDownloadUnwatchedInSeason: { itemModel.downloadUnwatchedInSeason($0) },
                             onDownloadAllEpisodes: { itemModel.downloadAllEpisodes() },
@@ -3664,6 +3674,39 @@ struct DetailStackBreak<Content: View>: View {
 }
 
 #if os(iOS) || os(visionOS)
+/// «Удалить загрузку» for the downloaded film's circle in the hero's row. On the page, over
+/// its forced dark scheme, so the alert's buttons take the system's own appearance.
+private struct DeleteDownloadAlert: ViewModifier {
+  @Binding var isPresented: Bool
+  let title: String
+  let onDelete: () -> Void
+
+  func body(content: Content) -> some View {
+    content.alert(Text(verbatim: title), isPresented: $isPresented) {
+      Button("Delete Download", role: .destructive, action: onDelete)
+      Button("Cancel", role: .cancel) {}
+    }
+  }
+}
+
+/// The bar's Download, left out while the hero's row has it. Reads the hero phase itself,
+/// so the move re-runs this and not the page; hidden in place, as the bell is.
+private struct HeroDownloadToolbarItem<Control: View>: ToolbarContent {
+  let phase: MediaItemHeroPhase
+  @ViewBuilder let control: () -> Control
+
+  var body: some ToolbarContent {
+#if compiler(>=6.4)
+    ToolbarItem(placement: .primaryAction) { control() }
+      .hidden(phase.downloadInRow)
+#else
+    if !phase.downloadInRow {
+      ToolbarItem(placement: .primaryAction) { control() }
+    }
+#endif
+  }
+}
+
 /// The bar's Download glyph: an arrow, a spinner while the links are fetched, the App
 /// Store ring with a small pause (an arrow when paused) while it runs, and the filled
 /// disc the cards show once it is on the device. Observes `DownloadsCenter` itself, as

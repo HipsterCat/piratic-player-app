@@ -429,17 +429,23 @@ struct LibraryShellView: View {
                                              images: appContext.metadataService.images)
   }
 
+  /// The section's grid; on «Подписки» the followed series Кинопаб lacks come after its own.
+  private var shownCards: [MediaCard] {
+    guard model.selection == .watchlist, catalog.isLoaded || !catalog.cards.isEmpty else { return catalog.cards }
+    return catalog.cards + SubscriptionCalendar.shared.localCards(images: appContext.metadataService.images)
+  }
+
   private var librarySections: [TVPageSection] {
     let coming = calendarCards
     guard !coming.isEmpty else { return listSections }
     // Everything watched: the calendar alone, with no empty grid above it.
-    let list = catalog.cards.isEmpty ? [] : listSections
+    let list = shownCards.isEmpty ? [] : listSections
     return list + [.stills(id: "library.calendar", title: "Library_Calendar".localized, columns: 4,
                                    flow: .rail, caption: .always, cards: coming)]
   }
 
   private var listSections: [TVPageSection] {
-    let cards = catalog.cards
+    let cards = shownCards
     let sectionID = "library.\(model.selection.persistenceID)"
     let title = model.headerTitle(for: model.selection, cards: cards)
     let actions = libraryHeaderActions
@@ -478,7 +484,7 @@ struct LibraryShellView: View {
   }
 
   private var libraryStatus: TVPageStatus {
-    let cards = catalog.cards
+    let cards = shownCards
     if cards.isEmpty && catalog.loadFailed {
       return .failed(message: catalog.loadError?.userFacingMessage
                        ?? "Check your connection and try again.".localized,

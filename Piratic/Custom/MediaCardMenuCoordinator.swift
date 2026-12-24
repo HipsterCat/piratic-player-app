@@ -658,6 +658,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     } else {
       store.clear(id: card.itemID)
     }
+    SubscriptionCalendar.shared.setWatched(nowWatched, itemID: card.itemID)
     if let external = ExternalTitle(itemID: card.itemID), !external.isSeries {
       let ids = MediaServerIDs(imdb: nil, linkedTMDB: external.tmdbKey, isSeries: false)
       Task { MediaServers.shared.setWatched(nowWatched, titles: await MediaServers.shared.titles(for: ids)) }

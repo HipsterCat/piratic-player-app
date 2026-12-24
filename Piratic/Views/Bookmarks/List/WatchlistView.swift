@@ -107,6 +107,7 @@ struct WatchlistView: View {
   @ViewBuilder
   private var content: some View {
     // Everything watched leaves the list empty, and the calendar is still there to read.
+    let shown = cards + calendar.localCards(images: appContext.metadataService.images)
     let coming = calendar.cards(following: cards, images: appContext.metadataService.images)
 #if os(tvOS)
     // Followed on the other devices; Apple TV has no pages for them to open.
@@ -114,21 +115,25 @@ struct WatchlistView: View {
 #else
     let topics = topicFollows.follows
 #endif
-    if cards.isEmpty && !isLoaded {
+    if shown.isEmpty && !isLoaded {
       LoadingIndicatorView()
-    } else if cards.isEmpty && loadFailed {
+    } else if shown.isEmpty && loadFailed {
       UnavailableView(loadError: loadError) {
         Task { await load(force: true) }
       }
-    } else if cards.isEmpty, coming.isEmpty, topics.isEmpty {
+    } else if shown.isEmpty, coming.isEmpty, topics.isEmpty {
       UnavailableView(title: "Library_EmptySubscriptions", systemImage: "bell",
                       message: "Library_EmptySubscriptionsMessage".localized)
     } else {
       MediaCardsListView(
-        cards: cards,
+        cards: shown,
         onLoadMoreContent: { _ in },
-        navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.id) },
-        contextMenuProvider: { menuEntries(for: $0) },
+        navigationLinkProvider: { SubscriptionCalendar.route(for: $0) },
+        contextMenuProvider: { card in
+          SubscriptionCalendar.menuEntries(for: card, following: cards, menu: cardMenu,
+                                           pushRoute: { navigationState.push($0) },
+                                           openURL: { openURL($0) })
+        },
         footer: coming.isEmpty && topics.isEmpty ? nil : AnyView(rails(coming, topics))
       )
     }
@@ -157,16 +162,6 @@ struct WatchlistView: View {
                                          pushRoute: { navigationState.push($0) },
                                          openURL: { openURL($0) })
       }
-    )
-  }
-
-  private func menuEntries(for card: MediaCard) -> [MediaCardContextEntry] {
-    MediaCardContextMenus.entries(
-      for: card,
-      surface: .shelf,
-      menu: cardMenu,
-      pushRoute: { navigationState.push($0) },
-      openURL: { openURL($0) }
     )
   }
 
@@ -207,17 +202,17 @@ struct WatchlistView: View {
     if force {
       await calendar.refresh(cards: cards, client: appContext.metadataService.catalogTitles, force: true)
     }
-    if willFetch, !cards.isEmpty, let error = store.lastError(.watchlist) {
+    if willFetch, !cards.isEmpty || !calendar.localUnwatched.isEmpty, let error = store.lastError(.watchlist) {
       errorHandler.setError(error)
     }
   }
 
   /// Episodes still unwatched across the followed serials — the tab badge's number
   /// (`WatchingListCache.followedEpisodeTotal`); before the list is fetched this launch,
-  /// what the covers from disk paint, summed.
+  /// what the covers from disk paint, summed. The series Кинопаб lacks on top, as the badge.
   private var newEpisodesSubtitle: String {
     let total = Self.newEpisodesTotal(cached: WatchingListCache.shared.followedEpisodeTotal,
-                                      cards: cards)
+                                      cards: cards) + calendar.localUnwatchedTotal
     return total > 0 ? String.localizedStringWithFormat("NewEpisodesCount".localized, total) : ""
   }
 

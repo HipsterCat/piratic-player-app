@@ -19,13 +19,33 @@ import PiraticUI
 final class SubscriptionCalendar {
   static let shared = SubscriptionCalendar()
 
-  private var known: CatalogTitlesClient.CalendarKnown = [:]
+  private var known: CatalogTitlesClient.CalendarKnown = [:] {
+    didSet { countLocalEpisodes() }
+  }
+  /// The followed series Кинопаб lacks (`LocalFollowStore`) with episodes out and not watched,
+  /// and how many. Кинопаб's own list counts its own.
+  private(set) var localUnwatched: [Int: Int] = [:]
   /// The followed series as «Подписки» last had them, for the calendar's own page.
   var following: [MediaCard] = []
   @ObservationIgnored private var didReadStored = false
   @ObservationIgnored private var confirmation: Task<Void, Never>?
   /// Past the burst of requests a launch into «Подписки» makes.
   private static let confirmationDelay: Swift.Duration = .seconds(20)
+
+  private init() {
+    let center = NotificationCenter.default
+    center.addObserver(forName: .localFollowDidChange, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        self.countLocalEpisodes()
+        Task { await self.refreshLocalFollows() }
+      }
+    }
+    center.addObserver(forName: .localWatchProgressDidChange, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.countLocalEpisodes() }
+    }
+    followMarks()
+  }
 
   /// The answers kept from before. Awaited before a page's first paint, so the rail is there
   /// with the posters and does not turn up under them a moment later.
@@ -39,6 +59,8 @@ final class SubscriptionCalendar {
   /// Asks for the followed series that were not asked lately.
   func refresh(cards: [MediaCard], client: CatalogTitlesClient?, force: Bool = false) async {
     if !cards.isEmpty { following = cards }
+    // A day may have come since the last count, with the same answers.
+    defer { countLocalEpisodes() }
 #if DEBUG && (os(iOS) || os(tvOS))
     if LibraryFixture.isActive {
       known = LibraryFixture.calendar
@@ -52,6 +74,76 @@ final class SubscriptionCalendar {
     guard let client, !refs.isEmpty else { return }
     let answer = await client.refreshedCalendar(refs, known: known, force: force)
     if !Task.isCancelled, answer != known { known = answer }
+  }
+
+  /// At launch and after a follow: «Подписки»'s badge counts these before the page is opened.
+  func refreshLocalFollows() async {
+    guard !LocalFollowStore.shared.follows.isEmpty else { return }
+    // The whole list: an answer keeps only the series it was asked about.
+    let listed = following.isEmpty ? AppContext.shared.contentStore.cards(.watchlist) : following
+    await refresh(cards: listed, client: AppContext.shared.metadataService.catalogTitles)
+  }
+
+  // MARK: - Series Кинопаб lacks
+
+  /// Their episodes left, all together.
+  var localUnwatchedTotal: Int { localUnwatched.values.reduce(0, +) }
+
+  /// Their covers for the followed list, after Кинопаб's (Sasha, 2026-12-24: «показывать их в
+  /// том же списке»). By its rule: one with nothing left to watch is only on the calendar.
+  func localCards(images: TitleImageRoute) -> [MediaCard] {
+    LocalFollowStore.shared.follows.compactMap { follow in
+      guard let left = localUnwatched[follow.itemID] else { return nil }
+      return MediaCard(id: follow.itemID, posterURL: follow.posterRoute(images: images) ?? "",
+                       title: follow.title, backdropURL: Self.wide(of: follow, images: images),
+                       isSeries: true, viewerState: ViewerState(isFollowing: true), unwatchedEpisodes: left)
+    }
+  }
+
+  /// «Просмотрено» on such a series as a whole marks every episode that is out, so the ones
+  /// that come later are counted again.
+  func setWatched(_ watched: Bool, itemID: Int) {
+    guard let external = ExternalTitle(itemID: itemID), external.isSeries,
+          let released = known["tmdb:\(external.tmdbKey)"]?.released() else { return }
+    let episodes = released.flatMap { season, count in
+      (0..<count).map { EpisodeNumber(season: season, episode: $0 + 1) }
+    }
+    EpisodeMarkStore.shared.setWatched(watched, itemID: itemID, episodes: episodes)
+  }
+
+  private func countLocalEpisodes() {
+    var next: [Int: Int] = [:]
+    for follow in LocalFollowStore.shared.follows {
+      guard let answer = Self.ref(follow).flatMap({ known[$0] }) else { continue }
+      let progress = AppContext.shared.localProgressStore
+      // Marked in the episode list, or played to the end from another source.
+      let watched = EpisodeMarkStore.shared.watched(itemID: follow.itemID)
+        .union(progress.records(forItem: follow.itemID).compactMap { record in
+          guard record.watch.isFinished, let season = record.season, let episode = record.episode else { return nil }
+          return EpisodeNumber(season: season, episode: episode)
+        })
+      // Marked as a whole while its episodes were not known here.
+      if watched.isEmpty, progress.savedWatch(forId: follow.itemID, season: nil, episode: nil)?.isFinished == true {
+        continue
+      }
+      let bySeason = Dictionary(grouping: watched, by: \.season).mapValues { Set($0.map(\.episode)) }
+      if let left = answer.unwatchedCount(watched: bySeason), left > 0 { next[follow.itemID] = left }
+    }
+    // Playback reports every few seconds; the badge and the pages repaint for a new number only.
+    guard next != localUnwatched else { return }
+    localUnwatched = next
+    AppIconBadgeController.localFollowsChanged()
+  }
+
+  private func followMarks() {
+    withObservationTracking {
+      _ = EpisodeMarkStore.shared.marks
+    } onChange: { [weak self] in
+      Task { @MainActor in
+        self?.countLocalEpisodes()
+        self?.followMarks()
+      }
+    }
   }
 
   /// Followed series Кинопаб's list no longer has: watched to the end.
@@ -179,11 +271,15 @@ final class SubscriptionCalendar {
   private static func card(for follow: LocalFollow, release: CalendarRelease, place: Int,
                            images: TitleImageRoute, label: String?) -> MediaCard {
     let poster = follow.posterRoute(images: images) ?? ""
-    let wide = follow.external.flatMap {
+    return card(itemID: follow.itemID, title: follow.title, posterURL: poster,
+                wide: wide(of: follow, images: images) ?? poster,
+                release: release, place: place, label: label)
+  }
+
+  private static func wide(of follow: LocalFollow, images: TitleImageRoute) -> String? {
+    follow.external.flatMap {
       images.url(.cover, tmdb: $0.tmdbKey, width: 800, wideChain: true)?.absoluteString
     }
-    return card(itemID: follow.itemID, title: follow.title, posterURL: poster, wide: wide ?? poster,
-                release: release, place: place, label: label)
   }
 
   private static func card(itemID: Int, title: String, posterURL: String, wide: String,
