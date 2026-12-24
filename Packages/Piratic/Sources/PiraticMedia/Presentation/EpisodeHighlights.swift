@@ -56,9 +56,8 @@ public enum EpisodeHighlights {
   public static let minimumRatedForBest = 30
   public static let bestLimit = 10
 
-  /// The series' highest and lowest rated episode, each only when it stands alone: beside
-  /// another with the same score it is neither («почему худшая оценка у 8.2, когда рядом
-  /// такой же 8.2»).
+  /// The series' one highest and one lowest rated episode. Of several with the same score as
+  /// shown, the one more people vouch for (Sasha, 2026-12-23: «средневзвешенно»).
   ///
   /// - Parameter episodeCount: episodes out so far. With many of them unrated (or not loaded
   ///   yet) nobody knows the worst.
@@ -66,10 +65,9 @@ public enum EpisodeHighlights {
     let ranked = ranked(episodes)
     guard ranked.count >= minimumRatedForExtremes, episodes.count * 5 >= episodeCount * 4 else { return (nil, nil) }
     let average = ranked.reduce(0) { $0 + $1.score.value } / Double(ranked.count)
-    let (first, second) = (ranked[0], ranked[1])
-    let (last, beforeLast) = (ranked[ranked.count - 1], ranked[ranked.count - 2])
-    let highest = first.score.tenths > second.score.tenths && first.score.value - average >= minimumDistance
-    let lowest = last.score.tenths < beforeLast.score.tenths && average - last.score.value >= minimumDistance
+    let (first, last) = (ranked[0], ranked[ranked.count - 1])
+    let highest = first.score.value - average >= minimumDistance
+    let lowest = average - last.score.value >= minimumDistance
     return (highest ? first.id : nil, lowest ? last.id : nil)
   }
 
@@ -79,17 +77,24 @@ public enum EpisodeHighlights {
     return ranked(episodes).prefix(limit).map(\.id)
   }
 
-  /// The best first; ties go to the bigger audience, then the order given. Without the
-  /// barely rated: a new episode's first hundred fans, beside episodes with thousands of
-  /// votes, make no best and no worst.
+  /// The best first. Episodes with one score as shown stand by it weighed with their votes:
+  /// drawn to the series' average the more, the fewer they are, so the most voted leads at
+  /// the top and closes the list at the bottom. Without the barely rated: a new episode's
+  /// first hundred fans, beside episodes with thousands of votes, make no best and no worst.
   private static func ranked(_ episodes: [Episode]) -> [Episode] {
     guard !episodes.isEmpty else { return [] }
     let votes = episodes.map(\.score.votes).sorted()
-    let floor = votes[votes.count / 2] / 10
-    return episodes.filter { $0.score.votes >= floor }.enumerated().sorted { lhs, rhs in
+    let usual = votes[votes.count / 2]
+    let rated = episodes.filter { $0.score.votes >= usual / 10 }
+    let average = rated.reduce(0) { $0 + $1.score.value } / Double(rated.count)
+    func weighed(_ score: EpisodeScore) -> Double {
+      average + (score.value - average) * Double(score.votes) / Double(score.votes + usual)
+    }
+    return rated.enumerated().sorted { lhs, rhs in
       let (a, b) = (lhs.element.score, rhs.element.score)
       if a.tenths != b.tenths { return a.tenths > b.tenths }
-      if a.votes != b.votes { return a.votes > b.votes }
+      let (first, second) = (weighed(a), weighed(b))
+      if first != second { return first > second }
       return lhs.offset < rhs.offset
     }.map(\.element)
   }

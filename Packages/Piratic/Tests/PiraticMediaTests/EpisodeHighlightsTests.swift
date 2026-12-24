@@ -32,10 +32,25 @@ final class EpisodeHighlightsTests: XCTestCase {
     XCTAssertEqual(extremes([8.1, 9.2, 7, 8, 8.2, 8.3]), ["2", "3"])
   }
 
-  /// Sasha, 2026-12-23: the worst at 8.2 beside another 8.2.
-  func testASharedScoreIsNeitherBestNorWorst() {
-    XCTAssertEqual(extremes([8.2, 8.2, 8.9, 9, 9.1, 9.8]), ["6", nil])
-    XCTAssertEqual(extremes([7, 8.6, 8.9, 9, 9.8, 9.8]), [nil, "1"])
+  /// Breaking Bad: «Фелина» and «Без лица» at 9.8, «Муха» and «Открытый дом» at 7.9.
+  func testOfASharedScoreTheMoreVotedTakesTheBadge() {
+    let shared: [(String, Double, Int)] = [
+      ("4x3", 7.9, 59_564), ("3x10", 7.9, 101_022), ("3x4", 8.1, 50_880), ("4x2", 8.2, 49_249),
+      ("4x13", 9.8, 163_617), ("5x16", 9.8, 301_035), ("3x13", 9.7, 80_308), ("5x14", 9.5, 512_904),
+    ]
+    let episodes = shared.compactMap { EpisodeHighlights.Episode(id: $0.0, score: EpisodeScore($0.1, votes: $0.2)) }
+    let found = EpisodeHighlights.extremes(of: episodes, episodeCount: episodes.count)
+    XCTAssertEqual(found.highest, "5x16")
+    XCTAssertEqual(found.lowest, "3x10")
+  }
+
+  /// Votes settle a shared score only: never a lower one over a higher.
+  func testMoreVotesDoNotOutweighAHigherScore() {
+    let few = EpisodeHighlights.Episode(id: "few", score: EpisodeScore(9.8, votes: 500))
+    let many = EpisodeHighlights.Episode(id: "many", score: EpisodeScore(9.5, votes: 90_000))
+    let found = EpisodeHighlights.extremes(of: self.episodes([8.1, 8, 7, 8, 8.2, 8.3]) + [few, many].compactMap(\.self),
+                                           episodeCount: 8)
+    XCTAssertEqual(found.highest, "few")
   }
 
   func testAnEvenOrAShortSeriesHasNoBadges() {

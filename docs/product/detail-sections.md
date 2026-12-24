@@ -283,8 +283,8 @@ of a download, «Загружено» as a list.
   all votes of every service we have for the episode, without those switched off in Settings ›
   Ratings. The large episode card shows the same number.
 - **Badges** over a name: one highest and one lowest rated for the whole series, and each season's
-  finale. An episode that shares its score with another, or is within 0.3 of the average, gets none
-  (`EpisodeHighlights.extremes`).
+  finale. Of several with the same score as shown, the one with more votes gets it; within 0.3 of the
+  average none does (`EpisodeHighlights.extremes`).
 - **The circle on the right is always the watched mark**, also on an episode Кинопаб does not have
   (`EpisodeMarkStore`, on the device and in iCloud). With unwatched episodes before it, it asks: «Только эту
   серию» or «И предыдущие тоже». «Где смотреть» is the still's press and in the menu.
