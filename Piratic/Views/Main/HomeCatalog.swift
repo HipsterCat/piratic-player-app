@@ -1307,6 +1307,7 @@ class HomeCatalog: ObservableObject {
       return
     }
     let pageOneAt = cursor.pageOneAt
+    let account = store.accountEpoch
 
     Task { [weak self] in
       guard let self else { return }
@@ -1315,7 +1316,8 @@ class HomeCatalog: ObservableObject {
         let items = try await self.fetchPage(next, ofRow: rowID)
         let key = try self.storeKey(forRow: rowID)
         // The row went back to page 1 while this page was out: it follows nothing now.
-        guard self.store.fetchedAt(key) == pageOneAt else {
+        // Or the account changed: the page carries the last viewer's marks.
+        guard self.store.fetchedAt(key) == pageOneAt, self.store.accountEpoch == account else {
           self.reconcileCursor(rowID: rowID, key: key)
           return
         }
