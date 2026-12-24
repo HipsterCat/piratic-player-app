@@ -5,8 +5,12 @@
 //  How the page of the lists a title is in orders them, and how it says when a list changed.
 //
 
+import KinoPubBackend
 import PiraticMetadata
 import XCTest
+#if canImport(UIKit)
+import UIKit
+#endif
 @testable import Piratic
 
 final class TitleListsSortTests: XCTestCase {
@@ -22,6 +26,21 @@ final class TitleListsSortTests: XCTestCase {
 
   private func ids(_ sort: TitleListsSort, descending: Bool) -> [String] {
     sort.sorted(lists, descending: descending).map(\.id)
+  }
+
+  /// Every order the app's Sort menus offer has an icon of its own, and the system knows it.
+  func testEverySortHasAnIcon() {
+    let keys = TitleListsSort.allCases.map(\.titleKey)
+      + GuestListItemSort.allCases.map(\.titleKey) + MediaSortOrder.allCases.map(\.titleKey)
+      + DownloadsSort.allCases.map(\.titleKey)
+      + ["Relevance", "Sort_TmdbRating"]
+    for key in keys {
+      let symbol = SortMenuIcon.symbol(for: key)
+      XCTAssertNotEqual(symbol, SortMenuIcon.symbol(for: ""), key)
+#if canImport(UIKit)
+      XCTAssertNotNil(UIImage(systemName: symbol), symbol)
+#endif
+    }
   }
 
   func testPopularityIsTheWorkersOrder() {

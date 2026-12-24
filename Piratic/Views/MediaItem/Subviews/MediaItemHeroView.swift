@@ -896,7 +896,7 @@ struct MediaItemOverflowMenu: View {
 
     if isSeries, isBookmarked, let onBrowseWatchlist {
       Button(action: onBrowseWatchlist) {
-        Label("Browse My Watchlist", systemImage: "rectangle.grid.3x2")
+        Label("Browse My Watchlist", systemImage: "square.grid.2x2")
       }
     }
   }

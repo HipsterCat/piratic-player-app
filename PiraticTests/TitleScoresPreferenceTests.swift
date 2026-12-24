@@ -47,6 +47,19 @@ final class TitleScoresPreferenceTests: XCTestCase {
     XCTAssertEqual(SeasonsRailView.cardScore(episode, scores: withoutIMDb), 7.5)
   }
 
+  /// One score for the card and the list: every vote counts once, a service listed twice too.
+  @MainActor
+  func testEpisodeScoreIsEveryServicesVotesTogether() {
+    var episode = EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, voteAverage: 7, voteCount: 100)
+    episode.imdbRating = 9
+    episode.imdbVotes = 300
+    episode.tvmazeRating = 2
+    episode.serviceScores = [EpisodeServiceScore(source: "imdb", label: "IMDb", logo: "imdb", score: 1, votes: 900)]
+    let score = SeasonsRailView.episodeScore(episode, scores: TitleScoresPreference())
+    XCTAssertEqual(score?.value ?? 0, 8.5, accuracy: 0.001)
+    XCTAssertEqual(score?.votes, 400)
+  }
+
   @MainActor
   func testEpisodeCardHasNoScoreBeforeItsMinute() {
     let airs = Date()

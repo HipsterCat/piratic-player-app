@@ -2,8 +2,8 @@
 //  TitleListsView.swift
 //  Piratic
 //
-//  The lists a title is in (Trakt, TMDB, Иви, Кинопаб): the title page's section, the page of
-//  all of them, and what a list says of itself there — who made it, its likes, its last change.
+//  The lists a title is in (Trakt, TMDB, Иви, Кинопаб): the page the title page's counter
+//  opens, and what a list says of itself there — who made it, its likes, its last change.
 //  docs/product/detail-sections.md «Lists».
 //
 
@@ -44,10 +44,8 @@ extension CatalogTitlesClient.ListEntry {
 
   var byline: CollectionByline? {
     guard subtitle != nil || sourceName != nil else { return nil }
-    // Trakt's own mark is an SVG, which the system does not decode: the initial stands instead.
-    return CollectionByline(name: subtitle, avatar: avatar?.pathExtension == "svg" ? nil : avatar,
-                            // A service's own list is by the service: its name once.
-                            source: sourceName == subtitle ? nil : sourceName)
+    // A service's own list is by the service: its name once.
+    return CollectionByline(name: subtitle, source: sourceName == subtitle ? nil : sourceName)
   }
 
   /// «3 месяца назад»: when the list last changed.
@@ -165,35 +163,6 @@ struct GuestListCoverRow: View {
   }
 }
 
-/// The title page's «Списки»: the first lists as «Подборки»' cards, the header opens them all.
-struct MediaItemListsSection: View {
-  let payload: TitleLists
-
-  private static let shown = 12
-#if os(macOS)
-  private static let railCount = 9
-  private static let spacing: CGFloat = 20
-#else
-  private static let railCount = 5
-  private static let spacing: CGFloat = 14
-#endif
-
-  var body: some View {
-    if !payload.lists.isEmpty {
-      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
-        MediaItemSectionHeader("Lists", count: payload.lists.count.formatted(),
-                               destination: Route.titleLists(payload))
-        BlockRail(inset: MediaItemLayout.horizontalInset, spacing: Self.spacing, snapLimit: .never) {
-          ForEach(payload.lists.prefix(Self.shown)) { list in
-            GuestListCard(list: list)
-              .containerRelativeFrame(.horizontal, count: Self.railCount, span: 2, spacing: Self.spacing)
-          }
-        }
-      }
-    }
-  }
-}
-
 /// Every list a title is in: two pills, the order and the look, over a grid of fanned cards or
 /// a list of rows (Sasha, 2026-12-23, another app's page).
 struct TitleListsView: View {
@@ -260,7 +229,8 @@ struct TitleListsView: View {
                          descendingTitleKey: \.descendingTitleKey,
                          ascendingTitleKey: \.ascendingTitleKey)
       } label: {
-        pill(LocalizedStringKey(sort.titleKey), symbol: "chevron.down")
+        pill(LocalizedStringKey(sort.titleKey), icon: SortMenuIcon.symbol(for: sort.titleKey),
+             chevron: "chevron.down")
       }
       .accessibilityLabel(Text("Sort_By"))
       .accessibilityValue(Text(LocalizedStringKey(sort.titleKey)))
@@ -274,7 +244,7 @@ struct TitleListsView: View {
         }
         .pickerStyle(.inline)
       } label: {
-        pill(layout.titleKey, symbol: "chevron.up.chevron.down")
+        pill(layout.titleKey, icon: layout.systemImage, chevron: "chevron.up.chevron.down")
       }
       .accessibilityLabel(Text("View Options"))
       .accessibilityValue(Text(layout.titleKey))
@@ -284,10 +254,11 @@ struct TitleListsView: View {
     .fixedSize()
   }
 
-  private func pill(_ title: LocalizedStringKey, symbol: String) -> some View {
+  private func pill(_ title: LocalizedStringKey, icon: String, chevron: String) -> some View {
     HStack(spacing: 6) {
+      Image(systemName: icon)
       Text(title)
-      Image(systemName: symbol)
+      Image(systemName: chevron)
         .imageScale(.small)
         .foregroundStyle(.secondary)
     }
@@ -301,6 +272,37 @@ struct TitleListsView: View {
   }
 }
 #else
+/// Every list a title is in, on Apple TV: the fanned cards of «Подборки» under the title's name.
+struct TitleListsTVPage: View {
+  let payload: TitleLists
+  @Environment(\.mediaNavigation) private var mediaNavigation
+
+  var body: some View {
+    TVPage(
+      sections: [
+        .masthead(id: "titleLists.header",
+                  TVPageMasthead(style: .collection, title: "Lists".localized, subtitle: payload.title)),
+        .tiles(id: "titleLists", title: nil, columns: 4, flow: .grid, tiles: payload.lists.map(Self.tile))
+      ],
+      accessibilityID: "piratic.page.titleLists",
+      onSelect: { _, item in
+        guard case .tile(let tile) = item,
+              let list = payload.lists.first(where: { $0.id == tile.id }) else { return }
+        mediaNavigation?(list.route)
+      },
+      prefersFirstPosterFocus: true
+    )
+    .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+  }
+
+  static func tile(_ list: CatalogTitlesClient.ListEntry) -> TVPageTile {
+    let size = list.count.flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil }
+    return TVPageTile(id: list.id, title: list.title, symbol: "rectangle.stack",
+                      subtitle: [size, list.byline?.text].compactMap { $0 }.joined(separator: " · "),
+                      fanID: GuestCollectionsTVPage.fanID(list))
+  }
+}
+
 /// The covers of the title pages' lists, by the fan's id: a title page can lie over
 /// «Подборки», whose own provider knows only its lists.
 @MainActor

@@ -467,6 +467,12 @@ class MediaItemModel: ObservableObject {
   @Published var titleLists: [CatalogTitlesClient.ListEntry] = []
   /// Whose lists `titleLists` are: another TMDB id from «ID» must not keep the old title's.
   private var titleListsID: Int?
+  /// The page of those lists, for the counter in the information block; nil without any.
+  var titleListsPage: TitleLists? {
+    guard let titleListsID, !titleLists.isEmpty else { return nil }
+    return TitleLists(tmdbID: titleListsID, isSeries: mediaItem.isEpisodic,
+                      title: mediaItem.displayTitle, lists: titleLists)
+  }
   /// A concert's music (`/v1/music/concert`): each set-list song's Apple Music cover and
   /// link, the artist (a group or a person), a group's members with photos, the event.
   /// Nil for everything not a concert, while asked, and when the worker has nothing.
@@ -1547,6 +1553,13 @@ class MediaItemModel: ObservableObject {
   func seriesEpisodeScores() async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
     guard let imdb = identity?.imdb ?? externalMetadata.linkedIMDb else { return [:] }
     return await metadataService.seriesEpisodeScores(seriesIMDb: imdb)
+  }
+
+  /// TMDB's season 0, a row per language, for the episode list. Never among
+  /// `officialEpisodes`: the page counts, matches and plays on from those.
+  func specialEpisodes() async -> [EpisodeSchedule] {
+    guard let identity, identity.imdb != nil || identity.linkedTMDB != nil else { return [] }
+    return await metadataService.episodeGrid(for: identity, seasons: [0]).filter { $0.seasonNumber == 0 }
   }
 
   /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
@@ -4613,6 +4626,16 @@ class MediaItemModel: ObservableObject {
     }
   }
 
+  /// Episodes Кинопаб does not have, in TMDB's numbers: marked on the device and on the
+  /// viewer's own servers.
+  func setWatched(_ watched: Bool, missingEpisodes numbers: [EpisodeNumber]) {
+    guard !numbers.isEmpty else { return }
+    EpisodeMarkStore.shared.setWatched(watched, itemID: mediaItemId, episodes: numbers)
+    presentWatchedHud(nowWatched: watched)
+    MediaServers.shared.setWatched(watched, titles: allServerTitles,
+                                   episodes: numbers.map { (season: $0.season, episode: $0.episode) })
+  }
+
   /// Marks one episode watched/unwatched from the season rail's context menu.
   func toggleWatched(episode: Episode, season: Season) {
     let ref = MediaRef.episode(mediaItemId, season: season.number, number: episode.number)
@@ -5616,6 +5639,12 @@ struct ExternalTitle: Hashable, Sendable {
     }
   }
 
+  /// Stands over TMDB's specials in the episode list. Its id is outside kino.pub's, TMDB's
+  /// and the rail's own stand-ins (`SeasonsRailView.gapSeasons`).
+  static let specialsSeason: Season? = unwatchedSeason.map {
+    Season(id: -1_900_000_000, title: "", number: 0, watching: $0, episodes: [])
+  }
+
   /// `SeasonWatching`'s memberwise init is internal to `KinoPubBackend`.
   private static let unwatchedSeason: SeasonWatching? =
     try? JSONDecoder().decode(SeasonWatching.self, from: Data(#"{"status":-1}"#.utf8))
@@ -5631,7 +5660,7 @@ struct ExternalTitle: Hashable, Sendable {
   /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
   /// it, and those that find a title by its name matched the wrong film.
   static let unreleasedUnaskedSources: Set<MetadataSourceID> = [
-    .soap4me, .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .wetrakr, .myAnimeList,
+    .soap4me, .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .wetrakr, .kinoMail, .myAnimeList,
     .kinopoiskLive, .criticsLive, .advisory,
   ]
 

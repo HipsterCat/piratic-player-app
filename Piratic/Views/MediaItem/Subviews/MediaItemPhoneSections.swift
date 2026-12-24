@@ -346,10 +346,12 @@ struct MediaItemCompaniesSection: View {
 // MARK: - About
 
 /// «Подробности» as rows: the label at the leading edge, the value at the trailing one, a
-/// hairline under each. The age rating leads and opens its sheet.
+/// hairline under each. The age rating leads and opens its sheet; the count of the lists the
+/// title is in comes next and opens them.
 struct MediaItemAboutRows: View {
   let title: String
   let age: TitleAgeRating
+  let lists: TitleLists?
   let sections: [InfoSection]
 
   var body: some View {
@@ -359,6 +361,10 @@ struct MediaItemAboutRows: View {
         if !age.isEmpty {
           AgeRatingRow(title: title, age: age)
           Divider()
+        }
+        if let lists {
+          ListsRow(lists: lists)
+          if !sections.isEmpty { Divider() }
         }
         ForEach(sections) { section in
           AboutRow(caption: Text(LocalizedStringKey(section.caption))) {
@@ -375,6 +381,27 @@ struct MediaItemAboutRows: View {
         }
       }
     }
+  }
+}
+
+private struct ListsRow: View {
+  let lists: TitleLists
+
+  var body: some View {
+    NavigationLink(value: Route.titleLists(lists)) {
+      AboutRow(caption: Text("Lists")) {
+        HStack(spacing: 8) {
+          Text(verbatim: lists.lists.count.formatted())
+            .font(.subheadline)
+            .foregroundStyle(Color.Piratic.text)
+          Image(systemName: "chevron.forward")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.Piratic.subtitle)
+            .accessibilityHidden(true)
+        }
+      }
+    }
+    .buttonStyle(.plain)
   }
 }
 

@@ -504,6 +504,12 @@ public final class CatalogTitlesClient: Sendable {
       public let season: Int?
     }
 
+    /// A video on YouTube.
+    public struct YouTubeVideo: Hashable, Sendable, Decodable {
+      public let key: String
+      public let name: String?
+    }
+
     /// Our title id.
     public let id: Int?
     /// References by source: `tmdb` (`tv/1396`), `imdb`, `kinopoisk`, `tvdb`…
@@ -530,9 +536,11 @@ public final class CatalogTitlesClient: Sendable {
     public let series: Series?
     /// Only in the trailers' list.
     public let release: Release?
+    /// The title's trailer on YouTube. Only in the trailers' list.
+    public let youtube: YouTubeVideo?
 
     enum CodingKeys: String, CodingKey {
-      case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital, popularity, release
+      case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital, popularity, release, youtube
       case hasLogo = "has_logo", hasPoster = "has_poster", series = "tv"
     }
 
@@ -566,6 +574,7 @@ public final class CatalogTitlesClient: Sendable {
       popularity = try? c.decodeIfPresent(Double.self, forKey: .popularity)
       series = try? c.decodeIfPresent(Series.self, forKey: .series)
       release = try? c.decodeIfPresent(Release.self, forKey: .release)
+      youtube = try? c.decodeIfPresent(YouTubeVideo.self, forKey: .youtube)
     }
   }
 
@@ -596,15 +605,14 @@ public final class CatalogTitlesClient: Sendable {
     public var subcategory: String? = nil
     /// Its first titles as TMDB keys (`movie/603`), for the card's posters.
     public var preview: [String] = []
-    /// The author's picture, likes and the day of the last change, of a list a title is in
+    /// The likes and the day of the last change, of a list a title is in
     /// (`listsContaining`).
-    public var avatar: URL? = nil
     public var likes: Int? = nil
     public var updatedAt: Date? = nil
 
     enum CodingKeys: String, CodingKey {
       case id, title, subtitle, count, poster, path, group, watchers, views, source, subcategory, preview
-      case avatar, likes, updatedAt = "updated_at"
+      case likes, updatedAt = "updated_at"
     }
 
     /// The same list under another name (the app's own names for kino.pub's collections).
@@ -628,17 +636,15 @@ public final class CatalogTitlesClient: Sendable {
       source = try? c.decodeIfPresent(String.self, forKey: .source)
       subcategory = try? c.decodeIfPresent(String.self, forKey: .subcategory)
       preview = (try? c.decodeIfPresent([String].self, forKey: .preview)) ?? []
-      avatar = (try? c.decodeIfPresent(String.self, forKey: .avatar)).flatMap(URL.init(string:))
       likes = try? c.decodeIfPresent(Int.self, forKey: .likes)
       updatedAt = (try? c.decodeIfPresent(String.self, forKey: .updatedAt)).flatMap(Self.date)
     }
 
     public init(id: String, title: String, subtitle: String? = nil, count: Int? = nil,
                 poster: String? = nil, path: String, group: String? = nil,
-                watchers: Int? = nil, views: Int? = nil, source: String? = nil, avatar: URL? = nil,
+                watchers: Int? = nil, views: Int? = nil, source: String? = nil,
                 likes: Int? = nil, updatedAt: Date? = nil) {
       self.source = source
-      self.avatar = avatar
       self.likes = likes
       self.updatedAt = updatedAt
       self.watchers = watchers
