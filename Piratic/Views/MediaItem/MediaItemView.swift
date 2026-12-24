@@ -1477,6 +1477,7 @@ struct MediaItemView: View {
                             onEpisodeInfo: itemModel.mediaItem.seasons?.isEmpty == false
                               ? { [itemModel] id in itemModel.seasonsRail.episodeInfoRequest = id }
                               : nil,
+                            awaitsDetails: itemModel.awaitsDetails,
                             isExternalTitle: itemModel.isExternal,
                             watchOffers: itemModel.watchOffers,
                             watchCountry: itemModel.watchCountry,
