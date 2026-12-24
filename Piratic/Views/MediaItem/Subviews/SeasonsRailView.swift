@@ -5202,7 +5202,7 @@ private struct EpisodeComments: View {
       Button { showsAll = true } label: { sectionHeader }
         .buttonStyle(.plain)
         .sheet(isPresented: $showsAll) {
-          InfoPopupView(title: Text(verbatim: title)) {
+          InfoPopupView(title: Text(verbatim: title), pageLink: page.map(myShowsPageLink)) {
             EpisodeCommentsList(comments: comments, replies: replies, page: page)
           }
           .frame(idealWidth: InfoPopupMetrics.maxWidth)
@@ -5236,8 +5236,19 @@ private struct EpisodeCommentsPage: View {
     .navigationTitle(Text(verbatim: title))
 #if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      if let page {
+        ToolbarItem(placement: .primaryAction) { myShowsPageLink(page) }
+      }
+    }
 #endif
   }
+}
+
+/// The episode's comments on MyShows, the arrow in the bar's corner over the comments and
+/// over one opened whole (Sasha, 2026-12-25).
+private func myShowsPageLink(_ page: URL) -> InfoPopupPageLink {
+  InfoPopupPageLink(Text("MediaItem_MyShowsAllComments"), url: page)
 }
 
 private struct EpisodeCommentsList: View {
@@ -5251,13 +5262,6 @@ private struct EpisodeCommentsList: View {
         EpisodeCommentRow(comment: comment,
                           replies: comment.sourceId.flatMap { replies[$0] } ?? [],
                           page: page)
-      }
-      if let page {
-        Link(destination: page) {
-          Label("MediaItem_MyShowsAllComments", systemImage: "arrow.up.forward")
-            .labelStyle(.titleAndIcon)
-        }
-        .font(InfoPopupMetrics.bodyFont)
       }
     }
   }
@@ -5291,6 +5295,11 @@ private struct EpisodeCommentRow: View {
       }
       .navigationTitle(Text("MediaItem_CommentTitle"))
       .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        if let page {
+          ToolbarItem(placement: .primaryAction) { myShowsPageLink(page) }
+        }
+      }
     } label: {
       EpisodeCommentView(comment: comment, lineLimit: Self.previewLines)
         .contentShape(Rectangle())
@@ -5318,7 +5327,12 @@ private struct EpisodeCommentRow: View {
   /// The comment whole, then its replies, answers to answers too, oldest first.
   private var whole: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+#if os(macOS)
+      // The popover has no bar: its top corner is the end of the comment's first line.
+      EpisodeCommentView(comment: comment, lineLimit: nil, pageLink: page.map(myShowsPageLink))
+#else
       EpisodeCommentView(comment: comment, lineLimit: nil)
+#endif
       if !replies.isEmpty {
         InfoPopupSection(Text("MediaItem_ReviewReplies")) {
           VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
@@ -5327,13 +5341,6 @@ private struct EpisodeCommentRow: View {
             }
           }
         }
-      }
-      if let page {
-        Link(destination: page) {
-          Label("MediaItem_MyShowsAllComments", systemImage: "arrow.up.forward")
-            .labelStyle(.titleAndIcon)
-        }
-        .font(InfoPopupMetrics.captionFont)
       }
     }
   }
@@ -5345,6 +5352,8 @@ private struct EpisodeCommentRow: View {
 private struct EpisodeCommentView: View {
   let comment: Review
   let lineLimit: Int?
+  /// Where the comment is on the web, at the first line's end.
+  var pageLink: InfoPopupPageLink? = nil
 
   @Environment(\.locale) private var locale
   @ScaledMetric(relativeTo: .body) private var avatarDiameter: CGFloat = 36
@@ -5389,6 +5398,11 @@ private struct EpisodeCommentView: View {
           .font(InfoPopupMetrics.captionFont)
           .foregroundStyle(.secondary)
           .lineLimit(1)
+      }
+      if let pageLink {
+        Spacer(minLength: 0)
+        pageLink
+          .buttonStyle(.plain)
       }
     }
   }
