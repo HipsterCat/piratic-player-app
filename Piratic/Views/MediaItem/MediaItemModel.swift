@@ -1028,6 +1028,9 @@ class MediaItemModel: ObservableObject {
 
   var isExternal: Bool { external != nil }
 
+  /// The page may still get its details, kino.pub's or TMDB's.
+  var awaitsDetails: Bool { !loadFailed && !(itemLoaded && externalMetadataLoaded) }
+
   /// A title kino.pub does not have that is not out yet (TMDB's status and dates; until
   /// TMDB answers, a year ahead of this one): no ratings to look for, no «Где смотреть» —
   /// its Play opens TMDB instead (Sasha, 2026-11-30).

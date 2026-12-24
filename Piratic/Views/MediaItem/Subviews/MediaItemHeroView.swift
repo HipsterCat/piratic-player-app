@@ -1017,6 +1017,8 @@ struct MediaItemHeroView: View {
   /// Opens a kino.pub episode's Info in the season rail: the synopsis, when it speaks of
   /// the episode Play opens, leads there instead of to the title's own popup.
   var onEpisodeInfo: ((Int) -> Void)? = nil
+  /// The details are still on their way: a synopsis may come yet.
+  var awaitsDetails: Bool = false
   /// A title kino.pub does not have (`ExternalTitle`): Play is «Где смотреть», and it lists
   /// `watchOffers` — nil while they are asked.
   var isExternalTitle: Bool = false
@@ -1910,14 +1912,6 @@ struct MediaItemHeroView: View {
     // Clear of the notch in landscape (`PageMargins`).
     .pageMarginPadding(fallback: Self.horizontalInset)
     .padding(.bottom, Self.bottomInset)
-  }
-
-  /// The room of `lines` lines of `font`, drawn as nothing.
-  private func phoneLineSlot(lines: Int, font: Font) -> some View {
-    Text(verbatim: Array(repeating: " ", count: max(lines, 1)).joined(separator: "\n"))
-      .font(font)
-      .hidden()
-      .accessibilityHidden(true)
   }
 
   /// The picture's height under the bars: taller than the banner's 16:10 (Sasha,
@@ -3012,6 +3006,67 @@ struct MediaItemHeroView: View {
 #endif
   }
 
+  private var statusLine: some View {
+    // Above the facts, not in them, for now (Sasha, 2026-11-09); the Diagnostics
+    // switch puts it back first in the line.
+    Group {
+      if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
+        statusBadge(status.text)
+      }
+    }
+    .heroTextCrossfade(value: heroStatus?.text,
+                       alignment: centersColumn ? .center : .leading)
+  }
+
+  private func statusBadge(_ text: String) -> some View {
+    TitleStatusBadge(text)
+#if !os(tvOS)
+      // Further from the caption above it (Sasha, 2026-12-02: «ниже на 6»),
+      // then 4 pt back towards the logo (Sasha, 2026-12-15).
+      .padding(.top, 2)
+#endif
+      .padding(.bottom, Self.contentSpacing / 2)
+  }
+
+  @ViewBuilder
+  private var synopsisBlock: some View {
+    if hasSynopsis {
+#if os(tvOS)
+      MediaItemPlotView(
+        title: mediaItem.displayTitle,
+        plot: synopsis.plot,
+        lead: synopsis.lead,
+        // Three lines, as the Mac's hero reads (Sasha, 2026-12-17: five filled the
+        // band over the picture).
+        maxLines: Self.tvSynopsisLines,
+        focus: $focus,
+        allowsFocus: MediaItemHeroFocusPolicy.plotAllowsFocus(entryLanded: actionEntryClaimed),
+        popupSubtitle: popupOriginalTitle,
+        summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
+        onOpen: episodeInfoAction
+      )
+      .padding(.vertical, Self.contentSpacing / 2)
+#else
+      MediaItemPlotView(
+        title: mediaItem.displayTitle,
+        plot: synopsis.plot,
+        lead: synopsis.lead,
+        // Not on a phone: there the poster is above the words, not beside them.
+        expandsFully: tabletHeroLineLimit == nil && showsCornerPoster && !centersColumn,
+        maxLines: tabletHeroLineLimit,
+        focus: $focus,
+        popupSubtitle: popupOriginalTitle,
+        summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
+        onOpen: episodeInfoAction,
+        openRequest: infoOpenRequest
+      )
+      .padding(.vertical, Self.contentSpacing / 2)
+      .heroTextCrossfade(value: synopsisText,
+                         alignment: centersColumn ? .top : .topLeading)
+#endif
+    }
+  }
+
   /// What it is, how it scores, what it is about, what it plays in (Sasha, 2026-11-08):
   /// «[Новый сезон] 2025–26 сериал  3 сезона, окончен  Триллер, драма, спорт  США  18+»,
   /// then «IMDb 6.8 (1.9K)  КП 6.8 (139)  TMDB 67% (44)», the synopsis, and
@@ -3019,60 +3074,40 @@ struct MediaItemHeroView: View {
   /// their column and the screen is not a phone's.
   private var detailColumn: some View {
     VStack(alignment: columnAlignment, spacing: Self.contentSpacing) {
-      // Above the facts, not in them, for now (Sasha, 2026-11-09); the Diagnostics
-      // switch puts it back first in the line.
-      Group {
-        if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
-          TitleStatusBadge(status.text)
-#if !os(tvOS)
-            // Further from the caption above it (Sasha, 2026-12-02: «ниже на 6»),
-            // then 4 pt back towards the logo (Sasha, 2026-12-15).
-            .padding(.top, 2)
-#endif
-            .padding(.bottom, Self.contentSpacing / 2)
+      if keepsLineRoom {
+        ZStack(alignment: .topLeading) {
+          if keepsBadgeRoom {
+            statusBadge(" ")
+              .hidden()
+              .accessibilityHidden(true)
+          }
+          statusLine
         }
+        ZStack(alignment: .topLeading) {
+          phoneLineSlot(lines: 1, font: heroMetadataFont)
+          factsLine
+        }
+      } else {
+        statusLine
+        factsLine
       }
-      .heroTextCrossfade(value: heroStatus?.text,
-                         alignment: centersColumn ? .center : .leading)
-      factsLine
       // No overview at all: no paragraph, so no lone «ЕЩЁ» capsule taking focus
       // (2026-11-08). The popup's facts stay reachable from More.
-      if hasSynopsis {
-#if os(tvOS)
-        MediaItemPlotView(
-          title: mediaItem.displayTitle,
-          plot: synopsis.plot,
-          lead: synopsis.lead,
-          // Three lines, as the Mac's hero reads (Sasha, 2026-12-17: five filled the
-          // band over the picture).
-          maxLines: Self.tvSynopsisLines,
-          focus: $focus,
-          allowsFocus: MediaItemHeroFocusPolicy.plotAllowsFocus(entryLanded: actionEntryClaimed),
-          popupSubtitle: popupOriginalTitle,
-          summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
-          onOpen: episodeInfoAction
-        )
-        .padding(.vertical, Self.contentSpacing / 2)
-#else
-        MediaItemPlotView(
-          title: mediaItem.displayTitle,
-          plot: synopsis.plot,
-          lead: synopsis.lead,
-          // Not on a phone: there the poster is above the words, not beside them.
-          expandsFully: tabletHeroLineLimit == nil && showsCornerPoster && !centersColumn,
-          maxLines: tabletHeroLineLimit,
-          focus: $focus,
-          popupSubtitle: popupOriginalTitle,
-          summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
-          onOpen: episodeInfoAction,
-          openRequest: infoOpenRequest
-        )
-        .padding(.vertical, Self.contentSpacing / 2)
-        .heroTextCrossfade(value: synopsisText,
-                           alignment: centersColumn ? .top : .topLeading)
-#endif
+      if keepsLineRoom {
+        // No synopsis once the details are in: no hole either.
+        if hasSynopsis || awaitsDetails {
+          phoneLineSlot(lines: tabletHeroLineLimit ?? 1, font: MediaItemPlotView.font)
+            .padding(.vertical, Self.contentSpacing / 2)
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .topLeading) { synopsisBlock }
+        }
+        phoneLineSlot(lines: 1, font: heroCaptionFont)
+          .frame(maxWidth: .infinity)
+          .overlay(alignment: .leading) { playbackLine }
+      } else {
+        synopsisBlock
+        playbackLine
       }
-      playbackLine
       // After the age, under the playback line — or in the people's column, under the
       // director, when the hero is wide enough for one (Sasha, 2026-12-01).
       // Elsewhere without the column the scores close the playback line (`playbackLine`).
@@ -3133,11 +3168,16 @@ struct MediaItemHeroView: View {
         titlePrimaryText
       }
       .id(localCacheEpoch)
-      titleSupplementaryBlock
-        // Inside the flight: the copy in the air takes a change of the line as smoothly.
-        .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
-        .heroFlight(.caption, id: bannerItemID, end: .page, centered: centersColumn)
-        .padding(.top, titleSupplementaryTopInset)
+      .frame(minHeight: titleSlotHeight, alignment: .bottomLeading)
+      ZStack(alignment: .topLeading) {
+        // Outside the flight: an empty line is not a line to fly to.
+        if keepsLineRoom { phoneLineSlot(lines: 1, font: heroCaptionFont) }
+        titleSupplementaryBlock
+          // Inside the flight: the copy in the air takes a change of the line as smoothly.
+          .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
+          .heroFlight(.caption, id: bannerItemID, end: .page, centered: centersColumn)
+      }
+      .padding(.top, titleSupplementaryTopInset)
     }
     .id(mediaItem.id)
     .padding(.top, titleTopInset)
@@ -3404,12 +3444,52 @@ struct MediaItemHeroView: View {
 
   /// Gap above the subtitle: looser under a wordmark than under lettered type.
   private var titleSupplementaryTopInset: CGFloat {
-    guard (captionCarriesCountry ? phoneCaption : supplementaryUnderTitle) != nil else { return 0 }
+    guard keepsLineRoom || (captionCarriesCountry ? phoneCaption : supplementaryUnderTitle) != nil else { return 0 }
     switch resolvedTitleLogoMark {
     // While the logo loads the slot is laid out as for one (`TitleLogoCaption.line`).
     case .logo, .empty: return Self.contentSpacing * 1.5
     case .text: return Self.contentSpacing
     }
+  }
+
+  /// The room of `lines` lines of `font`, drawn as nothing.
+  private func phoneLineSlot(lines: Int, font: Font) -> some View {
+    Text(verbatim: Array(repeating: " ", count: max(lines, 1)).joined(separator: "\n"))
+      .font(font)
+      .hidden()
+      .accessibilityHidden(true)
+  }
+
+  /// The iPad's wide hero keeps room for every line from its first frame, as the phone's
+  /// does under Play (`phoneContent`): a line that comes with the details fades in where it
+  /// stands and moves nothing.
+  private var keepsLineRoom: Bool {
+#if os(iOS)
+    UIDevice.current.userInterfaceIdiom == .pad && !centersColumn
+#else
+    false
+#endif
+  }
+
+  /// In landscape the badge tops a block that stands on Play and moves nothing.
+  private var keepsBadgeRoom: Bool {
+#if os(iOS)
+    keepsLineRoom && padPortraitHero && !FeatureFlags.heroStatusInFactsLine
+#else
+    false
+#endif
+  }
+
+  /// The logo's whole box, as the slot is while the logo loads: a logo lower than the box
+  /// stands on its bottom, and the caption under it stays put as the logo arrives.
+  /// The gap under it is part of the sum: under lettered type it is smaller.
+  private var titleSlotHeight: CGFloat? {
+#if os(iOS)
+    guard keepsLineRoom else { return nil }
+    return logoMaxHeight + Self.contentSpacing * 1.5 - titleSupplementaryTopInset
+#else
+    nil
+#endif
   }
 
   /// The country beside the other name under the logo, as on the phone — the Mac and the
@@ -3523,7 +3603,7 @@ struct MediaItemHeroView: View {
     let pictograms = centersColumn ? [] : advisoryPictograms
     if status != nil || !blocks.isEmpty || !ratings.isEmpty || !pictograms.isEmpty {
       AboutFlowLayout(spacing: Self.metaSpacing, lineSpacing: Self.contentSpacing / 2,
-                      centersRows: centersColumn) {
+                      centersRows: centersColumn, cutsForFollowers: keepsLineRoom) {
         if let status {
           TitleStatusBadge(status.text)
         }
