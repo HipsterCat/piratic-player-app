@@ -5635,7 +5635,8 @@ enum TitleLinks {
 
   /// The sites' pages from `/v1/title` ids, in the Title IDs sheet's order. Ids are tidied as
   /// the sheet saves them, so an older «film/slug» still makes one Letterboxd link.
-  static func catalogLinks(_ ids: [String: String], isSeries: Bool) -> [(String, URL)] {
+  static func catalogLinks(_ ids: [String: String], isSeries: Bool,
+                           catalog: ServiceCatalog = .shared) -> [(String, URL)] {
     func id(_ key: String) -> String? {
       guard let raw = ids[key] else { return nil }
       let value = TitleIDInput.normalized(key, raw)
@@ -5673,7 +5674,6 @@ enum TitleLinks {
     // Every other id the title holds whose page the worker's table knows (Wink, KION, Иви,
     // Амедиатека, VK Видео, aniSearch…; Sasha 2026-12-19: «все делать кликабельным всегда»).
     let fixed = Set(entries.map(\.0)).union(["kinopub", "shikimori", "trakt", "plex", "apple"])
-    let catalog = ServiceCatalog.shared
     for service in catalog.services where !fixed.contains(service.key) {
       guard let raw = ids[service.key], let url = catalog.page(service.key, value: raw, series: isSeries),
             !links.contains(where: { $0.0 == service.name }) else { continue }
