@@ -67,6 +67,8 @@ public enum EpisodeListMetrics {
   static let sheetMargin: CGFloat = 16
   /// A trailing mark or control, whatever it is.
   public static let markSide: CGFloat = 26
+  /// A finger's room around a mark.
+  public static let markTouchInset: CGFloat = 9
 }
 
 /// The list's side margin on the Mac. iOS keeps the inset grouped list's own.
@@ -196,8 +198,8 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
   /// Opens the block a row is folded in first.
   private func go(to id: String, proxy: ScrollViewProxy, animated: Bool) {
     let isBlock = blocks.contains { $0.id == id }
-    // Opened on its first block it is there already, with the margin over it.
-    if !animated, id == blocks.first?.id { return }
+    // Opened on one of the first cells it is there already, with the margin over the list.
+    if !animated, isAtTop(id) { return }
     if let holder = blocks.first(where: { block in
       block.id == id || block.rows.contains { $0.id == id }
     }), collapsed.contains(holder.id) {
@@ -212,6 +214,15 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
         proxy.scrollTo(anchorID, anchor: isBlock ? UnitPoint(x: 0.5, y: 0.012) : .center)
       }
     }
+  }
+
+  /// Among the cells every sheet shows unscrolled.
+  private func isAtTop(_ id: String) -> Bool {
+    let cells = blocks.prefix(3).flatMap { block in
+      (block.showsHeader ? [block.id] : [])
+        + (block.showsHeader && collapsed.contains(block.id) ? [] : block.rows.prefix(3).map(\.id))
+    }
+    return cells.prefix(3).contains(id)
   }
 
   // MARK: Cells
@@ -666,7 +677,7 @@ public struct EpisodeListMarkView: View {
     }
     .frame(width: side, height: side)
     // A finger's room around it, without moving the row.
-    .contentShape(Rectangle().inset(by: -9))
+    .contentShape(Rectangle().inset(by: -EpisodeListMetrics.markTouchInset))
     .animation(.easeOut(duration: 0.2), value: mark)
   }
 
@@ -747,6 +758,9 @@ private struct GlassButton: ViewModifier {
   func body(content: Content) -> some View {
 #if os(visionOS)
     content.buttonStyle(.bordered)
+#elseif os(macOS)
+    // The Mac fills a glass button with the app's `.tint(.primary)`: solid black.
+    content.buttonStyle(.glass).tint(nil)
 #else
     content.buttonStyle(.glass)
 #endif
