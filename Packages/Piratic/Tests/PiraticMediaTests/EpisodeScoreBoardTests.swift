@@ -39,8 +39,8 @@ final class EpisodeScoreBoardTests: XCTestCase {
     let board = self.board(cells(1, [8, 8]) + cells(2, [9, 9]) + cells(3, [5, 6]) + cells(4, [1]))
     XCTAssertEqual(board?.seasonExtremes?.best.number, 2)
     XCTAssertEqual(board?.seasonExtremes?.worst.number, 3)
-    XCTAssertNil(board(cells(1, [8, 9, 7, 6]))?.seasonExtremes)
-    XCTAssertNil(board(cells(1, [8.41, 8.41]) + cells(2, [8.43, 8.43]))?.seasonExtremes)
+    XCTAssertNil(self.board(cells(1, [8, 9, 7, 6]))?.seasonExtremes)
+    XCTAssertNil(self.board(cells(1, [8.41, 8.41]) + cells(2, [8.43, 8.43]))?.seasonExtremes)
   }
 
   func testAxisFloorKeepsASteadyShowFlat() {
