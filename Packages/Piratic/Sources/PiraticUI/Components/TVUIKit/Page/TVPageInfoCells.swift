@@ -435,12 +435,13 @@ final class TVPageRatingContent: TVPageCardContent {
   }
 
   /// The whole thumbs line, because the count is a run inside one label. A single digit
-  /// would need its own view.
+  /// would need its own view. Vote confirmation is a fade, not a focus-scale transform:
+  /// the card's `TVCardView` already owns the lift.
   private func bounceThumbs() {
-    thumbsLabel.transform = CGAffineTransform(scaleX: 1.18, y: 1.18)
+    thumbsLabel.alpha = 0.35
     UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.55,
                    initialSpringVelocity: 0.6, options: [.allowUserInteraction]) {
-      self.thumbsLabel.transform = .identity
+      self.thumbsLabel.alpha = 1
     }
   }
 
@@ -999,6 +1000,7 @@ final class TVPageTrackContent: TVPageCardContent {
     artTile.backgroundColor = Self.artPlate
     artInitial.textAlignment = .center
     artInitial.font = TVPageFonts.font(.title3, weight: .semibold)
+    artInitial.adjustsFontForContentSizeCategory = true
     artView.contentMode = .scaleAspectFit
     artTile.addSubview(artInitial)
     artTile.addSubview(artView)

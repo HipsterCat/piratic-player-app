@@ -168,7 +168,10 @@ public final class TVSeasonRailController: UIViewController {
 
   static func tabFont(compatibleWith traits: UITraitCollection? = nil) -> UIFont {
     let base = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
-    return UIFont.systemFont(ofSize: base.pointSize, weight: .semibold)
+    let descriptor = base.fontDescriptor.addingAttributes([
+      .traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold]
+    ])
+    return UIFont(descriptor: descriptor, size: 0)
   }
 
   public static func tabRowHeight(compatibleWith traits: UITraitCollection? = nil) -> CGFloat {
@@ -613,6 +616,7 @@ final class TVSeasonTitleCell: UICollectionViewCell {
   override init(frame: CGRect) {
     super.init(frame: frame)
     label.textColor = .secondaryLabel
+    label.adjustsFontForContentSizeCategory = true
     label.translatesAutoresizingMaskIntoConstraints = false
     contentView.addSubview(label)
     NSLayoutConstraint.activate([
@@ -670,6 +674,7 @@ final class TVSeasonTabCell: UICollectionViewListCell {
     content.attributedText = Self.text(for: tab, font: font)
     content.textProperties.alignment = .center
     content.textProperties.numberOfLines = 1
+    content.textProperties.adjustsFontForContentSizeCategory = true
     content.directionalLayoutMargins = NSDirectionalEdgeInsets(
       top: TVSeasonRailController.tabVerticalPadding, leading: 0,
       bottom: TVSeasonRailController.tabVerticalPadding, trailing: 0)
