@@ -266,16 +266,18 @@ jobs:
           [ "$TEST_APP" = "true" ] && action=build-for-testing
           build_one() {
             local platform="$1" destination="$2" what="$3"
+            shift 3
             echo "::group::${platform} ${what}"
             local start=$SECONDS
             if ! xcodebuild \
               -project Piratic.xcodeproj \
               -scheme Piratic \
-              -destination "$destination" \
+              ${destination:+-destination "$destination"} \
               -clonedSourcePackagesDirPath "$SPM_DIR" \
               -skipMacroValidation \
               CODE_SIGNING_ALLOWED=NO \
               COMPILER_INDEX_STORE_ENABLE=NO \
+              "$@" \
               "$what" 2>&1 | tee "/tmp/build-${platform}.log"
             then
               grep -E "error:|error " "/tmp/build-${platform}.log" | sort -u | sed -n '1,15p' | while IFS= read -r line; do
@@ -294,19 +296,14 @@ jobs:
           wants ios && build_one iOS "id=$IOS" "$action"
           wants mac && build_one macOS 'platform=macOS' build
           if wants vision; then
-            xcodebuild -project Piratic.xcodeproj -scheme Piratic -clonedSourcePackagesDirPath "$SPM_DIR" -showdestinations 2>&1 | grep -iE "vision|inelig" || true
-            common=(-project Piratic.xcodeproj -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO)
-            for try in A B C; do
-              echo "== visionOS trial $try"
-              case $try in
-                A) args=(-scheme Piratic -clonedSourcePackagesDirPath "$SPM_DIR" -sdk xrsimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=NO) ;;
-                B) args=(-scheme Piratic -clonedSourcePackagesDirPath "$SPM_DIR" -destination "generic/platform=visionOS") ;;
-                C) args=(-target Piratic -sdk xrsimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=NO) ;;
-              esac
-              xcodebuild "${common[@]}" "${args[@]}" build > "/tmp/vision-$try.log" 2>&1 && ok=yes || ok=no
-              echo "trial $try: $ok"; grep -E "error:|error " "/tmp/vision-$try.log" | sort -u | head -20; tail -25 "/tmp/vision-$try.log"
-              [ $ok = yes ] && break
-            done
+            if [ "$(uname -m)" = arm64 ]; then
+              build_one visionOS 'generic/platform=visionOS Simulator' build
+            else
+              # An Intel Mac has the visionOS SDK but no visionOS destination, and actool there
+              # can't build an asset catalog for it: the Swift code is compiled without them.
+              build_one visionOS '' build -sdk xrsimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+                'EXCLUDED_SOURCE_FILE_NAMES=*.xcassets *.icon'
+            fi
           fi
           exit "$status"
 
