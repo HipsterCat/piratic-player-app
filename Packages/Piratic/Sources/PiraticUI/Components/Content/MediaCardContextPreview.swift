@@ -226,24 +226,23 @@ public struct MediaCardContextPreview: View {
 
   public var body: some View {
     VStack(spacing: 0) {
-      ZStack {
-        if let image {
-          image
-            .resizable()
-            .scaledToFill()
-            .frame(width: artFrame.width, height: artFrame.height)
-            .clipped()
-        } else if !loadFailed {
-          ProgressView()
-            .controlSize(.regular)
-            .frame(width: artFrame.width, height: artFrame.height)
-            .background(Color.primary.opacity(0.08))
-        } else {
-          Color.primary.opacity(0.08)
-            .frame(width: artFrame.width, height: artFrame.height)
+      // The system may give the peek less than it asks for (iPad: about 490 pt of height).
+      // The picture gives way, not the words: with a fixed picture the plate was cut on
+      // every side and lost its last line, the scores (Sasha's screenshot, 2026-12-24).
+      Color.primary.opacity(image == nil ? 0.08 : 0)
+        .overlay {
+          if let image {
+            image
+              .resizable()
+              .scaledToFill()
+          } else if !loadFailed {
+            ProgressView()
+              .controlSize(.regular)
+          }
         }
-      }
-      .frame(width: artFrame.width, height: artFrame.height)
+        .frame(minWidth: 0, idealWidth: artFrame.width, maxWidth: artFrame.width,
+               minHeight: 0, idealHeight: artFrame.height, maxHeight: artFrame.height)
+        .clipped()
 
       VStack(alignment: .leading, spacing: 2) {
         Text(spec.title)
@@ -263,12 +262,13 @@ public struct MediaCardContextPreview: View {
       }
       .padding(.horizontal, 14)
       .padding(.vertical, 12)
-      .frame(width: artFrame.width, alignment: .leading)
+      .frame(minWidth: 0, idealWidth: artFrame.width, maxWidth: artFrame.width, alignment: .leading)
       .fixedSize(horizontal: false, vertical: true)
+      .layoutPriority(1)
       // Peek footer rides the system surface (Apple TV: white / dark plate under art).
       .background(footerBackground)
     }
-    .frame(width: artFrame.width)
+    .frame(minWidth: 0, idealWidth: artFrame.width, maxWidth: artFrame.width)
     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 #if os(iOS) || os(visionOS) || os(macOS)
     .shadow(color: .black.opacity(0.18), radius: 18, y: 8)

@@ -51,6 +51,10 @@ The long form of [AGENTS.md › Data and continuity](../../AGENTS.md#data-and-co
   do not fire a parallel raw `GET /v1/bookmarks`. Dedicated Library / Bookmarks screens may
   still fetch and `adopt(_:)`. **A detail page fetches neither**: membership is already on
   the item payload (`bookmarks`), and `get-item-folders` is gone on purpose.
+  **Only `/v1/items/{id}` carries `bookmarks`**: no list does, not even a folder's own (Pulse
+  logs, 26 000 listed items, 2026-12-24). So `fetchBookmarkItems` tells the store which titles
+  each folder listed, and `BookmarkFolderIndex` reads the folders whose `updated` or count moved
+  at the sidebar's sync. The result is kept in `bookmark-folders.json` and goes at sign-out.
 - **`nolinks=1` on a series detail page is off** (`FeatureFlags.seriesDetailsWithoutLinks`).
   It is built and switchable — `MediaItemModel` asks without links when it knows the card is
   episodic (`isEpisodicType`), and `MediaLinksResolver` fills one `Episode` from

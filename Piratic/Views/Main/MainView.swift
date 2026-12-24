@@ -319,6 +319,14 @@ struct MainView: View {
         await cardMenu.refreshFolders()
       }
       .mediaCardNewFolderAlert(cardMenu)
+      // The banner's bookmark drawn again when its title was saved or taken out elsewhere (a
+      // title page, another device), so it never disagrees with that page.
+      .onReceive(NotificationCenter.default.publisher(for: .bookmarkMembershipDidChange)) { note in
+        let change = BookmarkFolderToggle.change(from: note)
+        if change == nil || catalog.bannerCards.contains(where: { $0.itemID == change?.itemID }) {
+          cardMenu.objectWillChange.send()
+        }
+      }
       .onReceive(PlaybackLauncher.shared.$pendingHeroID.removeDuplicates()) { id in
         heroPendingPlayID = heldHero == nil ? nil : id
         if id == nil { heldHero = nil }

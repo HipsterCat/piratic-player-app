@@ -119,6 +119,7 @@ final class NavigationState {
     case "genres": selectedTab = .genres
     case "history": selectedTab = .recentlyWatched
     case "downloads": selectedTab = .downloads
+    case "bookmarks": selectedTab = .bookmarks
     case let raw? where raw.hasPrefix("bookmark:"):
       if let id = Int(raw.dropFirst("bookmark:".count)) { selectedTab = .bookmark(id) }
     default: break

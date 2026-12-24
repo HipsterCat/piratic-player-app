@@ -61,7 +61,7 @@ struct BookmarkView: View {
           menu: cardMenu,
           pushRoute: { navigationState.push($0) },
           openURL: { openURL($0) },
-          listedInFolder: model.bookmark.id
+          listedInFolders: [model.bookmark.id]
         )
       },
       pagination: model.paginationState,

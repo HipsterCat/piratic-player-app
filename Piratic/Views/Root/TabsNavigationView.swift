@@ -1793,6 +1793,7 @@ struct TabsNavigationView: View {
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
+    await BookmarkFolderIndex.sync(folders: folders, content: appContext.contentService)
     await keepForSignOut(folders: folders, serials: serials)
   }
 
@@ -1808,6 +1809,7 @@ struct TabsNavigationView: View {
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
+    await BookmarkFolderIndex.sync(folders: folders, content: appContext.contentService)
     await keepForSignOut(folders: folders, serials: serials)
   }
 
