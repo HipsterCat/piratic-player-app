@@ -1078,8 +1078,10 @@ struct MediaItemHeroView: View {
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
 #if !os(tvOS)
-  /// The list's live sources, kept here so the Mac's page panel stays up to date.
-  @StateObject private var pickerFeed = VersionPickerFeed()
+  /// The list's live sources, kept here so the Mac's page panel stays up to date. `@State`,
+  /// not observed: the list draws them itself (`VersionSourceList`), and observed here each
+  /// source's answer rebuilt the hero while the list was closed.
+  @State private var pickerFeed = VersionPickerFeed()
   @AppStorage("versionPickerSourceList") private var versionSourceListLayout = true
 #endif
 #if os(macOS)
