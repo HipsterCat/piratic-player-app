@@ -15,7 +15,7 @@ name: CI
 #   - full (nightly 01:17 UTC, workflow_dispatch suite=full, or PR label `ci:ui-full`):
 #     every UI test, as before.
 # PR labels pick the platforms: `ci:ios`, `ci:tvos`, `ci:mac`, `ci:vision` (any set;
-# none = all four). `ci:skip` = guards only (docs, worker, CI-only edits). Agents label
+# none = iOS and tvOS; main compiles all four). `ci:skip` = guards only (docs, worker, CI-only edits). Agents label
 # their PRs by what the change touches; changes are built on Sasha's Mac before a push.
 #
 # Full run only on pull_request, push to main, schedule and workflow_dispatch.
@@ -140,11 +140,13 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ] || [ "$EVENT" = "schedule" ]; then
             COMPILE=true; TEST_APP=true; PACKAGES=true
           fi
-          # Platforms: `ci:<platform>` labels narrow a PR; none = all four.
+          # Platforms: `ci:<platform>` labels pick a PR's; none = iOS and tvOS. Mac and visionOS
+          # are compiled on main (2026-12-24: PRs waited two hours for GitHub's few Macs).
           platforms=""
           for p in ios tvos mac vision; do
             case " $LABELS " in *" ci:$p "*) platforms="$platforms $p" ;; esac
           done
+          [ "$EVENT" = "pull_request" ] && [ -z "$platforms" ] && platforms="ios tvos"
           [ "$EVENT" = "workflow_dispatch" ] && platforms="$INPUT_PLATFORMS"
           [ -z "${platforms// /}" ] && platforms="ios tvos mac vision"
           suite=smoke
