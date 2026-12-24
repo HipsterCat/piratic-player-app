@@ -266,8 +266,8 @@ xcodebuild -scheme Piratic -destination 'platform=tvOS Simulator,name=Apple TV' 
   (Apple's public HLS streams through `PlayerManager`; `piratic.player.probe` reads the
   player). The full UI suite runs nightly, by `workflow_dispatch`, or with the PR label
   `ci:ui-full`. Label a PR with the platforms it touches — `ci:ios`, `ci:tvos`, `ci:mac`,
-  `ci:vision` (none = all four); `ci:skip` for docs/worker/CI-only edits. Codemagic is paused
-  (tag trigger only).
+  `ci:vision` (none = iOS and tvOS; main compiles all four); `ci:skip` for docs/worker/CI-only
+  edits. Codemagic is paused (tag trigger only).
 - **TestFlight:** `.github/workflows/testflight.yml`, at most one automatic upload a day, iOS +
   tvOS + macOS. Details and secrets: [docs/testflight.md](docs/testflight.md). Sasha tests on the
   Apple TV through TestFlight.
