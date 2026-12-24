@@ -623,7 +623,6 @@ private struct AboutSpecTileLabel: View {
       HStack(spacing: 4) {
         Text(tile.caption)
         if opensPage {
-          Spacer(minLength: 4)
           Image(systemName: "chevron.forward")
             .imageScale(.small)
             .accessibilityHidden(true)
@@ -644,6 +643,7 @@ private struct AboutSpecTileLabel: View {
     }
     .frame(width: min(tileWidth, BlockMetrics.textCardWidth), alignment: .leading)
     .padding(AboutMetrics.cardPadding)
+    .contentShape(Rectangle())
   }
 }
 

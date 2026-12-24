@@ -1232,13 +1232,17 @@ public final class TVPageCollectionViewController: UIViewController {
     // Masthead / chips may hold focus while posters are still skeletons. Once a
     // real poster exists, ask once — then stop. Fighting the remote after Up into
     // the header is how focus "jumps" after init.
+    // Focus not in the page yet: ask for it, and keep the one request for when it is.
+    guard ownsFocus else {
+      setNeedsFocusUpdate()
+      return
+    }
     guard !didRequestPosterFocus else { return }
     didRequestPosterFocus = true
     collectionView.remembersLastFocusedIndexPath = false
     // Focus already in the page (on the masthead, over the skeletons): only the collection asks,
     // as in `returnToTopRow`. The controller's request would win and name nothing of its own
     // (`preferredFocusEnvironments`), and focus stayed on the masthead.
-    if !ownsFocus { setNeedsFocusUpdate() }
     collectionView.setNeedsFocusUpdate()
     Task { @MainActor [weak self] in
       guard let self else { return }
@@ -1281,7 +1285,18 @@ public final class TVPageCollectionViewController: UIViewController {
        let revealed = newSections.firstRevealed(since: sectionsBeforeReveal) {
       return .item(IndexPath(item: 0, section: revealed))
     }
-    guard let index = newSections.firstIndex(where: { $0.id == old.id }) else { return .top }
+    guard let index = newSections.firstIndex(where: { $0.id == old.id }) else {
+      // A button under a list («Попробовать снова») went once the list had grown: on to the
+      // first of the new cards.
+      if case .chip = old.items[path.item], path.section > 0 {
+        let list = sections[path.section - 1]
+        if let above = newSections.firstIndex(where: { $0.id == list.id }),
+           newSections[above].items.count > list.items.count {
+          return .item(IndexPath(item: list.items.count, section: above))
+        }
+      }
+      return .top
+    }
     let real = newSections[index].items.indices.filter { item in
       if case .placeholder = newSections[index].items[item] { return false }
       return true
@@ -2001,7 +2016,17 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     }
     let previousSection = context.previouslyFocusedIndexPath?.section ?? menuHeldSection
     let resolved = resolveFocusedPath(from: context)
-    if context.previouslyFocusedView == nil, let resolved {
+    if prefersFirstPosterFocus, !didPlacePosterFocus, firstPosterIndexPath != nil, resolved != nil,
+       context.previouslyFocusedView?.isDescendant(of: collectionView) != true {
+      if context.previouslyFocusedView == nil, context.focusHeading.isEmpty {
+        // The page opened and the engine took the masthead: ask for the first card.
+        DispatchQueue.main.async { [weak self] in self?.focusFirstPosterIfNeeded() }
+      } else {
+        // The remote came in from outside; where it landed stands.
+        didPlacePosterFocus = true
+        collectionView.remembersLastFocusedIndexPath = remembersFocusNow
+      }
+    } else if context.previouslyFocusedView == nil, let resolved {
       returnedToPath = handoffPath ?? rememberedIndexPath() ?? resolved
       returnLandedPath = resolved
       returnRedirects = 0
