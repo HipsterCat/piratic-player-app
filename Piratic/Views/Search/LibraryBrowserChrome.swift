@@ -277,6 +277,27 @@ struct LibraryFiltersButton: View {
 
 #endif
 
+/// The icon left of a sort field, one for every Sort menu, by the field's title key.
+enum SortMenuIcon {
+  static func symbol(for titleKey: String) -> String {
+    switch titleKey {
+    case "Sort_Popularity": "flame"
+    case "Sort_RecentlyUpdated": "clock.arrow.circlepath"
+    case "Sort_RecentlyAdded": "calendar.badge.plus"
+    case "Sort_ItemCount": "number"
+    case "Sort_Title": "textformat"
+    case "Sort_Year", "Downloads_SortReleaseDate": "calendar"
+    case "Sort_Views": "eye"
+    case "Sort_Watchers": "person.2"
+    case "Sort_Rating", "Sort_KinopoiskRating", "Sort_ImdbRating", "Sort_TMDBRating", "Sort_TmdbRating": "star"
+    case "Sort_ListOrder": "list.number"
+    case "Downloads_SortDownloadDate": "arrow.down.circle"
+    case "Relevance": "sparkle.magnifyingglass"
+    default: "arrow.up.arrow.down"
+    }
+  }
+}
+
 /// A Sort menu's items, for any list that sorts — as Apple Podcasts' Library sorts its
 /// shows (Sasha, 2026-12-06): one flat list of fields whose names never change; the
 /// current one is checked and says its direction underneath («Сначала новые», «А → Я»),
@@ -310,7 +331,7 @@ struct SortMenuSections<Field: Hashable>: View {
           }
         }
       )) {
-        Text(LocalizedStringKey(titleKey(option)))
+        Label(LocalizedStringKey(titleKey(option)), systemImage: SortMenuIcon.symbol(for: titleKey(option)))
         if option == field && hasDirection(option) {
           Text(LocalizedStringKey(descending ? descendingTitleKey(option) : ascendingTitleKey(option)))
         }

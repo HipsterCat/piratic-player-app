@@ -536,9 +536,10 @@ struct TMDBSeasonFull: Codable, Sendable {
   let airDate: String?
   let networks: [TMDBCompany]?
   let aggregateCredits: TMDBAggregateCredits?
+  let videos: TMDBVideos?
 
   enum CodingKeys: String, CodingKey {
-    case name, overview, networks
+    case name, overview, networks, videos
     case airDate = "air_date"
     case aggregateCredits = "aggregate_credits"
   }

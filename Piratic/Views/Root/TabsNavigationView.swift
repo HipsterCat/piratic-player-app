@@ -1318,7 +1318,7 @@ struct TabsNavigationView: View {
       .contextMenu {
         Picker("Sort_By".localized, systemImage: "arrow.up.arrow.down", selection: $padFolderSort) {
           ForEach(BookmarkFolderSort.allCases) { sort in
-            Text(sort.title).tag(sort)
+            Label(sort.title, systemImage: SortMenuIcon.symbol(for: sort.titleKey)).tag(sort)
           }
         }
         .pickerStyle(.inline)
@@ -1560,7 +1560,10 @@ struct TabsNavigationView: View {
   /// puts under its title. The Library badge it replaces added the number of followed
   /// serials to the number of titles in every bookmark folder: a sum of two unrelated
   /// counts (Sasha, 2026-10-30). Zero shows no badge.
-  private var unwatchedEpisodesCount: Int { WatchingListCache.shared.followedEpisodeTotal ?? 0 }
+  private var unwatchedEpisodesCount: Int {
+    guard authState.phase == .signedIn else { return 0 }
+    return (WatchingListCache.shared.followedEpisodeTotal ?? 0) + SubscriptionCalendar.shared.localUnwatchedTotal
+  }
 
   /// A sidebar row's count: new episodes on «Подписки», downloads on «Загружено».
   private func sidebarBadge(_ place: SidebarPlace) -> Int {
@@ -1793,6 +1796,7 @@ struct TabsNavigationView: View {
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
+    await BookmarkFolderIndex.sync(folders: folders, content: appContext.contentService)
     await keepForSignOut(folders: folders, serials: serials)
   }
 
@@ -1808,6 +1812,7 @@ struct TabsNavigationView: View {
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
+    await BookmarkFolderIndex.sync(folders: folders, content: appContext.contentService)
     await keepForSignOut(folders: folders, serials: serials)
   }
 
@@ -1831,6 +1836,7 @@ struct TabsNavigationView: View {
   /// last number. Also returns the serials so the Home Screen badge can count
   /// shows-with-new when that mode is on.
   private func refreshFollowedList() async -> [WatchingItem] {
+    Task { await SubscriptionCalendar.shared.refreshLocalFollows() }
     do {
       return try await WatchingListCache.shared.serials(subscribedOnly: true,
                                                        using: appContext.contentService)
@@ -3682,12 +3688,14 @@ enum BookmarkFolderSort: String, CaseIterable, Identifiable {
 
   var id: String { rawValue }
 
-  var title: String {
+  var title: String { titleKey.localized }
+
+  var titleKey: String {
     switch self {
-    case .recentlyUpdated: "Sort_RecentlyUpdated".localized
-    case .recentlyAdded: "Sort_RecentlyAdded".localized
-    case .title: "Sort_Title".localized
-    case .itemCount: "Sort_ItemCount".localized
+    case .recentlyUpdated: "Sort_RecentlyUpdated"
+    case .recentlyAdded: "Sort_RecentlyAdded"
+    case .title: "Sort_Title"
+    case .itemCount: "Sort_ItemCount"
     }
   }
 

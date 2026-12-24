@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "platforms": ["iphone"],
+  "ru": [
+    "На iPhone кнопка загрузки стоит слева от «Смотреть», если вместо обложки постер и нет трейлера"
+  ],
+  "en": [
+    "On iPhone, Download sits left of Play when a title shows its poster and has no trailer"
+  ]
+}

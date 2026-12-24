@@ -32,6 +32,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
   private let collectionColumn = UIStackView()
   private let symbolView = UIImageView()
   private let collectionTitle = UILabel()
+  private let collectionSubtitle = UILabel()
   private let statsRow = UIStackView()
 
   private var personConstraints: [NSLayoutConstraint] = []
@@ -146,6 +147,12 @@ final class TVPageMastheadCell: UICollectionViewCell {
     collectionTitle.textAlignment = .center
     collectionTitle.numberOfLines = 3
 
+    collectionSubtitle.font = UIFont.preferredFont(forTextStyle: .body)
+    collectionSubtitle.adjustsFontForContentSizeCategory = true
+    collectionSubtitle.textColor = .secondaryLabel
+    collectionSubtitle.textAlignment = .center
+    collectionSubtitle.numberOfLines = 1
+
     statsRow.axis = .horizontal
     statsRow.alignment = .top
     statsRow.distribution = .fillEqually
@@ -157,6 +164,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
     collectionColumn.translatesAutoresizingMaskIntoConstraints = false
     collectionColumn.addArrangedSubview(symbolView)
     collectionColumn.addArrangedSubview(collectionTitle)
+    collectionColumn.addArrangedSubview(collectionSubtitle)
     collectionColumn.addArrangedSubview(statsRow)
     contentView.addSubview(collectionColumn)
 
@@ -199,6 +207,8 @@ final class TVPageMastheadCell: UICollectionViewCell {
       loadAvatar(name: header.title, url: header.photoURL)
     } else {
       collectionTitle.text = header.title
+      set(collectionSubtitle, header.subtitle)
+      collectionColumn.setCustomSpacing(collectionSubtitle.isHidden ? collectionColumn.spacing : 6, after: collectionTitle)
       if let symbolName = header.symbolName {
         symbolView.image = UIImage(systemName: symbolName)
         symbolView.isHidden = symbolView.image == nil
@@ -210,7 +220,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
       rebuildStats(header.stats)
       cancelImage()
     }
-    accessibilityLabel = header.title
+    accessibilityLabel = isPerson ? header.title : [header.title, header.subtitle].compactMap { $0 }.joined(separator: ", ")
     setNeedsLayout()
   }
 

@@ -204,6 +204,36 @@ enum PersonFilmography {
     }
   }
 
+  /// Films or series.
+  enum Kind: String, CaseIterable, Identifiable, Sendable {
+    case movies, series
+    var id: String { rawValue }
+    var titleKey: String { self == .movies ? "Movies" : "Series" }
+    func admits(_ card: MediaCard) -> Bool { card.isSeries == (self == .series) }
+  }
+
+  /// What the pull-downs over the filmography narrow it to. The number beside each choice is
+  /// what the grid shows once it is picked, the other choices staying as they are.
+  struct Narrowing: Equatable {
+    var source: Source = .all
+    var department: PersonCreditRole?
+    var kind: Kind?
+
+    func cards(_ cards: [MediaCard], roles: [Int: Set<PersonCreditRole>]) -> [MediaCard] {
+      cards.filter { card in
+        source.admits(card)
+          && (kind?.admits(card) ?? true)
+          && (department.map { roles[card.id]?.contains($0) == true } ?? true)
+      }
+    }
+
+    func with<Value>(_ part: WritableKeyPath<Narrowing, Value>, _ value: Value) -> Narrowing {
+      var copy = self
+      copy[keyPath: part] = value
+      return copy
+    }
+  }
+
   /// Each card's parts in its title: TMDB's for those it names, the listing's own credit
   /// (cast / director) for a kino.pub title TMDB does not tie to this person.
   static func rolesByCardID(cards: [MediaCard],

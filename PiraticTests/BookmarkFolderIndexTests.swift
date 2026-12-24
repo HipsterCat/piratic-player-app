@@ -1,0 +1,174 @@
+//
+//  BookmarkFolderIndexTests.swift
+//  PiraticTests
+//
+//  A card's menu knows its title is bookmarked before anything is asked (Sasha, 2026-12-24:
+//  opened from «Закладки» itself, the menu still offered «Сохранить»).
+//
+
+import XCTest
+import KinoPubBackend
+import PiraticUI
+import Synchronization
+@testable import Piratic
+
+@MainActor
+final class BookmarkFolderIndexTests: XCTestCase {
+
+  private let folder = 77_001
+  private let other = 77_002
+
+  private func makeStore(file: URL? = nil) -> BookmarkMembershipStore {
+    BookmarkMembershipStore(defaults: DefaultsSuite.suite("BookmarkFolderIndexTests-\(UUID())"),
+                            fileURL: file)
+  }
+
+  private func page(_ current: Int, of total: Int) -> Pagination {
+    Pagination(total: total, current: current, perpage: 2)
+  }
+
+  private func note(_ store: BookmarkMembershipStore, _ folder: Int, _ ids: [Int], _ page: Pagination,
+                    at date: Date = Date()) {
+    store.note(folderID: folder, itemIDs: ids, pagination: page, askedAt: date, epoch: store.epoch)
+  }
+
+  // MARK: - The menu
+
+  /// The row of the reported screenshot: a film's card from a shelf that says nothing of
+  /// bookmarks, the folder known only from its listing.
+  func testTheMenuOffersRemoveForATitleAFolderListed() throws {
+    let film = MediaItem.mock(id: 977_001, type: "movie")
+    XCTAssertNil(film.bookmarks, "a listing carries no folders")
+    let shared = BookmarkMembershipStore.shared
+    defer { shared.replace(itemID: film.id, folderIDs: []) }
+
+    XCTAssertEqual(try save(for: film).title, unsaved.title)
+    note(shared, folder, [film.id], page(1, of: 2))
+    let button = try save(for: film)
+    XCTAssertEqual(button.title, saved.title)
+    XCTAssertEqual(button.systemImage, saved.systemImage)
+
+    // Taken out here: «Сохранить» again, even to a card its old shelf still lists.
+    shared.replace(itemID: film.id, folderIDs: [])
+    XCTAssertEqual(try save(for: film, listedIn: [folder]).title, unsaved.title)
+  }
+
+  func testTheFolderACardWasListedInIsEnough() throws {
+    let film = MediaItem.mock(id: 977_002, type: "movie")
+    XCTAssertEqual(try save(for: film, listedIn: [folder]).title, saved.title)
+  }
+
+  private func save(for item: MediaItem, listedIn: Set<Int> = []) throws -> MediaCardContextAction {
+    let entries = MediaCardContextMenus.entries(for: item, menu: MediaCardMenuCoordinator(),
+                                                pushRoute: { _ in }, openURL: { _ in }, listedInFolders: listedIn)
+    return try XCTUnwrap(MediaCardContextEntry.quickBookmark(in: entries))
+  }
+
+  private var saved: (title: String, systemImage: String) {
+#if os(iOS) || os(visionOS)
+    ("Menu_Quick_Saved".localized, "bookmark.fill")
+#else
+    ("Remove from Bookmarks".localized, "bookmark.slash")
+#endif
+  }
+
+  private var unsaved: (title: String, systemImage: String) {
+#if os(iOS) || os(visionOS)
+    ("Menu_Quick_Save".localized, "bookmark")
+#else
+    ("Add to Bookmarks".localized, "bookmark")
+#endif
+  }
+
+  // MARK: - Listings
+
+  func testAWholeReadDropsWhatLeftTheFolder() {
+    let store = makeStore()
+    note(store, folder, [1, 2], page(1, of: 2))
+    note(store, folder, [3], page(2, of: 2))
+    XCTAssertEqual(store.titles(inFolder: folder), [1, 2, 3])
+    note(store, folder, [1, 3], page(1, of: 2))
+    XCTAssertEqual(store.titles(inFolder: folder), [1, 2, 3], "one page says nothing of the rest")
+    note(store, folder, [4], page(2, of: 2))
+    XCTAssertEqual(store.titles(inFolder: folder), [1, 3, 4])
+    XCTAssertNil(store.knownFolderIDs(for: 2))
+    note(store, other, [1], page(1, of: 1))
+    XCTAssertEqual(store.folderIDs(for: 1), [folder, other])
+  }
+
+  func testALocalChangeOutlivesAListingAskedAroundIt() {
+    let store = makeStore()
+    let now = Date()
+    note(store, folder, [1], page(1, of: 1), at: now.addingTimeInterval(-60))
+    store.replace(itemID: 1, folderIDs: [], now: now)
+    store.replace(itemID: 2, folderIDs: [folder], now: now)
+    note(store, folder, [1], page(1, of: 1), at: now.addingTimeInterval(1))
+    XCTAssertEqual(store.folderIDs(for: 1), [])
+    XCTAssertEqual(store.folderIDs(for: 2), [folder])
+    // Later the server's word stands: another device put 1 back and took 2 out.
+    note(store, folder, [1], page(1, of: 1), at: now.addingTimeInterval(120))
+    XCTAssertEqual(store.folderIDs(for: 1), [folder])
+    XCTAssertEqual(store.folderIDs(for: 2), [])
+  }
+
+  func testTheIndexSurvivesALaunchAndGoesAtSignOut() {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("folders-\(UUID()).json")
+    let store = makeStore(file: file)
+    note(store, folder, [5], page(1, of: 1))
+    store.saveNow()
+    XCTAssertEqual(makeStore(file: file).folderIDs(for: 5), [folder])
+    let epoch = store.epoch
+    store.clear()
+    store.note(folderID: folder, itemIDs: [5], pagination: page(1, of: 1), askedAt: Date(), epoch: epoch)
+    XCTAssertFalse(store.isBookmarked(5), "an answer for the account that left")
+    XCTAssertFalse(makeStore(file: file).isBookmarked(5))
+  }
+
+  // MARK: - Sync
+
+  /// Folders are read once, then only when they move.
+  func testSyncAsksOnlyForFoldersThatMoved() async {
+    let shared = BookmarkMembershipStore.shared
+    let asked = Mutex<[String]>([])
+    let folder = folder
+    let service = VideoContentServiceMock(bookmarkItems: { id, page in
+      asked.withLock { $0.append("\(id)/\(page)") }
+      let ids = id == "\(folder)" ? (page == 1 ? [977_011, 977_012] : [977_013]) : [977_014]
+      return BookmarkFolderItemsData(items: ids.map { MediaItem.mock(id: $0) },
+                                     pagination: Pagination(total: id == "\(folder)" ? 2 : 1, current: page, perpage: 2))
+    })
+    func folders(updated: Int) -> [Bookmark] {
+      [Bookmark(id: folder, title: "A", views: 0, count: "3", created: 1, updated: updated),
+       Bookmark(id: other, title: "B", views: 0, count: "1", created: 1, updated: 1)]
+    }
+    defer { for id in 977_011...977_014 { shared.replace(itemID: id, folderIDs: []) } }
+
+    await BookmarkFolderIndex.sync(folders: folders(updated: 1), content: service)
+    XCTAssertEqual(asked.withLock { $0 }, ["77001/1", "77001/2", "77002/1"])
+    XCTAssertTrue(shared.isBookmarked(977_013))
+    XCTAssertEqual(shared.folderIDs(for: 977_014), [other])
+
+    await BookmarkFolderIndex.sync(folders: folders(updated: 1), content: service)
+    XCTAssertEqual(asked.withLock { $0.count }, 3, "nothing moved, nothing asked")
+    // Moved, but the first page and the number are what is known: one page is enough.
+    await BookmarkFolderIndex.sync(folders: folders(updated: 2), content: service)
+    XCTAssertEqual(asked.withLock { $0.last }, "77001/1")
+    XCTAssertEqual(asked.withLock { $0.count }, 4)
+  }
+
+  // MARK: - The shelf
+
+  func testATitleTakenOutLeavesItsShelf() {
+    let store = ContentStore(disk: RowSnapshotStore(directory: FileManager.default.temporaryDirectory
+      .appendingPathComponent("shelf-\(UUID())", isDirectory: true)))
+    store.setItems([.title(.mock(id: 1, type: "movie")), .title(.mock(id: 2, type: "movie"))], for: .folder(folder))
+    var folders = [Bookmark(id: folder, title: "A", views: 0, count: "2", created: 1, updated: 1)]
+    var shelf = FolderShelfMembership()
+    XCTAssertFalse(shelf.apply(itemID: 1, folderIDs: [], folders: &folders, store: store))
+    XCTAssertEqual(store.cards(.folder(folder)).map(\.itemID), [2])
+    XCTAssertEqual(folders.first?.count, "1")
+    // kino.pub refused: fetched again.
+    XCTAssertTrue(shelf.apply(itemID: 1, folderIDs: [folder], folders: &folders, store: store))
+    XCTAssertTrue(store.isStale(.folder(folder)))
+  }
+}

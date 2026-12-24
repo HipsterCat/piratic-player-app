@@ -108,6 +108,10 @@ Available on **any** title (when downloads are enabled on the platform) — not 
 | Downloading | same slot: **circular progress + pause** | — |
 | Downloaded | **gone** from the row | **Delete download** |
 
+iPhone keeps Download in the bar beside «…». Over a **poster** hero with no Trailer it stands in the
+row instead: `(download)` · `[Смотреть]` · `(bookmark)`; there a downloaded film keeps its circle
+(filled disc), which asks before deleting (Sasha, 2026-12-24).
+
 Tap idle download = start current title/episode.  
 **Long-press** on series download: whole season · all unwatched in season · all episodes.
 
@@ -139,6 +143,8 @@ One order on every card, on Кинопаб or not (Sasha, 2026-12-22), a divider
 empty group skipped (`MediaCardContextMenus.entries`):
 
 1. iPhone/iPad only: the row of small buttons (Скачать/Найти · Сохранить · Трейлер).
+   A title already in bookmarks shows a filled bookmark and «Убрать»: one press takes it out of
+   every folder (Sasha, 2026-12-24).
    No Подписаться there: the word does not fit and broke in two.
 2. Смотреть.
 3. Keep and mark: Скачать · В закладки · folder submenu · Подписаться · Отметить просмотр. What the

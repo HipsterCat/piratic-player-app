@@ -342,18 +342,26 @@ public final class TMDBSource: MetadataSource, Sendable {
   }
 
   /// TMDB's page of one season (`/3/tv/{id}/season/{n}` with `aggregate_credits`): its
-  /// name, description, date, networks and people, for the Info popup's «Сезон» tab.
+  /// name, description, date, networks, people and videos, for the season's page and the
+  /// Info popup's «Сезон» tab. Its videos come in the app's language, English and
+  /// `originalLanguage`.
   /// The description falls back to English when the app's language has none.
-  public func seasonDetails(for identity: MediaIdentity, season: Int) async -> SeasonDetails? {
+  public func seasonDetails(for identity: MediaIdentity, season: Int,
+                            originalLanguage: String? = nil) async -> SeasonDetails? {
     guard isConfigured else { return nil }
     let (resolved, _) = await resolveID(for: identity)
     guard let resolved, resolved.type == .tv else { return nil }
     let tmdbId = resolved.tmdbId
-    guard let primary = await fetchSeasonFull(tmdbId: tmdbId, season: season,
-                                              language: configuration.language) else { return nil }
+    var videoLanguages = videoLanguages
+    if let original = originalLanguage?.lowercased(), !original.isEmpty, !videoLanguages.contains(original) {
+      videoLanguages.append(original)
+    }
+    guard let primary = await fetchSeasonFull(tmdbId: tmdbId, season: season, language: configuration.language,
+                                              videoLanguages: videoLanguages) else { return nil }
     var overview = primary.overview?.trimmingCharacters(in: .whitespacesAndNewlines)
     if (overview ?? "").isEmpty, !configuration.language.hasPrefix("en") {
-      overview = await fetchSeasonFull(tmdbId: tmdbId, season: season, language: "en-US")?
+      overview = await fetchSeasonFull(tmdbId: tmdbId, season: season, language: "en-US",
+                                       videoLanguages: videoLanguages)?
         .overview?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     let networks: [ProductionCompany] = (primary.networks ?? []).compactMap { company in
@@ -391,16 +399,21 @@ public final class TMDBSource: MetadataSource, Sendable {
     .map(\.element)
     return SeasonDetails(name: primary.name, overview: (overview ?? "").isEmpty ? nil : overview,
                          airDate: Self.parseDate(primary.airDate),
-                         networks: networks, cast: cast, crew: crew)
+                         networks: networks, cast: cast, crew: crew,
+                         videos: (primary.videos?.results ?? []).compactMap(Self.trailer(from:)))
   }
 
-  private func fetchSeasonFull(tmdbId: Int, season: Int, language: String) async -> TMDBSeasonFull? {
-    let key = "tmdb/season-full/\(tmdbId)/\(season)/\(language)"
+  private func fetchSeasonFull(tmdbId: Int, season: Int, language: String,
+                               videoLanguages: [String]) async -> TMDBSeasonFull? {
+    // `videos-…`: answers cached before the season's videos were asked for have none.
+    let key = "tmdb/season-full/videos-\(videoLanguages.joined(separator: "-"))/\(tmdbId)/\(season)/\(language)"
     let entry = await cache.deduped(key: key, ttl: Self.seasonTTL) { [self] in
       do {
         let url = try makeURL(path: "/3/tv/\(tmdbId)/season/\(season)", query: [
           URLQueryItem(name: "language", value: language),
-          URLQueryItem(name: "append_to_response", value: "aggregate_credits"),
+          URLQueryItem(name: "append_to_response", value: "aggregate_credits,videos"),
+          // Without it TMDB lists only the videos in `language`.
+          URLQueryItem(name: "include_video_language", value: videoLanguages.joined(separator: ",")),
         ])
         let data = try await fetch(url)
         _ = try client.decode(TMDBSeasonFull.self, from: data)
