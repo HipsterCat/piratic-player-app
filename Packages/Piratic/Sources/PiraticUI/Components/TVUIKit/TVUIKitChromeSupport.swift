@@ -281,6 +281,18 @@ public enum TVContextMenuHandoff {
 
 public enum TVUIKitContextMenuBuilder {
   @MainActor
+  private static func row(_ action: MediaCardContextAction) -> UIAction {
+    UIAction(
+      title: action.title,
+      image: UIImage(systemName: action.systemImage),
+      attributes: action.role == .destructive ? .destructive : [],
+      state: action.isSelection ? (action.isOn ? .on : .off) : .off
+    ) { _ in
+      TVContextMenuHandoff.afterMenuCloses(action.handler)
+    }
+  }
+
+  @MainActor
   public static func menu(from entries: [MediaCardContextEntry]) -> UIMenu {
     // One inline menu per group: the system draws the separators between them.
     var groups: [[UIMenuElement]] = [[]]
@@ -292,18 +304,16 @@ public enum TVUIKitContextMenuBuilder {
         break
       case .divider:
         groups.append([])
+      case .section(_, let title, let actions):
+        groups[groups.count - 1].append(UIMenu(
+          title: title,
+          options: .displayInline,
+          children: actions.filter { $0.shareURL == nil }.map(row)
+        ))
       case .action(let action) where action.shareURL != nil:
         break  // No Share on tvOS.
       case .action(let action):
-        let uiAction = UIAction(
-          title: action.title,
-          image: UIImage(systemName: action.systemImage),
-          attributes: action.role == .destructive ? .destructive : [],
-          state: action.isSelection ? (action.isOn ? .on : .off) : .off
-        ) { _ in
-          TVContextMenuHandoff.afterMenuCloses(action.handler)
-        }
-        groups[groups.count - 1].append(uiAction)
+        groups[groups.count - 1].append(row(action))
       case .submenu(_, let title, let systemImage, let submenuChildren, let footer):
         var nested: [UIMenuElement] = submenuChildren.map { child in
           UIAction(
