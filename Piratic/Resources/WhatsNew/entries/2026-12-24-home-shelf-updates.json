@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "ru": ["Полки на главной обновляются без перерисовки всей страницы"],
+  "en": ["Home shelves update without redrawing the whole page"]
+}

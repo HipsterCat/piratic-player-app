@@ -3349,14 +3349,20 @@ extension TVSettingsCatalog {
   /// Developer tools — full-screen, so presented over Settings rather than pushed into
   /// its list column. Listed in every build.
   enum Lab: String, CaseIterable {
-    case playerCases, tvUIKitGallery, bannerLab, navFocusLab, libraryLab, typeStyles, streamSurvey
+    case playerCases, tvUIKitGallery, bannerLab
+#if DEBUG
+    case navFocusLab
+#endif
+    case libraryLab, typeStyles, streamSurvey
 
     var title: String {
       switch self {
       case .playerCases: "Player cases"
       case .tvUIKitGallery: "TVUIKit Gallery"
       case .bannerLab: "Home Banner Lab"
+#if DEBUG
       case .navFocusLab: "Navigation / Focus Lab"
+#endif
       case .libraryLab: "Library Sidebar Lab"
       case .typeStyles: "Type Styles"
       case .streamSurvey: "Stream survey".localized
@@ -3377,7 +3383,9 @@ extension TVSettingsCatalog {
       case .playerCases: PlayerCasesView()
       case .tvUIKitGallery: TVUIKitComponentGalleryView()
       case .bannerLab: TVPageBannerLabView()
+#if DEBUG
       case .navFocusLab: NavigationFocusLabView()
+#endif
       case .libraryLab: LibrarySidebarLabView()
       case .typeStyles: SystemTypeStylesCatalogView()
       case .streamSurvey: StreamSurveyView()

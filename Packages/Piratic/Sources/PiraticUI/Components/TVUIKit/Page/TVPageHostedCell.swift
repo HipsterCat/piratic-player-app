@@ -1,0 +1,102 @@
+#if os(tvOS)
+//
+//  TVPageHostedCell.swift
+//  PiraticUI
+//
+//  A full-width section whose content is a SwiftUI view the page does not draw
+//  itself — the title page's hero, season rail, versions and trailers. The cell
+//  never takes focus; the controls inside it do. Asked for focus as a whole (the page
+//  opens, Menu returns to the top), the hero's cell names its entry control.
+//
+
+import SwiftUI
+import UIKit
+
+final class TVPageHostedCell: UICollectionViewCell {
+  private var host: UIHostingController<AnyView>?
+  /// Hero: focus given to the cell goes to Play, or Follow when it leads.
+  var namesHeroEntry = false
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    clipsToBounds = false
+    contentView.clipsToBounds = false
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override var canBecomeFocused: Bool { false }
+
+  override var preferredFocusEnvironments: [UIFocusEnvironment] {
+    // Empty while a control inside already has focus, so Up can leave for the tab bar
+    // — the same rule as `TVPageHeroCell`.
+    if holdsFocus { return [] }
+    guard let view = host?.view else { return super.preferredFocusEnvironments }
+    // A SwiftUI button is a focus item, not a view: it is found under its marker.
+    if namesHeroEntry, let entry = HeroButtonRowGuideView.entryItem(in: view) { return [entry] }
+    return [view]
+  }
+
+  /// Asked of the focus system: a SwiftUI control inside is no `UIView` with `isFocused`.
+  private var holdsFocus: Bool {
+    guard let item = UIFocusSystem.focusSystem(for: self)?.focusedItem else { return false }
+    return contains(item)
+  }
+
+  func show(_ view: AnyView?, parent: UIViewController) {
+    guard let view else {
+      detach()
+      return
+    }
+    if let host {
+      host.rootView = view
+    } else {
+      let host = UIHostingController(rootView: view)
+      host.view.backgroundColor = .clear
+      host.view.translatesAutoresizingMaskIntoConstraints = false
+      // The cell is already laid out in the collection's coordinates; the hosting
+      // controller's own safe area would inset the hero a second time.
+      host.safeAreaRegions = []
+      // Height 0 hosted sections are estimated: when the SwiftUI root grows after
+      // the first layout, the hosting view reports a new intrinsic size so the
+      // collection can ask `preferredLayoutAttributesFitting` again.
+      host.sizingOptions = .intrinsicContentSize
+      parent.addChild(host)
+      contentView.addSubview(host.view)
+      NSLayoutConstraint.activate([
+        host.view.topAnchor.constraint(equalTo: contentView.topAnchor),
+        host.view.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+        host.view.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+        host.view.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+      ])
+      host.didMove(toParent: parent)
+      self.host = host
+    }
+  }
+
+  override func prepareForReuse() {
+    super.prepareForReuse()
+    namesHeroEntry = false
+  }
+
+  override func preferredLayoutAttributesFitting(
+    _ layoutAttributes: UICollectionViewLayoutAttributes
+  ) -> UICollectionViewLayoutAttributes {
+    let attributes = super.preferredLayoutAttributesFitting(layoutAttributes)
+    guard let host else { return attributes }
+    let width = layoutAttributes.size.width
+    let fitted = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+    let height = max(fitted.height.rounded(.up), 1)
+    attributes.size = CGSize(width: width, height: height)
+    return attributes
+  }
+
+  private func detach() {
+    guard let host else { return }
+    host.willMove(toParent: nil)
+    host.view.removeFromSuperview()
+    host.removeFromParent()
+    self.host = nil
+  }
+}
+#endif

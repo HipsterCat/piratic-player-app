@@ -11,7 +11,8 @@ collection stage Menu like the Apple TV app:
 | On the top row of a tab root (including a rail scrolled sideways) | Passes through: system `TabView(.tabBarOnly)` moves focus to the tab bar. |
 | On the top row of a pushed `TVPage` (collection, person) | Passes through: NavigationStack pops. |
 | On the top row of Search results | Passes through: the search field. |
-| Detail page (`TVEmbeddedPage` under the hero) | Unchanged — Menu pops. Staging is off so Sasha's one-scroll page keeps its back. |
+| Title page, below the hero | Scrolls to and focuses the hero's Play (or Follow). |
+| Title page, on the hero | Passes through: NavigationStack pops. |
 | Player | Unchanged. |
 
 Delivery is **only** system hooks on the page that currently owns focus:
@@ -38,9 +39,7 @@ add the interceptor (`AGENTS.md`).
 **Still not `TVPage`:** `CollectionsView` (the pushed list of collection *names*)
 is a SwiftUI row `ScrollView`. Menu-back waits on that leftover port.
 
-**Embedded detail sections stay off.** `TVPageCollectionViewController.isEmbedded`
-plus `returnsToTopOnMenu = false` on `TVEmbeddedPage` — Menu from a shelf under
-the hero still pops the title (`985564d`).
+**The title page is a `TVPage` too** (2026-12-24): its top row is the hosted hero.
 
 ## What others do
 | Repo | What | Link |

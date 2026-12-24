@@ -3,8 +3,8 @@
 //  MediaItemTVPage.swift
 //  Piratic
 //
-//  The tvOS detail page under the hero: `MediaItemTVSections` says what is on it, one
-//  `TVEmbeddedPage` draws it, and this is what a Select on any of it does.
+//  The tvOS detail page: `TVPage` scrolls the hero, the rails and the sections, and
+//  this is what a Select on any of it does.
 //
 //  Navigation goes through the same hook the TVUIKit rails use (`mediaNavigation`), a card
 //  that was cut short opens the shared info popup (the clipped thing is the trigger), a
@@ -17,15 +17,19 @@ import PiraticMetadata
 import PiraticUI
 
 struct MediaItemTVPage: View {
-  @ObservedObject var model: MediaItemModel
+  var model: MediaItemModel
   /// One coordinator for every poster row on the page, shared with the page above it.
   @ObservedObject var cardMenu: MediaCardMenuCoordinator
-  /// Focus is on the last card it can reach, with words under it (box office, the footer):
-  /// the page scrolls to `endAnchor`, which no focus move would ever bring on screen.
-  var onReachesEnd: () -> Void = {}
-
-  /// The page's last line, for the host's `ScrollViewReader`.
-  static let endAnchor = "media-item-tv-page-end"
+  var heroHeight: CGFloat
+  var hero: AnyView
+  var failure: AnyView?
+  var seasons: AnyView?
+  var versions: AnyView?
+  var trailers: AnyView?
+  /// The SwiftUI stack, when `FeatureFlags.tvDetailSections` is off.
+  var fallbackInfo: AnyView?
+  /// «+ ещё N»: focus goes to the versions rail.
+  var focusRequest: TVPageFocusRequest?
 
 #if DEBUG
   private static let debugSpecPopup = UserDefaults.standard.string(forKey: "PIRATICOpenSpecPopup")
@@ -36,6 +40,13 @@ struct MediaItemTVPage: View {
   @Environment(\.mediaNavigation) private var mediaNavigation
   @EnvironmentObject private var authState: AuthState
   @Environment(ErrorHandler.self) private var errorHandler
+  @Environment(\.appContext) private var appContext
+  @Environment(\.pageBackdropStage) private var backdropStage
+  @Environment(\.mediaScorePlates) private var scorePlates
+  @Environment(\.titleImageRoute) private var titleImageRoute
+  @Environment(\.pageMargins) private var pageMargins
+  @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
+  @Environment(\.openURL) private var openURL
 
   @State private var revealedFacts: Set<String> = []
   @State private var popup: Popup?
@@ -57,57 +68,46 @@ struct MediaItemTVPage: View {
   }
 
   private var input: MediaItemTVSections.Input {
-    .init(mediaItem: model.mediaItem,
-          metadata: model.externalMetadata,
-          likeCount: model.likeCount,
-          dislikeCount: model.dislikeCount,
-          myVote: model.myVote,
+    .init(mediaItem: model.hero.mediaItem,
+          metadata: model.hero.externalMetadata,
+          likeCount: model.hero.likeCount,
+          dislikeCount: model.hero.dislikeCount,
+          myVote: model.hero.myVote,
           relatedRows: model.relatedRows,
           authorGroup: model.authorGroup,
           castGroup: model.castGroup,
           revealedFacts: revealedFacts,
-          skipPreview: model.skipPreview,
-          watchOffers: model.watchOffers,
-          servers: model.serverTitles.map { .server($0.source.kind) },
-          watchCountry: model.watchCountry,
-          kinoPubCatalogID: model.kinoPubCatalogID,
+          skipPreview: model.playback.skipPreview,
+          watchOffers: model.playback.watchOffers,
+          servers: model.playback.serverTitles.map { .server($0.source.kind) },
+          watchCountry: model.playback.watchCountry,
+          kinoPubCatalogID: model.playback.kinoPubCatalogID,
           kinoPubConnected: authState.userState == .authorized,
-          collectionAwards: model.collectionAwards,
-          characters: model.characters,
-          concertMusic: model.concertMusic,
-          listCount: model.titleLists.count)
+          collectionAwards: model.extras.collectionAwards,
+          characters: model.extras.characters,
+          concertMusic: model.extras.concertMusic,
+          listCount: model.extras.titleLists.count)
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
-      TVEmbeddedPage(
-        sections: MediaItemTVSections.make(input),
-        accessibilityID: "piratic.page.detail",
-        onSelect: { _, item in select(item) },
-        contextMenuProvider: { card in
-          MediaCardContextMenus.entries(for: card,
-                                        surface: .shelf,
-                                        menu: cardMenu,
-                                        pushRoute: { navigationState.push($0) },
-                                        openURL: { _ in })
-        },
-        onReachesLastFocusTarget: onReachesEnd
-      )
-      // Without a full-width focus section Up from the right side of a row can miss the
-      // hero and jump to the tab bar — the engine searches straight up.
-      .focusSection()
-
-      // Where the title came from and when — and the metadata debug log, a dev tool.
-      MediaItemInfoColumns.InfoFooter(mediaItem: model.mediaItem,
-                                      attribution: model.externalMetadata.attribution,
-                                      tmdbId: model.externalMetadata.tmdbId,
-                                      isSeries: model.mediaItem.isEpisodic,
-                                      debugLog: model.externalMetadata.debugLog)
-        .padding(.horizontal, MediaItemLayout.horizontalInset)
-        // HIG: 60 pt from the bottom of the screen, which is where the page ends.
-        .padding(.bottom, 60)
-        .id(Self.endAnchor)
-    }
+    TVPage(
+      sections: pageSections,
+      accessibilityID: "piratic.page.detail",
+      onSelect: { _, item in select(item) },
+      contextMenuProvider: { card in
+        MediaCardContextMenus.entries(for: card,
+                                      surface: .shelf,
+                                      menu: cardMenu,
+                                      pushRoute: { navigationState.push($0) },
+                                      openURL: { _ in })
+      },
+      returnsToTopOnMenu: true,
+      contentID: "\(model.hero.mediaItem.id)",
+      hosted: hostedViews,
+      claimsInitialFocus: false,
+      onReachesLastFocusTarget: {},
+      focusRequest: focusRequest
+    )
     .infoPopup(popupTitle, isPresented: popupBinding) { popupContent }
 #if DEBUG
     // `-PIRATICOpenTMDB movie/<id>:<year>:<name> -PIRATICOpenSpecPopup box-office`: that
@@ -121,10 +121,70 @@ struct MediaItemTVPage: View {
       }
     }
 #endif
-    .mediaReviewSheet($selectedReview, item: model.mediaItem)
+    .mediaReviewSheet($selectedReview, item: model.hero.mediaItem)
     .fullScreenCover(isPresented: $showsGallery) {
-      StillsGallery(stills: model.externalMetadata.stills)
+      StillsGallery(stills: model.hero.externalMetadata.stills)
     }
+  }
+
+  private var pageSections: [TVPageSection] {
+    var sections: [TVPageSection] = [
+      .hosted(id: "hero", height: heroHeight),
+    ]
+    if failure != nil { sections.append(.hosted(id: "failure")) }
+    if seasons != nil { sections.append(.hosted(id: "seasons")) }
+    if versions != nil { sections.append(.hosted(id: "versions")) }
+    if trailers != nil { sections.append(.hosted(id: "trailers")) }
+    if let fallbackInfo {
+      _ = fallbackInfo
+      sections.append(.hosted(id: "info"))
+    } else {
+      sections.append(contentsOf: MediaItemTVSections.make(input))
+    }
+    sections.append(.hosted(id: "footer"))
+    return sections
+  }
+
+  private var hostedViews: [String: AnyView] {
+    var views: [String: AnyView] = [
+      "hero": wrap(hero),
+      "footer": wrap(AnyView(footer)),
+    ]
+    if let failure { views["failure"] = wrap(failure) }
+    if let seasons { views["seasons"] = wrap(seasons) }
+    if let versions { views["versions"] = wrap(versions) }
+    if let trailers { views["trailers"] = wrap(trailers) }
+    if let fallbackInfo { views["info"] = wrap(fallbackInfo) }
+    return views
+  }
+
+  private var footer: some View {
+    MediaItemInfoColumns.InfoFooter(mediaItem: model.hero.mediaItem,
+                                    attribution: model.hero.externalMetadata.attribution,
+                                    tmdbId: model.hero.externalMetadata.tmdbId,
+                                    isSeries: model.hero.mediaItem.isEpisodic,
+                                    debugLog: model.hero.externalMetadata.debugLog)
+      .padding(.horizontal, MediaItemLayout.horizontalInset)
+      .padding(.bottom, 60 + MediaItemLayout.pageSpacing)
+  }
+
+  /// Hosted roots are a separate SwiftUI graph, so the page's environment is written
+  /// onto each one.
+  private func wrap(_ view: AnyView) -> AnyView {
+    AnyView(
+      view
+        .environment(errorHandler)
+        .environment(navigationState)
+        .environmentObject(authState)
+        .environment(\.appContext, appContext)
+        .environment(\.mediaNavigation, mediaNavigation)
+        .environment(\.pageBackdropStage, backdropStage)
+        .environment(\.mediaScorePlates, scorePlates)
+        .environment(\.titleImageRoute, titleImageRoute)
+        .environment(\.pageMargins, pageMargins)
+        .environment(\.usesTVUIKitPosters, usesTVUIKitPosters)
+        .environment(\.openURL, openURL)
+    )
   }
 
   // MARK: - Select
@@ -138,20 +198,20 @@ struct MediaItemTVPage: View {
 
     case .person(let card):
       if card.id.hasPrefix(MediaItemTVSections.ID.performerPrefix) {
-        guard let performer = MediaItemTVSections.performer(for: card, in: model.concertMusic,
-                                                            sourceItemID: model.mediaItem.id) else { return }
+        guard let performer = MediaItemTVSections.performer(for: card, in: model.extras.concertMusic,
+                                                            sourceItemID: model.hero.mediaItem.id) else { return }
         mediaNavigation?(model.linkProvider.person(for: performer))
         return
       }
       if card.id.hasPrefix(MediaItemTVSections.ID.characterPrefix) {
-        guard let voice = MediaItemTVSections.voicePerson(for: card, in: model.characters,
-                                                          sourceItemID: model.mediaItem.id) else { return }
+        guard let voice = MediaItemTVSections.voicePerson(for: card, in: model.extras.characters,
+                                                          sourceItemID: model.hero.mediaItem.id) else { return }
         mediaNavigation?(model.linkProvider.person(for: voice))
         return
       }
       guard let person = MediaItemTVSections.person(from: card,
-                                                   metadata: model.externalMetadata,
-                                                   sourceItemID: model.mediaItem.id) else { return }
+                                                   metadata: model.hero.externalMetadata,
+                                                   sourceItemID: model.hero.mediaItem.id) else { return }
       mediaNavigation?(model.linkProvider.person(for: person))
 
     case .info(let card):
@@ -159,7 +219,7 @@ struct MediaItemTVPage: View {
 
     // The pills of type, year, country and genre that opened a narrowed search are gone: the
     // table under the page says what they said.
-    case .chip, .feature, .hero, .masthead, .groupTitle, .placeholder, .tile:
+    case .chip, .feature, .hero, .masthead, .groupTitle, .placeholder, .tile, .hosted:
       break
     }
   }
@@ -205,12 +265,12 @@ struct MediaItemTVPage: View {
       // A song with a time plays from it, as YouTube's chapters (Sasha, 2026-11-29).
       if track.id.hasPrefix(MediaItemTVSections.ID.songPrefix) {
         guard let index = Int(track.id.dropFirst(MediaItemTVSections.ID.songPrefix.count)),
-              let song = SetlistTrack.tracks(of: model.mediaItem).first(where: { $0.id == index })
+              let song = SetlistTrack.tracks(of: model.hero.mediaItem).first(where: { $0.id == index })
         else { break }
-        song.play(in: model.mediaItem) { mediaNavigation?(model.linkProvider.player(for: $0)) }
+        song.play(in: model.hero.mediaItem) { mediaNavigation?(model.linkProvider.player(for: $0)) }
         break
       }
-      if track.id == MediaItemTVSections.ID.kinoPubWatch, let id = model.kinoPubCatalogID {
+      if track.id == MediaItemTVSections.ID.kinoPubWatch, let id = model.playback.kinoPubCatalogID {
         if authState.userState == .authorized {
           mediaNavigation?(Route.detailsById(id))
         } else {
@@ -222,7 +282,7 @@ struct MediaItemTVPage: View {
       let id = String(track.id.dropFirst(MediaItemTVSections.ID.watchPrefix.count))
       if MediaServers.sourceIDs.contains(id) {
         Task { @MainActor in
-          let numbers = model.mediaItem.isSeriesTitle ? model.serverEpisodeToPlay(id) : nil
+          let numbers = model.hero.mediaItem.isSeriesTitle ? model.serverEpisodeToPlay(id) : nil
           if let video = await model.serverPlay(id, season: numbers?.season, episode: numbers?.episode) {
             mediaNavigation?(model.linkProvider.trailerPlayer(for: video))
           } else {
@@ -233,10 +293,10 @@ struct MediaItemTVPage: View {
         break
       }
       // soap4.me's film or episode plays in our player, on a device allowed to (Sasha, 2026-11-30).
-      if let offer = model.watchOffers?.first(where: { $0.provider.id == id }), model.playsSoap4meInApp(offer) {
+      if let offer = model.playback.watchOffers?.first(where: { $0.provider.id == id }), model.playsSoap4meInApp(offer) {
         Task { @MainActor in
           let video: ExternalVideo?
-          if model.mediaItem.isSeriesTitle {
+          if model.hero.mediaItem.isSeriesTitle {
             guard let (season, episode) = await model.soap4meEpisodeToPlay() else { return }
             video = await model.playCopy(from: "soap4me", season: season, episode: episode)
           } else {
@@ -248,7 +308,7 @@ struct MediaItemTVPage: View {
         }
         break
       }
-      if let link = model.watchOffers?.first(where: { $0.provider.id == id })?.tvos {
+      if let link = model.playback.watchOffers?.first(where: { $0.provider.id == id })?.tvos {
         UIApplication.shared.open(link)
       }
     }
@@ -256,8 +316,8 @@ struct MediaItemTVPage: View {
 
   private func openRatingsAndReviews(_ tab: RatingsTab) {
     mediaNavigation?(model.linkProvider.ratingsAndReviews(
-      RatingsAndReviews(item: model.mediaItem, metadata: model.externalMetadata,
-                        likeCount: model.likeCount, dislikeCount: model.dislikeCount, tab: tab)))
+      RatingsAndReviews(item: model.hero.mediaItem, metadata: model.hero.externalMetadata,
+                        likeCount: model.hero.likeCount, dislikeCount: model.hero.dislikeCount, tab: tab)))
   }
 
   // MARK: - Popup
@@ -454,6 +514,23 @@ private struct StillsGallery: View {
       default: break
       }
     }
+  }
+}
+
+/// Owns the hero's `@FocusState` inside the hosted cell. The page's own focus state
+/// lives in another SwiftUI graph and cannot name these buttons.
+struct TVDetailHeroHost<Content: View>: View {
+  let entry: MediaItemFocusTarget
+  @ViewBuilder var content: (FocusState<MediaItemFocusTarget?>.Binding) -> Content
+  @FocusState private var focus: MediaItemFocusTarget?
+  @State private var landed = false
+
+  var body: some View {
+    content($focus)
+      .defaultFocus($focus, entry, priority: landed ? .automatic : .userInitiated)
+      .onChange(of: focus) { _, target in
+        if target != nil { landed = true }
+      }
   }
 }
 #endif
