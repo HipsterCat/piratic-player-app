@@ -136,7 +136,7 @@ extension SeasonsRailView {
   /// The scores of the whole series, for the badges of seasons whose schedule is not in
   /// yet and for the best of a long show. Two cached answers.
   func loadEpisodeScores() async {
-    guard episodeScores.isEmpty, let seriesEpisodeScores else { return }
+    guard episodeScores.isEmpty || episodeServiceScores.isEmpty, let seriesEpisodeScores else { return }
     async let services = seriesServiceScores?() ?? [:]
     let scores = await seriesEpisodeScores()
     let serviceScores = await services

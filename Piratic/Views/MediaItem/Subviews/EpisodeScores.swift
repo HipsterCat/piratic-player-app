@@ -43,14 +43,18 @@ extension EpisodeScores {
   struct Loaded: Equatable {
     let board: EpisodeScoreBoard
     let episodes: [Position: EpisodeSchedule]
+    /// IMDb's own numbers: the schedule and the stills of the same numbers are other episodes'.
+    let isIMDbNumbered: Bool
   }
 
   /// The board, by the same score per episode as the season rail and the episode list.
   /// Nil where too few episodes are rated.
   @MainActor
   func load(from service: MetadataService, shown: TitleScoresPreference = .current) async -> Loaded? {
-    let rows = await service.seriesEpisodes(seriesIMDb: imdb, kinopub: kinopub, known: known)
-    let coming = next.flatMap { next in
+    let series = await service.seriesEpisodes(seriesIMDb: imdb, kinopub: kinopub, known: known)
+    let rows = series.episodes
+    // `next` is in the schedule's numbers.
+    let coming = series.isIMDbNumbered ? nil : next.flatMap { next in
       next.airDate.map { $0 > Date() } == false ? nil
         : Position(season: next.seasonNumber, episode: next.episodeNumber)
     }
@@ -70,7 +74,9 @@ extension EpisodeScores {
         EpisodeScoreBoard.Cell(season: position.season, episode: position.episode, score: $0)
       }
     }
-    return EpisodeScoreBoard(cells: cells, episodeCount: episodes.count).map { Loaded(board: $0, episodes: episodes) }
+    return EpisodeScoreBoard(cells: cells, episodeCount: episodes.count).map {
+      Loaded(board: $0, episodes: episodes, isIMDbNumbered: series.isIMDbNumbered)
+    }
   }
 
   func seasonName(_ number: Int) -> String {
@@ -106,7 +112,7 @@ final class EpisodeScoresModel {
   }
 
   func loadDetails(season: Int, from service: MetadataService) async {
-    guard let identity = payload.identity, asked.insert(season).inserted else { return }
+    guard loaded?.isIMDbNumbered == false, let identity = payload.identity, asked.insert(season).inserted else { return }
     let rows = await service.schedule(for: identity, season: season)
     guard !rows.isEmpty else {
       asked.remove(season)

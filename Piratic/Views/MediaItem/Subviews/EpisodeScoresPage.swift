@@ -222,6 +222,7 @@ private struct EpisodeHighlightCard: View {
   private static let size = CGSize(width: 136, height: 76.5)
 
   private var stills: [URL] {
+    guard model.loaded?.isIMDbNumbered == false else { return [] }
     let position = cell.position
     let own = model.episode(position)?.still
     let worker = model.payload.kinopub.flatMap {

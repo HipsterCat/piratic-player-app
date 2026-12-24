@@ -1102,8 +1102,10 @@ public actor MetadataService {
   /// cached answers for the whole series, where the schedule asks a season at a time.
   /// - Parameter known: the episodes already loaded, with their names, dates and own scores.
   public func seriesEpisodes(seriesIMDb imdb: String?, kinopub: Int?,
-                             known: [EpisodeSchedule]) async -> [EpisodeSchedule] {
-    guard let live = sources.compactMap({ $0 as? KinopoiskLiveRatingsSource }).first, live.isConfigured else { return known }
+                             known: [EpisodeSchedule]) async -> EpisodeServiceScores.Series {
+    guard let live = sources.compactMap({ $0 as? KinopoiskLiveRatingsSource }).first, live.isConfigured else {
+      return .init(episodes: known)
+    }
     async let imdbAnswer = Self.imdbEpisodeScores(live, series: imdb)
     async let serviceAnswer = Self.episodeServiceScores(live, kinopub: kinopub ?? 0)
     let (imdbScores, services) = await (imdbAnswer.scores, serviceAnswer)

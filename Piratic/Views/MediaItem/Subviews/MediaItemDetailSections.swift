@@ -3599,7 +3599,7 @@ struct MediaItemRatingsAndReviewsSection: View {
   private var summaryBody: some View {
     let summaries = summaries
     let cards = [summaries.viewers, summaries.critics].compactMap { $0 }
-    if !cards.isEmpty || !visible.isEmpty || boxOffice != nil {
+    if !cards.isEmpty || !visible.isEmpty || boxOffice != nil || episodeBoard != nil {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         // The count is every vote and every review behind the block (Sasha, 2026-11-09).
         MediaItemSectionHeader("MediaItem_RatingsAndReviews",

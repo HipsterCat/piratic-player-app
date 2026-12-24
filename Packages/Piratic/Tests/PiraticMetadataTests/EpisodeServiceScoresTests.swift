@@ -59,7 +59,7 @@ final class EpisodeServiceScoresTests: XCTestCase {
       .init(season: 1, episode: 3): .init(rating: 8, votes: 10),
       .init(season: 2, episode: 1): .init(rating: 7, votes: 10),
     ]
-    let all = EpisodeServiceScores.series(known: known, imdb: imdb, services: try scores())
+    let all = EpisodeServiceScores.series(known: known, imdb: imdb, services: try scores()).episodes
     XCTAssertEqual(all.map { "\($0.seasonNumber)x\($0.episodeNumber)" }, ["1x1", "1x2", "2x1"])
     XCTAssertEqual(all[0].name, "Pilot")
     XCTAssertEqual(all[0].imdbRating, 9)
@@ -76,7 +76,24 @@ final class EpisodeServiceScoresTests: XCTestCase {
       (EpisodeServiceScores.Key(season: 1, episode: $0), IMDbEpisodeScores.Score(rating: 8.5, votes: 1000))
     })
     let all = EpisodeServiceScores.series(known: known, imdb: imdb, services: [:])
-    XCTAssertEqual(all.count, 100)
-    XCTAssertTrue(all.allSatisfy { $0.seasonNumber == 1 && $0.imdbRating == 8.5 })
+    XCTAssertTrue(all.isIMDbNumbered)
+    XCTAssertEqual(all.episodes.count, 100)
+    XCTAssertTrue(all.episodes.allSatisfy { $0.seasonNumber == 1 && $0.imdbRating == 8.5 })
+  }
+
+  /// A service that rated six of ten episodes does not make the season six long.
+  func testAPartlyScoredSeasonKeepsIMDbsEpisodes() {
+    let imdb = Dictionary(uniqueKeysWithValues: (1...10).map {
+      (EpisodeServiceScores.Key(season: 1, episode: $0), IMDbEpisodeScores.Score(rating: 8, votes: 100))
+    })
+    let services = Dictionary(uniqueKeysWithValues: (1...6).map {
+      (EpisodeServiceScores.Key(season: 1, episode: $0),
+       [EpisodeServiceScore(source: "trakt", label: "Trakt", logo: nil, score: 7, votes: 10, id: nil, url: nil)])
+    })
+    let all = EpisodeServiceScores.series(known: [], imdb: imdb, services: services)
+    XCTAssertFalse(all.isIMDbNumbered)
+    XCTAssertEqual(all.episodes.count, 10)
+    XCTAssertTrue(all.episodes.allSatisfy { $0.imdbRating == 8 })
+    XCTAssertEqual(all.episodes.filter { !$0.serviceScores.isEmpty }.count, 6)
   }
 }
