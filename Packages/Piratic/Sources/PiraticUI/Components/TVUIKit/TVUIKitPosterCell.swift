@@ -4,8 +4,8 @@
 //  PiraticUI
 //
 //  Rivulet-style `TVPosterView` wrapper: native focus motion, caption nil (TVUIKit
-//  reserves footer space that crops 2:3 art), overlays in a sibling that mirrors
-//  focus scale + stale-appearance reset.
+//  reserves footer space that crops 2:3 art), overlays on `imageView.overlayContentView`
+//  so they ride the focused floating image.
 //
 //  Context menu: the **cell** is the focused leaf (non-interactive lockup subtree).
 //  The collection view owns the one menu path, matching Continue Watching.
@@ -69,8 +69,9 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
     overlayContainer.clipsToBounds = true
     overlayContainer.layer.cornerRadius = TVUIKitPosterMetrics.cornerRadius
     overlayContainer.layer.cornerCurve = .continuous
-    // Sit on the lockup's image so TVPosterView's own focus lift carries the overlays.
-    posterView.imageView.addSubview(overlayContainer)
+    // `imageView` uses `adjustsImageWhenAncestorFocused`; regular subviews do not float
+    // with the focused parallax layer. `overlayContentView` rides on top of that image.
+    posterView.imageView.overlayContentView.addSubview(overlayContainer)
 
     placeholderPanel.translatesAutoresizingMaskIntoConstraints = false
     placeholderPanel.backgroundColor = UIColor(white: 0.12, alpha: 1)
@@ -122,10 +123,10 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
       posterWidthConstraint,
       posterHeightConstraint,
 
-      overlayContainer.topAnchor.constraint(equalTo: posterView.imageView.topAnchor),
-      overlayContainer.bottomAnchor.constraint(equalTo: posterView.imageView.bottomAnchor),
-      overlayContainer.leadingAnchor.constraint(equalTo: posterView.imageView.leadingAnchor),
-      overlayContainer.trailingAnchor.constraint(equalTo: posterView.imageView.trailingAnchor),
+      overlayContainer.topAnchor.constraint(equalTo: posterView.imageView.overlayContentView.topAnchor),
+      overlayContainer.bottomAnchor.constraint(equalTo: posterView.imageView.overlayContentView.bottomAnchor),
+      overlayContainer.leadingAnchor.constraint(equalTo: posterView.imageView.overlayContentView.leadingAnchor),
+      overlayContainer.trailingAnchor.constraint(equalTo: posterView.imageView.overlayContentView.trailingAnchor),
 
       placeholderPanel.topAnchor.constraint(equalTo: overlayContainer.topAnchor),
       placeholderPanel.bottomAnchor.constraint(equalTo: overlayContainer.bottomAnchor),
