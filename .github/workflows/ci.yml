@@ -212,13 +212,15 @@ jobs:
       - name: Pick simulators
         id: sim
         run: |
+          # $2: the device to prefer, by a part of its name. The Apple TV runs at 1080p: no GPU
+          # here, so a 4K screen is drawn on the processor, four times the pixels (2026-12-24).
           pick() {
             xcrun simctl list devices available -j | python3 -c "
           import json, sys
           devices = json.load(sys.stdin)['devices']
           for runtime in sorted(devices, reverse=True):
               if 'SimRuntime.$1' in runtime and devices[runtime]:
-                  print(devices[runtime][0]['udid'])
+                  print(next((d for d in devices[runtime] if '$2' in d['name']), devices[runtime][0])['udid'])
                   break
           "
           }
@@ -243,7 +245,7 @@ jobs:
             ios=$(own "Piratic CI iPhone" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro iOS)
             tvos=$(own "Piratic CI Apple TV" "com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-3rd-generation-4K" tvOS)
           else
-            ios=$(pick iOS); tvos=$(pick tvOS)
+            ios=$(pick iOS ''); tvos=$(pick tvOS 1080p)
           fi
           if [ -z "$ios" ] || [ -z "$tvos" ]; then
             echo "::error::Missing simulator (iOS '$ios', tvOS '$tvos') on this runner image"
@@ -398,8 +400,12 @@ jobs:
         if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' tvos ') && steps.compile.outputs.tvOS == 'success' }}
         env:
           UDID: ${{ steps.sim.outputs.tvos }}
+          IOS_UDID: ${{ steps.sim.outputs.ios }}
         run: |
           set -o pipefail
+          # The iPhone's tests are over. Left running, it kept memory and disk busy: the TV app
+          # waited seconds to read a folder, and UI queries timed out (2026-12-24).
+          xcrun simctl shutdown "$IOS_UDID" || true
           # Stacks of a main thread that never idles (printed by «Hang samples»).
           .github/scripts/hang-sampler.sh /tmp/test-app.log "$UDID" >>/tmp/hang-sampler.log 2>&1 &
           # xcodebuild gives a simulator 60 s to boot; the first boot of a new one takes longer.
