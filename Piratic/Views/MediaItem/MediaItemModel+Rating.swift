@@ -58,9 +58,8 @@ extension MediaItemModel {
     // At once, not after the schedule below: a removal in the meantime has to come last.
     if changed { TrackerSync.rate(subject, score: score) }
     guard let watched else { return }
-    trackPageTask { [weak self] in
-      guard let self else { return }
-      TrackerSync.markWatched(subject, episodes: await self.officialNumbers(of: covered, target: target), at: watched)
+    runUserAction { model in
+      TrackerSync.markWatched(subject, episodes: await model.officialNumbers(of: covered, target: target), at: watched)
     }
   }
 

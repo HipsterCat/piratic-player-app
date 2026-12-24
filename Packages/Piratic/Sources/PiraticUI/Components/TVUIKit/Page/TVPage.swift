@@ -51,6 +51,8 @@ public struct TVPage: View {
   public let claimsInitialFocus: Bool
   /// Focus reached the last card and words follow it.
   public let onReachesLastFocusTarget: (() -> Void)?
+  /// A new value moves focus, already in the page, to that section.
+  public let focusRequest: TVPageFocusRequest?
 
   @State private var belowTop = false
   @StateObject private var bridge = TVPageMenuBackBridge()
@@ -72,7 +74,8 @@ public struct TVPage: View {
               contentID: String? = nil,
               hosted: [String: AnyView] = [:],
               claimsInitialFocus: Bool = true,
-              onReachesLastFocusTarget: (() -> Void)? = nil) {
+              onReachesLastFocusTarget: (() -> Void)? = nil,
+              focusRequest: TVPageFocusRequest? = nil) {
     self.sections = sections
     self.status = status
     self.sideInset = sideInset
@@ -91,6 +94,7 @@ public struct TVPage: View {
     self.hosted = hosted
     self.claimsInitialFocus = claimsInitialFocus
     self.onReachesLastFocusTarget = onReachesLastFocusTarget
+    self.focusRequest = focusRequest
     self.hostedStamp = UUID()
   }
 
@@ -118,10 +122,22 @@ public struct TVPage: View {
       hostedStamp: hostedStamp,
       claimsInitialFocus: claimsInitialFocus,
       onReachesLastFocusTarget: onReachesLastFocusTarget,
+      focusRequest: focusRequest,
       belowTop: $belowTop,
       bridge: bridge
     )
     .stagedMenuBack(enabled: returnsToTopOnMenu, belowTop: belowTop, bridge: bridge)
+  }
+}
+
+/// «Put focus on this section»; the number tells one ask from the next.
+public struct TVPageFocusRequest: Equatable, Sendable {
+  let sectionID: String
+  public let number: Int
+
+  public init(sectionID: String, number: Int) {
+    self.sectionID = sectionID
+    self.number = number
   }
 }
 
@@ -163,6 +179,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   let hostedStamp: UUID
   let claimsInitialFocus: Bool
   let onReachesLastFocusTarget: (() -> Void)?
+  let focusRequest: TVPageFocusRequest?
   @Binding var belowTop: Bool
   let bridge: TVPageMenuBackBridge
   @Environment(\.titleImageRoute) private var titleImageRoute
@@ -217,6 +234,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
     controller.hostedContent = hosted
     controller.claimsInitialFocus = claimsInitialFocus
     controller.onReachesLastFocusTarget = onReachesLastFocusTarget
+    controller.focusRequest = focusRequest
     controller.onBelowTopRowChange = { below in
       // Only publish when it changes — a no-op write still rebuilds the representable
       // and re-enters `NavigationStack`'s path sync in the same frame.

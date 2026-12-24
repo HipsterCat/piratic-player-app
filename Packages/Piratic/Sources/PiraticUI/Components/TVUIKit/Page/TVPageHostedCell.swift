@@ -5,9 +5,8 @@
 //
 //  A full-width section whose content is a SwiftUI view the page does not draw
 //  itself — the title page's hero, season rail, versions and trailers. The cell
-//  never takes focus; the controls inside it do. Up into the hero from the right
-//  lands on the entry control through a full-width guide, the same job the
-//  button-row guide did while the hero sat in a SwiftUI scroll.
+//  never takes focus; the controls inside it do. Asked for focus as a whole (the page
+//  opens, Menu returns to the top), the hero's cell names its entry control.
 //
 
 import SwiftUI
@@ -15,22 +14,13 @@ import UIKit
 
 final class TVPageHostedCell: UICollectionViewCell {
   private var host: UIHostingController<AnyView>?
-  private let entryGuide = UIFocusGuide()
-  /// Hero: Up from a card to the right of the buttons goes to Play / Follow.
-  var redirectsEntryFocus = false
+  /// Hero: focus given to the cell goes to Play, or Follow when it leads.
+  var namesHeroEntry = false
 
   override init(frame: CGRect) {
     super.init(frame: frame)
     clipsToBounds = false
     contentView.clipsToBounds = false
-    contentView.addLayoutGuide(entryGuide)
-    NSLayoutConstraint.activate([
-      entryGuide.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-      entryGuide.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-      entryGuide.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-      entryGuide.heightAnchor.constraint(equalToConstant: 96),
-    ])
-    entryGuide.isEnabled = false
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -40,10 +30,17 @@ final class TVPageHostedCell: UICollectionViewCell {
   override var preferredFocusEnvironments: [UIFocusEnvironment] {
     // Empty while a control inside already has focus, so Up can leave for the tab bar
     // — the same rule as `TVPageHeroCell`.
-    if Self.containsFocused(host?.view) { return [] }
-    if let entry = entryView { return [entry] }
-    if let view = host?.view { return [view] }
-    return super.preferredFocusEnvironments
+    if holdsFocus { return [] }
+    guard let view = host?.view else { return super.preferredFocusEnvironments }
+    // A SwiftUI button is a focus item, not a view: it is found under its marker.
+    if namesHeroEntry, let entry = HeroButtonRowGuideView.entryItem(in: view) { return [entry] }
+    return [view]
+  }
+
+  /// Asked of the focus system: a SwiftUI control inside is no `UIView` with `isFocused`.
+  private var holdsFocus: Bool {
+    guard let item = UIFocusSystem.focusSystem(for: self)?.focusedItem else { return false }
+    return UIFocusSystem.environment(self, contains: item)
   }
 
   func show(_ view: AnyView?, parent: UIViewController) {
@@ -75,18 +72,11 @@ final class TVPageHostedCell: UICollectionViewCell {
       host.didMove(toParent: parent)
       self.host = host
     }
-    updateEntryGuide()
   }
 
   override func prepareForReuse() {
     super.prepareForReuse()
-    redirectsEntryFocus = false
-    entryGuide.isEnabled = false
-  }
-
-  override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
-    super.didUpdateFocus(in: context, with: coordinator)
-    updateEntryGuide()
+    namesHeroEntry = false
   }
 
   override func preferredLayoutAttributesFitting(
@@ -107,39 +97,6 @@ final class TVPageHostedCell: UICollectionViewCell {
     host.view.removeFromSuperview()
     host.removeFromParent()
     self.host = nil
-  }
-
-  private var entryView: UIView? {
-    guard redirectsEntryFocus, let root = host?.view else { return nil }
-    return Self.firstView(in: root) { view in
-      let id = view.accessibilityIdentifier ?? ""
-      return id == "piratic.hero.play" || id == "piratic.hero.follow"
-    }
-  }
-
-  private func updateEntryGuide() {
-    guard redirectsEntryFocus, let entry = entryView else {
-      entryGuide.isEnabled = false
-      return
-    }
-    let focusInside = entry.isFocused || (host?.view.subviews.contains { $0.isFocused } ?? false)
-      || Self.containsFocused(host?.view)
-    entryGuide.preferredFocusEnvironments = [entry]
-    entryGuide.isEnabled = !focusInside
-  }
-
-  private static func containsFocused(_ view: UIView?) -> Bool {
-    guard let view else { return false }
-    if view.isFocused { return true }
-    return view.subviews.contains { containsFocused($0) }
-  }
-
-  private static func firstView(in view: UIView, where matches: (UIView) -> Bool) -> UIView? {
-    if matches(view) { return view }
-    for child in view.subviews {
-      if let found = firstView(in: child, where: matches) { return found }
-    }
-    return nil
   }
 }
 #endif

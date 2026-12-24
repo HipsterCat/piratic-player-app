@@ -1063,6 +1063,13 @@ class HomeCatalog {
   @ObservationIgnored private var fetchTask: Task<Void, Never>?
   /// Bumped when `refresh` / a section change supersedes the fetch that is out.
   @ObservationIgnored private var fetchGeneration = 0
+  /// What decides which rows a fetch asks for.
+  private struct FetchInputs: Equatable {
+    let isGuest: Bool
+    let sections: Int
+  }
+  /// Those of the fetch that is out.
+  @ObservationIgnored private var fetchInputs: FetchInputs?
   @ObservationIgnored private var revealTask: Task<Void, Never>?
   @ObservationIgnored private var revealGeneration = 0
   @ObservationIgnored private var continueWatchingTask: Task<Void, Never>?
@@ -1103,6 +1110,8 @@ class HomeCatalog {
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in
         guard let self, !self.isGuest else { return }
+        // The account's fetch still out would put its rows back.
+        self.supersedeFetch()
         self.spawn { await self.fetch() }
       }
       .store(in: &bag)
@@ -1293,13 +1302,17 @@ class HomeCatalog {
   func fetch() async {
     while !Task.isCancelled {
       if let existing = fetchTask {
-        let gen = fetchGeneration
+        let running = fetchInputs
         await existing.value
         if fetchTask == existing { fetchTask = nil }
-        if fetchGeneration != gen { continue }
+        // Its answer is this caller's too, unless it was cut short (superseded, or the page
+        // that started it went away) or it asked for another page: signed in or out since,
+        // or with fewer shelves.
+        if existing.isCancelled || running != currentFetchInputs { continue }
         return
       }
       let gen = fetchGeneration
+      fetchInputs = currentFetchInputs
       let task = Task { [weak self] in
         guard let self else { return }
         await self.runFetch()
@@ -1314,6 +1327,10 @@ class HomeCatalog {
       if fetchGeneration != gen { continue }
       return
     }
+  }
+
+  private var currentFetchInputs: FetchInputs {
+    FetchInputs(isGuest: authState.userState != .authorized, sections: visibleSectionLimit)
   }
 
   private func runFetch() async {
@@ -2104,6 +2121,7 @@ class HomeCatalog {
         guard !Task.isCancelled else { return }
         self.errorHandler.setError(error)
         self.store.invalidate(family: .watch)
+        self.supersedeFetch()
         await self.fetch()
       }
     }
@@ -2131,6 +2149,7 @@ class HomeCatalog {
         guard !Task.isCancelled else { return }
         self.errorHandler.setError(error)
         self.store.invalidate(family: .watch)
+        self.supersedeFetch()
         await self.fetch()
       }
     }
@@ -3656,6 +3675,8 @@ class HomeCatalog {
       .removeDuplicates()
       .sink { [weak self] _ in
         self?.awaitsSignIn = false
+        // A guest's fetch still out answers for a page that is gone.
+        self?.supersedeFetch()
         self?.spawn { await self?.fetch() }
       }.store(in: &bag)
   }
@@ -3666,24 +3687,4 @@ private enum ContinueWatchingFetchError: Error {
   /// outage, not "nothing to continue watching". Signals `ContentStore` to keep the
   /// cached row instead of overwriting it with an empty one.
   case allSourcesFailed
-}
-
-/// Holds one `HomeCatalog` for a view. `@State`'s stored value is not an autoclosure,
-/// so a naive `@StateObject` → `@State` swap would build a new catalog on every
-/// view `init` and throw away all but the first.
-@MainActor
-final class HomeCatalogStorage {
-  private let make: () -> HomeCatalog
-  private var stored: HomeCatalog?
-
-  init(_ make: @escaping () -> HomeCatalog) {
-    self.make = make
-  }
-
-  var catalog: HomeCatalog {
-    if let stored { return stored }
-    let created = make()
-    stored = created
-    return created
-  }
 }

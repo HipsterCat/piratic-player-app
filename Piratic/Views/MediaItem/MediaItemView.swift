@@ -23,8 +23,6 @@ enum MediaItemFocusTarget: Hashable {
   case playThird
   /// «+ ещё N» — into the versions rail.
   case moreVersions
-  /// The versions rail as a whole (tvOS): what «+ ещё N» focuses. Not a hero control.
-  case versionsRail
   case watchlist
   case bookmark
   case watched
@@ -40,7 +38,7 @@ enum MediaItemFocusTarget: Hashable {
     case .play, .playAlternate, .playThird, .moreVersions, .watchlist, .bookmark, .watched,
          .trailer, .more, .download, .shuffle:
       return true
-    case .plot, .versionsRail:
+    case .plot:
       return false
     }
   }
@@ -50,7 +48,7 @@ enum MediaItemFocusTarget: Hashable {
     switch self {
     case .play, .playAlternate, .playThird, .shuffle, .trailer:
       return true
-    case .moreVersions, .versionsRail, .watchlist, .bookmark, .watched, .more,
+    case .moreVersions, .watchlist, .bookmark, .watched, .more,
          .download, .plot:
       return false
     }
@@ -314,7 +312,8 @@ struct MediaItemView: View {
     false
 #endif
   }
-  @State private var itemModel: MediaItemModel
+  @State private var modelStorage: LazyModel<MediaItemModel>
+  private var itemModel: MediaItemModel { modelStorage.value }
   /// Shared with the hero (Up → fullscreen, the ambient preview behind the artwork).
   private var trailer: TrailerPreviewModel { itemModel.trailer }
   @Environment(\.openURL) private var openURL
@@ -324,24 +323,12 @@ struct MediaItemView: View {
   /// Bound by the hero's controls and read by nothing in this body. `.defaultFocus`
   /// takes the binding, not the value, so hero focus moves re-render the hero alone.
   @FocusState private var focus: MediaItemFocusTarget?
-#if os(tvOS)
-  /// Page-level `.defaultFocus` runs once. After that, dismissing the player must
-  /// leave UIKit's restoration (the episode that was playing, or Play) in place —
-  /// `.userInitiated` on every evaluation steals focus back to Play.
-  @State private var didSeedEntryFocus = false
-#endif
-  /// Content minY in the page scroll. 0 is the hero. Menu uses it to decide
-  /// between returning there and leaving the page.
-  @State private var pageScrollMinY: CGFloat = 0
   /// A section the page is asked to scroll to: «Где смотреть», from the magnifying glass
   /// on an episode kino.pub does not have. Cleared once the scroll has run.
   @State private var scrollRequest: String?
 #if os(tvOS)
-  /// Bumped when focus reaches the last card it can on the sections (`MediaItemTVPage`).
-  @State private var pageEndRequest = 0
-  /// A page-end request that came while the page was still moving (`scrollToPageEnd`).
-  @State private var pageEndPending = false
-  @State private var pageScrollPhase: ScrollPhase = .idle
+  /// «+ ещё N» asks the page to put focus on the versions rail.
+  @State private var focusRequest: TVPageFocusRequest?
 #endif
   /// An aired episode's magnifying glass pressed: «Где смотреть» opens (`WhereToWatchPopup`).
   @State private var episodeWhereToWatchRequest = false
@@ -402,7 +389,7 @@ struct MediaItemView: View {
        model: @autoclosure @escaping () -> MediaItemModel) {
     self.openingBackdropURLs = openingBackdropURLs
     self.bannerItemID = bannerItemID
-    _itemModel = State(wrappedValue: model())
+    _modelStorage = State(wrappedValue: LazyModel(model))
   }
 
 #if !os(tvOS)
@@ -558,6 +545,8 @@ struct MediaItemView: View {
   /// сезон и посмотреть инфу»). The title's page stays under it in the stack.
   private func seasonPage(_ season: TitleSeason) -> some View {
     @Bindable var errorHandler = errorHandler
+    // Watched marks and downloads, as on the title's own page.
+    let _ = itemModel.libraryRevision
     return ScrollView {
       Group {
         if let all = seasonsForDisplay, !all.isEmpty {
@@ -1327,11 +1316,7 @@ struct MediaItemView: View {
       tvDetailPage
 #else
       scrollDetails
-        // `.userInitiated` only for the first landing: the default `.automatic` is a
-        // hint, and tvOS otherwise takes the topmost focusable element. After that
-        // seed, keep `.automatic` so dismissing the player can restore a UIKit
-        // episode (or Play) instead of yanking back to the hero.
-        .defaultFocus($focus, entryFocus, priority: entryFocusPriority)
+        .defaultFocus($focus, entryFocus, priority: .userInitiated)
 #endif
     } else {
 #if os(tvOS)
@@ -1354,14 +1339,6 @@ struct MediaItemView: View {
       awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
       canFollow: true
     ))
-  }
-
-  private var entryFocusPriority: DefaultFocusEvaluationPriority {
-#if os(tvOS)
-    MediaItemHeroFocusPolicy.entryDefaultFocusPriority(hasLanded: didSeedEntryFocus)
-#else
-    .userInitiated
-#endif
   }
 
   /// One native vertical scroll: the hero and the sections below are one view and focus
@@ -1403,7 +1380,8 @@ struct MediaItemView: View {
                            pendingVideos: itemModel.titlePageVideosPending,
                            onCardShown: { [weak model = itemModel] index in model?.titlePageVideoShown(index) })
         ),
-        fallbackInfo: FeatureFlags.tvDetailSections ? nil : AnyView(infoSections)
+        fallbackInfo: FeatureFlags.tvDetailSections ? nil : AnyView(infoSections),
+        focusRequest: focusRequest
       )
     }
     .ignoresSafeArea()
@@ -1416,12 +1394,12 @@ struct MediaItemView: View {
           .frame(height: height)
           .frame(maxWidth: .infinity, alignment: .leading)
           .focusSection()
-          .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
       }
     }
   }
 #endif
 
+#if !os(tvOS)
   private var scrollDetails: some View {
     ScrollViewReader { proxy in
       ScrollView(.vertical) {
@@ -1438,19 +1416,19 @@ struct MediaItemView: View {
             detailsFailure
           }
 
-#if os(tvOS)
-          MediaItemObservationHost(model: itemModel) {
-            contentSections
-          }
-#else
           BelowHeroRows(builtAtOnce: itemModel.scrollMemory.y > 1) {
             MediaItemObservationHost(model: itemModel) {
               contentSections
             }
           }
-#endif
         }
 #if os(iOS)
+        // The width the scroll view is offered, not its last size: `containerRelativeFrame`
+        // read the scroll view as it was, so a page laid out once before the iPad's
+        // sidebar inset was known (1376 pt) kept that width when offered 1096 beside the
+        // sidebar. The page then overflowed the column by 280 pt, was centred on it, and
+        // measured only half the sidebar as its margin (140 pt): the hero's words sat under
+        // the sidebar and its scores ran off the right edge (Sasha, 2026-12-16).
         .modifier(ProposedWidth())
 #endif
         .onChange(of: scrollRequest) { _, anchor in
@@ -1459,19 +1437,24 @@ struct MediaItemView: View {
           scrollRequest = nil
         }
       }
+      // Clear over the blurred picture, which then stays put behind the scrolling page.
       .background(usesBlurredBackdrop ? Color.clear : Color.Piratic.background)
       .coordinateSpace(name: MediaItemLayout.scrollSpace)
+      // The window's height, for the hero's synopsis lines (`pageHeight`).
       .onGeometryChange(for: CGFloat.self, of: { $0.size.height.rounded() }) { pageHeight = $0 }
 #if os(iOS)
+      // What the tab bar and the home indicator cover under it: a phone on its side
+      // fills the screen with its hero and keeps the words above them.
       .onGeometryChange(for: CGFloat.self, of: { $0.safeAreaInsets.bottom.rounded() }) { pageBottomInset = $0 }
 #endif
-#if !os(tvOS)
+      // Where the page was, kept by its model: coming back to the section finds it
+      // there (`MediaItemModelCache`).
       .environment(\.scrollMemory, itemModel.scrollMemory)
       .environment(\.scoresDrawnSettled, itemModel.wasReopened)
       .remembersScroll()
-#endif
     }
   }
+#endif
 
   /// The title hero. `onFocusEntered` scrolls the SwiftUI page back to it; the tvOS
   /// collection does that itself when the hero takes focus.
@@ -1577,13 +1560,6 @@ struct MediaItemView: View {
 #if os(tvOS)
     .focusSection()
 #endif
-  }
-
-  private struct PageScrollOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-      value = nextValue()
-    }
   }
 
   /// The page's bottom safe area for the hero (`MediaItemHeroView.pageBottomInset`).
@@ -1718,7 +1694,7 @@ struct MediaItemView: View {
   private func showMoreVersions() {
     versionsEntry = firstVersionWithoutPill
 #if os(tvOS)
-    // The rail parks on `versionsEntry` (`VersionsRailView.entryVariantID`).
+    focusRequest = TVPageFocusRequest(sectionID: "versions", number: (focusRequest?.number ?? 0) + 1)
 #else
     scrollRequest = Self.versionsAnchor
 #endif
@@ -1789,17 +1765,6 @@ struct MediaItemView: View {
                   number: 1,
                   watching: seasonWatching,
                   episodes: episodes)
-  }
-
-  /// Between the playable rail and the sections under it. On tvOS both are TVUIKit rows that
-  /// carry their own gap below them, as Home's rows do; the stack's spacing on top of that
-  /// made the gap under the episodes half as tall again as every other (Sasha, 2026-10-11).
-  private var contentSpacing: CGFloat {
-#if os(tvOS)
-    FeatureFlags.tvDetailSections ? 0 : MediaItemLayout.sectionSpacing
-#else
-    MediaItemLayout.sectionSpacing
-#endif
   }
 
   /// TMDB's videos for the rail: the app's language, English, the original — in that
@@ -2044,35 +2009,25 @@ struct MediaItemView: View {
                     })
   }
 
+#if !os(tvOS)
   @ViewBuilder
   private var contentSections: some View {
-    VStack(alignment: .leading, spacing: contentSpacing) {
+    VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
       if let seasons = seasonsForDisplay, !seasons.isEmpty {
         seasonsRail(seasons)
       }
-#if !os(tvOS)
       if seasonsForDisplay?.isEmpty ?? true, itemModel.kinopubEpisodesPending, !itemModel.hero.loadFailed,
          itemModel.hero.mediaItem.isEpisodic {
         SeasonsRailView.Placeholder()
       }
-#endif
 
       // Versions of one film sit under the episodes (Sasha, 2026-11-04: seasons/episodes,
       // versions, trailers and videos, ratings), so for a film they are the first row under
       // the hero — "what can I play right now" is the cheapest thing to reach on a remote.
       // Empty for everything with one video, which is almost every film.
       if !itemModel.hero.mediaItem.playbackVariants.isEmpty {
-#if os(tvOS)
-        versionsRail
-          // A UIKit rail is no SwiftUI focus target cell by cell, but the rail as a whole
-          // can be one: focusing it hands focus to UIKit, which lands on `entryVariantID`
-          // (the shape `TVSidebarSandbox` settled). A `UIFocusSystem` request from here is
-          // refused — "ineligible environment" — while a hero control holds focus.
-          .focused($focus, equals: .versionsRail)
-#else
         versionsRail
           .modifier(VersionsScrollAnchor(phase: itemModel.heroPhase, id: Self.versionsAnchor))
-#endif
       }
 
       // Trailers, teasers and the rest: kino.pub's trailer, then TMDB's videos on YouTube.
@@ -2090,6 +2045,7 @@ struct MediaItemView: View {
       infoSections
     }
   }
+#endif
 
   /// Everything under the playable rails as the SwiftUI stack it has always been. On
   /// tvOS it is the fallback behind `FeatureFlags.tvDetailSections`; elsewhere it is the page.

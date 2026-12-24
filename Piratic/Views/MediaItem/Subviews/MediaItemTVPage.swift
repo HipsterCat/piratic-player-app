@@ -28,6 +28,8 @@ struct MediaItemTVPage: View {
   var trailers: AnyView?
   /// The SwiftUI stack, when `FeatureFlags.tvDetailSections` is off.
   var fallbackInfo: AnyView?
+  /// «+ ещё N»: focus goes to the versions rail.
+  var focusRequest: TVPageFocusRequest?
 
 #if DEBUG
   private static let debugSpecPopup = UserDefaults.standard.string(forKey: "PIRATICOpenSpecPopup")
@@ -103,7 +105,8 @@ struct MediaItemTVPage: View {
       contentID: "\(model.hero.mediaItem.id)",
       hosted: hostedViews,
       claimsInitialFocus: false,
-      onReachesLastFocusTarget: {}
+      onReachesLastFocusTarget: {},
+      focusRequest: focusRequest
     )
     .infoPopup(popupTitle, isPresented: popupBinding) { popupContent }
 #if DEBUG

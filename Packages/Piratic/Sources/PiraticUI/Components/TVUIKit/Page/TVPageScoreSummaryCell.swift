@@ -9,9 +9,8 @@
 //
 //  What it draws is `ScoreSummaryCardContent`, the pointer platforms' own view, **as a still**
 //  (`ImageRenderer`), rendered on the next turn of the run loop. Hosting it live
-//  (`UIHostingConfiguration`) crashed at launch: the embedded page measures itself from inside
-//  SwiftUI's update (`TVEmbeddedPage.sizeThatFits` → `contentHeight(forWidth:)` →
-//  `layoutIfNeeded`), the hosted cell then updated a second view graph mid-update, and
+//  (`UIHostingConfiguration`) crashed at launch: the page then measured itself from inside
+//  SwiftUI's update (`sizeThatFits` → `layoutIfNeeded`), the hosted cell then updated a second view graph mid-update, and
 //  AttributeGraph aborted (`AG::precondition_failure`, measured on tvOS 27.2, 2026-11-09).
 //
 

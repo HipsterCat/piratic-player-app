@@ -139,7 +139,7 @@ enum FeatureFlags {
   static var gridKeyboardAlwaysVisible: Bool { FeatureFlag.gridKeyboardAlwaysVisible.isEnabled }
 
   /// tvOS detail page: everything under the hero is **one** `UICollectionView`
-  /// (`TVEmbeddedPage`), laid out in columns — Ratings | Reviews, Director | Cast,
+  /// (`TVPage`), laid out in columns — Ratings | Reviews, Director | Cast,
   /// Similar, Stills | Facts, Type · Year · Country · Genre, Collections, then
   /// Video | Audio | Subtitles — from the same cells Watch Now and Search use. Off falls
   /// back to the SwiftUI section stack, which stays until the new page has been driven on

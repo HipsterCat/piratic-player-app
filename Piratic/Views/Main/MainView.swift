@@ -102,8 +102,8 @@ struct MainView: View {
 #endif
 
   private let tab: NavigationTabs
-  @State private var catalogStorage: HomeCatalogStorage
-  private var catalog: HomeCatalog { catalogStorage.catalog }
+  @State private var catalogStorage: LazyModel<HomeCatalog>
+  private var catalog: HomeCatalog { catalogStorage.value }
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   /// The guest banner's «Смотреть»: «Где смотреть» over Home (`openGuestTitle`).
   @StateObject private var guestWhereToWatch = GuestWhereToWatch()
@@ -201,7 +201,7 @@ struct MainView: View {
     self.tab = tab
     self.settings = settings
     self.isPushed = isPushed
-    _catalogStorage = State(wrappedValue: HomeCatalogStorage(catalog))
+    _catalogStorage = State(wrappedValue: LazyModel(catalog))
   }
 
   private var title: LocalizedStringKey {

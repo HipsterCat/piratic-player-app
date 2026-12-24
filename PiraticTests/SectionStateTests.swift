@@ -68,6 +68,56 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(made, 2)
   }
 
+  /// Watched pressed just before Back: the page's loads stop, the action goes on to its end.
+  func testAnActionOutlivesThePageAndItsLoads() async {
+    let cache = MediaItemModelCache()
+    let model = cache.model(tab: .search, itemID: 11) {
+      MediaItemModel(mediaItemId: 11, itemsService: VideoContentServiceMock(),
+                     downloadManager: AppContext.shared.downloadManager,
+                     linkProvider: AppRoutesLinkProvider(),
+                     errorHandler: ErrorHandler())
+    }
+    var actionWasCut = true
+    var loadWasCut = false
+    let action = model.runUserAction { _ in
+      try? await Task.sleep(for: .milliseconds(100))
+      actionWasCut = Task.isCancelled
+    }
+    let load = model.trackPageTask(.load) {
+      try? await Task.sleep(for: .seconds(30))
+      loadWasCut = Task.isCancelled
+    }
+    await Task.yield()
+    cache.keep(only: [], on: .search)
+    await action.value
+    await load.value
+    XCTAssertFalse(actionWasCut)
+    XCTAssertTrue(loadWasCut || load.isCancelled)
+  }
+
+  /// A page asked again keeps the sources it asks once per title (soap4.me, Plex, Lampac).
+  func testAReloadKeepsTheSourcesOnTheirWay() async {
+    let model = MediaItemModel(mediaItemId: 12, itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(),
+                               errorHandler: ErrorHandler())
+    let source = model.trackPageTask { try? await Task.sleep(for: .milliseconds(100)) }
+    let load = model.trackPageTask(.load) { try? await Task.sleep(for: .seconds(30)) }
+    model.fetchData()
+    XCTAssertFalse(source.isCancelled)
+    XCTAssertTrue(load.isCancelled)
+    model.cancelPageLoads()
+  }
+
+  /// `@State` builds its value on every init of the view; the model behind it is built once.
+  func testLazyModelIsMadeOnFirstUseOnly() {
+    var made = 0
+    let lazy = LazyModel { made += 1; return NSObject() }
+    XCTAssertEqual(made, 0)
+    XCTAssertTrue(lazy.value === lazy.value)
+    XCTAssertEqual(made, 1)
+  }
+
   /// The memory a page scrolls with outlives the page itself.
   func testScrollMemoryLivesInTheModel() {
     let models = SectionModels()
