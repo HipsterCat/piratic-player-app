@@ -1560,7 +1560,10 @@ struct TabsNavigationView: View {
   /// puts under its title. The Library badge it replaces added the number of followed
   /// serials to the number of titles in every bookmark folder: a sum of two unrelated
   /// counts (Sasha, 2026-10-30). Zero shows no badge.
-  private var unwatchedEpisodesCount: Int { WatchingListCache.shared.followedEpisodeTotal ?? 0 }
+  private var unwatchedEpisodesCount: Int {
+    guard authState.phase == .signedIn else { return 0 }
+    return (WatchingListCache.shared.followedEpisodeTotal ?? 0) + SubscriptionCalendar.shared.localUnwatchedTotal
+  }
 
   /// A sidebar row's count: new episodes on «Подписки», downloads on «Загружено».
   private func sidebarBadge(_ place: SidebarPlace) -> Int {
@@ -1793,6 +1796,7 @@ struct TabsNavigationView: View {
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
+    await BookmarkFolderIndex.sync(folders: folders, content: appContext.contentService)
     await keepForSignOut(folders: folders, serials: serials)
   }
 
@@ -1808,6 +1812,7 @@ struct TabsNavigationView: View {
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
+    await BookmarkFolderIndex.sync(folders: folders, content: appContext.contentService)
     await keepForSignOut(folders: folders, serials: serials)
   }
 
@@ -1831,6 +1836,7 @@ struct TabsNavigationView: View {
   /// last number. Also returns the serials so the Home Screen badge can count
   /// shows-with-new when that mode is on.
   private func refreshFollowedList() async -> [WatchingItem] {
+    Task { await SubscriptionCalendar.shared.refreshLocalFollows() }
     do {
       return try await WatchingListCache.shared.serials(subscribedOnly: true,
                                                        using: appContext.contentService)

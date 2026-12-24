@@ -964,6 +964,8 @@ struct MediaItemHeroView: View {
   var onDownload: (() -> Void)? = nil
   var onPauseDownload: (() -> Void)? = nil
   var onDeleteDownload: (() -> Void)? = nil
+  /// The downloaded film's circle on iPhone: the page asks before deleting.
+  var onAskDeleteDownload: (() -> Void)? = nil
   var onDownloadSeason: ((Season) -> Void)? = nil
   var onDownloadUnwatchedInSeason: ((Season) -> Void)? = nil
   var onDownloadAllEpisodes: (() -> Void)? = nil
@@ -1198,6 +1200,11 @@ struct MediaItemHeroView: View {
       // The window toolbar goes dark over a picture too — the page reads it from here.
       .onChange(of: hasArtBackdrop, initial: true) { _, picture in
         phase.showsPicture = picture
+      }
+#endif
+#if os(iOS) || os(visionOS)
+      .onChange(of: phoneHeroGrows && actionAppearances.first?.id == .download, initial: true) { _, inRow in
+        if phase.downloadInRow != inRow { phase.downloadInRow = inRow }
       }
 #endif
       // The hero is the only reader of `phase`, so the write lands here alone and the
@@ -4667,7 +4674,7 @@ struct MediaItemHeroView: View {
     // 2026-11-16). The bell is in the navigation bar, top right; Download and Mark as
     // Watched in «…»; Shuffle and starting over in Play's long press. Trailer says its
     // word alone, as Apple's does.
-    return row
+    let phone = row
       .filter { appearance in
         switch appearance.id {
         case .markWatched, .download, .shuffle, .more: false
@@ -4677,6 +4684,10 @@ struct MediaItemHeroView: View {
         }
       }
       .map { Self.trailerSaysItsWord(MediaActionCatalog.compactPlay($0)) }
+    // Over a poster, with no Trailer in the row, Download comes down from the bar
+    // (Sasha, 2026-12-24); the page takes it out of there by `phase.downloadInRow`.
+    guard showsCornerPoster, !isExternalTitle else { return phone }
+    return MediaActionCatalog.downloadBesidePlay(phone, for: actionContext)
 #else
     MediaActionCatalog.row(for: actionContext)
 #endif
@@ -4776,6 +4787,27 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private func downloadControl(_ appearance: MediaActionAppearance) -> some View {
+#if os(iOS) || os(visionOS)
+    // A film on the device already: the circle offers to delete it, as the bar's does. An
+    // alert, not a menu: the menu's glass opened over the white Play, whose label showed
+    // through the red one (seen on iOS 27.3, 2026-12-24). The page presents it: from in
+    // here it took the hero's dark scheme, and «Отмена» was white on the light alert.
+    if downloadPhase == .downloaded, !isSeries, let onAskDeleteDownload {
+      Button(action: onAskDeleteDownload) {
+        MediaActionLabel(appearance)
+      }
+      .mediaActionStyle(appearance)
+      .focused($focus, equals: .download)
+      .accessibilityLabel(Text(appearance.accessibilityLabel))
+    } else {
+      downloadButton(appearance)
+    }
+#else
+    downloadButton(appearance)
+#endif
+  }
+
+  private func downloadButton(_ appearance: MediaActionAppearance) -> some View {
     Button {
       switch downloadPhase {
       case .downloading:

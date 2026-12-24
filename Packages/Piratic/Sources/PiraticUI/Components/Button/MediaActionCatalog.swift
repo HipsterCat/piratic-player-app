@@ -563,6 +563,25 @@ public enum MediaActionCatalog {
     }
   }
 
+  /// The phone's row over a poster: Download stands left of Play, where Bookmarks stand
+  /// right of it, so Play is in the middle (Sasha, 2026-12-24). The row is returned as it
+  /// was, with Download in the bar, when Trailer is in it, when something other than one
+  /// Play leads it, or when downloads are off. On the device already, the circle stays with
+  /// the filled disc the bar shows.
+  public static func downloadBesidePlay(_ row: [MediaActionAppearance],
+                                        for context: MediaActionContext) -> [MediaActionAppearance] {
+    let plays = row.filter { [.play, .playAlternate, .playThird, .moreVersions].contains($0.id) }
+    guard row.first?.id == .play, plays.count == 1,
+          !row.contains(where: { $0.id == .trailer || $0.id == .download }),
+          let phase = context.download else { return row }
+    let circle = phase == .downloaded
+      ? MediaActionAppearance(id: .download, chrome: .circle, systemImage: "arrow.down.circle.fill",
+                              accessibilityLabel: MediaActionCopy.localized("Delete Download"))
+      : download(for: context)
+    guard let circle else { return row }
+    return [circle] + row
+  }
+
   public static func shuffle(for context: MediaActionContext) -> MediaActionAppearance {
     let title = MediaActionCopy.localized("Shuffle")
     return MediaActionAppearance(

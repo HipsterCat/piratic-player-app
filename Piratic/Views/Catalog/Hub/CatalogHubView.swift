@@ -44,6 +44,8 @@ struct CatalogHubView: View {
   private static let spacing: CGFloat = 12
   /// Between the page's sections: the header, «Скоро», the titles.
   private static let sectionSpacing: CGFloat = 24
+  /// How far a studio's plate goes on above the page.
+  private static let plateOverhang: CGFloat = 1000
 
   var body: some View {
     ScrollView {
@@ -66,7 +68,7 @@ struct CatalogHubView: View {
     .toolbar {
       ToolbarItem(placement: .primaryAction) { LibraryViewOptionsMenu() }
       if let url = hub.tmdbURL {
-        ToolbarItem(placement: .primaryAction) { overflowMenu(url) }
+        ToolbarItem(placement: .primaryAction) { GoToMenu(links: [("TMDB", url)]) }
       }
     }
     .catalogGridChrome()
@@ -84,18 +86,6 @@ struct CatalogHubView: View {
     .mediaCardNewFolderAlert(cardMenu)
   }
 
-  private func overflowMenu(_ url: URL) -> some View {
-    Menu {
-      Button(String(format: "Open %@".localized, "TMDB")) { openURL(url) }
-    } label: {
-      Label("More", systemImage: "ellipsis")
-    }
-#if os(macOS)
-    .menuIndicator(.hidden)
-    .help("More")
-#endif
-  }
-
   // MARK: - Header
 
   @ViewBuilder
@@ -109,14 +99,18 @@ struct CatalogHubView: View {
 
   private var companyHeader: some View {
     VStack(alignment: .leading, spacing: Self.spacing) {
-      if let logoURL = model.company?.logoURL ?? hub.logoURL {
-        CompanyLogo(company: ProductionCompany(name: hub.name, logoURL: logoURL))
-          .frame(maxWidth: width * (isWide ? 0.3 : 0.6))
-          .padding(.vertical, isWide ? 28 : 24)
-          .frame(maxWidth: .infinity)
-          .aspectRatio(isWide ? 7 : 2.6, contentMode: .fit)
-          .background(.fill.quaternary)
-      }
+      CompanyLogo(company: ProductionCompany(name: hub.name, logoURL: model.company?.logoURL ?? hub.logoURL),
+                  nameFont: .title.weight(.bold), namesWhileLoading: true)
+        .frame(maxWidth: width * (isWide ? 0.3 : 0.6))
+        .padding(.vertical, isWide ? 28 : 20)
+        .frame(maxWidth: .infinity)
+        .aspectRatio(isWide ? 7 : 3, contentMode: .fit)
+        .background {
+          // Up under the bar and the clock, and on past the edge: a pull down opens no gap
+          // over it (Sasha, 2026-12-23).
+          Rectangle().fill(.fill.quaternary)
+            .padding(.top, -Self.plateOverhang)
+        }
       VStack(alignment: .leading, spacing: 10) {
         // Beside the name while there is room; at accessibility sizes under it.
         let row = typeSize.isAccessibilitySize

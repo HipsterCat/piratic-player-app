@@ -48,6 +48,24 @@ final class EpisodeCalendarTests: XCTestCase {
     XCTAssertEqual(evening.day(calendar: moscow), day(25))
   }
 
+  func testUnwatchedCountsWhatIsOutBySeason() throws {
+    // The third is out today, the fourth's minute has not come, the fifth is next week.
+    let row = try JSONDecoder().decode(CatalogTitlesClient.CalendarBody.self, from: Data("""
+    {"results": [{"query": "tmdb:tv/1", "aired": {"1": 6, "2": 2}, "episodes": [
+      {"season": 2, "episode": 3, "air_date": "2026-12-23", "air_stamp": null},
+      {"season": 2, "episode": 4, "air_date": "2026-12-23", "air_stamp": "2026-12-23T19:00:00+00:00"},
+      {"season": 2, "episode": 5, "air_date": "2026-12-30", "air_stamp": null}]}]}
+    """.utf8)).results[0]
+    let answer = CatalogTitlesClient.CalendarAnswer(askedAt: now, episodes: row.episodes, aired: row.aired)
+    XCTAssertEqual(answer.released(now: now, calendar: moscow), [1: 6, 2: 3])
+    XCTAssertEqual(answer.unwatchedCount(watched: [:], now: now, calendar: moscow), 9)
+    XCTAssertEqual(answer.unwatchedCount(watched: [1: [1, 2, 3, 4, 5, 6], 2: [1], 0: [1]], now: now, calendar: moscow), 2)
+    let kept = try JSONDecoder().decode(CatalogTitlesClient.CalendarAnswer.self, from: JSONEncoder().encode(answer))
+    XCTAssertEqual(kept, answer)
+    let unknown = CatalogTitlesClient.CalendarAnswer(askedAt: now, episodes: row.episodes)
+    XCTAssertNil(unknown.unwatchedCount(watched: [:], now: now, calendar: moscow))
+  }
+
   func testAnUnaskedWorkerKeepsWhatWasKnown() async {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("EpisodeCalendarTests-\(UUID().uuidString)", isDirectory: true)
