@@ -88,7 +88,15 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
   
   func fetchBookmarkItems(id: String, page: Int?, perPage: Int?) async throws -> BookmarkFolderItemsData {
     let request = BookmarkItemsRequest(id: id, page: page, perPage: perPage)
+    let membership = BookmarkMembershipStore.shared
+    let epoch = membership.epoch, askedAt = Date()
     var response = try await apiClient.sharedRead(request, as: BookmarkFolderItemsData.self)
+    // Whoever asked, the folder's titles are now known to be in it: every card menu,
+    // title page and banner reads that (`BookmarkMembershipStore`).
+    if let folderID = Int(id) {
+      membership.note(folderID: folderID, itemIDs: response.items.map(\.id),
+                      pagination: response.pagination, askedAt: askedAt, epoch: epoch)
+    }
     response.items = await fresh(response.items)
     ListedItemCache.shared.remember(response.items)
     return response

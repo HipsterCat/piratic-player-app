@@ -1143,10 +1143,11 @@ public actor MetadataService {
     return await tmdb.seasonPosters(for: identity, season: season)
   }
 
-  /// TMDB's page of one season (TMDB numbering): description, date, networks, people.
-  public func seasonDetails(for identity: MediaIdentity, season: Int) async -> SeasonDetails? {
+  /// TMDB's page of one season (TMDB numbering): description, date, networks, people, videos.
+  public func seasonDetails(for identity: MediaIdentity, season: Int,
+                            originalLanguage: String? = nil) async -> SeasonDetails? {
     guard let tmdb = sources.compactMap({ $0 as? TMDBSource }).first else { return nil }
-    return await tmdb.seasonDetails(for: identity, season: season)
+    return await tmdb.seasonDetails(for: identity, season: season, originalLanguage: originalLanguage)
   }
 
   /// TMDB's frames of one episode (TMDB numbering), for the episode Info sheet.

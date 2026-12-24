@@ -46,35 +46,53 @@ struct CompanyTile: View {
 /// rectangle, so it is drawn as it came.
 struct CompanyLogo: View {
   let company: ProductionCompany
+  var nameFont: Font = TypeScale.actionLabel
+  /// On the company's own page the name holds the logo's place; a tile has it underneath.
+  var namesWhileLoading = false
   @State private var logo: (image: PlatformImage, isOpaque: Bool)?
+  @State private var failed = false
 
   var body: some View {
     if let url = company.logoURL {
       ZStack {
-        if let logo {
+        // Fetched already (the tile it was opened from): no name for a moment first.
+        if let logo = logo ?? PiraticUI.Artwork.cachedImage(for: url).map({ (image: $0, isOpaque: Self.isOpaque($0)) }) {
           image(logo.image)
             .renderingMode(logo.isOpaque ? .original : .template)
             .resizable()
             .scaledToFit()
             .foregroundStyle(Color.Piratic.text)
             .clipShape(RoundedRectangle(cornerRadius: logo.isOpaque ? 6 : 0, style: .continuous))
+            .transition(.opacity)
+        } else if namesWhileLoading || failed {
+          name
+            .transition(.opacity)
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .accessibilityHidden(true)
       .task(id: url) {
-        guard let image = try? await PiraticUI.Artwork.image(for: url), !Task.isCancelled else { return }
-        logo = (image, Self.isOpaque(image))
+        let image = try? await PiraticUI.Artwork.image(for: url)
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeInOut(duration: 0.25)) {
+          logo = image.map { (image: $0, isOpaque: Self.isOpaque($0)) }
+          failed = image == nil
+        }
       }
     } else {
-      Text(verbatim: company.name)
-        .font(TypeScale.actionLabel)
-        .foregroundStyle(Color.Piratic.subtitle)
-        .multilineTextAlignment(.center)
-        .lineLimit(3)
-        .minimumScaleFactor(0.7)
-        .accessibilityHidden(true)
+      name
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+  }
+
+  private var name: some View {
+    Text(verbatim: company.name)
+      .font(nameFont)
+      .foregroundStyle(Color.Piratic.subtitle)
+      .multilineTextAlignment(.center)
+      .lineLimit(3)
+      .minimumScaleFactor(0.5)
+      .accessibilityHidden(true)
   }
 
   private func image(_ picture: PlatformImage) -> Image {

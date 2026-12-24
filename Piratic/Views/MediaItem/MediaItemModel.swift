@@ -467,6 +467,12 @@ class MediaItemModel: ObservableObject {
   @Published var titleLists: [CatalogTitlesClient.ListEntry] = []
   /// Whose lists `titleLists` are: another TMDB id from «ID» must not keep the old title's.
   private var titleListsID: Int?
+  /// The page of those lists, for the counter in the information block; nil without any.
+  var titleListsPage: TitleLists? {
+    guard let titleListsID, !titleLists.isEmpty else { return nil }
+    return TitleLists(tmdbID: titleListsID, isSeries: mediaItem.isEpisodic,
+                      title: mediaItem.displayTitle, lists: titleLists)
+  }
   /// A concert's music (`/v1/music/concert`): each set-list song's Apple Music cover and
   /// link, the artist (a group or a person), a group's members with photos, the event.
   /// Nil for everything not a concert, while asked, and when the worker has nothing.
@@ -1547,6 +1553,13 @@ class MediaItemModel: ObservableObject {
   func seriesEpisodeScores() async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
     guard let imdb = identity?.imdb ?? externalMetadata.linkedIMDb else { return [:] }
     return await metadataService.seriesEpisodeScores(seriesIMDb: imdb)
+  }
+
+  /// TMDB's season 0, a row per language, for the episode list. Never among
+  /// `officialEpisodes`: the page counts, matches and plays on from those.
+  func specialEpisodes() async -> [EpisodeSchedule] {
+    guard let identity, identity.imdb != nil || identity.linkedTMDB != nil else { return [] }
+    return await metadataService.episodeGrid(for: identity, seasons: [0]).filter { $0.seasonNumber == 0 }
   }
 
   /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
@@ -2741,10 +2754,12 @@ class MediaItemModel: ObservableObject {
     return await metadataService.seasonPosters(for: identity, season: seasonNumber)
   }
 
-  /// TMDB's page of one season (its number on TMDB), for the Info popup's «Сезон» tab.
+  /// TMDB's page of one season (its number on TMDB), for the season's page and the Info
+  /// popup's «Сезон» tab.
   func seasonDetails(_ seasonNumber: Int) async -> SeasonDetails? {
     guard let identity else { return nil }
-    return await metadataService.seasonDetails(for: identity, season: seasonNumber)
+    return await metadataService.seasonDetails(for: identity, season: seasonNumber,
+                                               originalLanguage: externalMetadata.originalLanguage)
   }
 
   /// TMDB's frames of one episode (TMDB / TVmaze numbering), for its Info sheet.
@@ -4552,6 +4567,7 @@ class MediaItemModel: ObservableObject {
       } else {
         store.clear(id: external.itemID)
       }
+      SubscriptionCalendar.shared.setWatched(isWatched, itemID: external.itemID)
       if !external.isSeries { markOnServers(watched: isWatched) }
       presentWatchedHud(nowWatched: isWatched)
       return
@@ -4611,6 +4627,16 @@ class MediaItemModel: ObservableObject {
         errorHandler.setError(error)
       }
     }
+  }
+
+  /// Episodes Кинопаб does not have, in TMDB's numbers: marked on the device and on the
+  /// viewer's own servers.
+  func setWatched(_ watched: Bool, missingEpisodes numbers: [EpisodeNumber]) {
+    guard !numbers.isEmpty else { return }
+    EpisodeMarkStore.shared.setWatched(watched, itemID: mediaItemId, episodes: numbers)
+    presentWatchedHud(nowWatched: watched)
+    MediaServers.shared.setWatched(watched, titles: allServerTitles,
+                                   episodes: numbers.map { (season: $0.season, episode: $0.episode) })
   }
 
   /// Marks one episode watched/unwatched from the season rail's context menu.
@@ -5614,6 +5640,12 @@ struct ExternalTitle: Hashable, Sendable {
     return numbered.map {
       Season(id: $0.seasonNumber, title: "", number: $0.seasonNumber, watching: watching, episodes: [])
     }
+  }
+
+  /// Stands over TMDB's specials in the episode list. Its id is outside kino.pub's, TMDB's
+  /// and the rail's own stand-ins (`SeasonsRailView.gapSeasons`).
+  static let specialsSeason: Season? = unwatchedSeason.map {
+    Season(id: -1_900_000_000, title: "", number: 0, watching: $0, episodes: [])
   }
 
   /// `SeasonWatching`'s memberwise init is internal to `KinoPubBackend`.

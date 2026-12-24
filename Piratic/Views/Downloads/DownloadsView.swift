@@ -305,8 +305,8 @@ struct DownloadsView: View {
       blocks: blocks.map { block in
         EpisodeListBlock(id: block.id, title: block.title,
                          subtitle: block.isSeries ? Self.seriesSubtitle(block.entries) : nil,
-                         art: .poster([block.entries.first.flatMap { downloadPosterURL($0.meta) }
-                           .flatMap(URL.init(string:))].compactMap { $0 }),
+                         posters: [block.entries.first.flatMap { downloadPosterURL($0.meta) }
+                           .flatMap(URL.init(string:))].compactMap { $0 },
                          rows: block.entries, showsHeader: block.isSeries)
       },
       collapsed: $collapsed,
@@ -544,7 +544,7 @@ struct DownloadedSeriesPage: View {
         EpisodeListBlock(id: "season-\(section.season)",
                          title: SeasonsRailView.seasonName(nil, number: section.season),
                          subtitle: episodeCount(section.entries.count),
-                         art: .poster([posterURL(season: section.season)].compactMap { $0 }),
+                         posters: [posterURL(season: section.season)].compactMap { $0 },
                          rows: section.entries, showsHeader: section.season > 0)
       },
       collapsed: $collapsed,

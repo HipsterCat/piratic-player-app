@@ -896,7 +896,7 @@ struct MediaItemOverflowMenu: View {
 
     if isSeries, isBookmarked, let onBrowseWatchlist {
       Button(action: onBrowseWatchlist) {
-        Label("Browse My Watchlist", systemImage: "rectangle.grid.3x2")
+        Label("Browse My Watchlist", systemImage: "square.grid.2x2")
       }
     }
   }
@@ -964,6 +964,8 @@ struct MediaItemHeroView: View {
   var onDownload: (() -> Void)? = nil
   var onPauseDownload: (() -> Void)? = nil
   var onDeleteDownload: (() -> Void)? = nil
+  /// The downloaded film's circle on iPhone: the page asks before deleting.
+  var onAskDeleteDownload: (() -> Void)? = nil
   var onDownloadSeason: ((Season) -> Void)? = nil
   var onDownloadUnwatchedInSeason: ((Season) -> Void)? = nil
   var onDownloadAllEpisodes: (() -> Void)? = nil
@@ -1110,6 +1112,8 @@ struct MediaItemHeroView: View {
   @State private var heroBandSize: CGSize = Self.initialBandSize
   /// Trailer pressed before the details call brought its stream (iOS).
   @State private var awaitsTrailer = false
+  /// The words above Play on the phone, as tall as they are: the poster ends over them.
+  @State private var phoneTitleHeight: CGFloat = 0
 #endif
 #if os(iOS) || os(visionOS)
   @Environment(NavigationState.self) private var navigationState
@@ -1198,6 +1202,11 @@ struct MediaItemHeroView: View {
       // The window toolbar goes dark over a picture too — the page reads it from here.
       .onChange(of: hasArtBackdrop, initial: true) { _, picture in
         phase.showsPicture = picture
+      }
+#endif
+#if os(iOS) || os(visionOS)
+      .onChange(of: phoneHeroGrows && actionAppearances.first?.id == .download, initial: true) { _, inRow in
+        if phase.downloadInRow != inRow { phase.downloadInRow = inRow }
       }
 #endif
       // The hero is the only reader of `phase`, so the write lands here alone and the
@@ -1848,6 +1857,10 @@ struct MediaItemHeroView: View {
         factsLine
       }
       .fixedSize(horizontal: false, vertical: true)
+      .onGeometryChange(for: CGFloat.self, of: \.size.height) { phoneTitleHeight = $0 }
+      // Words so tall that the poster above them would be a stamp push Play down instead.
+      .padding(.top, showsCornerPoster
+               ? (phoneStillHeight * Self.phonePosterMinShare).rounded() + Self.phonePosterGap : 0)
       .frame(maxWidth: .infinity)
       .frame(minHeight: phoneAbovePlayHeight, alignment: .bottom)
 
@@ -1982,7 +1995,7 @@ struct MediaItemHeroView: View {
           .transition(.opacity)
       }
       if drawsPoster, showsCornerPoster, let url = heroPosterURL, still > 0 {
-        let posterHeight = (still * Self.phonePosterShare).rounded()
+        let posterHeight = Self.phonePosterHeight(still: still, titleHeight: phoneTitleHeight)
         CachedRemoteImage(url: url, contentMode: .fit)
           .frame(width: (posterHeight * CardAspect.poster.ratio).rounded(), height: posterHeight)
           .clipShape(RoundedRectangle(cornerRadius: Self.trailingPosterCornerRadius, style: .continuous))
@@ -2027,6 +2040,17 @@ struct MediaItemHeroView: View {
 
   /// A poster-only title's poster, as a share of the picture's height.
   static let phonePosterShare: CGFloat = 0.5
+  /// …and the least it shrinks to for a tall title (large text, a long name).
+  static let phonePosterMinShare: CGFloat = 0.3
+  /// The least room between the poster and the words under it.
+  static let phonePosterGap: CGFloat = 12
+
+  /// The poster's height above a title block `titleHeight` tall. The words grow upward from
+  /// Play and ran onto the poster's foot at a large text size (seen 2026-12-24).
+  static func phonePosterHeight(still: CGFloat, titleHeight: CGFloat) -> CGFloat {
+    let room = (still * phonePlayAt).rounded() - actionsGap - titleHeight - phonePosterGap
+    return min((still * phonePosterShare).rounded(), max((still * phonePosterMinShare).rounded(), room))
+  }
   /// A title kino.pub does not have that is not out yet: nobody has rated it.
   private var hasNoScoresToCome: Bool { isExternalTitle && isUnreleasedTitle }
 
@@ -4667,7 +4691,7 @@ struct MediaItemHeroView: View {
     // 2026-11-16). The bell is in the navigation bar, top right; Download and Mark as
     // Watched in «…»; Shuffle and starting over in Play's long press. Trailer says its
     // word alone, as Apple's does.
-    return row
+    let phone = row
       .filter { appearance in
         switch appearance.id {
         case .markWatched, .download, .shuffle, .more: false
@@ -4677,6 +4701,10 @@ struct MediaItemHeroView: View {
         }
       }
       .map { Self.trailerSaysItsWord(MediaActionCatalog.compactPlay($0)) }
+    // Over a poster, with no Trailer in the row, Download comes down from the bar
+    // (Sasha, 2026-12-24); the page takes it out of there by `phase.downloadInRow`.
+    guard showsCornerPoster, !isExternalTitle else { return phone }
+    return MediaActionCatalog.downloadBesidePlay(phone, for: actionContext)
 #else
     MediaActionCatalog.row(for: actionContext)
 #endif
@@ -4776,6 +4804,27 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private func downloadControl(_ appearance: MediaActionAppearance) -> some View {
+#if os(iOS) || os(visionOS)
+    // A film on the device already: the circle offers to delete it, as the bar's does. An
+    // alert, not a menu: the menu's glass opened over the white Play, whose label showed
+    // through the red one (seen on iOS 27.3, 2026-12-24). The page presents it: from in
+    // here it took the hero's dark scheme, and «Отмена» was white on the light alert.
+    if downloadPhase == .downloaded, !isSeries, let onAskDeleteDownload {
+      Button(action: onAskDeleteDownload) {
+        MediaActionLabel(appearance)
+      }
+      .mediaActionStyle(appearance)
+      .focused($focus, equals: .download)
+      .accessibilityLabel(Text(appearance.accessibilityLabel))
+    } else {
+      downloadButton(appearance)
+    }
+#else
+    downloadButton(appearance)
+#endif
+  }
+
+  private func downloadButton(_ appearance: MediaActionAppearance) -> some View {
     Button {
       switch downloadPhase {
       case .downloading:

@@ -8694,19 +8694,19 @@
         }
       }
     },
-    "EpisodeList_BestSubtitle" : {
+    "EpisodeList_BestTab" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "By viewers' ratings"
+            "value" : "Best"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "По оценкам зрителей"
+            "value" : "Лучшие"
           }
         }
       }
@@ -8877,6 +8877,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Худшая оценка"
+          }
+        }
+      }
+    },
+    "EpisodeList_OnlyThis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Episode Only"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только эту серию"
+          }
+        }
+      }
+    },
+    "EpisodeList_PreviousToo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Episodes Too"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "И предыдущие тоже"
           }
         }
       }
@@ -23986,13 +24020,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saved"
+            "value" : "Remove"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сохранено"
+            "value" : "Убрать"
           }
         }
       }

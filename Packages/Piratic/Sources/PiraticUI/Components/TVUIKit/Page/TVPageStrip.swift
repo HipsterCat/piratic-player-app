@@ -309,4 +309,31 @@ extension TVPageInfoCard {
     }
   }
 }
+
+extension TVPageInfoCard.Spec {
+  /// Whether the card is no taller than a fact, a review or the stills (`infoCardHeight`), in a
+  /// column of a full-width page. A strip is as tall as its tallest card, on screen or off.
+  @MainActor
+  public func fitsInfoCardHeight(columns: Int) -> Bool {
+    let width = TVHIGGrid.cardWidth(columns: columns, contentWidth: TVHIGGrid.referenceContentWidth)
+    return TVPageSpecContent.height(for: self, cardWidth: width) <= TVPageLayout.infoCardHeight
+  }
+
+  /// The card with its words on as few lines as that height takes (`Row.lineLimit`, never under
+  /// one); itself where it fits already.
+  @MainActor
+  public func trimmedToInfoCardHeight(columns: Int) -> Self {
+    var card = self
+    var limit = 6
+    while limit > 0, !card.fitsInfoCardHeight(columns: columns) {
+      card.rows = rows.map { row in
+        var row = row
+        row.lineLimit = limit
+        return row
+      }
+      limit -= 1
+    }
+    return card
+  }
+}
 #endif

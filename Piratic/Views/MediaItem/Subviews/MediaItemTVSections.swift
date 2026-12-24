@@ -75,8 +75,8 @@ enum MediaItemTVSections {
     var characters: [TitleCharacter] = []
     /// A concert's music (`MediaItemModel.concertMusic`): song covers and the line-up.
     var concertMusic: ConcertMusic?
-    /// The lists the title is in (`MediaItemModel.titleLists`).
-    var titleLists: [CatalogTitlesClient.ListEntry] = []
+    /// How many lists the title is in (`MediaItemModel.titleLists`).
+    var listCount = 0
 
     var awards: [Award] { metadata.awards.isEmpty ? collectionAwards : metadata.awards }
   }
@@ -100,10 +100,11 @@ enum MediaItemTVSections {
     static let characterPrefix = "character."
     /// A performer of a concert's line-up: this, then `ConcertPerformer.id`.
     static let performerPrefix = "performer."
-    /// A list the title is in: this, then `ListEntry.id`. Select opens the list.
-    static let listPrefix = "titleList."
+    /// The count of the lists the title is in, in the table. Select opens the page of them.
+    static let listsSpec = "title-lists"
   }
 
+  @MainActor
   static func make(_ input: Input) -> [TVPageSection] {
     setlist(input)
       + performers(input)
@@ -114,7 +115,6 @@ enum MediaItemTVSections {
       + similar(input)
       + stillsAndFacts(input)
       + selections(input)
-      + lists(input)
       + advisory(input)
       + specifications(input)
       + creditsAsText(input)
@@ -575,6 +575,7 @@ enum MediaItemTVSections {
 
   // MARK: - Stills | Facts | Awards
 
+  @MainActor
   static func stillsAndFacts(_ input: Input) -> [TVPageSection] {
     var groups: [TVPageGroup] = []
 
@@ -611,12 +612,17 @@ enum MediaItemTVSections {
     // (Sasha, 2026-11-29 «Награды и фестивали»; 2026-11-30 «объединять только где много»).
     let awards = AwardRowItem.items(input.awards)
     if !awards.isEmpty {
+      // Beside the stills or the facts a card is no taller than theirs: the row is as tall as
+      // its tallest card, and a tall one off screen left a gap under the ones on it.
+      // The popup (`showsEveryLanguage`) reads everything.
+      let full = input.showsEveryLanguage
+      let trims = !full && !groups.isEmpty
       groups.append(TVPageGroup(
-        id: "awards", title: "MediaItem_AwardsAndFestivals".localized, columns: 4,
+        id: "awards", title: "MediaItem_AwardsAndFestivals".localized, columns: awardColumns,
         items: awards.map { item in
           switch item {
-          case .group(let group): .info(.spec(awardSpec(group)))
-          case .single(let award): .info(.spec(awardSpec(award)))
+          case .group(let group): .info(.spec(full ? awardSpecInFull(group) : awardSpec(group, fitsCardHeight: trims)))
+          case .single(let award): .info(.spec(trims ? awardSpec(award).trimmedToInfoCardHeight(columns: awardColumns) : awardSpec(award)))
           }
         }
       ))
@@ -626,11 +632,28 @@ enum MediaItemTVSections {
 
   static func factID(_ index: Int) -> String { "fact.\(index)" }
 
-  static func awardSpec(_ group: AwardGroup) -> TVPageInfoCard.Spec {
+  /// - Parameter fitsCardHeight: fewer awards (never under one), then fewer lines of it, until
+  ///   the card is no taller than a fact; «ещё N» counts the rest, and Select reads them all.
+  @MainActor
+  static func awardSpec(_ group: AwardGroup, fitsCardHeight: Bool = false) -> TVPageInfoCard.Spec {
+    func spec(lines: Int) -> TVPageInfoCard.Spec {
+      TVPageInfoCard.Spec(
+        id: "award.\(group.name)", symbol: group.wins > 0 ? "trophy.fill" : "trophy", title: group.name,
+        opensInPopup: true,
+        rows: awardRows(group, limit: lines))
+    }
+    var lines = min(awardRowLimit, max(group.entries.count, 1))
+    while fitsCardHeight, lines > 1, !spec(lines: lines).fitsInfoCardHeight(columns: awardColumns) { lines -= 1 }
+    let card = spec(lines: lines)
+    return fitsCardHeight ? card.trimmedToInfoCardHeight(columns: awardColumns) : card
+  }
+
+  /// Every line, for the popup.
+  static func awardSpecInFull(_ group: AwardGroup) -> TVPageInfoCard.Spec {
     TVPageInfoCard.Spec(
       id: "award.\(group.name)", symbol: group.wins > 0 ? "trophy.fill" : "trophy", title: group.name,
       opensInPopup: true,
-      rows: awardRows(group))
+      rows: awardRows(group, limit: group.entries.count))
   }
 
   static func awardSpec(_ award: Award) -> TVPageInfoCard.Spec {
@@ -645,14 +668,15 @@ enum MediaItemTVSections {
   /// The latest few lines, one wrapping line each (a person beside the category cut both), and
   /// «ещё N»: cards of one strip stay near one height (César 1 line, Golden Globe 12 was a panel).
   static let awardRowLimit = 4
+  static let awardColumns = 4
 
-  private static func awardRows(_ group: AwardGroup) -> [TVPageInfoCard.Spec.Row] {
-    var rows: [TVPageInfoCard.Spec.Row] = group.entries.prefix(awardRowLimit).enumerated().map { index, award in
+  private static func awardRows(_ group: AwardGroup, limit: Int) -> [TVPageInfoCard.Spec.Row] {
+    var rows: [TVPageInfoCard.Spec.Row] = group.entries.prefix(limit).enumerated().map { index, award in
       .init(id: "award.\(group.name).\(index)", text: AwardGroup.line(award), style: award.won ? .value : .detail)
     }
-    if group.entries.count > awardRowLimit {
+    if group.entries.count > limit {
       rows.append(.init(id: "award.\(group.name).more",
-                        text: String(format: "MediaItem_AwardMore".localized, group.entries.count - awardRowLimit),
+                        text: String(format: "MediaItem_AwardMore".localized, group.entries.count - limit),
                         style: .more))
     }
     return rows
@@ -691,14 +715,15 @@ enum MediaItemTVSections {
       // The viewer's own topics first, marked; then the most voted (as the pointer card).
       let watched = SensitiveTopicsPreferences.watched
       let present = SensitiveContentOrder.sorted(warnings.present, watched: watched)
-      var rows: [TVPageInfoCard.Spec.Row] = present.prefix(dtddRowLimit).map {
+      let limit = input.showsEveryLanguage ? present.count : dtddRowLimit
+      var rows: [TVPageInfoCard.Spec.Row] = present.prefix(limit).map {
         let name = $0.displayName(language: Bundle.main.preferredLocalizations.first)
         return .init(id: "dtdd.\($0.id)", text: watched.contains($0.id) ? "⚠︎ " + name : name,
                      secondary: "(\($0.yes))", style: .value)
       }
-      if present.count > dtddRowLimit {
+      if present.count > limit {
         rows.append(.init(id: "dtdd.more",
-                          text: String(format: "MediaItem_AwardMore".localized, present.count - dtddRowLimit),
+                          text: String(format: "MediaItem_AwardMore".localized, present.count - limit),
                           style: .more))
       }
       if rows.isEmpty {
@@ -725,19 +750,6 @@ enum MediaItemTVSections {
     input.relatedRows.filter { !isSimilarShelf($0.id) && !$0.cards.isEmpty }.map { row in
       TVPageSection.posters(id: row.id, title: row.title, count: row.count, caption: .never, cards: row.cards)
     }
-  }
-
-  /// The lists of Trakt, TMDB, Иви and Кинопаб the title is in, one rail of the fanned cards
-  /// «Подборки» has; the header does not open, so the rail holds them all.
-  static func lists(_ input: Input) -> [TVPageSection] {
-    guard !input.titleLists.isEmpty else { return [] }
-    return [.tiles(id: "titleLists", title: "Lists".localized, count: input.titleLists.count.formatted(),
-                   columns: 4, flow: .rail, tiles: input.titleLists.map { list in
-      let size = list.count.flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil }
-      return TVPageTile(id: ID.listPrefix + list.id, title: list.title, symbol: "rectangle.stack",
-                        subtitle: [size, list.byline?.text].compactMap { $0 }.joined(separator: " · "),
-                        fanID: GuestCollectionsTVPage.fanID(list))
-    })]
   }
 
   /// The shelves `similar` takes in, by the ids `MediaItemModel.relatedRows` gives them.
@@ -1151,6 +1163,11 @@ enum MediaItemTVSections {
       card("budget", "MediaItem_Budget".localized, MediaItemBoxOffice.text(budget))
     }
     // No awards-count card: the awards strip lists them (Sasha, 2026-11-30).
+    if input.listCount > 0 {
+      specs.append(TVPageInfoCard.Spec(id: ID.listsSpec, title: "Lists".localized, showsHeader: false,
+                                       opensInPopup: true,
+                                       rows: pair(ID.listsSpec, "Lists".localized, input.listCount.formatted())))
+    }
 
     return specs
   }

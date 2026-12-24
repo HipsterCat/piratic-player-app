@@ -157,7 +157,13 @@ struct VideoContentServiceMock: VideoContentService {
   }
   
   func fetchBookmarkItems(id: String, page: Int?, perPage: Int?) async throws -> BookmarkFolderItemsData {
-    return bookmarkItems?(id, page ?? 1) ?? BookmarkFolderItemsData(items: [])
+    guard let data = bookmarkItems?(id, page ?? 1) else { return BookmarkFolderItemsData(items: []) }
+    if let folderID = Int(id) {
+      let membership = BookmarkMembershipStore.shared
+      membership.note(folderID: folderID, itemIDs: data.items.map(\.id), pagination: data.pagination,
+                      askedAt: Date(), epoch: membership.epoch)
+    }
+    return data
   }
 
   func fetchWatchingMovies() async throws -> ArrayData<WatchingItem> {

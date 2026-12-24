@@ -75,25 +75,21 @@ final class MediaItemTVSectionsTests: XCTestCase {
                     "collection-178", "advisory", "specs"])
   }
 
-  /// The lists the title is in come under its collections, one rail of fanned cards holding them
-  /// all; a kino.pub list keeps its collection's id, so its covers are the ones «Подборки» drew.
-  func testListsAreOneRailUnderTheCollections() throws {
-    let lists = [
-      CatalogTitlesClient.ListEntry(id: "kinopub/178", title: "Криминал", subtitle: nil, count: 22, poster: nil,
-                                    path: "v1/lists/kinopub/178", group: nil, source: "kinopub"),
-      CatalogTitlesClient.ListEntry(id: "tmdb/9", title: "Mine", subtitle: "ann", count: nil, poster: nil,
-                                    path: "v1/lists/tmdb/9", group: nil, source: "tmdb")
-    ]
-    let sections = MediaItemTVSections.make(input { $0.titleLists = lists })
+  /// The lists the title is in are a count in the table that Select opens, not a row of cards;
+  /// without any there is no count.
+  func testListsAreACountInTheTable() {
+    func count(_ sections: [TVPageSection]) -> TVPageInfoCard.Spec? {
+      sections.first { $0.id == "specs" }?.groups.flatMap(\.items).lazy.compactMap { item in
+        if case .info(.spec(let spec)) = item { return spec } else { return nil }
+      }.first { $0.id == MediaItemTVSections.ID.listsSpec }
+    }
+    let sections = MediaItemTVSections.make(input { $0.listCount = 136 })
     XCTAssertEqual(sections.map(\.id),
                    ["ratings", "credits", "similar", "stills-facts",
-                    "collection-178", "titleLists", "advisory", "specs"])
-    let tiles = try XCTUnwrap(sections.first { $0.id == "titleLists" }).items.compactMap { item in
-      if case .tile(let tile) = item { return tile } else { return nil }
-    }
-    XCTAssertEqual(tiles.map(\.id), ["titleList.kinopub/178", "titleList.tmdb/9"])
-    XCTAssertEqual(tiles.map(\.fanID), [178, 4_000_000_000_009])
-    XCTAssertEqual(tiles[1].subtitle, "ann · TMDB")
+                    "collection-178", "advisory", "specs"])
+    XCTAssertEqual(count(sections)?.rows.last?.text, "136")
+    XCTAssertEqual(count(sections)?.opensInPopup, true, "it takes focus")
+    XCTAssertNil(count(MediaItemTVSections.make(input())))
   }
 
   func testRowsOfTwoAreOneStripOfTitledGroups() {
@@ -648,6 +644,43 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertFalse(awards.isEmpty)
     XCTAssertEqual(awards.flatMap(\.rows).count, 2, "every award is a line of its festival's card")
     XCTAssertTrue(awards.allSatisfy(\.opensInPopup))
+  }
+
+  /// The strip is as tall as its tallest card, on screen or off: a busy prize beside the facts
+  /// keeps to their height and counts the rest; alone it shows its latest four.
+  func testABusyPrizeIsNoTallerThanTheFactsBesideIt() throws {
+    let entries = (1...7).map {
+      Award(name: "Эмми", nominationName: "Лучший драматический сериал года, приз зрителей и критиков \($0)",
+            year: 2024, won: false)
+    }
+    func card(_ input: MediaItemTVSections.Input) throws -> TVPageInfoCard.Spec {
+      let strip = try XCTUnwrap(MediaItemTVSections.make(input).first { $0.id == "stills-facts" })
+      let items = try XCTUnwrap(strip.groups.first { $0.id == "awards" }).items
+      guard case .info(.spec(let spec))? = items.first else { XCTFail("no award card"); throw CancellationError() }
+      return spec
+    }
+    let beside = try card(input { $0.metadata.awards = entries })
+    XCTAssertTrue(beside.fitsInfoCardHeight(columns: MediaItemTVSections.awardColumns))
+    XCTAssertGreaterThanOrEqual(beside.rows.count, 2, "an award and «ещё N»")
+    XCTAssertEqual(beside.rows.last?.text,
+                   String(format: "MediaItem_AwardMore".localized, 7 - (beside.rows.count - 1)))
+
+    // One award of a long category: its words are cut on the card, whole in the popup.
+    let long = [Award(name: "Премия", nominationName: String(repeating: "Лучшие визуальные эффекты ", count: 12), year: 2025)]
+    let single = try card(input { $0.metadata.awards = long })
+    XCTAssertTrue(single.fitsInfoCardHeight(columns: MediaItemTVSections.awardColumns))
+    XCTAssertNil(try card(input { $0.metadata.awards = long; $0.showsEveryLanguage = true }).rows[0].lineLimit)
+
+    let popup = try card(input { $0.metadata.awards = entries; $0.showsEveryLanguage = true })
+    XCTAssertEqual(popup.rows.count, 7, "Select reads every award")
+    XCTAssertEqual(popup.id, beside.id)
+
+    let alone = try card(input {
+      $0.metadata.awards = entries
+      $0.metadata.facts = []
+      $0.metadata.stills = []
+    })
+    XCTAssertEqual(alone.rows.count, MediaItemTVSections.awardRowLimit + 1)
   }
 
   /// A prize with three entries or more is one card; the rest one card each; wins first,

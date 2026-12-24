@@ -96,6 +96,7 @@ struct MediaItemCastAndCrewPage: View {
     }
 #endif
     .platformNavigationTitle(payload.item.displayTitle)
+    .modifier(PageTabBarScheme())
 #if os(iOS) || os(macOS)
     .navigationSubtitle("MediaItem_CastSection".localized)
 #endif
