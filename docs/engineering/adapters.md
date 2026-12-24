@@ -103,7 +103,7 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   The page's `.containerBackground(for: .navigation)` must stay a view: without it the zoom of
   a banner or a poster can end on empty frames (iPad landscape, 27.3: the system drops the
   page's picture and leaves the zoom's backing, white in Light). The colour form of the same
-  modifier only turns those frames black. Counted 2026-12-24 over fresh launches: 31 of 40
+  modifier only turns those frames black. Counted 2026-12-24 over fresh launches: 33 of 40
   without it, 0 of 40 with it. Why UIKit drops the picture is not known.
 
 - **`TVNavigationZoom.swift`** (tvOS push and pop) — tvOS has no public page transition but
