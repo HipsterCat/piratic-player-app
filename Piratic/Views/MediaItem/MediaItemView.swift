@@ -3730,7 +3730,12 @@ private struct PhoneTitlePageBar: ViewModifier {
       // in it. Only while the page asks for it; otherwise the bar is left alone.
       // Dark too while the hero's picture is under it, with the white selected tab
       // (`TabBarTintOverPicture`).
+#if os(iOS)
+      // Only while on screen: from under a pushed page it still won over that page's own.
+      .toolbarColorScheme(isShown && (forcesDark || underTabBar) ? .dark : nil, for: .tabBar)
+#else
       .toolbarColorScheme(forcesDark || underTabBar ? .dark : nil, for: .tabBar)
+#endif
       // Soft, said outright: left to `.automatic` the page got the hard edge, an opaque
       // band with a hairline under the bar (2026-12-01, iOS 27.3 simulator).
 #if !os(visionOS)

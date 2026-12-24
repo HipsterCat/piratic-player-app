@@ -62,7 +62,9 @@ struct SeasonPageHeader: View {
               MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
               MediaScoresView(info.scores, showsVotes: false, phoneLine: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // `minWidth: 0`: at the largest text the scores are wider than the page, and
+            // without it they pushed the description past its edge.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
           }
           if let onRate { InfoRateButton(score: ownScore, action: onRate) }
