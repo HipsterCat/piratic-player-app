@@ -275,6 +275,70 @@ final class SectionStateTests: XCTestCase {
     watch.cancel()
   }
 
+#if !os(tvOS)
+  // MARK: - The videos' place on a title page
+
+  func testVideosPlaceRules() {
+    func place(_ has: Bool, _ all: Bool, _ over: Bool, _ from: TitleVideosPlace = .unknown) -> TitleVideosPlace {
+      .resolve(hasVideos: has, allAnswered: all, waitOver: over, from: from)
+    }
+    XCTAssertEqual(place(false, false, false), .unknown)
+    XCTAssertEqual(place(true, false, false), .coming, "one source is enough for a place")
+    XCTAssertEqual(place(false, true, false), .absent)
+    XCTAssertEqual(place(false, false, true), .absent, "the wait is over")
+    XCTAssertEqual(place(true, true, true, .absent), .coming, "late videos still show")
+    XCTAssertEqual(place(false, true, false, .coming), .absent, "every one was removed")
+    // A reload asks again; what is drawn stays.
+    XCTAssertEqual(place(false, false, false, .coming), .coming)
+    XCTAssertEqual(place(false, false, false, .absent), .absent)
+  }
+
+  /// A page's places in order, from a TMDB answer with `videos`.
+  private func videosPlaces(_ id: Int, videos: [TrailerRef], delay: Double = 0,
+                            until done: TitleVideosPlace) async throws -> [TitleVideosPlace] {
+    TitlePageMemory.shared.clear()
+    let external = ExternalTitle(tmdbID: id, isSeries: false)
+    var card = TitleMetadata()
+    card.tmdbId = external.tmdbID
+    card.status = "Released"
+    card.trailers = videos
+    let tmdb = StubSource(.tmdb, card)
+    tmdb.set(card, delay: delay)
+    let model = MediaItemModel(mediaItemId: external.itemID, itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(),
+                               errorHandler: ErrorHandler(), metadataService: MetadataService(sources: [tmdb]))
+    model.reopenFromMemory()
+    var seen: [TitleVideosPlace] = []
+    let watch = model.$videosPlace.sink { if seen.last != $0 { seen.append($0) } }
+    model.fetchData()
+    try await waitUntil { seen.last == done }
+    watch.cancel()
+    TitlePageMemory.shared.clear()
+    return seen
+  }
+
+  func testATitleWithVideosHoldsTheirPlace() async throws {
+    let video = TrailerRef(site: "YouTube", key: "piratic-test", type: "Trailer", official: true,
+                           language: "en", name: "Trailer")
+    let seen = try await videosPlaces(990_078, videos: [video], until: .coming)
+    XCTAssertEqual(seen, [.unknown, .coming])
+  }
+
+  func testATitleWithoutVideosNeverHoldsAPlace() async throws {
+    let seen = try await videosPlaces(990_079, videos: [], until: .absent)
+    XCTAssertEqual(seen, [.unknown, .absent])
+  }
+
+  /// TMDB does not answer in time: the rows show, once.
+  func testTheWaitForVideosIsBounded() async throws {
+    let began = ContinuousClock.now
+    let seen = try await videosPlaces(990_080, videos: [], delay: 20, until: .absent)
+    XCTAssertEqual(seen, [.unknown, .absent])
+    XCTAssertLessThan(ContinuousClock.now - began, .seconds(5))
+  }
+#endif
+
   /// The memory holds the last titles only.
   func testTitlePageMemoryIsBounded() {
     let memory = TitlePageMemory()

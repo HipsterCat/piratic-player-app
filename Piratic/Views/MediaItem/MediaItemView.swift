@@ -2174,12 +2174,19 @@ struct MediaItemView: View {
       }
 
       // Trailers, teasers and the rest: kino.pub's trailer, then TMDB's videos on YouTube.
-      if !trailerEntriesEmpty {
+#if os(tvOS)
+      let showsVideos = !trailerEntriesEmpty
+#else
+      // Empty cards until the first video is ready, so nothing under them moves.
+      let showsVideos = !trailerEntriesEmpty || itemModel.videosPlace == .coming
+#endif
+      if showsVideos {
         TrailersRailView(item: itemModel.mediaItem,
                          videos: titlePageVideos,
                          linkProvider: itemModel.linkProvider,
                          stillURLs: trailerStillURLs,
                          showsChrome: true,
+                         isPlaceholder: trailerEntriesEmpty,
                          totalCount: itemModel.titlePageVideosTotal,
                          pendingVideos: itemModel.titlePageVideosPending,
                          onCardShown: { [weak model = itemModel] index in model?.titlePageVideoShown(index) })
@@ -2193,6 +2200,7 @@ struct MediaItemView: View {
       }
 #else
       infoSections
+        .modifier(HeldUntilVideosKnown(isHeld: itemModel.videosPlace == .unknown))
 #endif
     }
   }
@@ -3790,6 +3798,20 @@ struct DetailStackBreak<Content: View>: View {
 }
 
 #if !os(tvOS)
+/// The rows under «Трейлеры и видео» while it is not known whether that rail comes: laid
+/// out, so the page can scroll to them, but not drawn, or the rail would push them down.
+private struct HeldUntilVideosKnown: ViewModifier {
+  let isHeld: Bool
+
+  func body(content: Content) -> some View {
+    content
+      // The opacity alone: animated with the rail landing above, the rows would slide.
+      .animation(.easeOut(duration: 0.25)) { $0.opacity(isHeld ? 0 : 1) }
+      .allowsHitTesting(!isHeld)
+      .accessibilityHidden(isHeld)
+  }
+}
+
 /// The rows under the hero, joining one frame after it. Built in the same pass as the
 /// hero they made one stall of 0.5–1 s on the Mac (the season rail ~190 ms, the ratings
 /// ~150, the trailers ~100; `-PIRATICPerfWalk`, 2026-12-09); in two the hero shows and

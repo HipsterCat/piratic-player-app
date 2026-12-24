@@ -38,6 +38,12 @@ How the title page is built and why. The short rules are in [AGENTS.md](../../AG
   (Sasha, 2026-10-01). Coming back from the player the hero claims the same entry control
   again — Follow when it leads, else Play, Replay included — because the row usually changed
   under the control that had focus (Sasha, 2026-10-03).
+- **The rows under «Трейлеры и видео» wait for its answer** (iOS, iPadOS, macOS; not tvOS).
+  `MediaItemModel.videosPlace` is `unknown` / `coming` / `absent`. Unknown: the rows are laid out at
+  opacity 0, so scroll anchors work. Coming: blank cards of the rail's own height until the first
+  video is ready. TMDB settles it (`onNeeds`), not the 2 s early step; `videosWaitLimit` ends the
+  wait on a dead network. Two cases still move the rows: every candidate turned out removed (about
+  1 title in 200), and an animated title whose only trailers come with its characters.
 - **Detail page UI tests run on fixtures.** `-PIRATICDetailFixture <name>` (DEBUG, tvOS) makes
   the root a stack of local titles served by stand-ins for the API, TMDB and the player
   (`DetailFixture.swift`); `TVDetailPageUITests` walks them with the remote and CI prints the

@@ -664,9 +664,13 @@ public actor MetadataService {
   /// one (up to `sourceDeadline`): the live ratings, answered from the worker's KV in a
   /// fraction of a second, appeared with douban or Wink (Sasha 2026-12-20: «рейтинги
   /// всегда долго прилетают… хотя они в кеше»).
+  ///
+  /// `onNeeds`: once, the moment every source in `earlyNeeds` has answered, without waiting
+  /// for `earlyAfter`: what the page's layout depends on (its videos).
   public func metadata(for identity: MediaIdentity, only: Set<MetadataSourceID>?,
                        excluding: Set<MetadataSourceID>, base: TitleMetadata?,
                        earlyAfter: Double?, earlyNeeds: Set<MetadataSourceID>,
+                       onNeeds: (@Sendable (TitleMetadata) async -> Void)? = nil,
                        onEarly: (@Sendable (TitleMetadata) async -> Void)?,
                        onProgress: (@Sendable (TitleMetadata) async -> Void)? = nil) async -> TitleMetadata {
     var result = base ?? TitleMetadata()
@@ -718,6 +722,7 @@ public actor MetadataService {
       }
       var clockRang = false
       var sentEarly = false
+      var sentNeeds = needed.isEmpty
       // `onProgress`: a draw is owed (`progressOwed`), the last one's time, and whether a
       // tick is already set for the owed one.
       var progressOwed = false
@@ -802,6 +807,10 @@ public actor MetadataService {
             } ?? nil
             return .followUp(part, MetadataTiming.milliseconds(since: began))
           }
+        }
+        if !sentNeeds, let onNeeds, needed.isSubset(of: Set(sourceMilliseconds.keys)) {
+          sentNeeds = true
+          await onNeeds(Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp))
         }
         if sourceMilliseconds.count == configured.count, !followUpPending {
           group.cancelAll()  // only the clock or a tick can still be running
