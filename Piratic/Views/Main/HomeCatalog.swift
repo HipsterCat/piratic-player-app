@@ -11,6 +11,7 @@ import PiraticUI
 import OSLog
 import PiraticLogging
 import Combine
+import Observation
 
 /// Builds Watch Now / Movies / Series poster shelves from the configured Home
 /// sections. Watch Now (`contentType == nil`) also carries Continue Watching.
@@ -19,8 +20,12 @@ import Combine
 /// A rail asks for a short page: eight titles on tvOS, twelve on iOS and macOS.
 /// The server's own page is about forty, and the shelf paints one screen; the
 /// rest arrives when the row pages.
+/// `@Observable`, not `ObservableObject`: Watch Now reads `rows`, the banner, and
+/// paging state separately. As an `ObservableObject` every shelf that landed
+/// invalidated the whole page.
 @MainActor
-class HomeCatalog: ObservableObject {
+@Observable
+class HomeCatalog {
 
   private let bannerLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Piratic", category: "HomeBanner")
 
@@ -510,13 +515,13 @@ class HomeCatalog: ObservableObject {
 #else
   static let sectionBatch = (first: 4, next: 3)
 #endif
-  @Published public private(set) var visibleSectionLimit: Int = HomeCatalog.sectionBatch.first
-  @Published public private(set) var liveChannels: [TVChannel] = []
+  public private(set) var visibleSectionLimit: Int = HomeCatalog.sectionBatch.first
+  public private(set) var liveChannels: [TVChannel] = []
   /// More shelves are on their way (`loadMoreSections`); tvOS keeps its button until they
   /// are in, so focus has it to go to them from.
-  @Published private(set) var isRevealingSections = false
+  private(set) var isRevealingSections = false
   /// The lazy foot under the last shelf is in view (iOS / macOS).
-  private var sectionsFootVisible = false
+  @ObservationIgnored private var sectionsFootVisible = false
 
   func setSectionsFootVisible(_ visible: Bool) {
     sectionsFootVisible = visible
@@ -528,18 +533,27 @@ class HomeCatalog: ObservableObject {
   func loadMoreSections() {
     guard !isRevealingSections, hasMoreSections else { return }
     isRevealingSections = true
-    Task {
+    revealTask?.cancel()
+    revealGeneration += 1
+    let generation = revealGeneration
+    revealTask = Task { [weak self] in
+      guard let self else { return }
+      defer {
+        if self.revealGeneration == generation {
+          self.isRevealingSections = false
+          self.revealTask = nil
+        }
+      }
       var before: Int
       repeat {
         before = rows.count
         visibleSectionLimit += Self.sectionBatch.next
         Logger.app.info("HomeCatalog: revealing shelves up to \(self.visibleSectionLimit)")
         await fetch()
-        guard hasMoreSections else { break }
+        guard hasMoreSections, !Task.isCancelled else { break }
         // Let the new rows lay out, so the foot has moved off screen if they push it.
         try? await Task.sleep(for: .milliseconds(250))
       } while hasMoreSections && !Task.isCancelled && (sectionsFootVisible || rows.count == before)
-      isRevealingSections = false
     }
   }
 
@@ -895,11 +909,11 @@ class HomeCatalog: ObservableObject {
 
   /// `total` from a page 1 that has just been fetched, kept for the cursor that is
   /// rebuilt once the store holds that page (`reconcileCursor`).
-  private var freshPageTotals: [String: Int] = [:]
+  @ObservationIgnored private var freshPageTotals: [String: Int] = [:]
 
-  /// `@Published` so a shelf redraws its tail tile when paging starts, fails or runs
-  /// out — the cursor was private state until it had something to say on screen.
-  @Published private var cursors: [String: PageCursor] = [:]
+  /// A shelf redraws its tail tile when paging starts, fails or runs out — the
+  /// cursor was private state until it had something to say on screen.
+  private var cursors: [String: PageCursor] = [:]
 
   /// What the shelf for `rowID` should be showing at its trailing edge.
   func paginationState(rowID: String, loadedCount: Int) -> PaginationState {
@@ -922,26 +936,26 @@ class HomeCatalog: ObservableObject {
 
   /// Empty until the first fetch lands — the screen shows a spinner rather than
   /// stand-in artwork, the way the Apple TV app waits.
-  @Published public private(set) var rows: [MediaRow] = []
+  public private(set) var rows: [MediaRow] = []
   /// Up to six banner cards: the latest 4K releases (`HeroSource`).
-  @Published public private(set) var bannerCards: [MediaCard] = [] {
+  public private(set) var bannerCards: [MediaCard] = [] {
     didSet { resolveBannerImages() }
   }
   /// What each banner title's Play button says, when this device has played it: the
   /// detail page's own Play (`MediaActionCatalog.play`) over the payload the player kept
   /// with its positions laid on it. No entry = plain Play. The banner asks the server
   /// for nothing beyond the shelves (Sasha, 2026-10-30).
-  @Published public private(set) var bannerPlay: [Int: MediaActionAppearance] = [:]
+  public private(set) var bannerPlay: [Int: MediaActionAppearance] = [:]
   /// Title logos for the banner cards, by card id: the worker's logo URL, whose 404 is
   /// the confirmed miss. ``.missing`` only when no worker is configured.
-  @Published public private(set) var bannerLogos: [Int: TitleLogoResolution] = [:]
+  public private(set) var bannerLogos: [Int: TitleLogoResolution] = [:]
   /// The worker's textless wide frame per banner card, by card id. Kept apart from the
   /// card so its own kino.pub still stays the fallback behind the worker's 404.
-  @Published public private(set) var bannerBackdrops: [Int: URL] = [:]
-  @Published public private(set) var isLoaded: Bool = false
+  public private(set) var bannerBackdrops: [Int: URL] = [:]
+  public private(set) var isLoaded: Bool = false
   /// No kino.pub session: the page shows TMDB's lists (`fetchGuestRows`). Set from the
   /// first frame, so the hero's skeleton never shows on a page that will have no hero.
-  @Published private(set) var isGuest = false
+  private(set) var isGuest = false
 
   /// The page is built from TMDB's, MyAnimeList's and TheTVDB's lists: no kino.pub session,
   /// or the viewer chose them for Movies, Series and the kinds (`ServiceListStore`). Home of
@@ -952,28 +966,31 @@ class HomeCatalog: ObservableObject {
   }
   /// The first fetch has come back from the network, not just the cache. Until then an
   /// empty banner is one still on its way: Home draws the hero's skeleton in its place.
-  @Published public private(set) var hasFetched: Bool = false
+  public private(set) var hasFetched: Bool = false
   /// Where the page was scrolled to, for coming back to the section.
   let scrollMemory = ScrollMemory()
   /// True when every shelf failed and there is nothing cached to show — the view
   /// swaps the blank screen for a retry state. Cached rows always win over this flag.
-  @Published public private(set) var loadFailed: Bool = false
+  public private(set) var loadFailed: Bool = false
   /// The failure behind `loadFailed`, so the retry state can say what actually went
   /// wrong (an expired session is not a connection problem).
-  @Published public private(set) var loadError: Error?
+  public private(set) var loadError: Error?
+  /// Bumped when Settings rearranges the guest / service lists, so a view that
+  /// reads `streamingServices` redraws even when the shelf rows did not change.
+  private(set) var serviceListsEpoch = 0
 
-  private var authState: AuthState
-  private var errorHandler: ErrorHandler
-  private var itemsService: VideoContentService
-  private var actionsService: UserActionsService
-  private var collectionsService: CollectionsService
-  private var store: ContentStore
-  private var localProgressStore: LocalWatchProgressStore
-  private let metadataService: MetadataService
+  @ObservationIgnored private var authState: AuthState
+  @ObservationIgnored private var errorHandler: ErrorHandler
+  @ObservationIgnored private var itemsService: VideoContentService
+  @ObservationIgnored private var actionsService: UserActionsService
+  @ObservationIgnored private var collectionsService: CollectionsService
+  @ObservationIgnored private var store: ContentStore
+  @ObservationIgnored private var localProgressStore: LocalWatchProgressStore
+  @ObservationIgnored private let metadataService: MetadataService
   /// When the trending chart behind the banner on screen was read (`isBannerOutdated`).
-  private var bannerChartAt: Date?
+  @ObservationIgnored private var bannerChartAt: Date?
   /// Banner cards whose images were already set up.
-  private var bannerLookups: Set<Int> = []
+  @ObservationIgnored private var bannerLookups: Set<Int> = []
 
   /// The banner's trailer (`HomeHeroTrailer`), made the first time the page asks — never
   /// with the flag off. TVOE first; kino.pub's own trailer from the title's details
@@ -989,7 +1006,7 @@ class HomeCatalog: ObservableObject {
     }
     return trailer
   }()
-  private var bannerTrailers: [Int: HeroTrailerStream?] = [:]
+  @ObservationIgnored private var bannerTrailers: [Int: HeroTrailerStream?] = [:]
 
   /// Plays the trailers' row (`\.railVideo`), on the same one player as the banner.
   lazy var rowTrailer: HomeHeroTrailer = {
@@ -1033,9 +1050,20 @@ class HomeCatalog: ObservableObject {
     bannerTrailers[itemID] = url
     return url
   }
-  private var bag = Set<AnyCancellable>()
+  @ObservationIgnored private var bag = Set<AnyCancellable>()
   /// Local progress changed while the player was up; repainted when it closes.
-  private var needsProgressRepaint = false
+  @ObservationIgnored private var needsProgressRepaint = false
+  /// The in-flight page fetch. A newer reload cancels it so a late answer cannot
+  /// paint over the shelves the reload asked for.
+  @ObservationIgnored private var fetchTask: Task<Void, Never>?
+  /// Bumped when `refresh` / a section change supersedes the fetch that is out.
+  @ObservationIgnored private var fetchGeneration = 0
+  @ObservationIgnored private var revealTask: Task<Void, Never>?
+  @ObservationIgnored private var revealGeneration = 0
+  @ObservationIgnored private var continueWatchingTask: Task<Void, Never>?
+  @ObservationIgnored private var pageTasks: [String: Task<Void, Never>] = [:]
+  /// Fire-and-forget work from Combine sinks and card actions. Cancelled on teardown.
+  @ObservationIgnored private var spawnedTasks: [UUID: Task<Void, Never>] = [:]
 
   init(itemsService: VideoContentService,
        authState: AuthState,
@@ -1070,7 +1098,7 @@ class HomeCatalog: ObservableObject {
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in
         guard let self, !self.isGuest else { return }
-        Task { await self.fetch() }
+        self.spawn { await self.fetch() }
       }
       .store(in: &bag)
     guard watchesHome else { return }
@@ -1105,7 +1133,7 @@ class HomeCatalog: ObservableObject {
         // Progress ticks used to invalidate Library watch rows and post this; Home
         // must not re-fetch watching/history/bookmarks while a film is playing.
         guard PlaybackSession.shared.currentManager == nil else { return }
-        Task { await self?.refreshContinueWatching() }
+        self?.spawnContinueWatchingRefresh()
       }
       .store(in: &bag)
     NotificationCenter.default.publisher(for: .continueWatchingReplaced)
@@ -1140,7 +1168,8 @@ class HomeCatalog: ObservableObject {
         self.store.invalidate(family: .catalog)
         self.cursors.removeAll()
         self.assembleRows()
-        Task { await self.fetch() }
+        self.supersedeFetch()
+        self.spawn { await self.fetch() }
       }
       .store(in: &bag)
     NotificationCenter.default.publisher(for: .serviceListsDidChange)
@@ -1166,15 +1195,127 @@ class HomeCatalog: ObservableObject {
 #endif
   }
 
+  isolated deinit {
+    cancelOutstandingWork()
+  }
+
+  /// Starts unstructured work and keeps the handle so teardown can cancel it.
+  private func spawn(_ work: @escaping @MainActor () async -> Void) {
+    let id = UUID()
+    spawnedTasks[id] = Task { @MainActor [weak self] in
+      await work()
+      self?.spawnedTasks[id] = nil
+    }
+  }
+
+  private func spawnContinueWatchingRefresh() {
+    continueWatchingTask?.cancel()
+    continueWatchingTask = Task { [weak self] in
+      await self?.refreshContinueWatching()
+      self?.continueWatchingTask = nil
+    }
+  }
+
+  /// A reload or a section change: the fetch that is out is stale.
+  private func supersedeFetch() {
+    fetchGeneration += 1
+    fetchTask?.cancel()
+  }
+
+  /// Reload and teardown. Card actions (`hide` / `toggleWatched`) finish unless
+  /// the catalog itself is going away (`cancelOutstandingWork`).
+  private func cancelReloadableWork() {
+    supersedeFetch()
+    revealGeneration += 1
+    revealTask?.cancel()
+    revealTask = nil
+    isRevealingSections = false
+    continueWatchingTask?.cancel()
+    continueWatchingTask = nil
+    for task in pageTasks.values { task.cancel() }
+    pageTasks.removeAll()
+    for id in cursors.keys { cursors[id]?.isLoading = false }
+  }
+
+  private func cancelOutstandingWork() {
+    cancelReloadableWork()
+    for task in spawnedTasks.values { task.cancel() }
+    spawnedTasks.removeAll()
+  }
+
+  /// A shelf or hero list that failed last time is asked again even inside its TTL,
+  /// so a blip does not leave a hole until pull-to-refresh.
+  private func refreshStoredRow(_ key: RowKey,
+                                fetch: @escaping @Sendable () async throws -> [RowItem]) async {
+    if store.lastError(key) != nil {
+      await store.refresh(key, fetch: fetch)
+    } else {
+      await store.refreshIfStale(key, fetch: fetch)
+    }
+  }
+
+  /// True when a visible shelf, the hero pool, or the whole page failed and a later
+  /// `fetch()` should try again — Home's appear path uses this because `.task` does
+  /// not re-run on return.
+  var hasFailedLoads: Bool {
+    if loadFailed { return true }
+    if showsServiceLists {
+      return loadFailed || !failedGuestListIDs.isEmpty
+    }
+    if supportsHeroBanner, FeatureFlags.homeBannerEnabled {
+      for source in heroSources where store.lastError(.homeSection(source.rawValue)) != nil {
+        return true
+      }
+    }
+    for spec in activeHomeSections {
+      switch spec.source {
+      case .filter, .shortcut, .topBookmarks:
+        if store.lastError(.homeSection(spec.id)) != nil { return true }
+      case .collections:
+        if store.lastError(.collections) != nil { return true }
+      case .liveTV, .trailers:
+        break
+      }
+    }
+    if includesContinueWatching, store.lastError(.continueWatching) != nil { return true }
+    return false
+  }
+
   /// Paints whatever's cached immediately (instant on a warm cache, still empty on a
   /// cold one — same first-launch behaviour as before), then refreshes in the
   /// background only the rows whose TTL expired. A return trip within the TTL costs
   /// zero requests.
   func fetch() async {
+    while !Task.isCancelled {
+      if let existing = fetchTask {
+        let gen = fetchGeneration
+        await existing.value
+        if fetchTask == existing { fetchTask = nil }
+        if fetchGeneration != gen { continue }
+        return
+      }
+      let gen = fetchGeneration
+      let task = Task { [weak self] in
+        guard let self else { return }
+        await self.runFetch()
+      }
+      fetchTask = task
+      await withTaskCancellationHandler {
+        await task.value
+      } onCancel: {
+        task.cancel()
+      }
+      if fetchTask == task { fetchTask = nil }
+      if fetchGeneration != gen { continue }
+      return
+    }
+  }
+
+  private func runFetch() async {
     let guest = authState.userState != .authorized
     if isGuest != guest { isGuest = guest }
     ServerContinue.shared.usesKinoPub = !guest
-    if includesContinueWatching { Task { await ServerContinue.shared.refresh() } }
+    if includesContinueWatching { spawn { await ServerContinue.shared.refresh() } }
     if isGuest { subscribeForAuth() }
     guard !showsServiceLists else {
       // Leaving a session: the last account's shelves go now, not when TMDB answers.
@@ -1188,6 +1329,8 @@ class HomeCatalog: ObservableObject {
       await fetchGuestRows()
       return
     }
+    guard !Task.isCancelled else { return }
+    let generation = fetchGeneration
     if guestRows != nil {
       guestRows = nil
       // The hero of the lists is not kino.pub's to top up.
@@ -1208,16 +1351,16 @@ class HomeCatalog: ObservableObject {
 
     await withTaskGroup(of: Void.self) { group in
       for source in heroSources {
-        group.addTask { [weak self, store] in
-          await store.refreshIfStale(.homeSection(source.rawValue)) { [weak self] in
+        group.addTask { [weak self] in
+          await self?.refreshStoredRow(.homeSection(source.rawValue)) { [weak self] in
             guard let self else { throw CancellationError() }
             return try await self.fetchHeroItems(source)
           }
         }
       }
       if includesContinueWatching {
-        group.addTask { [weak self, store] in
-          await store.refreshIfStale(.continueWatching) { [weak self] in
+        group.addTask { [weak self] in
+          await self?.refreshStoredRow(.continueWatching) { [weak self] in
             guard let self else { throw CancellationError() }
             return try await self.fetchContinueWatchingCards().map(RowItem.card)
           }
@@ -1226,15 +1369,15 @@ class HomeCatalog: ObservableObject {
       for spec in homeSections {
         switch spec.source {
         case .filter, .shortcut:
-          group.addTask { [weak self, store] in
-            await store.refreshIfStale(.homeSection(spec.id)) { [weak self] in
+          group.addTask { [weak self] in
+            await self?.refreshStoredRow(.homeSection(spec.id)) { [weak self] in
               guard let self else { throw CancellationError() }
               return try await self.fetchHomeSectionItems(spec, excludeConcerts: excludeConcerts)
             }
           }
         case .topBookmarks:
-          group.addTask { [weak self, store] in
-            await store.refreshIfStale(.homeSection(spec.id)) { [weak self] in
+          group.addTask { [weak self] in
+            await self?.refreshStoredRow(.homeSection(spec.id)) { [weak self] in
               guard let self else { throw CancellationError() }
               return try await self.fetchTopBookmarksCards().map(RowItem.card)
             }
@@ -1254,7 +1397,7 @@ class HomeCatalog: ObservableObject {
                 return try await self.fetchCollectionsPreviewCards().map(RowItem.card)
               }
             } else {
-              await store.refreshIfStale(.collections) { [weak self] in
+              await self?.refreshStoredRow(.collections) { [weak self] in
                 guard let self else { throw CancellationError() }
                 return try await self.fetchCollectionsPreviewCards().map(RowItem.card)
               }
@@ -1264,6 +1407,7 @@ class HomeCatalog: ObservableObject {
       }
     }
 
+    guard !Task.isCancelled, generation == fetchGeneration else { return }
     seedCursorsFromStore()
     assembleRows()
     isLoaded = true
@@ -1302,18 +1446,22 @@ class HomeCatalog: ObservableObject {
     cursors[rowID] = cursor
     let next = cursor.loaded + 1
 
+    pageTasks[rowID]?.cancel()
     if showsServiceLists {
-      Task { [weak self] in await self?.loadMoreGuest(rowID: rowID, from: next) }
+      pageTasks[rowID] = Task { [weak self] in
+        await self?.loadMoreGuest(rowID: rowID, from: next)
+      }
       return
     }
     let pageOneAt = cursor.pageOneAt
     let account = store.accountEpoch
 
-    Task { [weak self] in
+    pageTasks[rowID] = Task { [weak self] in
       guard let self else { return }
       defer { self.cursors[rowID]?.isLoading = false }
       do {
         let items = try await self.fetchPage(next, ofRow: rowID)
+        guard !Task.isCancelled else { return }
         let key = try self.storeKey(forRow: rowID)
         // The row went back to page 1 while this page was out: it follows nothing now.
         // Or the account changed: the page carries the last viewer's marks.
@@ -1332,6 +1480,8 @@ class HomeCatalog: ObservableObject {
         self.cursors[rowID]?.didFail = false
         self.assembleRows()
       } catch {
+        let cancelled = error is CancellationError || (error as? APIClientError)?.isCancellation == true
+        guard !cancelled, !Task.isCancelled else { return }
         // The cursor stays where it was, so a retry asks for the same page again. It is
         // flagged rather than silently retried on the next scroll: a failed page that
         // looks like the end of the catalogue is the thing being fixed here.
@@ -1430,6 +1580,7 @@ class HomeCatalog: ObservableObject {
     errorHandler.reset()
     loadFailed = false
     loadError = nil
+    cancelReloadableWork()
     cancelBannerLookups()
     if includesWatchNowExtras {
       store.invalidate(family: .watch)
@@ -1455,7 +1606,7 @@ class HomeCatalog: ObservableObject {
   /// path is the only network that should run then.
   func refreshContinueWatching(onlyIfStale: Bool = false) async {
     // The viewer's own servers keep their own minute, whatever kino.pub's row does.
-    if includesContinueWatching { Task { await ServerContinue.shared.refresh() } }
+    if includesContinueWatching { spawn { await ServerContinue.shared.refresh() } }
     guard includesContinueWatching, authState.userState == .authorized else {
       assembleRows()
       return
@@ -1943,10 +2094,11 @@ class HomeCatalog: ObservableObject {
     assembleRows()
     // A title kino.pub lacks has no history there.
     guard card.itemID > 0 else { return }
-    Task {
+    spawn {
       do {
         try await actionsService.clearHistoryForItem(id: card.itemID)
       } catch {
+        guard !Task.isCancelled else { return }
         errorHandler.setError(error)
         store.invalidate(family: .watch)
         await fetch()
@@ -1966,12 +2118,14 @@ class HomeCatalog: ObservableObject {
     store.removeCard(id: card.id, from: .continueWatching)
     localProgressStore.clear(id: card.itemID)
     assembleRows()
-    Task {
+    spawn {
       do {
         try await actionsService.toggleWatching(id: card.itemID, video: video, season: card.season)
+        guard !Task.isCancelled else { return }
         Self.forgetTitleDetails(card.itemID)
         store.invalidate(family: .watch)
       } catch {
+        guard !Task.isCancelled else { return }
         errorHandler.setError(error)
         store.invalidate(family: .watch)
         await fetch()
@@ -2882,11 +3036,13 @@ class HomeCatalog: ObservableObject {
   // MARK: - Without kino.pub
 
   /// The rows shown while no kino.pub account is connected; nil once one is.
-  private var guestRows: [MediaRow]?
+  @ObservationIgnored private var guestRows: [MediaRow]?
+  /// Guest lists whose last opening failed or timed out. Empty charts are not failures.
+  @ObservationIgnored private var failedGuestListIDs: Set<String> = []
   /// Each TMDB card's page as `PersonFilmography` opens one (`Route.details`): the item
   /// with its name, year and poster. By id alone (`Route.detailsById`) the page did not
   /// open from Home on iPhone (2026-12-03).
-  private var guestItems: [Int: MediaItem] = [:]
+  @ObservationIgnored private var guestItems: [Int: MediaItem] = [:]
 
   /// The title page for a card on the TMDB rows, nil for any other card.
   func guestItem(for cardID: Int) -> MediaItem? { guestItems[cardID] ?? ServerContinue.shared.item(for: cardID) }
@@ -2980,7 +3136,7 @@ class HomeCatalog: ObservableObject {
   }
 
   /// The banner on screen came from the page's first list (`applyGuestBanner`).
-  private var heroIsServiceList = false
+  @ObservationIgnored private var heroIsServiceList = false
 
   /// The lists this page shows, as the viewer arranged them.
   private var serviceLists: [GuestList] {
@@ -3002,6 +3158,7 @@ class HomeCatalog: ObservableObject {
     let isAtFoot = !hasMoreSections
 #endif
     guard showsServiceLists, kind == nil, genre == nil, contentType != nil, isAtFoot, !rows.isEmpty || hasFetched else { return [] }
+    _ = serviceListsEpoch
     return ServiceListStore.shared.visible(StreamingService.all, on: .streaming, id: \.id)
       .filter { $0.path(for: contentType) != nil }
   }
@@ -3011,10 +3168,11 @@ class HomeCatalog: ObservableObject {
   private func applyServiceListChoice() {
     guard showsServiceLists || guestRows != nil else { return }
     // The streaming cards are read off the store, not held here.
-    objectWillChange.send()
+    serviceListsEpoch += 1
     // The banner is the first list's, which may be another one now.
     heroIsServiceList = false
-    Task { await fetch() }
+    supersedeFetch()
+    spawn { await fetch() }
   }
 
   /// The lists' rows as drawn: under the hero, and below Continue Watching where the viewer
@@ -3217,15 +3375,20 @@ class HomeCatalog: ObservableObject {
       for await (index, opening) in group { out[index] = opening }
       return out
     }
+    guard !Task.isCancelled else { return }
     var built: [MediaRow] = []
     var items: [Int: MediaItem] = [:]
+    var failed: Set<String> = []
     for (index, list) in lists.enumerated() {
       if let row = kept[list.id] {
         built.append(row)
         for card in row.cards { items[card.id] = guestItems[card.id] }
         continue
       }
-      guard let answered = answers[index] else { continue }
+      guard let answered = answers[index] else {
+        failed.insert(list.id)
+        continue
+      }
       guard !answered.shown.isEmpty else { continue }
       let title = list.titleKey.localized
       if list.isTrailers {
@@ -3249,7 +3412,8 @@ class HomeCatalog: ObservableObject {
                             destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true)))
     }
     // Signed in while the lists were out: kino.pub's rows win.
-    guard (authState.userState != .authorized) == isGuest, showsServiceLists,
+    guard !Task.isCancelled,
+          (authState.userState != .authorized) == isGuest, showsServiceLists,
           // The viewer rearranged the lists meanwhile: the fetch that change started draws them.
           serviceLists.prefix(visibleSectionLimit).starts(with: lists) else { return }
     // No list answered at all: the worker is unreachable, not an empty chart. Rows
@@ -3273,6 +3437,7 @@ class HomeCatalog: ObservableObject {
     isLoaded = true
     hasFetched = true
     loadFailed = !anyAnswered && rows.isEmpty
+    failedGuestListIDs = failed
   }
 
   /// As far as a guest rail pages on; the opened list goes to its end (`GuestListView`).
@@ -3293,6 +3458,7 @@ class HomeCatalog: ObservableObject {
     var page = first
     while page <= Self.guestLastPage {
       guard let answer = await lookup.tmdbListPage(list.path, page: page) else {
+        guard !Task.isCancelled else { return }
         cursors[rowID]?.didFail = true
         return
       }
@@ -3323,7 +3489,7 @@ class HomeCatalog: ObservableObject {
   // MARK: «Трейлеры и тизеры»
 
   /// The trailers' row of the signed-in Home; the guest's is one of its lists.
-  private var trailerCards: [MediaCard] = []
+  @ObservationIgnored private var trailerCards: [MediaCard] = []
 
   /// The titles of `trailersPath`, soonest first, as the worker orders them. None of them is
   /// out yet, so they never go through `guestShown`.
@@ -3480,7 +3646,7 @@ class HomeCatalog: ObservableObject {
   }
 
   /// Waiting for a sign-in already: a page asks for its lists many times, one wait is enough.
-  private var awaitsSignIn = false
+  @ObservationIgnored private var awaitsSignIn = false
 
   private func subscribeForAuth() {
     guard !awaitsSignIn else { return }
@@ -3490,7 +3656,7 @@ class HomeCatalog: ObservableObject {
       .removeDuplicates()
       .sink { [weak self] _ in
         self?.awaitsSignIn = false
-        Task { await self?.fetch() }
+        self?.spawn { await self?.fetch() }
       }.store(in: &bag)
   }
 }
@@ -3500,4 +3666,24 @@ private enum ContinueWatchingFetchError: Error {
   /// outage, not "nothing to continue watching". Signals `ContentStore` to keep the
   /// cached row instead of overwriting it with an empty one.
   case allSourcesFailed
+}
+
+/// Holds one `HomeCatalog` for a view. `@State`'s stored value is not an autoclosure,
+/// so a naive `@StateObject` → `@State` swap would build a new catalog on every
+/// view `init` and throw away all but the first.
+@MainActor
+final class HomeCatalogStorage {
+  private let make: () -> HomeCatalog
+  private var stored: HomeCatalog?
+
+  init(_ make: @escaping () -> HomeCatalog) {
+    self.make = make
+  }
+
+  var catalog: HomeCatalog {
+    if let stored { return stored }
+    let created = make()
+    stored = created
+    return created
+  }
 }
