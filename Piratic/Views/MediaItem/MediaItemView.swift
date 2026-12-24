@@ -348,21 +348,15 @@ struct MediaItemView: View {
   /// The episode whose magnifying glass opened «Где смотреть» (TMDB / TVmaze numbering).
   @State private var whereToWatchEpisode: EpisodeNumbers?
 #if !os(tvOS)
-  /// Its sources, asked live as the popup opens (the rows of «Выберите версию»).
-  @StateObject private var episodeSourcesFeed = VersionPickerFeed()
+  /// Its sources, asked live as the popup opens (the rows of «Выберите версию»). `@State`,
+  /// not observed: only the popup's list draws it (`VersionSourceList` observes it), and
+  /// observed here every answer rebuilt the page and its hero.
+  @State private var episodeSourcesFeed = VersionPickerFeed()
 #endif
   /// The page's visible height (non-tvOS).
   @State private var pageHeight: CGFloat = 0
 #if os(iOS)
   @State private var pageBottomInset: CGFloat = 0
-#endif
-#if !os(tvOS)
-  /// The rows under the hero join one frame after it. Built in the same pass as the
-  /// hero they made one stall of 0.5–1 s on the Mac (the season rail ~190 ms, the ratings
-  /// ~150, the trailers ~100; `-PIRATICPerfWalk`, 2026-12-09); in two the hero shows and
-  /// the window answers between them. A page coming back scrolled down builds them at
-  /// once, so its place can be found.
-  @State private var showsBelowHero = false
 #endif
 #if os(macOS)
   /// The toolbar's «…» gets its links, Filmix, image and folder items once the page has
@@ -376,7 +370,11 @@ struct MediaItemView: View {
 #else
   private var fillsOverflowMenu: Bool { true }
 #endif
+#if os(tvOS)
+  // Only Menu on tvOS uses it. Its value changes as a page is pushed, and reading it
+  // elsewhere rebuilt the page and its hero twice per opening for nothing (2026-12-24).
   @Environment(\.dismiss) private var dismiss
+#endif
 #if os(macOS)
   /// `.key` when this page's window is the key window again — back from the player
   /// window (paused, still open) or from another app.
@@ -1509,9 +1507,7 @@ struct MediaItemView: View {
 #if os(tvOS)
           contentSections
 #else
-          if showsBelowHero || itemModel.scrollMemory.y > 1 {
-            contentSections
-          }
+          BelowHeroRows(builtAtOnce: itemModel.scrollMemory.y > 1) { contentSections }
 #endif
         }
 #if os(iOS)
@@ -1523,15 +1519,6 @@ struct MediaItemView: View {
         // measured only half the sidebar as its margin (140 pt): the hero's words sat under
         // the sidebar and its scores ran off the right edge (Sasha, 2026-12-16).
         .modifier(ProposedWidth())
-#endif
-#if !os(tvOS)
-        .task {
-          guard !showsBelowHero else { return }
-          // After the hero's first frame is on screen, not in the same transaction.
-          await Task.yield()
-          try? await Task.sleep(for: .milliseconds(16))
-          showsBelowHero = true
-        }
 #endif
         .onChange(of: scrollRequest) { _, anchor in
           guard let anchor else { return }
@@ -3783,6 +3770,39 @@ struct DetailStackBreak<Content: View>: View {
 
   var body: some View { content() }
 }
+
+#if !os(tvOS)
+/// The rows under the hero, joining one frame after it. Built in the same pass as the
+/// hero they made one stall of 0.5–1 s on the Mac (the season rail ~190 ms, the ratings
+/// ~150, the trailers ~100; `-PIRATICPerfWalk`, 2026-12-09); in two the hero shows and
+/// the window answers between them. A page coming back scrolled down builds them at
+/// once, so its place can be found. The switch is kept here, not on the page: there it
+/// rebuilt the hero as well.
+private struct BelowHeroRows<Content: View>: View {
+  private let content: () -> Content
+  @State private var isBuilt: Bool
+
+  init(builtAtOnce: Bool, @ViewBuilder content: @escaping () -> Content) {
+    self.content = content
+    _isBuilt = State(initialValue: builtAtOnce)
+  }
+
+  var body: some View {
+    if isBuilt {
+      content()
+    } else {
+      Color.clear
+        .frame(height: 0)
+        .task {
+          // After the hero's first frame is on screen, not in the same transaction.
+          await Task.yield()
+          try? await Task.sleep(for: .milliseconds(16))
+          isBuilt = true
+        }
+    }
+  }
+}
+#endif
 
 #if os(iOS) || os(visionOS)
 /// «Удалить загрузку» for the downloaded film's circle in the hero's row. On the page, over
