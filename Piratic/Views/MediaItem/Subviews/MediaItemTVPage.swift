@@ -3,8 +3,8 @@
 //  MediaItemTVPage.swift
 //  Piratic
 //
-//  The tvOS detail page under the hero: `MediaItemTVSections` says what is on it, one
-//  `TVEmbeddedPage` draws it, and this is what a Select on any of it does.
+//  The tvOS detail page: `TVPage` scrolls the hero, the rails and the sections, and
+//  this is what a Select on any of it does.
 //
 //  Navigation goes through the same hook the TVUIKit rails use (`mediaNavigation`), a card
 //  that was cut short opens the shared info popup (the clipped thing is the trigger), a
@@ -20,12 +20,14 @@ struct MediaItemTVPage: View {
   var model: MediaItemModel
   /// One coordinator for every poster row on the page, shared with the page above it.
   @ObservedObject var cardMenu: MediaCardMenuCoordinator
-  /// Focus is on the last card it can reach, with words under it (box office, the footer):
-  /// the page scrolls to `endAnchor`, which no focus move would ever bring on screen.
-  var onReachesEnd: () -> Void = {}
-
-  /// The page's last line, for the host's `ScrollViewReader`.
-  static let endAnchor = "media-item-tv-page-end"
+  var heroHeight: CGFloat
+  var hero: AnyView
+  var failure: AnyView?
+  var seasons: AnyView?
+  var versions: AnyView?
+  var trailers: AnyView?
+  /// The SwiftUI stack, when `FeatureFlags.tvDetailSections` is off.
+  var fallbackInfo: AnyView?
 
 #if DEBUG
   private static let debugSpecPopup = UserDefaults.standard.string(forKey: "PIRATICOpenSpecPopup")
@@ -36,6 +38,13 @@ struct MediaItemTVPage: View {
   @Environment(\.mediaNavigation) private var mediaNavigation
   @EnvironmentObject private var authState: AuthState
   @Environment(ErrorHandler.self) private var errorHandler
+  @Environment(\.appContext) private var appContext
+  @Environment(\.pageBackdropStage) private var backdropStage
+  @Environment(\.mediaScorePlates) private var scorePlates
+  @Environment(\.titleImageRoute) private var titleImageRoute
+  @Environment(\.pageMargins) private var pageMargins
+  @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
+  @Environment(\.openURL) private var openURL
 
   @State private var revealedFacts: Set<String> = []
   @State private var popup: Popup?
@@ -79,35 +88,23 @@ struct MediaItemTVPage: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
-      TVEmbeddedPage(
-        sections: MediaItemTVSections.make(input),
-        accessibilityID: "piratic.page.detail",
-        onSelect: { _, item in select(item) },
-        contextMenuProvider: { card in
-          MediaCardContextMenus.entries(for: card,
-                                        surface: .shelf,
-                                        menu: cardMenu,
-                                        pushRoute: { navigationState.push($0) },
-                                        openURL: { _ in })
-        },
-        onReachesLastFocusTarget: onReachesEnd
-      )
-      // Without a full-width focus section Up from the right side of a row can miss the
-      // hero and jump to the tab bar — the engine searches straight up.
-      .focusSection()
-
-      // Where the title came from and when — and the metadata debug log, a dev tool.
-      MediaItemInfoColumns.InfoFooter(mediaItem: model.hero.mediaItem,
-                                      attribution: model.hero.externalMetadata.attribution,
-                                      tmdbId: model.hero.externalMetadata.tmdbId,
-                                      isSeries: model.hero.mediaItem.isEpisodic,
-                                      debugLog: model.hero.externalMetadata.debugLog)
-        .padding(.horizontal, MediaItemLayout.horizontalInset)
-        // HIG: 60 pt from the bottom of the screen, which is where the page ends.
-        .padding(.bottom, 60)
-        .id(Self.endAnchor)
-    }
+    TVPage(
+      sections: pageSections,
+      accessibilityID: "piratic.page.detail",
+      onSelect: { _, item in select(item) },
+      contextMenuProvider: { card in
+        MediaCardContextMenus.entries(for: card,
+                                      surface: .shelf,
+                                      menu: cardMenu,
+                                      pushRoute: { navigationState.push($0) },
+                                      openURL: { _ in })
+      },
+      returnsToTopOnMenu: true,
+      contentID: "\(model.hero.mediaItem.id)",
+      hosted: hostedViews,
+      claimsInitialFocus: false,
+      onReachesLastFocusTarget: {}
+    )
     .infoPopup(popupTitle, isPresented: popupBinding) { popupContent }
 #if DEBUG
     // `-PIRATICOpenTMDB movie/<id>:<year>:<name> -PIRATICOpenSpecPopup box-office`: that
@@ -125,6 +122,66 @@ struct MediaItemTVPage: View {
     .fullScreenCover(isPresented: $showsGallery) {
       StillsGallery(stills: model.hero.externalMetadata.stills)
     }
+  }
+
+  private var pageSections: [TVPageSection] {
+    var sections: [TVPageSection] = [
+      .hosted(id: "hero", height: heroHeight),
+    ]
+    if failure != nil { sections.append(.hosted(id: "failure")) }
+    if seasons != nil { sections.append(.hosted(id: "seasons")) }
+    if versions != nil { sections.append(.hosted(id: "versions")) }
+    if trailers != nil { sections.append(.hosted(id: "trailers")) }
+    if let fallbackInfo {
+      _ = fallbackInfo
+      sections.append(.hosted(id: "info"))
+    } else {
+      sections.append(contentsOf: MediaItemTVSections.make(input))
+    }
+    sections.append(.hosted(id: "footer"))
+    return sections
+  }
+
+  private var hostedViews: [String: AnyView] {
+    var views: [String: AnyView] = [
+      "hero": wrap(hero),
+      "footer": wrap(AnyView(footer)),
+    ]
+    if let failure { views["failure"] = wrap(failure) }
+    if let seasons { views["seasons"] = wrap(seasons) }
+    if let versions { views["versions"] = wrap(versions) }
+    if let trailers { views["trailers"] = wrap(trailers) }
+    if let fallbackInfo { views["info"] = wrap(fallbackInfo) }
+    return views
+  }
+
+  private var footer: some View {
+    MediaItemInfoColumns.InfoFooter(mediaItem: model.hero.mediaItem,
+                                    attribution: model.hero.externalMetadata.attribution,
+                                    tmdbId: model.hero.externalMetadata.tmdbId,
+                                    isSeries: model.hero.mediaItem.isEpisodic,
+                                    debugLog: model.hero.externalMetadata.debugLog)
+      .padding(.horizontal, MediaItemLayout.horizontalInset)
+      .padding(.bottom, 60)
+  }
+
+  /// Hosted roots are a separate SwiftUI graph, so the page's environment is written
+  /// onto each one.
+  private func wrap(_ view: AnyView) -> AnyView {
+    AnyView(
+      view
+        .environment(errorHandler)
+        .environment(navigationState)
+        .environmentObject(authState)
+        .environment(\.appContext, appContext)
+        .environment(\.mediaNavigation, mediaNavigation)
+        .environment(\.pageBackdropStage, backdropStage)
+        .environment(\.mediaScorePlates, scorePlates)
+        .environment(\.titleImageRoute, titleImageRoute)
+        .environment(\.pageMargins, pageMargins)
+        .environment(\.usesTVUIKitPosters, usesTVUIKitPosters)
+        .environment(\.openURL, openURL)
+    )
   }
 
   // MARK: - Select
@@ -159,7 +216,7 @@ struct MediaItemTVPage: View {
 
     // The pills of type, year, country and genre that opened a narrowed search are gone: the
     // table under the page says what they said.
-    case .chip, .feature, .hero, .masthead, .groupTitle, .placeholder, .tile:
+    case .chip, .feature, .hero, .masthead, .groupTitle, .placeholder, .tile, .hosted:
       break
     }
   }
@@ -454,6 +511,23 @@ private struct StillsGallery: View {
       default: break
       }
     }
+  }
+}
+
+/// Owns the hero's `@FocusState` inside the hosted cell. The page's own focus state
+/// lives in another SwiftUI graph and cannot name these buttons.
+struct TVDetailHeroHost<Content: View>: View {
+  let entry: MediaItemFocusTarget
+  @ViewBuilder var content: (FocusState<MediaItemFocusTarget?>.Binding) -> Content
+  @FocusState private var focus: MediaItemFocusTarget?
+  @State private var landed = false
+
+  var body: some View {
+    content($focus)
+      .defaultFocus($focus, entry, priority: landed ? .automatic : .userInitiated)
+      .onChange(of: focus) { _, target in
+        if target != nil { landed = true }
+      }
   }
 }
 #endif

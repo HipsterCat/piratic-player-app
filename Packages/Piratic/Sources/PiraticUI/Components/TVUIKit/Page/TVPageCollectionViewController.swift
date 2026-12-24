@@ -91,6 +91,8 @@ public final class TVPageCollectionViewController: UIViewController {
   /// Focus landed on the last card it can reach, and the page goes on under it in words
   /// only. An embedded page does not scroll itself, so its host brings its end on screen.
   public var onReachesLastFocusTarget: (() -> Void)?
+  /// SwiftUI roots for `.hosted` items, keyed by the item id.
+  public var hostedContent: [String: AnyView] = [:]
   /// SwiftUI `.onExitCommand` is attached only while this is true, so at the top
   /// row the modifier is `nil` and the tab bar keeps the system default.
   public var onBelowTopRowChange: ((Bool) -> Void)?
@@ -839,6 +841,13 @@ public final class TVPageCollectionViewController: UIViewController {
                                  topInset: self.collectionView.adjustedContentInset.top)
     }
 
+    let hosted = UICollectionView.CellRegistration<TVPageHostedCell, TVPageItemID> {
+      [weak self] cell, _, id in
+      guard let self, case .hosted(let hostedID, _)? = self.itemsByID[id] else { return }
+      cell.redirectsEntryFocus = hostedID == "hero"
+      cell.show(self.hostedContent[hostedID], parent: self)
+    }
+
     let masthead = UICollectionView.CellRegistration<TVPageMastheadCell, TVPageItemID> {
       [weak self] cell, _, id in
       guard let self, case .masthead(let header)? = self.itemsByID[id] else { return }
@@ -943,6 +952,8 @@ public final class TVPageCollectionViewController: UIViewController {
         return collectionView.dequeueConfiguredReusableCell(using: hero, for: indexPath, item: id)
       case .masthead:
         return collectionView.dequeueConfiguredReusableCell(using: masthead, for: indexPath, item: id)
+      case .hosted:
+        return collectionView.dequeueConfiguredReusableCell(using: hosted, for: indexPath, item: id)
       case .groupTitle:
         return collectionView.dequeueConfiguredReusableCell(using: groupTitle, for: indexPath, item: id)
       case .rating:
@@ -1179,7 +1190,7 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private static func takesFocus(_ item: TVPageItem) -> Bool {
     switch item {
-    case .groupTitle, .placeholder: return false
+    case .groupTitle, .placeholder, .hosted: return false
     case .info(.spec(let spec)): return spec.opensInPopup
     default: return true
     }
@@ -1564,6 +1575,19 @@ public final class TVPageCollectionViewController: UIViewController {
     }
   }
 
+  /// Redraw hosted cells whose SwiftUI root changed under the same item id.
+  func refreshHostedCells() {
+    guard isViewLoaded else { return }
+    for cell in collectionView.visibleCells {
+      guard let hosted = cell as? TVPageHostedCell,
+            let path = collectionView.indexPath(for: cell),
+            let id = dataSource.itemIdentifier(for: path),
+            case .hosted(let hostedID, _)? = itemsByID[id] else { continue }
+      hosted.redirectsEntryFocus = hostedID == "hero"
+      hosted.show(hostedContent[hostedID], parent: self)
+    }
+  }
+
   /// Everything the layout reads from a section — not its items, except a chip row's
   /// titles (a filter row places each pill at its measured width).
   /// A filter row's pills are laid out at their measured widths, so a title change
@@ -1581,6 +1605,9 @@ public final class TVPageCollectionViewController: UIViewController {
     // stats text must not invalidate (that jump stole focus off the first poster).
     if case .masthead(let header) = section.items.first {
       signature += "|\(header.style)|\(header.stats.isEmpty ? 0 : 1)"
+    }
+    if case .hosted(_, let height) = section.items.first {
+      signature += "|\(height)"
     }
     // A strip places every cell by hand from what the cards are: a column of specs is as
     // tall as its rows, a pill as wide as its title, a group as wide as its heading.
@@ -1696,7 +1723,7 @@ public final class TVPageCollectionViewController: UIViewController {
   /// Coming back to the page without the tab bar — out of a pushed page, the player —
   /// still lands on that card: `indexPathForPreferredFocusedView` answers it.
   private var remembersFocusNow: Bool {
-    remembersFocus && sections.first?.kind != .hero
+    remembersFocus && sections.first?.kind != .hero && sections.first?.kind != .hosted
   }
 
   public override var preferredFocusEnvironments: [UIFocusEnvironment] {
@@ -1796,8 +1823,7 @@ public final class TVPageCollectionViewController: UIViewController {
   }
 
   public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    if presses.contains(where: { $0.type == .menu }),
-       DetailPageMenu.consumeIfFocusIsInPage() || returnToTopRow() {
+    if presses.contains(where: { $0.type == .menu }), returnToTopRow() {
       consumedMenuPress = true
       return
     }
@@ -1989,7 +2015,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if wantsTopFocus, let top = topIndexPath, indexPath != top, !ownsFocus { return false }
     switch item {
     // The hero's buttons take focus, not its cell.
-    case .placeholder, .groupTitle, .hero: return false
+    case .placeholder, .groupTitle, .hero, .hosted: return false
     default: return true
     }
   }
@@ -2000,14 +2026,15 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if prefersFirstPosterFocus { return firstPosterIndexPath }
     // A page that opens with focus in it (no tab bar above) starts on the hero — the
     // cell names the button. Once: after that the engine's own geometry decides.
-    if sections.first?.kind == .hero, focusedPath == nil, !hasPickedInitialHeroFocus {
+    if sections.first?.kind == .hero || sections.first?.kind == .hosted,
+       focusedPath == nil, !hasPickedInitialHeroFocus {
       hasPickedInitialHeroFocus = true
       return IndexPath(item: 0, section: 0)
     }
     // The page asked for focus again — back out of a page or the player over it, when
     // UIKit has no view of its own to restore (the trailer's player took the window's
     // focus): the card focus last left, not the hero at the top (Sasha, 2026-10-23).
-    if sections.first?.kind == .hero {
+    if sections.first?.kind == .hero || sections.first?.kind == .hosted {
       if let path = rememberedIndexPath() { return path }
       guard let last = lastFocusedPath, sections.indices.contains(last.section),
             dataSource.itemIdentifier(for: last) != nil else { return IndexPath(item: 0, section: 0) }
@@ -2093,7 +2120,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow
     }
     publishBelowTopIfNeeded()
-    if sections.first?.kind == .hero,
+    if sections.first?.kind == .hero || sections.first?.kind == .hosted,
        let next = context.nextFocusedView, next.isDescendant(of: collectionView) {
       let section = resolved?.section
       engineScrolledForFocus = false
@@ -2117,14 +2144,22 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     // office) that no focus move can ever bring on screen: the host scrolls to its end
     // (Sasha, 2026-12-16: «не проскроллить к боксофису»).
     if let onReachesLastFocusTarget, let resolved,
-       !(sections.first?.kind == .hero && resolved.section == 0),
+       !((sections.first?.kind == .hero || sections.first?.kind == .hosted) && resolved.section == 0),
        let next = context.nextFocusedView, next.isDescendant(of: collectionView),
        context.previouslyFocusedView?.isDescendant(of: collectionView) == true,
        !context.focusHeading.contains(.up), isLastFocusTarget(resolved) {
       // After the engine's own scroll to the card, never on top of it.
       coordinator.addCoordinatedAnimations(nil) { [weak self] in
-        guard self?.focusedPath == resolved else { return }
+        guard let self, self.focusedPath == resolved else { return }
         onReachesLastFocusTarget()
+        // A scrolling page brings its own end on screen; an embedded one cannot.
+        guard !self.isEmbedded else { return }
+        let bottom = self.collectionView.contentSize.height - self.collectionView.bounds.height
+          + self.collectionView.adjustedContentInset.bottom
+        let top = -self.collectionView.adjustedContentInset.top
+        let y = max(bottom, top)
+        guard self.collectionView.contentOffset.y < y - 1 else { return }
+        self.collectionView.setContentOffset(CGPoint(x: 0, y: y), animated: true)
       }
     }
     if prefersFirstPosterFocus, !didPlacePosterFocus,
@@ -2261,7 +2296,7 @@ extension TVPageCollectionViewController: UICollectionViewDataSourcePrefetching 
       return header.photoURL
     case .info(.gallery(let gallery)):
       return gallery.images.first
-    case .chip, .tile, .placeholder, .info, .groupTitle, .hero:
+    case .chip, .tile, .placeholder, .info, .groupTitle, .hero, .hosted:
       return nil
     }
   }

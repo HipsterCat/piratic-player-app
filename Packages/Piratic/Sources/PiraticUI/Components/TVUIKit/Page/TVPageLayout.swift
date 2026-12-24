@@ -170,6 +170,8 @@ public enum TVPageLayout {
       layoutSection = bannerRail(containerWidth: containerWidth, sideInset: sideInset)
     case (.hero, _):
       layoutSection = hero(containerWidth: containerWidth, height: heroHeight)
+    case (.hosted, _):
+      layoutSection = hosted(section, containerWidth: containerWidth)
     case (.strip, _):
       layoutSection = strip(section, contentWidth: contentWidth, sideInset: sideInset, scrolled: stripScrolled)
     case (_, .rail):
@@ -410,6 +412,20 @@ public enum TVPageLayout {
     }
     layoutSection.contentInsets = edges
     return layoutSection
+  }
+
+  /// One hosted SwiftUI block, the container's full width. A positive height is
+  /// absolute (the title hero is the screen); 0 is estimated and the cell measures.
+  @MainActor
+  private static func hosted(_ section: TVPageSection, containerWidth: CGFloat) -> NSCollectionLayoutSection {
+    let stated: CGFloat
+    if case .hosted(_, let height) = section.items.first { stated = height } else { stated = 0 }
+    let dimension: NSCollectionLayoutDimension = stated > 0 ? .absolute(stated) : .estimated(240)
+    let size = NSCollectionLayoutSize(widthDimension: .absolute(max(containerWidth, 1)),
+                                      heightDimension: dimension)
+    let group = NSCollectionLayoutGroup.horizontal(layoutSize: size,
+                                                   subitems: [NSCollectionLayoutItem(layoutSize: size)])
+    return NSCollectionLayoutSection(group: group)
   }
 
   /// One full-width focusable header that scrolls with the page. Estimated height is
@@ -805,6 +821,10 @@ public enum TVPageCellMetrics {
     case .banner, .hero:
       let height = (key.width / TVPageLayout.bannerAspect).rounded()
       let size = CGSize(width: key.width, height: height)
+      return TVPageCellRecipe(itemSize: size, artInsets: .zero, belowItem: 0,
+                              artSize: size, posterContentSize: size)
+    case .hosted:
+      let size = CGSize(width: key.width, height: 240)
       return TVPageCellRecipe(itemSize: size, artInsets: .zero, belowItem: 0,
                               artSize: size, posterContentSize: size)
     }

@@ -1323,16 +1323,15 @@ struct MediaItemView: View {
   @ViewBuilder
   private var details: some View {
     if paintsPage {
+#if os(tvOS)
+      tvDetailPage
+#else
       scrollDetails
         // `.userInitiated` only for the first landing: the default `.automatic` is a
         // hint, and tvOS otherwise takes the topmost focusable element. After that
         // seed, keep `.automatic` so dismissing the player can restore a UIKit
         // episode (or Play) instead of yanking back to the hero.
         .defaultFocus($focus, entryFocus, priority: entryFocusPriority)
-#if os(tvOS)
-        .onChange(of: focus) { _, target in
-          if target != nil { didSeedEntryFocus = true }
-        }
 #endif
     } else {
 #if os(tvOS)
@@ -1377,13 +1376,109 @@ struct MediaItemView: View {
   /// is the hero's own `.background` and scrolls away with it. Either way the page keeps
   /// no fold state, no scroll target behaviour and no scroll-driven layer, which is what
   /// used to re-render every shelf on each hero↔section move.
+#if os(tvOS)
+  /// The title page is one `TVPage`: the hero and the rails are hosted sections, the
+  /// rows under them are the same collection Home uses.
+  private var tvDetailPage: some View {
+    GeometryReader { geo in
+      let heroHeight = (geo.size.height * MediaItemLayout.heroFraction).rounded()
+      MediaItemTVPage(
+        model: itemModel,
+        cardMenu: relatedRowsMenu,
+        heroHeight: heroHeight,
+        hero: AnyView(tvHostedHero(height: heroHeight)),
+        failure: itemModel.hero.loadFailed ? AnyView(detailsFailure) : nil,
+        seasons: {
+          guard let seasons = seasonsForDisplay, !seasons.isEmpty else { return nil }
+          return AnyView(MediaItemObservationHost(model: itemModel) { seasonsRail(seasons) })
+        }(),
+        versions: itemModel.hero.mediaItem.playbackVariants.isEmpty ? nil : AnyView(versionsRail),
+        trailers: trailerEntriesEmpty ? nil : AnyView(
+          TrailersRailView(item: itemModel.hero.mediaItem,
+                           videos: titlePageVideos,
+                           linkProvider: itemModel.linkProvider,
+                           stillURLs: trailerStillURLs,
+                           showsChrome: true,
+                           totalCount: itemModel.playback.titlePageVideosTotal,
+                           pendingVideos: itemModel.titlePageVideosPending,
+                           onCardShown: { [weak model = itemModel] index in model?.titlePageVideoShown(index) })
+        ),
+        fallbackInfo: FeatureFlags.tvDetailSections ? nil : AnyView(infoSections)
+      )
+    }
+    .ignoresSafeArea()
+  }
+
+  private func tvHostedHero(height: CGFloat) -> some View {
+    TVDetailHeroHost(entry: entryFocus) { focus in
+      MediaItemObservationHost(model: itemModel) {
+        detailHero(focus: focus, onFocusEntered: nil)
+          .frame(height: height)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .focusSection()
+          .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
+      }
+    }
+  }
+#endif
+
   private var scrollDetails: some View {
     ScrollViewReader { proxy in
       ScrollView(.vertical) {
         VStack(alignment: .leading, spacing: MediaItemLayout.pageSpacing) {
           MediaItemObservationHost(model: itemModel) {
+            detailHero(focus: $focus, onFocusEntered: {
+              withAnimation(.easeInOut(duration: 0.4)) {
+                proxy.scrollTo(Self.heroAnchor, anchor: .top)
+              }
+            })
+          }
+
+          if itemModel.hero.loadFailed {
+            detailsFailure
+          }
+
+#if os(tvOS)
+          MediaItemObservationHost(model: itemModel) {
+            contentSections
+          }
+#else
+          BelowHeroRows(builtAtOnce: itemModel.scrollMemory.y > 1) {
+            MediaItemObservationHost(model: itemModel) {
+              contentSections
+            }
+          }
+#endif
+        }
+#if os(iOS)
+        .modifier(ProposedWidth())
+#endif
+        .onChange(of: scrollRequest) { _, anchor in
+          guard let anchor else { return }
+          withAnimation(.easeInOut(duration: 0.4)) { proxy.scrollTo(anchor, anchor: .top) }
+          scrollRequest = nil
+        }
+      }
+      .background(usesBlurredBackdrop ? Color.clear : Color.Piratic.background)
+      .coordinateSpace(name: MediaItemLayout.scrollSpace)
+      .onGeometryChange(for: CGFloat.self, of: { $0.size.height.rounded() }) { pageHeight = $0 }
+#if os(iOS)
+      .onGeometryChange(for: CGFloat.self, of: { $0.safeAreaInsets.bottom.rounded() }) { pageBottomInset = $0 }
+#endif
+#if !os(tvOS)
+      .environment(\.scrollMemory, itemModel.scrollMemory)
+      .environment(\.scoresDrawnSettled, itemModel.wasReopened)
+      .remembersScroll()
+#endif
+    }
+  }
+
+  /// The title hero. `onFocusEntered` scrolls the SwiftUI page back to it; the tvOS
+  /// collection does that itself when the hero takes focus.
+  private func detailHero(focus: FocusState<MediaItemFocusTarget?>.Binding,
+                          onFocusEntered: (() -> Void)?) -> some View {
           MediaItemHeroView(mediaItem: itemModel.hero.mediaItem,
-                            focus: $focus,
+                            focus: focus,
                             trailer: trailer,
                             phase: itemModel.heroPhase,
                             linkProvider: itemModel.linkProvider,
@@ -1435,11 +1530,7 @@ struct MediaItemView: View {
                             externalCastNames: itemModel.externalCastNames,
                             externalMetadataLoaded: itemModel.heroLogoResolved,
                             onShowMoreVersions: { showMoreVersions() },
-                            onFocusEntered: {
-                              withAnimation(.easeInOut(duration: 0.4)) {
-                                proxy.scrollTo(Self.heroAnchor, anchor: .top)
-                              }
-                            },
+                            onFocusEntered: onFocusEntered,
                             ensureBookmarkFoldersLoaded: {
                               await itemModel.ensureBookmarkFoldersLoaded()
                             },
@@ -1470,136 +1561,8 @@ struct MediaItemView: View {
                             episodeExtras: itemModel.hero.heroEpisodeScores?.extras(for: itemModel.primaryEpisodeSchedule) ?? [],
                             pageHeight: pageHeight,
                             pageBottomInset: heroPageBottomInset)
-            .id(Self.heroAnchor)
-            .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
-#if os(tvOS)
-            // Screen height minus a peek strip: the slice of the first section showing
-            // under the hero at rest is what says there is more below.
-            .containerRelativeFrame(.vertical, alignment: .topLeading) { length, _ in
-              length * MediaItemLayout.heroFraction
-            }
-            // Apple's tvOS layout guidance: without a full-width focus section on the
-            // header, Up from the right side of the shelves below can miss it or jump
-            // to the tab bar, because the engine searches straight up.
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .focusSection()
-#endif
-          }
-
-          if itemModel.hero.loadFailed {
-            detailsFailure
-          }
-
-#if os(tvOS)
-          MediaItemObservationHost(model: itemModel) {
-            contentSections
-          }
-#else
-          BelowHeroRows(builtAtOnce: itemModel.scrollMemory.y > 1) {
-            MediaItemObservationHost(model: itemModel) {
-              contentSections
-            }
-          }
-#endif
-        }
-#if os(iOS)
-        // A wide rail must not widen the vertical scroll content and shift every section.
-        // The width the scroll view is offered, not its last size: `containerRelativeFrame`
-        // read the scroll view as it was, so a page laid out once before the iPad's
-        // sidebar inset was known (1376 pt) kept that width when offered 1096 beside the
-        // sidebar. The page then overflowed the column by 280 pt, was centred on it, and
-        // measured only half the sidebar as its margin (140 pt): the hero's words sat under
-        // the sidebar and its scores ran off the right edge (Sasha, 2026-12-16).
-        .modifier(ProposedWidth())
-#endif
-        .onChange(of: scrollRequest) { _, anchor in
-          guard let anchor else { return }
-          withAnimation(.easeInOut(duration: 0.4)) { proxy.scrollTo(anchor, anchor: .top) }
-          scrollRequest = nil
-        }
-#if os(tvOS)
-        // Box office and the footer are words under the last focusable card: only this
-        // brings them on screen (Sasha, 2026-12-16). The request comes as focus lands,
-        // while the engine is still scrolling the page to the card: a scroll asked for
-        // then is lost under the engine's, so it waits for the page to come to rest.
-        .onChange(of: pageEndRequest) {
-          if pageScrollPhase == .idle {
-            scrollToPageEnd(proxy)
-          } else {
-            pageEndPending = true
-          }
-        }
-#endif
-#if os(tvOS)
-        .background {
-          // Inside the scroll, so the anchor's enclosing scroll view is this page's: in
-          // the ScrollView's own background it was a sibling of it, never found the
-          // page, and Menu on a card fell to SwiftUI with no offset and closed the title.
-          DetailPageMenuAnchor(onMenu: { menuReturnsToHero(proxy, belowHero: true) })
-        }
-        // tvOS Menu reads it (`menuReturnsToHero`). Elsewhere nothing does, and a
-        // preference rewritten on every scrolled frame was pure per-frame graph work.
-        .background {
-          GeometryReader { geo in
-            Color.clear.preference(
-              key: PageScrollOffsetKey.self,
-              value: geo.frame(in: .named(MediaItemLayout.scrollSpace)).minY
-            )
-          }
-        }
-#endif
-//        .padding(.bottom, MediaItemLayout.bottomPadding)
-      }
-#if os(tvOS)
-      .onScrollPhaseChange { _, phase in
-        pageScrollPhase = phase
-        guard phase == .idle, pageEndPending else { return }
-        pageEndPending = false
-        scrollToPageEnd(proxy)
-      }
-#endif
-      // Clear over the blurred picture, which then stays put behind the scrolling page.
-      .background(usesBlurredBackdrop ? Color.clear : Color.Piratic.background)
-      .coordinateSpace(name: MediaItemLayout.scrollSpace)
-#if !os(tvOS)
-      // The window's height, for the hero's synopsis lines (`pageHeight`).
-      .onGeometryChange(for: CGFloat.self, of: { $0.size.height.rounded() }) { pageHeight = $0 }
-#if os(iOS)
-      // What the tab bar and the home indicator cover under it: a phone on its side
-      // fills the screen with its hero and keeps the words above them.
-      .onGeometryChange(for: CGFloat.self, of: { $0.safeAreaInsets.bottom.rounded() }) { pageBottomInset = $0 }
-#endif
-#endif
-#if os(tvOS)
-      .onPreferenceChange(PageScrollOffsetKey.self) { pageScrollMinY = $0 }
-      .onExitCommand {
-        // A hero control has focus: this is the hero, Menu closes the title. Decided by
-        // focus, not by the remembered scroll offset — that offset went stale after the
-        // scroll back up, and Menu on Play then scrolled to where the page already was
-        // instead of closing it (UI test, 2026-11-17).
-        FocusLog.decision("menu (SwiftUI): focus=\(focus.map { "\($0)" } ?? "nil") offset=\(DetailPageMenu.focusedPageOffset().map { "\(Int($0))" } ?? "nil")")
-        if let focus, focus != .versionsRail {
-          FocusLog.decision("menu (SwiftUI): at the hero, dismiss")
-          dismiss()
-        } else if !menuReturnsToHero(proxy) {
-          FocusLog.decision("menu (SwiftUI): not below the hero, dismiss")
-          dismiss()
-        }
-      }
-#endif
-#if !os(tvOS)
-      // Where the page was, kept by its model: coming back to the section finds it
-      // there (`MediaItemModelCache`).
-      .environment(\.scrollMemory, itemModel.scrollMemory)
-      .environment(\.scoresDrawnSettled, itemModel.wasReopened)
-      .remembersScroll()
-#endif
-#if os(tvOS)
-      // A focused card's lift and a focused button's scale are drawn outside their
-      // frames; the page's own edges must not cut them.
-      .scrollClipDisabled()
-#endif
-    }
+      .id(Self.heroAnchor)
+      .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
   }
 
   /// The details call failed under a hero painted from the card: what went wrong and
@@ -1668,16 +1631,6 @@ struct MediaItemView: View {
   private static let versionsAnchor = "media-item-versions"
   private static let ratingsAnchor = "media-item-ratings"
   private static let ratingsAnchorMargin: CGFloat = 96
-
-#if os(tvOS)
-  /// The page's last line on screen, with the focused card (the last one focus can reach)
-  /// still above it: box office and the footer have no other way up.
-  private func scrollToPageEnd(_ proxy: ScrollViewProxy) {
-    withAnimation(.easeInOut(duration: 0.4)) {
-      proxy.scrollTo(MediaItemTVPage.endAnchor, anchor: .bottom)
-    }
-  }
-#endif
 
   /// The hero's episode and whether the title's ids are in: its MyShows' and soap4.me's
   /// scores are asked for again when either changes.
@@ -1749,29 +1702,6 @@ struct MediaItemView: View {
 #endif
   }
 
-#if os(tvOS)
-  /// Menu below the hero scrolls back to it and asks the button-row guide for the
-  /// entry control. At the hero the press is declined so the stack pops. Nothing
-  /// here writes `@FocusState` — that assignment left the card below visually focused.
-  private func menuReturnsToHero(_ proxy: ScrollViewProxy, belowHero: Bool = false) -> Bool {
-    let offset = DetailPageMenu.focusedPageOffset() ?? -pageScrollMinY
-    guard belowHero || offset >= 40 else { return false }
-    FocusLog.decision("menu: back up to the hero (from \(belowHero ? "the sections" : "SwiftUI"), offset=\(Int(offset)))")
-    NotificationCenter.default.post(name: .rivuletSeasonRailPrepareForHero, object: nil)
-    // Focus goes to the entry control when the scroll back has arrived — the end of the
-    // animation, not a guessed 0.5 s. A UIKit request made at once, with the hero still
-    // off screen under a card, did not land (round 5, 2026-11-17).
-    withAnimation(.easeInOut(duration: 0.45)) {
-      proxy.scrollTo(Self.heroAnchor, anchor: .top)
-    } completion: {
-      guard !HeroEntryFocus.request() else { return }
-      FocusLog.decision("menu: the UIKit request missed, @FocusState takes the entry control")
-      focus = entryFocus
-    }
-    return true
-  }
-#endif
-
   /// The hero's Download: a series opens the seasons and episodes sheet, a film starts.
   private func downloadPressed() {
     if itemModel.hero.mediaItem.isSeries, !(itemModel.hero.mediaItem.seasons ?? []).isEmpty {
@@ -1788,9 +1718,7 @@ struct MediaItemView: View {
   private func showMoreVersions() {
     versionsEntry = firstVersionWithoutPill
 #if os(tvOS)
-    Task { @MainActor in
-      focus = .versionsRail
-    }
+    // The rail parks on `versionsEntry` (`VersionsRailView.entryVariantID`).
 #else
     scrollRequest = Self.versionsAnchor
 #endif
@@ -2051,7 +1979,6 @@ struct MediaItemView: View {
                       for: itemModel.hero.mediaItem,
                       preferredBackdropURL: itemModel.heroBackdropURL
                     ).first,
-                    titleLogoURL: itemModel.heroLogoURL,
                     seasonPosterURL: { [images = appContext.metadataService.images,
                                         item = itemModel.hero.mediaItem] season, pixels in
                       images.url(.poster, kinopubID: item.id, imdb: item.imdb,
@@ -2114,8 +2041,7 @@ struct MediaItemView: View {
                     },
                     onOfficialSeasonVisible: { seasonNumber in
                       itemModel.trackPageTask { await itemModel.ensureOfficialSeasonSchedule(seasonNumber) }
-                    },
-                    onPageOffset: { pageScrollMinY = -$0 })
+                    })
   }
 
   @ViewBuilder
@@ -2161,15 +2087,7 @@ struct MediaItemView: View {
                          onCardShown: { [weak model = itemModel] index in model?.titlePageVideoShown(index) })
       }
 
-#if os(tvOS)
-      if FeatureFlags.tvDetailSections {
-        tvDetailSections
-      } else {
-        infoSections
-      }
-#else
       infoSections
-#endif
     }
   }
 
@@ -2346,15 +2264,6 @@ struct MediaItemView: View {
     }
     }
   }
-
-#if os(tvOS)
-  /// Everything under the hero as one collection, in columns — see `MediaItemTVSections`
-  /// for what is on it and in what order, and `MediaItemTVPage` for what Select does.
-  private var tvDetailSections: some View {
-    MediaItemTVPage(model: itemModel, cardMenu: relatedRowsMenu,
-                    onReachesEnd: { pageEndRequest += 1 })
-  }
-#endif
 
   private var castAndCrewDestination: (any Hashable)? {
 #if os(tvOS)

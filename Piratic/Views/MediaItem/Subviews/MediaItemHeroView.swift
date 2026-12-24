@@ -1476,19 +1476,6 @@ struct MediaItemHeroView: View {
       // claims it), so the hero's text scrolls away over a picture that stays.
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .overlay(alignment: .bottom) {
-          // Full width of the hero, the height of the button band. Up from a card
-          // to the right of the buttons hits the guide and lands on Play (or Follow
-          // when it leads), not on the ellipsis and not through the row.
-          HeroButtonRowGuide(
-            entryIdentifier: actionContext.promoteFollow ? "piratic.hero.follow" : "piratic.hero.play",
-            suspended: focus?.isActionControl == true
-          )
-          .frame(maxWidth: .infinity)
-          .frame(height: 96)
-          .allowsHitTesting(false)
-          .accessibilityHidden(true)
-        }
         .overlay(alignment: .topTrailing) { cornerPosterAccent }
         .clipped()
         // The same muted preview, promoted to sound and full screen without restarting.
@@ -4415,12 +4402,6 @@ struct MediaItemHeroView: View {
         actionControl(for: appearance)
           .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
 #if os(tvOS)
-          // Where the button-row guide finds the entry control's focus item.
-          .background {
-            if appearance.id == (actionContext.promoteFollow ? .follow : .play) {
-              HeroEntryMarker()
-            }
-          }
           // The row does not animate on tvOS at all — not as the page opens or closes,
           // not when the details call adds a button. Scaling glass in from 85 % was the
           // flicker and blur on every visit (Sasha, 2026-11-05).
