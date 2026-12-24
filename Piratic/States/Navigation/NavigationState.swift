@@ -28,7 +28,32 @@ struct PendingSearch: Equatable {
 /// calls `push` reads nothing and never re-renders for navigation.
 @Observable
 final class NavigationState {
-  var selectedTab: NavigationTabs = .home
+  var selectedTab: NavigationTabs = .home {
+    didSet {
+#if os(macOS)
+      if selectedTab != oldValue { arrivingTab = selectedTab }
+#endif
+      if let path = Self.routes(for: selectedTab) { lastPlaces[path] = selectedTab }
+    }
+  }
+#if os(macOS)
+  /// The place just switched to, until a page of its stack is on screen (`pageDidAppear`).
+  ///
+  /// `NavigationSplitView` empties the detail column's stack whenever the sidebar's
+  /// selection changes (`popAllForSelectionChange`), and by then the column holds the new
+  /// place's stack: a title handed over from another place, Back to a title and a place
+  /// come back to all lost their page ~0.2 s after the switch (2026-12-25). Nobody can
+  /// close a page that has not been shown, so until one is, an empty path is not the viewer's.
+  @ObservationIgnored private var arrivingTab: NavigationTabs?
+  /// The shown stack's identity (`RouteStack`), bumped when that write is refused: the stack
+  /// has dropped its pages by then, and only a new one reads them from the path again.
+  private(set) var refusedPops = 0
+
+  func pageDidAppear() { arrivingTab = nil }
+#endif
+  /// The place each path was last shown for: «Подборки» and its rows share one, and so do
+  /// all the bookmark folders.
+  @ObservationIgnored private var lastPlaces: [PartialKeyPath<NavigationState>: NavigationTabs] = [:]
   var mainRoutes: [Route] = []
   var searchRoutes: [Route] = []
   var catalogRoutes: [Route] = []
@@ -359,6 +384,13 @@ final class NavigationState {
   }
 #endif
 
+  /// Before `tab` is picked: pages another place left on the path they share go, so a
+  /// bookmark folder never opens on a title pushed from a different one.
+  func popPagesOfAnotherPlace(before tab: NavigationTabs) {
+    guard let path = Self.routes(for: tab), let last = lastPlaces[path], last != tab else { return }
+    popToRoot(for: last)
+  }
+
   /// Whether a tab has a stack a route can be pushed on — Settings does not.
   func hasStack(_ tab: NavigationTabs) -> Bool {
     Self.routes(for: tab) != nil
@@ -382,6 +414,12 @@ final class NavigationState {
       // not the viewer going back. Its titles stay for the next visit (Sasha,
       // 2026-10-31: a title opened in Search was gone).
       if routes.isEmpty, tab.stackTab != selectedTab.stackTab, !self[keyPath: keyPath].isEmpty { return }
+#if os(macOS)
+      if routes.isEmpty, let arrivingTab, tab.stackTab == arrivingTab.stackTab, !self[keyPath: keyPath].isEmpty {
+        refusedPops += 1
+        return
+      }
+#endif
       guard self[keyPath: keyPath] != routes else { return }
       let previous = self[keyPath: keyPath]
       self[keyPath: keyPath] = routes

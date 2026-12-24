@@ -261,15 +261,20 @@ struct RouteDestination: View {
     let known = knownItem
       ?? appContext.localProgressStore.snapshot(for: id)
       ?? ListedItemCache.shared.item(id: id)
-    if id > 0, known == nil, !Self.kinopubAnswers(authState) {
-      SignedOutTitleRedirect(kinopubID: id) { (resolved: SignedOutResolvedTitle?) in
-        kinopubOrExternalDetails(for: resolved?.itemID ?? id, knownItem: resolved?.item,
+    // The title is the page's identity: a path whose title is replaced in place (Handoff,
+    // Spotlight or a link over an open title) kept the old page, its model included.
+    Group {
+      if id > 0, known == nil, !Self.kinopubAnswers(authState) {
+        SignedOutTitleRedirect(kinopubID: id) { (resolved: SignedOutResolvedTitle?) in
+          kinopubOrExternalDetails(for: resolved?.itemID ?? id, knownItem: resolved?.item,
+                                   openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
+        }
+      } else {
+        kinopubOrExternalDetails(for: id, knownItem: known,
                                  openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
       }
-    } else {
-      kinopubOrExternalDetails(for: id, knownItem: known,
-                               openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
     }
+    .id(id)
   }
 
   private func kinopubOrExternalDetails(for id: Int, knownItem: MediaItem?,

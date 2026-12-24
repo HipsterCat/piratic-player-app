@@ -116,6 +116,8 @@ extension NavigationState {
       if location.tab == .search { restoreLeftSearch() }
       selectedTab = location.tab
     }
+    // Back to a place's root is the viewer's, though no page of it has been on screen.
+    if location.path.isEmpty { pageDidAppear() }
     self[path: location.tab] = location.path
   }
 
