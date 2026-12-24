@@ -258,8 +258,9 @@ private struct EpisodeScoreCell: View {
     .popover(isPresented: isSelected) {
       EpisodeScoreDetails(cell: cell, badge: badge, model: model)
         .presentationCompactAdaptation(.popover)
-        // Glass took the cells' colours, and the grey text was lost on them.
-        .presentationBackground(.background)
+        // Glass took the cells' colours, and the grey text was lost on them. The `.background`
+        // style is still see-through in Dark; the colour is not.
+        .presentationBackground(Color.Piratic.background)
     }
     .accessibilityLabel(Text(verbatim: model.reference(cell.position)))
     .accessibilityValue(Text(verbatim: EpisodeScoreLabel.text(cell.score.value)))
@@ -310,6 +311,8 @@ private struct EpisodeScoreDetails: View {
       }
       EpisodeScoreLine(score: cell.score)
     }
+    // A popover blends the system's grey as on glass, too faint over a solid colour.
+    .foregroundStyle(Color.primary, Color.primary.opacity(0.65))
     .padding()
     .frame(minWidth: 180, maxWidth: 300, alignment: .leading)
     .task { await model.loadDetails(season: cell.position.season, from: appContext.metadataService) }

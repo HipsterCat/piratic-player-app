@@ -293,9 +293,14 @@ struct EpisodeScoresCard: View {
   let loaded: EpisodeScores.Loaded
   /// In a rail: the rail's height, and the width of the cards beside it.
   var isInRail = false
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     let board = loaded.board
+    // The largest text has no room for the score and the count side by side.
+    let scoreLayout = typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+      : AnyLayout(HStackLayout(spacing: 6))
     BlockCard(.link(value: Route.episodeScores(payload)),
               width: isInRail ? ScoreSummaryMetrics.cardWidth : nil, fillsHeight: isInRail) {
       VStack(alignment: .leading, spacing: 10) {
@@ -303,7 +308,7 @@ struct EpisodeScoresCard: View {
           Text("EpisodeScores_Title")
             .font(ScoreSummaryMetrics.titleFont)
             .foregroundStyle(Color.primary)
-          HStack(spacing: 6) {
+          scoreLayout {
             EpisodeScoreLabel(board.average.value)
               .fontWeight(.semibold)
               .foregroundStyle(Color.primary)
@@ -312,7 +317,7 @@ struct EpisodeScoresCard: View {
           }
           .font(TypeScale.detailBody)
         }
-        .lineLimit(1)
+        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
         EpisodeScoresChart(board: board, isPlain: true, selected: .constant(nil))
           .frame(minHeight: 72, maxHeight: isInRail ? .infinity : 96)
       }
