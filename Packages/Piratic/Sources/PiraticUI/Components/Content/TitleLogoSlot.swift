@@ -108,7 +108,10 @@ public struct TitleLogoSlot<Title: View>: View {
     // (Sasha, 2026-11-30, after another app's title page); one painted from the cache is
     // there on the first frame and has nothing to animate.
     .animation(Self.arrivalAnimation, value: mark)
-    .animation(Self.arrivalAnimation, value: session.image != nil)
+    // `decodedLogo`, not the session's image: the session takes a cached logo over a moment
+    // after it is painted, and counting that as an arrival drew the title page's logo a
+    // third too big, shrinking to its size for half a second (2026-12-24).
+    .animation(Self.arrivalAnimation, value: decodedLogo != nil)
     .onAppear {
       session.setResolution(resolution)
       onMarkChange?(mark)

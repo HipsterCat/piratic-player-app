@@ -89,6 +89,23 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   elevated in Dark, since the Liquid Glass sidebar lightens pure black. Deselected rows get
   `defaultContentConfiguration()`'s colours back. iOS only (visionOS keeps the system tint).
 
+- **`HeroFlight.swift`** (iPhone / iPad, Home banner → title page) — a system navigation
+  transition pairs one source view with the whole page: `.zoom` cannot take a logo to a logo,
+  `matchedGeometryEffect` does not cross a push, custom `NavigationTransition`s are not allowed
+  (iOS 27). The whole banner is the zoom's source, the part of its picture under the status
+  bar included, so the picture stands still and the page opens downwards; both copies of the
+  logo and caption travel the same path under it, set frame by frame by a `CADisplayLink`.
+  Probed on 27.3 and not used: `.navigationTransition(.crossFade)` and UIKit's
+  `preferredTransition = .crossDissolve` are ignored by a `NavigationStack` push and pop (the
+  page slides in); a SwiftUI animation of the flight drops the `offset` during the system's
+  transition (the logo jumps). In a zoom pop the page is off `viewControllers` while
+  `isMovingFromParent` is still false. iOS 26 keeps the plain push. Re-probe on the next SDK.
+  The page's `.containerBackground(for: .navigation)` must stay a view: without it the zoom of
+  a banner or a poster can end on empty frames (iPad landscape, 27.3: the system drops the
+  page's picture and leaves the zoom's backing, white in Light). The colour form of the same
+  modifier only turns those frames black. Counted 2026-12-24 over fresh launches: 33 of 40
+  without it, 0 of 40 with it. Why UIKit drops the picture is not known.
+
 - **`TVNavigationZoom.swift`** (tvOS push and pop) — tvOS has no public page transition but
   the crossfade: `UIViewController.Transition.zoom` and `.navigationTransition(.zoom)` have no
   effect there (Apple's docs; probed push and present on 27.2). The scale in/out of TVML apps

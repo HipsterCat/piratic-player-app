@@ -250,7 +250,7 @@ struct MacNavigationHistoryButtons: View {
     switch top {
     case .details(let item):
       return (item.displayTitle, item.isSeries ? "tv" : "film")
-    case .detailsById(let id), .detailsFromBanner(let id, _):
+    case .detailsById(let id), .detailsFromBanner(let id, _, _):
       return (history.title(for: id) ?? place.title, "film")
     case .person(let person):
       return (person.name, "person")
