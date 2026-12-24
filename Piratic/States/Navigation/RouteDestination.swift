@@ -351,7 +351,11 @@ private struct ZoomDestinationModifier: ViewModifier {
   init(route: Route, namespace: Namespace.ID?) {
     self.route = route
     self.namespace = namespace
-    _sourceID = State(initialValue: route.zoomSourceID.flatMap(ZoomSourceRegistry.source(for:)))
+    if case .detailsFromBanner = route {
+      _sourceID = State(initialValue: HeroFlight.shared.zoomSourceID)
+    } else {
+      _sourceID = State(initialValue: route.zoomSourceID.flatMap(ZoomSourceRegistry.source(for:)))
+    }
   }
 #endif
 
@@ -361,8 +365,6 @@ private struct ZoomDestinationModifier: ViewModifier {
 #if os(iOS) || os(visionOS)
     if let namespace, let sourceID {
       content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
-    } else if case .detailsFromBanner = route {
-      content.modifier(BannerPageTransition())
     } else {
       content
     }
@@ -371,25 +373,6 @@ private struct ZoomDestinationModifier: ViewModifier {
 #endif
   }
 }
-
-#if os(iOS) || os(visionOS)
-/// The page opened from the Home banner fades in over it: its picture is the banner's, at
-/// the same place, and the logo flies between the two (`HeroFlight`). iOS 27's own
-/// transition; before it, the plain push.
-private struct BannerPageTransition: ViewModifier {
-  func body(content: Content) -> some View {
-#if compiler(>=6.4)
-    if #available(iOS 27, visionOS 27, *) {
-      content.navigationTransition(.crossFade)
-    } else {
-      content
-    }
-#else
-    content
-#endif
-  }
-}
-#endif
 
 #if os(macOS)
 /// Safety net, not the fix: the player is never supposed to reach the main stack on
@@ -427,7 +410,7 @@ extension Route {
     case .detailsById(let id):
       return "media-\(id)"
     case .detailsFromBanner:
-      // No card to grow out of — see `Route.detailsFromBanner` and `BannerPageTransition`.
+      // Grows out of the banner, not a card — see `Route.detailsFromBanner`.
       return nil
     case .person(let person):
       return "person-\(person.id)"

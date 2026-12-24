@@ -49,6 +49,9 @@ public struct HomeHeroCarousel: View {
   /// In Bookmarks' place while no source is connected: «Подключить источник».
   private let connect: (label: String, action: () -> Void)?
   private let isActive: Bool
+#if os(iOS) || os(visionOS)
+  @State private var zoomSourceID = "hero-banner-\(UUID())"
+#endif
   @Binding private var shownIndex: Int
   @Environment(\.heroStepRequest) private var heroStepRequest
   @Environment(\.heroPendingPlayID) private var pendingPlayID
@@ -335,9 +338,14 @@ public struct HomeHeroCarousel: View {
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
             .onTapGesture {
-              guard !isPaging, features.indices.contains(currentIndex) else { return }
+              // `isActive`: the second tap of a quick pair pushed the page twice.
+              guard isActive, !isPaging, features.indices.contains(currentIndex) else { return }
               let card = features[currentIndex].card
-              if card.isHeroTitle { onDetails(card) }
+              guard card.isHeroTitle else { return }
+#if os(iOS) || os(visionOS)
+              HeroZoomSource.pressed(zoomSourceID)
+#endif
+              onDetails(card)
             }
         }
       }
@@ -569,6 +577,9 @@ public struct HomeHeroCarousel: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("piratic.hero")
+#if os(iOS) || os(visionOS)
+    .modifier(HeroZoomSource(topBleed: topBleed, id: zoomSourceID))
+#endif
   }
 
   /// Same box `HeroPagePicture` / `CompactHeroPicture` decode into, so warmup hits the

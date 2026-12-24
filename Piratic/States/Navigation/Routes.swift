@@ -9,11 +9,11 @@ enum Route: Hashable {
   case details(MediaItem)
   /// Watching endpoints / cards often carry only an id and artwork.
   case detailsById(Int)
-  /// Same title page as `detailsById`, without `.navigationTransition(.zoom)`.
-  /// Home banner taps have no matched source of their own; zooming from a shelf
-  /// poster behind the banner produced `CVPixelBufferCreate … -6680` (250×375 RGBA)
-  /// on iPhone Duo (Sasha, 2026-11-26). It cross-fades instead, with the logo flying
-  /// from the banner to the page (`HeroFlight`). `item`: a guest's title, known only here.
+  /// Same title page as `detailsById`, grown out of the Home banner and not a card: the
+  /// banner is a zoom source of its own (`HeroFlight.zoomSourceID`), and the logo flies
+  /// from it to the page. Never zoom it by the title's id: that took a shelf poster behind
+  /// the banner and produced `CVPixelBufferCreate … -6680` (250×375 RGBA) on iPhone Duo
+  /// (Sasha, 2026-11-26). Before iOS 27 a plain push. `item`: a guest's title, known only here.
   case detailsFromBanner(Int, artwork: [URL] = [], item: MediaItem? = nil)
   case history
   case bookmark(Bookmark)

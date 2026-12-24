@@ -752,7 +752,7 @@ struct MainView: View {
 #if os(tvOS) || os(macOS)
         if openGuestTitle(card) { return }
 #endif
-        // Not a zoom — see `Route.detailsFromBanner` (Duo zoom crash from shelf poster).
+        // Zooms from the banner, not from a poster — see `Route.detailsFromBanner`.
 #if !os(tvOS)
         // The banner's picture goes with it: the title page opens on the same still.
         let artwork = hero?.features.first(where: { $0.card.id == card.id })?.backdropCandidates ?? []

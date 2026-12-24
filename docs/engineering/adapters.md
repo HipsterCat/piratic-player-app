@@ -92,8 +92,14 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
 - **`HeroFlight.swift`** (iPhone / iPad, Home banner → title page) — a system navigation
   transition pairs one source view with the whole page: `.zoom` cannot take a logo to a logo,
   `matchedGeometryEffect` does not cross a push, custom `NavigationTransition`s are not allowed
-  (iOS 27). The page comes in with iOS 27's `.crossFade`, and both copies of the logo and
-  caption travel the same path under it. iOS 26 keeps the plain push. Re-probe on the next SDK.
+  (iOS 27). The whole banner is the zoom's source, the part of its picture under the status
+  bar included, so the picture stands still and the page opens downwards; both copies of the
+  logo and caption travel the same path under it, set frame by frame by a `CADisplayLink`.
+  Probed on 27.3 and not used: `.navigationTransition(.crossFade)` and UIKit's
+  `preferredTransition = .crossDissolve` are ignored by a `NavigationStack` push and pop (the
+  page slides in); a SwiftUI animation of the flight drops the `offset` during the system's
+  transition (the logo jumps). In a zoom pop the page is off `viewControllers` while
+  `isMovingFromParent` is still false. iOS 26 keeps the plain push. Re-probe on the next SDK.
 
 - **`TVNavigationZoom.swift`** (tvOS push and pop) — tvOS has no public page transition but
   the crossfade: `UIViewController.Transition.zoom` and `.navigationTransition(.zoom)` have no
