@@ -8,6 +8,11 @@
 
 import Combine
 import Foundation
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 import KinoPubBackend
 import PiraticUI
 import PiraticMetadata
@@ -38,6 +43,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
   var downloadHosts = 0
   /// The latest «Скачать» press: an older lookup that answers late is dropped.
   private var downloadGeneration = 0
+  /// The latest press on a trailer, while its stream is being found.
+  private var trailerLookup: Task<Void, Never>?
 
   private let contentService: VideoContentService
   private let actionsService: UserActionsService
@@ -578,12 +585,31 @@ final class MediaCardMenuCoordinator: ObservableObject {
     whereToWatch.open(item: item, external: external, metadata: AppContext.shared.metadataService)
   }
 
+  /// The trailer on YouTube instead: ours, if a press is still looking for it, does not open
+  /// under it. On tvOS its app, there is no browser; a HUD when it is not installed.
+  func openInYouTube(_ video: TrailerRef) {
+    trailerLookup?.cancel()
+#if os(tvOS)
+    guard let url = video.appURL else { return }
+    UIApplication.shared.open(url, options: [:]) { [weak self] accepted in
+      if !accepted {
+        self?.hudToast = HudToast(systemImage: "play.slash", title: "MediaItem_YouTubeMissingTitle".localized)
+      }
+    }
+#elseif os(macOS)
+    if let url = video.webURL { NSWorkspace.shared.open(url) }
+#else
+    if let url = video.webURL { UIApplication.shared.open(url) }
+#endif
+  }
+
   /// The card's trailer in our player, as the title page's Trailer finds it: the worker's
   /// best with sound (TVOE, ivi, START, Kinopoisk, Apple), else kino.pub's own; a HUD
   /// when there is none.
   func playTrailer(_ card: MediaCard, pushRoute: @escaping (Route) -> Void) {
     let service = contentService
-    Task { @MainActor in
+    trailerLookup?.cancel()
+    trailerLookup = Task { @MainActor in
       let external = ExternalTitle(itemID: card.itemID)
       if let client = AppContext.shared.metadataService.tvoeTrailers {
         var refs: [HeroTrailerRef]
@@ -594,6 +620,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
         } else {
           refs = await client.heroTrailers(kinopub: card.itemID)
         }
+        guard !Task.isCancelled else { return }
         // A card of the trailers' rail plays even a silent cut rather than nothing.
         if let best = refs.first(where: \.hasSound) ?? (card.trailer == nil ? nil : refs.first) {
           let video = ExternalVideo(titleID: card.itemID, titleName: card.title, name: nil,
@@ -607,9 +634,11 @@ final class MediaCardMenuCoordinator: ObservableObject {
       if external == nil,
          let item = try? await service.fetchDetails(for: "\(card.itemID)", excludeLinks: true).item,
          item.trailerURL != nil {
+        guard !Task.isCancelled else { return }
         pushRoute(.trailerPlayer(item, token: UUID()))
         return
       }
+      guard !Task.isCancelled else { return }
       hudToast = HudToast(systemImage: "play.slash", title: "Menu_Quick_NoTrailer".localized)
     }
   }

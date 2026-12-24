@@ -22,17 +22,17 @@ name: CI
 # Agent branches (`cursor/**`, `claude/**`) get it from the PR event; a
 # second run on push filled the runner queue and cancelled main.
 #
-# ONE macos-26 job does everything, in order: compile tvOS and iOS *for
+# ONE macOS job does everything, in order: compile tvOS and iOS *for
 # testing* (that is the compile check for those two), macOS and visionOS,
 # package tests, then the iOS and tvOS tests without building again.
 # Before 2026-12-05 this was Build → Test packages → Test app on three
 # runners: each waited in the hosted-macOS queue again and recompiled
 # the app from nothing (~20 min of the ~2 h). A 3-way matrix asked for
 # three Macs at once and GitHub cancelled the ones it never gave.
-# `macos-26` is the agreed image (Xcode 26.6 GM); not the `xcode-27` pool.
+# `macos-26-intel` is the agreed image (Xcode 26.6 GM); not the `xcode-27` pool.
 #
-# Simulator builds name a device (`id=<udid>`), so only arm64 is compiled;
-# `generic/platform=… Simulator` built x86_64 as well. Index store off: CI
+# Simulator builds name a device (`id=<udid>`), so only the Mac's own architecture is
+# compiled; `generic/platform=… Simulator` builds both. Index store off: CI
 # never reads it.
 
 on:
@@ -54,7 +54,7 @@ on:
         type: string
         default: ios tvos mac vision
       runner:
-        description: auto (Sasha's Mac when MAC_RUNNER=self), hosted (macos-26 arm64, Xcode 26.6, as nightly and TestFlight) or hosted-intel (macos-26-intel, same image on x64, when GitHub has no arm64 Macs)
+        description: auto and hosted-intel (macos-26-intel, Xcode 26.6, as TestFlight) or hosted (macos-26 arm64, often no machine)
         type: choice
         default: auto
         options: [auto, hosted, hosted-intel]
@@ -163,15 +163,14 @@ jobs:
     name: Build and test
     needs: [guards, filter]
     if: needs.filter.outputs.compile == 'true'
-    # Sasha's second MacBook (self-hosted runner `piratic-mac2`, label `piratic-mac`, Xcode 27 —
-    # macOS 27 can't run Xcode 26) for PRs and pushes to main when the repo variable MAC_RUNNER
-    # is `self`; anything else (or no variable) while that Mac is off sends the job back to
-    # GitHub's macos-26. The nightly run stays on macos-26 / Xcode 26.6 (what TestFlight
-    # builds with), so 26.6-only breakage shows up there. Fork PRs are sent to macos-26 here,
-    # but a fork can edit its own copy of this file: the real guard is the repo setting that
-    # makes every outside contributor's workflow run wait for approval (public repo).
-    runs-on: ${{ (vars.MAC_RUNNER == 'self' && github.event_name != 'schedule' && inputs.runner != 'hosted' && inputs.runner != 'hosted-intel' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","macOS","piratic-mac"]') || inputs.runner == 'hosted-intel' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 150
+    # Every run goes to GitHub's Intel Macs (2026-12-23). Sasha's second MacBook took the
+    # jobs one at a time, so a dozen PRs waited for hours; GitHub's arm64 `macos-26` often
+    # hands out no machine and drops the job after 15 minutes (two nightly runs in a row).
+    # Same image, Xcode 26.6, as TestFlight.
+    runs-on: ${{ inputs.runner == 'hosted' && 'macos-26' || 'macos-26-intel' }}
+    # Counts from the moment a Mac takes the job, not the wait before it. Smoke took 76 min
+    # on an Intel Mac.
+    timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 150 || 120 }}
     # Write only for the screenshot / focus-log refs below.
     permissions:
       contents: write
@@ -344,6 +343,8 @@ jobs:
           cat /tmp/slow-hls-server.log
           exit 1
 
+      # Seven minutes a test, not three: GitHub's Intel Macs have no GPU, and there the smoke
+      # test was cut off at 180 s halfway through, while an HLS test passed at 147 s (2026-12-23).
       - name: Test iOS
         id: ios
         if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' ios ') && steps.compile.outputs.iOS == 'success' }}
@@ -360,7 +361,7 @@ jobs:
             -clonedSourcePackagesDirPath "$SPM_DIR" \
             -skipMacroValidation \
             -test-timeouts-enabled YES \
-            -maximum-test-execution-time-allowance 180 \
+            -maximum-test-execution-time-allowance 420 \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
             $ONLY_TESTING \
@@ -388,7 +389,7 @@ jobs:
             -clonedSourcePackagesDirPath "$SPM_DIR" \
             -skipMacroValidation \
             -test-timeouts-enabled YES \
-            -maximum-test-execution-time-allowance 180 \
+            -maximum-test-execution-time-allowance 420 \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
             $ONLY_TESTING \

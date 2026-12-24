@@ -1917,8 +1917,7 @@ struct MediaItemView: View {
   private var whereToWatchSubtitle: String {
     let title = itemModel.mediaItem.displayTitle
     guard let episode = whereToWatchEpisode else { return title }
-    let numbers = String(format: "MediaItem_EpisodeLeadSeasonNumber".localized, episode.season, episode.episode)
-    return "\(title) · \(numbers)"
+    return "\(title) · \(EpisodeText(season: episode.season, number: episode.episode).formatted(.long))"
   }
 
   /// The sources of the magnifying glass's episode that play here.
@@ -2051,6 +2050,12 @@ struct MediaItemView: View {
                     onToggleWatched: { episode, season in
                       itemModel.toggleWatched(episode: episode, season: season)
                     },
+                    onMarkWatchedUpTo: { episode, season in
+                      itemModel.markWatched(upTo: episode, in: season)
+                    },
+                    onMarkMissing: { numbers, watched in
+                      itemModel.setWatched(watched, missingEpisodes: numbers)
+                    },
                     seasonSchedules: itemModel.seasonSchedules,
                     officialEpisodes: itemModel.officialEpisodes,
                     externalMetadata: itemModel.externalMetadata,
@@ -2113,6 +2118,7 @@ struct MediaItemView: View {
                                                         metadata: itemModel.externalMetadata)),
                     imdbID: itemModel.mediaItem.imdb,
                     seriesEpisodeScores: { [itemModel] in await itemModel.seriesEpisodeScores() },
+                    loadSpecials: { [itemModel] in await itemModel.specialEpisodes() },
                     episodeListChrome: episodeListChrome,
                     onSeasonVisible: { seasonNumber in
                       Task { await itemModel.ensureSeasonSchedule(seasonNumber) }
@@ -2319,13 +2325,6 @@ struct MediaItemView: View {
                                     cardMenu: relatedRowsMenu,
                                     pendingShelves: itemModel.pendingRelatedShelfTitles)
           .detailFocusSection()
-#if !os(tvOS)
-        if let tmdbID = itemModel.externalMetadata.tmdbId {
-          MediaItemListsSection(payload: TitleLists(tmdbID: tmdbID, isSeries: itemModel.mediaItem.isEpisodic,
-                                                    title: itemModel.mediaItem.displayTitle,
-                                                    lists: itemModel.titleLists))
-        }
-#endif
         MediaItemPhotosSection(stills: itemModel.externalMetadata.stills,
                                title: itemModel.mediaItem.displayTitle)
           .detailFocusSection()
@@ -2350,7 +2349,8 @@ struct MediaItemView: View {
         MediaItemInfoColumns(mediaItem: itemModel.mediaItem,
                              externalMetadata: itemModel.externalMetadata,
                              metadataPath: MetadataPathSwitch(model: itemModel),
-                             musicLinks: itemModel.concertMusic?.links ?? [])
+                             musicLinks: itemModel.concertMusic?.links ?? [],
+                             lists: itemModel.titleListsPage)
           .detailFocusSection()
       }
     }

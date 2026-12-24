@@ -32,7 +32,7 @@ public enum MediaGridLayout: String, CaseIterable, Identifiable, Sendable {
 
   public var systemImage: String {
     switch self {
-    case .posters: return "square.grid.3x2"
+    case .posters: return "square.grid.2x2"
     case .list: return "list.bullet"
     }
   }

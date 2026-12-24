@@ -166,8 +166,7 @@ struct RouteDestination: View {
 #endif
     case .titleLists(let payload):
 #if os(tvOS)
-      // tvOS headers do not navigate; the rail is the whole list.
-      EmptyView()
+      TitleListsTVPage(payload: payload)
 #else
       TitleListsView(payload: payload)
 #endif

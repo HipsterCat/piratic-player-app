@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		2E3C0A495640D263D6BE4BE3 /* UserRatingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E85F6F02FC04C5E72807DF24 /* UserRatingTests.swift */; };
+		A7E5C1D2B3F4061728394A5D /* EpisodeMarkStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E5C1D2B3F4061728394A5E /* EpisodeMarkStoreTests.swift */; };
 		BE5FCA0955581FE0A85EB685 /* TrackerRatings.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC9F4D0BA9117A64AFE0F564 /* TrackerRatings.swift */; };
 		06980D42172215FF735FC1C5 /* UserRatingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4666AB4931C30006FA0E7010 /* UserRatingStore.swift */; };
 		18DC392F1181F9C4EDDFF5CC /* MediaItemModel+Rating.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA6B6EB6D66C0417307B6EDA /* MediaItemModel+Rating.swift */; };
@@ -320,6 +321,7 @@
 		CE97EB7E0F90FF641A37A8E9 /* BookmarksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C02F42EF34A8D7A60F16108F /* BookmarksView.swift */; };
 		CEA7F09584D52F9AB7A27793 /* EPGChannelTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2A8C0AB2755BB787B8CE96 /* EPGChannelTable.swift */; };
 		CEF9037FE1C8C4E4FD4856B8 /* LocalWatchProgressStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C89DBD0B40FBD3BA2B03A287 /* LocalWatchProgressStore.swift */; };
+		A7E5C1D2B3F4061728394A5B /* EpisodeMarkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E5C1D2B3F4061728394A5C /* EpisodeMarkStore.swift */; };
 		CEFBB55893EA925B659038F6 /* TVChannelsModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10387FC2EBF668A2764F1F4 /* TVChannelsModelTests.swift */; };
 		CF096B5F82959DEECAAEE958 /* WatchlistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06F8153250BDCBCFBF187EE /* WatchlistView.swift */; };
 		7C41D09A52E84F13B6A0C301 /* SubscriptionCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C41D09A52E84F13B6A0C302 /* SubscriptionCalendar.swift */; };
@@ -471,6 +473,7 @@
 
 /* Begin PBXFileReference section */
 		E85F6F02FC04C5E72807DF24 /* UserRatingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UserRatingTests.swift"; sourceTree = "<group>"; };
+		A7E5C1D2B3F4061728394A5E /* EpisodeMarkStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EpisodeMarkStoreTests.swift"; sourceTree = "<group>"; };
 		EC9F4D0BA9117A64AFE0F564 /* TrackerRatings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TrackerRatings.swift"; sourceTree = "<group>"; };
 		4666AB4931C30006FA0E7010 /* UserRatingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UserRatingStore.swift"; sourceTree = "<group>"; };
 		CA6B6EB6D66C0417307B6EDA /* MediaItemModel+Rating.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MediaItemModel+Rating.swift"; sourceTree = "<group>"; };
@@ -698,6 +701,7 @@
 		C856576BBDDBD438334A7F6B /* String+Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "String+Localization.swift"; sourceTree = "<group>"; };
 		C894BB001DA5EDB74CFD9782 /* KeychainStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStorage.swift; sourceTree = "<group>"; };
 		C89DBD0B40FBD3BA2B03A287 /* LocalWatchProgressStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalWatchProgressStore.swift; sourceTree = "<group>"; };
+		A7E5C1D2B3F4061728394A5C /* EpisodeMarkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeMarkStore.swift; sourceTree = "<group>"; };
 		C8A85436A0596875882B765F /* AuthorizationServiceImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthorizationServiceImpl.swift; sourceTree = "<group>"; };
 		C8BB7B738C58793842B52174 /* EpisodeRailContextMenuTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeRailContextMenuTests.swift; sourceTree = "<group>"; };
 		C8F22D91016EAC1414F6B411 /* TopShelfPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopShelfPublisher.swift; sourceTree = "<group>"; };
@@ -1395,6 +1399,7 @@
 				B8E4F02D3D2E5C9F0B1A23E4 /* PersonFilmographyTests.swift */,
 				13A4057C1BFF42A5AC1BBBA7 /* TrackerSyncTests.swift */,
 				E85F6F02FC04C5E72807DF24 /* UserRatingTests.swift */,
+				A7E5C1D2B3F4061728394A5E /* EpisodeMarkStoreTests.swift */,
 				D1E2F3A4B5C6D7E8091A2B3C /* SeasonRailPagingTests.swift */,
 				C8BB7B738C58793842B52174 /* EpisodeRailContextMenuTests.swift */,
 				17FCCB323F2576391511C447 /* MediaCardContextMenuWatchedTests.swift */,
@@ -1858,6 +1863,7 @@
 			isa = PBXGroup;
 			children = (
 				C89DBD0B40FBD3BA2B03A287 /* LocalWatchProgressStore.swift */,
+				A7E5C1D2B3F4061728394A5C /* EpisodeMarkStore.swift */,
 				C58FE10D7DF87A91FA45EF54 /* WatchLibrary.swift */,
 				A8DCDE2D60AF2E57283E7DBB /* WatchStats.swift */,
 				266DFA41E942BC9C0018B5ED /* WatchStatsStore.swift */,
@@ -2193,6 +2199,7 @@
 				A7F3E91C2C1D4B8E9A0F12D3 /* PersonFilmographyTests.swift in Sources */,
 				06E9A7F0D03CCC356C680253 /* TrackerSyncTests.swift in Sources */,
 				2E3C0A495640D263D6BE4BE3 /* UserRatingTests.swift in Sources */,
+				A7E5C1D2B3F4061728394A5D /* EpisodeMarkStoreTests.swift in Sources */,
 				C8F0A1B2C3D4E5F607182930 /* SeasonRailPagingTests.swift in Sources */,
 				C416E118678579177ABF4640 /* EpisodeRailContextMenuTests.swift in Sources */,
 				905E28AC0B6BDE5A052A40C3 /* MediaCardContextMenuWatchedTests.swift in Sources */,
@@ -2307,6 +2314,7 @@
 				06980D42172215FF735FC1C5 /* UserRatingStore.swift in Sources */,
 				C30C21AD05F0B45A565956CB /* TraktAccount.swift in Sources */,
 				CEF9037FE1C8C4E4FD4856B8 /* LocalWatchProgressStore.swift in Sources */,
+				A7E5C1D2B3F4061728394A5B /* EpisodeMarkStore.swift in Sources */,
 				C7648F74598055AA27C3A33B /* WatchLibrary.swift in Sources */,
 				597D412CDC723EF7C10AE059 /* WatchStats.swift in Sources */,
 				4F0109B92CC3DCA2687110A0 /* WatchStatsStore.swift in Sources */,

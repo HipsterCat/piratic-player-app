@@ -316,7 +316,7 @@ enum RatingSources {
       if value == nil { return true }
       switch logo {
       case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB,
-           .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl, .wetrakr:
+           .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl, .wetrakr, .kinoMail:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:
         return false
@@ -425,7 +425,7 @@ enum RatingSources {
     let hasTomatometer = kept.contains { $0.kind == .rottenTomatoes }
     let ratings = hasTomatometer ? kept.filter { $0.kind != .kinopoiskCritics } : kept
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .simkl, .wetrakr, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .simkl, .wetrakr, .kinoMail, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -482,6 +482,8 @@ enum RatingSources {
         logo = .simkl; name = "Simkl"
       case .wetrakr:
         logo = .wetrakr; name = "WeTrakr"
+      case .kinoMail:
+        logo = .kinoMail; name = "Кино Mail"
       case .douban:
         logo = .douban; name = "Douban"
       case .myShows:
@@ -646,7 +648,7 @@ extension RatingSources {
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .kinopoiskCritics, .shikimori, .aniDB,
-         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl, .wetrakr: return "/ 10"
+         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl, .wetrakr, .kinoMail: return "/ 10"
     case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
@@ -5392,6 +5394,8 @@ struct MediaItemInfoColumns: View {
   var metadataPath: MetadataPathSwitch?
   /// A concert's music pages (`ConcertMusic.links`), beside the title's other sites.
   var musicLinks: [ConcertMusic.Link] = []
+  /// The lists the title is in: a counter that opens the page of them.
+  var lists: TitleLists?
 
   /// System preferred languages plus the app's second-subtitle choice — the set the
   /// Languages column keeps expanded by default.
@@ -5831,6 +5835,7 @@ struct MediaItemInfoColumns: View {
         // The tags have a section of their own up the page (`MediaItemTagsSection`).
         MediaItemAboutRows(title: mediaItem.displayTitle,
                            age: TitleAgeRating(metadata: externalMetadata, imdbID: imdbID),
+                           lists: lists,
                            sections: phoneSections)
       } else {
         tagsAndLayout
@@ -5869,6 +5874,8 @@ struct MediaItemInfoColumns: View {
     case .tiers: AboutLayoutTiers(content: aboutContent)
     case .specSheet: AboutLayoutSpecSheet(content: aboutContent)
     }
+    // The tiles carry the counter themselves; the other compositions have no tiles.
+    if layout != .tiers, let lists { AboutListsTile(lists: lists) }
   }
 
 #if os(iOS)
@@ -5944,7 +5951,8 @@ struct MediaItemInfoColumns: View {
       technicalSections: technicalSections,
       badges: aboutBadges,
       languageSummary: languageSummary,
-      subtitleNames: subtitleGroups.map(\.name)
+      subtitleNames: subtitleGroups.map(\.name),
+      lists: lists
     )
   }
 
