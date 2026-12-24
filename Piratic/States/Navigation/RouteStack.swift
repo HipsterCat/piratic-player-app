@@ -64,6 +64,10 @@ struct RouteStack<Content: View>: View {
         .tvNavigationZoom()
 #endif
     }
+#if os(macOS)
+    // Made anew when the split view emptied it on a switch of places (`arrivingTab`).
+    .id(navigationState.refusedPops)
+#endif
     .environment(\.zoomTransitionNamespace, zoom ? zoomNamespace : nil)
     .navigationStackActive(for: tab, selected: navigationState.selectedTab)
   }
@@ -127,9 +131,14 @@ extension View {
 /// The window's Back / Forward on a pushed page of a shared stack.
 private struct MacSharedStackHistory: ViewModifier {
   let isOn: Bool
+  /// Optional: a stack with a local path may sit outside a library window.
+  @Environment(NavigationState.self) private var navigationState: NavigationState?
 
   func body(content: Content) -> some View {
-    if isOn { content.macNavigationHistoryToolbar() } else { content }
+    Group {
+      if isOn { content.macNavigationHistoryToolbar() } else { content }
+    }
+    .onAppear { navigationState?.pageDidAppear() }
   }
 }
 #endif

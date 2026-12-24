@@ -45,8 +45,53 @@ final class SectionStateTests: XCTestCase {
     let navigation = NavigationState()
     navigation.selectedTab = .search
     navigation.path(for: .search).wrappedValue = [.detailsById(19288)]
+#if os(macOS)
+    navigation.pageDidAppear()
+#endif
     navigation.path(for: .search).wrappedValue = []
     XCTAssertTrue(navigation.searchRoutes.isEmpty)
+  }
+
+#if os(macOS)
+  /// The split view empties the stack it finds after a switch of places: a title that came
+  /// with the switch (Handoff, Back, the place's own) stays, and its stack is made anew.
+  func testATitleThatCameWithItsPlaceIsNotPoppedBeforeItIsShown() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .bookmark(7)
+    navigation.selectBrowseTab(.home)
+    navigation.mainRoutes = [.detailsById(1)]
+
+    navigation.path(for: .home).wrappedValue = []   // the split view's
+    XCTAssertEqual(navigation.mainRoutes, [.detailsById(1)])
+    XCTAssertEqual(navigation.refusedPops, 1)
+
+    navigation.pageDidAppear()
+    navigation.path(for: .home).wrappedValue = []   // the viewer's
+    XCTAssertTrue(navigation.mainRoutes.isEmpty)
+    XCTAssertEqual(navigation.refusedPops, 1)
+  }
+
+  /// Back to another place's root empties that place's path at once.
+  func testBackToTheRootOfAnotherPlaceIsNotRefused() {
+    let navigation = NavigationState()
+    navigation.mainRoutes = [.detailsById(1)]
+    navigation.selectedTab = .movies
+    navigation.restore(NavigationLocation(tab: .home, path: []))
+    XCTAssertTrue(navigation.mainRoutes.isEmpty)
+  }
+#endif
+
+  /// The bookmark folders share one path: a title opened in one is not the next one's.
+  func testAnotherFolderOpensAtItsRoot() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .bookmark(7)
+    navigation.bookmarksRoutes = [.detailsById(1)]
+    navigation.selectedTab = .home
+
+    navigation.popPagesOfAnotherPlace(before: .bookmark(7))
+    XCTAssertEqual(navigation.bookmarksRoutes.count, 1)
+    navigation.popPagesOfAnotherPlace(before: .bookmark(8))
+    XCTAssertTrue(navigation.bookmarksRoutes.isEmpty)
   }
 
   /// One model per section for the whole run: Home's banner is not drawn again.
@@ -131,6 +176,9 @@ final class SectionStateTests: XCTestCase {
     navigation.path(for: .home).wrappedValue = [.detailsById(1)]
     navigation.enterSearch()
     navigation.path(for: .search).wrappedValue = [.detailsById(2)]
+#if os(macOS)
+    navigation.pageDidAppear()
+#endif
 
     navigation.path(for: .search).wrappedValue = []   // Back
     XCTAssertEqual(navigation.selectedTab, .search)

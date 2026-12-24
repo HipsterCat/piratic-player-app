@@ -984,11 +984,9 @@ struct TabsNavigationView: View {
         }
         sidebarReselectGuard.pickedAt = .now
         // A row beside the one shown on the same stack (Подборки › Trakt, Недосмотрено ›
-        // Фильмы) opens at its root, not under a page pushed from the other row.
-        let shown = navigationState.selectedTab
-        if shown.stackTab == tab.stackTab {
-          navigationState.popToRoot(for: tab.stackTab)
-        }
+        // Фильмы, one bookmark folder › another) opens at its root, not under a page pushed
+        // from the other row.
+        navigationState.popPagesOfAnotherPlace(before: tab)
         // A plain switch: every section keeps its stack (Sasha, 2026-10-31). The search
         // field empties, as the App Store's does (Sasha, 2026-12-23).
         if tab == .search {
@@ -1790,6 +1788,7 @@ struct TabsNavigationView: View {
         BookmarkFoldersStore.shared.adopt(folders)
         sidebarFolders = folders.recentlyUpdatedFirst()
         sidebarSyncedAt = Date()
+        navigationState.popPagesOfAnotherPlace(before: .bookmark(id))
         navigationState.selectBrowseTab(.bookmark(id))
       } catch {
         errorHandler.setError(error)
