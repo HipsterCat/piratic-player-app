@@ -216,9 +216,9 @@ final class TVDetailLayoutUITests: XCTestCase {
   /// - Up from the tabs is the hero's main button, and Down again is the episode you left —
   ///   the rail is where you left it (only reopening the page puts it back on S2E4).
   func testSeasonRailFocusWalk() throws {
-    // Numbered tabs (`TVSeasonRail`). Rivulet is off; the same Down/Menu walk on the
-    // numbered rail is `TVDetailPageUITests.testSeasonRailDownKeepsFocusOnScreen`.
-    launch("seasonStrip", extra: ["-featureFlag.rivuletSeasonRail", "<false/>"])
+    // Numbered tabs (`TVSeasonRail`). The same Down/Menu walk is
+    // `TVDetailPageUITests.testSeasonRailDownKeepsFocusOnScreen`.
+    launch("seasonStrip")
     try waitForHeroFocus()
     try shoot("seasons-00-open")
 
@@ -284,7 +284,7 @@ final class TVDetailLayoutUITests: XCTestCase {
 
   /// Focused playable episode shows the centre Play glyph (checklist play-on-focus).
   func testSeasonRailPlayGlyphOnFocus() throws {
-    launch("seasonStrip", extra: ["-featureFlag.rivuletSeasonRail", "<false/>"])
+    launch("seasonStrip")
     try waitForHeroFocus()
     let s2e4 = railItem(season: 2, number: 4)
     XCTAssertTrue(s2e4.waitForExistence(timeout: 15),
@@ -309,8 +309,8 @@ final class TVDetailLayoutUITests: XCTestCase {
                      .matching(NSPredicate(format: "identifier BEGINSWITH %@", "piratic.season.tab.")).firstMatch.exists,
                    "a one-season show has a season tab to press")
     let onEpisode = app.descendants(matching: .any).matching(NSPredicate(
-      format: "(identifier BEGINSWITH %@ OR identifier BEGINSWITH %@) AND hasFocus == true",
-      "piratic.rail.item.", "piratic.rivulet.still.")).firstMatch
+      format: "identifier BEGINSWITH %@ AND hasFocus == true",
+      "piratic.rail.item.")).firstMatch
     XCTAssertTrue(onEpisode.exists,
                   "Down from the hero did not land on an episode: \(focusedDescription)")
   }

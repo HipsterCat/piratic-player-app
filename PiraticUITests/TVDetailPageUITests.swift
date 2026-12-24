@@ -246,10 +246,10 @@ final class TVDetailPageUITests: XCTestCase {
   /// Down from the hero lands on the episode Play stands for, on screen, including
   /// the second time, after Menu has returned to the hero.
   ///
-  /// The numbered rail is the one on screen (`FeatureFlag.rivuletSeasonRail` is off).
+  /// The numbered season rail is the one on screen.
   /// This fixture's Play is S2E4.
   func testSeasonRailDownKeepsFocusOnScreen() throws {
-    launch("seasonStrip", extra: ["-featureFlag.rivuletSeasonRail", "<false/>"])
+    launch("seasonStrip")
     try waitForFocus(on: "play", timeout: 20, "open")
     try shoot("rail-0-hero")
     let entry = "piratic.rail.item.\(9_900_008 * 1000 + 204)"
@@ -308,8 +308,7 @@ final class TVDetailPageUITests: XCTestCase {
       stops += 1
     }
     if leavesRail {
-      let stillOnRail = previous.hasPrefix("piratic.rivulet.")
-        || previous.hasPrefix("piratic.rail.item.")
+      let stillOnRail = previous.hasPrefix("piratic.rail.item.")
         || previous.hasPrefix("piratic.season.")
       XCTAssertFalse(stillOnRail, "Down never left the season rail")
     }

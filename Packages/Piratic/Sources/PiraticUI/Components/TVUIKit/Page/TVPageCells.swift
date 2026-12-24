@@ -79,8 +79,6 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     contentView.addSubview(posterView)
     contentView.addSubview(captionView)
     captionView.isHidden = true
-    // The art follows this cell's focus and nothing else's — see `TVPosterArtFocus`.
-    TVPosterArtFocus.bind(posterView.imageView, to: self)
     // The lockup is the item minus the caption: the whole item for a cover without one.
     lockupHeight = posterView.heightAnchor.constraint(equalToConstant: 0)
     NSLayoutConstraint.activate([

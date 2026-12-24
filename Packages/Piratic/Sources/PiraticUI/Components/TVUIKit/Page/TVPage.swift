@@ -36,11 +36,17 @@ public struct TVPage: View {
   /// Menu below the top row returns there first; at the top it passes through
   /// (tab bar, NavigationStack pop, or Search's field). Default on — every
   /// `TVPage` list shares this. Search uses the same collection controller
-  /// through `TVSearchPage`. The detail page's `TVEmbeddedPage` stays off.
+  /// through `TVSearchPage`.
   public let returnsToTopOnMenu: Bool
   /// What the page shows; a new value starts the page at its top
   /// (`TVPageCollectionViewController.contentIdentity`).
   public let contentID: String?
+  /// SwiftUI views for `.hosted` sections, keyed by the hosted item's id.
+  public let hosted: [String: AnyView]
+  /// Off when something else on the page names the first focus — the title hero's Play.
+  public let claimsInitialFocus: Bool
+  /// Focus reached the last card and words follow it.
+  public let onReachesLastFocusTarget: (() -> Void)?
 
   @State private var belowTop = false
   @StateObject private var bridge = TVPageMenuBackBridge()
@@ -59,7 +65,10 @@ public struct TVPage: View {
               onRetry: (() -> Void)? = nil,
               prefersFirstPosterFocus: Bool = false,
               returnsToTopOnMenu: Bool = true,
-              contentID: String? = nil) {
+              contentID: String? = nil,
+              hosted: [String: AnyView] = [:],
+              claimsInitialFocus: Bool = true,
+              onReachesLastFocusTarget: (() -> Void)? = nil) {
     self.sections = sections
     self.status = status
     self.sideInset = sideInset
@@ -75,6 +84,9 @@ public struct TVPage: View {
     self.prefersFirstPosterFocus = prefersFirstPosterFocus
     self.returnsToTopOnMenu = returnsToTopOnMenu
     self.contentID = contentID
+    self.hosted = hosted
+    self.claimsInitialFocus = claimsInitialFocus
+    self.onReachesLastFocusTarget = onReachesLastFocusTarget
   }
 
   public var body: some View {
@@ -97,6 +109,9 @@ public struct TVPage: View {
       prefersFirstPosterFocus: prefersFirstPosterFocus,
       returnsToTopOnMenu: returnsToTopOnMenu,
       contentID: contentID,
+      hosted: hosted,
+      claimsInitialFocus: claimsInitialFocus,
+      onReachesLastFocusTarget: onReachesLastFocusTarget,
       belowTop: $belowTop,
       bridge: bridge
     )
@@ -138,6 +153,9 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   let prefersFirstPosterFocus: Bool
   let returnsToTopOnMenu: Bool
   let contentID: String?
+  let hosted: [String: AnyView]
+  let claimsInitialFocus: Bool
+  let onReachesLastFocusTarget: (() -> Void)?
   @Binding var belowTop: Bool
   let bridge: TVPageMenuBackBridge
   @Environment(\.titleImageRoute) private var titleImageRoute
@@ -147,8 +165,10 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   func makeUIViewController(context: Context) -> TVPageCollectionViewController {
     let controller = TVPageCollectionViewController(sideInset: sideInset,
                                                     prefersFirstPosterFocus: prefersFirstPosterFocus)
+    controller.claimsInitialFocus = claimsInitialFocus
     bind(controller)
     controller.apply(sections: sections, status: status, animated: false)
+    controller.refreshHostedCells()
     bridge.controller = controller
     return controller
   }
@@ -156,6 +176,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   func updateUIViewController(_ controller: TVPageCollectionViewController, context: Context) {
     bind(controller)
     controller.apply(sections: sections, status: status, animated: true)
+    controller.refreshHostedCells()
     bridge.controller = controller
   }
 
@@ -174,6 +195,9 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
     controller.onRetry = onRetry
     controller.returnsToTopOnMenu = returnsToTopOnMenu
     controller.contentIdentity = contentID
+    controller.hostedContent = hosted
+    controller.claimsInitialFocus = claimsInitialFocus
+    controller.onReachesLastFocusTarget = onReachesLastFocusTarget
     controller.onBelowTopRowChange = { below in
       // Only publish when it changes — a no-op write still rebuilds the representable
       // and re-enters `NavigationStack`'s path sync in the same frame.
