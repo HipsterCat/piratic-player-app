@@ -18,7 +18,6 @@ final class TVPageHostedCell: UICollectionViewCell {
   private let entryGuide = UIFocusGuide()
   /// Hero: Up from a card to the right of the buttons goes to Play / Follow.
   var redirectsEntryFocus = false
-  private var measuredHeight: CGFloat = 0
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -61,6 +60,10 @@ final class TVPageHostedCell: UICollectionViewCell {
       // The cell is already laid out in the collection's coordinates; the hosting
       // controller's own safe area would inset the hero a second time.
       host.safeAreaRegions = []
+      // Height 0 hosted sections are estimated: when the SwiftUI root grows after
+      // the first layout, the hosting view reports a new intrinsic size so the
+      // collection can ask `preferredLayoutAttributesFitting` again.
+      host.sizingOptions = .intrinsicContentSize
       parent.addChild(host)
       contentView.addSubview(host.view)
       NSLayoutConstraint.activate([
@@ -94,9 +97,6 @@ final class TVPageHostedCell: UICollectionViewCell {
     let width = layoutAttributes.size.width
     let fitted = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
     let height = max(fitted.height.rounded(.up), 1)
-    if abs(height - measuredHeight) > 0.5 {
-      measuredHeight = height
-    }
     attributes.size = CGSize(width: width, height: height)
     return attributes
   }

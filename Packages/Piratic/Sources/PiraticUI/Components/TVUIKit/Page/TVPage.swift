@@ -43,6 +43,10 @@ public struct TVPage: View {
   public let contentID: String?
   /// SwiftUI views for `.hosted` sections, keyed by the hosted item's id.
   public let hosted: [String: AnyView]
+  /// Changes when the parent rebuilds this page (new hosted roots). Stays put when
+  /// only Menu-back state moves, so `updateUIViewController` can skip rewriting
+  /// hosted cells on a focus-only pass.
+  private let hostedStamp: UUID
   /// Off when something else on the page names the first focus — the title hero's Play.
   public let claimsInitialFocus: Bool
   /// Focus reached the last card and words follow it.
@@ -87,6 +91,7 @@ public struct TVPage: View {
     self.hosted = hosted
     self.claimsInitialFocus = claimsInitialFocus
     self.onReachesLastFocusTarget = onReachesLastFocusTarget
+    self.hostedStamp = UUID()
   }
 
   public var body: some View {
@@ -110,6 +115,7 @@ public struct TVPage: View {
       returnsToTopOnMenu: returnsToTopOnMenu,
       contentID: contentID,
       hosted: hosted,
+      hostedStamp: hostedStamp,
       claimsInitialFocus: claimsInitialFocus,
       onReachesLastFocusTarget: onReachesLastFocusTarget,
       belowTop: $belowTop,
@@ -154,6 +160,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   let returnsToTopOnMenu: Bool
   let contentID: String?
   let hosted: [String: AnyView]
+  let hostedStamp: UUID
   let claimsInitialFocus: Bool
   let onReachesLastFocusTarget: (() -> Void)?
   @Binding var belowTop: Bool
@@ -162,6 +169,8 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   @Environment(\.heroVideo) private var heroVideo
   @Environment(\.railVideo) private var railVideo
 
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
   func makeUIViewController(context: Context) -> TVPageCollectionViewController {
     let controller = TVPageCollectionViewController(sideInset: sideInset,
                                                     prefersFirstPosterFocus: prefersFirstPosterFocus)
@@ -169,6 +178,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
     bind(controller)
     controller.apply(sections: sections, status: status, animated: false)
     controller.refreshHostedCells()
+    context.coordinator.hostedStamp = hostedStamp
     bridge.controller = controller
     return controller
   }
@@ -176,8 +186,17 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   func updateUIViewController(_ controller: TVPageCollectionViewController, context: Context) {
     bind(controller)
     controller.apply(sections: sections, status: status, animated: true)
-    controller.refreshHostedCells()
+    // Rewriting every hosted root on a Menu-back / below-top pass rebuilds the
+    // SwiftUI graphs under focus and thrashes the remote on Apple TV 4K 1st gen.
+    if context.coordinator.hostedStamp != hostedStamp {
+      controller.refreshHostedCells()
+      context.coordinator.hostedStamp = hostedStamp
+    }
     bridge.controller = controller
+  }
+
+  final class Coordinator {
+    var hostedStamp: UUID?
   }
 
   private func bind(_ controller: TVPageCollectionViewController) {
