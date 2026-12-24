@@ -29,6 +29,17 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(navigation.searchRoutes.count, 1)
   }
 
+#if os(macOS)
+  /// Signed in, the Mac has no page behind the guest's «Закладки»: a launch that came back
+  /// to it was an empty window (Sasha, 2026-12-25).
+  func testGuestBookmarksAreNoPlaceOnceSignedIn() {
+    XCTAssertTrue(TabsNavigationView.isGuestOnlyPlace(.bookmarks, hasSource: true))
+    XCTAssertFalse(TabsNavigationView.isGuestOnlyPlace(.bookmarks, hasSource: false))
+    XCTAssertFalse(TabsNavigationView.isGuestOnlyPlace(.bookmark(7), hasSource: true))
+    XCTAssertFalse(TabsNavigationView.isGuestOnlyPlace(.home, hasSource: true))
+  }
+#endif
+
   /// Going back on the section on screen still empties it.
   func testBackOnTheShownSectionStillPops() {
     let navigation = NavigationState()

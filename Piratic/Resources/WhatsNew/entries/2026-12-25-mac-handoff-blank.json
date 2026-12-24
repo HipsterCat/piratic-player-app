@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Страница, переданная с iPhone через Handoff, открывается, а не пустое окно"],
+  "en": ["A page handed over from iPhone opens instead of an empty window"]
+}
