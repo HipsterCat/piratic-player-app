@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["ipad"],
+  "ru": ["Описание и кнопка «Смотреть» на странице фильма больше не сдвигаются, пока она загружается"],
+  "en": ["The synopsis and the Play button on a title page no longer shift while it loads"]
+}

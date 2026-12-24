@@ -468,7 +468,11 @@ struct PiraticApp: App {
       }
       // A title page handed over from another device, or a Siri suggestion to open it.
       .onContinueUserActivity(TitleUserActivity.type) { activity in
-        guard let id = TitleUserActivity.itemID(of: activity) else { return }
+        guard let id = TitleUserActivity.itemID(of: activity) else {
+          // The other device's page closed before the system fetched what it holds.
+          Logger.app.error("Handoff: a title page came without its title")
+          return
+        }
         let ticket = PlayerExit.ticket()
         Task {
           guard await PlayerExit.leave(navigation, ticket: ticket) else { return }

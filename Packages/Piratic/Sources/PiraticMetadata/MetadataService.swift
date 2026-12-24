@@ -81,6 +81,7 @@ public actor MetadataService {
     async let plexPart = fetchPlex(identity: identity)
     async let malPart = fetchMyAnimeList(identity: identity)
     async let tvmazePart = fetchTVmaze(identity: identity)
+    async let tvdbPart = fetchTVDB(identity: identity)
     async let mustPart = fetchMust(identity: identity)
     async let yandexPart = fetchYandex(identity: identity)
     async let soap4mePart = fetchSoap4me(identity: identity)
@@ -123,7 +124,7 @@ public actor MetadataService {
       if identity.imdb == nil, let imdb = card?.linkedIMDb {
         advisory = await fetchAdvisory(identity: identity.withLinked(imdb: imdb, tmdb: nil))
       }
-      return withTVmaze(withAdvisory(merged, advisory), await tvmazePart)
+      return withTVDB(withTVmaze(withAdvisory(merged, advisory), await tvmazePart), await tvdbPart)
     }
     let cardPart = await fetchTitleCard(titleCard, identity: identity)
     let asking: MediaIdentity
@@ -165,7 +166,7 @@ public actor MetadataService {
                                 kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
                                 soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, wink: winkMeta, amediateka: amediatekaMeta, simkl: simklMeta,
                                   wetrakr: wetrakrMeta, kinoMail: kinoMailMeta)
-    return withTVmaze(withAdvisory(merged, await advisoryPart), await tvmazePart)
+    return withTVDB(withTVmaze(withAdvisory(merged, await advisoryPart), await tvmazePart), await tvdbPart)
   }
 
   /// Awards, Parents Guide and DTDD gap-filled over the merge: the worker's awards list
@@ -201,6 +202,29 @@ public actor MetadataService {
       TVmazeOverlay.apply(show, to: &result)
     }
     return result
+  }
+
+  /// TheTVDB's gaps filled last, once TVmaze has settled the days (`TVDBOverlay`).
+  private func withTVDB(_ merged: TitleMetadata, _ tvdb: TitleMetadata?) -> TitleMetadata {
+    guard let tvdb else { return merged }
+    var result = merged
+    result.parts[.tvdb] = tvdb
+    result.attribution.formUnion(tvdb.attribution)
+    result.debugLog.append(contentsOf: tvdb.debugLog)
+    if let show = tvdb.tvdb {
+      result.tvdb = show
+      TVDBOverlay.apply(show, to: &result, russian: tvdbSource?.wantsRussian ?? false)
+    }
+    return result
+  }
+
+  private nonisolated var tvdbSource: TVDBSource? {
+    sources.compactMap { $0 as? TVDBSource }.first { $0.isConfigured }
+  }
+
+  private func fetchTVDB(identity: MediaIdentity) async -> TitleMetadata? {
+    guard identity.isSeries, let tvdbSource else { return nil }
+    return try? await tvdbSource.titleMetadata(for: identity)
   }
 
   private func fetchTVmaze(identity: MediaIdentity) async -> TitleMetadata? {
@@ -977,6 +1001,9 @@ public actor MetadataService {
       result.parts[.kinopoiskLive] = live
     }
     if let show = result.tvmaze { TVmazeOverlay.apply(show, to: &result) }
+    if let show = result.tvdb {
+      TVDBOverlay.apply(show, to: &result, russian: configured.contains { ($0 as? TVDBSource)?.wantsRussian == true })
+    }
     return result
   }
 
@@ -1190,6 +1217,8 @@ public actor MetadataService {
       : nil
     async let imdbScores = Self.imdbEpisodeScores(live, series: identity.imdb)
     async let serviceScores = Self.episodeServiceScores(live, kinopub: identity.kinopubId)
+    let tvdb = language == nil ? tvdbSource : nil
+    async let tvdbShow = tvdb?.show(for: identity).show
     var episodes: [EpisodeSchedule] = []
     var answeredBy: MetadataSourceID?
     for source in sources where source.isConfigured {
@@ -1230,6 +1259,9 @@ public actor MetadataService {
         // Rows without one day have nothing to compare: the season before vouches for them.
         episodes = TVmazeOverlay.overlay(episodes, with: show)
       }
+    }
+    if let tvdb, let show = await tvdbShow {
+      episodes = TVDBOverlay.overlay(episodes, season: season, with: show, russian: tvdb.wantsRussian)
     }
     let imdb = await imdbScores
     if !episodes.isEmpty, !imdb.scores.isEmpty || !imdb.plots.isEmpty {

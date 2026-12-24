@@ -673,6 +673,9 @@ struct AboutFlowLayout: Layout {
   var lineSpacing: CGFloat? = nil
   /// Each row centred in the width rather than from its leading edge (the phone hero).
   var centersRows = false
+  /// The piece that truncates also makes room for the pieces after it when it fits itself:
+  /// the age badges stay on its row (the iPad's facts line, whose room is one row).
+  var cutsForFollowers = false
 
   private struct Row {
     var items: [(index: Int, size: CGSize)] = []
@@ -694,10 +697,10 @@ struct AboutFlowLayout: Layout {
       // A piece that truncates (the hero's genres) keeps to its row and is cut to the
       // room left — leaving the pieces after it theirs when they fit — instead of
       // moving down whole. Only when under a third of it would show does it move down.
+      let followers = ideals[(index + 1)...].reduce(0) { $0 + spacing + $1.width }
       if subview[AboutFlowTruncates.self], !row.items.isEmpty,
-         row.width + spacing + size.width > maxWidth + 0.5 {
+         row.width + spacing + size.width + (cutsForFollowers ? followers : 0) > maxWidth + 0.5 {
         let left = maxWidth - row.width - spacing
-        let followers = ideals[(index + 1)...].reduce(0) { $0 + spacing + $1.width }
         let room = left - followers >= size.width / 3 ? left - followers : left
         if room >= size.width / 3 {
           let cut = subview.sizeThatFits(ProposedViewSize(width: room, height: nil))

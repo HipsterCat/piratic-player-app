@@ -35,6 +35,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case kinoMail
   /// TVmaze through our worker: episode air times to the minute, episode names.
   case tvmaze
+  /// TheTVDB through our worker: Russian episode names and synopses, episodes dated further ahead.
+  case tvdb
   /// Official MyAnimeList API v2 (`X-MAL-CLIENT-ID`). Anime ratings.
   case myAnimeList
   /// Shikimori (OAuth + GraphQL). Prepared for `user_rates`; not a live source yet.

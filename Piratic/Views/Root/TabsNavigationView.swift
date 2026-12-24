@@ -273,7 +273,10 @@ struct TabsNavigationView: View {
     // iPhone opens on Home; the restored place is the sidebar's (iPad).
     guard usesPadShell else { return }
 #endif
-    guard navigationState.selectedTab == .home, var tab = Self.tab(forStorageKey: storedTab) else { return }
+    // A title that came in with the launch (Handoff, Spotlight, a link) is already on Home's
+    // stack: the remembered place would hide it.
+    guard navigationState.selectedTab == .home, navigationState.mainRoutes.isEmpty,
+          var tab = Self.tab(forStorageKey: storedTab) else { return }
     // kino.pub's own subcategory rows are «Подборки» itself while it is connected.
     if hasSource, case .collectionsGroup(let id) = tab, GuestCollectionsView.SubcategoryInfo.find(id)?.isKinoPub == true {
       tab = .collections
@@ -286,10 +289,19 @@ struct TabsNavigationView: View {
     // A place unticked in the sidebar's Edit is not come back to; on the top-bar shell,
     // nor is one the bar has no tab for (Downloads, a Library row, a folder).
     guard sectionStore.isSidebarTabVisible(tab, withoutSource: !hasSource) else { return }
+    guard !Self.isGuestOnlyPlace(tab, hasSource: hasSource) else { return }
     guard FeatureFlags.macSidebarEnabled || activeBrowseTabs.contains(where: { $0.tab == tab }) else { return }
 #endif
     navigationState.selectBrowseTab(tab)
   }
+
+#if os(macOS)
+  /// The Mac sidebar's «Закладки» row is there only without kino.pub; signed in, the folders
+  /// stand in its place and nothing draws the row's page.
+  static func isGuestOnlyPlace(_ tab: NavigationTabs, hasSource: Bool) -> Bool {
+    hasSource && tab == .bookmarks
+  }
+#endif
 
   /// Search and Settings are not places to come back to.
   static func storageKey(for tab: NavigationTabs) -> String? {
@@ -746,13 +758,16 @@ struct TabsNavigationView: View {
         }
     }
     .modifier(MacSidebarSearchIfOn())
+    // The guest's «Закладки» gives way to Home however it was reached: signing in, a launch,
+    // Back. Only watching for the sign-in left a window opened signed in on a blank page
+    // with no row selected (Sasha, 2026-12-25, launched by Handoff).
+    .onChange(of: Self.isGuestOnlyPlace(navigationState.selectedTab, hasSource: hasSource),
+              initial: true) { _, hasNoPage in
+      if hasNoPage { navigationState.selectedTab = .home }
+    }
     // Signed in, kino.pub's own subcategory rows leave the sidebar: their page is
     // «Подборки» itself.
     .onChange(of: hasSource) { _, signedIn in
-      // The device's «Закладки» row is the guest's; signed in, the folders take its place.
-      if signedIn, navigationState.selectedTab == .bookmarks {
-        navigationState.selectedTab = .home
-      }
       if signedIn, case .collectionsGroup(let id) = navigationState.selectedTab,
          GuestCollectionsView.SubcategoryInfo.find(id)?.isKinoPub == true {
         navigationState.selectedTab = .collections
@@ -969,11 +984,9 @@ struct TabsNavigationView: View {
         }
         sidebarReselectGuard.pickedAt = .now
         // A row beside the one shown on the same stack (Подборки › Trakt, Недосмотрено ›
-        // Фильмы) opens at its root, not under a page pushed from the other row.
-        let shown = navigationState.selectedTab
-        if shown.stackTab == tab.stackTab {
-          navigationState.popToRoot(for: tab.stackTab)
-        }
+        // Фильмы, one bookmark folder › another) opens at its root, not under a page pushed
+        // from the other row.
+        navigationState.popPagesOfAnotherPlace(before: tab)
         // A plain switch: every section keeps its stack (Sasha, 2026-10-31). The search
         // field empties, as the App Store's does (Sasha, 2026-12-23).
         if tab == .search {
@@ -1036,7 +1049,12 @@ struct TabsNavigationView: View {
         .requiresKinoPub()
         .id(id)
       } else {
-        homeContent
+        // The folders are still on their way. On the folder's own stack: Home's draws
+        // nothing while another place is selected (`navigationStackActive`).
+        RouteStack(tab: .bookmark(id)) {
+          LoadingIndicatorView()
+        }
+        .requiresKinoPub()
       }
     case let tab:
       browseContent(for: tab)
@@ -1770,6 +1788,7 @@ struct TabsNavigationView: View {
         BookmarkFoldersStore.shared.adopt(folders)
         sidebarFolders = folders.recentlyUpdatedFirst()
         sidebarSyncedAt = Date()
+        navigationState.popPagesOfAnotherPlace(before: .bookmark(id))
         navigationState.selectBrowseTab(.bookmark(id))
       } catch {
         errorHandler.setError(error)

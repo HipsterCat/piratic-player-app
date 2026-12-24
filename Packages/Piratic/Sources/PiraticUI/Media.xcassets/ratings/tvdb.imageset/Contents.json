@@ -1,6 +1,16 @@
 {
   "images" : [
     {
+      "filename" : "tvdb_black.svg",
+      "idiom" : "universal"
+    },
+    {
+      "appearances" : [
+        {
+          "appearance" : "luminosity",
+          "value" : "dark"
+        }
+      ],
       "filename" : "tvdb.svg",
       "idiom" : "universal"
     }

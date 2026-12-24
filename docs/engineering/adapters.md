@@ -187,3 +187,9 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   and takes the buttons away, so a `UIFocusGuide` in the strip under the buttons hands Up
   from the page's top-right column to them (off while focus is in the bar). Measured on
   tvOS 27.3, 2026-12-18. Re-probe when SwiftUI's tvOS `TabView` gains accessories.
+- **`NavigationState.arrivingTab` / `refusedPops` (macOS)** — `NavigationSplitView` pops the
+  detail column's `NavigationStack` whenever the sidebar's selection changes
+  (`NavigationColumnState.popAllForSelectionChange`), after the column already holds the new
+  place's stack, so a title handed over with the switch lost its page ~0.2 s later. An empty
+  path is refused until a page of the new place has been on screen, and the stack is remade
+  from its path. Call stack read on macOS 27, 2026-12-25. Re-probe with each SDK.

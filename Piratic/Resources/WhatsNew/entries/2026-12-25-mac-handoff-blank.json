@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Приложение больше не открывается пустым окном, а Handoff сразу показывает нужный фильм"],
+  "en": ["The app no longer opens to an empty window, and Handoff goes straight to the title"]
+}
