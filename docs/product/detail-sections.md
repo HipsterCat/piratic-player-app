@@ -311,6 +311,22 @@ below are Claude's reading of «в рамках овервью», not Sasha's wo
 - Fewer than 4 rated episodes: no card. Not on Apple TV: hundreds of stops for a remote.
 - Debug: `-PIRATICOpenEpisodeScores YES` with `-PIRATICOpenTMDB …` or `-PIRATICOpenItem …`.
 
+## A season's page (Sasha, 2026-12-23)
+
+«У сезона свои трейлеры и видео и своя команда… можно перейти в сезон». `Route.titleSeason`, over
+the title's page and on its model; iPhone, iPad, Mac. On Apple TV a season stays an Info popup.
+
+- Reached by «Подробности» of a season (card, pill, «…», the episode list) and by pressing the pill
+  of one season Кинопаб lacks or that is only announced.
+- Top to bottom: poster, the series' name over the season's, date and count, scores, «Оценить», description; episodes; cast and
+  crew of that season with their episode counts; its own videos; when and where it aired.
+- Nothing is drawn for this page alone: the episodes are `SeasonsRailView` narrowed to one season
+  (`page`), the people and videos the title page's rows. The series' own trailer is not among them.
+- The season's release day is its first episode's as the card has it, not TMDB's network day.
+- An announced season shows the dated episodes TMDB has, or no episodes at all.
+- The description and an episode's Info still open the tabbed popup.
+- `-PIRATICOpenSeason 2` with `-PIRATICOpenTMDB "tv/108545:2024:3 Body Problem"` opens it.
+
 ## Tabbed popups on Mac
 
 Where to Watch and episode info keep the same height as tabs change and results arrive.
