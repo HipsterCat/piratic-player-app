@@ -91,6 +91,7 @@ public actor MetadataService {
     async let amediatekaPart = fetchAmediateka(identity: identity)
     async let simklPart = fetchSimkl(identity: identity)
     async let wetrakrPart = fetchWetrakr(identity: identity)
+    async let kinoMailPart = fetchKinoMail(identity: identity)
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 {
       async let advisoryPart = fetchAdvisory(identity: identity)
       async let cardPart = fetchTitleCard(titleCard, identity: identity)
@@ -111,11 +112,12 @@ public actor MetadataService {
       let amediatekaMeta = await amediatekaPart
       let simklMeta = await simklPart
       let wetrakrMeta = await wetrakrPart
+      let kinoMailMeta = await kinoMailPart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                   kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
                                   soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, wink: winkMeta, amediateka: amediatekaMeta, simkl: simklMeta,
-                                  wetrakr: wetrakrMeta)
+                                  wetrakr: wetrakrMeta, kinoMail: kinoMailMeta)
       var advisory = await advisoryPart
       // The card can link the IMDb id kino.pub lacks: Parents Guide and DTDD go by it.
       if identity.imdb == nil, let imdb = card?.linkedIMDb {
@@ -157,11 +159,12 @@ public actor MetadataService {
     let amediatekaMeta = amediatekaFound ? amediatekaByID : await amediatekaPart
     let simklMeta = await simklPart
     let wetrakrMeta = await wetrakrPart
+    let kinoMailMeta = await kinoMailPart
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                 kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
                                 soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta, kion: kionMeta, wink: winkMeta, amediateka: amediatekaMeta, simkl: simklMeta,
-                                  wetrakr: wetrakrMeta)
+                                  wetrakr: wetrakrMeta, kinoMail: kinoMailMeta)
     return withTVmaze(withAdvisory(merged, await advisoryPart), await tvmazePart)
   }
 
@@ -387,6 +390,17 @@ public actor MetadataService {
     }
   }
 
+  /// Кино Mail's viewers' score, through the worker.
+  private func fetchKinoMail(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let kinoMail = sources.compactMap({ $0 as? KinoMailSource }).first, kinoMail.isConfigured else { return nil }
+    do {
+      return try await kinoMail.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("Кино Mail failed: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
   /// Simkl's viewers' score, through the worker.
   private func fetchSimkl(identity: MediaIdentity) async -> TitleMetadata? {
     guard let simkl = sources.compactMap({ $0 as? SimklSource }).first, simkl.isConfigured else { return nil }
@@ -497,7 +511,8 @@ public actor MetadataService {
                               wink: TitleMetadata? = nil,
                               amediateka: TitleMetadata? = nil,
                               simkl: TitleMetadata? = nil,
-                              wetrakr: TitleMetadata? = nil) -> TitleMetadata {
+                              wetrakr: TitleMetadata? = nil,
+                              kinoMail: TitleMetadata? = nil) -> TitleMetadata {
     var result = TitleMetadata()
     if let card {
       result.merge(card)
@@ -581,6 +596,10 @@ public actor MetadataService {
     if let wetrakr {
       result.merge(wetrakr)
       result.parts[.wetrakr] = wetrakr
+    }
+    if let kinoMail {
+      result.merge(kinoMail)
+      result.parts[.kinoMail] = kinoMail
     }
     if let plex {
       result.merge(plex)

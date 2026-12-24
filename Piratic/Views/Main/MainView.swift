@@ -456,13 +456,13 @@ struct MainView: View {
         // A TMDB card on guest Home: no kino.pub item behind it to play or bookmark; its
         // page and Change Images, as on the rows.
         if ExternalTitle(itemID: card.id) != nil {
-          return MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
+          return youTubeEntries(for: card) + MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
                                                        onGoToTitle: { _ = openGuestTitle(card) },
                                                        openURL: { openURL($0) },
                                                        pushRoute: { navigationState.push($0) },
                                                        onPlay: { cardMenu.play(card, navigation: navigationState) })
         }
-        return menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape && card.trailer == nil)
+        return youTubeEntries(for: card) + menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape && card.trailer == nil)
       },
       onPlay: { card in
         if playRowTrailer(card) { return }
@@ -817,13 +817,13 @@ struct MainView: View {
         // A TMDB card (no kino.pub) has no bookmarks, marks or play to offer: its page and
         // its pictures' URLs (Sasha, 2026-12-04: the menu was gone, no poster URL to see).
         if ExternalTitle(itemID: card.id) != nil {
-          return MediaCardContextMenus.externalEntries(for: card, surface: surface, menu: cardMenu,
+          return youTubeEntries(for: card) + MediaCardContextMenus.externalEntries(for: card, surface: surface, menu: cardMenu,
                                                        onGoToTitle: { _ = openGuestTitle(card) },
                                                        openURL: { openURL($0) },
                                                        pushRoute: { navigationState.push($0) },
                                                        onPlay: { cardMenu.play(card, navigation: navigationState) })
         }
-        return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape && card.trailer == nil)
+        return youTubeEntries(for: card) + menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape && card.trailer == nil)
       },
       header: sourceConnectHeader,
       footer: streamingRow
@@ -970,6 +970,17 @@ struct MainView: View {
       return catalog.hasFetched ? nil : HomeHero(features: [], labels: heroLabels, play: heroPlay)
     }
     return HomeHero(features: bannerFeatures, labels: heroLabels, play: heroPlay)
+  }
+
+  /// On top of a trailer card's menu, for when ours is slow to start (Sasha, 2026-12-24): the
+  /// trailer on YouTube under its full name.
+  private func youTubeEntries(for card: MediaCard) -> [MediaCardContextEntry] {
+    guard let key = card.trailer?.youTubeKey else { return [] }
+    let name = card.trailer?.youTubeName
+    let video = TrailerRef(site: "YouTube", key: key, type: "Trailer", official: true, language: nil, name: name)
+    return [.section(id: "youtube", title: name ?? card.title, actions: [
+      MediaCardContextMenus.openInYouTube { cardMenu.openInYouTube(video) }
+    ]), .divider(id: "youtube-end")]
   }
 
   private func menuEntries(for card: MediaCard,

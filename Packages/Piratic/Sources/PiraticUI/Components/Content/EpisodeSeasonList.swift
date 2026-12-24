@@ -63,10 +63,14 @@ public enum EpisodeListMetrics {
   /// The Mac's blocks; iOS has the system's.
   static let blockCornerRadius: CGFloat = 14
   static let blockSpacing: CGFloat = 16
+  /// Between the sheet's bar and the first block.
+  static let topMargin: CGFloat = 8
   /// A sheet's side margin on the Mac, as every picker sheet's.
   static let sheetMargin: CGFloat = 16
   /// A trailing mark or control, whatever it is.
   public static let markSide: CGFloat = 26
+  /// A finger's room around a mark.
+  public static let markTouchInset: CGFloat = 9
 }
 
 /// The list's side margin on the Mac. iOS keeps the inset grouped list's own.
@@ -196,8 +200,8 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
   /// Opens the block a row is folded in first.
   private func go(to id: String, proxy: ScrollViewProxy, animated: Bool) {
     let isBlock = blocks.contains { $0.id == id }
-    // Opened on its first block it is there already, with the margin over it.
-    if !animated, id == blocks.first?.id { return }
+    // Opened on one of the first cells it is there already, with the margin over the list.
+    if !animated, isAtTop(id) { return }
     if let holder = blocks.first(where: { block in
       block.id == id || block.rows.contains { $0.id == id }
     }), collapsed.contains(holder.id) {
@@ -214,19 +218,36 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
     }
   }
 
+  /// Among the cells every sheet shows unscrolled.
+  private func isAtTop(_ id: String) -> Bool {
+    let cells = blocks.prefix(3).flatMap { block in
+      (block.showsHeader ? [block.id] : [])
+        + (block.showsHeader && collapsed.contains(block.id) ? [] : block.rows.prefix(3).map(\.id))
+    }
+    return cells.prefix(3).contains(id)
+  }
+
   // MARK: Cells
 
   private func cell(id: String, in block: EpisodeListBlock<Row>, next: String?,
                     isFirst: Bool, isLast: Bool, separatorInset: CGFloat) -> some ViewModifier {
 #if os(macOS)
     MacBlockCell(id: id, isFirst: isFirst, isLast: isLast,
-                 gap: isFirst && block.id != blocks.first?.id ? EpisodeListMetrics.blockSpacing : 0,
+                 gap: isFirst ? gap(above: block) : 0,
                  separatorInset: separatorInset, margin: margin, list: listFrame,
                  hovered: $hovered, cellInset: $cellInset)
 #else
     SystemBlockCell()
 #endif
   }
+
+#if os(macOS)
+  /// A sheet's first block stands off the bar over it, as iOS's does.
+  private func gap(above block: EpisodeListBlock<Row>) -> CGFloat {
+    guard block.id == blocks.first?.id else { return EpisodeListMetrics.blockSpacing }
+    return margin == .sheet && Top.self == EmptyView.self ? EpisodeListMetrics.topMargin : 0
+  }
+#endif
 
   private var topCell: some ViewModifier {
 #if os(macOS)
@@ -246,7 +267,7 @@ private struct ListLook: ViewModifier {
       .listStyle(.insetGrouped)
       .listSectionSpacing(16)
       // The first block stands under the bar as the blocks do under each other.
-      .contentMargins(.top, 8, for: .scrollContent)
+      .contentMargins(.top, EpisodeListMetrics.topMargin, for: .scrollContent)
 #endif
   }
 }
@@ -666,7 +687,7 @@ public struct EpisodeListMarkView: View {
     }
     .frame(width: side, height: side)
     // A finger's room around it, without moving the row.
-    .contentShape(Rectangle().inset(by: -9))
+    .contentShape(Rectangle().inset(by: -EpisodeListMetrics.markTouchInset))
     .animation(.easeOut(duration: 0.2), value: mark)
   }
 
@@ -747,6 +768,9 @@ private struct GlassButton: ViewModifier {
   func body(content: Content) -> some View {
 #if os(visionOS)
     content.buttonStyle(.bordered)
+#elseif os(macOS)
+    // The Mac fills a glass button with the app's `.tint(.primary)`: solid black.
+    content.buttonStyle(.glass).tint(nil)
 #else
     content.buttonStyle(.glass)
 #endif

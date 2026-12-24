@@ -1511,7 +1511,7 @@ struct SeasonsRailView: View {
 
   /// Episodes the counts may name: the provisional skeletons stand in for a season length
   /// nobody has told us yet, so they hold room on the rail but are not counted.
-  private func knownEpisodeCount(_ entries: [RailEntry]) -> Int {
+  func knownEpisodeCount(_ entries: [RailEntry]) -> Int {
     let official = officialEpisodeCounts
     return entries.reduce(0) { total, entry in
       if case .placeholder(let season, let episode) = entry,
@@ -1821,7 +1821,7 @@ struct SeasonsRailView: View {
                           artwork: shown.artworkLadder, isWatched: episode.showsWatched)
     case .unavailable(let season, let schedule):
       // Beside a Кинопаб extra of the same number both would share one stored rating.
-      guard MissingEpisodeAirState(airDate: schedule.airDate).isAired,
+      guard isOut(schedule),
             !season.episodes.contains(where: { $0.number == schedule.episodeNumber }) else { return nil }
       let numbers = EpisodeText(season: schedule.seasonNumber, number: schedule.episodeNumber).formatted(.long)
       let name = EpisodeTitle.meaningful(schedule.name)
@@ -2032,7 +2032,8 @@ struct SeasonsRailView: View {
     let schedule = Self.enrichedSchedule(schedule, from: officialEpisodes) ?? schedule
     let seasonNumber = tabs.first { $0.id == season.id }?.first ?? schedule.seasonNumber
     episodeInfoTitle = EpisodeText(season: seasonNumber, number: schedule.episodeNumber).formatted(.long)
-    var date = MissingEpisodeAirState(airDate: schedule.airDate).caption(withTime: schedule.hasAirTime)
+    var date = isOutUndated(schedule) ? nil
+      : MissingEpisodeAirState(airDate: schedule.airDate).caption(withTime: schedule.hasAirTime)
     if schedule.isSeasonFinale {
       date = [date, "MediaItem_SeasonFinale".localized].compactMap { $0 }.joined(separator: " · ")
     }
@@ -2068,7 +2069,7 @@ struct SeasonsRailView: View {
     episodeInfoContent?.applyStoredScores(schedule)
     episodeInfoContent?.tmdbSeason = schedule.seasonNumber
     episodeInfoContent?.tmdbEpisode = schedule.episodeNumber
-    episodeInfoContent?.isOut = MissingEpisodeAirState(airDate: schedule.airDate).isAired || soap4meHas(schedule)
+    episodeInfoContent?.isOut = isOut(schedule) || soap4meHas(schedule)
     infoSeason = infoSeason(for: season, number: seasonNumber)
     infoTab = .episode
     showsEpisodeInfo = true
@@ -3165,7 +3166,7 @@ struct SeasonsRailView: View {
     case .unavailable(_, let schedule):
       // soap4.me already has it (its files are listed): Play, from soap4.me.
       if soap4meHas(schedule) { return .play }
-      guard MissingEpisodeAirState(airDate: schedule.airDate).isAired else { return follow }
+      guard isOut(schedule) else { return follow }
       guard onFindElsewhere != nil else { return nil }
       // Pressed before the IP address's country is known: a spinner until the popup opens.
       return findElsewhereWaits ? .loading : .findElsewhere
@@ -3181,6 +3182,25 @@ struct SeasonsRailView: View {
     guard soap4mePlay != nil else { return false }
     let key = Soap4meSource.episodeKey(season: schedule.seasonNumber, episode: schedule.episodeNumber)
     return !(soap4meFiles[key] ?? []).isEmpty
+  }
+
+  /// Whether an episode kino.pub lacks is out.
+  func isOut(_ schedule: EpisodeSchedule) -> Bool {
+    MissingEpisodeAirState(airDate: schedule.airDate).isAired || isOutUndated(schedule)
+  }
+
+  /// TMDB often has no date for an old special (Breaking Bad's sixth): one with a length, a
+  /// score or an aired special after it is out, not «Позже».
+  func isOutUndated(_ schedule: EpisodeSchedule) -> Bool {
+#if os(tvOS)
+    // Only the episode list shows specials, and tvOS has none.
+    return false
+#else
+    guard schedule.seasonNumber == 0, schedule.airDate == nil else { return false }
+    return (schedule.runtime ?? 0) > 0 || (schedule.voteAverage ?? 0) > 0 || specials.contains {
+      $0.episodeNumber > schedule.episodeNumber && MissingEpisodeAirState(airDate: $0.airDate).isAired
+    }
+#endif
   }
 
   /// The viewer's own mark on an episode kino.pub does not have.
@@ -3223,7 +3243,7 @@ struct SeasonsRailView: View {
                                      handler: { presentEpisodeInfo(entryID: id) }))
     ]
     if case .unavailable(_, let schedule) = entry,
-       MissingEpisodeAirState(airDate: schedule.airDate).isAired, let onFindElsewhere {
+       isOut(schedule), let onFindElsewhere {
       items.append(.action(MediaCardContextAction(id: "where-to-watch",
                                                   title: "MediaItem_WhereToWatch".localized,
                                                   systemImage: "magnifyingglass",
@@ -3232,7 +3252,7 @@ struct SeasonsRailView: View {
       })))
     }
     if case .unavailable(_, let schedule) = entry,
-       MissingEpisodeAirState(airDate: schedule.airDate).isAired, let onMarkMissing {
+       isOut(schedule), let onMarkMissing {
       let isWatched = missingIsWatched(schedule)
       items.append(.action(MediaCardContextAction(
         id: "toggle-watched",
@@ -5992,6 +6012,49 @@ struct TrailersRailView: View {
 #endif
   }
 
+  /// The card's long-press / right-click menu, shaped like an episode card's: Play first,
+  /// a YouTube video's own link after, and (DEBUG) the picture's URL rows with copy
+  /// (Sasha, 2026-11-30: the trailer cards had no menu at all). Over them the video's full
+  /// name, which the card cuts short. It opens over a card that is still loading, too.
+  private func menuEntries(for entry: Entry, artwork: [URL]) -> [MediaCardContextEntry] {
+    var entries: [MediaCardContextEntry] = []
+    switch entry {
+    case .kinopub:
+      entries.append(.action(playAction { play(item) }))
+    case .external(let video):
+      var actions = [playAction { press(video) }]
+      if let url = video.webURL {
+        actions.append(MediaCardContextMenus.openInYouTube {
+          // The press that is still resolving must not open our player under YouTube.
+          resolveTask?.cancel()
+          resolvingKey = nil
+          open(video)
+        })
+#if !os(tvOS)
+        actions.append(MediaCardContextAction(id: "copy-link",
+                                              title: String(localized: "Copy Link"),
+                                              systemImage: "link",
+                                              handler: { Self.copy(url.absoluteString) }))
+#endif
+      }
+      if let name = video.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+        entries.append(.section(id: "video", title: name, actions: actions))
+      } else {
+        entries += actions.map { .action($0) }
+      }
+    }
+    let imageRows = MediaCardContextMenus.debugImageEntries(urls: artwork, openURL: { openURL($0) })
+    if !imageRows.isEmpty {
+      entries.append(.divider(id: "image-urls"))
+      entries.append(contentsOf: imageRows)
+    }
+    return entries
+  }
+
+  private func playAction(_ handler: @escaping () -> Void) -> MediaCardContextAction {
+    MediaCardContextAction(id: "play", title: "Play".localized, systemImage: "play.fill", handler: handler)
+  }
+
 #if os(tvOS)
   private var rail: some View {
     let entries = entries
@@ -6018,7 +6081,10 @@ struct TrailersRailView: View {
         }
       },
       // UIKit's willDisplay, on the main thread.
-      onNearEnd: { index in MainActor.assumeIsolated { onCardShown?(index) } }
+      onNearEnd: { index in MainActor.assumeIsolated { onCardShown?(index) } },
+      contextMenuProvider: { index in
+        entries.indices.contains(index) ? menuEntries(for: entries[index], artwork: []) : []
+      }
     )
     .focusSection()
   }
@@ -6079,7 +6145,7 @@ struct TrailersRailView: View {
     }
     .buttonStyle(MediaCardButtonStyle())
     .modifier(MediaCardContextMenuModifier(isEnabled: true,
-                                           entriesProvider: { menuEntries(for: entry, card: card) }))
+                                           entriesProvider: { menuEntries(for: entry, artwork: card.artworkLadder) }))
   }
 
   private func card(for entry: Entry, index: Int) -> MediaCard {
@@ -6094,40 +6160,6 @@ struct TrailersRailView: View {
       card.fallbackLandscapeURL = stillURLs[1].absoluteString
     }
     return card
-  }
-
-  /// The card's long-press / right-click menu, shaped like an episode card's: Play first,
-  /// a YouTube video's own link after, and (DEBUG) the picture's URL rows with copy
-  /// (Sasha, 2026-11-30: the trailer cards had no menu at all).
-  private func menuEntries(for entry: Entry, card: MediaCard) -> [MediaCardContextEntry] {
-    var entries: [MediaCardContextEntry] = []
-    switch entry {
-    case .kinopub:
-      entries.append(.action(MediaCardContextAction(id: "play", title: "Play".localized,
-                                                    systemImage: "play.fill",
-                                                    handler: { play(item) })))
-    case .external(let video):
-      entries.append(.action(MediaCardContextAction(id: "play", title: "Play".localized,
-                                                    systemImage: "play.fill",
-                                                    handler: { press(video) })))
-      if let url = video.webURL {
-        entries.append(.action(MediaCardContextAction(id: "open-youtube",
-                                                      title: String(localized: "Open in YouTube"),
-                                                      systemImage: "arrow.up.forward.app",
-                                                      handler: { open(video) })))
-        entries.append(.action(MediaCardContextAction(id: "copy-link",
-                                                      title: String(localized: "Copy Link"),
-                                                      systemImage: "link",
-                                                      handler: { Self.copy(url.absoluteString) })))
-      }
-    }
-    let imageRows = MediaCardContextMenus.debugImageEntries(urls: card.artworkLadder,
-                                                            openURL: { openURL($0) })
-    if !imageRows.isEmpty {
-      entries.append(.divider(id: "image-urls"))
-      entries.append(contentsOf: imageRows)
-    }
-    return entries
   }
 
   private static func copy(_ string: String) {

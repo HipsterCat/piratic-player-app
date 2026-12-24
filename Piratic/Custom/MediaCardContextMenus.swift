@@ -648,6 +648,14 @@ enum MediaCardContextMenus {
             listedInFolder: listedInFolder)
   }
 
+  /// «Открыть в YouTube» on a trailer's card, on Home and on the title page.
+  static func openInYouTube(_ open: @escaping () -> Void) -> MediaCardContextAction {
+    MediaCardContextAction(id: "open-youtube",
+                           title: String(localized: "Open in YouTube"),
+                           systemImage: "arrow.up.forward.app",
+                           handler: open)
+  }
+
   /// Image URL rows (cast photos, etc.), on the same terms as the card menu's.
   static func debugImageEntries(urls: [URL],
                                 openURL: @escaping (URL) -> Void) -> [MediaCardContextEntry] {

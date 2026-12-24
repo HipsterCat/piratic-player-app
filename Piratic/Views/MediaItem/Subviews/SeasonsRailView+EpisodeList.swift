@@ -263,8 +263,9 @@ extension SeasonsRailView {
       add(season, number: Self.isGapSeason(season.id) ? season.number : chips[season.id] ?? season.number)
     }
 
-    // Specials are no season and none of its episodes; provisional skeletons hold room.
-    let count = rows.episodes.filter { $0.mark != nil }.count
+    // Specials are no season and none of its episodes. Counted as the season's card counts:
+    // the seasons whose names have not come yet too.
+    let count = knownEpisodeCount(rows.episodes.map(\.entry))
     let seasonCount = seasons.filter { $0.number != 0 && (!$0.episodes.isEmpty || isCatalogOnly) }.count
     content.subtitle = [SeasonCountText(seasonCount)?.formatted(), EpisodesLeftText(count)?.formatted()]
       .compactMap { $0 }.joined(separator: " · ").nilIfEmpty
@@ -395,9 +396,9 @@ extension SeasonsRailView {
     case .unavailable:
       let state = MissingEpisodeAirState(airDate: schedule.airDate)
       name = EpisodeTitle.meaningful(schedule.name)
-      date = state.caption(withTime: false)
+      date = isOutUndated(schedule) ? nil : state.caption(withTime: false)
       mark = marked.contains(Self.number(schedule)) ? .watched
-        : state.isAired || soap4meHas(schedule) ? .unwatched : .upcoming
+        : isOut(schedule) || soap4meHas(schedule) ? .unwatched : .upcoming
     case .missingSeasons, .upcomingSeason:
       break
     }
@@ -772,18 +773,23 @@ struct EpisodeListSheet: View {
           Text(verbatim: item.title)
         }
       } label: {
+        // A menu is pressed by its label's frame alone: the finger's room is in the frame,
+        // and taken back outside so the row stays as it is.
         EpisodeListMarkView(mark)
+          .padding(EpisodeListMetrics.markTouchInset)
+          .contentShape(Rectangle())
       }
       .menuStyle(.button)
       .buttonStyle(.plain)
       .menuIndicator(.hidden)
       .fixedSize()
-      .accessibilityLabel(Text("Mark as Watched"))
+      .padding(-EpisodeListMetrics.markTouchInset)
+      .accessibilityLabel(Text("MediaAction_MarkWatchedMenu"))
     case .some(let mark):
       // Watched, or the first one not watched: there is nothing to ask.
       Button { actions.mark(item) } label: { EpisodeListMarkView(mark) }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(mark == .watched ? "Mark as Unwatched" : "Mark as Watched"))
+        .accessibilityLabel(Text(mark == .watched ? "Menu_MarkUnwatched" : "MediaAction_MarkWatchedMenu"))
     }
   }
 
