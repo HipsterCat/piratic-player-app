@@ -73,9 +73,10 @@ struct PersonItemsView: View {
   @State private var waitingCatalogue = false
   /// The merged timeline, built when its inputs change rather than on every read.
   @State private var allCards: [MediaCard] = []
-#if !os(tvOS)
-  /// What is still to come, folded away over the filmography and not counted in it.
+  /// What is still to come, not counted in the filmography: folded away over it, on the TV
+  /// a rail under it.
   @State private var comingCards: [MediaCard] = []
+#if !os(tvOS)
   @State private var showsComing = false
 #endif
   /// Each card's parts, for the department filter.
@@ -214,12 +215,8 @@ struct PersonItemsView: View {
       images: metadataService.images,
       creditsByKinopubID: byKinopub
     )
-#if os(tvOS)
-    allCards = cards
-#else
     (allCards, comingCards) = PersonFilmography.splitComing(cards, credits: personMetadata.credits,
                                                             catalog: catalogTitles)
-#endif
     cardRoles = PersonFilmography.rolesByCardID(
       cards: cards, credits: personMetadata.credits, byKinopubID: byKinopub,
       fallback: resolvedPerson.role == .actor ? .acting : .directing)
@@ -553,8 +550,13 @@ struct PersonItemsView: View {
       return [header, controls, .placeholder(id: "credits", title: creditsTitle, kind: .poster, columns: 6, flow: .grid)]
     }
     guard !cards.isEmpty else { return [header, controls] }
-    return [header, controls, .posters(id: "credits", title: creditsTitle, flow: .grid, caption: .always,
-                                       loadsMore: catalog.hasMorePages, cards: cards)]
+    let credits = TVPageSection.posters(id: "credits", title: creditsTitle, flow: .grid, caption: .always,
+                                        loadsMore: catalog.hasMorePages, cards: cards)
+    // Under the whole grid, so not before its last page is in: rows would push it down.
+    guard !comingCards.isEmpty, !catalog.hasMorePages else { return [header, controls, credits] }
+    return [header, controls, credits,
+            .posters(id: "coming", title: "Coming soon".localized, count: comingCards.count.formatted(),
+                     caption: .always, cards: comingCards)]
   }
 
   private var personMasthead: TVPageMasthead {

@@ -23,6 +23,7 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   what the grid shows once it is picked.
 - **prd** — What is still to come stands folded over a person's filmography, as «Скоро» on a
   studio's page, and is not counted in it (Sasha, 2026-12-25).
+- **idea** — On Apple TV the same titles are a «Скоро» row under the filmography.
 - **idea** — To come is a later day on TMDB, or no day and no votes; never a title Кинопаб has. With
   nothing out yet the titles stay in the filmography.
 - **prd** — People can be followed as well, from their page. Followed people and companies stand under
