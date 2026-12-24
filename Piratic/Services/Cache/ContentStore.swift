@@ -47,6 +47,11 @@ final class ContentStore {
   /// «Горячие сериалы»). They keep what they hold until an explicit refresh
   /// (`invalidate`, pull-to-refresh) or the next launch.
   private var pagedKeys: Set<RowKey> = []
+  /// Moves when the account's data is cleared. A list asked for before it is the last
+  /// account's, whoever is signed in when it lands.
+  private(set) var accountEpoch = 0
+  /// Sign-outs alone: a fetch cut off by one has nobody to ask again as.
+  private var signOuts = 0
   private let disk: RowSnapshotStore
   let records: MediaRecordStore
   /// Nil in tests and previews: the cards come out with what their payload reported.
@@ -166,8 +171,11 @@ final class ContentStore {
   /// Unconditional refresh (pull-to-refresh). Two callers asking for the same key at
   /// once share one network request instead of firing two — unless that request was
   /// superseded by an invalidate, in which case we start another.
+  ///
+  /// A sign-out ends the attempt; an account switch asks again, as the new account.
   func refresh(_ key: RowKey, fetch: @escaping @Sendable () async throws -> [RowItem]) async {
-    while true {
+    let signOutsAtStart = signOuts
+    while signOuts == signOutsAtStart {
       if let existing = inFlight[key] {
         let gen = generation[key] ?? 0
         await existing.value
@@ -181,7 +189,8 @@ final class ContentStore {
       }
       inFlight[key] = task
       await task.value
-      inFlight[key] = nil
+      // After an account change the slot may hold the next account's fetch.
+      if inFlight[key] == task { inFlight[key] = nil }
       // Discarded write (invalidate while we were in flight): the row is still stale.
       // A coalesced waiter already retries; a single caller must too, or Home paints
       // the snapshot it just asked the network to replace.
@@ -393,19 +402,26 @@ final class ContentStore {
     }
   }
 
-  /// Drops continue-watching, history, watchlist and bookmark rows for an account
-  /// switch. Catalogue shelves stay — they are not personal.
-  func clearPersonalAccountData() {
+  /// Drops the account's own rows (`RowKey.isPersonal`) on a sign-out or an account
+  /// switch. Catalogue shelves stay, without what they said of the viewer. A fetch still
+  /// out, personal or not, no longer writes: its answer is the last account's.
+  /// `signedOut`: nobody is signed in now, so nothing is asked again.
+  func clearPersonalAccountData(signedOut: Bool = false) {
+    accountEpoch += 1
+    if signedOut { signOuts += 1 }
     WatchingListCache.shared.clear()
     ContinueWatchingDetailCache.shared.clear()
     NewEpisodesNotifier.shared.reset()
-    let personal = rows.keys.filter { $0.family == .watch || $0.family == .bookmarks }
-    guard !personal.isEmpty else { return }
-    for key in personal {
+    for key in inFlight.keys { bump(key) }
+    inFlight.removeAll()
+    for key in Set(rows.keys).union(lastErrors.keys) where key.isPersonal {
       bump(key)
       rows[key] = nil
       lastErrors[key] = nil
+      pagedKeys.remove(key)
     }
+    records.forgetViewer()
+    ListedItemCache.shared.forgetViewer()
     // At once: an account's rows must not outlive its sign-out on disk.
     saveTask?.cancel()
     saveTask = nil
@@ -444,6 +460,8 @@ final class ListedItemCache: Sendable {
     var items: [Int: MediaItem] = [:]
     var order: [Int] = []
     var restored = false
+    /// Moves on `forgetViewer()`: a listing asked for before it carries the last account's marks.
+    var generation = 0
   }
 
   private let state = Mutex(State())
@@ -454,9 +472,13 @@ final class ListedItemCache: Sendable {
     return dir.appendingPathComponent("listed-items-v1.json")
   }()
 
-  func remember(_ listed: [MediaItem]) {
+  /// Taken before a request; `remember` drops an answer that lands after the account changed.
+  var generation: Int { state.withLock { $0.generation } }
+
+  func remember(_ listed: [MediaItem], generation: Int? = nil) {
     guard !listed.isEmpty else { return }
     state.withLock { state in
+      if let generation, generation != state.generation { return }
       for item in listed {
         if state.items.updateValue(item, forKey: item.id) == nil {
           state.order.append(item.id)
@@ -467,6 +489,16 @@ final class ListedItemCache: Sendable {
         dropped.forEach { state.items[$0] = nil }
         state.order.removeFirst(dropped.count)
       }
+    }
+  }
+
+  /// Another account: the titles stay, the last viewer's marks, follows and folders go.
+  func forgetViewer() {
+    // Last session's file first: read later, it would bring the marks back.
+    restoreIfNeeded()
+    state.withLock { state in
+      state.generation += 1
+      state.items = state.items.mapValues { $0.withoutViewerState() }
     }
   }
 
@@ -488,7 +520,8 @@ final class ListedItemCache: Sendable {
     restoreIfNeeded()
     let kept = state.withLock { $0.items.values.filter { refs.contains($0.titleRef) } }
     let url = fileURL
-    Task.detached(priority: .utility) {
+    // In order: an older save landing last would put a signed-out account's marks back.
+    CacheFileQueue.write {
       guard let data = try? JSONEncoder().encode(kept) else { return }
       try? data.write(to: url, options: [.atomic])
     }

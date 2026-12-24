@@ -31,3 +31,12 @@ public extension Video {
   /// Single "watched" verdict: the explicit server flag OR watched-to-the-credits.
   var isWatched: Bool { watched > 0 || isWatchedToEnd }
 }
+
+extension Video {
+  func withoutViewerState() -> Video {
+    var copy = self
+    copy.watched = 0
+    copy.watching = .none
+    return copy
+  }
+}

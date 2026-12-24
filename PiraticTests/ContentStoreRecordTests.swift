@@ -175,10 +175,11 @@ final class ContentStoreRecordTests: XCTestCase {
     XCTAssertTrue(FilteredShelfCatalog.page(forOffset: 100, maxPerPage: 50) == (3, 50))
   }
 
-  private static func mock(id: Int, year: Int) -> MediaItem? {
+  private static func mock(id: Int, year: Int, extra: [String: Any] = [:]) -> MediaItem? {
     guard let data = try? JSONEncoder().encode(MediaItem.mock(id: id, type: "movie")),
           var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
     json["year"] = year
+    json.merge(extra) { _, new in new }
     guard let edited = try? JSONSerialization.data(withJSONObject: json) else { return nil }
     return try? JSONDecoder().decode(MediaItem.self, from: edited)
   }
@@ -216,6 +217,108 @@ final class ContentStoreRecordTests: XCTestCase {
     XCTAssertFalse(store.isStale(.continueWatching))
     let total = await calls.value
     XCTAssertEqual(total, 2, "the discarded fetch must be followed by a retry")
+  }
+
+  // MARK: - Another account
+
+  func testSignOutDropsTopBookmarksAndKeepsCatalogueShelves() {
+    let store = makeStore()
+    let bookmarks = RowKey.homeSection(HomeCatalog.topBookmarksRowID)
+    store.setItems([.card(MediaCard(id: 1, posterURL: "", title: "Mine"))], for: bookmarks)
+    store.setItems([.title(.mock(id: 2, type: "movie"))], for: .homeSection("hot"))
+
+    store.clearPersonalAccountData(signedOut: true)
+
+    XCTAssertTrue(store.cards(bookmarks).isEmpty, "it is made of the account's own folders")
+    XCTAssertEqual(store.cards(.homeSection("hot")).map(\.id), [2])
+    let relaunched = makeStore()
+    XCTAssertTrue(relaunched.cards(bookmarks).isEmpty, "nor is it left on disk")
+    XCTAssertEqual(relaunched.cards(.homeSection("hot")).map(\.id), [2])
+  }
+
+  /// A row's first fetch is only in flight, not yet a row: the clear used to miss it.
+  func testAFirstFetchCutOffBySignOutNeitherLandsNorAsksAgain() async {
+    let store = makeStore()
+    let hold = FetchHold()
+    let calls = FetchCounter()
+    let refresh = Task {
+      await store.refresh(.history) {
+        _ = await calls.next()
+        await hold.signalEnteredAndWait()
+        return [.card(MediaCard(id: 1, posterURL: "", title: "Account A"))]
+      }
+    }
+    await hold.waitUntilEntered()
+    store.clearPersonalAccountData(signedOut: true)
+    await hold.release()
+    await refresh.value
+
+    XCTAssertTrue(store.cards(.history).isEmpty)
+    let total = await calls.value
+    XCTAssertEqual(total, 1, "nobody is signed in to ask again as")
+  }
+
+  func testTheNextAccountDoesNotJoinTheLastOnesFetch() async {
+    let store = makeStore()
+    let hold = FetchHold()
+    let old = Task {
+      await store.refresh(.history) {
+        await hold.signalEnteredAndWait()
+        return [.card(MediaCard(id: 1, posterURL: "", title: "Account A"))]
+      }
+    }
+    await hold.waitUntilEntered()
+    store.clearPersonalAccountData(signedOut: true)
+    await store.refresh(.history) { [.card(MediaCard(id: 2, posterURL: "", title: "Account B"))] }
+    await hold.release()
+    await old.value
+
+    XCTAssertEqual(store.cards(.history).map(\.title), ["Account B"])
+  }
+
+  /// A switch clears after the new account is in: its Home may already be loading.
+  func testAnAccountSwitchAsksAgainForWhatWasInFlight() async {
+    let store = makeStore()
+    let hold = FetchHold()
+    let calls = FetchCounter()
+    let refresh = Task {
+      await store.refresh(.homeSection("hot")) {
+        let call = await calls.next()
+        if call == 1 { await hold.signalEnteredAndWait() }
+        return [.card(MediaCard(id: call, posterURL: "", title: "\(call)"))]
+      }
+    }
+    await hold.waitUntilEntered()
+    store.clearPersonalAccountData()
+    await hold.release()
+    await refresh.value
+
+    XCTAssertEqual(store.cards(.homeSection("hot")).map(\.id), [2])
+  }
+
+  func testACatalogueTitleForgetsWhatTheLastViewerDidWithIt() throws {
+    let store = makeStore()
+    let key = RowKey.homeSection("hot")
+    let id = 987_654_321
+    let seen = try XCTUnwrap(Self.mock(id: id, year: 2020, extra: [
+      "type": "serial", "in_watchlist": true, "subscribed": true,
+      "bookmarks": [["id": 7, "title": "Mine"]]
+    ]))
+    store.setItems([.title(seen)], for: key)
+    XCTAssertEqual(store.records.record(for: .title(id))?.reported.isFollowing, true)
+    let asked = ListedItemCache.shared.generation
+
+    store.clearPersonalAccountData(signedOut: true)
+
+    XCTAssertEqual(store.cards(key).first?.year, 2020, "the title itself stays")
+    XCTAssertEqual(store.records.record(for: .title(id))?.reported, .unknown)
+    XCTAssertEqual(makeStore().records.record(for: .title(id))?.reported, .unknown, "on disk too")
+    let listed = try XCTUnwrap(ListedItemCache.shared.item(id: id))
+    XCTAssertNil(listed.bookmarks)
+    XCTAssertNil(listed.inWatchlist)
+
+    ListedItemCache.shared.remember([seen], generation: asked)
+    XCTAssertNil(ListedItemCache.shared.item(id: id)?.bookmarks, "a late answer is not kept")
   }
 
   func testWatchInvalidatePostsANotification() async {

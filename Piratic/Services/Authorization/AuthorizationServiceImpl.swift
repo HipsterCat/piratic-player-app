@@ -132,7 +132,7 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
     // and continue-watching; a *different* account triggers `clearPersonalSessionData`
     // after device-code success.
     if userInitiated {
-      clearPersonalSessionData(keepingWhatTheViewerKeeps: true)
+      clearPersonalSessionData(signedOut: true)
     } else {
       SharedContentRequests.shared.clearSession()
     }
@@ -161,23 +161,24 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
   /// wiped it, and for a turn the previous account's rows were still served.
   @MainActor
   func clearPersonalSessionData() {
-    clearPersonalSessionData(keepingWhatTheViewerKeeps: false)
+    clearPersonalSessionData(signedOut: false)
   }
 
-  /// `keepingWhatTheViewerKeeps`: a sign-out with Кинопаб's «История» switch on leaves this
+  /// `signedOut`, not an account switch: a sign-out with Кинопаб's «История» switch on leaves this
   /// device's own plays (resume points) for the guest «История». An account switch drops
   /// them: they would draw in the next account's «Продолжить».
   @MainActor
-  func clearPersonalSessionData(keepingWhatTheViewerKeeps: Bool) {
+  func clearPersonalSessionData(signedOut: Bool) {
     AutomaticDownloadExclusions.shared.clear()
     BookmarkMembershipStore.shared.clear()
     TitlePageFactsStore.shared.clear()
+    TitlePageMemory.shared.clear()
     AppContext.shared.libraryState.clear()
-    if !(keepingWhatTheViewerKeeps && KeepAfterSignOut.history.isOn()) {
+    if !(signedOut && KeepAfterSignOut.history.isOn()) {
       AppContext.shared.localProgressStore.clearAll()
     }
     BookmarkFoldersStore.shared.clear()
-    AppContext.shared.contentStore.clearPersonalAccountData()
+    AppContext.shared.contentStore.clearPersonalAccountData(signedOut: signedOut)
     UserProfileStore.shared.clear()
     MediaLinksResolver.shared.clear()
     DeviceSettingsCache.clear()
