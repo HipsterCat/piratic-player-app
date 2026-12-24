@@ -215,8 +215,10 @@ final class TVPageMarqueeLine: UIView {
     clipsToBounds = true
     label.textAlignment = .center
     label.lineBreakMode = .byClipping
+    label.adjustsFontForContentSizeCategory = true
     echo.textAlignment = .left
     echo.lineBreakMode = .byClipping
+    echo.adjustsFontForContentSizeCategory = true
     echo.isHidden = true
     addSubview(label)
     addSubview(echo)

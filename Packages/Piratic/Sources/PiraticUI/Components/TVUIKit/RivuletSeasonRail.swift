@@ -181,13 +181,20 @@ enum RivuletSeasonRailMetrics {
   static let logoTopInset: CGFloat = 80
   /// Air between the episode row and the next section (ratings).
   static let ratingsGap: CGFloat = 80
-  static let tabFontSize: CGFloat = 29
   static let tabPadV: CGFloat = 10
   static let tabPadH: CGFloat = 18
   static let tabGap: CGFloat = 6
 
+  static func weighted(_ style: UIFont.TextStyle, _ weight: UIFont.Weight) -> UIFont {
+    let base = UIFont.preferredFont(forTextStyle: style)
+    let descriptor = base.fontDescriptor.addingAttributes([
+      .traits: [UIFontDescriptor.TraitKey.weight: weight]
+    ])
+    return UIFont(descriptor: descriptor, size: 0)
+  }
+
   static func tabFont(selected: Bool) -> UIFont {
-    .systemFont(ofSize: tabFontSize, weight: selected ? .semibold : .medium)
+    weighted(.body, selected ? .semibold : .medium)
   }
 
   static func tabRowHeight() -> CGFloat {
@@ -311,6 +318,7 @@ public final class RivuletSeasonRailController: UIViewController, UICollectionVi
     view.addSubview(tabsView)
 
     titleLabel.font = RivuletSeasonRailMetrics.tabFont(selected: false)
+    titleLabel.adjustsFontForContentSizeCategory = true
     titleLabel.textColor = UIColor.white.withAlphaComponent(0.58)
     titleLabel.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(titleLabel)
@@ -1138,6 +1146,8 @@ final class RivuletRailTabCell: UICollectionViewCell {
     contentView.layer.cornerCurve = .continuous
     label.translatesAutoresizingMaskIntoConstraints = false
     label.textAlignment = .center
+    label.font = RivuletSeasonRailMetrics.tabFont(selected: false)
+    label.adjustsFontForContentSizeCategory = true
     contentView.addSubview(label)
     NSLayoutConstraint.activate([
       label.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: RivuletSeasonRailMetrics.tabPadH),
@@ -1226,7 +1236,8 @@ final class RivuletRailDividerCell: UICollectionViewCell {
       line.backgroundColor = UIColor.white.withAlphaComponent(0.28)
       contentView.addSubview(line)
     }
-    chip.font = .systemFont(ofSize: 22, weight: .semibold)
+    chip.font = RivuletSeasonRailMetrics.weighted(.caption1, .semibold)
+    chip.adjustsFontForContentSizeCategory = true
     chip.textColor = UIColor.white.withAlphaComponent(0.55)
     chip.textAlignment = .center
     contentView.addSubview(chip)
@@ -1485,7 +1496,8 @@ private final class RivuletRailThumbCard: TVCardView {
     play.image = UIImage(systemName: "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .medium))
     play.tintColor = .white
     contentView.addSubview(play)
-    duration.font = .systemFont(ofSize: 17, weight: .semibold)
+    duration.font = RivuletSeasonRailMetrics.weighted(.caption2, .semibold)
+    duration.adjustsFontForContentSizeCategory = true
     duration.textColor = .white
     contentView.addSubview(duration)
     track.backgroundColor = UIColor.black.withAlphaComponent(0.5)
@@ -1580,15 +1592,20 @@ private final class RivuletRailMeta: UIView {
     plate.layer.cornerCurve = .continuous
     addSubview(plate)
     eyebrow.numberOfLines = 1
+    eyebrow.font = RivuletSeasonRailMetrics.weighted(.caption2, .semibold)
+    eyebrow.adjustsFontForContentSizeCategory = true
     addSubview(eyebrow)
-    titleLabel.font = .systemFont(ofSize: 22, weight: .semibold)
+    titleLabel.font = RivuletSeasonRailMetrics.weighted(.caption1, .semibold)
+    titleLabel.adjustsFontForContentSizeCategory = true
     titleLabel.textColor = .white
     titleLabel.numberOfLines = 1
     addSubview(titleLabel)
-    yearLabel.font = .systemFont(ofSize: 18, weight: .medium)
+    yearLabel.font = RivuletSeasonRailMetrics.weighted(.caption2, .medium)
+    yearLabel.adjustsFontForContentSizeCategory = true
     yearLabel.textColor = UIColor.white.withAlphaComponent(0.78)
     addSubview(yearLabel)
-    ratingLabel.font = .systemFont(ofSize: 13, weight: .bold)
+    ratingLabel.font = RivuletSeasonRailMetrics.weighted(.caption2, .bold)
+    ratingLabel.adjustsFontForContentSizeCategory = true
     ratingLabel.textColor = UIColor.white.withAlphaComponent(0.86)
     ratingLabel.textAlignment = .center
     ratingLabel.layer.cornerRadius = 3
@@ -1601,7 +1618,7 @@ private final class RivuletRailMeta: UIView {
 
   func apply(eyebrow text: String, title: String, year: String?, rating: String?) {
     eyebrow.attributedText = NSAttributedString(string: text, attributes: [
-      .font: UIFont.systemFont(ofSize: 15, weight: .semibold),
+      .font: RivuletSeasonRailMetrics.weighted(.caption2, .semibold),
       .foregroundColor: UIColor.white.withAlphaComponent(0.55),
       .kern: 0.8
     ])
@@ -1618,13 +1635,18 @@ private final class RivuletRailMeta: UIView {
     plate.frame = bounds
     let inset: CGFloat = 14
     let width = bounds.width - inset * 2
-    eyebrow.frame = CGRect(x: inset, y: 10, width: width, height: 20)
-    titleLabel.frame = CGRect(x: inset, y: eyebrow.frame.maxY + 2, width: width, height: 26)
+    let eyebrowHeight = ceil(eyebrow.font.lineHeight)
+    let titleHeight = ceil(titleLabel.font.lineHeight)
+    let yearHeight = ceil(yearLabel.font.lineHeight)
+    eyebrow.frame = CGRect(x: inset, y: 10, width: width, height: eyebrowHeight)
+    titleLabel.frame = CGRect(x: inset, y: eyebrow.frame.maxY + 2, width: width, height: titleHeight)
     yearLabel.sizeToFit()
-    yearLabel.frame = CGRect(x: inset, y: titleLabel.frame.maxY + 4, width: yearLabel.bounds.width, height: 22)
+    yearLabel.frame = CGRect(x: inset, y: titleLabel.frame.maxY + 4, width: yearLabel.bounds.width, height: yearHeight)
     ratingLabel.sizeToFit()
+    let ratingHeight = ceil(ratingLabel.font.lineHeight)
     let ratingX = yearLabel.isHidden ? inset : yearLabel.frame.maxX + 8
-    ratingLabel.frame = CGRect(x: ratingX, y: yearLabel.frame.midY - 11, width: ratingLabel.bounds.width + 8, height: 22)
+    ratingLabel.frame = CGRect(x: ratingX, y: yearLabel.frame.midY - ratingHeight / 2,
+                               width: ratingLabel.bounds.width + 8, height: ratingHeight)
   }
 
   override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {

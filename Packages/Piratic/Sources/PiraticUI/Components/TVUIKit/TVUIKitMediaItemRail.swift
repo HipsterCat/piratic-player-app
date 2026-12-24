@@ -516,6 +516,12 @@ public struct TVUIKitMediaItemRail: UIViewControllerRepresentable {
   }
 
   public func makeUIViewController(context: Context) -> TVUIKitMediaItemRailController {
+    makeController()
+  }
+
+  /// The UIKit rail this representable wraps. A UIKit parent embeds this controller
+  /// directly instead of hosting the SwiftUI representable.
+  public func makeController() -> TVUIKitMediaItemRailController {
     let controller = TVUIKitMediaItemRailController(contentInset: contentInset, columns: columns,
                                                     caption: caption, overlayOnFocus: overlayOnFocus,
                                                     tileRun: tileRun)

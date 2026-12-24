@@ -95,6 +95,7 @@ final class TVUIKitSeasonCardCell: UICollectionViewCell {
       label.text = line
       label.textColor = index == 0 ? .label : .secondaryLabel
       label.font = .preferredFont(forTextStyle: index == 0 ? .headline : .footnote)
+      label.adjustsFontForContentSizeCategory = true
       label.numberOfLines = 1
       label.lineBreakMode = .byTruncatingTail
       plateStack.addArrangedSubview(label)

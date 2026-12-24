@@ -69,7 +69,8 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
     overlayContainer.clipsToBounds = true
     overlayContainer.layer.cornerRadius = TVUIKitPosterMetrics.cornerRadius
     overlayContainer.layer.cornerCurve = .continuous
-    contentView.addSubview(overlayContainer)
+    // Sit on the lockup's image so TVPosterView's own focus lift carries the overlays.
+    posterView.imageView.addSubview(overlayContainer)
 
     placeholderPanel.translatesAutoresizingMaskIntoConstraints = false
     placeholderPanel.backgroundColor = UIColor(white: 0.12, alpha: 1)
@@ -97,6 +98,7 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
 
     captionLabel.translatesAutoresizingMaskIntoConstraints = false
     captionLabel.font = .preferredFont(forTextStyle: .footnote)
+    captionLabel.adjustsFontForContentSizeCategory = true
     // Rest / unfocused: Sketch Secondary. Focused: `.label` (primary).
     captionLabel.textColor = .secondaryLabel
     captionLabel.numberOfLines = 1
@@ -330,16 +332,13 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
       )
     }
     coordinator.addCoordinatedAnimations({
-      self.overlayContainer.transform = nowFocused
-        ? CGAffineTransform(scaleX: 1.18, y: 1.18)
-        : .identity
-       self.captionLabel.alpha = 1
-       self.captionLabel.textColor = nowFocused ? .label : .secondaryLabel
-       // Rest gap is `captionTopPadding` (2 pt); focused lockup grows downward.
-       self.captionTopConstraint.constant = TVUIKitPosterMetrics.captionTopPadding
-         + (nowFocused
-            ? TVUIKitPosterMetrics.captionFocusClearance(tileHeight: self.posterHeightConstraint.constant)
-            : 0)
+      self.captionLabel.alpha = 1
+      self.captionLabel.textColor = nowFocused ? .label : .secondaryLabel
+      // Rest gap is `captionTopPadding` (2 pt); focused lockup grows downward.
+      self.captionTopConstraint.constant = TVUIKitPosterMetrics.captionTopPadding
+        + (nowFocused
+           ? TVUIKitPosterMetrics.captionFocusClearance(tileHeight: self.posterHeightConstraint.constant)
+           : 0)
       self.contentView.layoutIfNeeded()
     }, completion: { [weak self] in
       guard let self, !nowFocused else { return }
@@ -371,7 +370,6 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
       view.subviews.forEach(clear)
     }
     clear(posterView)
-    overlayContainer.transform = .identity
     captionTopConstraint.constant = TVUIKitPosterMetrics.captionTopPadding
     captionLabel.textColor = .secondaryLabel
     captionLabel.alpha = 1
