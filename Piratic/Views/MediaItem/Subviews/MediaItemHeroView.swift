@@ -3124,6 +3124,7 @@ struct MediaItemHeroView: View {
         textMaxWidth: lettersTitleInBarRow ? logoMaxWidth : .infinity,
         alignment: columnAlignment,
         revealsWithBlur: logoBlursIn,
+        flight: bannerItemID.map { HeroFlightSpot(id: $0, end: .page) },
         onMarkChange: { titleLogoMark = $0 },
         // A slot rebuilt on coming back paints the logo from the cache and knows no
         // served language: keep the one it said before, or the subtitle flips.
@@ -3132,10 +3133,10 @@ struct MediaItemHeroView: View {
         titlePrimaryText
       }
       .id(localCacheEpoch)
-      .heroFlight(.logo, id: bannerItemID, end: .page, centered: centersColumn)
       titleSupplementaryBlock
-        .heroFlight(.caption, id: bannerItemID, end: .page, centered: centersColumn)
+        // Inside the flight: the copy in the air takes a change of the line as smoothly.
         .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
+        .heroFlight(.caption, id: bannerItemID, end: .page, centered: centersColumn)
         .padding(.top, titleSupplementaryTopInset)
     }
     .id(mediaItem.id)
@@ -4231,6 +4232,7 @@ struct MediaItemHeroView: View {
           .help(Self.scoreTooltip(item, withVotes: false))
           .accessibilityElement(children: .ignore)
           .accessibilityLabel(Self.scoreAccessibilityLabel(item))
+          .heroScorePlace(value: item)
       }
       if views > 0 {
         // The marks' own gap to their number (`MediaScoresView`): 6 read wider than the
@@ -4245,6 +4247,7 @@ struct MediaItemHeroView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(views.formatted())"))
         .help("Scores.viewsTooltip".localized)
+        .heroScorePlace(value: views)
       }
       // The others after them on the first line while they fit, then on the second, in
       // their order by count (Sasha, 2026-12-01). When they do not all fit, the smallest
@@ -4257,8 +4260,8 @@ struct MediaItemHeroView: View {
           .help(Self.scoreTooltip(item, withVotes: !othersCounted))
           .accessibilityElement(children: .ignore)
           .accessibilityLabel(Self.scoreAccessibilityLabel(item))
+          .heroScorePlace(value: item)
           .layoutValue(key: ScoreDropPriority.self, value: Self.dropPriority(item, kept: item.id == keptCritic))
-          .transition(.opacity)
       }
       // Only once the others have come, after them — alone it hung in the air, and its
       // count kept changing as they came (Sasha, 2026-12-01); and only when some are
@@ -4279,7 +4282,7 @@ struct MediaItemHeroView: View {
   /// «Оценки и рецензии» (Sasha, 2026-12-01).
   private func ratingsBadge(action: @escaping () -> Void) -> some View {
     HeroRatingsBadge(total: ratingsTotal, font: scoresFont, action: action)
-      .transition(.opacity)
+      .heroScorePlace(value: ratingsTotal)
   }
 #endif
 
@@ -5800,6 +5803,22 @@ extension View {
 #endif
   }
 
+  /// A score in the hero's lines: it fades in where it stands and takes a new place at
+  /// once, while its own number still rolls. Animated, the way there led over its
+  /// neighbours — most of all to and from `ScoresTwoLines`' parking 10 000 pt away, where a
+  /// score goes for the one update in which it does not fit («66%» of TMDB, iPad,
+  /// 2026-12-24). One that is gone leaves at once: its place is already another's.
+  @ViewBuilder
+  func heroScorePlace(value: some Equatable) -> some View {
+#if os(tvOS)
+    transition(.opacity)
+#else
+    heroTextArrival(value: value)
+      .transaction { $0.animation = nil }
+      .transition(.asymmetric(insertion: .opacity.animation(MediaItemHeroView.textArrival), removal: .identity))
+#endif
+  }
+
   /// The old words go out, then the new come in, whatever is drawn inside — for lines
   /// whose own views snap a change (the synopsis' paragraph turns animation off; the
   /// scores' marks and the status capsule popped under `heroTextArrival`, recorded on
@@ -6089,6 +6108,7 @@ struct HeroCaptionInk: ViewModifier {
   var vibrant = false
   let onPlace: (HeroArtPlace) -> Void
   @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.isHeroFlightCopy) private var isHeroFlightCopy
 
   func body(content: Content) -> some View {
     let blends = vibrant && !onLightArt && contrast != .increased
@@ -6102,7 +6122,8 @@ struct HeroCaptionInk: ViewModifier {
         return HeroArtPlace(frame: proxy.frame(in: .named(HeroArtPlace.space)).integral,
                             canvas: canvas.size)
       } action: { place in
-        onPlace(place)
+        // The copy flying in from the banner is not where the caption rests.
+        if !isHeroFlightCopy { onPlace(place) }
       }
   }
 }
