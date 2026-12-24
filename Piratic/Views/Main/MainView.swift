@@ -749,12 +749,21 @@ struct MainView: View {
         if ExternalTitle(itemID: card.id) == nil { cardMenu.warmBannerLinks(card) }
       },
       onHeroDetails: { card in
+#if os(tvOS) || os(macOS)
         if openGuestTitle(card) { return }
-        // Plain push — see `Route.detailsFromBanner` (Duo zoom crash from shelf poster).
+#endif
+        // Not a zoom — see `Route.detailsFromBanner` (Duo zoom crash from shelf poster).
 #if !os(tvOS)
         // The banner's picture goes with it: the title page opens on the same still.
         let artwork = hero?.features.first(where: { $0.card.id == card.id })?.backdropCandidates ?? []
+#if os(iOS) || os(visionOS)
+        HeroFlight.shared.willOpen(card.itemID)
+        // A guest's TMDB title goes with it: only this catalogue knows it.
+        navigationState.push(Route.detailsFromBanner(card.itemID, artwork: artwork,
+                                                     item: catalog.guestItem(for: card.id)))
+#else
         navigationState.push(Route.detailsFromBanner(card.itemID, artwork: artwork))
+#endif
 #else
         navigationState.push(Route.detailsFromBanner(card.itemID))
 #endif

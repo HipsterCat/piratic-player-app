@@ -12,8 +12,9 @@ enum Route: Hashable {
   /// Same title page as `detailsById`, without `.navigationTransition(.zoom)`.
   /// Home banner taps have no matched source of their own; zooming from a shelf
   /// poster behind the banner produced `CVPixelBufferCreate … -6680` (250×375 RGBA)
-  /// on iPhone Duo (Sasha, 2026-11-26).
-  case detailsFromBanner(Int, artwork: [URL] = [])
+  /// on iPhone Duo (Sasha, 2026-11-26). It cross-fades instead, with the logo flying
+  /// from the banner to the page (`HeroFlight`). `item`: a guest's title, known only here.
+  case detailsFromBanner(Int, artwork: [URL] = [], item: MediaItem? = nil)
   case history
   case bookmark(Bookmark)
   case seasons([Season])
@@ -91,7 +92,7 @@ enum Route: Hashable {
   var detailsItemID: Int? {
     switch self {
     case .details(let item): item.id
-    case .detailsById(let id), .detailsFromBanner(let id, _): id
+    case .detailsById(let id), .detailsFromBanner(let id, _, _): id
     default: nil
     }
   }
@@ -104,7 +105,7 @@ enum Route: Hashable {
     case .detailsById(let id):
       hasher.combine(1)
       hasher.combine(id)
-    case .detailsFromBanner(let id, _):
+    case .detailsFromBanner(let id, _, _):
       // Same destination identity as `detailsById` — zoom is presentation only.
       hasher.combine(1)
       hasher.combine(id)
@@ -208,9 +209,9 @@ enum Route: Hashable {
     case (.details(let a), .details(let b)):
       return a == b
     case (.detailsById(let a), .detailsById(let b)),
-         (.detailsFromBanner(let a, _), .detailsFromBanner(let b, _)),
-         (.detailsById(let a), .detailsFromBanner(let b, _)),
-         (.detailsFromBanner(let a, _), .detailsById(let b)):
+         (.detailsFromBanner(let a, _, _), .detailsFromBanner(let b, _, _)),
+         (.detailsById(let a), .detailsFromBanner(let b, _, _)),
+         (.detailsFromBanner(let a, _, _), .detailsById(let b)):
       return a == b
     case (.history, .history):
       return true
@@ -704,7 +705,7 @@ extension Route {
   var backdrop: RouteBackdrop {
     switch self {
     case .details(let item): .picture(Self.backdropKey(itemID: item.id))
-    case .detailsById(let id), .detailsFromBanner(let id, _):
+    case .detailsById(let id), .detailsFromBanner(let id, _, _):
       .picture(Self.backdropKey(itemID: id))
     // A title's own sub-page stays on the title's picture.
     case .ratingsAndReviews(let block): .picture(Self.backdropKey(itemID: block.item.id))

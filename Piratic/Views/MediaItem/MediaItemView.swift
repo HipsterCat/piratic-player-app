@@ -390,12 +390,14 @@ struct MediaItemView: View {
   private let openingBackdropURLs: [URL]
   /// Opened from the Home banner, whose logo was just on screen: the hero shows it as
   /// it is, without the blur-in a card opening gets (Sasha, 2026-12-01).
-  private let fromBanner: Bool
+  private var fromBanner: Bool { bannerItemID != nil }
+  /// The banner's own id for the title: a signed-out page may stand on another.
+  private let bannerItemID: Int?
 
-  init(openingBackdropURLs: [URL] = [], fromBanner: Bool = false,
+  init(openingBackdropURLs: [URL] = [], bannerItemID: Int? = nil,
        model: @autoclosure @escaping () -> MediaItemModel) {
     self.openingBackdropURLs = openingBackdropURLs
-    self.fromBanner = fromBanner
+    self.bannerItemID = bannerItemID
     _itemModel = StateObject(wrappedValue: model())
   }
 
@@ -1348,6 +1350,7 @@ struct MediaItemView: View {
                             preferredBackdropURL: itemModel.heroBackdropURL,
                             openingBackdropURLs: openingBackdropURLs,
                             logoBlursIn: !fromBanner && !itemModel.opensOnKnownPage,
+                            bannerItemID: bannerItemID,
                             localCacheEpoch: itemModel.localCacheEpoch,
                             ageRating: itemModel.externalMetadata.ageRating,
                             externalMetadata: itemModel.externalMetadata,

@@ -49,8 +49,8 @@ struct RouteDestination: View {
       detailsView(for: item.id, knownItem: item)
     case .detailsById(let id):
       detailsView(for: id)
-    case .detailsFromBanner(let id, let artwork):
-      detailsView(for: id, openingBackdropURLs: artwork, fromBanner: true)
+    case .detailsFromBanner(let id, let artwork, let item):
+      detailsView(for: id, knownItem: item, openingBackdropURLs: artwork, bannerItemID: id)
     case .history:
       HistoryView()
     case .bookmark(let bookmark):
@@ -243,29 +243,29 @@ struct RouteDestination: View {
   @ViewBuilder
   private func detailsView(for id: Int, knownItem: MediaItem? = nil,
                            openingBackdropURLs: [URL] = [],
-                           fromBanner: Bool = false) -> some View {
+                           bannerItemID: Int? = nil) -> some View {
     let known = knownItem
       ?? appContext.localProgressStore.snapshot(for: id)
       ?? ListedItemCache.shared.item(id: id)
     if id > 0, known == nil, !Self.kinopubAnswers(authState) {
       SignedOutTitleRedirect(kinopubID: id) { (resolved: SignedOutResolvedTitle?) in
         kinopubOrExternalDetails(for: resolved?.itemID ?? id, knownItem: resolved?.item,
-                                 openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
+                                 openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
       }
     } else {
       kinopubOrExternalDetails(for: id, knownItem: known,
-                               openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
+                               openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
     }
   }
 
   private func kinopubOrExternalDetails(for id: Int, knownItem: MediaItem?,
                                         openingBackdropURLs: [URL],
-                                        fromBanner: Bool) -> some View {
+                                        bannerItemID: Int?) -> some View {
     // One model per title on a section's stack, kept while it is on the stack: a section
     // left and come back to rebuilds the page around the same model, loaded and
     // scrolled where it was (Sasha, 2026-10-31).
     let tab = navigationState.selectedTab
-    return MediaItemView(openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner, model: MediaItemModelCache.shared.model(tab: tab, itemID: id) {
+    return MediaItemView(openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID, model: MediaItemModelCache.shared.model(tab: tab, itemID: id) {
       // Opened by id (Home, search, bookmarks, Go to Title): the fullest copy of the
       // title this session already has paints the page while the details load — the
       // last details payload, else the listing the card was drawn from.
@@ -361,6 +361,8 @@ private struct ZoomDestinationModifier: ViewModifier {
 #if os(iOS) || os(visionOS)
     if let namespace, let sourceID {
       content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+    } else if case .detailsFromBanner = route {
+      content.modifier(BannerPageTransition())
     } else {
       content
     }
@@ -369,6 +371,25 @@ private struct ZoomDestinationModifier: ViewModifier {
 #endif
   }
 }
+
+#if os(iOS) || os(visionOS)
+/// The page opened from the Home banner fades in over it: its picture is the banner's, at
+/// the same place, and the logo flies between the two (`HeroFlight`). iOS 27's own
+/// transition; before it, the plain push.
+private struct BannerPageTransition: ViewModifier {
+  func body(content: Content) -> some View {
+#if compiler(>=6.4)
+    if #available(iOS 27, visionOS 27, *) {
+      content.navigationTransition(.crossFade)
+    } else {
+      content
+    }
+#else
+    content
+#endif
+  }
+}
+#endif
 
 #if os(macOS)
 /// Safety net, not the fix: the player is never supposed to reach the main stack on
@@ -406,7 +427,7 @@ extension Route {
     case .detailsById(let id):
       return "media-\(id)"
     case .detailsFromBanner:
-      // Banner opens intentionally skip zoom — see `Route.detailsFromBanner`.
+      // No card to grow out of — see `Route.detailsFromBanner` and `BannerPageTransition`.
       return nil
     case .person(let person):
       return "person-\(person.id)"
@@ -441,7 +462,7 @@ final class MediaItemModelCache {
     Set(routes.compactMap { route -> Int? in
       switch route {
       case .details(let item): item.id
-      case .detailsById(let id), .detailsFromBanner(let id, _): id
+      case .detailsById(let id), .detailsFromBanner(let id, _, _): id
       default: nil
       }
     })

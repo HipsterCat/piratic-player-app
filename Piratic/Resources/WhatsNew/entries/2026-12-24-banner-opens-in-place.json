@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad"],
+  "ru": [
+    "Баннер плавно превращается в детальную страницу: картинка на месте, логотип перелетает"
+  ],
+  "en": [
+    "The banner turns smoothly into the title page: the picture stays, the logo flies into place"
+  ]
+}

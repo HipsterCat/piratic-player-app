@@ -89,6 +89,12 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   elevated in Dark, since the Liquid Glass sidebar lightens pure black. Deselected rows get
   `defaultContentConfiguration()`'s colours back. iOS only (visionOS keeps the system tint).
 
+- **`HeroFlight.swift`** (iPhone / iPad, Home banner → title page) — a system navigation
+  transition pairs one source view with the whole page: `.zoom` cannot take a logo to a logo,
+  `matchedGeometryEffect` does not cross a push, custom `NavigationTransition`s are not allowed
+  (iOS 27). The page comes in with iOS 27's `.crossFade`, and both copies of the logo and
+  caption travel the same path under it. iOS 26 keeps the plain push. Re-probe on the next SDK.
+
 - **`TVNavigationZoom.swift`** (tvOS push and pop) — tvOS has no public page transition but
   the crossfade: `UIViewController.Transition.zoom` and `.navigationTransition(.zoom)` have no
   effect there (Apple's docs; probed push and present on 27.2). The scale in/out of TVML apps

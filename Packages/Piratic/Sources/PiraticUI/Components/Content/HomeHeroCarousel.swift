@@ -1688,6 +1688,7 @@ private struct HeroTitleMark: View {
           .lineLimit(2)
           .multilineTextAlignment(isCompact ? .center : .leading)
       }
+      .heroFlight(.logo, id: card.itemID, end: .banner, centered: isCompact)
       .frame(minHeight: maxHeight, alignment: isCompact ? .bottom : .bottomLeading)
       if let caption {
         Text(caption)
@@ -1696,6 +1697,7 @@ private struct HeroTitleMark: View {
           .lineLimit(2)
           .multilineTextAlignment(isCompact ? .center : .leading)
           .fixedSize(horizontal: false, vertical: true)
+          .heroFlight(.caption, id: card.itemID, end: .banner, centered: isCompact)
           .padding(.top, mark == .logo ? 12 : 6)
       }
     }
