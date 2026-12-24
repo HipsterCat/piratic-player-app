@@ -152,9 +152,13 @@ struct LampacSourceFacts: Equatable {
 @Observable
 final class MediaItemModel {
 
+  @ObservationIgnored
   private var itemsService: VideoContentService
+  @ObservationIgnored
   private var downloadManager: DownloadManager<DownloadMeta>
+  @ObservationIgnored
   private var errorHandler: ErrorHandler
+  @ObservationIgnored
   private var metadataService: MetadataService
   public var linkProvider: NavigationLinkProvider
   public var mediaItemId: Int
@@ -171,12 +175,14 @@ final class MediaItemModel {
   var libraryRevision = 0
 
   /// Generation of the current page load. Reload and teardown bump it so stale tasks drop.
-  private var pageLoadGeneration = 0
+  @ObservationIgnored private var pageLoadGeneration = 0
   /// Unstructured page work. Cancelled on reload and when the cache drops this model.
-  private var pageTasks: [Task<Void, Never>] = []
-  private var applyingExternalMetadata = false
+  /// Keyed by UUID so a finished task leaves the map in `defer` — keeping completed
+  /// tasks until `cancelPageLoads()` retains the model when a closure captures `self`.
+  @ObservationIgnored private var pageTasks: [UUID: Task<Void, Never>] = [:]
+  @ObservationIgnored private var applyingExternalMetadata = false
   /// `didSet` did not run during `init`; computed setters do. Side effects wait until init ends.
-  private var didFinishInit = false
+  @ObservationIgnored private var didFinishInit = false
 
   private func noteMediaItemChanged(from oldValue: MediaItem) {
     if mediaItem.id != oldValue.id || mediaItem.cast != oldValue.cast
@@ -227,7 +233,7 @@ final class MediaItemModel {
   /// answer cannot paint the previous title or leak past the page.
   func cancelPageLoads() {
     pageLoadGeneration += 1
-    pageTasks.forEach { $0.cancel() }
+    pageTasks.values.forEach { $0.cancel() }
     pageTasks.removeAll()
     soap4meFilesLoad?.cancel()
     soap4meFilesLoad = nil
@@ -250,12 +256,13 @@ final class MediaItemModel {
   @discardableResult
   func trackPageTask(_ operation: @escaping @MainActor (MediaItemModel) async -> Void) -> Task<Void, Never> {
     let generation = pageLoadGeneration
+    let id = UUID()
     let task = Task { @MainActor [weak self] in
+      defer { self?.pageTasks.removeValue(forKey: id) }
       guard let self, self.pageLoadGeneration == generation, !Task.isCancelled else { return }
       await operation(self)
     }
-    pageTasks.removeAll { $0.isCancelled }
-    pageTasks.append(task)
+    pageTasks[id] = task
     return task
   }
 
@@ -279,6 +286,7 @@ final class MediaItemModel {
     let people: [(person: MediaPerson, member: CastMember)]
   }
 
+  @ObservationIgnored
   private var cachedCast: CastSectionData?
 
   var castSection: CastSectionData {
@@ -389,12 +397,15 @@ final class MediaItemModel {
   }
   /// The genres actually asked for — part of the row's id, so a shelf can never be
   /// mistaken for the previous page's.
+  @ObservationIgnored
   private(set) var moreInGenreGenreIDs: [Int] = []
 
   /// Answered-or-failed flags. The genre floor waits on **all** of them: "still empty"
   /// and "came back empty" are different states, and firing on the first one asked for
   /// comedies while a concert's payload was still in flight.
+  @ObservationIgnored
   private var similarLoaded = false
+  @ObservationIgnored
   private var collectionsLoaded = false
 
   /// One collection the current title belongs to, with what is in it.
@@ -510,6 +521,7 @@ final class MediaItemModel {
   }
 
   /// Keys rejected for the worker title (`/v1/title` `rejected`): their scores are not drawn.
+  @ObservationIgnored
   private var catalogRejected: Set<String> = [] {
     didSet {
       if catalogRejected != oldValue, externalMetadata.catalogRejected != catalogRejected {
@@ -519,6 +531,7 @@ final class MediaItemModel {
   }
 
   /// The worker title's ids (`/v1/title`), hand-set ones included, for «Перейти в».
+  @ObservationIgnored
   private var catalogIDs: [String: String] = [:] {
     didSet {
       if catalogIDs != oldValue, externalMetadata.catalogIDs != catalogIDs { externalMetadata.catalogIDs = catalogIDs }
@@ -564,8 +577,10 @@ final class MediaItemModel {
     }
   }
   /// Every server that has it: a series may be split between two of one service.
+  @ObservationIgnored
   private var allServerTitles: [MediaServerTitle] = []
   /// What the servers were last asked for.
+  @ObservationIgnored
   private var serverIDs: MediaServerIDs?
   /// Their files of the film or an episode, asked as «Выберите версию» opens.
   private(set) var serverFiles: [ServerFileKey: ServerFile]  {
@@ -630,6 +645,7 @@ final class MediaItemModel {
     }
   }
   /// The server that gave them.
+  @ObservationIgnored
   private var lampacFactsServer: LampacServer?
   /// Lampac is still checking which of its sources have the title.
   private(set) var lampacSearching: Bool {
@@ -647,7 +663,9 @@ final class MediaItemModel {
     set { playback.onlineEpisodes = newValue }
   }
   /// «Выберите версию» was opened on this page: sources arriving later are asked too.
+  @ObservationIgnored
   private var lampacPickerOpen = false
+  @ObservationIgnored
   private var lampacProbeEpisode: (season: Int, episode: Int)?
 
   /// The title page's YouTube videos: `TrailerRef.forTitlePage`'s languages and order,
@@ -670,6 +688,7 @@ final class MediaItemModel {
     get { hero.metadataPathMilliseconds }
     set { hero.metadataPathMilliseconds = newValue }
   }
+  @ObservationIgnored
   private var metadataLoadGeneration = 0
   /// Bumped when this title's local pictures are dropped, so the hero reloads them.
   var localCacheEpoch: Int {
@@ -717,6 +736,7 @@ final class MediaItemModel {
     set { extras.titleLists = newValue }
   }
   /// Whose lists `titleLists` are: another TMDB id from «ID» must not keep the old title's.
+  @ObservationIgnored
   private var titleListsID: Int?
   /// The page of those lists, for the counter in the information block; nil without any.
   var titleListsPage: TitleLists? {
@@ -739,6 +759,7 @@ final class MediaItemModel {
   }
   /// Trailers the characters' sources carry (MAL's PV, TheTVDB) beyond the metadata's own;
   /// `checkTitlePageVideos` adds them to «Трейлеры и видео».
+  @ObservationIgnored
   private var sourceTrailers: [TrailerRef] = []
   /// The country `watchOffers` was asked for (`WhereToWatchPreferences.country` then).
   var watchCountry: String  {
@@ -769,8 +790,10 @@ final class MediaItemModel {
   /// The page load the world was asked for.
   /// The page load and Kinopoisk id the popup's world list was asked with: a Kinopoisk id that
   /// comes later asks again (its own services, «Кино1ТВ», come only with it).
+  @ObservationIgnored
   private var worldWatchAsked: String?
   /// The title VK Видео and Rutube were searched for, once a title.
+  @ObservationIgnored
   private var onlineSearchKey: String?
 
   /// Season number → episode schedules from TMDB. Loaded on demand per season.
@@ -785,6 +808,7 @@ final class MediaItemModel {
     set { seasons.officialEpisodes = newValue }
   }
   /// TMDB seasons being fetched for the rail's stand-ins, so a season is asked for once.
+  @ObservationIgnored
   private var requestedOfficialSeasons = Set<Int>()
   /// Season chip / play-button number per `Season.id`, once the grid has a confident
   /// season. Absent means the title's own number still stands.
@@ -800,6 +824,7 @@ final class MediaItemModel {
     get { seasons.externalSeasons }
     set { seasons.externalSeasons = newValue }
   }
+  @ObservationIgnored
   private var didLoadEpisodeGrid = false
   /// The first pass at the official episode grid has answered — found, empty or failed.
   /// Until then the episode rail keeps room after its last card for the episodes the
@@ -809,12 +834,18 @@ final class MediaItemModel {
     set { seasons.episodeGridSettled = newValue }
   }
   /// TMDB season numbers already merged into `officialEpisodes` (lazy grid).
+  @ObservationIgnored
   private var loadedOfficialSeasonNumbers = Set<Int>()
 
+  @ObservationIgnored
   private var actionsService: UserActionsService
+  @ObservationIgnored
   private var contentStore: ContentStore
+  @ObservationIgnored
   private var collectionsService: CollectionsService
+  @ObservationIgnored
   private var libraryState: MediaLibraryStore
+  @ObservationIgnored
   private var identity: MediaIdentity? {
     didSet {
       if identity?.filmixKey != oldValue?.filmixKey, !playsWithoutPage {
@@ -943,6 +974,7 @@ final class MediaItemModel {
   /// title the worker has never seen; every listing carries it, so the URL is the very
   /// one the card's banner built. Kept, never rebuilt: an id that arrived later must not
   /// swap the URL — and the picture — under a hero that already shows it.
+  @ObservationIgnored
   private var heroURLs: [String: URL] = [:]
 
   /// A concert's artist, so the worker can find a concert with no IMDb id on fanart.tv.
@@ -963,6 +995,7 @@ final class MediaItemModel {
   /// the file it serves now (Sasha 2026-11-29: the backdrop stayed the old one). The time
   /// of the change, not a counter: `edit=1` from an earlier launch may still sit in the
   /// edge cache with the picture before.
+  @ObservationIgnored
   private var artworkEdit: Int64 = 0
 
   private func withArtworkEdit(_ url: URL) -> URL {
@@ -1071,6 +1104,7 @@ final class MediaItemModel {
   }
 
   /// Two names per shelf: each one is its own request.
+  @ObservationIgnored
   private static let creditQueryLimit = 2
 
   /// Similar + person-credit shelves as one data-driven list — the same `MediaRow`
@@ -1304,10 +1338,12 @@ final class MediaItemModel {
 
   /// True when this page fetched its item with `nolinks=1` — episode links then arrive
   /// per episode, through `MediaLinksResolver`.
+  @ObservationIgnored
   private let excludeLinksOnFetch: Bool
 
   /// Set when this page is a title kino.pub does not have, opened by its TMDB id: no
   /// kino.pub call, no library, no player; Play is «Где смотреть».
+  @ObservationIgnored
   let external: ExternalTitle?
 
   var isExternal: Bool { external != nil }
@@ -1570,6 +1606,7 @@ final class MediaItemModel {
 
   /// The metadata pass started from the card before Кинопаб answered, and the ids it asked
   /// with (`metadataAskKey`).
+  @ObservationIgnored
   private var metadataAheadOfKinopub: (key: String, task: Task<Void, Never>)?
 
   /// What decides the answer of the metadata pass: the ids it looks the title up by.
@@ -1722,6 +1759,7 @@ final class MediaItemModel {
   /// details are not asked at all: the answer is a 401 that drew «Сессия истекла» over a
   /// page our own sources fill, for a person who never signed in (Sasha, 2026-12-16:
   /// «кринж перекрывать такой ошибкой то что мы и так можем показать»).
+  @ObservationIgnored
   var isKinopubSignedIn: @MainActor () -> Bool = { true }
 
   /// Thrown in place of the details call while nobody is signed in to Кинопаб.
@@ -1748,6 +1786,7 @@ final class MediaItemModel {
     get { hero.kinopubLate }
     set { hero.kinopubLate = newValue }
   }
+  @ObservationIgnored
   private var quietRetryAttempt = 0
 
   /// Asks Кинопаб again at 20 s, 1 min, then every 3 min while the page is open, without
@@ -1916,6 +1955,7 @@ final class MediaItemModel {
   }
 
   /// The episode list being fetched, for who can't take «not there yet» for «not there».
+  @ObservationIgnored
   private var soap4meFilesLoad: Task<Void, Never>?
 
   private func loadSoap4meFiles() {
@@ -2547,6 +2587,7 @@ final class MediaItemModel {
 
   /// The pages Lampac was last asked by. A page saved in Title IDs, or read after the first
   /// ask, asks again.
+  @ObservationIgnored
   private var lampacPages: [String: URLQueryItem] = [:]
   private func reloadLampacForPages() {
     guard !playsWithoutPage, LampacAccount.storedServer != nil,
@@ -2564,6 +2605,7 @@ final class MediaItemModel {
 
   /// Lampac lists Rutube, VK Видео and AniLiberty for every film; a service has it only when a
   /// video it found is named as the film (Rutube and VK search the title and year; films only).
+  @ObservationIgnored
   private static let lampacOfferIDs = ["rutubemovie": "rutube", "vkmovie": "vkvideo", "aniliberty": "anilibria"]
   private func checkLampacOffers(server: LampacServer, key: String) async {
     guard let identity, !identity.isSeries else { return }
@@ -2754,9 +2796,11 @@ final class MediaItemModel {
   var lampacFilmBalancers: [LampacBalancer] { identity?.isSeries == false ? lampacBalancers : [] }
 
   /// Played elsewhere or not by AVPlayer: torrents.
+  @ObservationIgnored
   private static let lampacSkipped: Set<String> = ["pidtor"]
   /// Prefer sources that reached playback in AVPlayer. A valid master alone is
   /// insufficient (Phantom: incompatible asset, Collaps: empty variant playlists).
+  @ObservationIgnored
   private static let lampacPreferred = ["veoveo", "filmix", "aniliberty", "anidub", "phantom", "collaps",
                                         "hdvb", "vibix", "cdnvideohub", "lift", "kodik", "rutubemovie", "vkmovie"]
   /// Lampac names a dub in another language in brackets: «UaKino (Украинский)».
@@ -2910,7 +2954,9 @@ final class MediaItemModel {
 
   /// This model has no page: it was made to play one source (`RememberedSourcePlayback`),
   /// so knowing the title's ids does not send it asking every other one.
+  @ObservationIgnored
   private var playsWithoutPage = false
+  @ObservationIgnored
   private var lampacSearch: Task<Void, Never>?
 
   /// Finds this title in one source and nothing else. `kinoSeason`: the kino.pub season
@@ -3063,13 +3109,17 @@ final class MediaItemModel {
     return nil
   }
 
+  @ObservationIgnored
   private static let lampacVoiceKey = "lampacVoice"
 
   /// The Filmix voice last picked (any title), as `FilmixFile.voiceKey`.
+  @ObservationIgnored
   private static let filmixVoiceKey = "filmixVoice"
 
   /// The voice-over kind and quality last picked for soap4.me (any series).
+  @ObservationIgnored
   private static let soap4meTranslateKey = "soap4meTranslate"
+  @ObservationIgnored
   private static let soap4meQualityKey = "soap4meQuality"
 
   /// TMDB's posters for a season, to look through from the season card's menu.
@@ -3355,10 +3405,12 @@ final class MediaItemModel {
 
   /// During ``resetLocalCache``: a season asked again replaces the copy already on the rail
   /// whole, rather than merging by name (a renamed episode would be there twice).
+  @ObservationIgnored
   private var replacesOfficialSeasons = false
 
   /// The page's metadata before a reload (`resetLocalCache`) or from the last visit
   /// (`reopenFromMemory`), until the full answer replaces it.
+  @ObservationIgnored
   private var refreshingFrom: TitleMetadata?
 
   /// `refreshingFrom` when it is about the same title as `meta`: a relink to another TMDB
@@ -3427,11 +3479,15 @@ final class MediaItemModel {
   /// stands on the first frame instead of arriving.
   private(set) var opensOnKnownPage = false
   /// Set by `reopenFromMemory`, read once by `fetchData`.
+  @ObservationIgnored
   private var reopenedFromMemory = false
+  @ObservationIgnored
   private var shelvesFromMemory = false
+  @ObservationIgnored
   private var keepsSourceTrailers = false
   /// When what this page took from a recent visit without asking again was first kept: its
   /// age goes on through every reopening.
+  @ObservationIgnored
   private var recentPartsKeptAt: Date?
 
   /// Sources asked for this page now: a copy made with other ones (a source switched off in
@@ -3567,6 +3623,7 @@ final class MediaItemModel {
 
   /// Seasons of `officialEpisodes` that are `TitlePageFacts`' copy: the answer replaces them
   /// whole (a renamed episode would be there twice).
+  @ObservationIgnored
   private var seasonsFromFacts = Set<Int>()
 
   /// A title opened again: the page draws what the last visit had from its first frame,
@@ -3863,10 +3920,12 @@ final class MediaItemModel {
   }
 
   /// What the early step drew, while the late sources are still out; nil otherwise.
+  @ObservationIgnored
   private var earlyMetadata: TitleMetadata?
 
   /// How long a kino.pub title page waits for all its sources before it draws what is in
   /// and lets the rest join (MetadataService's early step). TMDB must be in either way.
+  @ObservationIgnored
   private static let metadataEarlyAfter: Double = 2
 
   /// Every source for a kino.pub title: what answered within `metadataEarlyAfter`, then
@@ -3892,6 +3951,7 @@ final class MediaItemModel {
   }
 
   /// When `showEarlyMetadata` drew the page, for the result line.
+  @ObservationIgnored
   private var earlyDrawnMilliseconds: Int?
 
   private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int,
@@ -4090,6 +4150,7 @@ final class MediaItemModel {
   }
 
   /// The album Metascore `withConcertRatings` put among the page's ratings, to take it back out.
+  @ObservationIgnored
   private var appliedAlbumRating: ExternalRating?
 
   /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
@@ -4351,6 +4412,7 @@ final class MediaItemModel {
     let country: String
   }
 
+  @ObservationIgnored
   private var watchOffersAsked: WatchOffersAsked?
 
   private func composedWatchOffers() -> [WatchOffer] {
@@ -4486,16 +4548,23 @@ final class MediaItemModel {
   }
 
   /// Checked past the last card on screen; before the rail shows, the first ones.
+  @ObservationIgnored
   private static let titlePageVideosAhead = 2
 
   /// TMDB's YouTube videos in rail order, not yet all checked (`YouTubeThumbnailProbe`).
+  @ObservationIgnored
   private var videoCandidates: [TrailerRef] = []
   /// How many of `videoCandidates` are checked; `videoAvailable` the ones that stay.
+  @ObservationIgnored
   private var videoChecked = 0
+  @ObservationIgnored
   private var videoAvailable: [TrailerRef] = []
+  @ObservationIgnored
   private var videoTVOE: [TrailerRef] = []
   /// How many cards the rail wants ready: grows as it scrolls.
+  @ObservationIgnored
   private var videoWanted = 1 + MediaItemModel.titlePageVideosAhead
+  @ObservationIgnored
   private var videoProbe: Task<Void, Never>?
 
   /// Every video the header counts: the checked ones that stay, plus those not checked yet.
@@ -4587,14 +4656,19 @@ final class MediaItemModel {
     folders = loaded
   }
 
+  @ObservationIgnored
   private var folderSubscription: AnyCancellable?
+  @ObservationIgnored
   private var membershipSubscription: AnyCancellable?
+  @ObservationIgnored
   private var followSubscription: AnyCancellable?
+  @ObservationIgnored
   private var libraryCancellables = Set<AnyCancellable>()
 
   // MARK: - Local watch progress
 
   /// When the payload on this page was asked for. The server's positions are as of then.
+  @ObservationIgnored
   private var payloadRequestedAt = Date.distantPast
 
   /// Lays the player's local positions over the payload. Only what was written after the
@@ -4861,6 +4935,7 @@ final class MediaItemModel {
     }
   }
 
+  @ObservationIgnored
   private static let genreQueryLimit = 4
   /// One screen of posters, as a Home rail asks for (8 on tvOS, 12 on iOS and macOS);
   /// a tvOS «Похожие» group holds the same (`MediaItemTVSections.similarLimit`).
@@ -4869,6 +4944,7 @@ final class MediaItemModel {
   /// title, its 3D copy, titles the cast group already showed). Without it the server
   /// sends its default 50 (~7 KB a person).
   private static var shelfFetchSize: Int { peopleShelfLimit + 4 }
+  @ObservationIgnored
   private static let collectionShelfLimit = 3
 
   /// Something of this title was played or marked here or on kino.pub: only then does
