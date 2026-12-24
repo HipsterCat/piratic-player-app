@@ -23,6 +23,7 @@ struct MediaItemRatingsAndReviewsPage: View {
   /// the switch is drawn settled: its count-up ran inside the sliding card, and the digits and
   /// the dot flew off on their own (Sasha's iPhone, 2026-11-30).
   @State private var revealed = false
+  @State private var episodeBoard: EpisodeScores.Loaded?
   @Environment(\.appContext) private var appContext
 #if os(iOS) || os(visionOS)
   @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -110,6 +111,7 @@ struct MediaItemRatingsAndReviewsPage: View {
     }
     .onAppear { revealed = true }
     .task { await feed.open(with: appContext.reviewPager) }
+    .task { episodeBoard = await payload.episodeScores?.load(from: appContext.metadataService) }
     .onScrollGeometryChange(for: ReviewFeed.Reach.self) { geometry in
       ReviewFeed.Reach(geometry)
     } action: { _, reach in
@@ -216,6 +218,9 @@ struct MediaItemRatingsAndReviewsPage: View {
     let audience = scores.filter { !RatingSources.isCritic($0.logo) }
     if !audience.isEmpty {
       MediaItemRatingSourceRows(scores: audience).transition(edge).columnFlow(side, rank: 1)
+    }
+    if let scores = payload.episodeScores, let episodeBoard {
+      EpisodeScoresCard(payload: scores, loaded: episodeBoard).transition(edge).columnFlow(side, rank: 2)
     }
     // One card per source, in the list's order above — by turnout (Sasha, 2026-11-28).
     ForEach(sourceCards(order: audience.map(\.logo)), id: \.self) { card in

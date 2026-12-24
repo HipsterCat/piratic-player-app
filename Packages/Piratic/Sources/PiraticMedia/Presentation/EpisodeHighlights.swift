@@ -24,6 +24,14 @@ public struct EpisodeScore: Hashable, Sendable {
     return EpisodeScore(sum / Double(votes), votes: votes)
   }
 
+  /// The average of a season's or a whole series' episodes, by votes as `combined`; the plain
+  /// one where nobody tells a count.
+  public static func average(_ episodes: [EpisodeScore]) -> EpisodeScore? {
+    guard !episodes.isEmpty else { return nil }
+    guard episodes.allSatisfy({ $0.votes == 0 }) else { return combined(episodes) }
+    return EpisodeScore(episodes.reduce(0) { $0 + $1.value } / Double(episodes.count))
+  }
+
   /// As the star shows it: 8.43 and 8.41 are both «8.4».
   var tenths: Int { Int((value * 10).rounded()) }
 }

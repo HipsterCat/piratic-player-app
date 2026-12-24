@@ -3547,7 +3547,11 @@ struct MediaItemRatingsAndReviewsSection: View {
   var destination: (any Hashable)? = nil
   /// The same page opened on the tab for a ratings card.
   var tabDestination: ((RatingsTab) -> any Hashable)? = nil
+  /// A series' scores episode by episode, for the card with their chart.
+  var episodeScores: EpisodeScores? = nil
   @State private var selectedReview: Review?
+  @State private var episodeBoard: EpisodeScores.Loaded?
+  @Environment(\.appContext) private var appContext
 
   private var reviews: [Review] { externalMetadata.reviews }
   private var visible: [Review] { Array(reviews.prefix(Self.limit)) }
@@ -3574,6 +3578,12 @@ struct MediaItemRatingsAndReviewsSection: View {
       }
     }
     .mediaReviewSheet($selectedReview, item: mediaItem)
+    .task(id: episodeScores?.loadKey) {
+      guard let episodeScores, FeatureFlags.ratingsSummaryCards else { return }
+      let loaded = await episodeScores.load(from: appContext.metadataService)
+      guard !Task.isCancelled, loaded != episodeBoard else { return }
+      withAnimation(.smooth) { episodeBoard = loaded }
+    }
   }
 
   // MARK: Viewers and critics
@@ -3589,7 +3599,7 @@ struct MediaItemRatingsAndReviewsSection: View {
   private var summaryBody: some View {
     let summaries = summaries
     let cards = [summaries.viewers, summaries.critics].compactMap { $0 }
-    if !cards.isEmpty || !visible.isEmpty || boxOffice != nil {
+    if !cards.isEmpty || !visible.isEmpty || boxOffice != nil || episodeBoard != nil {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         // The count is every vote and every review behind the block (Sasha, 2026-11-09).
         MediaItemSectionHeader("MediaItem_RatingsAndReviews",
@@ -3604,6 +3614,9 @@ struct MediaItemRatingsAndReviewsSection: View {
           // (Sasha, 2026-11-30).
           if let boxOffice {
             BoxOfficeCard(boxOffice: boxOffice)
+          }
+          if let episodeScores, let episodeBoard {
+            EpisodeScoresCard(payload: episodeScores, loaded: episodeBoard, isInRail: true)
           }
           ForEach(visible) { review in
             ReviewCard(review: review, width: ScoreSummaryMetrics.reviewWidth) { selectedReview = review }

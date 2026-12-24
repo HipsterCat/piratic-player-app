@@ -296,6 +296,21 @@ of a download, «Загружено» as a list.
 - «Перейти к…» and «Свернуть все» float at the bottom when there is more than one season.
 - It opens from the season line: «…» on the iPhone, a button of its own on iPad and Mac.
 
+## Episode ratings (Sasha, 2026-12-23)
+
+iPhone, iPad and Mac. A card with a small chart in «Ratings and Reviews» (and on the ratings page)
+opens one page, no tabs: the line of every episode's score with the series' average across it, the
+best and worst episode and season, then the season × episode grid. Where it opens from and the rest
+below are Claude's reading of «в рамках овервью», not Sasha's words.
+
+- The score is the episode list's own (`SeasonsRailView.episodeScore`), best and worst are
+  `EpisodeHighlights`; the page never works out its own.
+- A season's and the series' average are by votes (`EpisodeScore.average`). Specials don't count.
+- The number is always printed in the cell; the colour (5 red … 9.5 green) only helps.
+- A season longer than 40 episodes is laid out in rows of ten instead of a column.
+- Fewer than 4 rated episodes: no card. Not on Apple TV: hundreds of stops for a remote.
+- Debug: `-PIRATICOpenEpisodeScores YES` with `-PIRATICOpenTMDB …` or `-PIRATICOpenItem …`.
+
 ## A season's page (Sasha, 2026-12-23)
 
 «У сезона свои трейлеры и видео и своя команда… можно перейти в сезон». `Route.titleSeason`, over

@@ -143,6 +143,13 @@ struct RouteDestination: View {
 #else
       MediaItemRatingsAndReviewsPage(payload: payload)
 #endif
+    case .episodeScores(let payload):
+#if os(tvOS)
+      // Nothing leads here on Apple TV: the grid is hundreds of stops for a remote.
+      EmptyView()
+#else
+      EpisodeScoresPage(payload: payload)
+#endif
     case .castAndCrew(let payload):
 #if os(tvOS)
       // Navigating section headers are an iOS/macOS affordance; tvOS keeps the rail.
