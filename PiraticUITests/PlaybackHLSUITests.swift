@@ -20,6 +20,11 @@ final class PlaybackHLSUITests: XCTestCase {
     "advanced-fmp4": "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8",
   ]
 
+  /// The viewer's own quality setting (`StreamQuality.sd480`). GitHub's Intel Macs decode video
+  /// on the processor: at 1080p the player left the test nothing to read the screen with, and
+  /// queries timed out (2026-12-24). The playlist, the player and the marks are the same.
+  private static let quality = "sd480"
+
   override func setUpWithError() throws {
     continueAfterFailure = false
 #if os(macOS)
@@ -40,6 +45,7 @@ final class PlaybackHLSUITests: XCTestCase {
     app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
                             "-PIRATICDetailFixture", "film",
                             "-PIRATICFixtureRealPlayer", "YES",
+                            "-preferredStreamQuality", Self.quality,
                             "-PIRATICFixtureStream", stream,
                             "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
     app.launch()
@@ -100,6 +106,7 @@ final class PlaybackHLSUITests: XCTestCase {
     app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
                             "-PIRATICDetailFixture", fixture,
                             "-PIRATICFixtureRealPlayer", "YES",
+                            "-preferredStreamQuality", Self.quality,
                             "-PIRATICFixtureStream", stream,
                             "-PIRATICFixtureCard", "YES",
                             "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
@@ -127,6 +134,7 @@ final class PlaybackHLSUITests: XCTestCase {
     app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
                             "-PIRATICDetailFixture", "awaiting",
                             "-PIRATICFixtureRealPlayer", "YES",
+                            "-preferredStreamQuality", Self.quality,
                             "-PIRATICFixtureStream", stream,
                             "-PIRATICFixtureSource", "soap4me",
                             "-PIRATICFixtureSourceStream", stream,
