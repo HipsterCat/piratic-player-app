@@ -408,10 +408,14 @@ private struct MediaCardPeekCaption: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       if let nameLine {
-        Text(nameLine)
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
+        // The country goes when the name leaves it no room: no «Guardians… Vol. 3 ·…».
+        ViewThatFits(in: .horizontal) {
+          metaText(nameLine)
+          Text(originalTitle ?? nameLine)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
       }
       if let full = metaLine(genreLimit: 2) {
         ViewThatFits(in: .horizontal) {

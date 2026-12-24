@@ -28,7 +28,13 @@ final class CardMenuBookmarkUITests: XCTestCase {
     let poster = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Стражи'")).firstMatch
     XCTAssertTrue(poster.waitForExistence(timeout: 20), "no poster on the bookmarks page")
     sleep(2)
+    let trailer = app.buttons["Трейлер"].firstMatch
     poster.press(forDuration: 1.2)
+    if !trailer.waitForExistence(timeout: 5) {
+      // A loaded machine can lose the long press itself.
+      poster.press(forDuration: 2)
+    }
+    XCTAssertTrue(trailer.waitForExistence(timeout: 10), "the card's menu did not open")
     let remove = app.buttons["Убрать"].firstMatch
     XCTAssertTrue(remove.waitForExistence(timeout: 5), "the menu does not know the title is bookmarked")
     XCTAssertFalse(app.buttons["Сохранить"].exists)
