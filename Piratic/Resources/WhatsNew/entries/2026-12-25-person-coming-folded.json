@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "На странице актёра ещё не вышедшие работы собраны в свёрнутый раздел «Скоро»"
+  ],
+  "en": [
+    "An actor's page keeps titles still to come in a folded Coming Soon section"
+  ]
+}

@@ -21,6 +21,10 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   it is «…».
 - **prd** — A person's filmography narrows by part and by films or series, each choice with its number:
   what the grid shows once it is picked.
+- **prd** — What is still to come stands folded over a person's filmography, as «Скоро» on a
+  studio's page, and is not counted in it (Sasha, 2026-12-25).
+- **idea** — To come is a later day on TMDB, or no day and no votes; never a title Кинопаб has. With
+  nothing out yet the titles stay in the filmography.
 - **prd** — People can be followed as well, from their page. Followed people and companies stand under
   the calendar on «Подписки».
 - **idea** — A followed person or company is looked at twice a day at most; one notification names
