@@ -7,6 +7,7 @@
 //
 
 import XCTest
+import Combine
 import Observation
 import KinoPubBackend
 import PiraticMedia
@@ -605,6 +606,8 @@ final class PlayerDismissalNavigationTests: XCTestCase {
 /// stack, so the tab bar and the page stay under it (Sasha, 2026-12-14).
 @MainActor
 final class PresentedPlayerTests: XCTestCase {
+  override func tearDown() async throws { PlaybackSession.shared.clear() }
+
   func testTrailerIsPresentedNotPushed() {
     let navigation = NavigationState()
     navigation.selectedTab = .home
@@ -631,6 +634,117 @@ final class PresentedPlayerTests: XCTestCase {
 
     navigation.playerDidClose(second)
     XCTAssertNil(navigation.presentedPlayer)
+  }
+}
+#endif
+
+#if !os(macOS)
+/// A player's stream starts with the press, and its screen only looks it up: drawn again
+/// while it is leaving, it must not start the closed film over.
+@MainActor
+final class PlaybackSessionRouteTests: XCTestCase {
+  private let session = PlaybackSession.shared
+
+  override func setUp() async throws { session.clear() }
+  override func tearDown() async throws { session.clear() }
+
+  private func channel(_ id: Int) -> TVChannel {
+    TVChannel(id: id, title: "\(id)", stream: "https://fixture.invalid/\(id).m3u8")
+  }
+
+  private func stop() throws { session.stop(try XCTUnwrap(session.currentManager)) }
+
+  func testShowingAPlayerStartsItsStreamAndPutsItsScreenUp() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .home
+    let token = UUID()
+    let route = Route.livePlayer(channel(1), token: token)
+
+    navigation.showPlayer(route)
+
+    XCTAssertNotNil(session.currentManager)
+    XCTAssertTrue(session.manager(forRoute: token) === session.currentManager)
+#if os(tvOS)
+    XCTAssertEqual(navigation.mainRoutes, [route])
+#else
+    XCTAssertEqual(navigation.presentedPlayer, route)
+#endif
+  }
+
+#if os(tvOS)
+  /// A link's player belongs over the page the link opened, whatever tab is chosen meanwhile.
+  func testALinksPlayerGoesOnTheTabItNames() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .library
+    let route = Route.livePlayer(channel(1), token: UUID())
+    navigation.showPlayer(route, on: .home)
+    XCTAssertEqual(navigation.mainRoutes, [route])
+    XCTAssertTrue(navigation.libraryRoutes.isEmpty)
+  }
+#endif
+
+  func testLookingUpARouteStartsNothing() throws {
+    let token = UUID()
+    XCTAssertNil(session.manager(forRoute: token))
+    XCTAssertNil(session.currentManager)
+
+    session.begin(.livePlayer(channel(1), token: token))
+    try stop()
+
+    XCTAssertNil(session.manager(forRoute: token), "the film that was closed stays closed")
+    XCTAssertNil(session.currentManager)
+  }
+
+  func testTheNextPlayerTakesTheSessionFromTheLast() throws {
+    let first = UUID(), second = UUID()
+    session.begin(.livePlayer(channel(1), token: first))
+    let old = try XCTUnwrap(session.currentManager)
+    session.begin(.livePlayer(channel(2), token: second))
+
+    XCTAssertNil(session.manager(forRoute: first))
+    XCTAssertFalse(session.manager(forRoute: second) === old)
+    XCTAssertFalse(session.stop(old), "the first screen leaving late does not end the second film")
+    XCTAssertNotNil(session.manager(forRoute: second))
+  }
+
+  /// Up Next plays on in the same screen and has no token of its own.
+  func testUpNextStaysOnTheScreenItStartedFrom() throws {
+    let token = UUID()
+    session.begin(.livePlayer(channel(1), token: token))
+    let manager = try XCTUnwrap(session.currentManager)
+    session.play(item: channel(2), mode: .live,
+                 downloadedFilesDatabase: AppContext.shared.downloadedFilesDatabase,
+                 actionsService: AppContext.shared.actionsService)
+
+    XCTAssertEqual(session.request?.itemID, 2)
+    XCTAssertTrue(session.manager(forRoute: token) === manager)
+  }
+
+  /// Picture in Picture back to full screen: a new screen, the same stream.
+  func testARestoredScreenFindsTheStreamInTheWindow() throws {
+    let first = UUID(), restored = UUID()
+    session.begin(.livePlayer(channel(1), token: first))
+    let manager = try XCTUnwrap(session.currentManager)
+
+    XCTAssertTrue(session.adopt(manager, token: restored))
+
+    XCTAssertTrue(session.manager(forRoute: restored) === manager)
+    XCTAssertNil(session.manager(forRoute: first))
+  }
+
+  /// Home and the title page repaint on this: the session already reads as they are told.
+  func testAChangeIsToldOnceTheSessionHasIt() throws {
+    var heard: [Bool] = []
+    let watch = session.managerChanges.dropFirst().sink { manager in
+      MainActor.assumeIsolated {
+        XCTAssertTrue(PlaybackSession.shared.currentManager === manager)
+        heard.append(manager != nil)
+      }
+    }
+    session.begin(.livePlayer(channel(1), token: UUID()))
+    try stop()
+    watch.cancel()
+    XCTAssertEqual(heard, [true, false])
   }
 }
 #endif

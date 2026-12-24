@@ -1335,7 +1335,7 @@ final class MediaItemModel {
     // old «Ещё 37м» (Sasha, 2026-11-22). One repaint when the session goes idle — no
     // progress subscription, so a hidden page is not redrawn on every player tick.
     // `stop` writes the final position before the session's `manager` turns nil.
-    PlaybackSession.shared.$manager
+    PlaybackSession.shared.managerChanges
       .map { $0 == nil }
       .removeDuplicates()
       .dropFirst()
