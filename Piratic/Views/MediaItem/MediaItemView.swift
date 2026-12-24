@@ -2218,13 +2218,6 @@ struct MediaItemView: View {
                                     cardMenu: relatedRowsMenu,
                                     pendingShelves: itemModel.pendingRelatedShelfTitles)
           .detailFocusSection()
-#if !os(tvOS)
-        if let tmdbID = itemModel.externalMetadata.tmdbId {
-          MediaItemListsSection(payload: TitleLists(tmdbID: tmdbID, isSeries: itemModel.mediaItem.isEpisodic,
-                                                    title: itemModel.mediaItem.displayTitle,
-                                                    lists: itemModel.titleLists))
-        }
-#endif
         MediaItemPhotosSection(stills: itemModel.externalMetadata.stills,
                                title: itemModel.mediaItem.displayTitle)
           .detailFocusSection()
@@ -2249,7 +2242,8 @@ struct MediaItemView: View {
         MediaItemInfoColumns(mediaItem: itemModel.mediaItem,
                              externalMetadata: itemModel.externalMetadata,
                              metadataPath: MetadataPathSwitch(model: itemModel),
-                             musicLinks: itemModel.concertMusic?.links ?? [])
+                             musicLinks: itemModel.concertMusic?.links ?? [],
+                             lists: itemModel.titleListsPage)
           .detailFocusSection()
       }
     }

@@ -5407,6 +5407,8 @@ struct MediaItemInfoColumns: View {
   var metadataPath: MetadataPathSwitch?
   /// A concert's music pages (`ConcertMusic.links`), beside the title's other sites.
   var musicLinks: [ConcertMusic.Link] = []
+  /// The lists the title is in: a counter that opens the page of them.
+  var lists: TitleLists?
 
   /// System preferred languages plus the app's second-subtitle choice — the set the
   /// Languages column keeps expanded by default.
@@ -5846,6 +5848,7 @@ struct MediaItemInfoColumns: View {
         // The tags have a section of their own up the page (`MediaItemTagsSection`).
         MediaItemAboutRows(title: mediaItem.displayTitle,
                            age: TitleAgeRating(metadata: externalMetadata, imdbID: imdbID),
+                           lists: lists,
                            sections: phoneSections)
       } else {
         tagsAndLayout
@@ -5884,6 +5887,8 @@ struct MediaItemInfoColumns: View {
     case .tiers: AboutLayoutTiers(content: aboutContent)
     case .specSheet: AboutLayoutSpecSheet(content: aboutContent)
     }
+    // The tiles carry the counter themselves; the other compositions have no tiles.
+    if layout != .tiers, let lists { AboutListsTile(lists: lists) }
   }
 
 #if os(iOS)
@@ -5959,7 +5964,8 @@ struct MediaItemInfoColumns: View {
       technicalSections: technicalSections,
       badges: aboutBadges,
       languageSummary: languageSummary,
-      subtitleNames: subtitleGroups.map(\.name)
+      subtitleNames: subtitleGroups.map(\.name),
+      lists: lists
     )
   }
 

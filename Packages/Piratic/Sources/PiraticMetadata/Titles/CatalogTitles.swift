@@ -605,15 +605,14 @@ public final class CatalogTitlesClient: Sendable {
     public var subcategory: String? = nil
     /// Its first titles as TMDB keys (`movie/603`), for the card's posters.
     public var preview: [String] = []
-    /// The author's picture, likes and the day of the last change, of a list a title is in
+    /// The likes and the day of the last change, of a list a title is in
     /// (`listsContaining`).
-    public var avatar: URL? = nil
     public var likes: Int? = nil
     public var updatedAt: Date? = nil
 
     enum CodingKeys: String, CodingKey {
       case id, title, subtitle, count, poster, path, group, watchers, views, source, subcategory, preview
-      case avatar, likes, updatedAt = "updated_at"
+      case likes, updatedAt = "updated_at"
     }
 
     /// The same list under another name (the app's own names for kino.pub's collections).
@@ -637,17 +636,15 @@ public final class CatalogTitlesClient: Sendable {
       source = try? c.decodeIfPresent(String.self, forKey: .source)
       subcategory = try? c.decodeIfPresent(String.self, forKey: .subcategory)
       preview = (try? c.decodeIfPresent([String].self, forKey: .preview)) ?? []
-      avatar = (try? c.decodeIfPresent(String.self, forKey: .avatar)).flatMap(URL.init(string:))
       likes = try? c.decodeIfPresent(Int.self, forKey: .likes)
       updatedAt = (try? c.decodeIfPresent(String.self, forKey: .updatedAt)).flatMap(Self.date)
     }
 
     public init(id: String, title: String, subtitle: String? = nil, count: Int? = nil,
                 poster: String? = nil, path: String, group: String? = nil,
-                watchers: Int? = nil, views: Int? = nil, source: String? = nil, avatar: URL? = nil,
+                watchers: Int? = nil, views: Int? = nil, source: String? = nil,
                 likes: Int? = nil, updatedAt: Date? = nil) {
       self.source = source
-      self.avatar = avatar
       self.likes = likes
       self.updatedAt = updatedAt
       self.watchers = watchers

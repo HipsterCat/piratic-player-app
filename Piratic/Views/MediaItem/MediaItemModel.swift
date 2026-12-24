@@ -467,6 +467,12 @@ class MediaItemModel: ObservableObject {
   @Published var titleLists: [CatalogTitlesClient.ListEntry] = []
   /// Whose lists `titleLists` are: another TMDB id from «ID» must not keep the old title's.
   private var titleListsID: Int?
+  /// The page of those lists, for the counter in the information block; nil without any.
+  var titleListsPage: TitleLists? {
+    guard let titleListsID, !titleLists.isEmpty else { return nil }
+    return TitleLists(tmdbID: titleListsID, isSeries: mediaItem.isEpisodic,
+                      title: mediaItem.displayTitle, lists: titleLists)
+  }
   /// A concert's music (`/v1/music/concert`): each set-list song's Apple Music cover and
   /// link, the artist (a group or a person), a group's members with photos, the event.
   /// Nil for everything not a concert, while asked, and when the worker has nothing.

@@ -288,7 +288,7 @@ public enum TVPageInfoCard: Hashable {
     /// Select reads the whole card in the info popup — every language, every name. Off: it is
     /// focusable and says what it says, and Select does nothing.
     public let opensInPopup: Bool
-    public let rows: [Row]
+    public var rows: [Row]
 
     public init(id: String, symbol: String = "info.circle", title: String, showsHeader: Bool = true,
                 opensInPopup: Bool = false, rows: [Row]) {
@@ -330,9 +330,12 @@ public enum TVPageInfoCard: Hashable {
       public let badges: [String]
       public let leading: Leading?
       public let style: Style
+      /// The most lines words that wrap take on the card; the popup reads them whole. Nil: all.
+      public var lineLimit: Int?
 
       public init(id: String, text: String, secondary: String? = nil, tertiary: String? = nil,
-                  badges: [String] = [], leading: Leading? = nil, style: Style = .value) {
+                  badges: [String] = [], leading: Leading? = nil, style: Style = .value,
+                  lineLimit: Int? = nil) {
         self.id = id
         self.text = text
         self.secondary = secondary
@@ -340,6 +343,7 @@ public enum TVPageInfoCard: Hashable {
         self.badges = badges
         self.leading = leading
         self.style = style
+        self.lineLimit = lineLimit
       }
     }
   }
