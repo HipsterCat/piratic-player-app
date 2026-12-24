@@ -995,6 +995,9 @@ class HomeCatalog {
   /// The banner's trailer (`HomeHeroTrailer`), made the first time the page asks — never
   /// with the flag off. TVOE first; kino.pub's own trailer from the title's details
   /// (links left out) only when TVOE has none, once per title per launch.
+  /// `@ObservationIgnored`: `@Observable` turns a tracked stored property into a
+  /// computed one, and `lazy` cannot live on a computed property.
+  @ObservationIgnored
   lazy var heroTrailer: HomeHeroTrailer = {
     let trailer = HomeHeroTrailer()
     trailer.resolve = { [weak self] cardID in
@@ -1009,6 +1012,8 @@ class HomeCatalog {
   @ObservationIgnored private var bannerTrailers: [Int: HeroTrailerStream?] = [:]
 
   /// Plays the trailers' row (`\.railVideo`), on the same one player as the banner.
+  /// `@ObservationIgnored`: same `lazy` rule as `heroTrailer`.
+  @ObservationIgnored
   lazy var rowTrailer: HomeHeroTrailer = {
     let trailer = HomeHeroTrailer(leadIn: .zero)
     trailer.resolve = { [weak self] cardID in
@@ -2096,12 +2101,12 @@ class HomeCatalog {
     guard card.itemID > 0 else { return }
     spawn {
       do {
-        try await actionsService.clearHistoryForItem(id: card.itemID)
+        try await self.actionsService.clearHistoryForItem(id: card.itemID)
       } catch {
         guard !Task.isCancelled else { return }
-        errorHandler.setError(error)
-        store.invalidate(family: .watch)
-        await fetch()
+        self.errorHandler.setError(error)
+        self.store.invalidate(family: .watch)
+        await self.fetch()
       }
     }
   }
@@ -2120,15 +2125,15 @@ class HomeCatalog {
     assembleRows()
     spawn {
       do {
-        try await actionsService.toggleWatching(id: card.itemID, video: video, season: card.season)
+        try await self.actionsService.toggleWatching(id: card.itemID, video: video, season: card.season)
         guard !Task.isCancelled else { return }
         Self.forgetTitleDetails(card.itemID)
-        store.invalidate(family: .watch)
+        self.store.invalidate(family: .watch)
       } catch {
         guard !Task.isCancelled else { return }
-        errorHandler.setError(error)
-        store.invalidate(family: .watch)
-        await fetch()
+        self.errorHandler.setError(error)
+        self.store.invalidate(family: .watch)
+        await self.fetch()
       }
     }
   }
@@ -3172,7 +3177,7 @@ class HomeCatalog {
     // The banner is the first list's, which may be another one now.
     heroIsServiceList = false
     supersedeFetch()
-    spawn { await fetch() }
+    spawn { await self.fetch() }
   }
 
   /// The lists' rows as drawn: under the hero, and below Continue Watching where the viewer
