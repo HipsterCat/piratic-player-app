@@ -148,6 +148,30 @@ private struct TVHeroSheetChrome: ViewModifier {
 
 // MARK: - Panel
 
+/// The page elsewhere that a popup's content comes from: an arrow alone in the bar's trailing
+/// corner, named for VoiceOver and the pointer's help (Sasha, 2026-12-25: not a worded link
+/// under the content).
+public struct InfoPopupPageLink: View {
+  let title: Text
+  let url: URL
+
+  public init(_ title: Text, url: URL) {
+    self.title = title
+    self.url = url
+  }
+
+  public var body: some View {
+    Link(destination: url) {
+      Label { title } icon: { Image(systemName: "arrow.up.forward") }
+        .labelStyle(.iconOnly)
+    }
+#if os(macOS)
+    .help(title)
+#endif
+    .accessibilityIdentifier("piratic.infoPopup.page")
+  }
+}
+
 /// The popup's own chrome. Everything inside is content the caller supplies — this
 /// owns the frame, the scroll, and the way out.
 ///
@@ -170,6 +194,8 @@ public struct InfoPopupView<Content: View>: View {
   /// The items of a «…» menu at the bar's trailing end, across from the close button: an
   /// episode's pages elsewhere (TMDB, IMDb, TVmaze…, Sasha 2026-12-15). Nil: no «…».
   let menu: AnyView?
+  /// The content's own page elsewhere, an arrow in the «…»'s place; not drawn beside a «…».
+  let pageLink: InfoPopupPageLink?
   /// A classic grouped form's background (`FormSection`s inside): iPhone and iPad's grouped
   /// grey behind the whole sheet (Sasha 2026-12-20, «Где смотреть»: «мб даже фон другой у
   /// попапа»). The Mac panel keeps the window colour, as System Settings does.
@@ -204,10 +230,12 @@ public struct InfoPopupView<Content: View>: View {
     plainTitle: Text? = nil,
     header: AnyView? = nil,
     menu: AnyView? = nil,
+    pageLink: InfoPopupPageLink? = nil,
     grouped: Bool = false,
     @ViewBuilder content: @escaping () -> Content
   ) {
     self.menu = menu
+    self.pageLink = pageLink
     self.grouped = grouped
     self.title = title
     self.subtitle = subtitle
@@ -339,6 +367,8 @@ public struct InfoPopupView<Content: View>: View {
             }
             .accessibilityIdentifier("piratic.infoPopup.more")
           }
+        } else if let pageLink {
+          ToolbarItem(placement: .primaryAction) { pageLink }
         }
       }
       .safeAreaBar(edge: .bottom) {
@@ -502,6 +532,9 @@ public struct InfoPopupView<Content: View>: View {
             if menu != nil {
               moreMenu(fillsHeight: true)
                 .aspectRatio(1, contentMode: .fit)
+            } else if let pageLink {
+              pageLinkButton(pageLink, fillsHeight: true)
+                .aspectRatio(1, contentMode: .fit)
             }
           }
       } else {
@@ -524,6 +557,9 @@ public struct InfoPopupView<Content: View>: View {
           if menu != nil {
             moreMenu(fillsHeight: false)
               .frame(maxWidth: .infinity, alignment: .trailing)
+          } else if let pageLink {
+            pageLinkButton(pageLink, fillsHeight: false)
+              .frame(maxWidth: .infinity, alignment: .trailing)
           }
         }
       }
@@ -537,35 +573,55 @@ public struct InfoPopupView<Content: View>: View {
     SheetCloseButton(fillsHeight: fillsHeight, action: close)
   }
 
-  /// The «…» drawn as the xmark is, at the xmark's own size: a hidden padded xmark glyph
-  /// sizes the circle and the menu lies over it. The ellipsis glyph is only a few points
+  /// A bar button drawn as the xmark is, at the xmark's own size: a hidden padded xmark glyph
+  /// sizes the circle and the control lies over it. The ellipsis glyph is only a few points
   /// tall, so on its own it shrank to the tabs' 28 pt beside the xmark's 33 (Mac, 2026-12-15).
-  private func moreMenu(fillsHeight: Bool) -> some View {
+  private func barCircle(fillsHeight: Bool, @ViewBuilder control: () -> some View) -> some View {
     Label("Close", systemImage: "xmark")
       .labelStyle(.iconOnly)
       .font(.title3.weight(.medium))
       .padding(9)
       .frame(maxWidth: fillsHeight ? .infinity : nil, maxHeight: fillsHeight ? .infinity : nil)
       .hidden()
-      .overlay {
-        Menu {
-          menu
-        } label: {
-          Label("More", systemImage: "ellipsis")
-            .labelStyle(.iconOnly)
-            .font(.title3.weight(.medium))
-            .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Circle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-      }
+      .overlay(content: control)
       .contentShape(Circle())
       .piraticGlass(in: Circle(), interactive: true)
-      .help("More")
-      .accessibilityIdentifier("piratic.infoPopup.more")
+  }
+
+  private func moreMenu(fillsHeight: Bool) -> some View {
+    barCircle(fillsHeight: fillsHeight) {
+      Menu {
+        menu
+      } label: {
+        Label("More", systemImage: "ellipsis")
+          .labelStyle(.iconOnly)
+          .font(.title3.weight(.medium))
+          .foregroundStyle(.primary)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .contentShape(Circle())
+      }
+      .menuStyle(.button)
+      .buttonStyle(.plain)
+      .menuIndicator(.hidden)
+    }
+    .help("More")
+    .accessibilityIdentifier("piratic.infoPopup.more")
+  }
+
+  private func pageLinkButton(_ link: InfoPopupPageLink, fillsHeight: Bool) -> some View {
+    barCircle(fillsHeight: fillsHeight) {
+      Link(destination: link.url) {
+        Label { link.title } icon: { Image(systemName: "arrow.up.forward") }
+          .labelStyle(.iconOnly)
+          .font(.title3.weight(.medium))
+          .foregroundStyle(.primary)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .contentShape(Circle())
+      }
+      .buttonStyle(.plain)
+    }
+    .help(link.title)
+    .accessibilityIdentifier("piratic.infoPopup.page")
   }
 #endif
 

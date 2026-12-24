@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Комментарии к серии открываются на MyShows стрелкой в верхнем углу окна"
+  ],
+  "en": [
+    "An arrow in the window's top corner opens an episode's comments on MyShows"
+  ]
+}
