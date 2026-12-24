@@ -110,6 +110,12 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   page's picture and leaves the zoom's backing, white in Light). The colour form of the same
   modifier only turns those frames black. Counted 2026-12-24 over fresh launches: 33 of 40
   without it, 0 of 40 with it. Why UIKit drops the picture is not known.
+  **Known and left alone:** Back while the opening zoom still runs (up to about 0.9 s) can show
+  1–3 frames of the dimmed (grey) page underneath, with the opened page gone or shifted. It is
+  UIKit's: a bare `NavigationStack` with `.navigationTransition(.zoom)` and nothing of ours does
+  it in most pops from a poster (from 7 of 11 to 12 of 12 a run), and in 0 of 4 once the zoom
+  had ended (27.3, simulator, 2026-12-24). No help: popping by the path or
+  `setViewControllers`, no container background, a source with its own background and clip shape.
 
 - **`TVNavigationZoom.swift`** (tvOS push and pop) — tvOS has no public page transition but
   the crossfade: `UIViewController.Transition.zoom` and `.navigationTransition(.zoom)` have no
