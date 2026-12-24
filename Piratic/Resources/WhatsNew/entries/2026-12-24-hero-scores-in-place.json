@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Оценки на странице фильма появляются сразу на своих местах и не наезжают друг на друга"
+  ],
+  "en": [
+    "Scores on the title page appear right in their places and no longer slide over each other"
+  ]
+}
