@@ -49,10 +49,10 @@ public struct MediaItem: Codable, Hashable, Sendable {
   public let poorQuality: Bool
   public let createdAt: Int
   public let updatedAt: Int
-  public let inWatchlist: Bool?
-  public let subscribed: Bool?
+  public private(set) var inWatchlist: Bool?
+  public private(set) var subscribed: Bool?
   public let ac3: Int?
-  public let bookmarks: [TypeClass]?
+  public private(set) var bookmarks: [TypeClass]?
   public var seasons: [Season]?
   public var videos: [Video]?
   /// A concert's setlist (`TracklistEntry`). Nil for every other type, and in listings.
@@ -243,6 +243,22 @@ public struct MediaItem: Codable, Hashable, Sendable {
 }
 
 public extension MediaItem {
+  /// The same title with nothing of the viewer in it: no marks, resume points, follow or
+  /// folders. What a cache shared between accounts keeps when the account changes.
+  func withoutViewerState() -> MediaItem {
+    var copy = self
+    copy.inWatchlist = nil
+    copy.subscribed = nil
+    copy.bookmarks = nil
+    copy.seasons = seasons?.map { $0.withoutViewerState() }
+    copy.videos = videos?.map { $0.withoutViewerState() }
+    copy.otherCopies = otherCopies.map {
+      PlaybackVariant(video: $0.video.withoutViewerState(), mediaId: $0.mediaId,
+                      movieTitle: $0.movieTitle, edition: $0.edition)
+    }
+    return copy
+  }
+
   /// Note: `seasons` is nil for films, so the nil default must be `true` here — the
   /// previous `?? false` reported every film as a series.
   var isSeries: Bool {

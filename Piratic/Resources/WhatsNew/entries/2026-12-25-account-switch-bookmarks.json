@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "ru": [
+    "После выхода или смены аккаунта на главной не остаются закладки прошлого пользователя"
+  ],
+  "en": [
+    "Home no longer keeps the previous user's bookmarks after you sign out or switch accounts"
+  ]
+}

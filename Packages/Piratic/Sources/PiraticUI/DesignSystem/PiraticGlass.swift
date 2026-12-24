@@ -141,6 +141,16 @@ private struct PiraticGlassModifier<S: Shape>: ViewModifier {
 
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.colorScheme) private var colorScheme
+
+  /// The opaque fill in glass's place. Over a page it follows the scheme as glass does: a
+  /// dark one under Light's black glyphs hid the Info panel's arrow and «…» (2026-12-25). A
+  /// tint stays, since its label is drawn for it. Over video it is always dark.
+  private var substitute: Color {
+    if let tint { return tint }
+    return colorScheme == .light && !overVideo
+      ? Color.Piratic.glassSubstituteLight : Color.Piratic.glassSubstitute
+  }
 
   /// Reduce Transparency and Increase Contrast both mean "stop sampling the
   /// backdrop"; over video we add the hardware check on top.
@@ -161,7 +171,7 @@ private struct PiraticGlassModifier<S: Shape>: ViewModifier {
   @ViewBuilder
   func body(content: Content) -> some View {
     if mustNotSample {
-      content.background(shape.fill(Color.Piratic.glassSubstitute))
+      content.background(shape.fill(substitute))
     } else {
 #if os(visionOS)
       // visionOS glass is a material; it takes no tint (see the mapping below).

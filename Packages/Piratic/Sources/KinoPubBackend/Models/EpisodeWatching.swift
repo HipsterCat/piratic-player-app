@@ -9,3 +9,8 @@ public struct EpisodeWatching: Codable, Hashable, Sendable {
     self.time = time
   }
 }
+
+extension EpisodeWatching {
+  /// Not started, as kino.pub says it.
+  static let none = EpisodeWatching(status: -1, time: 0)
+}
