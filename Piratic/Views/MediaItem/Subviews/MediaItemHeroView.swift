@@ -3011,7 +3011,11 @@ struct MediaItemHeroView: View {
     // switch puts it back first in the line.
     Group {
       if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
-        statusBadge(status.text)
+        if statusClosesCaption {
+          TitleStatusBadge(status.text)
+        } else {
+          statusBadge(status.text)
+        }
       }
     }
     .heroTextCrossfade(value: heroStatus?.text,
@@ -3075,14 +3079,7 @@ struct MediaItemHeroView: View {
   private var detailColumn: some View {
     VStack(alignment: columnAlignment, spacing: Self.contentSpacing) {
       if keepsLineRoom {
-        ZStack(alignment: .topLeading) {
-          if keepsBadgeRoom {
-            statusBadge(" ")
-              .hidden()
-              .accessibilityHidden(true)
-          }
-          statusLine
-        }
+        if !statusClosesCaption { statusLine }
         ZStack(alignment: .topLeading) {
           phoneLineSlot(lines: 1, font: heroMetadataFont)
           factsLine
@@ -3169,15 +3166,29 @@ struct MediaItemHeroView: View {
       }
       .id(localCacheEpoch)
       .frame(minHeight: titleSlotHeight, alignment: .bottomLeading)
-      ZStack(alignment: .topLeading) {
-        // Outside the flight: an empty line is not a line to fly to.
-        if keepsLineRoom { phoneLineSlot(lines: 1, font: heroCaptionFont) }
-        titleSupplementaryBlock
-          // Inside the flight: the copy in the air takes a change of the line as smoothly.
-          .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
-          .heroFlight(.caption, id: bannerItemID, end: .page, centered: centersColumn)
+      HStack(spacing: Self.metaSpacing) {
+        ZStack(alignment: .topLeading) {
+          // Outside the flight: an empty line is not a line to fly to.
+          if keepsLineRoom { phoneLineSlot(lines: 1, font: heroCaptionFont) }
+          titleSupplementaryBlock
+            // Inside the flight: the copy in the air takes a change of the line as smoothly.
+            .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
+            .heroFlight(.caption, id: bannerItemID, end: .page, centered: centersColumn)
+        }
+        if statusClosesCaption {
+          // The line is always as high as the badge, so the badge moves nothing.
+          ZStack(alignment: .leading) {
+            TitleStatusBadge(" ")
+              .hidden()
+              .accessibilityHidden(true)
+            statusLine
+          }
+          .fixedSize()
+        }
       }
       .padding(.top, titleSupplementaryTopInset)
+      // The details' own step under the badge: the two columns stand without one.
+      .padding(.bottom, statusClosesCaption ? Self.contentSpacing : 0)
     }
     .id(mediaItem.id)
     .padding(.top, titleTopInset)
@@ -3207,8 +3218,11 @@ struct MediaItemHeroView: View {
 
   /// The title, and the country now written under it rather than in the facts line.
   private var titleAccessibilityLabel: String {
-    guard captionCarriesCountry, let country = phoneCountry else { return mediaItem.displayTitle }
-    return "\(mediaItem.displayTitle), \(country)"
+    [mediaItem.displayTitle,
+     captionCarriesCountry ? phoneCountry : nil,
+     statusClosesCaption ? heroStatus?.text : nil]
+      .compactMap { $0 }
+      .joined(separator: ", ")
   }
 
 #if os(tvOS)
@@ -3471,8 +3485,10 @@ struct MediaItemHeroView: View {
 #endif
   }
 
-  /// In landscape the badge tops a block that stands on Play and moves nothing.
-  private var keepsBadgeRoom: Bool {
+  /// Portrait: the badge closes the caption's line. Most titles have none, and a row kept
+  /// for it above the facts read as a hole. In landscape it tops a block that stands on
+  /// Play and moves nothing.
+  private var statusClosesCaption: Bool {
 #if os(iOS)
     keepsLineRoom && padPortraitHero && !FeatureFlags.heroStatusInFactsLine
 #else
