@@ -476,6 +476,7 @@ final class MediaItemModelCache {
     for key in models.keys where key.hasPrefix(prefix) {
       if let id = Int(key.dropFirst(prefix.count)), !ids.contains(id) {
         models[key]?.remember()
+        models[key]?.cancelPageLoads()
         models[key] = nil
       }
     }

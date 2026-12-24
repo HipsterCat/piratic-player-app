@@ -17,7 +17,7 @@ import PiraticUI
 #if !os(tvOS)
 
 struct DownloadEpisodesSheet: View {
-  @ObservedObject var model: MediaItemModel
+  var model: MediaItemModel
   /// The season the page is on (the one Play opens): where the list opens.
   let initialSeason: Int?
 
@@ -31,7 +31,7 @@ struct DownloadEpisodesSheet: View {
     var id: String { "\(season.number)-\(episode.number)" }
   }
 
-  private var item: MediaItem { model.mediaItem }
+  private var item: MediaItem { model.hero.mediaItem }
   private var seasons: [Season] { item.seasons ?? [] }
 
   private static func blockID(_ season: Int) -> String { "season-\(season)" }
@@ -84,7 +84,7 @@ struct DownloadEpisodesSheet: View {
       trailing: { block in
         if let season = seasons.first(where: { Self.blockID($0.number) == block.id }) {
           SeasonDownloadAllButton(itemID: item.id, season: season,
-                                  isPreparing: model.preparingSeasonDownloads.contains(season.number)) {
+                                  isPreparing: model.seasons.preparingSeasonDownloads.contains(season.number)) {
             model.downloadSeason(season)
           }
         }
@@ -114,7 +114,7 @@ struct DownloadEpisodesSheet: View {
 /// One episode's row: the row itself is the button (one click does what the circle
 /// would: download, pause / continue).
 private struct EpisodeDownloadRow: View {
-  @ObservedObject var model: MediaItemModel
+  var model: MediaItemModel
   let item: MediaItem
   let season: Season
   let episode: Episode
@@ -141,7 +141,7 @@ private struct EpisodeDownloadRow: View {
         trailing: {
           EpisodeDownloadControl(
             itemID: item.id, season: season.number, episode: episode.number,
-            isPreparing: model.preparingEpisodeDownloads.contains(key),
+            isPreparing: model.seasons.preparingEpisodeDownloads.contains(key),
             onDownload: { model.downloadEpisode(episode, in: season) },
             onDelete: { model.deleteEpisodeDownload(episode, in: season) })
         })
@@ -310,24 +310,24 @@ func episodeStillURL(item: MediaItem, season: Int, episode: Episode) -> URL? {
 /// sheet: no room (`DownloadSpaceShortage`), which quality (Settings › Downloads ›
 /// «Спрашивать качество»), and whether cellular may carry it (› Сотовая сеть).
 private struct DownloadPrompts: ViewModifier {
-  @ObservedObject var model: MediaItemModel
+  var model: MediaItemModel
 
   private var qualityOptions: [DownloadQualityOption]? {
-    if case .quality(let options) = model.downloadPrompt?.kind { return options }
+    if case .quality(let options) = model.hero.downloadPrompt?.kind { return options }
     return nil
   }
 
   private var cellularBytes: Int64? {
-    if case .cellular(let bytes) = model.downloadPrompt?.kind { return bytes }
+    if case .cellular(let bytes) = model.hero.downloadPrompt?.kind { return bytes }
     return nil
   }
 
   func body(content: Content) -> some View {
     content
       .alert("Downloads_NoSpaceTitle".localized,
-             isPresented: Binding(get: { model.downloadShortage != nil },
-                                  set: { if !$0 { model.downloadShortage = nil } }),
-             presenting: model.downloadShortage) { shortage in
+             isPresented: Binding(get: { model.hero.downloadShortage != nil },
+                                  set: { if !$0 { model.hero.downloadShortage = nil } }),
+             presenting: model.hero.downloadShortage) { shortage in
         if shortage.fitting > 0 {
           Button(String(format: "Downloads_NoSpaceStartFitting".localized, shortage.fitting)) {
             shortage.startFitting()
@@ -341,20 +341,20 @@ private struct DownloadPrompts: ViewModifier {
       }
       .confirmationDialog("DownloadPrompt_QualityTitle".localized,
                           isPresented: Binding(get: { qualityOptions != nil },
-                                               set: { if !$0 { model.downloadPrompt?.answer(nil) } }),
+                                               set: { if !$0 { model.hero.downloadPrompt?.answer(nil) } }),
                           titleVisibility: .visible,
                           presenting: qualityOptions) { options in
         ForEach(options) { option in
-          Button(option.title) { model.downloadPrompt?.answer(option.label) }
+          Button(option.title) { model.hero.downloadPrompt?.answer(option.label) }
         }
-        Button("Cancel".localized, role: .cancel) { model.downloadPrompt?.answer(nil) }
+        Button("Cancel".localized, role: .cancel) { model.hero.downloadPrompt?.answer(nil) }
       }
       .alert("DownloadPrompt_CellularTitle".localized,
              isPresented: Binding(get: { cellularBytes != nil },
-                                  set: { if !$0 { model.downloadPrompt?.answer(nil) } }),
+                                  set: { if !$0 { model.hero.downloadPrompt?.answer(nil) } }),
              presenting: cellularBytes) { _ in
-        Button("DownloadPrompt_Download".localized) { model.downloadPrompt?.answer("yes") }
-        Button("Cancel".localized, role: .cancel) { model.downloadPrompt?.answer(nil) }
+        Button("DownloadPrompt_Download".localized) { model.hero.downloadPrompt?.answer("yes") }
+        Button("Cancel".localized, role: .cancel) { model.hero.downloadPrompt?.answer(nil) }
       } message: { bytes in
         Text(String(format: "DownloadPrompt_CellularMessage".localized,
                     ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)))

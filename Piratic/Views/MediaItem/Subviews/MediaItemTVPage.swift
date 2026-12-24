@@ -17,7 +17,7 @@ import PiraticMetadata
 import PiraticUI
 
 struct MediaItemTVPage: View {
-  @ObservedObject var model: MediaItemModel
+  var model: MediaItemModel
   /// One coordinator for every poster row on the page, shared with the page above it.
   @ObservedObject var cardMenu: MediaCardMenuCoordinator
   /// Focus is on the last card it can reach, with words under it (box office, the footer):
@@ -57,25 +57,25 @@ struct MediaItemTVPage: View {
   }
 
   private var input: MediaItemTVSections.Input {
-    .init(mediaItem: model.mediaItem,
-          metadata: model.externalMetadata,
-          likeCount: model.likeCount,
-          dislikeCount: model.dislikeCount,
-          myVote: model.myVote,
+    .init(mediaItem: model.hero.mediaItem,
+          metadata: model.hero.externalMetadata,
+          likeCount: model.hero.likeCount,
+          dislikeCount: model.hero.dislikeCount,
+          myVote: model.hero.myVote,
           relatedRows: model.relatedRows,
           authorGroup: model.authorGroup,
           castGroup: model.castGroup,
           revealedFacts: revealedFacts,
-          skipPreview: model.skipPreview,
-          watchOffers: model.watchOffers,
-          servers: model.serverTitles.map { .server($0.source.kind) },
-          watchCountry: model.watchCountry,
-          kinoPubCatalogID: model.kinoPubCatalogID,
+          skipPreview: model.playback.skipPreview,
+          watchOffers: model.playback.watchOffers,
+          servers: model.playback.serverTitles.map { .server($0.source.kind) },
+          watchCountry: model.playback.watchCountry,
+          kinoPubCatalogID: model.playback.kinoPubCatalogID,
           kinoPubConnected: authState.userState == .authorized,
-          collectionAwards: model.collectionAwards,
-          characters: model.characters,
-          concertMusic: model.concertMusic,
-          listCount: model.titleLists.count)
+          collectionAwards: model.extras.collectionAwards,
+          characters: model.extras.characters,
+          concertMusic: model.extras.concertMusic,
+          listCount: model.extras.titleLists.count)
   }
 
   var body: some View {
@@ -98,11 +98,11 @@ struct MediaItemTVPage: View {
       .focusSection()
 
       // Where the title came from and when — and the metadata debug log, a dev tool.
-      MediaItemInfoColumns.InfoFooter(mediaItem: model.mediaItem,
-                                      attribution: model.externalMetadata.attribution,
-                                      tmdbId: model.externalMetadata.tmdbId,
-                                      isSeries: model.mediaItem.isEpisodic,
-                                      debugLog: model.externalMetadata.debugLog)
+      MediaItemInfoColumns.InfoFooter(mediaItem: model.hero.mediaItem,
+                                      attribution: model.hero.externalMetadata.attribution,
+                                      tmdbId: model.hero.externalMetadata.tmdbId,
+                                      isSeries: model.hero.mediaItem.isEpisodic,
+                                      debugLog: model.hero.externalMetadata.debugLog)
         .padding(.horizontal, MediaItemLayout.horizontalInset)
         // HIG: 60 pt from the bottom of the screen, which is where the page ends.
         .padding(.bottom, 60)
@@ -121,9 +121,9 @@ struct MediaItemTVPage: View {
       }
     }
 #endif
-    .mediaReviewSheet($selectedReview, item: model.mediaItem)
+    .mediaReviewSheet($selectedReview, item: model.hero.mediaItem)
     .fullScreenCover(isPresented: $showsGallery) {
-      StillsGallery(stills: model.externalMetadata.stills)
+      StillsGallery(stills: model.hero.externalMetadata.stills)
     }
   }
 
@@ -138,20 +138,20 @@ struct MediaItemTVPage: View {
 
     case .person(let card):
       if card.id.hasPrefix(MediaItemTVSections.ID.performerPrefix) {
-        guard let performer = MediaItemTVSections.performer(for: card, in: model.concertMusic,
-                                                            sourceItemID: model.mediaItem.id) else { return }
+        guard let performer = MediaItemTVSections.performer(for: card, in: model.extras.concertMusic,
+                                                            sourceItemID: model.hero.mediaItem.id) else { return }
         mediaNavigation?(model.linkProvider.person(for: performer))
         return
       }
       if card.id.hasPrefix(MediaItemTVSections.ID.characterPrefix) {
-        guard let voice = MediaItemTVSections.voicePerson(for: card, in: model.characters,
-                                                          sourceItemID: model.mediaItem.id) else { return }
+        guard let voice = MediaItemTVSections.voicePerson(for: card, in: model.extras.characters,
+                                                          sourceItemID: model.hero.mediaItem.id) else { return }
         mediaNavigation?(model.linkProvider.person(for: voice))
         return
       }
       guard let person = MediaItemTVSections.person(from: card,
-                                                   metadata: model.externalMetadata,
-                                                   sourceItemID: model.mediaItem.id) else { return }
+                                                   metadata: model.hero.externalMetadata,
+                                                   sourceItemID: model.hero.mediaItem.id) else { return }
       mediaNavigation?(model.linkProvider.person(for: person))
 
     case .info(let card):
@@ -205,12 +205,12 @@ struct MediaItemTVPage: View {
       // A song with a time plays from it, as YouTube's chapters (Sasha, 2026-11-29).
       if track.id.hasPrefix(MediaItemTVSections.ID.songPrefix) {
         guard let index = Int(track.id.dropFirst(MediaItemTVSections.ID.songPrefix.count)),
-              let song = SetlistTrack.tracks(of: model.mediaItem).first(where: { $0.id == index })
+              let song = SetlistTrack.tracks(of: model.hero.mediaItem).first(where: { $0.id == index })
         else { break }
-        song.play(in: model.mediaItem) { mediaNavigation?(model.linkProvider.player(for: $0)) }
+        song.play(in: model.hero.mediaItem) { mediaNavigation?(model.linkProvider.player(for: $0)) }
         break
       }
-      if track.id == MediaItemTVSections.ID.kinoPubWatch, let id = model.kinoPubCatalogID {
+      if track.id == MediaItemTVSections.ID.kinoPubWatch, let id = model.playback.kinoPubCatalogID {
         if authState.userState == .authorized {
           mediaNavigation?(Route.detailsById(id))
         } else {
@@ -222,7 +222,7 @@ struct MediaItemTVPage: View {
       let id = String(track.id.dropFirst(MediaItemTVSections.ID.watchPrefix.count))
       if MediaServers.sourceIDs.contains(id) {
         Task { @MainActor in
-          let numbers = model.mediaItem.isSeriesTitle ? model.serverEpisodeToPlay(id) : nil
+          let numbers = model.hero.mediaItem.isSeriesTitle ? model.serverEpisodeToPlay(id) : nil
           if let video = await model.serverPlay(id, season: numbers?.season, episode: numbers?.episode) {
             mediaNavigation?(model.linkProvider.trailerPlayer(for: video))
           } else {
@@ -233,10 +233,10 @@ struct MediaItemTVPage: View {
         break
       }
       // soap4.me's film or episode plays in our player, on a device allowed to (Sasha, 2026-11-30).
-      if let offer = model.watchOffers?.first(where: { $0.provider.id == id }), model.playsSoap4meInApp(offer) {
+      if let offer = model.playback.watchOffers?.first(where: { $0.provider.id == id }), model.playsSoap4meInApp(offer) {
         Task { @MainActor in
           let video: ExternalVideo?
-          if model.mediaItem.isSeriesTitle {
+          if model.hero.mediaItem.isSeriesTitle {
             guard let (season, episode) = await model.soap4meEpisodeToPlay() else { return }
             video = await model.playCopy(from: "soap4me", season: season, episode: episode)
           } else {
@@ -248,7 +248,7 @@ struct MediaItemTVPage: View {
         }
         break
       }
-      if let link = model.watchOffers?.first(where: { $0.provider.id == id })?.tvos {
+      if let link = model.playback.watchOffers?.first(where: { $0.provider.id == id })?.tvos {
         UIApplication.shared.open(link)
       }
     }
@@ -256,8 +256,8 @@ struct MediaItemTVPage: View {
 
   private func openRatingsAndReviews(_ tab: RatingsTab) {
     mediaNavigation?(model.linkProvider.ratingsAndReviews(
-      RatingsAndReviews(item: model.mediaItem, metadata: model.externalMetadata,
-                        likeCount: model.likeCount, dislikeCount: model.dislikeCount, tab: tab)))
+      RatingsAndReviews(item: model.hero.mediaItem, metadata: model.hero.externalMetadata,
+                        likeCount: model.hero.likeCount, dislikeCount: model.hero.dislikeCount, tab: tab)))
   }
 
   // MARK: - Popup

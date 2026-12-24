@@ -7901,9 +7901,9 @@ struct MetadataPathSwitch {
 
   @MainActor
   init(model: MediaItemModel) {
-    usesTitleCard = model.usesTitleCard
-    milliseconds = model.metadataPathMilliseconds
-    loaded = model.externalMetadataLoaded
+    usesTitleCard = model.hero.usesTitleCard
+    milliseconds = model.hero.metadataPathMilliseconds
+    loaded = model.hero.externalMetadataLoaded
     summary = model.metadataCompareSummary
     select = { [weak model] in model?.setUsesTitleCard($0) }
   }

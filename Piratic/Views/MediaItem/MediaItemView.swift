@@ -314,7 +314,7 @@ struct MediaItemView: View {
     false
 #endif
   }
-  @StateObject private var itemModel: MediaItemModel
+  @State private var itemModel: MediaItemModel
   /// Shared with the hero (Up → fullscreen, the ambient preview behind the artwork).
   private var trailer: TrailerPreviewModel { itemModel.trailer }
   @Environment(\.openURL) private var openURL
@@ -402,7 +402,7 @@ struct MediaItemView: View {
        model: @autoclosure @escaping () -> MediaItemModel) {
     self.openingBackdropURLs = openingBackdropURLs
     self.bannerItemID = bannerItemID
-    _itemModel = StateObject(wrappedValue: model())
+    _itemModel = State(wrappedValue: model())
   }
 
 #if !os(tvOS)
@@ -436,6 +436,7 @@ struct MediaItemView: View {
   private var titlePage: some View {
     let _ = PerfCounters.bump("page.body")
     @Bindable var errorHandler = errorHandler
+    let _ = itemModel.libraryRevision
     pageWithSheets
       // Ambient muted trailer behind the hero, behind `FeatureFlags.heroAmbientTrailerEnabled`
       // (the guard below is what keeps an off flag from building the player at all):
@@ -451,7 +452,7 @@ struct MediaItemView: View {
       // (`HeroTrailerSource`).
       .task(id: itemModel.pageContentReady ? "\(itemModel.mediaItemId)-\(trailerRevision)" : nil) {
         guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.pageContentReady else { return }
-        let item = itemModel.mediaItem
+        let item = itemModel.hero.mediaItem
         trailer.surface = .details
         trailer.displayTitle = item.title
         // Same title already playing on the Home banner: take the live player now,
@@ -508,25 +509,34 @@ struct MediaItemView: View {
         itemModel.refreshArtwork()
       }
       .handleError(state: $errorHandler.state)
-      .hudToast($itemModel.hudToast)
+      .hudToast(Binding(get: { itemModel.hero.hudToast }, set: { itemModel.hero.hudToast = $0 }))
       .overlay(alignment: .bottom) {
-        if let message = itemModel.lampacStatus {
-          StatusToastView(systemImage: "play.tv", message: message)
-            .padding().allowsHitTesting(false)
+        MediaItemObservationHost(model: itemModel) {
+          if let message = itemModel.playback.lampacStatus {
+            StatusToastView(systemImage: "play.tv", message: message)
+              .padding().allowsHitTesting(false)
+          }
         }
       }
-      .bookmarkAddedBanner($itemModel.bookmarkBanner) { errorHandler.setError($0) }
-      .modifier(VoteChoicePresentation(isPresented: $itemModel.showsVoteChoice,
-                                       onVote: { itemModel.vote(up: $0) }))
-      .alert("MediaItem_VoteChoice".localized, isPresented: $itemModel.showsVoteConfirm) {
-        Button(itemModel.pendingVoteUp ? "Like".localized : "Dislike".localized) {
+      .bookmarkAddedBanner(Binding(get: { itemModel.hero.bookmarkBanner },
+                                   set: { itemModel.hero.bookmarkBanner = $0 })) { errorHandler.setError($0) }
+      .modifier(VoteChoicePresentation(
+        isPresented: Binding(get: { itemModel.hero.showsVoteChoice },
+                             set: { itemModel.hero.showsVoteChoice = $0 }),
+        onVote: { itemModel.vote(up: $0) }))
+      .alert("MediaItem_VoteChoice".localized,
+             isPresented: Binding(get: { itemModel.hero.showsVoteConfirm },
+                                  set: { itemModel.hero.showsVoteConfirm = $0 })) {
+        Button(itemModel.hero.pendingVoteUp ? "Like".localized : "Dislike".localized) {
           itemModel.confirmPendingVote()
         }
         Button("Cancel".localized, role: .cancel) {}
       } message: {
         Text("MediaItem_VoteLocked".localized)
       }
-      .alert("MediaItem_VoteCastTitle".localized, isPresented: $itemModel.showsVoteLockedNotice) {
+      .alert("MediaItem_VoteCastTitle".localized,
+             isPresented: Binding(get: { itemModel.hero.showsVoteLockedNotice },
+                                  set: { itemModel.hero.showsVoteLockedNotice = $0 })) {
         Button("OK".localized, role: .cancel) {}
       } message: {
         Text("MediaItem_VoteCastBody".localized)
@@ -536,7 +546,7 @@ struct MediaItemView: View {
 #endif
 #if os(iOS) || os(visionOS)
       .modifier(DeleteDownloadAlert(isPresented: $confirmsDownloadDeletion,
-                                    title: itemModel.mediaItem.displayTitle,
+                                    title: itemModel.hero.mediaItem.displayTitle,
                                     onDelete: { itemModel.deleteCurrentDownload() }))
 #endif
   }
@@ -552,7 +562,7 @@ struct MediaItemView: View {
       Group {
         if let all = seasonsForDisplay, !all.isEmpty {
           seasonsRail(all, season: season)
-        } else if itemModel.loadFailed {
+        } else if itemModel.hero.loadFailed {
           detailsFailure
         } else {
           SeasonsRailView.Placeholder()
@@ -579,9 +589,9 @@ struct MediaItemView: View {
 #endif
     .sheet(item: $ratingTarget) { ratingSheet($0) }
     .handleError(state: $errorHandler.state)
-    .hudToast($itemModel.hudToast)
+    .hudToast(Binding(get: { itemModel.hero.hudToast }, set: { itemModel.hero.hudToast = $0 }))
     .task {
-      guard !itemModel.itemLoaded else { return }
+      guard !itemModel.hero.itemLoaded else { return }
       itemModel.fetchData()
     }
     .onAppear { itemModel.repaintFromLocalProgress() }
@@ -596,7 +606,7 @@ struct MediaItemView: View {
   private static let seasonNameDepth: CGFloat = 60
 
   private func openSeason(_ info: SeasonsRailView.SeasonCardInfo) {
-    navigationState.push(.titleSeason(TitleSeason(item: itemModel.mediaItem, seasonID: info.seasonID,
+    navigationState.push(.titleSeason(TitleSeason(item: itemModel.hero.mediaItem, seasonID: info.seasonID,
                                                   number: info.number, title: info.title)))
   }
 #endif
@@ -630,7 +640,7 @@ struct MediaItemView: View {
 #endif
       // Siri and Apple Intelligence see which title is on screen; Siri Suggestions learn
       // which pages the viewer returns to.
-      .titleUserActivity(itemID: itemModel.mediaItemId, name: itemModel.mediaItem.displayTitle)
+      .titleUserActivity(itemID: itemModel.mediaItemId, name: itemModel.hero.mediaItem.displayTitle)
 #if os(tvOS)
       // Behind the page, not in it: the stack's one backdrop shows this title's
       // picture while the hero and the sections scroll over it.
@@ -640,8 +650,8 @@ struct MediaItemView: View {
       .overlay {
         // Full-page error only when there is nothing to paint. Under a hero drawn from
         // the card the failure sits where the details would be (`detailsFailure`).
-        if itemModel.loadFailed && !paintsPage {
-          UnavailableView(loadError: itemModel.loadError, isRetrying: itemModel.isRetrying,
+        if itemModel.hero.loadFailed && !paintsPage {
+          UnavailableView(loadError: itemModel.hero.loadError, isRetrying: itemModel.hero.isRetrying,
                           onRetry: { itemModel.retry() },
                           onSignIn: { authState.requestReauthentication(reason: "title details") })
 #if !os(tvOS)
@@ -649,7 +659,7 @@ struct MediaItemView: View {
             // a light backdrop (Sasha, 2026-12-13).
             .modifier(ForcedDarkScheme(isOn: usesBlurredBackdrop))
 #endif
-        } else if !itemModel.itemLoaded && !itemModel.hasPaintedItem {
+        } else if !itemModel.hero.itemLoaded && !itemModel.hasPaintedItem {
 #if !os(tvOS)
           LoadingIndicatorView(delay: .milliseconds(700))
 #endif
@@ -703,15 +713,15 @@ struct MediaItemView: View {
       // Bare over the picture — no title, no edge effect, no bar — and the system's own
       // bar with the title once the hero has gone under it, as on Mac.
       .modifier(PhoneTitlePageBar(phase: itemModel.heroPhase,
-                                  title: itemModel.mediaItem.displayTitle,
+                                  title: itemModel.hero.mediaItem.displayTitle,
                                   forcesDark: usesBlurredBackdrop))
 #endif
 #if os(macOS)
       // No title over the hero — it spells the name out itself; once the hero has gone
       // under the toolbar, the toolbar takes the name (and the original one under it).
       .modifier(MacTitlePageToolbar(phase: itemModel.heroPhase,
-                                    itemID: itemModel.mediaItem.id,
-                                    title: itemModel.mediaItem.displayTitle,
+                                    itemID: itemModel.hero.mediaItem.id,
+                                    title: itemModel.hero.mediaItem.displayTitle,
                                     subtitle: macToolbarSubtitle,
                                     forcesDark: usesBlurredBackdrop))
 #endif
@@ -813,7 +823,7 @@ struct MediaItemView: View {
 #if !os(tvOS)
       .sheet(isPresented: $showsDownloadSheet) {
         DownloadEpisodesSheet(model: itemModel,
-                              initialSeason: itemModel.mediaItem.primaryEpisode?.0.number)
+                              initialSeason: itemModel.hero.mediaItem.primaryEpisode?.0.number)
       }
 #endif
       .sheet(item: $ratingTarget) { ratingSheet($0) }
@@ -821,14 +831,14 @@ struct MediaItemView: View {
         TitleIDsSheet(target: target,
                       images: appContext.metadataService.images,
                       knownIDs: knownTitleIDs,
-                      knownKind: (itemModel.external?.isSeries ?? itemModel.mediaItem.isSeries) ? "show" : "movie",
+                      knownKind: (itemModel.external?.isSeries ?? itemModel.hero.mediaItem.isSeries) ? "show" : "movie",
                       findCandidates: { await itemModel.titleIDCandidates() },
                       onSaved: { await itemModel.resetLocalCache() })
       }
 #if DEBUG
       // `-PIRATICOpenItem <id> -PIRATICOpenImagePicker logo|backdrop|ids`: screenshots of
       // the Change Images sheet with the live worker catalog, or of the Title IDs form.
-      .onChange(of: itemModel.itemLoaded, initial: true) { _, loaded in
+      .onChange(of: itemModel.hero.itemLoaded, initial: true) { _, loaded in
         guard loaded, imagePickerTarget == nil, idsTarget == nil, ratingTarget == nil else { return }
         // `-PIRATICOpenRating title` (`season`, `episode`: the rail's own): its screenshots.
         if UserDefaults.standard.string(forKey: "PIRATICOpenRating") == "title" { rateAction?() }
@@ -845,7 +855,7 @@ struct MediaItemView: View {
       .task {
         // A model kept for this route (`MediaItemModelCache`) is already loaded: the page
         // comes back as it was instead of fetching again from nothing.
-        guard !itemModel.itemLoaded else { return }
+        guard !itemModel.hero.itemLoaded else { return }
         itemModel.fetchData()
       }
       // Back from the player: the page never unmounted, so repaint the rail and the hero
@@ -897,9 +907,9 @@ struct MediaItemView: View {
       }
       // `-PIRATICPlayFilmix YES` (with `-PIRATICOpenTMDB …`): Filmix's copy plays by itself
       // once found. It needs no account, so another source's subtitles can be checked signed out.
-      .task(id: itemModel.filmixPost?.id) {
+      .task(id: itemModel.playback.filmixPost?.id) {
         guard UserDefaults.standard.bool(forKey: "PIRATICPlayFilmix"), !Self.debugPlayedFilmix,
-              itemModel.filmixPost != nil, !itemModel.mediaItem.isSeries else { return }
+              itemModel.playback.filmixPost != nil, !itemModel.hero.mediaItem.isSeries else { return }
         Self.debugPlayedFilmix = true
         guard let video = await itemModel.filmixPlay(translation: nil).video else { return }
         showExternalPlayer(video)
@@ -912,12 +922,12 @@ struct MediaItemView: View {
         await relatedRowsMenu.refreshFolders()
       }
       // The player's failure alert offers this page's other sources (`PlaybackAlternatives`).
-      .task(id: itemModel.mediaItem.id) {
+      .task(id: itemModel.hero.mediaItem.id) {
         SubtitlePool.shared.attach(itemModel)
-        PlaybackAlternatives.shared.register(titleID: itemModel.mediaItem.id) { failed in
+        PlaybackAlternatives.shared.register(titleID: itemModel.hero.mediaItem.id) { failed in
           playbackAlternatives(for: failed)
         }
-        PlaybackAlternatives.shared.registerContinuation(titleID: itemModel.mediaItem.id) { finished in
+        PlaybackAlternatives.shared.registerContinuation(titleID: itemModel.hero.mediaItem.id) { finished in
           await nextEpisodeFromRememberedSource(after: finished)
         }
       }
@@ -927,14 +937,14 @@ struct MediaItemView: View {
   /// The ids this page already has, for the Title IDs form: kino.pub's IMDb and
   /// Kinopoisk, and the TMDB id the metadata came with.
   private var knownTitleIDs: [String: String] {
-    let item = itemModel.mediaItem
+    let item = itemModel.hero.mediaItem
     var ids: [String: String] = [:]
     if let imdb = item.imdb, imdb > 0 { ids["imdb"] = TMDBIDFormatter.imdbString(from: imdb) }
     if let kinopoisk = item.kinopoisk, kinopoisk > 0 { ids["kinopoisk"] = String(kinopoisk) }
-    if let tmdb = itemModel.externalMetadata.tmdbId {
+    if let tmdb = itemModel.hero.externalMetadata.tmdbId {
       ids["tmdb"] = "\(item.isSeries ? "tv" : "movie")/\(tmdb)"
     }
-    let metadata = itemModel.externalMetadata
+    let metadata = itemModel.hero.externalMetadata
     if let myShows = metadata.myShowsID { ids["myshows"] = String(myShows) }
     if let mal = metadata.malID { ids["mal"] = String(mal) }
     if let wikidata = metadata.wikidataID, !wikidata.isEmpty { ids["wikidata"] = wikidata }
@@ -952,7 +962,7 @@ struct MediaItemView: View {
   /// Change Images and the worker's maintenance actions, for an admin with a token.
   private var imageAdminActions: TitleImageAdminActions? {
     guard paintsPage else { return nil }
-    let item = itemModel.mediaItem
+    let item = itemModel.hero.mediaItem
     let target = TitleImagePickerTarget(kinopubID: item.id, imdb: item.imdb,
                                         title: item.displayTitle, kinopoisk: item.kinopoisk)
     return TitleImageAdminActions.make(
@@ -962,7 +972,7 @@ struct MediaItemView: View {
       onChangeImages: { imagePickerTarget = target },
       onEditIDs: { idsTarget = target },
       onArtworkChanged: { await itemModel.resetLocalCache() },
-      report: { itemModel.hudToast = $0 },
+      report: { itemModel.hero.hudToast = $0 },
       trailers: trailerOptions,
       onTrailerChanged: { await trailerChosen() }
     )
@@ -993,7 +1003,7 @@ struct MediaItemView: View {
   /// «Оценить» of the film or the whole series. Nil: not out yet, or a series whose
   /// episodes, which its watched mark needs, have not come yet.
   private var rateAction: (() -> Void)? {
-    guard !itemModel.isUnreleased, itemModel.itemLoaded || !itemModel.mediaItem.isEpisodic else { return nil }
+    guard !itemModel.hero.isUnreleased, itemModel.hero.itemLoaded || !itemModel.hero.mediaItem.isEpisodic else { return nil }
     return { ratingTarget = itemModel.titleRatingTarget }
   }
 
@@ -1013,8 +1023,8 @@ struct MediaItemView: View {
   private var watchedMenuItems: some View {
     // The marks need the details (a series' episode, a film's video): until they come
     // the rest of the menu works and this part waits.
-    if !itemModel.isWatched, itemModel.itemLoaded {
-      if let (season, episode) = itemModel.mediaItem.primaryEpisode {
+    if !itemModel.hero.isWatched, itemModel.hero.itemLoaded {
+      if let (season, episode) = itemModel.hero.mediaItem.primaryEpisode {
         // One «Отметить просмотр ›» opening the episode, the season and the rest, the way
         // Download is (Sasha, 2026-11-16); words from his menu glossary (2026-12-06): what
         // it is about is the subtitle, not the title.
@@ -1072,7 +1082,7 @@ struct MediaItemView: View {
   /// From the first frame: the listing names the type, and the library knows whether it
   /// is followed (Sasha, 2026-12-01: the bell came with the details and pushed «…» over).
   private var showsToolbarBell: Bool {
-    let item = itemModel.mediaItem
+    let item = itemModel.hero.mediaItem
     return item.isEpisodic
       && !MediaItemHeroView.promotesFollow(mediaItem: item,
                                            awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
@@ -1084,12 +1094,12 @@ struct MediaItemView: View {
     return Button {
         itemModel.toggleWatchlist()
       } label: {
-        Label(MediaActionCopy.followTitle(isFollowing: itemModel.isInWatchlist),
-              systemImage: itemModel.isInWatchlist ? "bell.fill" : "bell")
+        Label(MediaActionCopy.followTitle(isFollowing: itemModel.hero.isInWatchlist),
+              systemImage: itemModel.hero.isInWatchlist ? "bell.fill" : "bell")
       }
       .accessibilityIdentifier("piratic.title.bell")
 #if os(macOS)
-      .help(MediaActionCopy.followTitle(isFollowing: itemModel.isInWatchlist))
+      .help(MediaActionCopy.followTitle(isFollowing: itemModel.hero.isInWatchlist))
 #endif
   }
 
@@ -1100,8 +1110,8 @@ struct MediaItemView: View {
   /// button beside it (`downloadToolbarButton`), not said twice.
   @ViewBuilder
   private var downloadMenuItems: some View {
-    if itemModel.downloadPhase != nil, itemModel.mediaItem.isSeries,
-       !(itemModel.mediaItem.seasons ?? []).isEmpty {
+    if itemModel.downloadPhase != nil, itemModel.hero.mediaItem.isSeries,
+       !(itemModel.hero.mediaItem.seasons ?? []).isEmpty {
       Toggle(isOn: AutoDownloads.shared.binding(for: itemModel.mediaItemId)) {
         Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
       }
@@ -1116,7 +1126,7 @@ struct MediaItemView: View {
   @ViewBuilder
   private var downloadToolbarButton: some View {
     if let phase = itemModel.downloadPhase {
-      let isSeries = itemModel.mediaItem.isSeries && !(itemModel.mediaItem.seasons ?? []).isEmpty
+      let isSeries = itemModel.hero.mediaItem.isSeries && !(itemModel.hero.mediaItem.seasons ?? []).isEmpty
       if phase == .downloaded, !isSeries {
         Menu {
           Button(role: .destructive) {
@@ -1126,7 +1136,7 @@ struct MediaItemView: View {
           }
           .systemDestructiveTint()
         } label: {
-          ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.mediaItem)
+          ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.hero.mediaItem)
         }
       } else {
         Button {
@@ -1138,7 +1148,7 @@ struct MediaItemView: View {
             itemModel.startCurrentDownload()
           }
         } label: {
-          ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.mediaItem)
+          ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.hero.mediaItem)
         }
       }
     }
@@ -1157,7 +1167,7 @@ struct MediaItemView: View {
       // The Mac's row has no «…» of its own either: the title's pages elsewhere — Кинопаб,
       // TMDB, IMDb and the rest — are here, as on the phone and on a title Кинопаб lacks.
       if fillsOverflowMenu {
-        titleLinksMenu
+        MediaItemTitleLinksMenu(model: itemModel)
       }
 #elseif os(iOS) || os(visionOS)
       // iPad: the Mac's «…» — Mark as Watched here, Download in the hero's row (Sasha,
@@ -1171,7 +1181,7 @@ struct MediaItemView: View {
       // The phone's row has no «…» of its own: the title's pages elsewhere, kino.pub's
       // first, are here — from the first frame, the listing has the ids (Sasha, 2026-12-01).
       if barCarriesActions {
-        titleLinksMenu
+        MediaItemTitleLinksMenu(model: itemModel)
       }
 #endif
       if fillsOverflowMenu {
@@ -1183,8 +1193,8 @@ struct MediaItemView: View {
           Divider()
         }
       }
-      MediaItemOverflowMenu(isSeries: itemModel.mediaItem.isSeries,
-                            isWatched: itemModel.isWatched,
+      MediaItemOverflowMenu(isSeries: itemModel.hero.mediaItem.isSeries,
+                            isWatched: itemModel.hero.isWatched,
                             isBookmarked: itemModel.isBookmarked,
                             onWatchedToggle: { itemModel.toggleWatched() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
@@ -1195,9 +1205,9 @@ struct MediaItemView: View {
       }
       // The title's Piratic link (Sasha 2026-12-18: «делиться ссылками на пиратик апп»):
       // the app opens it on this page, a browser shows piratic.app's.
-      if let link = piraticWebURL(itemID: itemModel.mediaItem.id) {
+      if let link = piraticWebURL(itemID: itemModel.hero.mediaItem.id) {
         Divider()
-        ShareLink(item: link, subject: Text(verbatim: itemModel.mediaItem.title)) {
+        ShareLink(item: link, subject: Text(verbatim: itemModel.hero.mediaItem.title)) {
           Label("Menu_Share".localized, systemImage: "square.and.arrow.up")
         }
       }
@@ -1234,12 +1244,12 @@ struct MediaItemView: View {
   private var addBookmarkToMenu: some View {
     Menu {
       Section {
-        if itemModel.folders.isEmpty {
+        if itemModel.hero.folders.isEmpty {
           Text("No bookmark folders yet")
         } else {
-          ForEach(itemModel.folders, id: \.id) { folder in
+          ForEach(itemModel.hero.folders, id: \.id) { folder in
             Toggle(isOn: Binding(
-              get: { itemModel.folderIDsContainingItem.contains(folder.id) },
+              get: { itemModel.hero.folderIDsContainingItem.contains(folder.id) },
               set: { _ in itemModel.toggleFolder(folder) }
             )) {
               Text(folder.title)
@@ -1262,28 +1272,6 @@ struct MediaItemView: View {
 #endif
 
 #if os(iOS) || os(visionOS) || os(macOS)
-  /// «Перейти в ›»: kino.pub, TMDB, IMDb and the rest, as the hero's own «…» has it.
-  @ViewBuilder
-  private var titleLinksMenu: some View {
-    let item = itemModel.mediaItem
-    // A concert's music pages (MusicBrainz, setlist.fm, Apple Music…) after the title's own.
-    let links = TitleLinks.links(metadata: itemModel.externalMetadata, isSeries: item.isEpisodic,
-                                 imdbID: item.imdb, kinopubID: item.id)
-      + (itemModel.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
-    if !links.isEmpty {
-      Menu {
-        ForEach(links) { link in
-          Button(link.name) { openURL(link.url) }
-        }
-      } label: {
-        Label("Go To", systemImage: "arrow.up.forward")
-      }
-      Divider()
-    }
-  }
-#endif
-
-#if os(iOS) || os(visionOS) || os(macOS)
   /// «…» on a title kino.pub does not have: «Перейти в» — TMDB from the start, IMDb, Trakt,
   /// Кинопоиск and the rest as the sources name them.
   private var externalOverflowMenu: some View {
@@ -1291,15 +1279,7 @@ struct MediaItemView: View {
       rateMenuItem
       // A submenu like «Ещё», not a section: with every id of the title the list is long
       // (Sasha 2026-12-06).
-      if !externalLinks.isEmpty {
-        Menu {
-          ForEach(externalLinks) { link in
-            Button(link.name) { openURL(link.url) }
-          }
-        } label: {
-          Label("Go To", systemImage: "arrow.up.forward")
-        }
-      }
+      MediaItemExternalGoToMenu(model: itemModel)
       // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
       // worker keeps this title's picks by it (Sasha, 2026-12-04: «куда пропали кнопки сменить
       // изображение»). Nothing without an admin token.
@@ -1322,17 +1302,6 @@ struct MediaItemView: View {
 #endif
   }
 
-  private var externalLinks: [SeasonLinks.Link] {
-    let item = itemModel.mediaItem
-    var links = TitleLinks.links(metadata: itemModel.externalMetadata,
-                                 // The stand-in has no seasons: its kind is the TMDB one (Shakedown went to /movie/, 404).
-                                 isSeries: itemModel.external?.isSeries ?? item.isEpisodic, imdbID: item.imdb)
-    if !links.contains(where: { $0.name == "TMDB" }), let url = itemModel.external?.tmdbPageURL {
-      links.insert(SeasonLinks.Link(name: "TMDB", url: url), at: 0)
-    }
-    links += (itemModel.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
-    return links
-  }
 #endif
 
   /// TMDB's first trailer on the title page, for the hero's Trailer on a title kino.pub does
@@ -1348,7 +1317,7 @@ struct MediaItemView: View {
   /// loader and then fade the whole page in (tvOS, Sasha 2026-11-05). iOS and macOS
   /// waited until 2026-11-08, and a failed details call left them an empty page.
   private var paintsPage: Bool {
-    itemModel.itemLoaded || itemModel.hasPaintedItem
+    itemModel.hero.itemLoaded || itemModel.hasPaintedItem
   }
 
   @ViewBuilder
@@ -1369,7 +1338,7 @@ struct MediaItemView: View {
 #if os(tvOS)
       // The failure is drawn over this (the overlay above); a spinner under it showed
       // through the error text.
-      if itemModel.loadFailed {
+      if itemModel.hero.loadFailed {
         Color.clear
       } else {
         LoadingIndicatorView(delay: .milliseconds(700))
@@ -1382,7 +1351,7 @@ struct MediaItemView: View {
 
   private var entryFocus: MediaItemFocusTarget {
     .entry(promotesFollow: MediaItemHeroView.promotesFollow(
-      mediaItem: itemModel.mediaItem,
+      mediaItem: itemModel.hero.mediaItem,
       awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
       canFollow: true
     ))
@@ -1412,15 +1381,16 @@ struct MediaItemView: View {
     ScrollViewReader { proxy in
       ScrollView(.vertical) {
         VStack(alignment: .leading, spacing: MediaItemLayout.pageSpacing) {
-          MediaItemHeroView(mediaItem: itemModel.mediaItem,
+          MediaItemObservationHost(model: itemModel) {
+          MediaItemHeroView(mediaItem: itemModel.hero.mediaItem,
                             focus: $focus,
                             trailer: trailer,
                             phase: itemModel.heroPhase,
                             linkProvider: itemModel.linkProvider,
-                            isWatched: itemModel.isWatched,
+                            isWatched: itemModel.hero.isWatched,
                             isBookmarked: itemModel.isBookmarked,
-                            folders: itemModel.folders,
-                            folderIDsContainingItem: itemModel.folderIDsContainingItem,
+                            folders: itemModel.hero.folders,
+                            folderIDsContainingItem: itemModel.hero.folderIDsContainingItem,
                             onWatchedToggle: { itemModel.toggleWatched() },
                             onSeasonWatchedToggle: { itemModel.toggleWatched(season: $0) },
                             onFolderToggle: { itemModel.toggleFolder($0) },
@@ -1431,18 +1401,18 @@ struct MediaItemView: View {
                             isInWatchHistory: itemModel.isInWatchHistory,
                             ownScore: ownScore,
                             onRate: rateAction,
-                            isInWatchlist: itemModel.isInWatchlist,
+                            isInWatchlist: itemModel.hero.isInWatchlist,
                             onToggleWatchlist: { itemModel.toggleWatchlist() },
                             awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
                             primaryEpisodeSchedule: itemModel.primaryEpisodeSchedule,
-                            seasonLabels: itemModel.seasonLabels,
+                            seasonLabels: itemModel.seasons.seasonLabels,
                             downloadPhase: itemModel.downloadPhase,
                             downloadInBar: heroDownloadInBar,
                             // A series asks which episodes, as the TV app does; a film
                             // starts at once.
                             onDownload: { downloadPressed() },
                             onPauseDownload: {
-                              if itemModel.mediaItem.isSeries { showsDownloadSheet = true }
+                              if itemModel.hero.mediaItem.isSeries { showsDownloadSheet = true }
                               else { itemModel.pauseCurrentDownload() }
                             },
                             onDeleteDownload: { itemModel.deleteCurrentDownload() },
@@ -1459,9 +1429,9 @@ struct MediaItemView: View {
                             openingBackdropURLs: openingBackdropURLs,
                             logoBlursIn: !fromBanner && !itemModel.opensOnKnownPage,
                             bannerItemID: bannerItemID,
-                            localCacheEpoch: itemModel.localCacheEpoch,
-                            ageRating: itemModel.externalMetadata.ageRating,
-                            externalMetadata: itemModel.externalMetadata,
+                            localCacheEpoch: itemModel.hero.localCacheEpoch,
+                            ageRating: itemModel.hero.externalMetadata.ageRating,
+                            externalMetadata: itemModel.hero.externalMetadata,
                             externalCastNames: itemModel.externalCastNames,
                             externalMetadataLoaded: itemModel.heroLogoResolved,
                             onShowMoreVersions: { showMoreVersions() },
@@ -1474,30 +1444,30 @@ struct MediaItemView: View {
                               await itemModel.ensureBookmarkFoldersLoaded()
                             },
                             imageAdmin: imageAdminActions,
-                            onEpisodeInfo: itemModel.mediaItem.seasons?.isEmpty == false
+                            onEpisodeInfo: itemModel.hero.mediaItem.seasons?.isEmpty == false
                               ? { [itemModel] id in itemModel.seasonsRail.episodeInfoRequest = id }
                               : nil,
                             isExternalTitle: itemModel.isExternal,
-                            watchOffers: itemModel.watchOffers,
-                            watchCountry: itemModel.watchCountry,
-                            kinoPubCatalogID: itemModel.kinoPubCatalogID,
+                            watchOffers: itemModel.playback.watchOffers,
+                            watchCountry: itemModel.playback.watchCountry,
+                            kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
                             kinoPubConnected: authState.userState == .authorized,
                             whereToWatchFeed: itemModel.whereToWatchFeed,
                             prepareWhereToWatch: { [itemModel] in itemModel.prepareWhereToWatch() },
                             whereToWatchPlaysInApp: { [itemModel] in itemModel.playsInPiratic($0) },
                             whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
                             openKinoPub: openKinoPub,
-                            isUnreleasedTitle: itemModel.isUnreleased,
+                            isUnreleasedTitle: itemModel.hero.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
                             playExternalTrailer: itemModel.isExternal ? { await playExternalTrailer() } : nil,
                             versionSources: versionSources,
                             onVersionPickerOpen: probeVersionSources,
-                            versionSourcesSearching: itemModel.lampacSearching,
+                            versionSourcesSearching: itemModel.playback.lampacSearching,
                             ratingsTotal: heroRatingsTotal,
                             onShowRatings: showRatingsAction,
                             onOpenRatingsPage: openRatingsPageAction,
-                            episodeExtras: itemModel.heroEpisodeScores?.extras(for: itemModel.primaryEpisodeSchedule) ?? [],
+                            episodeExtras: itemModel.hero.heroEpisodeScores?.extras(for: itemModel.primaryEpisodeSchedule) ?? [],
                             pageHeight: pageHeight,
                             pageBottomInset: heroPageBottomInset)
             .id(Self.heroAnchor)
@@ -1514,15 +1484,22 @@ struct MediaItemView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .focusSection()
 #endif
+          }
 
-          if itemModel.loadFailed {
+          if itemModel.hero.loadFailed {
             detailsFailure
           }
 
 #if os(tvOS)
-          contentSections
+          MediaItemObservationHost(model: itemModel) {
+            contentSections
+          }
 #else
-          BelowHeroRows(builtAtOnce: itemModel.scrollMemory.y > 1) { contentSections }
+          BelowHeroRows(builtAtOnce: itemModel.scrollMemory.y > 1) {
+            MediaItemObservationHost(model: itemModel) {
+              contentSections
+            }
+          }
 #endif
         }
 #if os(iOS)
@@ -1630,7 +1607,7 @@ struct MediaItemView: View {
   /// would be. Its own focus section, so the remote can always reach the button from
   /// the hero.
   private var detailsFailure: some View {
-    UnavailableView(loadError: itemModel.loadError, isRetrying: itemModel.isRetrying,
+    UnavailableView(loadError: itemModel.hero.loadError, isRetrying: itemModel.hero.isRetrying,
                     onRetry: { itemModel.retry() },
                     onSignIn: { authState.requestReauthentication(reason: "title details") })
     .frame(maxWidth: .infinity)
@@ -1728,11 +1705,11 @@ struct MediaItemView: View {
   }
 
   private var ratingsSection: some View {
-    MediaItemRatingsSection(mediaItem: itemModel.mediaItem,
-                            externalMetadata: itemModel.externalMetadata,
-                            likeCount: itemModel.likeCount,
-                            dislikeCount: itemModel.dislikeCount,
-                            myVote: itemModel.myVote,
+    MediaItemRatingsSection(mediaItem: itemModel.hero.mediaItem,
+                            externalMetadata: itemModel.hero.externalMetadata,
+                            likeCount: itemModel.hero.likeCount,
+                            dislikeCount: itemModel.hero.dislikeCount,
+                            myVote: itemModel.hero.myVote,
                             onVote: { itemModel.askToConfirmVote(up: $0) },
                             ownScore: ownScore,
                             onRate: rateAction,
@@ -1744,11 +1721,11 @@ struct MediaItemView: View {
 #if os(tvOS)
     0
 #else
-    guard !itemModel.isUnreleased else { return 0 }
-    return RatingSources.summaries(for: itemModel.mediaItem,
-                                   metadata: itemModel.externalMetadata,
-                                   likeCount: itemModel.likeCount,
-                                   dislikeCount: itemModel.dislikeCount).total
+    guard !itemModel.hero.isUnreleased else { return 0 }
+    return RatingSources.summaries(for: itemModel.hero.mediaItem,
+                                   metadata: itemModel.hero.externalMetadata,
+                                   likeCount: itemModel.hero.likeCount,
+                                   dislikeCount: itemModel.hero.dislikeCount).total
 #endif
   }
 
@@ -1757,7 +1734,7 @@ struct MediaItemView: View {
 #if os(tvOS)
     nil
 #else
-    itemModel.isUnreleased ? nil : { [navigationState, itemModel] in
+    itemModel.hero.isUnreleased ? nil : { [navigationState, itemModel] in
       navigationState.push(.ratingsAndReviews(Self.ratingsPayload(itemModel)))
     }
 #endif
@@ -1768,7 +1745,7 @@ struct MediaItemView: View {
 #if os(tvOS)
     nil
 #else
-    itemModel.isUnreleased ? nil : { scrollRequest = Self.ratingsAnchor }
+    itemModel.hero.isUnreleased ? nil : { scrollRequest = Self.ratingsAnchor }
 #endif
   }
 
@@ -1797,7 +1774,7 @@ struct MediaItemView: View {
 
   /// The hero's Download: a series opens the seasons and episodes sheet, a film starts.
   private func downloadPressed() {
-    if itemModel.mediaItem.isSeries, !(itemModel.mediaItem.seasons ?? []).isEmpty {
+    if itemModel.hero.mediaItem.isSeries, !(itemModel.hero.mediaItem.seasons ?? []).isEmpty {
       showsDownloadSheet = true
     } else {
       itemModel.startCurrentDownload()
@@ -1821,28 +1798,28 @@ struct MediaItemView: View {
 
   /// The film's versions / the concert's videos, the first row under the hero.
   private var versionsRail: some View {
-    VersionsRailView(variants: itemModel.mediaItem.playbackVariants,
+    VersionsRailView(variants: itemModel.hero.mediaItem.playbackVariants,
                      linkProvider: itemModel.linkProvider,
-                     stillURL: itemModel.mediaItem.posters.wideURL ?? verticalCover(itemModel.mediaItem.posters.medium),
+                     stillURL: itemModel.hero.mediaItem.posters.wideURL ?? verticalCover(itemModel.hero.mediaItem.posters.medium),
                      showsChrome: true,
-                     titleKey: itemModel.mediaItem.presentation.videosRailTitleKey,
+                     titleKey: itemModel.hero.mediaItem.presentation.videosRailTitleKey,
                      entryVariantID: versionsEntry)
   }
 
   /// Where «+ ещё N» lands: the first version the hero had no pill for.
   private var firstVersionWithoutPill: Int? {
-    let variants = itemModel.mediaItem.playChoices
-    let limit = MediaActionCatalog.versionPillLimit(showsTrailer: itemModel.mediaItem.trailerURL != nil)
+    let variants = itemModel.hero.mediaItem.playChoices
+    let limit = MediaActionCatalog.versionPillLimit(showsTrailer: itemModel.hero.mediaItem.trailerURL != nil)
     return variants.indices.contains(limit) ? variants[limit].id : nil
   }
 
   /// Real seasons, or — under `FeatureFlags.fakeSeasonsOnMovies` — a fabricated one for
   /// titles that have none. **Temporary diagnostic, delete with the flag.**
   private var seasonsForDisplay: [Season]? {
-    if let real = itemModel.mediaItem.seasons, !real.isEmpty { return real }
-    if let external = itemModel.externalSeasons { return external }
-    guard FeatureFlags.fakeSeasonsOnMovies, itemModel.itemLoaded else { return nil }
-    return Self.probeSeason(for: itemModel.mediaItem).map { [$0] }
+    if let real = itemModel.hero.mediaItem.seasons, !real.isEmpty { return real }
+    if let external = itemModel.seasons.externalSeasons { return external }
+    guard FeatureFlags.fakeSeasonsOnMovies, itemModel.hero.itemLoaded else { return nil }
+    return Self.probeSeason(for: itemModel.hero.mediaItem).map { [$0] }
   }
 
   /// One season of six unplayable episodes reusing the title's own artwork, so the rail
@@ -1899,11 +1876,11 @@ struct MediaItemView: View {
 
   /// TMDB's videos for the rail: the app's language, English, the original — in that
   /// order, the removed ones dropped (`MediaItemModel.titlePageVideos`).
-  private var titlePageVideos: [TrailerRef] { itemModel.titlePageVideos }
+  private var titlePageVideos: [TrailerRef] { itemModel.playback.titlePageVideos }
 
   private var trailerEntriesEmpty: Bool {
     !itemModel.pageContentReady
-      || TrailersRailView.entries(item: itemModel.mediaItem, videos: titlePageVideos).isEmpty
+      || TrailersRailView.entries(item: itemModel.hero.mediaItem, videos: titlePageVideos).isEmpty
   }
 
   /// The magnifying glass on an aired episode kino.pub does not have opens the hero's
@@ -1926,7 +1903,7 @@ struct MediaItemView: View {
 
   /// «Кит во тьме глубин · 2 сезон, 5 серия» under an episode's «Где смотреть».
   private var whereToWatchSubtitle: String {
-    let title = itemModel.mediaItem.displayTitle
+    let title = itemModel.hero.mediaItem.displayTitle
     guard let episode = whereToWatchEpisode else { return title }
     return "\(title) · \(EpisodeText(season: episode.season, number: episode.episode).formatted(.long))"
   }
@@ -1950,7 +1927,7 @@ struct MediaItemView: View {
           let episode = itemModel.kinoPubEpisode(season: numbers.season, episode: numbers.episode),
           EpisodePlayability.onService(fileCount: episode.files.count, durationSeconds: episode.duration)
     else { return nil }
-    let badges = EpisodePlaybackBadges(episode: episode, languages: itemModel.externalMetadata.titleLanguages)
+    let badges = EpisodePlaybackBadges(episode: episode, languages: itemModel.hero.externalMetadata.titleLanguages)
     var facts = TitlePlaybackFacts(sourceQuality: nil, captions: badges.captions)
     facts.quality = badges.quality
     facts.languages = badges.languages
@@ -1958,7 +1935,7 @@ struct MediaItemView: View {
     facts.voicing = badges.voicing
     facts.runtime = episode.duration > 0
       ? RuntimeText(seconds: episode.duration).formatted(MediaItemHeroView.runtimeLength) : nil
-    return EpisodeOnKinoPub(item: episode, facts: facts, titleID: itemModel.mediaItem.id)
+    return EpisodeOnKinoPub(item: episode, facts: facts, titleID: itemModel.hero.mediaItem.id)
   }
 #endif
 
@@ -1985,7 +1962,7 @@ struct MediaItemView: View {
   /// The seasons and episodes, on the title's page and, narrowed to one, on a season's.
   private func seasonsRail(_ seasons: [Season], season: TitleSeason? = nil) -> some View {
     // The seasons kino.pub lacks before the announced one, each as a season of its own.
-    let all = seasons + SeasonsRailView.gapSeasons(after: seasons, metadata: itemModel.externalMetadata)
+    let all = seasons + SeasonsRailView.gapSeasons(after: seasons, metadata: itemModel.hero.externalMetadata)
 #if os(tvOS)
     return seasonsRailView(all, memory: itemModel.seasonsRail)
 #else
@@ -1994,8 +1971,8 @@ struct MediaItemView: View {
       let (shown, seasonID) = SeasonsRailView.seasons(all, including: season)
       rail = seasonsRailView(shown, memory: seasonPageRail)
       rail.page = SeasonsRailView.Page(seasonID: seasonID, number: season.number) { info in
-        AnyView(SeasonPageSections(info: info, item: itemModel.mediaItem, titleCast: itemModel.castSection,
-                                   originalLanguage: itemModel.externalMetadata.originalLanguage,
+        AnyView(SeasonPageSections(info: info, item: itemModel.hero.mediaItem, titleCast: itemModel.castSection,
+                                   originalLanguage: itemModel.hero.externalMetadata.originalLanguage,
                                    linkProvider: itemModel.linkProvider))
       }
     } else {
@@ -2006,7 +1983,7 @@ struct MediaItemView: View {
     .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
                                 title: whereToWatchSubtitle,
                                 feed: itemModel.whereToWatchFeed,
-                                kinoPubCatalogID: itemModel.kinoPubCatalogID,
+                                kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
                                 kinoPubConnected: authState.userState == .authorized,
                                 openKinoPub: openKinoPub,
                                 // A page without Кинопаб has no list of the episode's own
@@ -2025,7 +2002,7 @@ struct MediaItemView: View {
     .onChange(of: VersionSource.key(whereToWatchEpisodeSources), initial: true) { _, _ in
       episodeSourcesFeed.sources = whereToWatchEpisodeSources
     }
-    .onChange(of: itemModel.lampacSearching, initial: true) { _, searching in
+    .onChange(of: itemModel.playback.lampacSearching, initial: true) { _, searching in
       episodeSourcesFeed.searching = searching
     }
     .onChange(of: episodeWhereToWatchRequest) { _, open in
@@ -2040,18 +2017,18 @@ struct MediaItemView: View {
     SeasonsRailView(seasons: shown,
                     memory: memory,
                     linkProvider: itemModel.linkProvider,
-                    seriesTitle: itemModel.mediaItem.displayTitle,
+                    seriesTitle: itemModel.hero.mediaItem.displayTitle,
                     showsChrome: true,
-                    openingEpisodeID: itemModel.mediaItem.primaryEpisode?.episode.id,
+                    openingEpisodeID: itemModel.hero.mediaItem.primaryEpisode?.episode.id,
                     awaitsNextEpisode: itemModel.awaitedEpisodeAirDate != nil,
                     // A finished series has every episode it will have.
-                    awaitsEpisodeGrid: !itemModel.episodeGridSettled && !itemModel.mediaItem.finished,
+                    awaitsEpisodeGrid: !itemModel.seasons.episodeGridSettled && !itemModel.hero.mediaItem.finished,
                     onUnavailableSelected: { message, systemImage in
-                      itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
+                      itemModel.hero.hudToast = HudToast(systemImage: systemImage, title: message)
                     },
-                    isFollowing: itemModel.isInWatchlist,
+                    isFollowing: itemModel.hero.isInWatchlist,
                     // A TMDB series is followed on the device (`LocalFollowStore`).
-                    onToggleFollow: itemModel.itemLoaded
+                    onToggleFollow: itemModel.hero.itemLoaded
                       ? { itemModel.toggleWatchlist() } : nil,
                     onFindElsewhere: findElsewhereAction,
                     isCatalogOnly: itemModel.isExternal,
@@ -2067,21 +2044,21 @@ struct MediaItemView: View {
                     onMarkMissing: { numbers, watched in
                       itemModel.setWatched(watched, missingEpisodes: numbers)
                     },
-                    seasonSchedules: itemModel.seasonSchedules,
-                    officialEpisodes: itemModel.officialEpisodes,
-                    externalMetadata: itemModel.externalMetadata,
+                    seasonSchedules: itemModel.seasons.seasonSchedules,
+                    officialEpisodes: itemModel.seasons.officialEpisodes,
+                    externalMetadata: itemModel.hero.externalMetadata,
                     seriesBackdropURL: MediaItemHeroView.backdropCandidates(
-                      for: itemModel.mediaItem,
+                      for: itemModel.hero.mediaItem,
                       preferredBackdropURL: itemModel.heroBackdropURL
                     ).first,
                     titleLogoURL: itemModel.heroLogoURL,
                     seasonPosterURL: { [images = appContext.metadataService.images,
-                                        item = itemModel.mediaItem] season, pixels in
+                                        item = itemModel.hero.mediaItem] season, pixels in
                       images.url(.poster, kinopubID: item.id, imdb: item.imdb,
                                  width: pixels, season: season)
                     },
                     episodeStillURL: { [images = appContext.metadataService.images,
-                                        item = itemModel.mediaItem] season, episode, pixels, thumb, tmdbStill in
+                                        item = itemModel.hero.mediaItem] season, episode, pixels, thumb, tmdbStill in
                       images.episodeStill(kinopubID: item.id, imdb: item.imdb,
                                           season: season, episode: episode,
                                           pixelWidth: pixels, kinopubThumb: thumb, tmdbStill: tmdbStill)
@@ -2111,7 +2088,7 @@ struct MediaItemView: View {
                     soap4mePlay: itemModel.canPlayFromSoap4me ? { [itemModel] season, episode, eid in
                       await itemModel.soap4mePlay(season: season, episode: episode, eid: eid)
                     } : nil,
-                    soap4meFiles: itemModel.soap4meFiles,
+                    soap4meFiles: itemModel.playback.soap4meFiles,
                     episodeStills: { [itemModel] season, episode in
                       await itemModel.episodeStills(season: season, episode: episode)
                     },
@@ -2122,21 +2099,21 @@ struct MediaItemView: View {
                       await itemModel.seasonDetails(number)
                     },
                     seriesInfo: SeriesInfoPopupContent.Model(
-                      title: itemModel.mediaItem.displayTitle,
-                      originalTitle: itemModel.mediaItem.originalTitle != itemModel.mediaItem.displayTitle
-                        ? itemModel.mediaItem.originalTitle : nil,
-                      summary: MediaItemSynopsisSummary(mediaItem: itemModel.mediaItem,
-                                                        metadata: itemModel.externalMetadata)),
-                    imdbID: itemModel.mediaItem.imdb,
+                      title: itemModel.hero.mediaItem.displayTitle,
+                      originalTitle: itemModel.hero.mediaItem.originalTitle != itemModel.hero.mediaItem.displayTitle
+                        ? itemModel.hero.mediaItem.originalTitle : nil,
+                      summary: MediaItemSynopsisSummary(mediaItem: itemModel.hero.mediaItem,
+                                                        metadata: itemModel.hero.externalMetadata)),
+                    imdbID: itemModel.hero.mediaItem.imdb,
                     seriesEpisodeScores: { [itemModel] in await itemModel.seriesEpisodeScores() },
                     seriesServiceScores: { [itemModel] in await itemModel.seriesServiceScores() },
                     loadSpecials: { [itemModel] in await itemModel.specialEpisodes() },
                     episodeListChrome: episodeListChrome,
                     onSeasonVisible: { seasonNumber in
-                      Task { await itemModel.ensureSeasonSchedule(seasonNumber) }
+                      itemModel.trackPageTask { await itemModel.ensureSeasonSchedule(seasonNumber) }
                     },
                     onOfficialSeasonVisible: { seasonNumber in
-                      Task { await itemModel.ensureOfficialSeasonSchedule(seasonNumber) }
+                      itemModel.trackPageTask { await itemModel.ensureOfficialSeasonSchedule(seasonNumber) }
                     },
                     onPageOffset: { pageScrollMinY = -$0 })
   }
@@ -2148,8 +2125,8 @@ struct MediaItemView: View {
         seasonsRail(seasons)
       }
 #if !os(tvOS)
-      if seasonsForDisplay?.isEmpty ?? true, itemModel.kinopubEpisodesPending, !itemModel.loadFailed,
-         itemModel.mediaItem.isEpisodic {
+      if seasonsForDisplay?.isEmpty ?? true, itemModel.kinopubEpisodesPending, !itemModel.hero.loadFailed,
+         itemModel.hero.mediaItem.isEpisodic {
         SeasonsRailView.Placeholder()
       }
 #endif
@@ -2158,7 +2135,7 @@ struct MediaItemView: View {
       // versions, trailers and videos, ratings), so for a film they are the first row under
       // the hero — "what can I play right now" is the cheapest thing to reach on a remote.
       // Empty for everything with one video, which is almost every film.
-      if !itemModel.mediaItem.playbackVariants.isEmpty {
+      if !itemModel.hero.mediaItem.playbackVariants.isEmpty {
 #if os(tvOS)
         versionsRail
           // A UIKit rail is no SwiftUI focus target cell by cell, but the rail as a whole
@@ -2174,12 +2151,12 @@ struct MediaItemView: View {
 
       // Trailers, teasers and the rest: kino.pub's trailer, then TMDB's videos on YouTube.
       if !trailerEntriesEmpty {
-        TrailersRailView(item: itemModel.mediaItem,
+        TrailersRailView(item: itemModel.hero.mediaItem,
                          videos: titlePageVideos,
                          linkProvider: itemModel.linkProvider,
                          stillURLs: trailerStillURLs,
                          showsChrome: true,
-                         totalCount: itemModel.titlePageVideosTotal,
+                         totalCount: itemModel.playback.titlePageVideosTotal,
                          pendingVideos: itemModel.titlePageVideosPending,
                          onCardShown: { [weak model = itemModel] index in model?.titlePageVideoShown(index) })
       }
@@ -2213,24 +2190,24 @@ struct MediaItemView: View {
       VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
 #if !os(tvOS)
       // A concert's songs, first under its videos, as on tvOS (`MediaItemTVSections.make`).
-      let setlist = SetlistTrack.tracks(of: itemModel.mediaItem, music: itemModel.concertMusic)
+      let setlist = SetlistTrack.tracks(of: itemModel.hero.mediaItem, music: itemModel.extras.concertMusic)
       MediaItemSetlistSection(
         tracks: setlist,
         // A cover slot while the covers are asked for, and for good once any song has one.
-        showsArtwork: (!itemModel.concertMusicSettled && itemModel.concertMusic == nil
+        showsArtwork: (!itemModel.extras.concertMusicSettled && itemModel.extras.concertMusic == nil
                        && DetailsEnrichmentPreferences.metadataFetchingEnabled)
           || setlist.contains { $0.song?.artwork != nil }
       ) { track in
-        track.play(in: itemModel.mediaItem) { navigationState.push(.player($0, token: UUID())) }
+        track.play(in: itemModel.hero.mediaItem) { navigationState.push(.player($0, token: UUID())) }
       }
-      MediaItemPerformersSection(performers: ConcertPerformer.performers(itemModel.concertMusic),
-                                 isGroup: itemModel.concertMusic?.artist?.kind == .group,
-                                 mediaItemID: itemModel.mediaItem.id,
+      MediaItemPerformersSection(performers: ConcertPerformer.performers(itemModel.extras.concertMusic),
+                                 isGroup: itemModel.extras.concertMusic?.artist?.kind == .group,
+                                 mediaItemID: itemModel.hero.mediaItem.id,
                                  linkProvider: itemModel.linkProvider)
-      MediaItemRecordSection(release: itemModel.concertMusic?.release)
+      MediaItemRecordSection(release: itemModel.extras.concertMusic?.release)
 #endif
       // A title not out yet has nothing to rate (Sasha, 2026-11-30).
-      if !itemModel.isUnreleased {
+      if !itemModel.hero.isUnreleased {
         // The shipped ratings row, on every platform. It is the validated one; the
         // block experiment below runs beside it, not instead of it.
 #if !os(tvOS)
@@ -2251,11 +2228,11 @@ struct MediaItemView: View {
 #endif
 #if !os(tvOS)
         // Experiment: scores and opinions as one block section.
-        MediaItemRatingsAndReviewsSection(mediaItem: itemModel.mediaItem,
-                                          externalMetadata: itemModel.externalMetadata,
-                                          summary: itemModel.externalMetadata.reviewsSummary,
-                                          likeCount: itemModel.likeCount,
-                                          dislikeCount: itemModel.dislikeCount,
+        MediaItemRatingsAndReviewsSection(mediaItem: itemModel.hero.mediaItem,
+                                          externalMetadata: itemModel.hero.externalMetadata,
+                                          summary: itemModel.hero.externalMetadata.reviewsSummary,
+                                          likeCount: itemModel.hero.likeCount,
+                                          dislikeCount: itemModel.hero.dislikeCount,
                                           destination: ratingsAndReviewsDestination,
                                           tabDestination: { ratingsAndReviewsDestination(tab: $0) },
                                           episodeScores: itemModel.episodeScores)
@@ -2263,14 +2240,14 @@ struct MediaItemView: View {
       }
 #if !os(tvOS)
       // Where else it streams, rents and sells, in the country Settings names.
-      MediaItemWhereToWatchSection(offers: itemModel.watchOffersWithLampac, country: itemModel.watchCountry,
-                                   keepsEmpty: itemModel.watchCountryChanged,
+      MediaItemWhereToWatchSection(offers: itemModel.watchOffersWithLampac, country: itemModel.playback.watchCountry,
+                                   keepsEmpty: itemModel.playback.watchCountryChanged,
                                    countryChanged: { itemModel.storedWatchCountryChanged() },
-                                   playsInApp: { itemModel.playsSoap4meInApp($0) || itemModel.lampacOffers[$0.provider.id] != nil },
+                                   playsInApp: { itemModel.playsSoap4meInApp($0) || itemModel.playback.lampacOffers[$0.provider.id] != nil },
                                    playInApp: { offer in await playServiceInApp(offer) },
                                    kinoPub: itemModel.kinoPubWatchEntry,
-                                   kinoPubCatalogID: itemModel.kinoPubCatalogID,
-                                   servers: itemModel.serverTitles.map { .server($0.source.kind) },
+                                   kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
+                                   servers: itemModel.playback.serverTitles.map { .server($0.source.kind) },
                                    filmix: itemModel.filmixFiles().isEmpty ? nil : {
                                      let outcome = await itemModel.filmixPlay(translation: nil)
                                      guard let video = outcome.video else {
@@ -2286,45 +2263,45 @@ struct MediaItemView: View {
         .id(Self.whereToWatchAnchor)
 #if os(iOS)
       if MediaItemPhoneSections.isOn {
-        MediaItemTagsAndFranchise(tags: TitleTag.tags(item: itemModel.mediaItem, metadata: itemModel.externalMetadata,
+        MediaItemTagsAndFranchise(tags: TitleTag.tags(item: itemModel.hero.mediaItem, metadata: itemModel.hero.externalMetadata,
                                                       isGuest: authState.phase != .signedIn),
-                                  metadata: itemModel.externalMetadata, isSeries: itemModel.mediaItem.isEpisodic)
+                                  metadata: itemModel.hero.externalMetadata, isSeries: itemModel.hero.mediaItem.isEpisodic)
       }
 #endif
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
-      MediaItemCommunityVoteSection(likeCount: itemModel.likeCount,
-                                    dislikeCount: itemModel.dislikeCount,
-                                    myVote: itemModel.myVote,
+      MediaItemCommunityVoteSection(likeCount: itemModel.hero.likeCount,
+                                    dislikeCount: itemModel.hero.dislikeCount,
+                                    myVote: itemModel.hero.myVote,
                                     onVote: { _ in itemModel.askToVote() })
         .detailFocusSection()
 #endif
       }
       }
       MediaItemVerticalStack(spacing: MediaItemLayout.sectionSpacing) {
-        if itemModel.mediaItem.presentation.showsCastPortraits {
-          MediaItemCastSection(mediaItem: itemModel.mediaItem,
+        if itemModel.hero.mediaItem.presentation.showsCastPortraits {
+          MediaItemCastSection(mediaItem: itemModel.hero.mediaItem,
                                linkProvider: itemModel.linkProvider,
                                cast: itemModel.castSection,
                                destination: castAndCrewDestination)
             .detailFocusSection()
         }
 #if !os(tvOS)
-        if itemModel.mediaItem.presentation.showsCharacters {
-          MediaItemCharactersSection(characters: itemModel.characters,
-                                     mediaItemID: itemModel.mediaItem.id,
+        if itemModel.hero.mediaItem.presentation.showsCharacters {
+          MediaItemCharactersSection(characters: itemModel.extras.characters,
+                                     mediaItemID: itemModel.hero.mediaItem.id,
                                      linkProvider: itemModel.linkProvider)
         }
 #if os(iOS)
         if MediaItemPhoneSections.isOn {
-          MediaItemCompaniesSection(companies: TitleCompany.companies(itemModel.externalMetadata,
-                                                                      isSeries: itemModel.mediaItem.isEpisodic))
+          MediaItemCompaniesSection(companies: TitleCompany.companies(itemModel.hero.externalMetadata,
+                                                                      isSeries: itemModel.hero.mediaItem.isEpisodic))
         }
 #endif
 #endif
         MediaItemAwardsSection(awards: itemModel.awards,
                                destination: itemModel.awards.isEmpty ? nil
-                                 : itemModel.linkProvider.awards(TitleAwards(item: itemModel.mediaItem,
+                                 : itemModel.linkProvider.awards(TitleAwards(item: itemModel.hero.mediaItem,
                                                                              awards: itemModel.awards)))
           .detailFocusSection()
         // Where to go next comes before the reading matter: the shelves are the page's
@@ -2338,31 +2315,31 @@ struct MediaItemView: View {
                                     cardMenu: relatedRowsMenu,
                                     pendingShelves: itemModel.pendingRelatedShelfTitles)
           .detailFocusSection()
-        MediaItemPhotosSection(stills: itemModel.externalMetadata.stills,
-                               title: itemModel.mediaItem.displayTitle)
+        MediaItemPhotosSection(stills: itemModel.hero.externalMetadata.stills,
+                               title: itemModel.hero.mediaItem.displayTitle)
           .detailFocusSection()
 #if !os(tvOS)
-        MediaItemFactsSection(facts: itemModel.externalMetadata.facts)
+        MediaItemFactsSection(facts: itemModel.hero.externalMetadata.facts)
         // Both variants are on the page while the block experiment runs: the merged
         // Ratings and Reviews block above, and the standalone Reviews section here,
         // where it shipped. Comparing them needs both visible; one of them goes with
         // this comment.
-        MediaItemReviewsSection(mediaItem: itemModel.mediaItem,
-                                reviews: itemModel.externalMetadata.reviews,
-                                summary: itemModel.externalMetadata.reviewsSummary,
+        MediaItemReviewsSection(mediaItem: itemModel.hero.mediaItem,
+                                reviews: itemModel.hero.externalMetadata.reviews,
+                                summary: itemModel.hero.externalMetadata.reviewsSummary,
                                 destination: ratingsAndReviewsDestination)
         // Same rail shape as Facts/Reviews, for the two things worth a glance before
         // the table below: what this release technically is, and whether it's OK for
         // the room. `InfoFooter` (Uploaded / Last Update / source credit), inside
         // `MediaItemInfoColumns`, is untouched.
-        MediaItemBadgeCardsSection(mediaItem: itemModel.mediaItem,
-                                  externalMetadata: itemModel.externalMetadata,
-                                  skipPreview: itemModel.skipPreview)
+        MediaItemBadgeCardsSection(mediaItem: itemModel.hero.mediaItem,
+                                  externalMetadata: itemModel.hero.externalMetadata,
+                                  skipPreview: itemModel.playback.skipPreview)
 #endif
-        MediaItemInfoColumns(mediaItem: itemModel.mediaItem,
-                             externalMetadata: itemModel.externalMetadata,
+        MediaItemInfoColumns(mediaItem: itemModel.hero.mediaItem,
+                             externalMetadata: itemModel.hero.externalMetadata,
                              metadataPath: MetadataPathSwitch(model: itemModel),
-                             musicLinks: itemModel.concertMusic?.links ?? [],
+                             musicLinks: itemModel.extras.concertMusic?.links ?? [],
                              lists: itemModel.titleListsPage)
           .detailFocusSection()
       }
@@ -2384,7 +2361,7 @@ struct MediaItemView: View {
     nil
 #else
     let cast = itemModel.castSection
-    return itemModel.linkProvider.castAndCrew(CastAndCrew(item: itemModel.mediaItem, cast: cast.members, crew: cast.crew))
+    return itemModel.linkProvider.castAndCrew(CastAndCrew(item: itemModel.hero.mediaItem, cast: cast.members, crew: cast.crew))
 #endif
   }
 
@@ -2401,8 +2378,8 @@ struct MediaItemView: View {
 
   /// The ratings page's payload, with the way on to «Оценки серий».
   private static func ratingsPayload(_ model: MediaItemModel, tab: RatingsTab = .all) -> RatingsAndReviews {
-    var payload = RatingsAndReviews(item: model.mediaItem, metadata: model.externalMetadata,
-                                    likeCount: model.likeCount, dislikeCount: model.dislikeCount, tab: tab)
+    var payload = RatingsAndReviews(item: model.hero.mediaItem, metadata: model.hero.externalMetadata,
+                                    likeCount: model.hero.likeCount, dislikeCount: model.hero.dislikeCount, tab: tab)
     payload.episodeScores = model.episodeScores
     return payload
   }
@@ -2418,7 +2395,7 @@ struct MediaItemView: View {
     if usesBlurredBackdrop {
       blurredBackdrop
     } else if FeatureFlags.detailAmbientBackdropEnabled,
-       itemModel.mediaItem.posters.hasSpecifiedWide {
+       itemModel.hero.mediaItem.posters.hasSpecifiedWide {
       ambientBackground
     } else {
       genericBackground
@@ -2435,7 +2412,7 @@ struct MediaItemView: View {
 
 #if !os(tvOS)
   private var blurredBackdrop: some View {
-    let item = itemModel.mediaItem
+    let item = itemModel.hero.mediaItem
     var urls = MediaItemHeroView.backdropCandidates(for: item, preferredBackdropURL: itemModel.heroBackdropURL)
     let poster = item.posters.medium.isEmpty ? nil
       : URL(string: CoverArtwork.resolve(url: item.posters.medium, kinopoiskID: item.kinopoisk))
@@ -2447,7 +2424,7 @@ struct MediaItemView: View {
     // Not the cover's when the hero turned the cover down.
     let kinds = MediaItemHeroView.hasUnfitWide(item)
       ? ["backdrop", "poster"] : ["backdrop", "cover", "poster"]
-    let colors = itemModel.externalMetadata
+    let colors = itemModel.hero.externalMetadata
       .pictureColors(kinds: kinds, languages: ["und", "ru", "en"])
       .flatMap(ArtworkColors.init(rawValue:))
     return MediaItemBlurredBackdrop(urls: urls, placeholder: poster, cardColors: colors)
@@ -2476,7 +2453,7 @@ struct MediaItemView: View {
     ZStack {
       Color.Piratic.background
 /// TODO IT MUST BE SAME IDENTICAL PICTURE - WIDE ONE. TVOS, IOS, MACOS, etc
-      MediaItemPosterWash(url: URL(string: verticalCover(itemModel.mediaItem.posters.medium)))
+      MediaItemPosterWash(url: URL(string: verticalCover(itemModel.hero.mediaItem.posters.medium)))
         .opacity(0.55)
 
       Color.Piratic.background.opacity(0.55)
@@ -2499,7 +2476,7 @@ struct MediaItemView: View {
   private var tvBackdrop: PageBackdrop? {
     _ = coverLanguage
     let urls = MediaItemHeroView.backdropCandidates(
-      for: itemModel.mediaItem,
+      for: itemModel.hero.mediaItem,
       preferredBackdropURL: itemModel.heroBackdropURL
     )
     return PageBackdrop(id: Route.backdropKey(itemID: itemModel.mediaItemId),
@@ -2514,7 +2491,7 @@ struct MediaItemView: View {
   private var tvPosterColors: ArtworkColors? {
     tvFetchedPosterColors
       ?? backdropPlaceholders.lazy.compactMap(Artwork.colors(for:)).first
-      ?? itemModel.externalMetadata.pictureColors(kinds: ["poster"], languages: ["und", "ru", "en"])
+      ?? itemModel.hero.externalMetadata.pictureColors(kinds: ["poster"], languages: ["und", "ru", "en"])
         .flatMap(ArtworkColors.init(rawValue:))
   }
 
@@ -2533,7 +2510,7 @@ struct MediaItemView: View {
   /// language, either size, then kino.pub's own — blurred under the hero until the
   /// backdrop is in. Nothing to fetch in the usual case: the card decoded it already.
   private var backdropPlaceholders: [URL] {
-    let posters = itemModel.mediaItem.posters
+    let posters = itemModel.hero.mediaItem.posters
     guard itemModel.hasPaintedItem else { return [] }
     var seen = Set<String>()
     return [verticalCover(posters.medium), verticalCover(posters.big), posters.medium, posters.big]
@@ -2547,7 +2524,7 @@ struct MediaItemView: View {
   /// kino.pub's trailer card: the hero's own backdrop first (the same URL, so a cache
   /// hit), then kino.pub's `wide` or its guess from the poster path.
   private var trailerStillURLs: [URL] {
-    let item = itemModel.mediaItem
+    let item = itemModel.hero.mediaItem
     var urls = MediaItemHeroView.backdropCandidates(for: item, preferredBackdropURL: itemModel.heroBackdropURL)
     if let wide = item.posters.wideURL,
        let url = URL(string: CoverArtwork.resolve(url: wide, kinopoiskID: item.kinopoisk)),
@@ -2559,7 +2536,7 @@ struct MediaItemView: View {
 
   private func verticalCover(_ url: String) -> String {
     _ = coverLanguage
-    return CoverArtwork.resolve(url: url, kinopoiskID: itemModel.mediaItem.kinopoisk)
+    return CoverArtwork.resolve(url: url, kinopoiskID: itemModel.hero.mediaItem.kinopoisk)
   }
 
 
@@ -2605,10 +2582,10 @@ struct MediaItemView: View {
   /// the sources the viewer's Lampac server found.
   private var versionSources: [VersionSource] {
     guard !itemModel.isExternal else { return [] }
-    if itemModel.mediaItem.isSeries {
+    if itemModel.hero.mediaItem.isSeries {
       guard let schedule = itemModel.primaryEpisodeSchedule else { return [] }
       return versionSources(for: (schedule.seasonNumber, schedule.episodeNumber),
-                            countsSeries: !itemModel.mediaItem.isSeriesUnderWay)
+                            countsSeries: !itemModel.hero.mediaItem.isSeriesUnderWay)
     }
     return versionSources(for: nil)
   }
@@ -2641,7 +2618,7 @@ struct MediaItemView: View {
       if let file = itemModel.soap4meDefaultFile(season: numbers.season, episode: numbers.episode) {
         // What the episode has on soap4.me (Sasha 2026-12-14: «по соап4ме озвучки не
         // пишешь»): its best quality, voice-over and/or original, subtitles; and the seasons.
-        let files = itemModel.soap4meFiles[Soap4meSource.episodeKey(season: numbers.season, episode: numbers.episode)] ?? [file]
+        let files = itemModel.playback.soap4meFiles[Soap4meSource.episodeKey(season: numbers.season, episode: numbers.episode)] ?? [file]
         var facts = TitlePlaybackFacts(sourceQuality: Self.soap4meQualityMark(files.map(\.quality).max() ?? file.quality),
                                        captions: files.contains { $0.translate == 2 || $0.translate == 3 })
         // Written like Кинопаб's line (Sasha: «DUB Рус»): soap4.me's voice-over is a Russian
@@ -2649,10 +2626,10 @@ struct MediaItemView: View {
         // file that opens alone.
         let voiced = file.translate == 3 || file.translate == 4
         facts.say(voiced ? OpeningVoice(language: OpeningVoice.shortLanguage("ru"), voicing: "DUB")
-                    : OpeningVoice(language: itemModel.externalMetadata.titleLanguages.originalKey
+                    : OpeningVoice(language: itemModel.hero.externalMetadata.titleLanguages.originalKey
                                      .flatMap(OpeningVoice.shortLanguage) ?? AudioTracks.originalLanguageShortName))
         var counted = LampacSourceFacts(state: .found)
-        let keys = itemModel.soap4meFiles.keys.compactMap { key -> (Int, Int)? in
+        let keys = itemModel.playback.soap4meFiles.keys.compactMap { key -> (Int, Int)? in
           let parts = key.split(separator: "x").compactMap { Int($0) }
           return parts.count == 2 ? (parts[0], parts[1]) : nil
         }
@@ -2671,7 +2648,7 @@ struct MediaItemView: View {
             await itemModel.soap4mePlay(season: numbers.season, episode: numbers.episode)
           }))
       }
-    } else if let offer = itemModel.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
+    } else if let offer = itemModel.playback.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
               itemModel.playsSoap4meInApp(offer) {
       sources.append(VersionSource(
         id: "soap4me", name: "soap4.me", play: { playSoap4meMovie() },
@@ -2708,18 +2685,18 @@ struct MediaItemView: View {
     }
     // Lampac is a server, not a source: each source it found is its own row, under that
     // service's name and mark (Sasha, 2026-12-13: «это независимые кнопки должны быть»).
-    let itemID = itemModel.mediaItem.id
+    let itemID = itemModel.hero.mediaItem.id
     let factsOf = { (balancer: LampacBalancer) in
-      itemModel.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
+      itemModel.playback.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
     }
-    let balancers = Self.oneAllohaRow(numbers == nil ? itemModel.lampacFilmBalancers : itemModel.lampacBalancers,
+    let balancers = Self.oneAllohaRow(numbers == nil ? itemModel.lampacFilmBalancers : itemModel.playback.lampacBalancers,
                                       facts: factsOf)
     var lampacMissing = servers.filter { $0.status == .missing }
     for balancer in balancers {
       let service = Self.lampacServiceID(balancer.id)
       // Rutube and VK search by name: a row only when a video named as the film turned up.
       if let offerID = Self.lampacSearchServices[balancer.id] {
-        guard numbers == nil, let offer = itemModel.lampacOffers[offerID] else { continue }
+        guard numbers == nil, let offer = itemModel.playback.lampacOffers[offerID] else { continue }
         sources.append(VersionSource(
           id: service, name: balancer.name, play: { playLampacOffer(offer) },
           resolve: Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) { [itemModel] in
@@ -2729,7 +2706,7 @@ struct MediaItemView: View {
       }
       // Filmix with its own row already: one «Filmix», the better of the two — Lampac's
       // when its check says more than our account gets (its 4K beside our guest SD).
-      let found = itemModel.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
+      let found = itemModel.playback.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
       if let own = sources.firstIndex(where: { $0.id == service }) {
         // Only once Lampac's copy really has it: a quality it hasn't shown is no reason
         // (Sasha 2026-12-14: «не нашелся же а обман получается»).
@@ -2743,7 +2720,7 @@ struct MediaItemView: View {
       let row = VersionSource(
         id: service, name: Self.lampacRowName(balancer),
         facts: Self.lampacRowFacts(balancer, found, voice: found.flatMap { itemModel.lampacOpeningVoice($0) },
-                                   originalLanguage: itemModel.externalMetadata.titleLanguages.originalKey),
+                                   originalLanguage: itemModel.hero.externalMetadata.titleLanguages.originalKey),
         detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
         voices: found?.voices ?? 0,
         status: found == nil || found?.state == .checking ? .checking
@@ -2762,7 +2739,7 @@ struct MediaItemView: View {
     }
     // VK Видео and Rutube, from the series' playlists (Sasha 2026-12-14). Their streams are
     // asked for by this device on play; both answer Russian addresses.
-    if let numbers, let online = itemModel.onlineEpisodes {
+    if let numbers, let online = itemModel.playback.onlineEpisodes {
       let services: [(id: String, name: String, seasons: [(Int, Int)])?] = [
         itemModel.playsVKVideo ? ("vkvideo", "VK Видео", online.vk.map { ($0.season, $0.episode) }) : nil,
         ("rutube", "Rutube", online.rutube.map { ($0.season, $0.episode) }),
@@ -2798,7 +2775,7 @@ struct MediaItemView: View {
     var families = Set<String>()
     // Russian services first (Иви, Кинопоиск, Okko, Кион…), then the ones abroad; each
     // group keeps the worker's order.
-    let offers = itemModel.watchOffers ?? []
+    let offers = itemModel.playback.watchOffers ?? []
     let russianFirst = offers.filter { $0.countries.contains("RU") } + offers.filter { !$0.countries.contains("RU") }
     for offer in russianFirst {
       let id = offer.provider.id
@@ -2821,7 +2798,7 @@ struct MediaItemView: View {
   /// еще будут кроме ВК видео рутуба и Яндекса … их карточки можно не убирать если не
   /// нашлось»): the upload the live search found, else the service's own search; always there.
   private func concertSources(besides listed: Set<String>) -> [VersionSource] {
-    let offers = itemModel.watchOffers ?? []
+    let offers = itemModel.playback.watchOffers ?? []
     let online = itemModel.whereToWatchFeed.online.keepingSavedPages(of: offers)
     var rows: [VersionSource] = []
     for id in WhereToWatchPreferences.onlineProviders where !listed.contains(id) {
@@ -2928,12 +2905,12 @@ struct MediaItemView: View {
   /// The viewer's Plex and Jellyfin servers: a row each, in the shape of Кинопаб's — quality,
   /// the voice, CC — once its file is known.
   private func serverSources(for numbers: (season: Int, episode: Int)?, countsSeries: Bool) -> [VersionSource] {
-    itemModel.serverTitles.map { title in
+    itemModel.playback.serverTitles.map { title in
       let id = title.source.kind.rawValue
       let key = MediaItemModel.ServerFileKey(sourceID: id, season: numbers?.season, episode: numbers?.episode)
       let failure = String(format: String(localized: "MediaItem_ServerPlayFailed"), title.source.kind.title)
       let has = itemModel.serverHas(id, season: numbers?.season, episode: numbers?.episode)
-      let file = itemModel.serverFiles[key]
+      let file = itemModel.playback.serverFiles[key]
       var facts: TitlePlaybackFacts?
       var files: [VersionSourceFile] = []
       var detail: String?
@@ -2950,11 +2927,11 @@ struct MediaItemView: View {
         status = .checking
       case .found(let copies):
         guard let best = MediaServerCopy.best(copies) else { break }
-        facts = Self.serverFacts(best, titleID: itemModel.mediaItem.id, quality: best.qualityMark)
+        facts = Self.serverFacts(best, titleID: itemModel.hero.mediaItem.id, quality: best.qualityMark)
         guard copies.count > 1 else { break }
         files = zip(copies, MediaServerCopy.notes(copies, voices: false)).map { copy, note in
           // «HD» is said of 1080 and 720 lines alike: beside other files the smaller says its own.
-          var facts = Self.serverFacts(copy, titleID: itemModel.mediaItem.id,
+          var facts = Self.serverFacts(copy, titleID: itemModel.hero.mediaItem.id,
                                        quality: copy.lines == 720 ? TitlePlaybackItems.typedQuality : copy.qualityMark)
           facts.note = note
           return VersionSourceFile(id: copy.id, edition: copy.edition, facts: facts,
@@ -3003,7 +2980,7 @@ struct MediaItemView: View {
 
   /// «Выберите версию» opened: ask each Lampac source what it has for what Play opens.
   private func probeVersionSources() {
-    if itemModel.mediaItem.isSeries {
+    if itemModel.hero.mediaItem.isSeries {
       guard let schedule = itemModel.primaryEpisodeSchedule else { return }
       itemModel.probeLampac(season: schedule.seasonNumber, episode: schedule.episodeNumber)
       itemModel.probeServers(season: schedule.seasonNumber, episode: schedule.episodeNumber)
@@ -3067,7 +3044,7 @@ struct MediaItemView: View {
   private func sourceID(of video: ExternalVideo) -> String? {
     let key = video.sourceKey
     if key.hasPrefix("lampac-") {
-      let module = itemModel.lampacBalancers.map(\.id).filter { key.hasPrefix("lampac-\($0)-") }.max { $0.count < $1.count }
+      let module = itemModel.playback.lampacBalancers.map(\.id).filter { key.hasPrefix("lampac-\($0)-") }.max { $0.count < $1.count }
       if let module { return Self.lampacServiceID(module) }
     }
     return VersionSourceMemory.id(forSourceKey: key)
@@ -3086,10 +3063,10 @@ struct MediaItemView: View {
     }
     guard let next = OfficialEpisodeAdvance.next(
       afterSeason: official.season, episode: official.episode,
-      schedule: itemModel.officialEpisodes,
+      schedule: itemModel.seasons.officialEpisodes,
       policy: PlaybackPreferences.policy
     ) else { return nil }
-    let titleID = itemModel.mediaItem.id
+    let titleID = itemModel.hero.mediaItem.id
     let sourceID = VersionSourceMemory.last(for: titleID)
     if sourceID == nil || sourceID == VersionSourceMemory.kinoPub {
       guard let kinoPub = itemModel.kinoPubEpisode(season: next.season, episode: next.episode) else { return nil }
@@ -3105,7 +3082,7 @@ struct MediaItemView: View {
   /// kino.pub's own film or episode (official numbering), when this page has it to play.
   private func kinoPubPlayable(_ numbers: (season: Int, episode: Int)?) -> (any PlayableItem)? {
     guard !itemModel.isExternal else { return nil }
-    let item = itemModel.mediaItem
+    let item = itemModel.hero.mediaItem
     guard let numbers else {
       return item.isSeries || (item.videos ?? []).isEmpty ? nil : item
     }
@@ -3170,7 +3147,7 @@ struct MediaItemView: View {
   private func playPickedLampacSource() async {
     let pick = itemModel.whereToWatchFeed.lampacPick
     itemModel.whereToWatchFeed.lampacPick = nil
-    let balancer = pick.flatMap { id in itemModel.lampacBalancers.first { $0.id == id } }
+    let balancer = pick.flatMap { id in itemModel.playback.lampacBalancers.first { $0.id == id } }
     await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
       await itemModel.lampacPlay(balancer: balancer)
     }
@@ -3196,11 +3173,11 @@ struct MediaItemView: View {
       await playFromServer(offer)
     } else if offer.provider.id == WatchOffer.lampac.provider.id {
       await playPickedLampacSource()
-    } else if let found = itemModel.lampacOffers[offer.provider.id] {
+    } else if let found = itemModel.playback.lampacOffers[offer.provider.id] {
       await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
         await itemModel.lampacPlay(offer: found)
       }
-    } else if itemModel.mediaItem.isSeriesTitle {
+    } else if itemModel.hero.mediaItem.isSeriesTitle {
       await playSoap4meSeries()
     } else {
       await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
@@ -3214,7 +3191,7 @@ struct MediaItemView: View {
   private func playFromServer(_ offer: WatchOffer, episode picked: EpisodeNumbers? = nil) async {
     let id = offer.provider.id
     var numbers = picked.map { (season: $0.season, episode: $0.episode) }
-    if numbers == nil, itemModel.mediaItem.isSeriesTitle {
+    if numbers == nil, itemModel.hero.mediaItem.isSeriesTitle {
       numbers = itemModel.serverEpisodeToPlay(id)
       guard numbers != nil else { return }
     }
@@ -3248,7 +3225,7 @@ struct MediaItemView: View {
   /// TMDB's video when it has a stream of its own, else that YouTube video resolved on the
   /// device. The YouTube app (the web elsewhere) only when none of them plays.
   private func playExternalTrailer() async {
-    let item = itemModel.mediaItem
+    let item = itemModel.hero.mediaItem
     if let external = ExternalTitle(itemID: item.id),
        let client = appContext.metadataService.tvoeTrailers,
        let best = await client.heroTrailers(tmdb: external.tmdbKey).first(where: \.hasSound) {
@@ -3617,7 +3594,7 @@ struct AppearanceTransitionProbe: UIViewControllerRepresentable {
 extension MediaItemView {
   /// The original name under the toolbar title when it is not the same words.
   fileprivate var macToolbarSubtitle: String {
-    let item = itemModel.mediaItem
+    let item = itemModel.hero.mediaItem
     return item.originalTitle != item.displayTitle ? item.originalTitle : ""
   }
 }
@@ -3961,3 +3938,73 @@ private struct EpisodeNumbers: Equatable {
   let season: Int
   let episode: Int
 }
+
+/// Observation boundary: properties read while building `content` invalidate this
+/// host, not the whole title page. `content` is a child body, so a Similar write
+/// does not rebuild the hero, and an episode-grid write does not rebuild reviews.
+private struct MediaItemObservationHost<Content: View>: View {
+  let model: MediaItemModel
+  @ViewBuilder var content: () -> Content
+
+  var body: some View {
+    let _ = model.mediaItemId
+    content()
+  }
+}
+
+#if os(iOS) || os(visionOS) || os(macOS)
+/// «Перейти в ›»: kino.pub, TMDB, IMDb and the rest, as the hero's own «…» has it.
+/// Reads extras in this body so a concert-music write does not rebuild the page.
+private struct MediaItemTitleLinksMenu: View {
+  let model: MediaItemModel
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    let item = model.hero.mediaItem
+    let links = TitleLinks.links(metadata: model.hero.externalMetadata, isSeries: item.isEpisodic,
+                                 imdbID: item.imdb, kinopubID: item.id)
+      + (model.extras.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
+    if !links.isEmpty {
+      Menu {
+        ForEach(links) { link in
+          Button(link.name) { openURL(link.url) }
+        }
+      } label: {
+        Label("Go To", systemImage: "arrow.up.forward")
+      }
+      Divider()
+    }
+  }
+}
+
+/// «Перейти в» on a title kino.pub does not have.
+private struct MediaItemExternalGoToMenu: View {
+  let model: MediaItemModel
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    let links = Self.links(for: model)
+    if !links.isEmpty {
+      Menu {
+        ForEach(links) { link in
+          Button(link.name) { openURL(link.url) }
+        }
+      } label: {
+        Label("Go To", systemImage: "arrow.up.forward")
+      }
+    }
+  }
+
+  private static func links(for model: MediaItemModel) -> [SeasonLinks.Link] {
+    let item = model.hero.mediaItem
+    var links = TitleLinks.links(metadata: model.hero.externalMetadata,
+                                 // The stand-in has no seasons: its kind is the TMDB one (Shakedown went to /movie/, 404).
+                                 isSeries: model.external?.isSeries ?? item.isEpisodic, imdbID: item.imdb)
+    if !links.contains(where: { $0.name == "TMDB" }), let url = model.external?.tmdbPageURL {
+      links.insert(SeasonLinks.Link(name: "TMDB", url: url), at: 0)
+    }
+    links += (model.extras.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
+    return links
+  }
+}
+#endif
