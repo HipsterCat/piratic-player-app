@@ -100,6 +100,11 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   page slides in); a SwiftUI animation of the flight drops the `offset` during the system's
   transition (the logo jumps). In a zoom pop the page is off `viewControllers` while
   `isMovingFromParent` is still false. iOS 26 keeps the plain push. Re-probe on the next SDK.
+  The page's `.containerBackground(for: .navigation)` must stay a view: without it the zoom of
+  a banner or a poster can end on empty frames (iPad landscape, 27.3: the system drops the
+  page's picture and leaves the zoom's backing, white in Light). The colour form of the same
+  modifier only turns those frames black. Counted 2026-12-24 over fresh launches: 31 of 40
+  without it, 0 of 40 with it. Why UIKit drops the picture is not known.
 
 - **`TVNavigationZoom.swift`** (tvOS push and pop) — tvOS has no public page transition but
   the crossfade: `UIViewController.Transition.zoom` and `.navigationTransition(.zoom)` have no
