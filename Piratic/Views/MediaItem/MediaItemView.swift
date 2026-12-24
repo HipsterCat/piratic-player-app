@@ -620,11 +620,12 @@ struct MediaItemView: View {
       .environment(\.secondaryLabelsOverArt, usesBlurredBackdrop)
 #endif
       .background(pageBackground)
-#if os(iOS) || os(visionOS)
+#if os(iOS)
       // A view, not a colour: at the end of the zoom (iPad in landscape, iOS 27.3) the system
       // dropped the page's picture for up to half a second and showed the zoom's own
       // backing, white in light. With the colour form the same frames went black; with a
       // view here the picture stays (`docs/engineering/adapters.md`, HeroFlight).
+      // The placement does not exist on visionOS.
       .containerBackground(for: .navigation) { usesBlurredBackdrop ? Color.black : Color.Piratic.background }
 #endif
       // Siri and Apple Intelligence see which title is on screen; Siri Suggestions learn
