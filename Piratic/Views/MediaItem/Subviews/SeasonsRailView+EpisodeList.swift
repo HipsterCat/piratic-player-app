@@ -138,7 +138,7 @@ extension SeasonsRailView {
   func loadEpisodeScores() async {
     guard episodeScores.isEmpty || episodeServiceScores.isEmpty, let seriesEpisodeScores else { return }
     async let services = seriesServiceScores?() ?? [:]
-    let scores = await seriesEpisodeScores()
+    let scores = episodeScores.isEmpty ? await seriesEpisodeScores() : [:]
     let serviceScores = await services
     guard !Task.isCancelled else { return }
     if !scores.isEmpty { episodeScores = scores }
