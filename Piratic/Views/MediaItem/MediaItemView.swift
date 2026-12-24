@@ -394,12 +394,14 @@ struct MediaItemView: View {
   private let openingBackdropURLs: [URL]
   /// Opened from the Home banner, whose logo was just on screen: the hero shows it as
   /// it is, without the blur-in a card opening gets (Sasha, 2026-12-01).
-  private let fromBanner: Bool
+  private var fromBanner: Bool { bannerItemID != nil }
+  /// The banner's own id for the title: a signed-out page may stand on another.
+  private let bannerItemID: Int?
 
-  init(openingBackdropURLs: [URL] = [], fromBanner: Bool = false,
+  init(openingBackdropURLs: [URL] = [], bannerItemID: Int? = nil,
        model: @autoclosure @escaping () -> MediaItemModel) {
     self.openingBackdropURLs = openingBackdropURLs
-    self.fromBanner = fromBanner
+    self.bannerItemID = bannerItemID
     _itemModel = StateObject(wrappedValue: model())
   }
 
@@ -618,6 +620,14 @@ struct MediaItemView: View {
       .environment(\.secondaryLabelsOverArt, usesBlurredBackdrop)
 #endif
       .background(pageBackground)
+#if os(iOS)
+      // A view, not a colour: at the end of the zoom (iPad in landscape, iOS 27.3) the system
+      // dropped the page's picture for up to half a second and showed the zoom's own
+      // backing, white in light. With the colour form the same frames went black; with a
+      // view here the picture stays (`docs/engineering/adapters.md`, HeroFlight).
+      // The placement does not exist on visionOS.
+      .containerBackground(for: .navigation) { usesBlurredBackdrop ? Color.black : Color.Piratic.background }
+#endif
       // Siri and Apple Intelligence see which title is on screen; Siri Suggestions learn
       // which pages the viewer returns to.
       .titleUserActivity(itemID: itemModel.mediaItemId, name: itemModel.mediaItem.displayTitle)
@@ -1448,6 +1458,7 @@ struct MediaItemView: View {
                             preferredBackdropURL: itemModel.heroBackdropURL,
                             openingBackdropURLs: openingBackdropURLs,
                             logoBlursIn: !fromBanner && !itemModel.opensOnKnownPage,
+                            bannerItemID: bannerItemID,
                             localCacheEpoch: itemModel.localCacheEpoch,
                             ageRating: itemModel.externalMetadata.ageRating,
                             externalMetadata: itemModel.externalMetadata,

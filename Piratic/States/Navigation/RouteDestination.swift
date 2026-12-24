@@ -49,8 +49,8 @@ struct RouteDestination: View {
       detailsView(for: item.id, knownItem: item)
     case .detailsById(let id):
       detailsView(for: id)
-    case .detailsFromBanner(let id, let artwork):
-      detailsView(for: id, openingBackdropURLs: artwork, fromBanner: true)
+    case .detailsFromBanner(let id, let artwork, let item):
+      detailsView(for: id, knownItem: item, openingBackdropURLs: artwork, bannerItemID: id)
     case .history:
       HistoryView()
     case .bookmark(let bookmark):
@@ -257,25 +257,25 @@ struct RouteDestination: View {
   @ViewBuilder
   private func detailsView(for id: Int, knownItem: MediaItem? = nil,
                            openingBackdropURLs: [URL] = [],
-                           fromBanner: Bool = false) -> some View {
+                           bannerItemID: Int? = nil) -> some View {
     let known = knownItem
       ?? appContext.localProgressStore.snapshot(for: id)
       ?? ListedItemCache.shared.item(id: id)
     if id > 0, known == nil, !Self.kinopubAnswers(authState) {
       SignedOutTitleRedirect(kinopubID: id) { (resolved: SignedOutResolvedTitle?) in
         kinopubOrExternalDetails(for: resolved?.itemID ?? id, knownItem: resolved?.item,
-                                 openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
+                                 openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
       }
     } else {
       kinopubOrExternalDetails(for: id, knownItem: known,
-                               openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner)
+                               openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
     }
   }
 
   private func kinopubOrExternalDetails(for id: Int, knownItem: MediaItem?,
                                         openingBackdropURLs: [URL],
-                                        fromBanner: Bool) -> some View {
-    MediaItemView(openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner,
+                                        bannerItemID: Int?) -> some View {
+    MediaItemView(openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID,
                   model: titleModel(for: id, knownItem: knownItem))
   }
 
@@ -369,7 +369,11 @@ private struct ZoomDestinationModifier: ViewModifier {
   init(route: Route, namespace: Namespace.ID?) {
     self.route = route
     self.namespace = namespace
-    _sourceID = State(initialValue: route.zoomSourceID.flatMap(ZoomSourceRegistry.source(for:)))
+    if case .detailsFromBanner = route {
+      _sourceID = State(initialValue: HeroFlight.shared.zoomSourceID)
+    } else {
+      _sourceID = State(initialValue: route.zoomSourceID.flatMap(ZoomSourceRegistry.source(for:)))
+    }
   }
 #endif
 
@@ -424,7 +428,7 @@ extension Route {
     case .detailsById(let id):
       return "media-\(id)"
     case .detailsFromBanner:
-      // Banner opens intentionally skip zoom — see `Route.detailsFromBanner`.
+      // Grows out of the banner, not a card — see `Route.detailsFromBanner`.
       return nil
     case .person(let person):
       return "person-\(person.id)"
@@ -460,7 +464,7 @@ final class MediaItemModelCache {
       switch route {
       case .details(let item): item.id
       case .titleSeason(let season): season.item.id
-      case .detailsById(let id), .detailsFromBanner(let id, _): id
+      case .detailsById(let id), .detailsFromBanner(let id, _, _): id
       default: nil
       }
     })

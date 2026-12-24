@@ -982,6 +982,9 @@ struct MediaItemHeroView: View {
   var openingBackdropURLs: [URL] = []
   /// The logo blurs in when the page opens; off when the Home banner just showed it.
   var logoBlursIn: Bool = true
+  /// The banner's title this page was opened from: its logo and caption fly here
+  /// (`HeroFlight`). Nil when opened from anywhere else.
+  var bannerItemID: Int? = nil
   /// Changes when this title's local picture cache is dropped, so the logo and
   /// backdrop load again instead of keeping the image they already decoded.
   var localCacheEpoch: Int = 0
@@ -3129,7 +3132,9 @@ struct MediaItemHeroView: View {
         titlePrimaryText
       }
       .id(localCacheEpoch)
+      .heroFlight(.logo, id: bannerItemID, end: .page, centered: centersColumn)
       titleSupplementaryBlock
+        .heroFlight(.caption, id: bannerItemID, end: .page, centered: centersColumn)
         .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
         .padding(.top, titleSupplementaryTopInset)
     }
