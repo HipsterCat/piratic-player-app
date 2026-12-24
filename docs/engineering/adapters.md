@@ -93,8 +93,13 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   transition pairs one source view with the whole page: `.zoom` cannot take a logo to a logo,
   `matchedGeometryEffect` does not cross a push, custom `NavigationTransition`s are not allowed
   (iOS 27). The whole banner is the zoom's source, the part of its picture under the status
-  bar included, so the picture stands still and the page opens downwards; both copies of the
-  logo and caption travel the same path under it, set frame by frame by a `CADisplayLink`.
+  bar included, so the picture stands still and the page opens downwards. The logo and the
+  caption fly over both pages on a view in the window (`HeroFlightStage`: copies of the
+  words in hosting controllers, moved by `CASpringAnimation`s added in the page's first
+  layout, so they are in the zoom's own commit); the pages' own copies are hidden meanwhile.
+  Not from the main thread: the first page after a launch holds it for 0.2–0.4 s at a time
+  (its rows, then its details) as the zoom sets off, and a flight stepped by a
+  `CADisplayLink` started 0.28–0.64 s late (Release, simulator, 2026-12-24).
   Probed on 27.3 and not used: `.navigationTransition(.crossFade)` and UIKit's
   `preferredTransition = .crossDissolve` are ignored by a `NavigationStack` push and pop (the
   page slides in); a SwiftUI animation of the flight drops the `offset` during the system's

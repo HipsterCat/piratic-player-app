@@ -27,6 +27,8 @@ public struct TitleLogoSlot<Title: View>: View {
   private let revealsWithBlur: Bool
   private let onMarkChange: ((TitleLogoMark) -> Void)?
   private let onDeliveredLanguageChange: ((WorkerArtworkLanguageTag?) -> Void)?
+  /// The slot is on the Home banner or on the page it opens into (`HeroFlight`).
+  private let flight: HeroFlightSpot?
   private let title: () -> Title
 
   @StateObject private var session: TitleLogoSession
@@ -40,12 +42,14 @@ public struct TitleLogoSlot<Title: View>: View {
     alignment: HorizontalAlignment = .leading,
     policy: TitleLogoPresentationPolicy = .whenResolved,
     revealsWithBlur: Bool = false,
+    flight: HeroFlightSpot? = nil,
     onMarkChange: ((TitleLogoMark) -> Void)? = nil,
     onDeliveredLanguageChange: ((WorkerArtworkLanguageTag?) -> Void)? = nil,
     @ViewBuilder title: @escaping () -> Title
   ) {
     self.resolution = resolution
     self.revealsWithBlur = revealsWithBlur
+    self.flight = flight
     self.maxWidth = maxWidth
     self.maxHeight = maxHeight
     self.textMaxWidth = textMaxWidth
@@ -92,11 +96,15 @@ public struct TitleLogoSlot<Title: View>: View {
     Group {
       switch mark {
       case .logo:
-        let decoded = session.image ?? cached
-        logoView(decoded.map { Image(platformImage: $0) }, size: decoded?.size)
+        if let decodedLogo {
+          logoView(decodedLogo)
+            .modifier(TitleMarkReveal(isOn: revealsWithBlur))
+            .transition(revealsWithBlur ? .identity : Self.arrival)
+        } else {
+          Color.clear
+        }
       case .text:
-        title()
-          .frame(maxWidth: textMaxWidth ?? maxWidth, alignment: Alignment(horizontal: alignment, vertical: .center))
+        lettered
           .modifier(TitleMarkReveal(isOn: revealsWithBlur))
           .transition(revealsWithBlur ? .identity : Self.arrival)
       case .empty:
@@ -112,6 +120,14 @@ public struct TitleLogoSlot<Title: View>: View {
     // after it is painted, and counting that as an arrival drew the title page's logo a
     // third too big, shrinking to its size for half a second (2026-12-24).
     .animation(Self.arrivalAnimation, value: decodedLogo != nil)
+    .heroFlight(.logo, id: flight?.id, end: flight?.end ?? .page, centered: alignment == .center) {
+      // As drawn now: a second slot would look its logo up anew.
+      switch mark {
+      case .logo: decodedLogo.map(logoView)
+      case .text: lettered
+      case .empty: EmptyView()
+      }
+    }
     .onAppear {
       session.setResolution(resolution)
       onMarkChange?(mark)
@@ -128,6 +144,11 @@ public struct TitleLogoSlot<Title: View>: View {
     }
   }
 
+  private var lettered: some View {
+    title()
+      .frame(maxWidth: textMaxWidth ?? maxWidth, alignment: Alignment(horizontal: alignment, vertical: .center))
+  }
+
   private func publishDeliveredLanguage() {
     let fromRequest = resolution.url.flatMap { Artwork.workerLanguage(on: $0) }
     onDeliveredLanguageChange?(fromRequest ?? session.deliveredLanguage)
@@ -136,22 +157,15 @@ public struct TitleLogoSlot<Title: View>: View {
   /// As big as fits `maxWidth` × `maxHeight` at the logo's own aspect, and no bigger:
   /// the slot is as wide as the logo is drawn, so what sits under it can match it (the
   /// detail hero's subtitle). A `maxWidth` frame reported the whole box for a tall logo.
-  @ViewBuilder
-  private func logoView(_ image: Image?, size: CGSize?) -> some View {
-    if let image {
-      let fitted = Self.fittedSize(of: size ?? .zero, pixelWidth: pixelWidth(of: image, size: size),
-                                   maxWidth: maxWidth, maxHeight: maxHeight, displayScale: displayScale)
-      image
-        .resizable()
-        .scaledToFit()
-        .frame(maxWidth: fitted.width, maxHeight: fitted.height, alignment: Alignment(horizontal: alignment, vertical: .top))
-        .fixedSize(horizontal: false, vertical: true)
-        .shadow(color: .black.opacity(0.5), radius: 18, x: 0, y: 0)
-        .modifier(TitleMarkReveal(isOn: revealsWithBlur))
-        .transition(revealsWithBlur ? .identity : Self.arrival)
-    } else {
-      Color.clear
-    }
+  private func logoView(_ logo: TitleLogoImage) -> some View {
+    let fitted = Self.fittedSize(of: logo.size, pixelWidth: Self.pixelWidth(of: logo),
+                                 maxWidth: maxWidth, maxHeight: maxHeight, displayScale: displayScale)
+    return Image(platformImage: logo)
+      .resizable()
+      .scaledToFit()
+      .frame(maxWidth: fitted.width, maxHeight: fitted.height, alignment: Alignment(horizontal: alignment, vertical: .top))
+      .fixedSize(horizontal: false, vertical: true)
+      .shadow(color: .black.opacity(0.5), radius: 18, x: 0, y: 0)
   }
 
   static var arrival: AnyTransition {
@@ -176,9 +190,7 @@ public struct TitleLogoSlot<Title: View>: View {
 
   /// The decoded logo's width in pixels, not points: what the worker actually sent (the
   /// request asks for a width; TMDB's original can be far smaller).
-  private func pixelWidth(of image: Image, size: CGSize?) -> CGFloat? {
-    let cached = resolution.url.flatMap { Artwork.cachedLogo(for: $0) }
-    guard let decoded = session.image ?? cached else { return nil }
+  private static func pixelWidth(of decoded: TitleLogoImage) -> CGFloat {
 #if os(macOS)
     if let rep = decoded.representations.first, rep.pixelsWide > 0 { return CGFloat(rep.pixelsWide) }
     return decoded.size.width

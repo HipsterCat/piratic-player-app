@@ -1691,6 +1691,7 @@ private struct HeroTitleMark: View {
                             alignment: alignment) {
       TitleLogoSlot(resolution: feature.logo, maxWidth: maxWidth, maxHeight: maxHeight,
                     textMaxWidth: textMaxWidth, alignment: alignment,
+                    flight: HeroFlightSpot(id: card.itemID, end: .banner),
                     onMarkChange: { reportedMark = $0 },
                     onDeliveredLanguageChange: { if let language = $0 { deliveredLanguage = language } }) {
         Text(card.title)
@@ -1699,7 +1700,6 @@ private struct HeroTitleMark: View {
           .lineLimit(2)
           .multilineTextAlignment(isCompact ? .center : .leading)
       }
-      .heroFlight(.logo, id: card.itemID, end: .banner, centered: isCompact)
       .frame(minHeight: maxHeight, alignment: isCompact ? .bottom : .bottomLeading)
       if let caption {
         Text(caption)
