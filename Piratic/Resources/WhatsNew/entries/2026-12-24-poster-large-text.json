@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "platforms": ["iphone"],
+  "ru": [
+    "При крупном шрифте название на странице фильма больше не заходит на постер"
+  ],
+  "en": [
+    "With large text, a title's name no longer runs onto its poster"
+  ]
+}
