@@ -3188,10 +3188,15 @@ struct SeasonsRailView: View {
   /// TMDB often has no date for an old special (Breaking Bad's sixth): one with a length, a
   /// score or an aired special after it is out, not «Позже».
   func isOutUndated(_ schedule: EpisodeSchedule) -> Bool {
+#if os(tvOS)
+    // Only the episode list shows specials, and tvOS has none.
+    return false
+#else
     guard schedule.seasonNumber == 0, schedule.airDate == nil else { return false }
     return (schedule.runtime ?? 0) > 0 || (schedule.voteAverage ?? 0) > 0 || specials.contains {
       $0.episodeNumber > schedule.episodeNumber && MissingEpisodeAirState(airDate: $0.airDate).isAired
     }
+#endif
   }
 
   /// The viewer's own mark on an episode kino.pub does not have.
