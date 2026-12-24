@@ -75,9 +75,9 @@ struct PersonItemsView: View {
   @State private var allCards: [MediaCard] = []
   /// Each card's parts, for the department filter.
   @State private var cardRoles: [Int: Set<PersonCreditRole>] = [:]
-  /// Filmography filters: where it can be watched, and which part they had (Sasha, 2026-11-30).
-  @State private var sourceFilter: PersonFilmography.Source = .all
-  @State private var departmentFilter: PersonCreditRole?
+  /// Filmography filters: where it can be watched, which part they had (Sasha, 2026-11-30),
+  /// films or series.
+  @State private var narrowing = PersonFilmography.Narrowing()
   /// The person's Info: biography whole, facts, portraits (on the TV: Select on the header).
   @State private var showingInfo = false
 #if !os(tvOS)
@@ -143,7 +143,7 @@ struct PersonItemsView: View {
     .onChange(of: catalog.isLoading) { _, _ in rebuildExternalCards() }
     .onChange(of: catalog.isLoadingMore) { _, _ in rebuildExternalCards() }
     .onChange(of: kinopubConnected) { _, connected in
-      if !connected { sourceFilter = .all }
+      if !connected { narrowing.source = .all }
       rebuildExternalCards()
     }
     .mediaCardNewFolderAlert(cardMenu)
@@ -190,13 +190,12 @@ struct PersonItemsView: View {
   /// resolved, so the first cards drawn are the ones that stay.
   private var timelineCards: [MediaCard] {
     guard creditsResolved else { return [] }
-    return departmentCards.filter(sourceFilter.admits)
+    return narrowing.cards(allCards, roles: cardRoles)
   }
 
-  /// The timeline narrowed by department only: what the «13 из 46» counts.
-  private var departmentCards: [MediaCard] {
-    guard let departmentFilter else { return allCards }
-    return allCards.filter { cardRoles[$0.id]?.contains(departmentFilter) == true }
+  /// The timeline wherever it can be watched: what the «13 из 46» counts.
+  private var cardsFromAnywhere: [MediaCard] {
+    narrowing.with(\.source, .all).cards(allCards, roles: cardRoles)
   }
 
   private func rebuildTimeline() {
@@ -228,7 +227,7 @@ struct PersonItemsView: View {
       content
         .toolbar {
           ToolbarItem(placement: .primaryAction) {
-            personOverflowMenu
+            personLinksMenu
           }
         }
     } else {
@@ -253,7 +252,7 @@ struct PersonItemsView: View {
 #endif
         .toolbar {
           ToolbarItem(placement: .primaryAction) {
-            personOverflowMenu
+            personLinksMenu
           }
           // Sort and posters / list live over the filmography, not in the bar (Sasha, 2026-11-30).
         }
@@ -577,7 +576,11 @@ struct PersonItemsView: View {
 
   private var heroBody: some View {
     VStack(alignment: .leading, spacing: Self.heroSpacing) {
-      HStack(alignment: .center, spacing: Self.heroSpacing) {
+      // At accessibility sizes the name and «Подписаться» need the whole width, under the photo.
+      let row = dynamicTypeSize.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: Self.heroSpacing))
+        : AnyLayout(HStackLayout(alignment: .center, spacing: Self.heroSpacing))
+      row {
         // Prefer the rail URL already on screen — upgrading w185 → w342 only
         // swaps the cache key and blinks the avatar for a sharper copy. The others are
         // its fallbacks: a Kinopoisk face can be its «no photo» card (Ella Stiller).
@@ -713,20 +716,15 @@ struct PersonItemsView: View {
 
   // MARK: - Credits row
 
-  /// The section's name and count, then sort and posters / list over the grid, on the
-  /// grid's margin. Sort only — person listings do not implement Type / Genre / Country /
-  /// Years (Sasha, 2026-11-26).
+  /// The section's name and count with posters / list at its end, then sort and the
+  /// pull-downs in a row that scrolls, as on a studio's page.
   private var creditsHeader: some View {
     VStack(alignment: .leading, spacing: 10) {
-      SectionHeader(
-        "Credits",
-        count: creditsResolved && !allCards.isEmpty ? creditsCountLabel : nil
-      )
-
       HStack(spacing: 8) {
-        // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
-        LibrarySortMenu(catalog: catalog, inPage: true)
-        filterMenu
+        SectionHeader(
+          "Credits",
+          count: creditsResolved && !allCards.isEmpty ? creditsCountLabel : nil
+        )
         Spacer(minLength: 0)
         Picker("Layout", selection: $layoutRaw) {
           ForEach(MediaGridLayout.allCases) { layout in
@@ -736,63 +734,91 @@ struct PersonItemsView: View {
           }
         }
         .pickerStyle(.segmented)
+        .labelsHidden()
         .fixedSize()
       }
+      .cardGridMargins(pageInset)
+
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: LibraryFilterMetrics.spacing) {
+          // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
+          LibrarySortMenu(catalog: catalog, inPage: true)
+          narrowingMenus
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, LibraryFilterMetrics.verticalPadding)
+        .cardGridMargins(pageInset)
+      }
+      .accessibilityIdentifier("piratic.person-filters")
     }
-    .cardGridMargins(pageInset)
     .padding(.vertical, Self.verticalPadding)
   }
 
   /// «13 из 46»: how many of the credits shown can be watched on kino.pub, of all of them
-  /// (in the chosen department). The bar's «N на Кинопабе» said the same less clearly and
+  /// (in the chosen part and type). The bar's «N на Кинопабе» said the same less clearly and
   /// drifted with kino.pub's paging (Sasha, 2026-11-30).
   /// Without kino.pub the plain total: «19 из 185» counted titles of a source nobody
   /// connected.
   private var creditsCountLabel: String {
-    let cards = departmentCards
+    let cards = cardsFromAnywhere
     guard kinopubConnected else { return "\(cards.count)" }
     let available = cards.filter { $0.id > 0 }.count
     return String(format: "Person_AvailableOfTotal".localized, available, cards.count)
   }
 
-  /// Where to watch (all / on kino.pub / elsewhere) and which part (all / acting /
-  /// production…), one pull-down like TMDB's «Все» and «Департамент».
-  /// Without kino.pub only the parts: «На Кинопабе» / «В других местах» split nothing then.
+  /// Where to watch, which part and films or series, a pull-down each, with how many titles
+  /// every choice leaves (Sasha, 2026-12-23). A pull-down with nothing to split is not there:
+  /// without kino.pub «На Кинопабе» / «В других местах» say nothing.
   @ViewBuilder
-  private var filterMenu: some View {
-    if kinopubConnected || departments.count > 1 {
-      sourceAndDepartmentMenu
+  private var narrowingMenus: some View {
+    if creditsResolved {
+      if departments.count > 1 {
+        narrowingMenu("Person_Department", symbol: "person", part: \.department,
+                      choices: [nil] + departments.map(Optional.some)) { role in
+          role.map { PersonRoleLine.title($0, gender: personMetadata.gender) } ?? "Person_Dept_All".localized
+        }
+      }
+      if Set(allCards.map(\.isSeries)).count > 1 {
+        narrowingMenu("Type", symbol: "movieclapper", part: \.kind,
+                      choices: [nil, .movies, .series]) { kind in
+          (kind?.titleKey ?? "All").localized
+        }
+      }
+      if kinopubConnected {
+        narrowingMenu("Person_Source", symbol: "play.rectangle", part: \.source,
+                      choices: PersonFilmography.Source.allCases) { $0.titleKey.localized }
+      }
     }
   }
 
-  private var sourceAndDepartmentMenu: some View {
-    Menu {
-      if kinopubConnected {
-        Picker("Person_Source", selection: $sourceFilter) {
-          ForEach(PersonFilmography.Source.allCases) { source in
-            Text(LocalizedStringKey(source.titleKey)).tag(source)
-          }
+  /// `choices`: the first narrows nothing.
+  private func narrowingMenu<Value: Hashable>(
+    _ title: LocalizedStringKey, symbol: String,
+    part: WritableKeyPath<PersonFilmography.Narrowing, Value>,
+    choices: [Value], name: (Value) -> String
+  ) -> some View {
+    let picked = narrowing[keyPath: part]
+    let labels = choices.reduce(into: [Value: String]()) { labels, choice in
+      let count = narrowing.with(part, choice).cards(allCards, roles: cardRoles).count
+      labels[choice] = "\(name(choice)) (\(count.formatted()))"
+    }
+    return Menu {
+      Picker(title, selection: Binding(get: { picked }, set: { narrowing[keyPath: part] = $0 })) {
+        ForEach(choices, id: \.self) { choice in
+          Text(verbatim: labels[choice] ?? "").tag(choice)
         }
-        .pickerStyle(.inline)
       }
-      if departments.count > 1 {
-        Picker("Person_Department", selection: $departmentFilter) {
-          Text("Person_Dept_All").tag(PersonCreditRole?.none)
-          ForEach(departments, id: \.self) { role in
-            Text(verbatim: PersonRoleLine.title(role, gender: personMetadata.gender))
-              .tag(PersonCreditRole?.some(role))
-          }
-        }
-        .pickerStyle(.inline)
-      }
+      .pickerStyle(.inline)
     } label: {
-      Label(filterLabel, systemImage: "line.3.horizontal.decrease")
+      Label(labels[picked] ?? "", systemImage: symbol)
         .labelStyle(.titleAndIcon)
         .lineLimit(1)
     }
     .fixedSize()
+    .accessibilityLabel(Text(title))
+    .accessibilityValue(Text(verbatim: labels[picked] ?? ""))
     // The Sort beside it is glass; this one was a grey bordered capsule.
-    .modifier(LibraryFilterGlassStyle(isProminent: false))
+    .modifier(LibraryFilterGlassStyle(isProminent: picked != choices.first))
   }
 
   /// The parts this person has, most titles first.
@@ -803,33 +829,11 @@ struct PersonItemsView: View {
       .map(\.key)
   }
 
-  /// What the menu narrows to now: «Все», «На Кинопабе · Актриса»…
-  private var filterLabel: String {
-    var parts: [String] = []
-    if sourceFilter != .all { parts.append(sourceFilter.titleKey.localized) }
-    if let departmentFilter { parts.append(PersonRoleLine.title(departmentFilter, gender: personMetadata.gender)) }
-    return parts.isEmpty ? "Person_Source_All".localized : parts.joined(separator: " · ")
-  }
-
-  /// Open this person on Kinopoisk / TMDB — same «…» affordance as the title page.
+  /// This person on Kinopoisk / TMDB.
   @ViewBuilder
-  private var personOverflowMenu: some View {
+  private var personLinksMenu: some View {
     let links = personExternalLinks
-    if !links.isEmpty {
-      Menu {
-        ForEach(links, id: \.name) { link in
-          Button(String(format: "Open %@".localized, link.name)) {
-            openURL(link.url)
-          }
-        }
-      } label: {
-        Label("More", systemImage: "ellipsis")
-      }
-#if os(macOS)
-      .menuIndicator(.hidden)
-      .help("More")
-#endif
-    }
+    if !links.isEmpty { GoToMenu(links: links) }
   }
 
   /// TMDB when we have an id; Kinopoisk via name search until `staffId` lands on

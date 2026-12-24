@@ -11,6 +11,7 @@ import PiraticMetadata
 import PiraticUI
 
 #if !os(tvOS)
+/// A plus, then a checkmark. The bell is a series' own: new episodes (Sasha, 2026-12-23).
 struct FollowTopicButton: View {
   let topic: TopicFollow
   @ObservedObject private var store = TopicFollowStore.shared
@@ -25,7 +26,7 @@ struct FollowTopicButton: View {
         TopicFollowCheck.forget(topic)
       }
     } label: {
-      Label(isFollowed ? "Tracking" : "Track", systemImage: isFollowed ? "bell.fill" : "bell")
+      Label(isFollowed ? "Tracking" : "Track", systemImage: isFollowed ? "checkmark" : "plus")
         .labelStyle(.titleAndIcon)
         .lineLimit(1)
         .contentTransition(.opacity)
@@ -34,6 +35,30 @@ struct FollowTopicButton: View {
     .modifier(LibraryFilterGlassStyle(isProminent: !isFollowed))
     .sensoryFeedback(.selection, trigger: isFollowed)
     .accessibilityIdentifier("piratic.follow-topic")
+  }
+}
+
+/// The bar's menu where all it does is lead elsewhere: an arrow, not «…», which stays for the
+/// menus with something to do in them (Sasha, 2026-12-23).
+struct GoToMenu: View {
+  let links: [(name: String, url: URL)]
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    Menu {
+      Section("Go To") {
+        ForEach(links, id: \.name) { link in
+          Button(link.name) { openURL(link.url) }
+        }
+      }
+    } label: {
+      Label("Go To", systemImage: "arrow.up.forward")
+    }
+#if os(macOS)
+    .menuIndicator(.hidden)
+    .help("Go To")
+#endif
+    .accessibilityIdentifier("piratic.go-to")
   }
 }
 
