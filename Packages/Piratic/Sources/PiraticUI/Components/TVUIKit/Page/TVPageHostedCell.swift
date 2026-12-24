@@ -40,7 +40,7 @@ final class TVPageHostedCell: UICollectionViewCell {
   /// Asked of the focus system: a SwiftUI control inside is no `UIView` with `isFocused`.
   private var holdsFocus: Bool {
     guard let item = UIFocusSystem.focusSystem(for: self)?.focusedItem else { return false }
-    return UIFocusSystem.environment(self, contains: item)
+    return contains(item)
   }
 
   func show(_ view: AnyView?, parent: UIViewController) {

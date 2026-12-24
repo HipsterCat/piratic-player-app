@@ -688,17 +688,36 @@ public final class TVPageCollectionViewController: UIViewController {
     }
   }
 
+  /// A hosted hero is a whole screen tall and starts at the screen's own top edge, its
+  /// buttons near the bottom one: any top inset pushes them off the screen.
+  private var startsAtScreenTop: Bool {
+    guard case .hosted(_, let height)? = sections.first?.items.first else { return false }
+    return height > 0
+  }
+
   /// The page runs under the tab bar (the host ignores the safe area); the bar's region
   /// arrives as the adjusted top inset, so the first row starts right under it and
   /// scrolls beneath it. Ours is only the HIG 60 pt bottom page inset.
   private func updateContentInsets() {
+    let behavior: UIScrollView.ContentInsetAdjustmentBehavior = startsAtScreenTop ? .never : .automatic
+    if collectionView.contentInsetAdjustmentBehavior != behavior {
+      let wasAtTop = collectionView.contentOffset.y <= -collectionView.adjustedContentInset.top + 1
+      collectionView.contentInsetAdjustmentBehavior = behavior
+      applyContentInsets()
+      if wasAtTop { collectionView.contentOffset.y = -collectionView.adjustedContentInset.top }
+    } else {
+      applyContentInsets()
+    }
+  }
+
+  private func applyContentInsets() {
     // The window extension comes back as content inset, so the first row starts where
     // the page's own view starts — the extension only keeps cells alive past it.
     let extended = windowExtension.map { -$0.constant }
     var top = extended.first ?? 0
     // When the host ignored the safe area and automatic adjustment did not pick
     // the tab bar up, keep the first title below the chrome.
-    if collectionView.safeAreaInsets.top < 1 {
+    if !startsAtScreenTop, collectionView.safeAreaInsets.top < 1 {
       top = max(top, windowCoveredSafeArea.top)
     }
     let bottom = extended.count == 4 ? extended[3] : 0
@@ -1194,6 +1213,7 @@ public final class TVPageCollectionViewController: UIViewController {
     if isViewLoaded {
       heroBackdrop.isHidden = !shows
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow
+      updateContentInsets()
     }
   }
 
@@ -1797,9 +1817,9 @@ public final class TVPageCollectionViewController: UIViewController {
   /// True when the focus leaf is the cell at `path` (not the collection wrapping it).
   private func cellOwnsFocus(at path: IndexPath) -> Bool {
     guard let cell = collectionView.cellForItem(at: path),
-          let item = UIFocusSystem.focusSystem(for: collectionView)?.focusedItem as? UIView
+          let item = UIFocusSystem.focusSystem(for: collectionView)?.focusedItem
     else { return false }
-    return item === cell || item.isDescendant(of: cell)
+    return item === cell || cell.contains(item)
   }
 
   public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -1828,8 +1848,8 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private var ownsFocus: Bool {
     guard let item = UIFocusSystem.focusSystem(for: collectionView)?.focusedItem else { return false }
-    guard let view = item as? UIView else { return false }
-    return view === collectionView || view.isDescendant(of: collectionView)
+    // Not a `UIView` test: a SwiftUI button in a hosted section is a focus item only.
+    return item === collectionView || collectionView.contains(item)
   }
 
   private var topSectionIndex: Int? {
