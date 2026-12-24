@@ -160,6 +160,7 @@
 		C7083A280843A413C8D9263C /* LocalWatchProgressStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D3048F081FE0EE0D6DFC1 /* LocalWatchProgressStoreTests.swift */; };
 		C0DE5E771C0D5E7700000004 /* SettingsCloudSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5E771C0D5E7700000003 /* SettingsCloudSyncTests.swift */; };
 		0430ECE74272CFD80E63473F /* KinoPubKeptLibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216EE03EDAC936EEEC97559D /* KinoPubKeptLibraryTests.swift */; };
+		0430ECE74272CFD80E6347B1 /* BookmarkFolderIndexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216EE03EDAC936EEEC9755B1 /* BookmarkFolderIndexTests.swift */; };
 		01C5CB8B82D0C02A88B4E3C6 /* WatchStatsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73A5E494FA8D327C9D521C70 /* WatchStatsTests.swift */; };
 		C75C7D93A4963ECB83E50742 /* SkipChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCA0474E16AEEC6962861DDE /* SkipChip.swift */; };
 		C75E0E240126D4A70B5B8672 /* MediaItemTVSectionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5C5F69A359FD98C6A9B879A /* MediaItemTVSectionsTests.swift */; };
@@ -360,6 +361,7 @@
 		E1BEF7177B2916C0A8536232 /* PerformanceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0472090ADF4493D9A0F1529 /* PerformanceUITests.swift */; };
 		A7D1C0DE5EED0A11CE000001 /* DetailOverflowMenuUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D1C0DE5EED0A11CE000002 /* DetailOverflowMenuUITests.swift */; };
 		B7E2C0DE5EED0A11CE000001 /* LibraryBookmarksZoomUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E2C0DE5EED0A11CE000002 /* LibraryBookmarksZoomUITests.swift */; };
+		B7E2C0DE5EED0A11CE0000B1 /* CardMenuBookmarkUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E2C0DE5EED0A11CE0000B2 /* CardMenuBookmarkUITests.swift */; };
 		B7E2C0DE5EED0B12CF000001 /* PadSidebarOrderUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E2C0DE5EED0B12CF000002 /* PadSidebarOrderUITests.swift */; };
 		E34437DF20F49078B2736725 /* MediaRecordStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB90C322DD05236B0E46F22 /* MediaRecordStore.swift */; };
 		A7D3C10E5B1F4E2C9A60F1B2 /* TitlePageFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D3C10F5B1F4E2C9A60F1B2 /* TitlePageFacts.swift */; };
@@ -855,6 +857,7 @@
 		F0472090ADF4493D9A0F1529 /* PerformanceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceUITests.swift; sourceTree = "<group>"; };
 		A7D1C0DE5EED0A11CE000002 /* DetailOverflowMenuUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailOverflowMenuUITests.swift; sourceTree = "<group>"; };
 		B7E2C0DE5EED0A11CE000002 /* LibraryBookmarksZoomUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryBookmarksZoomUITests.swift; sourceTree = "<group>"; };
+		B7E2C0DE5EED0A11CE0000B2 /* CardMenuBookmarkUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardMenuBookmarkUITests.swift; sourceTree = "<group>"; };
 		B7E2C0DE5EED0B12CF000002 /* PadSidebarOrderUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadSidebarOrderUITests.swift; sourceTree = "<group>"; };
 		F15A5E78B1101D9C36D2D4D0 /* TVDetailPageUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVDetailPageUITests.swift; sourceTree = "<group>"; };
 		F169D9FB825CD517F9372E7B /* WorkerImageAdminTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerImageAdminTokenStore.swift; sourceTree = "<group>"; };
@@ -875,6 +878,7 @@
 		FE6D3048F081FE0EE0D6DFC1 /* LocalWatchProgressStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalWatchProgressStoreTests.swift; sourceTree = "<group>"; };
 		C0DE5E771C0D5E7700000003 /* SettingsCloudSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsCloudSyncTests.swift; sourceTree = "<group>"; };
 		216EE03EDAC936EEEC97559D /* KinoPubKeptLibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KinoPubKeptLibraryTests.swift; sourceTree = "<group>"; };
+		216EE03EDAC936EEEC9755B1 /* BookmarkFolderIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookmarkFolderIndexTests.swift; sourceTree = "<group>"; };
 		73A5E494FA8D327C9D521C70 /* WatchStatsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchStatsTests.swift; sourceTree = "<group>"; };
 		FE70E6C65619A140D74A6CB1 /* AuthState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthState.swift; sourceTree = "<group>"; };
 		FED2210210AFF0894B827EA6 /* DeviceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceService.swift; sourceTree = "<group>"; };
@@ -1368,6 +1372,7 @@
 				7C41D09A52E84F13B6A0C308 /* FollowedSeriesStoreTests.swift */,
 				FE6D3048F081FE0EE0D6DFC1 /* LocalWatchProgressStoreTests.swift */,
 				216EE03EDAC936EEEC97559D /* KinoPubKeptLibraryTests.swift */,
+				216EE03EDAC936EEEC9755B1 /* BookmarkFolderIndexTests.swift */,
 				73A5E494FA8D327C9D521C70 /* WatchStatsTests.swift */,
 				C0DE5E771C0D5E7700000003 /* SettingsCloudSyncTests.swift */,
 				E695483B740FC341A366DE8D /* PlaybackPreflightTests.swift */,
@@ -1715,6 +1720,7 @@
 				F0472090ADF4493D9A0F1529 /* PerformanceUITests.swift */,
 				A7D1C0DE5EED0A11CE000002 /* DetailOverflowMenuUITests.swift */,
 				B7E2C0DE5EED0A11CE000002 /* LibraryBookmarksZoomUITests.swift */,
+				B7E2C0DE5EED0A11CE0000B2 /* CardMenuBookmarkUITests.swift */,
 				B7E2C0DE5EED0B12CF000002 /* PadSidebarOrderUITests.swift */,
 			);
 			path = PiraticUITests;
@@ -2166,6 +2172,7 @@
 				7C41D09A52E84F13B6A0C307 /* FollowedSeriesStoreTests.swift in Sources */,
 				C7083A280843A413C8D9263C /* LocalWatchProgressStoreTests.swift in Sources */,
 				0430ECE74272CFD80E63473F /* KinoPubKeptLibraryTests.swift in Sources */,
+				0430ECE74272CFD80E6347B1 /* BookmarkFolderIndexTests.swift in Sources */,
 				01C5CB8B82D0C02A88B4E3C6 /* WatchStatsTests.swift in Sources */,
 				C0DE5E771C0D5E7700000004 /* SettingsCloudSyncTests.swift in Sources */,
 				C0B9E0184C93F515F09ECEF9 /* PlaybackPreflightTests.swift in Sources */,
@@ -2231,6 +2238,7 @@
 				E1BEF7177B2916C0A8536232 /* PerformanceUITests.swift in Sources */,
 				A7D1C0DE5EED0A11CE000001 /* DetailOverflowMenuUITests.swift in Sources */,
 				B7E2C0DE5EED0A11CE000001 /* LibraryBookmarksZoomUITests.swift in Sources */,
+				B7E2C0DE5EED0A11CE0000B1 /* CardMenuBookmarkUITests.swift in Sources */,
 				B7E2C0DE5EED0B12CF000001 /* PadSidebarOrderUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

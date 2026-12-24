@@ -2,76 +2,129 @@
 //  BookmarkMembershipStore.swift
 //  Piratic
 //
-//  Local item → bookmark-folder membership. The catalogue payload already carries
-//  `MediaItem.bookmarks` (and MediaCard.viewerState) — we never need
-//  `GET /v1/bookmarks/get-item-folders` just to draw a checkmark. Toggles update
-//  this store immediately; server hints fill gaps when the payload had folder ids.
+//  Local item → bookmark-folder membership. Every folder listing the app is handed says
+//  which titles are in that folder; that is remembered here, across launches, so a card
+//  met anywhere (a shelf, search, the folder itself) knows it is bookmarked before its
+//  menu opens. We never need `GET /v1/bookmarks/get-item-folders` just to draw a
+//  checkmark. Toggles update this store immediately.
 //
 
 import Foundation
 import KinoPubBackend
+import OSLog
+import PiraticLogging
 import PiraticUI
 import Synchronization
 
-/// Which bookmark folders contain which titles, for this launch. Thread-safe.
+/// Which bookmark folders contain which titles. Thread-safe.
 ///
-/// Membership lives in memory only: every catalogue payload carries it again, so a copy
-/// on disk was a growing per-title cache (192 titles, mostly empty, after one evening)
-/// written to UserDefaults on each title opened. Only `addedAt` is persisted — kino.pub
-/// keeps no such date (Sasha, 2026-11-29).
+/// Two layers. `map` is this launch's word on single titles (a toggle, a title page's
+/// payload) and wins. `listings` is each folder's titles as kino.pub listed them, kept in
+/// a small file: it holds only bookmarked titles, unlike the per-title copy of `map` once
+/// kept in UserDefaults, which grew with every title opened. A listing carries no
+/// `bookmarks` on its items, so without this a card in «Закладки» itself offered «Сохранить»
+/// (Sasha, 2026-12-24).
 final class BookmarkMembershipStore: Sendable {
 
-  static let shared = BookmarkMembershipStore()
+  /// Unit tests keep to memory: their stand-in titles must not reach the disk.
+  static let shared = BookmarkMembershipStore(
+    fileURL: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+      ? WatchLibrary.storeDirectory().appendingPathComponent("bookmark-folders.json") : nil)
+
+  /// A folder listing asked for this soon after a local change may still answer without
+  /// it: the change wins.
+  static let settleTime: TimeInterval = 30
 
   /// Where membership used to be persisted. Removed on launch.
   private let legacyMapKey = "com.soda.kinopub.bookmarkMembership"
   private let addedKey = "com.soda.kinopub.bookmarkAddedAt"
 
-  private struct State {
+  fileprivate struct State {
     /// itemID → folderIDs. Absent key = "never touched locally, trust the card/payload hint".
     var map: [Int: Set<Int>] = [:]
     /// itemID → when this device last added it to a folder. kino.pub keeps no such date,
     /// and Continue Watching mixes bookmarks in by it.
     var addedAt: [Int: Date] = [:]
+    /// itemID → when `map` last changed it, for `settleTime`.
+    var changedAt: [Int: Date] = [:]
+    /// folderID → its titles.
+    var listings: [Int: Listing] = [:]
+    /// Folders being read page by page: a whole read also says what is gone.
+    var walks: [Int: Walk] = [:]
+    /// Moves on `clear()`: a listing asked for the account that left is not taken.
+    var epoch = 0
+    var saveScheduled = false
+
+    /// Whether a listing asked at `date` is too old to speak about this title.
+    func isSettling(_ itemID: Int, at date: Date) -> Bool {
+      changedAt[itemID].map { date < $0.addingTimeInterval(BookmarkMembershipStore.settleTime) } ?? false
+    }
+
+    func listedFolders(_ itemID: Int) -> Set<Int> {
+      Set(listings.lazy.filter { $0.value.titles.contains(itemID) }.map(\.key))
+    }
+
+    /// This device's word on one title, in both layers.
+    mutating func set(_ itemID: Int, _ folderIDs: Set<Int>, now: Date) {
+      map[itemID] = folderIDs
+      changedAt[itemID] = now
+      for id in folderIDs { listings[id, default: Listing()].titles.insert(itemID) }
+      for id in listings.keys where !folderIDs.contains(id) { listings[id]?.titles.remove(itemID) }
+    }
+  }
+
+  fileprivate struct Listing: Codable, Equatable {
+    var titles: Set<Int> = []
+    /// The folder's `updated` and count when all of it was last read (`BookmarkFolderIndex`).
+    var stamp: String?
+  }
+
+  fileprivate struct Walk {
+    var perPage: Int
+    var nextPage: Int
+    var startedAt: Date
+    var titles: Set<Int>
   }
 
   private let state: Mutex<State>
   private let suite: DefaultsSuite
+  private let fileURL: URL?
+  /// Held over a read of `state` and its write, so the file never goes back in time.
+  private let disk = Mutex(())
 
-  init(defaults suite: DefaultsSuite = .standard) {
+  init(defaults suite: DefaultsSuite = .standard, fileURL: URL? = nil) {
     self.suite = suite
-    state = Mutex(Self.load(from: suite.defaults, addedKey: addedKey))
+    self.fileURL = fileURL
+    var loaded = Self.load(from: suite.defaults, addedKey: addedKey)
+    loaded.listings = fileURL.flatMap { try? Data(contentsOf: $0) }
+      .flatMap { try? JSONDecoder().decode([Int: Listing].self, from: $0) } ?? [:]
+    state = Mutex(loaded)
     suite.defaults.removeObject(forKey: legacyMapKey)
   }
 
-  /// Resolved membership: local overlay wins; otherwise the server hint from the card/item.
+  /// Resolved membership: this launch's word on the title wins; otherwise the folders that
+  /// listed it, with the server hint from the card/item.
   func folderIDs(for itemID: Int, serverHint: Set<Int> = []) -> Set<Int> {
-    state.withLock { $0.map[itemID] } ?? serverHint
+    state.withLock { $0.map[itemID] ?? $0.listedFolders(itemID).union(serverHint) }
   }
 
   func isBookmarked(_ itemID: Int, serverHint: Set<Int> = []) -> Bool {
     !folderIDs(for: itemID, serverHint: serverHint).isEmpty
   }
 
-  /// Replace membership from a trusted payload (`MediaItem.bookmarks` on detail, etc.).
   /// The folders this device knows the title is in, or nil when it has never been told.
   func knownFolderIDs(for itemID: Int) -> Set<Int>? {
-    state.withLock { $0.map[itemID] }
-  }
-
-  func replace(itemID: Int, folderIDs: Set<Int>) {
-    state.withLock { state in
-      state.map[itemID] = folderIDs
+    state.withLock { state -> Set<Int>? in
+      if let known = state.map[itemID] { return known }
+      let listed = state.listedFolders(itemID)
+      return listed.isEmpty ? nil : listed
     }
   }
 
-  /// Adopt a non-empty catalogue hint only when we have no local row yet.
-  func adoptServerHint(itemID: Int, folderIDs: Set<Int>) {
-    guard !folderIDs.isEmpty else { return }
-    state.withLock { state in
-      guard state.map[itemID] == nil else { return }
-      state.map[itemID] = folderIDs
-    }
+  /// Replace membership from a trusted payload (`MediaItem.bookmarks` on detail, etc.).
+  func replace(itemID: Int, folderIDs: Set<Int>, now: Date = Date()) {
+    state.withLock { $0.set(itemID, folderIDs, now: now) }
+    scheduleSave()
   }
 
   /// Seed from a `MediaItem` when the payload included `bookmarks` (even if empty).
@@ -82,8 +135,9 @@ final class BookmarkMembershipStore: Sendable {
 
   @discardableResult
   func toggle(itemID: Int, folderID: Int, serverHint: Set<Int> = []) -> Set<Int> {
-    state.withLock { state in
-      var set = state.map[itemID] ?? serverHint
+    defer { scheduleSave() }
+    return state.withLock { state in
+      var set = state.map[itemID] ?? state.listedFolders(itemID).union(serverHint)
       if set.contains(folderID) {
         set.remove(folderID)
         if set.isEmpty { state.addedAt[itemID] = nil }
@@ -91,7 +145,7 @@ final class BookmarkMembershipStore: Sendable {
         set.insert(folderID)
         state.addedAt[itemID] = Date()
       }
-      state.map[itemID] = set
+      state.set(itemID, set, now: Date())
       persistAddedDates(state)
       return set
     }
@@ -117,11 +171,79 @@ final class BookmarkMembershipStore: Sendable {
 
   func clear() {
     state.withLock { state in
+      let epoch = state.epoch + 1
       state = State()
+      state.epoch = epoch
       let defaults = suite.defaults
       defaults.removeObject(forKey: legacyMapKey)
       defaults.removeObject(forKey: addedKey)
     }
+    // At once: an account's bookmarks must not outlive its sign-out on disk.
+    saveNow()
+  }
+
+  // MARK: - Folder listings
+
+  /// Taken before a listing is asked for, and given back with its answer.
+  var epoch: Int { state.withLock { $0.epoch } }
+
+  /// One page of a folder, as kino.pub just listed it: its titles are in the folder. Once
+  /// every page has been read in order, titles the folder no longer lists leave it. A title
+  /// changed on this device around `askedAt` keeps that change.
+  func note(folderID: Int, itemIDs: [Int], pagination: Pagination?, askedAt: Date, epoch: Int) {
+    let changed = state.withLock { state -> Bool in
+      guard state.epoch == epoch else { return false }
+      let before = state.listings[folderID]
+      for id in itemIDs where !state.isSettling(id, at: askedAt) {
+        state.listings[folderID, default: Listing()].titles.insert(id)
+        state.map[id]?.insert(folderID)
+      }
+      if let whole = state.advanceWalk(folderID, itemIDs: itemIDs, pagination: pagination, askedAt: askedAt) {
+        for id in state.listings[folderID]?.titles ?? []
+        where !whole.titles.contains(id) && !state.isSettling(id, at: whole.startedAt) {
+          state.listings[folderID]?.titles.remove(id)
+          state.map[id]?.remove(folderID)
+        }
+      }
+      return state.listings[folderID] != before
+    }
+    if changed { scheduleSave() }
+  }
+
+  func titles(inFolder id: Int) -> Set<Int> {
+    state.withLock { $0.listings[id]?.titles ?? [] }
+  }
+
+  func stamp(ofFolder id: Int) -> String? {
+    state.withLock { $0.listings[id]?.stamp }
+  }
+
+  func setStamp(_ stamp: String, forFolder id: Int, epoch: Int) {
+    state.withLock { state in
+      guard state.epoch == epoch else { return }
+      state.listings[id, default: Listing()].stamp = stamp
+    }
+    scheduleSave()
+  }
+
+  /// Folders deleted since (on any device) hold nothing any more.
+  func keepOnly(folders ids: Set<Int>, epoch: Int) {
+    let dropped = state.withLock { state -> Bool in
+      guard state.epoch == epoch else { return false }
+      let gone = Set(state.listings.keys).subtracting(ids)
+      for folder in gone {
+        for title in state.listings[folder]?.titles ?? [] { state.map[title]?.remove(folder) }
+        state.listings[folder] = nil
+        state.walks[folder] = nil
+      }
+      return !gone.isEmpty
+    }
+    if dropped { scheduleSave() }
+  }
+
+  /// Everything known of who is where, to tell whether a sync changed any of it.
+  var listedTitles: [Int: Set<Int>] {
+    state.withLock { $0.listings.mapValues(\.titles) }
   }
 
   // MARK: - Persistence
@@ -137,10 +259,115 @@ final class BookmarkMembershipStore: Sendable {
     return state
   }
 
+  /// Pages and toggles come in bursts: one write, a second after the first of them.
+  private func scheduleSave() {
+    guard fileURL != nil else { return }
+    let first = state.withLock { state -> Bool in
+      defer { state.saveScheduled = true }
+      return !state.saveScheduled
+    }
+    guard first else { return }
+    Task.detached(priority: .utility) { [self] in
+      try? await Task.sleep(for: .seconds(1))
+      saveNow()
+    }
+  }
+
+  func saveNow() {
+    guard let fileURL else { return }
+    disk.withLock { _ in
+      let listings = state.withLock { state in
+        state.saveScheduled = false
+        return state.listings
+      }
+      guard !listings.isEmpty else {
+        try? FileManager.default.removeItem(at: fileURL)
+        return
+      }
+      try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+                                               withIntermediateDirectories: true)
+      try? JSONEncoder().encode(listings).write(to: fileURL, options: .atomic)
+    }
+  }
+
   /// Holding `state`, so the disk sees writes in the order memory did.
   private func persistAddedDates(_ state: State) {
     suite.defaults.set(Dictionary(uniqueKeysWithValues: state.addedAt.map { ("\($0.key)", $0.value.timeIntervalSince1970) }),
                           forKey: addedKey)
+  }
+}
+
+private extension BookmarkMembershipStore.State {
+  /// The folder read whole, once `pagination` says this was the last page of a read that
+  /// started at the first and missed none.
+  mutating func advanceWalk(_ folderID: Int, itemIDs: [Int], pagination: Pagination?,
+                            askedAt: Date) -> BookmarkMembershipStore.Walk? {
+    guard let pagination else { return nil }
+    if pagination.current <= 1 {
+      walks[folderID] = .init(perPage: pagination.perpage, nextPage: 1, startedAt: askedAt, titles: [])
+    }
+    guard var walk = walks[folderID], walk.nextPage == max(1, pagination.current),
+          walk.perPage == pagination.perpage else { return nil }
+    walk.titles.formUnion(itemIDs)
+    walk.nextPage += 1
+    walks[folderID] = walk
+    guard pagination.current >= pagination.total else { return nil }
+    walks[folderID] = nil
+    return walk
+  }
+}
+
+// MARK: - Folder index
+
+/// Keeps `BookmarkMembershipStore` level with the account: which titles each folder holds,
+/// so any card anywhere knows it is bookmarked. A folder is read only when kino.pub says it
+/// moved (`updated`, count), one page when the change was this device's own; with nothing
+/// changed there is no request at all.
+@MainActor
+enum BookmarkFolderIndex {
+  private static var running = false
+  private static let perPage = 50
+  /// 2,000 titles a folder.
+  private static let pageLimit = 40
+
+  static func sync(folders: [Bookmark], content: VideoContentService,
+                   membership: BookmarkMembershipStore = .shared) async {
+    // No folders is a failed fetch as often as an empty account: what is known stays.
+    guard !running, !folders.isEmpty else { return }
+    running = true
+    defer { running = false }
+    let epoch = membership.epoch
+    let before = membership.listedTitles
+    membership.keepOnly(folders: Set(folders.map(\.id)), epoch: epoch)
+    for folder in folders {
+      let stamp = "\(folder.updated):\(folder.count)"
+      guard membership.stamp(ofFolder: folder.id) != stamp else { continue }
+      do {
+        try await read(folder, content: content, membership: membership)
+      } catch {
+        // The rest at the next sync: kino.pub is down or the account has left.
+        Logger.app.debug("bookmark index: folder \(folder.id) failed: \(error)")
+        break
+      }
+      guard membership.epoch == epoch else { return }
+      membership.setStamp(stamp, forFolder: folder.id, epoch: epoch)
+    }
+    // No title named: every bookmark glyph on screen looks again.
+    if membership.epoch == epoch, membership.listedTitles != before {
+      NotificationCenter.default.post(name: .bookmarkMembershipDidChange, object: nil)
+    }
+  }
+
+  /// `fetchBookmarkItems` itself tells the store what each page holds.
+  private static func read(_ folder: Bookmark, content: VideoContentService,
+                           membership: BookmarkMembershipStore) async throws {
+    let known = membership.titles(inFolder: folder.id)
+    for page in 1...pageLimit {
+      let data = try await content.fetchBookmarkItems(id: "\(folder.id)", page: page, perPage: perPage)
+      guard let pagination = data.pagination, pagination.current < pagination.total else { return }
+      // Newest first: a first page we knew, and the right number in all, is our own change.
+      if page == 1, Int(folder.count) == known.count, known.isSuperset(of: data.items.map(\.id)) { return }
+    }
   }
 }
 
@@ -210,6 +437,7 @@ enum BookmarkFolderToggle {
 
 extension Notification.Name {
   /// A title went into or out of a bookmark folder on this device (optimistic, and again
-  /// when kino.pub refused and the old membership came back).
+  /// when kino.pub refused and the old membership came back). With no title in it:
+  /// `BookmarkFolderIndex` learned of changes made elsewhere.
   static let bookmarkMembershipDidChange = Notification.Name("Piratic.bookmarkMembershipDidChange")
 }

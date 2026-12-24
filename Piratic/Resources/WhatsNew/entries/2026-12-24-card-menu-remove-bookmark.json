@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "ru": [
+    "Меню карточки знает, что фильм уже в закладках, и убирает его одним нажатием"
+  ],
+  "en": [
+    "A card's menu knows the title is already bookmarked and removes it in one press"
+  ]
+}

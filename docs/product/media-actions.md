@@ -143,6 +143,8 @@ One order on every card, on Кинопаб or not (Sasha, 2026-12-22), a divider
 empty group skipped (`MediaCardContextMenus.entries`):
 
 1. iPhone/iPad only: the row of small buttons (Скачать/Найти · Сохранить · Трейлер).
+   A title already in bookmarks shows a filled bookmark and «Убрать»: one press takes it out of
+   every folder (Sasha, 2026-12-24).
    No Подписаться there: the word does not fit and broke in two.
 2. Смотреть.
 3. Keep and mark: Скачать · В закладки · folder submenu · Подписаться · Отметить просмотр. What the
