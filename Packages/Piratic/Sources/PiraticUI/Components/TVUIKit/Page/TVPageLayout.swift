@@ -425,8 +425,15 @@ public enum TVPageLayout {
                                       heightDimension: dimension)
     let group = NSCollectionLayoutGroup.horizontal(layoutSize: size,
                                                    subitems: [NSCollectionLayoutItem(layoutSize: size)])
-    return NSCollectionLayoutSection(group: group)
+    let layoutSection = NSCollectionLayoutSection(group: group)
+    // The hero ends at the screen's bottom edge: the first row stands off it by the gap
+    // the sections keep between them.
+    if stated > 0 { layoutSection.contentInsets.bottom = hostedHeroGap }
+    return layoutSection
   }
+
+  /// `MediaItemLayout.pageSpacing` on tvOS.
+  private static let hostedHeroGap: CGFloat = 44
 
   /// One full-width focusable header that scrolls with the page. Estimated height is
   /// Rest height is estimated; the cell measures for Dynamic Type so a long title

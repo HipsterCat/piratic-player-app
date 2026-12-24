@@ -70,16 +70,17 @@ final class TVDetailLayoutUITests: XCTestCase {
     try waitForHeroFocus()
     for _ in 1...9 { XCUIRemote.shared.press(.down); Thread.sleep(forTimeInterval: 0.9) }
     note("bottom")
-    XCTAssertTrue(detailPageHasFocus, "the walk down never reached the sections: \(focusedDescription)")
+    // The hero is a section of the same collection: the control tells which part has focus.
+    XCTAssertTrue(detailPageHasFocus && !heroHasFocus,
+                  "the walk down never reached the sections: \(focusedDescription)")
     for step in 1...10 {
       XCUIRemote.shared.press(.up)
       Thread.sleep(forTimeInterval: 0.9)
       note("up \(step)")
-      if !detailPageHasFocus { break }
+      if heroHasFocus { break }
     }
     try shoot("up-end")
-    XCTAssertFalse(detailPageHasFocus, "Up never got out of the sections: \(focusedDescription)")
-    XCTAssertFalse(focusedDescription == "nothing", "focus was lost on the way up")
+    XCTAssertTrue(heroHasFocus, "Up never got back to the hero: \(focusedDescription)")
   }
 
   func testReviewOnTheTitleOpensItsFullTextAndRestoresFocus() throws {

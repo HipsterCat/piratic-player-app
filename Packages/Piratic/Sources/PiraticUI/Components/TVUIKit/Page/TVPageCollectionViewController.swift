@@ -449,7 +449,11 @@ public final class TVPageCollectionViewController: UIViewController {
     let pinned = pinSpanningWidth()
     updateTopClip(besideGridKeyboard: pinned)
     let trailing = pinned ? windowExtension[2].constant : CGFloat(0)
-    let wanted = [-max(frame.minY, 0), CGFloat(0), trailing, -max(window.bounds.maxY - frame.maxY, 0)]
+    // Under a hosted hero, a screen tall, the next section starts below the screen: without
+    // a cell there is no rail for the first Down, or for «+ ещё N», to land on.
+    let below = startsAtScreenTop ? (window.bounds.height / 2).rounded() : 0
+    let wanted = [-max(frame.minY, 0), CGFloat(0), trailing,
+                  -max(window.bounds.maxY - frame.maxY, 0) - below]
     var changed = false
     for (constraint, constant) in zip(windowExtension, wanted) where abs(constraint.constant - constant) > 0.5 {
       constraint.constant = constant

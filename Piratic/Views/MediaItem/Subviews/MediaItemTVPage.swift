@@ -165,7 +165,7 @@ struct MediaItemTVPage: View {
                                     isSeries: model.hero.mediaItem.isEpisodic,
                                     debugLog: model.hero.externalMetadata.debugLog)
       .padding(.horizontal, MediaItemLayout.horizontalInset)
-      .padding(.bottom, 60)
+      .padding(.bottom, 60 + MediaItemLayout.pageSpacing)
   }
 
   /// Hosted roots are a separate SwiftUI graph, so the page's environment is written
