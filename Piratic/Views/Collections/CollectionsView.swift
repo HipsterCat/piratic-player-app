@@ -6,6 +6,7 @@
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import PiraticMetadata
 
 /// The full collections browser, pushed from Home's collections row or opened from the
 /// sidebar. Three looks (`CollectionsLayout`, View menu):
@@ -571,9 +572,9 @@ enum CollectionCounts {
       facts.append(TVPageFact(symbol: .system(symbol), value: value(count), spoken: spoken(count)))
     }
     add(total, "film.stack", { $0.formatted() }, titles)
-    add(views, "eyes", CompactCountFormat.views) { "\($0.formatted()) \("MediaItem_CatalogViews".localized)" }
+    add(views, "eyes", { CompactCountFormat.views($0) }) { "\($0.formatted()) \("MediaItem_CatalogViews".localized)" }
     add(watchers, "bookmark.fill", { $0.formatted() }, subscribers)
-    add(likes, "heart", CompactCountFormat.views) { "\("Collections_Likes".localized) \($0.formatted())" }
+    add(likes, "heart", { CompactCountFormat.views($0) }) { "\("Collections_Likes".localized) \($0.formatted())" }
     return facts
   }
 
