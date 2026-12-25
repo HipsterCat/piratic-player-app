@@ -99,7 +99,7 @@ struct PlaybackSettingsPane: View {
   private var audioSection: some View {
     Section {
       NavigationLink(value: SettingsDetailRoute.languageList(.audio)) {
-        LabeledContent("Prefer audio in", value: languageList(settings.resolvedAudioLanguages(system: PlaybackLanguageList.systemLanguages)))
+        LabeledContent("Prefer audio in", value: languageList(settings.resolvedAudioLanguages(system: PlaybackLanguageList.defaultLanguages)))
       }
 
       Picker("Lowest acceptable dub", selection: $minimumDubKind) {
@@ -114,7 +114,7 @@ struct PlaybackSettingsPane: View {
     } header: {
       Text("Audio")
     } footer: {
-      Text("Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's.")
+      Text("Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the languages of all your devices.")
     }
   }
 
@@ -127,7 +127,7 @@ struct PlaybackSettingsPane: View {
       }
       .pickerStyle(.menu)
       NavigationLink(value: SettingsDetailRoute.languageList(.subtitles)) {
-        LabeledContent("Prefer subtitles in", value: languageList(settings.resolvedSubtitleLanguages(system: PlaybackLanguageList.systemLanguages)))
+        LabeledContent("Prefer subtitles in", value: languageList(settings.resolvedSubtitleLanguages(system: PlaybackLanguageList.defaultLanguages)))
       }
       Toggle("Prefer non-CC / non-SDH", isOn: $preferNonCCSubtitles)
       // The dual-subtitle stage's rows — parked with the sidecar machinery they feed.
