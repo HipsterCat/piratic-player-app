@@ -2035,7 +2035,7 @@ struct SeasonsRailView: View {
       .compactMap { number, rows in
         guard let date = rows.lazy.compactMap(\.airDate).first else { return nil }
         return SeasonEpisodeLine(id: number, number: number,
-                                 name: KinoEpisodeGrid.preferredName(rows.compactMap(\.name)),
+                                 name: KinoEpisodeGrid.preferredName(rows.compactMap(\.name), number: number),
                                  date: absoluteAirDate(date), isWatched: false, isAvailable: false)
       }
   }

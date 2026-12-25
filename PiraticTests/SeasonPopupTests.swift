@@ -45,14 +45,14 @@ final class SeasonPopupTests: XCTestCase {
   }
 
   func testAnAnnouncedSeasonListsItsOwnDatedEpisodes() {
-    let official = [EpisodeSchedule(episodeNumber: 2, seasonNumber: 3, name: "Second", airDate: .now),
+    let official = [EpisodeSchedule(episodeNumber: 2, seasonNumber: 3, name: "Red Coast", airDate: .now),
                     EpisodeSchedule(episodeNumber: 1, seasonNumber: 2, name: "Old", airDate: .now),
-                    EpisodeSchedule(episodeNumber: 1, seasonNumber: 3, name: "First", airDate: .now),
-                    EpisodeSchedule(episodeNumber: 1, seasonNumber: 3, name: "First", airDate: .now),
+                    EpisodeSchedule(episodeNumber: 1, seasonNumber: 3, name: "Judgment Day", airDate: .now),
+                    EpisodeSchedule(episodeNumber: 1, seasonNumber: 3, name: "Judgment Day", airDate: .now),
                     EpisodeSchedule(episodeNumber: 3, seasonNumber: 3, name: "Undated")]
     let lines = SeasonsRailView.announcedLines(official, season: 3)
     XCTAssertEqual(lines.map(\.number), [1, 2], "a row per episode, not per language; undated ones wait")
-    XCTAssertEqual(lines.map(\.name), ["First", "Second"])
+    XCTAssertEqual(lines.map(\.name), ["Judgment Day", "Red Coast"])
     XCTAssertFalse(lines.contains { $0.isAvailable })
   }
 
