@@ -37,7 +37,7 @@ final class MacNavigationHistory {
   /// A sidebar place's name and glyph, as the sidebar shows them — set by the window's
   /// shell, which knows the places (bookmark folders among them).
   @ObservationIgnored var placeLabel: (NavigationTabs) -> (title: String, systemImage: String) = { _ in
-    ("Home".localized, "house")
+    ("Home".localized, HomeGlyph.outline)
   }
   /// Enough for a long evening; the oldest steps go first.
   static let limit = 60

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac", "tv"],
+  "ru": [
+    "В «Продолжить просмотр» высокая карточка больше не встаёт среди широких"
+  ],
+  "en": [
+    "Continue Watching no longer has a tall card standing among the wide ones"
+  ]
+}

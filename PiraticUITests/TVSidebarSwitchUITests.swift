@@ -140,9 +140,11 @@ final class TVSidebarSwitchUITests: XCTestCase {
     return first(in: root) { $0.elementType == .collectionView && $0.label == "Sidebar" }
   }
 
-  /// Cells only: the list's scroll bars are its children too, «0 pages» by label.
+  /// Cells only: the list's scroll bars are its children too, «0 pages» by label. The
+  /// lines between the groups are cells the focus passes over.
   private var sidebarRows: [String] {
-    (sidebar?.children ?? []).filter { $0.elementType == .cell }.map(label).filter { !$0.isEmpty }
+    (sidebar?.children ?? []).filter { $0.elementType == .cell }.map(label)
+      .filter { !$0.allSatisfy { $0 == "─" } }
   }
 
   /// The focus is on the row's cell, which has no label of its own: its button does.

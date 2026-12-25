@@ -4,43 +4,50 @@
 //  PiraticUI
 //
 //  The top of a person's page: a portrait, and beside it the name, the roles, the dates, the
-//  first lines of the biography and the buttons. The band itself never takes focus, its buttons
-//  do: focus on the whole of it was a grey slab across the screen (Sasha, 2026-12-25).
+//  first lines of the biography, a control of its own; «Подписаться» in the top trailing corner.
+//  The band itself never takes focus, its controls do: focus on the whole of it was a grey slab
+//  across the screen (Sasha, 2026-12-25).
 //
-//  The buttons stand on the photo's bottom edge and the text hangs from its top, so what TMDB
-//  adds later moves nothing: not the button under focus, not the grid.
+//  The photo's size is fixed and the text hangs from its top, so what TMDB adds later moves
+//  nothing: not the control under focus, not the grid.
 //
 
 import UIKit
 
 @MainActor
 final class TVPagePersonHeaderCell: UICollectionViewCell {
-  /// 2:3, a poster's shape, as the portrait has on the other platforms. As tall as the name, the
-  /// roles, two lines of facts, the biography's lines and a button.
-  nonisolated static let photoSize = CGSize(width: 272, height: 408)
+  /// 2:3, a poster's shape, as the portrait has on the other platforms. As tall as the text beside
+  /// it: the name, the roles, two lines of facts and the biography's lines (Sasha, 2026-12-25).
+  nonisolated static let photoSize = CGSize(width: 188, height: 282)
   private static let photoCornerRadius: CGFloat = 20
   private static let photoGap: CGFloat = 48
   private static let actionSpacing: CGFloat = 20
-  private static let actionsGap: CGFloat = 20
+  private static let actionsGap: CGFloat = 40
   /// Past this a line of text is too long to read from the sofa.
   private static let textWidth: CGFloat = 1160
-  /// The whole biography is behind its button.
-  private static let biographyLines = 3
 
   var onAction: ((TVPageChip) -> Void)?
+  /// The biography was pressed: the whole of it is the page's to show.
+  var onBiography: (() -> Void)?
+  /// The control under the header, for Down from the corner when there is no biography to stop at.
+  var controlBelow: (() -> UIFocusEnvironment?)?
 
   private let photo = UIImageView()
   private let initials = UILabel()
   private let nameLabel = UILabel()
   private let rolesLabel = UILabel()
   private let detailsLabel = UILabel()
-  private let biographyLabel = UILabel()
+  private let biography = TVPageBiographyView()
   private let text = UIStackView()
   private let actions = UIStackView()
   private var actionViews: [(id: String, view: TVPageChipView)] = []
-  /// Up from the filters reaches the buttons from any column, the one under the photo too.
+  /// Up from the filters reaches the header from any column, the one under the photo too.
   private let entryGuide = UIFocusGuide()
-  private weak var lastAction: TVPageChipView?
+  /// Between the biography and the button in the corner, which share neither a row nor a column:
+  /// over the biography, and to its right under the button.
+  private let aboveBiographyGuide = UIFocusGuide()
+  private let besideBiographyGuide = UIFocusGuide()
+  private weak var lastControl: UIView?
 
   private var portraits: [TVPageMasthead.Portrait] = []
   private var shownPortrait: URL?
@@ -70,18 +77,18 @@ final class TVPagePersonHeaderCell: UICollectionViewCell {
     detailsLabel.font = UIFont.preferredFont(forTextStyle: .body)
     detailsLabel.textColor = .secondaryLabel
     detailsLabel.numberOfLines = 0
-    biographyLabel.font = UIFont.preferredFont(forTextStyle: .body)
-    biographyLabel.textColor = .secondaryLabel
-    biographyLabel.numberOfLines = Self.biographyLines
-    biographyLabel.lineBreakMode = .byTruncatingTail
+    biography.onSelect = { [weak self] in self?.onBiography?() }
 
     text.axis = .vertical
     text.alignment = .fill
     text.spacing = 4
-    for label in [nameLabel, rolesLabel, detailsLabel, biographyLabel] {
+    for label in [nameLabel, rolesLabel, detailsLabel] {
       label.adjustsFontForContentSizeCategory = true
+      // A long name gives way to the button in the corner.
+      label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
       text.addArrangedSubview(label)
     }
+    text.addArrangedSubview(biography)
     text.setCustomSpacing(14, after: detailsLabel)
 
     actions.axis = .horizontal
@@ -91,12 +98,14 @@ final class TVPagePersonHeaderCell: UICollectionViewCell {
       view.translatesAutoresizingMaskIntoConstraints = false
       contentView.addSubview(view)
     }
-    contentView.addLayoutGuide(entryGuide)
+    for guide in [entryGuide, aboveBiographyGuide, besideBiographyGuide] { contentView.addLayoutGuide(guide) }
 
     let hug = contentView.bottomAnchor.constraint(equalTo: photo.bottomAnchor)
     hug.priority = .defaultLow
     let fill = text.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
-    fill.priority = .defaultHigh
+    fill.priority = .defaultHigh - 10
+    let noActions = actions.widthAnchor.constraint(equalToConstant: 0)
+    noActions.priority = .fittingSizeLevel
     NSLayoutConstraint.activate([
       photo.topAnchor.constraint(equalTo: contentView.topAnchor),
       photo.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
@@ -105,24 +114,35 @@ final class TVPagePersonHeaderCell: UICollectionViewCell {
       contentView.bottomAnchor.constraint(greaterThanOrEqualTo: photo.bottomAnchor),
       hug,
       fill,
+      noActions,
 
       initials.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
       initials.centerYAnchor.constraint(equalTo: photo.centerYAnchor),
 
       text.topAnchor.constraint(equalTo: contentView.topAnchor),
       text.leadingAnchor.constraint(equalTo: photo.trailingAnchor, constant: Self.photoGap),
-      text.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor),
+      text.trailingAnchor.constraint(lessThanOrEqualTo: actions.leadingAnchor, constant: -Self.actionsGap),
+      text.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor),
       text.widthAnchor.constraint(lessThanOrEqualToConstant: Self.textWidth),
 
-      actions.topAnchor.constraint(greaterThanOrEqualTo: text.bottomAnchor, constant: Self.actionsGap),
-      actions.leadingAnchor.constraint(equalTo: text.leadingAnchor),
-      actions.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor),
-      actions.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+      actions.topAnchor.constraint(equalTo: contentView.topAnchor),
+      actions.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+      actions.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor),
 
       entryGuide.topAnchor.constraint(equalTo: contentView.topAnchor),
       entryGuide.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
       entryGuide.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-      entryGuide.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+      entryGuide.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+
+      aboveBiographyGuide.topAnchor.constraint(equalTo: contentView.topAnchor),
+      aboveBiographyGuide.leadingAnchor.constraint(equalTo: text.leadingAnchor),
+      aboveBiographyGuide.trailingAnchor.constraint(equalTo: actions.leadingAnchor),
+      aboveBiographyGuide.bottomAnchor.constraint(equalTo: biography.topAnchor),
+
+      besideBiographyGuide.topAnchor.constraint(equalTo: actions.bottomAnchor),
+      besideBiographyGuide.leadingAnchor.constraint(equalTo: text.trailingAnchor),
+      besideBiographyGuide.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+      besideBiographyGuide.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
     ])
     contentView.accessibilityIdentifier = "piratic.person-header"
   }
@@ -133,7 +153,7 @@ final class TVPagePersonHeaderCell: UICollectionViewCell {
     set(nameLabel, header.title)
     set(rolesLabel, header.subtitle)
     set(detailsLabel, header.details.joined(separator: "\n"))
-    set(biographyLabel, header.biography?.replacingOccurrences(of: "\n\n", with: "\n"))
+    biography.configure(text: header.biography, more: header.biographyMore)
     initials.text = PersonInitials.of(header.title)
     configure(actions: header.actions)
     show(header.portraits)
@@ -145,7 +165,7 @@ final class TVPagePersonHeaderCell: UICollectionViewCell {
     label.isHidden = value?.isEmpty != false
   }
 
-  // MARK: - Buttons
+  // MARK: - Focus
 
   /// The same button keeps its view, and with it focus, when its title or its neighbours change.
   private func configure(actions chips: [TVPageChip]) {
@@ -161,39 +181,63 @@ final class TVPagePersonHeaderCell: UICollectionViewCell {
       }
       return (chip.id, view)
     }
-    updateEntryGuide()
+    updateFocusGuides()
   }
 
-  private var entryAction: TVPageChipView? {
-    if let lastAction, actionViews.contains(where: { $0.view === lastAction }) { return lastAction }
-    return actionViews.first?.view
+  /// The biography, then the buttons.
+  private var controls: [UIView] {
+    var controls: [UIView] = biography.isHidden ? [] : [biography]
+    for action in actionViews { controls.append(action.view) }
+    return controls
   }
 
-  private var focusedAction: TVPageChipView? {
-    guard let focused = UIFocusSystem.focusSystem(for: self)?.focusedItem as? UIView else { return nil }
-    return actionViews.first { focused.isDescendant(of: $0.view) }?.view
+  /// The one focus was on last, so the biography's popup closes back onto it.
+  private var entryControl: UIView? {
+    controls.first { $0 === lastControl } ?? controls.first
   }
 
-  private func updateEntryGuide() {
-    entryGuide.preferredFocusEnvironments = entryAction.map { [$0] } ?? []
-    entryGuide.isEnabled = !actionViews.isEmpty && focusedAction == nil
+  private func control(holding view: UIView?) -> UIView? {
+    guard let view else { return nil }
+    return controls.first { view.isDescendant(of: $0) }
+  }
+
+  private var focusedControl: UIView? {
+    control(holding: UIFocusSystem.focusSystem(for: self)?.focusedItem as? UIView)
+  }
+
+  private func updateFocusGuides() {
+    let focused = focusedControl
+    point(entryGuide, at: focused == nil ? entryControl : nil)
+    var above: UIFocusEnvironment?
+    var beside: UIFocusEnvironment?
+    if focused === biography {
+      above = actionViews.first?.view
+      beside = above
+    } else if focused != nil {
+      above = biography.isHidden ? nil : biography
+      beside = above ?? controlBelow?()
+    }
+    point(aboveBiographyGuide, at: above)
+    point(besideBiographyGuide, at: beside)
+  }
+
+  private func point(_ guide: UIFocusGuide, at target: UIFocusEnvironment?) {
+    guide.preferredFocusEnvironments = target.map { [$0] } ?? []
+    guide.isEnabled = target != nil
   }
 
   override var canBecomeFocused: Bool { false }
 
-  /// None while a button has focus: naming one then turned Up to the tab bar down.
+  /// None while a control has focus: naming one then turned Up to the tab bar down.
   override var preferredFocusEnvironments: [UIFocusEnvironment] {
-    guard focusedAction == nil else { return [] }
-    return entryAction.map { [$0] } ?? []
+    guard focusedControl == nil else { return [] }
+    return entryControl.map { [$0] } ?? []
   }
 
   override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
     super.didUpdateFocus(in: context, with: coordinator)
-    if let next = context.nextFocusedView,
-       let action = actionViews.first(where: { next.isDescendant(of: $0.view) }) {
-      lastAction = action.view
-    }
-    updateEntryGuide()
+    if let next = control(holding: context.nextFocusedView) { lastControl = next }
+    updateFocusGuides()
   }
 
   // MARK: - Portrait
@@ -243,9 +287,11 @@ final class TVPagePersonHeaderCell: UICollectionViewCell {
   ) -> UICollectionViewLayoutAttributes {
     let attributes = layoutAttributes.copy() as! UICollectionViewLayoutAttributes
     let width = layoutAttributes.size.width
-    let lineWidth = min(width - Self.photoSize.width - Self.photoGap, Self.textWidth)
+    let buttons = actionViews.isEmpty ? 0
+      : actions.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width
+    let lineWidth = min(width - Self.photoSize.width - Self.photoGap - buttons - Self.actionsGap, Self.textWidth)
     detailsLabel.preferredMaxLayoutWidth = lineWidth
-    biographyLabel.preferredMaxLayoutWidth = lineWidth
+    biography.preferredMaxLayoutWidth = lineWidth
     let fitting = contentView.systemLayoutSizeFitting(
       CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
       withHorizontalFittingPriority: .required,
@@ -264,6 +310,9 @@ final class TVPagePersonHeaderCell: UICollectionViewCell {
     photo.image = nil
     initials.isHidden = false
     onAction = nil
+    onBiography = nil
+    controlBelow = nil
+    lastControl = nil
   }
 }
 #endif

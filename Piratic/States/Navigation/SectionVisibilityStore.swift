@@ -178,10 +178,9 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
     }
   }
 
-#if os(tvOS)
-  /// Above Settings in the TV's sidebar; the rest of the catalogue is under the services.
-  var leadsTVSidebar: Bool { [.series, .movies, .tv, .anime].contains(self) }
-#endif
+  /// The catalogue proper, above the services in the TV's and iPad's sidebars; the genres
+  /// are below them.
+  var leadsCatalog: Bool { [.series, .movies, .tv, .catalog, .collections].contains(self) }
 
   static func places(in group: Group) -> [SidebarPlace] {
     available.filter { $0.group == group }
@@ -253,7 +252,7 @@ final class SectionVisibilityStore: ObservableObject {
   static let allBrowseTabs: [BrowseTabSpec] = {
     var tabs: [BrowseTabSpec] = [
       BrowseTabSpec(id: "home", tab: .home, titleKey: "Home",
-                    localizedTitle: "Home".localized, systemImage: "house.fill", defaultVisible: true),
+                    localizedTitle: "Home".localized, systemImage: HomeGlyph.filled, defaultVisible: true),
       BrowseTabSpec(id: "library", tab: .library, titleKey: "TabLibrary",
                     localizedTitle: "TabLibrary".localized, systemImage: "rectangle.stack", defaultVisible: true),
       BrowseTabSpec(id: "series", tab: .series, titleKey: "Series",

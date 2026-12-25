@@ -399,11 +399,13 @@ public struct TVPageMasthead: Hashable, Sendable {
   public let subtitle: String?
   /// A person's dates and birthplace, a line each.
   public let details: [String]
-  /// A person's biography; the header shows its first lines.
+  /// A person's biography; the header shows its first lines, a control that sends the masthead to `onSelect`.
   public let biography: String?
+  /// «Ещё», where the biography's lines are cut.
+  public let biographyMore: String?
   /// A person's portraits, the first that loads is shown.
   public let portraits: [Portrait]
-  /// A person's buttons, under the text. The first takes focus as the page opens.
+  /// A person's buttons, in the header's top trailing corner.
   public let actions: [TVPageChip]
   /// SF Symbol above a collection title. No plate behind it.
   public let symbolName: String?
@@ -416,6 +418,7 @@ public struct TVPageMasthead: Hashable, Sendable {
               subtitle: String? = nil,
               details: [String] = [],
               biography: String? = nil,
+              biographyMore: String? = nil,
               portraits: [Portrait] = [],
               actions: [TVPageChip] = [],
               symbolName: String? = nil,
@@ -426,6 +429,7 @@ public struct TVPageMasthead: Hashable, Sendable {
     self.subtitle = subtitle
     self.details = details
     self.biography = biography
+    self.biographyMore = biographyMore
     self.portraits = portraits
     self.actions = actions
     self.symbolName = symbolName
@@ -457,11 +461,12 @@ public enum TVPageItem: Hashable {
   case hosted(id: String, height: CGFloat)
   case placeholder(Int)
 
-  /// Something in it takes focus: not a skeleton, nor a person's header without buttons.
+  /// The page's first row can be it: not a skeleton, nor a person's header, whose controls are
+  /// above the filters the page starts on.
   var takesFocus: Bool {
     switch self {
     case .placeholder: return false
-    case .masthead(let header): return header.style != .person || !header.actions.isEmpty
+    case .masthead(let header): return header.style != .person
     default: return true
     }
   }
@@ -976,6 +981,14 @@ extension [TVPageSection] {
   /// The first section with real items that was not among `previous`.
   func firstRevealed(since previous: Set<String>) -> Int? {
     firstIndex { !previous.contains($0.id) && !$0.isPlaceholder }
+  }
+}
+
+extension TVPageSection {
+  /// A person's header, always the first section of its page.
+  var startsWithPersonHeader: Bool {
+    guard case .masthead(let header)? = items.first else { return false }
+    return header.style == .person
   }
 }
 #endif

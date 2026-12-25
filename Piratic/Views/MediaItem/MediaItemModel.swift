@@ -5162,6 +5162,18 @@ struct ExternalTitle: Hashable, Sendable {
 
   var itemID: Int { -(Self.idBase + tmdbID * 2 + (isSeries ? 1 : 0)) }
 
+  /// The wide cover of a title whose payload carries no wide art (one started from TMDB's
+  /// page, most often): the worker's, by its id. Never nil: empty is a wide card on its plate,
+  /// while a nil drew a poster twice as tall in the middle of a wide row (Sasha, 2026-12-26).
+  static func wideCover(itemID: Int, imdb: Int? = nil, kinopoisk: Int? = nil) -> String {
+    let cover = if let external = ExternalTitle(itemID: itemID) {
+      CoverArtwork.workerWideURL(tmdb: external.tmdbKey, titleID: itemID)
+    } else {
+      CoverArtwork.workerWideURL(kinopubID: itemID, imdb: imdb, kinopoisk: kinopoisk)
+    }
+    return cover ?? ""
+  }
+
   /// Out or not, as the list the title was opened from dated it (TMDB's release day), by
   /// stand-in item id. The page decides «Где смотреть» or «Открыть на TMDB» from it at
   /// once, instead of swapping the button when TMDB's details answer (Sasha, 2026-12-04).

@@ -257,6 +257,17 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(card.landscapeImageURL, "https://x/item/wide/1.jpg")
   }
 
+  /// Without wide art it stays a wide card: a poster among them stood twice as tall as the row.
+  func testCardsWithNoWideArtStayWide() {
+    let bare = Posters(small: "", medium: "https://x/img/poster/by/tmdb/tv/5", big: "", wide: nil)
+    let item = WatchingItem(id: ExternalTitle(tmdbID: 5, isSeries: true).itemID, type: "serial", title: "A",
+                            posters: bare, total: 5, watched: 1)
+    XCTAssertTrue(LibrarySectionCatalog.continueCard(for: item, history: nil).isLandscape)
+    let entry = HistoryEntry(item: .init(id: 8, type: "movie", title: "B", posters: bare),
+                             media: .init(id: 9, number: 1), time: 1, lastSeen: 1_700_000_000)
+    XCTAssertTrue(HistoryView.card(for: entry, id: 42).isLandscape)
+  }
+
   /// Continue is the unfinished films, then the unfinished series kino.pub lists less the
   /// followed ones — Subscriptions shows those.
   @MainActor
