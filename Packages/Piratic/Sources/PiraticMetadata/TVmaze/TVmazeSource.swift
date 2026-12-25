@@ -5,7 +5,7 @@ public protocol TVmazeAccessProviding: Sendable {
   var isTVmazeEnabled: Bool { get }
 }
 
-/// TVmaze through our worker's `GET /v1/tvmaze/show?imdb=` (kept there 6 h, 3 days
+/// TVmaze through our worker's `GET /v1/tvmaze/show?imdb=` or `?tmdb=tv/…` (kept there 6 h, 3 days
 /// for an ended show). Keyless (Sasha, 2026-11-29).
 ///
 /// What it is for: the minute each episode airs (`airstamp`, in UTC from the channel's
@@ -35,19 +35,29 @@ public final class TVmazeSource: MetadataSource, Sendable {
     self.cache = cache
   }
 
-  /// The show, or nil when it is not a series, has no IMDb id, or TVmaze does not know it.
+  /// How the worker is asked: by IMDb id, else by TMDB id, which it answers from the TVmaze id
+  /// our title holds — set by hand in Title IDs, or found (Sasha 2026-12-25, «Подслушано в
+  /// Выборге»: no IMDb id anywhere, so its TVmaze id did nothing).
+  static func lookup(for identity: MediaIdentity) -> URLQueryItem? {
+    guard identity.isSeries else { return nil }
+    if let imdb = identity.imdb, !imdb.isEmpty { return URLQueryItem(name: "imdb", value: imdb) }
+    if let tmdb = identity.linkedTMDB, tmdb.hasPrefix("tv/") { return URLQueryItem(name: "tmdb", value: tmdb) }
+    return nil
+  }
+
+  /// The show, or nil when it is not a series, has no id to ask by, or TVmaze does not know it.
   public func show(for identity: MediaIdentity) async -> (show: TVmazeShow?, debug: SourceDebugEntry) {
     guard let base = configuration.proxyBaseURL else {
       return (nil, Self.debug(url: "(no proxy)", ok: false, body: "Worker URL is not configured."))
     }
-    guard identity.isSeries, let imdb = identity.imdb, !imdb.isEmpty else {
-      return (nil, Self.debug(url: "(no imdb id)", ok: false, body: "Skipped — not a series or no IMDb id."))
+    guard let lookup = Self.lookup(for: identity), let value = lookup.value else {
+      return (nil, Self.debug(url: "(no id)", ok: false, body: "Skipped — not a series, or no IMDb or TMDB id."))
     }
     var components = URLComponents(url: base.appending(path: "v1/tvmaze/show"), resolvingAgainstBaseURL: false)
-    components?.queryItems = [URLQueryItem(name: "imdb", value: imdb)]
+    components?.queryItems = [lookup]
     guard let url = components?.url else { return (nil, Self.debug(url: "(bad url)", ok: false, body: "")) }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "tvmaze/imdb/\(imdb)", ttl: Self.ttl, serveStale: true) { [client] in
+    let entry = await cache.deduped(key: "tvmaze/\(lookup.name)/\(value)", ttl: Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {

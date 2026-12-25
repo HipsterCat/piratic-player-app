@@ -50,7 +50,7 @@ time, in app code, at runtime.
 | AniList | — | no | Anime, alongside MAL / Shikimori |
 | Plex / Jellyfin | — | no | User-linked libraries, not metadata sources |
 | **IntroDB** | see [skip-times.md](skip-times.md) | yes (client) | One of the skip-time sources |
-| **TVmaze** | — | worker `/v1/tvmaze`, artwork in `sources.js` | Keyless, episode-level: air dates, schedules, per-episode artwork. Lookup by TVDB or IMDb id; AniShelf's resolution ladder in [research/other-projects-sources.md](../research/other-projects-sources.md) |
+| **TVmaze** | — | worker `/v1/tvmaze`, artwork in `sources.js` | Keyless, episode-level: air dates, schedules, per-episode artwork. Lookup by TVmaze (Title IDs), IMDb or TVDB id; AniShelf's resolution ladder in [research/other-projects-sources.md](../research/other-projects-sources.md) |
 | **Wikidata / Wikipedia** | — | no | The id bridge between everything, plus person bios. We already capture `wikidata_id` from TMDB and do nothing with it. `WikidataArtworkProvider.swift`, `WikipediaArtworkProvider.swift` |
 | **Kitsu** | — | no | Anime, alongside AniList/MAL. `KitsuArtworkProvider.swift` |
 | **OpenSubtitles** | — | no | Subtitles. `Lume/Services/Network/OpenSubtitlesClient.swift` |
