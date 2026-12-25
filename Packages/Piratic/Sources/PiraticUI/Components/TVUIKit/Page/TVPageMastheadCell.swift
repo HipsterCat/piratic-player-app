@@ -248,7 +248,9 @@ final class TVPageMastheadCell: UICollectionViewCell {
       rebuildStats(header.stats)
       cancelImage()
     }
-    accessibilityLabel = isPerson ? header.title : [header.title, header.subtitle].compactMap { $0 }.joined(separator: ", ")
+    // Under a logo the line already begins with the name.
+    let spokenTitle = header.companyLogoURL != nil && header.subtitle != nil ? nil : header.title
+    accessibilityLabel = isPerson ? header.title : [spokenTitle, header.subtitle].compactMap { $0 }.joined(separator: ", ")
     setNeedsLayout()
   }
 
