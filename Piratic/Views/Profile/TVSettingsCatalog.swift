@@ -1019,14 +1019,14 @@ final class TVSettingsCatalog {
 
   /// Select shows or hides a row; *Edit* reorders, the way Settings › Apple TV Languages
   /// does (`TSKEditing`, move only — a tab is hidden, never removed).
-  /// The places the optional sidebar shows (`TVNavigationStyle.sidebar`): what kino.pub
-  /// has, then the Library's sections. The same ticks as the Mac and iPad sidebars.
+  /// The places the optional sidebar shows (`TVNavigationStyle.sidebar`): the
+  /// catalogue's. What is the viewer's is inside «Моё». The same ticks as the Mac and iPad sidebars.
   private var sidebarPlacesList: OrderedList {
     let store = SectionVisibilityStore.shared
-    let places = SidebarPlace.places(in: .browse) + SidebarPlace.places(in: .library)
+    let places = SidebarPlace.places(in: .browse)
     return OrderedList(
       title: "Боковое меню",
-      description: "Какие разделы видны в боковом меню. Поиск, Главная, папки закладок и Настройки там всегда.",
+      description: "Какие разделы видны в боковом меню. Поиск, Главная, Моё и Настройки там всегда.",
       symbol: "sidebar.left",
       items: {
         places.map {

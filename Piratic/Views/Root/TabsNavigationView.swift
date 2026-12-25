@@ -1136,15 +1136,15 @@ struct TabsNavigationView: View {
   }
 
   /// The Apple TV app's own sidebar, as an option (Sasha, 2026-12-01; Plozz offers both):
-  /// `TabView` `.sidebarAdaptable`, which on tvOS is always the sidebar. Search on top,
-  /// Home, then the sections the Mac sidebar has — «Каталог», «Библиотека», the bookmark
-  /// folders — and Settings last.
+  /// `TabView` `.sidebarAdaptable`, which on tvOS is always the sidebar. One list with no
+  /// headers (Sasha, 2026-12-25: there is no Edit beside them here): Search, Home, «Моё»,
+  /// Series, Movies, TV, Anime, Settings, then the services and the rest of the catalogue.
   ///
   /// The places are the ones ticked in Settings › Вкладки и Главная › Боковое меню: tvOS
   /// has no `TabViewCustomization` and no `defaultVisibility` (both
   /// `@available(tvOS, unavailable)`, AppleTVOS27.3 SDK), so the sidebar has no Edit of its
-  /// own, and a hidden place is simply not built. A Library row is that one Library
-  /// section full width (`LibraryModel.pinned`): the sidebar is its list of sections.
+  /// own, and a hidden place is simply not built. The Library's places and the bookmark
+  /// folders are sections inside «Моё», as with the top tabs.
   private var tvSidebar: some View {
     TVSearchSessionContainer(catalog: makeSearchCatalog()) { session in
       TabView(selection: tabSelection) {
@@ -1157,73 +1157,25 @@ struct TabsNavigationView: View {
           content(for: .home)
         }
 
-        TabSection("SidebarServices".localized) {
-          ForEach(tvSidebarPlaces(.services)) { place in
-            Tab(value: place.tab) {
-              content(for: place.tab)
-            } label: {
-              place.label
-            }
-          }
+        // What is the viewer's, on one page with its own list of sections.
+        Tab("TabLibrary", systemImage: "rectangle.stack", value: NavigationTabs.library) {
+          content(for: .library)
         }
 
-        TabSection("Catalog".localized) {
-          ForEach(tvSidebarPlaces(.browse)) { place in
-            Tab(value: place.tab) {
-              content(for: place.tab)
-            } label: {
-              Label(place.title, glyph: place.systemImage)
-            }
-          }
-        }
-
-        TabSection("Library".localized) {
-          ForEach(tvSidebarPlaces(.library)) { place in
-            Tab(value: place.tab) {
-              if let section = place.librarySection {
-                pinnedLibrary(section, tab: place.tab)
-                  .requiresKinoPub(!place.worksWithoutSource)
-              }
-            } label: {
-              Label(place.title, glyph: place.systemImage)
-            }
-          }
-        }
-
-        // kino.pub's bookmarks: not in the menu until it is connected (tvOS has no
-        // `TabContent.hidden`).
-        if hasSource {
-        TabSection("BookmarkCollections".localized) {
-          Tab("Library_AllBookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
-            pinnedLibrary(.allBookmarks, tab: .bookmarks)
-              .requiresKinoPub()
-          }
-          ForEach(sidebarFolders, id: \.id) { folder in
-            Tab(folder.title, systemImage: "folder", value: NavigationTabs.bookmark(folder.id)) {
-              pinnedLibrary(.folder(folder.id), tab: .bookmark(folder.id))
-                .requiresKinoPub()
-            }
-          }
-          if showsLocalBookmarksRow {
-            Tab("LocalBookmarks_NotOnKinopub".localized, systemImage: "folder",
-                value: NavigationTabs.bookmark(LocalBookmarkStore.folderID)) {
-              RouteStack(tab: .bookmark(LocalBookmarkStore.folderID)) {
-                LocalBookmarksView(title: "LocalBookmarks_NotOnKinopub".localized)
-              }
-            }
-          }
-        }
-        } else {
-          // Without kino.pub: the device's own list, synced by iCloud.
-          Tab("Bookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
-            RouteStack(tab: .bookmarks) {
-              LocalBookmarksView()
-            }
-          }
+        ForEach(tvSidebarPlaces(.browse).filter(\.leadsTVSidebar)) { place in
+          tvSidebarTab(place)
         }
 
         Tab("Settings", systemImage: "gear", value: NavigationTabs.settings) {
           settingsContent
+        }
+
+        ForEach(tvSidebarPlaces(.services)) { place in
+          tvSidebarTab(place)
+        }
+
+        ForEach(tvSidebarPlaces(.browse).filter { !$0.leadsTVSidebar }) { place in
+          tvSidebarTab(place)
         }
       }
       .tabViewStyle(.sidebarAdaptable)
@@ -1234,19 +1186,12 @@ struct TabsNavigationView: View {
     sectionStore.orderedPlaces(in: group).filter { isAvailable($0) && isShown($0) }
   }
 
-  /// One Library section as a sidebar place: its grid alone, on a stack of its own.
-  private func pinnedLibrary(_ section: LibrarySection, tab: NavigationTabs) -> some View {
-    LibraryShellView(
-      model: LibraryModel(contentService: appContext.contentService,
-                          actionsService: appContext.actionsService,
-                          authState: authState,
-                          errorHandler: errorHandler,
-                          pinned: section),
-      catalog: LibrarySectionCatalog(contentService: appContext.contentService,
-                                     authState: authState,
-                                     errorHandler: errorHandler),
-      stackTab: tab
-    )
+  private func tvSidebarTab(_ place: SidebarPlace) -> some TabContent<NavigationTabs> {
+    Tab(value: place.tab) {
+      content(for: place.tab)
+    } label: {
+      place.label
+    }
   }
 
   /// Back on the top bar from the sidebar, a place the bar has no tab for (a Library row,

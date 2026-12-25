@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Боковое меню теперь одним списком: Главная, Моё, Сериалы, Фильмы, ТВ, Настройки, а ниже сервисы"
+  ],
+  "en": [
+    "The sidebar is now one list: Home, Library, Series, Movies, TV, Settings, then the services"
+  ]
+}

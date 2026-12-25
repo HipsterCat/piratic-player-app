@@ -6,14 +6,17 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 
 ## Menu
 
-- «Сервисы» stands between Главная and «Каталог». Rows carry the service's own mark.
+- On Mac and iPad «Сервисы» stands between Главная and «Каталог». Rows carry the service's own mark.
 - Which services show and in what order is set in the sidebar's own Edit: a tick and a drag
   (Mac, iPad). There is no separate settings window for it. iPhone has no sidebar, so Settings ›
   Tabs has the list and the «Главная ⌄» menu shows the ticked ones; Apple TV has it in Settings
   and shows the pages in the sidebar layout only.
 - On from the start: all but Trakt. Кинопаб is there only while it is connected (iPhone's
   menu keeps it and its page offers to connect); the others need no account.
-- Catalogue order: Сериалы, ТВ, Фильмы, then the rest. Library: Загружено stands above История.
+- Apple TV's sidebar is one list without section headers: Поиск, Главная, Моё, Сериалы, Фильмы, ТВ,
+  Аниме, Настройки, then the services, then the rest of the catalogue. Подписки, История,
+  Закладки, the folders and «Не на Кинопабе» are sections inside Моё (Sasha, 2026-12-25).
+- Catalogue order: Сериалы, Фильмы, ТВ, then the rest. Library: Загружено stands above История.
 
 ## Page
 

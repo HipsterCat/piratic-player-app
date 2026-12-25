@@ -8,6 +8,7 @@
 
 import Foundation
 import KinoPubBackend
+import PiraticUI
 
 extension HomeCatalog {
   /// A list of another service as a row: its path (`CatalogTitlesClient.tmdbList`) and name.
