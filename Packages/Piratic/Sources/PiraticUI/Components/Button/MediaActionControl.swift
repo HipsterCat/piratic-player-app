@@ -81,14 +81,15 @@ public struct MediaActionLabel: View {
 #if !os(tvOS)
     if let labelFontOverride { return labelFontOverride }
 #endif
-    if appearance.chrome != .circle {
+    // Circles take the pills' type too: their side is that type's line (`MediaActionGlyphSlot`).
 #if os(macOS)
-      return TypeScale.largeActionLabel
-#elseif os(iOS) || os(visionOS)
-      if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.largeActionLabel }
+    return TypeScale.largeActionLabel
+#else
+#if os(iOS) || os(visionOS)
+    if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.largeActionLabel }
 #endif
-    }
     return MediaActionMetrics.labelFont
+#endif
   }
 
   @ViewBuilder
@@ -234,9 +235,10 @@ private struct PlayPillLabelColor: ViewModifier {
 /// One box for every circle's glyph, so `bell` → `bell.and.waves…` (or a spinner)
 /// cannot widen the button and look like the row's spacing grew.
 ///
-/// tvOS: the measured slot. iOS / macOS: the square of the label's own type — a hidden
-/// `square` symbol at the current font and Dynamic Type size — with the glyph centred
-/// over it, so every circle is the same size and grows with the control's type.
+/// tvOS: the measured slot. iOS / macOS: a square as tall as a line of the label's own
+/// type at the current Dynamic Type size, with the glyph centred over it, so a circle is
+/// exactly as tall as the pills beside it (Sasha, 2026-12-25: Bookmarks was smaller than
+/// Play and Trailer; the `square` symbol measured here before is shorter than a line).
 private struct MediaActionGlyphSlot<Content: View>: View {
   @ViewBuilder var content: Content
 
@@ -246,12 +248,28 @@ private struct MediaActionGlyphSlot<Content: View>: View {
       .frame(width: MediaActionMetrics.circleGlyphSlot,
              height: MediaActionMetrics.circleGlyphSlot)
 #else
-    Image(systemName: "square")
+    LineHeightSquare { Text(verbatim: "0") }
       .hidden()
       .overlay { content }
 #endif
   }
 }
+
+#if !os(tvOS)
+/// A square whose side is the height of the line inside it.
+private struct LineHeightSquare: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let side = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+    return CGSize(width: side, height: side)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for subview in subviews {
+      subview.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: .unspecified)
+    }
+  }
+}
+#endif
 
 // MARK: - Plain button
 
