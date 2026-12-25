@@ -7,6 +7,7 @@
 //
 
 import XCTest
+import Observation
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
@@ -121,6 +122,56 @@ final class SectionStateTests: XCTestCase {
     cache.keep(only: [], on: .search)
     _ = cache.model(tab: .search, itemID: 7, make: make)
     XCTAssertEqual(made, 2)
+  }
+
+  /// Watched pressed just before Back: the page's loads stop, the action goes on to its end.
+  func testAnActionOutlivesThePageAndItsLoads() async {
+    let cache = MediaItemModelCache()
+    let model = cache.model(tab: .search, itemID: 11) {
+      MediaItemModel(mediaItemId: 11, itemsService: VideoContentServiceMock(),
+                     downloadManager: AppContext.shared.downloadManager,
+                     linkProvider: AppRoutesLinkProvider(),
+                     errorHandler: ErrorHandler())
+    }
+    var actionWasCut = true
+    var loadWasCut = false
+    let action = model.runUserAction { _ in
+      try? await Task.sleep(for: .milliseconds(100))
+      actionWasCut = Task.isCancelled
+    }
+    let load = model.trackPageTask(.load) {
+      try? await Task.sleep(for: .seconds(30))
+      loadWasCut = Task.isCancelled
+    }
+    await Task.yield()
+    cache.keep(only: [], on: .search)
+    await action.value
+    await load.value
+    XCTAssertFalse(actionWasCut)
+    XCTAssertTrue(loadWasCut || load.isCancelled)
+  }
+
+  /// A page asked again keeps the sources it asks once per title (soap4.me, Plex, Lampac).
+  func testAReloadKeepsTheSourcesOnTheirWay() async {
+    let model = MediaItemModel(mediaItemId: 12, itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(),
+                               errorHandler: ErrorHandler())
+    let source = model.trackPageTask { try? await Task.sleep(for: .milliseconds(100)) }
+    let load = model.trackPageTask(.load) { try? await Task.sleep(for: .seconds(30)) }
+    model.fetchData()
+    XCTAssertFalse(source.isCancelled)
+    XCTAssertTrue(load.isCancelled)
+    model.cancelPageLoads()
+  }
+
+  /// `@State` builds its value on every init of the view; the model behind it is built once.
+  func testLazyModelIsMadeOnFirstUseOnly() {
+    var made = 0
+    let lazy = LazyModel { made += 1; return NSObject() }
+    XCTAssertEqual(made, 0)
+    XCTAssertTrue(lazy.value === lazy.value)
+    XCTAssertEqual(made, 1)
   }
 
   /// The memory a page scrolls with outlives the page itself.
@@ -265,14 +316,13 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(value(again, .trakt), 7, "drawn before anything is asked")
     XCTAssertEqual(value(again, .must), 6)
     XCTAssertEqual(again.mediaItem.plot, "Plot")
-    var blinked = false
-    let watch = again.$externalMetadata.sink { if $0.externalRatings.count < 2 { blinked = true } }
+    let watch = RatingsBlinkWatch(again)
+    watch.arm()
     again.fetchData()
     XCTAssertTrue(again.externalMetadataLoaded)
     try await waitUntil { value(again, .trakt) == 8 }
     XCTAssertEqual(value(again, .must), 6, "a source that failed keeps its last score")
-    XCTAssertFalse(blinked)
-    watch.cancel()
+    XCTAssertFalse(watch.blinked)
   }
 
 #if !os(tvOS)
@@ -293,10 +343,8 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(place(false, false, false, .absent), .absent)
   }
 
-  /// A page's places in order, from a TMDB answer with `videos`.
-  private func videosPlaces(_ id: Int, videos: [TrailerRef], delay: Double = 0,
-                            until done: TitleVideosPlace) async throws -> [TitleVideosPlace] {
-    TitlePageMemory.shared.clear()
+  /// A page of a TMDB title whose TMDB answers with `videos` after `delay` seconds.
+  private func videosPage(_ id: Int, videos: [TrailerRef], delay: Double = 0) -> MediaItemModel {
     let external = ExternalTitle(tmdbID: id, isSeries: false)
     var card = TitleMetadata()
     card.tmdbId = external.tmdbID
@@ -309,13 +357,21 @@ final class SectionStateTests: XCTestCase {
                                linkProvider: AppRoutesLinkProvider(),
                                errorHandler: ErrorHandler(), metadataService: MetadataService(sources: [tmdb]))
     model.reopenFromMemory()
-    var seen: [TitleVideosPlace] = []
-    let watch = model.$videosPlace.sink { if seen.last != $0 { seen.append($0) } }
-    model.fetchData()
-    try await waitUntil { seen.last == done }
-    watch.cancel()
+    return model
+  }
+
+  /// A page's places in order.
+  private func videosPlaces(_ id: Int, videos: [TrailerRef], delay: Double = 0,
+                            until done: TitleVideosPlace) async throws -> [TitleVideosPlace] {
     TitlePageMemory.shared.clear()
-    return seen
+    let model = videosPage(id, videos: videos, delay: delay)
+    let watch = VideosPlaceWatch(model)
+    watch.arm()
+    model.fetchData()
+    try await waitUntil { watch.seen.last == done }
+    model.cancelPageLoads()
+    TitlePageMemory.shared.clear()
+    return watch.seen
   }
 
   func testATitleWithVideosHoldsTheirPlace() async throws {
@@ -336,6 +392,39 @@ final class SectionStateTests: XCTestCase {
     let seen = try await videosPlaces(990_080, videos: [], delay: 20, until: .absent)
     XCTAssertEqual(seen, [.unknown, .absent])
     XCTAssertLessThan(ContinuousClock.now - began, .seconds(5))
+  }
+
+  /// Asked again while it is not known: the wait dropped with the first load starts anew.
+  func testAReloadWhileUnknownStillShowsTheRows() async throws {
+    TitlePageMemory.shared.clear()
+    let model = videosPage(990_081, videos: [], delay: 20)
+    model.fetchData()
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertEqual(model.videosPlace, .unknown)
+    model.fetchData()
+    XCTAssertEqual(model.videosPlace, .unknown)
+    try await waitUntil { model.videosPlace == .absent }
+    // Once drawn, a reload does not hide them again.
+    model.fetchData()
+    XCTAssertEqual(model.videosPlace, .absent)
+    model.cancelPageLoads()
+    TitlePageMemory.shared.clear()
+  }
+
+  /// Popped while it is not known: the page let go is settled, one opened again waits anew.
+  func testAPageLeftWhileUnknownStillShowsTheRows() async throws {
+    TitlePageMemory.shared.clear()
+    let left = videosPage(990_082, videos: [], delay: 20)
+    left.fetchData()
+    left.remember()
+    left.cancelPageLoads()
+    XCTAssertEqual(left.videosPlace, .absent)
+    let again = videosPage(990_082, videos: [], delay: 20)
+    XCTAssertEqual(again.videosPlace, .unknown)
+    again.fetchData()
+    try await waitUntil { again.videosPlace == .absent }
+    again.cancelPageLoads()
+    TitlePageMemory.shared.clear()
   }
 #endif
 
@@ -479,6 +568,42 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(model.mediaItem.seasons?[0].episodes.map(\.isWatched), [true, false, false])
   }
 }
+
+/// Re-arms `withObservationTracking` so a ratings blink during refetch is seen.
+@MainActor
+private final class RatingsBlinkWatch {
+  var blinked = false
+  private let model: MediaItemModel
+
+  init(_ model: MediaItemModel) { self.model = model }
+
+  func arm() {
+    withObservationTracking {
+      if model.externalMetadata.externalRatings.count < 2 { blinked = true }
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.arm() }
+    }
+  }
+}
+
+#if !os(tvOS)
+/// The places a page's videos were given, in order.
+@MainActor
+private final class VideosPlaceWatch {
+  private(set) var seen: [TitleVideosPlace] = []
+  private let model: MediaItemModel
+
+  init(_ model: MediaItemModel) { self.model = model }
+
+  func arm() {
+    withObservationTracking {
+      if seen.last != model.playback.videosPlace { seen.append(model.playback.videosPlace) }
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.arm() }
+    }
+  }
+}
+#endif
 
 #if DEBUG
 /// Leaving the player (Menu, Picture in Picture, the end of an episode) must keep the

@@ -3886,8 +3886,9 @@ enum PlayerTabPlatter {
 }
 
 /// The tab `railTab` builds: the platter, and the rail centred on it. UIKit, not a SwiftUI
-/// stack: a hosted rail sizes itself to its row (a title's bottom gap included) and SwiftUI
-/// centred that taller row in the frame, so the stills sat on the platter's top edge.
+/// stack: the rail is `TVUIKitMediaItemRailController` as a child, not a hosted representable
+/// (that sandwich sized itself to its row — a title's bottom gap included — and SwiftUI
+/// centred that taller row in the frame, so the stills sat on the platter's top edge).
 ///
 /// One fixed `preferredContentSize`, never derived from content: AVKit re-measures a tab
 /// each time it shows it, and a hosted tab grew on every re-entry (`PlayerUpNextTabUITests`).
@@ -3927,15 +3928,15 @@ final class PlayerRailTab: UIViewController {
   private let style: Style
   private let platter = UIHostingController(rootView: AnyView(Color.clear.piraticPlayerGlass(
     in: RoundedRectangle(cornerRadius: PlayerTabPlatter.cornerRadius, style: .continuous))))
-  private let rail: UIHostingController<TVUIKitMediaItemRail>
+  private let rail: TVUIKitMediaItemRailController
   private var railTop: NSLayoutConstraint?
   private var railHeight: NSLayoutConstraint?
   private var railLeading: NSLayoutConstraint?
   private var railTrailing: NSLayoutConstraint?
 
-  init(rail: TVUIKitMediaItemRail, style: Style) {
+  init(rail: TVUIKitMediaItemRailController, style: Style) {
     self.style = style
-    self.rail = UIHostingController(rootView: rail)
+    self.rail = rail
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -3969,11 +3970,10 @@ final class PlayerRailTab: UIViewController {
       child.didMove(toParent: self)
     }
     platter.sizingOptions = []
-    rail.sizingOptions = []
     // The panel reaches into the screen's bottom safe area; hosted content left it out and
     // the glass stopped 10 pt short of Info's.
     platter.safeAreaRegions = []
-    rail.safeAreaRegions = []
+    rail.view.insetsLayoutMarginsFromSafeArea = false
     let top = rail.view.topAnchor.constraint(equalTo: box.topAnchor)
     let height = rail.view.heightAnchor.constraint(equalToConstant: 1)
     let leading = rail.view.leadingAnchor.constraint(equalTo: box.leadingAnchor)
@@ -4481,7 +4481,7 @@ extension PlayerManager {
   /// Transparency), rounded, clipping the rail at its edges. A tab of a different height
   /// moved the strip between Info and these two (Sasha, 2026-10-20).
   ///
-  /// **The rail** is the title page's episode rail — same cell, same `TVUIKitMediaItemRail` —
+  /// **The rail** is the title page's episode rail — same cell, same `TVUIKitMediaItemRailController` —
   /// laid out as a `TileRun` (`PlayerTabPlatter`): the same air on every side, half the
   /// page's gutter between tiles, no line under them, the runtime and bar on the focused
   /// tile only. A scrolled rail shows a piece of the tile before and after: it reads as a
@@ -4516,7 +4516,7 @@ extension PlayerManager {
                                   fillsHeight: true,
                                   overlayOnFocus: true)
     }
-    return PlayerRailTab(rail: rail, style: style)
+    return PlayerRailTab(rail: rail.makeController(), style: style)
   }
 
   /// Asks the enrichment sources about the next episode once, then rebuilds the tab —

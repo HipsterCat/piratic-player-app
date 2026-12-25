@@ -17,10 +17,10 @@
 //  tab it would find the *app's* tab bar controller in its ancestor chain and measure
 //  that instead of its own.
 //
-//  Reached from Settings › For developers › "Navigation / Focus Lab", in every build.
+//  Reached from Settings › For developers › "Navigation / Focus Lab" in DEBUG builds.
 //
 
-#if os(tvOS)
+#if os(tvOS) && DEBUG
 import SwiftUI
 import PiraticUI
 

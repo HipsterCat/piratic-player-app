@@ -516,6 +516,12 @@ public struct TVUIKitMediaItemRail: UIViewControllerRepresentable {
   }
 
   public func makeUIViewController(context: Context) -> TVUIKitMediaItemRailController {
+    makeController()
+  }
+
+  /// The UIKit rail this representable wraps. A UIKit parent embeds this controller
+  /// directly instead of hosting the SwiftUI representable.
+  public func makeController() -> TVUIKitMediaItemRailController {
     let controller = TVUIKitMediaItemRailController(contentInset: contentInset, columns: columns,
                                                     caption: caption, overlayOnFocus: overlayOnFocus,
                                                     tileRun: tileRun)
@@ -827,8 +833,6 @@ public final class TVUIKitMediaItemRailController: UIViewController {
   private var focusedItemID: Int?
   /// One-shot after a reload that destroyed the focused cell.
   private var pendingFocusItemID: Int?
-  private var consumedMenuPress = false
-
   /// The one tile a move in from outside may land on: where the remote left, or the entry.
   private var landingItemID: Int? {
     guard entryItemID != nil else { return nil }
@@ -841,30 +845,6 @@ public final class TVUIKitMediaItemRailController: UIViewController {
     super.didUpdateFocus(in: context, with: coordinator)
     focusIsInside = context.nextFocusedView?.isDescendant(of: collectionView) ?? false
     if !focusIsInside { resetStrandedWideCells() }
-  }
-
-  public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    if presses.contains(where: { $0.type == .menu }), DetailPageMenu.consumeIfFocusIsInPage() {
-      consumedMenuPress = true
-      return
-    }
-    super.pressesBegan(presses, with: event)
-  }
-
-  public override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    if consumedMenuPress, presses.contains(where: { $0.type == .menu }) {
-      consumedMenuPress = false
-      return
-    }
-    super.pressesEnded(presses, with: event)
-  }
-
-  public override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    if consumedMenuPress, presses.contains(where: { $0.type == .menu }) {
-      consumedMenuPress = false
-      return
-    }
-    super.pressesCancelled(presses, with: event)
   }
 
   public override func viewDidLoad() {

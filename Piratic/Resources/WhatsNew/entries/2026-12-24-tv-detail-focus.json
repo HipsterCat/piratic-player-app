@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["На Apple TV в фокусе на странице фильма только один постер, а не все сразу"],
+  "en": ["On Apple TV, only one poster on a title's page looks focused, not all of them"]
+}

@@ -56,12 +56,16 @@ How the title page is built and why. The short rules are in [AGENTS.md](../../AG
   stand-in API listing twelve followed series (`LibraryFixture`, `TVDetailLayoutUITests`) — how the
   *Following* captions («2 серии») look, with no session. **Run it on both simulator runtimes, tvOS 27.2 and 26.5 — and once on an Apple TV 4K device that is not "(at 1080p)"** (scale 2; it is the first device CI picks, and a lockup computes its focus growth in whole points there: art 254 where 1080p reads 256) — they differ: on 26.5
   the poster art's focus bug above (and, before captions became ours, a system footer's height changed how tall art grew — see Troubleshooting).
-- **On tvOS everything under the hero is one embedded TVUIKit page** (Sasha, 2026-10-06).
-  `MediaItemTVSections.make` is the order and the content, as data — the one place. `TVEmbeddedPage`
-  draws it: a non-scrolling `TVPageCollectionViewController` sized to its content (`isEmbedded`)
-  *inside the hero's `ScrollView`*, so hero and sections stay one scroll and one focus graph — an
-  independent scroll world is the thing banned above. It needs its own full-width `.focusSection()`,
-  or Up from the right of a row can miss the hero. Two titled groups in one row are a `.strip`
+- **On tvOS the title page is one `TVPage`** (2026-12-24; before that a non-scrolling page
+  embedded in the hero's SwiftUI `ScrollView`). `MediaItemTVPage` builds it: the hero, the season
+  rail, versions, trailers and the footer are `.hosted` sections (`TVPageHostedCell`, SwiftUI in a
+  cell), the rest is `MediaItemTVSections.make` — the order and the content, as data. One
+  collection scrolls it all, so the hero and the sections stay one scroll and one focus graph.
+  A hosted root is its own SwiftUI graph: what it reads from the environment is written onto it in
+  `MediaItemTVPage.wrap`, and the hero's `@FocusState` lives in `TVDetailHeroHost`. The entry
+  control is a SwiftUI focus item, not a view: `HeroEntryMarker` marks it, `HeroButtonRowGuide`
+  (Up from the right) and the hero's cell (opening, Menu back) find it there — never by
+  `accessibilityIdentifier`. «+ ещё N» moves focus with `TVPageFocusRequest`. Two titled groups in one row are a `.strip`
   (`TVPageSection.groups`): one orthogonal section whose cell frames all come from
   `TVPageStripPlan`, group titles being non-focusable cells that dodge together and **stay on the
   page's side margin while any of their group is on screen** (`stickyShifts`: the *label* moves
@@ -71,12 +75,9 @@ How the title page is built and why. The short rules are in [AGENTS.md](../../AG
   (`TVPageGroup.isSubheading`); *Cast & Crew* is a heading over one untitled group of people. What each row says:
   [docs/product/detail-sections.md](../product/detail-sections.md). The SwiftUI sections it
   replaced are still there behind `FeatureFlags.tvDetailSections` (default on) until the page has
-  been seen on a device — and are what iOS, iPadOS and macOS draw. **Being inside the hero's scroll view
-  has a price:** to UIKit a SwiftUI button with focus *is* the scroll view's container
-  (`HostingScrollView.PlatformGroupContainer`), an ancestor of every lockup on the page, and TVUIKit
-  reads "the focused view is an ancestor" as "I am focused" — info cards need
-  `TVCardView.releaseFocusedLook`, poster art `TVPosterArtFocus` (Troubleshooting). Home's page is
-  the tab's root, with no such ancestor, which is why it never shows either.
+  been seen on a device — and are what iOS, iPadOS and macOS draw. **No SwiftUI scroll view
+  above the cards:** to UIKit a SwiftUI button with focus *is* its scroll view's container, and as
+  an ancestor of every lockup it made them all look focused (Troubleshooting).
 - **Hero content is forced dark** (`.environment(\.colorScheme, .dark)` in `MediaItemHeroView`):
   tvOS follows the system appearance, and without the force light mode paints `Color.primary`
   black on dark artwork. Keep the scrim where the text is (bottom band, left edge); a stacked 0.92

@@ -33,7 +33,7 @@ public struct TVPageTemplatesGallery: View {
         case .hero: lastSelection = section.id
         case .masthead(let header): lastSelection = "\(section.id): \(header.title)"
         case .info(let info): lastSelection = "\(section.id): \(info.id)"
-        case .groupTitle, .placeholder: break
+        case .groupTitle, .placeholder, .hosted: break
         }
       },
       contextMenuProvider: { card in

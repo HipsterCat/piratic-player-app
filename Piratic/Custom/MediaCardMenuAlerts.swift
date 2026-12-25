@@ -76,7 +76,7 @@ private struct CardDownloadHost: ViewModifier {
       .sheet(isPresented: $menu.showsDownloadSheet) {
         if let model = menu.downloadModel {
           DownloadEpisodesSheet(model: model,
-                                initialSeason: model.mediaItem.primaryEpisode?.0.number)
+                                initialSeason: model.hero.mediaItem.primaryEpisode?.0.number)
             .unforcingColorScheme()
         }
       }
@@ -84,13 +84,13 @@ private struct CardDownloadHost: ViewModifier {
 }
 
 private struct CardDownloadPrompts: View {
-  @ObservedObject var model: MediaItemModel
+  var model: MediaItemModel
   let menu: MediaCardMenuCoordinator
 
   var body: some View {
     Color.clear
       .downloadPrompts(model)
-      .onChange(of: model.hudToast) { _, toast in
+      .onChange(of: model.hero.hudToast) { _, toast in
         if let toast { menu.hudToast = toast }
       }
   }

@@ -159,25 +159,22 @@ final class PerformanceUITests: XCTestCase {
   }
 
   func testSeasonRailScroll() throws {
-    // `<true/>` is the UserDefaults plist boolean. `"YES"` stores a string and
-    // `FeatureFlag.storedValue` (`as? Bool`) falls back to the default, which is off.
-    launchDetail("seasonStrip", extra: ["-featureFlag.rivuletSeasonRail", "<true/>"])
+    launchDetail("seasonStrip")
     XCTAssertTrue(waitForHeroFocus(timeout: 20), "title hero did not take focus")
 
     measure(metrics: hitchMetrics(
       signpost("scroll", "scroll.season")
     ), options: measureOptions) {
-      // Down is the CADisplayLink fold (`scroll.season`, 0.6 s). Right must walk
-      // far enough that the horizontal collection actually scrolls — four presses
-      // stay inside the first viewport on a 1080p Apple TV and emit no signposts
-      // (CI 2026-11-24). seasonStrip opens on S2E4 with more episodes + S3 beyond.
-      // Up returns to the hero so the next iteration is the same walk; Menu would
-      // pop the page.
+      // Down lands on the season rail. Right must walk far enough that the
+      // horizontal collection actually scrolls — four presses stay inside the
+      // first viewport on a 1080p Apple TV and emit no signposts (CI 2026-11-24).
+      // seasonStrip opens on S2E4 with more episodes + S3 beyond. Up returns to
+      // the hero so the next iteration is the same walk; Menu would pop the page.
       XCUIRemote.shared.press(.down)
       Thread.sleep(forTimeInterval: 0.9)
       let onRail = app.descendants(matching: .any).matching(NSPredicate(
-        format: "(identifier BEGINSWITH %@ OR identifier BEGINSWITH %@) AND hasFocus == true",
-        "piratic.rivulet.still.", "piratic.rail.item.")).firstMatch
+        format: "identifier BEGINSWITH %@ AND hasFocus == true",
+        "piratic.rail.item.")).firstMatch
       XCTAssertTrue(onRail.waitForExistence(timeout: 5),
                     "Down from the hero did not land on the season rail")
       for _ in 0..<12 {
