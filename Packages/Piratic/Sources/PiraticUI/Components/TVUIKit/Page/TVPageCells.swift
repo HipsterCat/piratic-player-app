@@ -135,17 +135,18 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     ratingChip.isHidden = rating == nil
 
     drawnTile = nil
-    plateCard = card.title.isEmpty ? nil : (card.title, card.isSeries)
+    plateTitle = card.title
     loadImage(URL(string: card.coverURL))
   }
 
   /// The title on the plate a missing cover shows (`TVUIKitTileArtwork.posterPlate`).
-  private var plateCard: (title: String, isSeries: Bool)?
+  /// Blank on a skeleton, which has no name yet.
+  private var plateTitle = ""
 
   /// A drawn tile in the lockup: the tint and glyph are the artwork, the name is the
   /// caption like any poster's, with no detail line.
   func configure(tile: TVPageTile, recipe: TVPageCellRecipe, caption: TVPageCaption) {
-    plateCard = nil
+    plateTitle = ""
     place(recipe: recipe)
     applyCaption(caption, title: tile.title, detail: nil)
     accessibilityIdentifier = "piratic.tile.\(tile.id)"
@@ -173,7 +174,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   }
 
   func configurePlaceholder(recipe: TVPageCellRecipe) {
-    plateCard = nil
+    plateTitle = ""
     place(recipe: recipe)
     applyCaption(.never, title: nil, detail: nil)
     watchedGlyph.isHidden = true
@@ -214,18 +215,19 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// Rounded like the art the lockup will round itself, and resolved for this cell's
   /// appearance — the lockup rounds a real image but draws a bitmap placeholder as is.
   private var placeholder: UIImage {
-    TVUIKitTileArtwork.placeholder(size: recipe?.posterContentSize ?? CGSize(width: 260, height: 390),
+    TVUIKitTileArtwork.posterPlate(size: recipe?.posterContentSize ?? CGSize(width: 260, height: 390),
                                    cornerRadius: Self.placeholderCornerRadius,
                                    traits: traitCollection)
   }
 
-  /// A titled card's cover while it loads, and for good when there is none: glyph + name.
+  /// A titled card's cover while it loads, and for good when there is none: the name, over
+  /// the cover's own colours when they are known.
   private var coverPlaceholder: UIImage {
-    guard let plateCard else { return placeholder }
-    return TVUIKitTileArtwork.posterPlate(title: plateCard.title, isSeries: plateCard.isSeries,
-                                          size: recipe?.posterContentSize ?? CGSize(width: 260, height: 390),
-                                          cornerRadius: Self.placeholderCornerRadius,
-                                          traits: traitCollection)
+    TVUIKitTileArtwork.posterPlate(title: plateTitle,
+                                   colors: currentURL.flatMap { Artwork.colors(for: $0) },
+                                   size: recipe?.posterContentSize ?? CGSize(width: 260, height: 390),
+                                   cornerRadius: Self.placeholderCornerRadius,
+                                   traits: traitCollection)
   }
 
   private static let placeholderCornerRadius: CGFloat = 14
@@ -294,9 +296,12 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   private func loadImage(_ url: URL?) {
     currentURL = url
     let decodeSize = recipe?.posterContentSize ?? CGSize(width: 260, height: 390)
+    // A cover already in memory is shown on this pass: no plate is drawn for it.
+    let inMemory = TVUIKitRemoteImage.cached(url: url, size: decodeSize, mode: .fit) != nil
+    let plate = inMemory ? placeholder : coverPlaceholder
     // Nuke's `TVPosterView` path — lockup owns aspect / focus scale. No extra
     // UIImageView crop/fill stack.
-    _ = TVUIKitRemoteImage.load(into: posterView, url: url, size: decodeSize, placeholder: coverPlaceholder)
+    _ = TVUIKitRemoteImage.load(into: posterView, url: url, size: decodeSize, placeholder: plate)
   }
 
   /// The caption's response to focus is ours: it follows the cover down by the focus room,
@@ -355,7 +360,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     super.prepareForReuse()
     TVUIKitRemoteImage.cancel(into: posterView)
     currentURL = nil
-    plateCard = nil
+    plateTitle = ""
     posterView.image = nil
     caption = .never
     captionView.configure(title: nil, detail: nil, category: TVPageCellMetrics.contentSizeCategory)
@@ -416,7 +421,7 @@ final class TVPageRatingChip: UIView {
 /// `UIContextMenuInteractionDelegate` calls `UIControl` already implements for the menu
 /// it presents (tvOS 17).
 @MainActor
-final class TVPageMenuButton: UIButton {
+class TVPageMenuButton: UIButton {
   var onMenuWillShow: (() -> Void)?
   var onMenuDidEnd: (() -> Void)?
 
@@ -439,6 +444,25 @@ final class TVPageMenuButton: UIButton {
       return
     }
     animator.addCompletion { [weak self] in self?.onMenuDidEnd?() }
+  }
+
+  /// The open menu's checkmark for a row just toggled (`UIAction.identifier`): the menu on
+  /// screen is updated through its interaction, the way the page's filter chips keep theirs.
+  func flipCheck(_ id: String) {
+    contextMenuInteraction?.updateVisibleMenu { visible in
+      Self.flippingCheck(id, in: visible)
+    }
+  }
+
+  private static func flippingCheck(_ id: String, in menu: UIMenu) -> UIMenu {
+    menu.replacingChildren(menu.children.map { element in
+      if let action = element as? UIAction, action.identifier.rawValue == id {
+        action.state = action.state == .on ? .off : .on
+        return action
+      }
+      if let submenu = element as? UIMenu { return flippingCheck(id, in: submenu) }
+      return element
+    })
   }
 }
 

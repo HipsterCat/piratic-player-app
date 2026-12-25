@@ -2,6 +2,6 @@
   "date": "2026-12-25",
   "kind": "improved",
   "platforms": ["mac"],
-  "ru": ["На Mac фотографии и трейлер Кинопаба можно смотреть в одной полноэкранной галерее."],
-  "en": ["On Mac, photos and the Kinopub trailer now share a full-screen gallery."]
+  "ru": ["На Mac фото открываются на весь экран с лентой миниатюр внизу."],
+  "en": ["On Mac, photos open full screen with a thumbnail strip along the bottom."]
 }

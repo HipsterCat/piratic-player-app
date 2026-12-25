@@ -871,7 +871,6 @@ public final class TVPageCollectionViewController: UIViewController {
     let hosted = UICollectionView.CellRegistration<TVPageHostedCell, TVPageItemID> {
       [weak self] cell, _, id in
       guard let self, case .hosted(let hostedID, _)? = self.itemsByID[id] else { return }
-      cell.namesHeroEntry = hostedID == "hero"
       cell.show(self.hostedContent[hostedID], parent: self)
     }
 
@@ -1639,7 +1638,6 @@ public final class TVPageCollectionViewController: UIViewController {
             let path = collectionView.indexPath(for: cell),
             let id = dataSource.itemIdentifier(for: path),
             case .hosted(let hostedID, _)? = itemsByID[id] else { continue }
-      hosted.namesHeroEntry = hostedID == "hero"
       hosted.show(hostedContent[hostedID], parent: self)
     }
   }

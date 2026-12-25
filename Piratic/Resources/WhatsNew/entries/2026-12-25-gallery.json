@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "tv"],
+  "ru": ["При просмотре фото панели скрываются сами, а на Apple TV появилась лента миниатюр."],
+  "en": ["Photo controls hide automatically, and Apple TV now shows a thumbnail strip."]
+}

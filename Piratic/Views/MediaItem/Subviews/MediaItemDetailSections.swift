@@ -3317,32 +3317,23 @@ struct AwardMark: View {
 
 // MARK: - Photos
 
+extension GalleryImage {
+  static func pages(_ stills: [StillImage]) -> [GalleryImage] {
+    stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) }
+  }
+}
+
 struct MediaItemPhotosSection: View {
   let stills: [StillImage]
   /// The gallery's bar: the title's name over the pictures' source.
   var title: String? = nil
-#if os(macOS)
-  var trailerURL: URL?
-  var trailerPreview: URL?
-#endif
-#if !os(tvOS)
-  private var galleryItems: [GalleryImage] {
-    var items = stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) }
-#if os(macOS)
-    if let trailerURL {
-      items.append(GalleryImage(video: trailerURL, previewURL: trailerPreview))
-    }
-#endif
-    return items
-  }
-#endif
-#if os(tvOS)
-  @State private var selectedStill: StillImage?
-#else
   @State private var galleryOpen = false
   @State private var galleryIndex = 0
   @Namespace private var galleryNamespace
-#endif
+
+  private var galleryItems: [GalleryImage] {
+    GalleryImage.pages(stills)
+  }
 
   var body: some View {
     if !stills.isEmpty {
@@ -3354,12 +3345,8 @@ struct MediaItemPhotosSection: View {
               ForEach(stills.indices, id: \.self) { index in
                 let still = stills[index]
                 Button {
-#if os(tvOS)
-                  selectedStill = still
-#else
                   galleryIndex = index
                   galleryOpen = true
-#endif
                 } label: {
                   stillTile(url: still.previewURL ?? still.url)
                 }
@@ -3368,6 +3355,7 @@ struct MediaItemPhotosSection: View {
 #else
                 .buttonStyle(.plain)
                 .imageGallerySource(index: index, in: galleryNamespace)
+                .accessibilityIdentifier("piratic.still.\(index)")
 #endif
                 .id(index)
               }
@@ -3388,18 +3376,9 @@ struct MediaItemPhotosSection: View {
         }
       }
 #if os(tvOS)
-      .sheet(item: $selectedStill) { still in
-        CachedRemoteImage(
-          url: still.url,
-          contentMode: .fit,
-          placeholder: { ProgressView() },
-          // Not a second spinner: a still that failed must stop looking like one still loading.
-          failure: {
-            Image(systemName: "photo.badge.exclamationmark")
-              .font(.largeTitle)
-              .foregroundStyle(.secondary)
-          }
-        )
+      .fullScreenCover(isPresented: $galleryOpen) {
+        TVImageGallery(items: galleryItems, initialIndex: galleryIndex, title: title)
+          .ignoresSafeArea()
       }
 #else
       // Swiped, zoomed, out of the tapped picture (Sasha, 2026-11-30).

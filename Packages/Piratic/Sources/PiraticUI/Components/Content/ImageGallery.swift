@@ -19,25 +19,24 @@
 //  zooming `UIScrollView`s, the part SwiftUI still has no API for.
 //
 
-#if !os(tvOS)
 import SwiftUI
 #if os(iOS)  // LazyPager does not compile for visionOS (`UIScreen`); it pages with the ScrollView below.
 import LazyPager
 #endif
 
-/// One picture: `url` is shown, `previewURL` (the thumbnail the row already loaded)
-/// stands in while it loads.
+/// A photograph and the row thumbnail that can stand in while it loads.
 public struct GalleryImage: Identifiable, Hashable, Sendable {
   public let url: URL
   public let previewURL: URL?
-#if os(macOS)
-  public private(set) var isVideo = false
+  var thumbnail: URL { previewURL ?? url }
 
-  public init(video: URL, previewURL: URL?) {
-    self.init(url: video, previewURL: previewURL)
-    isVideo = true
+  static func prefetch(_ images: [Self], around current: Int) {
+    Artwork.prefetch([current - 1, current + 1].compactMap { i in
+      guard images.indices.contains(i) else { return nil }
+      return images[i].url
+    })
   }
-#endif
+
   public var id: URL { url }
 
   public init(url: URL, previewURL: URL? = nil) {
@@ -46,6 +45,7 @@ public struct GalleryImage: Identifiable, Hashable, Sendable {
   }
 }
 
+#if !os(tvOS)
 public extension View {
   /// Opens `images` at `index` over everything. `index` follows the pages, so the row
   /// that opened it can keep the current thumbnail in view and the cover zooms back
@@ -100,6 +100,8 @@ public struct ImageGalleryViewer: View {
   /// The bars and the strip fade in once the picture has landed and out as it leaves
   /// (Photos), apart from the tap that hides them.
   @State private var barsUp = false
+  @State private var activity = 0
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @State private var flight: GalleryFlight = .opening
   /// The flying picture, in the cover's own coordinates.
   @State private var flyRect: CGRect = .zero
@@ -115,9 +117,11 @@ public struct ImageGalleryViewer: View {
 #endif
   /// Zoomed into the picture: a drag down pans it instead of closing the gallery.
   @State private var zoomed = false
-  /// The preview shown square in the strip: the current picture once paging and
-  /// scrubbing have stopped, none while they go on (Photos).
-  @State private var settled: Int?
+#if os(iOS)
+  // Only the strip reads fractional positions. A drag must not reload the pager's pages.
+  @State private var swipe = GallerySwipe()
+#endif
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// The strip is being dragged: its middle preview picks the picture.
   @State private var scrubbing = false
   @State private var stripPosition = ScrollPosition(idType: Int.self)
@@ -141,7 +145,6 @@ public struct ImageGalleryViewer: View {
 #if os(macOS)
   @Environment(MacGallerySession.self) private var session: MacGallerySession?
   @State private var embeddedSession = MacGallerySession()
-  @Namespace private var selectionHighlight
 #endif
 
   public var body: some View {
@@ -162,6 +165,16 @@ public struct ImageGalleryViewer: View {
     .statusBarHidden(chromeHidden)
     .persistentSystemOverlays(chromeHidden ? .hidden : .automatic)
     .environment(\.colorScheme, .dark)
+    .task(id: activity) {
+      guard !voiceOver, !chromeHidden, !scrubbing, flight == .shown else { return }
+      do { try await Task.sleep(for: .seconds(3)) } catch { return }
+      withAnimation(Self.barsAnimation) { chromeHidden = true }
+    }
+    .onChange(of: scrubbing) { activity += 1 }
+    .onChange(of: index, initial: true) { _, now in
+      GalleryImage.prefetch(images, around: now)
+      activity += 1
+    }
     .onChange(of: index) { _, now in
       // The thumbnail of the picture on screen is the one away, like Photos' tile.
       if let key = sourceKey(now) { GalleryZoomRegistry.shared.hidden = key }
@@ -197,20 +210,13 @@ public struct ImageGalleryViewer: View {
 #if os(macOS)
   private var macGallery: some View {
     MacGalleryStage(item: images[index], position: index, sources: sources) {
-      VStack(spacing: 0) {
-        header.background(LinearGradient(colors: [.black.opacity(0.72), .clear],
-                                         startPoint: .top, endPoint: .bottom))
-        Spacer()
-        strip.padding(.bottom).background(LinearGradient(colors: [.clear, .black.opacity(0.72)],
-                                                         startPoint: .top, endPoint: .bottom))
-      }
+      MacGalleryControls(session: session ?? embeddedSession, title: title, subtitle: subtitleLine,
+                         index: $index, count: images.count) { strip }
     }
     .environment(session ?? embeddedSession)
     .environment(\.colorScheme, .dark)
     .onChange(of: index, initial: true) { _, current in
-      Artwork.prefetch([current - 1, current + 1].compactMap { i in
-        images.indices.contains(i) && !images[i].isVideo ? images[i].url : nil
-      })
+      GalleryImage.prefetch(images, around: current)
     }
   }
 #endif
@@ -218,12 +224,6 @@ public struct ImageGalleryViewer: View {
   /// «TMDB · 3 / 12»: the source, then where you are.
   private var subtitleLine: String {
     let count = images.count > 1 ? "\(index + 1) / \(images.count)" : nil
-#if os(macOS)
-    if images[index].isVideo {
-      return [String(localized: "MediaItem_VideoSourceKinopub"), count]
-        .compactMap { $0 }.joined(separator: " · ")
-    }
-#endif
     return [subtitle, count].compactMap { $0 }.joined(separator: " · ")
   }
 
@@ -243,8 +243,13 @@ public struct ImageGalleryViewer: View {
       if now != zoomed { zoomed = now }
     }
     .onTap {
+      activity += 1
       withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() }
     }
+    .absoluteContentPosition(Binding(
+      get: { swipe.position ?? CGFloat(index) },
+      set: { swipe.update($0) }
+    ))
     .pageSpacing(16)
     .background { PagerInsetKeeper() }
     .background {
@@ -279,33 +284,14 @@ public struct ImageGalleryViewer: View {
     }
   }
 
-#else
-  private var header: some View {
-    ZStack {
-      VStack(spacing: 2) {
-        if let title {
-          Text(verbatim: title).font(.headline)
-        }
-        if !subtitleLine.isEmpty {
-          Text(verbatim: subtitleLine).font(.subheadline).foregroundStyle(.secondary)
-        }
-      }
-      .lineLimit(1)
-      .padding(.horizontal, 48)
-      HStack {
-        Spacer()
-        Button(role: .close) {
-          if let session { session.close() } else { dismiss() }
-        }
-          .keyboardShortcut(.cancelAction)
-      }
-    }
-    .padding()
-  }
-
 #endif
 
+  @ViewBuilder
   private func page(_ image: GalleryImage) -> some View {
+#if os(iOS)
+    GalleryPicture(item: image, mode: .fit)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+#else
     CachedRemoteImage(url: image.url, contentMode: .fit) {
       // The row's thumbnail, sharp enough to look at while the big one loads.
       CachedRemoteImage(url: image.previewURL, contentMode: .fit)
@@ -316,14 +302,13 @@ public struct ImageGalleryViewer: View {
         .foregroundStyle(.secondary)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+#endif
   }
 
   // MARK: Previews
 
-  /// Photos' strip: narrow upright previews cropped from each picture, the current
-  /// one square with a gap on either side. Dragging it scrubs through the pictures;
-  /// the square only grows once the pictures stop moving, so paging or scrubbing
-  /// never makes the strip jump under the finger. A tap goes to a picture.
+  /// Paging transfers the expanded width between neighbours. While scrubbing the strip
+  /// itself, keep every target the same width until the scroll (including inertia) ends.
   @ViewBuilder
   private var strip: some View {
     if images.count > 1 {
@@ -336,13 +321,14 @@ public struct ImageGalleryViewer: View {
         .scrollTargetLayout()
       }
       .scrollIndicators(.never)
+#if !os(macOS)
       .scrollClipDisabled()
+#endif
       // Any preview can sit in the middle, the first and the last too.
       .contentMargins(.horizontal, max(0, (stripWidth - narrowWidth) / 2), for: .scrollContent)
       .scrollPosition($stripPosition, anchor: .center)
 #if os(macOS)
-      .frame(height: thumbnailHeight * 1.4)
-      .animation(Self.stripAnimation, value: index)
+      .frame(height: thumbnailHeight * 2)
 #else
       .frame(height: thumbnailHeight)
 #endif
@@ -351,13 +337,10 @@ public struct ImageGalleryViewer: View {
       .onScrollPhaseChange { _, phase in
         if phase == .interacting, !scrubbing {
           scrubbing = true
-          withAnimation(Self.stripAnimation) { settled = nil }
         } else if phase == .idle, scrubbing {
-          scrubbing = false
-          // An animation started inside the scroll view's own phase change was
-          // dropped, so the square popped in: grow it on the next turn instead.
-          Task { @MainActor in
-            if !scrubbing { settle() }
+          withAnimation(stripAnimation) {
+            scrubbing = false
+            stripPosition.scrollTo(id: index, anchor: .center)
           }
         }
       }
@@ -365,22 +348,11 @@ public struct ImageGalleryViewer: View {
         if scrubbing, let middle, middle != index { index = middle }
       }
       .onAppear {
-        settled = index
         stripPosition.scrollTo(id: index, anchor: .center)
       }
       .onChange(of: index) { _, now in
         guard !scrubbing else { return }
-        // Paged: the square folds while the pictures move and the strip follows.
-        withAnimation(Self.stripAnimation) {
-          settled = nil
-          stripPosition.scrollTo(id: now, anchor: .center)
-        }
-      }
-      .task(id: index) {
-        // Grows back once paging has stopped for a moment.
-        try? await Task.sleep(for: .milliseconds(450))
-        guard !Task.isCancelled, !scrubbing, settled != index else { return }
-        settle()
+        withAnimation(stripAnimation) { stripPosition.scrollTo(id: now, anchor: .center) }
       }
       .opacity(chromeVisible ? 1 : 0)
       .allowsHitTesting(chromeVisible)
@@ -388,28 +360,30 @@ public struct ImageGalleryViewer: View {
   }
 
   private static let previewSpacing: CGFloat = 3
-  private static let stripAnimation = Animation.smooth(duration: 0.3)
+  private var stripAnimation: Animation? { reduceMotion ? nil : .smooth(duration: 0.17) }
 
   /// Upright like Photos' previews.
   private var narrowWidth: CGFloat {
 #if os(macOS)
-    thumbnailHeight * 2
+    thumbnailHeight
 #else
     (thumbnailHeight * 2 / 3).rounded()
 #endif
   }
 
-  private func settle() {
-    withAnimation(Self.stripAnimation) {
-      settled = index
-      stripPosition.scrollTo(id: index, anchor: .center)
-    }
+  private var interactivePage: CGFloat? {
+#if os(iOS)
+    swipe.position
+#elseif os(macOS)
+    session?.swipePosition
+#else
+    nil
+#endif
   }
 
   private func thumbnail(_ position: Int) -> some View {
-#if !os(macOS)
-    let square = position == settled
-#endif
+    let page = interactivePage
+    let expansion = scrubbing ? 0 : max(0, 1 - abs(CGFloat(position) - (page ?? CGFloat(index))))
     let image = images[position]
     return Button {
       guard position != index else { return }
@@ -418,32 +392,42 @@ public struct ImageGalleryViewer: View {
       // The row's own decode, already in memory: a strip-sized one left the previews
       // blank while the bar faded in.
 #if os(macOS)
-      CachedRemoteImage(url: image.previewURL ?? (image.isVideo ? nil : image.url), contentMode: .fill)
-        .frame(width: thumbnailHeight * 2, height: thumbnailHeight * 1.4)
+      CachedRemoteImage(url: image.thumbnail, contentMode: .fill)
+        .frame(width: narrowWidth * (1 + expansion), height: thumbnailHeight * 2)
         .background(Color(white: 0.15))
+        .overlay { Color.black.opacity(0.35 * (1 - Double(expansion))) }
         .clipShape(.rect(cornerRadius: 5))
-        .overlay { if image.isVideo { Image(systemName: "play.circle.fill") } }
-        .overlay {
-          if position == index {
-            RoundedRectangle(cornerRadius: 5).stroke(.white, lineWidth: 2)
-              .matchedGeometryEffect(id: "selection", in: selectionHighlight)
-          }
-        }
+        .contentShape(Rectangle())
 #else
-      CachedRemoteImage(url: image.previewURL ?? image.url, contentMode: .fill)
-        .frame(width: square ? thumbnailHeight : narrowWidth, height: thumbnailHeight)
+      CachedRemoteImage(url: image.thumbnail, contentMode: .fill)
+        .frame(width: narrowWidth + (thumbnailHeight - narrowWidth) * expansion, height: thumbnailHeight)
         .background(Color(white: 0.15))
         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-        .padding(.horizontal, square ? 10 : 0)
+        .padding(.horizontal, 10 * expansion)
+        // The fill crop extends over neighbouring buttons even after clipping.
+        .contentShape(Rectangle())
 #endif
     }
     .buttonStyle(.plain)
+    .animation(page == nil && !scrubbing ? stripAnimation : nil, value: index)
     .id(position)
+    .accessibilityIdentifier("piratic.viewer.thumbnail.\(position)")
     .accessibilityLabel(Text(verbatim: "\(position + 1) / \(images.count)"))
     .accessibilityAddTraits(position == index ? .isSelected : [])
   }
 }
 #if os(iOS)
+@Observable
+private final class GallerySwipe {
+  var position: CGFloat?
+
+  func update(_ value: CGFloat) {
+    // At rest the discrete binding owns the selection again, including taps on distant items.
+    let next = value.isFinite && abs(value - value.rounded()) > 0.0001 ? value : nil
+    if position != next { position = next }
+  }
+}
+
 /// Keeps LazyPager's pages where they belong when the bars hide or come back.
 /// LazyPager cancels its safe area with a content inset that it only recomputes on a
 /// page change or a size change, so hiding the bars left the picture 86 pt up on the
@@ -539,15 +523,7 @@ extension ImageGalleryViewer {
     let image = images.indices.contains(index) ? images[index] : images.first
     return ZStack {
       if let image {
-        // Drawn from memory in the first frame when it can be: the async path came a
-        // frame or three late, so the thumbnail's slot showed empty (iPad, 2026-12-14).
-        if let decoded = Artwork.cachedImage(for: image.url)
-            ?? image.previewURL.flatMap({ Artwork.cachedImage(for: $0) }) {
-          Image(uiImage: decoded).resizable().aspectRatio(contentMode: .fill)
-        } else {
-          CachedRemoteImage(url: image.previewURL ?? image.url, contentMode: .fill)
-        }
-        CachedRemoteImage(url: image.url, contentMode: .fill)
+        GalleryPicture(item: image, mode: .fill)
       }
     }
     .frame(width: max(flyRect.width, 1), height: max(flyRect.height, 1))
@@ -628,6 +604,7 @@ extension ImageGalleryViewer {
     withAnimation(Self.barsAnimation) { barsUp = true } completion: {
       guard flight == .opening || flight == .dragging else { return }
       flight = .shown
+      activity += 1
     }
   }
 
@@ -903,4 +880,33 @@ private struct PagerDismissPan: UIViewRepresentable {
 
 #endif
 
+#endif
+
+#if os(iOS)
+/// Keep the row's decode on screen from the first frame, including on a failed upgrade.
+private struct GalleryPicture: View {
+  let item: GalleryImage
+  let mode: ContentMode
+
+  var body: some View {
+    ArtworkImage(url: item.url,
+                 transaction: Transaction(animation: .easeOut(duration: 0.18))) { phase in
+      if let image = phase.image {
+        image.resizable().aspectRatio(contentMode: mode).transition(.opacity)
+      } else if let cached = Artwork.cachedImage(for: item.url)
+                  ?? Artwork.anyCachedImage(for: item.thumbnail) {
+        Image(uiImage: cached).resizable().aspectRatio(contentMode: mode)
+      } else if let preview = item.previewURL {
+        CachedRemoteImage(url: preview, contentMode: mode) { Color.clear } failure: {
+          Image(systemName: "photo.badge.exclamationmark")
+        }
+      } else if phase.error != nil {
+        Image(systemName: "photo.badge.exclamationmark").font(.largeTitle)
+      } else {
+        Color.clear
+      }
+    }
+    .id(item)
+  }
+}
 #endif

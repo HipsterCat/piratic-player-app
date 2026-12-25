@@ -1,5 +1,5 @@
 #if os(macOS)
-import AVKit
+import AVFoundation
 import SwiftUI
 
 /// A live anchor survives scrolling the source row while the gallery is up.
@@ -50,6 +50,7 @@ final class MacGallerySession {
   var closing = false
   var visible = true
   var zoomed = false
+  var swipePosition: CGFloat?
   var finish: () -> Void = {}
   private var hide: Task<Void, Never>?
 
@@ -74,6 +75,7 @@ private final class GalleryWindow: NSWindow {
   override var canBecomeKey: Bool { true }
   let session = MacGallerySession()
   var step: (Int) -> Void = { _ in }
+  var previewStep: (CGFloat) -> Void = { _ in }
   private var travel: CGFloat = 0
   private var paged = false
 
@@ -91,6 +93,11 @@ private final class GalleryWindow: NSWindow {
       session.wake()
     case .scrollWheel:
       session.wake()
+      if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+        withAnimation(.smooth(duration: 0.17)) { session.swipePosition = nil }
+        travel = 0
+        break
+      }
       guard !session.zoomed, event.locationInWindow.y > 100 else { break }
       if event.phase == .began || event.phase == .mayBegin || event.phase.isEmpty && paged {
         travel = 0
@@ -98,9 +105,12 @@ private final class GalleryWindow: NSWindow {
       }
       if event.momentumPhase.isEmpty, !paged, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
         travel += event.scrollingDeltaX
-        if abs(travel) > 35 {
+        let threshold: CGFloat = 35
+        if abs(travel) >= threshold {
           paged = true
           step(travel < 0 ? 1 : -1)
+        } else if !event.phase.isEmpty {
+          previewStep(-travel / threshold)
         }
         return
       }
@@ -159,9 +169,13 @@ struct MacGalleryPresenter: NSViewRepresentable {
     }
     let selection = $index
     let count = images.count
+    window.previewStep = { [weak session] delta in
+      session?.swipePosition = min(CGFloat(count - 1), max(0, CGFloat(selection.wrappedValue) + delta))
+    }
     window.step = { [weak session] delta in
       guard let session, !session.closing else { return }
       session.wake()
+      session.swipePosition = nil
       selection.wrappedValue = min(count - 1, max(0, selection.wrappedValue + delta))
     }
     let root = ImageGalleryViewer(images: images, index: selection, title: title,
@@ -201,7 +215,7 @@ struct MacGalleryStage<Controls: View>: View {
   var body: some View {
     GeometryReader { proxy in
       let bounds = CGRect(origin: .zero, size: proxy.size)
-      let image = item.isVideo ? nil : picture
+      let image = picture
       let fitted = AVMakeRect(aspectRatio: image?.size ?? bounds.size, insideRect: bounds)
       let small = target?.0 ?? bounds
       let scale = max(small.width / max(1, fitted.width), small.height / max(1, fitted.height))
@@ -209,11 +223,7 @@ struct MacGalleryStage<Controls: View>: View {
       ZStack {
         Color.black.opacity(expanded ? 1 : 0)
         Group {
-          if item.isVideo {
-            GalleryMovie(url: item.url)
-              .id(item.url)
-              .padding(.bottom, 90)
-          } else if let image {
+          if let image {
             GalleryZoomView(image: image, session: session)
               .id(position)
           } else if failed {
@@ -229,7 +239,6 @@ struct MacGalleryStage<Controls: View>: View {
         .position(x: rect.midX, y: rect.midY)
         .opacity(expanded || target != nil ? 1 : 0)
         controls()
-          .padding(.top, session.window?.screen?.safeAreaInsets.top ?? 0)
           .opacity(expanded && session.visible ? 1 : 0)
           .allowsHitTesting(expanded && session.visible)
           .animation(.easeOut(duration: 0.18), value: session.visible)
@@ -257,7 +266,6 @@ struct MacGalleryStage<Controls: View>: View {
       session.zoomed = false
       failed = false
       loaded = nil
-      guard !item.isVideo else { return }
       do {
         let original = try await Artwork.image(for: item.url)
         if !Task.isCancelled { loaded = (item.url, original) }
@@ -331,23 +339,81 @@ private struct GalleryZoomView: NSViewRepresentable {
   }
 }
 
-private struct GalleryMovie: NSViewRepresentable {
-  let url: URL
+struct MacGalleryControls<Strip: View>: View {
+  let session: MacGallerySession
+  let title: String?
+  let subtitle: String
+  @Binding var index: Int
+  let count: Int
+  @ViewBuilder let strip: () -> Strip
+  @Environment(\.dismiss) private var dismiss
+  @State private var edge: Int?
 
-  func makeNSView(context: Context) -> AVPlayerView {
-    let view = AVPlayerView()
-    view.controlsStyle = .floating
-    view.showsFullScreenToggleButton = false
-    view.player = AVPlayer(url: url)
-    return view
+  var body: some View {
+    GeometryReader { proxy in
+      let compact = proxy.size.width < 880
+      ZStack(alignment: .bottom) {
+        HStack(spacing: 0) {
+          if index > 0 { arrow(-1) }
+          Spacer()
+          if index + 1 < count { arrow(1) }
+        }
+        .frame(maxHeight: .infinity)
+        VStack(spacing: 8) {
+          if compact { strip().frame(maxWidth: 400) }
+          let stripWidth = min(400, max(0, proxy.size.width - 560))
+          ZStack(alignment: .leading) {
+            if !compact { strip().frame(width: stripWidth).frame(maxWidth: .infinity) }
+            VStack(alignment: .leading, spacing: 4) {
+              if let title { Text(verbatim: title).font(.headline) }
+              if !subtitle.isEmpty { Text(verbatim: subtitle).font(.subheadline).foregroundStyle(.secondary) }
+            }
+            .lineLimit(1)
+            .frame(maxWidth: compact || count == 1 ? .infinity : (proxy.size.width - stripWidth) / 2 - 40,
+                   alignment: .leading)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 24)
+        .padding(.top, 48)
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.68), .black.opacity(0.86)],
+                                   startPoint: .top, endPoint: .bottom))
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+      .overlay(alignment: .topTrailing) {
+        Button {
+          if session.window != nil { session.close() } else { dismiss() }
+        } label: {
+          Image(systemName: "xmark")
+            .font(.title3.weight(.semibold))
+            .frame(width: 36, height: 36)
+            .background(.black.opacity(0.5), in: Circle())
+            .contentShape(Circle())
+        }
+        .accessibilityLabel(Text("Close"))
+        .keyboardShortcut(.cancelAction)
+        .padding(20)
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(.white)
+    }
   }
 
-  func updateNSView(_ view: AVPlayerView, context: Context) {}
-
-  static func dismantleNSView(_ view: AVPlayerView, coordinator: ()) {
-    view.player?.pause()
-    view.player = nil
+  private func arrow(_ delta: Int) -> some View {
+    Button { index += delta } label: {
+      Image(systemName: delta < 0 ? "chevron.left" : "chevron.right")
+        .font(.largeTitle)
+        .opacity(edge == delta ? 1 : 0)
+        .frame(width: 80, height: 180)
+        .contentShape(Rectangle())
+    }
+    .onHover { hovering in
+      withAnimation(.easeOut(duration: 0.12)) { edge = hovering ? delta : nil }
+    }
+    .accessibilityLabel(delta < 0 ? Text("Hero.Previous") : Text("Hero.Next"))
   }
+
 }
 
 #Preview("Mac gallery") {
