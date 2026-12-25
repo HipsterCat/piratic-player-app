@@ -5827,7 +5827,11 @@ struct MediaItemInfoColumns: View {
   }
 
   /// "через 12 дней" / "in 12 days" — localized by the system, plural rules included.
+  /// In calendar days, as «Календарь» counts them: whole 24 hours said «через 2 дня» of a
+  /// day its card calls «Через 3 дня». Hours on the day itself, months further on.
   private static func relativeCountdown(to date: Date) -> String {
+    let days = SeasonsRailView.calendarDays(from: Date(), to: date)
+    if (1...30).contains(days) { return SeasonsRailView.relativeDays(days) }
     let formatter = RelativeDateTimeFormatter()
     formatter.unitsStyle = .full
     return formatter.localizedString(for: date, relativeTo: Date())
