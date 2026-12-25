@@ -878,7 +878,7 @@ enum LibraryFixture {
     context.contentService = VideoContentServiceMock(watchingSerials: { subscribedOnly in
       // As kino.pub answers: a followed series with nothing left to watch is not listed.
       subscribedOnly ? subscriptions.filter { ($0.unwatchedCount ?? 0) > 0 } : unfinished
-    }, watchingMovies: { films }, bookmarks: { folders }, bookmarkItems: { folderItems(id: $0, page: $1) },
+    }, watchingMovies: { films }, bookmarks: { shownFolders }, bookmarkItems: { folderItems(id: $0, page: $1) },
        history: { history(page: $0) })
     context.actionsService = UserActionsServiceMock()
 #if os(iOS)
@@ -952,6 +952,19 @@ enum LibraryFixture {
       WatchingItem(id: 9_908_000 + index, type: "movie", title: title,
                    posters: posters(seed: index + 90, label: title))
     }
+  }
+
+  /// How many of `folders` the account has: `-PIRATICLibraryFixtureFolders 1,2,1,0` starts with
+  /// one and goes to the next number every fifteen seconds, as if folders were made and deleted.
+  static let folderSteps: [Int] = (UserDefaults.standard.string(forKey: "PIRATICLibraryFixtureFolders") ?? "")
+    .split(separator: ",").compactMap { Int($0) }
+  private static let folderCount = Mutex<Int?>(folderSteps.first)
+
+  static func setFolderCount(_ count: Int) { folderCount.withLock { $0 = count } }
+
+  static var shownFolders: [Bookmark] {
+    guard let count = folderCount.withLock({ $0 }) else { return folders }
+    return Array(folders.prefix(count))
   }
 
   /// Bookmark folders: a short name, and one too long for the sidebar to hug.
@@ -1080,6 +1093,13 @@ struct LibraryFixtureRoot: View {
         // Андор: its last new episode watched, as the player reports it.
         LibraryFixture.caughtUp.insert(9_903_002)
         await catalog.refresh()
+      }
+      .task {
+        for count in LibraryFixture.folderSteps.dropFirst() {
+          try? await Task.sleep(for: .seconds(15))
+          LibraryFixture.setFolderCount(count)
+          BookmarkFoldersStore.shared.adopt(LibraryFixture.shownFolders)
+        }
       }
   }
 

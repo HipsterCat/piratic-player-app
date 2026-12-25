@@ -16,6 +16,9 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 - Apple TV's sidebar is one list without section headers: Поиск, Главная, Моё, Сериалы, Фильмы, ТВ,
   Весь каталог and Подборки when ticked, Настройки, a divider, the services, a divider, the genres (Аниме first). Подписки, История,
   Закладки, the folders and «Не на Кинопабе» are sections inside Моё (Sasha, 2026-12-25).
+- Inside Моё on Apple TV there are as many rows of bookmarks as folders, each with the bookmark symbol
+  and the folder's name, and no «Все закладки» beside them; without a folder the one row is «Закладки»
+  (Sasha, 2026-12-26). «Не на Кинопабе» stays its own row while it has anything.
 - Catalogue order: Сериалы, Фильмы, ТВ, then the rest. Library: Загружено stands above История.
 
 ## Page

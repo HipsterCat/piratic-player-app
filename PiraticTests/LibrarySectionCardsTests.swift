@@ -23,6 +23,60 @@ final class LibrarySectionCardsTests: XCTestCase {
   }
 
   @MainActor
+  func testAppleTVHasAsManyBookmarkRowsAsFolders() {
+    func folder(_ id: Int) -> Bookmark {
+      Bookmark(id: id, title: "F\(id)", views: 0, count: "1", created: id, updated: id)
+    }
+    XCTAssertEqual(LibraryModel.bookmarkRows([]), [.allBookmarks])
+    XCTAssertEqual(LibraryModel.bookmarkRows([folder(1)]), [.folder(1)],
+                   "one folder is one row, not «Все закладки» and the same list under it")
+    XCTAssertEqual(LibraryModel.bookmarkRows([folder(2), folder(1)]), [.folder(2), .folder(1)])
+  }
+
+#if os(tvOS)
+  /// A folder made, a second one, then both deleted: the selection stays on the row of
+  /// bookmarks, never on a row that is gone.
+  @MainActor
+  func testSelectionFollowsTheBookmarkRows() async throws {
+    func folder(_ id: Int) -> Bookmark {
+      Bookmark(id: id, title: "F\(id)", views: 0, count: "1", created: id, updated: id)
+    }
+    let known = BookmarkFoldersStore.shared.folders
+    defer { BookmarkFoldersStore.shared.adopt(known) }
+    BookmarkFoldersStore.shared.adopt([])
+    let suite = "LibrarySectionCardsTests.selection"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defaults.removePersistentDomain(forName: suite)
+    let model = LibraryModel(contentService: VideoContentServiceMock(),
+                             actionsService: UserActionsServiceMock(),
+                             authState: AuthState(authService: AuthorizationServiceMock(),
+                                                  accessTokenService: AccessTokenServiceMock()),
+                             errorHandler: ErrorHandler(), defaults: defaults)
+    model.select(.allBookmarks)
+    XCTAssertTrue(model.sections.contains(.allBookmarks))
+    XCTAssertEqual(model.title(for: .allBookmarks), "Bookmarks".localized)
+
+    func show(_ folders: [Bookmark]) async throws {
+      BookmarkFoldersStore.shared.adopt(folders)
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    try await show([folder(1)])
+    XCTAssertEqual(model.selection, .folder(1))
+    XCTAssertFalse(model.sections.contains(.allBookmarks))
+    XCTAssertEqual(model.symbol(for: .folder(1)), "bookmark.fill")
+
+    try await show([folder(1), folder(2)])
+    XCTAssertEqual(model.selection, .folder(1), "a new folder above does not take the selection")
+    XCTAssertEqual(model.sections.filter { $0 == .folder(1) || $0 == .folder(2) }, [.folder(2), .folder(1)])
+
+    try await show([folder(2)])
+    XCTAssertEqual(model.selection, .folder(2))
+    try await show([])
+    XCTAssertEqual(model.selection, .allBookmarks)
+  }
+#endif
+
+  @MainActor
   func testFollowingHeaderCountsUnwatchedEpisodes() {
     let cards = [
       MediaCard(id: 1, posterURL: "", title: "A", unwatchedEpisodes: 2),

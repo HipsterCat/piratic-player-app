@@ -75,6 +75,18 @@ final class LibraryModel: ObservableObject {
       selection = .allBookmarks
     }
 #if os(tvOS)
+    if !isGuest {
+      // The folders of the last visit, so the row of bookmarks opens under its own name
+      // instead of changing from «Закладки» when the list answers.
+      folders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst()
+      keepSelectionOnBookmarkRows(was: [.allBookmarks])
+      // A folder made or deleted from a card's menu reaches the rows at once.
+      BookmarkFoldersStore.shared.$folders
+        .dropFirst()
+        .receive(on: RunLoop.main)
+        .sink { [weak self] in self?.showFolders($0.recentlyUpdatedFirst()) }
+        .store(in: &bag)
+    }
     LocalBookmarkStore.shared.$hasBookmarks
       .receive(on: RunLoop.main)
       .sink { [weak self] any in
@@ -88,17 +100,32 @@ final class LibraryModel: ObservableObject {
 
   // MARK: - Sidebar contents
 
-  /// Every row the sidebar draws: Подписки, Продолжить, Все закладки, folders,
+  /// Every row the Apple TV sidebar draws: Подписки, Продолжить, the bookmark folders,
   /// «Не на Кинопабе» while there is any, История at the bottom.
   var sections: [LibrarySection] {
     if isGuest { return Self.guestSections }
-    return LibrarySection.leadingFixed + folders.map { .folder($0.id) }
+    return LibrarySection.leadingFixed.filter { $0 != .allBookmarks } + Self.bookmarkRows(folders)
       + (showsNotOnKinopub ? [.notOnKinopub] : []) + LibrarySection.trailingFixed
   }
 
+  /// As many rows of bookmarks as there are folders: «Все закладки» above a single folder
+  /// was the same list twice (Sasha, 2026-12-26: «когда две папки то две»). Without a folder
+  /// the one row is the empty «Закладки».
+  static func bookmarkRows(_ folders: [Bookmark]) -> [LibrarySection] {
+    folders.isEmpty ? [.allBookmarks] : folders.map { .folder($0.id) }
+  }
+
+  /// The row's symbol on Apple TV, where every folder has the bookmark.
+  func symbol(for section: LibrarySection) -> String? {
+    if case .folder = section { return LibrarySection.allBookmarks.systemImage }
+    return section.systemImage
+  }
+
   func title(for section: LibrarySection) -> String {
-    // Without Кинопаб there are no folders: the one list is «Закладки».
-    if isGuest, section == .allBookmarks { return "Bookmarks".localized }
+#if os(tvOS)
+    // Drawn only while there are no folders: the one list is «Закладки».
+    if section == .allBookmarks { return "Bookmarks".localized }
+#endif
     if let fixed = section.fixedTitle { return fixed }
     guard case .folder(let id) = section else { return "" }
     return folders.first { $0.id == id }?.title ?? "Bookmarks".localized
@@ -185,7 +212,7 @@ final class LibraryModel: ObservableObject {
       // This screen needs the live list anyway, so hand it to the shared store — that is
       // what keeps detail pages and card menus off `/v1/bookmarks` entirely.
       BookmarkFoldersStore.shared.adopt(fetched)
-      folders = fetched.recentlyUpdatedFirst()
+      showFolders(fetched.recentlyUpdatedFirst())
       foldersFailed = false
       foldersError = nil
     } catch {
@@ -196,6 +223,33 @@ final class LibraryModel: ObservableObject {
     }
     validateSelection()
   }
+
+  private func showFolders(_ latest: [Bookmark]) {
+#if os(tvOS)
+    let before = Self.bookmarkRows(folders)
+    folders = latest
+    keepSelectionOnBookmarkRows(was: before)
+#else
+    folders = latest
+#endif
+  }
+
+#if os(tvOS)
+  /// A row of bookmarks that is gone hands its place to the one now standing there, so the
+  /// remote stays where it was: a deleted folder to its neighbour, the last one to
+  /// «Закладки», «Закладки» to the first folder made.
+  private func keepSelectionOnBookmarkRows(was before: [LibrarySection]) {
+    let rows = Self.bookmarkRows(folders)
+    switch selection {
+    case .allBookmarks, .folder:
+      guard !rows.contains(selection) else { return }
+      // A folder remembered from the last launch, before any list is known: it may be there.
+      if case .folder = selection, folders.isEmpty, !before.contains(selection) { return }
+      selection = rows[min(before.firstIndex(of: selection) ?? 0, rows.count - 1)]
+    default: return
+    }
+  }
+#endif
 
   /// A remembered folder can be deleted from another device between launches; fall
   /// back to the default rather than showing a section that no longer exists.
@@ -275,9 +329,13 @@ final class LibraryModel: ObservableObject {
     Task {
       do {
         try await actionsService.removeBookmarkFolder(id: id)
+#if os(tvOS)
+        showFolders(folders.filter { $0.id != id })
+#else
         if selection == .folder(id) {
           select(.watchlist)
         }
+#endif
         store.invalidate(family: .bookmarks)
         await refreshFolders()
       } catch {

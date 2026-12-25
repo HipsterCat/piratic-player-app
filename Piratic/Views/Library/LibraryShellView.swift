@@ -242,7 +242,7 @@ struct LibraryShellView: View {
         LibrarySidebarRow(section: section,
                           title: model.title(for: section),
                           count: model.count(for: section),
-                          systemImage: section.systemImage)
+                          systemImage: model.symbol(for: section))
       },
       selection: model.selection,
       layout: $sidebarLayout,
@@ -627,12 +627,24 @@ private final class LibrarySidebarController: UITableViewController {
 
   func setRows(_ rows: [LibrarySidebarRow], selection: LibrarySection) {
     let rowsChanged = rows != self.rows
+    let sectionsChanged = rows.map(\.section) != self.rows.map(\.section)
     self.rows = rows
     self.selection = selection
     guard isViewLoaded else { return }
     if rowsChanged {
+      let held = tableView.visibleCells.contains(where: \.isFocused)
       tableView.reloadData()
       publishWidth()
+      if sectionsChanged {
+        // The remembered index path may belong to another row now (a folder made or deleted):
+        // the selected row is preferred again.
+        hasFocusedOnce = false
+        if held {
+          tableView.layoutIfNeeded()
+          setNeedsFocusUpdate()
+          updateFocusIfNeeded()
+        }
+      }
     }
     applySelection()
   }

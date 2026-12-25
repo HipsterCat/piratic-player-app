@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "В «Моём» папка закладок больше не повторяет строку «Все закладки»"
+  ],
+  "en": [
+    "In Library, a bookmark folder no longer repeats the All Bookmarks row"
+  ]
+}

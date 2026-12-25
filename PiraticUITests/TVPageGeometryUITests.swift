@@ -526,6 +526,38 @@ final class TVPageGeometryUITests: XCTestCase {
     app.terminate()
   }
 
+  /// One folder is one row of bookmarks. A second folder made and deleted while the remote
+  /// stands on that row, then the last one deleted, leave it there.
+  func testLibraryBookmarkRowsFollowTheFolders() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
+                            "-PIRATICLibraryFixture", "YES", "-PIRATICLibraryFixtureFolders", "1,2,1,0"]
+    app.launch()
+    func row(_ id: String) -> XCUIElement { app.descendants(matching: .any)["piratic.library.section.\(id)"] }
+    let first = row("folder:9906001"), second = row("folder:9906002"), all = row("allBookmarks")
+    XCTAssertTrue(first.waitForExistence(timeout: 30), "no row for the folder")
+    XCTAssertFalse(all.exists, "«Закладки» is still listed beside its only folder")
+    for _ in 0..<4 where !sidebarRowHasFocus(in: app) { press(.left, wait: 0.6) }
+    for _ in 0..<4 where !first.hasFocus { press(.down, wait: 0.6) }
+    XCTAssertTrue(first.hasFocus, "never reached the folder: \(focusDescription(app))")
+    try shoot(app, name: "lib-folders-1")
+
+    XCTAssertTrue(second.waitForExistence(timeout: 30), "the second folder never came")
+    Thread.sleep(forTimeInterval: 1)
+    try shoot(app, name: "lib-folders-2")
+    XCTAssertTrue(first.hasFocus, "a new folder moved focus: \(focusDescription(app))")
+
+    XCTAssertTrue(second.waitForNonExistence(timeout: 30), "the second folder never left")
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertTrue(first.hasFocus, "a deleted folder moved focus: \(focusDescription(app))")
+
+    XCTAssertTrue(all.waitForExistence(timeout: 30), "no «Закладки» without folders")
+    Thread.sleep(forTimeInterval: 1)
+    try shoot(app, name: "lib-folders-0")
+    XCTAssertTrue(all.hasFocus, "focus left the row of bookmarks: \(focusDescription(app))")
+    app.terminate()
+  }
+
   /// A folder of a film, a concert, a documentary and a series: Type narrows it to the kind
   /// picked, the header counts what is left, and a kind the folder has none of leaves the
   /// chip in reach.
