@@ -46,6 +46,8 @@ final class RatingBarsLayoutTests: XCTestCase {
         for step in [1, 10] {
           let named = try lastLabelInk(labelStep: step, width: width, size: size)
           XCTAssertGreaterThan(named, 20, "No label under the last bar at \(width) pt, \(size), step \(step)")
+          let atEdges = try edgeInk(labelStep: step, width: width, size: size)
+          XCTAssertLessThan(atEdges, 8, "A label is cut by the card's edge at \(width) pt, \(size), step \(step)")
         }
       }
     }
@@ -61,8 +63,25 @@ final class RatingBarsLayoutTests: XCTestCase {
     let slot = Int(plot) / 10
     let right = isStacked ? padding + Int(plot) - slot / 5 : Int(width) - padding
     let tall = isStacked ? 28 : 14
-    let strip = CGRect(x: (right - slot) * scale, y: image.height - (padding + tall + 2) * scale,
-                       width: slot * scale, height: tall * scale)
+    // Two thirds of the slot: a whole one reached the «90» beside it and passed without «100».
+    let reach = slot * 2 / 3
+    let strip = CGRect(x: (right - reach) * scale, y: image.height - (padding + tall + 2) * scale,
+                       width: reach * scale, height: tall * scale)
+    return try contrast(of: image, in: strip)
+  }
+
+  /// The same over the card's outermost points beside the labels, above its rounded corners.
+  private func edgeInk(labelStep: Int, width: CGFloat, size: DynamicTypeSize) throws -> Int {
+    let image = try image(of: bars(imdb, labelStep: labelStep), width: width, size: size, name: "label-\(labelStep)")
+    let scale = 2, inset = 2, padding = Int(BlockMetrics.padding)
+    let tall = size.isAccessibilitySize ? 28 : 14
+    let y = image.height - (padding + tall + 2) * scale
+    return try [0, image.width - inset * scale].map { x in
+      try contrast(of: image, in: CGRect(x: x, y: y, width: inset * scale, height: tall * scale))
+    }.max() ?? 0
+  }
+
+  private func contrast(of image: CGImage, in strip: CGRect) throws -> Int {
     let crop = try XCTUnwrap(image.cropping(to: strip))
     var pixels = [UInt8](repeating: 0, count: crop.width * crop.height)
     let context = try XCTUnwrap(CGContext(data: &pixels, width: crop.width, height: crop.height, bitsPerComponent: 8,

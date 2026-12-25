@@ -1322,6 +1322,8 @@ struct RatingDistributionCard<Footer: View>: View {
           if !buckets.isEmpty {
             RatingBarsChart(buckets: buckets, tint: tint, labelStep: labelStep,
                             alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+              // Past this «100» under a phone's narrow last bar is wider than the card's margin and is cut.
+              .dynamicTypeSize(...DynamicTypeSize.accessibility2)
           } else if let stars {
             FiveStars(value: stars, tint: tint)
               .frame(maxWidth: .infinity, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
