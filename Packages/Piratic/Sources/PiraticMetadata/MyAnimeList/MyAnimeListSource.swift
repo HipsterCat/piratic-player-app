@@ -660,7 +660,10 @@ extension MyAnimeListSource: RatingsBundleMember {
   public func bundlePart(_ bundle: RatingsBundle, identity: MediaIdentity) async -> TitleMetadata {
     var meta = TitleMetadata()
     meta.attribution.insert(.myAnimeList)
-    guard let base = worker?.proxyBaseURL, Self.workerURL(base: base, identity: identity) != nil else {
+    // The worker asks for a title holding a MAL id even when the page does not call it anime
+    // (a Chinese animation opened from TMDB; Sasha, 2026-12-25): its answer is taken as is.
+    guard let base = worker?.proxyBaseURL,
+          bundle.outcome("anime") != nil || Self.workerURL(base: base, identity: identity) != nil else {
       meta.debugLog.append(SourceDebugEntry(
         source: .myAnimeList, endpoint: "worker", url: "(not anime)",
         proxied: true, succeeded: false,

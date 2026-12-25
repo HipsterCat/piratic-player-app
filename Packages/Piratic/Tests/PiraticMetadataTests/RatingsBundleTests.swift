@@ -147,6 +147,27 @@ final class RatingsBundleTests: XCTestCase {
     XCTAssertTrue(kion.debugLog.isEmpty)
   }
 
+  /// The worker knew it by the MAL id our title holds; the page does not call it anime
+  /// («Задача трёх тел: Параллельные миры», a Chinese animation; Sasha, 2026-12-25).
+  func testAnAnimeAnswerIsTakenThoughThePageIsNotAnime() async throws {
+    let answer = #"""
+    {"sources":{"anime":{"status":200,"body":{"id":65529,"anilist":{"id":220211},
+     "shikimori":{"id":65529,"url":"https://shikimori.io/animes/65529","score":4,"votes":4,
+      "screenshots":[{"url":"https://shikimori.io/o/a.webp","preview":"https://shikimori.io/p/a.webp"}]}}}},
+     "missing":[],"failed":[]}
+    """#
+    let source = MyAnimeListSource(access: AnimeEnabled(), worker: MetadataConfiguration(proxyBaseURL: base))
+    let bundle = try XCTUnwrap(RatingsBundle.decode(Data(answer.utf8)))
+    XCTAssertFalse(gift.isAnime)
+    let part = await source.bundlePart(bundle, identity: gift)
+    XCTAssertEqual(part.malID, 65529)
+    XCTAssertEqual(part.externalRatings.first { $0.kind == .shikimori }?.votes, 4)
+    XCTAssertEqual(part.stills.count, 1)
+    // Not asked by the worker: still skipped.
+    let skipped = await source.bundlePart(RatingsBundle(), identity: gift)
+    XCTAssertNil(skipped.malID)
+  }
+
   // MARK: - MetadataService
 
   /// One worker call for every member, their parts drawn together, the rest asked as before.
@@ -363,4 +384,9 @@ private struct Plain: MetadataSource {
     meta.kinopoiskID = kinopoiskID
     return meta
   }
+}
+
+private struct AnimeEnabled: MyAnimeListAccessProviding {
+  var isMyAnimeListEnabled: Bool { true }
+  func malClientID() -> String? { nil }
 }
