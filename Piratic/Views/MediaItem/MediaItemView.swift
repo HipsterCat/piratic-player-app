@@ -904,16 +904,23 @@ struct MediaItemView: View {
         showExternalPlayer(video)
       }
       // `-PIRATICPlayServer YES`, likewise: the copy on the viewer's own server, with the log
-      // naming what came of it. `fail`: the alert of a file the server could not convert.
-      .task(id: itemModel.resolver.serverTitles.first?.source.id) {
+      // naming what came of it (`jellyfin`, `plex`, `emby`: that server's).
+      // `fail`: the alert of a file the server could not convert. `dead`: the player on a link that never opens.
+      .task(id: itemModel.resolver.serverTitles.map(\.source.id)) {
         guard let mode = UserDefaults.standard.string(forKey: "PIRATICPlayServer"), !Self.debugPlayedFilmix,
-              let kind = itemModel.resolver.serverTitles.first?.source.kind else { return }
+              let kind = (itemModel.resolver.serverTitles.first { $0.source.kind.rawValue == mode }
+                          ?? itemModel.resolver.serverTitles.first)?.source.kind,
+              TVSource.Kind(rawValue: mode).map({ $0 == kind }) ?? true else { return }
         Self.debugPlayedFilmix = true
         if mode == "fail", let url = URL(string: "https://server.example/file.mkv") {
           playResolved(.serverFailed(ServerPlayFailure(source: kind.title, reason: .conversionFailed(500),
                                                        file: .init(url: url, format: "MKV, H.264"))))
+        } else if mode == "dead", let url = URL(string: "https://127.0.0.1:9/dead.mp4") {
+          showExternalPlayer(ExternalVideo(titleID: itemModel.mediaItemId, titleName: kind.title, name: kind.title,
+                                           streamURL: url, userAgent: nil, sourceKey: "dead"))
         } else {
-          playResolved(await resolveFromServer(.server(kind)))
+          // Its own task: the next server found restarts this one.
+          Task { playResolved(await resolveFromServer(.server(kind))) }
         }
       }
 #endif
