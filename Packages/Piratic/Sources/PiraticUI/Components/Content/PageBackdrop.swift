@@ -82,6 +82,8 @@ public final class PageBackdropStage {
   private var pictureLoaded: [String: Bool] = [:]
   /// A page's muted trailer, playing over its picture (`setVideo`).
   private var videos: [String: AVPlayer] = [:]
+  /// Pages whose trailer has a frame on screen.
+  private var videosShowing: Set<String> = []
 
   public init() {}
 
@@ -96,6 +98,20 @@ public final class PageBackdropStage {
   public func setVideo(_ player: AVPlayer?, for key: String) {
     guard videos[key] !== player else { return }
     videos[key] = player
+    if player == nil { videosShowing.remove(key) }
+  }
+
+  /// Whether the page's trailer is actually drawn, not only ready: what the hero hides
+  /// for it (a poster-only title's poster) goes no sooner.
+  public func isVideoShowing(for key: String) -> Bool {
+    videosShowing.contains(key)
+  }
+
+  func noteVideo(showing: Bool, for key: String) {
+    // A late report from a layer on its way out does not count.
+    let showing = showing && videos[key] != nil && current?.id == key
+    guard videosShowing.contains(key) != showing else { return }
+    if showing { videosShowing.insert(key) } else { videosShowing.remove(key) }
   }
 
   /// Whether the page under `key` has a picture behind it: true once one has loaded,
@@ -143,6 +159,7 @@ public final class PageBackdropStage {
     published = published.filter { keys.contains($0.key) }
     pictureLoaded = pictureLoaded.filter { keys.contains($0.key) }
     videos = videos.filter { keys.contains($0.key) }
+    videosShowing.formIntersection(keys)
     inDetails.formIntersection(keys)
   }
 
@@ -159,6 +176,8 @@ public final class PageBackdropStage {
     }
     if next != current {
       backdropLog.debug("show \(next?.id ?? "none", privacy: .public)")
+      // The page's layer goes with it; back in front, a new one reports afresh.
+      if let current, current.id != next?.id { videosShowing.remove(current.id) }
       current = next
     }
   }
@@ -295,6 +314,7 @@ struct PageBackdropHost: View {
                           image: shown.image,
                           wash: shown.wash,
                           video: stage.video(for: shown.backdrop.id),
+                          onVideoShowing: { stage.noteVideo(showing: $0, for: shown.backdrop.id) },
                           inDetails: stage.foldBlur == nil && stage.showsDetails,
                           colorScheme: colorScheme)
           .id(shown.backdrop.id)
@@ -465,6 +485,7 @@ private struct PageBackdropLayer: View {
   /// The page's trailer over the picture; shown once its first frame is drawn, so the
   /// picture never gives way to black.
   var video: AVPlayer? = nil
+  var onVideoShowing: (Bool) -> Void = { _ in }
   /// Focus is in the sections: the picture gives way to its blurred copy, tinted to the
   /// appearance, instead of fading out to an empty page (Sasha, 2026-11-21).
   var inDetails: Bool = false
@@ -508,7 +529,10 @@ private struct PageBackdropLayer: View {
       }
 
       if let video {
-        TrailerVideoLayer(player: video, onShowing: { videoShowing = $0 })
+        TrailerVideoLayer(player: video, onShowing: {
+          videoShowing = $0
+          onVideoShowing($0)
+        })
           .opacity(videoShowing && !inDetails ? 1 : 0)
           .animation(.easeInOut(duration: AmbientTrailerChrome.fadeInDuration), value: videoShowing)
           .transition(.opacity)

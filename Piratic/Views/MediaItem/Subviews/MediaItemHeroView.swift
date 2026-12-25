@@ -652,6 +652,20 @@ final class TrailerPreviewModel: ObservableObject {
 }
 
 #if os(tvOS)
+/// The corner poster gives way to the trailer playing behind the page (Sasha,
+/// 2026-12-25). Reads the stage itself, so the hero is not rebuilt for it.
+private struct HiddenUnderBackdropTrailer: ViewModifier {
+  let key: String
+  @Environment(\.pageBackdropStage) private var backdropStage
+
+  func body(content: Content) -> some View {
+    let isPlaying = backdropStage?.isVideoShowing(for: key) == true
+    content
+      .opacity(isPlaying ? 0 : 1)
+      .animation(.easeInOut(duration: 0.6), value: isPlaying)
+  }
+}
+
 /// Watches the ambient trailer without rebuilding the hero chrome. `@ObservedObject`
 /// on `MediaItemHeroView` itself re-ran the action row (and an open `…` Menu) every
 /// time `isReady` / `player` published.
@@ -1037,6 +1051,8 @@ struct MediaItemHeroView: View {
   /// «Где смотреть»'s soap4.me row: whether it plays here, and playing it.
   var whereToWatchPlaysInApp: ((WatchOffer) -> Bool)? = nil
   var whereToWatchPlayInApp: (WatchOffer) async -> Void = { _ in }
+  /// The video such a row of the popup plays, or why not: the row loads it in place.
+  var whereToWatchResolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
   /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
   var openKinoPub: (Int) -> Void = { _ in }
   /// Such a title not out yet: Play is its Bookmarks («Добавить в закладки») instead of «Где смотреть».
@@ -1073,7 +1089,8 @@ struct MediaItemHeroView: View {
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
   @State private var isTrailerFullScreen = false
-  /// The compact hero's trailer layer has a frame on screen (`TrailerVideoLayer.onShowing`).
+  /// The hero's trailer layer has a frame on screen (`TrailerVideoLayer.onShowing`). On
+  /// tvOS the page's backdrop draws the trailer and knows (`PageBackdropStage`).
   @State private var trailerFrameShown = false
   /// The people column's other scores fit with their counts (`stackedScores`).
   @State private var othersShowCounts = false
@@ -1748,10 +1765,14 @@ struct MediaItemHeroView: View {
               cornerPosterImage(url: url, bandSize: heroBaseBandSize)
                 .padding(.top, phase.topChromeInset + Self.horizontalInset)
                 .padding(.trailing, pageMargins?.trailing ?? Self.horizontalInset)
+                // Gone while the trailer plays, as on the phone (Sasha, 2026-12-25).
+                // Its column stays: the words must not reflow twice around a trailer.
+                .opacity(isTrailerShowing ? 0 : 1)
                 .transition(.opacity)
             }
           }
           .animation(Self.heroStateChange, value: showsPicture)
+          .animation(.easeInOut(duration: 0.6), value: isTrailerShowing)
         }
         .background {
           ZStack {
@@ -1803,6 +1824,12 @@ struct MediaItemHeroView: View {
         }
       }
     }
+    // A layer that comes back (after full screen, another trailer) reports afresh.
+    .onChange(of: trailer.isReady) { _, ready in if !ready { trailerFrameShown = false } }
+#if !os(macOS)
+    // The Mac keeps its layer while expanded.
+    .onChange(of: trailer.isExpanded) { _, expanded in if expanded { trailerFrameShown = false } }
+#endif
 #if os(iOS) || os(visionOS)
     .onChange(of: scenePhase) { _, phase in
       if phase == .active {
@@ -2015,9 +2042,6 @@ struct MediaItemHeroView: View {
     .allowsHitTesting(false)
     .animation(.easeInOut(duration: 0.6), value: trailer.isReady)
     .animation(.easeInOut(duration: 0.6), value: trailerFrameShown)
-    // A layer that comes back (after full screen, another trailer) reports afresh.
-    .onChange(of: trailer.isReady) { _, ready in if !ready { trailerFrameShown = false } }
-    .onChange(of: trailer.isExpanded) { _, expanded in if expanded { trailerFrameShown = false } }
   }
 
   /// Half of what stands between the status capsule and the logo: the stack's
@@ -2025,13 +2049,6 @@ struct MediaItemHeroView: View {
   static let phoneBadgeGapCut: CGFloat = (contentSpacing + bottomInset / 1.5) / 2
   /// Play's top, as a share of the picture under the bars.
   static let phonePlayAt: CGFloat = 0.88
-  /// The hero trailer is on screen in the picture (not expanded away) and has drawn its
-  /// first frame: the still and the poster-only title's poster give way to it. Gone on
-  /// readiness alone, they left the empty background for a moment (2026-12-14).
-  private var isTrailerShowing: Bool {
-    trailer.isReady && trailer.player != nil && !trailer.isExpanded && trailerFrameShown
-  }
-
   /// A poster-only title's poster, as a share of the picture's height.
   static let phonePosterShare: CGFloat = 0.5
   /// …and the least it shrinks to for a tall title (large text, a long name).
@@ -2101,6 +2118,21 @@ struct MediaItemHeroView: View {
   static let shortPageHeight: CGFloat = 720
 #endif
 
+#if !os(tvOS)
+  /// The hero trailer is on screen in the picture and has drawn its first frame: the
+  /// phone's still and a poster-only title's poster give way to it. Gone on readiness
+  /// alone, they left the empty background for a moment (2026-12-14). Expanded, it has
+  /// left the picture — but not on the Mac, whose hero keeps AVKit's placeholder.
+  private var isTrailerShowing: Bool {
+    guard trailer.isReady, trailer.player != nil, trailerFrameShown else { return false }
+#if os(macOS)
+    return true
+#else
+    return !trailer.isExpanded
+#endif
+  }
+#endif
+
   private var columnAlignment: HorizontalAlignment { centersColumn ? .center : .leading }
   private var columnTextAlignment: TextAlignment { centersColumn ? .center : .leading }
 
@@ -2152,6 +2184,7 @@ struct MediaItemHeroView: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
           .padding(.top, Self.horizontalInset)
           .padding(.trailing, Self.horizontalInset)
+          .modifier(HiddenUnderBackdropTrailer(key: Route.backdropKey(itemID: mediaItem.id)))
           .accessibilityHidden(true)
       }
     }
@@ -2436,7 +2469,8 @@ struct MediaItemHeroView: View {
           }
       }
       if let player = trailer.player, trailer.isReady, !trailer.isExpanded {
-        TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0)
+        TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0,
+                          onShowing: { trailerFrameShown = $0 })
           .allowsHitTesting(false)
           .transition(.opacity)
       }
@@ -2494,7 +2528,7 @@ struct MediaItemHeroView: View {
       // Kept while expanded: this view is the one AVKit took full screen, and shows its
       // «playing in full screen» placeholder meanwhile.
       if let player = trailer.player, trailer.isReady {
-        TrailerVideoLayer(player: player)
+        TrailerVideoLayer(player: player, onShowing: { trailerFrameShown = $0 })
           .allowsHitTesting(false)
           .transition(.opacity)
       }
@@ -5119,7 +5153,7 @@ struct MediaItemHeroView: View {
                                 feed: whereToWatchFeed ?? Self.noWhereToWatchFeed,
                                 kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
                                 openKinoPub: openKinoPub,
-                                playsInApp: whereToWatchPlaysInApp, playInApp: whereToWatchPlayInApp,
+                                playsInApp: whereToWatchPlaysInApp, resolveInApp: whereToWatchResolveInApp,
                                 willOpen: prepareWhereToWatch))
 #endif
   }
