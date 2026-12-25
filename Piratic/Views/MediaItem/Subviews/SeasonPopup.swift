@@ -66,7 +66,7 @@ struct SeasonPopupCompany: View {
     .padding(.horizontal, -InfoPopupMetrics.padding)
     .environment(\.pageMargins, PageMargins(leading: InfoPopupMetrics.padding, trailing: InfoPopupMetrics.padding,
                                             contentWidth: width, base: InfoPopupMetrics.padding))
-    .environment(\.opensPageFromPopup, open)
+    .environment(\.opensPageFromPopup, PopupPageOpener(titleID: item.id, open: open))
     .padding(.top, InfoPopupMetrics.sectionTopSpacing)
     .onChange(of: details.videos, initial: true) { _, all in
       videos.show(TrailerRef.forTitlePage(all, appLanguage: Bundle.main.preferredLocalizations.first ?? "ru",

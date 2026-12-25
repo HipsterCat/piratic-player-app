@@ -23,6 +23,8 @@ enum MediaItemUserVote: Equatable {
 @MainActor
 @Observable
 final class WhereToWatchFeed {
+  /// The page's title, whose last played source leads the list. Nil over Home.
+  @ObservationIgnored var titleID: Int?
   /// The world's services; nil while first asked.
   var offers: [WatchOffer]?
   var loading = false
@@ -3012,6 +3014,7 @@ final class MediaItemModel: PlaybackTitle {
   }
 
   private func loadWorldWatchOffers() {
+    whereToWatchFeed.titleID = mediaItem.id
     let generation = metadataLoadGeneration
     guard !isUnreleased, let client = metadataService.whereToWatch, let identity else { return }
     let asked = "\(generation)|\(identity.kinopoisk ?? 0)"

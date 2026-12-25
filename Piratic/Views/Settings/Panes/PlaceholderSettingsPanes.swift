@@ -711,7 +711,7 @@ struct SidebarSettingsPane: View {
             Text(verbatim: place.title)
           } icon: {
             // One column for every glyph, so the names line up.
-            Image(systemName: place.systemImage)
+            Image(glyph: place.systemImage)
               .foregroundStyle(.tint)
               .frame(width: SettingsLeadingIcon.width, alignment: .center)
           }
