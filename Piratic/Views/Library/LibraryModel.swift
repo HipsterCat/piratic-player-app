@@ -41,6 +41,7 @@ final class LibraryModel: ObservableObject {
   private let errorHandler: ErrorHandler
   private let store: ContentStore
   private let defaults: UserDefaults
+  private let knownFolders: BookmarkFoldersStore
   private var bag = Set<AnyCancellable>()
 
   private static let selectionKey = "libraryLastSection"
@@ -57,6 +58,7 @@ final class LibraryModel: ObservableObject {
        errorHandler: ErrorHandler,
        store: ContentStore = AppContext.shared.contentStore,
        defaults: UserDefaults = .standard,
+       knownFolders: BookmarkFoldersStore = .shared,
        isGuest: Bool = false) {
     self.isGuest = isGuest
     self.contentService = contentService
@@ -65,6 +67,7 @@ final class LibraryModel: ObservableObject {
     self.errorHandler = errorHandler
     self.store = store
     self.defaults = defaults
+    self.knownFolders = knownFolders
     if let saved = defaults.string(forKey: Self.selectionKey),
        let section = LibrarySection(persistenceID: saved),
        // A remembered Downloads selection outlives the flag being turned off.
@@ -78,10 +81,10 @@ final class LibraryModel: ObservableObject {
     if !isGuest {
       // The folders of the last visit, so the row of bookmarks opens under its own name
       // instead of changing from «Закладки» when the list answers.
-      folders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst()
+      folders = knownFolders.folders.recentlyUpdatedFirst()
       keepSelectionOnBookmarkRows(was: [.allBookmarks])
       // A folder made or deleted from a card's menu reaches the rows at once.
-      BookmarkFoldersStore.shared.$folders
+      knownFolders.$folders
         .dropFirst()
         .receive(on: RunLoop.main)
         .sink { [weak self] in self?.showFolders($0.recentlyUpdatedFirst()) }
@@ -211,7 +214,7 @@ final class LibraryModel: ObservableObject {
       let fetched = try await contentService.fetchBookmarks().items
       // This screen needs the live list anyway, so hand it to the shared store — that is
       // what keeps detail pages and card menus off `/v1/bookmarks` entirely.
-      BookmarkFoldersStore.shared.adopt(fetched)
+      knownFolders.adopt(fetched)
       showFolders(fetched.recentlyUpdatedFirst())
       foldersFailed = false
       foldersError = nil

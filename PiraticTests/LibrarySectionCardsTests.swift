@@ -41,23 +41,21 @@ final class LibrarySectionCardsTests: XCTestCase {
     func folder(_ id: Int) -> Bookmark {
       Bookmark(id: id, title: "F\(id)", views: 0, count: "1", created: id, updated: id)
     }
-    let known = BookmarkFoldersStore.shared.folders
-    defer { BookmarkFoldersStore.shared.adopt(known) }
-    BookmarkFoldersStore.shared.adopt([])
     let suite = "LibrarySectionCardsTests.selection"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     defaults.removePersistentDomain(forName: suite)
+    let store = BookmarkFoldersStore(defaults: defaults)
     let model = LibraryModel(contentService: VideoContentServiceMock(),
                              actionsService: UserActionsServiceMock(),
                              authState: AuthState(authService: AuthorizationServiceMock(),
                                                   accessTokenService: AccessTokenServiceMock()),
-                             errorHandler: ErrorHandler(), defaults: defaults)
+                             errorHandler: ErrorHandler(), defaults: defaults, knownFolders: store)
     model.select(.allBookmarks)
     XCTAssertTrue(model.sections.contains(.allBookmarks))
     XCTAssertEqual(model.title(for: .allBookmarks), "Bookmarks".localized)
 
     func show(_ folders: [Bookmark]) async throws {
-      BookmarkFoldersStore.shared.adopt(folders)
+      store.adopt(folders)
       try await Task.sleep(for: .milliseconds(100))
     }
     try await show([folder(1)])
@@ -134,7 +132,10 @@ final class LibrarySectionCardsTests: XCTestCase {
   }
 
   @MainActor
-  func testASectionHeaderIsOneLabel() {
+  func testASectionHeaderIsOneLabel() throws {
+    let suite = "LibrarySectionCardsTests.header"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defaults.removePersistentDomain(forName: suite)
     let cards = [
       MediaCard(id: 1, posterURL: "", title: "A"),
       MediaCard(id: 2, posterURL: "", title: "B")
@@ -143,7 +144,8 @@ final class LibrarySectionCardsTests: XCTestCase {
                              actionsService: UserActionsServiceMock(),
                              authState: AuthState(authService: AuthorizationServiceMock(),
                                                   accessTokenService: AccessTokenServiceMock()),
-                             errorHandler: ErrorHandler())
+                             errorHandler: ErrorHandler(),
+                             knownFolders: BookmarkFoldersStore(defaults: defaults))
     XCTAssertEqual(model.headerTitle(for: .unwatched, cards: cards),
                    UnfinishedCountText(2).formatted(),
                    "Continue is «2 недосмотрено», never the bare number")
