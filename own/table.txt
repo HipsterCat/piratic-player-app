@@ -1,0 +1,13 @@
+own      keys                   list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home | down: list=true row=1 text='lost' editing=true tab=home | up: list=true row=0 text='lost' editing=true tab=home | up: list=true row=-1 text='lost' editing=true tab=home | esc: list=false row=-1 text='lost' editing=true tab=home | down: list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home
+own      still                  ERROR CalledProcessError(-4, ['/tmp/walk/post', 'type', ' in'])
+own      look                   row=3
+own      side                   
+own      click                  home/0/ > home/1/
+own      hover-return           hover 'home/0/' then home/0/ > home/1/
+own      arrows-return          home/0/ > home/1/
+own      return                 search/0/lost
+own      show-all               home/0/ > search/0/lost
+own      over-title             hover home/1/ | pick home/1/ > home/2/ | back  text='lost'
+own      dark                   ERROR RuntimeError('list has 0 rows')
+own      lost-0                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) ok(text lostlostlost)(left on click never)(text kept lostlostlost) ok(text lostlostlostlost)(left on click never)(text kept lostlostlostlost)
+own      lost-1                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) ok(text lostlostlost)(left on click never)(text kept lostlostlost) ok(text lostlostlostlost)(left on click never)(text kept lostlostlostlost)
