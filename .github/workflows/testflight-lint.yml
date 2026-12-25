@@ -22,6 +22,8 @@ on:
       - 'Piratic/Resources/WhatsNew/**'
       - 'Piratic/Info.plist'
   pull_request:
+    # `closed` runs no job, it cancels the PR's waiting run (as in ci.yml).
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'fastlane/**'
       - 'Gemfile'
@@ -37,7 +39,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: testflight-lint-${{ github.workflow }}-${{ github.ref }}
+  # A PR goes by its number: `github.ref` of a merged PR's `closed` event is main.
+  group: testflight-lint-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -47,6 +50,7 @@ env:
 jobs:
   fastlane:
     name: Fastlane lint
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -70,6 +74,7 @@ jobs:
 
   xcode-opens-project:
     name: Xcode opens pbxproj
+    if: github.event.action != 'closed'
     runs-on: macos-26-intel  # arm64 pool often never hands out a machine (see testflight.yml)
     timeout-minutes: 15
     steps:

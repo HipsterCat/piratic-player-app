@@ -124,8 +124,10 @@ final class SmokeUITests: XCTestCase {
 #if os(tvOS)
   private var remote: XCUIRemote { XCUIRemote.shared }
 
+  /// A tab, not a page's own button in the bar (`TVTabBarAccessory`: «piratic.tv.sort»).
   private var focusedTab: XCUIElement {
-    app.tabBars.buttons.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+    app.tabBars.buttons.matching(NSPredicate(
+      format: "hasFocus == true AND NOT (identifier BEGINSWITH %@)", "piratic.")).firstMatch
   }
 
   private func press(_ button: XCUIRemote.Button, _ pause: TimeInterval = 0.5) {
@@ -135,7 +137,12 @@ final class SmokeUITests: XCTestCase {
 
   /// Up until the tab bar has focus: a page that keeps it is a dead end.
   private func climbToTabBar(_ step: String) {
-    for _ in 0..<12 where !focusedTab.exists { press(.up) }
+    // Up from the ТВ grid's first channel lands on the order button left of the tabs;
+    // Right goes from there to the page's own tab.
+    let sort = app.buttons["piratic.tv.sort"]
+    for _ in 0..<12 where !focusedTab.exists {
+      press(sort.exists && sort.hasFocus ? .right : .up)
+    }
     XCTAssertTrue(focusedTab.exists, "Up never reached the tab bar: \(step)")
   }
 
