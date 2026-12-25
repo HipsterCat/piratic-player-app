@@ -38,6 +38,18 @@ final class Soap4meSourceTests: XCTestCase {
     XCTAssertEqual(meta.reviews[1].author, "soap4.me")
   }
 
+  /// The card plays by soap4.me's own id, whatever its answer about the title was.
+  func testTheWhereToWatchRowCarriesSoap4mesID() throws {
+    let json = #"""
+    [{"provider": {"id": "soap4me", "name": "soap4.me"}, "kinds": ["flatrate"], "countries": ["RU"], "sid": 2277},
+     {"provider": {"id": "soap4me", "name": "soap4.me"}, "kinds": ["flatrate"], "countries": ["RU"], "movieId": 77}]
+    """#
+    let offers = try JSONDecoder().decode([WatchOffer].self, from: Data(json.utf8))
+    XCTAssertEqual(offers.map(\.soap4meSeriesID), [2277, nil])
+    XCTAssertEqual(offers.map(\.soap4meMovieID), [nil, 77])
+    XCTAssertEqual(WhereToWatchClient.offer(offers[0], url: nil).soap4meSeriesID, 2277)
+  }
+
   func testNoScoreNoTile() throws {
     let json = #"{"sid": 2070, "rating": {"soap": null, "soapVotes": 0}, "reviews": []}"#
     let dto = try JSONDecoder().decode(Soap4meTitleDTO.self, from: Data(json.utf8))

@@ -2140,6 +2140,7 @@ struct MediaItemView: View {
                                    countryChanged: { itemModel.storedWatchCountryChanged() },
                                    playsInApp: { itemModel.resolver.playsSoap4meInApp($0) || itemModel.resolver.lampacOffers[$0.provider.id] != nil },
                                    playInApp: { offer in await playServiceInApp(offer) },
+                                   lacksEpisode: { $0.provider.id == "soap4me" && soap4meLacksRowEpisode },
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
                                    servers: itemModel.resolver.serverTitles.map { .server($0.source.kind) },
@@ -2875,11 +2876,7 @@ struct MediaItemView: View {
     line.range = copy.range
     // The voice `MediaServers.video` asks for.
     let voice = copy.voice(picked: VersionSourceMemory.voice(for: titleID), languages: PlaybackLanguageList.languages(.audio))
-    if let name = voice?.name {
-      line.say(OpeningVoice(label: name, language: voice?.language))
-    } else {
-      line.say(voice?.language.map { OpeningVoice(language: OpeningVoice.shortLanguage($0)) })
-    }
+    line.say(copy.openingVoice(voice))
     return line
   }
 
@@ -3201,6 +3198,14 @@ struct MediaItemView: View {
   }
 
 #if !os(tvOS)
+  /// soap4.me has the series but not the episode its card would open.
+  private var soap4meLacksRowEpisode: Bool {
+    let resolver = itemModel.resolver
+    guard itemModel.hero.mediaItem.isSeriesTitle, resolver.canPlayFromSoap4me, !resolver.soap4meFiles.isEmpty,
+          let next = whereToWatchRowEpisode else { return false }
+    return resolver.soap4meDefaultFile(season: next.season, episode: next.episode) == nil
+  }
+
   /// The page's «Где смотреть» cards' sources: the popup's rows for what Play opens.
   private var whereToWatchRowSources: [VersionSource] {
     guard itemModel.hero.mediaItem.isSeriesTitle else { return versionSources(for: nil, onExternalPage: true) }
@@ -3362,7 +3367,13 @@ struct MediaItemView: View {
   /// only when soap4.me has that episode; else its number is named, never another episode
   /// (Sasha 2026-12-15: «посмотреть не могу»; soap4.me lists Stick 2x01–2x06 only).
   private func resolveSoap4meSeries() async -> PlaybackAlternatives.Outcome {
+    await itemModel.resolver.soap4meFilesLoad?.value
+    // The list never came, or the viewer signed in on this page: asked now.
+    if itemModel.resolver.soap4meFiles.isEmpty { await itemModel.resolver.findSoap4meFiles() }
     guard let (season, episode) = await itemModel.resolver.soap4meEpisodeToPlay() else {
+      return .failed(String(localized: "MediaItem_Soap4mePlayFailed"))
+    }
+    guard !itemModel.resolver.soap4meFiles.isEmpty else {
       return .failed(String(localized: "MediaItem_Soap4mePlayFailed"))
     }
     guard itemModel.resolver.soap4meDefaultFile(season: season, episode: episode) != nil else {

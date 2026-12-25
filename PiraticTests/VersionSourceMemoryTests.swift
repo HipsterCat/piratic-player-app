@@ -143,6 +143,25 @@ final class VersionSourceMemoryTests: XCTestCase {
     XCTAssertEqual(read("English 5.1", "en"), ["Eng", nil, nil])
   }
 
+  /// Sasha 2026-12-25: «понятно что рус но интереснее какая дорожка dub mvo coldfilm».
+  @MainActor
+  func testASourcesLineLeavesTheViewersOwnLanguageOut() {
+    func line(_ label: String, _ language: String? = nil, own: String = "ru") -> [String?] {
+      var facts = TitlePlaybackFacts(sourceQuality: "4K", captions: true)
+      let voice = OpeningVoice(label: label, language: language)
+      facts.languages = [voice?.language].compactMap { $0 }
+      facts.studio = voice?.studio
+      facts.voicing = voice?.voicing
+      let named = facts.namingVoice(own: own)
+      return [named.languages.first, named.studio, named.voicing]
+    }
+    XCTAssertEqual(line("ColdFilm"), [nil, "ColdFilm", nil])
+    XCTAssertEqual(line("Дубляж"), [nil, nil, "DUB"])
+    XCTAssertEqual(line("Русский", "ru"), ["Рус", nil, nil], "nothing else is known")
+    XCTAssertEqual(line("LostFilm (Укр)"), ["Укр", "LostFilm", nil])
+    XCTAssertEqual(line("ColdFilm", own: "en"), ["Рус", "ColdFilm", nil])
+  }
+
   /// The hero's voice is the player's: the best dub, or the one remembered for the series.
   @MainActor
   func testTheOpeningVoiceIsTheOneThePlayerPicks() throws {

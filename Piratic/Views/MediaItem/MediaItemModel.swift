@@ -595,7 +595,11 @@ final class MediaItemModel: PlaybackTitle {
   /// Nil while asked, when it is off, or when the worker could not be reached.
   var watchOffers: [WatchOffer]? {
     get { playback.watchOffers }
-    set { playback.watchOffers = newValue }
+    set {
+      let known = resolver.soap4meID
+      playback.watchOffers = newValue
+      if didFinishInit, resolver.soap4meID != known { resolver.loadSoap4meFiles() }
+    }
   }
   /// The kino.pub card of a page opened without kino.pub (a TMDB list, a guest), when the
   /// worker's catalogue has the title there: «Где смотреть» then offers kino.pub too, to sign
@@ -1953,7 +1957,7 @@ final class MediaItemModel: PlaybackTitle {
 
   /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
   func soap4meEpisode(season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
-    guard let sid = externalMetadata.soap4meID else { return nil }
+    guard let sid = resolver.soap4meID else { return nil }
     return await metadataService.soap4meEpisode(sid: sid, season: season, episode: episode)
   }
 
@@ -2466,6 +2470,7 @@ final class MediaItemModel: PlaybackTitle {
     copy.watchCountry = watchCountry
     copy.kinoPubCatalogID = kinoPubCatalogID
     copy.soap4meFiles = resolver.soap4meFiles
+    copy.soap4meFilesSeries = resolver.soap4meFilesSeries
     copy.likeCount = likeCount
     copy.dislikeCount = dislikeCount
     // Whole only: a shelf that failed or was still out is asked again on the next visit.
@@ -2641,6 +2646,7 @@ final class MediaItemModel: PlaybackTitle {
     appliedAlbumRating = copy.albumRating
     skipPreview = copy.skipPreview
     kinoPubCatalogID = copy.kinoPubCatalogID
+    resolver.soap4meFilesSeries = copy.soap4meFilesSeries
     resolver.soap4meFiles = copy.soap4meFiles
     if copy.watchCountry == requestedWatchCountry, WhereToWatchPreferences.isEnabled || external != nil {
       watchOffersAsked = copy.watchOffersAsked
@@ -5659,6 +5665,7 @@ struct TitlePageCopy {
   var watchCountry = ""
   var kinoPubCatalogID: Int?
   var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
+  var soap4meFilesSeries: Int?
   var likeCount = 0
   var dislikeCount = 0
   var shelves: Shelves?
