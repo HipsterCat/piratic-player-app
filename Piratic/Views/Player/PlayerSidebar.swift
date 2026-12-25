@@ -119,6 +119,9 @@ final class PlayerSidebarModel {
   private var schedules: [Int: EpisodeSchedule] = [:]
   private var holes: [Int: [EpisodeSchedule]] = [:]
   private var scheduledSeriesID: Int?
+  /// The series when another source plays its episode: the rows open from that source.
+  @ObservationIgnored private var source: SourceEpisodes?
+  private var sourceNumbers: [Int: SourceEpisodes.Number] = [:]
 
   var tabs: [Tab] {
     var tabs: [Tab] = []
@@ -148,13 +151,19 @@ final class PlayerSidebarModel {
       await loadLive(channel)
       return
     }
-    guard manager.watchMode == .media else {
+    guard manager.playsTitle else {
       clear()
       return
     }
+    if let video = manager.externalTitle, let list = SourceEpisodes(video: video) {
+      await load(list, for: manager)
+      return
+    }
+    source = nil
+    sourceNumbers = [:]
     let ownerID = item.metadata.id
     let store = AppContext.shared.localProgressStore
-    var title = (item as? MediaItem) ?? store.snapshot(for: ownerID)
+    var title = (item as? MediaItem) ?? (item as? ExternalVideo)?.title ?? store.snapshot(for: ownerID)
     rebuild(playing: item, title: title, manager: manager)
 
     let isEpisode = item is Episode || Self.isDownloadedEpisode(item)
@@ -190,6 +199,75 @@ final class PlayerSidebarModel {
     rebuild(playing: item, title: series, manager: manager)
     // The window title names the episode too, and its name may have just arrived.
     manager.objectWillChange.send()
+  }
+
+  /// Another source's episode: the seasons the page knows at once, the rest as they come.
+  private func load(_ list: SourceEpisodes, for manager: PlayerManager) async {
+    let key = manager.playingKey
+    if playingIdentity != key { pickCounter += 1 }
+    playingIdentity = key
+    source = list
+    builtItem = nil
+    builtTitle = nil
+    versions = []
+    liveChannel = nil
+    let ownerID = manager.playItem.metadata.id
+    buildUpNext(ownerID: ownerID)
+    buildHistory(ownerID: ownerID)
+    drawSource()
+    if !seasons.isEmpty, preferredTab == nil { tab = .episodes }
+    list.watch { [weak self, weak list] in
+      guard let self, let list, self.source === list else { return }
+      self.drawSource()
+    }
+    await list.load()
+    guard !Task.isCancelled, source === list else { return }
+    drawSource()
+  }
+
+  private func drawSource() {
+    guard let source else { return }
+    let known = !seasons.isEmpty
+    var numbers: [Int: SourceEpisodes.Number] = [:]
+    var own: [Int: Episode] = [:]
+    seasons = source.seasons.map { season in
+      let rows = source.rows(season: season).map { row in
+        numbers[row.id] = row.number
+        own[row.id] = row.kinoPub
+        if row.isPlaying { playingID = row.id }
+        return Self.row(row, titleID: source.video.titleID)
+      }
+      return Section(id: season, title: SeasonsRailView.seasonName(nil, number: season), rows: rows)
+    }
+    sourceNumbers = numbers
+    episodeByID = own
+    seriesID = own.values.first?.metadata.id
+    applyPreferredTab()
+    if !tabs.contains(tab) || (!known && tab == .upNext), let first = tabs.first { tab = first }
+  }
+
+  /// The number the source opens the row by; nil when Кинопаб's own stream plays.
+  func sourceNumber(_ id: Int) -> SourceEpisodes.Number? { sourceNumbers[id] }
+
+  private static func row(_ source: SourceEpisodes.Row, titleID: Int) -> Row {
+    if let episode = source.kinoPub, let season = episode.metadata.season {
+      var row = row(episode: episode, seriesID: episode.metadata.id, seasonNumber: season, schedule: source.schedule,
+                    state: source.state, isNowPlaying: source.isPlaying)
+      row.isPlayable = source.isPlayable
+      return row
+    }
+    let progress = source.state.isWatched ? nil : source.state.resumeFraction
+    let still = source.schedule.still?.absoluteString ?? ""
+    let title = EpisodeText(season: nil, number: source.number.episode, name: source.name.isEmpty ? nil : source.name).listItem()
+    let card = MediaCard(id: source.id, posterURL: still, title: title, progress: progress, landscapeImageURL: still,
+                         itemID: titleID, video: source.number.episode, season: source.number.season,
+                         isWatched: source.state.isWatched, isSeries: true, durationSeconds: source.durationSeconds,
+                         primaryAction: .play)
+    let date = source.schedule.isUpcoming ? MissingEpisodeAirState(airDate: source.schedule.airDate).caption(withTime: false)
+      : source.schedule.airDate.map { SeasonsRailView.airDateLabel($0) }
+    let meta = [meta(duration: source.durationSeconds, progress: progress), date].compactMap { $0 }.joined(separator: " · ")
+    return Row(id: source.id, card: card, title: title, meta: meta.isEmpty ? nil : meta, isNowPlaying: source.isPlaying,
+               overview: overview(source.schedule.overview), isPlayable: source.isPlayable)
   }
 
   /// A channel's list: the grid's channels (the one on screen first if the grid had none),
@@ -378,6 +456,7 @@ final class PlayerSidebarModel {
 
   /// The rows again from what the last load had, with the viewer state as it is now.
   private func redraw() {
+    if source != nil { return drawSource() }
     guard let builtItem else { return }
     buildSeasons(playing: builtItem, title: builtTitle)
   }
@@ -392,6 +471,8 @@ final class PlayerSidebarModel {
     // A channel or trailer took over: a Continue Watching resolve still out must not play.
     pickCounter += 1
     playingIdentity = nil
+    source = nil
+    sourceNumbers = [:]
     seasons = []
     versions = []
     upNext = []
@@ -747,7 +828,7 @@ private struct PlayerSidebarHost: ViewModifier {
     .animation(.easeInOut(duration: 0.24), value: visible)
     .animation(.easeInOut(duration: 0.24), value: overlay)
     // An off flag skips the work, not only the UI: no title fetch, no TMDB grid.
-    .task(id: manager.playItem.id) {
+    .task(id: manager.playingKey) {
       guard FeatureFlags.playerSidebar else { return }
       await model.load(for: manager)
     }
@@ -817,7 +898,12 @@ private struct PlayerSidebarHost: ViewModifier {
     _ = model.nextPick()
     switch tab {
     case .episodes:
-      guard id != model.playingID, let episode = model.episode(id) else { return }
+      guard id != model.playingID else { return }
+      if let number = model.sourceNumber(id) {
+        manager.playFromSource(season: number.season, episode: number.episode)
+        return
+      }
+      guard let episode = model.episode(id) else { return }
       PlaybackWindowState.shared.show(item: episode, mode: .media, from: navigationState)
     case .versions:
       guard id != model.playingVersionID, let variant = model.variant(id) else { return }

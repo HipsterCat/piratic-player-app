@@ -412,6 +412,8 @@ class PlayerManager: ObservableObject {
   /// is replaced as a whole array).
   private var episodesTab: UIViewController?
   private var upNextTab: UIViewController?
+  /// The series of another source's episode (`currentSourceEpisodes`).
+  private var sourceEpisodes: SourceEpisodes?
   /// One details fetch when the snapshot has no seasons (Continue Watching already
   /// caches them; the detail page does too).
   private var episodesFetchStarted = false
@@ -2424,6 +2426,40 @@ class PlayerManager: ObservableObject {
     return true
   }
 
+  /// Tells one playback from the next: another source's episodes share their title's id.
+  var playingKey: String {
+    let numbers = externalTitle?.officialEpisode
+    return "\(playItem.id)/\(externalTitle?.sourceKey ?? "")/\(numbers?.season ?? 0)/\(numbers?.episode ?? 0)"
+  }
+
+  /// An episode picked in the player's list while another source plays: from that source, in
+  /// this player. What plays goes on until the new stream is there, and stays when the source
+  /// does not give it.
+  @MainActor
+  func playFromSource(season: Int, episode: Int) {
+    guard let video = externalTitle, video.officialEpisode.map({ $0 != (season, episode) }) ?? false,
+          let series = PlaybackAlternatives.shared.series(of: video) else { return }
+    let generation = selectionGeneration
+    let source = VersionSourceMemory.id(forSourceKey: video.sourceKey).map(VersionSourceMemory.name)
+    sourceStatus = String(format: String(localized: "Lampac_Opening"), source ?? video.name ?? "")
+    alternativeTask?.cancel()
+    alternativeTask = Task { @MainActor [weak self] in
+      let outcome = await series.open(video, season, episode)
+      guard let self, !Task.isCancelled, generation == self.selectionGeneration else { return }
+      switch outcome {
+      case let .play(item, mode):
+        self.triedAlternativeIDs = []
+        self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan)
+        return
+      case let .failed(message): self.sourceStatus = message
+      case let .serverFailed(failure): self.sourceStatus = failure.text
+      }
+      try? await Task.sleep(for: .seconds(5))
+      guard !Task.isCancelled else { return }
+      self.sourceStatus = nil
+    }
+  }
+
   /// A downloaded episode as the series' own `Episode`, for what follows it.
   private func endEpisode(in series: MediaItem?) -> Episode? {
     guard let download = playItem as? DownloadMeta,
@@ -3779,7 +3815,7 @@ extension PlayerManager {
     // Info panel goes for trailers (Sasha, 2026-11-03) until there is a way to hide it;
     // Settings > Diagnostics «Info panel on trailers» brings it back.
     controller.playbackControlsIncludeInfoViews =
-      watchMode != .trailer || FeatureFlags.trailerInfoPanel
+      playsTitle || watchMode == .live || FeatureFlags.trailerInfoPanel
     configureExternalMetadata()
     if FeatureFlags.tvOSSidecarSubtitles {
       hideSystemSubtitlePicker(on: controller)
@@ -4122,7 +4158,7 @@ extension PlayerManager {
   /// `railTab`, so they are the same height and the strip does not move between them.
   func rebuildContentTabs() {
     guard let controller = playerViewController else { return }
-    guard watchMode == .media else {
+    guard playsTitle else {
       episodesSignature = []
       upNextSignature = []
       episodesTab = nil
@@ -4152,8 +4188,10 @@ extension PlayerManager {
     guard hasStampedInfo, player.currentItem?.status == .readyToPlay else { return }
     applySetlistChapters()
     ensureSeriesForEpisodesTab()
-    let episodes = MainActor.assumeIsolated { makeEpisodesTab() }
-    let upNext = makeUpNextTab()
+    let episodes = MainActor.assumeIsolated {
+      externalTitle == nil ? makeEpisodesTab() : makeSourceEpisodesTab()
+    }
+    let upNext = MainActor.assumeIsolated { makeUpNextTab() }
     controller.customInfoViewControllers = [episodes, upNext].compactMap { $0 }
   }
 
@@ -4337,6 +4375,62 @@ extension PlayerManager {
     return tab
   }
 
+  /// The series of another source's episode; nil for anything else. Kept per episode, its
+  /// other seasons asked for once.
+  @MainActor
+  private func currentSourceEpisodes() -> SourceEpisodes? {
+    guard let video = externalTitle else {
+      sourceEpisodes = nil
+      return nil
+    }
+    if let sourceEpisodes, sourceEpisodes.video == video { return sourceEpisodes }
+    sourceEpisodes = SourceEpisodes(video: video)
+    guard let list = sourceEpisodes else { return nil }
+    list.watch { [weak self, weak list] in
+      guard let self, let list, self.sourceEpisodes === list else { return }
+      self.rebuildContentTabs()
+    }
+    Task { @MainActor [weak self] in
+      await list.load()
+      guard let self, self.sourceEpisodes === list else { return }
+      self.rebuildContentTabs()
+    }
+    return list
+  }
+
+  private var tabStillPixelWidth: Int {
+    PlayerRailTab.episodeStillPixelWidth(scale: playerViewController?.view.window?.screen.scale ?? 2)
+  }
+
+  /// The season playing from another source, in the same tiles; Select plays from it too.
+  @MainActor
+  private func makeSourceEpisodesTab() -> UIViewController? {
+    guard let list = currentSourceEpisodes() else {
+      episodesSignature = []
+      episodesTab = nil
+      return nil
+    }
+    let rows = list.rows(season: list.playing.season)
+    guard !rows.isEmpty else {
+      episodesSignature = []
+      episodesTab = nil
+      return nil
+    }
+    let signature = list.signature(rows)
+    if signature == episodesSignature, let episodesTab { return episodesTab }
+    episodesSignature = signature
+    let playable = Dictionary(rows.filter(\.isPlayable).map { ($0.id, $0.number) }, uniquingKeysWith: { first, _ in first })
+    let width = tabStillPixelWidth
+    let tab = Self.railTab(items: rows.map { list.tile($0, pixelWidth: width) },
+                           entryItemID: rows.first(where: \.isPlaying)?.id ?? rows.first?.id) { [weak self] id in
+      guard let number = playable[id] else { return }
+      self?.playFromSource(season: number.season, episode: number.episode)
+    }
+    tab.title = "Episodes".localized
+    episodesTab = tab
+    return tab
+  }
+
   /// The Apple-TV-style **Up Next** tab (user's call, 2026-10-01):
   ///
   /// 1. **this show's next unwatched episode**, when there is one, flagged «Next episode» —
@@ -4348,6 +4442,7 @@ extension PlayerManager {
   /// Nothing watched, ever. Selecting a tile plays it in place: an episode directly, a
   /// Continue Watching card through the same resolution Home's Play uses
   /// (`MediaCardMenuCoordinator.resolve`).
+  @MainActor
   private func makeUpNextTab() -> UIViewController? {
     let playingID = playItem.metadata.id
     let series = titleContext
@@ -4365,7 +4460,11 @@ extension PlayerManager {
         localProgressStore: AppContext.shared.localProgressStore)
     }.filter { $0.itemID != playingID && !$0.isWatched }
 
-    guard next != nil || !continueWatching.isEmpty else {
+    let sourceNext = currentSourceEpisodes().flatMap { list in
+      list.next().map { (number: $0.number, tile: list.upNextTile($0, pixelWidth: tabStillPixelWidth)) }
+    }
+
+    guard next != nil || sourceNext != nil || !continueWatching.isEmpty else {
       upNextSignature = []
       upNextTab = nil
       return nil
@@ -4398,7 +4497,9 @@ extension PlayerManager {
                                     badgeText: "MediaItem_NextEpisode".localized))
       episodeByTile[next.id] = next
     }
-    for card in continueWatching where episodeByTile[card.id] == nil && cardByTile[card.id] == nil {
+    if let sourceNext { items.append(sourceNext.tile) }
+    for card in continueWatching
+    where episodeByTile[card.id] == nil && cardByTile[card.id] == nil && card.id != sourceNext?.tile.id {
       items.append(TVUIKitMediaItem(card: card))
       cardByTile[card.id] = card
     }
@@ -4409,7 +4510,9 @@ extension PlayerManager {
 
     let contentService = self.contentService
     let onSelect: (Int) -> Void = { [weak self] id in
-      if let episode = episodeByTile[id] {
+      if let sourceNext, id == sourceNext.tile.id {
+        self?.playFromSource(season: sourceNext.number.season, episode: sourceNext.number.episode)
+      } else if let episode = episodeByTile[id] {
         self?.onPlay?(episode)
       } else if let card = cardByTile[id] {
         Task { @MainActor [weak self] in
@@ -4675,8 +4778,8 @@ extension PlayerManager {
     // A trailer is not something to start again: *From Beginning* plays the trailer's first
     // second, which nobody wants — its one button is the title (user's call, 2026-10-01).
     switch watchMode {
-    case .media: controller.infoViewActions = Array((systemInfoActions + [goTo]).prefix(2))
-    case .trailer: controller.infoViewActions = [goTo]
+    case _ where playsTitle: controller.infoViewActions = Array((systemInfoActions + [goTo]).prefix(2))
+    case .media, .trailer: controller.infoViewActions = [goTo]
     // Live has no beginning to go back to, and a channel has no page to go to.
     case .live: controller.infoViewActions = []
     }
@@ -4947,6 +5050,12 @@ enum ExternalTitleProgress {
     guard all[id(video)] != nil else { return }
     all[id(video)] = [1, 1, Date().timeIntervalSince1970]
     defaults.set(all, forKey: key)
+  }
+
+  static func place(titleID: Int, season: Int, episode: Int, defaults: UserDefaults = .standard) -> WatchProgress? {
+    guard let row = (defaults.dictionary(forKey: key) as? [String: [Double]])?["\(titleID)-\(season)-\(episode)"],
+          row.count >= 2 else { return nil }
+    return WatchProgress(position: row[0], duration: row[1])
   }
 
   struct Last: Equatable {

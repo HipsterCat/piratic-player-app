@@ -3373,7 +3373,7 @@ enum MacGenreSymbol {
     "biography": "genre_biography",
     "comedy": "genre_comedy",
     "concert": SidebarShelf.concerts.systemImage,
-    "tv-show": "tv",
+    "tv-show": SidebarShelf.tvShows.systemImage,
     "crime": "genre_crime",
     "documentary": SidebarShelf.documentaries.systemImage,
     "dorama": "heart.text.square",
