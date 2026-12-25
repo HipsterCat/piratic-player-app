@@ -192,8 +192,14 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     }
     // Starts on the cards' edge, runs under the sheet's own.
     .scrollClipDisabled()
-#if !os(macOS)
-    // The Mac keeps the system's indicator: with a mouse it is the way to scroll sideways.
+#if os(macOS)
+    // `.hidden` still draws a scroller for a mouse or "Always show scroll bars", and it lay
+    // across the second row (Sasha, 2026-12-25). The rails' hover arrows scroll it instead.
+    .scrollIndicators(.never)
+    .horizontalPagingArrows()
+    // The margins of the page under the sheet are not the sheet's.
+    .environment(\.pageMargins, nil)
+#else
     .scrollIndicators(.hidden)
 #endif
   }
