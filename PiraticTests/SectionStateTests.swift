@@ -335,12 +335,36 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(place(false, false, false), .unknown)
     XCTAssertEqual(place(true, false, false), .coming, "one source is enough for a place")
     XCTAssertEqual(place(false, true, false), .absent)
-    XCTAssertEqual(place(false, false, true), .absent, "the wait is over")
+    XCTAssertEqual(place(false, false, true), .assumed, "the wait is over: a place is held")
+    XCTAssertEqual(place(false, false, true, .assumed), .assumed)
+    XCTAssertEqual(place(true, false, true, .assumed), .coming)
+    XCTAssertEqual(place(false, true, true, .assumed), .absent, "every source answered without one")
+    XCTAssertEqual(place(false, false, true, .absent), .absent)
     XCTAssertEqual(place(true, true, true, .absent), .coming, "late videos still show")
     XCTAssertEqual(place(false, true, false, .coming), .absent, "every one was removed")
     // A reload asks again; what is drawn stays.
     XCTAssertEqual(place(false, false, false, .coming), .coming)
     XCTAssertEqual(place(false, false, false, .absent), .absent)
+  }
+
+  /// A series kino.pub does not have holds its seasons' place until TMDB answers.
+  func testASeriesFromTMDBHoldsItsSeasonsPlace() async throws {
+    TitlePageMemory.shared.clear()
+    let external = ExternalTitle(tmdbID: 990_086, isSeries: true)
+    var card = TitleMetadata()
+    card.tmdbId = external.tmdbID
+    card.status = "Ended"
+    let tmdb = StubSource(.tmdb, card)
+    tmdb.set(card, delay: 0.3)
+    let model = MediaItemModel(mediaItemId: external.itemID, itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(),
+                               errorHandler: ErrorHandler(), metadataService: MetadataService(sources: [tmdb]))
+    model.fetchData()
+    XCTAssertTrue(model.kinopubEpisodesPending)
+    try await waitUntil { !model.kinopubEpisodesPending }
+    model.cancelPageLoads()
+    TitlePageMemory.shared.clear()
   }
 
   /// A page of a TMDB title whose TMDB answers with `videos` after `delay` seconds.
@@ -360,7 +384,7 @@ final class SectionStateTests: XCTestCase {
     return model
   }
 
-  /// A page's places in order.
+  /// A page's places in order, up to `done`.
   private func videosPlaces(_ id: Int, videos: [TrailerRef], delay: Double = 0,
                             until done: TitleVideosPlace) async throws -> [TitleVideosPlace] {
     TitlePageMemory.shared.clear()
@@ -368,10 +392,12 @@ final class SectionStateTests: XCTestCase {
     let watch = VideosPlaceWatch(model)
     watch.arm()
     model.fetchData()
-    try await waitUntil { watch.seen.last == done }
+    model.videosRowsAppeared()
+    try await waitUntil { watch.seen.contains(done) }
     model.cancelPageLoads()
     TitlePageMemory.shared.clear()
-    return watch.seen
+    // Up to the place waited for: the made-up video is then looked up, and found removed.
+    return Array(watch.seen.prefix { $0 != done }) + [done]
   }
 
   func testATitleWithVideosHoldsTheirPlace() async throws {
@@ -386,12 +412,35 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(seen, [.unknown, .absent])
   }
 
-  /// TMDB does not answer in time: the rows show, once.
+  /// TMDB does not answer in time: the rows show soon, under a place held for the videos.
   func testTheWaitForVideosIsBounded() async throws {
     let began = ContinuousClock.now
-    let seen = try await videosPlaces(990_080, videos: [], delay: 20, until: .absent)
-    XCTAssertEqual(seen, [.unknown, .absent])
-    XCTAssertLessThan(ContinuousClock.now - began, .seconds(5))
+    let seen = try await videosPlaces(990_080, videos: [], delay: 20, until: .assumed)
+    XCTAssertEqual(seen, [.unknown, .assumed])
+    XCTAssertLessThan(ContinuousClock.now - began, .seconds(3))
+  }
+
+  /// A late answer turns the held place into the rail's, or closes it.
+  func testALateAnswerSettlesTheHeldPlace() async throws {
+    let video = TrailerRef(site: "YouTube", key: "piratic-test", type: "Trailer", official: true,
+                           language: "en", name: "Trailer")
+    let with = try await videosPlaces(990_083, videos: [video], delay: 1, until: .coming)
+    XCTAssertEqual(with, [.unknown, .assumed, .coming])
+    let without = try await videosPlaces(990_084, videos: [], delay: 1, until: .absent)
+    XCTAssertEqual(without, [.unknown, .assumed, .absent])
+  }
+
+  /// The wait is the rows', not the load's: it starts when they are laid out.
+  func testTheWaitForVideosStartsWithTheRows() async throws {
+    TitlePageMemory.shared.clear()
+    let model = videosPage(990_085, videos: [], delay: 20)
+    model.fetchData()
+    try await Task.sleep(for: MediaItemModel.videosWaitLimit * 2)
+    XCTAssertEqual(model.videosPlace, .unknown)
+    model.videosRowsAppeared()
+    try await waitUntil { model.videosPlace == .assumed }
+    model.cancelPageLoads()
+    TitlePageMemory.shared.clear()
   }
 
   /// Asked again while it is not known: the wait dropped with the first load starts anew.
@@ -399,14 +448,13 @@ final class SectionStateTests: XCTestCase {
     TitlePageMemory.shared.clear()
     let model = videosPage(990_081, videos: [], delay: 20)
     model.fetchData()
-    try await Task.sleep(for: .milliseconds(300))
-    XCTAssertEqual(model.videosPlace, .unknown)
+    model.videosRowsAppeared()
     model.fetchData()
     XCTAssertEqual(model.videosPlace, .unknown)
-    try await waitUntil { model.videosPlace == .absent }
+    try await waitUntil { model.videosPlace == .assumed }
     // Once drawn, a reload does not hide them again.
     model.fetchData()
-    XCTAssertEqual(model.videosPlace, .absent)
+    XCTAssertEqual(model.videosPlace, .assumed)
     model.cancelPageLoads()
     TitlePageMemory.shared.clear()
   }
@@ -416,13 +464,15 @@ final class SectionStateTests: XCTestCase {
     TitlePageMemory.shared.clear()
     let left = videosPage(990_082, videos: [], delay: 20)
     left.fetchData()
+    left.videosRowsAppeared()
     left.remember()
     left.cancelPageLoads()
     XCTAssertEqual(left.videosPlace, .absent)
     let again = videosPage(990_082, videos: [], delay: 20)
     XCTAssertEqual(again.videosPlace, .unknown)
     again.fetchData()
-    try await waitUntil { again.videosPlace == .absent }
+    again.videosRowsAppeared()
+    try await waitUntil { again.videosPlace == .assumed }
     again.cancelPageLoads()
     TitlePageMemory.shared.clear()
   }

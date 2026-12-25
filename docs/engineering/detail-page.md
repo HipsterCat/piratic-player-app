@@ -39,11 +39,16 @@ How the title page is built and why. The short rules are in [AGENTS.md](../../AG
   again — Follow when it leads, else Play, Replay included — because the row usually changed
   under the control that had focus (Sasha, 2026-10-03).
 - **The rows under «Трейлеры и видео» wait for its answer** (iOS, iPadOS, macOS; not tvOS).
-  `MediaItemModel.videosPlace` is `unknown` / `coming` / `absent`. Unknown: the rows are laid out at
-  opacity 0, so scroll anchors work. Coming: blank cards of the rail's own height until the first
-  video is ready. TMDB settles it (`onNeeds`), not the 2 s early step; `videosWaitLimit` ends the
-  wait on a dead network. Two cases still move the rows: every candidate turned out removed (about
-  1 title in 200), and an animated title whose only trailers come with its characters.
+  `MediaItemModel.videosPlace` is `unknown` / `assumed` / `coming` / `absent`. Unknown: the rows are
+  laid out at opacity 0, so scroll anchors work, for at most `videosWaitLimit` (0.25 s) after they
+  are first laid out. No answer by then: `assumed`, blank cards of the rail's own height with the
+  rows drawn under them, because almost every title has videos. Coming: the same blank cards until
+  the first video is ready. TMDB settles it (`onNeeds`), not the 2 s early step. A series known only
+  from TMDB holds its seasons' place the same way (`kinopubEpisodesPending`). Three cases still
+  move the rows: a title with no videos whose sources were slow closes the held place once (at the
+  latest when the sources' own deadlines pass, 15 s for TMDB), so does one whose every candidate
+  turned out removed (about 1 title in 200), and an animated title whose only trailers come with
+  its characters opens one.
 - **Detail page UI tests run on fixtures.** `-PIRATICDetailFixture <name>` (DEBUG, tvOS) makes
   the root a stack of local titles served by stand-ins for the API, TMDB and the player
   (`DetailFixture.swift`); `TVDetailPageUITests` walks them with the remote and CI prints the

@@ -2034,7 +2034,7 @@ struct MediaItemView: View {
 
       // Trailers, teasers and the rest: kino.pub's trailer, then TMDB's videos on YouTube.
       // Empty cards until the first video is ready, so nothing under them moves.
-      if !trailerEntriesEmpty || itemModel.playback.videosPlace == .coming {
+      if !trailerEntriesEmpty || itemModel.playback.videosPlace.isHeld {
         TrailersRailView(item: itemModel.hero.mediaItem,
                          videos: titlePageVideos,
                          linkProvider: itemModel.linkProvider,
@@ -2044,11 +2044,14 @@ struct MediaItemView: View {
                          totalCount: itemModel.playback.titlePageVideosTotal,
                          pendingVideos: itemModel.titlePageVideosPending,
                          onCardShown: { [weak model = itemModel] index in model?.titlePageVideoShown(index) })
+          .transition(.opacity)
       }
 
       infoSections
         .modifier(HeldUntilVideosKnown(isHeld: itemModel.playback.videosPlace == .unknown))
+        .onAppear { itemModel.videosRowsAppeared() }
     }
+    .modifier(VideosPlaceClosing(place: itemModel.playback.videosPlace))
   }
 #endif
 
@@ -3655,6 +3658,16 @@ private struct HeldUntilVideosKnown: ViewModifier {
       .animation(.easeOut(duration: 0.25)) { $0.opacity(isHeld ? 0 : 1) }
       .allowsHitTesting(!isHeld)
       .accessibilityHidden(isHeld)
+  }
+}
+
+/// A place held for videos that turned out not to exist closes in one motion.
+private struct VideosPlaceClosing: ViewModifier {
+  let place: TitleVideosPlace
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    content.animation(place == .absent && !reduceMotion ? .smooth(duration: 0.35) : nil, value: place)
   }
 }
 

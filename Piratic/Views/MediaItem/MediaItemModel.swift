@@ -253,7 +253,7 @@ final class MediaItemModel {
     pageTasks.values.forEach { $0.task.cancel() }
     pageTasks.removeAll()
     // Nothing is left that could answer.
-    endVideosWait()
+    endVideosAsk()
     soap4meFilesLoad?.cancel()
     soap4meFilesLoad = nil
     lampacSearch?.cancel()
@@ -972,7 +972,7 @@ final class MediaItemModel {
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
     externalMetadataLoaded = false
-    limitVideosWait()
+    restartVideosWait()
     guard identity != nil else { return }
     trackPageTask(.load) { [weak self] in
       guard let self else { return }
@@ -1425,9 +1425,8 @@ final class MediaItemModel {
     if !keepFixtureMetadata, !reopened {
       externalMetadataLoaded = false
     }
-    if keepFixtureMetadata { videosWaitOver = true }
-    updateVideosPlace()
-    limitVideosWait()
+    restartVideosWait()
+    if keepFixtureMetadata { endVideosAsk() }
     if !shelvesKept {
       moreFromDirector = []
       moreWithActor = []
@@ -1568,7 +1567,7 @@ final class MediaItemModel {
       // The card's hero stays; the view puts the failure under it, not over it.
       loadFailed = true
       isRetrying = false
-      endVideosWait()
+      endVideosAsk()
       externalMetadataLoaded = true
       episodeGridSettled = true
       moreFromDirectorLoaded = true
@@ -1806,9 +1805,11 @@ final class MediaItemModel {
   /// metadata pass that answered while Кинопаб is still out (`kinopubLate`).
   var pageContentReady: Bool { itemLoaded || kinopubDetailsMissing || seededFromKeptCopy || kinopubLate }
 
-  /// Кинопаб's episodes are still to come: the rail keeps its placeholder, not a jump.
+  /// The episodes are still to come: the rail keeps its placeholder, not a jump.
   var kinopubEpisodesPending: Bool {
-    !itemLoaded && !kinopubDetailsMissing && (mediaItem.seasons?.isEmpty ?? true)
+    // A series kino.pub does not have gets its seasons with TMDB's answer.
+    if isExternal { return externalSeasons == nil && !externalMetadataLoaded }
+    return !itemLoaded && !kinopubDetailsMissing && (mediaItem.seasons?.isEmpty ?? true)
   }
 
   /// Painted from this title's kept full copy (this session's, or Continue Watching's on
@@ -4281,6 +4282,8 @@ final class MediaItemModel {
     // after a save (Sasha 2026-12-23, «Home Sweet Home» tv/47123).
     async let documentIDs = metadataService.documentIDs(standIn: external.itemID)
     var tmdb = await metadataService.metadata(for: asking, only: [.tmdb], excluding: [], base: nil)
+    // Not after the worker's ids, which say nothing about videos.
+    noteVideos(of: tmdb, generation: generation)
     let held = await documentIDs
     guard generation == metadataLoadGeneration else { return }
     if asking.imdb == nil, let imdb = tmdb.tmdbIMDb {
@@ -4627,14 +4630,19 @@ final class MediaItemModel {
   private var videoCandidatesKnown = false
   @ObservationIgnored
   private var videoTVOEKnown = false
-  /// Nothing more is waited for: the cap passed, or the load failed.
+  /// Nothing is left that could answer: the load failed, or the page was let go.
+  @ObservationIgnored
+  private var videosAskOver = false
+  /// The rows have waited `videosWaitLimit`: they show with a place held for the videos.
   @ObservationIgnored
   private var videosWaitOver = false
   @ObservationIgnored
+  private var videosRowsDrawn = false
+  @ObservationIgnored
   private var videosWait: Task<Void, Never>?
 
-  /// How long the rows under the videos wait to learn whether there are any.
-  private static let videosWaitLimit: Swift.Duration = .seconds(1)
+  /// How long the rows under the videos wait, once drawn, to learn whether there are any.
+  static let videosWaitLimit: Swift.Duration = .milliseconds(250)
 
   private func updateVideosPlace() {
 #if !os(tvOS)
@@ -4643,29 +4651,46 @@ final class MediaItemModel {
     let place = TitleVideosPlace.resolve(
       hasVideos: mediaItem.trailerURL != nil || !videoTVOE.isEmpty || !videoAvailable.isEmpty
         || videoChecked < videoCandidates.count,
-      allAnswered: detailsKnown && videoCandidatesKnown && videoTVOEKnown,
+      allAnswered: videosAskOver || (detailsKnown && videoCandidatesKnown && videoTVOEKnown),
       waitOver: videosWaitOver, from: videosPlace)
     if place != videosPlace { videosPlace = place }
     if place != .unknown { videosWait?.cancel() }
 #endif
   }
 
-  /// Offline, a slow network, sources that never answer: the rows show without the answer.
-  /// A reload drops the wait with the load it was for, and starts it again.
+  /// The rows under the videos are laid out, not yet shown: their wait starts here, not with
+  /// the load, so it costs the same however long the page took to draw.
+  func videosRowsAppeared() {
+    guard !videosRowsDrawn else { return }
+    videosRowsDrawn = true
+    limitVideosWait()
+  }
+
+  /// Everything is asked anew: a reload dropped the wait with the load it was for.
+  private func restartVideosWait() {
+    videosAskOver = false
+    videosWaitOver = false
+    updateVideosPlace()
+    limitVideosWait()
+  }
+
+  /// No answer in time: almost every title has videos, so their place is held and the rows
+  /// show under it. Every source answering without one closes it.
   private func limitVideosWait() {
 #if !os(tvOS)
     videosWait?.cancel()
-    guard videosPlace == .unknown else { return }
+    guard videosRowsDrawn, videosPlace == .unknown else { return }
     videosWait = trackPageTask(.load) { model in
       try? await Task.sleep(for: Self.videosWaitLimit)
       guard !Task.isCancelled else { return }
-      model.endVideosWait()
+      model.videosWaitOver = true
+      model.updateVideosPlace()
     }
 #endif
   }
 
-  private func endVideosWait() {
-    videosWaitOver = true
+  private func endVideosAsk() {
+    videosAskOver = true
     updateVideosPlace()
   }
 
@@ -6558,6 +6583,8 @@ enum TitlePagePrefetch {
 enum TitleVideosPlace: Equatable {
   /// Not known yet: the rows under the rail are laid out but not drawn.
   case unknown
+  /// Not known in time: held as if there were videos, the rows drawn under it.
+  case assumed
   /// There are videos: the rail, or its empty cards, holds its height.
   case coming
   /// No videos: nothing stands above the rows.
@@ -6566,14 +6593,17 @@ enum TitleVideosPlace: Equatable {
   /// - Parameters:
   ///   - hasVideos: a trailer, or a video not found removed.
   ///   - allAnswered: every source that names videos has answered.
-  ///   - waitOver: the page stops waiting (`MediaItemModel.videosWaitLimit`).
+  ///   - waitOver: the rows show now (`MediaItemModel.videosWaitLimit`).
   static func resolve(hasVideos: Bool, allAnswered: Bool, waitOver: Bool,
                       from current: TitleVideosPlace) -> TitleVideosPlace {
     if hasVideos { return .coming }
-    if allAnswered || waitOver { return .absent }
+    if allAnswered { return .absent }
     // A reload asks everything again; rows already drawn stay drawn.
-    return current
+    return current == .unknown && waitOver ? .assumed : current
   }
+
+  /// The rail, or its empty cards, stands on the page.
+  var isHeld: Bool { self == .coming || self == .assumed }
 }
 
 // MARK: - TitlePageMemory
