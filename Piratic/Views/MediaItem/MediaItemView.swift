@@ -1522,7 +1522,7 @@ struct MediaItemView: View {
                             onEpisodeInfo: itemModel.hero.mediaItem.seasons?.isEmpty == false
                               ? { [itemModel] id in itemModel.seasonsRail.episodeInfoRequest = id }
                               : nil,
-                            awaitsDetails: itemModel.awaitsDetails,
+                            awaitsSynopsis: itemModel.awaitsSynopsis,
                             isExternalTitle: itemModel.isExternal,
                             watchOffers: itemModel.playback.watchOffers,
                             watchCountry: itemModel.playback.watchCountry,

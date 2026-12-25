@@ -1057,8 +1057,8 @@ struct MediaItemHeroView: View {
   /// Opens a kino.pub episode's Info in the season rail: the synopsis, when it speaks of
   /// the episode Play opens, leads there instead of to the title's own popup.
   var onEpisodeInfo: ((Int) -> Void)? = nil
-  /// The details are still on their way: a synopsis may come yet.
-  var awaitsDetails: Bool = false
+  /// No synopsis yet, but one may come: its lines keep their room.
+  var awaitsSynopsis: Bool = false
   /// A title kino.pub does not have (`ExternalTitle`): Play is «Где смотреть», and it lists
   /// `watchOffers` — nil while they are asked.
   var isExternalTitle: Bool = false
@@ -3140,8 +3140,8 @@ struct MediaItemHeroView: View {
       // No overview at all: no paragraph, so no lone «ЕЩЁ» capsule taking focus
       // (2026-11-08). The popup's facts stay reachable from More.
       if keepsLineRoom {
-        // No synopsis once the details are in: no hole either.
-        if hasSynopsis || awaitsDetails {
+        // No synopsis and none to come: no hole either.
+        if hasSynopsis || awaitsSynopsis {
           phoneLineSlot(lines: tabletHeroLineLimit ?? 1, font: MediaItemPlotView.font)
             .padding(.vertical, Self.contentSpacing / 2)
             .frame(maxWidth: .infinity)
