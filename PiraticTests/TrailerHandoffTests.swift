@@ -6,6 +6,7 @@
 //  title (`TrailerPreviewModel`); another title gets its own trailer.
 //
 
+import AVFoundation
 import XCTest
 @testable import Piratic
 
@@ -68,5 +69,30 @@ final class TrailerHandoffTests: XCTestCase {
     home.start(url: series, itemID: 2)
     XCTAssertFalse(home.player === first)
     XCTAssertEqual(home.currentURL, series)
+  }
+
+  /// The bar's speaker and expand stood over a plain still (Sasha, 2026-12-25): a trailer
+  /// counts as showing only with a frame on screen.
+  func testReadyWithoutAFrameIsNotShowing() throws {
+    let player = try XCTUnwrap(home.player)
+    XCTAssertFalse(home.isShowing)
+    home.noteFrameShown(true, of: AVPlayer())
+    XCTAssertFalse(home.isFrameShown, "Another player's frame")
+    home.noteFrameShown(true, of: player)
+    XCTAssertTrue(home.isFrameShown)
+    XCTAssertFalse(home.isShowing, "The item is not ready yet")
+    home.stop()
+    XCTAssertFalse(home.isFrameShown)
+  }
+
+  /// Opened from the banner and watched to its end on the title page: neither page keeps it.
+  func testEndedTrailerLeavesBothSurfaces() async throws {
+    XCTAssertTrue(details.adoptLiveIfPossible(itemID: 1))
+    XCTAssertNotNil(home.player)
+    let item = try XCTUnwrap(details.player?.currentItem)
+    NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: item)
+    for _ in 0..<50 where details.player != nil { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertNil(details.player)
+    XCTAssertNil(home.player)
   }
 }

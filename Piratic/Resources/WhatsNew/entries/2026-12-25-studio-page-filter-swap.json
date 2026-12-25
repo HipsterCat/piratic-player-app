@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["На странице студии или жанра постеры больше не разлетаются при выборе фильтра"],
+  "en": ["On a studio's or genre's page, posters no longer fly around when you pick a filter"]
+}

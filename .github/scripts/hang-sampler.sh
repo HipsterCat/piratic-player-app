@@ -16,6 +16,9 @@ while [ $taken -lt 4 ]; do
   [ "${count:-0}" -gt "$seen" ] || continue
   seen=$count
   echo "$(date -u +%T) unanswered wait #$count in $log"
+  # What the machine was doing then: an idle main thread below means it was starved.
+  uptime; sysctl -n vm.swapusage; vm_stat | grep -E "Pages (free|occupied by compressor)|Swapouts"
+  ps -Aro pid,%cpu,rss,etime,comm | head -15
   pgrep -lf "Piratic" | grep -v -e xcodebuild -e Runner -e hang-sampler
   for pid in $(pgrep -f "\.app/Piratic( |$)"); do
     taken=$((taken + 1))

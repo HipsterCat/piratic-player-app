@@ -522,6 +522,21 @@ extension SearchTabsTests {
     filters.update { $0.sort = .year }
     XCTAssertEqual(filters.sorted(cards, hits: hits, links: links).map(\.id), [600, 500, -1])
   }
+
+  /// One year: the later day first, then the order of relevance, not its reverse.
+  func testSortByYearKeepsRelevanceWithinAYear() {
+    func card(_ id: Int, day: TimeInterval? = nil) -> MediaCard {
+      var card = MediaCard(id: id, posterURL: "", title: "\(id)", year: 2026, primaryAction: .openDetail)
+      card.releaseDate = day.map { Date(timeIntervalSince1970: $0 * 86400) }
+      return card
+    }
+    let filters = SearchResultsFilter()
+    let cards = [card(1), card(2), card(3, day: 1), card(4, day: 2)]
+    filters.update { $0.sort = .year; $0.sortDescending = true }
+    XCTAssertEqual(filters.sorted(cards, hits: [], links: [:]).map(\.id), [4, 3, 1, 2])
+    filters.update { $0.sortDescending = false }
+    XCTAssertEqual(filters.sorted(cards, hits: [], links: [:]).map(\.id), [1, 2, 3, 4])
+  }
 }
 
 /// Search with kino.pub connected: TMDB's answer with kino.pub's mixed in (`UnifiedSearch`).

@@ -46,6 +46,12 @@ public enum TrackPreferenceDigest {
     /// Episodes watched across every scope in this section — how the sections are ordered,
     /// and a fair answer to "how much does the app actually know about this one".
     public let weight: Int
+
+    public init(titleID: Int?, groups: [Group], weight: Int) {
+      self.titleID = titleID
+      self.groups = groups
+      self.weight = weight
+    }
   }
 
   /// Sections, heaviest first, with class buckets last.
