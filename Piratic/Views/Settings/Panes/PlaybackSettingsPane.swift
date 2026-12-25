@@ -99,7 +99,7 @@ struct PlaybackSettingsPane: View {
   private var audioSection: some View {
     Section {
       NavigationLink(value: SettingsDetailRoute.languageList(.audio)) {
-        LabeledContent("Prefer audio in", value: languageList(settings.resolvedAudioLanguages(system: Locale.preferredLanguages)))
+        LabeledContent("Prefer audio in", value: languageList(settings.resolvedAudioLanguages(system: PlaybackLanguageList.systemLanguages)))
       }
 
       Picker("Lowest acceptable dub", selection: $minimumDubKind) {
@@ -114,7 +114,7 @@ struct PlaybackSettingsPane: View {
     } header: {
       Text("Audio")
     } footer: {
-      Text("Below the lowest acceptable dub, the original is played with subtitles instead. Languages follow the system until you change the list.")
+      Text("Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's.")
     }
   }
 
@@ -127,7 +127,7 @@ struct PlaybackSettingsPane: View {
       }
       .pickerStyle(.menu)
       NavigationLink(value: SettingsDetailRoute.languageList(.subtitles)) {
-        LabeledContent("Prefer subtitles in", value: languageList(settings.resolvedSubtitleLanguages(system: Locale.preferredLanguages)))
+        LabeledContent("Prefer subtitles in", value: languageList(settings.resolvedSubtitleLanguages(system: PlaybackLanguageList.systemLanguages)))
       }
       Toggle("Prefer non-CC / non-SDH", isOn: $preferNonCCSubtitles)
       // The dual-subtitle stage's rows — parked with the sidecar machinery they feed.
@@ -171,6 +171,8 @@ struct PlaybackLanguageListEditor: View {
 
   @ViewBuilder private var footerNote: some View {
     switch kind {
+    case .audio where !isCustom:
+      Text("Settings_AudioLanguagesFollow")
     case .audio, .subtitles:
       Text(isCustom ? "The first language on the list that a title offers wins."
                     : "Following the system's languages until you change the list.")

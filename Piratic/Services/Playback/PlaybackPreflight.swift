@@ -118,6 +118,7 @@ final class PlaybackPreflight: Sendable {
                                                             subtitles: subs,
                                                             ledgers: preferences.ledgers(for: scopes),
                                                             settings: PlaybackLanguagePreferences.current,
+                                                            systemLanguages: PlaybackLanguageList.systemLanguages,
                                                             profile: profile),
                             isProvisional: audioMenu == nil)
     store(CachedPlan(plan: plan,
