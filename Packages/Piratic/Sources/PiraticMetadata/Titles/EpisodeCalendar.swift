@@ -94,11 +94,37 @@ extension CatalogTitlesClient {
     /// How many episodes of each season came out before `episodes`, specials left out. Nil
     /// when the worker does not know.
     public let aired: [Int: Int]?
+    /// The series' ids we know: `tmdb` («tv/1396»), `imdb` («tt0903747»), `kinopoisk`.
+    public let ids: [String: String]?
+    /// The year it began.
+    public let year: Int?
 
-    public init(askedAt: Date, episodes: [CalendarEpisode], aired: [Int: Int]? = nil) {
+    public init(askedAt: Date, episodes: [CalendarEpisode], aired: [Int: Int]? = nil,
+                ids: [String: String]? = nil, year: Int? = nil) {
       self.askedAt = askedAt
       self.episodes = episodes
       self.aired = aired
+      self.ids = ids
+      self.year = year
+    }
+
+    /// How long each season is, those out and those announced together. Empty when what came
+    /// out is not known: the listed ones alone would be a wrong count.
+    public var seasonSummaries: [SeasonSummary] {
+      guard let aired else { return [] }
+      return episodes.reduce(into: aired) { $0[$1.season, default: 0] += 1 }
+        .filter { $0.key > 0 && $0.value > 0 }
+        .sorted { $0.key < $1.key }
+        .map { SeasonSummary(seasonNumber: $0.key, episodeCount: $0.value) }
+    }
+
+    /// The next episode, dated as the title page's sources date it: the minute when it is
+    /// known, else TMDB's day.
+    public func nextEpisode(now: Date = Date(), calendar: Calendar = .current) -> EpisodeRef? {
+      guard let next = episodes.first(where: { !$0.isOut(now: now, calendar: calendar) }) else { return nil }
+      let minute = next.airStamp.flatMap { try? Date($0, strategy: .iso8601) }
+      return EpisodeRef(seasonNumber: next.season, episodeNumber: next.episode, name: next.title(),
+                        airDate: minute ?? TMDBSource.parseDate(next.airDate), hasAirTime: minute != nil)
     }
 
     /// How many episodes of each season are out by now, the listed ones included.
@@ -147,7 +173,8 @@ extension CatalogTitlesClient {
     await withTaskGroup(of: [CalendarBody.Row]?.self) { group in
       for slice in slices { group.addTask { [self] in await fetchCalendar(slice) } }
       for await rows in group {
-        for row in rows ?? [] { out[row.query] = CalendarAnswer(askedAt: now, episodes: row.episodes, aired: row.aired) }
+        for row in rows ?? [] { out[row.query] = CalendarAnswer(askedAt: now, episodes: row.episodes, aired: row.aired,
+                                                              ids: row.ids, year: row.year) }
       }
     }
     if let payload = try? JSONEncoder().encode(out) {
@@ -161,6 +188,8 @@ extension CatalogTitlesClient {
       let query: String
       let episodes: [CalendarEpisode]
       let aired: [Int: Int]?
+      let ids: [String: String]?
+      let year: Int?
     }
     let results: [Row]
   }

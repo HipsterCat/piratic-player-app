@@ -217,6 +217,38 @@ final class SubscriptionCalendar {
                                   posterURL: card.posterURL.isEmpty ? nil : card.posterURL))
   }
 
+  // MARK: - The series' page
+
+  /// What the calendar knows of the series, for its page's first frame: how long the seasons
+  /// are and what comes next (Sasha, 2026-12-25: «заранее будем знать детали скока там серий»).
+  func answer(for itemID: Int) -> CatalogTitlesClient.CalendarAnswer? {
+    known[ExternalTitle(itemID: itemID).map { "tmdb:\($0.tmdbKey)" } ?? "kinopub:\(itemID)"]
+  }
+
+  /// A followed Кинопаб series as an item its page opens on, when no fuller copy of it is held:
+  /// the page draws, and asks its sources, without waiting for the details. Nil without the
+  /// series' ids: the sources would be asked again once the details name them.
+  func standIn(for itemID: Int) -> MediaItem? {
+    guard itemID > 0, let answer = answer(for: itemID), let year = answer.year,
+          let imdb = answer.ids?["imdb"].flatMap({ Int($0.dropFirst(2)) }),
+          let card = following.first(where: { $0.itemID == itemID })
+            ?? FollowedSeriesStore.shared.series[itemID]?.card else { return nil }
+    let original = card.originalTitle ?? card.subtitle ?? ""
+    let isFollowed = FollowedSeriesStore.shared.series[itemID]?.isFollowed
+    return MediaItem(
+      id: itemID, type: "serial", subtype: "",
+      title: original.isEmpty || original == card.title ? card.title : "\(card.title) / \(original)",
+      year: year, cast: "", director: "", genres: [], countries: [], voice: nil,
+      duration: Duration(average: 0, total: 0), langs: 0, quality: 0, plot: "",
+      imdb: imdb, imdbRating: nil, imdbVotes: nil,
+      kinopoisk: answer.ids?["kinopoisk"].flatMap(Int.init), kinopoiskRating: nil, kinopoiskVotes: nil,
+      rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
+      posters: Posters(small: card.posterURL, medium: card.posterURL, big: card.posterURL, wide: card.backdropURL),
+      trailer: nil, finished: false, advert: false, poorQuality: false,
+      createdAt: 0, updatedAt: 0, inWatchlist: isFollowed, subscribed: isFollowed, ac3: nil,
+      bookmarks: nil, seasons: nil, videos: nil)
+  }
+
   // MARK: - Private
 
   /// Cards for every coming day of each series, by day. Worded now, from days: «Завтра»

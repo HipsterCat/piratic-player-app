@@ -79,6 +79,26 @@ final class EpisodeCalendarTests: XCTestCase {
     XCTAssertNil(unknown.unwatchedCount(watched: [:], now: now, calendar: moscow))
   }
 
+  func testASeriesPageOpensOnItsSeasonsAndNextEpisode() throws {
+    let row = try JSONDecoder().decode(CatalogTitlesClient.CalendarBody.self, from: Data("""
+    {"results": [{"query": "kinopub:1", "aired": {"1": 6, "2": 2}, "year": 2025,
+      "ids": {"tmdb": "tv/1", "imdb": "tt0000001"}, "episodes": [
+      {"season": 2, "episode": 3, "air_date": "2026-12-23", "air_stamp": null},
+      {"season": 2, "episode": 4, "air_date": "2026-12-23", "air_stamp": "2026-12-23T19:00:00+00:00"},
+      {"season": 2, "episode": 5, "air_date": "2026-12-30", "air_stamp": null}]}]}
+    """.utf8)).results[0]
+    let answer = CatalogTitlesClient.CalendarAnswer(askedAt: now, episodes: row.episodes, aired: row.aired,
+                                                    ids: row.ids, year: row.year)
+    XCTAssertEqual(answer.seasonSummaries.map(\.seasonNumber), [1, 2])
+    XCTAssertEqual(answer.seasonSummaries.map(\.episodeCount), [6, 5])
+    let next = try XCTUnwrap(answer.nextEpisode(now: now, calendar: moscow))
+    XCTAssertEqual([next.seasonNumber, next.episodeNumber], [2, 4])
+    XCTAssertTrue(next.hasAirTime)
+    XCTAssertEqual(answer.ids?["imdb"], "tt0000001")
+    // What came out is not known: no count rather than a wrong one.
+    XCTAssertEqual(CatalogTitlesClient.CalendarAnswer(askedAt: now, episodes: row.episodes).seasonSummaries, [])
+  }
+
   func testAnUnaskedWorkerKeepsWhatWasKnown() async {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("EpisodeCalendarTests-\(UUID().uuidString)", isDirectory: true)
