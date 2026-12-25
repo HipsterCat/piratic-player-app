@@ -100,12 +100,12 @@ struct RouteDestination: View {
                              authState: authState,
                              errorHandler: errorHandler)
 #if !os(tvOS)
-    case .tmdbList(HomeCatalog.trailersPath, let title, _, _):
+    case .tmdbList(HomeCatalog.trailersPath, let title, _, _, _):
       TrailersListView(title: title, seed: HomeCatalog.guestListSeeds[HomeCatalog.trailersPath])
 #endif
-    case .tmdbList(let path, let title, let coming, let fromRow):
-      GuestListView(path: path, title: title, coming: coming, fromRow: fromRow,
-                    seed: fromRow ? HomeCatalog.guestListSeeds[path] : nil)
+    case .tmdbList(let path, let title, let coming, let fromRow, let scoredBy):
+      GuestListView(path: path, title: title, coming: coming, fromRow: fromRow, scoredBy: scoredBy,
+                    seed: fromRow ? HomeCatalog.guestListSeeds[HomeCatalog.seedKey(path, scoredBy: scoredBy)] : nil)
     case .hub(let hub):
       CatalogHubView(hub: hub, isGuest: authState.userState != .authorized)
     case .serviceGenre(let genre):
