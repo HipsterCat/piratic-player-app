@@ -8006,6 +8006,12 @@ struct MetadataPathSwitch {
 
 // MARK: - Where to watch
 
+/// The account a «Где смотреть» service asks for on Apple TV before our player plays it.
+enum WatchSignIn: String, Identifiable {
+  case soap4me, filmix
+  var id: String { rawValue }
+}
+
 extension WatchOffer {
   /// Filmix on «Где смотреть»: free (480p without an account), played in our player. No
   /// logo URL: its mark is the bundled `watch/filmix` asset (`WatchServiceMark`).
@@ -8233,6 +8239,8 @@ struct MediaItemWhereToWatchSection: View {
             ForEach(servers) { offer in
               WatchOfferCard(offer: offer, country: country) { await playInApp(offer) }
             }
+            // soap4.me before Filmix (Sasha 2026-12-25: «почему соап четвертый»).
+            ForEach(offers.filter { WatchOfferCard.playsInApp($0) }) { offerCard($0, online: online) }
             if let filmix {
               WatchOfferCard(offer: .filmix, country: country, play: filmix)
             }
@@ -8245,16 +8253,18 @@ struct MediaItemWhereToWatchSection: View {
                 }
               }
             }
-            ForEach(offers) { offer in
-              WatchOfferCard(offer: offer, country: country, online: online[offer.provider.id],
-                             play: playsInApp(offer) ? { await playInApp(offer) } : nil)
-            }
+            ForEach(offers.filter { !WatchOfferCard.playsInApp($0) }) { offerCard($0, online: online) }
           }
           .animation(.snappy, value: online)
           .animation(.snappy, value: lampacSources)
         }
       }
     }
+  }
+
+  private func offerCard(_ offer: WatchOffer, online: [String: OnlineSearchState]) -> some View {
+    WatchOfferCard(offer: offer, country: country, online: online[offer.provider.id],
+                   play: playsInApp(offer) ? { await playInApp(offer) } : nil)
   }
 }
 
@@ -8385,9 +8395,9 @@ struct WhereToWatchSheet: View {
     // Only where a page plays them (not Home's banner).
     if playsInApp != nil {
       let known = Set(offers.map(\.provider.id))
-      let ours = (servers + [filmix ? WatchOffer.filmix : nil].compactMap { $0 })
-        .filter { !known.contains($0.provider.id) }
-      offers = ours + offers
+      // Filmix after soap4.me, as in the page's row (`ordered` keeps this order).
+      offers = servers.filter { !known.contains($0.provider.id) } + offers
+      if filmix, !known.contains(WatchOffer.filmix.provider.id) { offers.append(.filmix) }
     }
     return offers
   }

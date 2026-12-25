@@ -119,6 +119,7 @@ class MediaCatalog: ObservableObject {
       loadError = nil
       paginationFailed = false
     } catch {
+      guard !error.isCancellation else { return }
       if isFirstPage {
         loadFailed = true
         loadError = error

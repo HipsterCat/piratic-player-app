@@ -1510,8 +1510,7 @@ class HomeCatalog {
         self.cursors[rowID]?.didFail = false
         self.assembleRows()
       } catch {
-        let cancelled = error is CancellationError || (error as? APIClientError)?.isCancellation == true
-        guard !cancelled, !Task.isCancelled else { return }
+        guard !error.isCancellation, !Task.isCancelled else { return }
         // The cursor stays where it was, so a retry asks for the same page again. It is
         // flagged rather than silently retried on the next scroll: a failed page that
         // looks like the end of the catalogue is the thing being fixed here.

@@ -221,6 +221,8 @@ final class MediaItemHeroPhase {
   var isHeroOnScreen = true
   /// What became of the backdrop candidates, keyed by them (`MediaItemHeroView`).
   var backdropOutcome: (key: String, loaded: Bool)?
+  /// The candidates that failed only for now, whose place the portrait iPad hero keeps.
+  var heldBackdropKey: String?
   /// What became of the blurred poster behind a poster hero, keyed by its URL.
   var washOutcome: (key: String, loaded: Bool)?
   /// What the shared title slot drew, and the logo language it got.
@@ -1533,6 +1535,7 @@ struct MediaItemView: View {
                             prepareWhereToWatch: { [itemModel] in itemModel.prepareWhereToWatch() },
                             whereToWatchPlaysInApp: { [itemModel] in itemModel.resolver.playsInPiratic($0) },
                             whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
+                            whereToWatchSignIn: whereToWatchSignIn,
                             whereToWatchResolveInApp: { offer in await resolveServiceInApp(offer) },
                             playFromConnectedSource: playFromConnectedSource,
                             openKinoPub: openKinoPub,
@@ -3075,6 +3078,16 @@ struct MediaItemView: View {
       guard let video = item as? ExternalVideo else { return }
       showExternalPlayer(video)
     }
+  }
+
+  /// The account a service of the hero's «Где смотреть» needs first; the popup elsewhere
+  /// knows it itself.
+  private var whereToWatchSignIn: ((WatchOffer) -> WatchSignIn?)? {
+#if os(tvOS)
+    { [itemModel] in itemModel.resolver.watchSignIn(for: $0) }
+#else
+    nil
+#endif
   }
 
   /// What the hero's «Где смотреть» lists: on Apple TV the row's own list.

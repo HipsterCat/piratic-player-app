@@ -64,7 +64,7 @@ struct DevicesListView: View {
     }
     .platformNavigationTitle("Devices")
     .task { await model.load(deviceService: appContext.deviceService, errorHandler: errorHandler) }
-    .refreshable { await model.load(deviceService: appContext.deviceService, errorHandler: errorHandler) }
+    .refreshableToCompletion { @MainActor in await model.load(deviceService: appContext.deviceService, errorHandler: errorHandler) }
     .confirmationDialog(
       "Remove this device?",
       isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),

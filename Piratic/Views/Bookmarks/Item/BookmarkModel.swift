@@ -89,6 +89,7 @@ class BookmarkModel: ObservableObject {
       paginationFailed = false
     } catch {
       Logger.app.debug("fetch bookmark items error: \(error)")
+      guard !error.isCancellation else { return }
       if isFirstPage {
         errorHandler.setError(error)
       } else {

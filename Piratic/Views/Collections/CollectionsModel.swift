@@ -81,16 +81,51 @@ class CollectionsModel: ObservableObject {
 
   private var firstPageTask: Task<Void, Never>?
 
+  /// The list from the server again. The cards on screen stay until the answer replaces
+  /// them, and stay for good when it doesn't come.
   func refresh() async {
     errorHandler.reset()
-    isLoaded = false
-    pagination = nil
-    collections = []
-    paginationError = false
+    if collections.isEmpty {
+      isLoaded = false
+      loadFailed = false
+    }
+    sortTask?.cancel()
+    startReload()
+    await reload(keepingRest: wantsAllPages)
+  }
+
+  /// Drops the pages in flight and the cursor, remembering what the visible cards were
+  /// loaded with: kept from the first of overlapping reloads, so a failed second one doesn't
+  /// restore the first one's pending filter and empty cursor.
+  private func startReload() {
+    if shownState == nil {
+      shownState = ShownState(filter: filter, pagination: pagination, paginationError: paginationError)
+    }
     generation += 1
+    // Cleared now, not in the task: a queued next-page fetch must not pair the old
+    // cursor with the new order.
+    pagination = nil
+    paginationError = false
+  }
+
+  private func reload(keepingRest: Bool = false) async {
+    let requested = generation
+    await loadFirstPage(keepingRest: keepingRest)
+    guard requested == generation else { return }
+    let shown = shownState
     shownState = nil
-    await loadFirstPage()
-    if wantsAllPages { await loadAllPages() }
+    // The new list didn't come and the old cards are still up: put their order and cursor
+    // back, so the menu matches the cards and paging/Retry keep working.
+    if let loadError, !collections.isEmpty, let shown {
+      filter = shown.filter
+      pagination = shown.pagination
+      paginationError = shown.paginationError
+      loadFailed = false
+      self.loadError = nil
+      errorHandler.setError(loadError)
+    }
+    // Grouped: the rest of the new list, or of the drain this reload interrupted.
+    if wantsAllPages, !Task.isCancelled { await loadAllPages() }
   }
 
   /// Fires from the list's last row appearing — pages in more collections.
@@ -110,7 +145,9 @@ class CollectionsModel: ObservableObject {
     }
   }
 
-  private func loadFirstPage() async {
+  /// `keepingRest`: a grouped page shows the whole list, so a refresh keeps the cards past
+  /// the first page until theirs arrive, instead of shrinking the sections and growing them back.
+  private func loadFirstPage(keepingRest: Bool = false) async {
     let requested = generation
     do {
       let data = try await collectionsService.fetchCollections(page: nil, sort: filter.sortAPIValue,
@@ -118,13 +155,18 @@ class CollectionsModel: ObservableObject {
       // A newer sort or refresh started meanwhile: its answer wins, not this one.
       guard requested == generation else { return }
       pagination = data.pagination
-      collections = data.collections
+      let fresh = Set(data.collections.map(\.id))
+      awaitingRefresh = keepingRest ? collections.filter { !fresh.contains($0.id) } : []
+      dropRestIfComplete()
+      collections = data.collections + awaitingRefresh
       loadFailed = false
       loadError = nil
       paginationError = false
     } catch {
       guard requested == generation else { return }
       Logger.app.debug("fetch collections error: \(error)")
+      // Dropped, not failed: with nothing on screen the page is still loading.
+      if error.isCancellation, collections.isEmpty { return }
       loadFailed = true
       loadError = error
     }
@@ -138,40 +180,12 @@ class CollectionsModel: ObservableObject {
     var updated = filter
     transform(&updated)
     guard updated.sort != filter.sort || updated.sortDescending != filter.sortDescending else { return }
-    // The state of the cards on screen: kept from the first of overlapping sorts, so a
-    // failed second sort doesn't restore the first one's pending filter and empty cursor.
-    if shownState == nil {
-      shownState = ShownState(filter: filter, pagination: pagination, paginationError: paginationError)
-    }
+    sortTask?.cancel()
+    startReload()
     filter.sort = updated.sort
     filter.sortDescending = updated.sortDescending
     // The cards stay until the reordered first page replaces them: no empty page between.
-    generation += 1
-    sortTask?.cancel()
-    // Cleared now, not in the task: a queued next-page fetch must not pair the old
-    // cursor with the new order.
-    pagination = nil
-    paginationError = false
-    let requested = generation
-    sortTask = Task {
-      await loadFirstPage()
-      // The new order didn't come and the old cards are still up: put the old order and
-      // its cursor back, so the menu matches the cards and paging/Retry keep working.
-      guard requested == generation else { return }
-      let shown = shownState
-      shownState = nil
-      if loadFailed, !collections.isEmpty, let shown {
-        filter = shown.filter
-        pagination = shown.pagination
-        paginationError = shown.paginationError
-        loadFailed = false
-        if let loadError { errorHandler.setError(loadError) }
-        // A grouped drain the sort interrupted picks up from the restored cursor.
-        if wantsAllPages, !Task.isCancelled { await loadAllPages() }
-        return
-      }
-      if wantsAllPages, !Task.isCancelled { await loadAllPages() }
-    }
+    sortTask = Task { await reload() }
   }
 
   /// The category sections want the whole list; a re-sort or refresh fetches it again.
@@ -187,8 +201,18 @@ class CollectionsModel: ObservableObject {
     let pagination: Pagination?
     let paginationError: Bool
   }
-  /// What the visible cards were loaded with, while a re-sort is pending.
+  /// What the visible cards were loaded with, while a re-sort or refresh is pending.
   private var shownState: ShownState?
+  /// The end of `collections`: cards from before a grouped refresh whose new pages have not
+  /// come yet. Whatever is left once the last page is in is gone from the server.
+  private var awaitingRefresh: [Collection] = []
+
+  private func dropRestIfComplete() {
+    guard let pagination, pagination.current < pagination.total else {
+      awaitingRefresh = []
+      return
+    }
+  }
 
   /// The grouping toggle: category sections need every collection.
   func setGroupsByCategory(_ grouped: Bool) async {
@@ -265,11 +289,20 @@ class CollectionsModel: ObservableObject {
         return
       }
       self.pagination = data.pagination
-      collections.append(contentsOf: data.collections)
+      if awaitingRefresh.isEmpty {
+        collections.append(contentsOf: data.collections)
+      } else {
+        let loaded = Array(collections.dropLast(awaitingRefresh.count)) + data.collections
+        let fresh = Set(data.collections.map(\.id))
+        awaitingRefresh.removeAll { fresh.contains($0.id) }
+        dropRestIfComplete()
+        collections = loaded + awaitingRefresh
+      }
       paginationError = false
     } catch {
       guard requested == generation else { return }
       Logger.app.debug("fetch more collections error: \(error)")
+      guard !error.isCancellation else { return }
       paginationError = true
       errorHandler.setError(error)
     }

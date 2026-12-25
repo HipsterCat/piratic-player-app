@@ -2852,20 +2852,23 @@ final class MediaItemModel: PlaybackTitle {
     whereToWatchFeed.onlineStates.keepingSavedPages(of: watchOffers)
   }
 
-  /// «Где смотреть» on Apple TV, the row's and the list's alike: the services, and VK Видео and
-  /// Rutube where the title was found there. Nil while the services are asked.
+  /// «Где смотреть» on Apple TV, the row's and the list's alike: the services, and Filmix,
+  /// VK Видео and Rutube where the title was found there. Nil while the services are asked.
   var tvWatchOffers: [WatchOffer]? {
     let online = tvOnlineStates
     var found: [WatchOffer] = []
+    var filmix: [WatchOffer] = []
     if WhereToWatchPreferences.isEnabled || external != nil, let client = metadataService.whereToWatch {
       let title = mediaItem.localizedTitle.isEmpty ? mediaItem.title : mediaItem.localizedTitle
       let known = Set((watchOffers ?? []).map(\.provider.id))
       found = WhereToWatchPreferences.foundOnline(client.searchOffers(title: title, year: nil), online: online)
         .excluding(WhereToWatchPreferences.hiddenProviders)
         .filter { !known.contains($0.provider.id) }
+      // A film Filmix surely has plays here, as on iPhone.
+      if resolver.listsFilmixFilm { filmix = [.filmix] }
     }
-    guard watchOffers != nil || !found.isEmpty else { return nil }
-    return WhereToWatchPreferences.row((watchOffers ?? []) + found, online: online)
+    guard watchOffers != nil || !found.isEmpty || !filmix.isEmpty else { return nil }
+    return WhereToWatchPreferences.row((watchOffers ?? []) + filmix + found, online: online)
   }
 #endif
 

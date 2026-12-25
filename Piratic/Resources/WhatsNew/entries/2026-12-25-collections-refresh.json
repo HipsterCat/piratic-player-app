@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Обновление «Подборок» во время загрузки больше не заканчивается ошибкой"
+  ],
+  "en": [
+    "Refreshing Collections while they load no longer ends in an error"
+  ]
+}

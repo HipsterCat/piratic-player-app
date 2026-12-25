@@ -54,6 +54,7 @@ struct MediaItemTVPage: View {
   @State private var popup: Popup?
   @State private var selectedReview: Review?
   @State private var showsGallery = false
+  @State private var signIn: WatchSignIn?
 
   /// What the info popup holds. Content comes from the model at the moment of the tap, so
   /// a popup is only the id of the thing that was selected.
@@ -83,6 +84,8 @@ struct MediaItemTVPage: View {
           watchOffers: model.tvWatchOffers,
           online: model.tvOnlineStates,
           kinoPubPlays: WhereToWatchPreferences.isEnabled && model.kinoPubWatchEntry != nil,
+          signInNeeded: Set((model.tvWatchOffers ?? [])
+            .filter { model.resolver.watchSignIn(for: $0) != nil }.map(\.provider.id)),
           servers: model.resolver.serverTitles.map { .server($0.source.kind) },
           watchCountry: model.playback.watchCountry,
           kinoPubCatalogID: model.playback.kinoPubCatalogID,
@@ -128,6 +131,11 @@ struct MediaItemTVPage: View {
     .mediaReviewSheet($selectedReview, item: model.hero.mediaItem)
     .fullScreenCover(isPresented: $showsGallery) {
       StillsGallery(stills: model.hero.externalMetadata.stills)
+    }
+    .fullScreenCover(item: $signIn) { WatchSignInCover(service: $0) }
+    // Signed in from this page: the series' files were not asked for without the account.
+    .onChange(of: Soap4meAccount.shared.isSignedIn) { _, isSignedIn in
+      if isSignedIn { model.resolver.loadSoap4meFiles() }
     }
   }
 
@@ -315,8 +323,12 @@ struct MediaItemTVPage: View {
         break
       }
       guard let offer = model.tvWatchOffers?.first(where: { $0.provider.id == id }) else { break }
+      if let service = model.resolver.watchSignIn(for: offer) {
+        signIn = service
+        break
+      }
       Task { @MainActor in
-        if WhereToWatchPreferences.onlineProviders.contains(id) {
+        if WhereToWatchPreferences.onlineProviders.contains(id) || id == WatchOffer.filmix.provider.id {
           await playService(offer)
         } else if await !WatchServiceApp.open(offer) {
           errorHandler.setMessage(String(format: String(localized: "WhereToWatch_AppNotOpened"), offer.provider.name))
@@ -401,6 +413,23 @@ enum WatchServiceApp {
 
   @MainActor static func open(_ page: URL) async -> Bool {
     await UIApplication.shared.open(page, options: [.universalLinksOnly: true])
+  }
+}
+
+/// The sign-in of a «Где смотреть» service over the page or its list. SwiftUI's cover draws no
+/// background here, unlike UIKit's in Settings: the page showed through the fields.
+struct WatchSignInCover: View {
+  let service: WatchSignIn
+
+  var body: some View {
+    Group {
+      switch service {
+      case .soap4me: SourceSignInSheet(provider: .soap4me)
+      case .filmix: FilmixSignInSheet()
+      }
+    }
+    .presentationBackground(.thickMaterial)
+    .pageColorScheme()
   }
 }
 
