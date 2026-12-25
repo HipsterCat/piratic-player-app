@@ -789,7 +789,7 @@ final class TVPageHeroCell: UICollectionViewCell {
       label.layer.shadowRadius = 7
       label.layer.shadowOffset = CGSize(width: 0, height: 2)
     }
-    styleShadows()
+    styleForAppearance()
     logo.layer.shadowColor = UIColor.black.cgColor
     logo.layer.shadowOpacity = 0.45
     logo.layer.shadowRadius = 14
@@ -812,7 +812,7 @@ final class TVPageHeroCell: UICollectionViewCell {
       cell.styleMeta()
     }
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: TVPageHeroCell, _: UITraitCollection) in
-      cell.styleShadows()
+      cell.styleForAppearance()
       cell.styleMeta()
     }
     buttons.axis = .horizontal
@@ -1220,10 +1220,15 @@ final class TVPageHeroCell: UICollectionViewCell {
     UIColor { UIColor(white: $0.userInterfaceStyle == .light ? 0 : 1, alpha: alpha) }
   }
 
-  /// The words' shadow lifts white off a picture; under black words it is only dirt.
-  private func styleShadows() {
+  /// What does not follow the appearance by itself. The words' shadow lifts white off a
+  /// picture; under black words it is only dirt.
+  private func styleForAppearance() {
     let opacity: Float = traitCollection.userInterfaceStyle == .light ? 0 : 0.32
     for label in [titleLabel, caption, overview] { label.layer.shadowOpacity = opacity }
+    // The system's dots are white in both appearances.
+    let onLight = traitCollection.userInterfaceStyle == .light
+    pageControl.currentPageIndicatorTintColor = onLight ? Self.ink(0.85) : nil
+    pageControl.pageIndicatorTintColor = onLight ? Self.ink(0.3) : nil
   }
 
   /// See `TVPageHeroCarousel.updateInk`.
