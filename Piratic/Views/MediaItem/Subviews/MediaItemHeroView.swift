@@ -1057,8 +1057,8 @@ struct MediaItemHeroView: View {
   /// Opens a kino.pub episode's Info in the season rail: the synopsis, when it speaks of
   /// the episode Play opens, leads there instead of to the title's own popup.
   var onEpisodeInfo: ((Int) -> Void)? = nil
-  /// The details are still on their way: a synopsis may come yet.
-  var awaitsDetails: Bool = false
+  /// No synopsis yet, but one may come: its lines keep their room.
+  var awaitsSynopsis: Bool = false
   /// A title kino.pub does not have (`ExternalTitle`): Play is «Где смотреть», and it lists
   /// `watchOffers` — nil while they are asked.
   var isExternalTitle: Bool = false
@@ -3140,8 +3140,8 @@ struct MediaItemHeroView: View {
       // No overview at all: no paragraph, so no lone «ЕЩЁ» capsule taking focus
       // (2026-11-08). The popup's facts stay reachable from More.
       if keepsLineRoom {
-        // No synopsis once the details are in: no hole either.
-        if hasSynopsis || awaitsDetails {
+        // No synopsis and none to come: no hole either.
+        if hasSynopsis || awaitsSynopsis {
           phoneLineSlot(lines: tabletHeroLineLimit ?? 1, font: MediaItemPlotView.font)
             .padding(.vertical, Self.contentSpacing / 2)
             .frame(maxWidth: .infinity)
@@ -5170,7 +5170,7 @@ struct MediaItemHeroView: View {
 #endif
 #if os(tvOS)
     .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers,
-                                 feed: whereToWatchFeed, playInApp: whereToWatchPlayInApp,
+                                 feed: whereToWatchFeed, playsInApp: whereToWatchPlaysInApp, playInApp: whereToWatchPlayInApp,
                                  kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
                                  openKinoPub: openKinoPub))
 #else
@@ -6033,6 +6033,7 @@ private struct WhereToWatchDialog: ViewModifier {
   @Binding var isPresented: Bool
   let offers: [WatchOffer]?
   var feed: WhereToWatchFeed? = nil
+  var playsInApp: ((WatchOffer) -> Bool)? = nil
   var playInApp: (WatchOffer) async -> Void = { _ in }
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
@@ -6051,7 +6052,7 @@ private struct WhereToWatchDialog: ViewModifier {
       }) {
         WhereToWatchTVSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
                             kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
-                            servers: feed?.servers ?? [], pick: { picked = $0 })
+                            servers: feed?.servers ?? [], playsInApp: playsInApp, pick: { picked = $0 })
           .presentationBackground(.clear)
           .pageColorScheme()
       }
@@ -6065,19 +6066,33 @@ struct WhereToWatchTVSheet: View {
   let openKinoPub: (Int) -> Void
   /// The viewer's Plex and Jellyfin servers that have it: these rows play here.
   var servers: [WatchOffer] = []
+  /// Whether a service's title plays in our player here (soap4.me connected), as on the page's
+  /// row. Nil over Home, which has no page to play from: VK Видео and Rutube only open there.
+  var playsInApp: ((WatchOffer) -> Bool)? = nil
   var pick: (WatchOffer) -> Void = { _ in }
 
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.openURL) private var openURL
   @FocusState private var focusedID: String?
+  /// Services whose app link opened nothing on this Apple TV: their rows say so.
+  @State private var notOpened: Set<String> = []
 
   private static let kinoPubID = "kinopub"
   private static let logoSide: CGFloat = 76
 
   private var country: String { WhereToWatchPreferences.country }
-  private var rows: [WatchOffer] { servers + (offers ?? []) }
+  private var rows: [WatchOffer] { servers + (offers ?? []).filter { $0.kinds != [.site] } }
 
-  private func isServer(_ offer: WatchOffer) -> Bool { MediaServers.sourceIDs.contains(offer.provider.id) }
+  private func playsHere(_ offer: WatchOffer) -> Bool {
+    if MediaServers.sourceIDs.contains(offer.provider.id) { return true }
+    guard let playsInApp else { return false }
+    return WhereToWatchPreferences.onlineProviders.contains(offer.provider.id) || playsInApp(offer)
+  }
+
+  /// «В Пиратике» on a row that plays here, not on VK Видео in a build that can't ask it for a
+  /// stream: that one opens VK Видео's own app.
+  private func saysInApp(_ offer: WatchOffer) -> Bool {
+    playsHere(offer) && (offer.provider.id != "vkvideo" || PlaybackResolver.playsVKVideo)
+  }
 
   private static let closeID = "close"
 
@@ -6090,7 +6105,7 @@ struct WhereToWatchTVSheet: View {
   private var firstID: String? {
     if kinoPubCatalogID != nil { return Self.kinoPubID }
     if needsClose { return Self.closeID }
-    return rows.first { isServer($0) || MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
+    return rows.first { playsHere($0) || MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
   }
 
   /// Every focusable row, in paint order. Used to keep focus put while offers stream in.
@@ -6127,20 +6142,22 @@ struct WhereToWatchTVSheet: View {
           .focused($focusedID, equals: Self.kinoPubID)
         }
         ForEach(rows) { offer in
-          let link = MediaItemHeroView.link(for: offer)
-          let plays = isServer(offer)
+          let link = notOpened.contains(offer.id) ? nil : MediaItemHeroView.link(for: offer)
+          let plays = playsHere(offer)
           Button {
             if plays {
               pick(offer)
               dismiss()
               return
             }
-            guard let link else { return }
-            dismiss()
-            openURL(link)
+            // Its page may still be claimed by the service's app; if nothing opens, the list
+            // stays, its row already says there is no app.
+            Task {
+              if await WatchServiceApp.open(offer) { dismiss() } else { notOpened.insert(offer.id) }
+            }
           } label: {
             row(title: offer.provider.name,
-                caption: plays ? WatchOfferText.caption(offer, country: country, inApp: true)
+                caption: plays ? WatchOfferText.caption(offer, country: country, inApp: saysInApp(offer))
                   : link == nil
                   ? Text(verbatim: WatchOfferText.line(offer, country: country) + " · "
                          + "WhereToWatch_NoTVApp".localized.lowercased(with: .current))

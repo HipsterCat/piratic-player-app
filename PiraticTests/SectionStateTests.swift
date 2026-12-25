@@ -679,6 +679,21 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(model.folderIDsContainingItem, [3])
   }
 
+  /// Signed out of Кинопаб the page goes on without its details: the hero keeps no empty
+  /// lines for a synopsis that cannot come.
+  func testASynopsisIsNotAwaitedWithoutKinopub() async throws {
+    let model = MediaItemModel(mediaItemId: 990_091, knownItem: MediaItem.mock(id: 990_091),
+                               itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler(),
+                               metadataService: MetadataService(sources: []))
+    model.isKinopubSignedIn = { false }
+    XCTAssertTrue(model.awaitsSynopsis, "the details are not asked yet")
+    model.fetchData()
+    try await waitUntil { model.kinopubDetailsMissing }
+    XCTAssertFalse(model.awaitsSynopsis)
+  }
+
   // MARK: - Watched marks
 
   private func markedSeries(id: Int) throws -> MediaItem {
