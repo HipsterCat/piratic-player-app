@@ -245,7 +245,7 @@ private struct PickerSheetPageChrome: ViewModifier {
 /// Closes a window sheet on a click in the window it hangs from. A system sheet blocks
 /// that window, so the click would only beep; it is taken here and goes nowhere, as the
 /// Info panel's Escape does. Watches only while the sheet is up.
-private struct SheetClosesOnOutsideClick: ViewModifier {
+struct SheetClosesOnOutsideClick: ViewModifier {
   let close: () -> Void
   @State private var monitor: Any?
 

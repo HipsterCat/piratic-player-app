@@ -411,7 +411,7 @@ struct MediaItemRatingsAndReviewsPage: View {
     if let rating = payload.externalRatings.first(where: { $0.kind == kind }), let text = rating.consensus {
       // The same mark as its row (`RatingSources.relayed`).
       let logo: MediaScoreLogo.Source = kind == .rottenTomatoes
-        ? (rating.value >= 90 ? .rottenTomatoesCertified : rating.value >= 40 ? .rottenTomatoesFresh : .rottenTomatoesRotten)
+        ? .tomatometer(rating.value)
         : (rating.value >= 90 ? .rottenTomatoesAudienceVerified
            : rating.value >= 40 ? .rottenTomatoesAudienceUpright : .rottenTomatoesAudienceSpilled)
       ConsensusCard(title: kind == .rottenTomatoes ? "MediaItem_RTCriticsConsensus" : "MediaItem_RTAudienceSays",
@@ -920,6 +920,8 @@ private struct MediaReviewSheet: ViewModifier {
         .modifier(FittedReviewSheet())
 #else
         .frame(idealWidth: InfoPopupMetrics.maxWidth)
+        // As beside the Info panel (Sasha, 2026-12-25).
+        .modifier(SheetClosesOnOutsideClick(close: { selection = nil }))
 #endif
     }
 #endif
@@ -999,9 +1001,9 @@ private struct MediaReviewReader: View {
     let presentation = ReviewPresentation(review, locale: locale)
     // The sheet is «Отзыв»; the review's own title, stars and date head its content, as an
     // episode's Info does (Sasha, 2026-11-30).
-    InfoPopupView(title: Text("MediaItem_ReviewTitle")) {
+    InfoPopupView(title: Text("MediaItem_ReviewTitle"), pageLink: pageLink(presentation)) {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-        ReviewReadingContent(review: presentation, sourceURL: sourceURL,
+        ReviewReadingContent(review: presentation,
                              avatar: AnyView(CastAvatarView(name: review.author, photoURL: review.authorAvatar,
                                                             style: .circle, diameter: avatarDiameter)))
         if commentID != nil {
@@ -1016,6 +1018,13 @@ private struct MediaReviewReader: View {
       showsSpinner = false
       try? await Task.sleep(for: .milliseconds(500))
       showsSpinner = true
+    }
+  }
+
+  /// The whole review on its site, a critic's on the publication's own (Sasha, 2026-12-25).
+  private func pageLink(_ presentation: ReviewPresentation) -> InfoPopupPageLink? {
+    sourceURL.map { url in
+      InfoPopupPageLink(Text(String(format: "Collections_OpenOnSite".localized, review.publication ?? presentation.sourceName)), url: url)
     }
   }
 
