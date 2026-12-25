@@ -39,7 +39,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    # `closed` runs no job: it takes the PR's concurrency group, and with it goes the run
+    # still waiting for a Mac (35 such runs held up main on 2026-12-25).
+    types: [opened, synchronize, reopened, labeled, unlabeled, closed]
   schedule:
     - cron: "17 1 * * *"
   workflow_dispatch:
@@ -62,17 +64,19 @@ on:
 concurrency:
   # The nightly full run and each manual run have their own group: a push to main must not
   # replace them (a pending dispatch on main was cancelled by the next push).
-  group: ${{ github.workflow }}-macos26-v3-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || github.ref }}
+  # A PR goes by its number: `github.ref` of a merged PR's `closed` event is main.
+  group: ${{ github.workflow }}-macos26-v3-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   # main: a running run always finishes (a run is ~1 h and main gets a push
   # every ~20 min, so cancelling would mean no main run ever completes).
   # GitHub keeps one *pending* run per group and replaces it with the newest
-  # push, so main always tests its latest commit next. PRs cancel the
-  # previous attempt on the same ref.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # push, so main always tests its latest commit next. PRs cancel their
+  # previous attempt, on a push and on merge or close.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
 
 jobs:
   guards:
     name: Guards
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -85,6 +89,7 @@ jobs:
 
   filter:
     name: What changed
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -164,7 +169,7 @@ jobs:
   build-and-test:
     name: Build and test
     needs: [guards, filter]
-    if: needs.filter.outputs.compile == 'true'
+    if: github.event.action != 'closed' && needs.filter.outputs.compile == 'true'
     # Every run goes to GitHub's Intel Macs (2026-12-23). Sasha's second MacBook took the
     # jobs one at a time, so a dozen PRs waited for hours; GitHub's arm64 `macos-26` often
     # hands out no machine and drops the job after 15 minutes (two nightly runs in a row).
