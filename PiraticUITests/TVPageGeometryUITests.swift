@@ -558,6 +558,34 @@ final class TVPageGeometryUITests: XCTestCase {
     app.terminate()
   }
 
+  /// A folder just made goes above the one the remote is on: focus stays with the folder. That
+  /// new one deleted under the remote: focus is on the folder that takes its place.
+  func testLibraryFocusWithAFolderComingAbove() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
+                            "-PIRATICLibraryFixture", "YES", "-PIRATICLibraryFixtureFolders", "1,2,1",
+                            "-PIRATICLibraryFixtureNewFolderFirst", "YES"]
+    app.launch()
+    func row(_ id: String) -> XCUIElement { app.descendants(matching: .any)["piratic.library.section.\(id)"] }
+    let old = row("folder:9906001"), new = row("folder:9906002")
+    XCTAssertTrue(old.waitForExistence(timeout: 30), "no row for the folder")
+    for _ in 0..<4 where !sidebarRowHasFocus(in: app) { press(.left, wait: 0.6) }
+    for _ in 0..<4 where !old.hasFocus { press(.down, wait: 0.6) }
+    XCTAssertTrue(old.hasFocus, "never reached the folder: \(focusDescription(app))")
+
+    XCTAssertTrue(new.waitForExistence(timeout: 30), "the second folder never came")
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertLessThan(new.frame.minY, old.frame.minY, "the new folder is not above")
+    XCTAssertTrue(old.hasFocus, "a folder above moved focus: \(focusDescription(app))")
+    press(.up, wait: 1)
+    XCTAssertTrue(new.hasFocus, "Up missed the new folder: \(focusDescription(app))")
+
+    XCTAssertTrue(new.waitForNonExistence(timeout: 30), "the second folder never left")
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertTrue(old.hasFocus, "the deleted folder's place lost focus: \(focusDescription(app))")
+    app.terminate()
+  }
+
   /// A folder of a film, a concert, a documentary and a series: Type narrows it to the kind
   /// picked, the header counts what is left, and a kind the folder has none of leaves the
   /// chip in reach.

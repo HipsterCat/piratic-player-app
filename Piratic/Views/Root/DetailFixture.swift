@@ -973,7 +973,10 @@ enum LibraryFixture {
     return [
       Bookmark(id: 9_906_001, title: "Вечером", views: 0, count: "4", created: now, updated: now),
       Bookmark(id: 9_906_002, title: "Посмотреть с друзьями на выходных когда-нибудь", views: 0,
-               count: "70", created: now, updated: now - 60)
+               count: "70", created: now,
+               // `-PIRATICLibraryFixtureNewFolderFirst YES`: the row above the first one, where
+               // kino.pub's own newest folder goes.
+               updated: UserDefaults.standard.bool(forKey: "PIRATICLibraryFixtureNewFolderFirst") ? now + 60 : now - 60)
     ] + (0..<UserDefaults.standard.integer(forKey: "PIRATICLibraryFixtureExtraFolders")).map {
       Bookmark(id: 9_906_100 + $0, title: "Папка \($0 + 1)", views: 0, count: "\(($0 % 3) * 9 + 2)",
                created: now, updated: now - 120 - $0)
@@ -1110,9 +1113,14 @@ struct LibraryFixtureRoot: View {
       // Left / Right there switch away from the Library and back.
       TabView(selection: $tab) {
         Tab(value: 0) { Color.clear } label: { Text("Watch Now") }
-        Tab(value: 1) { shell } label: { Text("Library") }
+        if FixtureTabStyle.isSidebar {
+          // «Моё» as `tvSidebar` has it: its symbol and name are the collapsed menu's.
+          Tab("TabLibrary", systemImage: "rectangle.stack", value: 1) { shell }
+        } else {
+          Tab(value: 1) { shell } label: { Text("Library") }
+        }
       }
-      .tabViewStyle(.tabBarOnly)
+      .modifier(FixtureTabStyle())
     } else {
       shell
     }
@@ -1280,9 +1288,13 @@ enum DetailFixtureArt {
 /// The fixture's tabs in the style Settings › Navigation picks (`TVNavigationStyle`): the
 /// sidebar the shipped app shows (`TabsNavigationView.tvSidebar`) or the top bar.
 private struct FixtureTabStyle: ViewModifier {
+  static var isSidebar: Bool {
+    UserDefaults.standard.string(forKey: TVNavigationStyle.storageKey) == TVNavigationStyle.sidebar.rawValue
+  }
+
   @ViewBuilder
   func body(content: Content) -> some View {
-    if UserDefaults.standard.string(forKey: TVNavigationStyle.storageKey) == TVNavigationStyle.sidebar.rawValue {
+    if Self.isSidebar {
       content.tabViewStyle(.sidebarAdaptable)
     } else {
       content.tabViewStyle(.tabBarOnly)
