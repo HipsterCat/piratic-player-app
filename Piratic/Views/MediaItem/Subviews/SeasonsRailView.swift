@@ -326,7 +326,9 @@ struct SeasonsRailView: View {
   var externalMetadata: TitleMetadata = TitleMetadata()
   /// The series' own backdrop: the picture of an episode that has no still of its own
   /// yet (announced, or not on kino.pub) instead of an empty plate (Sasha, 2026-10-30).
-  var seriesBackdropURL: URL? = nil
+  /// Best first: a new series often has no backdrop at all, only kino.pub's wide cover, the
+  /// one its trailer wears (Sasha, 2026-12-25).
+  var seriesBackdropURLs: [URL] = []
   /// A season's poster at a pixel width: the worker's `/img/poster/by/kinopub/{id}?s=`.
   /// Nil (no worker) falls back to TMDB's season poster. iOS / macOS season cards.
   var seasonPosterURL: ((_ seasonNumber: Int, _ pixelWidth: Int) -> URL?)? = nil
@@ -1856,7 +1858,7 @@ struct SeasonsRailView: View {
                           official: EpisodeNumber(season: schedule.seasonNumber, episode: schedule.episodeNumber),
                           heading: name == nil ? seriesTitle : numbers, name: name ?? numbers,
                           detail: schedule.airDate.map { Self.absoluteAirDate($0, fullMonth: true) },
-                          artwork: [schedule.still, seriesBackdropURL].compactMap(\.self), isMarkable: false)
+                          artwork: [schedule.still].compactMap(\.self) + seriesBackdropURLs, isMarkable: false)
     default:
       return nil
     }
@@ -2643,7 +2645,8 @@ struct SeasonsRailView: View {
         id: entry.id,
         uniqueStill: marked.primary,
         kinopubStill: marked.fallback,
-        backdrop: seriesBackdropURL,
+        backdrop: seriesBackdropURLs.first,
+        fallbackBackdrop: seriesBackdropURLs.dropFirst().first,
         caption: caption,
         status: status,
         timeLabel: base.timeLabel,
@@ -2664,7 +2667,8 @@ struct SeasonsRailView: View {
         id: entry.id,
         uniqueStill: schedule.still,
         kinopubStill: nil,
-        backdrop: seriesBackdropURL,
+        backdrop: seriesBackdropURLs.first,
+        fallbackBackdrop: seriesBackdropURLs.dropFirst().first,
         caption: [EpisodeText(season: nil, number: schedule.episodeNumber,
                               name: schedule.name)
                     .text(for: .episodeTile),
@@ -3323,7 +3327,7 @@ struct SeasonsRailView: View {
       // tail of the rail becomes unreachable. The bell on it follows the series; once
       // followed, pressing it says when it airs.
       let card = card(for: episode, in: season, schedule: schedule,
-                      fallbackStill: seriesBackdropURL, primaryAction: .openDetail)
+                      primaryAction: .openDetail)
       let timed = railSchedule(schedule, for: episode, in: season)
       unavailableCard(
         entry: entry,
@@ -3345,7 +3349,8 @@ struct SeasonsRailView: View {
                            dateLabel: [state.caption(withTime: false),
                                        schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
                              .compactMap { $0 }.joined(separator: " · ").nilIfEmpty,
-                           stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
+                           stillURL: schedule.still?.absoluteString,
+                           backdropURLs: seriesBackdropURLs.map(\.absoluteString),
                            // TMDB's runtime: the same duration chip a Kinopub episode wears.
                            durationSeconds: schedule.runtime.flatMap { (1...1_000).contains($0) ? $0 * 60 : nil },
                            // Not beside a Play that plays it from another source, nor over the check.
@@ -3876,14 +3881,12 @@ struct SeasonsRailView: View {
   func card(for episode: Episode,
             in season: Season,
             schedule: EpisodeSchedule?,
-            fallbackStill: URL? = nil,
             primaryAction: MediaCardPrimaryAction = .play) -> MediaCard {
     let schedule = railSchedule(schedule, for: episode, in: season)
     // Ladder: unique still (worker / TMDB) first; kino.pub + series backdrop are
     // fallbacks — MediaCardView paints iconic → backdrop → unique → kinopub on 404.
     let unique = uniqueStillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
     let kinopub = episode.thumbnail.isEmpty ? nil : episode.thumbnail
-    let backdrop = seriesBackdropURL?.absoluteString ?? fallbackStill?.absoluteString
     // Primary still: unique → kinopub. Series backdrop is a ladder interim only —
     // stuffing it into landscapeImageURL painted backdrop as the "unique" and skipped
     // the iconic plate (Sasha, 2026-11-14).
@@ -3899,14 +3902,14 @@ struct SeasonsRailView: View {
                                         isSeasonFinale: schedule?.isSeasonFinale == true),
               stillURL: unique?.absoluteString ?? kinopub,
               primaryAction: primaryAction)
+    // First, as the copy it makes keeps none of the fallbacks set below.
+    card = card.withBackdropURL(seriesBackdropURLs.first?.absoluteString)
+    card.fallbackBackdropURL = seriesBackdropURLs.dropFirst().first?.absoluteString
     // Spoilers: the 404 rung is this episode's frame too, so it is blurred with the first.
     let blurs = EpisodeSpoilers.blursStill(of: episode)
     if let kinopub, kinopub != card.landscapeImageURL,
        EpisodeSpoilers.blurred(kinopub) != card.landscapeImageURL {
       card.fallbackLandscapeURL = blurs ? EpisodeSpoilers.blurred(kinopub) : kinopub
-    }
-    if let backdrop, backdrop != card.landscapeImageURL, backdrop != card.fallbackLandscapeURL {
-      card = card.withBackdropURL(backdrop)
     }
     let runtime = schedule?.runtime.flatMap { (1...1_000).contains($0) ? $0 * 60 : nil }
     card.episodeCaption = largeCaption(

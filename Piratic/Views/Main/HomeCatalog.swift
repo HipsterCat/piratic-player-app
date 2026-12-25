@@ -591,10 +591,11 @@ class HomeCatalog {
   enum HeroSource: String, CaseIterable, Sendable {
     // One key a chart: Home, Movies and Series shared one until 2026-12-25, so whichever page
     // loaded first gave its titles to the other two («Рэй Ганн», a film, led Series). Not
-    // `hero-tmdb-trending` or `hero-current-trending`: the store holds those old charts.
-    case trending = "hero-trending-all"
-    case trendingMovies = "hero-trending-movie"
-    case trendingSeries = "hero-trending-tv"
+    // `hero-tmdb-trending`, `hero-current-trending` or `hero-trending-all|movie|tv`: the store
+    // holds those old charts (the last three in the week's order).
+    case trending = "hero-trending-today-all"
+    case trendingMovies = "hero-trending-today-movie"
+    case trendingSeries = "hero-trending-today-tv"
     case movies = "hero-4k-movies"
     case series = "hero-4k-series"
     // A kind page's hero: what of the kind is out now (`currentLists`), any quality. Not
@@ -740,10 +741,24 @@ class HomeCatalog {
     return now.timeIntervalSince1970 - TimeInterval(stamp) <= days * 86_400
   }
 
+  /// The banner's titles, picked from the week's chart, with today's most watched first
+  /// (`today`: TMDB's trending of the day). What today's chart lacks follows in the order
+  /// it came. The week's chart kept «Рэй Ганн» ahead of «Гарри Поттер» on the day the
+  /// series began (Sasha, 2026-12-25).
+  nonisolated static func todaysOrder<T>(_ items: [T], today: [String], key: (T) -> String?) -> [T] {
+    let ranks = Dictionary(today.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
+    return items.enumerated()
+      .map { (rank: key($1).flatMap { ranks[$0] } ?? .max, place: $0, item: $1) }
+      .sorted { ($0.rank, $0.place) < ($1.rank, $1.place) }
+      .map(\.item)
+  }
+
   /// A banner drawn from a chart this old gives way to the new one (`refreshBannerCards`).
+  /// Six hours, not a day: opened once a day, the app showed yesterday's order all through
+  /// a premiere (Sasha, 2026-12-25).
   nonisolated static func isBannerOutdated(drawnFrom drawn: Date?, latest: Date?) -> Bool {
     guard let drawn, let latest else { return false }
-    return latest.timeIntervalSince(drawn) > 86_400
+    return latest.timeIntervalSince(drawn) > 6 * 3600
   }
 
   /// The hero shows six and draws them once per launch from the head of each list
@@ -826,15 +841,15 @@ class HomeCatalog {
   private static let trendingDetails = 9
   private static let trendingLots = 2
 
-  /// TMDB's trending of the week on kino.pub, in TMDB's order (`trendingOnKinopub`: two
-  /// worker calls, edge-cached), then each title's kino.pub card without links — kino.pub
+  /// TMDB's trending of the week on kino.pub, today's most watched first (`trendingOnKinopub`
+  /// and `trendingToday`: four worker calls, edge-cached), then each title's kino.pub card without links — kino.pub
   /// has no listing by ids. Kept for `RowKey.heroTrendingTTL`, and a card already held
   /// (`ListedItemCache`) is not asked again: only titles new to the chart are looked up.
   private func fetchTrendingHeroItems(_ chart: CatalogTitlesClient.TrendingKind,
                                       source: HeroSource) async throws -> [RowItem] {
-    guard let lookup = metadataService.catalogTitles,
-          let titles = await lookup.trendingOnKinopub(chart)
-    else { throw URLError(.cannotConnectToHost) }
+    guard let lookup = metadataService.catalogTitles else { throw URLError(.cannotConnectToHost) }
+    async let todaysChart = lookup.trendingToday(chart)
+    guard let titles = await lookup.trendingOnKinopub(chart) else { throw URLError(.cannotConnectToHost) }
     var seen = Set<Int>()
     let ids = titles.compactMap(\.kinopubIDs.first).filter { seen.insert($0).inserted }
     // The list already carries each title's worker numbers: the details below wear them.
@@ -853,7 +868,12 @@ class HomeCatalog {
     // is kino.pub not answering.
     if !answered, !ids.isEmpty { throw URLError(.badServerResponse) }
     logBanner("trending \(chart.rawValue): \(current.count) new on kino.pub")
-    return current.map(Self.item(for:))
+    // The week picks the six, the day puts them in order: no answer leaves the week's.
+    let keys = Dictionary(titles.compactMap { title in title.kinopubIDs.first.map { ($0, title.query) } },
+                          uniquingKeysWith: { first, _ in first })
+    let today = (await todaysChart ?? []).map { "tmdb:\($0)" }
+    let shown = Self.todaysOrder(Array(current.prefix(Self.heroWanted)), today: today) { keys[$0.id] }
+    return (shown + current.dropFirst(Self.heroWanted)).map(Self.item(for:))
   }
 
   /// The kino.pub cards of a chart's first titles, in its order, those the hero may show.
@@ -1949,7 +1969,7 @@ class HomeCatalog {
   }
 
   /// The app came back after a while with Home still mounted (a Mac app open for days): the
-  /// page's `.task` does not run again, so a day-old banner asks for its lists here.
+  /// page's `.task` does not run again, so an outdated banner asks for its lists here.
   func refreshOutdatedBanner() async {
     guard !showsServiceLists, Self.isBannerOutdated(drawnFrom: bannerChartAt, latest: Date()) else { return }
     await fetch()
@@ -1984,7 +2004,7 @@ class HomeCatalog {
       logBanner("pruned \(before - bannerCards.count) on-screen card(s) — \(bannerCards.count) left")
     }
 
-    // Trending first, in TMDB's order. Then newest first from each 4K source, taken in
+    // Trending first, in its own order (`todaysOrder`). Then newest first from each 4K source, taken in
     // turns: a film, a series, a film… so Home shows both. Wide artwork is still
     // required there (a derived `/wide/` path can 404).
     var seen = Set<Int>()
@@ -2019,14 +2039,14 @@ class HomeCatalog {
       return
     }
 
-    // And once a day: the first launch in a while draws last time's chart, and a Mac app
+    // And after six hours: the first launch in a while draws last time's chart, and a Mac app
     // stays open for days (Sasha, 2026-12-23).
     if !bannerCards.isEmpty, Self.isBannerOutdated(drawnFrom: bannerChartAt, latest: chartAt) {
       bannerChartAt = chartAt
       let fresh = Array(pool.prefix(6))
       if fresh.map(\.id) != bannerCards.map(\.id) {
         bannerCards = fresh
-        logBanner("a day old — redrawn \(fresh.count): \(fresh.map { "\($0.id)" }.joined(separator: ", "))")
+        logBanner("outdated — redrawn \(fresh.count): \(fresh.map { "\($0.id)" }.joined(separator: ", "))")
       }
       return
     }

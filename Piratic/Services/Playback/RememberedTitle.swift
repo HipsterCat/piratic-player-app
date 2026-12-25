@@ -134,7 +134,7 @@ final class RememberedTitle: PlaybackTitle {
     let seasons = OfficialSeasons.wanted(forKinoSeason: kinoSeason, of: mediaItem, isExternal: isExternal,
                                          metadata: externalMetadata).subtracting(loadedSeasons)
     guard !seasons.isEmpty, let fresh = await schedule(of: seasons) else { return }
-    if !fresh.isEmpty || external == nil { loadedSeasons.formUnion(seasons) }
+    loadedSeasons.formUnion(OfficialSeasons.settled(seasons, by: fresh, isExternal: isExternal, metadata: externalMetadata))
     add(fresh)
   }
 
@@ -193,6 +193,26 @@ enum OfficialSeasons {
     guard let season = item.seasons?.first(where: { $0.number == kinoNumber }) else { return nil }
     return TMDBSeasonMatch.tmdbSeason(kinoNumber: kinoNumber, titleNumber: season.titleSeasonNumber,
                                       tmdbSeasons: Set(metadata.seasonSummaries.map(\.seasonNumber)))
+  }
+
+  /// The identity the seasons are asked by: with the TMDB id the metadata was found under. Until
+  /// the metadata pass ends, a reopened page has only kino.pub's ids, and TMDB often does not
+  /// know a new series' IMDb id.
+  static func asking(_ identity: MediaIdentity, metadata: TitleMetadata) -> MediaIdentity {
+    guard identity.linkedTMDB == nil, identity.isSeries, let id = metadata.tmdbId,
+          !metadata.seasonSummaries.isEmpty else { return identity }
+    return identity.withLinked(imdb: nil, tmdb: "tv/\(id)")
+  }
+
+  /// Which of the `asked` seasons need no second ask. A failed fetch reads the same as an empty
+  /// season, so an empty answer counts only where TMDB lists no episodes for that season:
+  /// recorded as loaded, the rail stood on bare «3 серия» plates for the whole visit
+  /// (Sasha, 2026-12-25).
+  static func settled(_ asked: Set<Int>, by fresh: [EpisodeSchedule], isExternal: Bool,
+                      metadata: TitleMetadata) -> Set<Int> {
+    if !fresh.isEmpty { return asked }
+    guard !isExternal, metadata.tmdbId != nil else { return [] }
+    return asked.subtracting(metadata.seasonSummaries.filter { ($0.episodeCount ?? 0) > 0 }.map(\.seasonNumber))
   }
 
   /// `fresh` over `existing`: an episode asked again replaces its old copy.

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["На Mac фото открываются без растягивания, а Dock больше не закрывает миниатюры."],
+  "en": ["On Mac, photos open without upscaling and the Dock no longer covers thumbnails."]
+}

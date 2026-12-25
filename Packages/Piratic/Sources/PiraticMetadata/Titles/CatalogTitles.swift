@@ -240,10 +240,24 @@ public final class CatalogTitlesClient: Sendable {
   /// the Home hero's pool (Sasha, 2026-11-30: a film he waited for sat deep in
   /// «Новинки»). Nil when the worker could not be asked at all.
   public func trendingOnKinopub(_ kind: TrendingKind, pages: Int = 2) async -> [CatalogTitle]? {
+    guard let keys = await trendingKeys(kind, window: "week", pages: pages),
+          let found = await byTMDB(keys) else { return nil }
+    return keys.compactMap { found[$0] }.filter { !$0.kinopubIDs.isEmpty }
+  }
+
+  /// `movie/603`-style keys of TMDB's trending of the day, most watched first: the order
+  /// of the hero's titles. The week's chart lags behind a premiere by days. Nil when the
+  /// worker could not be asked.
+  public func trendingToday(_ kind: TrendingKind, pages: Int = 2) async -> [String]? {
+    await trendingKeys(kind, window: "day", pages: pages)
+  }
+
+  /// The first `pages` pages of a trending chart in its order, every key once.
+  private func trendingKeys(_ kind: TrendingKind, window: String, pages: Int) async -> [String]? {
     guard let base = configuration.proxyBaseURL, pages > 0 else { return nil }
     let lists = await withTaskGroup(of: (Int, [String]?).self) { group in
       for page in 1...pages {
-        group.addTask { [self] in (page, await trendingKeys(kind, page: page, base: base)) }
+        group.addTask { [self] in (page, await trendingKeys(kind, window: window, page: page, base: base)) }
       }
       var out: [Int: [String]] = [:]
       for await (page, keys) in group {
@@ -253,9 +267,7 @@ public final class CatalogTitlesClient: Sendable {
     }
     guard !lists.isEmpty else { return nil }
     var seen = Set<String>()
-    let keys = lists.keys.sorted().flatMap { lists[$0] ?? [] }.filter { seen.insert($0).inserted }
-    guard let found = await byTMDB(keys) else { return nil }
-    return keys.compactMap { found[$0] }.filter { !$0.kinopubIDs.isEmpty }
+    return lists.keys.sorted().flatMap { lists[$0] ?? [] }.filter { seen.insert($0).inserted }
   }
 
   /// A title of a TMDB list, as much as the list itself says: enough for a card that
@@ -970,15 +982,15 @@ public final class CatalogTitlesClient: Sendable {
     let results: [Result]
   }
 
-  /// One page of `/3/trending/{kind}/week` as `movie/603`, `tv/1399` keys. People are
+  /// One page of `/3/trending/{kind}/{window}` as `movie/603`, `tv/1399` keys. People are
   /// left out. The worker's edge keeps TMDB answers six hours; so does this cache.
-  private func trendingKeys(_ kind: TrendingKind, page: Int, base: URL) async -> [String]? {
-    guard var components = URLComponents(url: base.appending(path: "3/trending/\(kind.rawValue)/week"),
+  private func trendingKeys(_ kind: TrendingKind, window: String, page: Int, base: URL) async -> [String]? {
+    guard var components = URLComponents(url: base.appending(path: "3/trending/\(kind.rawValue)/\(window)"),
                                          resolvingAgainstBaseURL: false) else { return nil }
     components.queryItems = [URLQueryItem(name: "language", value: "ru-RU"),
                              URLQueryItem(name: "page", value: String(page))]
     guard let url = components.url else { return nil }
-    let entry = await cache.deduped(key: "3/trending/\(kind.rawValue)/week/\(page)", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "3/trending/\(kind.rawValue)/\(window)/\(page)", ttl: Self.ttl) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     guard let entry else { return nil }

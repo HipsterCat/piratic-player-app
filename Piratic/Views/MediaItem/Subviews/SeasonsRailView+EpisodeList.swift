@@ -588,16 +588,17 @@ extension SeasonsRailView {
   private func stillCard(for item: EpisodeListItem) -> MediaCard {
     switch item.entry {
     case .playable(let season, let episode, let schedule):
-      return card(for: episode, in: season, schedule: schedule, fallbackStill: seriesBackdropURL,
+      return card(for: episode, in: season, schedule: schedule,
                   primaryAction: item.mark == .upcoming ? .openDetail : .play)
     case .placeholder(let season, let episode) where episode.id > 0:
-      return card(for: episode, in: season, schedule: nil, fallbackStill: seriesBackdropURL)
+      return card(for: episode, in: season, schedule: nil)
     default:
       var fromSource = false
       if case .unavailable(_, let schedule) = item.entry { fromSource = playsElsewhere(schedule) }
       return MediaCard(unavailableEpisodeID: item.entry.id, number: item.entry.episodeNumber,
                        title: item.schedule?.name, episodeLabel: nil, dateLabel: nil,
-                       stillURL: (item.schedule?.still ?? seriesBackdropURL)?.absoluteString,
+                       stillURL: item.schedule?.still?.absoluteString,
+                       backdropURLs: seriesBackdropURLs.map(\.absoluteString),
                        playsElsewhere: fromSource)
     }
   }

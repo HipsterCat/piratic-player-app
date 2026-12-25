@@ -170,11 +170,13 @@ final class TVUIKitEpisodeRailItemTests: XCTestCase {
     let unique = URL(string: "https://proxy.test/img/thumbnail/by/kinopub/50?w=600&s=1&e=1")!
     let kinopub = URL(string: "https://m.staticpop.net/thumb/101.jpg")!
     let backdrop = URL(string: "https://example.com/backdrop.jpg")!
+    let wide = URL(string: "https://m.staticpop.net/poster/item/wide/50.jpg")!
     let item = TVUIKitMediaItem.episodeRail(
       id: 101,
       uniqueStill: unique,
       kinopubStill: kinopub,
       backdrop: backdrop,
+      fallbackBackdrop: wide,
       caption: "1. Pilot",
       status: .ready,
       timeLabel: "42m",
@@ -183,6 +185,7 @@ final class TVUIKitEpisodeRailItemTests: XCTestCase {
     XCTAssertEqual(item.imageURL, unique)
     XCTAssertEqual(item.fallbackImageURL, kinopub)
     XCTAssertEqual(item.backdropImageURL, backdrop)
+    XCTAssertEqual(item.fallbackBackdropImageURL, wide)
     XCTAssertEqual(item.focusGlyph, .play)
     XCTAssertEqual(item.symbol, "play.rectangle.on.rectangle")
     XCTAssertTrue(item.isNowPlaying)

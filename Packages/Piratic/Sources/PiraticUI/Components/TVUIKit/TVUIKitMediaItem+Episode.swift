@@ -12,13 +12,14 @@ import UIKit
 public extension TVUIKitMediaItem {
   /// Empty stills use the same iconic plate as the season rail
   /// (`play.rectangle.on.rectangle`). `uniqueStill` is the worker / TMDB frame;
-  /// `kinopubStill` is the 404 rung; `backdrop` is last. `focusGlyph` is Play on a
-  /// playable episode — the hover affordance the Mac and iPad cards already show.
+  /// `kinopubStill` is the 404 rung; `backdrop`, then `fallbackBackdrop`, are last.
+  /// `focusGlyph` is Play on a playable episode — the hover affordance the Mac and iPad cards already show.
   static func episodeRail(
     id: Int,
     uniqueStill: URL?,
     kinopubStill: URL?,
     backdrop: URL?,
+    fallbackBackdrop: URL? = nil,
     caption: String,
     status: TVUIKitMediaItemStatus,
     timeLabel: String?,
@@ -30,7 +31,7 @@ public extension TVUIKitMediaItem {
     let backdrop = backdrop.flatMap {
       $0 == uniqueStill || $0 == fallback ? nil : $0
     }
-    return TVUIKitMediaItem(
+    var item = TVUIKitMediaItem(
       id: id,
       imageURL: uniqueStill,
       tint: .secondaryLabel,
@@ -44,6 +45,8 @@ public extension TVUIKitMediaItem {
       backdropImageURL: backdrop,
       fallbackImageURL: fallback
     )
+    item.fallbackBackdropImageURL = fallbackBackdrop
+    return item
   }
 }
 
