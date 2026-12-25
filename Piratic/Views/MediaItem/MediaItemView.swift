@@ -3400,12 +3400,12 @@ struct MediaItemView: View {
   /// only when soap4.me has that episode; else its number is named, never another episode
   /// (Sasha 2026-12-15: «посмотреть не могу»; soap4.me lists Stick 2x01–2x06 only).
   private func resolveSoap4meSeries() async -> PlaybackAlternatives.Outcome {
-    guard let (season, episode) = await itemModel.resolver.soap4meEpisodeToPlay() else {
-      return .failed(String(localized: "MediaItem_Soap4mePlayFailed"))
-    }
     await itemModel.resolver.soap4meFilesLoad?.value
     // The list never came, or the viewer signed in on this page: asked now.
     if itemModel.resolver.soap4meFiles.isEmpty { await itemModel.resolver.findSoap4meFiles() }
+    guard let (season, episode) = await itemModel.resolver.soap4meEpisodeToPlay() else {
+      return .failed(String(localized: "MediaItem_Soap4mePlayFailed"))
+    }
     guard !itemModel.resolver.soap4meFiles.isEmpty else {
       return .failed(String(localized: "MediaItem_Soap4mePlayFailed"))
     }

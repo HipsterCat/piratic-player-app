@@ -163,7 +163,7 @@ extension MediaServerCopy {
   func openingVoice(_ voice: Voice?) -> OpeningVoice? {
     var said = voice?.name.flatMap { OpeningVoice(label: $0, language: voice?.language) }
       ?? voice?.language.map { OpeningVoice(language: OpeningVoice.shortLanguage($0)) }
-    guard said?.studio == nil, voice?.language == "ru", let release,
+    guard said?.studio == nil, voice?.language == "ru", voice?.isCommentary == false, let release,
           voice?.name.flatMap({ LampacVoiceLabel.originalLanguage($0) }) == nil,
           voices.filter({ $0.language == "ru" && !$0.isCommentary }).count == 1 else { return said }
     said?.studio = Self.studio(inRelease: release)
@@ -185,7 +185,7 @@ extension MediaServerCopy {
   /// Longest first: «LineFilm 18+» before «LineFilm». Not where a film came from, which a
   /// file's name says of its picture.
   private static let knownStudios: [(title: String, words: String, joined: String)] = {
-    let sources: Set<String> = ["amazon", "itunes", "bluray", "bluraycee", "bluerayeur", "superbit", "custom", "description",
+    let sources: Set<String> = ["amazon", "itunes", "bluray", "bdcee", "blurayeur", "superbit", "custom", "description",
                                 "totaldvd", "dvdclassic", "yandex"]
     return VoiceoverAuthor.catalog.compactMap { author in
       let words = tokens(of: author.title)
