@@ -2246,12 +2246,72 @@ final class MediaItemModel {
   /// player's failure alert offers it when another source failed). Nil when it didn't line up.
   func kinoPubEpisode(season: Int, episode: Int) -> Episode? {
     guard !isExternal else { return nil }
-    let seasons = mediaItem.seasons ?? []
-    let alignment = KinoEpisodeGrid.alignment(seasons: seasons, official: officialEpisodes)
+    return Self.kinoPubEpisode(season: season, episode: episode, in: mediaItem, official: officialEpisodes)
+  }
+
+  static func kinoPubEpisode(season: Int, episode: Int, in item: MediaItem,
+                             official: [EpisodeSchedule]) -> Episode? {
+    let seasons = item.seasons ?? []
+    let alignment = KinoEpisodeGrid.alignment(seasons: seasons, official: official)
     guard let hit = alignment.hits.first(where: { $0.official.season == season && $0.official.number == episode }),
           let block = seasons.first(where: { $0.id == hit.kino.blockID }),
           let found = block.episodes.first(where: { $0.number == hit.kino.number }) else { return nil }
-    return found.stamped(season: block.number, mediaId: block.mediaId ?? mediaItem.id, seriesTitle: mediaItem.displayTitle)
+    return found.stamped(season: block.number, mediaId: block.mediaId ?? item.id, seriesTitle: item.displayTitle)
+  }
+
+  // MARK: Кинопаб's copy of a page opened without it
+
+  /// Кинопаб's card of a title whose page is TMDB's, read for its list of episodes: the
+  /// catalogue only says that the series is there, never which episodes (Sasha 2026-12-25:
+  /// «уверен ли ты что кинопаб 3 серия есть?? нет же»).
+  enum KinoPubCopy {
+    case checking
+    case found(MediaItem)
+    case noAnswer
+  }
+
+  /// What Кинопаб has of one episode (official numbering), for «Где смотреть».
+  enum KinoPubEpisodeAnswer {
+    case checking
+    case found(Episode)
+    case missing
+    case noAnswer
+  }
+
+  /// Asks Кинопаб for its card once per page; one that did not answer is asked again with
+  /// the next opening.
+  func loadKinoPubCopy() {
+    guard isExternal, isKinopubSignedIn(), let id = kinoPubCatalogID else { return }
+    switch playback.kinoPubCopy {
+    case .checking: return
+    case .found(let item) where item.id == id: return
+    default: break
+    }
+    playback.kinoPubCopy = .checking
+    trackPageTask { [weak self, itemsService] in
+      // The list of episodes only; a played one gets its links as on Кинопаб's own page.
+      var item = try? await itemsService.fetchDetails(for: "\(id)", excludeLinks: FeatureFlags.seriesDetailsWithoutLinks).item
+      item?.stampSeasons()
+      guard let self else { return }
+      self.playback.kinoPubCopy = item.map { .found($0) } ?? .noAnswer
+      // Another card was matched meanwhile.
+      if self.kinoPubCatalogID != id { self.loadKinoPubCopy() }
+    }
+  }
+
+  /// Nil while Кинопаб has not been asked: signed out, or not in its catalogue.
+  func kinoPubCopyEpisode(season: Int, episode: Int) -> KinoPubEpisodeAnswer? {
+    guard kinoPubCatalogID != nil else { return nil }
+    switch playback.kinoPubCopy {
+    case nil: return nil
+    case .checking: return .checking
+    case .noAnswer: return .noAnswer
+    case .found(let item):
+      guard let found = Self.kinoPubEpisode(season: season, episode: episode, in: item, official: officialEpisodes),
+            EpisodePlayability.onService(fileCount: found.files.count, durationSeconds: found.duration)
+      else { return .missing }
+      return .found(found)
+    }
   }
 
   /// The official season and episode of kino.pub's own episode (its season block's number and

@@ -8271,6 +8271,9 @@ struct WhereToWatchSheet: View {
   var episodeFeed: VersionPickerFeed? = nil
   /// kino.pub's own copy of that episode, the first row (opened from its Info).
   var episodeOnKinoPub: EpisodeOnKinoPub? = nil
+  /// An episode's sheet still offers the services to sign in to (a page opened without
+  /// Кинопаб): «Нужен вход» claims nothing about the episode.
+  var offersSignIn = false
   var closeForEpisodeSource: @MainActor () -> Void = {}
   /// A source's video is ready: the popup closes, then its player goes up.
   var presentVideo: @MainActor (PreparedVideo) -> Void = { _ in }
@@ -8329,7 +8332,9 @@ struct WhereToWatchSheet: View {
     // к городу»); a streaming service's homepage already comes as that service, in its place.
     var offers = (offers ?? []).excluding(WhereToWatchPreferences.hiddenProviders)
       .filter { $0.kinds != [.site] }
-    guard episodeFeed == nil else { return offers.filter { !WatchOfferCard.playsInApp($0) } }
+    guard episodeFeed == nil else {
+      return offers.filter { !WatchOfferCard.playsInApp($0) || (offersSignIn && inAppAction($0) == .signIn) }
+    }
     // Only where a page plays them (not Home's banner).
     if playsInApp != nil {
       let known = Set(offers.map(\.provider.id))
@@ -8394,6 +8399,10 @@ struct WhereToWatchSheet: View {
       if !settled, !groups.inApp.contains(where: { $0.provider.id == "soap4me" }), !hidden.contains("soap4me") {
         rows.append(.inAppStatus("soap4me"))
       }
+      if !rows.isEmpty { result.append(Section(id: .inApp, rows: rows)) }
+    } else {
+      // Signed in, they are in the episode's own list above.
+      let rows: [RowID] = (kinoPubCatalogID != nil ? [.kinoPub] : []) + groups.inApp.map { .offer($0.id) }
       if !rows.isEmpty { result.append(Section(id: .inApp, rows: rows)) }
     }
     var online: [RowID] = []
@@ -8756,7 +8765,8 @@ struct WhereToWatchSheet: View {
               // is what the one line cuts, not where it is.
               Text(verbatim: [flags, WatchOfferText.line(offer)].filter { !$0.isEmpty }.joined(separator: " · "))
             } else {
-              WatchOfferText.caption(offer, country: captionCountry, inApp: WatchOfferCard.playsInApp(offer))
+              // Never «В Пиратике» here: its section's heading says so.
+              Text(verbatim: WatchOfferText.line(offer, country: WatchOfferCard.playsInApp(offer) ? country : captionCountry))
             }
           }
           .font(.subheadline)
@@ -8964,6 +8974,8 @@ struct WhereToWatchPopup: ViewModifier {
   var episodeFeed: VersionPickerFeed? = nil
   /// kino.pub's own copy of the episode, when it has it.
   var episodeOnKinoPub: EpisodeOnKinoPub? = nil
+  /// The episode's popup also lists the services to sign in to.
+  var offersSignIn = false
   /// Right before it appears: ask what it shows.
   var willOpen: () -> Void = {}
 
@@ -9006,6 +9018,7 @@ struct WhereToWatchPopup: ViewModifier {
                               resolveInApp: resolveInApp,
                               episodeFeed: episodeFeed,
                               episodeOnKinoPub: episodeOnKinoPub,
+                              offersSignIn: offersSignIn,
                               closeForEpisodeSource: { isPresented = false },
                               presentVideo: { [navigationState] video in
                                 // The player asked for while the sheet is up leaves with it.
@@ -9028,6 +9041,7 @@ private struct WhereToWatchFeedSheet: View {
   var resolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome
   var episodeFeed: VersionPickerFeed?
   var episodeOnKinoPub: EpisodeOnKinoPub?
+  var offersSignIn: Bool
   var closeForEpisodeSource: @MainActor () -> Void
   var presentVideo: @MainActor (PreparedVideo) -> Void
   var navigation: NavigationState?
@@ -9047,7 +9061,7 @@ private struct WhereToWatchFeedSheet: View {
                         return await resolveInApp(.lampac)
                       },
                       loading: feed.loading, online: feed.onlineStates.keepingSavedPages(of: feed.offers),
-                      episodeFeed: episodeFeed, episodeOnKinoPub: episodeOnKinoPub,
+                      episodeFeed: episodeFeed, episodeOnKinoPub: episodeOnKinoPub, offersSignIn: offersSignIn,
                       closeForEpisodeSource: closeForEpisodeSource,
                       presentVideo: presentVideo, navigation: navigation)
   }

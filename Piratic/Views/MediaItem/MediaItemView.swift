@@ -1791,10 +1791,24 @@ struct MediaItemView: View {
       whereToWatchEpisode = EpisodeNumbers(season: season, episode: episode)
       itemModel.probeLampac(season: season, episode: episode)
       itemModel.probeServers(season: season, episode: episode)
+      itemModel.loadKinoPubCopy()
       episodeWhereToWatchRequest = true
     }
 #endif
   }
+
+#if DEBUG && !os(tvOS)
+  /// `-PIRATICOpenTMDB "tv/296244:2026:Frisco King" -PIRATICOpenEpisodeWhereToWatchAt 1x3`:
+  /// that episode's «Где смотреть», as if its magnifying glass were pressed.
+  private func debugOpenEpisodeWhereToWatch() async {
+    let numbers = (UserDefaults.standard.string(forKey: "PIRATICOpenEpisodeWhereToWatchAt") ?? "")
+      .split(separator: "x").compactMap { Int($0) }
+    guard numbers.count == 2 else { return }
+    try? await Task.sleep(for: .seconds(6))
+    guard !Task.isCancelled else { return }
+    findElsewhereAction?(numbers[0], numbers[1])
+  }
+#endif
 
   /// «Кит во тьме глубин · 2 сезон, 5 серия» under an episode's «Где смотреть».
   private var whereToWatchSubtitle: String {
@@ -1803,13 +1817,43 @@ struct MediaItemView: View {
     return "\(title) · \(EpisodeText(season: episode.season, number: episode.episode).formatted(.long))"
   }
 
-  /// The sources of the magnifying glass's episode that play here.
+#if !os(tvOS)
+  /// The sources of the magnifying glass's episode that play here. A connected one without
+  /// the episode says so: the viewer looks for it by name.
   private var whereToWatchEpisodeSources: [VersionSource] {
-    guard let episode = whereToWatchEpisode else { return [] }
-    return versionSources(for: (episode.season, episode.episode)).filter { !$0.opensOutside }
+    guard let numbers = whereToWatchEpisode else { return [] }
+    var sources = versionSources(for: (numbers.season, numbers.episode), onExternalPage: true)
+      .filter { !$0.opensOutside }
+    if itemModel.canPlayFromSoap4me, !itemModel.playback.soap4meFiles.isEmpty,
+       !sources.contains(where: { $0.id == "soap4me" }) {
+      sources.append(VersionSource(id: "soap4me", name: "soap4.me",
+                                   detail: String(localized: "VersionPicker_NoEpisode"), status: .missing, play: {}))
+    }
+    if let kinoPub = kinoPubCopySource(numbers) { sources.insert(kinoPub, at: 0) }
+    return sources
   }
 
-#if !os(tvOS)
+  /// Кинопаб's row on a page opened without it: the episode itself, or that it is not there.
+  private func kinoPubCopySource(_ numbers: EpisodeNumbers) -> VersionSource? {
+    guard authState.userState == .authorized,
+          let answer = itemModel.kinoPubCopyEpisode(season: numbers.season, episode: numbers.episode) else { return nil }
+    var row = VersionSource(id: VersionSourceMemory.kinoPub, name: String(localized: "VersionPicker_KinoPub"), play: {})
+    switch answer {
+    case .checking:
+      row.status = .checking
+    case .found(let episode):
+      row.facts = kinoPubFacts(of: episode)
+      row.resolve = { .play(episode, .media) }
+    case .missing:
+      row.status = .missing
+      row.detail = String(localized: "VersionPicker_NoEpisode")
+    case .noAnswer:
+      row.status = .missing
+      row.detail = String(localized: "VersionPicker_NoAnswer")
+    }
+    return row
+  }
+
   /// kino.pub's own copy of that episode, when «Где смотреть» was opened from the Info of an
   /// episode it has: the list then names every source, not only the others.
   private var whereToWatchEpisodeOnKinoPub: EpisodeOnKinoPub? {
@@ -1822,6 +1866,11 @@ struct MediaItemView: View {
           let episode = itemModel.kinoPubEpisode(season: numbers.season, episode: numbers.episode),
           EpisodePlayability.onService(fileCount: episode.files.count, durationSeconds: episode.duration)
     else { return nil }
+    return EpisodeOnKinoPub(item: episode, facts: kinoPubFacts(of: episode), titleID: itemModel.hero.mediaItem.id)
+  }
+
+  /// What Кинопаб's own copy of an episode opens with: quality, voice, captions, length.
+  private func kinoPubFacts(of episode: Episode) -> TitlePlaybackFacts {
     let badges = EpisodePlaybackBadges(episode: episode, languages: itemModel.hero.externalMetadata.titleLanguages)
     var facts = TitlePlaybackFacts(sourceQuality: nil, captions: badges.captions)
     facts.quality = badges.quality
@@ -1830,7 +1879,7 @@ struct MediaItemView: View {
     facts.voicing = badges.voicing
     facts.runtime = episode.duration > 0
       ? RuntimeText(seconds: episode.duration).formatted(MediaItemHeroView.runtimeLength) : nil
-    return EpisodeOnKinoPub(item: episode, facts: facts, titleID: itemModel.hero.mediaItem.id)
+    return facts
   }
 #endif
 
@@ -1878,20 +1927,13 @@ struct MediaItemView: View {
     .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
                                 title: whereToWatchSubtitle,
                                 feed: itemModel.whereToWatchFeed,
-                                kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
-                                kinoPubConnected: authState.userState == .authorized,
+                                // Signed in, Кинопаб is among the episode's own sources.
+                                kinoPubCatalogID: authState.userState == .authorized
+                                  ? nil : itemModel.playback.kinoPubCatalogID,
                                 openKinoPub: openKinoPub,
-                                // A page without Кинопаб has no list of the episode's own
-                                // sources: the viewer's servers play it from their rows.
-                                playsInApp: !itemModel.isExternal ? nil : { [itemModel] offer in
-                                  MediaServers.sourceIDs.contains(offer.provider.id) && itemModel.playsInPiratic(offer)
-                                },
-                                resolveInApp: { [episode = whereToWatchEpisode] offer in
-                                  await resolveFromServer(offer, episode: episode)
-                                },
-                                episodeFeed: whereToWatchEpisode == nil || itemModel.isExternal
-                                  ? nil : episodeSourcesFeed,
+                                episodeFeed: whereToWatchEpisode == nil ? nil : episodeSourcesFeed,
                                 episodeOnKinoPub: whereToWatchEpisodeOnKinoPub,
+                                offersSignIn: itemModel.isExternal,
                                 willOpen: { [itemModel] in itemModel.prepareWhereToWatch() }))
     // The popup's list follows the page, as «Выберите версию»'s does.
     .onChange(of: VersionSource.key(whereToWatchEpisodeSources), initial: true) { _, _ in
@@ -1900,11 +1942,18 @@ struct MediaItemView: View {
     .onChange(of: itemModel.playback.lampacSearching, initial: true) { _, searching in
       episodeSourcesFeed.searching = searching
     }
+    // The catalogue's answer came with the popup already up.
+    .onChange(of: itemModel.playback.kinoPubCatalogID) { _, _ in
+      if whereToWatchEpisode != nil { itemModel.loadKinoPubCopy() }
+    }
     .onChange(of: episodeWhereToWatchRequest) { _, open in
       guard !open else { return }
       whereToWatchEpisode = nil
       episodeSourcesFeed.reset()
     }
+#if DEBUG
+    .task { await debugOpenEpisodeWhereToWatch() }
+#endif
 #endif
   }
 
@@ -2457,10 +2506,11 @@ struct MediaItemView: View {
   /// episode, and the player's failure alert for what failed. `countsSeries`: the page speaks
   /// of the series, so a row says how much of it the source has («10 серий»); where it speaks
   /// of an episode the row holds that episode's facts alone (Sasha 2026-12-23: «я же выбираю
-  /// серию… надо по одной ней данные показывать»).
+  /// серию… надо по одной ней данные показывать»). `onExternalPage`: also on a page opened
+  /// without Кинопаб, whose Play has no version list but whose episodes have their own sources.
   private func versionSources(for numbers: (season: Int, episode: Int)?,
-                              countsSeries: Bool = false) -> [VersionSource] {
-    guard !itemModel.isExternal else { return [] }
+                              countsSeries: Bool = false, onExternalPage: Bool = false) -> [VersionSource] {
+    guard onExternalPage || !itemModel.isExternal else { return [] }
     var sources: [VersionSource] = []
 #if DEBUG
     // `-PIRATICFixtureSource soap4me -PIRATICFixtureSourceStream <url>`: that source has it.
@@ -3059,14 +3109,12 @@ struct MediaItemView: View {
     }()
   }
 
-  /// The viewer's Plex or Jellyfin server: the film, or an episode — `picked`, whose popup it
-  /// was (its magnifying glass), else the one Play would open.
-  private func resolveFromServer(_ offer: WatchOffer,
-                                 episode picked: EpisodeNumbers? = nil) async -> PlaybackAlternatives.Outcome {
+  /// The viewer's Plex or Jellyfin server: the film, or the episode Play would open.
+  private func resolveFromServer(_ offer: WatchOffer) async -> PlaybackAlternatives.Outcome {
     let id = offer.provider.id
     let failure = String(format: String(localized: "MediaItem_ServerPlayFailed"), offer.provider.name)
-    var numbers = picked.map { (season: $0.season, episode: $0.episode) }
-    if numbers == nil, itemModel.hero.mediaItem.isSeriesTitle {
+    var numbers: (season: Int, episode: Int)?
+    if itemModel.hero.mediaItem.isSeriesTitle {
       numbers = itemModel.serverEpisodeToPlay(id)
       guard numbers != nil else { return .failed(failure) }
     }
