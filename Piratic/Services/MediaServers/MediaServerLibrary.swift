@@ -113,7 +113,7 @@ struct MediaServerCopy: Codable, Hashable, Sendable {
   /// server's address and token, and not `resumeAt`, which moves on.
   private enum CodingKeys: String, CodingKey {
     case itemID, versionID, partID, partPath, container, videoCodec, videoTag, videoBitDepth, width, height, range,
-         bitrate, size, edition, duration, voices, embeddedSubtitles, hasSubtitles
+         bitrate, size, edition, duration, voices, embeddedSubtitles, hasSubtitles, release
   }
 
   struct Voice: Codable, Hashable, Sendable {
@@ -172,6 +172,9 @@ struct MediaServerCopy: Codable, Hashable, Sendable {
   /// «Director's Cut», when the server names one.
   var edition: String?
   var duration: TimeInterval?
+  /// The file's name after the title («2160p.WEB-DL.LostFilm»), without the title or the path:
+  /// it often names the studio the track itself does not.
+  var release: String?
   var voices: [Voice] = []
   /// Text subtitles the server hands out as files.
   var subtitles: [SubtitleFile] = []

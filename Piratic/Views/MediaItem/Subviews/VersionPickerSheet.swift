@@ -1235,9 +1235,9 @@ private struct SourceListRow: View {
           case .ready:
             // What does not fit gives way: the voicing, the runtime, the studio, then the extent.
             ViewThatFits(in: .horizontal) {
-              factsLine(facts, extent: extent)
-              factsLine(facts?.trimmed(voicing: true), extent: extent)
-              factsLine(facts?.trimmed(voicing: true, runtime: true), extent: extent)
+              factsLine(facts?.namingVoice(), extent: extent)
+              factsLine(facts?.trimmed(voicing: true).namingVoice(), extent: extent)
+              factsLine(facts?.trimmed(voicing: true, runtime: true).namingVoice(), extent: extent)
               factsLine(facts?.trimmed(voicing: true, studio: true, runtime: true), extent: extent)
               factsLine(facts?.trimmed(voicing: true, studio: true, runtime: true), extent: nil)
             }

@@ -134,6 +134,27 @@ final class MediaServersTests: XCTestCase {
     return copy
   }
 
+  /// The track says only «Russian»; the file's name says whose dub it is.
+  func testAFilesNameNamesTheStudioOfItsOnlyRussianDub() {
+    func said(_ path: String, _ voices: [MediaServerCopy.Voice]) -> [String?] {
+      var copy = MediaServerCopy(itemID: "1", versionID: "1")
+      copy.release = MediaServerCopy.release(from: path)
+      copy.voices = voices
+      let voice = copy.openingVoice(voices.first)
+      return [voice?.language, voice?.studio, voice?.voicing]
+    }
+    let dub = MediaServerCopy.Voice(id: "1", language: "ru"), original = MediaServerCopy.Voice(id: "2", language: "en")
+    XCTAssertEqual(said("/tv/Harry Potter/Harry.Potter.S01E01.2160p.WEB-DL.H265-ColdFilm.mkv", [dub, original]), ["Рус", "ColdFilm", nil])
+    XCTAssertEqual(said("Show.S01E02.1080p.WEBRip.MVO.Red.Head.Sound.mkv", [dub]), ["Рус", "Red Head Sound", "MVO"])
+    XCTAssertEqual(said("Show.S01E02.1080p.RedHeadSound.mkv", [dub]), ["Рус", "Red Head Sound", nil])
+    XCTAssertEqual(said("Rumble (2021) 1080p.mkv", [dub]), ["Рус", nil, nil], "the film's own name")
+    XCTAssertEqual(said("Show.S01E01.1080p.Amazon.mkv", [dub]), ["Рус", nil, nil], "where the picture is from")
+    XCTAssertEqual(said("Show.S01E01.1080p.LostFilm.mkv", [dub, .init(id: "3", language: "ru")]), ["Рус", nil, nil], "which of the two?")
+    XCTAssertEqual(said("Show.S01E01.1080p.LostFilm.mkv", [.init(id: "1", name: "NewStudio", language: "ru")]), ["Рус", "NewStudio", nil])
+    XCTAssertEqual(said("Show.S01E01.1080p.LostFilm.mkv", [original, dub]), ["Eng", nil, nil])
+    XCTAssertNil(MediaServerCopy.release(from: "/films/Dune.mkv"))
+  }
+
   func testTheBiggestPictureWinsThenTheFileThatPlaysByItself() {
     XCTAssertEqual(MediaServerCopy.best([copy("hd", width: 1920, container: "mp4"), copy("4k", width: 3840)])?.versionID, "4k")
     XCTAssertEqual(MediaServerCopy.best([copy("mkv", width: 1920), copy("mp4", width: 1920, container: "mp4")])?.versionID, "mp4")

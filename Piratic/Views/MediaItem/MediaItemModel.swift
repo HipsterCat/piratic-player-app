@@ -595,7 +595,11 @@ final class MediaItemModel: PlaybackTitle {
   /// Nil while asked, when it is off, or when the worker could not be reached.
   var watchOffers: [WatchOffer]? {
     get { playback.watchOffers }
-    set { playback.watchOffers = newValue }
+    set {
+      let known = resolver.soap4meID
+      playback.watchOffers = newValue
+      if didFinishInit, resolver.soap4meID != known { resolver.loadSoap4meFiles() }
+    }
   }
   /// The kino.pub card of a page opened without kino.pub (a TMDB list, a guest), when the
   /// worker's catalogue has the title there: «Где смотреть» then offers kino.pub too, to sign
@@ -1953,7 +1957,7 @@ final class MediaItemModel: PlaybackTitle {
 
   /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
   func soap4meEpisode(season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
-    guard let sid = externalMetadata.soap4meID else { return nil }
+    guard let sid = resolver.soap4meID else { return nil }
     return await metadataService.soap4meEpisode(sid: sid, season: season, episode: episode)
   }
 
