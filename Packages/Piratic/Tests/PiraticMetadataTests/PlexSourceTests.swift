@@ -6,6 +6,7 @@
 //  Plozz decode for `/commonsensemedia`.
 //
 
+import Synchronization
 import XCTest
 @testable import PiraticMetadata
 
@@ -70,4 +71,44 @@ final class PlexSourceTests: XCTestCase {
     // The short block never replaces the full one.
     XCTAssertEqual(meta.commonSense?.richer(than: full).parentsNeedToKnow, "Some peril and language.")
   }
+
+  /// Common Sense Media refused without a Plex Pass: asked once, not on every title.
+  func testARefusedCommonSenseIsNotAskedAgain() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [PlexStub.self]
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let source = PlexSource(access: PlexSignedIn(), session: URLSession(configuration: configuration),
+                            cache: MetadataCache(directory: directory))
+    PlexStub.commonSenseAsks.withLock { $0 = 0 }
+    for imdb in ["tt0816692", "tt0133093"] {
+      let identity = MediaIdentity(kinopubId: 1, imdb: imdb, kinopoisk: nil, title: "", originalTitle: "",
+                                   year: 2014, isSeries: false)
+      let meta = try await source.titleMetadata(for: identity)
+      XCTAssertEqual(meta?.plexID, "key", "the rest of Plex's answer stays")
+    }
+    XCTAssertEqual(PlexStub.commonSenseAsks.withLock { $0 }, 1)
+  }
+}
+
+private struct PlexSignedIn: PlexAccessProviding {
+  func plexToken() -> String? { "token" }
+  var plexClientIdentifier: String { "client" }
+}
+
+private final class PlexStub: URLProtocol {
+  static let commonSenseAsks = Mutex(0)
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    let url = request.url!
+    let refused = url.path.hasSuffix("commonsensemedia")
+    if refused { Self.commonSenseAsks.withLock { $0 += 1 } }
+    let response = HTTPURLResponse(url: url, statusCode: refused ? 401 : 200, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(#"{"MediaContainer":{"Metadata":[{"ratingKey":"key"}]}}"#.utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
 }
