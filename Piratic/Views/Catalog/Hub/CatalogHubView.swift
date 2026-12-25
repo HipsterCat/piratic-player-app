@@ -532,11 +532,14 @@ struct CatalogHubView: View {
   }
 
   private var masthead: TVPageMasthead {
-    let line = [hub.kindTitleKey.localized, model.place].compactMap { $0 }.joined(separator: "  ")
+    let logo = model.company?.logoURL ?? hub.logoURL
+    // A logo stands in the title's place, so the line under it says the name.
+    let line = [logo == nil ? nil : hub.name, hub.kindTitleKey.localized, model.place]
+      .compactMap { $0 }.joined(separator: "  ·  ")
     return TVPageMasthead(style: .collection,
                           title: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "),
                           subtitle: line,
-                          companyLogoURL: model.company?.logoURL ?? hub.logoURL)
+                          companyLogoURL: logo)
   }
 
   private var status: TVPageStatus {

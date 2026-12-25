@@ -38,6 +38,8 @@ final class TVPageMastheadCell: UICollectionViewCell {
 
   private var personConstraints: [NSLayoutConstraint] = []
   private var collectionConstraints: [NSLayoutConstraint] = []
+  private var collectionTop: NSLayoutConstraint?
+  private var collectionBottom: NSLayoutConstraint?
 
   private var imageTask: Task<Void, Never>?
   private var currentURL: URL?
@@ -47,6 +49,9 @@ final class TVPageMastheadCell: UICollectionViewCell {
   private var isPerson = true
 
   private static let avatarSide: CGFloat = 180
+  /// With the line under it about a person's band: a taller one pushes the first poster, which
+  /// takes focus, off the screen, and the page opens scrolled past the logo.
+  private static let companyLogoSize = CGSize(width: 520, height: 110)
   /// The biography's lines in the band; the rest is in the Info Select opens.
   private static let bioLines = 3
 
@@ -144,10 +149,12 @@ final class TVPageMastheadCell: UICollectionViewCell {
 
     companyLogo.translatesAutoresizingMaskIntoConstraints = false
     companyLogo.tintColor = .label
+    companyLogo.nameColor = .label
+    companyLogo.nameFont = UIFont.preferredFont(forTextStyle: .title1)
     companyLogo.isHidden = true
     NSLayoutConstraint.activate([
-      companyLogo.heightAnchor.constraint(equalToConstant: 140),
-      companyLogo.widthAnchor.constraint(equalToConstant: 520)
+      companyLogo.heightAnchor.constraint(equalToConstant: Self.companyLogoSize.height),
+      companyLogo.widthAnchor.constraint(equalToConstant: Self.companyLogoSize.width)
     ])
 
     collectionTitle.font = UIFont.preferredFont(forTextStyle: .title1)
@@ -184,11 +191,15 @@ final class TVPageMastheadCell: UICollectionViewCell {
       personRow.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
       personRow.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
     ]
+    let top = collectionColumn.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12)
+    let bottom = collectionColumn.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8)
+    collectionTop = top
+    collectionBottom = bottom
     collectionConstraints = [
-      collectionColumn.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
+      top,
       collectionColumn.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
       collectionColumn.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-      collectionColumn.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
+      bottom,
       collectionTitle.widthAnchor.constraint(lessThanOrEqualTo: collectionColumn.widthAnchor, multiplier: 0.8),
       statsRow.widthAnchor.constraint(lessThanOrEqualTo: collectionColumn.widthAnchor)
     ]
@@ -225,8 +236,13 @@ final class TVPageMastheadCell: UICollectionViewCell {
       } else {
         symbolView.isHidden = true
       }
-      companyLogo.isHidden = header.companyLogoURL == nil
-      companyLogo.configure(url: header.companyLogoURL, name: nil)
+      // The logo is the title; the name stands in its box until it is there, or for good.
+      let hasLogo = header.companyLogoURL != nil
+      companyLogo.isHidden = !hasLogo
+      collectionTitle.isHidden = hasLogo
+      companyLogo.configure(url: header.companyLogoURL, name: header.title)
+      collectionTop?.constant = hasLogo ? 24 : 12
+      collectionBottom?.constant = hasLogo ? -24 : -8
       // Stats live in the focus band itself — always part of the header, not a
       // second row that appears later and jumps the grid.
       rebuildStats(header.stats)

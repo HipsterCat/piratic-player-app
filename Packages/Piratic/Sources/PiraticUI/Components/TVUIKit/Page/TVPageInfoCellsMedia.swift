@@ -240,6 +240,11 @@ final class CompanyMarkView: UIView {
   private var url: URL?
   private var task: Task<Void, Never>?
 
+  var nameFont: UIFont {
+    get { label.font }
+    set { label.font = newValue }
+  }
+
   var nameColor: UIColor = .secondaryLabel {
     didSet { label.textColor = nameColor }
   }
@@ -264,18 +269,18 @@ final class CompanyMarkView: UIView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  /// `name` nil: nothing stands in for the logo (the name is right under it).
-  func configure(url: URL?, name: String?) {
+  func configure(url: URL?, name: String) {
     label.text = name
     guard url != self.url || (imageView.image == nil && task == nil) else { return }
     task?.cancel()
     task = nil
     self.url = url
     imageView.image = nil
-    label.isHidden = url != nil
+    label.isHidden = false
     guard let url else { return }
     if let mark = Artwork.cachedCompanyMark(for: url) {
       imageView.image = mark.uiImage
+      label.isHidden = true
       return
     }
     task = Task { [weak self] in
