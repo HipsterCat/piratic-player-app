@@ -1,0 +1,65 @@
+ProductName:		macOS
+ProductVersion:		27.0.1
+BuildVersion:		26A434
+Xcode 27.3
+Build version 27C47
+post access: true
+== own fa94433ea78ef7a85f7ae6a9c29aa51d1ef1c651 20:15:42
+/tmp/walk/own.app: replacing existing signature
+own      keys                   list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home | down: list=true row=1 text='lost' editing=true tab=home | up: list=true row=0 text='lost' editing=true tab=home | up: list=true row=-1 text='lost' editing=true tab=home | esc: list=false row=-1 text='lost' editing=true tab=home | down: list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home
+own      still                  row=-1 then home/0/ > search/0/losts
+own      look                   row=3
+own      side                   service(Piratic.ServicePage.soap4me)/0/ > service(Piratic.ServicePage.myAnimeList)/0/
+own      click                  service(Piratic.ServicePage.myAnimeList)/0/ > service(Piratic.ServicePage.myAnimeList)/1/
+own      hover-return           hover 'service(Piratic.ServicePage.myAnimeList)/0/' then service(Piratic.ServicePage.myAnimeList)/0/ > service(Piratic.ServicePage.myAnimeList)/1/
+own      arrows-return          service(Piratic.ServicePage.myAnimeList)/0/ > service(Piratic.ServicePage.myAnimeList)/1/
+own      return                 search/0/lost
+own      show-all               service(Piratic.ServicePage.myAnimeList)/0/ > search/0/lost
+own      over-title             hover service(Piratic.ServicePage.myAnimeList)/1/ | pick service(Piratic.ServicePage.myAnimeList)/1/ > service(Piratic.ServicePage.myAnimeList)/2/ | back  text='lost'
+own      dark                   row=3
+own      lost-0                 ok ok ok ok
+own      lost-1                 ok ok ok ok
+To https://github.com/HipsterCat/piratic-player-app
+ * [new reference]       70f8420f104dd6d0b1a071981bcf34e6f5523b02 -> refs/walk-logs/walk-51838849359-xcode-27-own
+own      keys                   list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home | down: list=true row=1 text='lost' editing=true tab=home | up: list=true row=0 text='lost' editing=true tab=home | up: list=true row=-1 text='lost' editing=true tab=home | esc: list=false row=-1 text='lost' editing=true tab=home | down: list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home
+own      still                  row=-1 then home/0/ > search/0/losts
+own      look                   row=3
+own      side                   service(Piratic.ServicePage.soap4me)/0/ > service(Piratic.ServicePage.myAnimeList)/0/
+own      click                  service(Piratic.ServicePage.myAnimeList)/0/ > service(Piratic.ServicePage.myAnimeList)/1/
+own      hover-return           hover 'service(Piratic.ServicePage.myAnimeList)/0/' then service(Piratic.ServicePage.myAnimeList)/0/ > service(Piratic.ServicePage.myAnimeList)/1/
+own      arrows-return          service(Piratic.ServicePage.myAnimeList)/0/ > service(Piratic.ServicePage.myAnimeList)/1/
+own      return                 search/0/lost
+own      show-all               service(Piratic.ServicePage.myAnimeList)/0/ > search/0/lost
+own      over-title             hover service(Piratic.ServicePage.myAnimeList)/1/ | pick service(Piratic.ServicePage.myAnimeList)/1/ > service(Piratic.ServicePage.myAnimeList)/2/ | back  text='lost'
+own      dark                   row=3
+own      lost-0                 ok ok ok ok
+own      lost-1                 ok ok ok ok
+== tests 20:28:13
+** TEST FAILED **
+
+PruneExplicitPrecompiledModules /tmp/walk/dd/SDKExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /tmp/walk/dd/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+note: Disabling hardened runtime with ad-hoc codesigning. (in target 'Piratic' from project 'Piratic' at path '/Users/runner/work/piratic-player-app/piratic-player-app/Piratic.xcodeproj')
+2026-12-25 20:31:41.260094+0000 Piratic[34846:94893] [Connection] Unable to find entitlement for KVS store
+2026-12-25 20:31:41.260441+0000 Piratic[34846:94893] [Connection] BUG IN CLIENT OF KVS: Trying to initialize NSUbiquitousKeyValueStore without a store identifier. Please specify your store identifier in the 'com.apple.developer.ubiquity-kvstore-identifier' entitlement.
+
+
+*** If you believe this error represents a bug, please attach the result bundle at /tmp/walk/dd/Logs/Test/Test-Piratic-2026.12.25_20-28-19-+0000.xcresult
+
+2026-12-25 20:37:51.273 xcodebuild[26682:76417] [MT] IDETestOperationsObserverDebug: 372.336 elapsed -- Testing started completed.
+2026-12-25 20:37:51.273 xcodebuild[26682:76417] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-25 20:37:51.273 xcodebuild[26682:76417] [MT] IDETestOperationsObserverDebug: 372.336 sec, +372.336 sec -- end
+
+Test session results, code coverage, and logs:
+	/tmp/walk/dd/Logs/Test/Test-Piratic-2026.12.25_20-28-19-+0000.xcresult
+
+Testing failed:
+	Piratic (34846) encountered an error (The test runner hung before establishing connection.)
+
+** TEST FAILED **
+
+Testing started
+To https://github.com/HipsterCat/piratic-player-app
+ + 70f8420f1...73faeea10 73faeea10f9a75ea35ad46cdd3d8ff071565ddf6 -> refs/walk-logs/walk-51838849359-xcode-27-own (forced update)

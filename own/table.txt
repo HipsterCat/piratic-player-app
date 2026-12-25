@@ -1,0 +1,13 @@
+own      keys                   list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home | down: list=true row=1 text='lost' editing=true tab=home | up: list=true row=0 text='lost' editing=true tab=home | up: list=true row=-1 text='lost' editing=true tab=home | esc: list=false row=-1 text='lost' editing=true tab=home | down: list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home
+own      still                  row=-1 then home/0/ > search/0/losts
+own      look                   row=3
+own      side                   service(Piratic.ServicePage.soap4me)/0/ > service(Piratic.ServicePage.myAnimeList)/0/
+own      click                  service(Piratic.ServicePage.myAnimeList)/0/ > service(Piratic.ServicePage.myAnimeList)/1/
+own      hover-return           hover 'service(Piratic.ServicePage.myAnimeList)/0/' then service(Piratic.ServicePage.myAnimeList)/0/ > service(Piratic.ServicePage.myAnimeList)/1/
+own      arrows-return          service(Piratic.ServicePage.myAnimeList)/0/ > service(Piratic.ServicePage.myAnimeList)/1/
+own      return                 search/0/lost
+own      show-all               service(Piratic.ServicePage.myAnimeList)/0/ > search/0/lost
+own      over-title             hover service(Piratic.ServicePage.myAnimeList)/1/ | pick service(Piratic.ServicePage.myAnimeList)/1/ > service(Piratic.ServicePage.myAnimeList)/2/ | back  text='lost'
+own      dark                   row=3
+own      lost-0                 ok ok ok ok
+own      lost-1                 ok ok ok ok

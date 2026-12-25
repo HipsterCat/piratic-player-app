@@ -1,0 +1,4 @@
+sandbox_extension_issue_file_to_process failed for /tmp/walk/own.app: 1 (Operation not permitted)
+2026-12-25 20:24:18.122 Piratic[17030:50868] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/com.soda.kinopub.savedState
+IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 1032 checkpointed: 1032
