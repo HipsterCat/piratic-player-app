@@ -1,5 +1,6 @@
 import Foundation
 import KinoPubBackend
+import SwiftUI
 
 enum NavigationTabs: Hashable {
   case search
@@ -27,6 +28,8 @@ enum NavigationTabs: Hashable {
   /// A kind of the catalogue as a sidebar place of its own — Anime, Cartoons, 4K… — the
   /// way the TV app's sidebar lists «4K HDR» beside Movies (Mac and iPad, 2026-11-30).
   case shelf(SidebarShelf)
+  /// A service's own page: Кинопаб, soap4.me, MyAnimeList…
+  case service(ServicePage)
   case bookmarks
   /// A bookmark folder pinned as its own sidebar tab (macOS).
   case bookmark(Int)
@@ -59,8 +62,8 @@ enum SidebarShelf: String, CaseIterable, Hashable, Identifiable {
     switch self {
     // The same glyphs the old Movies / Series preset chips had.
     case .anime: "wand.and.stars"
-    case .cartoons: "paintbrush"
-    case .documentaries: "globe"
+    case .cartoons: "genre_animation"
+    case .documentaries: "genre_documentary"
     case .tvShows: "tv.and.mediabox"
     case .concerts: "music.quarternote.3"
     case .standup: "music.mic"
@@ -118,6 +121,24 @@ enum MediaKindFilter: String, CaseIterable, Hashable, Identifiable {
     case .all: true
     case .series: isSeries
     case .movies: !isSeries
+    }
+  }
+}
+
+/// A glyph by name: an SF Symbol, or one of our own genre symbols (`genre_…`, custom SF
+/// Symbols in Assets › Genres, Sasha 2026-12-25). Both take the text's weight and colour.
+extension Image {
+  init(glyph name: String) {
+    self = name.hasPrefix("genre_") ? Image(decorative: name) : Image(systemName: name)
+  }
+}
+
+extension Label where Title == Text, Icon == Image {
+  init(_ title: String, glyph name: String) {
+    self.init {
+      Text(verbatim: title)
+    } icon: {
+      Image(glyph: name)
     }
   }
 }

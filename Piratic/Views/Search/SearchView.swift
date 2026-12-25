@@ -1139,9 +1139,9 @@ enum TVSearchFilters {
     let filter = catalog.filter
     let sortChip = TVPageChip(
       id: sort,
-      title: filter.sort.titleKey.localized,
+      title: catalog.sortTitleKey(filter.sort).localized,
       systemImage: "arrow.up.arrow.down",
-      menu: sortMenu(filter, orders: catalog.sortOrders),
+      menu: sortMenu(catalog),
       isActive: false,
       alignment: sortAlignment,
       showsTitle: showsTitle
@@ -1235,12 +1235,14 @@ enum TVSearchFilters {
   /// The sort fields as Apple Podcasts lists them (`SortMenuSections` on the other
   /// platforms): names that never change, the checked one with its direction under it;
   /// picking it again turns the direction round (`apply`).
-  static func sortMenu(_ filter: LibraryFilter, orders: [MediaSortOrder]) -> TVPageChip.Menu {
-    .init(options: orders.map { order in
+  @MainActor
+  static func sortMenu<Catalog: FilterBarDriver>(_ catalog: Catalog) -> TVPageChip.Menu {
+    let filter = catalog.filter
+    return .init(options: catalog.sortOrders.map { order in
       let direction = filter.sortDescending ? order.descendingTitleKey : order.ascendingTitleKey
-      return .init(id: order.rawValue, title: order.titleKey.localized,
+      return .init(id: order.rawValue, title: catalog.sortTitleKey(order).localized,
                    systemImage: SortMenuIcon.symbol(for: order.titleKey),
-                   subtitle: order == filter.sort ? direction.localized : nil)
+                   subtitle: order == filter.sort && catalog.sortHasDirection(order) ? direction.localized : nil)
     }, selectedID: filter.sort.rawValue)
   }
 
@@ -1324,9 +1326,9 @@ enum TVSearchFilters {
     // in its menu (and is the button's accessibility label), not on the row.
     let sortChip = TVPageChip(
       id: sort,
-      title: filter.sort.titleKey.localized,
+      title: catalog.sortTitleKey(filter.sort).localized,
       systemImage: "arrow.up.arrow.down",
-      menu: sortMenu(filter, orders: catalog.sortOrders),
+      menu: sortMenu(catalog),
       showsTitle: false
     )
     let facetsLabel = facetsTitle(filter)
@@ -1515,7 +1517,7 @@ enum TVSearchFilters {
       if let order = MediaSortOrder(rawValue: option) {
         catalog.update {
           if $0.sort == order {
-            $0.sortDescending.toggle()
+            if catalog.sortHasDirection(order) { $0.sortDescending.toggle() }
           } else {
             $0.sort = order
             $0.sortDescending = order.prefersDescending

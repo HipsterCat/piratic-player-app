@@ -139,15 +139,7 @@ struct CatalogHubView: View {
     .padding(.bottom, Self.spacing)
   }
 
-  /// «🇺🇸 Burbank, California»; the country alone where TMDB has no address.
-  private var place: String? {
-    guard let company = model.company else { return nil }
-    let flag = company.country.map(WhereToWatchPreferences.flag)
-    let name = company.headquarters
-      ?? company.country.map { AppLanguage.lookupLocale.localizedString(forRegionCode: $0) ?? $0 }
-    let line = [flag, name].compactMap { $0 }.joined(separator: " ")
-    return line.isEmpty ? nil : line
-  }
+  private var place: String? { model.place }
 
   private var tagHeader: some View {
     VStack(alignment: .leading, spacing: Self.spacing) {
@@ -389,6 +381,7 @@ struct GridAlignedShelf: ViewModifier {
 #if os(macOS)
   /// What `.scenePadding` comes to.
   @State private var sceneInset: CGFloat = 20
+  private nonisolated static let space = "gridAlignedShelf"
 #endif
 
   func body(content: Content) -> some View {
@@ -399,9 +392,14 @@ struct GridAlignedShelf: ViewModifier {
       .background(alignment: .top) {
         Color.clear
           .frame(height: 0)
-          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sceneInset = max(0, (width - $0) / 2) }
+          .onGeometryChange(for: CGFloat.self) {
+            // Where it starts, not the width left over: compared with a width from before the
+            // resize, that threw the shelf half the difference off the grid.
+            $0.frame(in: .named(Self.space)).minX
+          } action: { sceneInset = max(0, $0) }
           .scenePadding(.horizontal)
       }
+      .coordinateSpace(.named(Self.space))
 #else
     content
 #endif
@@ -456,6 +454,117 @@ struct ScrolledTitleBar: ViewModifier {
         }
       }
 #endif
+  }
+}
+#else
+/// The same page on Apple TV (Sasha, 2026-12-25): the logo and the name, the order, the titles,
+/// and «Скоро» under them, as on a person's page there.
+struct CatalogHubView: View {
+  private let hub: CatalogHub
+  @StateObject private var model: CatalogHubModel
+  @StateObject private var cardMenu = MediaCardMenuCoordinator()
+
+  @Environment(NavigationState.self) private var navigationState
+  @Environment(ErrorHandler.self) private var errorHandler
+  @Environment(\.openURL) private var openURL
+
+  init(hub: CatalogHub, isGuest: Bool) {
+    self.hub = hub
+    _model = StateObject(wrappedValue: CatalogHubModel(hub: hub, isGuest: isGuest))
+  }
+
+  var body: some View {
+    TVPage(
+      sections: sections,
+      status: status,
+      accessibilityID: "piratic.page.hub",
+      onSelect: { _, item in
+        if case .chip(let chip) = item {
+          if chip.id == Self.retryChip { model.loadMore() }
+          return
+        }
+        if let card = item.card { navigationState.push(model.route(for: card)) }
+      },
+      onChipOption: { chip, option in TVSearchFilters.apply(chip: chip, option: option, to: model) },
+      onNearEnd: { section in
+        if section.id == "titles", !model.loadFailed { model.loadMore() }
+      },
+      contextMenuProvider: { menuEntries(for: $0) },
+      onRetry: { model.reload() },
+      prefersFirstPosterFocus: true
+    )
+    .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+    .background(Color.Piratic.background)
+    .task {
+      cardMenu.bind(errorHandler: errorHandler)
+      await model.start()
+    }
+    .task { await cardMenu.refreshFolders() }
+    .mediaCardNewFolderAlert(cardMenu)
+  }
+
+  private static let retryChip = "hub.retry"
+
+  private var sections: [TVPageSection] {
+    let header = TVPageSection.masthead(id: "hub-header", masthead)
+    let controls = TVSearchFilters.controls(catalog: model, includeType: false)
+    guard !model.cards.isEmpty else {
+      guard model.isLoading else {
+        // A new studio may have nothing out yet, only films on the way.
+        return model.coming.isEmpty ? [header, controls] : [header, comingRail]
+      }
+      return [header, controls, .placeholder(id: "titles", title: nil, kind: .poster, columns: 6, flow: .grid)]
+    }
+    let reachedEnd = model.pagination.phase == .complete
+    var sections = [header, controls,
+                    TVPageSection.posters(id: "titles", title: nil, flow: .grid, caption: .always,
+                                          loadsMore: !reachedEnd && !model.loadFailed, cards: model.cards)]
+    if model.loadFailed {
+      // A later page failed: the posters stay, and the row under them asks for it again.
+      sections.append(.chips(id: "titles-retry", title: nil,
+                             chips: [TVPageChip(id: Self.retryChip, title: "Try Again".localized,
+                                                systemImage: "arrow.clockwise")]))
+    }
+    // Under the whole grid, so not before its last page is in: rows would push it down.
+    if reachedEnd, !model.coming.isEmpty {
+      sections.append(comingRail)
+    }
+    return sections
+  }
+
+  private var comingRail: TVPageSection {
+    .posters(id: "coming", title: "Coming soon".localized, count: model.coming.count.formatted(),
+             caption: .always, cards: model.coming)
+  }
+
+  private var masthead: TVPageMasthead {
+    let logo = model.company?.logoURL ?? hub.logoURL
+    // A logo stands in the title's place, so the line under it says the name.
+    let line = [logo == nil ? nil : hub.name, hub.kindTitleKey.localized, model.place]
+      .compactMap { $0 }.joined(separator: "  ·  ")
+    return TVPageMasthead(style: .collection,
+                          title: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "),
+                          subtitle: line,
+                          companyLogoURL: logo)
+  }
+
+  private var status: TVPageStatus {
+    guard model.cards.isEmpty, model.coming.isEmpty || model.loadFailed, !model.isLoading else { return .content }
+    if model.loadFailed {
+      return .failed(message: "Check your connection and try again.".localized, retryTitle: "Try Again".localized)
+    }
+    return .message("No Results".localized)
+  }
+
+  private func menuEntries(for card: MediaCard) -> [MediaCardContextEntry] {
+    guard let item = model.item(for: card) else {
+      return MediaCardContextMenus.entries(for: card, surface: .shelf, menu: cardMenu,
+                                           pushRoute: { navigationState.push($0) }, openURL: { openURL($0) })
+    }
+    return MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
+                                                 onGoToTitle: { navigationState.push(.details(item)) },
+                                                 openURL: { openURL($0) },
+                                                 pushRoute: { navigationState.push($0) })
   }
 }
 #endif

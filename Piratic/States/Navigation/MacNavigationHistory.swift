@@ -243,7 +243,7 @@ struct MacNavigationHistoryButtons: View {
   private func entry(_ location: NavigationLocation, action: @escaping () -> Void) -> some View {
     let label = label(for: location)
     return Button(action: action) {
-      Label(label.title, systemImage: label.systemImage)
+      Label(label.title, glyph: label.systemImage)
     }
   }
 
@@ -286,6 +286,8 @@ struct MacNavigationHistoryButtons: View {
       return (payload.item.displayTitle, "play.rectangle")
     case .titleLists(let payload):
       return (payload.title, "rectangle.stack")
+    case .kinopubCatalog:
+      return ("SidebarCatalogAll".localized, "square.grid.2x2")
     case .localBookmarks:
       return ("Bookmarks".localized, "bookmark")
     case .history:

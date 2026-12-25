@@ -1501,6 +1501,25 @@ struct MediaItemView: View {
         itemModel.resolver.probeServers(season: connected.episode?.season, episode: connected.episode?.episode,
                                         only: connected.id)
       }
+      .task(id: rememberedSourceProbe) {
+        guard let probe = rememberedSourceProbe else { return }
+        let season = probe.episode?.season, episode = probe.episode?.episode
+        if !probe.servers.isEmpty {
+          itemModel.resolver.probeServers(season: season, episode: episode, only: probe.source)
+        }
+        if !probe.modules.isEmpty {
+          itemModel.resolver.probeLampac(season: season, episode: episode, only: probe.source)
+        }
+      }
+#if !os(tvOS)
+      .task(id: whereToWatchRowProbe) {
+        guard let probe = whereToWatchRowProbe else { return }
+        let season = probe.episode?.season, episode = probe.episode?.episode
+        itemModel.resolver.probeServers(season: season, episode: episode)
+        // A film's are asked as they come in (`probeLampacFilm`).
+        if episode != nil { itemModel.resolver.probeLampac(season: season, episode: episode, opensPicker: false) }
+      }
+#endif
   }
 
   /// The details call failed under a hero painted from the card: what went wrong and
@@ -1822,7 +1841,8 @@ struct MediaItemView: View {
     return EpisodeOnKinoPub(item: episode, facts: kinoPubFacts(of: episode), titleID: itemModel.hero.mediaItem.id)
   }
 
-  /// What Кинопаб's own copy of an episode opens with: quality, voice, captions, length.
+  /// What Кинопаб's own copy of an episode opens with: quality, voice, captions. No
+  /// length: it is the same in every source (Sasha, 2026-12-25: «время там не надо»).
   private func kinoPubFacts(of episode: Episode) -> TitlePlaybackFacts {
     let badges = EpisodePlaybackBadges(episode: episode, languages: itemModel.hero.externalMetadata.titleLanguages)
     var facts = TitlePlaybackFacts(sourceQuality: nil, captions: badges.captions)
@@ -1830,8 +1850,6 @@ struct MediaItemView: View {
     facts.languages = badges.languages
     facts.studio = badges.studio
     facts.voicing = badges.voicing
-    facts.runtime = episode.duration > 0
-      ? RuntimeText(seconds: episode.duration).formatted(MediaItemHeroView.runtimeLength) : nil
     return facts
   }
 #endif
@@ -1882,6 +1900,7 @@ struct MediaItemView: View {
                                 willOpen: { [itemModel] in itemModel.prepareWhereToWatch() }))
     // The popup's list follows the page, as «Выберите версию»'s does.
     .onChange(of: VersionSource.key(whereToWatchEpisodeSources), initial: true) { _, _ in
+      episodeSourcesFeed.titleID = itemModel.hero.mediaItem.id
       episodeSourcesFeed.sources = whereToWatchEpisodeSources
     }
     .onChange(of: itemModel.resolver.lampacSearching, initial: true) { _, searching in
@@ -2131,9 +2150,13 @@ struct MediaItemView: View {
                                    filmix: itemModel.resolver.filmixRowFiles.isEmpty ? nil : {
                                      playResolved(await resolveFilmix(translation: nil))
                                    },
-                                   lampac: itemModel.resolver.lampacFilmBalancers.isEmpty ? nil : {
-                                     playResolved(await resolvePickedLampacSource())
+                                   sources: { whereToWatchRowSources },
+                                   sourcesSearching: { itemModel.resolver.lampacSearching },
+                                   playSource: { source in
+                                     if let resolve = source.resolve { playResolved(await resolve()) }
                                    },
+                                   kinoPubFacts: whereToWatchRowKinoPubFacts,
+                                   titleID: itemModel.hero.mediaItem.id,
                                    feed: itemModel.whereToWatchFeed)
         .id(Self.whereToWatchAnchor)
 #if os(iOS)
@@ -2167,12 +2190,8 @@ struct MediaItemView: View {
                                      mediaItemID: itemModel.hero.mediaItem.id,
                                      linkProvider: itemModel.linkProvider)
         }
-#if os(iOS)
-        if MediaItemPhoneSections.isOn {
-          MediaItemCompaniesSection(companies: TitleCompany.companies(itemModel.hero.externalMetadata,
-                                                                      isSeries: itemModel.hero.mediaItem.isEpisodic))
-        }
-#endif
+        MediaItemCompaniesSection(companies: TitleCompany.companies(itemModel.hero.externalMetadata,
+                                                                    isSeries: itemModel.hero.mediaItem.isEpisodic))
 #endif
         MediaItemAwardsSection(awards: itemModel.awards,
                                destination: itemModel.awards.isEmpty ? nil
@@ -2521,7 +2540,7 @@ struct MediaItemView: View {
         counted.episodes = extent.episodes
         sources.append(VersionSource(
           id: "soap4me", name: "soap4.me",
-          facts: facts,
+          facts: facts, opening: soap4meFacts([file], opening: file),
           extent: countsSeries ? Self.lampacExtent(counted) : nil,
           play: { [itemModel] in
             playSource(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
@@ -2541,8 +2560,9 @@ struct MediaItemView: View {
         }))
     }
     let filmixOpening = itemModel.resolver.filmixOpening(season: numbers?.season, episode: numbers?.episode)
-    if let file = filmixOpening?.file
-      ?? itemModel.resolver.filmixFiles(season: numbers?.season, episode: numbers?.episode).first {
+    let filmixFiles = PlaybackResolver.filmixWithinReach(
+      itemModel.resolver.filmixFiles(season: numbers?.season, episode: numbers?.episode))
+    if let file = filmixOpening?.file ?? filmixFiles.first {
       var facts = TitlePlaybackFacts(sourceQuality: filmixOpening.map { TitlePlaybackFacts.mark(lines: $0.quality) },
                                      captions: false)
       facts.say(OpeningVoice(label: file.displayName, language: file.isUkrainian ? "uk" : nil))
@@ -2558,7 +2578,7 @@ struct MediaItemView: View {
         id: "filmix", name: "Filmix",
         facts: facts,
         detail: file.displayName,
-        voices: itemModel.resolver.filmixFiles(season: numbers?.season, episode: numbers?.episode).count,
+        voices: filmixFiles.count,
         extent: extent,
         play: { [itemModel] in
           playFilmix { await itemModel.resolver.filmixPlay(season: numbers?.season, episode: numbers?.episode) }
@@ -2840,7 +2860,8 @@ struct MediaItemView: View {
         extent = Self.lampacExtent(counted)
       }
       return VersionSource(
-        id: id, name: title.source.kind.title, facts: facts, detail: detail, status: status, extent: extent,
+        id: id, name: title.source.kind.title, facts: facts,
+        opening: serverOpeningFacts(id, season: numbers?.season, episode: numbers?.episode), detail: detail, status: status, extent: extent,
         files: files,
         play: { [itemModel] in
           Task { @MainActor in
@@ -2864,6 +2885,23 @@ struct MediaItemView: View {
                 : OpeningVoice(language: itemModel.hero.externalMetadata.titleLanguages.originalKey
                                  .flatMap(OpeningVoice.shortLanguage) ?? AudioTracks.originalLanguageShortName))
     return facts
+  }
+
+  /// What the server opens without a pick: the very file and picture, with its length. Nil
+  /// until it has answered (`probeServers`).
+  private func serverOpeningFacts(_ id: String, season: Int?, episode: Int?) -> TitlePlaybackFacts? {
+    guard let (copy, quality) = itemModel.resolver.serverOpening(id, season: season, episode: episode) else { return nil }
+    var facts = Self.serverFacts(copy, titleID: itemModel.hero.mediaItem.id,
+                                 quality: quality.map { TitlePlaybackFacts.mark(lines: $0.lines) } ?? copy.qualityMark)
+    // A picture the server makes smaller loses its HDR.
+    if quality != nil { facts.range = nil }
+    facts.runtime = Self.runtimeText(copy.duration)
+    return facts
+  }
+
+  private static func runtimeText(_ seconds: TimeInterval?) -> String? {
+    guard let seconds, seconds > 0 else { return nil }
+    return RuntimeText(seconds: seconds).formatted(MediaItemHeroView.runtimeLength)
   }
 
   /// A server's file as marks: its quality and HDR, the voice it opens with, CC.
@@ -3140,6 +3178,76 @@ struct MediaItemView: View {
     return sources.first { $0.id == last } ?? sources.first
   }
 
+  /// The source «Продолжить» goes on in on a page with Кинопаб, where it is asked about the
+  /// episode only on demand (a server, Lampac's): the line above the button names its file.
+  private var rememberedSourceProbe: RememberedSourceProbe? {
+    let item = itemModel.hero.mediaItem
+    guard !itemModel.isExternal, case .resume = item.playbackButtonContent,
+          let last = VersionSourceMemory.last(for: item.id), last != VersionSourceMemory.kinoPub else { return nil }
+    var numbers: EpisodeNumbers?
+    if item.isSeries {
+      guard let schedule = itemModel.primaryEpisodeSchedule else { return nil }
+      numbers = EpisodeNumbers(season: schedule.seasonNumber, episode: schedule.episodeNumber)
+    }
+    let resolver = itemModel.resolver
+    return RememberedSourceProbe(
+      source: last, episode: numbers, servers: resolver.serverTitles.filter { $0.source.kind.rawValue == last },
+      modules: resolver.lampacBalancers.map(\.id).filter { VersionSourceMemory.lampacServiceID($0) == last })
+  }
+
+  private struct RememberedSourceProbe: Hashable {
+    let source: String
+    let episode: EpisodeNumbers?
+    let servers: [MediaServerTitle]
+    let modules: [String]
+  }
+
+#if !os(tvOS)
+  /// The episode the page's «Где смотреть» speaks of: the one Play opens. Nil for a film, and
+  /// for a series while it is not known.
+  private var whereToWatchRowEpisode: EpisodeNumbers? {
+    let resolver = itemModel.resolver
+    if let next = itemModel.primaryEpisodeNumbers { return EpisodeNumbers(season: next.season, episode: next.episode) }
+    guard itemModel.isExternal else { return nil }
+    if let next = connectedSource?.episode { return next }
+    guard let next = resolver.filmixEpisodeToPlay ?? PlaybackResolver.episodeToPlay(
+      in: itemModel.officialEpisodes.map { "\($0.seasonNumber)x\($0.episodeNumber)" },
+      last: ExternalTitleProgress.last(titleID: itemModel.hero.mediaItem.id)) else { return nil }
+    return EpisodeNumbers(season: next.season, episode: next.episode)
+  }
+
+  /// The page's «Где смотреть» cards' sources: the popup's rows for what Play opens.
+  private var whereToWatchRowSources: [VersionSource] {
+    guard itemModel.hero.mediaItem.isSeriesTitle else { return versionSources(for: nil, onExternalPage: true) }
+    guard let next = whereToWatchRowEpisode else { return [] }
+    return versionSources(for: (next.season, next.episode), onExternalPage: true)
+  }
+
+  private var whereToWatchRowKinoPubFacts: TitlePlaybackFacts? {
+    guard !itemModel.isExternal else { return nil }
+    if let (_, episode) = itemModel.hero.mediaItem.primaryEpisode { return kinoPubFacts(of: episode) }
+    guard !itemModel.hero.mediaItem.isSeriesTitle else { return nil }
+    return TitlePlaybackFacts(mediaItem: itemModel.hero.mediaItem, metadata: itemModel.hero.externalMetadata,
+                              runtime: nil, ratings: [])
+  }
+
+  /// Whom to ask for those cards; again as another source or episode comes in. Not before the
+  /// services answered: the row is not there yet.
+  private var whereToWatchRowProbe: WhereToWatchRowProbe? {
+    guard itemModel.playback.watchOffers != nil || !itemModel.resolver.serverTitles.isEmpty else { return nil }
+    let episode = whereToWatchRowEpisode
+    if itemModel.hero.mediaItem.isSeriesTitle, episode == nil { return nil }
+    return WhereToWatchRowProbe(episode: episode, servers: itemModel.resolver.serverTitles,
+                                modules: itemModel.resolver.lampacBalancers.map(\.id))
+  }
+
+  private struct WhereToWatchRowProbe: Hashable {
+    let episode: EpisodeNumbers?
+    let servers: [MediaServerTitle]
+    let modules: [String]
+  }
+#endif
+
   /// The connected source Play opens on a page without Кинопаб.
   private struct ConnectedSource {
     let id: String
@@ -3164,7 +3272,6 @@ struct MediaItemView: View {
     let resolver = itemModel.resolver
     let season = source.episode?.season, episode = source.episode?.episode
     var facts = TitlePlaybackFacts(sourceQuality: nil, captions: false)
-    var seconds: TimeInterval?
     var volume: TitleInfoStripFacts.Volume?
     func count(_ extent: (Int) -> (seasons: [Int], episodes: Int)) {
       guard let season else { return }
@@ -3172,13 +3279,7 @@ struct MediaItemView: View {
       volume = .init(seasons: seasons.count, episodes: extent(seasons.first ?? season).episodes)
     }
     if source.server != nil {
-      if let (copy, quality) = resolver.serverOpening(source.id, season: season, episode: episode) {
-        facts = Self.serverFacts(copy, titleID: itemModel.hero.mediaItem.id,
-                                 quality: quality.map { TitlePlaybackFacts.mark(lines: $0.lines) } ?? copy.qualityMark)
-        // A picture the server makes smaller loses its HDR.
-        if quality != nil { facts.range = nil }
-        seconds = copy.duration
-      }
+      if let own = serverOpeningFacts(source.id, season: season, episode: episode) { facts = own }
       count { resolver.serverExtent(source.id, season: $0) }
     } else if let season, let episode {
       if let file = resolver.soap4meDefaultFile(season: season, episode: episode) {
@@ -3186,13 +3287,10 @@ struct MediaItemView: View {
       }
       count { resolver.soap4meExtent(season: $0) }
     }
-    if seconds ?? 0 <= 0, let season, let episode {
-      seconds = itemModel.officialEpisodes
+    if facts.runtime == nil, let season, let episode {
+      facts.runtime = Self.runtimeText(itemModel.officialEpisodes
         .first { $0.seasonNumber == season && $0.episodeNumber == episode }?
-        .runtime.map { TimeInterval($0 * 60) }
-    }
-    facts.runtime = seconds.flatMap {
-      $0 > 0 ? RuntimeText(seconds: $0).formatted(MediaItemHeroView.runtimeLength) : nil
+        .runtime.map { TimeInterval($0 * 60) })
     }
     return ConnectedOpening(playback: facts, volume: volume)
   }

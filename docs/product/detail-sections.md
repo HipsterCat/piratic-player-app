@@ -46,11 +46,12 @@ that scrolls as one**:
 | --- | --- | --- |
 | 1 | Ratings | one card per rating source, and a card that counts the reviews |
 | 2 | Cast & Crew | one row of person cards, the ones search draws, the role under each name |
-| 3 | Similar: same actors \| this director \| by genre | one heading over up to three groups of ten Home posters, under subheadings |
-| 4 | Stills \| Facts | a mosaic that opens the gallery · trivia cards |
-| 5 | Collections | one Home poster row per collection this title is in |
-| 6 | Audio & Subtitles \| Video \| Information | three columns at most, filling the width |
-| 7 | Creators \| Cast | a kind with no faces only (anime, cartoons, a concert…): text, no heading |
+| 3 | Companies | networks, then studios, by their logos; Select opens the company's page |
+| 4 | Similar: same actors \| this director \| by genre | one heading over up to three groups of ten Home posters, under subheadings |
+| 5 | Stills \| Facts | a mosaic that opens the gallery · trivia cards |
+| 6 | Collections | one Home poster row per collection this title is in |
+| 7 | Audio & Subtitles \| Video \| Information | three columns at most, filling the width |
+| 8 | Creators \| Cast | a kind with no faces only (anime, cartoons, a concert…): text, no heading |
 
 **prd — A section with nothing to say is absent.** Its row collapses and the next one moves up; a
 row of two with one side empty is a row of one. Nothing is drawn as an empty box.
@@ -247,8 +248,9 @@ the cast. The cards of words are only read: they take no focus.
 ## The age rating's popup
 
 iPhone, iPad and Mac, from the age card. **One block a source, signed once, and nothing in a block
-said twice** (Sasha, 2026-12-25): Common Sense's age, verdict, text and topics (named in the app's
-language), then IMDb's Parents Guide. The title's own mark leads only when Common Sense gives no
+said twice** (Sasha, 2026-12-25): Common Sense's age, verdict and topics (named in the app's
+language), then IMDb's Parents Guide. «Что нужно знать родителям», the long text, is always last. A topic's text is
+one line with «ещё», which opens it in place. The title's own mark leads only when Common Sense gives no
 scales. Common Sense's prose stays in English.
 
 ## Select, everywhere on the page
@@ -273,7 +275,7 @@ Taken from another app's title page on Sasha's word; `MediaItemPhoneSections.swi
   keyword opens a TMDB list. Type, genre and country open our search, and TMDB's list for a guest.
 - **Франшиза**: a film's TMDB collection, otherwise what Wikidata says (worker,
   `/v1/lists/franchise/…`). A list of one title is not shown.
-- **Компании** after the cast: networks first, then studios. Logos are in the page's
+- **Компании** after the cast, on every platform since 2026-12-25: networks first, then studios. Logos are in the page's
   ink, without margins or paper round them; only a photograph is drawn as it came
   (`CompanyMarkProcessor`, the same in the «Информация» window).
 - **Подробности** are label / value rows. The age rating leads and opens a sheet with what the

@@ -1150,7 +1150,7 @@ private struct FilterCheckListPage: View {
           Group {
             switch leading {
             case .emoji(let emoji): Text(verbatim: emoji)
-            case .symbol(let name): Image(systemName: name).foregroundStyle(.primary)
+            case .symbol(let name): Image(glyph: name).foregroundStyle(.primary)
             case .none, .blank: Color.clear
             }
           }
@@ -1369,6 +1369,8 @@ private struct FilterTypeListPage: View {
   }
 }
 
+#endif
+
 /// kino.pub names countries in Russian with no ISO code; the flag comes from matching
 /// the name against the system's region names, plus the short forms kino.pub uses.
 /// Countries that no longer exist (СССР, Югославия) get none.
@@ -1386,6 +1388,8 @@ enum CountryFlag {
     code(forCountry: country).map(WhereToWatchPreferences.flag)
   }
 }
+
+#if !os(tvOS)
 
 /// Kinopoisk and IMDb scores as «От» / «До», as on Apple TV (Sasha, 2026-12-17).
 /// Either end may stay «Любой»; picking past the other end moves it along.

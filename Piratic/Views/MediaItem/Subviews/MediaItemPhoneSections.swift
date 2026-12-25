@@ -5,8 +5,9 @@
 //  The iPhone title page's blocks after another app's page (Sasha, 2026-12-23, ten
 //  screenshots: «стоит это украсть все к нам: секции about, возрастной рейтинг, продакшн
 //  компании… франшизы, теги для перехода в категорию»): tags that open a list, the
-//  franchise card, the companies rail, «Подробности» as label / value rows, and the age
-//  rating's sheet. iPhone only; the iPad, the Mac and Apple TV keep their own.
+//  franchise card, «Подробности» as label / value rows, and the age rating's sheet. iPhone
+//  only; the iPad, the Mac and Apple TV keep their own. The companies rail was one of them and
+//  is on every platform since 2026-12-25 (`CompanyTile.swift`).
 //
 
 import SwiftUI
@@ -289,57 +290,6 @@ struct MediaItemTagsAndFranchise: View {
     franchise = TitleFranchise(page: page, path: path, fallbackName: metadata.collection?.name,
                                covers: page.titles.filter(\.hasPoster).prefix(3)
                                  .map { HomeCatalog.guestCard($0, images: images) })
-  }
-}
-
-// MARK: - Companies
-
-/// Who shows it and who made it: a series' networks first, then the studios, each with its
-/// own page.
-struct TitleCompany: Identifiable, Hashable {
-  let company: ProductionCompany
-  let isNetwork: Bool
-
-  /// Its own page; nil where TMDB gave no id.
-  var hub: CatalogHub? { CatalogHub(company: company, isNetwork: isNetwork) }
-
-  var id: String { "\(isNetwork ? "network" : "studio")-\(company.name)" }
-
-  static func companies(_ metadata: TitleMetadata, isSeries: Bool) -> [TitleCompany] {
-    let networks = isSeries ? metadata.productionCompanies : []
-    let studios = isSeries || !metadata.studios.isEmpty ? metadata.studios : metadata.productionCompanies
-    let names = Set(networks.map(\.name))
-    var seen = Set<String>()
-    return (networks.map { TitleCompany(company: $0, isNetwork: true) }
-      + studios.filter { !names.contains($0.name) }
-        .map { TitleCompany(company: $0, isNetwork: false) })
-      .filter { seen.insert($0.id).inserted }
-  }
-}
-
-struct MediaItemCompaniesSection: View {
-  let companies: [TitleCompany]
-  @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat = 148
-
-  var body: some View {
-    if !companies.isEmpty {
-      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
-        MediaItemSectionHeader("MediaItem_Companies", count: "\(companies.count)")
-        BlockRail(inset: MediaItemLayout.horizontalInset, snapLimit: .never) {
-          ForEach(companies) { item in
-            Group {
-              if let hub = item.hub {
-                NavigationLink(value: Route.hub(hub)) { CompanyTile(company: item.company, isNetwork: item.isNetwork) }
-                  .buttonStyle(CardPressStyle())
-              } else {
-                CompanyTile(company: item.company, isNetwork: item.isNetwork)
-              }
-            }
-            .frame(width: width)
-          }
-        }
-      }
-    }
   }
 }
 

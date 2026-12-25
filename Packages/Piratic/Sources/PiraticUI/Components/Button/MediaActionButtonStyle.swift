@@ -65,6 +65,14 @@ public enum MediaActionMetrics {
   /// iPhone: the resume bar as thick as ever, shorter (Sasha, 2026-11-10).
   public static let compactProgressWidth: CGFloat = 24
      #endif
+  /// Room for the longest hero row without Trailer (a resume bar with the time left or
+  /// «Продолжить», Bookmarks, Download, Shuffle) on one line at the default type size.
+  /// `MediaActionRowFitTests` holds it.
+#if os(macOS)
+  public static let minimumRowWidth: CGFloat = 340
+#else
+  public static let minimumRowWidth: CGFloat = 420
+#endif
 #endif
   /// The download circle's ring: hairline-thin like the App Store's, and a little wider
   /// than the glyph box so the small pause inside it has air.

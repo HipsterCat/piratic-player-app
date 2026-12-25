@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "Кнопки под описанием фильма стоят в одну строку: если тесно, «Трейлер» остаётся только ниже"
+  ],
+  "en": [
+    "The title page's buttons keep to one line: with no room, Trailer is only in the row below"
+  ]
+}

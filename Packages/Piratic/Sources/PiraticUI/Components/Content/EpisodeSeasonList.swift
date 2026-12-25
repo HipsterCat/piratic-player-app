@@ -322,10 +322,11 @@ private struct MacBlockCell: ViewModifier {
       .onHover { inside in
         if inside { hovered = id } else if hovered == id { hovered = nil }
       }
+      .macRowMenuRing(in: piece)
       .padding(.top, gap)
       .padding(.bottom, bottomGap)
       .modifier(MacListMargin(margin: margin, list: list, cellInset: $cellInset, measures: true))
-      .listRowBackground(Color.clear)
+      .macRowMenuOnlyOnPlate()
       .listRowSeparator(.hidden)
       .listRowSeparatorTint(.clear)
   }

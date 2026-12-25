@@ -4997,23 +4997,6 @@
         }
       }
     },
-    "Credits" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Credits"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Работы"
-          }
-        }
-      }
-    },
     "Customize Controls…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25973,23 +25956,6 @@
         }
       }
     },
-    "Person_AvailableOfTotal" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld of %2$lld"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld из %2$lld"
-          }
-        }
-      }
-    },
     "Person_Department" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26090,6 +26056,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Фотографии"
+          }
+        }
+      }
+    },
+    "Person_Released" : {
+      "comment" : "Person page: heading of the titles already out, under «Coming soon».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Released"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вышедшие"
           }
         }
       }
@@ -31389,6 +31373,57 @@
         }
       }
     },
+    "Service_TopRatedSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top rated series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лучшие сериалы"
+          }
+        }
+      }
+    },
+    "Service_TrendingSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trending series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериалы в тренде"
+          }
+        }
+      }
+    },
+    "Service_TrendingFilms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trending films"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильмы в тренде"
+          }
+        }
+      }
+    },
     "Service_NewFilms" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34578,6 +34613,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Весь каталог"
+          }
+        }
+      }
+    },
+    "SidebarServices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Services"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервисы"
           }
         }
       }
@@ -42053,6 +42105,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Горячие"
+          }
+        }
+      }
+    },
+    "Горячие сериалы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hot Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Горячие сериалы"
           }
         }
       }

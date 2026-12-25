@@ -174,6 +174,22 @@ final class VersionSourceMemoryTests: XCTestCase {
   }
 #endif
 
+  /// Sasha 2026-12-25: the last pick, own servers, Кинопаб and soap4.me, the rest; the better
+  /// quality first within a group.
+  @MainActor
+  func testSourcesStandInTheirGroups() {
+    func order(last: String?, _ marks: [String: String] = [:]) -> [String] {
+      SourceOrder.sorted(["kinopub", "kinobase", "plex", "jellyfin", "soap4me", "filmix"], last: last,
+                         quality: { SourceOrder.quality(marks[$0]) }, id: { $0 })
+    }
+    XCTAssertEqual(order(last: nil), ["plex", "jellyfin", "kinopub", "soap4me", "kinobase", "filmix"])
+    XCTAssertEqual(order(last: "filmix"), ["filmix", "plex", "jellyfin", "kinopub", "soap4me", "kinobase"])
+    XCTAssertEqual(order(last: "kinopub", ["jellyfin": "4K", "plex": "HD", "kinobase": "4K"]),
+                   ["kinopub", "jellyfin", "plex", "soap4me", "kinobase", "filmix"])
+    XCTAssertEqual(order(last: nil, ["kinopub": "HD", "soap4me": "4K"]),
+                   ["plex", "jellyfin", "soap4me", "kinopub", "kinobase", "filmix"])
+  }
+
   /// Two Lampac modules of one service: the one still asking stands for the empty one.
   @MainActor
   func testOneRowPerService() {

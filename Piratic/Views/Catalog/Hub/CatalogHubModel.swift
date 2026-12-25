@@ -12,7 +12,6 @@ import PiraticMedia
 import PiraticMetadata
 import PiraticUI
 
-#if !os(tvOS)
 @MainActor
 final class CatalogHubModel: ObservableObject {
   typealias Entry = (card: MediaCard, item: MediaItem?)
@@ -68,6 +67,16 @@ final class CatalogHubModel: ObservableObject {
   }
 
   func item(for card: MediaCard) -> MediaItem? { items[card.id] }
+
+  /// «🇺🇸 Burbank, California»; the country alone where TMDB has no address.
+  var place: String? {
+    guard let company else { return nil }
+    let flag = company.country.map(WhereToWatchPreferences.flag)
+    let name = company.headquarters
+      ?? company.country.map { AppLanguage.lookupLocale.localizedString(forRegionCode: $0) ?? $0 }
+    let line = [flag, name].compactMap { $0 }.joined(separator: " ")
+    return line.isEmpty ? nil : line
+  }
 
   // MARK: Titles
 
@@ -212,4 +221,3 @@ extension CatalogHubModel: FilterBarDriver {
     update { $0 = LibraryFilter(sort: $0.sort, sortDescending: $0.sortDescending) }
   }
 }
-#endif

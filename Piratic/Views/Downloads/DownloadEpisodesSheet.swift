@@ -339,15 +339,14 @@ private struct DownloadPrompts: ViewModifier {
       } message: { shortage in
         Text(shortage.message)
       }
-      .confirmationDialog("DownloadPrompt_QualityTitle".localized,
-                          isPresented: Binding(get: { qualityOptions != nil },
-                                               set: { if !$0 { model.hero.downloadPrompt?.answer(nil) } }),
-                          titleVisibility: .visible,
-                          presenting: qualityOptions) { options in
-        ForEach(options) { option in
-          Button(option.title) { model.hero.downloadPrompt?.answer(option.label) }
-        }
-        Button("Cancel".localized, role: .cancel) { model.hero.downloadPrompt?.answer(nil) }
+      .choiceAlert("DownloadPrompt_QualityTitle".localized,
+                   style: .confirmationDialog,
+                   isPresented: Binding(get: { qualityOptions != nil },
+                                        set: { if !$0 { model.hero.downloadPrompt?.answer(nil) } }),
+                   presenting: qualityOptions) { options in
+        options.map { option in
+          ChoiceAlertAction(option.title) { model.hero.downloadPrompt?.answer(option.label) }
+        } + [ChoiceAlertAction("Cancel".localized, role: .cancel) { model.hero.downloadPrompt?.answer(nil) }]
       }
       .alert("DownloadPrompt_CellularTitle".localized,
              isPresented: Binding(get: { cellularBytes != nil },

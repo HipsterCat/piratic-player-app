@@ -330,6 +330,7 @@ struct TabsNavigationView: View {
     case .continueWatchingKind(let kind): "continue:\(kind.rawValue)"
     case .genres: "genres"
     case .shelf(let shelf): "shelf:\(shelf.rawValue)"
+    case .service(let service): "service:\(service.rawValue)"
     }
   }
 
@@ -343,6 +344,7 @@ struct TabsNavigationView: View {
                                  .recentlyWatched, .continueWatching, .genres, .downloads, .bookmarks]
       + MediaKindFilter.kinds.map { .continueWatchingKind($0) }
       + SidebarPlace.available.compactMap { $0.shelf.map { .shelf($0) } }
+      + ServicePage.allCases.map { .service($0) }
     return all.first { storageKey(for: $0) == key }
   }
 #endif
@@ -454,6 +456,7 @@ struct TabsNavigationView: View {
     // Anime, cartoons, documentaries and TV shows list TMDB by genre without kino.pub.
     case .shelf(let shelf):
       shelfContent(shelf).requiresKinoPub(!(shelf.kind.map(HomeCatalog.guestKinds.contains) ?? false))
+    case .service(let service): serviceContent(service).requiresKinoPub(!service.showsLists)
     case .library where hasSource: libraryContent
     case .library:
 #if os(tvOS)
@@ -566,6 +569,16 @@ struct TabsNavigationView: View {
         // has is a section of its own under it (Sasha, 2026-11-30).
         Label("Home", systemImage: "house").tag(NavigationTabs.home)
           .sidebarReselect(.home, using: sidebarReselect)
+
+        // Every service's own page; Edit ticks them and drags them into order (Sasha, 2026-12-25).
+        Section {
+          ForEach(sidebarRows(.services)) { place in
+            macSidebarRow(place)
+          }
+          .onMove(perform: sidebarEditing == .services ? { moveServices(from: $0, to: $1) } : nil)
+        } header: {
+          macSidebarHeader("SidebarServices".localized, group: .services)
+        }
 
         Section {
           ForEach(sidebarRows(.browse)) { place in
@@ -795,9 +808,15 @@ struct TabsNavigationView: View {
 #if os(macOS)
   /// A section's places: the kept ones, or every one while its Edit is on.
   private func sidebarRows(_ group: SidebarPlace.Group) -> [SidebarPlace] {
-    let places = SidebarPlace.places(in: group).filter(isAvailable)
+    let places = sectionStore.orderedPlaces(in: group).filter(isAvailable)
     if sidebarEditing == group { return places }
     return places.filter { isShown($0) }
+  }
+
+  private func moveServices(from source: IndexSet, to destination: Int) {
+    var shown = sidebarRows(.services).map(\.rawValue)
+    shown.move(fromOffsets: source, toOffset: destination)
+    sectionStore.setServiceOrder(shown: shown)
   }
 
   /// One row shape in and out of Edit, as the TV app's: the checkbox comes and goes
@@ -812,7 +831,13 @@ struct TabsNavigationView: View {
           .labelsHidden()
           .tint(.accentColor)
       }
-      Label(place.title, systemImage: place.systemImage)
+      place.label
+      if editing, place.group == .services {
+        Spacer(minLength: 0)
+        Image(systemName: "line.3.horizontal")
+          .foregroundStyle(.tertiary)
+          .accessibilityHidden(true)
+      }
     }
     .padding(.leading, editing ? Self.sidebarCheckboxOutdent : 0)
     .badge(editing ? 0 : sidebarBadge(place))
@@ -1132,21 +1157,35 @@ struct TabsNavigationView: View {
           content(for: .home)
         }
 
+        TabSection("SidebarServices".localized) {
+          ForEach(tvSidebarPlaces(.services)) { place in
+            Tab(value: place.tab) {
+              content(for: place.tab)
+            } label: {
+              place.label
+            }
+          }
+        }
+
         TabSection("Catalog".localized) {
           ForEach(tvSidebarPlaces(.browse)) { place in
-            Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+            Tab(value: place.tab) {
               content(for: place.tab)
+            } label: {
+              Label(place.title, glyph: place.systemImage)
             }
           }
         }
 
         TabSection("Library".localized) {
           ForEach(tvSidebarPlaces(.library)) { place in
-            Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+            Tab(value: place.tab) {
               if let section = place.librarySection {
                 pinnedLibrary(section, tab: place.tab)
                   .requiresKinoPub(!place.worksWithoutSource)
               }
+            } label: {
+              Label(place.title, glyph: place.systemImage)
             }
           }
         }
@@ -1192,7 +1231,7 @@ struct TabsNavigationView: View {
   }
 
   private func tvSidebarPlaces(_ group: SidebarPlace.Group) -> [SidebarPlace] {
-    SidebarPlace.places(in: group).filter { isAvailable($0) && isShown($0) }
+    sectionStore.orderedPlaces(in: group).filter { isAvailable($0) && isShown($0) }
   }
 
   /// One Library section as a sidebar place: its grid alone, on a stack of its own.
@@ -1271,6 +1310,23 @@ struct TabsNavigationView: View {
       .customizationID("tab.bookmarks")
       .customizationBehavior(.disabled, for: .sidebar, .tabBar)
 
+      // «Сервисы»: each service's own page. Edit ticks and drags them, as on the Mac.
+      TabSection("SidebarServices".localized) {
+        ForEach(SidebarPlace.places(in: .services)) { place in
+          Tab(value: place.tab) {
+            padPlaceContent(place)
+          } label: {
+            place.label
+          }
+          .customizationID(Self.padCustomizationID(place))
+          .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+          .defaultVisibility(.hidden, for: .tabBar)
+          .hidden(!isAvailable(place))
+        }
+      }
+      .customizationID(Self.padServicesSectionID)
+      .defaultVisibility(.hidden, for: .tabBar)
+
       // «Каталог»: what kino.pub has, under the lists as on the Mac. A `TabSection`, since
       // the system's Edit reorders rows only inside one (`TabViewCustomization` keeps an
       // order per section, none for the top level): as top-level tabs they had ticks but
@@ -1278,8 +1334,10 @@ struct TabsNavigationView: View {
       // wait unticked in Edit.
       TabSection("Catalog".localized) {
         ForEach(padDeclaredPlaces) { place in
-          Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+          Tab(value: place.tab) {
             padPlaceContent(place)
+          } label: {
+            Label(place.title, glyph: place.systemImage)
           }
           .customizationID(Self.padCustomizationID(place))
           .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
@@ -1294,8 +1352,10 @@ struct TabsNavigationView: View {
       // its own chevron. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
       TabSection("TabLibrary".localized) {
         ForEach(Self.padMinePlaces) { place in
-          Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+          Tab(value: place.tab) {
             padPlaceContent(place)
+          } label: {
+            Label(place.title, glyph: place.systemImage)
           }
           .badge(sidebarBadge(place))
           .customizationID(Self.padCustomizationID(place))
@@ -1369,6 +1429,8 @@ struct TabsNavigationView: View {
       copySidebarSettingsToPadEdit()
       copyTabOrderToPadEdit()
     }
+    // The compact menu (Split View) lists the services in the order dragged here.
+    .onChange(of: padServiceOrder) { _, order in sectionStore.setServiceOrder(shown: order) }
     .onChange(of: padBrowseTabOrder) { _, order in copyPadEditToTabOrder(order) }
     .onChange(of: padSettingsVisibility) { copySidebarSettingsToPadEdit() }
     .onChange(of: padEditVisibility) { _, edit in copyPadEditToSidebarSettings(edit) }
@@ -1388,12 +1450,20 @@ struct TabsNavigationView: View {
   /// The places both the iPad sidebar's Edit and Settings tick. Подписки is not one: it is
   /// a tab of its own, always there.
   private static var padTickedPlaces: [SidebarPlace] {
-    SidebarPlace.places(in: .browse) + padMinePlaces
+    SidebarPlace.places(in: .services) + SidebarPlace.places(in: .browse) + padMinePlaces
   }
 
   private static func padCustomizationID(_ place: SidebarPlace) -> String { "place.\(place.rawValue)" }
 
   private static let padBrowseSectionID = "section.browse"
+  private static let padServicesSectionID = "section.services"
+
+  /// The services as dragged in the sidebar's Edit; empty until one was.
+  private var padServiceOrder: [String] {
+    (padCustomization[sectionID: Self.padServicesSectionID] ?? []).compactMap { id in
+      SidebarPlace.places(in: .services).first { Self.padCustomizationID($0) == id }?.rawValue
+    }
+  }
 
   /// The declared order, then any place added in a later build.
   private var padDeclaredPlaces: [SidebarPlace] {
@@ -1536,8 +1606,7 @@ struct TabsNavigationView: View {
   @TabContentBuilder<NavigationTabs>
   private var phoneSectionTab: some TabContent<NavigationTabs> {
     let place = phoneSection.place
-    Tab(place?.title ?? "Home".localized, systemImage: place?.systemImage ?? "house",
-        value: phoneSection.tab) {
+    Tab(value: phoneSection.tab) {
       Group {
         if let place {
           padPlaceContent(place)
@@ -1546,6 +1615,12 @@ struct TabsNavigationView: View {
         }
       }
       .environment(\.phoneSection, phoneSection)
+    } label: {
+      if let place {
+        place.label
+      } else {
+        Label("Home", systemImage: "house")
+      }
     }
   }
 #endif
@@ -1703,6 +1778,18 @@ struct TabsNavigationView: View {
     } else {
       gridShelfContent(shelf)
     }
+  }
+
+  /// A service's own page. Кинопаб's is its catalogue with its Continue Watching, the
+  /// others' are their lists.
+  private func serviceContent(_ service: ServicePage) -> some View {
+    MainStack(tab: .service(service), catalog: sectionModels.model("shelves-service-\(service.rawValue)") {
+      HomeCatalog(itemsService: appContext.contentService,
+                  authState: authState,
+                  errorHandler: errorHandler,
+                  service: service)
+    }, settings: shelvesSettings)
+    .id(service)
   }
 
   private func gridShelfContent(_ shelf: SidebarShelf) -> some View {
@@ -1899,14 +1986,25 @@ struct FilterCatalogTabView: View {
   @State private var showingFilters = false
 #endif
 
-  init(catalog: @autoclosure @escaping () -> LibraryCatalog) {
+  /// Pushed on another page's stack («Все» on Кинопаб's page) rather than a tab's root.
+  private let isPushed: Bool
+
+  init(isPushed: Bool = false, catalog: @autoclosure @escaping () -> LibraryCatalog) {
+    self.isPushed = isPushed
     _catalog = StateObject(wrappedValue: catalog())
   }
 
   var body: some View {
+    if isPushed {
+      page
+    } else {
+      RouteStack(tab: .catalog, zoom: true) { page }
+    }
+  }
+
+  private var page: some View {
     @Bindable var errorHandler = errorHandler
-    RouteStack(tab: .catalog, zoom: true) {
-      content
+    return content
         .platformNavigationTitle("Catalog")
 #if !os(tvOS)
 #if !os(visionOS)
@@ -1945,7 +2043,6 @@ struct FilterCatalogTabView: View {
           navigationState.pendingCatalogFilter = nil
           catalog.applyExternalFilter(pending)
         }
-    }
   }
 
   @ViewBuilder
@@ -2309,7 +2406,7 @@ private struct MacGenresView: View {
         Section(section.kind.title) {
           ForEach(section.genres) { genre in
             NavigationLink(value: Route.filteredShelf(filter(for: genre), title: GenrePluralName.title(of: genre))) {
-              Label(GenrePluralName.title(of: genre), systemImage: MacGenreSymbol.name(for: genre))
+              Label(GenrePluralName.title(of: genre), glyph: MacGenreSymbol.name(for: genre))
             }
           }
         }
@@ -2324,7 +2421,7 @@ private struct MacGenresView: View {
           ForEach(sections) { section in
             Section(section.kind.title) {
               ForEach(section.genres) { genre in
-                Label(GenrePluralName.title(of: genre), systemImage: MacGenreSymbol.name(for: genre))
+                Label(GenrePluralName.title(of: genre), glyph: MacGenreSymbol.name(for: genre))
                   .tag(Optional(genre.id))
                   .id(genre.id)
               }
@@ -2441,10 +2538,10 @@ private struct GuestSectionsView: View {
         Text(row.title)
         Text(subtitle)
       } icon: {
-        Image(systemName: row.symbol)
+        Image(glyph: row.symbol)
       }
     } else {
-      Label(row.title, systemImage: row.symbol)
+      Label(row.title, glyph: row.symbol)
     }
   }
 
@@ -3248,7 +3345,8 @@ private extension String {
 /// A glyph per genre — kino.pub sends no icons. Every name kino.pub's config lists
 /// (film, documentary, TV-show and music genres) has its own; a genre that is also a
 /// sidebar place (Аниме, Мультфильм, Документальный…) takes that place's glyph, so the
-/// two lists draw it alike (Sasha, 2026-12-01).
+/// two lists draw it alike (Sasha, 2026-12-01). `genre_…` names are our own symbols
+/// (`Image(glyph:)`), so draw a name from here with that, never with `systemImage:`.
 enum MacGenreSymbol {
   static func name(for genre: MediaGenre) -> String {
     name(genreID: genre.genreID, title: genre.title)
@@ -3268,23 +3366,23 @@ enum MacGenreSymbol {
   private static let byGenreID: [String: String] = [
     "exclusive": "seal",
     // Films and series.
-    "action": "flame",
+    "action": "genre_action",
     "adventure": "map",
     "animation": SidebarShelf.cartoons.systemImage,
     "anime": SidebarShelf.anime.systemImage,
     "biography": "person.text.rectangle",
-    "comedy": "face.smiling",
+    "comedy": "genre_comedy",
     "concert": SidebarShelf.concerts.systemImage,
     "tv-show": "tv",
-    "crime": "lock",
+    "crime": "genre_crime",
     "documentary": SidebarShelf.documentaries.systemImage,
     "dorama": "heart.text.square",
-    "drama": "theatermasks",
+    "drama": "genre_drama",
     "erotic": "18.circle.fill",
     "family": "figure.2.and.child.holdinghands",
-    "fantasy": "wand.and.rays",
+    "fantasy": "genre_fantasy",
     "history": "building.columns",
-    "horror": "eye",
+    "horror": "genre_horror",
     "kids": "teddybear",
     "music": "music.note",
     "musical": "music.mic",
@@ -3292,14 +3390,14 @@ enum MacGenreSymbol {
     "news": "newspaper",
     "noir": "cloud.moon.rain",
     "romance": "heart",
-    "sci-fi": "sparkles",
+    "sci-fi": "genre_scifi",
     "short": SidebarShelf.shorts.systemImage,
     "soap": "bubble.left.and.text.bubble.right",
     "sport": "sportscourt",
     "stand-up": SidebarShelf.standup.systemImage,
     "supernatural": "moon.haze",
     "theater": "ticket",
-    "thriller": "bolt",
+    "thriller": "genre_thriller",
     "tv-movie": "tv",
     "vaudeville": "theatermask.and.paintbrush",
     "war": "shield",
@@ -3386,11 +3484,11 @@ enum MacGenreSymbol {
 
 
   private static let stems: [(String, String)] = [
-    ("мелодрам", "heart"), ("драм", "theatermasks"), ("комеди", "face.smiling"),
-    ("ужас", "eye"), ("фантаст", "sparkles"), ("фэнтез", "wand.and.rays"),
-    ("триллер", "bolt"), ("детектив", "magnifyingglass"), ("мульт", SidebarShelf.cartoons.systemImage),
+    ("мелодрам", "heart"), ("драм", "genre_drama"), ("комеди", "genre_comedy"),
+    ("ужас", "genre_horror"), ("фантаст", "genre_scifi"), ("фэнтез", "genre_fantasy"),
+    ("триллер", "genre_thriller"), ("детектив", "magnifyingglass"), ("мульт", SidebarShelf.cartoons.systemImage),
     ("аниме", SidebarShelf.anime.systemImage), ("документ", SidebarShelf.documentaries.systemImage),
-    ("криминал", "lock"), ("приключ", "map"), ("семейн", "figure.2.and.child.holdinghands"),
+    ("криминал", "genre_crime"), ("боевик", "genre_action"), ("приключ", "map"), ("семейн", "figure.2.and.child.holdinghands"),
     ("воен", "shield"), ("истор", "building.columns"), ("музык", "music.note"),
     ("спорт", "sportscourt"), ("биограф", "person.text.rectangle"), ("детск", "teddybear"),
     ("реалити", "video"), ("ток-шоу", "bubble.left.and.bubble.right"), ("новост", "newspaper"),
@@ -3578,7 +3676,13 @@ final class PhoneSection {
   /// ticks: every one is a tap away here, and the tab bar keeps its own settings
   /// (Sasha, 2026-12-01).
   static func offered(barTabs: Set<NavigationTabs>) -> [SidebarPlace] {
-    SidebarPlace.places(in: .browse).filter { !barTabs.contains($0.tab) }
+    services + SidebarPlace.places(in: .browse).filter { !barTabs.contains($0.tab) }
+  }
+
+  /// The services ticked in Settings, in the viewer's order.
+  static var services: [SidebarPlace] {
+    let store = SectionVisibilityStore.shared
+    return store.orderedServices.filter { store.isSidebarPlaceVisible($0) }
   }
 }
 
@@ -3596,11 +3700,13 @@ private struct PhoneSectionSync: ViewModifier {
   let section: PhoneSection
   let barTabs: Set<NavigationTabs>
   @Environment(NavigationState.self) private var navigationState
+  @ObservedObject private var store = SectionVisibilityStore.shared
 
   func body(content: Content) -> some View {
     content
       .onAppear(perform: dropUnavailablePlace)
       .onChange(of: barTabs) { dropUnavailablePlace() }
+      .onChange(of: store.sidebarPlaceVisibility) { dropUnavailablePlace() }
       .onChange(of: section.place) { old, _ in
         if navigationState.selectedTab == (old?.tab ?? .home) {
           navigationState.selectedTab = section.tab
@@ -3660,11 +3766,16 @@ private struct PhoneSectionMenuButton: View {
     Menu {
       Picker(selection: Binding(get: { section.place }, set: { section.place = $0 })) {
         Label("Home", systemImage: "house").tag(SidebarPlace?.none)
+        Section("SidebarServices") {
+          ForEach(offered.filter { $0.group == .services }) { place in
+            place.label.tag(Optional(place))
+          }
+        }
         Section {
           // A kind picked in «Ещё» joins the list, ticked, while it is the one shown:
           // the submenu row can't carry a value (no second line on iOS 27.3).
-          ForEach(offered.filter { $0.shelf == nil || $0 == section.place }) { place in
-            Label(place.title, systemImage: place.systemImage).tag(Optional(place))
+          ForEach(offered.filter { $0.group != .services && ($0.shelf == nil || $0 == section.place) }) { place in
+            Label(place.title, glyph: place.systemImage).tag(Optional(place))
           }
         }
       } label: {
@@ -3679,7 +3790,7 @@ private struct PhoneSectionMenuButton: View {
         Section {
           Picker(selection: Binding(get: { section.place }, set: { section.place = $0 })) {
             ForEach(kinds) { place in
-              Label(place.title, systemImage: place.systemImage).tag(Optional(place))
+              Label(place.title, glyph: place.systemImage).tag(Optional(place))
             }
           } label: {
             Label("SectionMenuMore", systemImage: "ellipsis.circle")

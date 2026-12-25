@@ -1927,7 +1927,7 @@ struct MediaItemHeroView: View {
               focus: $focus,
               popupSubtitle: popupOriginalTitle,
               summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
-                                                connected: connectedOpening),
+                                                connected: lineOpening),
               onOpen: episodeInfoAction,
               openRequest: infoOpenRequest
             )
@@ -2177,7 +2177,7 @@ struct MediaItemHeroView: View {
   /// Band width breakpoints, widest first: a full Mac window or a landscape iPad Pro,
   /// a half-screen window or a portrait iPad, anything narrower.
   static let posterAccentBandShares: [(minWidth: CGFloat, share: CGFloat)] = [
-    (1200, 0.5), (900, 0.42), (0, 0.34)
+    (1200, 0.5), (900, 0.42), (800, 0.34), (0, 0.3)
   ]
   /// Black over the blurred poster behind a poster hero, so the light chrome reads.
   static let posterWashDim: Double = 0.35
@@ -2777,7 +2777,7 @@ struct MediaItemHeroView: View {
           focus: $focus,
           popupSubtitle: popupOriginalTitle,
           summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
-                                                connected: connectedOpening),
+                                                connected: lineOpening),
           onOpen: episodeInfoAction,
           openRequest: infoOpenRequest
         )
@@ -3028,9 +3028,7 @@ struct MediaItemHeroView: View {
           .frame(width: creditsColumnWidth, alignment: .leading)
       }
 #if !os(tvOS)
-      // The corner poster's column stays clear all the way down: the whole synopsis ran
-      // under it (Sasha, 2026-11-08).
-      if showsCornerPoster, !phoneHeroGrows {
+      if posterColumnReachesWords {
         Color.clear
           .frame(width: max(0, posterColumnWidth - Self.columnGutter))
           .accessibilityHidden(true)
@@ -3096,7 +3094,7 @@ struct MediaItemHeroView: View {
         allowsFocus: MediaItemHeroFocusPolicy.plotAllowsFocus(entryLanded: actionEntryClaimed),
         popupSubtitle: popupOriginalTitle,
         summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
-                                                connected: connectedOpening),
+                                                connected: lineOpening),
         onOpen: episodeInfoAction
       )
       .padding(.vertical, Self.contentSpacing / 2)
@@ -3111,7 +3109,7 @@ struct MediaItemHeroView: View {
         focus: $focus,
         popupSubtitle: popupOriginalTitle,
         summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
-                                                connected: connectedOpening),
+                                                connected: lineOpening),
         onOpen: episodeInfoAction,
         openRequest: infoOpenRequest
       )
@@ -3522,6 +3520,9 @@ struct MediaItemHeroView: View {
   private func phoneLineSlot(lines: Int, font: Font) -> some View {
     Text(verbatim: Array(repeating: " ", count: max(lines, 1)).joined(separator: "\n"))
       .font(font)
+      // Never squeezed to fewer lines: the words over it do not shrink, and the synopsis
+      // ran over the playback line beside a corner poster (iPad mini, 2026-12-25).
+      .fixedSize(horizontal: false, vertical: true)
       .hidden()
       .accessibilityHidden(true)
   }
@@ -4084,9 +4085,19 @@ struct MediaItemHeroView: View {
       .heroTextArrival(value: facts)
   }
 
+  /// What the line and the Info sheet speak of when Play does not open Кинопаб: the connected
+  /// source on a page without it, or the one «Продолжить» goes on in (Sasha, 2026-12-25: «4K то
+  /// откуда взялось?» over Filmix's 720p). What that source has not said yet is left out.
+  private var lineOpening: ConnectedOpening? {
+    if let connectedOpening { return connectedOpening }
+    guard let source = continuingSource else { return nil }
+    return ConnectedOpening(playback: source.opening ?? source.facts
+                              ?? TitlePlaybackFacts(sourceQuality: nil, captions: false))
+  }
+
   private var playbackFacts: TitlePlaybackFacts {
     let ratings = playbackLineCarriesAge ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : []
-    if let connectedOpening { return connectedOpening.line(ratings: ratings, runtime: runtimeText) }
+    if let lineOpening { return lineOpening.line(ratings: ratings, runtime: runtimeText) }
     return TitlePlaybackFacts(
       mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText,
       ratings: ratings, opening: runtimeVersion)
@@ -4157,31 +4168,38 @@ struct MediaItemHeroView: View {
   static let voicingBadgeAssets: [String: String] = ["DUB": "dub"]
 
 
+#if !os(tvOS)
+  /// The room the longest row of buttons, Trailer aside, needs to stay on one line; grows with the type.
+  @ScaledMetric(relativeTo: .body) private var actionsMinWidth = MediaActionMetrics.minimumRowWidth
+  /// Narrower than this the people's column is not worth its place.
+  private static let creditsColumnMinWidth: CGFloat = 180
+#endif
+
   /// The column on the right, on every screen but a phone's — never moved under the
-  /// synopsis: the synopsis and the column both narrow instead (Sasha, 2026-11-09). Beside
-  /// a corner poster it sits left of the poster's column.
+  /// synopsis: the synopsis and the column both narrow instead (Sasha, 2026-11-09).
   private var showsCreditsColumn: Bool {
 #if os(iOS)
     // Use the full measure for the synopsis at accessibility sizes. The cast
     // and crew are still available in their own section below the hero.
     guard !pageTypeSize.isAccessibilitySize else { return false }
 #endif
-    // A title kino.pub does not have keeps the column from the first frame: its people
-    // come with TMDB's answer, and a column arriving then moved the synopsis and scores.
+    // Kept from the first frame: people can come with a later answer, and a column
+    // arriving then moved the synopsis and scores.
     guard !creditLines.isEmpty || reservesCreditsColumn else { return false }
 #if os(tvOS)
     return true
 #else
     // Keep both columns readable in narrow windows and beside a portrait poster.
     guard !phoneHeroGrows, landscapeVariant == .standard, let available = creditsRoom else { return false }
-    return available >= MediaItemPlotView.maxWidth * 0.65
+    // …and the buttons on one line beside the people (Sasha, 2026-12-25).
+    return available >= max(MediaItemPlotView.maxWidth * 0.65, actionsMinWidth + Self.creditsColumnMinWidth)
 #endif
   }
 
-  /// A TMDB-only film or series whose hero names its people: the column stays whether
-  /// TMDB has answered yet or not (its scores live there either way).
+  /// A title whose hero names its people: the column stays whether they have arrived yet
+  /// or not (its scores live there either way). TMDB-only titles first, every title since
+  /// 2026-12-25: a card without a cast moved the synopsis and scores once the details came.
   private var reservesCreditsColumn: Bool {
-    guard isExternalTitle else { return false }
     let profile = mediaItem.presentation
     return profile.showsHeroCastLine || (profile.showsHeroAuthorLine && !isSeries)
   }
@@ -4200,8 +4218,21 @@ struct MediaItemHeroView: View {
     guard heroBandSize.width > 0 else { return nil }
     let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.horizontalInset
     var available = heroBandSize.width - margins - Self.columnGutter
-    if showsCornerPoster { available -= posterColumnWidth }
+    if posterColumnReachesWords { available -= posterColumnWidth }
     return available
+  }
+
+  /// Whether the corner poster's column stays clear down to the buttons. Only where the
+  /// words reach up beside the poster: a phone on its side, accessibility type. Elsewhere
+  /// the synopsis is cut to a few lines and stands under the poster, so the words lie the
+  /// same with a picture, a poster or neither. The poster hero comes late, when the
+  /// picture has failed, and its column pushed the people and scores left (Sasha, 2026-12-25).
+  private var posterColumnReachesWords: Bool {
+    guard showsCornerPoster, !phoneHeroGrows else { return false }
+#if os(iOS)
+    if pageTypeSize.isAccessibilitySize { return true }
+#endif
+    return isPhoneOnItsSide
   }
 #endif
 
@@ -4218,7 +4249,9 @@ struct MediaItemHeroView: View {
     guard let available = creditsRoom, available > 0 else { return widest }
     // 360 pt wherever the window has the room — a third of it left them at 280; never
     // wider, or the people crowd the synopsis (Sasha, 2026-12-01).
-    return min(Self.creditsColumnMaxWidth, (available * Self.creditsColumnRoomShare).rounded())
+    // The buttons beside it keep one line: the people give way first.
+    return min(Self.creditsColumnMaxWidth, (available * Self.creditsColumnRoomShare).rounded(),
+               max(0, (available - actionsMinWidth).rounded(.down)))
 #endif
   }
 
@@ -4576,6 +4609,7 @@ struct MediaItemHeroView: View {
       ForEach(actionAppearances) { appearance in
         actionControl(for: appearance)
           .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
+          .leavesFullActionRow(appearance)
           .transition(.asymmetric(
             insertion: .scale(scale: 0.85).combined(with: .opacity),
             removal: .scale(scale: 0.85).combined(with: .opacity)
@@ -4753,10 +4787,12 @@ struct MediaItemHeroView: View {
   /// The sheet's «Кинопаб» line: the episode Play opens, else the film.
   private var kinoPubRowFacts: TitlePlaybackFacts? {
     guard !choosesKinoPubVersion else { return nil }
+    // No length: it is the same in every source (Sasha, 2026-12-25: «время там не надо»).
     if let (season, episode) = mediaItem.primaryEpisode {
       return TitlePlaybackFacts(mediaItem: mediaItem, season: season, episode: episode, metadata: externalMetadata)
+        .trimmed(runtime: true)
     }
-    return TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: [])
+    return TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: nil, ratings: [])
   }
 
   /// The still of what Play opens: the episode's frame, else the film's wide art.
@@ -6262,7 +6298,8 @@ private struct WhereToWatchDialog: ViewModifier {
       }) {
         WhereToWatchTVSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
                             kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
-                            servers: feed?.servers ?? [], playsInApp: playsInApp, signIn: signIn, pick: { picked = $0 })
+                            servers: feed?.servers ?? [],
+                            lastSource: feed?.titleID.flatMap(VersionSourceMemory.last), playsInApp: playsInApp, signIn: signIn, pick: { picked = $0 })
           .presentationBackground(.clear)
           .pageColorScheme()
       }
@@ -6276,6 +6313,8 @@ struct WhereToWatchTVSheet: View {
   let openKinoPub: (Int) -> Void
   /// The viewer's Plex and Jellyfin servers that have it: these rows play here.
   var servers: [WatchOffer] = []
+  /// The source the title was last played from: first.
+  var lastSource: String? = nil
   /// Whether a service's title plays in our player here (soap4.me connected), as on the page's
   /// row. Nil over Home, which has no page to play from: VK Видео and Rutube only open there.
   var playsInApp: ((WatchOffer) -> Bool)? = nil
@@ -6293,7 +6332,16 @@ struct WhereToWatchTVSheet: View {
   private static let kinoPubID = "kinopub"
 
   private var country: String { WhereToWatchPreferences.country }
-  private var rows: [WatchOffer] { servers + (offers ?? []).filter { $0.kinds != [.site] } }
+  /// Кинопаб's own row stands between these two.
+  private var rows: [WatchOffer] {
+    SourceOrder.sorted(servers + (offers ?? []).filter { $0.kinds != [.site] }, last: lastSource) { $0.provider.id }
+  }
+  private var rowsAbove: [WatchOffer] {
+    guard kinoPubCatalogID != nil else { return [] }
+    let kinoPub = SourceOrder.tier(Self.kinoPubID, last: lastSource)
+    return rows.filter { SourceOrder.tier($0.provider.id, last: lastSource) < kinoPub }
+  }
+  private var rowsBelow: [WatchOffer] { Array(rows.dropFirst(rowsAbove.count)) }
 
   private func playsHere(_ offer: WatchOffer) -> Bool {
     if MediaServers.sourceIDs.contains(offer.provider.id) { return true }
@@ -6333,6 +6381,7 @@ struct WhereToWatchTVSheet: View {
 
   /// The first row that does something: focus starts there.
   private var firstID: String? {
+    if let first = rowsAbove.first { return first.id }
     if kinoPubCatalogID != nil { return Self.kinoPubID }
     if needsClose { return Self.closeID }
     return rows.first { playsHere($0) || needsSignIn($0) || MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
@@ -6340,9 +6389,9 @@ struct WhereToWatchTVSheet: View {
 
   /// Every focusable row, in paint order. Used to keep focus put while offers stream in.
   private var rowIDs: [String] {
-    var ids: [String] = []
+    var ids = rowsAbove.map(\.id)
     if kinoPubCatalogID != nil { ids.append(Self.kinoPubID) }
-    ids.append(contentsOf: rows.map(\.id))
+    ids.append(contentsOf: rowsBelow.map(\.id))
     if needsClose { ids.append(Self.closeID) }
     return ids
   }
@@ -6364,6 +6413,7 @@ struct WhereToWatchTVSheet: View {
 
   @ViewBuilder
   private var list: some View {
+    ForEach(rowsAbove) { offerRow($0) }
     if let kinoPubCatalogID {
       Button {
         dismiss()
@@ -6378,34 +6428,7 @@ struct WhereToWatchTVSheet: View {
       }
       .focused($focusedID, equals: Self.kinoPubID)
     }
-    ForEach(rows) { offer in
-      let link = notOpened.contains(offer.id) ? nil : MediaItemHeroView.link(for: offer)
-      let plays = playsHere(offer)
-      Button {
-        if let service = signIn?(offer) {
-          signingIn = service
-          return
-        }
-        if plays {
-          pick(offer)
-          dismiss()
-          return
-        }
-        // Its page may still be claimed by the service's app; if nothing opens, the list
-        // stays, its row already says there is no app.
-        Task {
-          if await WatchServiceApp.open(offer) { dismiss() } else { notOpened.insert(offer.id) }
-        }
-      } label: {
-        row(title: offer.provider.name,
-            caption: caption(offer, hasLink: link != nil),
-            quality: needsSignIn(offer) ? nil : offer.quality) {
-          WatchProviderLogo(provider: offer.provider, size: TVMenuRowMark.side)
-        }
-        .modifier(TVMenuRowDimming(isDimmed: link == nil && !plays && !needsSignIn(offer)))
-      }
-      .focused($focusedID, equals: offer.id)
-    }
+    ForEach(rowsBelow) { offerRow($0) }
     if offers == nil {
       // Still asked: the page's own request, already under way.
       HStack(spacing: 16) {
@@ -6433,6 +6456,35 @@ struct WhereToWatchTVSheet: View {
       }
       .focused($focusedID, equals: Self.closeID)
     }
+  }
+
+  private func offerRow(_ offer: WatchOffer) -> some View {
+    let link = notOpened.contains(offer.id) ? nil : MediaItemHeroView.link(for: offer)
+    let plays = playsHere(offer)
+    return Button {
+      if let service = signIn?(offer) {
+        signingIn = service
+        return
+      }
+      if plays {
+        pick(offer)
+        dismiss()
+        return
+      }
+      // Its page may still be claimed by the service's app; if nothing opens, the list
+      // stays, its row already says there is no app.
+      Task {
+        if await WatchServiceApp.open(offer) { dismiss() } else { notOpened.insert(offer.id) }
+      }
+    } label: {
+      row(title: offer.provider.name,
+          caption: caption(offer, hasLink: link != nil),
+          quality: needsSignIn(offer) ? nil : offer.quality) {
+        WatchProviderLogo(provider: offer.provider, size: TVMenuRowMark.side)
+      }
+      .modifier(TVMenuRowDimming(isDimmed: link == nil && !plays && !needsSignIn(offer)))
+    }
+    .focused($focusedID, equals: offer.id)
   }
 
   /// `quality`: the lines it will open in here, as the mark «Выберите версию» draws.
