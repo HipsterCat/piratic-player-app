@@ -97,13 +97,13 @@ public extension TitleCharacter {
       for voice in character.voices {
         for spelling in [voice.name, voice.localizedName].compactMap({ $0 }) {
           let name = TitleMetadata.normalize(spelling)
-          if byName[name] == nil { byName[name] = image }
+          if !name.isEmpty, byName[name] == nil { byName[name] = image }
           let sound = TitleMetadata.soundKey(spelling)
           if !sound.isEmpty, bySound[sound] == nil { bySound[sound] = image }
         }
       }
     }
-    guard !byName.isEmpty else { return [:] }
+    guard !byName.isEmpty || !bySound.isEmpty else { return [:] }
     var art: [Key: URL] = [:]
     for (key, member) in people {
       let spellings = [member.localizedName, member.name].compactMap { $0 }

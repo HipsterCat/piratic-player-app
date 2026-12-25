@@ -92,6 +92,11 @@ final class TitleCharactersTests: XCTestCase {
     XCTAssertNil(art[3], "no art: the actor's photo, never TheTVDB's own copy of it")
     XCTAssertNil(art[4])
     XCTAssertTrue(TitleCharacter.art(in: [], for: cast.map { ($0.tmdbPersonId, $0) }).isEmpty)
+    // Sources send an empty Russian name for an actor they do not translate.
+    let unnamed = TitleCharacter(id: "ben", name: "Ben Linus", image: URL(string: "https://img/ben.jpg"),
+                                 voices: [VoiceCredit(name: "Michael Emerson", localizedName: "")])
+    let stranger = CastMember(name: "Хорхе Гарсиа", localizedName: "", tmdbPersonId: 4)
+    XCTAssertTrue(TitleCharacter.art(in: [unnamed], for: [(4, stranger)]).isEmpty)
   }
 
   func testRoleNameDropsVoiceTag() {

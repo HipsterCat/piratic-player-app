@@ -1968,11 +1968,14 @@ struct CastAvatarView: View {
     }
     if let loadedURL, candidates.contains(loadedURL), image != nil { return }
     if let cached = candidates.first(where: { PortraitCache.shared.image(for: $0) != nil }) {
+      // Drawn from the cache (`shown`), not from the picture that was here before.
+      image = nil
       loadedURL = cached
       return
     }
 
-    for url in candidates where !Self.missingPhotos.contains(url) {
+    // The role's face was asked above.
+    for url in candidates where url != characterArt && !Self.missingPhotos.contains(url) {
       switch await fetchPortrait(url) {
       case .loaded:
         return

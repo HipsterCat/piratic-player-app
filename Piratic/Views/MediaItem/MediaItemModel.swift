@@ -268,7 +268,8 @@ final class MediaItemModel: PlaybackTitle {
   var castSection: CastSectionData {
     // Read ahead of the cache: the page has to follow the characters, which come after the cast.
     let characters = castCharacters
-    if let cachedCast { return cachedCast }
+    // Settings › Details › Characters turned off with the page open: the photos come back.
+    if let cachedCast, cachedCast.characters.isEmpty == characters.isEmpty { return cachedCast }
     let listed = TitleMetadata.enrich(names: mediaItem.castMembers, roleDepartment: "Acting", from: externalMetadata)
     let others = CastRanking.unlisted(externalMetadata.cast, besides: listed)
     let ranked = CastRanking.ranked(listed: listed, others: others, isEpisodic: mediaItem.isEpisodicType)
