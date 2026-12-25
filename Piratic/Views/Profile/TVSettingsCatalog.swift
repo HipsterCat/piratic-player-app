@@ -2401,7 +2401,7 @@ final class TVSettingsCatalog {
     guard editing else { return }
     Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(1.5))
-      self?.host.topController?.setEditing(true, animated: true)
+      self?.host.topController.map(TSKPageController.beginEditing)
     }
   }
 #endif
@@ -3473,6 +3473,7 @@ struct TVSettingKitSettingsView: View {
           }
         )
         catalog.host.onDepthChange = { depth = $0 }
+        catalog.host.editsFullScreen = { TVNavigationStyle.current == .sidebar }
         self.catalog = catalog
       }
       if let raw = UserDefaults.standard.string(forKey: "PIRATICOpenSettingsCategoryOnce"),

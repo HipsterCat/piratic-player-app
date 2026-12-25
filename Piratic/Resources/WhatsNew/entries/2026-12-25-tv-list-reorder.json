@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["При правке списков в настройках строку можно перенести вверх, а пульт не попадает на «Удалить»"],
+  "en": ["Editing lists in Settings, a row can be moved up and the remote no longer lands on Delete"]
+}
