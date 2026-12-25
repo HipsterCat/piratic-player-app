@@ -1634,8 +1634,15 @@ struct MediaItemHeroView: View {
   private var padPortraitContentTop: CGFloat? {
     // With no picture there is nothing to keep clear: the words stay at the top, or the
     // upper half of the hero was empty black.
-    guard padPortraitHero, showsPicture, heroBandSize.width > 0 else { return nil }
+    guard padPortraitHero, showsPicture || holdsPicturePlace, heroBandSize.width > 0 else { return nil }
     return (padPortraitPictureHeight * Self.padPortraitWordsAt).rounded()
+  }
+
+  /// Portrait: the picture failed only for now (a timeout, no network), so its place is
+  /// kept and it fades in there if it comes. The words went up to the top on every such
+  /// failure (156 pt, 2026-12-25). The poster stays out meanwhile: its column narrows them.
+  private var holdsPicturePlace: Bool {
+    padPortraitHero && phase.heldBackdropKey == backdropKey
   }
 
   /// The logo's top in portrait, as a share of the picture: its lower part only.
@@ -2015,7 +2022,8 @@ struct MediaItemHeroView: View {
                            // people showing through the video (Sasha, 2026-11-30).
                            showsSharp: !isTrailerShowing,
                            onLoaded: { noteBackdrop(loaded: true) },
-                           onFailed: { noteBackdrop(loaded: false) })
+                           onFailed: { noteBackdrop(loaded: false) },
+                           onMissing: { noteBackdropMissing() })
           .id(localCacheEpoch)
           .onChange(of: CGSize(width: size.width,
                                height: CompactHeroPicture.fromTopPictureHeight(
@@ -2326,12 +2334,19 @@ struct MediaItemHeroView: View {
   private func noteBackdrop(loaded: Bool) {
     let key = backdropKey
     if let backdropOutcome, backdropOutcome.key == key, backdropOutcome.loaded == loaded { return }
+    // Only a place the words were already laid out for is held (`holdsPicturePlace`).
+    phase.heldBackdropKey = !loaded && showsPicture ? key : nil
     // No `withAnimation`: its transaction reached the whole hero, and when the picture
     // landed in the same update as the details payload, every structural change in it
     // (the button row, the facts line's ViewThatFits, the vibrant labels) crossfaded
     // the card's version with the title's — two button rows on screen (2026-11-30).
     // The backdrop layers animate `showsPicture` themselves.
     backdropOutcome = (key, loaded)
+  }
+
+  /// There is no picture after all (404 / 410): its place is given up.
+  private func noteBackdropMissing() {
+    if phase.heldBackdropKey == backdropKey { phase.heldBackdropKey = nil }
   }
 
   /// One crossfade for every change of what the hero is: wash → picture, poster →
@@ -2355,7 +2370,10 @@ struct MediaItemHeroView: View {
 
   /// Portrait accent whenever the catalogue sent no `wide` still.
   private var showsCornerPoster: Bool {
-    needsPosterAccent && heroPosterURL != nil
+#if !os(tvOS)
+    if holdsPicturePlace { return false }
+#endif
+    return needsPosterAccent && heroPosterURL != nil
   }
 
 #if !os(tvOS)
@@ -2481,7 +2499,8 @@ struct MediaItemHeroView: View {
         WideHeroPicture(urls: backdropCandidates, width: size.width, height: size.height,
                         coveredLeading: pageMargins?.coveredLeading ?? 0,
                         onLoaded: { noteBackdrop(loaded: true) },
-                        onFailed: { noteBackdrop(loaded: false) })
+                        onFailed: { noteBackdrop(loaded: false) },
+                        onMissing: { noteBackdropMissing() })
           .id(localCacheEpoch)
           .opacity(showsPicture ? 1 : 0)
           .onChange(of: WideHeroPicture.decodeSize(width: size.width), initial: true) { _, decode in

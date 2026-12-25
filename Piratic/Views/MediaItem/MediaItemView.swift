@@ -221,6 +221,8 @@ final class MediaItemHeroPhase {
   var isHeroOnScreen = true
   /// What became of the backdrop candidates, keyed by them (`MediaItemHeroView`).
   var backdropOutcome: (key: String, loaded: Bool)?
+  /// The candidates that failed only for now, whose place the portrait iPad hero keeps.
+  var heldBackdropKey: String?
   /// What became of the blurred poster behind a poster hero, keyed by its URL.
   var washOutcome: (key: String, loaded: Bool)?
   /// What the shared title slot drew, and the logo language it got.
