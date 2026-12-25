@@ -125,9 +125,12 @@ extension MediaServerCopy {
       if let same = copies.first(where: { $0.id == picked.id }) { return same }
       if let alike = best(copies.filter { $0.key == picked.key }) { return alike }
     }
-    if let maxLines, let fitting = best(copies.filter { ($0.lines ?? .max) <= maxLines }) { return fitting }
+    if maxLines != nil, let fitting = best(copies.filter { $0.fits(maxLines) }) { return fitting }
     return best(copies)
   }
+
+  /// No bigger than the size set in Settings.
+  func fits(_ maxLines: Int?) -> Bool { maxLines.map { (lines ?? .max) <= $0 } ?? true }
 
   /// The words of a file's own name that say more than its picture does («Director's Cut»).
   /// Jellyfin names a version by what follows the film's name, or by the whole file name.
@@ -151,7 +154,16 @@ final class MediaServerPicks {
     let key: String
   }
 
+  /// The file last opened, and the server it is on: of two servers of one service, a title
+  /// goes on where it was.
+  struct Played: Codable, Equatable {
+    let titleID: Int
+    let id: String
+    let serverID: UUID
+  }
+
   static let shared = MediaServerPicks()
+  private static let playedKey = "mediaServerPlayed.v1"
   private static let storageKey = "mediaServerFiles.v1"
   private static let limit = 200
 
@@ -163,6 +175,7 @@ final class MediaServerPicks {
   private let defaults: UserDefaults
   /// The latest last.
   private var files: [Kept]
+  private var played: [Played]
   /// Until the app quits: a quality is picked for the connection at hand, and one kept for
   /// good would leave a soft picture at home.
   private var qualities: [Int: String] = [:]
@@ -170,6 +183,18 @@ final class MediaServerPicks {
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
     files = defaults.data(forKey: Self.storageKey).flatMap { try? JSONDecoder().decode([Kept].self, from: $0) } ?? []
+    played = defaults.data(forKey: Self.playedKey).flatMap { try? JSONDecoder().decode([Played].self, from: $0) } ?? []
+  }
+
+  func played(for titleID: Int) -> Played? { played.last { $0.titleID == titleID } }
+
+  func recordPlayed(_ copy: MediaServerCopy, on serverID: UUID, for titleID: Int) {
+    let latest = Played(titleID: titleID, id: copy.id, serverID: serverID)
+    guard played(for: titleID) != latest else { return }
+    played.removeAll { $0.titleID == titleID }
+    played.append(latest)
+    played.removeFirst(max(0, played.count - Self.limit))
+    if let data = try? JSONEncoder().encode(played) { defaults.set(data, forKey: Self.playedKey) }
   }
 
   func file(for titleID: Int) -> File? { files.last { $0.titleID == titleID }?.file }

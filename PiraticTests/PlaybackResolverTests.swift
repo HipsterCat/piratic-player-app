@@ -1,5 +1,6 @@
 @testable import KinoPubBackend
 @testable import PiraticMetadata
+import PiraticUI
 import XCTest
 @testable import Piratic
 
@@ -66,6 +67,38 @@ final class PlaybackResolverTests: XCTestCase {
     let next = title.resolver.serverEpisodeToPlay("jellyfin")
     XCTAssertEqual(next?.season, 1)
     XCTAssertEqual(next?.episode, 1, "The episode Кинопаб's Play opens")
+  }
+
+  /// What the kept library said and the server then confirmed keeps its files on the row; an
+  /// episode that moved to another item is asked about anew.
+  func testFilesStayWithTheirItem() {
+    let title = StubTitle(series())
+    let source = server("a", episode: 1).source
+    func found(_ items: [Int: String]) -> [MediaServerTitle] {
+      [MediaServerTitle(source: source, itemIDs: ["a"], episodes: items.sorted { $0.key < $1.key }.map {
+        MediaServerEpisode(season: 1, episode: $0.key, itemID: $0.value)
+      })]
+    }
+    let first = PlaybackResolver.ServerFileKey(sourceID: "jellyfin", season: 1, episode: 1)
+    let second = PlaybackResolver.ServerFileKey(sourceID: "jellyfin", season: 1, episode: 2)
+    title.resolver.setServerTitles(found([1: "x", 2: "y"]))
+    title.resolver.serverFiles = [first: .found([MediaServerCopy(itemID: "x", versionID: "1")]),
+                                  second: .found([MediaServerCopy(itemID: "y", versionID: "1")])]
+    title.resolver.setServerTitles(found([1: "x", 2: "z", 3: "w"]))
+    XCTAssertNotNil(title.resolver.serverFiles[first])
+    XCTAssertNil(title.resolver.serverFiles[second])
+    title.resolver.setServerTitles([])
+    XCTAssertTrue(title.resolver.serverFiles.isEmpty)
+  }
+
+  /// The player walks on by itself only where nobody has to pick.
+  func testACardsOtherSourceIsTheViewersPick() {
+    let card = MediaCard(MediaItem.mock())
+    let failed = DeferredCardPlayback(card: card, failure: SourceUnavailable(text: "Plex не отвечает"))
+    PlaybackAlternatives.shared.setCard(titleID: card.itemID, provider: { _ in
+      [.init(id: "kinopub", title: "", needsPick: true) { .failed("") }]
+    }, advance: { _ in nil })
+    XCTAssertEqual(PlaybackAlternatives.shared.alternatives(for: failed).map(\.needsPick), [true])
   }
 
   /// An episode on the viewer's server showed the magnifying glass while the series showed Play

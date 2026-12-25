@@ -185,12 +185,18 @@ are the honest filler. **English only** — the quality on other languages does 
 **prd** — The source last played for a title is remembered (`VersionSourceMemory`) and used for
 Continue and for the next episode — on the title page and on every card's Play (Sasha,
 2026-12-22: «карточки в продолжить должны помнить источник»). A card asks only that one source
-(`RememberedSourcePlayback`, at most 10 s) and plays kino.pub when it gives nothing; a downloaded
-copy still plays from the device.
+(`RememberedSourcePlayback`, at most 10 s), without waiting more than a second for kino.pub; a
+downloaded copy still plays from the device. Remembered beside the source: the voice, the server and
+its file (`MediaServerPicks`), Filmix's page (`FilmixPageMemory`).
+
+**prd** — When that source gives nothing, nothing else plays by itself (Sasha, 2026-12-25). The card
+says why and offers the viewer's other servers that have the title, then kino.pub; the player does the
+same when it is already up, and before the next episode. What is picked plays this once
+(`noteStandIn`); a source not set up on this device gives way to the pick.
 
 **prd** — The memory follows the viewer to their other devices through iCloud, under the settings
-sync switch: the latest pick wins, wherever it was made. A device signed out of the source plays
-kino.pub (soap4.me, Filmix and sakh.tv sign-ins travel by iCloud Keychain and, to an Apple TV, `AccountRelay`; kino.pub's does not). A source that only stood in for one that failed does not
+sync switch: the latest pick wins, wherever it was made. A device signed out of the source says
+so and offers others (soap4.me, Filmix and sakh.tv sign-ins travel by iCloud Keychain and, to an Apple TV, `AccountRelay`; kino.pub's does not). A source that only stood in for one that failed does not
 replace the viewer's pick.
 
 Mid-play a dead stream still offers other sources in the

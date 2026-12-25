@@ -53,6 +53,20 @@ enum VersionSourceMemory {
     return nil
   }
 
+  /// The source by its name, for a sentence about it.
+  static func name(of sourceID: String) -> String {
+    if let kind = TVSource.Kind(rawValue: sourceID) { return kind.title }
+    return switch sourceID {
+    case "soap4me": "soap4.me"
+    case "filmix": "Filmix"
+    case "vkvideo": "VK Видео"
+    case "rutube": "Rutube"
+    case "hdrezka": "Rezka"
+    case "anilibria": "AniLibria"
+    default: sourceID.prefix(1).uppercased() + sourceID.dropFirst()
+    }
+  }
+
   /// A Lampac module id as the service whose mark «Выберите версию» shows.
   static func lampacServiceID(_ module: String) -> String {
     switch module {

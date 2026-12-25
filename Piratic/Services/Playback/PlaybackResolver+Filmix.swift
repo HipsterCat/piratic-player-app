@@ -42,6 +42,8 @@ extension PlaybackResolver {
         do { post = try await Self.askFilmix(identity, page: ask.pageID) } catch { continue }
         guard let self, self.filmixAsking == ask else { return }
         self.filmixAsking = nil
+        // The page it played from is gone: the title is searched for as before.
+        if post == nil, self.forgetFilmixPage() { return self.loadFilmix() }
         if self.filmixPost != post { self.filmixPost = post }
         if post != nil { FilmixAccount.shared.refreshProfile() }
         return
@@ -60,8 +62,18 @@ extension PlaybackResolver {
     }
   }
 
-  /// The number of the title's page on Filmix, set by a person in Title IDs.
-  var filmixPage: Int? { catalogIDs["filmix"].flatMap(FilmixClient.pageID) }
+  /// The number of the title's page on Filmix: set by a person in Title IDs, else the one it
+  /// was last played from here.
+  var filmixPage: Int? {
+    catalogIDs["filmix"].flatMap(FilmixClient.pageID) ?? FilmixPageMemory.page(for: titleID)
+  }
+
+  /// The remembered page has nothing. False when none was remembered.
+  func forgetFilmixPage() -> Bool {
+    guard catalogIDs["filmix"].flatMap(FilmixClient.pageID) == nil, FilmixPageMemory.page(for: titleID) != nil else { return false }
+    FilmixPageMemory.record(nil, for: titleID)
+    return true
+  }
 
   /// The title's ids came or changed: a page saved for Filmix is opened, not searched for
   /// (Sasha 2026-12-25: «вставил ссылку на филмикс … а она не появилась в где смотреть»).
@@ -219,6 +231,7 @@ extension PlaybackResolver {
       return FilmixPlayOutcome()
     }
     func video(_ file: FilmixFile, _ url: URL) -> ExternalVideo {
+      FilmixPageMemory.record(id, for: titleID)
       let name = episode == nil ? "Filmix · \(file.displayName)" : file.displayName
       return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: name,
                                    streamURL: url, userAgent: nil,
@@ -257,4 +270,30 @@ extension PlaybackResolver {
 
   /// The Filmix voice last picked (any title), as `FilmixFile.voiceKey`.
   static let filmixVoiceKey = "filmixVoice"
+}
+
+/// The Filmix page a title was last played from, on this device: the next play opens it
+/// without searching Filmix by the title's names again.
+@MainActor
+enum FilmixPageMemory {
+  private struct Kept: Codable {
+    let titleID: Int
+    let page: Int
+  }
+
+  private static let storageKey = "filmixPages.v1"
+  private static let limit = 200
+  /// The latest last.
+  private static var kept: [Kept] = UserDefaults.standard.data(forKey: storageKey)
+    .flatMap { try? JSONDecoder().decode([Kept].self, from: $0) } ?? []
+
+  static func page(for titleID: Int) -> Int? { kept.last { $0.titleID == titleID }?.page }
+
+  static func record(_ page: Int?, for titleID: Int) {
+    guard titleID != 0, self.page(for: titleID) != page else { return }
+    kept.removeAll { $0.titleID == titleID }
+    if let page { kept.append(Kept(titleID: titleID, page: page)) }
+    kept.removeFirst(max(0, kept.count - limit))
+    if let data = try? JSONEncoder().encode(kept) { UserDefaults.standard.set(data, forKey: storageKey) }
+  }
 }

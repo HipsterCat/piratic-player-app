@@ -38,6 +38,9 @@ final class PlaybackAlternatives {
     let id: String
     /// The button: «Смотреть на Filmix».
     let title: String
+    /// Never tried by the player itself: a card goes on in the source remembered for it, and
+    /// another one is the viewer's to pick.
+    var needsPick = false
     let resolve: @MainActor () async -> Outcome
   }
 
@@ -82,6 +85,8 @@ final class PlaybackAlternatives {
 
   func alternatives(for item: any PlayableItem) -> [Alternative] {
     let titleID = (item as? ExternalVideo)?.titleID ?? item.metadata.id
+    // A card's Play that came to nothing: only the card knows which source it was.
+    if item is DeferredCardPlayback, let card, card.titleID == titleID { return Array(card.provider(item).prefix(Self.limit)) }
     var found = providers.last { $0.titleID == titleID }?.provider(item) ?? []
     if found.isEmpty, let card, card.titleID == titleID { found = card.provider(item) }
     return Array(found.prefix(Self.limit))

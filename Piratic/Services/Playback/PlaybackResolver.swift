@@ -266,6 +266,7 @@ final class PlaybackResolver {
       break
     case "filmix":
       filmixPost = await Self.findFilmix(identity, page: filmixPage)
+      if filmixPost == nil, forgetFilmixPage() { filmixPost = await Self.findFilmix(identity, page: filmixPage) }
       if filmixPost == nil { await findLampacCopy(on: sourceID, identity: identity) }
     case "vkvideo", "rutube":
       if identity.isSeries {
@@ -275,7 +276,7 @@ final class PlaybackResolver {
         if let server = LampacAccount.storedServer { await checkLampacOffers(server: server, key: identity.lampacKey) }
       }
     case _ where MediaServers.sourceIDs.contains(sourceID):
-      await findServerTitles()
+      await findServerTitles(on: sourceID)
     default:
       await findLampacCopy(on: sourceID, identity: identity)
     }
