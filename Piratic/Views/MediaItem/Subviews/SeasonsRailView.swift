@@ -4099,8 +4099,11 @@ extension SeasonsRailView {
   /// known from its card, the number of seasons is not. The season line's height kept
   /// empty and a rail of episode cards with nothing in them yet, on the rail's own grid —
   /// so the real one takes their place instead of pushing everything under it down
-  /// (Sasha, 2026-12-01).
+  /// (Sasha, 2026-12-01). What our own sources already know of the seasons, «Календарь» for a
+  /// series opened from it, is on the line at once (Sasha, 2026-12-25).
   struct Placeholder: View {
+    var metadata = TitleMetadata()
+
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.pageMargins) private var pageMargins
     @State private var railWidth: CGFloat = SeasonsRailView.referenceWidth
@@ -4118,11 +4121,39 @@ extension SeasonsRailView {
       return card
     }
 
+    /// The numbered seasons; one whose first episode is still ahead has its calendar and day.
+    static func tabs(_ metadata: TitleMetadata) -> [SeasonTab] {
+      metadata.seasonSummaries.filter { $0.seasonNumber > 0 && ($0.episodeCount ?? 0) > 0 }
+        .sorted { $0.seasonNumber < $1.seasonNumber }
+        .map { season in
+          let premiere = metadata.nextEpisode.flatMap {
+            $0.seasonNumber == season.seasonNumber && $0.episodeNumber == 1 ? $0.airDate : nil
+          }
+          return SeasonTab(id: season.seasonNumber, first: season.seasonNumber, last: season.seasonNumber,
+                           status: premiere == nil ? .available : .soon,
+                           premiereDate: premiere, episodeCount: season.episodeCount)
+        }
+    }
+
+    /// The season that is on now: the next episode's, else the last one out.
+    static func openingTab(_ tabs: [SeasonTab], _ metadata: TitleMetadata) -> SeasonTab? {
+      let out = tabs.filter { $0.status == .available }
+      return out.first { $0.first == metadata.nextEpisode?.seasonNumber } ?? out.last ?? tabs.last
+    }
+
     var body: some View {
       VStack(alignment: .leading, spacing: SeasonsRailView.stripToRailSpacing) {
-        // The season line's height, with nothing in it: how many seasons is not known.
-        SeasonTabStrip(tabs: [], selectedID: nil, inset: pageInset, title: " ", onSelect: { _ in })
-          .hidden()
+        let tabs = Self.tabs(metadata)
+        if tabs.isEmpty {
+          // The season line's height, with nothing in it: how many seasons is not known.
+          SeasonTabStrip(tabs: [], selectedID: nil, inset: pageInset, title: " ", onSelect: { _ in })
+            .hidden()
+        } else {
+          SeasonTabStrip(tabs: tabs, selectedID: Self.openingTab(tabs, metadata)?.id, inset: pageInset,
+                         title: tabs.count == 1 ? SeasonText(tabs[0].first).formatted(.long) : nil,
+                         count: tabs.count == 1 ? tabs[0].episodeCount.map(String.init) : nil,
+                         onSelect: { _ in })
+        }
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(alignment: .top, spacing: metrics.gutter) {
             ForEach(0..<max(metrics.columns, 1) + 1, id: \.self) { _ in

@@ -2368,6 +2368,8 @@ final class MediaItemModel: PlaybackTitle {
     guard !seasons.isEmpty else { return }
     var meta = externalMetadata
     meta.seasonSummaries = seasons
+    meta.numberOfSeasons = seasons.count
+    meta.numberOfEpisodes = seasons.reduce(0) { $0 + ($1.episodeCount ?? 0) }
     meta.nextEpisode = answer.nextEpisode()
     externalMetadata = meta
     refreshingFrom = meta
