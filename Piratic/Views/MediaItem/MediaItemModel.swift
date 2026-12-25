@@ -4456,7 +4456,7 @@ final class MediaItemModel: PlaybackTitle {
     libraryState.setWatchlist(itemId: mediaItemId, value: isInWatchlist)
     if isInWatchlist {
       FollowedSeriesStore.shared.observe(MediaCard(mediaItem), isFollowed: true)
-      // Following is what new-episode notifications are for — ask now, not at launch.
+      // Following is what new-episode notifications are for — ask here, not at launch.
       NotificationPermission.shared.requestInContext()
       presentHud(systemImage: "plus", title: "Added to Watchlist")
     } else {
@@ -4539,7 +4539,6 @@ final class MediaItemModel: PlaybackTitle {
       do {
         let folderId = try await model.actionsService.createBookmarkFolder(title: title)
         try await model.itemsService.toggleBookmark(itemId: model.mediaItemId, folderId: folderId)
-        NotificationPermission.shared.requestInContext()
         let wasSaved = !model.folderIDsContainingItem.isEmpty
         model.folderIDsContainingItem = BookmarkMembershipStore.shared.toggle(
           itemID: model.mediaItemId, folderID: folderId, serverHint: model.folderIDsContainingItem)
