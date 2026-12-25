@@ -1544,7 +1544,12 @@ class PlayerManager: ObservableObject {
   /// The viewer's own server is one link: while pieces of the stream keep coming a slow start
   /// is waited out (`PlaybackStartup.ownServerExtra`). Cut at 25 s and begun again, Sasha's
   /// Jellyfin failed with the third piece on its way (2026-12-25). A server that has sent
-  /// nothing gets no more time. Says whether it waited.
+  /// nothing gets no more time.
+  ///
+  /// On a network slower than the stream AVPlayer never calls the item ready, not with 12 s
+  /// loaded and the picture up, and `play()` waits just as long (measured on a 300 KB/s
+  /// server, macOS 27). `playImmediately` with the first piece in makes it ready and plays.
+  /// Says whether it waited.
   @MainActor @discardableResult
   private func waitWhileOwnServerSends(until isDone: () -> Bool) async -> Bool {
     guard externalTitle?.session != nil, let item = player.currentItem else { return false }
@@ -1555,12 +1560,27 @@ class PlayerManager: ObservableObject {
     Logger.app.notice("own server slow but sending (\(arrived / 1024) KB): item \(self.playItem.id), waiting on")
     while !isDone(), Date().timeIntervalSince(started) < PlaybackStartup.ownServerExtra,
           Date().timeIntervalSince(arrivedAt) < PlaybackStartup.ownServerProgress {
+      // Ready and still waiting: the resume seek threw the first piece away. Paused is the viewer's.
+      let waits = item.status == .unknown || player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+      if waits, !holdsAtReady, player.timeControlStatus != .playing, Self.hasLoadedStart(of: item) {
+        Logger.app.notice("own server slow: starting item \(self.playItem.id) on what has loaded")
+        player.playImmediately(atRate: 1)
+      }
       try? await Task.sleep(for: .seconds(1))
       guard !Task.isCancelled, player.currentItem === item, item.status != .failed else { break }
       let now = Self.arrivedBytes(of: item)
       if now > arrived { (arrived, arrivedAt) = (now, Date()) }
     }
     return true
+  }
+
+  /// A second or more of the stream lies loaded where it is to start.
+  private static func hasLoadedStart(of item: AVPlayerItem) -> Bool {
+    let here = item.currentTime().seconds
+    return item.loadedTimeRanges.contains {
+      let range = $0.timeRangeValue
+      return range.start.seconds <= here + 0.5 && range.end.seconds >= here + 1
+    }
   }
 
   private static func arrivedBytes(of item: AVPlayerItem) -> Int64 {
