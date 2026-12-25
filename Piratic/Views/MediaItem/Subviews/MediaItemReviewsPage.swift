@@ -1107,8 +1107,13 @@ struct TraktDistributionCard: View {
         AudienceStatsTiles(stats: stats, afterCredits: afterCredits, duringCredits: duringCredits)
       }
       if let insights {
-        ReviewInsightsGroups(insights: insights)
-          .padding(.top, 2)
+        VStack(alignment: .leading, spacing: 8) {
+          Text("MediaItem_ReviewInsightsSubtitle")
+            .font(TypeScale.detailBody.weight(.semibold))
+            .foregroundStyle(.secondary)
+          ReviewInsightsList(insights: insights)
+        }
+        .padding(.top, 2)
       }
     }
   }
@@ -1326,6 +1331,8 @@ struct RatingDistributionCard<Footer: View>: View {
           if !buckets.isEmpty {
             RatingBarsChart(buckets: buckets, tint: tint, labelStep: labelStep,
                             alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+              // Past this «100» under a phone's narrow last bar is wider than the card's margin and is cut.
+              .dynamicTypeSize(...DynamicTypeSize.accessibility2)
           } else if let stars {
             FiveStars(value: stars, tint: tint)
               .frame(maxWidth: .infinity, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
@@ -1387,6 +1394,9 @@ private struct RatingBarsChart: View {
   private static let stubHeight: CGFloat = 4
   /// The least gap between two score labels, growing with the text so «1» and «2» never read as «12».
   @ScaledMetric(relativeTo: .body) private var labelGap: CGFloat = 5
+  /// Room past the end bars for a label wider than its bar. Charts drops a label that leaves
+  /// the chart, so AniList's «100» was missing on a phone and IMDb's «10» at the largest text.
+  @ScaledMetric(relativeTo: .body) private var labelOverhang: CGFloat = 12
 
   /// One bar, worked out before the chart so its marks stay simple to type-check.
   private struct Bar: Identifiable {
@@ -1416,6 +1426,7 @@ private struct RatingBarsChart: View {
       trackMark(bar)
       valueMark(bar)
     }
+    .chartXScale(range: .plotDimension(padding: labelOverhang))
     .chartYScale(domain: 0...peak)
     .chartYAxis(.hidden)
     .chartXAxis {
@@ -1424,6 +1435,8 @@ private struct RatingBarsChart: View {
       }
     }
     .chartPlotStyle { $0.frame(height: Self.plotHeight) }
+    // The overhang lies over the card's own margins: the bars keep the width given.
+    .padding(.horizontal, -labelOverhang)
     // Five bars as wide as they were (56 pt each, 10 pt apart), not stretched across an iPad.
     .frame(maxWidth: CGFloat(buckets.count) * 66)
     // Half the gap beside the end bar is the plot's own: out of the way, so the bar itself
@@ -1550,7 +1563,7 @@ struct DoubanStatsCard: View {
     guard let stats else { return [] }
     let list: [(String, LocalizedStringKey, Int?)] = [
       ("checkmark.circle.fill", "MediaItem_DoubanWatched", stats.watched),
-      ("bookmark.fill", "MediaItem_DoubanWantToWatch", stats.wantToWatch),
+      ("bookmark.fill", "MediaItem_StatPlanning", stats.wantToWatch),
       ("play.circle.fill", "MediaItem_DoubanWatching", stats.watching),
     ]
     return list.compactMap { entry in
@@ -1654,43 +1667,40 @@ struct ReviewInsightsCard: View {
         // Where it comes from is the title, Trakt's mark first: no footnote under the list
         // (Sasha, 2026-11-30).
         SourceCardHeading(title: Text("MediaItem_ReviewInsightsTitle"), logo: .trakt, isLink: false)
-        ReviewInsightsGroups(insights: insights)
+        ReviewInsightsList(insights: insights)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 }
 
-/// «Хвалят» and «Ругают», as Trakt sums its comments up. Its phrases are English; they are
+/// What Trakt's comments praise (+) and fault (−), one list: the marks say which is which
+/// (Sasha, 2026-12-25), and VoiceOver hears it in words. Its phrases are English; they are
 /// shown as written.
-private struct ReviewInsightsGroups: View {
+private struct ReviewInsightsList: View {
   let insights: ReviewInsights
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      group("MediaItem_ReviewInsightsGood", symbol: "plus.circle.fill", tint: .green, points: insights.good)
-      group("MediaItem_ReviewInsightsBad", symbol: "minus.circle.fill", tint: .red, points: insights.bad)
+    VStack(alignment: .leading, spacing: 8) {
+      ForEach(insights.good, id: \.self) { point in
+        row(point, symbol: "plus.circle.fill", tint: .green, meaning: "MediaItem_ReviewInsightsGood")
+      }
+      ForEach(insights.bad, id: \.self) { point in
+        row(point, symbol: "minus.circle.fill", tint: .red, meaning: "MediaItem_ReviewInsightsBad")
+      }
     }
   }
 
-  @ViewBuilder
-  private func group(_ title: LocalizedStringKey, symbol: String, tint: Color, points: [String]) -> some View {
-    if !points.isEmpty {
-      VStack(alignment: .leading, spacing: 8) {
-        Text(title)
-          .font(TypeScale.detailBody.weight(.semibold))
-          .foregroundStyle(Color.Piratic.text)
-        ForEach(points, id: \.self) { point in
-          Label {
-            Text(verbatim: point)
-              .foregroundStyle(Color.Piratic.text)
-              .fixedSize(horizontal: false, vertical: true)
-          } icon: {
-            Image(systemName: symbol).foregroundStyle(tint)
-          }
-          .font(TypeScale.detailBody)
-        }
-      }
+  private func row(_ point: String, symbol: String, tint: Color, meaning: LocalizedStringKey) -> some View {
+    Label {
+      Text(verbatim: point)
+        .foregroundStyle(Color.Piratic.text)
+        .fixedSize(horizontal: false, vertical: true)
+    } icon: {
+      Image(systemName: symbol)
+        .foregroundStyle(tint)
+        .accessibilityLabel(Text(meaning))
     }
+    .font(TypeScale.detailBody)
   }
 }
