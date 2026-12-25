@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "«Фильмография» на странице человека теперь называется «Работы», и «Скоро» входит в неё",
+    "Имя человека и название студии появляются в шапке только при прокрутке"
+  ],
+  "en": [
+    "Coming titles are part of a person's credits",
+    "A person's or studio's name appears in the bar only once you scroll"
+  ]
+}

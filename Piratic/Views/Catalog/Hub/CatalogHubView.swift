@@ -29,6 +29,7 @@ struct CatalogHubView: View {
   @State private var showsComing = false
   @State private var showsFilters = false
   @State private var headerScrolledAway = false
+  @State private var headerHeight: CGFloat = 0
 
   init(hub: CatalogHub, isGuest: Bool) {
     self.hub = hub
@@ -49,9 +50,7 @@ struct CatalogHubView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         header
-          .onGeometryChange(for: Bool.self) { proxy in
-            proxy.frame(in: .scrollView(axis: .vertical)).maxY < 0
-          } action: { headerScrolledAway = $0 }
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
         comingShelf
         titlesHeader
         titles
@@ -59,6 +58,12 @@ struct CatalogHubView: View {
       }
     }
     .remembersScroll()
+    // Gone under the bar, not past the window's top edge: the Mac's toolbar is a gap between.
+    .onScrollGeometryChange(for: Bool.self) { [headerHeight] geometry in
+      headerHeight > 0 && geometry.contentOffset.y + geometry.contentInsets.top > headerHeight
+    } action: { _, away in
+      headerScrolledAway = away
+    }
     .background(Color.Piratic.background)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
@@ -400,14 +405,19 @@ struct GridAlignedShelf: ViewModifier {
   }
 }
 
-/// The bar names the page only once the header has scrolled away (`PersonItemsView`).
+/// The bar names the page only once the header has scrolled away, as the title page's does:
+/// people, studios and tags spell their name out in the header (Sasha, 2026-12-25).
 struct ScrolledTitleBar: ViewModifier {
   let title: String
   let showsTitle: Bool
 
   func body(content: Content) -> some View {
 #if os(macOS)
-    content.macPageTitle(Text(verbatim: title), isBlank: true, windowTitle: title)
+    content
+      .navigationTitle(showsTitle ? title : "")
+      // Window › keeps the page's name while the bar has none.
+      .preference(key: MacWindowMenuTitleKey.self, value: title)
+      .scrollEdgeEffectStyle(.soft, for: .top)
 #else
     content
       .navigationTitle(title)
