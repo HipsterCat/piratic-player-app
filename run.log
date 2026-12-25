@@ -1,0 +1,38 @@
+ProductName:		macOS
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+Xcode 26.6
+Build version 17F113
+post access: true
+2026-12-25 20:09:49.359 system_profiler[2802:13475] Device PreExisted [00000001000002eb] Apple Paravirtual device
+          Resolution: 1920 x 1080 (1080p FHD - Full High Definition)
+== own fa94433ea78ef7a85f7ae6a9c29aa51d1ef1c651 20:09:49
+own      keys                   list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home | down: list=true row=1 text='lost' editing=true tab=home | up: list=true row=0 text='lost' editing=true tab=home | up: list=true row=-1 text='lost' editing=true tab=home | esc: list=false row=-1 text='lost' editing=true tab=home | down: list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home
+own      still                  row=-1 then home/0/ > search/0/losts
+own      look                   row=3
+own      side                   
+own      click                  home/0/ > home/1/
+own      hover-return           hover 'home/0/' then home/0/ > home/1/
+own      arrows-return          home/0/ > home/1/
+own      return                 search/0/lost
+own      show-all               home/0/ > search/0/lost
+own      over-title             hover home/1/ | pick home/1/ > home/2/ | back home/1/ text=''
+own      dark                   row=3
+own      lost-0                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) ok(text lostlostlost)(left on click never)(text kept lostlostlost) ok(text lostlostlostlost)(left on click never)(text kept lostlostlostlost)
+own      lost-1                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) ok(text lostlostlost)(left on click never)(text kept lostlostlost) ok(text lostlostlostlost)(left on click never)(text kept lostlostlostlost)
+To https://github.com/HipsterCat/piratic-player-app
+ * [new reference]       b3b17f4a93a2efe069d62dca1efd624925e74b3a -> refs/walk-logs/walk-51838849359-macos-26-intel-own
+own      keys                   list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home | down: list=true row=1 text='lost' editing=true tab=home | up: list=true row=0 text='lost' editing=true tab=home | up: list=true row=-1 text='lost' editing=true tab=home | esc: list=false row=-1 text='lost' editing=true tab=home | down: list=true row=-1 text='lost' editing=true tab=home | down: list=true row=0 text='lost' editing=true tab=home
+own      still                  row=-1 then home/0/ > search/0/losts
+own      look                   row=3
+own      side                   
+own      click                  home/0/ > home/1/
+own      hover-return           hover 'home/0/' then home/0/ > home/1/
+own      arrows-return          home/0/ > home/1/
+own      return                 search/0/lost
+own      show-all               home/0/ > search/0/lost
+own      over-title             hover home/1/ | pick home/1/ > home/2/ | back home/1/ text=''
+own      dark                   row=3
+own      lost-0                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) ok(text lostlostlost)(left on click never)(text kept lostlostlost) ok(text lostlostlostlost)(left on click never)(text kept lostlostlostlost)
+own      lost-1                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) ok(text lostlostlost)(left on click never)(text kept lostlostlost) ok(text lostlostlostlost)(left on click never)(text kept lostlostlostlost)
+== tests 20:37:24

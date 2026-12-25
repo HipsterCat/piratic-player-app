@@ -1,0 +1,2 @@
+2026-12-25 20:30:17.842 Piratic[34761:95618] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/sc/k_jj0cw97xl3c58x9snpn7480000gn/T/com.soda.kinopub.savedState
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 1015 checkpointed: 1015
