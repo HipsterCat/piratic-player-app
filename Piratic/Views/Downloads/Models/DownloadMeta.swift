@@ -7,7 +7,7 @@ import PiraticMetadata
 
 /// Where a download came from when it is not Кинопаб: the viewer's own server, soap4.me…
 /// (`VersionSourceMemory`'s ids), with the episode as that source numbers it.
-public struct DownloadSource: Codable, Equatable, Sendable {
+public struct DownloadSource: Codable, Hashable, Sendable {
   public let id: String
   /// Official numbering (TMDB, TheTVDB); nil for a film, and until the source was asked.
   public var season: Int?

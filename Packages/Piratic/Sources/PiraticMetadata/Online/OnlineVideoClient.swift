@@ -131,7 +131,7 @@ public enum OnlineVideo: Sendable, Equatable {
 public enum OnlineVideoClient {
   static let vkAPI = URL(string: "https://api.vkvideo.ru/method")!
   static let vkVersion = "5.264"
-  static let vkHeaders = ["Origin": "https://vkvideo.ru", "Referer": "https://vkvideo.ru/"]
+  public static let vkHeaders = ["Origin": "https://vkvideo.ru", "Referer": "https://vkvideo.ru/"]
 
   /// The series' episodes on VK Видео and Rutube; nil when the worker didn't answer.
   public static func episodes(base: URL, title: String, original: String?, year: Int?,

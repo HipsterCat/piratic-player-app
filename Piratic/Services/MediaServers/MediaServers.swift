@@ -17,7 +17,7 @@ final class MediaServers {
   static let shared = MediaServers()
 
   /// «Где смотреть», «Выберите версию» and the remembered source know a server by its kind.
-  static let sourceIDs: Set<String> = Set([TVSource.Kind.plex, .jellyfin, .emby].map(\.rawValue))
+  nonisolated static let sourceIDs: Set<String> = Set([TVSource.Kind.plex, .jellyfin, .emby].map(\.rawValue))
 
   private struct IndexKey: Hashable {
     let sourceID: UUID
