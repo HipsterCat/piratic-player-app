@@ -21,6 +21,8 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// Edits while open; catalog.filter is untouched until ✓.
   @State private var draft: LibraryFilter
   @State private var path = NavigationPath()
+  /// The filter as it was when «Новые комедии» was pressed, while that tag stays on.
+  @State private var beforeNewComedies: LibraryFilter?
   /// Off where the listing is not in the catalog's order, which this would not change.
   private let offersSort: Bool
   private var title: LocalizedStringKey { offersSort ? "Filter_And_Sort" : "Filters" }
@@ -61,6 +63,12 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
                                        leading: .close { dismiss() },
                                        confirm: { applyAndDismiss() }))
 #endif
+        .onChange(of: draft) { _, new in
+          // Put out by another choice: what was there before it no longer matters.
+          if !presetTagModels(for: new).contains(where: { $0.id == "new-comedies" && $0.selected }) {
+            beforeNewComedies = nil
+          }
+        }
         .safeAreaInset(edge: .bottom) {
           if draft.hasActiveFilters {
             clearBar
@@ -192,8 +200,12 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     }
     // Starts on the cards' edge, runs under the sheet's own.
     .scrollClipDisabled()
-#if !os(macOS)
-    // The Mac keeps the system's indicator: with a mouse it is the way to scroll sideways.
+#if os(macOS)
+    // `.hidden` still draws a scroller for a mouse or "Always show scroll bars", and it lay
+    // across the second row. No paging arrows here either (Sasha, 2026-12-25): the tag cut
+    // by the edge says there is more, and a mouse scrolls it with Shift + wheel.
+    .scrollIndicators(.never)
+#else
     .scrollIndicators(.hidden)
 #endif
   }
@@ -297,7 +309,8 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// Ready combos like ivi's catalog shelves («Зарубежные», «Российские», «…с высоким
   /// рейтингом»), not single facets the rows below already hold (Sasha, 2026-12-17:
   /// «популярные фильтры типа Зарубежные… Новые комедии»). Each sets only its own
-  /// fields and is on while they match; tapping again clears them.
+  /// fields and is on while they match; tapping again clears them, except what another
+  /// lit tag stands for.
   private func presetTagModels(for filter: LibraryFilter) -> [PresetTag] {
     let lastYear = currentYear - 1
     let home = homeCountryIDs
@@ -363,9 +376,20 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       guard !comedies.isEmpty else { return nil }
       func isOn(_ f: LibraryFilter) -> Bool { hasYears(f, lastYear, nil) && genres(f) == comedies }
       return PresetTag(id: "new-comedies", title: "Filter_Preset_NewComedies", selected: isOn(filter)) { f in
-        let wasOn = isOn(f)
-        setYears(&f, wasOn ? nil : lastYear, nil)
-        setGenres(&f, wasOn ? [] : comedies)
+        guard !isOn(f) else {
+          // Off gives back what was there before it. When that is not known, its years
+          // stay: they are «Новинки» too, lit beside it (Sasha, 2026-12-25).
+          if let before = beforeNewComedies {
+            (f.years, f.yearFrom, f.yearTo) = (before.years, before.yearFrom, before.yearTo)
+            (f.genreID, f.genreIDs) = (before.genreID, before.genreIDs)
+          } else {
+            setGenres(&f, [])
+          }
+          return
+        }
+        beforeNewComedies = f
+        setYears(&f, lastYear, nil)
+        setGenres(&f, comedies)
       }
     }
     let decade = currentYear / 10 * 10
