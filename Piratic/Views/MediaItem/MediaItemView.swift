@@ -483,6 +483,8 @@ struct MediaItemView: View {
       .modifier(VoteChoicePresentation(
         isPresented: Binding(get: { itemModel.hero.showsVoteChoice },
                              set: { itemModel.hero.showsVoteChoice = $0 }),
+        isLocked: Binding(get: { itemModel.hero.showsVoteLockedNotice },
+                          set: { itemModel.hero.showsVoteLockedNotice = $0 }),
         onVote: { itemModel.vote(up: $0) }))
       .alert("MediaItem_VoteChoice".localized,
              isPresented: Binding(get: { itemModel.hero.showsVoteConfirm },
@@ -493,13 +495,6 @@ struct MediaItemView: View {
         Button("Cancel".localized, role: .cancel) {}
       } message: {
         Text("MediaItem_VoteLocked".localized)
-      }
-      .alert("MediaItem_VoteCastTitle".localized,
-             isPresented: Binding(get: { itemModel.hero.showsVoteLockedNotice },
-                                  set: { itemModel.hero.showsVoteLockedNotice = $0 })) {
-        Button("OK".localized, role: .cancel) {}
-      } message: {
-        Text("MediaItem_VoteCastBody".localized)
       }
 #if !os(tvOS)
       .downloadPrompts(itemModel)
@@ -3127,13 +3122,16 @@ struct MediaItemView: View {
     var page = offer.url
     var failure = String(localized: "MediaItem_OnlinePlayFailed")
     await itemModel.resolver.ensureOnlineEpisodes()
+    guard !Task.isCancelled else { return }
     switch itemModel.resolver.onlineChoice(offer) {
     case .noEpisode(let season, let episode):
       errorHandler.setMessage(String(format: String(localized: "MediaItem_ServerNoEpisode"),
                                      offer.provider.name, season, episode))
       return
     case .pick(let pick):
-      if let video = await itemModel.resolver.onlinePlay(pick) { return showExternalPlayer(video) }
+      let video = await itemModel.resolver.onlinePlay(pick)
+      guard !Task.isCancelled else { return }
+      if let video { return showExternalPlayer(video) }
       page = pick.video.page
       // This build never asked VK for a stream, so VK refused nothing: only its app was missing.
       if case .vk = pick.video, !PlaybackResolver.playsVKVideo {
@@ -3156,7 +3154,10 @@ struct MediaItemView: View {
       return await playOnline(offer)
     }
 #endif
-    playResolved(await resolveServiceInApp(offer))
+    let outcome = await resolveServiceInApp(offer)
+    // Menu, or another card, called it off.
+    guard !Task.isCancelled else { return }
+    playResolved(outcome)
   }
 
   /// Play on a page opened without Кинопаб (Sasha, 2026-12-25, card «Сразу включать, значок ▶»):
@@ -3219,7 +3220,6 @@ struct MediaItemView: View {
     let modules: [String]
   }
 
-#if !os(tvOS)
   /// The episode the page's «Где смотреть» speaks of: the one Play opens. Nil for a film, and
   /// for a series while it is not known.
   private var whereToWatchRowEpisode: EpisodeNumbers? {
@@ -3233,6 +3233,7 @@ struct MediaItemView: View {
     return EpisodeNumbers(season: next.season, episode: next.episode)
   }
 
+#if !os(tvOS)
   /// The page's «Где смотреть» cards' sources: the popup's rows for what Play opens.
   private var whereToWatchRowSources: [VersionSource] {
     guard itemModel.hero.mediaItem.isSeriesTitle else { return versionSources(for: nil, onExternalPage: true) }
@@ -3358,6 +3359,14 @@ struct MediaItemView: View {
         await itemModel.resolver.lampacPlay(offer: found)
       }()
     }
+#if os(tvOS)
+    if PlaybackResolver.isLampacSite(offer) {
+      let next = itemModel.hero.mediaItem.isSeriesTitle ? whereToWatchRowEpisode : nil
+      return await Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) {
+        await itemModel.resolver.lampacSitePlay(offer, season: next?.season, episode: next?.episode)
+      }()
+    }
+#endif
     if itemModel.hero.mediaItem.isSeriesTitle {
       return await resolveSoap4meSeries()
     }
@@ -3426,7 +3435,7 @@ struct MediaItemView: View {
                                               isHLS: stream.isHLS, pageURL: video.webURL))
     }
 #if os(tvOS)
-    if let url = video.appURL { openURL(url) }
+    await WatchServiceApp.openYouTube(video)
 #else
     if let url = video.webURL { openURL(url) }
 #endif
@@ -3468,12 +3477,24 @@ extension View {
 }
 
 /// The vote chooser. tvOS's system dialog drops the image on a button, so the thumbs
-/// are drawn here. Everywhere else the system dialog keeps them.
-private struct VoteChoicePresentation: ViewModifier {
+/// are drawn here. Everywhere else the system dialog keeps them. With it, the reminder that
+/// a thumb already cast stays. The title page's, and Apple TV's ratings page's.
+struct VoteChoicePresentation: ViewModifier {
   @Binding var isPresented: Bool
+  @Binding var isLocked: Bool
   var onVote: (Bool) -> Void
 
   func body(content: Content) -> some View {
+    chooser(content)
+      .alert("MediaItem_VoteCastTitle".localized, isPresented: $isLocked) {
+        Button("OK".localized, role: .cancel) {}
+      } message: {
+        Text("MediaItem_VoteCastBody".localized)
+      }
+  }
+
+  @ViewBuilder
+  private func chooser(_ content: Content) -> some View {
 #if os(tvOS)
     content.fullScreenCover(isPresented: $isPresented) {
       VoteChoiceDialog(onUp: { choose(true) },

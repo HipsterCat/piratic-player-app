@@ -81,6 +81,8 @@ public final class TVPageCollectionViewController: UIViewController {
   /// every `TVPage` list, Search's results collection and the title page, whose top
   /// row is its hero. See `StagedMenuBack`.
   public var returnsToTopOnMenu = true
+  /// While set, Menu below the top row does this instead (`TVPage.onMenu`).
+  public var onMenu: (() -> Void)?
   /// Focus landed on the last card it can reach, and the page goes on under it in words
   /// only: the page scrolls to its end. Set on the pages that end in words.
   public var onReachesLastFocusTarget: (() -> Void)?
@@ -2000,6 +2002,10 @@ public final class TVPageCollectionViewController: UIViewController {
   @discardableResult
   public func returnToTopRow() -> Bool {
     guard isBelowTopRow, let top = topIndexPath else { return false }
+    if let onMenu {
+      onMenu()
+      return true
+    }
     wantsTopFocus = true
     handoffPath = nil
     collectionView.remembersLastFocusedIndexPath = false

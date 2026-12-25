@@ -68,6 +68,10 @@ enum MediaItemTVSections {
     var kinoPubPlays = false
     /// Services that play here once their account is connected (soap4.me, Filmix): their cards say so.
     var signInNeeded: Set<String> = []
+    /// Services whose card plays the title here: the ▶ in its corner.
+    var playsHere: Set<String> = []
+    /// The card (`ID.kinoPubWatch`, `ID.watchPrefix` + provider) whose press is loading: it spins.
+    var loadingCard: String?
     /// The viewer's Plex and Jellyfin servers that have the title, ahead of the services.
     var servers: [WatchOffer] = []
     var watchCountry: String = WhereToWatchPreferences.country
@@ -203,7 +207,8 @@ enum MediaItemTVSections {
         artwork: nil,
         artworkInitial: "K",
         artworkMark: "kinopub_big_white",
-        artworkMarkOnBlack: true))))
+        artworkMarkOnBlack: true,
+        corner: .init(input.kinoPubPlays ? .plays : .opensPage, isLoading: input.loadingCard == ID.kinoPubWatch)))))
     }
     items += offers.map { offer in
       var detail: String?
@@ -220,12 +225,23 @@ enum MediaItemTVSections {
         subtitle: lines.isEmpty ? nil : lines.joined(separator: " · "),
         artwork: offer.provider.logo,
         artworkInitial: String(offer.provider.name.prefix(1)).uppercased(),
-        artworkMark: WatchServiceMark.assetName(id: offer.provider.id, name: offer.provider.name))))
+        artworkMark: WatchServiceMark.assetName(id: offer.provider.id, name: offer.provider.name),
+        corner: corner(of: offer, input))))
     }
     return [.strip(id: "where-to-watch",
                    title: WhereToWatchPreferences.headerTitle(input.watchCountry),
                    count: nil,
                    groups: [TVPageGroup(id: "where-to-watch", title: nil, columns: setlistColumns, items: items)])]
+  }
+
+  /// ▶ where the card plays here, an arrow where it leaves for the service's app or its page in
+  /// the App Store; nothing where there is no app to leave for.
+  private static func corner(of offer: WatchOffer, _ input: Input) -> TVPageInfoCard.Corner {
+    let id = offer.provider.id
+    let isLoading = input.loadingCard == ID.watchPrefix + id
+    if input.signInNeeded.contains(id) { return .init(.opensPage, isLoading: isLoading) }
+    if input.servers.contains(offer) || input.playsHere.contains(id) { return .init(.plays, isLoading: isLoading) }
+    return .init(WatchServiceApp.leads(offer) ? .leaves : nil, isLoading: isLoading)
   }
 
   // MARK: - Ratings
@@ -313,7 +329,8 @@ enum MediaItemTVSections {
                                    value: nil,
                                    caption: thumbs == nil ? score.placeholderText : nil,
                                    thumbs: thumbs,
-                                   hidesNumber: true)
+                                   hidesNumber: true,
+                                   corner: .init(score.tvApp == nil ? nil : .leaves))
     }
     var caption: String?
     var thumbs: TVPageInfoCard.Rating.Thumbs?
@@ -336,7 +353,8 @@ enum MediaItemTVSections {
     // Voters but no score yet ("not enough ratings"): no number, and the card says how many voted.
     return TVPageInfoCard.Rating(id: score.id, source: score.logo, title: score.id,
                                  value: score.value == nil ? nil : score.display,
-                                 caption: caption, thumbs: thumbs, faint: score.drawsFaint)
+                                 caption: caption, thumbs: thumbs, faint: score.drawsFaint,
+                                 corner: .init(score.tvApp == nil ? nil : .leaves))
   }
 
   private static func ratingsUnit(_ count: Int) -> String {

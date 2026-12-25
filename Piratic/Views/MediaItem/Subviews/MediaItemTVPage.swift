@@ -55,6 +55,12 @@ struct MediaItemTVPage: View {
   @State private var selectedReview: Review?
   @State private var showsGallery = false
   @State private var signIn: WatchSignIn?
+  /// The «Где смотреть» card being loaded: it spins until its player is up, Menu cancels it and
+  /// a second press on it starts nothing.
+  @State private var launch: (card: String, task: Task<Void, Never>)?
+  /// Кинопаб's card goes through `PlaybackLauncher`, under this name.
+  @State private var kinoPubSource = UUID()
+  @State private var kinoPubLaunching = false
 
   /// What the info popup holds. Content comes from the model at the moment of the tap, so
   /// a popup is only the id of the thing that was selected.
@@ -86,6 +92,8 @@ struct MediaItemTVPage: View {
           kinoPubPlays: WhereToWatchPreferences.isEnabled && model.kinoPubWatchEntry != nil,
           signInNeeded: Set((model.tvWatchOffers ?? [])
             .filter { model.resolver.watchSignIn(for: $0) != nil }.map(\.provider.id)),
+          playsHere: Set((model.tvWatchOffers ?? []).filter(playsHere).map(\.provider.id)),
+          loadingCard: kinoPubLaunching ? MediaItemTVSections.ID.kinoPubWatch : launch?.card,
           servers: model.resolver.serverTitles.map { .server($0.source.kind) },
           watchCountry: model.playback.watchCountry,
           kinoPubCatalogID: model.playback.kinoPubCatalogID,
@@ -109,12 +117,18 @@ struct MediaItemTVPage: View {
                                       openURL: { _ in })
       },
       returnsToTopOnMenu: true,
+      onMenu: launch != nil || kinoPubLaunching ? { cancelLaunch() } : nil,
       contentID: "\(model.hero.mediaItem.id)",
       hosted: hostedViews,
       claimsInitialFocus: false,
       onReachesLastFocusTarget: {},
       focusRequest: focusRequest
     )
+    .onReceive(PlaybackLauncher.shared.$pendingSource) { source in
+      let launching = source == kinoPubSource
+      if kinoPubLaunching != launching { kinoPubLaunching = launching }
+    }
+    .onDisappear { cancelLaunch() }
     .infoPopup(popupTitle, isPresented: popupBinding) { popupContent }
 #if DEBUG
     // `-PIRATICOpenTMDB movie/<id>:<year>:<name> -PIRATICOpenSpecPopup box-office`: that
@@ -238,12 +252,40 @@ struct MediaItemTVPage: View {
     }
   }
 
+  /// Whether a service's card plays here, for its corner.
+  private func playsHere(_ offer: WatchOffer) -> Bool {
+    if WhereToWatchPreferences.onlineProviders.contains(offer.provider.id) {
+      return offer.provider.id != "vkvideo" || PlaybackResolver.playsVKVideo
+    }
+    return model.resolver.playsInPiratic(offer)
+  }
+
+  /// Runs what a card plays with the spinner on that card; another card's press takes over.
+  private func start(_ card: String, _ operation: @escaping @MainActor () async -> Void) {
+    guard launch?.card != card else { return }
+    cancelLaunch()
+    let task = Task { @MainActor in
+      await operation()
+      if !Task.isCancelled { launch = nil }
+    }
+    launch = (card, task)
+  }
+
+  private func cancelLaunch() {
+    launch?.task.cancel()
+    launch = nil
+    if kinoPubLaunching { PlaybackLauncher.shared.cancel() }
+  }
+
   private func select(_ card: TVPageInfoCard) {
     switch card {
     case .rating(let rating):
       // kino.pub's own score is the one the viewer can add to — once: votes are one-shot.
       if rating.id == MediaItemTVSections.ID.kinoPubScore {
         model.askToVote()
+      } else if let score = RatingSources.scores(for: model.hero.mediaItem, metadata: model.hero.externalMetadata)
+        .first(where: { $0.id == rating.id }) {
+        Task { await WatchServiceApp.open(score) }
       }
 
     case .reviews:
@@ -286,6 +328,9 @@ struct MediaItemTVPage: View {
         break
       }
       if track.id == MediaItemTVSections.ID.kinoPubWatch, let entry = model.kinoPubWatchEntry {
+        guard !kinoPubLaunching else { break }
+        cancelLaunch()
+        PlaybackLauncher.shared.nextSource = kinoPubSource
         mediaNavigation?(entry.route)
         break
       }
@@ -300,9 +345,11 @@ struct MediaItemTVPage: View {
       guard track.id.hasPrefix(MediaItemTVSections.ID.watchPrefix) else { break }
       let id = String(track.id.dropFirst(MediaItemTVSections.ID.watchPrefix.count))
       if MediaServers.sourceIDs.contains(id) {
-        Task { @MainActor in
+        start(track.id) {
           let numbers = model.hero.mediaItem.isSeriesTitle ? model.resolver.serverEpisodeToPlay(id) : nil
-          switch await model.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode) {
+          let outcome = await model.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
+          guard !Task.isCancelled else { return }
+          switch outcome {
           case .play(let video): mediaNavigation?(model.linkProvider.trailerPlayer(for: video))
           case .failed(let failure): errorHandler.setMessage(failure.text)
           }
@@ -311,18 +358,8 @@ struct MediaItemTVPage: View {
       }
       // soap4.me's film or episode plays in our player, on a device allowed to (Sasha, 2026-11-30).
       if let offer = model.playback.watchOffers?.first(where: { $0.provider.id == id }), model.resolver.playsSoap4meInApp(offer) {
-        Task { @MainActor in
-          let video: ExternalVideo?
-          if model.hero.mediaItem.isSeriesTitle {
-            guard let (season, episode) = await model.resolver.soap4meEpisodeToPlay() else { return }
-            video = await model.playCopy(from: "soap4me", season: season, episode: episode)
-          } else {
-            video = await model.resolver.soap4mePlayMovie()
-          }
-          if let video {
-            mediaNavigation?(model.linkProvider.trailerPlayer(for: video))
-          }
-        }
+        // `playService` says which episode soap4.me lacks, and that it gave nothing.
+        start(track.id) { await playService(offer) }
         break
       }
       guard let offer = model.tvWatchOffers?.first(where: { $0.provider.id == id }) else { break }
@@ -330,10 +367,10 @@ struct MediaItemTVPage: View {
         signIn = service
         break
       }
-      Task { @MainActor in
-        if WhereToWatchPreferences.onlineProviders.contains(id) || id == WatchOffer.filmix.provider.id {
+      start(track.id) {
+        if WhereToWatchPreferences.onlineProviders.contains(id) || model.resolver.playsInPiratic(offer) {
           await playService(offer)
-        } else if await !WatchServiceApp.open(offer) {
+        } else if await !WatchServiceApp.open(offer, kinopoisk: model.kinopoiskPageID) {
           errorHandler.setMessage(String(format: String(localized: "WhereToWatch_AppNotOpened"), offer.provider.name))
         }
       }
@@ -399,21 +436,6 @@ struct MediaItemTVPage: View {
 
   private func specTitle(_ id: String) -> String {
     fullSpec(id)?.title ?? ""
-  }
-}
-
-/// A service's own app on Apple TV, which has no browser: JustWatch's link into the app, else
-/// the title's web page as a universal link, which opens nothing unless an installed app
-/// claims it.
-enum WatchServiceApp {
-  @MainActor static func open(_ offer: WatchOffer) async -> Bool {
-    if let link = offer.tvos, await UIApplication.shared.open(link) { return true }
-    guard let page = offer.url else { return false }
-    return await open(page)
-  }
-
-  @MainActor static func open(_ page: URL) async -> Bool {
-    await UIApplication.shared.open(page, options: [.universalLinksOnly: true])
   }
 }
 

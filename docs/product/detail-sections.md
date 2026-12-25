@@ -104,7 +104,8 @@ the two outline thumbs at 0, because that card is the vote (Sasha, 2026-10-26). 
 
 **prd — Viewers and Critics cards (default).** The row is the viewers' card, the critics' card and
 the first reviews. On Apple TV kino.pub has no card of its own there (Sasha, 2026-12-25): its score is
-a row of the viewers' card and a tile on the ratings page, and nothing on Apple TV casts its thumb.
+a row of the viewers' card and a tile on the ratings page. Select on that tile casts the thumb, the way
+described above (Sasha, 2026-12-25: the vote is inside the viewers' ratings, not in «…»).
 The score tiles above are the variant behind Diagnostics' «Viewers and Critics cards» switch.
 
 **prd — Review count (Sasha, 2026-10-11).** In the score-tile layout, the last card of the row
