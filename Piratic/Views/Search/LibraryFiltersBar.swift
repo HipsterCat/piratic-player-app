@@ -543,7 +543,6 @@ struct LibraryFilterGlassStyle: ViewModifier {
         // was a third lower, so a chip shrank when picked (Sasha, 2026-12-25).
         content
           .buttonStyle(MacFilterChipStyle(isProminent: isProminent))
-          .menuIndicator(.visible)
 #else
         if isProminent {
           content.piraticSelectedGlassButton()
@@ -558,8 +557,7 @@ struct LibraryFilterGlassStyle: ViewModifier {
     .buttonBorderShape(.capsule)
     .controlSize(controlSize)
 #if os(macOS)
-    // A Mac `Menu` is its own bordered pop-up until it is told to be a button.
-    .menuStyle(.button)
+    .menuStyle(MacFilterChipMenuStyle(isProminent: isProminent, isSolid: useSolid))
 #endif
   }
 }
@@ -569,14 +567,18 @@ struct LibraryFilterGlassStyle: ViewModifier {
 /// the button, so the whole capsule takes the click.
 private struct MacFilterChipStyle: ButtonStyle {
   let isProminent: Bool
+  /// A `Menu` drops its own ⌄ under a custom button style, so the chip draws it.
+  var showsMenuIndicator = false
 
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
-    Chip(configuration: configuration, isProminent: isProminent)
+    Chip(configuration: configuration, isProminent: isProminent,
+         showsMenuIndicator: showsMenuIndicator)
   }
 
   private struct Chip: View {
     let configuration: ButtonStyleConfiguration
     let isProminent: Bool
+    let showsMenuIndicator: Bool
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var colorScheme
@@ -588,15 +590,40 @@ private struct MacFilterChipStyle: ButtonStyle {
       // Glass drops its tint in an inactive window: the label goes back to the page's ink.
       let onTint = isProminent && (appearsActive || solid)
       let ink: Color = onTint ? (colorScheme == .dark ? .black : .white) : .primary
-      configuration.label
-        .foregroundStyle(ink)
-        .padding(.horizontal, LibraryFilterMetrics.chipHorizontalPadding)
-        .padding(.vertical, LibraryFilterMetrics.chipVerticalPadding)
-        .contentShape(.capsule)
-        .piraticGlass(in: .capsule,
-                      tint: isProminent ? Color.primary.opacity(solid ? 1 : 0.9) : nil,
-                      interactive: true)
-        .opacity(isEnabled ? 1 : 0.5)
+      HStack(spacing: 4) {
+        configuration.label
+        if showsMenuIndicator {
+          Image(systemName: "chevron.down")
+            .font(.caption.bold())
+            .imageScale(.small)
+            .accessibilityHidden(true)
+        }
+      }
+      .foregroundStyle(ink)
+      .padding(.horizontal, LibraryFilterMetrics.chipHorizontalPadding)
+      .padding(.vertical, LibraryFilterMetrics.chipVerticalPadding)
+      .contentShape(.capsule)
+      .piraticGlass(in: .capsule,
+                    tint: isProminent ? Color.primary.opacity(solid ? 1 : 0.9) : nil,
+                    interactive: true)
+      .opacity(isEnabled ? 1 : 0.5)
+    }
+  }
+}
+
+/// A Mac `Menu` is its own bordered pop-up until it is told to be a button.
+private struct MacFilterChipMenuStyle: MenuStyle {
+  let isProminent: Bool
+  let isSolid: Bool
+
+  @ViewBuilder
+  func makeBody(configuration: MenuStyleConfiguration) -> some View {
+    if isSolid {
+      Menu(configuration).menuStyle(.button)
+    } else {
+      Menu(configuration)
+        .menuStyle(.button)
+        .buttonStyle(MacFilterChipStyle(isProminent: isProminent, showsMenuIndicator: true))
     }
   }
 }
