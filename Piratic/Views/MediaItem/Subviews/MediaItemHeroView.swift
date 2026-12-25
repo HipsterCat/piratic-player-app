@@ -1426,7 +1426,7 @@ struct MediaItemHeroView: View {
         if let target, let id = Self.actionID(forPlay: target), let version = choice(for: id) {
           lastFocusedVersionID = version.id
         }
-        guard let target else {
+        guard target != nil else {
           // The synopsis has only the action row below it, so focus leaving it never
           // means the details: it is the synopsis popup, which is not a presented
           // controller and slips past the overlay probe — the picture faded and the
