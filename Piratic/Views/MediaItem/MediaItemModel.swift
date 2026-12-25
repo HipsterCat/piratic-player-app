@@ -578,6 +578,11 @@ final class MediaItemModel: PlaybackTitle {
     get { hero.externalMetadataLoaded }
     set { hero.externalMetadataLoaded = newValue }
   }
+  /// A source may still add scores or reviews: the pass has not begun, or its last answer is
+  /// not in. The ratings page does not say «no reviews» until then.
+  var isMetadataAnswering: Bool { !externalMetadataLoaded || metadataPassRunning }
+  private var metadataPassRunning = false
+
   /// What the player will offer to skip on this title (`SkipSegmentsPreview`); nil while
   /// it is being asked or when no skip-times source is on.
   var skipPreview: SkipSegmentsPreview? {
@@ -1843,6 +1848,15 @@ final class MediaItemModel: PlaybackTitle {
                                                     kinopub: isExternal ? nil : mediaItemId)
   }
 
+  /// What «Оценки и рецензии» shows of this title now.
+  func ratingsPayload(tab: RatingsTab = .all) -> RatingsAndReviews {
+    var payload = RatingsAndReviews(item: hero.mediaItem, metadata: hero.externalMetadata,
+                                    likeCount: hero.likeCount, dislikeCount: hero.dislikeCount, tab: tab)
+    payload.episodeScores = episodeScores
+    payload.source = RatingsAndReviews.Source(self)
+    return payload
+  }
+
   /// What «Оценки серий» is opened with; nil for a film and for a series not out yet.
   var episodeScores: EpisodeScores? {
     guard mediaItem.isEpisodic, !isUnreleased else { return nil }
@@ -2651,9 +2665,11 @@ final class MediaItemModel: PlaybackTitle {
     videoCandidatesKnown = false
     videoTVOEKnown = false
     earlyMetadata = nil
+    metadataPassRunning = true
     let started = ContinuousClock().now
     defer {
       if generation == metadataLoadGeneration {
+        metadataPassRunning = false
         externalMetadataLoaded = true
         // Over before it could ask for videos (no ids, metadata off): there are none.
         if !videoCandidatesKnown {
@@ -2749,6 +2765,7 @@ final class MediaItemModel: PlaybackTitle {
     earlyMetadata = nil
     meta = settled(meta)
     externalMetadata = withConcertRatings(meta)
+    metadataPassRunning = false
     remember()
     // Drawn early already: only what the late sources changed is asked again.
     if early == nil || early?.trailers != meta.trailers {

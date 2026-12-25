@@ -341,6 +341,27 @@ struct RatingsAndReviews: Hashable {
   /// Which side the page opens on: the section's title opens all of it, the viewers' and
   /// critics' cards their own (Sasha, 2026-11-09).
   var tab: RatingsTab = .all
+  /// The title page this was opened from. Its sources may still be answering: the ratings
+  /// page takes from here what comes in after the push (`live`).
+  var source: Source?
+
+  /// Held weakly: the page keeps its own model while it is on the stack.
+  struct Source: Hashable {
+    weak var model: MediaItemModel?
+    private let id: ObjectIdentifier
+
+    init(_ model: MediaItemModel) {
+      self.model = model
+      id = ObjectIdentifier(model)
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+  }
+
+  /// The same page as the title's sources stand now; nil once the title page is gone.
+  @MainActor
+  var live: RatingsAndReviews? { source?.model?.ratingsPayload(tab: tab) }
 
   init(item: MediaItem,
        metadata: TitleMetadata,

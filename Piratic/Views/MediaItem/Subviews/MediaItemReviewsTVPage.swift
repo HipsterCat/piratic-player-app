@@ -11,7 +11,14 @@ import PiraticUI
 import PiraticMetadata
 
 struct MediaItemReviewsTVPage: View {
-  let payload: RatingsAndReviews
+  private let opened: RatingsAndReviews
+
+  /// The route's, with what the title's sources have answered since.
+  private var payload: RatingsAndReviews { opened.live ?? opened }
+
+  /// Reviews that came after the page opened, at the grid's end in the order they came:
+  /// the cards already there keep their places under the focus.
+  @State private var joinedReviews: [Review] = []
 
   @State private var selectedReview: Review?
 
@@ -20,6 +27,10 @@ struct MediaItemReviewsTVPage: View {
   @State private var criticReviews: [Review] = []
   @Environment(\.appContext) private var appContext
 
+  init(payload: RatingsAndReviews) {
+    opened = payload
+  }
+
   var body: some View {
     let shown = FeatureFlags.ratingsSummaryCards ? tabbedSections : sections
     return TVPage(sections: shown,
@@ -27,11 +38,15 @@ struct MediaItemReviewsTVPage: View {
            accessibilityID: "piratic.page.reviews",
            onSelect: { _, item in select(item) })
       .mediaReviewSheet($selectedReview, item: payload.item)
-      .task {
+      .onChange(of: payload.reviews, initial: true) { _, reviews in
+        let shown = Set((opened.reviews + joinedReviews).map(\.id))
+        joinedReviews += reviews.filter { !shown.contains($0.id) }.interleaved(by: ReviewSourceKey.init)
+      }
+      .task(id: payload.unreadFeeds.map(\.feed)) {
         guard lateReviews.isEmpty, let pager = appContext.reviewPager else { return }
         for await (_, late) in payload.unreadReviews(from: pager) { lateReviews += late ?? [] }
       }
-      .task {
+      .task(id: payload.criticsIMDb) {
         guard criticReviews.isEmpty, let pager = appContext.reviewPager else { return }
         criticReviews = await payload.criticReviews(from: pager)
       }
@@ -84,10 +99,11 @@ struct MediaItemReviewsTVPage: View {
   private var sections: [TVPageSection] {
     // Each list numbers its own, so a card keeps its id, and the focus on it, when the rest
     // come in between.
-    let numbered = [(criticReviews, 20_000), (payload.reviews, 0), (lateReviews, 10_000)].flatMap { list, base in
+    let numbered = [(criticReviews, 20_000), (opened.reviews, 0), (lateReviews, 10_000)].flatMap { list, base in
       list.enumerated().map { (review: $0.element, index: base + $0.offset) }
     }
     let mixed = numbered.interleaved { ReviewSourceKey($0.review) }
+      + joinedReviews.enumerated().map { (review: $0.element, index: 30_000 + $0.offset) }
     guard !mixed.isEmpty else { return [] }
     let total = max(payload.metadata.reviewCount + criticReviews.count, mixed.count)
     return [TVPageSection(id: "reviews",
