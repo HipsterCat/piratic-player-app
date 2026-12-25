@@ -31,9 +31,9 @@ final class PiraticLoggingTests: XCTestCase {
     let config = described("https://www.kpapp.link/config.json")
     XCTAssertEqual(config.nameKey, "Activity_Sections")
 
-    let guide = described("https://epg.pw/api/epg.json?channel_id=6317")
+    let guide = described("https://api.piratic.app/v1/epg/kinopub")
     XCTAssertEqual(guide.nameKey, "Activity_Guide")
-    XCTAssertTrue(guide.detail.contains("channel_id=6317"))
+    XCTAssertTrue(guide.detail.contains("/v1/epg/kinopub"))
 
     let search = described("https://api.kinopub.link/v1.1/autocomplete?query=matrix")
     XCTAssertEqual(search.nameKey, "Activity_Search")

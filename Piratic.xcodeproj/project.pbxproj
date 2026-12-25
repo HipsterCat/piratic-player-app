@@ -349,7 +349,6 @@
 		A1C5E5B00000000000005E11 /* MacSearchDropDown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */; };
 		CE7B40378F33FEB94F125C37 /* NavigationLinkProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B5C147932350E32F525F14 /* NavigationLinkProvider.swift */; };
 		CE97EB7E0F90FF641A37A8E9 /* BookmarksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C02F42EF34A8D7A60F16108F /* BookmarksView.swift */; };
-		CEA7F09584D52F9AB7A27793 /* EPGChannelTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2A8C0AB2755BB787B8CE96 /* EPGChannelTable.swift */; };
 		CEF9037FE1C8C4E4FD4856B8 /* LocalWatchProgressStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C89DBD0B40FBD3BA2B03A287 /* LocalWatchProgressStore.swift */; };
 		A7E5C1D2B3F4061728394A5B /* EpisodeMarkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E5C1D2B3F4061728394A5C /* EpisodeMarkStore.swift */; };
 		CEFBB55893EA925B659038F6 /* TVChannelsModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10387FC2EBF668A2764F1F4 /* TVChannelsModelTests.swift */; };
@@ -793,7 +792,6 @@
 		7C41D09A52E84F13B6A0D3A2 /* LocalFollowCopiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalFollowCopiesTests.swift; sourceTree = "<group>"; };
 		CAFB29E062466C96D6C95318 /* TitleIDsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleIDsSheet.swift; sourceTree = "<group>"; };
 		CAFD49D2FCC03369D51EC7A4 /* TVSidebarSandbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSidebarSandbox.swift; sourceTree = "<group>"; };
-		CB2A8C0AB2755BB787B8CE96 /* EPGChannelTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPGChannelTable.swift; sourceTree = "<group>"; };
 		CB52DC2F282D86C56B507221 /* AppChangelogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppChangelogTests.swift; sourceTree = "<group>"; };
 		CB6FDCC1FD9D133CFF422C4C /* Configuration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Configuration.swift; sourceTree = "<group>"; };
 		CB84EBE5DE9D215C8302126E /* LaunchUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchUITests.swift; sourceTree = "<group>"; };
@@ -1577,7 +1575,6 @@
 				C55CBB08A0837685677A68C9 /* EPGProgram.swift */,
 				BAC06FC892920FF13FE4D2DA /* EPGService.swift */,
 				D203067EF0920E8C93588E79 /* EPGServiceImpl.swift */,
-				CB2A8C0AB2755BB787B8CE96 /* EPGChannelTable.swift */,
 			);
 			path = EPG;
 			sourceTree = "<group>";
@@ -2476,7 +2473,6 @@
 				A05478ACB2F81540CE82257B /* EPGProgram.swift in Sources */,
 				CC2410D66E2E0582621F5E39 /* EPGService.swift in Sources */,
 				CCF176752BAE65F6E7607685 /* EPGServiceImpl.swift in Sources */,
-				CEA7F09584D52F9AB7A27793 /* EPGChannelTable.swift in Sources */,
 				C8982AD70A86E3FDBE54B0A2 /* DeviceProfileRegistry.swift in Sources */,
 				CCB5ABCCB26F8372874BCE70 /* DeviceService.swift in Sources */,
 				FF56AFAE572DD341419D8A6A /* DeviceServiceImpl.swift in Sources */,
