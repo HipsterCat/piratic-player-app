@@ -120,6 +120,11 @@ final class LampacClientTests: XCTestCase {
     XCTAssertEqual(file.label, "Дубляж")
   }
 
+  func testBlockedFilmIsEmpty() throws {
+    let json = #"{"type":"movie","data":[{"method":"play","url":"https://x.test/s/T/film_480.mp4","translate":"Заблокировано правообладателем!","maxquality":"480p"}]}"#
+    XCTAssertEqual(LampacClient.parsePage(try object(json), server: server), .empty)
+  }
+
   func testSeasonsThenEpisodes() throws {
     let seasons = #"{"type":"season","maxquality":"1080p","data":[{"method":"link","id":1,"url":"/lite/collaps?s=1","name":"1 сезон"},{"method":"link","id":2,"url":"/lite/collaps?s=2","name":"2 сезон"}]}"#
     guard case let .seasons(_, rows) = LampacClient.parsePage(try object(seasons), server: server) else {

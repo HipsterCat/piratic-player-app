@@ -442,6 +442,10 @@ public enum LampacClient {
 
   static func parseFile(_ row: [String: Any], server: LampacServer) -> LampacFile? {
     guard let link = row["url"] as? String, let url = server.absolute(link) else { return nil }
+    // Filmix's stand-in for what the right holder closed («Заблокировано правообладателем!»), as
+    // in `FilmixClient.parsePost`: a notice, not a voice («Дюна: Часть вторая», 2026-12-25).
+    let names = [row["translate"], row["name"], row["voice_name"]].compactMap { $0 as? String }
+    if link.contains("/abuse_") || names.contains(where: { $0.lowercased().hasPrefix("заблокировано") }) { return nil }
     let method = (row["method"] as? String).flatMap(LampacFile.Method.init(rawValue:)) ?? .play
     var qualities: [(label: String, url: URL)] = []
     if let map = row["quality"] as? [String: Any] {
