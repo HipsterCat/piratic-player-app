@@ -200,6 +200,17 @@ extension TitlePlaybackFacts {
     self.captions = captions
     ratings = []
   }
+
+  /// The mark of a picture of so many lines, where the exact file is known: «720p» and
+  /// «480p» by their number, not as «HD» and «SD».
+  static func mark(lines: Int) -> String {
+    switch lines {
+    case 2160...: "4K"
+    case 1080...: "HD"
+    case 720...: TitlePlaybackItems.typedQuality
+    default: "480p"
+    }
+  }
 }
 
 /// One row of the sheet: a kino.pub edition, kino.pub's own stream of a film with one

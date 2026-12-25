@@ -1135,6 +1135,37 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertTrue(MediaItemTVSections.whereToWatch(input()).isEmpty)
   }
 
+  func testServiceSaysTheQualityItOpensIn() throws {
+    var filmix = offer("filmix", [.free])
+    filmix.quality = 480
+    let subtitle = { (signIn: Set<String>) throws -> String? in
+      let section = try XCTUnwrap(MediaItemTVSections.whereToWatch(self.input {
+        $0.watchOffers = [filmix]
+        $0.signInNeeded = signIn
+      }).first)
+      guard case .info(.track(let track))? = section.groups.flatMap(\.items).first else { return nil }
+      return track.subtitle
+    }
+    XCTAssertEqual(try subtitle([]), WatchOfferText.kind(.free) + " · 480p")
+    XCTAssertEqual(try subtitle(["filmix"]), "WatchOffer_SignInNeeded".localized)
+  }
+
+  /// The quality Filmix opens in: the voice's best file within the account's limit, another
+  /// voice where the remembered one starts higher.
+  func testFilmixOpensTheBestFileTheAccountPlays() {
+    let files = [FilmixFile(translation: "A", qualities: [2160, 1080], template: "a"),
+                 FilmixFile(translation: "B", qualities: [1080, 720, 480], template: "b")]
+    let opening = { (limit: Int, voice: String?) in
+      PlaybackResolver.filmixOpening(of: files, limit: limit, voice: voice)
+    }
+    XCTAssertEqual(opening(480, FilmixFile.voiceKey("A"))?.quality, 480)
+    XCTAssertEqual(opening(480, FilmixFile.voiceKey("A"))?.file.translation, "B")
+    XCTAssertEqual(opening(720, nil)?.quality, 720)
+    XCTAssertEqual(opening(2160, nil)?.quality, 2160)
+    XCTAssertEqual(opening(2160, FilmixFile.voiceKey("B"))?.quality, 1080)
+    XCTAssertNil(opening(360, nil))
+  }
+
   func testServiceWaitingForSignInSaysSo() throws {
     let section = try XCTUnwrap(MediaItemTVSections.whereToWatch(input {
       $0.watchOffers = [self.offer("soap4me", [.flatrate]), self.offer("yandex", [.free])]
