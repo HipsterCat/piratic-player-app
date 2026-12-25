@@ -37,7 +37,8 @@ series, and the episodes and files read so far (300 series, 500 items). A page a
 from them at once, then the server corrects them. They go with the server when it is removed.
 
 - Never in them: an address, a token, the server's name, subtitle links (they carry a token), the place.
-- A server that does not answer still has what it had: its row stays and says so.
+- A server that does not answer still has what it had: its row stays, and says so when pressed and in
+  «Выберите версию».
 - What is known may be wrong: a file that is not there any more is looked for once more, by the
   server's fresh list, before «не находит файл».
 - After «Продолжить» is read, the episodes and files of its first 8 places are read ahead, and the
