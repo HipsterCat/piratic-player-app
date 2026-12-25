@@ -134,6 +134,7 @@ public final class TVPageCollectionViewController: UIViewController {
     let view = TVPageCollectionView(frame: .zero, collectionViewLayout: layout)
     // Search, the one page that spans the screen: set before its view loads.
     view.staysAtTopUnderGrowingChrome = spansScreenWidth
+    view.onContentLaidOut = { [weak self] in self?.holdFocusedCard(offsetBefore: $0) }
     view.onLayout = { [weak self] in
       // A sort or a filter picked from a pill swaps the cards under it.
       guard let self, self.focusedPillSection != nil else { return }
@@ -1191,6 +1192,66 @@ public final class TVPageCollectionViewController: UIViewController {
     itemsByID = nextItems
   }
 
+  /// The card that holds focus and its top edge in the content, as of the last layout pass.
+  private var heldCard: (id: TVPageItemID, minY: CGFloat)?
+  private var isApplyingSnapshot = false
+  /// Where on screen the focus scroll under way leaves the card it goes to.
+  private var focusScrollEnd: (id: TVPageItemID, place: CGFloat)?
+  /// That scroll was sent on to a moved card (`movePage`) and has not ended.
+  private var continuesFocusScroll = false
+
+  /// Nil for the hero: with focus on it the page stands at its top, whatever arrives below.
+  private func focusedCard() -> (id: TVPageItemID, minY: CGFloat)? {
+    guard focusedPath != nil, let id = lastFocusedItemID, let path = dataSource?.indexPath(for: id), path.section > 0,
+          let minY = collectionView.layoutAttributesForItem(at: path)?.frame.minY else { return nil }
+    return (id, minY)
+  }
+
+  /// Rows that arrive or grow above the focused card move the content, not the card: the page
+  /// goes with them in the same layout pass. Without it the card left the screen (421 pt for a
+  /// trailers row) and the engine scrolled back to it, once per answer (Sasha, 2026-12-25).
+  private func holdFocusedCard(offsetBefore: CGFloat) {
+    guard !isApplyingSnapshot else { return }
+    let held = heldCard
+    heldCard = focusedCard()
+    guard let held, let heldCard, held.id == heldCard.id, held.minY != heldCard.minY else { return }
+    movePage(toShow: heldCard.minY, at: held.minY - offsetBefore)
+  }
+
+  /// `update`, with the focused card where it was on screen. The collection view moves its
+  /// offset by itself while it takes a snapshot, by less or more than the rows' height.
+  private func holdingFocusedCard(_ update: () -> Void) {
+    // Where the last layout pass put it: the layout may be invalidated already.
+    guard let held = heldCard, held.id == lastFocusedItemID, focusedPath != nil else { return update() }
+    let place = held.minY - collectionView.contentOffset.y
+    isApplyingSnapshot = true
+    update()
+    collectionView.layoutIfNeeded()
+    isApplyingSnapshot = false
+    heldCard = focusedCard()
+    if let heldCard, heldCard.id == held.id { movePage(toShow: heldCard.minY, at: place) }
+  }
+
+  private func movePage(toShow minY: CGFloat, at place: CGFloat) {
+    let top = -collectionView.adjustedContentInset.top
+    let bottom = max(collectionView.contentSize.height - collectionView.bounds.height
+      + collectionView.adjustedContentInset.bottom, top)
+    // Rows under the card may have gone: never further past the end than the page stands.
+    let y = max(min(minY - place, max(bottom, collectionView.contentOffset.y)), top)
+    guard abs(collectionView.contentOffset.y - y) > 0.5 else { return }
+    // The engine is still scrolling to the card: its scroll would end where the card was, one
+    // row off. The same scroll goes on from here, to where the card is now.
+    if collectionView.isDecelerating || continuesFocusScroll, let end = focusScrollEnd, end.id == lastFocusedItemID {
+      let target = max(min(minY - end.place, bottom), top)
+      collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: y), animated: false)
+      continuesFocusScroll = abs(target - y) > 0.5
+      guard continuesFocusScroll else { return }
+      collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: target), animated: true)
+      return
+    }
+    collectionView.contentOffset.y = y
+  }
+
   /// The engine scrolled the page for the focus move under way (it reported a target).
   private var engineScrolledForFocus = false
   /// The focus move under way lands on a hero button.
@@ -1402,7 +1463,7 @@ public final class TVPageCollectionViewController: UIViewController {
   /// The same cell by identity. A snapshot while the page is covered moves indexes
   /// (a loading tail, a row arriving), and the old index path then answers a different
   /// card — or nothing, and the engine lands on the first visible title.
-  private var lastFocusedItemID: TVPageItemID?
+  var lastFocusedItemID: TVPageItemID?
 
   private func rememberedIndexPath() -> IndexPath? {
     guard isViewLoaded, dataSource != nil, let id = lastFocusedItemID else { return nil }
@@ -1663,7 +1724,9 @@ public final class TVPageCollectionViewController: UIViewController {
       snapshot.reconfigureItems(reconfigure)
     }
     pendingReconfigure = []
-    dataSource.apply(snapshot, animatingDifferences: animated && hasAppliedOnce)
+    holdingFocusedCard {
+      dataSource.apply(snapshot, animatingDifferences: animated && hasAppliedOnce)
+    }
     hasAppliedOnce = true
     parkReturnFocus()
   }
@@ -2045,6 +2108,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
                                         targetContentOffset: UnsafeMutablePointer<CGPoint>) {
     guard scrollView === collectionView else { return }
     engineScrolledForFocus = true
+    continuesFocusScroll = false
     logHeroScroll("willEndDragging target \(targetContentOffset.pointee.y)")
     // Focus is going up into the hero: the engine scrolls only far enough to show the
     // button (the minimal scroll), which can leave the hero part-way up — with Next
@@ -2056,11 +2120,13 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       targetContentOffset.pointee.y = -scrollView.adjustedContentInset.top
       logHeroScroll("target set to the top")
     }
+    focusScrollEnd = focusedCard().map { ($0.id, $0.minY - targetContentOffset.pointee.y) }
   }
 
   public func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
     guard scrollView === collectionView else { return }
     PerfSignpost.endHomeScroll("animation")
+    continuesFocusScroll = false
     logHeroScroll("scroll animation ended")
     finishScrollIntoHero()
   }
@@ -2641,8 +2707,13 @@ final class TVPageCollectionView: UICollectionView {
   /// After every layout pass: the cells are the current list's.
   var onLayout: (() -> Void)?
 
+  /// The same, told where the page stood before the pass.
+  var onContentLaidOut: ((_ offsetBefore: CGFloat) -> Void)?
+
   override func layoutSubviews() {
+    let offset = contentOffset.y
     super.layoutSubviews()
+    onContentLaidOut?(offset)
     onLayout?()
   }
 

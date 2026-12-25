@@ -1250,7 +1250,8 @@ final class GuestWhereToWatch: ObservableObject {
                                ru: item.localizedTitle.isEmpty ? nil : item.localizedTitle,
                                year: item.year > 0 ? item.year : nil,
                                country: country, near: near)
-        found = await client.offers(query) ?? []
+        found = WhereToWatchPreferences.linked(await client.offers(query) ?? [], query: query,
+                                               series: item.isSeriesTitle)
 #if !os(tvOS)
         // Rutube and VK Видео: a search for the title, as on the page (no browser on the TV).
         let known = Set(found.map(\.provider.id))

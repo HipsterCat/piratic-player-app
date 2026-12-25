@@ -699,6 +699,12 @@ public actor MetadataService {
     let ratingsBundle = self.ratingsBundle
     let bundleMembers = ratingsBundle == nil ? [] : Self.bundleMembers(of: configured)
     let bundled = Set(bundleMembers.map(\.index))
+    // IMDb by season (its episodes' average) lives on the worker's card: asked apart when
+    // the page is drawn from TMDB, so the season Info tab has it either way. Beside the
+    // sources: asked after them it held the finished page 4 s on a slow network (2026-12-25).
+    let asksSeasonIMDb = result.seasonIMDb.isEmpty && identity.isSeries && identity.kinopubId > 0
+      && !configured.contains { $0.id == .titleCard }
+    async let seasonIMDb = asksSeasonIMDb ? seasonIMDb(kinopubID: identity.kinopubId) : [:]
     await withTaskGroup(of: Arrival.self) { group in
       // The early step's clock, never a source.
       let hasEarlyStep = earlyAfter != nil && onEarly != nil
@@ -721,6 +727,9 @@ public actor MetadataService {
         }
       }
       var clockRang = false
+      // What the page is made of is in, and the early step is `settleDelay` away.
+      var settling = false
+      var bundleIn = false
       var sentEarly = false
       var sentNeeds = needed.isEmpty
       // `onProgress`: a draw is owed (`progressOwed`), the last one's time, and whether a
@@ -763,6 +772,7 @@ public actor MetadataService {
             }
             break
           }
+          bundleIn = true
           for (index, part) in answer.parts {
             parts[index] = part
             progressOwed = true
@@ -816,6 +826,17 @@ public actor MetadataService {
           group.cancelAll()  // only the clock or a tick can still be running
           break
         }
+        // TMDB and the ratings are in: the stragglers get a moment to join the first draw,
+        // not the rest of `earlyAfter`. Plex alone, answering in 2.3 s, held a page whose
+        // other sources were in after 41 ms (2026-12-25).
+        if hasEarlyStep, !settling, !clockRang, bundleIn,
+           needed.isSubset(of: Set(sourceMilliseconds.keys)) {
+          settling = true
+          group.addTask {
+            try? await Task.sleep(for: .seconds(Self.settleDelay))
+            return .clock
+          }
+        }
         if clockRang, !sentEarly, let onEarly,
            needed.isSubset(of: Set(sourceMilliseconds.keys)) {
           sentEarly = true
@@ -849,25 +870,24 @@ public actor MetadataService {
     }
     let mergeStarted = ContinuousClock.now
     result = Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp)
+    let merge = MetadataTiming.milliseconds(since: mergeStarted)
     // The last answers' draw was still owed (its tick cancelled with the group): drawn now,
-    // not after the season IMDb request below.
+    // not after the season IMDb request.
     if owedProgressDraw, let onProgress { await onProgress(result) }
-    // IMDb by season (its episodes' average) lives on the worker's card: asked apart when
-    // the page is drawn from TMDB, so the season Info tab has it either way.
-    if identity.isSeries, identity.kinopubId > 0, result.seasonIMDb.isEmpty,
-       let titleCard, titleCard.isConfigured {
-      result.seasonIMDb = await titleCard.seasonIMDb(kinopubID: identity.kinopubId)
-    }
-    // Where a slow page's time went: each source's own wait, then the merge (CPU).
+    let seasonStarted = ContinuousClock.now
+    let bySeason = await seasonIMDb
+    if result.seasonIMDb.isEmpty { result.seasonIMDb = bySeason }
+    let seasonWait = MetadataTiming.milliseconds(since: seasonStarted)
+    // Where a slow page's time went: each source's own wait, the merge (CPU), then what the
+    // season scores were still waited for.
     let bySource = sourceMilliseconds.keys.sorted()
       .map { "\(configured[$0].id.rawValue)=\(sourceMilliseconds[$0] ?? -1)" }
       .joined(separator: " ")
-    let merge = MetadataTiming.milliseconds(since: mergeStarted)
     let total = MetadataTiming.milliseconds(since: started)
     let drawn = drawnAt ?? total
     if drawn >= Self.slowLoadMilliseconds {
       // An error, so a slow page stands out in Xcode's console (Sasha, 2026-11-29).
-      Logger.metadata.error("metadata SLOW total=\(total) ms: \(bySource) merge=\(merge)")
+      Logger.metadata.error("metadata SLOW total=\(total) ms: \(bySource) merge=\(merge) seasonIMDb=\(seasonWait)")
     } else if drawn < total, total >= Self.slowLoadMilliseconds {
       // The page was drawn at `drawn`; only the stragglers arrived late (Sasha,
       // 2026-12-05: a SLOW line for a page drawn at 2 s read as a slow page).
@@ -875,9 +895,9 @@ public actor MetadataService {
         .filter { (sourceMilliseconds[$0] ?? 0) > drawn }
         .map { "\(configured[$0].id.rawValue)=\(sourceMilliseconds[$0] ?? -1)" }
         .joined(separator: " ")
-      Logger.metadata.info("metadata drawn at \(drawn) ms, done at \(total) ms; late: \(late) merge=\(merge)")
+      Logger.metadata.info("metadata drawn at \(drawn) ms, done at \(total) ms; late: \(late) merge=\(merge) seasonIMDb=\(seasonWait)")
     } else {
-      Logger.metadata.info("metadata timing total=\(total) \(bySource) merge=\(merge)")
+      Logger.metadata.info("metadata timing total=\(total) \(bySource) merge=\(merge) seasonIMDb=\(seasonWait)")
     }
     return result
   }
@@ -972,6 +992,17 @@ public actor MetadataService {
   /// crossfades when its set of sources changes, so late scores come in few steps, not a
   /// blink per source (Sasha 2026-12-20: «ничего не должно скакать»).
   static let progressInterval: Double = 1
+
+  /// From the needed sources and the ratings bundle being in to the early step, when its own
+  /// clock (`earlyAfter`) is further off.
+  static let settleDelay: Double = 0.3
+
+  private func seasonIMDb(kinopubID: Int) async -> [Int: SeasonIMDb] {
+    guard let titleCard, titleCard.isConfigured else { return [:] }
+    return await withDeadline(seconds: Self.sourceDeadline) {
+      await titleCard.seasonIMDb(kinopubID: kinopubID)
+    } ?? [:]
+  }
 
   /// The identity to ask Kinopoisk's live score again with, once: when the title came
   /// without a Kinopoisk id, the live source has answered with no Kinopoisk score or votes

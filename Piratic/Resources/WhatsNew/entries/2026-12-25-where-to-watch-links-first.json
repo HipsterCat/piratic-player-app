@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "В «Где смотреть» сначала сервисы со страницей фильма, а где её нет — поиск в Google"
+  ],
+  "en": [
+    "Where to Watch lists services with the title's page first; the rest open a Google search"
+  ]
+}

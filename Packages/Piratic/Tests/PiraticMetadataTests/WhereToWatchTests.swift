@@ -21,6 +21,27 @@ final class WhereToWatchTests: XCTestCase {
     XCTAssertEqual(dto.offers[1].kinds, [.flatrate])
   }
 
+  func testASearchIsNotThePage() throws {
+    let body = """
+    {"offers":[
+     {"provider":{"id":"kp:START","name":"START"},"kinds":["flatrate"],"url":"https://start.ru/search?q=a","search":true},
+     {"provider":{"id":"kinogo","name":"Kinogo"},"kinds":["free"],"url":"https://kinogo.li/80543-x.html"},
+     {"provider":{"id":"2214","name":"CDA"},"kinds":["flatrate"],"url":null}]}
+    """
+    let offers = try JSONDecoder().decode(WhereToWatchClient.OffersDTO.self, from: Data(body.utf8)).offers
+    XCTAssertEqual(offers.map(\.hasPage), [false, true, false])
+  }
+
+  /// Sasha 2026-12-25: «где ссылки нет … вести на гугл с названием сайта».
+  func testAServiceOutsideTheTableIsSearchedByName() throws {
+    let catalog = ServiceCatalog(defaults: nil)
+    let url = try XCTUnwrap(catalog.search(watchName: "CDA", ru: nil, title: "Слово пацана", year: 2023, engine: .google))
+    let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value
+    XCTAssertEqual(url.host(), "www.google.com")
+    XCTAssertEqual(query, "CDA Слово пацана 2023")
+    XCTAssertNil(catalog.search(watchName: "CDA", ru: nil, title: " ", year: 2023, engine: .google))
+  }
+
   func testUntickedServicesAreHiddenAndNewOnesStay() throws {
     let offers = try JSONDecoder().decode(WhereToWatchClient.OffersDTO.self, from: Data(body.utf8)).offers
     XCTAssertEqual(offers.excluding(["115"]).map(\.provider.id), ["kp:START"])

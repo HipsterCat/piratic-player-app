@@ -50,18 +50,18 @@ final class TVPageHostedCell: UICollectionViewCell {
       detach()
       return
     }
+    let root = AnyView(view.onGeometryChange(for: CGFloat.self, of: \.size.height) { [weak self] height in
+      self?.contentHeightChanged(to: height)
+    })
     if let host {
-      host.rootView = view
+      host.rootView = root
     } else {
-      let host = UIHostingController(rootView: view)
+      let host = UIHostingController(rootView: root)
       host.view.backgroundColor = .clear
       host.view.translatesAutoresizingMaskIntoConstraints = false
       // The cell is already laid out in the collection's coordinates; the hosting
       // controller's own safe area would inset the hero a second time.
       host.safeAreaRegions = []
-      // Height 0 hosted sections are estimated: when the SwiftUI root grows after
-      // the first layout, the hosting view reports a new intrinsic size so the
-      // collection can ask `preferredLayoutAttributesFitting` again.
       host.sizingOptions = .intrinsicContentSize
       parent.addChild(host)
       contentView.addSubview(host.view)
@@ -74,6 +74,17 @@ final class TVPageHostedCell: UICollectionViewCell {
       host.didMove(toParent: parent)
       self.host = host
     }
+  }
+
+  /// Content that grows by itself, with nothing else changing on the page: the collection does
+  /// not hear of the hosting view's new size and kept the cell as it was. The episodes went from
+  /// their first line (82 pt) to their cards (451 pt) and were drawn over the hero's buttons and
+  /// the trailers until the next press (2026-12-25). Asks for `preferredLayoutAttributesFitting`.
+  private func contentHeightChanged(to height: CGFloat) {
+    guard abs(height - bounds.height) > 1 else { return }
+    // Animated by default: the rows slid to their new places while the page had moved with them
+    // at once, and the focused card jumped 369 pt and came back.
+    UIView.performWithoutAnimation { invalidateIntrinsicContentSize() }
   }
 
   override func preferredLayoutAttributesFitting(
