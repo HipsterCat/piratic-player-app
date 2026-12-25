@@ -153,12 +153,39 @@ enum PlaybackLanguageList {
     }
   }
 
+  /// What an unchanged list is made of: this device's languages and those of the viewer's
+  /// other devices (`DeviceLanguages`).
+  static var defaultLanguages: [String] {
+    DeviceLanguages.shared.merged(with: systemLanguages)
+  }
+
+  /// This device's part: the app's language, then the system's own list.
+  ///
+  /// `Locale.preferredLanguages` cannot answer this: `AppLanguage` writes the interface
+  /// language alone into the app's `AppleLanguages`, so in here it is that one language —
+  /// a Mac set to English and Russian showed only «Русский» (Sasha, 2026-12-25). The
+  /// app's language leads so that the sound a title opens with does not move.
+  static var systemLanguages: [String] {
+    [AppLanguage.resolvedStoredCode()] + deviceLanguages
+  }
+
+  /// Settings › Language & Region, below the app's own override.
+  ///
+  /// Asked through a domain that does not exist: the lookup finds nothing there and goes on
+  /// to the system's. Apple API limitation (tvOS 27.3 simulator, 2026-12-25): reading the
+  /// global domain itself (`kCFPreferencesAnyApplication`) answers nil inside the app.
+  static var deviceLanguages: [String] {
+    CFPreferencesCopyAppValue("AppleLanguages" as CFString,
+                              "app.piratic.no-such-domain" as CFString) as? [String]
+      ?? Locale.preferredLanguages
+  }
+
   /// The list as it decides, most preferred first.
   static func languages(_ kind: Kind) -> [String] {
     let settings = PlaybackLanguagePreferences.current
     switch kind {
-    case .audio: return settings.resolvedAudioLanguages(system: Locale.preferredLanguages)
-    case .subtitles: return settings.resolvedSubtitleLanguages(system: Locale.preferredLanguages)
+    case .audio: return settings.resolvedAudioLanguages(system: defaultLanguages)
+    case .subtitles: return settings.resolvedSubtitleLanguages(system: defaultLanguages)
     case .downloadAudio, .downloadSubtitles:
       let stored = UserDefaults.standard.stringArray(forKey: key(kind)) ?? []
       guard stored.isEmpty else { return stored }

@@ -83,6 +83,43 @@ final class SettingsCloudSyncTests: XCTestCase {
     XCTAssertTrue(result.push.isEmpty)
   }
 
+  // MARK: - Languages of the other devices
+
+  private func device(_ languages: [String], tv: Bool = false, since: TimeInterval = 0,
+                      seen: TimeInterval = 0) -> DeviceLanguages.Entry {
+    .init(languages: languages, isTV: tv, since: Date(timeIntervalSince1970: since),
+          seen: Date(timeIntervalSince1970: seen))
+  }
+
+  /// An English Apple TV takes the Mac's list; the Mac keeps its own order.
+  func testAnAppleTVTakesTheMacsLanguagesFirst() {
+    let now = Date(timeIntervalSince1970: 1_000)
+    XCTAssertEqual(DeviceLanguages.merge(own: ["en", "en-US"], isTV: true, others: [device(["ru", "en"])], now: now),
+                   ["ru", "en"])
+    XCTAssertEqual(DeviceLanguages.merge(own: ["ru", "en-US", "ru-US"], isTV: false,
+                                         others: [device(["en"], tv: true)], now: now),
+                   ["ru", "en"])
+  }
+
+  func testAPhoneKeepsItsOrderAndAddsTheRest() {
+    XCTAssertEqual(DeviceLanguages.merge(own: ["en"], isTV: false,
+                                         others: [device(["ru", "uk"], since: 1), device(["de"], since: 2)],
+                                         now: Date(timeIntervalSince1970: 1_000)),
+                   ["en", "de", "ru", "uk"])
+  }
+
+  func testADeviceLongUnusedNoLongerCounts() {
+    XCTAssertEqual(DeviceLanguages.merge(own: ["en"], isTV: true, others: [device(["ru"])],
+                                         now: Date(timeIntervalSince1970: DeviceLanguages.lifetime + 1)),
+                   ["en"])
+  }
+
+  /// A changed list travels as a setting and beats every device's languages.
+  func testAChangedListBeatsTheDevices() {
+    let settings = PlaybackLanguagePreferences(audioLanguages: ["uk"])
+    XCTAssertEqual(settings.resolvedAudioLanguages(system: ["ru", "en"]), ["uk"])
+  }
+
   // MARK: - Track memory from another device
 
   private var suiteName: String!

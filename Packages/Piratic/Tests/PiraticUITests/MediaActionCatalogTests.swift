@@ -535,6 +535,19 @@ final class MediaActionCatalogTests: XCTestCase {
     XCTAssertEqual(row.first { $0.id == .follow }?.chrome, .circle)
   }
 
+  /// A connected source has the title: Play, not the magnifying glass (Sasha, 2026-12-25).
+  func testExternalTitleAConnectedSourceHasWearsPlay() {
+    var context = MediaActionContext(playback: .play(season: nil, episode: nil), isSeries: true,
+                                     whereToWatchTitle: "Смотреть")
+    XCTAssertEqual(MediaActionCatalog.row(for: context)[0].systemImage, MediaActionCatalog.whereToWatchGlyph)
+    context.playsElsewhere = true
+    context.loading = [.play]
+    let play = MediaActionCatalog.row(for: context)[0]
+    XCTAssertEqual(play.systemImage, "play.fill")
+    XCTAssertEqual(play.title, "Смотреть")
+    XCTAssertTrue(play.isLoading)
+  }
+
   /// Not out yet: Bookmarks is the lead capsule, in Play's place and with Play's id (focus
   /// stays put when TMDB's answer changes the lead), and there is no second Bookmarks circle.
   func testUnreleasedBookmarkLeads() {

@@ -447,10 +447,12 @@ struct LibraryShellView: View {
   private var listSections: [TVPageSection] {
     let cards = shownCards
     let sectionID = "library.\(model.selection.persistenceID)"
-    let title = model.headerTitle(for: model.selection, cards: cards)
+    let title = model.headerTitle(for: model.selection, cards: cards,
+                                  isFiltered: catalog.filter.hasActiveFilters)
     let actions = libraryHeaderActions
     guard !cards.isEmpty else {
-      let empty = catalog.isLoading
+      // The rest of the pages may still hold a match (`loadRemainingPagesForFilter`).
+      let empty = catalog.isLoading || catalog.isLoadingMore
         ? TVPageSection.placeholder(id: sectionID, title: title, kind: .poster, columns: 6, flow: .grid)
         : TVPageSection.posters(id: sectionID, title: title, flow: .grid,
                                 caption: .always, headerActions: actions, cards: [])
@@ -542,7 +544,7 @@ struct LibraryShellView: View {
 
   /// Loaded, and the grid has nothing to draw. Not a failure — that keeps its retry.
   private func paneEmpty(visibleCount: Int) -> LibraryPaneEmpty? {
-    guard !catalog.isLoading, catalog.isLoaded, !catalog.loadFailed else { return nil }
+    guard !catalog.isLoading, !catalog.isLoadingMore, catalog.isLoaded, !catalog.loadFailed else { return nil }
     return LibraryPaneEmpty.make(section: model.selection,
                                  visibleCount: visibleCount,
                                  filtersActive: catalog.filter.hasActiveFilters)

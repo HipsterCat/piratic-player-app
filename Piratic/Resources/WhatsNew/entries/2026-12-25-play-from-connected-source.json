@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac", "tv"],
+  "ru": [
+    "«Смотреть» на странице без Кинопаба сразу включает, если фильм или серия есть на soap4.me"
+  ],
+  "en": [
+    "Play on a page without Kinopub starts at once if soap4.me has the film or episode"
+  ]
+}

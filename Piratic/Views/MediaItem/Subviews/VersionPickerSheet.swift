@@ -849,7 +849,7 @@ struct VersionSourceList: View {
       // Services that open elsewhere go after every source that plays here, above the
       // ones that have nothing.
       if source.opensOutside { return 2 }
-      switch shownStatus(source) { case .ready: return 0; case .checking: return 1; case .missing: return 3 }
+      switch shownStatus(source) { case .ready: return source.id == VersionSourceMemory.kinoPub ? -1 : 0; case .checking: return 1; case .missing: return 3 }
     }
     func quality(_ source: VersionSource) -> Int {
       guard shownStatus(source) == .ready else { return 0 }
@@ -932,8 +932,7 @@ struct VersionSourceList: View {
               source.play()
             }
           } label: {
-            SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
-                                                          size: SourceListRow.markSize)),
+            SourceListRow(mark: mark(of: source),
                           name: source.name, extent: source.extent, facts: source.facts,
                           detail: source.detail, status: status, opensOutside: source.opensOutside,
                           isLoading: loader.loadingID == source.id, failure: loader.failure(of: source.id))
@@ -968,6 +967,13 @@ struct VersionSourceList: View {
     }
     .task(id: feed.sources.map(\.id)) { await revealSources() }
     .task(id: feed.sources.map { "\($0.id)\($0.status)" }) { await settleSources() }
+  }
+
+  private func mark(of source: VersionSource) -> AnyView {
+    source.id == VersionSourceMemory.kinoPub
+      ? AnyView(KinoPubRoundMark(size: SourceListRow.markSize))
+      : AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+                                  size: SourceListRow.markSize))
   }
 
   /// A server with several files: a row each, all under the service's name.

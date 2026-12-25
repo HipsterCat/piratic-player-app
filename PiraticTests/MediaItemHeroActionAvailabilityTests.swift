@@ -1,5 +1,6 @@
 import XCTest
 @testable import Piratic
+@testable import KinoPubBackend
 import PiraticMetadata
 import PiraticUI
 
@@ -226,5 +227,58 @@ final class WhereToWatchPopupGroupsTests: XCTestCase {
     let groups = WhereToWatchPreferences.groups(world, country: "ALL")
     XCTAssertEqual(groups.abroad, [])
     XCTAssertEqual(groups.local.count, 4)
+  }
+}
+
+/// Кинопаб in an episode's «Где смотреть»: named only for an episode it really lists
+/// (Sasha, 2026-12-25, «Король Фриско» 1x03 with two episodes there).
+@MainActor
+final class KinoPubEpisodeCopyTests: XCTestCase {
+  private func series(episodes: ClosedRange<Int>) -> MediaItem {
+    var item = MediaItem.mock()
+    item.seasons = [Season(id: 900, title: "", number: 1, watching: SeasonWatching(status: 0),
+                           episodes: episodes.map { number in
+      Episode(id: 9_000 + number, title: "", thumbnail: "", duration: 2_640, tracks: 1, number: number,
+              ac3: 0, audios: [], watched: 0, watching: EpisodeWatching(status: 0, time: 0),
+              subtitles: [], files: [])
+    })]
+    return item
+  }
+
+  private let official = (1...8).map { EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, name: "Эпизод \($0)") }
+
+  func testEpisodeKinoPubLacksIsNotFound() {
+    XCTAssertNil(PlaybackResolver.kinoPubEpisode(season: 1, episode: 3, in: series(episodes: 1...2), official: official))
+  }
+
+  func testEpisodeKinoPubHasIsFoundAndKnowsItsSeries() {
+    let item = series(episodes: 1...3)
+    let found = PlaybackResolver.kinoPubEpisode(season: 1, episode: 3, in: item, official: official)
+    XCTAssertEqual(found?.id, 9_003)
+    XCTAssertEqual(found?.metadata.id, item.id)
+  }
+
+  /// The card drew no Play on hover though pressing it played from soap4.me (Sasha, 2026-12-25).
+  func testEpisodeAnotherSourcePlaysWearsPlay() {
+    func card(playsElsewhere: Bool) -> MediaCard {
+      MediaCard(unavailableEpisodeID: 1, number: 1, title: nil, episodeLabel: nil, dateLabel: nil,
+                stillURL: "https://example.com/still.jpg", playsElsewhere: playsElsewhere)
+    }
+    XCTAssertTrue(card(playsElsewhere: true).opensPlayerOnSelect)
+    XCTAssertFalse(card(playsElsewhere: false).opensPlayerOnSelect)
+  }
+
+  func testPlayerNamesAnEpisodeAsItsCardDoes() {
+    let named = PlaybackResolver.episodeLine(season: 1, episode: 1, official: [
+      EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, name: "Судьба-злодейка")
+    ], sourceName: "Life's a Bitch")
+    XCTAssertTrue(named.hasSuffix(": Судьба-злодейка"), named)
+    let unnamed = PlaybackResolver.episodeLine(season: 1, episode: 1, official: [], sourceName: "Life's a Bitch")
+    XCTAssertTrue(unnamed.hasSuffix(": Life's a Bitch"), unnamed)
+
+    let video = ExternalVideo(titleID: 1, titleName: "Король Фриско", name: "Rezka",
+                              streamURL: URL(fileURLWithPath: "/tmp/e.mp4"), userAgent: nil, sourceKey: "x",
+                              episodeLine: named)
+    XCTAssertEqual(video.displayTitle, "Король Фриско — \(named) · Rezka")
   }
 }

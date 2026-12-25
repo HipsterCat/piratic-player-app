@@ -14,9 +14,9 @@
 //  is tuned when it is played (`playable(_:)`).
 //
 //  Where it is kept: the Keychain, never a file or UserDefaults — a playlist URL often
-//  holds the provider's login. Playlists go to the iCloud Keychain, so the Apple TV gets
-//  the playlist added on the Mac; Plex and Jellyfin sessions stay on the device that
-//  signed in (each server keys its session to the device). Channel lists and guides are
+//  holds the provider's login. The whole list, servers included, follows the viewer to
+//  their other devices, the Apple TV among them (`AccountRelay`); a Jellyfin or Emby
+//  session goes with the id of the device it was given to. Channel lists and guides are
 //  cached under Caches for the first frame.
 //
 
@@ -66,6 +66,9 @@ struct TVSource: Codable, Identifiable, Hashable, Sendable {
   var place: Place?
   /// Plex: the viewer agreed to plain HTTP, though `url` may be a secure address by now.
   var agreedToInsecure: Bool?
+  /// Jellyfin, Emby: the device id the token was given to, which the server ties it to. Nil:
+  /// this device's.
+  var deviceID: String?
 
   /// How a server is reached: in its own network, over the internet, or through Plex's relay.
   enum Place: String, Codable, Sendable { case home, remote, relay }
@@ -79,7 +82,7 @@ extension JellyfinClient {
   /// A connected Jellyfin or Emby server.
   init(_ source: TVSource) {
     self.init(baseURL: source.url, token: source.token, userID: source.accountID,
-              product: source.kind == .emby ? .emby : .jellyfin)
+              product: source.kind == .emby ? .emby : .jellyfin, sessionDeviceID: source.deviceID)
   }
 }
 
@@ -243,6 +246,88 @@ final class TVSourceStore {
 #endif
     Self.syncedStorage.setObject(sources.filter(\.syncsAcrossDevices), for: .tvSources)
     Self.localStorage.setObject(sources.filter { !$0.syncsAcrossDevices }, for: .tvSources)
+    AccountRelay.noteServers(isEmpty: sources.isEmpty)
+  }
+
+  // MARK: - The viewer's other devices (`AccountRelay`)
+
+  /// The list as it travels; nil when there is nothing.
+  func sharedList() -> Data? {
+#if DEBUG
+    let sources = sources.filter { !unsaved.contains($0.id) }
+#endif
+    return sources.isEmpty ? nil : Self.encoded(sources.map(Self.withDeviceID))
+  }
+
+  /// The list from another device takes this one's place.
+  func takeSharedList(_ data: Data?) {
+    let theirs = Self.decoded(data)
+#if DEBUG
+    let gone = sources.filter { source in
+      !unsaved.contains(source.id) && !theirs.contains { $0.id == source.id }
+    }
+#else
+    let gone = sources.filter { source in !theirs.contains { $0.id == source.id } }
+#endif
+    gone.forEach(forget)
+    for var source in theirs {
+      if let index = sources.firstIndex(where: { $0.id == source.id }) {
+        if source.kind == .plex {
+          // The address is the one this device reaches.
+          source.url = sources[index].url
+          source.place = sources[index].place
+          source.agreedToInsecure = sources[index].agreedToInsecure
+        }
+        sources[index] = source
+      } else {
+        sources.append(source)
+      }
+    }
+    save()
+    Task { await refresh() }
+  }
+
+  /// Without what differs between devices or fills itself in: a Plex server's address.
+  nonisolated static func fingerprint(ofSharedList data: Data) -> Data {
+    encoded(decoded(data).sorted { $0.id.uuidString < $1.id.uuidString }.map { source in
+      var source = source
+      if source.kind == .plex {
+        source.url = URL(filePath: "/")
+        source.place = nil
+        source.agreedToInsecure = nil
+      }
+      return source
+    }) ?? data
+  }
+
+  /// Both devices' lists; one server signed in to on both is kept once, as iCloud has it.
+  nonisolated static func merged(_ mine: Data, _ theirs: Data) -> Data {
+    let known = decoded(theirs)
+    let own = decoded(mine).filter { source in
+      !known.contains { other in
+        other.id == source.id
+          || (other.kind == source.kind && other.accountID == source.accountID
+              && (source.kind == .plex || other.url == source.url))
+      }
+    }
+    return encoded(known + own) ?? theirs
+  }
+
+  nonisolated private static func withDeviceID(_ source: TVSource) -> TVSource {
+    guard source.kind == .jellyfin || source.kind == .emby, source.deviceID == nil else { return source }
+    var source = source
+    source.deviceID = JellyfinClient.deviceID
+    return source
+  }
+
+  nonisolated private static func encoded(_ sources: [TVSource]) -> Data? {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    return try? encoder.encode(sources)
+  }
+
+  nonisolated private static func decoded(_ data: Data?) -> [TVSource] {
+    data.flatMap { try? JSONDecoder().decode([TVSource].self, from: $0) } ?? []
   }
 
   // MARK: - Loading

@@ -3,6 +3,7 @@ import SwiftUI
 import KinoPubBackend
 import PiraticLogging
 import PiraticUI
+import OSLog
 #if os(macOS)
 import AppKit
 #endif
@@ -34,8 +35,73 @@ final class NavigationState {
       if selectedTab != oldValue { arrivingTab = selectedTab }
 #endif
       if let path = Self.routes(for: selectedTab) { lastPlaces[path] = selectedTab }
+#if os(tvOS)
+      placeDidChange(from: oldValue)
+#endif
     }
   }
+#if os(tvOS)
+  /// The place the sidebar's `TabView` is told to show: `selectedTab`, one step later when
+  /// the place left had pages open.
+  ///
+  /// `.sidebarAdaptable` draws a pushed page over the whole `TabView`, and SwiftUI takes it
+  /// down only while its place is still the shown one: with the place changed under it, or
+  /// in the same turn, the title stayed on screen over Settings (Sasha, 2026-12-25). So the
+  /// left place's pages are parked first, and the shell follows once that is drawn
+  /// (`showSelectedPlace`).
+  private(set) var shownTab: NavigationTabs = .home
+  /// The pages each left place had, back on its path when it is on screen again
+  /// (`shownPlaceDidAppear`): a title stays for the next visit (Sasha, 2026-10-31). By
+  /// place, not by path: the bookmark folders share one path.
+  @ObservationIgnored private var parkedRoutes: [NavigationTabs: [Route]] = [:]
+
+  /// Every way of changing the place ends in `selectedTab`, so all of them come through here.
+  private func placeDidChange(from left: NavigationTabs) {
+    guard left != selectedTab else { return }
+    guard TVNavigationStyle.current == .sidebar else {
+      shownTab = selectedTab
+      return
+    }
+    if let path = Self.routes(for: left), !self[keyPath: path].isEmpty {
+      // Not a player: coming back to a place does not start its film again.
+      let pages = Array(self[keyPath: path].prefix { !$0.isPlayerRoute })
+      if !pages.isEmpty { parkedRoutes[left] = pages }
+      // Past `popToRoot`: the titles' models stay for the way back.
+      self[keyPath: path] = []
+    } else if shownTab == left {
+      shownTab = selectedTab
+      return
+    }
+    // Back before the shell had moved: nothing will appear, so its pages return now.
+    if shownTab == selectedTab { shownPlaceDidAppear() }
+  }
+
+  /// Signed out: the pages the account left behind do not come back.
+  func forgetParkedPages() {
+    let tabs = Array(parkedRoutes.keys)
+    parkedRoutes = [:]
+    MainActor.assumeIsolated {
+      for tab in tabs { MediaItemModelCache.shared.keep(only: [], on: tab) }
+    }
+  }
+
+  /// The left place's pages are off the screen: the shell may show the new place.
+  func showSelectedPlace() {
+    if shownTab != selectedTab { shownTab = selectedTab }
+  }
+
+  /// `shownTab` is on screen: its pages come back, unless a link opened another one there.
+  func shownPlaceDidAppear() {
+    guard shownTab == selectedTab, let pages = parkedRoutes.removeValue(forKey: selectedTab),
+          let path = Self.routes(for: selectedTab) else { return }
+    if self[keyPath: path].isEmpty { self[keyPath: path] = pages }
+    let ids = MediaItemModelCache.itemIDs(in: self[keyPath: path])
+    let tab = selectedTab
+    MainActor.assumeIsolated {
+      MediaItemModelCache.shared.keep(only: ids, on: tab)
+    }
+  }
+#endif
 #if os(macOS)
   /// The place just switched to, until a page of its stack is on screen (`pageDidAppear`).
   ///
@@ -149,6 +215,9 @@ final class NavigationState {
       if let id = Int(raw.dropFirst("bookmark:".count)) { selectedTab = .bookmark(id) }
     default: break
     }
+#if os(tvOS)
+    shownTab = selectedTab
+#endif
     if let route = UserDefaults.standard.string(forKey: "PIRATICInitialRoute"),
        route.hasPrefix("item:"), let id = Int(route.dropFirst("item:".count)),
        let keyPath = Self.routes(for: selectedTab) {
@@ -196,6 +265,9 @@ final class NavigationState {
     continueWatchingRoutes = []
     genresRoutes = []
     shelfRoutes = [:]
+#if os(tvOS)
+    parkedRoutes = [:]
+#endif
     pendingSearch = nil
     pendingCatalogFilter = nil
     searchReturnTab = nil
@@ -217,6 +289,9 @@ final class NavigationState {
     macSearchFilterAnchor = title
     rememberMacSearchRecent(title)
 #endif
+#if os(tvOS)
+    parkedRoutes[.search] = nil
+#endif
     selectedTab = .search
   }
 
@@ -227,6 +302,9 @@ final class NavigationState {
     if SectionVisibilityStore.shared.isTabVisible("catalog") {
       pendingCatalogFilter = filter
       catalogRoutes = []
+#if os(tvOS)
+      parkedRoutes[.catalog] = nil
+#endif
       selectedTab = .catalog
     } else {
       openSearch(filter: filter, title: title)
@@ -337,11 +415,19 @@ final class NavigationState {
   func selectBrowseTab(_ tab: NavigationTabs) {
     searchReturnTab = nil
     pendingSearch = nil
+#if os(tvOS)
+    // Emptied by the switch itself, so a title open in Search is off the screen before the
+    // place changes (`shownTab`); then forgotten, as on every platform.
+    selectedTab = tab
+    searchRoutes = []
+    parkedRoutes[.search] = nil
+#else
     searchRoutes = []
 #if os(macOS)
     clearMacSearch()
 #endif
     selectedTab = tab
+#endif
   }
 
   /// Which array backs which tab. One table, because `push` and `popToRoot` used to
@@ -380,6 +466,7 @@ final class NavigationState {
     let paths = [searchRoutes, mainRoutes, catalogRoutes, moviesRoutes, seriesRoutes,
                  collectionsRoutes, tvRoutes, libraryRoutes,
                  watchlistRoutes, recentlyWatchedRoutes, bookmarksRoutes, downloadsRoutes]
+      + Array(parkedRoutes.values)
     return paths.reduce(into: Set<String>()) { $0.formUnion(Route.backdropKeys(in: $1)) }
   }
 #endif
@@ -463,7 +550,8 @@ final class NavigationState {
   }
 
 #if os(iOS) || os(visionOS)
-  /// Puts a player up over the app, in place of whatever player was up.
+  /// Puts a player up over the app, in place of whatever player was up. Its stream is
+  /// already the session's: started by `showPlayer`, or back from Picture in Picture.
   func presentPlayer(_ route: Route) {
     presentedPlayer = route
   }
@@ -519,6 +607,9 @@ final class NavigationState {
   func popToRoot(for tab: NavigationTabs) {
     guard let keyPath = Self.routes(for: tab) else { return }
     self[keyPath: keyPath] = []
+#if os(tvOS)
+    parkedRoutes[tab] = nil
+#endif
     MainActor.assumeIsolated {
       MediaItemModelCache.shared.keep(only: [], on: tab)
     }
@@ -552,25 +643,13 @@ final class NavigationState {
   @MainActor
   func push(_ route: Route) {
 #if os(macOS)
-    switch route {
-    case .player(let item, let token):
+    if case .player(let item, let token) = route {
       // The window comes up once the stream is ready, the spinner on the card meanwhile.
       PlaybackLauncher.shared.launch(item: item, mode: .media, token: nil, cardTicket: token,
                                      navigation: self) { [weak self] in
-        PlaybackWindowState.shared.show(item: item, mode: .media, from: self)
-        self?.playerWindowRequestID = UUID()
+        self?.showPlayer(route)
       }
       return
-    case .trailerPlayer(let item, _):
-      PlaybackWindowState.shared.show(item: item, mode: .trailer, from: self)
-      playerWindowRequestID = UUID()
-      return
-    case .livePlayer(let channel, _):
-      PlaybackWindowState.shared.show(item: channel, mode: .live, from: self)
-      playerWindowRequestID = UUID()
-      return
-    default:
-      break
     }
 #else
     // A film's player is pushed once its stream is ready (`PlaybackLauncher`): the card
@@ -579,12 +658,44 @@ final class NavigationState {
     if case .player(let item, let token) = route {
       PlaybackLauncher.shared.launch(item: item, mode: .media, token: token, cardTicket: token,
                                      navigation: self) { [weak self] in
-        self?.append(route)
+        self?.showPlayer(route)
       }
       return
     }
 #endif
-    append(route)
+    if route.isPlayerRoute {
+      showPlayer(route)
+    } else {
+      append(route)
+    }
+  }
+
+  /// Starts a player route's stream and puts its screen up. The one place a player goes up
+  /// from: the screen only looks its stream up (`ClaimedPlayer`), so a route put on a stack
+  /// any other way has nothing to show. `tab`: whose stack takes it on Apple TV — the
+  /// selected one by default.
+  @MainActor
+  func showPlayer(_ route: Route, on tab: NavigationTabs? = nil) {
+#if os(macOS)
+    guard let play = route.playerRequest else { return }
+    PlaybackWindowState.shared.show(item: play.item, mode: play.mode, from: self)
+    playerWindowRequestID = UUID()
+#else
+#if os(tvOS)
+    // No stack, no screen: Settings puts its own up (`PlayerCasesView`). Started anyway,
+    // the film would only be heard.
+    guard hasStack(tab ?? selectedTab) else {
+      Logger.app.error("Player: \(String(describing: tab ?? self.selectedTab), privacy: .public) has no stack to show it on")
+      PlaybackSession.shared.discardPrewarm()
+      return
+    }
+    PlaybackSession.shared.begin(route)
+    append(route, on: tab)
+#else
+    PlaybackSession.shared.begin(route)
+    presentPlayer(route)
+#endif
+#endif
   }
 
   /// The player for a video a list's row has already prepared (`VersionRowLoader`): goes up
@@ -597,19 +708,13 @@ final class NavigationState {
     PlaybackWindowState.shared.open(item: video.item, mode: video.mode, from: self)
 #else
     guard let token = video.token else { return }
-    append(video.mode == .media ? .player(video.item, token: token) : .trailerPlayer(video.item, token: token))
+    showPlayer(video.mode == .media ? .player(video.item, token: token) : .trailerPlayer(video.item, token: token))
 #endif
   }
 
   @MainActor
-  private func append(_ route: Route) {
-#if os(iOS) || os(visionOS)
-    if route.isPlayerRoute {
-      presentPlayer(route)
-      return
-    }
-#endif
-    guard let keyPath = Self.routes(for: selectedTab) else { return }
+  private func append(_ route: Route, on tab: NavigationTabs? = nil) {
+    guard let keyPath = Self.routes(for: tab ?? selectedTab) else { return }
     self[keyPath: keyPath].append(route)
     if PerfSignpost.page.isEnabled, let id = route.detailsItemID {
       PerfSignpost.beginTitleOpen(id: "\(id)")

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["ipad", "mac"],
+  "ru": [
+    "У серии, которая включается из soap4.me, при наведении снова видна кнопка воспроизведения"
+  ],
+  "en": [
+    "An episode that plays from soap4.me shows its Play button on hover again"
+  ]
+}

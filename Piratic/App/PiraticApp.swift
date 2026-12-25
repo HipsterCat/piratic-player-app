@@ -117,6 +117,10 @@ struct PiraticApp: App {
       _ = AppLanguage.shared
       // Before the first screen reads a setting another device changed meanwhile.
       SettingsCloudSync.shared.start()
+      // This device's languages, for the others' unchanged audio lists.
+      DeviceLanguages.shared.publish(PlaybackLanguageList.systemLanguages)
+      // Sign-ins from the viewer's other devices: iCloud Keychain does not reach an Apple TV.
+      AccountRelay.shared.start()
       // Card menus read follows off the main actor (`LocalFollowStore.isFollowed`), which
       // knows nothing until the store loads: tvOS offered «Подписаться» on a followed
       // series after a relaunch, and the press unfollowed it.
@@ -146,6 +150,8 @@ struct PiraticApp: App {
     // One observer under both SwiftUI and UIKit — see `FocusLog.startGlobalTrace`.
     MainActor.assumeIsolated { FocusLog.startGlobalTrace() }
 #endif
+    // Built here, on the main thread: SwiftUI's render thread reads it later.
+    _ = AppContext.environmentDefault
   }
 
   var body: some Scene {

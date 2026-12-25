@@ -593,9 +593,12 @@ extension SeasonsRailView {
     case .placeholder(let season, let episode) where episode.id > 0:
       return card(for: episode, in: season, schedule: nil, fallbackStill: seriesBackdropURL)
     default:
+      var fromSoap4me = false
+      if case .unavailable(_, let schedule) = item.entry { fromSoap4me = soap4meHas(schedule) }
       return MediaCard(unavailableEpisodeID: item.entry.id, number: item.entry.episodeNumber,
                        title: item.schedule?.name, episodeLabel: nil, dateLabel: nil,
-                       stillURL: (item.schedule?.still ?? seriesBackdropURL)?.absoluteString)
+                       stillURL: (item.schedule?.still ?? seriesBackdropURL)?.absoluteString,
+                       playsElsewhere: fromSoap4me)
     }
   }
 }
@@ -657,8 +660,6 @@ struct EpisodeListSheet: View {
 #if os(macOS)
     page
       .frame(minWidth: 500, idealWidth: 600, minHeight: 460, idealHeight: 700)
-      // Info over this sheet is a sheet of its own, not a panel on the page under it.
-      .environment(\.infoPopupHost, nil)
 #else
     NavigationStack { page }
 #endif

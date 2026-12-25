@@ -7,6 +7,7 @@
 //
 
 import XCTest
+import Combine
 import Observation
 import KinoPubBackend
 import PiraticMedia
@@ -94,6 +95,109 @@ final class SectionStateTests: XCTestCase {
     navigation.popPagesOfAnotherPlace(before: .bookmark(8))
     XCTAssertTrue(navigation.bookmarksRoutes.isEmpty)
   }
+
+#if os(tvOS)
+  private func withNavigationStyle(_ style: TVNavigationStyle, _ body: () -> Void) {
+    let defaults = UserDefaults.standard
+    let old = defaults.string(forKey: TVNavigationStyle.storageKey)
+    defaults.set(style.rawValue, forKey: TVNavigationStyle.storageKey)
+    defer { defaults.set(old, forKey: TVNavigationStyle.storageKey) }
+    body()
+  }
+
+  /// The sidebar draws a pushed page over every place: the title leaves the path first, the
+  /// shell follows, and the title is back with its place (Sasha, 2026-12-25).
+  func testTheSidebarParksATitleAndBringsItBack() {
+    withNavigationStyle(.sidebar) {
+      let navigation = NavigationState()
+      navigation.mainRoutes = [.detailsById(1)]
+
+      navigation.selectedTab = .settings
+      XCTAssertTrue(navigation.mainRoutes.isEmpty)
+      XCTAssertEqual(navigation.shownTab, .home, "the shell moved before the title was gone")
+      navigation.showSelectedPlace()
+      XCTAssertEqual(navigation.shownTab, .settings)
+      navigation.shownPlaceDidAppear()
+
+      navigation.selectedTab = .home
+      XCTAssertEqual(navigation.shownTab, .home, "nothing to wait for on Settings")
+      navigation.shownPlaceDidAppear()
+      XCTAssertEqual(navigation.mainRoutes, [.detailsById(1)])
+    }
+  }
+
+  /// A link's page wins over the parked one; choosing the row again still goes to the root.
+  func testALinkAndTheRootWinOverAParkedTitle() {
+    withNavigationStyle(.sidebar) {
+      let navigation = NavigationState()
+      navigation.mainRoutes = [.detailsById(1)]
+      navigation.selectedTab = .movies
+      navigation.showSelectedPlace()
+      navigation.selectBrowseTab(.home)
+      navigation.mainRoutes = [.detailsById(2)]
+      navigation.shownPlaceDidAppear()
+      XCTAssertEqual(navigation.mainRoutes, [.detailsById(2)])
+
+      navigation.reselect(.home)
+      navigation.shownPlaceDidAppear()
+      XCTAssertTrue(navigation.mainRoutes.isEmpty)
+    }
+  }
+
+  /// Leaving Search for a place forgets its title, but still takes it off the screen first.
+  func testASearchTitleIsForgottenOnLeavingForAPlace() {
+    withNavigationStyle(.sidebar) {
+      let navigation = NavigationState()
+      navigation.enterSearch()
+      navigation.searchRoutes = [.detailsById(1)]
+      navigation.selectBrowseTab(.home)
+      XCTAssertEqual(navigation.shownTab, .search)
+      navigation.showSelectedPlace()
+      navigation.enterSearch()
+      navigation.shownPlaceDidAppear()
+      XCTAssertTrue(navigation.searchRoutes.isEmpty)
+    }
+  }
+
+  /// There and back before the shell moved: the title stays where it was.
+  func testThereAndBackAtOnceKeepsTheTitle() {
+    withNavigationStyle(.sidebar) {
+      let navigation = NavigationState()
+      navigation.mainRoutes = [.detailsById(1)]
+      navigation.selectedTab = .settings
+      navigation.selectedTab = .home
+      XCTAssertEqual(navigation.shownTab, .home)
+      XCTAssertEqual(navigation.mainRoutes, [.detailsById(1)])
+    }
+  }
+
+  /// A remount or a sign-out leaves nothing to come back to.
+  func testARemountAndASignOutForgetParkedTitles() {
+    withNavigationStyle(.sidebar) {
+      for forget in [{ (n: NavigationState) in n.clearStacksForShellRemount() }, { $0.forgetParkedPages() }] {
+        let navigation = NavigationState()
+        navigation.mainRoutes = [.detailsById(1)]
+        navigation.selectedTab = .settings
+        navigation.showSelectedPlace()
+        forget(navigation)
+        navigation.selectedTab = .home
+        navigation.shownPlaceDidAppear()
+        XCTAssertTrue(navigation.mainRoutes.isEmpty)
+      }
+    }
+  }
+
+  /// The top tab bar keeps each path in place, as before.
+  func testTheTabBarParksNothing() {
+    withNavigationStyle(.tabBar) {
+      let navigation = NavigationState()
+      navigation.mainRoutes = [.detailsById(1)]
+      navigation.selectedTab = .settings
+      XCTAssertEqual(navigation.shownTab, .settings)
+      XCTAssertEqual(navigation.mainRoutes, [.detailsById(1)])
+    }
+  }
+#endif
 
   /// One model per section for the whole run: Home's banner is not drawn again.
   func testSectionModelIsMadeOnce() {
@@ -777,6 +881,8 @@ final class PlayerDismissalNavigationTests: XCTestCase {
 /// stack, so the tab bar and the page stay under it (Sasha, 2026-12-14).
 @MainActor
 final class PresentedPlayerTests: XCTestCase {
+  override func tearDown() async throws { PlaybackSession.shared.clear() }
+
   func testTrailerIsPresentedNotPushed() {
     let navigation = NavigationState()
     navigation.selectedTab = .home
@@ -803,6 +909,125 @@ final class PresentedPlayerTests: XCTestCase {
 
     navigation.playerDidClose(second)
     XCTAssertNil(navigation.presentedPlayer)
+  }
+}
+#endif
+
+#if !os(macOS)
+/// A player's stream starts with the press, and its screen only looks it up: drawn again
+/// while it is leaving, it must not start the closed film over.
+@MainActor
+final class PlaybackSessionRouteTests: XCTestCase {
+  private let session = PlaybackSession.shared
+
+  override func setUp() async throws { session.clear() }
+  override func tearDown() async throws { session.clear() }
+
+  private func channel(_ id: Int) -> TVChannel {
+    TVChannel(id: id, title: "\(id)", stream: "https://fixture.invalid/\(id).m3u8")
+  }
+
+  private func stop() throws { session.stop(try XCTUnwrap(session.currentManager)) }
+
+  func testShowingAPlayerStartsItsStreamAndPutsItsScreenUp() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .home
+    let token = UUID()
+    let route = Route.livePlayer(channel(1), token: token)
+
+    navigation.showPlayer(route)
+
+    XCTAssertNotNil(session.currentManager)
+    XCTAssertTrue(session.manager(forRoute: token) === session.currentManager)
+#if os(tvOS)
+    XCTAssertEqual(navigation.mainRoutes, [route])
+#else
+    XCTAssertEqual(navigation.presentedPlayer, route)
+#endif
+  }
+
+#if os(tvOS)
+  /// Settings has no stack: nothing to show the film on, so nothing is started.
+  func testAPlayerWithNowhereToGoIsNotStarted() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .settings
+    navigation.push(.livePlayer(channel(1), token: UUID()))
+    XCTAssertNil(session.currentManager)
+  }
+
+  /// A link's player belongs over the page the link opened, whatever tab is chosen meanwhile.
+  func testALinksPlayerGoesOnTheTabItNames() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .library
+    let route = Route.livePlayer(channel(1), token: UUID())
+    navigation.showPlayer(route, on: .home)
+    XCTAssertEqual(navigation.mainRoutes, [route])
+    XCTAssertTrue(navigation.libraryRoutes.isEmpty)
+  }
+#endif
+
+  func testLookingUpARouteStartsNothing() throws {
+    let token = UUID()
+    XCTAssertNil(session.manager(forRoute: token))
+    XCTAssertNil(session.currentManager)
+
+    session.begin(.livePlayer(channel(1), token: token))
+    try stop()
+
+    XCTAssertNil(session.manager(forRoute: token), "the film that was closed stays closed")
+    XCTAssertNil(session.currentManager)
+  }
+
+  func testTheNextPlayerTakesTheSessionFromTheLast() throws {
+    let first = UUID(), second = UUID()
+    session.begin(.livePlayer(channel(1), token: first))
+    let old = try XCTUnwrap(session.currentManager)
+    session.begin(.livePlayer(channel(2), token: second))
+
+    XCTAssertNil(session.manager(forRoute: first))
+    XCTAssertFalse(session.manager(forRoute: second) === old)
+    XCTAssertFalse(session.stop(old), "the first screen leaving late does not end the second film")
+    XCTAssertNotNil(session.manager(forRoute: second))
+  }
+
+  /// Up Next plays on in the same screen and has no token of its own.
+  func testUpNextStaysOnTheScreenItStartedFrom() throws {
+    let token = UUID()
+    session.begin(.livePlayer(channel(1), token: token))
+    let manager = try XCTUnwrap(session.currentManager)
+    session.play(item: channel(2), mode: .live,
+                 downloadedFilesDatabase: AppContext.shared.downloadedFilesDatabase,
+                 actionsService: AppContext.shared.actionsService)
+
+    XCTAssertEqual(session.request?.itemID, 2)
+    XCTAssertTrue(session.manager(forRoute: token) === manager)
+  }
+
+  /// Picture in Picture back to full screen: a new screen, the same stream.
+  func testARestoredScreenFindsTheStreamInTheWindow() throws {
+    let first = UUID(), restored = UUID()
+    session.begin(.livePlayer(channel(1), token: first))
+    let manager = try XCTUnwrap(session.currentManager)
+
+    XCTAssertTrue(session.adopt(manager, token: restored))
+
+    XCTAssertTrue(session.manager(forRoute: restored) === manager)
+    XCTAssertNil(session.manager(forRoute: first))
+  }
+
+  /// Home and the title page repaint on this: the session already reads as they are told.
+  func testAChangeIsToldOnceTheSessionHasIt() throws {
+    var heard: [Bool] = []
+    let watch = session.managerChanges.dropFirst().sink { manager in
+      MainActor.assumeIsolated {
+        XCTAssertTrue(PlaybackSession.shared.currentManager === manager)
+        heard.append(manager != nil)
+      }
+    }
+    session.begin(.livePlayer(channel(1), token: UUID()))
+    try stop()
+    watch.cancel()
+    XCTAssertEqual(heard, [true, false])
   }
 }
 #endif

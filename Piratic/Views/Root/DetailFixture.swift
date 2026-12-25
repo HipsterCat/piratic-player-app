@@ -681,13 +681,10 @@ struct DetailFixtureRoot: View {
     .environment(\.usesTVUIKitPosters, FeatureFlags.tvUIKitPosters)
     .environment(\.mediaNavigation) { value in
       if let route = value as? Route {
-#if os(iOS) || os(visionOS)
-        // Presented over the app, as in the real tabs (`PresentedPlayerHost`).
         if route.isPlayerRoute {
-          navigationState.presentPlayer(route)
+          navigationState.showPlayer(route)
           return
         }
-#endif
         path.append(route)
       }
     }
@@ -721,7 +718,7 @@ struct DetailFixtureRoot: View {
       // Its own task: the stack's `.task` is cancelled once the player covers it.
       guard UserDefaults.standard.bool(forKey: "PIRATICPiPRestoreProbe"), !PiPRestoreProbe.started else { return }
       PiPRestoreProbe.started = true
-      Task { await PiPRestoreProbe.run(play: { navigationState.presentPlayer($0) },
+      Task { await PiPRestoreProbe.run(play: { navigationState.showPlayer($0) },
                                        sheet: { probeSheet = $0 }) }
     }
     .sheet(isPresented: $probeSheet) {
@@ -970,7 +967,10 @@ enum LibraryFixture {
     let current = min(page, pages)
     let start = (current - 1) * perPage
     let ids = start..<min(start + perPage, total)
-    return BookmarkFolderItemsData(items: ids.map { MediaItem.mock(id: 9_907_000 + (Int(id) ?? 0) % 10 * 1_000 + $0) },
+    // The short folder is one title of each type, for the Type chip to narrow.
+    let types = id == "9906001" ? ["movie", "concert", "documovie", "serial"] : ["movie"]
+    return BookmarkFolderItemsData(items: ids.map { MediaItem.mock(id: 9_907_000 + (Int(id) ?? 0) % 10 * 1_000 + $0,
+                                                                   type: types[$0 % types.count]) },
                                    pagination: Pagination(total: pages, current: current, perpage: perPage))
   }
 

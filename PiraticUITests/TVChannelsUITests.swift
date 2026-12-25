@@ -96,6 +96,35 @@ final class TVChannelsUITests: XCTestCase {
     XCTAssertEqual(app.state, .runningForeground)
   }
 
+  /// Menu from deep in the grid goes back to the first channel, and that tile is focused in
+  /// full: lifted, as it is after Down from the tab bar. It used to come back with the
+  /// focused caption (white) on a tile at rest (Sasha, 2026-12-25).
+  func testMenuFromDeepInTheGridLiftsTheFirstChannel() throws {
+    launch()
+    try enterGrid()
+    // The guide's programme and badge settle first, so both shots show the same tile.
+    Thread.sleep(forTimeInterval: 3)
+    let picture = cell(id: firstChannelID).frame
+    try shoot("menu-0-focused-by-down")
+    let expected = try pixels(in: picture)
+
+    for (round, depth) in [rows - 1, 4, rows - 1].enumerated() {
+      for step in 1...depth {
+        try press(.down, expectingMove: true, note: "round \(round) down \(step)")
+      }
+      XCUIRemote.shared.press(.menu)
+      Thread.sleep(forTimeInterval: 2)
+      note("round \(round) menu")
+      try shoot("menu-\(round + 1)-back-from-row-\(depth + 1)")
+      XCTAssertEqual(focusedTileID, "piratic.tile.\(firstChannelID)",
+                     "Menu from row \(depth + 1): \(focusedDescription)")
+      let difference = zip(expected, try pixels(in: picture))
+        .reduce(0.0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(expected.count)
+      note("round \(round) difference \(difference)")
+      XCTAssertLessThan(difference, 3, "Menu from row \(depth + 1): the first tile is not lifted")
+    }
+  }
+
   /// Select on a channel opens the player for that channel (the fixture's stand-in, which
   /// names the item it was handed); Menu comes back to the grid, on the same channel.
   func testSelectPlaysChannelAndMenuReturns() throws {
@@ -248,6 +277,24 @@ final class TVChannelsUITests: XCTestCase {
     guard !focused.isEmpty else { return "nothing" }
     return focused.map { "\($0.elementType.rawValue) '\($0.identifier)' '\($0.label)' \($0.frame)" }
       .joined(separator: " | ")
+  }
+
+  /// The screen inside `frame` (points) and a margin round it, where a lifted tile reaches,
+  /// as 96×54 grey pixels.
+  private func pixels(in frame: CGRect) throws -> [UInt8] {
+    let image = try XCTUnwrap(app.screenshot().image.cgImage)
+    let scale = CGFloat(image.width) / app.frame.width
+    let area = frame.insetBy(dx: -30, dy: -20)
+      .applying(CGAffineTransform(scaleX: scale, y: scale))
+    let crop = try XCTUnwrap(image.cropping(to: area))
+    var bytes = [UInt8](repeating: 0, count: 96 * 54)
+    try bytes.withUnsafeMutableBytes { buffer in
+      let context = try XCTUnwrap(CGContext(
+        data: buffer.baseAddress, width: 96, height: 54, bitsPerComponent: 8, bytesPerRow: 96,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+      context.draw(crop, in: CGRect(x: 0, y: 0, width: 96, height: 54))
+    }
+    return bytes
   }
 
   private func note(_ moment: String) {

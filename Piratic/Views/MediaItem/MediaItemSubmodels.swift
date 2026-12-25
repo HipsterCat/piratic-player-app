@@ -64,26 +64,17 @@ final class MediaItemSeasonsState {
   var preparingSeasonDownloads: Set<Int> = []
 }
 
-/// Streams, «Где смотреть», Lampac / Filmix / soap4.me / Plex / Jellyfin, trailers.
+/// «Где смотреть», trailers, skip times. What each source has is `PlaybackResolver`'s.
 @MainActor
 @Observable
 final class MediaItemPlaybackState {
-  var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
-  var serverTitles: [MediaServerTitle] = []
-  var serverFiles: [MediaItemModel.ServerFileKey: MediaItemModel.ServerFile] = [:]
-  var filmixPost: FilmixPost?
-  var lampacBalancers: [LampacBalancer] = []
-  var lampacStatus: String?
-  var lampacOffers: [String: LampacOffer] = [:]
-  var lampacFacts: [String: LampacSourceFacts] = [:]
-  var lampacSearching = false
-  var onlineEpisodes: OnlineEpisodes?
   var titlePageVideos: [TrailerRef] = []
   var titlePageVideosTotal = 0
   var videosPlace: TitleVideosPlace = .unknown
   var skipPreview: SkipSegmentsPreview?
   var watchOffers: [WatchOffer]?
   var kinoPubCatalogID: Int?
+  var kinoPubCopy: MediaItemModel.KinoPubCopy?
   var watchCountry: String = WhereToWatchPreferences.country
   var watchCountryChanged = false
   var watchOffersLoading = false

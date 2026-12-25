@@ -365,7 +365,8 @@ struct OpeningVoice: Equatable {
     }
     let scopes = PlaybackPreflight.shared.scopes(for: item, profile: profile)
     let track = TrackResolver.resolve(audio: menu, subtitles: [], ledgers: preferences.ledgers(for: scopes),
-                                      settings: settings, profile: profile).audio
+                                      settings: settings,
+                                      systemLanguages: PlaybackLanguageList.defaultLanguages, profile: profile).audio
     let index = track.flatMap(menu.firstIndex(of:))
     if picks.count >= 100 { picks.removeAll() }
     picks[item.id] = Pick(menu: menu, profile: profile, settings: settings, revision: revision,

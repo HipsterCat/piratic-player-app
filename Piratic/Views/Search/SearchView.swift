@@ -52,6 +52,10 @@ struct SearchView: View {
   @State private var navigationTitleText: String = "Search".localized
   private var tabs: SearchTabs { .shared }
 #if !os(tvOS)
+  /// The sort of what is not Kinopub's listing: the common list and the sources' tabs.
+  @ObservedObject private var sourceFilters = SearchTabs.shared.filters
+#endif
+#if !os(tvOS)
   @State private var showingFilters = false
 #endif
 
@@ -733,7 +737,7 @@ struct SearchView: View {
       // тулбар остается как прежде когда неактивен»).
       .modifier(SearchPillsBar(signedIn: true, showsSource: showsTabs, hasQuery: hasQuery) {
         if sourceSearch == nil {
-          FilterBarMenus(catalog: catalog, showsSearchField: true)
+          FilterBarMenus(catalog: catalog, showsSearchField: true, sourceSort: sourceSort)
         } else {
           FilterBarMenus(catalog: tabs.filters)
         }
@@ -776,7 +780,8 @@ struct SearchView: View {
         LibraryFiltersToolbar(catalog: catalog,
                               chrome: .full,
                               showingFilters: $showingFilters,
-                              filtersEnabled: sourceSearch == nil)
+                              filtersEnabled: sourceSearch == nil,
+                              sourceSort: sourceSort)
       }
       .catalogGridChrome()
 #if os(macOS)
@@ -787,7 +792,7 @@ struct SearchView: View {
       }
 #endif
       .sheet(isPresented: $showingFilters) {
-        LibraryFilterSheet(catalog: catalog)
+        LibraryFilterSheet(catalog: catalog, offersSort: sourceSort == nil)
 #if os(macOS)
           .frame(minWidth: 420, minHeight: 560)
 #endif
@@ -811,7 +816,10 @@ struct SearchView: View {
         applyPending(pending)
       }
 #if os(macOS)
-      .onChange(of: navigationState.macSearchQuery) { _, newValue in submit(newValue) }
+      .onChange(of: navigationState.macSearchQuery) { _, newValue in
+        if newValue.isEmpty { tabs.filters.reset() }
+        submit(newValue)
+      }
       .onChange(of: tab) { _, _ in openTab(text: navigationState.macSearchQuery) }
       .task { askOpenTab(navigationState.macSearchQuery) }
 #else
@@ -846,6 +854,16 @@ struct SearchView: View {
   /// The open tab's own search; nil on «Все» and «Кинопаб», which `catalog` answers.
   private var sourceSearch: TitleSearch? { showsTabs ? tabs.search(for: tab) : nil }
 
+  /// Whoever sorts the page when Kinopub's catalog does not. Read off what was asked, not off
+  /// what has answered, so the button does not change its words while a query is on its way.
+  private var sourceSort: SearchResultsFilter? {
+    if sourceSearch != nil { return sourceFilters }
+    let tmdbFailed = titleSearch.loadFailed && titleSearch.answeredQuery != titleSearch.query
+    guard showsTabs, tab == .all, catalog.searchField == nil, !catalog.filter.hasActiveFilters,
+          !tmdbFailed else { return nil }
+    return sourceFilters
+  }
+
   private func sourceResults(_ search: TitleSearch) -> some View {
     SourceSearchResults(search: search, signedIn: true, filters: tabs.filters)
   }
@@ -855,7 +873,7 @@ struct SearchView: View {
     if let sourceSearch { return LibraryBrowserSubtitle.text(for: sourceSearch) }
     if showsUnifiedResults {
       return LibraryBrowserSubtitle.text(for: titleSearch, shown: unifiedCards.count,
-                                         addsMore: catalog.hasMorePages || catalog.isLoading)
+                                         addsMore: catalog.hasMorePages || catalog.isLoading || titleSearch.canLoadMore)
     }
 #else
     if showsUnifiedResults || sourceSearch != nil { return "" }
@@ -896,7 +914,7 @@ struct SearchView: View {
 
   @ViewBuilder
   private var unifiedResults: some View {
-    let cards = unifiedCards
+    let cards = sourceFilters.sorted(unifiedCards, hits: titleSearch.hits, links: titleSearch.links)
     let people = titleSearch.people
     let tmdbWaiting = titleSearch.answeredQuery != titleSearch.query && !titleSearch.loadFailed
     if cards.isEmpty && people.isEmpty {
@@ -953,7 +971,18 @@ struct SearchView: View {
         },
         offersListLayout: true
       )
+      // A sort asks a few more pages, one at a time, as on a source's tab.
+      .onChange(of: SortFill(isSorted: sourceFilters.filter.sort != .recentlyAdded, loaded: titleSearch.cards.count,
+                             isLoading: titleSearch.isLoading), initial: true) { _, state in
+        if state.isSorted, !state.isLoading { titleSearch.fillForFilter() }
+      }
     }
+  }
+
+  private struct SortFill: Equatable {
+    let isSorted: Bool
+    let loaded: Int
+    let isLoading: Bool
   }
 
   private func unifiedPagination(count: Int) -> PaginationState {
@@ -1112,12 +1141,12 @@ enum TVSearchFilters {
       id: sort,
       title: filter.sort.titleKey.localized,
       systemImage: "arrow.up.arrow.down",
-      menu: sortMenu(filter),
+      menu: sortMenu(filter, orders: catalog.sortOrders),
       isActive: false,
       alignment: sortAlignment,
       showsTitle: showsTitle
     )
-    return includeType ? [sortChip, typeChip(for: filter)] : [sortChip]
+    return includeType ? [sortChip, typeChip(for: filter, kinds: catalog.filterKinds)] : [sortChip]
   }
 
   @MainActor
@@ -1173,16 +1202,16 @@ enum TVSearchFilters {
   /// Type — "Все" on top, checked by default. Types combine freely; the presets
   /// (anime, cartoons, shorts, stand-up) stand alone under a divider.
   @MainActor
-  static func typeChip(for filter: LibraryFilter) -> TVPageChip {
+  static func typeChip(for filter: LibraryFilter, kinds offered: [CatalogKind]) -> TVPageChip {
     let kinds = selectedKinds(filter)
-    let presets: [CatalogKind] = [.anime, .cartoons, .shorts, .standup]
+    let presets = [CatalogKind.anime, .cartoons, .shorts, .standup].filter(offered.contains)
     let kindOption = { (kind: CatalogKind) in option(kind.rawValue, kind.titleKey.localized, kinds.contains(kind)) }
     return TVPageChip(
       id: type,
       title: kindsTitle(kinds),
       menu: .init(nodes: [.section(title: nil, children: [option(any, "All".localized, kinds.isEmpty)]
-                                    + CatalogKind.allCases.filter { $0.axis == .type }.map(kindOption)),
-                          .section(title: nil, children: presets.map(kindOption))],
+                                    + offered.filter { $0.axis == .type }.map(kindOption))]
+                    + (presets.isEmpty ? [] : [.section(title: nil, children: presets.map(kindOption))]),
                   keepsPresented: true, exclusiveOptionID: any,
                   optionGroups: Dictionary(uniqueKeysWithValues: CatalogKind.allCases.map {
                     ($0.rawValue, $0.axis == .type ? 0 : 1)
@@ -1206,8 +1235,8 @@ enum TVSearchFilters {
   /// The sort fields as Apple Podcasts lists them (`SortMenuSections` on the other
   /// platforms): names that never change, the checked one with its direction under it;
   /// picking it again turns the direction round (`apply`).
-  static func sortMenu(_ filter: LibraryFilter) -> TVPageChip.Menu {
-    .init(options: MediaSortOrder.allCases.map { order in
+  static func sortMenu(_ filter: LibraryFilter, orders: [MediaSortOrder]) -> TVPageChip.Menu {
+    .init(options: orders.map { order in
       let direction = filter.sortDescending ? order.descendingTitleKey : order.ascendingTitleKey
       return .init(id: order.rawValue, title: order.titleKey.localized,
                    systemImage: SortMenuIcon.symbol(for: order.titleKey),
@@ -1224,7 +1253,7 @@ enum TVSearchFilters {
     let filter = catalog.filter
     let kinds = selectedKinds(filter)
     let genreAxis = kinds.contains { $0.axis == .genre }
-    let typeChip = Self.typeChip(for: filter)
+    let typeChip = Self.typeChip(for: filter, kinds: catalog.filterKinds)
 
     // Genre — one list, a divider between sets, each set largest first; only the sets
     // the chosen kinds use. Gone while a preset is on: the preset owns the `genre`
@@ -1297,7 +1326,7 @@ enum TVSearchFilters {
       id: sort,
       title: filter.sort.titleKey.localized,
       systemImage: "arrow.up.arrow.down",
-      menu: sortMenu(filter),
+      menu: sortMenu(filter, orders: catalog.sortOrders),
       showsTitle: false
     )
     let facetsLabel = facetsTitle(filter)
