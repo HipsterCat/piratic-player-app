@@ -88,7 +88,19 @@ extension PlaybackResolver {
       }
       return .success(await Self.measured(Self.stream(of: video)))
     }
-    guard let video = await playCopy(from: sourceID, season: season, episode: episode) else { return .failure(missing) }
+    if sourceID == "vkvideo" {
+      guard let file = await vkFile(season: season, episode: episode) else { return .failure(missing) }
+      return .success(await Self.measured(file))
+    }
+    // The very source named, not the first of Lampac's that answers.
+    let balancer = lampacBalancers.first { VersionSourceMemory.lampacServiceID($0.id) == sourceID }
+    let found = if let balancer {
+      await lampacPlay(balancer: balancer, season: season, episode: episode)
+    } else {
+      await playCopy(from: sourceID, season: season, episode: episode)
+    }
+    // The system fetches a stream in the background without our headers (checked on macOS 27).
+    guard let video = found, !video.isHLS || video.httpHeaders.isEmpty else { return .failure(missing) }
     return .success(await Self.measured(Self.stream(of: video)))
   }
 

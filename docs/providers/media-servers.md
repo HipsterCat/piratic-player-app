@@ -141,6 +141,9 @@ Settings. Checked on 2026-12-25/26 by requests on throwaway servers.
   Plex's progressive `start.mp4` over HTTP gives 0 bytes («muxer does not support non seekable output»).
 - A stream's address lives for minutes, so it is asked for when the download's turn comes, and again
   (twice at most) when it breaks. Records keep `piratic-source://plex/…`, not the address.
+- The key stays in an HLS address: `AVAssetDownloadURLSession` sends our headers with the first playlist
+  only (macOS 27.3; without the key in the address -16840). An MKV with AC3 from Jellyfin 12.4 downloads and
+  plays from the disk. So VK Видео, which wants its Referer on every request, is fetched as MP4.
 - Not through Plex's relay: too slow for a film.
 
 ## Emby
