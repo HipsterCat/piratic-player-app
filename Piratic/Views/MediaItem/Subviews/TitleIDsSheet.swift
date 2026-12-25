@@ -266,6 +266,8 @@ struct TitleIDsSheet: View {
       TextField(text: $pasted, prompt: Text(verbatim: "https://…")) {
         Text("TitleIDs_PasteLink")
       }
+      // The section's header already says it; on the Mac the label would repeat it.
+      .labelsHidden()
       .autocorrectionDisabled()
 #if os(iOS) || os(visionOS)
       .textInputAutocapitalization(.never)
