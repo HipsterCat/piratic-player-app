@@ -30,6 +30,10 @@ public final class PlexSource: MetadataSource, Sendable {
   private let session: URLSession
   private let cache: MetadataCache
 
+  /// The token Plex refused Common Sense Media with (a Plex Pass feature). Not asked again
+  /// with it this launch: the 401 took 0.4–2.5 s on every title page (2026-12-25).
+  private let commonSenseRefused = Mutex<String?>(nil)
+
   private static let ttl: TimeInterval = 60 * 60 * 24
 
   public init(access: PlexAccessProviding,
@@ -70,9 +74,12 @@ public final class PlexSource: MetadataSource, Sendable {
       .flatMap { try? JSONDecoder().decode(PlexContainerDTO.self, from: $0).mediaContainer?.metadata?.first }
     Self.apply(full ?? item, to: &meta)
 
+    guard commonSenseRefused.withLock({ $0 }) != token else { return meta }
     let csmURL = Self.metadataHost.appending(path: "library/metadata/\(ratingKey)/commonsensemedia")
     if let data = await get(csmURL, key: "plex/csm/\(ratingKey)", token: token, endpoint: "commonsensemedia",
-                            into: &meta),
+                            into: &meta, onStatus: { [self] code in
+                              if code == 401 || code == 403 { commonSenseRefused.withLock { $0 = token } }
+                            }),
        let container = try? JSONDecoder().decode(PlexContainerDTO.self, from: data).mediaContainer,
        let csm = container.commonSenseMedia?.first ?? container.metadata?.first?.commonSenseMedia?.first {
       if let full = Self.commonSense(csm) { meta.commonSense = full.richer(than: meta.commonSense) }
@@ -139,7 +146,7 @@ public final class PlexSource: MetadataSource, Sendable {
   /// The body of a 200, cached a day; nil on anything else, with the reason in the log.
   /// A 404 is kept as a miss; a refused token or a network error is not kept.
   private func get(_ url: URL, key: String, token: String, endpoint: String,
-                   into meta: inout TitleMetadata) async -> Data? {
+                   into meta: inout TitleMetadata, onStatus: ((Int) -> Void)? = nil) async -> Data? {
     let start = ContinuousClock().now
     let status = StatusBox()
     let entry = await cache.deduped(key: key, ttl: Self.ttl) { [session, access] in
@@ -155,6 +162,7 @@ public final class PlexSource: MetadataSource, Sendable {
       if code == 404 { return MetadataCache.Entry(payload: Data(), isNegative: true) }
       return nil
     }
+    if let code = status.code { onStatus?(code) }
     let elapsed = MetadataTiming.milliseconds(since: start)
     let ok = entry.map { !$0.isNegative } ?? false
     let body: String

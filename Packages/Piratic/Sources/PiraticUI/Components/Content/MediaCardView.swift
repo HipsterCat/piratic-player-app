@@ -2377,12 +2377,27 @@ public struct LandscapePlayChromeView: View {
         .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
         .accessibilityHidden(true)
     case .loading:
-      ProgressView()
-        .controlSize(.small)
+      spinner
         .frame(width: diameter, height: diameter)
         .modifier(LandscapePlayChromeBackground(style: style))
         .accessibilityLabel(Text("Loading"))
     }
+  }
+
+  @ViewBuilder
+  private var spinner: some View {
+#if os(macOS)
+    // Not `ProgressView`: an AppKit view there, which the press and this circle's own scale
+    // in resized by fractions of a point every frame, and SwiftUI logged «maximum length
+    // (16.x) doesn't satisfy min <= max» for each (Sasha's Mac, 2026-12-25). The Play
+    // button's symbol.
+    Image(systemName: "progress.indicator")
+      .font(.system(size: iconSize, weight: .semibold))
+      .symbolEffect(.variableColor.iterative, options: .repeating)
+#else
+    ProgressView()
+      .controlSize(.small)
+#endif
   }
 
   private var glassSymbol: some View {

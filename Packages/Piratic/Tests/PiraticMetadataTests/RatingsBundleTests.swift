@@ -216,6 +216,34 @@ final class RatingsBundleTests: XCTestCase {
     XCTAssertEqual(calls.last?.previousMissing, ["wink"])
   }
 
+  /// TMDB and the ratings in: the page is drawn a moment later, not at the early step's own
+  /// clock with a slow straggler (Plex on Sasha's Mac, 2026-12-25).
+  func testTheEarlyStepDoesNotWaitForItsClockOnceTheRatingsAreIn() async {
+    let service = MetadataService(sources: [
+      Plain(id: .tmdb, delay: 0.05),
+      StubMember(id: .ivi, bundleKeys: ["ivi"]) { _, _ in
+        var meta = TitleMetadata()
+        meta.externalRatings = [ExternalRating(kind: .ivi, value: 8.2)]
+        return meta
+      },
+      Plain(id: .plex, delay: 2.5),
+    ], ratingsBundle: StubFetcher { keys, _, _ in RatingsBundle(answers: answered(keys)) })
+    let early = Draws()
+    let started = Date()
+    let drawnAt = Moment()
+    _ = await service.metadata(for: matrix, only: nil, excluding: [], base: nil,
+                               earlyAfter: 2, earlyNeeds: [.tmdb],
+                               onEarly: { meta in
+                                 await early.note(meta)
+                                 await drawnAt.note(Date())
+                               })
+    let all = await early.all
+    XCTAssertEqual(all.count, 1)
+    XCTAssertEqual(all.first?.externalRatings.first { $0.kind == .ivi }?.value, 8.2)
+    let at = await drawnAt.date
+    XCTAssertLessThan(at.map { $0.timeIntervalSince(started) } ?? 99, 1.5)
+  }
+
   /// An older worker without the route: each member asks on its own, as before.
   func testNoBundleFallsBackToEachSource() async {
     let fetcher = StubFetcher { _, _, _ in nil }
@@ -262,6 +290,11 @@ private struct Enabled: IviAccessProviding, OkkoAccessProviding, DoubanAccessPro
   var isDoubanEnabled: Bool { true }
   var isWinkEnabled: Bool { true }
   var isKionEnabled: Bool { true }
+}
+
+private actor Moment {
+  private(set) var date: Date?
+  func note(_ date: Date) { self.date = date }
 }
 
 private actor Draws {
