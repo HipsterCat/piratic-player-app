@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["Под фильмами в «Продолжить» теперь всегда название, а не «Недосмотрено»"],
+  "en": ["Films in Continue Watching always show their title, not “Left unfinished”"]
+}

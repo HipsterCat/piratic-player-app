@@ -140,6 +140,18 @@ final class TVUIKitMediaItemStatusTests: XCTestCase {
     XCTAssertNil(item.focusedCaption)
   }
 
+  /// A row saved by an older build: the reason in the overlay, no hint, only the date.
+  func testSavedContinueWatchingFilmWithoutAHintShowsTheTitle() {
+    var card = MediaCard(id: 1, posterURL: "", title: "Фильм",
+                         landscapeImageURL: "https://example.com/w.jpg",
+                         overlayLabel: "Left unfinished",
+                         video: 1, primaryAction: .play)
+    card.continueWatchingActivityDate = Date(timeIntervalSince1970: 1)
+    let item = TVUIKitMediaItem(card: card)
+    XCTAssertEqual(item.caption, "Фильм")
+    XCTAssertNil(item.focusedCaption)
+  }
+
   func testContinueWatchingVersionedFilmShowsTheVersionOnFocus() {
     var card = MediaCard(id: 1, posterURL: "", title: "Spider-Man",
                          landscapeImageURL: "https://example.com/w.jpg",
