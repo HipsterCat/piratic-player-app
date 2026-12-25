@@ -76,9 +76,13 @@ public struct ReviewPresentation: Hashable, Sendable {
   let source: MediaScoreLogo.Source
   let sourceName: String
   let counters: [Counter]
-  /// A critic's publication, whose name or logo heads the review.
+  /// A critic's publication, whose name or logo stands across from the score.
   var publication: String? { review.publication }
   var publicationScore: String? { review.publicationScore }
+  /// The verdict of a critic who gave no score, unless the tomato before it says it already.
+  var publicationFace: Tone? {
+    publicationScore == nil && review.source != .rottenTomatoes ? tone : nil
+  }
   /// Replies, likes or votes to show (`ReviewCounters`).
   public var hasCounters: Bool { !counters.isEmpty }
 
@@ -148,7 +152,7 @@ public struct ReviewPresentation: Hashable, Sendable {
       source = .metacritic
       sourceName = "Metacritic"
     case .rottenTomatoes:
-      source = .rottenTomatoesFresh
+      source = tone == .negative ? .rottenTomatoesRotten : .rottenTomatoesFresh
       sourceName = "Rotten Tomatoes"
     default:
       source = .kinopoisk
@@ -255,8 +259,9 @@ struct PublicationLogo: Equatable {
   /// two or three lines taller. 1 at five to one.
   var relativeHeight: CGFloat { min(max((5 / aspect).squareRoot(), 0.65), 1.35) }
 
-  /// Media.xcassets/publications, each with its own proportions.
-  private static let logos: [String: (String, CGFloat)] = [
+  /// Media.xcassets/publications, each with its own proportions: a replaced file needs its
+  /// new width over height here, or the logo is squeezed into the old one's box.
+  static let logos: [String: (String, CGFloat)] = [
     "ap": ("associatedpress", 1.13),
     "associatedpress": ("associatedpress", 1.13),
     "avclub": ("avclub", 2.53),
@@ -265,7 +270,7 @@ struct PublicationLogo: Equatable {
     "bbcculture": ("bbc", 3.50),
     "chicagosuntimes": ("chicagosuntimes", 12.05),
     "collider": ("collider", 3.07),
-    "commonsensemedia": ("commonsensemedia", 2.43),
+    "commonsensemedia": ("commonsensemedia", 9.21),
     "dailytelegraph": ("telegraph", 6.11),
     "empire": ("empire", 3.79),
     "entertainmentweekly": ("entertainmentweekly", 4.71),
@@ -574,9 +579,9 @@ private extension ReviewPresentation {
   }
 }
 
-/// A critic's review is headed by where it was published, the logo where we have one, and the
-/// score on a plate at the other end (Sasha, 2026-12-23). Without a score, the face says how
-/// it was meant.
+/// A critic's review is headed as Rotten Tomatoes heads it: the site's mark and the score in
+/// bold, and across from them the publication's logo, or its name where we have none (Sasha,
+/// 2026-12-25).
 private struct PublicationHeading: View {
   let review: ReviewPresentation
   let textStyle: Font.TextStyle
@@ -591,23 +596,22 @@ private struct PublicationHeading: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      name
-      Spacer(minLength: 0)
+      MediaScoreLogo(review.source, height: logoHeight * 1.35, style: .color)
+        .accessibilityLabel(Text(verbatim: review.sourceName))
       if let score = review.publicationScore {
         Text(verbatim: score)
-          .font(.system(textStyle == .subheadline ? .caption : .subheadline).weight(.semibold))
+          .font(.system(textStyle == .subheadline ? .title2 : .title).bold())
           .monospacedDigit()
           .lineLimit(1)
           .fixedSize()
-          .padding(.horizontal, 8)
-          .padding(.vertical, 3)
-          .background(.quaternary, in: .capsule)
-      } else if let face = review.face {
-        face.font(.system(textStyle))
+      } else if review.publicationFace != nil, let face = review.face {
+        face.font(.system(textStyle == .subheadline ? .title2 : .title))
       }
+      Spacer(minLength: 8)
+      name
     }
     // One height for logos and names, so the texts under them start level.
-    .frame(height: logoHeight * 1.35)
+    .frame(height: logoHeight * 1.5)
     .foregroundStyle(Color.Piratic.text)
   }
 
@@ -620,7 +624,7 @@ private struct PublicationHeading: View {
         .resizable()
         .scaledToFit()
         .frame(maxWidth: logoHeight * logo.relativeHeight * logo.aspect, maxHeight: logoHeight * logo.relativeHeight,
-               alignment: .leading)
+               alignment: .trailing)
         .accessibilityLabel(Text(verbatim: publication))
     } else {
       Text(verbatim: publication)
@@ -694,7 +698,8 @@ private struct ReviewFooter: View {
     HStack(spacing: showsByline ? 8 : 6) {
       if let sourceURL {
         Link(destination: sourceURL) { source }
-      } else {
+      } else if showsByline || review.publication == nil {
+        // A critic's card carries the mark in its heading.
         source
       }
       if showsByline, !review.review.author.isEmpty {
