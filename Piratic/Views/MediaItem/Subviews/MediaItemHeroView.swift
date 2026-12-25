@@ -6071,6 +6071,8 @@ struct WhereToWatchTVSheet: View {
 
   @Environment(\.dismiss) private var dismiss
   @FocusState private var focusedID: String?
+  /// Services whose app link opened nothing on this Apple TV: their rows say so.
+  @State private var notOpened: Set<String> = []
 
   private static let kinoPubID = "kinopub"
   private static let logoSide: CGFloat = 76
@@ -6131,7 +6133,7 @@ struct WhereToWatchTVSheet: View {
           .focused($focusedID, equals: Self.kinoPubID)
         }
         ForEach(rows) { offer in
-          let link = MediaItemHeroView.link(for: offer)
+          let link = notOpened.contains(offer.id) ? nil : MediaItemHeroView.link(for: offer)
           let plays = playsHere(offer)
           Button {
             if plays {
@@ -6141,7 +6143,9 @@ struct WhereToWatchTVSheet: View {
             }
             // Its page may still be claimed by the service's app; if nothing opens, the list
             // stays, its row already says there is no app.
-            Task { if await WatchServiceApp.open(offer) { dismiss() } }
+            Task {
+              if await WatchServiceApp.open(offer) { dismiss() } else { notOpened.insert(offer.id) }
+            }
           } label: {
             row(title: offer.provider.name,
                 caption: plays ? WatchOfferText.caption(offer, country: country, inApp: true)
