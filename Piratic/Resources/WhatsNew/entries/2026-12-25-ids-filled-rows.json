@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["В «Идентификаторах» видны только заполненные строки, а сохранённое больше не предлагается"],
+  "en": ["Title IDs shows only the rows with an id and no longer offers what is already saved"]
+}

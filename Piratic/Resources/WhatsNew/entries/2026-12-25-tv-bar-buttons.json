@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "В разделе «ТВ» кнопки вверху видны на светлой теме: сортировка слева, «+» справа"
+  ],
+  "en": [
+    "The buttons at the top of TV are visible in the light theme: sort on the left, add on the right"
+  ]
+}

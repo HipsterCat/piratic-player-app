@@ -17,6 +17,8 @@ final class TVPageHostedCell: UICollectionViewCell {
   /// The hero's buttons, when this cell holds them (the row says so itself): focus given to
   /// the cell goes to Play, or Follow when it leads.
   weak var heroRow: TVHeroActionRowView?
+  /// The height the content asked for, each time the layout measures it.
+  var onMeasure: ((CGFloat) -> Void)?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -82,6 +84,7 @@ final class TVPageHostedCell: UICollectionViewCell {
     let width = layoutAttributes.size.width
     let fitted = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
     let height = max(fitted.height.rounded(.up), 1)
+    onMeasure?(height)
     attributes.size = CGSize(width: width, height: height)
     return attributes
   }

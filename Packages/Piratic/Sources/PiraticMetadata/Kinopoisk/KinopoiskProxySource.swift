@@ -21,6 +21,9 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
   /// The full staff list. Off on the `/v2/title` path: the card already names who to draw,
   /// and this call is the heavy one. The current TMDB path still asks for it.
   private let includeStaff: Bool
+  /// Our worker, asked for reviews only when kpapp.link does not answer or has spent its
+  /// 500 requests a day. nil leaves kpapp.link alone.
+  private let reviewsFallback: URL?
 
   private static let ttl: TimeInterval = 60 * 60 * 24 * 30
 
@@ -28,12 +31,14 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     client: MetadataHTTPClient = MetadataHTTPClient(),
     cache: MetadataCache = MetadataCache(),
     baseURL: String = "https://kpapp.link/kpapi/films",
-    includeStaff: Bool = false
+    includeStaff: Bool = false,
+    reviewsFallback: URL? = nil
   ) {
     self.client = client
     self.cache = cache
     self.baseURL = baseURL
     self.includeStaff = includeStaff
+    self.reviewsFallback = reviewsFallback
   }
 
   public func titleMetadata(for identity: MediaIdentity) async throws -> TitleMetadata? {
@@ -155,11 +160,24 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     guard let url = URL(string: "\(baseURL)/\(filmId)/reviews?page=\(max(page, 1))") else {
       throw MetadataError.decodingFailed
     }
-    let dto = try await client.get(ProxyReviewsPage.self, url: url)
+    let dto: ProxyReviewsPage
+    do {
+      dto = try await client.get(ProxyReviewsPage.self, url: url)
+    } catch {
+      // 404 is an answer: no such film.
+      guard error as? MetadataError != .httpStatus(404), !Task.isCancelled,
+            let fallback = fallbackReviewsURL(filmId: filmId, page: max(page, 1)) else { throw error }
+      dto = try await client.get(ProxyReviewsPage.self, url: fallback)
+    }
     let pages = dto.totalPages ?? page
     return ReviewPage(reviews: Self.reviews(from: dto.items),
                       next: page < pages && !dto.items.isEmpty ? page + 1 : nil,
                       total: dto.total)
+  }
+
+  private func fallbackReviewsURL(filmId: Int, page: Int) -> URL? {
+    reviewsFallback?.appending(path: "v1/kinopoisk/\(filmId)/reviews")
+      .appending(queryItems: [URLQueryItem(name: "page", value: String(page))])
   }
 
   /// `2022-02-18T21:51:09` — no zone offset, so there is no instant to recover. We
@@ -281,7 +299,9 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     let key = "kinopoiskProxy/reviews/\(filmId)"
     let started = ContinuousClock().now
     let entry = await cache.deduped(key: key, ttl: Self.ttl) { [self] in
-      await getAndCache(urlString: urlString, type: ProxyReviewsPage.self)
+      if let entry = await getAndCache(urlString: urlString, type: ProxyReviewsPage.self) { return entry }
+      guard !Task.isCancelled, let fallback = fallbackReviewsURL(filmId: filmId, page: 1) else { return nil }
+      return await getAndCache(urlString: fallback.absoluteString, type: ProxyReviewsPage.self)
     }
     let debug = SourceDebugEntry(
       source: .kinopoiskProxy,

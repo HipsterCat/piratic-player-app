@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "ru": [
+    "Рецензии Кинопоиска открываются и в дни, когда их основной источник недоступен"
+  ],
+  "en": [
+    "Kinopoisk reviews load even on days when their main source is unavailable"
+  ]
+}

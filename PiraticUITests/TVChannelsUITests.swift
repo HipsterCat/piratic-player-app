@@ -125,6 +125,61 @@ final class TVChannelsUITests: XCTestCase {
     }
   }
 
+  /// The page's own buttons: the order left of the tabs, add right of them, both the same
+  /// circle, each reached by Up from the grid's corner under it, and Down goes back to the
+  /// grid. Shots in both themes, for the ink.
+  func testBarButtonsSidesShapeAndFocus() throws {
+    for scheme in ["light", "dark"] {
+      launch(scheme: scheme)
+      try enterGrid()
+      try shoot("bar-\(scheme)-rest")
+      let sort = app.buttons["piratic.tv.sort"]
+      let add = app.buttons["piratic.tv.add"]
+      XCTAssertTrue(sort.exists && add.exists, "the bar's buttons are missing")
+      XCTAssertLessThan(sort.frame.midX, app.frame.width / 4, "sort is not on the left")
+      XCTAssertGreaterThan(add.frame.midX, app.frame.width * 3 / 4, "add is not on the right")
+      XCTAssertEqual(sort.frame.width, sort.frame.height, accuracy: 1)
+      XCTAssertEqual(sort.frame.width, add.frame.width, accuracy: 1)
+
+      XCUIRemote.shared.press(.up)
+      Thread.sleep(forTimeInterval: 1)
+      note("\(scheme) up from the first channel")
+      try shoot("bar-\(scheme)-sort-focused")
+      XCTAssertTrue(sort.hasFocus, "Up from the first channel: \(focusedDescription)")
+      // Towards the tabs is this page's tab, not the nearest one: that would open its page.
+      XCUIRemote.shared.press(.right)
+      Thread.sleep(forTimeInterval: 1.5)
+      note("\(scheme) right from sort")
+      try shoot("bar-\(scheme)-right-from-sort")
+      XCTAssertFalse(sort.hasFocus, "Right did not leave sort: \(focusedDescription)")
+      XCTAssertTrue(sort.exists && cell(id: firstChannelID).isHittable,
+                    "Right from sort opened another tab: \(focusedDescription)")
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 1)
+      XCTAssertTrue(isFocusInGrid, "Down from the tab: \(focusedDescription)")
+      while focusedTileID != "piratic.tile.\(firstChannelID)" {
+        try press(.left, expectingMove: true, note: "\(scheme) left to the first")
+      }
+      XCUIRemote.shared.press(.up)
+      Thread.sleep(forTimeInterval: 1)
+      XCTAssertTrue(sort.hasFocus, "Up to sort again: \(focusedDescription)")
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 1)
+      XCTAssertTrue(isFocusInGrid, "Down from sort: \(focusedDescription)")
+
+      while focusedTileID != "piratic.tile.\(firstChannelID)" {
+        try press(.left, expectingMove: true, note: "\(scheme) left")
+      }
+      for step in 1..<columns { try press(.right, expectingMove: true, note: "\(scheme) right \(step)") }
+      XCUIRemote.shared.press(.up)
+      Thread.sleep(forTimeInterval: 1)
+      note("\(scheme) up from the row's end")
+      try shoot("bar-\(scheme)-add-focused")
+      XCTAssertTrue(add.hasFocus, "Up from the row's end: \(focusedDescription)")
+      app.terminate()
+    }
+  }
+
   /// Select on a channel opens the player for that channel (the fixture's stand-in, which
   /// names the item it was handed); Menu comes back to the grid, on the same channel.
   func testSelectPlaysChannelAndMenuReturns() throws {
@@ -207,9 +262,9 @@ final class TVChannelsUITests: XCTestCase {
 
   // MARK: - Helpers
 
-  private func launch(realArt: Bool = false, extra: [String] = []) {
+  private func launch(realArt: Bool = false, scheme: String = "dark", extra: [String] = []) {
     app = XCUIApplication()
-    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", scheme,
                             "-PIRATICTVChannelsFixture", "<true/>", "-PIRATICInitialTab", "tv"]
     if realArt { app.launchArguments += ["-PIRATICFixtureRealArt", "YES"] }
     app.launchArguments += extra

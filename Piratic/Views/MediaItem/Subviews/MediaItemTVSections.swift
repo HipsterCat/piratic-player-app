@@ -287,31 +287,15 @@ enum MediaItemTVSections {
     let metadata = input.metadata
     func formatted(_ number: Int) -> String { number.formatted(.number.grouping(.automatic)) }
 
-    let total: Int
-    let tones: (positive: Int, negative: Int, neutral: Int)?
-    if let summary = metadata.reviewsSummary, !summary.isEmpty {
-      total = summary.total > 0 ? summary.total : metadata.reviews.count
-      tones = (summary.positive, summary.negative, summary.neutral)
-    } else if !metadata.reviews.isEmpty {
-      let held = metadata.reviews.map { $0.sentiment?.uppercased() }
-      total = held.count
-      tones = (held.filter { $0 == "POSITIVE" }.count, held.filter { $0 == "NEGATIVE" }.count,
-               held.filter { $0 != "POSITIVE" && $0 != "NEGATIVE" }.count)
-    } else {
-      return nil
-    }
-    guard total > 0 else { return nil }
+    let tally = ReviewTally(metadata: metadata)
+    guard tally.total > 0 else { return nil }
 
     let title = "Reviews".localized
-    var label = "\(title), \(formatted(total))"
-    var cardTones: TVPageInfoCard.Reviews.Tones?
-    if let tones {
-      cardTones = .init(positive: formatted(tones.positive), negative: formatted(tones.negative),
-                        neutral: formatted(tones.neutral))
-      label += ". \("Positive".localized) \(tones.positive), \("Negative".localized) \(tones.negative), "
-        + "\("Neutral".localized) \(tones.neutral)"
-    }
-    return TVPageInfoCard.Reviews(id: "reviews", title: title, count: formatted(total), tones: cardTones,
+    let cardTones = TVPageInfoCard.Reviews.Tones(positive: formatted(tally.positive), negative: formatted(tally.negative),
+                                                 neutral: formatted(tally.neutral))
+    let label = "\(title), \(formatted(tally.total)). \("Positive".localized) \(tally.positive), "
+      + "\("Negative".localized) \(tally.negative), \("Neutral".localized) \(tally.neutral)"
+    return TVPageInfoCard.Reviews(id: "reviews", title: title, count: formatted(tally.total), tones: cardTones,
                                   accessibilityLabel: label)
   }
 

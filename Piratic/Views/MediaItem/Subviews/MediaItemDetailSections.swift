@@ -426,7 +426,7 @@ enum RatingSources {
     let ratings = hasTomatometer ? kept.filter { $0.kind != .kinopoiskCritics } : kept
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
                                         .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .simkl, .wetrakr, .kinoMail, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .kinopoiskCriticsRussia,
-                                        .rogerEbert]
+                                        .rogerEbert, .filmRuCritics]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
     }
@@ -476,6 +476,9 @@ enum RatingSources {
         name = "MediaItem_RatingMetacriticUsers".localized
       case .filmRu:
         logo = .filmRu; name = "Film.ru"
+      case .filmRuCritics:
+        logo = .filmRuCritics; name = "MediaItem_RatingFilmRuCritics".localized
+        label = name
       case .aniLibria:
         logo = .aniLibria; name = "AniLibria"
       case .simkl:
@@ -523,10 +526,10 @@ enum RatingSources {
     }
   }
 
-  /// Scores for the row of sites: the critics' card keeps Roger Ebert and Kinopoisk's critics
-  /// (Sasha, 2026-11-29, 2026-12-01).
+  /// Scores for the row of sites: the critics' card keeps Roger Ebert, Kinopoisk's critics
+  /// and film.ru's (Sasha, 2026-11-29, 2026-12-01).
   static func belongsInStrip(_ score: Score) -> Bool {
-    ![.rogerEbert, .kinopoiskCritics, .kinopoiskCriticsRussia].contains(score.logo)
+    ![.rogerEbert, .kinopoiskCritics, .kinopoiskCriticsRussia, .filmRuCritics].contains(score.logo)
   }
 
   /// The same relayed scores for the synopsis line: mark (with its state) and number.
@@ -534,7 +537,7 @@ enum RatingSources {
     // Kinopoisk's critics stay on the cards: a second and third Kinopoisk mark on the
     // synopsis line would read as Kinopoisk's own score.
     // Metacritic's users too: their mark is the Metascore's, and two of it read as one score twice.
-    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .metacriticUser].contains($0.kind) },
+    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .filmRuCritics, .metacriticUser].contains($0.kind) },
             metadata: metadata)
       .compactMap { score in
         score.value.map { MediaScores.Extra(source: score.logo, score: $0, votes: score.votes) }
@@ -631,13 +634,14 @@ extension RatingSources {
     var total: Int
   }
 
-  /// Rotten Tomatoes' critics, Metacritic and Kinopoisk's world and Russian critics: the
-  /// critics' card. Every other source is an audience, Rotten Tomatoes' own audience included.
+  /// Rotten Tomatoes' critics, Metacritic, Kinopoisk's world and Russian critics, Roger Ebert
+  /// and film.ru's reviewers: the critics' card. Every other source is an audience, Rotten
+  /// Tomatoes' own audience included.
   static func isCritic(_ logo: MediaScoreLogo.Source) -> Bool {
     switch logo {
     case .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten,
          .metacriticFavorable, .metacritic, .metacriticUnfavorable,
-         .kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert:
+         .kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .filmRuCritics:
       return true
     default:
       return false
@@ -648,7 +652,7 @@ extension RatingSources {
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .kinopoiskCritics, .shikimori, .aniDB,
-         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl, .wetrakr, .kinoMail: return "/ 10"
+         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .filmRuCritics, .aniLibria, .simkl, .wetrakr, .kinoMail: return "/ 10"
     case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
@@ -657,11 +661,13 @@ extension RatingSources {
   }
 
   /// Both cards. `rowLimit` folds a long list's tail into one row of marks (the rail); nil
-  /// lists every source (the page).
+  /// lists every source (the page). `reviewCount`: the viewers' reviews the page counts, once
+  /// it has read more than the metadata carries.
   static func summaries(for mediaItem: MediaItem,
                         metadata: TitleMetadata,
                         likeCount: Int = 0,
                         dislikeCount: Int = 0,
+                        reviewCount: Int? = nil,
                         rowLimit: Int? = ScoreSummary.rowLimit) -> Summaries {
     let all = scores(for: mediaItem, metadata: metadata, likeCount: likeCount, dislikeCount: dislikeCount)
       .filter { !$0.isPlaceholder }
@@ -669,14 +675,14 @@ extension RatingSources {
     // Metacritic's «tbd» reviews count too (its tones are in `criticTones`); only the score
     // leaves it out.
     let critics = all.filter { isCritic($0.logo) && ($0.value != nil || ($0.logo == .metacritic && ($0.votes ?? 0) > 0)) }
-    let tally = ReviewTally(metadata: metadata)
+    let reviews = reviewCount ?? metadata.reviewCount
 
-    let viewers = viewersSummary(audience, tally: tally, rowLimit: rowLimit)
+    let viewers = viewersSummary(audience, reviews: reviews, rowLimit: rowLimit)
     let critic = criticsSummary(critics, tones: criticTones(metadata), rowLimit: rowLimit)
     // No viewers card → those votes are not a section count (KinoPub lives on its own tile).
     let votes = viewers == nil ? 0 : audience.reduce(0) { $0 + ($1.votes ?? 0) }
     let criticReviews = critics.reduce(0) { $0 + ($1.votes ?? 0) }
-    return Summaries(viewers: viewers, critics: critic, total: votes + tally.total + criticReviews)
+    return Summaries(viewers: viewers, critics: critic, total: votes + reviews + criticReviews)
   }
 
   /// How heavily a source counts towards its card's score: the order of magnitude of its
@@ -697,16 +703,16 @@ extension RatingSources {
   /// The viewers' card: their scores, and how many reviews viewers wrote on Kinopoisk and
   /// Trakt (Sasha, 2026-11-29: those are users, not critics). No tones here: positive, neutral
   /// and negative belong to the critics (Sasha, 2026-11-29).
-  private static func viewersSummary(_ audience: [Score], tally: ReviewTally, rowLimit: Int?) -> ScoreSummary? {
+  private static func viewersSummary(_ audience: [Score], reviews: Int, rowLimit: Int?) -> ScoreSummary? {
     // KinoPub alone is not a viewers' card — its thumbs already have a tile. Any other
     // audience source, or reviews, keeps the card (Sasha, 2026-11-15).
-    if audience.allSatisfy({ $0.logo == .kinopub }) && tally.total == 0 { return nil }
+    if audience.allSatisfy({ $0.logo == .kinopub }) && reviews == 0 { return nil }
     // kino.pub's thumbs are listed, not averaged: a thumb is not a score (`scores(for:)`).
     let mean = weightedMean(audience.filter { $0.logo != .kinopub })
     let votes = audience.reduce(0) { $0 + ($1.votes ?? 0) }
     let peak = audience.compactMap(\.votes).max() ?? 0
     let lines = [votes > 0 ? votesLine(votes) : nil,
-                 tally.total > 0 ? viewerReviewsLine(tally.total) : nil].compactMap { $0 }
+                 reviews > 0 ? viewerReviewsLine(reviews) : nil].compactMap { $0 }
     return ScoreSummary(kind: .viewers,
                         title: "MediaItem_SummaryViewers".localized,
                         subtitle: lines.isEmpty ? nil : lines.joined(separator: " · "),
@@ -798,9 +804,9 @@ extension RatingSources {
   }
 }
 
-/// How many reviews there are and how they were meant: the source's summary when it sent one,
-/// otherwise what the reviews we hold say. One reading for the viewers' card, the page and the
-/// tvOS row.
+/// How many reviews there are, by each source's own count, and how they were meant: the
+/// source's summary when it sent one, otherwise what the reviews we hold say. One reading for
+/// the page and the tvOS row.
 struct ReviewTally {
   let total: Int
   let positive: Int
@@ -808,18 +814,12 @@ struct ReviewTally {
   let negative: Int
 
   init(metadata: TitleMetadata) {
-    if let summary = metadata.reviewsSummary, !summary.isEmpty {
-      total = summary.total > 0 ? summary.total : metadata.reviews.count
-      positive = summary.positive
-      neutral = summary.neutral
-      negative = summary.negative
-    } else {
-      let held = metadata.reviews.map { $0.sentiment?.uppercased() }
-      total = held.count
-      positive = held.filter { $0 == "POSITIVE" }.count
-      negative = held.filter { $0 == "NEGATIVE" }.count
-      neutral = held.count - positive - negative
-    }
+    total = metadata.reviewCount
+    let summary = metadata.reviewsSummary.flatMap { $0.isEmpty ? nil : $0 }
+      ?? ReviewsSummary(total: total, tonesOf: metadata.reviews)
+    positive = summary.positive
+    neutral = summary.neutral
+    negative = summary.negative
   }
 
   /// The favourable share, a mixed review counting half. Nil with nothing counted.
@@ -1193,21 +1193,7 @@ private struct RatingTile: View {
     RatingSources.serviceName(score.logo, fallback: score.id)
   }
 
-  @ScaledMetric(relativeTo: .largeTitle) private var scoreSize = MediaItemRatingsSection.iconSize
-
-  private var scoreHeader: some View {
-    HStack(alignment: .center, spacing: 10) {
-      MediaScoreLogo(score.logo, height: scoreSize, style: .card)
-      if !score.isPlaceholder {
-        ScoreValueText(score.value == nil ? "?" : score.display,
-                       font: ScoreValueTypography.rounded(size: scoreSize, weight: .regular))
-          .foregroundStyle(score.drawsFaint || score.value == nil
-                           ? Color.Piratic.subtitle : Color.Piratic.text)
-      }
-    }
-    .frame(height: MediaItemRatingsSection.lineHeight * scoreSize / MediaItemRatingsSection.iconSize)
-    .contentShape(Rectangle())
-  }
+  private var scoreHeader: some View { RatingTileHeader(score: score) }
 
   /// Outline thumbs at rest; pills appear on hover/press; the cast thumb fills a solid pill.
   private func thumbsLine(_ thumbs: (up: Int, down: Int, mine: MediaItemUserVote)) -> some View {
@@ -1324,6 +1310,31 @@ private struct RatingTile: View {
 }
 
 #if !os(tvOS)
+/// A rating tile's mark and number. Always its own full width: TMDB's mark is a fraction
+/// of a point wide (34.3 pt), and where the tile landed between two pixels the number got a
+/// hair less than it needs: «85%» turned into «85…» (Sasha, Mac, 2026-12-25). The row scrolls, so nothing here has
+/// to give way.
+struct RatingTileHeader: View {
+  let score: RatingSources.Score
+  @ScaledMetric(relativeTo: .largeTitle) private var scoreSize = MediaItemRatingsSection.iconSize
+
+  var body: some View {
+    HStack(alignment: .center, spacing: 10) {
+      MediaScoreLogo(score.logo, height: scoreSize, style: .card)
+      if !score.isPlaceholder {
+        ScoreValueText(score.value == nil ? "?" : score.display,
+                       font: ScoreValueTypography.rounded(size: scoreSize, weight: .regular))
+          .foregroundStyle(score.drawsFaint || score.value == nil
+                           ? Color.Piratic.subtitle : Color.Piratic.text)
+      }
+    }
+    .lineLimit(1)
+    .fixedSize(horizontal: true, vertical: false)
+    .frame(height: MediaItemRatingsSection.lineHeight * scoreSize / MediaItemRatingsSection.iconSize)
+    .contentShape(Rectangle())
+  }
+}
+
 /// Pill chrome for a kino.pub thumb: basic → hover/press capsule → solid cast colour.
 private struct PiraticThumbButtonStyle: ButtonStyle {
   var up: Bool
@@ -1415,6 +1426,8 @@ private struct ViewsRatingTile: View {
           .foregroundStyle(Color.Piratic.text)
           .accessibilityLabel(views.formatted(.number.grouping(.automatic)))
       }
+      .lineLimit(1)
+      .fixedSize(horizontal: true, vertical: false)
       .frame(height: MediaItemRatingsSection.lineHeight)
   }
 }

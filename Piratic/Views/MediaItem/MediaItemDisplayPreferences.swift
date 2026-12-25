@@ -125,7 +125,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
     case .aniDB: return [.aniDB]
     case .crunchyroll: return [.crunchyroll]
     case .metacriticUser: return [.metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable]
-    case .filmRu: return [.filmRu]
+    case .filmRu: return [.filmRu, .filmRuCritics]
     case .aniLibria: return [.aniLibria]
     case .simkl: return [.simkl]
     case .wetrakr: return [.wetrakr]

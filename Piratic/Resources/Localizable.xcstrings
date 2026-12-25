@@ -20246,6 +20246,23 @@
         }
       }
     },
+    "MediaItem_RatingFilmRuCritics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Film.ru editors"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редакция Film.ru"
+          }
+        }
+      }
+    },
     "MediaItem_RatingKinopoiskCritics" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33443,6 +33460,23 @@
         }
       }
     },
+    "Settings_Tip_TitlePageBackground_TV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What lies under the seasons and rows below the main picture. Blur: a blurred copy of it. Colours: a soft gradient of its colours. None: a plain system background."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что лежит под сезонами и рядами ниже главной картинки. Размытие: размытая копия картинки. Цвета: мягкий градиент из её цветов. Без фона: обычный системный фон."
+          }
+        }
+      }
+    },
     "Settings_Tip_VideoAudio" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36411,23 +36445,6 @@
         }
       }
     },
-    "TitleIDs_NothingFound" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing found"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ничего не найдено"
-          }
-        }
-      }
-    },
     "TitleIDs_NotThis" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36468,13 +36485,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A page of any service we know goes to its own row: Wink, KION, ivi, Okko, YouTube, VK Video, aniSearch…"
+            "value" : "Paste a link to the title on any service: IMDb, Film.ru, Wink, Netflix, Disney+… It gets its own row below"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Страница любого известного сервиса попадёт в свою строку: Wink, KION, Иви, Okko, YouTube, VK Видео, aniSearch…"
+            "value" : "Вставьте ссылку на страницу в любом сервисе: Кинопоиск, Film.ru, Wink, Netflix, Disney+… Она появится ниже своей строкой"
           }
         }
       }
@@ -36751,6 +36768,23 @@
         }
       }
     },
+    "TitlePageBackground_Blurred_Short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blur"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размытие"
+          }
+        }
+      }
+    },
     "TitlePageBackground_Colors" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36764,6 +36798,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Цвета картинки"
+          }
+        }
+      }
+    },
+    "TitlePageBackground_Colors_Short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colours"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цвета"
           }
         }
       }

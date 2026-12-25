@@ -93,6 +93,8 @@ public enum TVPageLayout {
   /// stand as the row scrolls (`TVPageStripPlan.stickyShifts`), so the page can put it on
   /// the title cells.
   ///
+  /// `hostedHeight` is what the hosted item with that id last measured, nil before it has.
+  ///
   /// `screenContentWidth`, when it returns a width, is what a grid or a rail resolves
   /// its column count against — the window minus the side insets, not the collection's
   /// current bounds. The grid keyboard narrows the results; fitting that pane wraps
@@ -104,6 +106,7 @@ public enum TVPageLayout {
                                 adjustedLeading: @escaping () -> CGFloat = { 0 },
                                 stripScrolled: (@MainActor (Int, [Int: CGFloat]) -> Void)? = nil,
                                 heroHeight: @escaping () -> CGFloat = { 0 },
+                                hostedHeight: @escaping (String) -> CGFloat? = { _ in nil },
                                 screenContentWidth: @escaping () -> CGFloat? = { nil },
                                 sections: @escaping () -> [TVPageSection]) -> UICollectionViewCompositionalLayout {
     let configuration = UICollectionViewCompositionalLayoutConfiguration()
@@ -125,7 +128,8 @@ public enum TVPageLayout {
         let containerWidth = environment.container.effectiveContentSize.width
         let contentWidth = screenContentWidth() ?? max(containerWidth - inset * 2, 1)
         let built = section(for: all[index], environment: environment, sideInset: inset, next: next,
-                            contentWidth: contentWidth, stripScrolled: scrolled, heroHeight: heroHeight())
+                            contentWidth: contentWidth, stripScrolled: scrolled, heroHeight: heroHeight(),
+                            hostedHeight: hostedHeight)
         if DebugLaunch.layoutDebug {
           built.decorationItems = [NSCollectionLayoutDecorationItem.background(elementKind: debugBackgroundKind)]
         }
@@ -146,7 +150,8 @@ public enum TVPageLayout {
                              next: TVPageSection? = nil,
                              contentWidth fixedContentWidth: CGFloat? = nil,
                              stripScrolled: (@MainActor ([Int: CGFloat]) -> Void)? = nil,
-                             heroHeight: CGFloat = 0) -> NSCollectionLayoutSection {
+                             heroHeight: CGFloat = 0,
+                             hostedHeight: (String) -> CGFloat? = { _ in nil }) -> NSCollectionLayoutSection {
     let containerWidth = environment.container.effectiveContentSize.width
     let contentWidth = fixedContentWidth ?? max(containerWidth - sideInset * 2, 1)
 
@@ -171,7 +176,7 @@ public enum TVPageLayout {
     case (.hero, _):
       layoutSection = hero(containerWidth: containerWidth, height: heroHeight)
     case (.hosted, _):
-      layoutSection = hosted(section, containerWidth: containerWidth)
+      layoutSection = hosted(section, containerWidth: containerWidth, measured: hostedHeight)
     case (.strip, _):
       layoutSection = strip(section, contentWidth: contentWidth, sideInset: sideInset, scrolled: stripScrolled)
     case (_, .rail):
@@ -415,12 +420,18 @@ public enum TVPageLayout {
   }
 
   /// One hosted SwiftUI block, the container's full width. A positive height is
-  /// absolute (the title hero is the screen); 0 is estimated and the cell measures.
+  /// absolute (the title hero is the screen); 0 is estimated and the cell measures. The
+  /// estimate is the last measured height, so a layout pass moves nothing that has not changed.
   @MainActor
-  private static func hosted(_ section: TVPageSection, containerWidth: CGFloat) -> NSCollectionLayoutSection {
-    let stated: CGFloat
-    if case .hosted(_, let height) = section.items.first { stated = height } else { stated = 0 }
-    let dimension: NSCollectionLayoutDimension = stated > 0 ? .absolute(stated) : .estimated(240)
+  private static func hosted(_ section: TVPageSection, containerWidth: CGFloat,
+                             measured: (String) -> CGFloat?) -> NSCollectionLayoutSection {
+    var stated: CGFloat = 0
+    var estimate: CGFloat = 240
+    if case .hosted(let id, let height) = section.items.first {
+      stated = height
+      estimate = measured(id) ?? estimate
+    }
+    let dimension: NSCollectionLayoutDimension = stated > 0 ? .absolute(stated) : .estimated(estimate)
     let size = NSCollectionLayoutSize(widthDimension: .absolute(max(containerWidth, 1)),
                                       heightDimension: dimension)
     let group = NSCollectionLayoutGroup.horizontal(layoutSize: size,

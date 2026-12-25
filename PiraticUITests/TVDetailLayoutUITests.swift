@@ -695,6 +695,31 @@ final class TVDetailLayoutUITests: XCTestCase {
     }
   }
 
+  /// Menu from the last thing on a series page shows the whole hero, also when a row arrived
+  /// while the viewer was at the bottom: the rails above had lost their measured height, and
+  /// the scroll stopped that much short — focus on Play, no logo (Sasha, 2026-12-25).
+  func testMenuFromTheBottomShowsTheWholeHeroAfterALateRow() throws {
+    for scheme in ["light", "dark"] {
+      launch("seasonStrip", extra: ["-PIRATICSlowShelves", "9"], scheme: scheme)
+      try waitForHeroFocus()
+      let opened = Date()
+      let play = app.descendants(matching: .any).matching(identifier: "piratic.hero.play").firstMatch
+      let home = play.frame.minY
+      for _ in 0..<14 {
+        XCUIRemote.shared.press(.down)
+        Thread.sleep(forTimeInterval: 0.2)
+      }
+      Thread.sleep(forTimeInterval: max(0, 11 - Date().timeIntervalSince(opened)))
+      XCTAssertFalse(heroHasFocus, focusedDescription)
+      XCUIRemote.shared.press(.menu)
+      Thread.sleep(forTimeInterval: 2.5)
+      try shoot("menu-late-row-\(scheme)")
+      XCTAssertTrue(heroHasFocus, focusedDescription)
+      XCTAssertEqual(play.frame.minY, home, accuracy: 1, "\(scheme): the page stopped short of the top")
+      app.terminate()
+    }
+  }
+
   /// Light appearance, the plain way through: a title's hero, its details, and the list it
   /// was opened from — what is behind each of them.
   func testLightAppearanceBehindEveryPage() throws {

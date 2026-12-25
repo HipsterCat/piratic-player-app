@@ -18,6 +18,18 @@ final class EpisodeTitleTests: XCTestCase {
     }
   }
 
+  /// TMDB's «Слово пацана»: the first letter is a Latin C, spelled as an escape because the
+  /// two look the same here.
+  func testALatinLookalikeLetterDoesNotMakeAName() {
+    for title in ["\u{43}ерия 1", "\u{63}ерия 12", "Эпиз\u{6F}д 3", "\u{42}ыпуск 4"] {
+      XCTAssertNil(EpisodeTitle.meaningful(title), title)
+    }
+    let episode = EpisodeText(season: nil, number: 1, name: "\u{43}ерия 1")
+    XCTAssertEqual(episode.listItem(language: .ru), "1 серия")
+    XCTAssertEqual(episode.listItem(language: .en), "Episode 1")
+    XCTAssertEqual(EpisodeTitle.meaningful("\u{43}ерия ошибок"), "\u{43}ерия ошибок")
+  }
+
   func testARealNameIsKept() {
     for title in ["Pilot", "Goodbye Earl", "Эпизод с Ревеккой", "Серия ошибок",
                   "Part of the Plan", "Зима близко"] {
