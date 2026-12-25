@@ -6,7 +6,7 @@
 //
 
 import XCTest
-import PiraticMetadata
+@testable import PiraticMetadata
 import PiraticUI
 @testable import Piratic
 

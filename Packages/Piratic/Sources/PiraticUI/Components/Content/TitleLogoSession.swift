@@ -76,6 +76,9 @@ public final class TitleLogoSession: ObservableObject {
 
   private let policy: TitleLogoPresentationPolicy
   private let images: any TitleLogoImageLoading
+  /// Seconds before each new ask for a logo whose download broke off, as the backdrop
+  /// behind it is asked for again (`FallbackRemoteImage`). A 404 is not asked again.
+  private let retryDelays: [Double]
   private var resolution: TitleLogoResolution = .pending
   private var requestID = 0
   private var imageReady = false
@@ -87,11 +90,14 @@ public final class TitleLogoSession: ObservableObject {
   public init(policy: TitleLogoPresentationPolicy = .whenResolved) {
     self.policy = policy
     self.images = ArtworkTitleLogoImages()
+    self.retryDelays = FallbackRemoteImage.retryDelays
   }
 
-  init(policy: TitleLogoPresentationPolicy = .whenResolved, images: any TitleLogoImageLoading) {
+  init(policy: TitleLogoPresentationPolicy = .whenResolved, images: any TitleLogoImageLoading,
+       retryDelays: [Double] = []) {
     self.policy = policy
     self.images = images
+    self.retryDelays = retryDelays
   }
 
   /// Drive the slot. Pending → URL / missing is the same title settling, not a new
@@ -217,8 +223,9 @@ public final class TitleLogoSession: ObservableObject {
     if resetTimeout { timedOut = false }
     let timeout = TitleLogoPresentationPolicy.missTimeout
     let images = self.images
+    let retryDelays = self.retryDelays
     loadTask = Task { [weak self] in
-      await withTaskGroup(of: LoadEvent.self) { group in
+      let brokeOff = await withTaskGroup(of: LoadEvent.self, returning: Bool.self) { group in
         group.addTask {
           try? await Task.sleep(
             nanoseconds: UInt64(timeout * 1_000_000_000)
@@ -232,25 +239,25 @@ public final class TitleLogoSession: ObservableObject {
           } catch is CancellationError {
             return .cancelled
           } catch {
-            return .fail
+            return .fail(isMissing: Self.isMissing(error))
           }
         }
         while let event = await group.next() {
-          guard let self else { return }
+          guard let self else { return false }
           guard self.policy.shouldApply(requestID: id, current: self.requestID) else {
             group.cancelAll()
-            return
+            return false
           }
           switch event {
           case .loaded(let payload):
             let elapsed = Date().timeIntervalSince(self.startedAt)
             self.handleLoaded(payload, elapsed: elapsed)
             group.cancelAll()
-            return
-          case .fail:
+            return false
+          case .fail(let isMissing):
             self.handleFailed()
             group.cancelAll()
-            return
+            return !isMissing
           case .timeout:
             self.handleTimeout()
           case .cancelled:
@@ -259,17 +266,38 @@ public final class TitleLogoSession: ObservableObject {
             // shared download given up by another slot of the same title). Returning here
             // left the slot empty for good: no logo, no name, the timeout gone with the
             // group (Home hero, Ted Lasso, 2026-11-04). Ask again, once; then the name.
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return false }
             if retries > 0 {
               self.startLoad(url: url, requestID: id, resetTimeout: false, retries: retries - 1)
             } else {
               self.handleFailed()
             }
-            return
+            return false
           }
+        }
+        return false
+      }
+      // The name stands in meanwhile. On a slow line the logo timed out once and the page
+      // stayed without it (Sasha, 2026-12-25, «Слово пацана»: «на англ без лого»).
+      guard brokeOff else { return }
+      for delay in retryDelays {
+        try? await Task.sleep(for: .seconds(delay))
+        guard !Task.isCancelled, self?.requestID == id else { return }
+        do {
+          let payload = try await images.load(for: url)
+          guard !Task.isCancelled, let self, self.requestID == id else { return }
+          self.handleLoaded(payload, elapsed: Date().timeIntervalSince(self.startedAt))
+          return
+        } catch {
+          if Self.isMissing(error) { return }
         }
       }
     }
+  }
+
+  /// The worker said there is no logo, as opposed to a download that broke off.
+  private nonisolated static func isMissing(_ error: Error) -> Bool {
+    (error as? URLError)?.code == .fileDoesNotExist || Artwork.isDefinitiveMiss(error)
   }
 
   private func republish() {
@@ -289,7 +317,7 @@ public final class TitleLogoSession: ObservableObject {
 
   private enum LoadEvent {
     case loaded(TitleLogoImageLoad)
-    case fail
+    case fail(isMissing: Bool)
     case timeout
     case cancelled
   }

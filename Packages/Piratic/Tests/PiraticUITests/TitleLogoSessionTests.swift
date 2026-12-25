@@ -79,6 +79,31 @@ final class TitleLogoSessionTests: XCTestCase {
     XCTAssertEqual(session.mark, .text)
   }
 
+  /// A slow line: the download times out, the name stands in, and the logo is asked for again.
+  func testABrokenOffLogoIsAskedForAgain() async throws {
+    let images = MockTitleLogoImages(hang: false)
+    images.failures = [URLError(.timedOut), URLError(.networkConnectionLost)]
+    let session = TitleLogoSession(images: images, retryDelays: [0.01, 0.01, 0.01])
+    var marks: [TitleLogoMark] = []
+    session.onChange = { [unowned session] in marks.append(session.mark) }
+    session.setResolution(.url(url))
+    for _ in 0..<500 where session.mark != .logo { try await Task.sleep(for: .milliseconds(10)) }
+    XCTAssertEqual(session.mark, .logo)
+    XCTAssertTrue(marks.contains(.text), "the name while the logo is not here")
+    XCTAssertEqual(images.asked, 3)
+  }
+
+  func testAMissingLogoIsNotAskedForAgain() async throws {
+    let images = MockTitleLogoImages(hang: false)
+    images.failures = [URLError(.fileDoesNotExist)]
+    let session = TitleLogoSession(images: images, retryDelays: [0.01])
+    session.setResolution(.url(url))
+    for _ in 0..<500 where session.mark != .text { try await Task.sleep(for: .milliseconds(10)) }
+    try await Task.sleep(for: .milliseconds(200))
+    XCTAssertEqual(session.mark, .text)
+    XCTAssertEqual(images.asked, 1)
+  }
+
   func testANewTitleIsNotAContinuation() {
     XCTAssertTrue(TitleLogoSession.isContinuation(from: .pending, to: .url(url)))
     XCTAssertTrue(TitleLogoSession.isContinuation(from: .pending, to: .missing))
@@ -100,6 +125,9 @@ final class TitleLogoSessionTests: XCTestCase {
 final class MockTitleLogoImages: TitleLogoImageLoading, @unchecked Sendable {
   var cached: TitleLogoImage?
   var hang: Bool
+  /// What the first asks end in, one each.
+  var failures: [URLError] = []
+  private(set) var asked = 0
 
   init(hang: Bool) {
     self.hang = hang
@@ -115,6 +143,8 @@ final class MockTitleLogoImages: TitleLogoImageLoading, @unchecked Sendable {
     if hang {
       try await Task.sleep(nanoseconds: 60_000_000_000)
     }
+    asked += 1
+    if !failures.isEmpty { throw failures.removeFirst() }
     return TitleLogoImageLoad(image: Self.pixel, deliveredLanguage: deliveredLanguage(for: url))
   }
 
