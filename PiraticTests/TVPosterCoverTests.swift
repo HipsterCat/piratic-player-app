@@ -229,6 +229,26 @@ final class TVPosterCoverTests: XCTestCase {
     XCTAssertEqual(caption.alpha, 0, "an .onFocus caption is not there at rest")
   }
 
+  /// The first grid of a width is laid out on an estimate; the measured recipe after it can be
+  /// exactly as wide. The caption has room to drop on both, and the cell takes the measured one.
+  func testTheCaptionHasRoomToDropBeforeAndAfterTheMeasurement() async throws {
+    let estimate = TVPageCellMetrics.recipe(kind: .poster, artWidth: 243, caption: .always)
+    XCTAssertGreaterThan(estimate.posterContentSize.height, estimate.artSize.height + 10)
+
+    let measured = try await measuredRecipe(caption: .always)
+    var stale = measured
+    stale.posterContentSize = stale.artSize
+    stale.itemSize.height -= 14
+    let cell = TVPageLockupPosterCell(frame: CGRect(origin: .zero, size: stale.itemSize))
+    cell.configure(card: MediaCard(id: 1, posterURL: "", title: "A"), recipe: stale, caption: .always)
+    XCTAssertEqual(cell.focusDrop, 0)
+    let attributes = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: 0, section: 0))
+    attributes.size = measured.itemSize
+    cell.apply(attributes)
+    XCTAssertGreaterThan(cell.focusDrop, 10)
+    XCTAssertEqual(cell.posterView.contentSize.height, measured.posterContentSize.height, accuracy: 0.5)
+  }
+
   /// A title wider than its line scrolls while focused; one that fits stays put.
   func testOnlyATitleThatDoesNotFitScrolls() {
     let line = TVPageMarqueeLine(frame: CGRect(x: 0, y: 0, width: 256, height: 37))

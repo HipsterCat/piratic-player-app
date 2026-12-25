@@ -1270,151 +1270,11 @@ struct TabsNavigationView: View {
   /// sections as the Mac sidebar when it is open. Compact width falls back to the tab bar.
   private var padTabBar: some View {
     TabView(selection: tabSelection) {
-      Tab("Search", systemImage: "magnifyingglass", value: NavigationTabs.search, role: .search) {
-        searchContent
-      }
-      .customizationID("place.search")
-      .customizationBehavior(.disabled, for: .sidebar, .tabBar)
-
-      Tab("Home", systemImage: "house", value: NavigationTabs.home) {
-        content(for: .home)
-      }
-      .customizationID("place.home")
-      .customizationBehavior(.disabled, for: .sidebar, .tabBar)
-
-      // Подписки and Закладки are the viewer's two lists, top-level beside Home in the
-      // sidebar and the bar alike (Sasha, 2026-12-02: «подписки видеть вверху как минимум
-      // и закладки»). Always there: Edit neither hides nor moves them.
-      Tab("Library_Subscriptions".localized, systemImage: SidebarPlace.subscriptions.systemImage,
-          value: NavigationTabs.watchlist) {
-        padPlaceContent(.subscriptions)
-      }
-      .badge(unwatchedEpisodesCount)
-      .customizationID("tab.subscriptions")
-      .customizationBehavior(.disabled, for: .sidebar, .tabBar)
-      .hidden(!hasSource)
-
-      Tab("Bookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
-        if hasSource {
-          BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
-                                                  authState: authState,
-                                                  errorHandler: errorHandler))
-            .requiresKinoPub()
-        } else {
-          // Without kino.pub: the device's own list, synced by iCloud (Sasha, 2026-12-06).
-          RouteStack(tab: .bookmarks) {
-            LocalBookmarksView()
-          }
-        }
-      }
-      .customizationID("tab.bookmarks")
-      .customizationBehavior(.disabled, for: .sidebar, .tabBar)
-
-      // «Сервисы»: each service's own page. Edit ticks and drags them, as on the Mac.
-      TabSection("SidebarServices".localized) {
-        ForEach(SidebarPlace.places(in: .services)) { place in
-          Tab(value: place.tab) {
-            padPlaceContent(place)
-          } label: {
-            place.label
-          }
-          .customizationID(Self.padCustomizationID(place))
-          .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
-          .defaultVisibility(.hidden, for: .tabBar)
-          .hidden(!isAvailable(place))
-        }
-      }
-      .customizationID(Self.padServicesSectionID)
-      .defaultVisibility(.hidden, for: .tabBar)
-
-      // «Каталог»: what kino.pub has, under the lists as on the Mac. A `TabSection`, since
-      // the system's Edit reorders rows only inside one (`TabViewCustomization` keeps an
-      // order per section, none for the top level): as top-level tabs they had ticks but
-      // no handles (Sasha, 2026-12-23). Sidebar rows only by default; the optional ones
-      // wait unticked in Edit.
-      TabSection("Catalog".localized) {
-        ForEach(padDeclaredPlaces) { place in
-          Tab(value: place.tab) {
-            padPlaceContent(place)
-          } label: {
-            Label(place.title, glyph: place.systemImage)
-          }
-          .customizationID(Self.padCustomizationID(place))
-          .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
-          .defaultVisibility(.hidden, for: .tabBar)
-          .hidden(!isAvailable(place))
-        }
-      }
-      .customizationID(Self.padBrowseSectionID)
-      .defaultVisibility(.hidden, for: .tabBar)
-
-      // «Моё»: the rest of the viewer's places, a plain section the system collapses with
-      // its own chevron. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
-      TabSection("TabLibrary".localized) {
-        ForEach(Self.padMinePlaces) { place in
-          Tab(value: place.tab) {
-            padPlaceContent(place)
-          } label: {
-            Label(place.title, glyph: place.systemImage)
-          }
-          .badge(sidebarBadge(place))
-          .customizationID(Self.padCustomizationID(place))
-          .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
-          .hidden(!isAvailable(place))
-        }
-      }
-      .customizationID("section.mine")
-      .defaultVisibility(.hidden, for: .tabBar)
-
-      // The folders in the chosen order, «New Folder» last (Music's Playlists). Always
-      // there, so «New Folder» is too; every folder at once is Закладки above.
-      TabSection("BookmarkCollections".localized) {
-        ForEach(padFolderSort.sorted(sidebarFolders), id: \.id) { folder in
-          Tab(folder.title, systemImage: "bookmark", value: NavigationTabs.bookmark(folder.id)) {
-            RouteStack(tab: .bookmark(folder.id)) {
-              BookmarkView(model: BookmarkModel(bookmark: folder,
-                                                itemsService: appContext.contentService,
-                                                errorHandler: errorHandler))
-            }
-            .requiresKinoPub()
-          }
-          .customizationID("folder.\(folder.id)")
-          // Their order is the sort's: an order dragged in Edit would be kept by the
-          // customization and outrank every later choice in the menu.
-          .customizationBehavior(.disabled, for: .sidebar, .tabBar)
-        }
-        Tab("LocalBookmarks_NotOnKinopub".localized, systemImage: "bookmark",
-            value: NavigationTabs.bookmark(LocalBookmarkStore.folderID)) {
-          RouteStack(tab: .bookmark(LocalBookmarkStore.folderID)) {
-            LocalBookmarksView(title: "LocalBookmarks_NotOnKinopub".localized)
-          }
-        }
-        .customizationID("folder.local")
-        .customizationBehavior(.disabled, for: .sidebar, .tabBar)
-        .hidden(!showsLocalBookmarksRow)
-      }
-      .customizationID("section.folders")
-      .defaultVisibility(.hidden, for: .tabBar)
-      .hidden(!hasSource)
-      // The order is the header's menu: touch and hold «Коллекции». SwiftUI has no header
-      // accessory for a sidebar section (a view passed as `TabSection`'s header is drawn
-      // as its text alone), and a `Menu` among `sectionActions` is a row that does
-      // nothing (`UITabGroup.sidebarActions` takes plain `UIAction`s) — so not Music's
-      // ↑↓ button, but the section's own context menu (iPadOS 27.3 SDK, 2026-12-02).
-      .contextMenu {
-        Picker("Sort_By".localized, systemImage: "arrow.up.arrow.down", selection: $padFolderSort) {
-          ForEach(BookmarkFolderSort.allCases) { sort in
-            Label(sort.title, systemImage: SortMenuIcon.symbol(for: sort.titleKey)).tag(sort)
-          }
-        }
-        .pickerStyle(.inline)
-      }
-      .sectionActions {
-        Button("New Folder", systemImage: "folder.badge.plus") {
-          newFolderName = ""
-          newFolderPrompt = true
-        }
-      }
+      padTopTabs
+      padServicesSection
+      padCatalogSection
+      padMineSection
+      padFoldersSection
       // No Settings tab: Settings is the sheet the Home banner's and Library's gear open,
       // as on iPhone (Sasha, 2026-11-16: «никакого таба»).
     }
@@ -1440,6 +1300,170 @@ struct TabsNavigationView: View {
 #if os(iOS)
     .tabBarMinimizeBehavior(.never)
 #endif
+  }
+
+  // The bar's tabs and sections are properties of their own: all in one expression was more
+  // than the type checker of an Intel Mac (GitHub's) gets through in time.
+
+  @TabContentBuilder<NavigationTabs>
+  private var padTopTabs: some TabContent<NavigationTabs> {
+    Tab("Search", systemImage: "magnifyingglass", value: NavigationTabs.search, role: .search) {
+      searchContent
+    }
+    .customizationID("place.search")
+    .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+
+    Tab("Home", systemImage: "house", value: NavigationTabs.home) {
+      content(for: .home)
+    }
+    .customizationID("place.home")
+    .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+
+    // Подписки and Закладки are the viewer's two lists, top-level beside Home in the
+    // sidebar and the bar alike (Sasha, 2026-12-02: «подписки видеть вверху как минимум
+    // и закладки»). Always there: Edit neither hides nor moves them.
+    Tab("Library_Subscriptions".localized, systemImage: SidebarPlace.subscriptions.systemImage,
+        value: NavigationTabs.watchlist) {
+      padPlaceContent(.subscriptions)
+    }
+    .badge(unwatchedEpisodesCount)
+    .customizationID("tab.subscriptions")
+    .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+    .hidden(!hasSource)
+
+    Tab("Bookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
+      if hasSource {
+        BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
+                                                authState: authState,
+                                                errorHandler: errorHandler))
+          .requiresKinoPub()
+      } else {
+        // Without kino.pub: the device's own list, synced by iCloud (Sasha, 2026-12-06).
+        RouteStack(tab: .bookmarks) {
+          LocalBookmarksView()
+        }
+      }
+    }
+    .customizationID("tab.bookmarks")
+    .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+  }
+
+  /// «Сервисы»: each service's own page. Edit ticks and drags them, as on the Mac.
+  @TabContentBuilder<NavigationTabs>
+  private var padServicesSection: some TabContent<NavigationTabs> {
+    TabSection("SidebarServices".localized) {
+      ForEach(SidebarPlace.places(in: .services)) { place in
+        Tab(value: place.tab) {
+          padPlaceContent(place)
+        } label: {
+          place.label
+        }
+        .customizationID(Self.padCustomizationID(place))
+        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+        .defaultVisibility(.hidden, for: .tabBar)
+        .hidden(!isAvailable(place))
+      }
+    }
+    .customizationID(Self.padServicesSectionID)
+    .defaultVisibility(.hidden, for: .tabBar)
+  }
+
+  /// «Каталог»: what kino.pub has, under the lists as on the Mac. A `TabSection`, since
+  /// the system's Edit reorders rows only inside one (`TabViewCustomization` keeps an
+  /// order per section, none for the top level): as top-level tabs they had ticks but
+  /// no handles (Sasha, 2026-12-23). Sidebar rows only by default; the optional ones
+  /// wait unticked in Edit.
+  @TabContentBuilder<NavigationTabs>
+  private var padCatalogSection: some TabContent<NavigationTabs> {
+    TabSection("Catalog".localized) {
+      ForEach(padDeclaredPlaces) { place in
+        Tab(value: place.tab) {
+          padPlaceContent(place)
+        } label: {
+          Label(place.title, glyph: place.systemImage)
+        }
+        .customizationID(Self.padCustomizationID(place))
+        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+        .defaultVisibility(.hidden, for: .tabBar)
+        .hidden(!isAvailable(place))
+      }
+    }
+    .customizationID(Self.padBrowseSectionID)
+    .defaultVisibility(.hidden, for: .tabBar)
+  }
+
+  /// «Моё»: the rest of the viewer's places, a plain section the system collapses with
+  /// its own chevron. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
+  @TabContentBuilder<NavigationTabs>
+  private var padMineSection: some TabContent<NavigationTabs> {
+    TabSection("TabLibrary".localized) {
+      ForEach(Self.padMinePlaces) { place in
+        Tab(value: place.tab) {
+          padPlaceContent(place)
+        } label: {
+          Label(place.title, glyph: place.systemImage)
+        }
+        .badge(sidebarBadge(place))
+        .customizationID(Self.padCustomizationID(place))
+        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+        .hidden(!isAvailable(place))
+      }
+    }
+    .customizationID("section.mine")
+    .defaultVisibility(.hidden, for: .tabBar)
+  }
+
+  /// The folders in the chosen order, «New Folder» last (Music's Playlists). Always
+  /// there, so «New Folder» is too; every folder at once is Закладки above.
+  @TabContentBuilder<NavigationTabs>
+  private var padFoldersSection: some TabContent<NavigationTabs> {
+    TabSection("BookmarkCollections".localized) {
+      ForEach(padFolderSort.sorted(sidebarFolders), id: \.id) { folder in
+        Tab(folder.title, systemImage: "bookmark", value: NavigationTabs.bookmark(folder.id)) {
+          RouteStack(tab: .bookmark(folder.id)) {
+            BookmarkView(model: BookmarkModel(bookmark: folder,
+                                              itemsService: appContext.contentService,
+                                              errorHandler: errorHandler))
+          }
+          .requiresKinoPub()
+        }
+        .customizationID("folder.\(folder.id)")
+        // Their order is the sort's: an order dragged in Edit would be kept by the
+        // customization and outrank every later choice in the menu.
+        .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+      }
+      Tab("LocalBookmarks_NotOnKinopub".localized, systemImage: "bookmark",
+          value: NavigationTabs.bookmark(LocalBookmarkStore.folderID)) {
+        RouteStack(tab: .bookmark(LocalBookmarkStore.folderID)) {
+          LocalBookmarksView(title: "LocalBookmarks_NotOnKinopub".localized)
+        }
+      }
+      .customizationID("folder.local")
+      .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+      .hidden(!showsLocalBookmarksRow)
+    }
+    .customizationID("section.folders")
+    .defaultVisibility(.hidden, for: .tabBar)
+    .hidden(!hasSource)
+    // The order is the header's menu: touch and hold «Коллекции». SwiftUI has no header
+    // accessory for a sidebar section (a view passed as `TabSection`'s header is drawn
+    // as its text alone), and a `Menu` among `sectionActions` is a row that does
+    // nothing (`UITabGroup.sidebarActions` takes plain `UIAction`s) — so not Music's
+    // ↑↓ button, but the section's own context menu (iPadOS 27.3 SDK, 2026-12-02).
+    .contextMenu {
+      Picker("Sort_By".localized, systemImage: "arrow.up.arrow.down", selection: $padFolderSort) {
+        ForEach(BookmarkFolderSort.allCases) { sort in
+          Label(sort.title, systemImage: SortMenuIcon.symbol(for: sort.titleKey)).tag(sort)
+        }
+      }
+      .pickerStyle(.inline)
+    }
+    .sectionActions {
+      Button("New Folder", systemImage: "folder.badge.plus") {
+        newFolderName = ""
+        newFolderPrompt = true
+      }
+    }
   }
 
   /// «Моё»'s rows: the viewer's places but Подписки, a top-level tab here.
@@ -3367,26 +3391,26 @@ enum MacGenreSymbol {
     "exclusive": "seal",
     // Films and series.
     "action": "genre_action",
-    "adventure": "map",
+    "adventure": "genre_adventure",
     "animation": SidebarShelf.cartoons.systemImage,
     "anime": SidebarShelf.anime.systemImage,
-    "biography": "person.text.rectangle",
+    "biography": "genre_biography",
     "comedy": "genre_comedy",
     "concert": SidebarShelf.concerts.systemImage,
-    "tv-show": "tv",
+    "tv-show": SidebarShelf.tvShows.systemImage,
     "crime": "genre_crime",
     "documentary": SidebarShelf.documentaries.systemImage,
     "dorama": "heart.text.square",
     "drama": "genre_drama",
     "erotic": "18.circle.fill",
-    "family": "figure.2.and.child.holdinghands",
+    "family": "genre_family",
     "fantasy": "genre_fantasy",
-    "history": "building.columns",
+    "history": "genre_history",
     "horror": "genre_horror",
     "kids": "teddybear",
     "music": "music.note",
     "musical": "music.mic",
-    "mystery": "magnifyingglass",
+    "mystery": "genre_mystery",
     "news": "newspaper",
     "noir": "cloud.moon.rain",
     "romance": "heart",
@@ -3400,8 +3424,8 @@ enum MacGenreSymbol {
     "thriller": "genre_thriller",
     "tv-movie": "tv",
     "vaudeville": "theatermask.and.paintbrush",
-    "war": "shield",
-    "western": "sun.dust",
+    "war": "genre_war",
+    "western": "genre_western",
     // Documentaries.
     "technology": "laptopcomputer",
     "aviation": "airplane",
@@ -3432,7 +3456,7 @@ enum MacGenreSymbol {
     "nature": "leaf",
     "aliens": "person.fill.questionmark",
     "psychology": "brain.head.profile",
-    "travel": "suitcase.rolling",
+    "travel": "genre_travel",
     "investigation": "doc.text.magnifyingglass",
     "religion": "hands.sparkles",
     "construction": "hammer",
@@ -3446,7 +3470,7 @@ enum MacGenreSymbol {
     "quiz": "brain",
     "cooking": "fork.knife",
     "entertainment": "party.popper",
-    "reality": "video",
+    "reality": "genre_reality",
     "talk": "bubble.left.and.bubble.right",
     // Music.
     "music.alternative": "guitars",
@@ -3486,14 +3510,14 @@ enum MacGenreSymbol {
   private static let stems: [(String, String)] = [
     ("мелодрам", "heart"), ("драм", "genre_drama"), ("комеди", "genre_comedy"),
     ("ужас", "genre_horror"), ("фантаст", "genre_scifi"), ("фэнтез", "genre_fantasy"),
-    ("триллер", "genre_thriller"), ("детектив", "magnifyingglass"), ("мульт", SidebarShelf.cartoons.systemImage),
+    ("триллер", "genre_thriller"), ("детектив", "genre_mystery"), ("мульт", SidebarShelf.cartoons.systemImage),
     ("аниме", SidebarShelf.anime.systemImage), ("документ", SidebarShelf.documentaries.systemImage),
-    ("криминал", "genre_crime"), ("боевик", "genre_action"), ("приключ", "map"), ("семейн", "figure.2.and.child.holdinghands"),
-    ("воен", "shield"), ("истор", "building.columns"), ("музык", "music.note"),
-    ("спорт", "sportscourt"), ("биограф", "person.text.rectangle"), ("детск", "teddybear"),
-    ("реалити", "video"), ("ток-шоу", "bubble.left.and.bubble.right"), ("новост", "newspaper"),
-    ("кулинар", "fork.knife"), ("путешеств", "suitcase.rolling"), ("природ", "leaf"),
-    ("наук", "atom"), ("концерт", SidebarShelf.concerts.systemImage),
+    ("криминал", "genre_crime"), ("боевик", "genre_action"), ("приключ", "genre_adventure"), ("семейн", "genre_family"),
+    ("воен", "genre_war"), ("вестерн", "genre_western"), ("истор", "genre_history"), ("музык", "music.note"),
+    ("спорт", "sportscourt"), ("биограф", "genre_biography"), ("детск", "teddybear"),
+    ("реалити", "genre_reality"), ("ток-шоу", "bubble.left.and.bubble.right"), ("новост", "newspaper"),
+    ("кулинар", "fork.knife"), ("путешеств", "genre_travel"), ("природ", "leaf"),
+    ("наук", "atom"), ("концерт", SidebarShelf.concerts.systemImage), ("короткометраж", "genre_short"),
   ]
 }
 #endif

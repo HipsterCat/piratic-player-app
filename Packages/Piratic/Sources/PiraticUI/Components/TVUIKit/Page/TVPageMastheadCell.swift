@@ -65,7 +65,16 @@ final class TVPageMastheadCell: UICollectionViewCell {
       // UIKit stand-in for `.buttonStyle(.card)` on a header that is not a lockup.
       // `tertiarySystemFill` and `cornerCurve` are iOS-only; tvOS has no semantic
       // fill token, so a light white plate plus `cornerRadius` is the public surface.
-      background.backgroundColor = UIColor.white.withAlphaComponent(0.14)
+      // In light that much white is lost on the page: there it is a focused card's white,
+      // with its shadow.
+      let isLight = traitCollection.userInterfaceStyle == .light
+      background.backgroundColor = UIColor.white.withAlphaComponent(isLight ? 0.9 : 0.14)
+      if isLight {
+        background.shadowProperties.color = .black
+        background.shadowProperties.opacity = 0.2
+        background.shadowProperties.radius = 24
+        background.shadowProperties.offset = CGSize(width: 0, height: 12)
+      }
       background.cornerRadius = 24
     }
     backgroundConfiguration = background
@@ -206,6 +215,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
     accessibilityIdentifier = "piratic.masthead"
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: TVPageMastheadCell, _) in
       cell.redrawMonogramIfNeeded()
+      cell.setNeedsUpdateConfiguration()
     }
   }
 

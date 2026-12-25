@@ -239,8 +239,19 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// opening the Library, 2026-10-17), or short of a wider one. Measure for the new width.
   override func apply(_ layoutAttributes: UICollectionViewLayoutAttributes) {
     super.apply(layoutAttributes)
-    guard let recipe, abs(layoutAttributes.size.width - recipe.itemSize.width) >= 1 else { return }
-    place(recipe: TVPageCellMetrics.recipe(kind: kind, itemWidth: layoutAttributes.size.width, caption: caption))
+    guard let recipe, abs(layoutAttributes.size.width - recipe.itemSize.width) >= 1
+            || abs(layoutAttributes.size.height - recipe.itemSize.height) >= 1 else { return }
+    refreshRecipe(itemWidth: layoutAttributes.size.width)
+  }
+
+  /// Takes the recipe there is now for this width. The first grid of a width is laid out on an
+  /// estimate, and the measured recipe that follows can be just as wide: the cells kept the
+  /// estimate, and under a focused cover the caption did not move (Sasha, 2026-12-25).
+  func refreshRecipe(itemWidth: CGFloat? = nil) {
+    guard let recipe else { return }
+    let current = TVPageCellMetrics.recipe(kind: kind, itemWidth: itemWidth ?? recipe.itemSize.width, caption: caption)
+    guard current != recipe else { return }
+    place(recipe: current)
     if isFocused { captionView.setFocusedLook(drop: focusDrop) }
     // The lockup takes its focus envelope from the image, so the image is the new size too.
     if let currentURL {
@@ -288,7 +299,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   }
 
   /// How far the cover's bottom edge moves out when it grows for focus: the caption follows.
-  private var focusDrop: CGFloat {
+  var focusDrop: CGFloat {
     guard let recipe else { return 0 }
     return ((recipe.posterContentSize.height - recipe.artSize.height) / 2).rounded()
   }

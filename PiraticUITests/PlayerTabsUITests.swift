@@ -71,6 +71,51 @@ final class PlayerTabsUITests: XCTestCase {
     }
   }
 
+  /// An episode from another source (soap4.me here) has the same tabs, and the episode picked
+  /// in them opens from that source in the same player (Sasha, 2026-12-25: neither Info nor
+  /// Up Next nor the episodes were there).
+  func testAnotherSourcesEpisodeHasTheTabs() throws {
+    let stream = "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8"
+    app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
+                            "-PIRATICDetailFixture", "seasonStrip",
+                            "-PIRATICFixtureRealPlayer", "YES",
+                            "-PIRATICFixtureStream", stream,
+                            "-PIRATICFixtureSource", "soap4me",
+                            "-PIRATICFixtureSourceStream", stream,
+                            "-PIRATICFixtureCard", "YES",
+                            "-PIRATICForceColorScheme", "dark",
+                            "-AppleLanguages", "(ru)",
+                            "-AppleLocale", "ru_RU"]
+    app.launch()
+    let probe = app.staticTexts["piratic.player.probe"]
+    XCTAssertTrue(probe.waitForExistence(timeout: 45), "the player never opened")
+    openInfo()
+    XCTAssertTrue(probe.label.contains("src:soap4me"), probe.label)
+    let opened = episode(in: probe.label)
+    XCTAssertNotNil(opened, probe.label)
+    try shoot("player-source-0-info")
+    press(.right)
+    try shoot("player-source-1-season")
+    press(.right)
+    try shoot("player-source-2-upnext")
+    press(.left)
+    press(.down)
+    press(.right)
+    try shoot("player-source-3-next-focused")
+    press(.select)
+    let deadline = Date().addingTimeInterval(20)
+    while Date() < deadline, episode(in: probe.label) == opened { Thread.sleep(forTimeInterval: 0.5) }
+    try shoot("player-source-4-picked")
+    XCTAssertNotEqual(episode(in: probe.label), opened, "the pick did not open: \(probe.label)")
+    XCTAssertTrue(probe.label.contains("src:soap4me"), "left the source: \(probe.label)")
+  }
+
+  /// «e2x4» of the probe's line.
+  private func episode(in label: String) -> String? {
+    label.split(separator: " ").map(String.init).first { $0.range(of: #"^e\d+x\d+$"#, options: .regularExpression) != nil }
+  }
+
   /// What a thin card does on a real connection: the title's facts reach the player seconds
   /// after the stream starts (`-PIRATICSlowInfo`). The Info tab must be there anyway, first,
   /// with no key press to wake it (Sasha, 2026-10-23: from Home's banner the strip showed
@@ -315,9 +360,17 @@ final class PlayerTabsUITests: XCTestCase {
     XCTAssertTrue(play.waitForExistence(timeout: 30), "the fixture page never painted")
     Thread.sleep(forTimeInterval: 2)
     XCUIRemote.shared.press(.select)
-    // The sample stream takes a while to start, slower on tvOS 26.5; until it does AVKit
-    // has no Info tab and the walk below would be off by one.
-    Thread.sleep(forTimeInterval: 10)
+    openInfo()
+  }
+
+  private func openInfo() {
+    // The sample stream takes a while to start, longer on a busy Mac; until it plays the
+    // strip has Info alone and the walk below would be off by one.
+    let probe = app.staticTexts["piratic.player.probe"]
+    XCTAssertTrue(waitFor(90) {
+      let parts = probe.exists ? probe.label.split(separator: " ") : []
+      return parts.count >= 3 && parts[0] == "ready" && parts[1] == "playing" && (Int(parts[2]) ?? 0) >= 8
+    }, "the stream never played")
 
     // AVKit's strip exists only once the stream is up and the controls show.
     let strip = app.collectionViews["AVInfoMenuCollection"]

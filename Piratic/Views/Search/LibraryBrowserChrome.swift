@@ -156,6 +156,8 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
   var showsTitle = true
   /// Over a page rather than in the window toolbar: a glass capsule of its own.
   var inPage = false
+  /// The height of the chips beside it; its own when nil.
+  var labelHeight: CGFloat?
 
   var body: some View {
     if inPage {
@@ -177,17 +179,26 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
                        ascendingTitleKey: \.ascendingTitleKey,
                        hasDirection: { catalog.sortHasDirection($0) })
     } label: {
-      if showsTitle {
-        Label(LocalizedStringKey(catalog.sortTitleKey(catalog.filter.sort)),
-              systemImage: "arrow.up.arrow.down")
-          .labelStyle(.titleAndIcon)
-          .lineLimit(1)
+      if let labelHeight {
+        label.frame(height: labelHeight)
       } else {
-        Label("Sort_By", systemImage: "arrow.up.arrow.down")
-          .labelStyle(.iconOnly)
+        label
       }
     }
     .help(Text("Sort_By"))
+  }
+
+  @ViewBuilder
+  private var label: some View {
+    if showsTitle {
+      Label(LocalizedStringKey(catalog.sortTitleKey(catalog.filter.sort)),
+            systemImage: "arrow.up.arrow.down")
+        .labelStyle(.titleAndIcon)
+        .lineLimit(1)
+    } else {
+      Label("Sort_By", systemImage: "arrow.up.arrow.down")
+        .labelStyle(.iconOnly)
+    }
   }
 
   private var descendingBinding: Binding<Bool> {

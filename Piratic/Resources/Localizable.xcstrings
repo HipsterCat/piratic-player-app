@@ -7764,74 +7764,6 @@
         }
       }
     },
-    "EpisodeList_GoTo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Go to…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перейти к…"
-          }
-        }
-      }
-    },
-    "EpisodeList_GoToLatest" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Latest Episode"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Последняя вышедшая"
-          }
-        }
-      }
-    },
-    "EpisodeList_GoToNext" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Up Next"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Следующая серия"
-          }
-        }
-      }
-    },
-    "EpisodeList_GoToUpcoming" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Upcoming Episode"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ближайшая серия"
-          }
-        }
-      }
-    },
     "EpisodeList_HighestRated" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21909,7 +21841,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кадры из фильма"
+            "value" : "Кадры"
           }
         }
       }
