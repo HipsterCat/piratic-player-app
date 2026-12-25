@@ -1092,8 +1092,9 @@ final class TitleImagePickerModel {
   private(set) var saveError: String?
   /// The kinds this device's cards were fetched for before the worker last changed them
   /// (Sasha 2026-12-14, «Курс на Ирландию»: the sheet showed film.ru's Russian poster as
-  /// current while cards kept TMDB's English one). ✓ then refreshes them. Never a logo or a backdrop: cards draw neither, the
-  /// page asks for those again by itself (Sasha 2026-12-25, «Брачный токсин»).
+  /// current while cards kept TMDB's English one). ✓ then refreshes them. Never a logo or a
+  /// backdrop: cards draw neither, the page asks for those again by itself (Sasha
+  /// 2026-12-25, «Брачный токсин»).
   private(set) var cardsBehind: Set<WorkerImageAdminKind> = []
   /// The kind whose «Сейчас на странице» changed after «Язык картинки ›» (Sasha 2026-12-14,
   /// «Самый плохой спичрайтер»: the sheet gave no sign what cards would get now). The view
@@ -1328,7 +1329,10 @@ final class TitleImagePickerModel {
                                              sources: true, language: languageOrder(for: kind).first)
       apply(catalog, kind: kind)
       // The page behind the sheet draws the logo and backdrop: it catches up without a ✓.
-      if !kind.isOnCards, isBehind(catalog) { await CoverArtwork.syncWorkerEdits() }
+      if !kind.isOnCards, isBehind(catalog) {
+        await CoverArtwork.syncWorkerEdits()
+        cardsBehind = cardsBehind.filter { catalogs[$0].map(isBehind) ?? false }
+      }
     } catch is CancellationError {
       return
     } catch {
