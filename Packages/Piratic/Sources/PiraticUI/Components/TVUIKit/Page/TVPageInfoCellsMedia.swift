@@ -251,6 +251,12 @@ final class CompanyMarkView: UIView {
     set { label.font = newValue }
   }
 
+  /// Where the logo stands in its box.
+  enum Alignment { case center, leading }
+  var alignment = Alignment.center {
+    didSet { setNeedsLayout() }
+  }
+
   var nameColor: UIColor = .secondaryLabel {
     didSet { label.textColor = nameColor }
   }
@@ -267,13 +273,21 @@ final class CompanyMarkView: UIView {
     label.minimumScaleFactor = 0.6
     label.textColor = nameColor
     for view in [imageView, label] {
-      view.frame = bounds
-      view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
       addSubview(view)
     }
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    label.frame = bounds
+    var box = bounds
+    if alignment == .leading, let size = imageView.image?.size, size.width > 0, size.height > 0 {
+      box.size.width = min(bounds.width, bounds.height * size.width / size.height)
+    }
+    imageView.frame = box
+  }
 
   func configure(url: URL?, name: String) {
     label.text = name
@@ -286,6 +300,7 @@ final class CompanyMarkView: UIView {
     guard let url else { return }
     if let mark = Artwork.cachedCompanyMark(for: url) {
       imageView.image = mark.uiImage
+      setNeedsLayout()
       label.isHidden = true
       return
     }
@@ -295,6 +310,8 @@ final class CompanyMarkView: UIView {
       self.task = nil
       UIView.transition(with: self, duration: 0.25, options: [.transitionCrossDissolve, .allowUserInteraction]) {
         self.imageView.image = mark?.uiImage
+        self.setNeedsLayout()
+        self.layoutIfNeeded()
         self.label.isHidden = mark != nil
       }
     }
