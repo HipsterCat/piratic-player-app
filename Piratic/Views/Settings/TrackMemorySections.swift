@@ -19,7 +19,6 @@ struct TrackMemorySections: View {
 
   let store: TrackPreferenceStore
 
-  @Environment(\.appContext) private var appContext
   @State private var sections: [TrackPreferenceDigest.Section] = []
   @State private var showsResetAlert = false
   /// Moves when a missing name lands, so the headings are read again.

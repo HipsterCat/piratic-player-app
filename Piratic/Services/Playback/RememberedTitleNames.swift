@@ -58,7 +58,7 @@ final class RememberedTitleNames {
   }
 
   func name(for id: Int) -> String? {
-    kept[String(id)]?.shown ?? known(id).nonBlank
+    kept[String(id)]?.shown ?? known(id).flatMap { $0.isEmpty ? nil : $0 }
   }
 
   /// Asks for the names of the sections nothing here can name. True when one was found,
