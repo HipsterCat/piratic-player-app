@@ -372,10 +372,11 @@ public extension MediaCard {
   /// ladder as tvOS (`TVUIKitMediaItemRail`, Sasha 2026-11-21).
   ///
   /// The vertical cover uses the same request wherever a title is shown.
-  /// A wide card: unique still → kino.pub thumb on 404 (KP-23) → series backdrop.
+  /// A wide card: unique still → kino.pub thumb on 404 (KP-23) → series backdrop → kino.pub's wide cover.
   var artworkLadder: [URL] {
     isLandscape
-      ? Self.ladder([landscapeArtworkURL ?? posterURL, landscapeImageURL, fallbackLandscapeURL, backdropURL])
+      ? Self.ladder([landscapeArtworkURL ?? posterURL, landscapeImageURL, fallbackLandscapeURL,
+                     backdropURL, fallbackBackdropURL])
       : coverLadder
   }
 

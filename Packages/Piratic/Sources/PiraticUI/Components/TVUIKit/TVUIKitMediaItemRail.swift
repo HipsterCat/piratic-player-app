@@ -161,6 +161,8 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
   public let focusGlyph: LandscapePlayGlyph?
   /// Series backdrop shown while the unique still loads (KP-23 thumb ladder).
   public let backdropImageURL: URL?
+  /// The rung after `backdropImageURL`: kino.pub's wide cover of the series.
+  public var fallbackBackdropImageURL: URL?
   /// Tried when `imageURL` 404s — usually kino.pub's episode thumbnail.
   public let fallbackImageURL: URL?
   /// The picture the tile swaps to while focused — the offered episode's still over the
@@ -1581,13 +1583,16 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     let backdrop = item.backdropImageURL.flatMap {
       $0 == unique || $0 == kinopub || Self.isVerticalCover($0) ? nil : $0
     }
-    guard unique != nil || backdrop != nil || kinopub != nil else {
+    let size = contentView.bounds.size
+    let mode: Artwork.ResizeMode = item.artworkFit == .letterbox ? .fit : .fill
+    let lastResort = item.fallbackBackdropImageURL.flatMap {
+      $0 == unique || $0 == kinopub || $0 == backdrop || Self.isVerticalCover($0) ? nil : $0
+    }
+    let ladder = [unique, kinopub, backdrop, lastResort].compactMap { $0 }
+    guard !ladder.isEmpty else {
       ArtworkLog.skipped(by: "wide", reason: "no artwork URL")
       return
     }
-    let size = contentView.bounds.size
-    let mode: Artwork.ResizeMode = item.artworkFit == .letterbox ? .fit : .fill
-    let ladder = [unique, kinopub, backdrop].compactMap { $0 }
     if let first = ladder.first,
        let hit = TVUIKitRemoteImage.cached(url: first, size: size, mode: mode) {
       artwork = Self.present(hit, fit: item.artworkFit)

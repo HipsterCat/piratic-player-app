@@ -183,6 +183,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// Episode still ladder (KP-23): tried when `landscapeImageURL` 404s — usually kino.pub's
   /// own thumbnail. Not encoded; the rail sets it every time.
   public var fallbackLandscapeURL: String? = nil
+  /// The rung after `backdropURL`, when that has no picture either: an episode's card falls
+  /// back on the series' backdrop, then on kino.pub's wide cover. Not encoded.
+  public var fallbackBackdropURL: String? = nil
   /// A catalogue title drawn as its 16:9 cover instead of its poster (`asWideTitleCard`,
   /// the rails' «Горизонтальные» view). It keeps the poster's caption and chrome — title,
   /// year · genre, rating plaque — and only the picture changes shape. Not encoded.
@@ -643,6 +646,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate
     card.fallbackLandscapeURL = fallbackLandscapeURL
+    card.fallbackBackdropURL = fallbackBackdropURL
     card.unavailableNotice = unavailableNotice
     card.trailer = trailer
     return card
@@ -749,6 +753,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate
     card.fallbackLandscapeURL = fallbackLandscapeURL
+    card.fallbackBackdropURL = fallbackBackdropURL
     card.unavailableNotice = unavailableNotice
     card.trailer = trailer
     return card
@@ -1815,9 +1820,10 @@ public struct MediaCardView: View {
     // — a colour mesh the Mac rasterises on the CPU, a glyph, the name — only to drop it
     // a frame later was most of a shelf's 60–90 ms hitch on Mac Home (PerfScroll,
     // 2026-12-11).
-    // An episode's own stills stand in for one another from memory; the series backdrop,
-    // the last rung, does not: it would show on every card not loaded yet.
-    let standIns = card.isLandscape ? ladder.filter { $0.absoluteString != card.backdropURL } : []
+    // An episode's own stills stand in for one another from memory; the series backdrops,
+    // the last rungs, do not: they would show on every card not loaded yet.
+    let standIns = card.isLandscape
+      ? ladder.filter { ![card.backdropURL, card.fallbackBackdropURL].contains($0.absoluteString) } : []
     let painted = coverShown || FallbackRemoteImage.hasCachedImage(urls: ladder, size: size, standIns: standIns)
     ZStack {
       // Only until the cover is in. Left under it, every poster on the page kept its
