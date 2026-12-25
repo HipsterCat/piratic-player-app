@@ -401,14 +401,54 @@ enum CollectionsGrouping {
 
 // MARK: - What a collection holds
 
+/// The order each collection's titles are shown in: the one picked on the collection's page,
+/// year with the newest first until then (Sasha, 2026-12-25). One answer for the page and for
+/// every shelf of the collection, so a shelf is always the page's first cards.
+@MainActor
+final class CollectionOrders {
+  static let shared = CollectionOrders()
+  nonisolated static let storageKey = "collections.orders"
+
+  private let defaults: UserDefaults
+  /// Collection id → API sort value (`-year`); only picks other than the default.
+  private var picks: [String: String]
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    picks = defaults.dictionary(forKey: Self.storageKey) as? [String: String] ?? [:]
+  }
+
+  func filter(for id: Int) -> LibraryFilter {
+    guard let pick = picks[String(id)],
+          let sort = MediaSortOrder.allCases.first(where: { $0.field == pick || "-\($0.field)" == pick })
+    else { return CollectionDetailModel.defaultFilter }
+    var filter = CollectionDetailModel.defaultFilter
+    filter.sort = sort
+    filter.sortDescending = pick.hasPrefix("-")
+    return filter
+  }
+
+  func set(_ filter: LibraryFilter, for id: Int) {
+    let value = filter.sortAPIValue
+    let pick = value == CollectionDetailModel.defaultFilter.sortAPIValue ? nil : value
+    guard picks[String(id)] != pick else { return }
+    picks[String(id)] = pick
+    defaults.set(picks, forKey: Self.storageKey)
+  }
+}
+
 /// A collection's size and its first titles: what a card fans and a shelf shows.
 struct CollectionPreview: Codable, Equatable, Sendable {
   /// The collection's `updated` when this was fetched: a collection that changed since
   /// is fetched again, one that did not never is.
   let updated: Int?
   let count: Int
-  /// The first titles in the curator's order, as many as a shelf shows.
+  /// The first titles in the curator's order: a card's fan and its peek.
+  let covers: [MediaCard]
+  /// The first titles in `order`, as many as a shelf shows.
   let cards: [MediaCard]
+  /// The sort `cards` were cut in (`CollectionOrders`): another one needs the whole list.
+  let order: String
 }
 
 /// Fetches `/v1/collections/view` once per collection and keeps the answer, in memory
@@ -424,6 +464,8 @@ final class CollectionPreviewStore {
 
   /// A shelf's worth: more than a card needs, few enough to keep the file small.
   static let keptCards = 20
+  /// Two rows of the peek; the fan takes the first few of them.
+  static let keptCovers = 8
   private static let maxConcurrent = 4
 
   private var previews: [Int: CollectionPreview] = [:]
@@ -437,8 +479,19 @@ final class CollectionPreviewStore {
   /// few hundred previews decoded synchronously in the first card's init was a hitch.
   private let diskLoad: Task<[Int: CollectionPreview], Never>
 
-  private init() {
-    let url = Self.fileURL
+  /// Collections whose kept preview was replaced: a shelf already on screen redraws.
+  let changed = PassthroughSubject<Int, Never>()
+  let orders: CollectionOrders
+  private let fileURL: URL?
+
+  private convenience init() {
+    self.init(fileURL: Self.defaultFileURL, orders: .shared)
+  }
+
+  init(fileURL: URL?, orders: CollectionOrders) {
+    self.fileURL = fileURL
+    self.orders = orders
+    let url = fileURL
     diskLoad = Task.detached(priority: .userInitiated) {
       guard let url, let data = try? Data(contentsOf: url),
             let decoded = try? JSONDecoder().decode([Int: CollectionPreview].self, from: data)
@@ -451,14 +504,15 @@ final class CollectionPreviewStore {
   func warmUp() {}
   private var saveTask: Task<Void, Never>?
 
-  private static var fileURL: URL? {
+  private static var defaultFileURL: URL? {
     FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
       .appendingPathComponent("collection-previews-v1.json")
   }
 
   /// What is already known, without a request — the first frame of a card scrolled back to.
   func cached(_ collection: Collection) -> CollectionPreview? {
-    guard let preview = previews[collection.id] else { return nil }
+    guard let preview = previews[collection.id],
+          preview.order == orders.filter(for: collection.id).sortAPIValue else { return nil }
     return preview.updated == collection.updated || collection.updated == nil ? preview : nil
   }
 
@@ -475,11 +529,7 @@ final class CollectionPreviewStore {
       guard !Task.isCancelled else { return nil }
       do {
         let (fetched, items) = try await service.fetchCollection(id: collection.id)
-        let preview = CollectionPreview(updated: collection.updated ?? fetched.updated,
-                                        count: items.count,
-                                        cards: items.prefix(Self.keptCards).map(MediaCard.init))
-        self.store(preview, id: collection.id)
-        return preview
+        return self.keep(items, of: collection.id, updated: collection.updated ?? fetched.updated)
       } catch {
         Logger.app.debug("collection preview \(collection.id) error: \(error)")
         return nil
@@ -507,9 +557,22 @@ final class CollectionPreviewStore {
     }
   }
 
-  private func store(_ preview: CollectionPreview, id: Int) {
+  /// Cuts a collection's preview from its whole list, `items` in the curator's order. The
+  /// collection's page calls it too: what it fetched, in the order picked there, is what
+  /// the shelf shows, with no request of the shelf's own.
+  @discardableResult
+  func keep(_ items: [MediaItem], of id: Int, updated: Int?) -> CollectionPreview {
+    let order = orders.filter(for: id)
+    let preview = CollectionPreview(updated: updated,
+                                    count: items.count,
+                                    covers: items.prefix(Self.keptCovers).map(MediaCard.init),
+                                    cards: order.sortingLocally(items).prefix(Self.keptCards).map(MediaCard.init),
+                                    order: order.sortAPIValue)
+    guard previews[id] != preview else { return preview }
     previews[id] = preview
+    changed.send(id)
     scheduleSave()
+    return preview
   }
 
   private func loadFromDiskIfNeeded() async {
@@ -525,7 +588,11 @@ final class CollectionPreviewStore {
     saveTask?.cancel()
     saveTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(2))
-      guard !Task.isCancelled, let self, let url = Self.fileURL else { return }
+      guard !Task.isCancelled, let self, let url = self.fileURL else { return }
+      // A page opened from Home keeps a preview before the file was ever read: without
+      // this, the write would leave that one preview in it.
+      await self.loadFromDiskIfNeeded()
+      guard !Task.isCancelled else { return }
       let snapshot = self.previews
       await Task.detached(priority: .utility) {
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
