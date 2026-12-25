@@ -1311,8 +1311,8 @@ private struct RatingTile: View {
 
 #if !os(tvOS)
 /// A rating tile's mark and number. Always its own full width: TMDB's mark is a fraction
-/// of a point wide (34.3 pt), the number was offered that fraction less than it needs and
-/// «85%» turned into «85…» (Sasha, Mac, 2026-12-25). The row scrolls, so nothing here has
+/// of a point wide (34.3 pt), and where the tile landed between two pixels the number got a
+/// hair less than it needs: «85%» turned into «85…» (Sasha, Mac, 2026-12-25). The row scrolls, so nothing here has
 /// to give way.
 struct RatingTileHeader: View {
   let score: RatingSources.Score
