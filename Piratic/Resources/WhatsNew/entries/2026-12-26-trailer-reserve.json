@@ -2,9 +2,11 @@
   "date": "2026-12-26",
   "kind": "fixed",
   "ru": [
-    "Трейлер на фоне появляется, когда загрузился с запасом, и больше не висит стоп-кадром"
+    "Трейлер на фоне появляется, когда загрузился с запасом, и больше не висит стоп-кадром",
+    "В «Трейлерах и видео» есть ролики Иви, START, Кинопоиска и Film.ru, без повторов"
   ],
   "en": [
-    "The background trailer appears once enough has loaded, and no longer hangs on a frozen frame"
+    "The background trailer appears once enough has loaded, and no longer hangs on a frozen frame",
+    "Trailers & Videos includes clips from ivi, START, Kinopoisk and Film.ru, without repeats"
   ]
 }

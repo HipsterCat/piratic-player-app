@@ -2454,6 +2454,8 @@ final class MediaItemModel: PlaybackTitle {
     copy.videoChecked = videoChecked
     copy.videoAvailable = videoAvailable
     copy.videoTVOE = videoTVOE
+    copy.videoStreams = videoStreams
+    copy.videoStreamsAt = videoStreamsAt
     copy.videosPlace = videosPlace
     copy.characters = characters
     copy.titleLists = titleLists
@@ -2754,6 +2756,7 @@ final class MediaItemModel: PlaybackTitle {
     keepsSourceTrailers = false
     videoCandidatesKnown = false
     videoTVOEKnown = false
+    videoStreamsKnown = false
     earlyMetadata = nil
     metadataPassRunning = true
     // A page asked again keeps what it knows (`interim`).
@@ -2768,6 +2771,7 @@ final class MediaItemModel: PlaybackTitle {
         if !videoCandidatesKnown {
           videoCandidatesKnown = true
           videoTVOEKnown = true
+          videoStreamsKnown = true
 #if !os(tvOS)
           // Kept from the pass before, whose check of them a reload stopped: checked again.
           probeTitlePageVideosIfNeeded(generation: generation)
@@ -3585,6 +3589,73 @@ final class MediaItemModel: PlaybackTitle {
       self.videoTVOE = tvoe
       self.videoTVOEKnown = true
       self.publishTitlePageVideos()
+      self.limitStreamsWait(generation: generation)
+      let streams = await self.otherStreams(besides: tvoe)
+      guard !Task.isCancelled, generation == self.metadataLoadGeneration else { return }
+      // Too late for a page already drawn without videos: its rows stay where they are.
+      if !(self.videoStreamsKnown && self.videosPlace == .absent) {
+        if self.videoStreams.isEmpty { self.videoStreamsAt = self.videoAvailable.count }
+        self.videoStreams = streams
+      }
+      self.videoStreamsKnown = true
+      self.publishTitlePageVideos()
+      self.probeTitlePageVideosIfNeeded(generation: generation)
+    }
+  }
+
+  /// The other services' trailers, the ones the hero's «Трейлер ›» menu lists (Sasha,
+  /// 2026-12-26): those that open here and are not one of `tvoe` or kino.pub's own. The
+  /// background's silent cut is no video to press Play on.
+  private func otherStreams(besides tvoe: [TrailerRef]) async -> [TrailerRef] {
+    guard let client = metadataService.tvoeTrailers else { return [] }
+    let options = if let external {
+      await client.trailerOptions(tmdb: external.tmdbKey)
+    } else {
+      await client.trailerOptions(kinopub: mediaItemId)
+    }
+    // `play` is empty when the title's trailers were turned off by hand.
+    let others = (options?.play ?? []).filter { $0.hasSound && ($0.source != "tvoe" || tvoe.isEmpty) }
+    guard !others.isEmpty else { return [] }
+    var taken = tvoe.compactMap { video in
+      video.seconds.map { TitleTrailerStreams.Clip(source: "tvoe", seconds: $0) }
+    }
+    if let own = mediaItem.trailerURL, let seconds = await TrailerStreamProbe.seconds(of: own) {
+      taken.append(TitleTrailerStreams.Clip(source: "kinopub", seconds: seconds))
+    }
+    return Self.railVideos(await TitleTrailerStreams.listed(others, besides: taken))
+  }
+
+  /// Rail cards for `trailers`: a file number is no name, and one service's namesakes are
+  /// counted («Трейлер», «Трейлер 2»).
+  static func railVideos(_ trailers: [HeroTrailerRef]) -> [TrailerRef] {
+    var seen: [String: Int] = [:]
+    var perSource: [String: Int] = [:]
+    return trailers.map { trailer in
+      let given = trailer.name?.trimmingCharacters(in: .whitespaces) ?? ""
+      let name = given.contains(where: \.isLetter) ? given : "Trailer".localized
+      let count = seen["\(trailer.source)/\(name)", default: 0] + 1
+      seen["\(trailer.source)/\(name)"] = count
+      let index = perSource[trailer.source, default: 0] + 1
+      perSource[trailer.source] = index
+      // Not the link: a signed one is new on every ask, and the card would go and come back.
+      return TrailerRef(site: TitleImageSource.name(trailer.source), key: "\(trailer.source)-\(index)",
+                        type: "Trailer", official: true, language: trailer.language,
+                        name: count > 1 ? "\(name) \(count)" : name,
+                        streamURL: trailer.url, stillURL: trailer.stillURL, isHLS: trailer.isHLS)
+    }
+  }
+
+  /// How long YouTube's cards wait for the other services', which stand before them.
+  static let streamsWaitLimit: Swift.Duration = .seconds(4)
+
+  private func limitStreamsWait(generation: Int) {
+    guard !videoStreamsKnown else { return }
+    trackPageTask(.load) { [weak self] in
+      try? await Task.sleep(for: Self.streamsWaitLimit)
+      guard !Task.isCancelled, let self, generation == self.metadataLoadGeneration,
+            !self.videoStreamsKnown else { return }
+      self.videoStreamsKnown = true
+      self.updateVideosPlace()
       self.probeTitlePageVideosIfNeeded(generation: generation)
     }
   }
@@ -3605,6 +3676,8 @@ final class MediaItemModel: PlaybackTitle {
     videoChecked = copy.videoChecked
     videoAvailable = copy.videoAvailable
     videoTVOE = copy.videoTVOE
+    videoStreams = copy.videoStreams
+    videoStreamsAt = copy.videoStreamsAt
     videosPlace = copy.videosPlace
     publishTitlePageVideos()
   }
@@ -3616,6 +3689,9 @@ final class MediaItemModel: PlaybackTitle {
   private var videoCandidatesKnown = false
   @ObservationIgnored
   private var videoTVOEKnown = false
+  /// The other services' trailers are in, or have had `streamsWaitLimit`.
+  @ObservationIgnored
+  private var videoStreamsKnown = false
   /// Nothing is left that could answer: the load failed, or the page was let go.
   @ObservationIgnored
   private var videosAskOver = false
@@ -3635,9 +3711,9 @@ final class MediaItemModel: PlaybackTitle {
     // A title kino.pub does not have was never to bring its trailer.
     let detailsKnown = isExternal || itemLoaded || kinopubDetailsMissing || loadFailed
     let place = TitleVideosPlace.resolve(
-      hasVideos: mediaItem.trailerURL != nil || !videoTVOE.isEmpty || !videoAvailable.isEmpty
+      hasVideos: mediaItem.trailerURL != nil || !videoTVOE.isEmpty || !videoStreams.isEmpty || !videoAvailable.isEmpty
         || videoChecked < videoCandidates.count,
-      allAnswered: videosAskOver || (detailsKnown && videoCandidatesKnown && videoTVOEKnown),
+      allAnswered: videosAskOver || (detailsKnown && videoCandidatesKnown && videoTVOEKnown && videoStreamsKnown),
       waitOver: videosWaitOver, from: videosPlace)
     if place != videosPlace { videosPlace = place }
     if place != .unknown { videosWait?.cancel() }
@@ -3703,6 +3779,12 @@ final class MediaItemModel: PlaybackTitle {
   private var videoAvailable: [TrailerRef] = []
   @ObservationIgnored
   private var videoTVOE: [TrailerRef] = []
+  /// ivi's, START's, Kinopoisk's, Film.ru's… (`otherStreams`), and how many YouTube cards
+  /// stand before them: none, unless those were already up.
+  @ObservationIgnored
+  private var videoStreams: [TrailerRef] = []
+  @ObservationIgnored
+  private var videoStreamsAt = 0
   /// How many cards the rail wants ready: grows as it scrolls.
   @ObservationIgnored
   private var videoWanted = 1 + MediaItemModel.titlePageVideosAhead
@@ -3719,14 +3801,16 @@ final class MediaItemModel: PlaybackTitle {
     videoCandidates.dropFirst(videoChecked).filter { !titlePageVideos.contains($0) }
   }
 
+  private var videosReady: Int { videoTVOE.count + videoStreams.count + videoAvailable.count }
+
   /// The rail still wants cards and there are unchecked videos to find them among.
   private var videosNeedCheck: Bool {
-    videoTVOE.count + videoAvailable.count < videoWanted && videoChecked < videoCandidates.count
+    videosReady < videoWanted && videoChecked < videoCandidates.count
   }
 
   private func probeTitlePageVideosIfNeeded(generation: Int) {
-    guard videoProbe == nil, videosNeedCheck else { return }
-    let ready = videoTVOE.count + videoAvailable.count
+    guard videoStreamsKnown, videoProbe == nil, videosNeedCheck else { return }
+    let ready = videosReady
     let end = min(videoCandidates.count, videoChecked + (videoWanted - ready))
     let batch = Array(videoCandidates[videoChecked..<end])
     let candidates = videoCandidates
@@ -3743,7 +3827,9 @@ final class MediaItemModel: PlaybackTitle {
   }
 
   private func publishTitlePageVideos() {
-    let available = videoTVOE + videoAvailable
+    var available = videoAvailable
+    available.insert(contentsOf: videoStreams, at: min(videoStreamsAt, available.count))
+    available.insert(contentsOf: videoTVOE, at: 0)
     let total = available.count + videoCandidates.count - videoChecked
     if titlePageVideosTotal != total { titlePageVideosTotal = total }
     defer { updateVideosPlace() }
@@ -5648,6 +5734,8 @@ struct TitlePageCopy {
   var videoChecked = 0
   var videoAvailable: [TrailerRef] = []
   var videoTVOE: [TrailerRef] = []
+  var videoStreams: [TrailerRef] = []
+  var videoStreamsAt = 0
   var characters: [TitleCharacter] = []
   var titleLists: [CatalogTitlesClient.ListEntry] = []
   var concertMusic: ConcertMusic?

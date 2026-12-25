@@ -6068,7 +6068,7 @@ struct TrailersRailView: View {
       }
     }
 #if os(tvOS)
-    // One line on tvOS: kino.pub and TVOE both play here, so the source is what
+    // One line on tvOS: kino.pub's and the services' all play here, so the source is what
     // tells two trailer cards apart.
     if let source = tvCaptionSource(of: entry) {
       return "\(name) \(source)"
@@ -6078,15 +6078,13 @@ struct TrailersRailView: View {
   }
 
 #if os(tvOS)
-  /// «Кинопаб» / «TVOE» on the rail caption. YouTube keeps the video's own name.
+  /// «Кинопаб» / «TVOE» / «Иви» on the rail caption. YouTube keeps the video's own name.
   private func tvCaptionSource(of entry: Entry) -> String? {
     switch entry {
     case .kinopub:
       return "MediaItem_VideoSourceKinopub".localized
-    case .external(let video) where video.site.caseInsensitiveCompare(TrailerRef.tvoeSite) == .orderedSame:
-      return video.site
-    case .external:
-      return nil
+    case .external(let video):
+      return video.streamURL != nil ? video.site : nil
     }
   }
 #endif
@@ -6099,20 +6097,25 @@ struct TrailersRailView: View {
   private func source(of entry: Entry) -> String {
     switch entry {
     case .kinopub: return "MediaItem_VideoSourceKinopub".localized
+    case .external(let video) where video.streamURL != nil:
+      // Whose it is, now that several services' trailers stand side by side (Sasha, 2026-12-26).
+      let date = video.publishedAt.map { SeasonsRailView.airDateLabel($0, context: .middleOfSentence) }
+      return [video.site, date].compactMap { $0 }.joined(separator: " · ")
     case .external(let video):
       // Played here, the card reads like the kino.pub one: when it came out, not where
       // (Sasha, 2026-11-30). TMDB gives every video a date; «YouTube» only if not.
       if playsInApp(video), let date = video.publishedAt {
         return SeasonsRailView.airDateLabel(date, context: .beginningOfSentence)
       }
-      return video.streamURL != nil ? video.site : "YouTube"
+      return "YouTube"
     }
   }
 
   private func imageURL(for entry: Entry) -> URL? {
     switch entry {
     case .kinopub: return stillURLs.first
-    case .external(let video): return video.thumbnailURL
+    // A service without a still of its own: the title's picture, as kino.pub's trailer.
+    case .external(let video): return video.thumbnailURL ?? stillURLs.first
     }
   }
 
@@ -6133,7 +6136,7 @@ struct TrailersRailView: View {
       resolvingKey = nil
       return play(ExternalVideo(titleID: item.id, titleName: item.localizedTitle, name: video.name,
                                 streamURL: stream, userAgent: nil, sourceKey: video.key,
-                                pageURL: video.webURL))
+                                isHLS: video.isHLS, pageURL: video.webURL))
     }
     guard FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube else { return open(video) }
     guard resolvingKey != video.key else { return }
