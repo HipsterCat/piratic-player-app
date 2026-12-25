@@ -444,7 +444,7 @@ final class SectionStateTests: XCTestCase {
                                       isSeries: true, images: TitleImageRoute(baseURL: nil))
     XCTAssertEqual(item.id, 7)
     XCTAssertEqual(item.title, "Видения / Visions")
-    XCTAssertTrue(item.isSeries)
+    XCTAssertTrue(item.isEpisodicType)
   }
 
   /// Closed and opened again, a title has its scores before anything is asked; the sources
