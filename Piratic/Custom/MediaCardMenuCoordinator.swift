@@ -265,17 +265,29 @@ final class MediaCardMenuCoordinator: ObservableObject {
     let text: String
     let alternatives: [PlaybackAlternatives.Alternative]
     let play: @MainActor (PlaybackAlternatives.Alternative) -> Void
+    /// The title's page, whose «Где смотреть» asks every source: the alert itself names only
+    /// those known to have the title.
+    let openPage: @MainActor () -> Void
   }
+
+  /// The Mac's alert shows three buttons, and two of them are «Где смотреть» and Close.
+#if os(macOS)
+  private static let offeredSources = 1
+#else
+  private static let offeredSources = 2
+#endif
 
   /// `tried`: the sources picked already, which gave nothing either.
   private func offerSources(for card: MediaCard, instead text: String, tried: Set<String> = [], inHero: Bool,
                             navigation: NavigationState) {
     let failed = DeferredCardPlayback(card: card, failure: SourceUnavailable(text: text))
-    // The Mac's alert shows three buttons, one of them Close.
-    let others = PlaybackAlternatives.shared.alternatives(for: failed).filter { !tried.contains($0.id) }.prefix(2)
-    unavailableSource = UnavailableSource(text: text, alternatives: Array(others)) { [weak self] alternative in
+    let others = PlaybackAlternatives.shared.alternatives(for: failed).filter { !tried.contains($0.id) }
+      .prefix(Self.offeredSources)
+    unavailableSource = UnavailableSource(text: text, alternatives: Array(others), play: { [weak self] alternative in
       self?.play(alternative, for: card, tried: tried.union([alternative.id]), inHero: inHero, navigation: navigation)
-    }
+    }, openPage: {
+      navigation.push(.detailsById(card.itemID))
+    })
   }
 
   private func play(_ alternative: PlaybackAlternatives.Alternative, for card: MediaCard, tried: Set<String>,

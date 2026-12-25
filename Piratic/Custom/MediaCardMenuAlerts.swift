@@ -31,6 +31,7 @@ extension View {
       ForEach(source.alternatives) { other in
         Button(other.title) { source.play(other) }
       }
+      Button("MediaItem_WhereToWatch".localized) { source.openPage() }
       Button("Close", role: .cancel) {}
     } message: { source in
       Text(verbatim: source.text)
