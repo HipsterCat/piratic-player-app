@@ -672,6 +672,8 @@ struct GuestListView: View {
   /// The remembered Sort is for lists opened on their own (genres, «Подборки» cards): a year
   /// order picked there once turned every row's page into another list (Sasha, 2026-12-23).
   private let fromRow: Bool
+  /// Opened from this service's page: the cards keep its scores.
+  private let scoredBy: ServicePage?
   /// What the row already shows; the page starts from it and pages on.
   private let seed: HomeCatalog.GuestListSeed?
 
@@ -699,11 +701,12 @@ struct GuestListView: View {
   @State private var rowDescending = false
 
   init(path: String, title: String, coming: Bool, fromRow: Bool = false,
-       seed: HomeCatalog.GuestListSeed? = nil) {
+       scoredBy: ServicePage? = nil, seed: HomeCatalog.GuestListSeed? = nil) {
     self.path = path
     self.title = title
     self.coming = coming
     self.fromRow = fromRow
+    self.scoredBy = scoredBy
     self.seed = seed
     _cards = State(initialValue: seed?.cards ?? [])
     _items = State(initialValue: seed?.items ?? [:])
@@ -871,7 +874,7 @@ struct GuestListView: View {
 
   private var tvSections: [TVPageSection] {
     let header = TVPageSection.masthead(id: "guest-list-header",
-                                        TVPageMasthead(style: .collection, title: title, symbolName: "film.stack"))
+                                        TVPageMasthead(style: .collection, title: title))
     guard !cards.isEmpty else {
       // Failed or empty: the status speaks under the name.
       guard !loadFailed, !reachedEnd else { return [header] }
@@ -1000,7 +1003,7 @@ struct GuestListView: View {
       nextPage += 1
       let seen = Set(cards.map(\.id))
       let fresh = HomeCatalog.guestShown(page.titles, coming: false, digitalOnly: digitalOnly)
-        .map { HomeCatalog.guestEntry($0, images: metadata.images) }
+        .map { HomeCatalog.guestEntry($0, images: metadata.images, scoredBy: scoredBy) }
         .filter { !seen.contains($0.card.id) }
       for entry in fresh { items[entry.card.id] = entry.item }
       cards += fresh.map(\.card)
@@ -1018,7 +1021,7 @@ struct GuestListView: View {
     }
     loadFailed = false
     let entries = HomeCatalog.guestShown(titles, coming: true)
-      .map { HomeCatalog.guestEntry($0, images: images) }
+      .map { HomeCatalog.guestEntry($0, images: images, scoredBy: scoredBy) }
     for entry in entries { items[entry.card.id] = entry.item }
     cards = entries.map(\.card)
     reachedEnd = true

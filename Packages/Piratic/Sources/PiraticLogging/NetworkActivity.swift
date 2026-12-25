@@ -114,7 +114,7 @@ public final class NetworkActivity: ObservableObject {
       if path.contains("/kpapi/") { return "Activity_Kinopoisk" }
       if path.contains("config") { return "Activity_Sections" }
     }
-    if host.contains("epg.pw") { return "Activity_Guide" }
+    if path.contains("/v1/epg") { return "Activity_Guide" }
     if host.contains("themoviedb.org") || path.hasPrefix("/3/") || path.contains("/v1/title/")
         || path.contains("/img/") || path.contains("/admin/") {
       return "Activity_TMDB"

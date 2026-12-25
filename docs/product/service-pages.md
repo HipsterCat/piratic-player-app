@@ -40,6 +40,12 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 - The rest: the worker's lists of that service; one with no answer in 8 s is left out,
   but while none has answered the page goes on waiting. No Continue Watching.
 
+- MyAnimeList and Shikimori: cards, the banner and the list a shelf opens show that site's own score
+  in place of IMDb and Kinopoisk (Sasha, 2026-12-25); a title it has not scored, or on Shikimori has
+  under 1000 votes for, keeps the usual ones. The score comes in the list's own answer
+  (`ratings.mal`, `ratings.shikimori`), never by a request per card. The same lists on «Аниме» and
+  Главная keep the usual scores. Code: `ServicePage.score(of:)`, `MediaScores.service`.
+
 ## Главная
 
 Common to all services, with or without Кинопаб. Code: `HomeMix`, `HomeCatalog.isHome`.
