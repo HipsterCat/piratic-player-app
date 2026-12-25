@@ -1163,7 +1163,8 @@ private struct PageTitle: ViewModifier {
   let heroPhase: HomeHeroPhase
   let isService: Bool
 #if os(iOS)
-  /// iPad's top bar says only «Сервисы» while its sidebar is closed: the page names itself.
+  /// iPad's top bar says only «Сервисы» while its sidebar is closed, and the tabs take the
+  /// title's place in its middle: the page names itself at the leading end.
   @Environment(\.tabBarPlacement) private var tabBarPlacement
 #endif
 #if os(iOS) || os(visionOS)
@@ -1187,15 +1188,27 @@ private struct PageTitle: ViewModifier {
     // left an empty row for Home in the Back button's long-press menu (Sasha, 2026-11-30).
     content
       .navigationTitle(Text(title))
-      .toolbar(removing: (isBlank && !namesServiceOverHero) || titleReplaced ? .title : nil)
+      .toolbar(removing: isBlank || titleReplaced || namesService ? .title : nil)
+#if os(iOS)
+      .toolbar {
+        if namesService {
+          ToolbarItem(placement: .topBarLeading) {
+            Text(title).font(.headline).fixedSize()
+          }
+          .sharedBackgroundVisibility(isBlank ? .automatic : .hidden)
+        }
+      }
+#endif
 #endif
 #endif
   }
 
 #if os(iOS)
-  private var namesServiceOverHero: Bool { isService && tabBarPlacement == .topBar }
+  private var namesService: Bool {
+    isService && UIDevice.current.userInterfaceIdiom == .pad && tabBarPlacement != .sidebar
+  }
 #elseif os(visionOS)
-  private var namesServiceOverHero: Bool { false }
+  private var namesService: Bool { false }
 #endif
 }
 

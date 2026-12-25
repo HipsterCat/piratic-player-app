@@ -3394,25 +3394,46 @@ class HomeCatalog {
   }
 
   /// The page shows its shelves together, so a service that is slow or down (Ivi answers
-  /// through Russia) must not hold the others: without an answer in time its shelf is left out.
-  nonisolated private static func openingInTime(of list: GuestList, digitalOnly: Bool,
-                                                lookup: CatalogTitlesClient) async -> ListOpening? {
-    guard list.path.hasPrefix("v1/lists/") else {
-      return await opening(of: list, digitalOnly: digitalOnly, lookup: lookup)
+  /// through Russia) must not hold the others: a worker's list with no answer in 8 s is left
+  /// out. Only once there is something to show, though: while every list is late the page
+  /// goes on waiting for the first of them instead of offering Retry.
+  nonisolated private static func openings(of lists: [(index: Int, list: GuestList)], hasRows: Bool,
+                                           digitalOnly: Bool,
+                                           lookup: CatalogTitlesClient) async -> [Int: ListOpening] {
+    enum Event: Sendable {
+      case answer(Int, ListOpening?)
+      case timeUp
     }
-    // Not a task group: it would wait for the late answer too, which the metadata cache
+    guard !lists.isEmpty else { return [:] }
+    // Not a task group: it would wait for the late answers too, which the metadata cache
     // finishes and keeps for the next visit.
-    let (answers, answer) = AsyncStream.makeStream(of: ListOpening?.self)
-    Task {
-      answer.yield(await opening(of: list, digitalOnly: digitalOnly, lookup: lookup))
-      answer.finish()
+    let (events, event) = AsyncStream.makeStream(of: Event.self)
+    for (index, list) in lists {
+      Task { event.yield(.answer(index, await opening(of: list, digitalOnly: digitalOnly, lookup: lookup))) }
     }
-    Task {
+    let clock = Task {
       try? await Task.sleep(for: .seconds(8))
-      answer.finish()
+      event.yield(.timeUp)
     }
-    for await opening in answers { return opening }
-    return nil
+    defer { clock.cancel() }
+
+    var waiting = Set(lists.map(\.index))
+    let limited = Set(lists.filter { $0.list.path.hasPrefix("v1/lists/") }.map(\.index))
+    var hasRows = hasRows
+    var isTimeUp = false
+    var out: [Int: ListOpening] = [:]
+    for await event in events {
+      switch event {
+      case .answer(let index, let opening):
+        waiting.remove(index)
+        out[index] = opening
+        if opening?.shown.isEmpty == false { hasRows = true }
+      case .timeUp:
+        isTimeUp = true
+      }
+      if waiting.isEmpty || (isTimeUp && hasRows && waiting.isSubset(of: limited)) { break }
+    }
+    return out
   }
 
   /// The banner's six and a screen of cards after them. A page can hold few that may be shown
@@ -3468,14 +3489,8 @@ class HomeCatalog {
       ? Dictionary((guestRows ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
     var guestCursorSeeds: [String: PageCursor] = [:]
     let digitalOnly = digitalOnly
-    let answers = await withTaskGroup(of: (Int, ListOpening?).self) { group in
-      for (index, list) in lists.enumerated() where kept[list.id] == nil {
-        group.addTask { (index, await Self.openingInTime(of: list, digitalOnly: digitalOnly, lookup: lookup)) }
-      }
-      var out: [Int: ListOpening] = [:]
-      for await (index, opening) in group { out[index] = opening }
-      return out
-    }
+    let asked = lists.enumerated().filter { kept[$0.element.id] == nil }.map { (index: $0.offset, list: $0.element) }
+    let answers = await Self.openings(of: asked, hasRows: !kept.isEmpty, digitalOnly: digitalOnly, lookup: lookup)
     guard !Task.isCancelled else { return }
     var built: [MediaRow] = []
     var items: [Int: MediaItem] = [:]

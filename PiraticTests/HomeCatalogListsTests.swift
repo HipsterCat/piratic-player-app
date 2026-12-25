@@ -288,8 +288,9 @@ final class HomeCatalogListsTests: XCTestCase {
     for capsule in capsules { XCTAssertFalse(capsule.title.hasPrefix("Genre_"), capsule.title) }
   }
 
-  func testKinopubPageDoesNotNameItselfOnItsShelves() {
-    for spec in HomeCatalog.homeSectionSpecsByID.values {
+  func testKinopubPageDoesNotNameItselfOnItsShelves() throws {
+    for meta in SectionVisibilityStore.allHomeSections {
+      let spec = try XCTUnwrap(HomeCatalog.homeSectionSpecsByID[meta.id])
       let named = HomeCatalog.namedOnItsOwnPage(spec)
       XCTAssertEqual(named.id, spec.id)
       XCTAssertFalse(named.title.contains("Кинопаб") || named.title.contains("Kinopub"), named.title)

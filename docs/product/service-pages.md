@@ -23,7 +23,8 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 - Shelf titles do not repeat the service's name.
 - Кинопаб: banner, its own Продолжить (titles from other sources are left out), one row of light
   capsules («Все» opens the whole catalogue with filters, then genres), its shelves, Подборки last.
-- The rest: the worker's lists of that service; one with no answer in 8 s is left out. No Continue Watching.
+- The rest: the worker's lists of that service; one with no answer in 8 s is left out,
+  but while none has answered the page goes on waiting. No Continue Watching.
 
 ## Главная
 
