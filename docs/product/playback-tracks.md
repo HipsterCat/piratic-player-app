@@ -23,8 +23,8 @@ place, `TrackMemoryScope.chain(titleID:season:isAnime:)`:
 | Season | title id + season number | Studios change between seasons — the team that dubbed S1 may not have done S4 |
 | Title | title id | The series or film as a whole |
 | Genre | `anime` | *"надо запоминать для аниме его предпочтения, не на тайтл"* — a new anime opens the way the last one did |
-| App settings | — | Preferred languages and the dub floor. **Mirrors the system list until it is set** |
-| System | — | `Locale.preferredLanguages`, in order |
+| App settings | — | Preferred languages and the dub floor. **The app's language, then the system list, until it is set** |
+| System | — | `PlaybackLanguageList.systemLanguages`, in order |
 
 The last two are not scopes and hold no history: they are the ladder the resolver falls back to when
 nothing above answered.
@@ -145,7 +145,8 @@ extra line, not part of what a title opens with.
 
 **prd** — Two ordered lists, **audio** and **subtitles**, edited in Settings: add a language
 (Ukrainian, say), move it up or down, remove it, or go back to the system's. Until the first change a
-list is the system's — preferred languages for audio, caption languages (else the audio list) for
+list is made for them: for audio the app's language, then the system's preferred languages (read past the
+app's own `AppleLanguages`, `PlaybackLanguageList.systemLanguages`); for subtitles the system's caption languages (else the audio list) for
 subtitles. The old *Default English subtitles* toggle was written into the subtitle list once, as
 English first, where it can now be seen and reordered.
 
@@ -187,7 +188,7 @@ copy still plays from the device.
 
 **prd** — The memory follows the viewer to their other devices through iCloud, under the settings
 sync switch: the latest pick wins, wherever it was made. A device signed out of the source plays
-kino.pub (soap4.me, Filmix and sakh.tv sign-ins travel by iCloud Keychain, kino.pub's does not). A source that only stood in for one that failed does not
+kino.pub (soap4.me, Filmix and sakh.tv sign-ins travel by iCloud Keychain and, to an Apple TV, `AccountRelay`; kino.pub's does not). A source that only stood in for one that failed does not
 replace the viewer's pick.
 
 Mid-play a dead stream still offers other sources in the

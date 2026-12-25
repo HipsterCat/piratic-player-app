@@ -27,6 +27,12 @@ final class TrailerPreviewModel: ObservableObject {
   @Published private(set) var player: AVPlayer?
   /// Loaded and past any opening logo: the video is shown (`TrailerIntroReport`).
   @Published private(set) var isReady: Bool = false
+  /// The hero's layer has a frame of it on screen (`TrailerVideoLayer.onShowing`). A stream
+  /// can be ready and never draw one: the still stayed, and so must what is about the still
+  /// (the bar had a speaker and an expand button over a plain picture, Sasha, 2026-12-25).
+  @Published private(set) var isFrameShown: Bool = false
+  /// The trailer is what the hero shows now, not the still.
+  var isShowing: Bool { player != nil && isReady && isFrameShown }
   /// Loaded and playing hidden while the frame reader looks past an opening logo.
   private var isLoaded = false
 #if !os(macOS)
@@ -136,7 +142,7 @@ final class TrailerPreviewModel: ObservableObject {
   private var observations: Set<AnyCancellable> = []
 
   init() {
-    PlaybackSession.shared.$manager
+    PlaybackSession.shared.managerChanges
       .map { $0 != nil }
       .removeDuplicates()
       .sink { [weak self] active in
@@ -426,7 +432,7 @@ final class TrailerPreviewModel: ObservableObject {
 #if os(iOS) || os(visionOS)
           if !self.isMuted { PlaybackAudioSession.deactivate() }
 #endif
-          self.teardown()
+          self.finishPlayback()
         }
       }
     }
@@ -492,7 +498,7 @@ final class TrailerPreviewModel: ObservableObject {
       revealPastIntro(player)
     case .failed:
       // A trailer that won't load just leaves the artwork in place.
-      teardown()
+      finishPlayback()
     default:
       break
     }
@@ -506,12 +512,16 @@ final class TrailerPreviewModel: ObservableObject {
     guard isFullScreen != fullScreen else { return }
     isFullScreen = fullScreen
     isExpanded = fullScreen
+#if !os(macOS)
+    // The hero's layer goes while expanded and reports afresh; the Mac keeps its own.
+    if fullScreen { isFrameShown = false }
+#endif
 #if !os(visionOS)
     player?.preventsDisplaySleepDuringVideoPlayback = fullScreen
 #endif
     if !fullScreen, endedWhileFullScreen {
       endedWhileFullScreen = false
-      teardown()
+      finishPlayback()
 #if os(iOS) || os(visionOS)
       PlaybackAudioSession.prepareAmbientPreview()
 #endif
@@ -604,6 +614,21 @@ final class TrailerPreviewModel: ObservableObject {
     }
   }
 
+  /// The hero's layer for `player` drew its first frame, or lost it.
+  func noteFrameShown(_ shown: Bool, of player: AVPlayer) {
+    guard self.player === player, isFrameShown != shown else { return }
+    isFrameShown = shown
+  }
+
+  /// The trailer ran out or failed. The surface it came from lets go of it too: left with
+  /// the player, it came back on the last frame, with buttons for a trailer that is over.
+  private func finishPlayback() {
+    if let passenger = Self.passenger, passenger !== self, passenger.player === player {
+      passenger.teardown()
+    }
+    teardown()
+  }
+
   private func isCurrent(_ itemID: ObjectIdentifier) -> Bool {
     player?.currentItem.map(ObjectIdentifier.init) == itemID
   }
@@ -623,6 +648,7 @@ final class TrailerPreviewModel: ObservableObject {
 #endif
     if !shared { player?.pause() }
     isReady = false
+    isFrameShown = false
     isLoaded = false
     isMuted = true
     endedWhileFullScreen = false
@@ -837,7 +863,7 @@ struct HeroTrailerToolbar: ViewModifier {
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
-      if trailer.player != nil, trailer.isReady, phase.isHeroOnScreen {
+      if trailer.isShowing, phase.isHeroOnScreen {
         HeroTrailerButtons(trailer: trailer, showsSound: showsSound)
       }
     }
@@ -1089,9 +1115,6 @@ struct MediaItemHeroView: View {
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
   @State private var isTrailerFullScreen = false
-  /// The hero's trailer layer has a frame on screen (`TrailerVideoLayer.onShowing`). On
-  /// tvOS the page's backdrop draws the trailer and knows (`PageBackdropStage`).
-  @State private var trailerFrameShown = false
   /// The people column's other scores fit with their counts (`stackedScores`).
   @State private var othersShowCounts = false
   /// Where the caption under the logo sits in the hero's band.
@@ -1824,12 +1847,6 @@ struct MediaItemHeroView: View {
         }
       }
     }
-    // A layer that comes back (after full screen, another trailer) reports afresh.
-    .onChange(of: trailer.isReady) { _, ready in if !ready { trailerFrameShown = false } }
-#if !os(macOS)
-    // The Mac keeps its layer while expanded.
-    .onChange(of: trailer.isExpanded) { _, expanded in if expanded { trailerFrameShown = false } }
-#endif
 #if os(iOS) || os(visionOS)
     .onChange(of: scenePhase) { _, phase in
       if phase == .active {
@@ -2007,7 +2024,7 @@ struct MediaItemHeroView: View {
       // under the words keeps sampling a still.
       if let player = trailer.player, trailer.isReady, !trailer.isExpanded, size.width > 0 {
         TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0,
-                          onShowing: { trailerFrameShown = $0 })
+                          onShowing: { [trailer] in trailer.noteFrameShown($0, of: player) })
           .frame(width: size.width,
                  height: CompactHeroPicture.fromTopPictureHeight(width: size.width,
                                                                  topBleed: phase.topChromeInset,
@@ -2041,7 +2058,7 @@ struct MediaItemHeroView: View {
     .modifier(HeroPictureDissolve(isOn: blursIntoPage))
     .allowsHitTesting(false)
     .animation(.easeInOut(duration: 0.6), value: trailer.isReady)
-    .animation(.easeInOut(duration: 0.6), value: trailerFrameShown)
+    .animation(.easeInOut(duration: 0.6), value: trailer.isFrameShown)
   }
 
   /// Half of what stands between the status capsule and the logo: the stack's
@@ -2124,7 +2141,7 @@ struct MediaItemHeroView: View {
   /// alone, they left the empty background for a moment (2026-12-14). Expanded, it has
   /// left the picture — but not on the Mac, whose hero keeps AVKit's placeholder.
   private var isTrailerShowing: Bool {
-    guard trailer.isReady, trailer.player != nil, trailerFrameShown else { return false }
+    guard trailer.isShowing else { return false }
 #if os(macOS)
     return true
 #else
@@ -2470,7 +2487,7 @@ struct MediaItemHeroView: View {
       }
       if let player = trailer.player, trailer.isReady, !trailer.isExpanded {
         TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0,
-                          onShowing: { trailerFrameShown = $0 })
+                          onShowing: { [trailer] in trailer.noteFrameShown($0, of: player) })
           .allowsHitTesting(false)
           .transition(.opacity)
       }
@@ -2528,7 +2545,7 @@ struct MediaItemHeroView: View {
       // Kept while expanded: this view is the one AVKit took full screen, and shows its
       // «playing in full screen» placeholder meanwhile.
       if let player = trailer.player, trailer.isReady {
-        TrailerVideoLayer(player: player, onShowing: { trailerFrameShown = $0 })
+        TrailerVideoLayer(player: player, onShowing: { [trailer] in trailer.noteFrameShown($0, of: player) })
           .allowsHitTesting(false)
           .transition(.opacity)
       }

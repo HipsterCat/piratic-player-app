@@ -1333,7 +1333,15 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       // A fan drawn without a late cover stays up while it is drawn again whole.
       loadFan(fanID, for: item)
     }
-    setNeedsUpdateConfiguration()
+    if contentConfiguration == nil {
+      // A new or reused cell gets its content view now, not at the next layout. Menu from
+      // deep in a grid focuses a top tile that was off screen: the engine makes the cell
+      // and focuses it in one step, and an image stack built after that never lifts — a
+      // white caption on a tile at rest (Sasha, 2026-12-25).
+      updateConfiguration(using: configurationState)
+    } else {
+      setNeedsUpdateConfiguration()
+    }
   }
 
   override func updateConfiguration(using state: UICellConfigurationState) {

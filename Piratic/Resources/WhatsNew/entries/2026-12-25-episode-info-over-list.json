@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Информация о серии из списка «Все серии» открывается поверх списка, а не позади него"],
+  "en": ["Episode information opened from the All Episodes list appears over the list, not behind it"]
+}

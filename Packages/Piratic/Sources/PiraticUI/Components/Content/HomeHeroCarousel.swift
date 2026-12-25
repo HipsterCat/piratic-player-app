@@ -1505,24 +1505,30 @@ private struct HeroVideoLayer: View {
   let topBleed: CGFloat
   let isCompact: Bool
   @Environment(\.pageMargins) private var pageMargins
+  @Environment(\.heroVideo) private var heroVideo
+
+  private var onShowing: @MainActor (Bool) -> Void {
+    { [heroVideo, player] shown in heroVideo?.noteFrameShown(shown, of: player) }
+  }
 
   var body: some View {
 #if os(iOS) || os(visionOS)
     if isCompact {
       let still = min((width * CompactHeroStill.tallness).rounded(), max(height - topBleed, 0))
-      TrailerVideoLayer(player: player)
+      TrailerVideoLayer(player: player, onShowing: onShowing)
         .frame(width: width,
                height: CompactHeroPicture.fromTopPictureHeight(width: width, topBleed: topBleed,
                                                                stillHeight: still))
         .mask { CompactHeroPicture.fromTopFade }
         .allowsHitTesting(false)
     } else {
-      TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0)
+      TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0,
+                        onShowing: onShowing)
         .frame(width: width, height: height)
         .allowsHitTesting(false)
     }
 #else
-    TrailerVideoLayer(player: player)
+    TrailerVideoLayer(player: player, onShowing: onShowing)
       .frame(width: width, height: height)
       .allowsHitTesting(false)
 #endif

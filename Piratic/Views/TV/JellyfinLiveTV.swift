@@ -25,6 +25,8 @@ struct JellyfinClient: Sendable {
   var token: String?
   var userID: String?
   var product = Product.jellyfin
+  /// The device the token was given to, when another of the viewer's devices signed in.
+  var sessionDeviceID: String?
 
   enum ClientError: LocalizedError {
     case http(Int)
@@ -56,6 +58,9 @@ struct JellyfinClient: Sendable {
     UserDefaults.standard.set(id, forKey: key)
     return id
   }
+
+  /// The device id sent with each call: the session's own.
+  var callingDeviceID: String { sessionDeviceID ?? Self.deviceID }
 
   /// `jellyfin.local:8096` or a full URL: an address the way people type it.
   static func serverURL(from text: String) -> URL? {
@@ -369,7 +374,7 @@ struct JellyfinClient: Sendable {
     }
     if stream.isTranscoding, let playSession = stream.playSessionID {
       _ = try? await sendRaw(["Videos", "ActiveEncodings"], method: "DELETE", body: nil,
-                             query: [URLQueryItem(name: "DeviceId", value: Self.deviceID),
+                             query: [URLQueryItem(name: "DeviceId", value: callingDeviceID),
                                      URLQueryItem(name: "PlaySessionId", value: playSession)])
     }
   }
@@ -416,7 +421,7 @@ struct JellyfinClient: Sendable {
     let device = "iPhone or iPad"
 #endif
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
-    var value = "MediaBrowser Client=\"Piratic\", Device=\"\(device)\", DeviceId=\"\(Self.deviceID)\", Version=\"\(version)\""
+    var value = "MediaBrowser Client=\"Piratic\", Device=\"\(device)\", DeviceId=\"\(callingDeviceID)\", Version=\"\(version)\""
     if let token { value += ", Token=\"\(token)\"" }
     return value
   }
