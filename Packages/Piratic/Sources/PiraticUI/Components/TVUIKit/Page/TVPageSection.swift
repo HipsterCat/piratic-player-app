@@ -402,7 +402,7 @@ public struct TVPageMasthead: Hashable, Sendable {
   public let biographyMore: String?
   /// A person's portraits, the first that loads is shown.
   public let portraits: [Portrait]
-  /// The page's buttons, in the header's top trailing corner.
+  /// The page's buttons: in a person's top trailing corner, under the text elsewhere.
   public let actions: [TVPageChip]
   /// A studio's or a network's logo over the name. Its room is kept while it loads.
   public let companyLogoURL: URL?

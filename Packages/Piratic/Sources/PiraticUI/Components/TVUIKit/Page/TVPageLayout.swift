@@ -471,7 +471,7 @@ public enum TVPageLayout {
     case .person:
       return TVPageMastheadCell.photoSize.height
     case .collection:
-      return header.companyLogoURL == nil ? 110 : 200
+      return (header.companyLogoURL == nil ? 110 : 220) + (TVPageMastheadCell.hasActionsUnderText(header) ? 94 : 0)
     }
   }
 

@@ -39,7 +39,8 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   Select on them opens the whole (Sasha, 2026-12-25).
 - **prd** — On Apple TV a company's page and a collection's have the same header: everything from the
   left margin, nothing centred, small type, no focus on it. A company's logo stands over its name,
-  «Подписаться» is in the top right corner (Sasha, 2026-12-25: «надо везде слева тогда»).
+  «Подписаться» is under the name, as on Apple's page of a team (Sasha, 2026-12-25: «надо везде
+  слева тогда», 2026-12-26).
 - **prd** — The buttons under it, from the left: the order with its direction («Год ∙ сначала новые»,
   where focus enters, so the page opens at its top), films or series, the cards (vertical or
   horizontal), «Скрыть просмотренные» once something there is watched. The last two are one choice

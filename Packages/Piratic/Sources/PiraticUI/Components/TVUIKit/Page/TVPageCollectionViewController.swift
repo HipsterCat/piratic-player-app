@@ -1827,7 +1827,7 @@ public final class TVPageCollectionViewController: UIViewController {
     // already applied. Masthead rest geometry is fixed per style; detail / bio /
     // stats text must not invalidate (that jump stole focus off the first poster).
     if case .masthead(let header) = section.items.first {
-      signature += "|\(header.style)|\(header.companyLogoURL == nil ? 0 : 1)"
+      signature += "|\(header.style)|\(header.companyLogoURL == nil ? 0 : 1)|\(header.actions.isEmpty ? 0 : 1)"
     }
     if case .hosted(_, let height) = section.items.first {
       signature += "|\(height)"
