@@ -172,6 +172,7 @@ struct AppContext: AppContextProtocol {
     }
     hlsDownloadManager.onDownloadFailed = { meta, error in
       let reason = DownloadFailureReason(error)
+      Logger.app.notice("[DOWNLOADS] stream of \(meta.source?.id ?? "kinopub", privacy: .public) failed: \(DownloadFailureReason.codes(of: error), privacy: .public)")
       if AppContext.shared.downloadsCenter.restartSource(meta, reason: reason) { return }
       // Before the automation forgets it: it stays on the Downloads page, with why.
       AppContext.shared.downloadsCenter.noteFailure(of: meta, reason: reason)
@@ -205,6 +206,7 @@ struct AppContext: AppContextProtocol {
     }
     downloadManager.onDownloadFailed = { _, meta, error in
       let reason = DownloadFailureReason(error as NSError)
+      Logger.app.notice("[DOWNLOADS] file of \(meta.source?.id ?? "kinopub", privacy: .public) failed: \(DownloadFailureReason.codes(of: error as NSError), privacy: .public)")
       AppContext.shared.downloadsCenter.noteFailure(of: meta, reason: reason)
       AutoContinueDownloads.failed(meta)
       seasonDownloadManager.handleFailed(meta: meta)

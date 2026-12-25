@@ -107,6 +107,18 @@ enum DownloadFailureReason: String, Codable {
     }
   }
 
+  /// `NSURLErrorDomain -1102 ‹ CoreMediaErrorDomain -12660`: kept in the system log, or a refusal
+  /// could not be told apart afterwards (two of Кинопаб's on 2026-12-25). No addresses.
+  static func codes(of error: NSError?) -> String {
+    var parts: [String] = []
+    var current = error
+    while let ns = current, parts.count < 6 {
+      parts.append("\(ns.domain) \(ns.code)")
+      current = ns.userInfo[NSUnderlyingErrorKey] as? NSError
+    }
+    return parts.isEmpty ? "no error" : parts.joined(separator: " ‹ ")
+  }
+
   /// `source`: another source's name when the download is not Кинопаб's.
   func message(source: String?) -> String {
     switch self {
