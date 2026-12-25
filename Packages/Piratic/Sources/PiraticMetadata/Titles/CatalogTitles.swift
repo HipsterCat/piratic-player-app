@@ -463,16 +463,17 @@ public final class CatalogTitlesClient: Sendable {
     let entry = await cache.deduped(key: "3/\(path)", ttl: 60 * 60 * 24 * 7) { [client] in
       (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
     }
-    return entry.flatMap { Self.company($0.payload) }
+    return entry.flatMap { Self.company($0.payload, proxyBase: configuration.proxyBaseURL) }
   }
 
-  static func company(_ data: Data) -> Company? {
+  static func company(_ data: Data, proxyBase: URL? = nil) -> Company? {
     guard let body = try? JSONDecoder().decode(CompanyBody.self, from: data), !body.name.isEmpty else { return nil }
     func filled(_ text: String?) -> String? {
       text.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
     }
     return Company(name: body.name,
-                   logoURL: filled(body.logo_path).flatMap { URL(string: "https://image.tmdb.org/t/p/w500\($0)") },
+                   // The address the title page's logo has, so the one already loaded is used.
+                   logoURL: TMDBImageURL.url(path: filled(body.logo_path), size: .logoW500, proxyBase: proxyBase),
                    country: filled(body.origin_country), headquarters: filled(body.headquarters))
   }
 

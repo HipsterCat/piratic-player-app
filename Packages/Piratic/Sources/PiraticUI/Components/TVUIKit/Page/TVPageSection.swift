@@ -382,6 +382,8 @@ public struct TVPageMasthead: Hashable, Sendable {
   public let photoURL: URL?
   /// SF Symbol above a collection title. No plate behind it.
   public let symbolName: String?
+  /// A studio's or a network's logo in the symbol's place. Its room is kept while it loads.
+  public let companyLogoURL: URL?
   public let stats: [Stat]
 
   public init(style: Style,
@@ -391,6 +393,7 @@ public struct TVPageMasthead: Hashable, Sendable {
               biography: String? = nil,
               photoURL: URL? = nil,
               symbolName: String? = nil,
+              companyLogoURL: URL? = nil,
               stats: [Stat] = []) {
     self.style = style
     self.title = title
@@ -399,6 +402,7 @@ public struct TVPageMasthead: Hashable, Sendable {
     self.biography = biography
     self.photoURL = photoURL
     self.symbolName = symbolName
+    self.companyLogoURL = companyLogoURL
     self.stats = stats
   }
 }
@@ -458,7 +462,7 @@ public enum TVPageItem: Hashable {
 /// new identity and is reloaded, not reconfigured into a different cell class.
 public enum TVPageRegistration: Hashable, Sendable {
   case poster, still, person, chip, card, banner, hero, masthead, groupTitle, hosted
-  case rating, reviews, review, fact, gallery, spec, track, scoreSummary
+  case rating, reviews, review, fact, gallery, spec, track, company, scoreSummary
 }
 
 /// Diffable identity of one item on one page: the same title in Up Next and in Hot

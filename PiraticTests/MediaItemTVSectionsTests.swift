@@ -92,6 +92,22 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertNil(count(MediaItemTVSections.make(input())))
   }
 
+  /// Networks, then studios, after the people; each card finds its own page, and one TMDB gave
+  /// no id for opens nothing.
+  func testCompaniesStandAfterThePeople() {
+    let input = input {
+      $0.metadata.studios = [ProductionCompany(name: "Bad Robot", tmdbID: 11461), ProductionCompany(name: "Без номера")]
+    }
+    let sections = MediaItemTVSections.make(input)
+    XCTAssertEqual(Array(sections.map(\.id).prefix(4)), ["ratings", "credits", "companies", "similar"])
+    let cards = sections.first { $0.id == "companies" }!.groups.flatMap(\.items).compactMap { item in
+      if case .info(.company(let company)) = item { return company } else { return nil }
+    }
+    XCTAssertEqual(cards.map(\.name), ["Bad Robot", "Без номера"])
+    XCTAssertEqual(MediaItemTVSections.companyHub(for: cards[0], in: input)?.tmdbID, 11461)
+    XCTAssertNil(MediaItemTVSections.companyHub(for: cards[1], in: input))
+  }
+
   func testRowsOfTwoAreOneStripOfTitledGroups() {
     let sections = MediaItemTVSections.make(input())
     func strip(_ id: String) -> TVPageSection { sections.first { $0.id == id }! }
