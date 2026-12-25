@@ -1182,9 +1182,11 @@ private struct SourceLinkCard<Content: View>: View {
       BlockCard(.interactive { openURL(url) }) {
         content.environment(\.sourceLinkIsHovered, isHovered)
       }
+#if !os(tvOS)
       .onHover { inside in
         withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
       }
+#endif
       .accessibilityAddTraits(.isLink)
     } else {
       BlockCard { content }
