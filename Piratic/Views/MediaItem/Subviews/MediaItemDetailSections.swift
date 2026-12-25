@@ -6774,7 +6774,20 @@ struct MediaItemSectionHeader: View {
 extension EnvironmentValues {
   /// Set inside an Info popup, whose rows open pages of the section under it: the popup
   /// closes, then the page is pushed. A `NavigationLink` there has no stack to push on.
-  @Entry var opensPageFromPopup: ((any Hashable) -> Void)? = nil
+  @Entry var opensPageFromPopup: PopupPageOpener? = nil
+}
+
+/// Called as a function, like `openURL`. Compared by the title whose popup it is, not a bare
+/// closure: the environment can't compare closures, so every update of the popup would
+/// redraw every row that reads it. An older copy does the same: the action only sets the
+/// title page's own state.
+struct PopupPageOpener: Equatable {
+  let titleID: Int
+  let open: (any Hashable) -> Void
+
+  func callAsFunction(_ page: any Hashable) { open(page) }
+
+  static func == (lhs: Self, rhs: Self) -> Bool { lhs.titleID == rhs.titleID }
 }
 
 enum MediaItemLayout {
