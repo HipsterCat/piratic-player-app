@@ -106,7 +106,8 @@ struct ServerPlayFailure: Identifiable {
   @MainActor var players: [ExternalPlayer] {
     guard file != nil, ![.noAnswer, .signedOut, .noFile, .tooSlow].contains(reason) else { return [] }
     // QuickTime decodes what our player does, and Documents only downloads.
-    return Array(ExternalPlayer.installed.filter { !["quicktime", "documents"].contains($0.id) }.prefix(3))
+    // Two: the Mac's alert shows three buttons, and with three players it dropped «Закрыть».
+    return Array(ExternalPlayer.installed.filter { !["quicktime", "documents"].contains($0.id) }.prefix(2))
   }
 
   /// With what the other player is handed, when one is offered.
