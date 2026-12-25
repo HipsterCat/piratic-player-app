@@ -863,7 +863,11 @@ struct NotificationsSettingsPane: View {
     if status == .denied {
       Text("Notifications_DeniedFooter")
     } else if status == .notDetermined {
+#if os(tvOS)
+      Text("Notifications_NotAskedFooterTV")
+#else
       Text("Notifications_NotAskedFooter")
+#endif
     }
   }
 
