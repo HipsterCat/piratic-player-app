@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad"],
+  "ru": [
+    "Повторное нажатие на вкладку «Поиск» ставит курсор в поле ввода"
+  ],
+  "en": [
+    "Tapping the Search tab again puts the cursor in the search field"
+  ]
+}

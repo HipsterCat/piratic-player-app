@@ -104,6 +104,70 @@ final class SmokeUITests: XCTestCase {
     assertAlive("back from the title page")
   }
 
+  /// The Search tab tapped again puts the cursor in the field; over an open title the first
+  /// tap only goes back to the results (Sasha, 2026-12-25).
+  func testSearchTabTappedAgainOpensTheKeyboard() throws {
+    app.launch()
+    let tab = app.tabBars.buttons["Поиск"].firstMatch
+    XCTAssertTrue(tab.waitForExistence(timeout: 30), "no Search in the tab bar")
+    tab.tap()
+    let field = app.searchFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 10), "no search field")
+    settle()
+    XCTAssertFalse(hasKeyboardFocus(field), "one tap only opens Search")
+
+    tab.tap()
+    XCTAssertTrue(waitForKeyboardFocus(field), "the second tap left the field alone")
+    settle()
+    attachShot("search tapped again")
+
+    // Scrolling the results puts the keyboard away; the tab brings it back.
+    field.typeText("Матрица\n")
+    settle(4)
+    app.swipeUp()
+    settle()
+    XCTAssertFalse(hasKeyboardFocus(field), "the keyboard stayed over the results")
+    attachShot("results scrolled")
+    tab.tap()
+    XCTAssertTrue(waitForKeyboardFocus(field), "no focus over scrolled results")
+    settle()
+    attachShot("results, tapped again")
+
+    app.swipeUp()
+    settle()
+    let card = try XCTUnwrap(firstCard(), "no results to open")
+    card.tap()
+    let back = app.navigationBars.buttons["BackButton"]
+    XCTAssertTrue(back.waitForExistence(timeout: 30), "the card opened nothing")
+    settle()
+    tab.tap()
+    XCTAssertTrue(field.waitForExistence(timeout: 10), "the tab never left the title page")
+    settle()
+    XCTAssertFalse(hasKeyboardFocus(field), "going back to the results is not a call for the keyboard")
+    tab.tap()
+    XCTAssertTrue(waitForKeyboardFocus(field), "no focus after coming back from a title")
+    assertAlive("Search tapped again")
+  }
+
+  private func hasKeyboardFocus(_ element: XCUIElement) -> Bool {
+    element.value(forKey: "hasKeyboardFocus") as? Bool ?? false
+  }
+
+  private func waitForKeyboardFocus(_ element: XCUIElement) -> Bool {
+    for _ in 0..<10 {
+      if hasKeyboardFocus(element) { return true }
+      settle(0.5)
+    }
+    return false
+  }
+
+  private func attachShot(_ name: String) {
+    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    shot.name = name
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+
   /// A poster on Home: a button of a poster's size on screen, whatever it is called.
   private func firstCard() -> XCUIElement? {
     let bar = app.tabBars.firstMatch.frame
