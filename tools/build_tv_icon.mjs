@@ -25,7 +25,7 @@ const skull = parts.filter((_, index) => !boneParts.includes(index)).join('')
 /// the zone the focused icon never crops. The shelf's stays in the upper half: tvOS fills the
 /// screen under the picture with its lower half, flipped and blurred, and the bones showed
 /// there as white smudges.
-const mark = { icon: { share: 0.62, middle: 0.5 }, shelf: { share: 0.34, middle: 0.3 } }
+const mark = { icon: { share: 0.62, middle: 0.5 }, shelf: { share: 0.32, middle: 0.27 } }
 
 function svg({ width, height, scale, share, middle, layers }, box) {
   const k = (height * share) / box.height
