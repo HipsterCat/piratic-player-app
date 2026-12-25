@@ -1,0 +1,60 @@
+//
+//  RatingTileLayoutTests.swift
+//  PiraticTests
+//
+//  A rating tile's number is never cut: «85%» of TMDB stood as «85…» in «Рейтинги» on the
+//  Mac (Sasha, 2026-12-25). Worst case: «100%» beside every mark, offered less room than it
+//  needs.
+//
+//  `PIRATIC_SNAPSHOT_DIR=/some/dir` also writes each rendering there as a PNG to look at.
+//
+
+#if !os(tvOS)
+import SwiftUI
+import XCTest
+@testable import Piratic
+@testable import PiraticUI
+
+@MainActor
+final class RatingTileLayoutTests: XCTestCase {
+
+  private let logos: [MediaScoreLogo.Source] = [
+    .tmdb, .trakt, .kinopub, .aniList, .imdb, .kinopoisk, .simkl,
+    .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten,
+    .rottenTomatoesAudienceVerified, .rottenTomatoesAudienceUpright, .rottenTomatoesAudienceSpilled,
+  ]
+
+  func testNumberKeepsItsWidthWhenOfferedLess() throws {
+    for logo in logos {
+      for text in ["85%", "100%"] {
+        let score = RatingSources.Score(id: "\(logo)", logo: logo, value: 8.5, votes: 241,
+                                        display: text, url: nil)
+        let full = try render(score, width: nil, name: "full")
+        for shortfall in [0.3, 1, 20] as [CGFloat] {
+          let tight = try render(score, width: full.width - shortfall, name: "tight-\(shortfall)")
+          XCTAssertEqual(tight.width, full.width, accuracy: 0.5,
+                         "\(text) of \(logo) shrank when offered \(shortfall) pt less")
+        }
+      }
+    }
+  }
+
+  private func render(_ score: RatingSources.Score, width: CGFloat?, name: String) throws -> CGSize {
+    let renderer = ImageRenderer(content: RatingTileHeader(score: score)
+      .environment(\.colorScheme, .dark)
+      .background(Color.black))
+    renderer.proposedSize = ProposedViewSize(width: width, height: nil)
+    renderer.scale = 2
+    let image = try XCTUnwrap(renderer.cgImage, "nothing rendered for \(score.id)")
+    if let dir = ProcessInfo.processInfo.environment["PIRATIC_SNAPSHOT_DIR"] {
+      let url = URL(fileURLWithPath: dir)
+        .appendingPathComponent("tile-\(score.id)-\(score.display.dropLast())-\(name).png")
+      if let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
+        CGImageDestinationAddImage(destination, image, nil)
+        CGImageDestinationFinalize(destination)
+      }
+    }
+    return CGSize(width: CGFloat(image.width) / renderer.scale, height: CGFloat(image.height) / renderer.scale)
+  }
+}
+#endif
