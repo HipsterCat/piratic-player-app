@@ -177,13 +177,6 @@ struct RouteDestination: View {
 #else
       TitleListsView(payload: payload)
 #endif
-    case .titleSeason(let season):
-#if os(tvOS)
-      // tvOS shows a season in the Info popup.
-      EmptyView()
-#else
-      MediaItemView(season: season, model: titleModel(for: season.item.id, knownItem: season.item))
-#endif
     case .player, .trailerPlayer, .livePlayer:
 #if os(iOS) || os(visionOS)
       // Presented over the app, never a page of a stack (`PresentedPlayerHost`).
@@ -258,7 +251,7 @@ struct RouteDestination: View {
 
   /// One model per title on a section's stack, kept while it is on the stack: a section
   /// left and come back to rebuilds the page around the same model, loaded and
-  /// scrolled where it was (Sasha, 2026-10-31). A season's page shares its title's.
+  /// scrolled where it was (Sasha, 2026-10-31).
   private func titleModel(for id: Int, knownItem: MediaItem?) -> MediaItemModel {
     MediaItemModelCache.shared.model(tab: navigationState.selectedTab, itemID: id) {
       // Opened by id (Home, search, bookmarks, Go to Title): the fullest copy of the
@@ -442,7 +435,6 @@ final class MediaItemModelCache {
     Set(routes.compactMap { route -> Int? in
       switch route {
       case .details(let item): item.id
-      case .titleSeason(let season): season.item.id
       case .detailsById(let id), .detailsFromBanner(let id, _, _): id
       default: nil
       }

@@ -1565,6 +1565,7 @@ struct MediaItemCastSection: View {
   /// through the same environment hook `MediaPosterShelf`'s TVUIKit rails use; on the
   /// Mac, Return on a keyboard-focused portrait.
   @Environment(\.mediaNavigation) private var mediaNavigation
+  @Environment(\.opensPageFromPopup) private var opensPageFromPopup
 
   /// Full company size for the header badge — rail may show a shorter ranked list.
   private var companyCount: String? {
@@ -1632,16 +1633,21 @@ struct MediaItemCastSection: View {
     ScrollView(.horizontal, showsIndicators: false) {
       LazyHStack(alignment: .top, spacing: Self.spacing) {
         ForEach(cast.people, id: \.person.id) { entry in
-          NavigationLink(value: linkProvider.person(for: entry.person)) {
-            CastPortraitView(person: entry.person, member: entry.member,
-                             characterArt: cast.characterArt[entry.person.id])
+          let page = linkProvider.person(for: entry.person)
+          let portrait = CastPortraitView(person: entry.person, member: entry.member,
+                                          characterArt: cast.characterArt[entry.person.id])
+          if let opensPageFromPopup {
+            Button { opensPageFromPopup(page) } label: { portrait }
+              .railCardInnerControl()
+              .keyboardFocusCard(entry.person.id) { opensPageFromPopup(page) }
+              .buttonStyle(PortraitButtonStyle())
+          } else {
+            NavigationLink(value: page) { portrait }
+              .railCardInnerControl()
+              .keyboardFocusCard(entry.person.id) { mediaNavigation?(page) }
+              .mediaZoomSource(id: "person-\(entry.person.id)")
+              .buttonStyle(PortraitButtonStyle())
           }
-          .railCardInnerControl()
-          .keyboardFocusCard(entry.person.id) {
-            mediaNavigation?(linkProvider.person(for: entry.person))
-          }
-          .mediaZoomSource(id: "person-\(entry.person.id)")
-          .buttonStyle(PortraitButtonStyle())
         }
       }
       .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
@@ -6676,6 +6682,7 @@ private struct SourceChipButtonStyle: ButtonStyle {
 // MARK: - Shared bits
 
 struct MediaItemSectionHeader: View {
+  @Environment(\.opensPageFromPopup) private var opensPageFromPopup
   private let title: LocalizedStringKey
   private let count: String?
   /// Where the whole section opens. `nil` — and always on tvOS — leaves the header
@@ -6693,7 +6700,10 @@ struct MediaItemSectionHeader: View {
 #if os(tvOS)
     header(showsChevron: false)
 #else
-    if let destination {
+    if let destination, let opensPageFromPopup {
+      Button { opensPageFromPopup(destination) } label: { header(showsChevron: true) }
+        .buttonStyle(RowHeaderButtonStyle())
+    } else if let destination {
       NavigationLink(value: destination) {
         header(showsChevron: true)
       }
@@ -6713,6 +6723,12 @@ struct MediaItemSectionHeader: View {
                   showsChevron: showsChevron,
                   leadingInset: pageMargins?.leading ?? MediaItemLayout.horizontalInset)
   }
+}
+
+extension EnvironmentValues {
+  /// Set inside an Info popup, whose rows open pages of the section under it: the popup
+  /// closes, then the page is pushed. A `NavigationLink` there has no stack to push on.
+  @Entry var opensPageFromPopup: ((any Hashable) -> Void)? = nil
 }
 
 enum MediaItemLayout {

@@ -39,6 +39,58 @@ final class RatingBarsLayoutTests: XCTestCase {
     }
   }
 
+  /// The last bar is always named: «100» is wider than its bar on a phone, and Charts dropped it.
+  func testLastBarKeepsItsLabel() throws {
+    for width in widths {
+      for size in sizes {
+        for step in [1, 10] {
+          let named = try lastLabelInk(labelStep: step, width: width, size: size)
+          XCTAssertGreaterThan(named, 20, "No label under the last bar at \(width) pt, \(size), step \(step)")
+          let atEdges = try edgeInk(labelStep: step, width: width, size: size)
+          XCTAssertLessThan(atEdges, 8, "A label is cut by the card's edge at \(width) pt, \(size), step \(step)")
+        }
+      }
+    }
+  }
+
+  /// How far apart the darkest and the lightest pixel are under the last bar.
+  private func lastLabelInk(labelStep: Int, width: CGFloat, size: DynamicTypeSize) throws -> Int {
+    let image = try image(of: bars(imdb, labelStep: labelStep), width: width, size: size, name: "label-\(labelStep)")
+    let scale = 2, padding = Int(BlockMetrics.padding)
+    // A strip through the digits, over the end bar's middle: the label is centred there.
+    let isStacked = size.isAccessibilitySize
+    let plot = isStacked ? min(width - 2 * BlockMetrics.padding, 660) : (width < 600 ? 200 : 400)
+    let slot = Int(plot) / 10
+    let right = isStacked ? padding + Int(plot) - slot / 5 : Int(width) - padding
+    let tall = isStacked ? 28 : 14
+    // Two thirds of the slot: a whole one reached the «90» beside it and passed without «100».
+    let reach = slot * 2 / 3
+    let strip = CGRect(x: (right - reach) * scale, y: image.height - (padding + tall + 2) * scale,
+                       width: reach * scale, height: tall * scale)
+    return try contrast(of: image, in: strip)
+  }
+
+  /// The same over the card's outermost points beside the labels, above its rounded corners.
+  private func edgeInk(labelStep: Int, width: CGFloat, size: DynamicTypeSize) throws -> Int {
+    let image = try image(of: bars(imdb, labelStep: labelStep), width: width, size: size, name: "label-\(labelStep)")
+    let scale = 2, inset = 2, padding = Int(BlockMetrics.padding)
+    let tall = size.isAccessibilitySize ? 28 : 14
+    let y = image.height - (padding + tall + 2) * scale
+    return try [0, image.width - inset * scale].map { x in
+      try contrast(of: image, in: CGRect(x: x, y: y, width: inset * scale, height: tall * scale))
+    }.max() ?? 0
+  }
+
+  private func contrast(of image: CGImage, in strip: CGRect) throws -> Int {
+    let crop = try XCTUnwrap(image.cropping(to: strip))
+    var pixels = [UInt8](repeating: 0, count: crop.width * crop.height)
+    let context = try XCTUnwrap(CGContext(data: &pixels, width: crop.width, height: crop.height, bitsPerComponent: 8,
+                                          bytesPerRow: crop.width, space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue))
+    context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+    return Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0)
+  }
+
   /// What Trakt's comments praise and fault is in Trakt's card, under its numbers (Sasha, 2026-12-25).
   func testTraktCardHoldsItsInsights() throws {
     let insights = ReviewInsights(good: ["Stunning visuals and animation"], bad: ["Plot sometimes deteriorates"],
@@ -74,6 +126,22 @@ final class RatingBarsLayoutTests: XCTestCase {
     }
   }
 
+  /// Shikimori's ten bars and five lists, with a two-decimal score beside them.
+  func testShikimoriCardHoldsItsLists() throws {
+    var rating = ExternalRating(kind: .shikimori, value: 7.61, votes: 70)
+    func card(_ rating: ExternalRating) -> some View {
+      SourceBarsCard(rating: rating, logo: .shikimori, bars: [3, 2, 5, 12, 13, 16, 9, 7, 0, 3],
+                     url: URL(string: "https://shikimori.io/"))
+    }
+    let without = rating
+    rating.listCounts = .init(planning: 1_063, watching: 170, completed: 56, dropped: 116, onHold: 39)
+    for width in widths {
+      let bare = try snapshot(card(without), width: width, size: .large, name: "shikimori-bare")
+      let full = try snapshot(card(rating), width: width, size: .large, name: "shikimori-lists")
+      XCTAssertGreaterThan(full, bare + 30, "Shikimori's lists are not in its card at \(width) pt")
+    }
+  }
+
   /// MyShows' five stars beside a long count add no height, on the narrowest phone too.
   func testMyShowsStarsFitBesideTheScore() throws {
     for width in widths {
@@ -95,13 +163,20 @@ final class RatingBarsLayoutTests: XCTestCase {
   /// The card's height at this width and text size.
   private func render(buckets: [Double], labelStep: Int, width: CGFloat, size: DynamicTypeSize,
                       name: String) throws -> CGFloat {
-    let card = RatingDistributionCard(title: Text(verbatim: "Оценки IMDb"), logo: .imdb,
-                                      url: URL(string: "https://www.imdb.com/"), score: "6.3", votes: 9_499,
-                                      buckets: buckets, tint: .yellow, labelStep: labelStep) { EmptyView() }
-    return try snapshot(card, width: width, size: size, name: name)
+    try snapshot(bars(buckets, labelStep: labelStep), width: width, size: size, name: name)
+  }
+
+  private func bars(_ buckets: [Double], labelStep: Int) -> some View {
+    RatingDistributionCard(title: Text(verbatim: "Оценки IMDb"), logo: .imdb,
+                           url: URL(string: "https://www.imdb.com/"), score: "6.3", votes: 9_499,
+                           buckets: buckets, tint: .yellow, labelStep: labelStep) { EmptyView() }
   }
 
   private func snapshot(_ card: some View, width: CGFloat, size: DynamicTypeSize, name: String) throws -> CGFloat {
+    CGFloat(try image(of: card, width: width, size: size, name: name).height) / 2
+  }
+
+  private func image(of card: some View, width: CGFloat, size: DynamicTypeSize, name: String) throws -> CGImage {
     let card = card
       .frame(width: width)
       .environment(\.dynamicTypeSize, size)
@@ -117,6 +192,6 @@ final class RatingBarsLayoutTests: XCTestCase {
         CGImageDestinationFinalize(destination)
       }
     }
-    return CGFloat(image.height) / renderer.scale
+    return image
   }
 }

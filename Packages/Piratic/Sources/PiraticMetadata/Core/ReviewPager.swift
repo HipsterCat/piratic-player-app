@@ -7,7 +7,8 @@ import Foundation
 /// Sources that page: Kinopoisk (the keyless proxy, `?page=`), Trakt (`/comments/likes`,
 /// `page`), Must (the worker's `/v1/must/{id}/reviews`, `offset`), MyShows films (the whole
 /// thread asked once when the page opens, then paged in memory); Yandex, Okko and soap4.me
-/// send what the worker read.
+/// send what the worker read. Shikimori's reviews, then its comments (the worker's
+/// `/v1/shikimori/{id}/reviews`, `cursor`).
 public struct ReviewPager: Sendable {
   /// Where a source's reviews page on from.
   public enum Feed: Hashable, Sendable {
@@ -15,6 +16,7 @@ public struct ReviewPager: Sendable {
     case trakt(imdb: String, isSeries: Bool)
     case must(id: Int, isShow: Bool)
     case myShowsMovie(id: Int)
+    case shikimori(id: Int)
 
     /// The first cursor the list asks for. Pages the title page already holds come back
     /// again where it kept only part of them (Trakt's 20 of 50, Must's Russian-first 20 of
@@ -25,6 +27,7 @@ public struct ReviewPager: Sendable {
       case .trakt: 1
       case .must: 0
       case .myShowsMovie: 0
+      case .shikimori: 1
       }
     }
   }
@@ -34,14 +37,17 @@ public struct ReviewPager: Sendable {
   private let must: MustSource
   private let myShows: MyShowsSource?
   private let critics: CriticsLiveRatingsSource?
+  private let shikimori: ShikimoriReviewsSource?
 
   public init(kinopoisk: KinopoiskProxySource, trakt: TraktSource, must: MustSource,
-              myShows: MyShowsSource? = nil, critics: CriticsLiveRatingsSource? = nil) {
+              myShows: MyShowsSource? = nil, critics: CriticsLiveRatingsSource? = nil,
+              shikimori: ShikimoriReviewsSource? = nil) {
     self.kinopoisk = kinopoisk
     self.trakt = trakt
     self.must = must
     self.myShows = myShows
     self.critics = critics
+    self.shikimori = shikimori
   }
 
   /// The critics' reviews, all at once. Empty when there are none or the ask failed.
@@ -66,6 +72,9 @@ public struct ReviewPager: Sendable {
     case .myShowsMovie(let id):
       guard let myShows else { throw MetadataError.notConfigured }
       return try await myShows.movieCommentsPage(id: id, offset: cursor)
+    case .shikimori(let id):
+      guard let shikimori else { throw MetadataError.notConfigured }
+      return try await shikimori.page(id: id, cursor: cursor)
     }
   }
 }

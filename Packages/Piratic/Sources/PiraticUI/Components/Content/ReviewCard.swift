@@ -156,6 +156,9 @@ public struct ReviewPresentation: Hashable, Sendable {
     case .okko:
       source = .okko
       sourceName = "Okko"
+    case .shikimori:
+      source = .shikimori
+      sourceName = "Shikimori"
     case .criticsLive:
       source = .metacritic
       sourceName = "Metacritic"
@@ -179,6 +182,8 @@ public struct ReviewPresentation: Hashable, Sendable {
     switch review.source {
     // A critic's review has no votes to show.
     case .criticsLive, .rottenTomatoes: break
+    // Its comments cannot be voted on; its reviews show their votes below.
+    case .shikimori where review.helpfulVotes == 0 && review.unhelpfulVotes == 0: break
     case .trakt, .must:
       // Likes only. Must's like is a raised hand, not a thumb (Sasha, 2026-11-30). No likes
       // yet still shows the hollow glyph, without a number.

@@ -18750,23 +18750,6 @@
         }
       }
     },
-    "MediaItem_DoubanWantToWatch" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Want to watch"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Хотят посмотреть"
-          }
-        }
-      }
-    },
     "MediaItem_DoubanWatched" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20486,6 +20469,23 @@
         }
       }
     },
+    "MediaItem_ReviewInsightsSubtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What People Say"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О чём пишут"
+          }
+        }
+      }
+    },
     "MediaItem_ReviewInsightsTitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21564,6 +21564,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Списки"
+          }
+        }
+      }
+    },
+    "MediaItem_StatOnHold" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On Hold"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложили"
           }
         }
       }

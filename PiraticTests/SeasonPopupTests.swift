@@ -1,9 +1,9 @@
 //
-//  SeasonPageTests.swift
+//  SeasonPopupTests.swift
 //  PiraticTests
 //
-//  A season's own page: its people out of TMDB's season credits, a stand-in for a season
-//  that is only announced, and the title's model kept while the page is up.
+//  A season's Info: its people out of TMDB's season credits, and the episodes of a season
+//  that is only announced.
 //
 
 import KinoPubBackend
@@ -13,15 +13,11 @@ import XCTest
 
 #if !os(tvOS)
 @MainActor
-final class SeasonPageTests: XCTestCase {
+final class SeasonPopupTests: XCTestCase {
 
   private func credit(_ id: Int, _ name: String, _ part: String, _ department: String,
                       _ episodes: Int) -> SeasonDetails.Credit {
     .init(personID: id, name: name, part: part, department: department, episodeCount: episodes, photo: nil)
-  }
-
-  private func seasons(_ numbers: ClosedRange<Int>) throws -> [Season] {
-    try XCTUnwrap(ExternalTitle.seasons(numbers.map { SeasonSummary(seasonNumber: $0, episodeCount: 8) }))
   }
 
   func testCastTakesTheSeasonsPartAndTheTitlesName() throws {
@@ -48,24 +44,26 @@ final class SeasonPageTests: XCTestCase {
     XCTAssertEqual(Set(made.people.map(\.person.id)).count, 3)
   }
 
-  func testAnAnnouncedSeasonGetsAStandIn() throws {
-    let known = try seasons(1...2)
-    let item = ExternalTitle(tmdbID: 1, isSeries: true).item(title: "T", originalTitle: nil, year: nil, posterURL: nil)
-    let own = SeasonsRailView.seasons(known, including: TitleSeason(item: item, seasonID: known[1].id, number: 2, title: ""))
-    XCTAssertEqual(own.seasons.count, 2)
-    XCTAssertEqual(own.id, known[1].id)
-
-    let announced = SeasonsRailView.seasons(known, including: TitleSeason(item: item, seasonID: -2_100_000_003,
-                                                                          number: 3, title: ""))
-    XCTAssertEqual(announced.seasons.map(\.number), [1, 2, 3])
-    XCTAssertEqual(announced.id, announced.seasons.last?.id)
-    XCTAssertTrue(SeasonsRailView.isGapSeason(announced.id))
+  func testAnAnnouncedSeasonListsItsOwnDatedEpisodes() {
+    let official = [EpisodeSchedule(episodeNumber: 2, seasonNumber: 3, name: "Red Coast", airDate: .now),
+                    EpisodeSchedule(episodeNumber: 1, seasonNumber: 2, name: "Old", airDate: .now),
+                    EpisodeSchedule(episodeNumber: 1, seasonNumber: 3, name: "Judgment Day", airDate: .now),
+                    EpisodeSchedule(episodeNumber: 1, seasonNumber: 3, name: "Judgment Day", airDate: .now),
+                    EpisodeSchedule(episodeNumber: 3, seasonNumber: 3, name: "Undated")]
+    let lines = SeasonsRailView.announcedLines(official, season: 3)
+    XCTAssertEqual(lines.map(\.number), [1, 2], "a row per episode, not per language; undated ones wait")
+    XCTAssertEqual(lines.map(\.name), ["Judgment Day", "Red Coast"])
+    XCTAssertFalse(lines.contains { $0.isAvailable })
   }
 
-  func testTheTitlesModelStaysWhileItsSeasonIsOnTheStack() {
-    let item = ExternalTitle(tmdbID: 5, isSeries: true).item(title: "T", originalTitle: nil, year: nil, posterURL: nil)
-    let route = Route.titleSeason(TitleSeason(item: item, seasonID: 1, number: 1, title: "Season 1"))
-    XCTAssertEqual(MediaItemModelCache.itemIDs(in: [route]), [item.id])
+  func testTheReleaseDayIsTheFirstEpisodesOfThatSeason() {
+    let first = Date(timeIntervalSince1970: 1_800_000_000)
+    let official = [EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, airDate: .distantPast),
+                    EpisodeSchedule(episodeNumber: 2, seasonNumber: 2, airDate: .distantFuture),
+                    EpisodeSchedule(episodeNumber: 1, seasonNumber: 2),
+                    EpisodeSchedule(episodeNumber: 1, seasonNumber: 2, airDate: first)]
+    XCTAssertEqual(SeasonsRailView.announcedPremiere(official, season: 2), first)
+    XCTAssertNil(SeasonsRailView.announcedPremiere(official, season: 3))
   }
 }
 #endif
