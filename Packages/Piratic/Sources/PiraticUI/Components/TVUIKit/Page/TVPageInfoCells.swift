@@ -778,7 +778,7 @@ final class TVPageReviewCell: TVPageInfoCardCell {
       ?? presentation.publicationScore ?? presentation.toneTitle
     let details = [presentation.publication, score, presentation.title, String(presentation.excerpt.characters),
                    presentation.sourceName, presentation.critic, presentation.date].compactMap { $0 }
-    accessibilityLabel = (details + presentation.counters.map { "\($0.label) \($0.value)" }).joined(separator: ". ")
+    accessibilityLabel = (details + presentation.countedCounters.map { "\($0.label) \($0.value)" }).joined(separator: ". ")
   }
 }
 
@@ -874,7 +874,7 @@ final class TVPageReviewContent: TVPageCardContent {
     publicationLabel.attributedText = publicationText
 
     let counters = NSMutableAttributedString()
-    for counter in review.counters {
+    for counter in review.countedCounters {
       if counters.length > 0 { counters.append(NSAttributedString(string: "    ")) }
       if let leading = counter.leadingSymbol {
         counters.append(Self.glyph(UIImage(systemName: leading), font: countersLabel.font,

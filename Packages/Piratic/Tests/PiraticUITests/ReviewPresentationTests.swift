@@ -47,6 +47,22 @@ final class ReviewPresentationTests: XCTestCase {
     XCTAssertEqual(card.counters.map(\.symbol), ["hand.raised"])
   }
 
+  func testYandexRatesOutOfTen() {
+    let review = Review(author: "Viewer", title: "", body: "Review", source: .yandex, authorRating: 6)
+    let card = ReviewPresentation(review, locale: Locale(identifier: "ru_RU"))
+    XCTAssertEqual(card.scale, 10)
+    XCTAssertEqual(card.scoreText, "6")
+  }
+
+  func testCardsLeaveOutReactionsNobodyLeft() {
+    for source in [MetadataSourceID.yandex, .trakt] {
+      let review = Review(author: "Viewer", title: "", body: "Review", source: source)
+      let card = ReviewPresentation(review, locale: Locale(identifier: "ru_RU"))
+      XCTAssertEqual(card.counters.map(\.value), [""])
+      XCTAssertFalse(card.hasCountedCounters)
+    }
+  }
+
   func testPublicationsAreFoundUnderTheNamesTheSitesPrint() {
     for name in ["The Hollywood Reporter", "Variety", "IndieWire", "The New York Times", "Common Sense Media",
                  "The A.V. Club", "The Telegraph (UK)", "TheWrap", "Wall Street Journal", "Los Angeles Times"] {

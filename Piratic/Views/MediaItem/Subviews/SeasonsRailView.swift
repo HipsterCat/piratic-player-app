@@ -5294,8 +5294,9 @@ private struct EpisodeCommentView: View {
           .lineLimit(lineLimit)
           .multilineTextAlignment(.leading)
           .fixedSize(horizontal: false, vertical: true)
-        if presentation.hasCounters {
-          ReviewCounters(review: presentation)
+        // A row of the list leaves out reactions nobody has left (Sasha, 2026-12-25).
+        if lineLimit == nil ? presentation.hasCounters : presentation.hasCountedCounters {
+          ReviewCounters(review: presentation, countedOnly: lineLimit != nil)
             .font(InfoPopupMetrics.captionFont)
             .foregroundStyle(.secondary)
             .padding(.top, 2)

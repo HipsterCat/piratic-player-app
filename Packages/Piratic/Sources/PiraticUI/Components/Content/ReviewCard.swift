@@ -70,8 +70,8 @@ public struct ReviewPresentation: Hashable, Sendable {
   /// The author's score on `scale` stars.
   let score: Double?
   let scoreText: String?
-  /// Stars in the author's scale: ten for Must, whose users rate out of ten (Sasha,
-  /// 2026-11-30); five elsewhere, Trakt's ten halved as before.
+  /// Stars in the author's scale: ten for Must and Yandex, whose users rate out of ten
+  /// (Sasha, 2026-11-30, 2026-12-25); five elsewhere, Trakt's ten halved as before.
   let scale: Int
   let source: MediaScoreLogo.Source
   public let sourceName: String
@@ -89,6 +89,10 @@ public struct ReviewPresentation: Hashable, Sendable {
   }
   /// Replies, likes or votes to show (`ReviewCounters`).
   public var hasCounters: Bool { !counters.isEmpty }
+  /// A card or a row in a list leaves out what nobody has pressed yet; the opened review
+  /// keeps its glyphs, without a zero (Sasha, 2026-12-25).
+  var countedCounters: [Counter] { counters.filter { !$0.value.isEmpty } }
+  public var hasCountedCounters: Bool { !countedCounters.isEmpty }
 
   public var body: AttributedString { Self.text(review.body, isMarkdown: Self.isMarkdown(review)) }
 
@@ -126,7 +130,7 @@ public struct ReviewPresentation: Hashable, Sendable {
     date = Self.date(review, locale: locale)
     tone = review.sentiment.map { $0.lowercased() }.flatMap(Tone.init(rawValue:))
     toneTitle = tone?.title(locale: locale)
-    let scale = review.source == .must ? 10 : 5
+    let scale = review.source == .must || review.source == .yandex ? 10 : 5
     self.scale = scale
     score = review.authorRating.flatMap { rating in
       guard (1...10).contains(rating) else { return nil }
@@ -184,13 +188,12 @@ public struct ReviewPresentation: Hashable, Sendable {
                           symbol: review.source == .must ? "hand.raised" : "hand.thumbsup",
                           leadingSymbol: nil, sign: 0))
     default:
-      // Always there, «0» included, as MyShows draws it: the hollow thumbs say the viewer
-      // has not voted either way.
+      // As MyShows draws it: the hollow thumbs say the viewer has not voted either way.
       let up = review.helpfulVotes
       let down = review.unhelpfulVotes
       let sum = up - down
       let number = abs(sum).formatted(.number.locale(locale))
-      let value = sum > 0 ? "+\(number)" : sum < 0 ? "\u{2212}\(number)" : number
+      let value = sum > 0 ? "+\(number)" : sum < 0 ? "\u{2212}\(number)" : ""
       // MyShows publishes only the sum; the others both counts, read out in full.
       let label: String
       if review.source == .myShows {
@@ -685,7 +688,7 @@ private struct ReviewFooter: View {
         counters.fixedSize()
       }
       // A critic's review has no reactions to put on a second line; a long name is cut.
-      if review.counters.isEmpty { attribution }
+      if !review.hasCountedCounters { attribution }
       VStack(alignment: .leading, spacing: 6) {
         attribution
         counters.frame(maxWidth: .infinity, alignment: .trailing)
@@ -745,16 +748,19 @@ private struct ReviewFooter: View {
   }
 
   private var counters: some View {
-    ReviewCounters(review: review)
+    ReviewCounters(review: review, countedOnly: true)
   }
 }
 
 /// A review's reactions: replies, likes, the signed sum of likes and dislikes.
 public struct ReviewCounters: View {
   let review: ReviewPresentation
+  /// A list's cards and rows: only the reactions someone has left.
+  let countedOnly: Bool
 
-  public init(review: ReviewPresentation) {
+  public init(review: ReviewPresentation, countedOnly: Bool = false) {
     self.review = review
+    self.countedOnly = countedOnly
   }
 
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -764,7 +770,7 @@ public struct ReviewCounters: View {
       ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 6))
       : AnyLayout(HStackLayout(spacing: 10))
     return layout {
-      ForEach(review.counters) { counter in
+      ForEach(countedOnly ? review.countedCounters : review.counters) { counter in
         HStack(spacing: counter.kind == .votes ? 6 : 4) {
           if let leading = counter.leadingSymbol {
             Image(systemName: leading)
