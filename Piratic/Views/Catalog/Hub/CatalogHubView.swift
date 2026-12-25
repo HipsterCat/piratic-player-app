@@ -467,6 +467,10 @@ struct CatalogHubView: View {
   @Environment(NavigationState.self) private var navigationState
   @Environment(ErrorHandler.self) private var errorHandler
   @Environment(\.openURL) private var openURL
+  @ObservedObject private var follows = TopicFollowStore.shared
+  @AppStorage(TVSearchFilters.cardStyleKey) private var cardStyle = MediaCardRailStyle.posters
+  @AppStorage(TVSearchFilters.hidesWatchedKey) private var hidesWatched = false
+  @State private var watched: Set<Int> = []
 
   init(hub: CatalogHub, isGuest: Bool) {
     self.hub = hub
@@ -480,18 +484,34 @@ struct CatalogHubView: View {
       accessibilityID: "piratic.page.hub",
       onSelect: { _, item in
         if case .chip(let chip) = item {
-          if chip.id == Self.retryChip { model.loadMore() }
+          switch chip.id {
+          case Self.retryChip: model.loadMore()
+          case TVPageChip.followID: if let topic { follows.toggle(topic) }
+          case TVSearchFilters.hideWatched: hidesWatched.toggle()
+          default: break
+          }
           return
         }
         if let card = item.card { navigationState.push(model.route(for: card)) }
       },
-      onChipOption: { chip, option in TVSearchFilters.apply(chip: chip, option: option, to: model) },
+      onChipOption: { chip, option in
+        switch chip {
+        case TVSearchFilters.cardStyle: cardStyle = MediaCardRailStyle(rawValue: option) ?? .posters
+        case TVSearchFilters.works:
+          let kind = PersonFilmography.Kind(rawValue: option)
+          model.update {
+            $0.contentType = nil
+            $0.contentTypes = kind.map { [$0 == .movies ? .movie : .serial] } ?? []
+          }
+        default: TVSearchFilters.apply(chip: chip, option: option, to: model)
+        }
+      },
       onNearEnd: { section in
         if section.id == "titles", !model.loadFailed { model.loadMore() }
       },
       contextMenuProvider: { menuEntries(for: $0) },
-      onRetry: { model.reload() },
-      prefersFirstPosterFocus: true
+      onRetry: { model.reload() }
+      // Focus enters on the order, as on a person's page, so the page opens at its top.
     )
     .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
     .background(Color.Piratic.background)
@@ -501,24 +521,48 @@ struct CatalogHubView: View {
     }
     .task { await cardMenu.refreshFolders() }
     .mediaCardNewFolderAlert(cardMenu)
+    .onAppear { watched = TVSearchFilters.watchedIDs(model.cards) }
+    .onChange(of: model.cards) { _, cards in
+      watched = TVSearchFilters.watchedIDs(cards)
+      loadRestWhileHiding()
+    }
+    .onChange(of: hidesWatched) { _, _ in loadRestWhileHiding() }
+  }
+
+  private var shownCards: [MediaCard] {
+    hidesWatched ? model.cards.filter { !watched.contains($0.id) } : model.cards
+  }
+
+  /// Hiding can leave too few titles for the grid's end to ask for the next page.
+  private func loadRestWhileHiding() {
+    guard hidesWatched, shownCards.count < 12, !model.cards.isEmpty, !model.loadFailed else { return }
+    model.loadMore()
+  }
+
+  private var topic: TopicFollow? { TopicFollow(hub: hub, logoURL: model.company?.logoURL) }
+
+  private var pickedKind: PersonFilmography.Kind? {
+    model.filter.contentTypes.first.map { $0 == .movie ? .movies : .series }
   }
 
   private static let retryChip = "hub.retry"
 
   private var sections: [TVPageSection] {
     let header = TVPageSection.masthead(id: "hub-header", masthead)
-    let controls = TVSearchFilters.controls(catalog: model, includeType: false)
+    let controls = TVSearchFilters.titleControls(
+      catalog: model, works: model.filterTypes.count > 1 ? TVSearchFilters.worksChip(pickedKind) : nil,
+      style: cardStyle, hidesWatched: hidesWatched || !watched.isEmpty ? hidesWatched : nil)
     guard !model.cards.isEmpty else {
       guard model.isLoading else {
         // A new studio may have nothing out yet, only films on the way.
-        return model.coming.isEmpty ? [header, controls] : [header, comingRail]
+        return model.coming.isEmpty || pickedKind != nil ? [header, controls] : [header, comingRail]
       }
       return [header, controls, .placeholder(id: "titles", title: nil, kind: .poster, columns: 6, flow: .grid)]
     }
     let reachedEnd = model.pagination.phase == .complete
     var sections = [header, controls,
-                    TVPageSection.posters(id: "titles", title: nil, flow: .grid, caption: .always,
-                                          loadsMore: !reachedEnd && !model.loadFailed, cards: model.cards)]
+                    TVSearchFilters.titleGrid(id: "titles", style: cardStyle,
+                                              loadsMore: !reachedEnd && !model.loadFailed, cards: shownCards)]
     if model.loadFailed {
       // A later page failed: the posters stay, and the row under them asks for it again.
       sections.append(.chips(id: "titles-retry", title: nil,
@@ -539,17 +583,19 @@ struct CatalogHubView: View {
 
   private var masthead: TVPageMasthead {
     let logo = model.company?.logoURL ?? hub.logoURL
-    // A logo stands in the title's place, so the line under it says the name.
-    let line = [logo == nil ? nil : hub.name, hub.kindTitleKey.localized, model.place]
-      .compactMap { $0 }.joined(separator: "  ·  ")
+    let line = [hub.kindTitleKey.localized, model.place].compactMap { $0 }.joined(separator: "  ·  ")
     return TVPageMasthead(style: .collection,
                           title: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "),
                           subtitle: line,
+                          actions: topic.map { [.follow(isFollowed: follows.contains($0.id))] } ?? [],
                           companyLogoURL: logo)
   }
 
   private var status: TVPageStatus {
-    guard model.cards.isEmpty, model.coming.isEmpty || model.loadFailed, !model.isLoading else { return .content }
+    if !model.cards.isEmpty {
+      return shownCards.isEmpty && !model.isLoadingMore ? .message("Nothing Matches These Filters".localized) : .content
+    }
+    guard model.coming.isEmpty || pickedKind != nil || model.loadFailed, !model.isLoading else { return .content }
     if model.loadFailed {
       return .failed(message: "Check your connection and try again.".localized, retryTitle: "Try Again".localized)
     }

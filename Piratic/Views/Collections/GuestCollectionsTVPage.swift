@@ -83,8 +83,7 @@ struct GuestCollectionsTVPage: View {
 
   private func tile(_ list: CatalogTitlesClient.ListEntry) -> TVPageTile {
     TVPageTile(id: Self.tileID(list), title: list.title, symbol: "rectangle.stack",
-               subtitle: (list.count ?? totals[list.id]).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
-               fanID: Self.fanID(list))
+               fanID: Self.fanID(list), facts: CollectionCounts.facts(list, total: totals[list.id]))
   }
 
   /// The fan's key: kino.pub's lists keep their collection's id (the same covers as on its own

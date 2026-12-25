@@ -295,14 +295,12 @@ struct CollectionsView: View {
 
   private func tvTile(_ collection: Collection) -> TVPageTile {
     let count = CollectionPreviewStore.shared.cached(collection)?.count ?? collection.itemsCount
-    var lines: [String] = []
-    if let count, count > 0 { lines.append(CollectionCounts.titles(count)) }
-    if let watchers = collection.watchers, watchers > 0 { lines.append(CollectionCounts.subscribers(watchers)) }
     return TVPageTile(id: "collection.\(collection.id)",
                       title: collection.displayTitle,
                       symbol: "rectangle.stack",
-                      subtitle: lines.isEmpty ? nil : lines.joined(separator: " · "),
-                      fanID: collection.id)
+                      fanID: collection.id,
+                      facts: CollectionCounts.facts(total: count, watchers: collection.watchers,
+                                                    views: collection.views))
   }
 
   /// What a card draws: the custom cover where there is one, else its first titles' covers.
@@ -562,6 +560,35 @@ enum CollectionCounts {
     }
     return stats
   }
+
+#if os(tvOS)
+  /// The same on Apple TV, symbols for words (Sasha, 2026-12-25): how many titles, views, saves,
+  /// likes. Only what the source says.
+  static func facts(total: Int?, watchers: Int? = nil, views: Int? = nil, likes: Int? = nil) -> [TVPageFact] {
+    var facts: [TVPageFact] = []
+    func add(_ count: Int?, _ symbol: String, _ value: (Int) -> String, _ spoken: (Int) -> String) {
+      guard let count, count > 0 else { return }
+      facts.append(TVPageFact(symbol: .system(symbol), value: value(count), spoken: spoken(count)))
+    }
+    add(total, "film.stack", { $0.formatted() }, titles)
+    add(views, "eyes", CompactCountFormat.views) { "\($0.formatted()) \("MediaItem_CatalogViews".localized)" }
+    add(watchers, "bookmark.fill", { $0.formatted() }, subscribers)
+    add(likes, "heart", CompactCountFormat.views) { "\("Collections_Likes".localized) \($0.formatted())" }
+    return facts
+  }
+
+  /// A list's numbers and who made it: Trakt's mark before a Trakt author's name. The service is
+  /// not named otherwise (Sasha, 2026-12-25).
+  static func facts(_ list: CatalogTitlesClient.ListEntry, total: Int? = nil) -> [TVPageFact] {
+    var facts = facts(total: list.count ?? total, watchers: list.watchers, views: list.views, likes: list.likes)
+    if let author = list.subtitle, !author.isEmpty {
+      let isTrakt = list.source == "trakt"
+      facts.append(TVPageFact(symbol: isTrakt ? .mark("trakt_line") : .system("person.fill"), value: author,
+                              spoken: isTrakt && author != "Trakt" ? "\(author), Trakt" : author))
+    }
+    return facts
+  }
+#endif
 
   private static func unit(_ count: Int, one: String, few: String, many: String) -> String {
     switch localizedPluralForm(count) {

@@ -55,8 +55,7 @@ struct CollectionDetailView: View {
   @ViewBuilder
   private var content: some View {
 #if os(tvOS)
-    // Header, a sort pill, and the search poster grid — one collection, so the
-    // header scrolls away with the posters. Entry focus is the first poster.
+    // Header, the buttons and the grid — one collection, so the header scrolls away with it.
     tvCatalog
       .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
 #else
@@ -103,13 +102,21 @@ struct CollectionDetailView: View {
       status: tvStatus,
       accessibilityID: "piratic.page.collection",
       onSelect: { _, item in
+        if case .chip(let chip) = item {
+          if chip.id == TVSearchFilters.hideWatched { hidesWatched.toggle() }
+          return
+        }
         guard let card = item.card,
               let media = model.items.first(where: { $0.id == card.itemID })
                 ?? model.allItems.first(where: { $0.id == card.itemID }) else { return }
         navigationState.push(.details(media))
       },
       onChipOption: { chip, option in
-        TVSearchFilters.apply(chip: chip, option: option, to: model)
+        switch chip {
+        case TVSearchFilters.cardStyle: cardStyle = MediaCardRailStyle(rawValue: option) ?? .posters
+        case TVSearchFilters.works: kind = PersonFilmography.Kind(rawValue: option)
+        default: TVSearchFilters.apply(chip: chip, option: option, to: model)
+        }
       },
       onChipSelection: { _, _ in },
       contextMenuProvider: { card in
@@ -121,54 +128,55 @@ struct CollectionDetailView: View {
           openURL: { openURL($0) }
         )
       },
-      onRetry: { Task { await model.fetch() } },
-      prefersFirstPosterFocus: true
+      onRetry: { Task { await model.fetch() } }
+      // Focus enters on the order (Sasha, 2026-12-25): on a poster the page opened scrolled.
     )
+    .onAppear { watched = TVSearchFilters.watchedIDs(model.allItems.map { MediaCard($0) }) }
+    .onChange(of: model.allItems.count) { _, _ in
+      watched = TVSearchFilters.watchedIDs(model.allItems.map { MediaCard($0) })
+    }
   }
 
-  /// Title and counts (the focus band), then the sort pill, then the poster grid.
-  /// Default sort is year descending.
+  @AppStorage(TVSearchFilters.cardStyleKey) private var cardStyle = MediaCardRailStyle.posters
+  @AppStorage(TVSearchFilters.hidesWatchedKey) private var hidesWatched = false
+  @State private var kind: PersonFilmography.Kind?
+  @State private var watched: Set<Int> = []
+
+  /// The name and its numbers, the buttons, then the titles. Default sort is year descending.
   private var tvSections: [TVPageSection] {
     let header = TVPageSection.masthead(id: "collection-header", collectionMasthead)
-    let sort = TVSearchFilters.controls(catalog: model, includeType: false, sortAlignment: .center)
-    if model.allItems.isEmpty && model.isLoading {
-      return [header, sort, .placeholder(id: "collection", title: nil, kind: .poster, columns: 6, flow: .grid)]
+    let all = model.items.map { MediaCard($0) }
+    let unhidden = hidesWatched ? all.filter { !watched.contains($0.id) } : all
+    func cards(_ kind: PersonFilmography.Kind?) -> [MediaCard] {
+      kind.map { kind in unhidden.filter(kind.admits) } ?? unhidden
     }
-    let cards = model.items.map { MediaCard($0) }
-    guard !cards.isEmpty else { return [header, sort] }
-    return [header, sort, .posters(id: "collection", title: nil, flow: .grid, caption: .always, cards: cards)]
+    let hasBothKinds = Set(all.map(\.isSeries)).count > 1
+    let controls = TVSearchFilters.titleControls(
+      catalog: model, works: hasBothKinds ? TVSearchFilters.worksChip(kind) { cards($0).count } : nil,
+      style: cardStyle, hidesWatched: hidesWatched || !watched.isEmpty ? hidesWatched : nil)
+    if model.allItems.isEmpty && model.isLoading {
+      return [header, controls, .placeholder(id: "collection", title: nil, kind: .poster, columns: 6, flow: .grid)]
+    }
+    let shown = cards(kind)
+    guard !shown.isEmpty else { return [header, controls] }
+    return [header, controls, TVSearchFilters.titleGrid(id: "collection", style: cardStyle, cards: shown)]
   }
 
   private var collectionMasthead: TVPageMasthead {
-    TVPageMasthead(style: .collection,
-                   title: model.title,
-                   symbolName: "film.stack",
-                   stats: collectionStats)
+    TVPageMasthead(style: .collection, title: model.title, facts: collectionFacts)
   }
 
-  private var collectionStats: [TVPageMasthead.Stat] {
+  private var collectionFacts: [TVPageFact] {
     let collection = model.collection
-    var stats: [TVPageMasthead.Stat] = []
-    let count = collection.itemsCount ?? model.allItems.count
-    if count > 0 {
-      stats.append(.init(value: count.formatted(.number), caption: "Collections_TotalCaption".localized))
-    }
-    if let views = collection.views, views > 0 {
-      stats.append(.init(value: views.formatted(.number), caption: "MediaItem_CatalogViews".localized))
-    }
-    if let watchers = collection.watchers, watchers > 0 {
-      stats.append(.init(value: watchers.formatted(.number), caption: "Collection_Watchers".localized))
-    }
+    var facts = CollectionCounts.facts(total: collection.itemsCount ?? model.allItems.count,
+                                       watchers: collection.watchers, views: collection.views)
     if let updated = collection.updated, updated > 0 {
       let date = Date(timeIntervalSince1970: TimeInterval(updated))
-      stats.append(.init(value: date.formattedForDisplay(.dateTime.month(.abbreviated).year().locale(AppLanguage.lookupLocale)),
-                          caption: "Updated".localized))
+        .formattedForDisplay(.dateTime.month(.abbreviated).year().locale(AppLanguage.lookupLocale))
+      facts.append(TVPageFact(symbol: .system("arrow.clockwise"), value: date,
+                              spoken: "\("Updated".localized) \(date)"))
     }
-    // Every collection this client shows comes from kino.pub. The payload has no
-    // source field; the draft's "Источник" column is that fact, not a second catalog.
-    stats.append(.init(value: "Collection_SourceName".localized,
-                       caption: "Collection_Source".localized))
-    return stats
+    return facts
   }
 
   private var tvStatus: TVPageStatus {
@@ -180,7 +188,8 @@ struct CollectionDetailView: View {
     if model.items.isEmpty && !model.isLoading {
       return .message("No Results".localized)
     }
-    return .content
+    // Every title hidden or of the other kind; over a page with titles it is not drawn.
+    return model.isLoading ? .content : .message("Nothing Matches These Filters".localized)
   }
 #else
   /// Sort only. The collection endpoint takes no parameters, so the rest of the
