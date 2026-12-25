@@ -32,8 +32,8 @@ struct PlayerView: View {
   @StateObject private var liveChrome = MacLiveChrome()
 #endif
 
-  /// How this screen leaves when it is not a route (`PresentedPlayerHost`): the player
-  /// is presented over the app and nothing is there to pop.
+  /// How this screen leaves when it is not a route (`PresentedPlayerHost`, Player cases on
+  /// Apple TV): the player is presented over the app and nothing is there to pop.
   private let onClose: (() -> Void)?
 
   init(manager: PlayerManager, onClose: (() -> Void)? = nil) {
@@ -232,7 +232,7 @@ struct PlayerView: View {
   /// Uses `dismissPlayer`, not SwiftUI `dismiss`: on the sidebar overlay `dismiss()`
   /// takes the title down with the player (`NavigationState.dismissPlayer`).
   private func goToTitle(_ itemID: Int) {
-    navigationState.dismissPlayer()
+    leave()
     let path = navigationState.path(for: navigationState.selectedTab)
     var routes = path.wrappedValue
     if routes.last?.detailsItemID != itemID {
@@ -307,7 +307,7 @@ struct PlayerView: View {
     // The system player screen is the whole point: its transport bar is the only chrome,
     // and it's fully Siri-Remote navigable. `PlayerManager` hangs the title, subtitle and
     // the Subtitles/Audio menus off the controller.
-    TVVideoPlayer(manager: liveManager, onMenuPress: { navigationState.dismissPlayer() },
+    TVVideoPlayer(manager: liveManager, onMenuPress: leave,
                   onGoToTitle: goToTitle,
                   onRestoreFromPictureInPicture: { [origin = navigationState.selectedTab] route in
                     restoreFromPictureInPicture(route, origin: origin)

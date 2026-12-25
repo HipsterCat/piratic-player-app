@@ -672,6 +672,14 @@ final class PlaybackSessionRouteTests: XCTestCase {
   }
 
 #if os(tvOS)
+  /// Settings has no stack: nothing to show the film on, so nothing is started.
+  func testAPlayerWithNowhereToGoIsNotStarted() {
+    let navigation = NavigationState()
+    navigation.selectedTab = .settings
+    navigation.push(.livePlayer(channel(1), token: UUID()))
+    XCTAssertNil(session.currentManager)
+  }
+
   /// A link's player belongs over the page the link opened, whatever tab is chosen meanwhile.
   func testALinksPlayerGoesOnTheTabItNames() {
     let navigation = NavigationState()

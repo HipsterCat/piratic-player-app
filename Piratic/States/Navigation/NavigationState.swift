@@ -591,10 +591,17 @@ final class NavigationState {
     PlaybackWindowState.shared.show(item: play.item, mode: play.mode, from: self)
     playerWindowRequestID = UUID()
 #else
-    PlaybackSession.shared.begin(route)
 #if os(tvOS)
+    // No stack, no screen: Settings puts its own up (`PlayerCasesView`). Started anyway,
+    // the film would only be heard.
+    guard hasStack(tab ?? selectedTab) else {
+      Logger.app.error("Player: \(String(describing: tab ?? self.selectedTab), privacy: .public) has no stack to show it on")
+      return
+    }
+    PlaybackSession.shared.begin(route)
     append(route, on: tab)
 #else
+    PlaybackSession.shared.begin(route)
     presentPlayer(route)
 #endif
 #endif
