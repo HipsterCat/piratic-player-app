@@ -21,23 +21,42 @@ import AppKit
 /// - a badge drawn in two tones (DC, Warner Bros.) keeps its lettering as holes instead of
 ///   becoming a blot;
 /// - a photograph (Gran Via) is no logo to ink: it stays a picture, trimmed.
+///
+/// It is also made small here, to the very pixels it is drawn with. Nuke's resize keeps
+/// CoreGraphics' default interpolation, which skips pixels when a file shrinks several
+/// times: «Экран»'s thin tower came out torn.
 struct CompanyMarkProcessor: ImageProcessing, Sendable {
-  var identifier: String { "com.piratic.artwork.company-mark/1" }
+  /// The room for the mark, in points.
+  let box: CGSize
+  let scale: CGFloat
+
+  var identifier: String { "com.piratic.artwork.company-mark/2?\(box.width)x\(box.height)@\(scale)" }
 
   func process(_ image: PlatformImage) -> PlatformImage? {
     guard let source = LogoContrastProcessor.cgImage(of: image),
-          let mark = Self.mark(source) else { return image }
+          let canvas = Self.mark(source),
+          let mark = canvas.reduced(toFit: box, scale: scale).image() else { return image }
+    // Its size in points is the size to draw it at.
 #if canImport(UIKit)
-    return UIImage(cgImage: mark, scale: image.scale, orientation: image.imageOrientation)
+    return UIImage(cgImage: mark, scale: scale, orientation: image.imageOrientation)
 #else
-    return NSImage(cgImage: mark, size: NSSize(width: mark.width, height: mark.height))
+    return NSImage(cgImage: mark, size: NSSize(width: CGFloat(mark.width) / scale,
+                                               height: CGFloat(mark.height) / scale))
 #endif
   }
 
-  static func mark(_ image: CGImage) -> CGImage? {
+  /// The size for a mark of this shape: marks take about the same area, so a wide one is
+  /// not larger than a square one, inside `box`.
+  static func size(aspectRatio: CGFloat, in box: CGSize) -> CGSize {
+    let area = box.width * box.height * 0.46
+    let height = min((area / aspectRatio).squareRoot(), box.height, box.width / aspectRatio)
+    return CGSize(width: height * aspectRatio, height: height)
+  }
+
+  static func mark(_ image: CGImage) -> Canvas? {
     guard let canvas = Canvas(image)?.trimmed() else { return nil }
-    guard let ink = canvas.ink() else { return canvas.image() }
-    return canvas.inked(ink).trimmed()?.image()
+    guard let ink = canvas.ink() else { return canvas }
+    return canvas.inked(ink).trimmed()
   }
 
   /// A stencil has no colour at all; a picture has some.
@@ -110,6 +129,48 @@ struct CompanyMarkProcessor: ImageProcessing, Sendable {
         out.append(contentsOf: pixels[((y * width + left) * 4)..<((y * width + right + 1) * 4)])
       }
       return Canvas(width: right - left + 1, height: bottom - top + 1, pixels: out)
+    }
+
+    func reduced(toFit box: CGSize, scale: CGFloat) -> Canvas {
+      let size = CompanyMarkProcessor.size(aspectRatio: CGFloat(width) / CGFloat(height), in: box)
+      return reduced(width: max(1, Int((size.width * scale).rounded())),
+                     height: max(1, Int((size.height * scale).rounded())))
+    }
+
+    /// Every pixel is the mean of all it covers, so a thin line fades and never breaks.
+    /// Never enlarges.
+    func reduced(width newWidth: Int, height newHeight: Int) -> Canvas {
+      guard newWidth < width, newHeight < height else { return self }
+      let columns = Self.shares(from: width, to: newWidth), rows = Self.shares(from: height, to: newHeight)
+      var narrow = [Float](repeating: 0, count: newWidth * height * 4)
+      for y in 0..<height {
+        for (x, column) in columns.enumerated() {
+          for (source, share) in column {
+            for channel in 0..<4 {
+              narrow[(y * newWidth + x) * 4 + channel] += Float(pixels[(y * width + source) * 4 + channel]) * share
+            }
+          }
+        }
+      }
+      var out = [UInt8](repeating: 0, count: newWidth * newHeight * 4)
+      for (y, row) in rows.enumerated() {
+        for index in 0..<(newWidth * 4) {
+          let sum = row.reduce(Float(0)) { $0 + narrow[$1.source * newWidth * 4 + index] * $1.share }
+          out[y * newWidth * 4 + index] = UInt8(min(255, max(0, sum.rounded())))
+        }
+      }
+      return Canvas(width: newWidth, height: newHeight, pixels: out)
+    }
+
+    /// Which old pixels each new one covers, and how much of it each one is.
+    private static func shares(from old: Int, to new: Int) -> [[(source: Int, share: Float)]] {
+      let step = Double(old) / Double(new)
+      return (0..<new).map { index in
+        let start = Double(index) * step, end = start + step
+        return (Int(start)..<min(old, Int(end.rounded(.up)))).map { source in
+          (source, Float((min(end, Double(source + 1)) - max(start, Double(source))) / step))
+        }
+      }
     }
 
     func inked(_ ink: [UInt8]) -> Canvas {
@@ -241,29 +302,18 @@ private extension Double {
 /// photograph is drawn as it came.
 public struct CompanyMark {
   public let isStencil: Bool
-  /// Width over height, without margins.
-  public let aspectRatio: CGFloat
+  /// The size to draw it at in a line of text: one of its pixels to one of the screen's.
+  public let size: CGSize
   private let picture: Image
 
   init(_ image: PlatformImage) {
     picture = Image(platformImage: image)
     isStencil = LogoContrastProcessor.cgImage(of: image).map(CompanyMarkProcessor.isStencil) ?? false
-    aspectRatio = image.size.height > 0 ? image.size.width / image.size.height : 1
+    size = image.size
   }
 
   public var image: Image {
     picture.renderingMode(isStencil ? .template : .original).interpolation(.high).resizable()
-  }
-
-  /// The size for a line of text: marks of any shape take about the same area, so a wide
-  /// one is not larger than a square one, inside `box`.
-  public func size(area: CGFloat, in box: CGSize) -> CGSize {
-    Self.size(aspectRatio: aspectRatio, area: area, in: box)
-  }
-
-  static func size(aspectRatio: CGFloat, area: CGFloat, in box: CGSize) -> CGSize {
-    let height = min((area / aspectRatio).squareRoot(), box.height, box.width / aspectRatio)
-    return CGSize(width: height * aspectRatio, height: height)
   }
 }
 
