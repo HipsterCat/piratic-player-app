@@ -4727,10 +4727,12 @@ struct MediaItemHeroView: View {
   /// The sheet's «Кинопаб» line: the episode Play opens, else the film.
   private var kinoPubRowFacts: TitlePlaybackFacts? {
     guard !choosesKinoPubVersion else { return nil }
+    // No length: it is the same in every source (Sasha, 2026-12-25: «время там не надо»).
     if let (season, episode) = mediaItem.primaryEpisode {
       return TitlePlaybackFacts(mediaItem: mediaItem, season: season, episode: episode, metadata: externalMetadata)
+        .trimmed(runtime: true)
     }
-    return TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText, ratings: [])
+    return TitlePlaybackFacts(mediaItem: mediaItem, metadata: externalMetadata, runtime: nil, ratings: [])
   }
 
   /// The still of what Play opens: the episode's frame, else the film's wide art.

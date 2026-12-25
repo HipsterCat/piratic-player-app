@@ -1511,6 +1511,15 @@ struct MediaItemView: View {
           itemModel.resolver.probeLampac(season: season, episode: episode, only: probe.source)
         }
       }
+#if !os(tvOS)
+      .task(id: whereToWatchRowProbe) {
+        guard let probe = whereToWatchRowProbe else { return }
+        let season = probe.episode?.season, episode = probe.episode?.episode
+        itemModel.resolver.probeServers(season: season, episode: episode)
+        // A film's are asked as they come in (`probeLampacFilm`).
+        if episode != nil { itemModel.resolver.probeLampac(season: season, episode: episode, opensPicker: false) }
+      }
+#endif
   }
 
   /// The details call failed under a hero painted from the card: what went wrong and
@@ -1832,7 +1841,8 @@ struct MediaItemView: View {
     return EpisodeOnKinoPub(item: episode, facts: kinoPubFacts(of: episode), titleID: itemModel.hero.mediaItem.id)
   }
 
-  /// What Кинопаб's own copy of an episode opens with: quality, voice, captions, length.
+  /// What Кинопаб's own copy of an episode opens with: quality, voice, captions. No
+  /// length: it is the same in every source (Sasha, 2026-12-25: «время там не надо»).
   private func kinoPubFacts(of episode: Episode) -> TitlePlaybackFacts {
     let badges = EpisodePlaybackBadges(episode: episode, languages: itemModel.hero.externalMetadata.titleLanguages)
     var facts = TitlePlaybackFacts(sourceQuality: nil, captions: badges.captions)
@@ -1840,8 +1850,6 @@ struct MediaItemView: View {
     facts.languages = badges.languages
     facts.studio = badges.studio
     facts.voicing = badges.voicing
-    facts.runtime = episode.duration > 0
-      ? RuntimeText(seconds: episode.duration).formatted(MediaItemHeroView.runtimeLength) : nil
     return facts
   }
 #endif
@@ -2142,9 +2150,12 @@ struct MediaItemView: View {
                                    filmix: itemModel.resolver.filmixRowFiles.isEmpty ? nil : {
                                      playResolved(await resolveFilmix(translation: nil))
                                    },
-                                   lampac: itemModel.resolver.lampacFilmBalancers.isEmpty ? nil : {
-                                     playResolved(await resolvePickedLampacSource())
+                                   sources: { whereToWatchRowSources },
+                                   playSource: { source in
+                                     if let resolve = source.resolve { playResolved(await resolve()) }
                                    },
+                                   kinoPubFacts: whereToWatchRowKinoPubFacts,
+                                   titleID: itemModel.hero.mediaItem.id,
                                    feed: itemModel.whereToWatchFeed)
         .id(Self.whereToWatchAnchor)
 #if os(iOS)
@@ -3192,6 +3203,52 @@ struct MediaItemView: View {
     let servers: [MediaServerTitle]
     let modules: [String]
   }
+
+#if !os(tvOS)
+  /// The episode the page's «Где смотреть» speaks of: the one Play opens. Nil for a film, and
+  /// for a series while it is not known.
+  private var whereToWatchRowEpisode: EpisodeNumbers? {
+    let resolver = itemModel.resolver
+    if let next = itemModel.primaryEpisodeNumbers { return EpisodeNumbers(season: next.season, episode: next.episode) }
+    guard itemModel.isExternal else { return nil }
+    if let next = connectedSource?.episode { return next }
+    guard let next = resolver.filmixEpisodeToPlay ?? PlaybackResolver.episodeToPlay(
+      in: itemModel.officialEpisodes.map { "\($0.seasonNumber)x\($0.episodeNumber)" },
+      last: ExternalTitleProgress.last(titleID: itemModel.hero.mediaItem.id)) else { return nil }
+    return EpisodeNumbers(season: next.season, episode: next.episode)
+  }
+
+  /// The page's «Где смотреть» cards' sources: the popup's rows for what Play opens.
+  private var whereToWatchRowSources: [VersionSource] {
+    guard itemModel.hero.mediaItem.isSeriesTitle else { return versionSources(for: nil, onExternalPage: true) }
+    guard let next = whereToWatchRowEpisode else { return [] }
+    return versionSources(for: (next.season, next.episode), onExternalPage: true)
+  }
+
+  private var whereToWatchRowKinoPubFacts: TitlePlaybackFacts? {
+    guard !itemModel.isExternal else { return nil }
+    if let (_, episode) = itemModel.hero.mediaItem.primaryEpisode { return kinoPubFacts(of: episode) }
+    guard !itemModel.hero.mediaItem.isSeriesTitle else { return nil }
+    return TitlePlaybackFacts(mediaItem: itemModel.hero.mediaItem, metadata: itemModel.hero.externalMetadata,
+                              runtime: nil, ratings: [])
+  }
+
+  /// Whom to ask for those cards; again as another source or episode comes in. Not before the
+  /// services answered: the row is not there yet.
+  private var whereToWatchRowProbe: WhereToWatchRowProbe? {
+    guard itemModel.playback.watchOffers != nil || !itemModel.resolver.serverTitles.isEmpty else { return nil }
+    let episode = whereToWatchRowEpisode
+    if itemModel.hero.mediaItem.isSeriesTitle, episode == nil { return nil }
+    return WhereToWatchRowProbe(episode: episode, servers: itemModel.resolver.serverTitles,
+                                modules: itemModel.resolver.lampacBalancers.map(\.id))
+  }
+
+  private struct WhereToWatchRowProbe: Hashable {
+    let episode: EpisodeNumbers?
+    let servers: [MediaServerTitle]
+    let modules: [String]
+  }
+#endif
 
   /// The connected source Play opens on a page without Кинопаб.
   private struct ConnectedSource {

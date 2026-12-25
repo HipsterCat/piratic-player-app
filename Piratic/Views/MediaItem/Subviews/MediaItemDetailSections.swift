@@ -8261,37 +8261,97 @@ struct MediaItemWhereToWatchSection: View {
   /// allowed to), and doing it.
   var playsInApp: (WatchOffer) -> Bool = { _ in false }
   var playInApp: (WatchOffer) async -> Void = { _ in }
-  /// kino.pub itself, first, where the title plays here (Sasha, 2026-12-01).
+  /// kino.pub itself, where the title plays here (Sasha, 2026-12-01).
   var kinoPub: KinoPubWatchEntry? = nil
   /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title: first
   /// too, signing in to kino.pub or opening its page (Sasha, 2026-12-05).
   var kinoPubCatalogID: Int? = nil
-  /// The viewer's Plex and Jellyfin servers that have the title, right after kino.pub.
+  /// The viewer's Plex and Jellyfin servers that have the title: before kino.pub (`SourceOrder`).
   var servers: [WatchOffer] = []
-  /// Filmix, right after kino.pub, where it has this film surely: plays it here (Sasha,
+  /// Filmix, where it has this film surely: plays it here (Sasha,
   /// 2026-12-09: «че тут нет филмикса»).
   var filmix: (() async -> Void)? = nil
-  /// The viewer's Lampac server, after Filmix: a card per source that found the film, by its
-  /// name (`WhereToWatchFeed.lampacSources`); plays the one `feed.lampacPick` names.
-  var lampac: (() async -> Void)? = nil
+  /// What each source has of the film, or of the episode Play opens: the popup's own rows, so a
+  /// card says the same as the list (Sasha, 2026-12-25: «вместо в пиратике по подписке сразу
+  /// показывать то же самое»). The viewer's Lampac sources get a card each once found. Read in
+  /// `body`, so an answer redraws this row.
+  var sources: () -> [VersionSource] = { [] }
+  /// Plays one of them, awaited: the card spins meanwhile.
+  var playSource: (VersionSource) async -> Void = { _ in }
+  /// The same for Кинопаб's own copy.
+  var kinoPubFacts: TitlePlaybackFacts? = nil
+  var titleID: Int? = nil
   /// VK Видео's and Rutube's live search, the popup's own: their cards say what it found
   /// (Sasha 2026-12-22: «внизу еще рутуб всегда искать»). Read here only, so an answer
   /// redraws this row, never the page.
   var feed: WhereToWatchFeed? = nil
   @AppStorage(WhereToWatchPreferences.styleKey) private var style = WhereToWatchPreferences.Style.cards.rawValue
 
-  private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil || filmix != nil || !lampacSources.isEmpty
-    || !servers.isEmpty }
+  /// The cards of `SourceOrder`'s last group in the order they came: one found later joins at
+  /// the end and moves none before it.
+  @State private var arrived: [String] = []
 
-  private var lampacSources: [LampacSourceRow] { lampac == nil ? [] : feed?.lampacSources ?? [] }
+  /// A card that plays here.
+  private enum InAppCard: Identifiable {
+    case kinoPub(KinoPubWatchEntry)
+    case kinoPubCatalog(Int)
+    case server(WatchOffer)
+    case offer(WatchOffer)
+    case filmix
+    case source(VersionSource)
+
+    var id: String {
+      switch self {
+      case .kinoPub, .kinoPubCatalog: VersionSourceMemory.kinoPub
+      case .server(let offer), .offer(let offer): offer.provider.id
+      case .filmix: WatchOffer.filmix.provider.id
+      case .source(let source): source.id
+      }
+    }
+  }
+
+  private func inAppCards(_ offers: [WatchOffer], sources: [VersionSource]) -> [InAppCard] {
+    var cards: [InAppCard] = servers.map { .server($0) }
+    if let kinoPub {
+      cards.append(.kinoPub(kinoPub))
+    } else if let kinoPubCatalogID {
+      cards.append(.kinoPubCatalog(kinoPubCatalogID))
+    }
+    cards += offers.filter { WatchOfferCard.playsInApp($0) }.map { .offer($0) }
+    if filmix != nil { cards.append(.filmix) }
+    let listed = Set(cards.map(\.id) + WhereToWatchPreferences.onlineProviders)
+    let rest = sources.filter { $0.status == .ready && $0.resolve != nil && !listed.contains($0.id) }
+    cards += rest.map { .source($0) }
+    let places = Dictionary(arrived.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+    let last = titleID.flatMap(VersionSourceMemory.last)
+    let inOrder = cards.enumerated().sorted {
+      (places[$0.element.id] ?? .max, $0.offset) < (places[$1.element.id] ?? .max, $1.offset)
+    }.map(\.element)
+    // Only the last group stands as it came; the others keep the order named above.
+    let isRest = { (card: InAppCard) in SourceOrder.tier(card.id, last: last) == SourceOrder.rest }
+    return SourceOrder.sorted(cards.filter { !isRest($0) } + inOrder.filter(isRest), last: last,
+                              quality: { SourceOrder.quality(facts(of: $0.id, in: sources)?.quality.first) },
+                              id: { $0.id })
+  }
+
+  /// What a press opens there, without the length: it is the same everywhere (Sasha,
+  /// 2026-12-25: «время там не надо»).
+  private func facts(of id: String, in sources: [VersionSource]) -> TitlePlaybackFacts? {
+    var facts = id == VersionSourceMemory.kinoPub ? kinoPubFacts
+      : sources.first { $0.id == id && $0.status == .ready }.flatMap { $0.opening ?? $0.facts }
+    facts?.runtime = nil
+    return facts?.isEmpty == false ? facts : nil
+  }
 
   var body: some View {
     let online = (feed?.onlineStates ?? [:]).keepingSavedPages(of: offers)
     if let all = offers ?? (kinoPubCatalogID != nil || !servers.isEmpty ? [] : nil),
-       case let offers = WhereToWatchPreferences.row(all, online: online), !offers.isEmpty || keepsEmpty || hasKinoPub {
+       case let offers = WhereToWatchPreferences.row(all, online: online),
+       case let sources = self.sources().filter({ !$0.opensOutside }),
+       case let here = inAppCards(offers, sources: sources), !offers.isEmpty || keepsEmpty || !here.isEmpty {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         WhereToWatchHeader(country: country, countryChanged: countryChanged)
-        if offers.isEmpty && !hasKinoPub {
+        if offers.isEmpty && here.isEmpty {
           Text("WhereToWatch_Nothing")
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -8305,38 +8365,57 @@ struct MediaItemWhereToWatchSection: View {
                     outset: style == WhereToWatchPreferences.Style.icons.rawValue ? WatchIconMetrics.namePadding : 0,
                     spacing: style == WhereToWatchPreferences.Style.icons.rawValue ? 4 : BlockMetrics.spacing,
                     snapLimit: .never) {
-            if let kinoPub {
-              KinoPubWatchCard(entry: kinoPub)
-            } else if let kinoPubCatalogID {
-              KinoPubConnectCard(kinopubID: kinoPubCatalogID)
-            }
-            ForEach(servers) { offer in
-              WatchOfferCard(offer: offer, country: country) { await playInApp(offer) }
-            }
-            // soap4.me before Filmix (Sasha 2026-12-25: «почему соап четвертый»).
-            ForEach(offers.filter { WatchOfferCard.playsInApp($0) }) { offerCard($0, online: online) }
-            if let filmix {
-              WatchOfferCard(offer: .filmix, country: country, play: filmix)
-            }
-            if let lampac, let feed {
-              ForEach(lampacSources) { source in
-                WatchOfferCard(offer: WatchOffer(provider: source.provider, kinds: [.free], countries: []),
-                               country: country, line: source.line) {
-                  feed.lampacPick = source.id
-                  await lampac()
-                }
-              }
-            }
-            ForEach(WhereToWatchPreferences.besides(lampacSources, offers.filter {
-              !WatchOfferCard.playsInApp($0) && !(filmix != nil && WhereToWatchPreferences.isFilmixPage($0))
-            })) {
-              offerCard($0, online: online)
-            }
+            ForEach(here) { inAppCard($0, online: online, sources: sources) }
+            ForEach(outside(offers, besides: here)) { offerCard($0, online: online) }
           }
           .animation(.snappy, value: online)
-          .animation(.snappy, value: lampacSources)
+          .animation(.snappy, value: here.map(\.id))
         }
       }
+      .onChange(of: here.map(\.id), initial: true) { _, ids in
+        let new = ids.filter { !arrived.contains($0) }
+        if !new.isEmpty { arrived += new }
+      }
+    }
+  }
+
+  /// The services that open elsewhere, less the ones that play here under the same name.
+  private func outside(_ offers: [WatchOffer], besides here: [InAppCard]) -> [WatchOffer] {
+    let sources = here.compactMap { card -> LampacSourceRow? in
+      guard case .source(let source) = card else { return nil }
+      return LampacSourceRow(id: source.id, provider: WatchProvider(id: source.id, name: source.name), line: nil)
+    }
+    let ids = Set(sources.map(\.id))
+    return WhereToWatchPreferences.besides(sources, offers.filter {
+      !WatchOfferCard.playsInApp($0) && !ids.contains($0.provider.id)
+        && !(filmix != nil && WhereToWatchPreferences.isFilmixPage($0))
+    })
+  }
+
+  @ViewBuilder
+  private func inAppCard(_ card: InAppCard, online: [String: OnlineSearchState], sources: [VersionSource]) -> some View {
+    let facts = self.facts(of: card.id, in: sources)
+    switch card {
+    case .kinoPub(let entry):
+      KinoPubWatchCard(entry: entry, facts: facts)
+    case .kinoPubCatalog(let id):
+      KinoPubConnectCard(kinopubID: id)
+    case .server(let offer):
+      WatchOfferCard(offer: offer, country: country, facts: facts) { await playInApp(offer) }
+    case .offer(let offer):
+      WatchOfferCard(offer: offer, country: country, online: online[offer.provider.id], facts: facts,
+                     play: playsInApp(offer) ? { await playInApp(offer) } : nil)
+    case .filmix:
+      // Lampac's copy stands in for ours where it is the better one: its line, its video.
+      if let source = sources.first(where: { $0.id == card.id && $0.status == .ready && $0.resolve != nil }) {
+        WatchOfferCard(offer: .filmix, country: country, facts: facts) { await playSource(source) }
+      } else {
+        WatchOfferCard(offer: .filmix, country: country, play: filmix)
+      }
+    case .source(let source):
+      WatchOfferCard(offer: WatchOffer(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+                                       kinds: [.free], countries: []),
+                     country: country, facts: facts) { await playSource(source) }
     }
   }
 
@@ -9343,6 +9422,9 @@ private struct WhereToWatchHeader: View {
 private struct WatchOfferLabel<Logo: View>: View {
   let title: Text
   let caption: Text
+  /// What it plays, in place of `caption` once known. The caption keeps its room, so a shorter
+  /// line leaves the card's width, and the cards after it, where they were.
+  var facts: TitlePlaybackFacts? = nil
   @ViewBuilder var logo: (CGFloat) -> Logo
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .body) private var iconSize = WatchOfferCard.logoSize
@@ -9360,13 +9442,39 @@ private struct WatchOfferLabel<Logo: View>: View {
         title.font(TypeScale.detailBody.weight(.semibold))
           .foregroundStyle(Color.Piratic.text)
           .padding(.trailing, markRoom)
-        caption.font(TypeScale.cardMeta)
-          .foregroundStyle(.secondary)
+        ZStack(alignment: .leading) {
+          caption
+            .opacity(facts == nil ? 1 : 0)
+            .accessibilityHidden(facts != nil)
+          if let facts {
+            // What does not fit gives way, as in the list: the voicing, then the studio.
+            ViewThatFits(in: .horizontal) {
+              factsLine(facts)
+              factsLine(facts.trimmed(voicing: true))
+              factsLine(facts.trimmed(voicing: true, studio: true))
+            }
+            .transition(.opacity)
+          }
+        }
+        .font(TypeScale.cardMeta)
+        .foregroundStyle(.secondary)
+        .animation(.easeInOut(duration: 0.25), value: facts)
       }
       .lineLimit(typeSize > .large ? nil : 1)
     }
-    .frame(maxWidth: typeSize > .large ? nil : WatchOfferCard.maxWidth,
+    .frame(maxWidth: typeSize > .large ? nil : facts == nil ? WatchOfferCard.maxWidth : WatchOfferCard.factsMaxWidth,
            maxHeight: .infinity, alignment: .leading)
+  }
+
+  /// The bolt stays: it tells what plays here from what opens elsewhere.
+  private func factsLine(_ facts: TitlePlaybackFacts) -> some View {
+    HStack(spacing: 8) {
+      Image(systemName: "bolt.fill")
+        .accessibilityLabel(Text("WatchOffer_InApp"))
+      TitlePlaybackItems(facts: facts)
+    }
+    .lineLimit(1)
+    .fixedSize()
   }
 }
 
@@ -9375,8 +9483,8 @@ private struct WatchOfferCard: View {
   let country: String
   /// VK Видео's or Rutube's search for the title: its line, and the found upload's page.
   var online: OnlineSearchState? = nil
-  /// The card's own line in place of the offer's: what a Lampac source has.
-  var line: String? = nil
+  /// What it plays, in place of the offer's line.
+  var facts: TitlePlaybackFacts? = nil
   /// Plays the title in our player (soap4.me, Filmix, Lampac); nil: the card leads to the
   /// integration. Awaited: the card spins in its corner meanwhile, as kino.pub's does.
   var play: (() async -> Void)? = nil
@@ -9393,6 +9501,8 @@ private struct WatchOfferCard: View {
   /// The widest a card's words grow (the old fixed 280 pt card less its padding); shorter
   /// ones hug theirs.
   static let maxWidth: CGFloat = 280 - BlockMetrics.padding * 2
+  /// Room for «HD · Рус Movie Dubbing · DUB · CC».
+  static let factsMaxWidth: CGFloat = 330 - BlockMetrics.padding * 2
 
   /// Nil (hug the words) at the usual type sizes. Past Large the words wrap, and a card that
   /// hugs one long line and then wraps measures the wrong height (they grew threefold and
@@ -9441,7 +9551,7 @@ private struct WatchOfferCard: View {
     case .found(let detail?, _)?: Text(verbatim: detail)
     case .found?: Text(verbatim: WatchOfferText.kind(.free))
     case .missing?: Text("WhereToWatch_NotFoundSearch")
-    case nil: line.map { Text(verbatim: $0) } ?? WatchOfferText.caption(offer, country: country, inApp: inApp)
+    case nil: WatchOfferText.caption(offer, country: country, inApp: inApp)
     }
   }
 
@@ -9489,7 +9599,7 @@ private struct WatchOfferCard: View {
 
   private var cardBody: some View {
     BlockCard(kind, width: Self.width(typeSize), fillsHeight: true) {
-      WatchOfferLabel(title: Text(verbatim: offer.provider.name), caption: caption) { size in
+      WatchOfferLabel(title: Text(verbatim: offer.provider.name), caption: caption, facts: facts) { size in
         WatchProviderLogo(provider: offer.provider, size: size)
       }
       .opacity(online == .missing ? 0.5 : 1)
@@ -9621,13 +9731,14 @@ private struct WatchCardCornerMark: View {
 /// kino.pub on «Где смотреть», first: it plays here, like Play in the hero.
 private struct KinoPubWatchCard: View {
   let entry: KinoPubWatchEntry
+  var facts: TitlePlaybackFacts? = nil
   @State private var isHovered = false
 
   var body: some View {
     // The card stays while the stream loads, the spinner inside it where the play glyph
     // shows (Sasha 2026-12-15: «пропадает и на его месте лоадер а не в карточке»).
     PlayerLink(route: entry.route, item: entry.item, mode: .media, zoomsFromLabel: false) {
-      KinoPubWatchLabel(line: WatchOfferText.kind(.flatrate), glyph: "play.fill", isHovered: isHovered)
+      KinoPubWatchLabel(line: WatchOfferText.kind(.flatrate), facts: facts, glyph: "play.fill", isHovered: isHovered)
     }
     .buttonStyle(CardPressStyle())
     .onHover { inside in
@@ -9670,6 +9781,7 @@ private struct KinoPubConnectCard: View {
 /// The kino.pub card's face: its mark, «KinoPub» and «⚡ В Пиратике · …», as every service's.
 private struct KinoPubWatchLabel: View {
   let line: String
+  var facts: TitlePlaybackFacts? = nil
   let glyph: String
   let isHovered: Bool
   /// The stream behind a press is loading (`PlayerLink` → `PlaybackLauncher`).
@@ -9692,7 +9804,8 @@ private struct KinoPubWatchLabel: View {
   private var cardBody: some View {
     BlockCard(.flat, width: WatchOfferCard.width(typeSize), fillsHeight: true) {
       WatchOfferLabel(title: Text("KinoPub"),
-                      caption: Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")) { size in
+                      caption: Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))"),
+                      facts: facts) { size in
         KinoPubAppIcon(size: size)
       }
       .overlay(alignment: .topTrailing) {

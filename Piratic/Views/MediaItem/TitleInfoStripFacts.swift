@@ -233,8 +233,7 @@ struct TitlePlaybackFacts: Equatable {
        opening: (any PlayableItem)? = nil) {
     self.runtime = runtime
     quality = TitleInfoStripFacts.qualityBadgeAssets(mediaItem: mediaItem)
-    // The catalogue's quality is one number for the whole title: a series read «4K» over an
-    // episode whose files stop at 1080 (Sasha, 2026-12-25). The files say what plays.
+    // The catalogue's quality is one number for the whole title; the files say what plays.
     readQuality(from: mediaItem.isEpisodic ? mediaItem.primaryEpisode?.episode.files ?? []
                   : (mediaItem.videos ?? []).flatMap(\.files))
     captions = MediaItemDisplayPreferences.showCaptionsBadge

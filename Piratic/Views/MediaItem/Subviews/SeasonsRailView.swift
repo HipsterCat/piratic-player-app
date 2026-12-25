@@ -4587,8 +4587,16 @@ struct EpisodePlaybackBadges: Equatable {
   init(episode: Episode, languages titleLanguages: TitleLanguages = TitleLanguages()) {
     let tracks = episode.audioTracks
     if MediaItemDisplayPreferences.showQualityBadges {
-      let height = episode.files.map(\.h).max() ?? 0
-      if height >= 2160 { quality.append("4K") } else if height >= 720 { quality.append("HD") } else if height > 0 { quality.append("SD") }
+      // By the width too: a wide 4K picture is 3840×1740, and read «HD» here while the line
+      // above Play said «4K» («Гарри Поттер», 2026-12-25).
+      let files = episode.files
+      if files.contains(where: { $0.h >= 2160 || $0.w >= 3840 }) {
+        quality.append("4K")
+      } else if files.contains(where: { $0.h >= 720 || $0.w >= 1280 }) {
+        quality.append("HD")
+      } else if files.contains(where: { $0.h > 0 }) {
+        quality.append("SD")
+      }
       if tracks.contains(where: \.isAudioDescription) { quality.append("AD") }
     }
     var seen = Set<String>()

@@ -95,6 +95,7 @@ extension PlaybackResolver {
     lampacBalancers = []
     lampacOffers = [:]
     lampacFacts = [:]
+    lampacAnswers = [:]
     lampacFactsServer = nil
     lampacPickerOpen = false
     guard let server = LampacAccount.storedServer, let identity, identity.year > 0 else { return }
@@ -170,8 +171,9 @@ extension PlaybackResolver {
   /// own check says only that a source found the title and its quality; the rest is on the
   /// source's pages, as Lampa shows them once a source is open. Asked once per page visit.
   /// `only`: one service's modules, the one «Продолжить» goes on in; no list is open then.
-  func probeLampac(season: Int?, episode: Int?, only service: String? = nil) {
-    if service == nil {
+  /// `opensPicker` false: for the page's own «Где смотреть» row.
+  func probeLampac(season: Int?, episode: Int?, only service: String? = nil, opensPicker: Bool = true) {
+    if service == nil, opensPicker {
       lampacPickerOpen = true
       lampacProbeEpisode = episode.map { (season ?? 0, $0) }
     }
@@ -184,17 +186,35 @@ extension PlaybackResolver {
         && lampacFacts[$0.playbackKey(id, season: season, episode: episode)] == nil
     }
     guard !pending.isEmpty else { return }
+    var asked = lampacFacts
     for balancer in pending {
-      lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = .checking
+      asked[balancer.playbackKey(id, season: season, episode: episode)] = .checking
     }
+    lampacFacts = asked
     let key = identity?.lampacKey
     for balancer in pending {
       track { [weak self] in
         let facts = await Self.lampacFacts(balancer, server: server, titles: titles, year: year, season: season, episode: episode)
         guard let self, self.identity?.lampacKey == key else { return }
-        self.lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = facts
-        self.lampacFactsServer = server
+        self.settle([balancer.playbackKey(id, season: season, episode: episode): facts], from: server)
       }
+    }
+  }
+
+  /// Answers come two dozen within seconds and each redraws the page: the ones close together
+  /// are written at once.
+  private func settle(_ facts: [String: LampacSourceFacts], from server: LampacServer) {
+    lampacFactsServer = server
+    let isFirst = lampacAnswers.isEmpty
+    lampacAnswers.merge(facts) { $1 }
+    guard isFirst else { return }
+    track { [weak self] in
+      try? await Task.sleep(for: .milliseconds(250))
+      guard let self else { return }
+      let answers = self.lampacAnswers
+      self.lampacAnswers = [:]
+      guard !answers.isEmpty else { return }
+      self.lampacFacts.merge(answers) { $1 }
     }
   }
 
