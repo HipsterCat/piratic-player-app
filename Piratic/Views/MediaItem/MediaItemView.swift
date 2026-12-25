@@ -2664,7 +2664,7 @@ struct MediaItemView: View {
     // asked for by this device on play; both answer Russian addresses.
     if let numbers, let online = itemModel.resolver.onlineEpisodes {
       let services: [(id: String, name: String, seasons: [(Int, Int)])?] = [
-        itemModel.resolver.playsVKVideo ? ("vkvideo", "VK Видео", online.vk.map { ($0.season, $0.episode) }) : nil,
+        PlaybackResolver.playsVKVideo ? ("vkvideo", "VK Видео", online.vk.map { ($0.season, $0.episode) }) : nil,
         ("rutube", "Rutube", online.rutube.map { ($0.season, $0.episode) }),
       ]
       for case let service? in services where !service.seasons.isEmpty && !sources.contains(where: { $0.id == service.id }) {
@@ -3091,6 +3091,10 @@ struct MediaItemView: View {
     case .pick(let pick):
       if let video = await itemModel.resolver.onlinePlay(pick) { return showExternalPlayer(video) }
       page = pick.video.page
+      // This build never asked VK for a stream, so VK refused nothing: only its app was missing.
+      if case .vk = pick.video, !PlaybackResolver.playsVKVideo {
+        failure = String(format: String(localized: "WhereToWatch_AppNotOpened"), offer.provider.name)
+      }
     case .pageOnly:
       failure = String(format: String(localized: "WhereToWatch_AppNotOpened"), offer.provider.name)
     }

@@ -45,7 +45,7 @@ extension PlaybackResolver {
 
   /// Whether VK Видео can be asked from this build (its web client's keys come only to a
   /// build with the app key).
-  var playsVKVideo: Bool { Self.piraticAppKey != nil && Self.workerBase != nil }
+  nonisolated static var playsVKVideo: Bool { piraticAppKey != nil && workerBase != nil }
 
   /// An episode from VK Видео (`service` "vkvideo") or Rutube ("rutube"), the stream asked for
   /// by this device. Nil when the service refuses it here (both answer Russian addresses).

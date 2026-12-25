@@ -5170,7 +5170,7 @@ struct MediaItemHeroView: View {
 #endif
 #if os(tvOS)
     .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers,
-                                 feed: whereToWatchFeed, playInApp: whereToWatchPlayInApp,
+                                 feed: whereToWatchFeed, playsInApp: whereToWatchPlaysInApp, playInApp: whereToWatchPlayInApp,
                                  kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
                                  openKinoPub: openKinoPub))
 #else
@@ -6033,6 +6033,7 @@ private struct WhereToWatchDialog: ViewModifier {
   @Binding var isPresented: Bool
   let offers: [WatchOffer]?
   var feed: WhereToWatchFeed? = nil
+  var playsInApp: ((WatchOffer) -> Bool)? = nil
   var playInApp: (WatchOffer) async -> Void = { _ in }
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
@@ -6051,7 +6052,7 @@ private struct WhereToWatchDialog: ViewModifier {
       }) {
         WhereToWatchTVSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
                             kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
-                            servers: feed?.servers ?? [], playsOnline: true, pick: { picked = $0 })
+                            servers: feed?.servers ?? [], playsInApp: playsInApp, pick: { picked = $0 })
           .presentationBackground(.clear)
           .pageColorScheme()
       }
@@ -6065,8 +6066,9 @@ struct WhereToWatchTVSheet: View {
   let openKinoPub: (Int) -> Void
   /// The viewer's Plex and Jellyfin servers that have it: these rows play here.
   var servers: [WatchOffer] = []
-  /// VK Видео's and Rutube's rows play here too: on a title's page, not over Home.
-  var playsOnline = false
+  /// Whether a service's title plays in our player here (soap4.me connected), as on the page's
+  /// row. Nil over Home, which has no page to play from: VK Видео and Rutube only open there.
+  var playsInApp: ((WatchOffer) -> Bool)? = nil
   var pick: (WatchOffer) -> Void = { _ in }
 
   @Environment(\.dismiss) private var dismiss
@@ -6081,8 +6083,15 @@ struct WhereToWatchTVSheet: View {
   private var rows: [WatchOffer] { servers + (offers ?? []).filter { $0.kinds != [.site] } }
 
   private func playsHere(_ offer: WatchOffer) -> Bool {
-    MediaServers.sourceIDs.contains(offer.provider.id)
-      || (playsOnline && WhereToWatchPreferences.onlineProviders.contains(offer.provider.id))
+    if MediaServers.sourceIDs.contains(offer.provider.id) { return true }
+    guard let playsInApp else { return false }
+    return WhereToWatchPreferences.onlineProviders.contains(offer.provider.id) || playsInApp(offer)
+  }
+
+  /// «В Пиратике» on a row that plays here, not on VK Видео in a build that can't ask it for a
+  /// stream: that one opens VK Видео's own app.
+  private func saysInApp(_ offer: WatchOffer) -> Bool {
+    playsHere(offer) && (offer.provider.id != "vkvideo" || PlaybackResolver.playsVKVideo)
   }
 
   private static let closeID = "close"
@@ -6148,7 +6157,7 @@ struct WhereToWatchTVSheet: View {
             }
           } label: {
             row(title: offer.provider.name,
-                caption: plays ? WatchOfferText.caption(offer, country: country, inApp: true)
+                caption: plays ? WatchOfferText.caption(offer, country: country, inApp: saysInApp(offer))
                   : link == nil
                   ? Text(verbatim: WatchOfferText.line(offer, country: country) + " · "
                          + "WhereToWatch_NoTVApp".localized.lowercased(with: .current))
