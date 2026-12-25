@@ -109,7 +109,7 @@ public struct TVHeroActionRow: UIViewRepresentable {
 
   public func sizeThatFits(_ proposal: ProposedViewSize, uiView row: TVHeroActionRowView,
                            context: Context) -> CGSize? {
-    row.fittingSize
+    row.size(in: proposal.width)
   }
 }
 
@@ -205,8 +205,7 @@ public final class TVHeroActionRowView: UIView {
         }
       }
     }
-    invalidateIntrinsicContentSize()
-    setNeedsLayout()
+    refit()
   }
 
   private func makeButton(_ action: TVHeroAction) -> TVHeroActionButton {
@@ -223,18 +222,102 @@ public final class TVHeroActionRowView: UIView {
     if let held {
       self.held = nil
       apply(held.actions, entry: held.entry)
+    } else {
+      refit()
     }
     reportFocus()
   }
 
   // MARK: Size
 
+  /// What gives way in a narrow row, first to last. The row takes the page's width and never
+  /// sets it: a resume bar, «Просмотрено» and «Трейлер» beside the people's column made the
+  /// hero wider than the screen, and all its words slid past the left margin (Sasha,
+  /// 2026-12-25). Trailer goes first, it is in the row below too; then the checkmark loses
+  /// its label; the other versions have their own row under the hero. The entry control,
+  /// Bookmarks, Follow and «…» always stay.
+  private enum Squeeze {
+    case remove(MediaActionID)
+    case dropLabel(MediaActionID)
+
+    static let order: [Squeeze] = [
+      .remove(.trailer), .dropLabel(.markWatched), .remove(.shuffle),
+      .remove(.playThird), .remove(.playAlternate)
+    ]
+  }
+
+  private struct Fit {
+    var removed: Set<MediaActionID> = []
+    var unlabelled: Set<MediaActionID> = []
+    var width: CGFloat = 0
+    /// A button that should have gone has focus, and stays until focus moves on.
+    var waitsForFocus = false
+  }
+
+  /// Nil: as wide as it likes.
+  private func fit(in limit: CGFloat?) -> Fit {
+    let buttons = buttons
+    let inUse = menuButton?.action.id ?? buttons.first(where: \.isFocused)?.action.id
+    var fit = Fit()
+    func measure() {
+      let widths = buttons.filter { !fit.removed.contains($0.action.id) }
+        .map { fit.unlabelled.contains($0.action.id) ? TVHeroButtonStyle.circleSide : $0.fullWidth }
+      fit.width = (widths.reduce(0, +) + stack.spacing * CGFloat(max(widths.count - 1, 0))).rounded(.up)
+    }
+    measure()
+    guard let limit else { return fit }
+    for step in Squeeze.order {
+      // SwiftUI may round the width it was given to a pixel.
+      guard fit.width > limit + 1 else { break }
+      switch step {
+      case .remove(let id):
+        guard id != entryID, buttons.contains(where: { $0.action.id == id }) else { continue }
+        if id == inUse { fit.waitsForFocus = true } else { fit.removed.insert(id) }
+      case .dropLabel(let id):
+        guard id != entryID, buttons.contains(where: { $0.action.id == id }) else { continue }
+        fit.unlabelled.insert(id)
+      }
+      measure()
+    }
+    return fit
+  }
+
+  /// Never wider than what is offered. Only measures: SwiftUI asks with several widths in
+  /// one pass, and the buttons are set for the one it settles on (`layoutSubviews`).
+  func size(in width: CGFloat?) -> CGSize {
+    let limit = width.flatMap { $0.isFinite ? $0 : nil }
+    let full = fit(in: limit).width
+    return CGSize(width: limit.map { min($0, full) } ?? full, height: fittingSize.height)
+  }
+
+  /// The buttons as they are shown now.
   var fittingSize: CGSize {
     let size = stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
     return CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
   }
 
-  public override var intrinsicContentSize: CGSize { fittingSize }
+  public override var intrinsicContentSize: CGSize { size(in: nil) }
+
+  private var waitsForFocus = false
+
+  private func refit() {
+    invalidateIntrinsicContentSize()
+    setNeedsLayout()
+  }
+
+  /// Before the first frame and without animation, like every change of the row.
+  private func fitToBounds() {
+    guard menuButton == nil, bounds.width > 0 else { return }
+    let fit = self.fit(in: bounds.width)
+    waitsForFocus = fit.waitsForFocus
+    UIView.performWithoutAnimation {
+      for button in buttons {
+        let isRemoved = fit.removed.contains(button.action.id)
+        if button.isHidden != isRemoved { button.isHidden = isRemoved }
+        button.showsLabel = !fit.unlabelled.contains(button.action.id)
+      }
+    }
+  }
 
   // MARK: Focus
 
@@ -257,6 +340,7 @@ public final class TVHeroActionRowView: UIView {
   }
 
   public override func layoutSubviews() {
+    fitToBounds()
     super.layoutSubviews()
     claimEntryOnce()
   }
@@ -324,6 +408,7 @@ public final class TVHeroActionRowView: UIView {
     link?.guide?.suspended = focused != nil
     guard focused != reportedFocus else { return }
     reportedFocus = focused
+    if waitsForFocus { refit() }
     onFocusChange?(focused)
   }
 
@@ -406,13 +491,46 @@ final class TVHeroActionButton: TVPageMenuButton {
     }
   }
 
+  /// Off: a pill drawn as a circle, its glyph alone, where the row has no room for the label.
+  var showsLabel = true {
+    didSet { if showsLabel != oldValue { paint() } }
+  }
+
+  /// The button's width with its label, whether it shows it now or not, and the same while
+  /// it loads: a spinner must not make room for a button that then goes again.
+  var fullWidth: CGFloat {
+    var look = action.appearance
+    look.isLoading = false
+    guard look.chrome != .circle else { return TVHeroButtonStyle.circleSide }
+    if let measured, measured.look == look { return measured.width }
+    let width = UIButton(configuration: Self.configuration(for: look)).intrinsicContentSize.width
+    measured = (look, width)
+    return width
+  }
+
+  private var measured: (look: MediaActionAppearance, width: CGFloat)?
+
   private func paint() {
-    let look = action.appearance
+    var look = action.appearance
+    if !showsLabel { look.chrome = .circle }
     let isCircle = look.chrome == .circle
     // Play keeps its label while it waits; any other button is the spinner alone.
     let waitsAsPlay = action.isLaunching || (look.chrome == .playPill && look.isLoading)
     let waitsAlone = look.isLoading && look.chrome != .playPill
+    // The square lets go before a label comes back, and is set after it has gone.
+    if !isCircle { NSLayoutConstraint.deactivate(circle) }
+    configuration = Self.configuration(for: look, waitsAsPlay: waitsAsPlay, waitsAlone: waitsAlone)
+    if isCircle { NSLayoutConstraint.activate(circle) }
 
+    showSpinner(waitsAsPlay && !look.systemImage.isEmpty)
+    accessibilityLabel = look.accessibilityLabel
+    accessibilityHint = action.hint
+    accessibilityValue = waitsAsPlay || waitsAlone ? MediaActionCopy.localized("Loading") : nil
+  }
+
+  private static func configuration(for look: MediaActionAppearance, waitsAsPlay: Bool = false,
+                                    waitsAlone: Bool = false) -> UIButton.Configuration {
+    let isCircle = look.chrome == .circle
     var glass = UIButton.Configuration.glass()
     glass.cornerStyle = .capsule
     glass.imagePadding = MediaActionMetrics.contentSpacing
@@ -430,13 +548,7 @@ final class TVHeroActionButton: TVPageMenuButton {
         : UIImage(systemName: look.systemImage, withConfiguration: TVHeroButtonStyle.symbolConfiguration)
       glass.image = TVHeroButtonStyle.image(symbol, withBar: look.progress, drawsSymbol: !waitsAsPlay)
     }
-    configuration = glass
-    if isCircle { NSLayoutConstraint.activate(circle) } else { NSLayoutConstraint.deactivate(circle) }
-
-    showSpinner(waitsAsPlay && !look.systemImage.isEmpty)
-    accessibilityLabel = look.accessibilityLabel
-    accessibilityHint = action.hint
-    accessibilityValue = waitsAsPlay || waitsAlone ? MediaActionCopy.localized("Loading") : nil
+    return glass
   }
 
   func showBacking(_ shows: Bool, animated: Bool) {

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Длинный ряд кнопок на странице фильма или сериала больше не сдвигает её за край экрана"
+  ],
+  "en": [
+    "A long row of buttons on a title's page no longer pushes the page past the screen's edge"
+  ]
+}
