@@ -186,6 +186,8 @@ final class PlaybackResolver {
   var lampacPages: [String: URLQueryItem] = [:]
   /// The saved Filmix page `filmixPost` was asked with, nil when it was looked up by names.
   @ObservationIgnored var filmixAskedPage: Int?
+  /// The ask still out, so the same one is not sent twice and an older one is dropped.
+  @ObservationIgnored var filmixAsking: FilmixAsk?
   @ObservationIgnored
   var lampacSearch: Task<Void, Never>?
   @ObservationIgnored
@@ -204,6 +206,7 @@ final class PlaybackResolver {
   func cancel() {
     tasks.values.forEach { $0.cancel() }
     tasks.removeAll()
+    filmixAsking = nil
     soap4meFilesLoad?.cancel()
     soap4meFilesLoad = nil
     lampacSearch?.cancel()

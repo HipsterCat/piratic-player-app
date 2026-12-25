@@ -19,18 +19,36 @@ extension PlaybackResolver {
   /// with it (Sasha, 2026-12-25). No answer at all changes nothing either.
   func loadFilmix() {
     guard let identity, !isConcert else {
+      filmixAsking = nil
       if filmixPost != nil { filmixPost = nil }
       return
     }
-    let key = identity.filmixKey
-    let page = filmixPage
-    filmixAskedPage = page
+    let ask = FilmixAsk(title: identity.filmixKey, page: filmixPage)
+    // The title's ids and its saved page come together: one ask, not two.
+    guard filmixAsking != ask else { return }
+    filmixAskedPage = ask.page
+    filmixAsking = ask
     track { [weak self] in
-      let post: FilmixPost?
-      do { post = try await Self.askFilmix(identity, page: page) } catch { return }
-      guard let self, self.identity?.filmixKey == key, self.filmixPage == page, self.filmixPost != post else { return }
-      self.filmixPost = post
+      // Filmix leaves some requests without an answer (3 pages of 15 opened, 2026-12-25), and
+      // the title then had no Filmix until it was opened again: asked twice more.
+      for pause in [0, 2, 5] {
+        if pause > 0 { try? await Task.sleep(for: .seconds(pause)) }
+        guard !Task.isCancelled, self?.filmixAsking == ask else { return }
+        let post: FilmixPost?
+        do { post = try await Self.askFilmix(identity, page: ask.page) } catch { continue }
+        guard let self, self.filmixAsking == ask else { return }
+        self.filmixAsking = nil
+        if self.filmixPost != post { self.filmixPost = post }
+        return
+      }
+      if self?.filmixAsking == ask { self?.filmixAsking = nil }
     }
+  }
+
+  /// What Filmix is asked for: the title by its names, or its saved page.
+  struct FilmixAsk: Equatable {
+    let title: String
+    let page: Int?
   }
 
   /// The number of the title's page on Filmix, set by a person in Title IDs.
