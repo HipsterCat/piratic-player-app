@@ -348,30 +348,28 @@ public enum TVUIKitTileArtwork {
     return drawn
   }
 
-  /// The name as `ArtworkPlateTitle` sets it: semibold, centred, up to three lines, down
-  /// to 0.7 of its size before anything is cut — a long word included.
+  /// The name as `ArtworkPlateTitle` sets it: semibold, centred, up to `maxLines`, always
+  /// one size — a long name is cut on its last line, never shrunk (Sasha, 2026-12-25).
   private static func drawPlateTitle(_ title: String, ink: UIColor, in bounds: CGRect) {
     let area = bounds.insetBy(dx: bounds.width * 0.08, dy: bounds.width * 0.08)
+    let font = UIFont.systemFont(ofSize: max(bounds.width * 0.11, 14), weight: .semibold)
     let paragraph = NSMutableParagraphStyle()
     paragraph.alignment = .center
     // Not `.byTruncatingTail`: that lays the whole name on one line («Звёздный путь: Ст…»).
     // `.truncatesLastVisibleLine` below puts the ellipsis on the last line.
     paragraph.lineBreakMode = .byWordWrapping
-    let fullSize = max(bounds.width * 0.11, 14)
-    let words = title.split(whereSeparator: \.isWhitespace).map { String($0) as NSString }
-    var attributes: [NSAttributedString.Key: Any] = [:]
-    var height: CGFloat = 0
-    for step in [1, 0.9, 0.8, 0.7] as [CGFloat] {
-      let font = UIFont.systemFont(ofSize: fullSize * step, weight: .semibold)
-      attributes = [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]
-      let limit = min(ceil(font.lineHeight * 3) + 1, area.height)
-      let needed = (title as NSString).boundingRect(
-        with: CGSize(width: area.width, height: .greatestFiniteMagnitude),
-        options: .usesLineFragmentOrigin, attributes: attributes, context: nil).height
-      height = min(ceil(needed), limit)
-      let wordsFit = words.allSatisfy { $0.size(withAttributes: attributes).width <= area.width }
-      if needed <= limit, wordsFit { break }
+    // Only for a word wider than the plate: elsewhere whole words read better.
+    let hasWideWord = title.split(whereSeparator: \.isWhitespace).contains {
+      (String($0) as NSString).size(withAttributes: [.font: font]).width > area.width
     }
+    paragraph.hyphenationFactor = hasWideWord ? 1 : 0
+    let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink,
+                                                     .paragraphStyle: paragraph]
+    let limit = min(ceil(font.lineHeight * CGFloat(ArtworkPlateTitle.maxLines)) + 1, area.height)
+    let needed = (title as NSString).boundingRect(
+      with: CGSize(width: area.width, height: .greatestFiniteMagnitude),
+      options: .usesLineFragmentOrigin, attributes: attributes, context: nil).height
+    let height = min(ceil(needed), limit)
     (title as NSString).draw(
       with: CGRect(x: area.minX, y: bounds.midY - height / 2, width: area.width, height: height),
       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],

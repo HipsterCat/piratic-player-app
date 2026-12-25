@@ -116,7 +116,7 @@ final class TVUIKitTileArtworkTests: XCTestCase {
 
     for traits in appearances {
       for (index, title) in ["Паника", "Звёздный путь: Странные новые миры",
-                             "Человекоподобнейший", "Очень длинное название фильма, которое не помещается в три строки"].enumerated() {
+                             "Человекоподобнейший", "Очень длинное название фильма, которое никак не помещается даже в четыре строки"].enumerated() {
         for tint in [nil, colors] {
           let plate = TVUIKitTileArtwork.posterPlate(title: title, colors: tint, size: size, cornerRadius: 14, traits: traits)
           XCTAssertEqual(plate.size, size)
