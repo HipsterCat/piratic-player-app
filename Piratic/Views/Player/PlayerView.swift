@@ -198,11 +198,10 @@ struct PlayerView: View {
       UIApplication.shared.isIdleTimerDisabled = false
     })
 #endif
-#if os(tvOS)
-    // The player is a full-screen surface, not a browse tab — the tab strip has no place
-    // over it. Back/Menu leaves, the same as on the detail page.
-    .toolbar(.hidden, for: .tabBar)
-#endif
+    // tvOS: no `.toolbar(.hidden, for: .tabBar)`. The player is a cover over everything
+    // (`TVFullScreenPlayerStage`), and `TabBarSlide` alone owns the bar: SwiftUI hid it for
+    // the player and, once the player was gone, showed it again over the title page Play was
+    // pressed on (Sasha, 2026-12-25; `_showBarWithTransition` after our last hide).
 #if os(tvOS) || os(macOS)
     // **Leaving the player ends the film.** Menu on the TV, closing the window on the
     // Mac: the session outlives this screen by design, so without this the stream ran on

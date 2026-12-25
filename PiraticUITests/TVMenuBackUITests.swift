@@ -175,6 +175,70 @@ final class TVMenuBackUITests: XCTestCase {
     }
   }
 
+  /// Play on a title, then Menu out of the player: the title still has no tab bar, and Play
+  /// has the focus again; Menu to the tab's root brings the bar back (Sasha, 2026-12-25: the
+  /// bar came down over the title once the player was gone). Twice from a playing film, then
+  /// once more leaving while the stream is still loading. A fixture, no session.
+  func testTabBarStaysHiddenOnTheTitleAfterThePlayer() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICDetailFixture", "film",
+                            "-PIRATICFixtureInTabs", "YES", "-PIRATICFixtureRealPlayer", "YES",
+                            "-PIRATICMuted", "YES", "-tvNavigationStyle", "tabBar",
+                            "-PIRATICForceColorScheme", "dark"]
+    app.launch()
+    let play = app.buttons["piratic.hero.play"]
+    XCTAssertTrue(play.waitForExistence(timeout: 30), "the fixture page never painted")
+    Thread.sleep(forTimeInterval: 2)
+    // The fixture sets its route at launch: on tvOS 26.5 nothing has the focus until a press.
+    for _ in 0..<4 where !play.hasFocus {
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 1)
+    }
+    XCTAssertTrue(play.hasFocus, "Play never took the focus\n\(focusDescription(app))")
+    XCTAssertFalse(tabBarOnScreen(in: app), "tab bar over the title before Play\n\(tabBarDescription(app))")
+
+    let probe = app.staticTexts["piratic.player.probe"]
+    for (round, waitsForPlayback) in [true, true, false].enumerated() {
+      XCUIRemote.shared.press(.select)
+      XCTAssertTrue(probe.waitForExistence(timeout: 20), "round \(round): the player never opened")
+      if waitsForPlayback {
+        let playing = XCTNSPredicateExpectation(
+          predicate: NSPredicate(format: "label CONTAINS %@", "ready playing"), object: probe)
+        XCTAssertEqual(XCTWaiter().wait(for: [playing], timeout: 60), .completed,
+                       "round \(round): never played: \(probe.exists ? probe.label : "no probe")")
+      }
+      print("AFTER-PLAYER round \(round) leaving at: \(probe.label)")
+      // The first Menu may only put AVKit's controls away.
+      for _ in 0..<3 where probe.exists {
+        XCUIRemote.shared.press(.menu)
+        Thread.sleep(forTimeInterval: 2.5)
+      }
+      XCTAssertTrue(play.waitForExistence(timeout: 5), "round \(round): Menu never left the player")
+      try shoot(app, name: "after-player-\(round)")
+      XCTAssertFalse(tabBarOnScreen(in: app),
+                     "round \(round): tab bar over the title after the player\n\(tabBarDescription(app))")
+      XCTAssertTrue(play.hasFocus, "round \(round): Play lost the focus\n\(focusDescription(app))")
+    }
+
+    XCUIRemote.shared.press(.menu)
+    XCTAssertTrue(app.buttons["piratic.fixture.film"].waitForExistence(timeout: 6),
+                  "Menu did not go back to the tab's root")
+    Thread.sleep(forTimeInterval: 2)
+    try shoot(app, name: "after-player-root")
+    XCTAssertTrue(tabBarOnScreen(in: app), "the tab bar did not come back on the tab's root")
+
+    // The next tab has it too (2026-11-21: SwiftUI's own record of the bar, left at «hidden»,
+    // took it from every tab on the next switch). Not back again: the fixture reopens its title.
+    for _ in 0..<12 where !tabBarFocused(in: app) {
+      XCUIRemote.shared.press(.up)
+      Thread.sleep(forTimeInterval: 0.6)
+    }
+    XCTAssertTrue(tabBarFocused(in: app), "Up never reached the tab bar\n\(focusDescription(app))")
+    XCUIRemote.shared.press(.right)
+    Thread.sleep(forTimeInterval: 2)
+    XCTAssertTrue(tabBarOnScreen(in: app), "no tab bar on the next tab")
+  }
+
   /// Library under the real tab bar (fixture, no session): scroll a long section down,
   /// walk the sidebar through sections of other heights and back, then Up to the bar.
   /// The bar must come back whole — frame.minY >= 0 — and Up must reach it
