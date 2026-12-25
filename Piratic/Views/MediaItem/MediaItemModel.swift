@@ -3407,21 +3407,13 @@ final class MediaItemModel: PlaybackTitle {
   /// «Где смотреть» and the ratings are one service (Sasha, 2026-12-19: «оценка wink ставится…
   /// но где смотреть отсутствует… и наоборот»): a service whose score the page shows with its
   /// page is listed with that page, and a service listed with no link opens the title's page from
-  /// its stored id, else its own search, else the search engine with `site:` (Settings).
+  /// its stored id, else its own search, else the search engine (Settings).
   private func withServicePages(_ offers: [WatchOffer], query: WatchQuery, series: Bool) -> [WatchOffer] {
     #if os(tvOS)
     return offers
     #else
     let catalog = ServiceCatalog.shared
-    let engine = SearchEnginePreferences.engine
-    let ids = catalogIDs
-    var result = offers.map { offer -> WatchOffer in
-      guard offer.url == nil, let service = catalog.service(watchName: offer.provider.name) else { return offer }
-      let page = ids[service.key].flatMap { catalog.page(service.key, value: $0, series: series) }
-      let link = page ?? catalog.link(service.key, value: nil, series: series, ru: query.ru,
-                                      title: query.title, year: query.year, engine: engine)
-      return link.map { WhereToWatchClient.offer(offer, url: $0, isSearch: page == nil) } ?? offer
-    }
+    var result = WhereToWatchPreferences.linked(offers, query: query, series: series, ids: catalogIDs)
     var listed = Set(result.map { ServiceCatalog.nameKey($0.provider.name) })
     for rating in externalMetadata.externalRatings {
       guard let url = rating.url, let found = catalog.parse(url.absoluteString),

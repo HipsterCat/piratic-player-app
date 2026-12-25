@@ -30,8 +30,11 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
   /// soap4.me's own id of a film (`movieId` on its card), what the viewer's own soap4.me
   /// account plays it by (`Soap4meAccountClient.moviePlayback`).
   public var soap4meMovieID: Int? = nil
-  /// The url is a search for the title on the service (no page known): not a copy to play.
+  /// The url is a search for the title, on the service or in a search engine (no page known):
+  /// not a copy to play.
   public var isSearchLink = false
+  /// The title's own page on the service, not a search for it.
+  public var hasPage: Bool { url != nil && !isSearchLink && !kinds.contains(.search) }
   /// The picture's lines our player will open it in for this viewer (Filmix: 480 without an
   /// account), where that is known before playing.
   public var quality: Int? = nil
@@ -48,7 +51,7 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     self.tvos = tvos
   }
 
-  enum CodingKeys: String, CodingKey { case provider, kinds, countries, price, url, tvos, movieId }
+  enum CodingKeys: String, CodingKey { case provider, kinds, countries, price, url, tvos, movieId, search }
 
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -63,6 +66,7 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     url = (try? c.decodeIfPresent(String.self, forKey: .url)).flatMap { $0 }.flatMap(URL.init(string:))
     tvos = (try? c.decodeIfPresent(String.self, forKey: .tvos)).flatMap { $0 }.flatMap(URL.init(string:))
     soap4meMovieID = (try? c.decodeIfPresent(Int.self, forKey: .movieId)).flatMap { $0 }
+    isSearchLink = (try? c.decodeIfPresent(Bool.self, forKey: .search)).flatMap { $0 } ?? false
   }
 }
 
@@ -147,8 +151,9 @@ public final class WhereToWatchClient: Sendable {
   /// Bumped when the worker's answer changes shape or order, so neither this cache, URLCache
   /// nor the worker's edge cache serves the old one (2: Russian services first, own logos;
   /// 3: Sasha's marks for every Russian service, Rutube and VK Видео in the list;
-  /// 4: TVOE by name and year for titles newer than our cards).
-  private static let version = URLQueryItem(name: "v", value: "4")
+  /// 4: TVOE by name and year for titles newer than our cards; 5: pages set by hand on Kinogo
+  /// and the like, searches told from pages).
+  private static let version = URLQueryItem(name: "v", value: "5")
 
   public init(configuration: MetadataConfiguration,
               client: MetadataHTTPClient = MetadataHTTPClient(),
@@ -164,8 +169,11 @@ public final class WhereToWatchClient: Sendable {
   public func offers(_ query: WatchQuery) async -> [WatchOffer]? {
     guard query.isAskable, let url = url("v1/watch", query.items() + [Self.version]) else { return nil }
     let key = "watch/\(Self.version.value ?? "")/" + query.items().map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
+    // `cache` alone keeps the answer: URLCache held it an hour more after a page was saved in
+    // Title IDs, which clears only ours (Sasha 2026-12-25, a kinogo page that did not show).
     let entry = await cache.deduped(key: key, ttl: Self.ttl) { [client] in
-      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+      (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+        .map { MetadataCache.Entry(payload: $0) }
     }
     guard let entry, let body = try? client.decode(OffersDTO.self, from: entry.payload) else { return nil }
     return body.offers

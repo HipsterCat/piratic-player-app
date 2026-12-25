@@ -224,6 +224,29 @@ final class WhereToWatchPopupGroupsTests: XCTestCase {
     XCTAssertEqual(groups.inApp.map(\.id), ["soap4me"])
   }
 
+  /// «Слово пацана» with «Весь мир» (Sasha, 2026-12-25): CDA and Belas Artes, which have no
+  /// page of it, stood above Wink and START, which do.
+  func testServicesWithThePageComeBeforeOnesToSearch() {
+    func linked(_ id: String, _ kinds: [WatchOffer.Kind], _ url: String?, search: Bool = false) -> WatchOffer {
+      WhereToWatchClient.offer(offer(id, kinds, ["RU"]), url: url.flatMap(URL.init(string:)), isSearch: search)
+    }
+    let offers = [linked("2214", [.flatrate], nil), linked("free-search", [.free], "https://a.b/search?q=x", search: true),
+                  linked("rutube", [.search], "https://rutube.ru/search/?query=x"),
+                  linked("557", [.flatrate], "https://wink.ru/media_items/149611047"),
+                  linked("kp:START", [.flatrate], "https://start.ru/watch/slovo-pacana"),
+                  linked("kinogo", [.free], "https://kinogo.li/80543-x.html"),
+                  linked("soap4me", [.flatrate], nil)]
+    XCTAssertEqual(WhereToWatchPreferences.ordered(offers).map(\.id),
+                   ["soap4me", "kinogo", "557", "kp:START", "free-search", "2214", "rutube"])
+  }
+
+  func testLampacsOwnSourceStandsForItsSite() {
+    let sources = [LampacSourceRow(id: "kinogo", provider: WatchProvider(id: "kinogo", name: "Kinogo"), line: nil)]
+    let offers = [offer("Kinogo", [.free], []), offer("Wink", [.flatrate], ["RU"])]
+    XCTAssertEqual(WhereToWatchPreferences.besides(sources, offers).map(\.id), ["Wink"])
+    XCTAssertEqual(WhereToWatchPreferences.besides([], offers).count, 2)
+  }
+
   func testWorldKeepsEveryServiceTogether() {
     let groups = WhereToWatchPreferences.groups(world, country: "ALL")
     XCTAssertEqual(groups.abroad, [])
