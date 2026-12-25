@@ -1215,6 +1215,11 @@ struct SeasonsRailView: View {
       .sheet(item: $episodeListStart, onDismiss: runAfterEpisodeList) { start in
         episodeListSheet(start)
           .modifier(infoPopup(inList: true))
+#if os(macOS)
+          // Outside the popup's modifier, which reads it: Info over the list is a sheet of
+          // its own, not a panel on the page under it.
+          .environment(\.infoPopupHost, nil)
+#endif
           .pageColorScheme()
       }
       .sheet(item: $browsingSeason) { info in
@@ -1626,11 +1631,23 @@ struct SeasonsRailView: View {
     try? await Task.sleep(for: .seconds(3))
     guard !Task.isCancelled, !debugOpenedEpisodeInfo else { return }
     let tab = selectedTabID ?? Self.preferredOpeningTabID(seasons: seasons)
+    // Any kind of entry: a TMDB-only title (`-PIRATICOpenTMDB`) has nothing playable.
     let match = entries.first { entry in
-      guard case .playable(let season, let episode, _) = entry else { return false }
-      return episode.number == number && (tab == nil || season.id == tab)
+      guard let season = entry.season else { return false }
+      return entry.episodeNumber == number && (tab == nil || season.id == tab)
     }
     guard let match else { return }
+#if !os(tvOS)
+    // With `-PIRATICOpenEpisodeList next` too: Info over the list, as a press on a row.
+    if UserDefaults.standard.string(forKey: "PIRATICOpenEpisodeList") != nil {
+      for _ in 0..<10 where episodeListStart == nil {
+        try? await Task.sleep(for: .seconds(1))
+        if Task.isCancelled { return }
+      }
+      try? await Task.sleep(for: .seconds(1))
+      guard !Task.isCancelled else { return }
+    }
+#endif
     debugOpenedEpisodeInfo = true
     presentEpisodeInfo(entryID: match.id)
     // `-PIRATICOpenInfoTab season` / `series`: on the «Сезон» / «Сериал» tab.
