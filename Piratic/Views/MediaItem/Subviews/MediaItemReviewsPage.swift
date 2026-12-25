@@ -18,8 +18,8 @@ struct MediaItemRatingsAndReviewsPage: View {
   @State private var payload: RatingsAndReviews
   /// Something newer came while the reader was down the page.
   @State private var isBehind = false
-  /// Late cards are joining: they fade in where they stand. Off again once they are in, before
-  /// a switch of tabs: a card leaves by the transition it was last drawn with.
+  /// Late cards are joining: they fade in where they stand. Off again once they are in, so a
+  /// switch of tabs slides the cards in.
   @State private var isJoining = false
   @State private var joins = 0
 
@@ -243,7 +243,9 @@ struct MediaItemRatingsAndReviewsPage: View {
   }
 
   private func cardTransition(_ edge: Edge) -> AnyTransition {
-    isJoining ? .joiningInPlace : .opacity.combined(with: .move(edge: edge))
+    // A card leaves by the transition it came in with, so both leave to their side.
+    let slide = AnyTransition.opacity.combined(with: .move(edge: edge))
+    return isJoining ? .joiningInPlace(removal: slide) : slide
   }
 
   /// The cards of one side, each on its own in the page's `ColumnFlow`. `beside`: the other

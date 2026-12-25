@@ -4250,8 +4250,8 @@ struct MediaItemRatingsCard: View {
 extension AnyTransition {
   /// A row or card that joins a list already on screen: it shows once the ones it pushes
   /// aside have moved, so their texts never cross.
-  static var joiningInPlace: AnyTransition {
-    .asymmetric(insertion: .opacity.animation(.smooth(duration: 0.25).delay(0.2)), removal: .opacity)
+  static func joiningInPlace(removal: AnyTransition = .opacity) -> AnyTransition {
+    .asymmetric(insertion: .opacity.animation(.smooth(duration: 0.25).delay(0.2)), removal: removal)
   }
 }
 
@@ -4280,10 +4280,10 @@ struct MediaItemRatingSourceRows: View {
           if index > 0 {
             // A list's separator: from the row's text, not the card's edge.
             Divider().padding(.leading, BlockMetrics.padding)
-              .transition(.joiningInPlace)
+              .transition(.joiningInPlace())
           }
           row(score, peak: peak)
-            .transition(.joiningInPlace)
+            .transition(.joiningInPlace())
         }
       }
       // The rows run edge to edge, so a pressed row lights the whole width as a list
