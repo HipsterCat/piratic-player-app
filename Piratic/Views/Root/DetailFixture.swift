@@ -205,7 +205,9 @@ enum DetailFixture: String, CaseIterable, Identifiable {
       json["rating"] = 126
       json["rating_votes"] = 164
       json["views"] = 730_000
-      json["posters"] = DetailFixtureArt.posters(seed: 0, label: "Новый день")
+      var posters = DetailFixtureArt.posters(seed: 0, label: "Новый день")
+      if DebugLaunch.fixturePosterOnly { posters["wide"] = "" }
+      json["posters"] = posters
       json["videos"] = [filmVideo]
     }
     do {
@@ -391,7 +393,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
   /// What TMDB says about the title, dated from today.
   var metadata: TitleMetadata {
     var meta = TitleMetadata()
-    meta.artwork.backdrop = DetailFixtureArt.backdrop(seed: 0)
+    meta.artwork.backdrop = DebugLaunch.fixturePosterOnly ? nil : DetailFixtureArt.backdrop(seed: 0)
     meta.attribution = [.tmdb]
     switch self {
     case .awaiting:
@@ -679,13 +681,10 @@ struct DetailFixtureRoot: View {
     .environment(\.usesTVUIKitPosters, FeatureFlags.tvUIKitPosters)
     .environment(\.mediaNavigation) { value in
       if let route = value as? Route {
-#if os(iOS) || os(visionOS)
-        // Presented over the app, as in the real tabs (`PresentedPlayerHost`).
         if route.isPlayerRoute {
-          navigationState.presentPlayer(route)
+          navigationState.showPlayer(route)
           return
         }
-#endif
         path.append(route)
       }
     }
@@ -719,7 +718,7 @@ struct DetailFixtureRoot: View {
       // Its own task: the stack's `.task` is cancelled once the player covers it.
       guard UserDefaults.standard.bool(forKey: "PIRATICPiPRestoreProbe"), !PiPRestoreProbe.started else { return }
       PiPRestoreProbe.started = true
-      Task { await PiPRestoreProbe.run(play: { navigationState.presentPlayer($0) },
+      Task { await PiPRestoreProbe.run(play: { navigationState.showPlayer($0) },
                                        sheet: { probeSheet = $0 }) }
     }
     .sheet(isPresented: $probeSheet) {

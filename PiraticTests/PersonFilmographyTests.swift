@@ -33,6 +33,35 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(narrowing.cards(cards, roles: roles).map(\.id), [-3])
   }
 
+  /// «Скоро» takes what has a later day or none, soonest first; the filmography keeps the rest.
+  func testComingTitlesLeaveTheFilmography() {
+    let now = date(2026)
+    let credits = [
+      PersonCredit(tmdbId: 1, mediaType: "movie", title: "Later", releaseDate: date(2028)),
+      PersonCredit(tmdbId: 2, mediaType: "movie", title: "Next", releaseDate: date(2027)),
+      PersonCredit(tmdbId: 3, mediaType: "movie", title: "Out", releaseDate: date(2020)),
+      PersonCredit(tmdbId: 4, mediaType: "movie", title: "Announced"),
+      PersonCredit(tmdbId: 5, mediaType: "tv", title: "Old, no day", voteCount: 3),
+      PersonCredit(tmdbId: 6, mediaType: "movie", title: "On Kinopub")
+    ]
+    let catalog = ["movie/6": CatalogTitle(query: "tmdb:movie/6", kinopubIDs: [77])]
+    // Signed out: the title Кинопаб has is a card with a TMDB id too.
+    let cards = credits.map {
+      MediaCard(id: PersonFilmography.external($0).itemID, posterURL: "", title: $0.title,
+                primaryAction: .openDetail)
+    }
+
+    let split = PersonFilmography.splitComing(cards, credits: credits, catalog: catalog, now: now)
+    XCTAssertEqual(split.coming.map(\.title), ["Next", "Later", "Announced"])
+    XCTAssertEqual(split.coming.first?.releaseDate, date(2027))
+    XCTAssertEqual(split.out.map(\.title), ["Out", "Old, no day", "On Kinopub"])
+
+    // Nothing out yet: the filmography is not left empty under a folded row.
+    let debut = PersonFilmography.splitComing([cards[3]], credits: credits, now: now)
+    XCTAssertEqual(debut.out.map(\.title), ["Announced"])
+    XCTAssertTrue(debut.coming.isEmpty)
+  }
+
   func testYearWindowWithholdsOlderCreditsUntilLoaded() {
     let kinopub = [
       sampleItem(title: "New Film / New Film", year: 2024),
@@ -410,10 +439,15 @@ final class SearchTabsTests: XCTestCase {
 #if !os(tvOS)
   func testCountIsTheSourcesTotalOrWhatHasCome() {
     func found(_ number: String) -> String { String(format: "Catalog_Found".localized, number) }
-    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, isWhole: true), found("129"))
-    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, added: 3, isWhole: false), found("132+"))
-    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: nil, isWhole: false), found("20+"))
-    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 0, total: 0, isWhole: true), "")
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, reachedEnd: false), found("129"))
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, shown: 23, reachedEnd: false, addsMore: true), found("129+"))
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: nil, reachedEnd: false), found("20+"))
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 0, total: 0, reachedEnd: true), "")
+    // Every page is in: what the page shows, not the source's estimate.
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 74, total: 80, shown: 87, reachedEnd: true), found("87"))
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 74, total: 80, shown: 72, reachedEnd: true), found("72"))
+    // Stopped at our own page limit with more behind it.
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 100, total: 253, reachedEnd: true, isCut: true), found("100+"))
   }
 #endif
 
@@ -439,7 +473,7 @@ final class SearchTabsTests: XCTestCase {
     XCTAssertFalse(tabs.search(for: .ivi) === tabs.search(for: .tmdb))
   }
 
-  private func hit(_ id: Int, series: Bool = false, year: Int, score: Double = 5, votes: Int = 100, page: Int = 1,
+  fileprivate func hit(_ id: Int, series: Bool = false, year: Int, score: Double = 5, votes: Int = 100, page: Int = 1,
                    genres: Set<String> = []) -> UnifiedSearch.Hit {
     UnifiedSearch.Hit(card: MediaCard(id: -id, posterURL: "", title: "T\(id)", scores: MediaScores(tmdb: score, tmdbVotes: votes),
                                       isSeries: series, year: year, primaryAction: .openDetail),
@@ -470,6 +504,38 @@ final class SearchTabsTests: XCTestCase {
     let sorted = filters.apply(to: [hit(1, year: 2000, score: 6), hit(2, year: 2001, score: 9, page: 2),
                                      hit(3, year: 2001, score: 10, votes: 1, page: 2)])
     XCTAssertEqual(UnifiedSearch.merge(hits: sorted, links: [:], kinopub: []).map(\.id), [-2, -1, -3])
+  }
+}
+
+extension SearchTabsTests {
+  /// The common list: a Kinopub card sorts by the TMDB score of the hit it stands for.
+  func testCommonListSortsKinopubCardsWithTMDBs() {
+    let filters = SearchResultsFilter()
+    let hits = [hit(1, year: 2000, score: 6), hit(2, year: 2001, score: 9)]
+    let links = ["movie/2": CatalogTitle(query: "tmdb:movie/2", kinopubIDs: [500])]
+    let extra = UnifiedSearch.KinopubEntry(card: MediaCard(id: 600, posterURL: "", title: "A", year: 2010, primaryAction: .openDetail),
+                                           names: ["A"], year: 2010)
+    let cards = UnifiedSearch.merge(hits: hits, links: links, kinopub: [extra])
+    XCTAssertEqual(filters.sorted(cards, hits: hits, links: links).map(\.id), [-1, 500, 600])
+    filters.update { $0.sort = .rating; $0.sortDescending = true }
+    XCTAssertEqual(filters.sorted(cards, hits: hits, links: links).map(\.id), [500, -1, 600])
+    filters.update { $0.sort = .year }
+    XCTAssertEqual(filters.sorted(cards, hits: hits, links: links).map(\.id), [600, 500, -1])
+  }
+
+  /// One year: the later day first, then the order of relevance, not its reverse.
+  func testSortByYearKeepsRelevanceWithinAYear() {
+    func card(_ id: Int, day: TimeInterval? = nil) -> MediaCard {
+      var card = MediaCard(id: id, posterURL: "", title: "\(id)", year: 2026, primaryAction: .openDetail)
+      card.releaseDate = day.map { Date(timeIntervalSince1970: $0 * 86400) }
+      return card
+    }
+    let filters = SearchResultsFilter()
+    let cards = [card(1), card(2), card(3, day: 1), card(4, day: 2)]
+    filters.update { $0.sort = .year; $0.sortDescending = true }
+    XCTAssertEqual(filters.sorted(cards, hits: [], links: [:]).map(\.id), [4, 3, 1, 2])
+    filters.update { $0.sortDescending = false }
+    XCTAssertEqual(filters.sorted(cards, hits: [], links: [:]).map(\.id), [1, 2, 3, 4])
   }
 }
 

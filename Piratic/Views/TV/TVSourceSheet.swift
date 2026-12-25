@@ -5,9 +5,9 @@
 //  Adding one of the viewer's own TV sources from the TV page's «+» menu: a form sheet per
 //  kind, as Settings › Accounts asks for an account — system Form, close X / Add in the
 //  bar (on the Mac the Info sheet's header: glass xmark, title, glass checkmark), the
-//  error under the field that caused it. Plex signs in with its PIN on the shared
-//  code screen (`AccountSignInView`), Jellyfin with name + password or Quick Connect, Emby with
-//  name + password.
+//  error under the field that caused it. Plex opens straight on the shared code screen
+//  (`AccountSignInView`) and then lists the account's servers, Jellyfin with name +
+//  password or Quick Connect, Emby with name + password.
 //
 
 import SwiftUI
@@ -21,12 +21,18 @@ struct TVSourceSheet: View {
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    SourceFormSheet(title: sheetTitle) {
-      switch kind {
-      case .playlist: PlaylistSourceForm(done: added)
-      case .jellyfin, .emby: JellyfinSourceForm(kind: kind, done: added)
-      case .plex: PlexSourceForm(done: added)
-      }
+    switch kind {
+    case .playlist:
+      SourceFormSheet(title: sheetTitle) { PlaylistSourceForm(done: added) }
+    case .jellyfin, .emby:
+#if os(tvOS)
+      // A screen of its own, as soap4.me's and Lampac's sign-ins (`SourceTVColumn`).
+      JellyfinSourceForm(kind: kind, done: added)
+#else
+      SourceFormSheet(title: sheetTitle) { JellyfinSourceForm(kind: kind, done: added) }
+#endif
+    case .plex:
+      PlexSourceForm(title: sheetTitle, done: added)
     }
   }
 
@@ -464,13 +470,101 @@ private struct JellyfinSourceForm: View {
   @State private var quickConnectTask: Task<Void, Never>?
 
   var body: some View {
+    content
+      .onDisappear { quickConnectTask?.cancel() }
+  }
+
+  private var confirmTitle: String {
+    server == nil ? "TVSource_Continue".localized : "TVSource_SignIn".localized
+  }
+
+  private var canConfirm: Bool {
+    server == nil ? JellyfinClient.serverURL(from: address) != nil
+                  : !user.trimmingCharacters(in: .whitespaces).isEmpty
+  }
+
+  private func confirm() {
+    guard canConfirm, !isWorking else { return }
+    if server == nil { Task { await findServer() } } else { Task { await signIn() } }
+  }
+
+  private var addressField: some View {
+    TextField("TVSource_ServerURL".localized, text: $address,
+              prompt: tvPrompt("TVSource_ServerURL_TVPrompt", else: Text(verbatim: "http://\(kind.rawValue).local:8096")))
+      .urlField()
+      .disabled(server != nil)
+  }
+
+  private var userField: some View {
+    TextField("TVSource_User".localized, text: $user)
+      .textContentType(.username)
+#if !os(macOS)
+      .textInputAutocapitalization(.never)
+#endif
+      .autocorrectionDisabled()
+  }
+
+  private var passwordField: some View {
+    SecureField("TVSource_Password".localized, text: $password)
+      .textContentType(.password)
+  }
+
+  @ViewBuilder
+  private var insecureWarning: some View {
+    if server?.url.scheme?.lowercased() == "http" {
+      Label("TVSource_InsecureWarning", systemImage: "exclamationmark.triangle.fill")
+        .foregroundStyle(.orange)
+    }
+  }
+
+#if os(tvOS)
+  private var content: some View {
+    SourceTVColumn(provider: kind == .emby ? .emby : .jellyfin) {
+      Group {
+        addressField
+        if server != nil {
+          userField
+          passwordField
+        }
+      }
+      .disabled(isWorking)
+    } message: {
+      VStack(spacing: 12) {
+        if let error {
+          Text(verbatim: error).foregroundStyle(.red)
+        } else if let server {
+          Label(server.name, systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+        } else {
+          Text(String(format: "TVSource_Jellyfin_Footer".localized, kind.title)).foregroundStyle(.secondary)
+        }
+        insecureWarning
+        if let quickCode {
+          LabeledContent("TVSource_QuickConnect_Code".localized) {
+            Text(verbatim: quickCode).font(.title2.monospacedDigit().weight(.semibold))
+          }
+          .fixedSize()
+          Text("TVSource_QuickConnect_Hint").foregroundStyle(.secondary)
+        }
+      }
+    } actions: {
+      TVSourcePrimaryButton(title: confirmTitle, isEnabled: canConfirm, isBusy: isWorking,
+                            maxWidth: .infinity, action: confirm)
+      // Emby has no Quick Connect.
+      if server?.kind == .jellyfin, quickCode == nil {
+        Button { startQuickConnect() } label: {
+          Text("TVSource_QuickConnect").frame(maxWidth: .infinity)
+        }
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .disabled(isWorking)
+      }
+    }
+  }
+#else
+  private var content: some View {
     Form {
       Section {
-        TextField("TVSource_ServerURL".localized, text: $address,
-                  prompt: tvPrompt("TVSource_ServerURL_TVPrompt", else: Text(verbatim: "http://\(kind.rawValue).local:8096")))
-          .urlField()
-          .disabled(server != nil)
-          .tvFieldRow()
+        addressField
       } footer: {
         if server == nil {
           if let error { Text(error).foregroundStyle(.red) } else { Text(String(format: "TVSource_Jellyfin_Footer".localized, kind.title)) }
@@ -480,16 +574,8 @@ private struct JellyfinSourceForm: View {
       }
       if server != nil {
         Section {
-          TextField("TVSource_User".localized, text: $user)
-            .textContentType(.username)
-#if !os(macOS)
-            .textInputAutocapitalization(.never)
-#endif
-            .autocorrectionDisabled()
-            .tvFieldRow()
-          SecureField("TVSource_Password".localized, text: $password)
-            .textContentType(.password)
-            .tvFieldRow()
+          userField
+          passwordField
         } footer: {
           // The warning stays under an error too: Sign In can still be retried over the
           // same plain connection.
@@ -497,10 +583,7 @@ private struct JellyfinSourceForm: View {
             if let error {
               Text(error).foregroundStyle(.red)
             }
-            if server?.url.scheme?.lowercased() == "http" {
-              Label("TVSource_InsecureWarning", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-            }
+            insecureWarning
           }
         }
       }
@@ -511,9 +594,7 @@ private struct JellyfinSourceForm: View {
             LabeledContent("TVSource_QuickConnect_Code".localized) {
               Text(verbatim: quickCode)
                 .font(.title2.monospacedDigit().weight(.semibold))
-#if !os(tvOS)
                 .textSelection(.enabled)
-#endif
             }
             Text("TVSource_QuickConnect_Hint").font(.footnote).foregroundStyle(.secondary)
           } else {
@@ -525,14 +606,9 @@ private struct JellyfinSourceForm: View {
       }
     }
     .disabled(isWorking)
-    .onDisappear { quickConnectTask?.cancel() }
-    .tvSourceConfirm(server == nil ? "TVSource_Continue".localized : "TVSource_SignIn".localized,
-                     isEnabled: server == nil ? JellyfinClient.serverURL(from: address) != nil
-                                              : !user.trimmingCharacters(in: .whitespaces).isEmpty,
-                     isBusy: isWorking) {
-      if server == nil { Task { await findServer() } } else { Task { await signIn() } }
-    }
+    .tvSourceConfirm(confirmTitle, isEnabled: canConfirm, isBusy: isWorking) { confirm() }
   }
+#endif
 
   private func findServer() async {
     guard let url = JellyfinClient.serverURL(from: address) else { return }
@@ -604,10 +680,12 @@ private struct JellyfinSourceForm: View {
 
 // MARK: - Plex
 
+/// Not signed in: the code at once, with no page asking to ask for it (Sasha 2026-12-25).
+/// The account's servers take its place once Plex confirms.
 private struct PlexSourceForm: View {
+  let title: String
   let done: () -> Void
   @State private var account = PlexAccount.shared
-  @State private var showsSignIn = false
   @State private var servers: [PlexServerClient.Server]?
   @State private var connecting: String?
   @State private var error: String?
@@ -615,45 +693,17 @@ private struct PlexSourceForm: View {
   @State private var insecureServer: PlexServerClient.Server?
 
   var body: some View {
-    Form {
-      if !account.isSignedIn {
-        Section {
-          Button("TVSource_Plex_SignIn".localized) { showsSignIn = true }
-        } footer: {
-          Text("TVSource_Plex_Footer")
-        }
+    // A ZStack, not a Group: `onDisappear` is the sheet's own, not each branch's.
+    ZStack {
+      if account.isSignedIn {
+        serverPicker
       } else {
-        Section {
-          if let servers {
-            if servers.isEmpty {
-              Text("TVSource_Error_PlexNoServer").foregroundStyle(.secondary)
-            }
-            ForEach(servers) { server in
-              Button {
-                Task { await connect(server) }
-              } label: {
-                HStack {
-                  Label(server.name, systemImage: "server.rack")
-                  Spacer()
-                  if connecting == server.id { ProgressView().controlSize(.small) }
-                }
-                .contentShape(Rectangle())
-              }
-              .buttonStyle(.plain)
-              .disabled(connecting != nil)
-            }
-          } else {
-            HStack { Spacer(); ProgressView(); Spacer() }
-          }
-        } header: {
-          Text(String(format: "TVSource_Plex_Servers".localized, account.username ?? "Plex"))
-        } footer: {
-          if let error { Text(error).foregroundStyle(.red) } else { Text("TVSource_Server_Footer") }
-        }
+        AccountSignInView(integration: .plex, closesWhenSignedIn: false)
       }
     }
-    .sheet(isPresented: $showsSignIn) {
-      AccountSignInView(integration: .plex)
+    // Swiped away or closed with Esc: stop asking Plex about the code.
+    .onDisappear {
+      if !account.isSignedIn { account.cancelSignIn() }
     }
     .confirmationDialog("TVSource_Plex_InsecureTitle".localized,
                         isPresented: Binding(get: { insecureServer != nil }, set: { if !$0 { insecureServer = nil } }),
@@ -668,6 +718,76 @@ private struct PlexSourceForm: View {
       insecureServer = nil
       servers = nil
       await loadServers()
+    }
+  }
+
+#if os(tvOS)
+  private var serverPicker: some View {
+    // Scrolls only when the account has more servers than fit.
+    ScrollView {
+      SourceTVColumn(provider: .plex) {
+        serverRows
+      } message: {
+        serversFooter
+      } actions: {
+        EmptyView()
+      }
+    }
+    .defaultScrollAnchor(.center, for: .alignment)
+    .scrollClipDisabled()
+  }
+#else
+  private var serverPicker: some View {
+    SourceFormSheet(title: title) {
+      Form {
+        Section {
+          serverRows
+        } header: {
+          Text(String(format: "TVSource_Plex_Servers".localized, account.username ?? "Plex"))
+        } footer: {
+          serversFooter
+        }
+      }
+    }
+  }
+#endif
+
+  @ViewBuilder
+  private var serverRows: some View {
+    if let servers {
+      if servers.isEmpty {
+        Text("TVSource_Error_PlexNoServer").foregroundStyle(.secondary)
+      }
+      ForEach(servers) { server in
+        Button {
+          Task { await connect(server) }
+        } label: {
+          HStack {
+            Label(server.name, systemImage: "server.rack")
+            Spacer()
+            if connecting == server.id { ProgressView().controlSize(.small) }
+          }
+          .contentShape(Rectangle())
+        }
+#if os(tvOS)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+#else
+        .buttonStyle(.plain)
+#endif
+        .disabled(connecting != nil)
+      }
+    } else {
+      HStack { Spacer(); ProgressView(); Spacer() }
+    }
+  }
+
+  @ViewBuilder
+  private var serversFooter: some View {
+    if let error {
+      Text(error).foregroundStyle(.red)
+    } else {
+      Text("TVSource_Server_Footer").foregroundStyle(.secondary)
     }
   }
 

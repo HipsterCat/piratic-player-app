@@ -50,19 +50,25 @@ enum LibraryBrowserSubtitle {
   }
 
   /// A search's answer: the total its source gives, else what has come so far, «20+» while
-  /// there is more. `added`: another source's finds listed after it, `addsMore`: with more
-  /// of those to come.
+  /// there is more. `shown`: what the page lists when another source's finds are mixed in,
+  /// `addsMore`: with more to come. A number without a «+» is the one the end of the list says.
   @MainActor
-  static func text(for search: TitleSearch, added: Int = 0, addsMore: Bool = false) -> String {
+  static func text(for search: TitleSearch, shown: Int? = nil, addsMore: Bool = false) -> String {
     guard search.answeredQuery == search.query else {
       return search.loadFailed ? "" : String(localized: "Loading")
     }
-    return foundText(loaded: search.cards.count, total: search.foundTitles, added: added,
-                     isWhole: !addsMore && (search.foundTitles != nil || search.reachedEnd))
+    return foundText(loaded: search.cards.count, total: search.foundTitles, shown: shown,
+                     reachedEnd: search.reachedEnd, isCut: search.isCut, addsMore: addsMore)
   }
 
-  static func foundText(loaded: Int, total: Int?, added: Int = 0, isWhole: Bool) -> String {
-    let count = max(loaded, total ?? 0) + added
+  /// A source's total is an estimate: TMDB's counts people on the pages to come. With every
+  /// page in, the page itself is the count, the same as the line under its last card
+  /// («Найдено 93» over «Загружено всё — 87», Sasha 2026-12-25).
+  static func foundText(loaded: Int, total: Int?, shown: Int? = nil, reachedEnd: Bool,
+                        isCut: Bool = false, addsMore: Bool = false) -> String {
+    let shown = shown ?? loaded
+    let count = reachedEnd ? shown : max(shown, total ?? 0)
+    let isWhole = !addsMore && (reachedEnd ? !isCut : total != nil)
     guard count > 0 else { return "" }
     let formatted = count.formatted(.number.grouping(.automatic)) + (isWhole ? "" : "+")
     return String(format: String(localized: "Catalog_Found"), formatted)

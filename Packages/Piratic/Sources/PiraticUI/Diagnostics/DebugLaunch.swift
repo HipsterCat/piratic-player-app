@@ -117,6 +117,16 @@ public enum DebugLaunch {
 #endif
   }
 
+  /// `-PIRATICFixturePosterOnly YES`: the detail fixture's film has a poster and no wide
+  /// picture, so the hero lays out for the poster.
+  public static var fixturePosterOnly: Bool {
+#if DEBUG
+    UserDefaults.standard.bool(forKey: "PIRATICFixturePosterOnly")
+#else
+    false
+#endif
+  }
+
   /// `-PIRATICLibraryFixture YES`: the app root is the real Library (sidebar and page) on a
   /// stand-in API that lists a handful of followed series with episodes waiting (see
   /// `LibraryFixture` in the app) — Subscriptions as a signed-in account has them, with

@@ -56,7 +56,9 @@ final class TitleSearch {
   private(set) var isLoading = false
   private(set) var loadFailed = false
   private(set) var reachedEnd = false
-  /// How many titles the whole answer holds; nil when its source does not say.
+  /// The source has pages past the last one asked (`maxPages`).
+  private(set) var isCut = false
+  /// How many titles the whole answer holds, by its source's estimate; nil when it does not say.
   private(set) var foundTitles: Int?
 
   private(set) var trendingPeople: [Person] = []
@@ -189,6 +191,7 @@ final class TitleSearch {
     linkKinopub(result.titles.map(\.key))
     nextPage = page + 1
     let lastPage = min(result.totalPages, maxPages)
+    isCut = result.totalPages > maxPages
     guard source != nil else {
       reachedEnd = nextPage > lastPage || (result.titles.isEmpty && result.people.isEmpty)
       return

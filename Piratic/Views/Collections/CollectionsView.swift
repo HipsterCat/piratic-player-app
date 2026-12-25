@@ -315,8 +315,8 @@ struct CollectionsView: View {
       if let logo = UIImage(named: "collection-logo-\(id)") { return .logo(logo) }
       guard let model, let collection = model.collections.first(where: { $0.id == id }),
             let preview = await CollectionPreviewStore.shared.preview(for: collection, service: service),
-            !preview.cards.isEmpty else { return nil }
-      return .covers(preview.cards.prefix(3).map(\.coverLadder))
+            !preview.covers.isEmpty else { return nil }
+      return .covers(preview.covers.prefix(3).map(\.coverLadder))
     }
   }
 
@@ -598,7 +598,7 @@ private struct CollectionCardLink: View {
                               total: count.flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
                               stats: CollectionCounts.stats(watchers: collection.watchers,
                                                             views: collection.views),
-                              posters: preview?.cards ?? [],
+                              posters: preview?.covers ?? [],
                               cover: CollectionCoverArt.cover(for: collection.id))
 #if os(tvOS)
     Button(action: open) { tile }
@@ -667,7 +667,7 @@ private struct CollectionCoverRow: View {
       CollectionRow(title: collection.displayTitle,
                     total: (preview?.count ?? collection.itemsCount).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
                     stats: CollectionCounts.stats(watchers: collection.watchers, views: collection.views),
-                    posters: preview?.cards ?? [])
+                    posters: preview?.covers ?? [])
     }
     .buttonStyle(CardPressStyle())
     .task(id: CollectionRevision(collection)) {
@@ -687,10 +687,8 @@ private struct CollectionPeek: View {
   let preview: CollectionPreview?
 
   /// Two rows of covers at most; how many fit a row comes from the width.
-  private static let coverLimit = 8
-
   var body: some View {
-    let cards = Array((preview?.cards ?? []).prefix(Self.coverLimit))
+    let cards = preview?.covers ?? []
     let count = preview?.count ?? collection.itemsCount
     VStack(alignment: .leading, spacing: 12) {
       VStack(alignment: .leading, spacing: 2) {
@@ -738,12 +736,12 @@ private struct CollectionRevision: Hashable {
     updated = collection.updated
   }
 
-  /// Nil when `current` already matches the collection, or the fetch finished for a
+  /// Nil when `current` already matches the collection and its order, or the fetch finished for a
   /// revision that is no longer current.
   @MainActor
   static func loadPreview(_ current: CollectionPreview?, for collection: Collection,
                           service: CollectionsService) async -> CollectionPreview? {
-    if let current, collection.updated == nil || current.updated == collection.updated { return nil }
+    if let current, current == CollectionPreviewStore.shared.cached(collection) { return nil }
     let loaded = await CollectionPreviewStore.shared.preview(for: collection, service: service)
     guard !Task.isCancelled else { return nil }
     return loaded
@@ -752,7 +750,8 @@ private struct CollectionRevision: Hashable {
 
 // MARK: - Shelf
 
-/// One collection as a shelf of its first titles; the header opens the whole collection.
+/// One collection as a shelf of its first titles, in the order its page shows them
+/// (`CollectionOrders`); the header opens the whole collection.
 private struct CollectionShelf: View {
   let collection: Collection
   let service: CollectionsService
@@ -786,6 +785,10 @@ private struct CollectionShelf: View {
       if let loaded = await CollectionRevision.loadPreview(preview, for: collection, service: service) {
         preview = loaded
       }
+    }
+    // Another order picked on the collection's page, while this shelf waits under it.
+    .onReceive(CollectionPreviewStore.shared.changed.filter { $0 == collection.id }) { _ in
+      if let kept = CollectionPreviewStore.shared.cached(collection) { preview = kept }
     }
   }
 }

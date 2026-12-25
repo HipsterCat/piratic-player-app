@@ -1215,6 +1215,11 @@ struct SeasonsRailView: View {
       .sheet(item: $episodeListStart, onDismiss: runAfterEpisodeList) { start in
         episodeListSheet(start)
           .modifier(infoPopup(inList: true))
+#if os(macOS)
+          // Outside the popup's modifier, which reads it: Info over the list is a sheet of
+          // its own, not a panel on the page under it.
+          .environment(\.infoPopupHost, nil)
+#endif
           .pageColorScheme()
       }
       .sheet(item: $browsingSeason) { info in
@@ -1586,7 +1591,7 @@ struct SeasonsRailView: View {
 
   /// TMDB's name for the season when it is one («Книга первая: Вода»); «Сезон N» when it is
   /// only the number spelled out, or there is none.
-  static func seasonName(_ name: String?, number: Int) -> String {
+  nonisolated static func seasonName(_ name: String?, number: Int) -> String {
     // TMDB's word for season 0 is «Спецматериалы».
     guard number != 0 else { return SeasonText(0).formatted(.long) }
     let fallback = String(format: "MediaItem_SeasonSingle".localized, number)
@@ -2710,9 +2715,8 @@ struct SeasonsRailView: View {
     guard let entry = entries.first(where: { $0.id == entryID }) else { return }
     switch entry {
     case .playable(let season, let episode, let schedule) where !Self.clocksOut(episode, schedule):
-      // `PlayerLink` is a plain `NavigationLink(value:)` off macOS, and a UIKit cell
-      // cannot host one — the same environment hook the other TVUIKit rails push
-      // through carries the identical route.
+      // A UIKit cell cannot host a `PlayerLink`: the environment hook the other TVUIKit
+      // rails push through carries the identical route.
       mediaNavigation?(linkProvider.player(for: filled(episode, in: season)))
     case .playable(_, _, let schedule):
       pressWaiting(entry, message: Self.unavailableMessage(date: schedule?.airDate,
@@ -5124,6 +5128,7 @@ private struct EpisodeCommentsPage: View {
 
 /// The episode's comments on MyShows, the arrow in the bar's corner over the comments and
 /// over one opened whole (Sasha, 2026-12-25).
+@MainActor
 private func myShowsPageLink(_ page: URL) -> InfoPopupPageLink {
   InfoPopupPageLink(Text("MediaItem_MyShowsAllComments"), url: page)
 }

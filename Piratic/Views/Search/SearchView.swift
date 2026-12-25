@@ -52,6 +52,10 @@ struct SearchView: View {
   @State private var navigationTitleText: String = "Search".localized
   private var tabs: SearchTabs { .shared }
 #if !os(tvOS)
+  /// The sort of what is not Kinopub's listing: the common list and the sources' tabs.
+  @ObservedObject private var sourceFilters = SearchTabs.shared.filters
+#endif
+#if !os(tvOS)
   @State private var showingFilters = false
 #endif
 
@@ -733,7 +737,7 @@ struct SearchView: View {
       // тулбар остается как прежде когда неактивен»).
       .modifier(SearchPillsBar(signedIn: true, showsSource: showsTabs, hasQuery: hasQuery) {
         if sourceSearch == nil {
-          FilterBarMenus(catalog: catalog, showsSearchField: true)
+          FilterBarMenus(catalog: catalog, showsSearchField: true, sourceSort: sourceSort)
         } else {
           FilterBarMenus(catalog: tabs.filters)
         }
@@ -776,7 +780,8 @@ struct SearchView: View {
         LibraryFiltersToolbar(catalog: catalog,
                               chrome: .full,
                               showingFilters: $showingFilters,
-                              filtersEnabled: sourceSearch == nil)
+                              filtersEnabled: sourceSearch == nil,
+                              sourceSort: sourceSort)
       }
       .catalogGridChrome()
 #if os(macOS)
@@ -787,7 +792,7 @@ struct SearchView: View {
       }
 #endif
       .sheet(isPresented: $showingFilters) {
-        LibraryFilterSheet(catalog: catalog)
+        LibraryFilterSheet(catalog: catalog, offersSort: sourceSort == nil)
 #if os(macOS)
           .frame(minWidth: 420, minHeight: 560)
 #endif
@@ -811,7 +816,10 @@ struct SearchView: View {
         applyPending(pending)
       }
 #if os(macOS)
-      .onChange(of: navigationState.macSearchQuery) { _, newValue in submit(newValue) }
+      .onChange(of: navigationState.macSearchQuery) { _, newValue in
+        if newValue.isEmpty { tabs.filters.reset() }
+        submit(newValue)
+      }
       .onChange(of: tab) { _, _ in openTab(text: navigationState.macSearchQuery) }
       .task { askOpenTab(navigationState.macSearchQuery) }
 #else
@@ -846,6 +854,16 @@ struct SearchView: View {
   /// The open tab's own search; nil on «Все» and «Кинопаб», which `catalog` answers.
   private var sourceSearch: TitleSearch? { showsTabs ? tabs.search(for: tab) : nil }
 
+  /// Whoever sorts the page when Kinopub's catalog does not. Read off what was asked, not off
+  /// what has answered, so the button does not change its words while a query is on its way.
+  private var sourceSort: SearchResultsFilter? {
+    if sourceSearch != nil { return sourceFilters }
+    let tmdbFailed = titleSearch.loadFailed && titleSearch.answeredQuery != titleSearch.query
+    guard showsTabs, tab == .all, catalog.searchField == nil, !catalog.filter.hasActiveFilters,
+          !tmdbFailed else { return nil }
+    return sourceFilters
+  }
+
   private func sourceResults(_ search: TitleSearch) -> some View {
     SourceSearchResults(search: search, signedIn: true, filters: tabs.filters)
   }
@@ -854,10 +872,8 @@ struct SearchView: View {
 #if os(macOS)
     if let sourceSearch { return LibraryBrowserSubtitle.text(for: sourceSearch) }
     if showsUnifiedResults {
-      // Kinopub's own finds come on top of TMDB's total; the overlap is counted once.
-      return LibraryBrowserSubtitle.text(for: titleSearch,
-                                         added: max(0, unifiedCards.count - titleSearch.cards.count),
-                                         addsMore: catalog.hasMorePages)
+      return LibraryBrowserSubtitle.text(for: titleSearch, shown: unifiedCards.count,
+                                         addsMore: catalog.hasMorePages || catalog.isLoading || titleSearch.canLoadMore)
     }
 #else
     if showsUnifiedResults || sourceSearch != nil { return "" }
@@ -898,7 +914,7 @@ struct SearchView: View {
 
   @ViewBuilder
   private var unifiedResults: some View {
-    let cards = unifiedCards
+    let cards = sourceFilters.sorted(unifiedCards, hits: titleSearch.hits, links: titleSearch.links)
     let people = titleSearch.people
     let tmdbWaiting = titleSearch.answeredQuery != titleSearch.query && !titleSearch.loadFailed
     if cards.isEmpty && people.isEmpty {
@@ -952,9 +968,21 @@ struct SearchView: View {
         },
         header: people.isEmpty ? nil : { inset in
           AnyView(SearchPeopleRail(title: "Search_People", people: people, inset: inset))
-        }
+        },
+        offersListLayout: true
       )
+      // A sort asks a few more pages, one at a time, as on a source's tab.
+      .onChange(of: SortFill(isSorted: sourceFilters.filter.sort != .recentlyAdded, loaded: titleSearch.cards.count,
+                             isLoading: titleSearch.isLoading), initial: true) { _, state in
+        if state.isSorted, !state.isLoading { titleSearch.fillForFilter() }
+      }
     }
+  }
+
+  private struct SortFill: Equatable {
+    let isSorted: Bool
+    let loaded: Int
+    let isLoading: Bool
   }
 
   private func unifiedPagination(count: Int) -> PaginationState {
