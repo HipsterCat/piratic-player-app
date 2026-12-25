@@ -1233,6 +1233,14 @@ struct MediaItemHeroView: View {
     let onPicture = backdropStage?.hasPicture(for: key) ?? Self.hasHeroWide(mediaItem)
     return onPicture ? .dark : systemColorScheme
   }
+
+  /// Light appearance with no picture and no blur behind the buttons: a title without one,
+  /// one still loading, or the details with «Без фона».
+  private var buttonsOnLightPage: Bool {
+    guard systemColorScheme == .light else { return false }
+    guard backdropStage?.hasPicture(for: Route.backdropKey(itemID: mediaItem.id)) == true else { return true }
+    return inDetails && TitlePageBackgroundStyle.current == .none
+  }
 #endif
   /// A series from the first frame: a listing copy names the type but carries no
   /// seasons, and «Nocturne» opened from one painted as a film — no «Series», no bell —
@@ -5467,7 +5475,7 @@ struct MediaItemHeroView: View {
   /// alert, is presented from here.
   private var tvActions: some View {
     MediaItemTVHeroActions(buttons: actionAppearances.map(tvButton), entry: entryAction,
-                           link: rowLink,
+                           link: rowLink, onLightPage: buttonsOnLightPage,
                            onFocusChange: { target in
                              rowFocus = target
                              if target != nil { actionEntryClaimed = true }
