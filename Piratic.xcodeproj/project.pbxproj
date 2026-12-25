@@ -346,6 +346,7 @@
 		FD6E3F6B592CFA2F098ACE01 /* SearchTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9974583BEC1624FE8B4AE01 /* SearchTabs.swift */; };
 		FD6E3F6B592CFA2F098ACD0F /* TitleSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9974583BEC1624FE8B49623 /* TitleSearch.swift */; };
 		A1C5E5B00000000000005E01 /* SearchSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005E02 /* SearchSuggestions.swift */; };
+		A1C5E5B00000000000005E11 /* MacSearchDropDown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */; };
 		CE7B40378F33FEB94F125C37 /* NavigationLinkProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B5C147932350E32F525F14 /* NavigationLinkProvider.swift */; };
 		CE97EB7E0F90FF641A37A8E9 /* BookmarksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C02F42EF34A8D7A60F16108F /* BookmarksView.swift */; };
 		CEA7F09584D52F9AB7A27793 /* EPGChannelTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2A8C0AB2755BB787B8CE96 /* EPGChannelTable.swift */; };
@@ -815,6 +816,7 @@
 		F9974583BEC1624FE8B4AE01 /* SearchTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchTabs.swift; sourceTree = "<group>"; };
 		F9974583BEC1624FE8B49623 /* TitleSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleSearch.swift; sourceTree = "<group>"; };
 		A1C5E5B00000000000005E02 /* SearchSuggestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchSuggestions.swift; sourceTree = "<group>"; };
+		A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSearchDropDown.swift; sourceTree = "<group>"; };
 		CC7DA582C9AF219DB0F1CBF8 /* SettingsRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsRootView.swift; sourceTree = "<group>"; };
 		CC88E1E12A6586E600E9387F /* Piratic.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Piratic.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A0P1RAT1C000000000000001 /* Piratic */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = Piratic; path = Packages/Piratic; sourceTree = "<group>"; };
@@ -2032,6 +2034,7 @@
 				F9974583BEC1624FE8B4AE01 /* SearchTabs.swift */,
 				F9974583BEC1624FE8B49623 /* TitleSearch.swift */,
 				A1C5E5B00000000000005E02 /* SearchSuggestions.swift */,
+				A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */,
 				F1DA8D1CAFFFD59A93D7C032 /* LibraryFiltersBar.swift */,
 				C4C9ECE49388845CD3EFDE33 /* LibraryBrowserChrome.swift */,
 				EAFF2A1C3F5289E0024FBEF4 /* LibraryFilterSheet.swift */,
@@ -2665,6 +2668,7 @@
 				FD6E3F6B592CFA2F098ACE01 /* SearchTabs.swift in Sources */,
 				FD6E3F6B592CFA2F098ACD0F /* TitleSearch.swift in Sources */,
 				A1C5E5B00000000000005E01 /* SearchSuggestions.swift in Sources */,
+				A1C5E5B00000000000005E11 /* MacSearchDropDown.swift in Sources */,
 				B7BCEC504EA08116CAF5D88C /* LibraryFiltersBar.swift in Sources */,
 				EEB0029D992141AA1D313AF2 /* LibraryBrowserChrome.swift in Sources */,
 				C7B7A701766B16439FA89404 /* LibraryFilterSheet.swift in Sources */,
