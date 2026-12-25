@@ -756,8 +756,14 @@ struct TabsNavigationView: View {
   /// does not report it (the selection does not change), so each row also sees its own
   /// clicks — and ignores the one that just selected it.
   private func sidebarReselect(_ tab: NavigationTabs) {
-    guard tab == navigationState.selectedTab,
-          sidebarReselectGuard.allows(at: .now) else { return }
+    guard tab == navigationState.selectedTab else {
+      // On macOS 26 a row that sees its own clicks keeps them from the list, so the pick is
+      // made here (probed on 26.7; macOS 27.0's list still gets them). In Edit the click is
+      // the checkbox's.
+      if #unavailable(macOS 27), sidebarEditing == nil { sidebarSelection.wrappedValue = tab }
+      return
+    }
+    guard sidebarReselectGuard.allows(at: .now) else { return }
     navigationState.reselect(tab)
   }
 
