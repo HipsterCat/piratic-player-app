@@ -95,6 +95,109 @@ final class SectionStateTests: XCTestCase {
     XCTAssertTrue(navigation.bookmarksRoutes.isEmpty)
   }
 
+#if os(tvOS)
+  private func withNavigationStyle(_ style: TVNavigationStyle, _ body: () -> Void) {
+    let defaults = UserDefaults.standard
+    let old = defaults.string(forKey: TVNavigationStyle.storageKey)
+    defaults.set(style.rawValue, forKey: TVNavigationStyle.storageKey)
+    defer { defaults.set(old, forKey: TVNavigationStyle.storageKey) }
+    body()
+  }
+
+  /// The sidebar draws a pushed page over every place: the title leaves the path first, the
+  /// shell follows, and the title is back with its place (Sasha, 2026-12-25).
+  func testTheSidebarParksATitleAndBringsItBack() {
+    withNavigationStyle(.sidebar) {
+      let navigation = NavigationState()
+      navigation.mainRoutes = [.detailsById(1)]
+
+      navigation.selectedTab = .settings
+      XCTAssertTrue(navigation.mainRoutes.isEmpty)
+      XCTAssertEqual(navigation.shownTab, .home, "the shell moved before the title was gone")
+      navigation.showSelectedPlace()
+      XCTAssertEqual(navigation.shownTab, .settings)
+      navigation.shownPlaceDidAppear()
+
+      navigation.selectedTab = .home
+      XCTAssertEqual(navigation.shownTab, .home, "nothing to wait for on Settings")
+      navigation.shownPlaceDidAppear()
+      XCTAssertEqual(navigation.mainRoutes, [.detailsById(1)])
+    }
+  }
+
+  /// A link's page wins over the parked one; choosing the row again still goes to the root.
+  func testALinkAndTheRootWinOverAParkedTitle() {
+    withNavigationStyle(.sidebar) {
+      let navigation = NavigationState()
+      navigation.mainRoutes = [.detailsById(1)]
+      navigation.selectedTab = .movies
+      navigation.showSelectedPlace()
+      navigation.selectBrowseTab(.home)
+      navigation.mainRoutes = [.detailsById(2)]
+      navigation.shownPlaceDidAppear()
+      XCTAssertEqual(navigation.mainRoutes, [.detailsById(2)])
+
+      navigation.reselect(.home)
+      navigation.shownPlaceDidAppear()
+      XCTAssertTrue(navigation.mainRoutes.isEmpty)
+    }
+  }
+
+  /// Leaving Search for a place forgets its title, but still takes it off the screen first.
+  func testASearchTitleIsForgottenOnLeavingForAPlace() {
+    withNavigationStyle(.sidebar) {
+      let navigation = NavigationState()
+      navigation.enterSearch()
+      navigation.searchRoutes = [.detailsById(1)]
+      navigation.selectBrowseTab(.home)
+      XCTAssertEqual(navigation.shownTab, .search)
+      navigation.showSelectedPlace()
+      navigation.enterSearch()
+      navigation.shownPlaceDidAppear()
+      XCTAssertTrue(navigation.searchRoutes.isEmpty)
+    }
+  }
+
+  /// There and back before the shell moved: the title stays where it was.
+  func testThereAndBackAtOnceKeepsTheTitle() {
+    withNavigationStyle(.sidebar) {
+      let navigation = NavigationState()
+      navigation.mainRoutes = [.detailsById(1)]
+      navigation.selectedTab = .settings
+      navigation.selectedTab = .home
+      XCTAssertEqual(navigation.shownTab, .home)
+      XCTAssertEqual(navigation.mainRoutes, [.detailsById(1)])
+    }
+  }
+
+  /// A remount or a sign-out leaves nothing to come back to.
+  func testARemountAndASignOutForgetParkedTitles() {
+    withNavigationStyle(.sidebar) {
+      for forget in [{ (n: NavigationState) in n.clearStacksForShellRemount() }, { $0.forgetParkedPages() }] {
+        let navigation = NavigationState()
+        navigation.mainRoutes = [.detailsById(1)]
+        navigation.selectedTab = .settings
+        navigation.showSelectedPlace()
+        forget(navigation)
+        navigation.selectedTab = .home
+        navigation.shownPlaceDidAppear()
+        XCTAssertTrue(navigation.mainRoutes.isEmpty)
+      }
+    }
+  }
+
+  /// The top tab bar keeps each path in place, as before.
+  func testTheTabBarParksNothing() {
+    withNavigationStyle(.tabBar) {
+      let navigation = NavigationState()
+      navigation.mainRoutes = [.detailsById(1)]
+      navigation.selectedTab = .settings
+      XCTAssertEqual(navigation.shownTab, .settings)
+      XCTAssertEqual(navigation.mainRoutes, [.detailsById(1)])
+    }
+  }
+#endif
+
   /// One model per section for the whole run: Home's banner is not drawn again.
   func testSectionModelIsMadeOnce() {
     let models = SectionModels()
