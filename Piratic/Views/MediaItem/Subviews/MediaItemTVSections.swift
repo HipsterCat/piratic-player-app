@@ -711,7 +711,8 @@ enum MediaItemTVSections {
               secondary: AdvisoryText.dots($0), style: $0.isPositive ? .detail : .value)
       }
       if scales.isEmpty {
-        rows.append(.init(id: "age.legend", text: "MediaItem_LegendAgeRating".localized, style: .detail))
+        rows.append(.init(id: "age.legend", text: age.flatMap(AdvisoryText.meaning) ?? "MediaItem_LegendAgeRating".localized,
+                          style: .detail))
       }
       let title = age.map { "\("MediaItem_AgeRating".localized) \($0)" } ?? "MediaItem_AgeRating".localized
       specs.append(TVPageInfoCard.Spec(id: "age", symbol: "shield", title: title,

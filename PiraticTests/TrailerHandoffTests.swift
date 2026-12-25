@@ -95,4 +95,38 @@ final class TrailerHandoffTests: XCTestCase {
     XCTAssertNil(details.player)
     XCTAssertNil(home.player)
   }
+
+  /// TVOE's logo is always the first seconds: no start lands on it, whatever address the
+  /// stream comes from and whatever start came with it (Sasha, 2026-12-25).
+  func testTVOENeverStartsOnItsLogo() throws {
+    let video = "6b2d1dca24f17d94de7f9c5e"
+    for link in ["https://hls.cdn.tvoe.live/videos/\(video)/hls/0/master.m3u8",
+                 "https://api.piratic.app/v1/trailers/hls/\(video)/0/master.m3u8"] {
+      let url = try XCTUnwrap(URL(string: link))
+      for given in [nil, 0, 3, 7] as [Double?] {
+        let start = HeroTrailerSource.start(for: url, from: given.map { CMTime(seconds: $0, preferredTimescale: 600) })
+        XCTAssertEqual(start?.seconds ?? 0, HeroTrailerSource.tvoeIntro, accuracy: 0.01, "\(link) from \(String(describing: given))")
+      }
+      let later = HeroTrailerSource.start(for: url, from: CMTime(seconds: 9, preferredTimescale: 600))
+      XCTAssertEqual(later?.seconds ?? 0, 9, accuracy: 0.01)
+    }
+    XCTAssertNil(HeroTrailerSource.start(for: film, from: nil))
+  }
+
+  /// Given away before it was ready, a trailer comes back at its source's start, and one
+  /// taken over by the title page keeps the seek it was waiting for.
+  func testStartIsKeptAcrossHandoffs() {
+    let start = CMTime(seconds: 4, preferredTimescale: 600)
+    home.stop()
+    home.start(url: series, itemID: 2, resumeAt: start)
+    XCTAssertEqual(home.pendingStart, start)
+    details.start(url: film, itemID: 1)
+    XCTAssertNil(home.player)
+    home.cancelHoldAndResume()
+    XCTAssertEqual(home.currentURL, series)
+    XCTAssertEqual(home.pendingStart, start)
+    XCTAssertTrue(details.adoptLiveIfPossible(itemID: 2))
+    XCTAssertEqual(details.pendingStart, start)
+    XCTAssertNil(home.pendingStart)
+  }
 }
