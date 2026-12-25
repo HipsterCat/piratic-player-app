@@ -6051,7 +6051,7 @@ private struct WhereToWatchDialog: ViewModifier {
       }) {
         WhereToWatchTVSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
                             kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
-                            servers: feed?.servers ?? [], pick: { picked = $0 })
+                            servers: feed?.servers ?? [], playsOnline: true, pick: { picked = $0 })
           .presentationBackground(.clear)
           .pageColorScheme()
       }
@@ -6065,6 +6065,8 @@ struct WhereToWatchTVSheet: View {
   let openKinoPub: (Int) -> Void
   /// The viewer's Plex and Jellyfin servers that have it: these rows play here.
   var servers: [WatchOffer] = []
+  /// VK Видео's and Rutube's rows play here too: on a title's page, not over Home.
+  var playsOnline = false
   var pick: (WatchOffer) -> Void = { _ in }
 
   @Environment(\.dismiss) private var dismiss
@@ -6075,9 +6077,12 @@ struct WhereToWatchTVSheet: View {
   private static let logoSide: CGFloat = 76
 
   private var country: String { WhereToWatchPreferences.country }
-  private var rows: [WatchOffer] { servers + (offers ?? []) }
+  private var rows: [WatchOffer] { servers + (offers ?? []).filter { $0.kinds != [.site] } }
 
-  private func isServer(_ offer: WatchOffer) -> Bool { MediaServers.sourceIDs.contains(offer.provider.id) }
+  private func playsHere(_ offer: WatchOffer) -> Bool {
+    MediaServers.sourceIDs.contains(offer.provider.id)
+      || (playsOnline && WhereToWatchPreferences.onlineProviders.contains(offer.provider.id))
+  }
 
   private static let closeID = "close"
 
@@ -6090,7 +6095,7 @@ struct WhereToWatchTVSheet: View {
   private var firstID: String? {
     if kinoPubCatalogID != nil { return Self.kinoPubID }
     if needsClose { return Self.closeID }
-    return rows.first { isServer($0) || MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
+    return rows.first { playsHere($0) || MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
   }
 
   /// Every focusable row, in paint order. Used to keep focus put while offers stream in.
@@ -6128,7 +6133,7 @@ struct WhereToWatchTVSheet: View {
         }
         ForEach(rows) { offer in
           let link = MediaItemHeroView.link(for: offer)
-          let plays = isServer(offer)
+          let plays = playsHere(offer)
           Button {
             if plays {
               pick(offer)

@@ -95,6 +95,39 @@ public struct OnlineFilm: Sendable, Equatable, Decodable {
   }
 }
 
+/// One video on VK Видео or Rutube, as its page names it.
+public enum OnlineVideo: Sendable, Equatable {
+  case vk(owner: Int, id: Int)
+  case rutube(id: String)
+
+  /// `https://vkvideo.ru/video-1_2` (vk.com too), `https://rutube.ru/video/<id>/`; nil for a
+  /// playlist, a search or another site.
+  public init?(page: URL) {
+    guard let host = page.host()?.lowercased() else { return nil }
+    let parts = page.path().split(separator: "/").map(String.init)
+    func isHost(_ name: String) -> Bool { host == name || host.hasSuffix("." + name) }
+    if isHost("vkvideo.ru") || isHost("vk.com") {
+      guard let last = parts.last, last.hasPrefix("video") else { return nil }
+      let numbers = last.dropFirst(5).split(separator: "_").compactMap { Int($0) }
+      guard numbers.count == 2 else { return nil }
+      self = .vk(owner: numbers[0], id: numbers[1])
+    } else if isHost("rutube.ru") {
+      guard parts.count == 2, parts[0] == "video", parts[1].count == 32,
+            parts[1].allSatisfy(\.isHexDigit) else { return nil }
+      self = .rutube(id: parts[1])
+    } else {
+      return nil
+    }
+  }
+
+  public var page: URL? {
+    switch self {
+    case .vk(let owner, let id): URL(string: "https://vkvideo.ru/video\(owner)_\(id)")
+    case .rutube(let id): URL(string: "https://rutube.ru/video/\(id)/")
+    }
+  }
+}
+
 public enum OnlineVideoClient {
   static let vkAPI = URL(string: "https://api.vkvideo.ru/method")!
   static let vkVersion = "5.264"

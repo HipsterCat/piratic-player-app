@@ -40660,6 +40660,23 @@
         }
       }
     },
+    "WhereToWatch_AppNotOpened" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ didn’t open: its app isn’t on this Apple TV."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось открыть %@: на этом Apple TV нет такого приложения."
+          }
+        }
+      }
+    },
     "WhereToWatch_CheckingSource" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -1100,6 +1100,41 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertNotNil(mixed.viewers, "an external audience score keeps the card")
   }
 
+  // MARK: - Where to watch
+
+  private func offer(_ id: String, _ kinds: [WatchOffer.Kind], url: String? = nil) -> WatchOffer {
+    WatchOffer(provider: WatchProvider(id: id, name: id), kinds: kinds, countries: [], url: url.flatMap(URL.init(string:)))
+  }
+
+  /// What plays in Piratic leads, then VK Видео and Rutube with the title found; a plain site
+  /// and a search that found nothing are gone (Sasha, 2026-12-25).
+  func testWhereToWatchRowOrder() {
+    let page = URL(string: "https://vkvideo.ru/video-1_2")
+    let online: [String: OnlineSearchState] = ["vkvideo": .found("2 ч", page), "rutube": .missing]
+    let searches = [offer("rutube", [.search]), offer("vkvideo", [.search])]
+    let found = WhereToWatchPreferences.foundOnline(searches, online: online)
+    XCTAssertEqual(found.map(\.id), ["vkvideo"])
+    XCTAssertEqual(found.first?.url, page)
+    let offers = [offer("soap4me", [.flatrate]), offer("yandex", [.free]), offer("site", [.site])]
+    XCTAssertEqual(WhereToWatchPreferences.row(offers + found, online: online).map(\.id),
+                   ["soap4me", "vkvideo", "yandex"])
+    XCTAssertEqual(WhereToWatchPreferences.foundOnline(searches, online: OnlineSearch.checking), [])
+  }
+
+  func testKinoPubLeadsWhereToWatchOnItsOwnPage() throws {
+    let section = try XCTUnwrap(MediaItemTVSections.whereToWatch(input {
+      $0.kinoPubPlays = true
+      $0.watchOffers = [self.offer("vkvideo", [.free])]
+      $0.online = ["vkvideo": .found("2 ч", nil)]
+    }).first)
+    let tracks = section.groups.flatMap(\.items).compactMap { item -> TVPageInfoCard.Track? in
+      if case .info(.track(let track)) = item { return track } else { return nil }
+    }
+    XCTAssertEqual(tracks.map(\.id), [MediaItemTVSections.ID.kinoPubWatch, MediaItemTVSections.ID.watchPrefix + "vkvideo"])
+    XCTAssertEqual(tracks.last?.subtitle, "2 ч")
+    XCTAssertTrue(MediaItemTVSections.whereToWatch(input()).isEmpty)
+  }
+
   private func kinopubOnlyItem() throws -> MediaItem {
     let json: [String: Any] = [
       "id": 42, "type": "movie", "subtype": "", "title": "Без оценок", "year": 2024,

@@ -1382,7 +1382,8 @@ struct MediaItemView: View {
                            onCardShown: { [weak model = itemModel] index in model?.titlePageVideoShown(index) })
         ),
         fallbackInfo: FeatureFlags.tvDetailSections ? nil : AnyView(infoSections),
-        focusRequest: focusRequest
+        focusRequest: focusRequest,
+        playService: { offer in await playServiceInApp(offer) }
       )
     }
     .ignoresSafeArea()
@@ -1524,7 +1525,7 @@ struct MediaItemView: View {
                               : nil,
                             awaitsDetails: itemModel.awaitsDetails,
                             isExternalTitle: itemModel.isExternal,
-                            watchOffers: itemModel.playback.watchOffers,
+                            watchOffers: heroWatchOffers,
                             watchCountry: itemModel.playback.watchCountry,
                             kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
                             kinoPubConnected: authState.userState == .authorized,
@@ -3068,7 +3069,44 @@ struct MediaItemView: View {
     }
   }
 
+  /// What the hero's «Где смотреть» lists: on Apple TV the row's own list.
+  private var heroWatchOffers: [WatchOffer]? {
+#if os(tvOS)
+    itemModel.tvWatchOffers
+#else
+    itemModel.playback.watchOffers
+#endif
+  }
+
+#if os(tvOS)
+  private func playOnline(_ offer: WatchOffer) async {
+    var page = offer.url
+    var failure = String(localized: "MediaItem_OnlinePlayFailed")
+    switch itemModel.resolver.onlineChoice(offer) {
+    case .noEpisode(let season, let episode):
+      errorHandler.setMessage(String(format: String(localized: "MediaItem_ServerNoEpisode"),
+                                     offer.provider.name, season, episode))
+      return
+    case .pick(let pick):
+      if let video = await itemModel.resolver.onlinePlay(pick) { return showExternalPlayer(video) }
+      page = pick.video.page
+    case .pageOnly:
+      failure = String(format: String(localized: "WhereToWatch_AppNotOpened"), offer.provider.name)
+    }
+    if let page, await WatchServiceApp.open(page) { return }
+    errorHandler.setMessage(failure)
+  }
+#endif
+
   private func playServiceInApp(_ offer: WatchOffer) async {
+#if os(tvOS)
+    // VK Видео and Rutube play in our player; refused here (abroad), their own app opens the
+    // video where it is installed (Sasha 2026-12-25: «хотя бы ин апп ссылками»).
+    if WhereToWatchPreferences.onlineProviders.contains(offer.provider.id),
+       itemModel.resolver.lampacOffers[offer.provider.id] == nil {
+      return await playOnline(offer)
+    }
+#endif
     playResolved(await resolveServiceInApp(offer))
   }
 

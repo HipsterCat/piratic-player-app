@@ -8190,25 +8190,10 @@ struct MediaItemWhereToWatchSection: View {
 
   private var lampacSources: [LampacSourceRow] { lampac == nil ? [] : feed?.lampacSources ?? [] }
 
-  /// A studio's own site is no place to watch (Sasha 2026-12-22: «там никогда нет ничего если
-  /// это не стриминг»); a streaming service's homepage comes as that service. Not found by
-  /// VK Видео's or Rutube's search: gone, as in the popup.
-  ///
-  /// VK Видео and Rutube with the film found lead, as in the popup's order (Sasha 2026-12-23:
-  /// «найденные рутуб и вк видео выше яндекса должны стоять»); still searching, they stay last.
-  private func shown(_ offers: [WatchOffer], online: [String: OnlineSearchState]) -> [WatchOffer] {
-    let kept = offers.filter { $0.kinds != [.site] && online[$0.provider.id] != .missing }
-    let found = WhereToWatchPreferences.onlineProviders.compactMap { id -> WatchOffer? in
-      guard case .found? = online[id] else { return nil }
-      return kept.first { $0.provider.id == id }
-    }
-    return found + kept.filter { offer in !found.contains { $0.id == offer.id } }
-  }
-
   var body: some View {
     let online = (feed?.onlineStates ?? [:]).keepingSavedPages(of: offers)
     if let all = offers ?? (kinoPubCatalogID != nil || !servers.isEmpty ? [] : nil),
-       case let offers = shown(all, online: online), !offers.isEmpty || keepsEmpty || hasKinoPub {
+       case let offers = WhereToWatchPreferences.row(all, online: online), !offers.isEmpty || keepsEmpty || hasKinoPub {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         WhereToWatchHeader(country: country, countryChanged: countryChanged)
         if offers.isEmpty && !hasKinoPub {
