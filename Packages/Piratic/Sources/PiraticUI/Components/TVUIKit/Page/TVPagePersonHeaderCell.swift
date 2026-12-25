@@ -1,0 +1,269 @@
+#if os(tvOS)
+//
+//  TVPagePersonHeaderCell.swift
+//  PiraticUI
+//
+//  The top of a person's page: a portrait, and beside it the name, the roles, the dates, the
+//  first lines of the biography and the buttons. The band itself never takes focus, its buttons
+//  do: focus on the whole of it was a grey slab across the screen (Sasha, 2026-12-25).
+//
+//  The buttons stand on the photo's bottom edge and the text hangs from its top, so what TMDB
+//  adds later moves nothing: not the button under focus, not the grid.
+//
+
+import UIKit
+
+@MainActor
+final class TVPagePersonHeaderCell: UICollectionViewCell {
+  /// 2:3, a poster's shape, as the portrait has on the other platforms. As tall as the name, the
+  /// roles, two lines of facts, the biography's lines and a button.
+  static let photoSize = CGSize(width: 272, height: 408)
+  private static let photoCornerRadius: CGFloat = 20
+  private static let photoGap: CGFloat = 48
+  private static let actionSpacing: CGFloat = 20
+  private static let actionsGap: CGFloat = 20
+  /// Past this a line of text is too long to read from the sofa.
+  private static let textWidth: CGFloat = 1160
+  /// The whole biography is behind its button.
+  private static let biographyLines = 3
+
+  var onAction: ((TVPageChip) -> Void)?
+
+  private let photo = UIImageView()
+  private let initials = UILabel()
+  private let nameLabel = UILabel()
+  private let rolesLabel = UILabel()
+  private let detailsLabel = UILabel()
+  private let biographyLabel = UILabel()
+  private let text = UIStackView()
+  private let actions = UIStackView()
+  private var actionViews: [(id: String, view: TVPageChipView)] = []
+  /// Up from the filters reaches the buttons from any column, the one under the photo too.
+  private let entryGuide = UIFocusGuide()
+  private weak var lastAction: TVPageChipView?
+
+  private var portraits: [TVPageMasthead.Portrait] = []
+  private var shownPortrait: URL?
+  private var imageTask: Task<Void, Never>?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    clipsToBounds = false
+    contentView.clipsToBounds = false
+
+    photo.contentMode = .scaleAspectFill
+    photo.clipsToBounds = true
+    photo.backgroundColor = TVPagePlatter.restingFill
+    photo.layer.cornerRadius = Self.photoCornerRadius
+    photo.layer.cornerCurve = .continuous
+
+    initials.font = UIFont.preferredFont(forTextStyle: .title1)
+    initials.textColor = .secondaryLabel
+    initials.textAlignment = .center
+
+    nameLabel.font = UIFont.preferredFont(forTextStyle: .title2)
+    nameLabel.textColor = .label
+    nameLabel.adjustsFontSizeToFitWidth = true
+    nameLabel.minimumScaleFactor = 0.6
+    rolesLabel.font = UIFont.preferredFont(forTextStyle: .headline)
+    rolesLabel.textColor = .label
+    detailsLabel.font = UIFont.preferredFont(forTextStyle: .body)
+    detailsLabel.textColor = .secondaryLabel
+    detailsLabel.numberOfLines = 0
+    biographyLabel.font = UIFont.preferredFont(forTextStyle: .body)
+    biographyLabel.textColor = .secondaryLabel
+    biographyLabel.numberOfLines = Self.biographyLines
+    biographyLabel.lineBreakMode = .byTruncatingTail
+
+    text.axis = .vertical
+    text.alignment = .fill
+    text.spacing = 4
+    for label in [nameLabel, rolesLabel, detailsLabel, biographyLabel] {
+      label.adjustsFontForContentSizeCategory = true
+      text.addArrangedSubview(label)
+    }
+    text.setCustomSpacing(14, after: detailsLabel)
+
+    actions.axis = .horizontal
+    actions.spacing = Self.actionSpacing
+
+    for view in [photo, initials, text, actions] {
+      view.translatesAutoresizingMaskIntoConstraints = false
+      contentView.addSubview(view)
+    }
+    contentView.addLayoutGuide(entryGuide)
+
+    let hug = contentView.bottomAnchor.constraint(equalTo: photo.bottomAnchor)
+    hug.priority = .defaultLow
+    let fill = text.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+    fill.priority = .defaultHigh
+    NSLayoutConstraint.activate([
+      photo.topAnchor.constraint(equalTo: contentView.topAnchor),
+      photo.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      photo.widthAnchor.constraint(equalToConstant: Self.photoSize.width),
+      photo.heightAnchor.constraint(equalToConstant: Self.photoSize.height),
+      contentView.bottomAnchor.constraint(greaterThanOrEqualTo: photo.bottomAnchor),
+      hug,
+      fill,
+
+      initials.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
+      initials.centerYAnchor.constraint(equalTo: photo.centerYAnchor),
+
+      text.topAnchor.constraint(equalTo: contentView.topAnchor),
+      text.leadingAnchor.constraint(equalTo: photo.trailingAnchor, constant: Self.photoGap),
+      text.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor),
+      text.widthAnchor.constraint(lessThanOrEqualToConstant: Self.textWidth),
+
+      actions.topAnchor.constraint(greaterThanOrEqualTo: text.bottomAnchor, constant: Self.actionsGap),
+      actions.leadingAnchor.constraint(equalTo: text.leadingAnchor),
+      actions.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor),
+      actions.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+
+      entryGuide.topAnchor.constraint(equalTo: contentView.topAnchor),
+      entryGuide.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      entryGuide.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+      entryGuide.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+    ])
+    contentView.accessibilityIdentifier = "piratic.person-header"
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func configure(_ header: TVPageMasthead) {
+    set(nameLabel, header.title)
+    set(rolesLabel, header.subtitle)
+    set(detailsLabel, header.details.joined(separator: "\n"))
+    set(biographyLabel, header.biography?.replacingOccurrences(of: "\n\n", with: "\n"))
+    initials.text = PersonInitials.of(header.title)
+    configure(actions: header.actions)
+    show(header.portraits)
+  }
+
+  private func set(_ label: UILabel, _ value: String?) {
+    let value = value?.trimmingCharacters(in: .whitespacesAndNewlines)
+    label.text = value
+    label.isHidden = value?.isEmpty != false
+  }
+
+  // MARK: - Buttons
+
+  /// The same button keeps its view, and with it focus, when its title or its neighbours change.
+  private func configure(actions chips: [TVPageChip]) {
+    let old = Dictionary(uniqueKeysWithValues: actionViews.map { ($0.id, $0.view) })
+    let kept = Set(chips.map(\.id))
+    for (id, view) in actionViews where !kept.contains(id) { view.removeFromSuperview() }
+    actionViews = chips.enumerated().map { index, chip in
+      let view = old[chip.id] ?? TVPageChipView()
+      view.configure(chip: chip)
+      view.onSelect = { [weak self] in self?.onAction?(chip) }
+      if actions.arrangedSubviews.firstIndex(of: view) != index {
+        actions.insertArrangedSubview(view, at: index)
+      }
+      return (chip.id, view)
+    }
+    updateEntryGuide()
+  }
+
+  private var entryAction: TVPageChipView? {
+    if let lastAction, actionViews.contains(where: { $0.view === lastAction }) { return lastAction }
+    return actionViews.first?.view
+  }
+
+  private var focusedAction: TVPageChipView? {
+    guard let focused = UIFocusSystem.focusSystem(for: self)?.focusedItem as? UIView else { return nil }
+    return actionViews.first { focused.isDescendant(of: $0.view) }?.view
+  }
+
+  private func updateEntryGuide() {
+    entryGuide.preferredFocusEnvironments = entryAction.map { [$0] } ?? []
+    entryGuide.isEnabled = !actionViews.isEmpty && focusedAction == nil
+  }
+
+  override var canBecomeFocused: Bool { false }
+
+  /// None while a button has focus: naming one then turned Up to the tab bar down.
+  override var preferredFocusEnvironments: [UIFocusEnvironment] {
+    guard focusedAction == nil else { return [] }
+    return entryAction.map { [$0] } ?? []
+  }
+
+  override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+    super.didUpdateFocus(in: context, with: coordinator)
+    if let next = context.nextFocusedView,
+       let action = actionViews.first(where: { next.isDescendant(of: $0.view) }) {
+      lastAction = action.view
+    }
+    updateEntryGuide()
+  }
+
+  // MARK: - Portrait
+
+  private func show(_ next: [TVPageMasthead.Portrait]) {
+    guard next != portraits else { return }
+    portraits = next
+    // Another copy joined the list behind the one on screen.
+    if let shownPortrait, next.contains(where: { $0.url == shownPortrait }) { return }
+    imageTask?.cancel()
+    shownPortrait = nil
+    photo.image = nil
+    initials.isHidden = false
+    if let first = next.first, let ready = usable(TVUIKitRemoteImage.cached(url: first.url)) {
+      paint(ready, of: first)
+    }
+    imageTask = Task { [weak self] in
+      for portrait in next {
+        if self?.shownPortrait != portrait.url {
+          let small = await TVUIKitRemoteImage.load(url: portrait.url)
+          guard let self, !Task.isCancelled else { return }
+          guard let small = self.usable(small) else { continue }
+          self.paint(small, of: portrait)
+        }
+        let large = await TVUIKitRemoteImage.load(url: portrait.largeURL, size: Self.photoSize)
+        guard let self, !Task.isCancelled else { return }
+        if let large = self.usable(large) { self.paint(large, of: portrait) }
+        return
+      }
+    }
+  }
+
+  private func paint(_ image: UIImage, of portrait: TVPageMasthead.Portrait) {
+    shownPortrait = portrait.url
+    photo.image = image
+    initials.isHidden = true
+  }
+
+  /// Nil for a source's grey «no photo» silhouette.
+  private func usable(_ image: UIImage?) -> UIImage? {
+    image.flatMap { PersonArtwork.isPlaceholder($0) ? nil : $0 }
+  }
+
+  /// The height from Auto Layout, for Dynamic Type; at the default size it is the photo's.
+  override func preferredLayoutAttributesFitting(
+    _ layoutAttributes: UICollectionViewLayoutAttributes
+  ) -> UICollectionViewLayoutAttributes {
+    let attributes = layoutAttributes.copy() as! UICollectionViewLayoutAttributes
+    let width = layoutAttributes.size.width
+    let lineWidth = min(width - Self.photoSize.width - Self.photoGap, Self.textWidth)
+    detailsLabel.preferredMaxLayoutWidth = lineWidth
+    biographyLabel.preferredMaxLayoutWidth = lineWidth
+    let fitting = contentView.systemLayoutSizeFitting(
+      CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+      withHorizontalFittingPriority: .required,
+      verticalFittingPriority: .fittingSizeLevel
+    )
+    attributes.size = CGSize(width: width, height: ceil(fitting.height))
+    return attributes
+  }
+
+  override func prepareForReuse() {
+    super.prepareForReuse()
+    imageTask?.cancel()
+    imageTask = nil
+    portraits = []
+    shownPortrait = nil
+    photo.image = nil
+    initials.isHidden = false
+    onAction = nil
+  }
+}
+#endif

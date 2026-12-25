@@ -457,7 +457,11 @@ public enum TVPageLayout {
     let item = NSCollectionLayoutItem(layoutSize: size)
     let group = NSCollectionLayoutGroup.horizontal(layoutSize: size, subitems: [item])
     let layoutSection = NSCollectionLayoutSection(group: group)
-    layoutSection.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: sideInset, bottom: 8, trailing: sideInset)
+    // A person's header ends in buttons: more air before the filters, or the two rows read as one.
+    let bottom: CGFloat = section.items.first.map { item in
+      if case .masthead(let header) = item { return header.style == .person ? 28 : 8 } else { return 8 }
+    } ?? 8
+    layoutSection.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: sideInset, bottom: bottom, trailing: sideInset)
     return layoutSection
   }
 
@@ -467,7 +471,7 @@ public enum TVPageLayout {
     guard case .masthead(let header) = section.items.first else { return 180 }
     switch header.style {
     case .person:
-      return 180
+      return TVPagePersonHeaderCell.photoSize.height
     case .collection:
       return header.stats.isEmpty ? 120 : 200
     }
