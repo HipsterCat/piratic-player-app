@@ -1444,6 +1444,35 @@ extension RatingDistributionCard {
   }
 }
 
+/// What a site's users did with the title: each count under its name, its filled mark on the
+/// number's own line (Sasha, 2026-12-25: a line of its own made the card tall).
+private struct SourceStatsGrid: View {
+  let stats: [(symbol: String, title: LocalizedStringKey, value: Int)]
+
+  var body: some View {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12, alignment: .leading)],
+              alignment: .leading, spacing: 12) {
+      ForEach(stats, id: \.symbol) { stat in
+        VStack(alignment: .leading, spacing: 4) {
+          Text(stat.title)
+            .foregroundStyle(.secondary)
+          HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: stat.symbol)
+              .foregroundStyle(.secondary)
+              .accessibilityHidden(true)
+            Text(verbatim: CompactCountFormat.string(stat.value))
+              .fontWeight(.semibold)
+              .foregroundStyle(Color.Piratic.text)
+          }
+        }
+        .font(TypeScale.detailBody)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+      }
+    }
+  }
+}
+
 /// MyShows' side of a series: its five-star score and how many people follow it. MyShows
 /// publishes no breakdown of its votes, so its stars stand where the others have bars.
 struct MyShowsStatsCard: View {
@@ -1456,9 +1485,9 @@ struct MyShowsStatsCard: View {
     let list: [(String, LocalizedStringKey, Int)] = [
       // Not `watchingTotal`: it is the same ~1M on every show — MyShows' own user count,
       // not the title's (Sasha, 2026-11-28).
-      ("play.circle", "MediaItem_MyShowsWatching", stats.watching),
+      ("play.circle.fill", "MediaItem_MyShowsWatching", stats.watching),
       // A film counts who has watched it, as its MyShows page does (Sasha, 2026-11-30).
-      ("checkmark.circle", "MediaItem_DoubanWatched", stats.watched),
+      ("checkmark.circle.fill", "MediaItem_DoubanWatched", stats.watched),
     ]
     return list.filter { $0.2 > 0 }.map { (symbol: $0.0, title: $0.1, value: $0.2) }
   }
@@ -1473,23 +1502,7 @@ struct MyShowsStatsCard: View {
                            stars: score.value,
                            tint: .red) {
       if !counts.isEmpty {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12, alignment: .leading)],
-                  alignment: .leading, spacing: 12) {
-          ForEach(counts, id: \.symbol) { tile in
-            VStack(alignment: .leading, spacing: 4) {
-              Image(systemName: tile.symbol)
-                .foregroundStyle(.secondary)
-              Text(tile.title)
-                .foregroundStyle(.secondary)
-              Text(verbatim: CompactCountFormat.string(tile.value))
-                .font(TypeScale.detailBody.weight(.semibold))
-                .foregroundStyle(Color.Piratic.text)
-            }
-            .font(TypeScale.detailBody)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-          }
-        }
+        SourceStatsGrid(stats: counts)
       }
     }
   }
@@ -1506,9 +1519,9 @@ struct DoubanStatsCard: View {
   private var counts: [(symbol: String, title: LocalizedStringKey, value: Int)] {
     guard let stats else { return [] }
     let list: [(String, LocalizedStringKey, Int?)] = [
-      ("checkmark.circle", "MediaItem_DoubanWatched", stats.watched),
-      ("bookmark", "MediaItem_DoubanWantToWatch", stats.wantToWatch),
-      ("play.circle", "MediaItem_DoubanWatching", stats.watching),
+      ("checkmark.circle.fill", "MediaItem_DoubanWatched", stats.watched),
+      ("bookmark.fill", "MediaItem_DoubanWantToWatch", stats.wantToWatch),
+      ("play.circle.fill", "MediaItem_DoubanWatching", stats.watching),
     ]
     return list.compactMap { entry in
       guard let value = entry.2, value > 0 else { return nil }
@@ -1525,23 +1538,7 @@ struct DoubanStatsCard: View {
                            buckets: stats?.shares ?? [],
                            tint: .green) {
       if !counts.isEmpty {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12, alignment: .leading)],
-                  alignment: .leading, spacing: 12) {
-          ForEach(counts, id: \.symbol) { tile in
-            VStack(alignment: .leading, spacing: 4) {
-              Image(systemName: tile.symbol)
-                .foregroundStyle(.secondary)
-              Text(tile.title)
-                .foregroundStyle(.secondary)
-              Text(verbatim: CompactCountFormat.string(tile.value))
-                .font(TypeScale.detailBody.weight(.semibold))
-                .foregroundStyle(Color.Piratic.text)
-            }
-            .font(TypeScale.detailBody)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-          }
-        }
+        SourceStatsGrid(stats: counts)
       }
       ForEach(stats?.ranks ?? [], id: \.genre) { rank in
         if let line = Self.rankLine(rank, isSeries: stats?.isSeries == true) {
@@ -1592,36 +1589,19 @@ struct AudienceStatsTiles: View {
 
   private var tiles: [(symbol: String, title: LocalizedStringKey, value: Int)] {
     var list: [(String, LocalizedStringKey, Int)] = [
-      ("play", "MediaItem_StatPlays", stats.plays),
-      ("person.2", "MediaItem_StatWatchers", stats.watchers),
+      ("play.fill", "MediaItem_StatPlays", stats.plays),
+      ("person.2.fill", "MediaItem_StatWatchers", stats.watchers),
       ("list.bullet", "MediaItem_StatLists", stats.lists),
     ]
-    if let favorited = stats.favorited { list.append(("heart", "MediaItem_StatFavorited", favorited)) }
-    if let recommended = stats.recommended {
-      list.append(("hand.thumbsup", "MediaItem_StatRecommended", recommended))
-    }
+    if let favorited = stats.favorited { list.append(("heart.fill", "MediaItem_StatFavorited", favorited)) }
+    // Not `recommended`: Trakt itself shows no such count, and it repeats `favorited`
+    // (Sasha, 2026-12-25).
     return list.filter { $0.2 > 0 }.map { (symbol: $0.0, title: $0.1, value: $0.2) }
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12, alignment: .leading)],
-                alignment: .leading, spacing: 12) {
-        ForEach(tiles, id: \.symbol) { tile in
-          VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: tile.symbol)
-              .foregroundStyle(.secondary)
-            Text(tile.title)
-              .foregroundStyle(.secondary)
-            Text(verbatim: CompactCountFormat.string(tile.value))
-              .font(TypeScale.detailBody.weight(.semibold))
-              .foregroundStyle(Color.Piratic.text)
-          }
-          .font(TypeScale.detailBody)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityElement(children: .combine)
-        }
-      }
+      SourceStatsGrid(stats: tiles)
       if afterCredits || duringCredits {
         Label(afterCredits ? LocalizedStringKey("MediaItem_AfterCreditsScene")
                            : LocalizedStringKey("MediaItem_DuringCreditsScene"),

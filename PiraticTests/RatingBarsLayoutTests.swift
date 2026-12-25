@@ -71,7 +71,7 @@ final class RatingBarsLayoutTests: XCTestCase {
         XCTAssertEqual(stars, bare, accuracy: 0.5, "The stars made the card taller at \(width) pt, \(size)")
       }
       let score = ExternalRating(kind: .myShows, value: 4.4, votes: 126)
-      _ = try snapshot(MyShowsStatsCard(score: score, stats: nil, url: URL(string: "https://myshows.me/")),
+      _ = try snapshot(MyShowsStatsCard(score: score, stats: MyShowsStats(watching: 0, watchingTotal: 0, watched: 383), url: URL(string: "https://myshows.me/")),
                        width: width, size: .large, name: "myshows")
     }
   }

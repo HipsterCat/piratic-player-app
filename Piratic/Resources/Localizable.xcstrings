@@ -21568,23 +21568,6 @@
         }
       }
     },
-    "MediaItem_StatRecommended" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recommended"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Рекомендуют"
-          }
-        }
-      }
-    },
     "MediaItem_Status" : {
       "extractionState" : "manual",
       "localizations" : {
