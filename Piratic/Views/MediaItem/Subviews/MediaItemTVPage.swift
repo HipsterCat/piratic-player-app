@@ -132,7 +132,7 @@ struct MediaItemTVPage: View {
     .fullScreenCover(isPresented: $showsGallery) {
       StillsGallery(stills: model.hero.externalMetadata.stills)
     }
-    .fullScreenCover(item: $signIn) { WatchSignInCover(service: $0) }
+    .tvFullScreenForm(item: $signIn) { WatchSignInForm(service: $0) }
     // Signed in from this page: the series' files were not asked for without the account.
     .onChange(of: Soap4meAccount.shared.isSignedIn) { _, isSignedIn in
       if isSignedIn { model.resolver.loadSoap4meFiles() }
@@ -416,20 +416,15 @@ enum WatchServiceApp {
   }
 }
 
-/// The sign-in of a «Где смотреть» service over the page or its list. SwiftUI's cover draws no
-/// background here, unlike UIKit's in Settings: the page showed through the fields.
-struct WatchSignInCover: View {
+/// The sign-in of a «Где смотреть» service, the same screen as in Settings › Accounts.
+struct WatchSignInForm: View {
   let service: WatchSignIn
 
   var body: some View {
-    Group {
-      switch service {
-      case .soap4me: SourceSignInSheet(provider: .soap4me)
-      case .filmix: FilmixSignInSheet()
-      }
+    switch service {
+    case .soap4me: SourceSignInSheet(provider: .soap4me)
+    case .filmix: FilmixSignInSheet()
     }
-    .presentationBackground(.thickMaterial)
-    .pageColorScheme()
   }
 }
 

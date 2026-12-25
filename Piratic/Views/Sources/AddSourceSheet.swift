@@ -731,6 +731,53 @@ struct SourceTVColumn<Content: View, Message: View, Actions: View>: View {
 }
 #endif
 
+#if os(tvOS)
+extension View {
+  /// A sign-in or source form over a page exactly as Settings › Accounts opens it: UIKit's
+  /// full screen, on the system's blurred backdrop. SwiftUI's own cover is see-through here,
+  /// and a material under it came out almost black (Sasha 2026-12-25).
+  func tvFullScreenForm<Item: Identifiable, Form: View>(
+    item: Binding<Item?>, @ViewBuilder form: @escaping (Item) -> Form
+  ) -> some View {
+    modifier(TVFullScreenForm(item: item, form: form))
+  }
+}
+
+private struct TVFullScreenForm<Item: Identifiable, Form: View>: ViewModifier {
+  @Binding var item: Item?
+  let form: (Item) -> Form
+
+  @Environment(\.appContext) private var appContext
+  @Environment(NavigationState.self) private var navigationState
+  @Environment(ErrorHandler.self) private var errorHandler
+  @EnvironmentObject private var authState: AuthState
+  @EnvironmentObject private var networkMonitor: NetworkMonitor
+
+  func body(content: Content) -> some View {
+    content.onChange(of: item?.id) {
+      if let item { present(item) }
+    }
+  }
+
+  /// The form closes itself (`dismiss`, Menu); that clears the item.
+  private func present(_ item: Item) {
+    guard let presenter = UIApplication.shared.topPresentedController else {
+      self.item = nil
+      return
+    }
+    let controller = UIHostingController(rootView: form(item)
+      .onDisappear { self.item = nil }
+      .environment(\.appContext, appContext)
+      .environment(navigationState)
+      .environment(errorHandler)
+      .environmentObject(authState)
+      .environmentObject(networkMonitor))
+    controller.modalPresentationStyle = .fullScreen
+    presenter.present(controller, animated: true)
+  }
+}
+#endif
+
 /// Filmix's device code alone over Settings (Apple TV). The code screen closes itself once
 /// Filmix confirms the code and cancels it if the viewer leaves (`AccountSignInView`).
 struct FilmixSignInSheet: View {
